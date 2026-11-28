@@ -390,6 +390,13 @@ struct VabState {
     std::string partWinId;
     int partWinMx = 0, partWinMy = 0;   // where it was opened (first-draw placement)
     bool partWinPlaced = false;
+    /* What the open part's placement row (#1047) said when the window appeared.
+       The window's reset button goes back to THESE, not to zero: "offset" is an
+       authored field a hand-written design can set, and the editor has no undo,
+       so flattening it would re-gap a joint with no way back. Snapshot rather
+       than a per-part copy: the card shows one part, and it re-reads on reopen. */
+    double partWinOffset0 = 0.0;
+    glm::dvec3 partWinShift0 = glm::dvec3(0.0);
 
     /* The Staging window's table, cached against a content hash of the build
        (#293). The window redraws every frame; the build only changes when the

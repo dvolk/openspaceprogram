@@ -2202,11 +2202,14 @@ int main() {
     // nothing about which way a part faces), and a part added to a shifted part
     // hangs off where the shifted part went.
     {
-        // root -> kid (stack, turned 90 deg) -> grand; either edge may carry one
+        // root -> kid (stack, turned 90 deg) -> grand; any of the three may carry
+        // one (the root's has nothing to move along, which is pinned below)
         auto tree = [&](const char *path, const char *kidShift,
-                        const char *grandShift) {
+                        const char *grandShift, const char *rootShift = nullptr) {
             std::ofstream f(path);
-            f << R"JSON({"name":"shift","parts":[{"part":"capsule","id":"root"},
+            f << R"JSON({"name":"shift","parts":[{"part":"capsule","id":"root")JSON";
+            if(rootShift) f << ",\"shift\":" << rootShift;
+            f << R"JSON(},
                 {"part":"tank_r1.5h3","id":"kid","parent":"root","attach":"down",
                  "parentNode":"top","childNode":"bottom","angle":90)JSON";
             if(kidShift) f << ",\"shift\":" << kidShift;
@@ -2221,7 +2224,6 @@ int main() {
         const glm::dvec3 d(1.5, 0.0, -2.0);
         BuildShip plain = tree("/tmp/test_shipload_shift_a.json", nullptr, nullptr);
         BuildShip kid = tree("/tmp/test_shipload_shift_b.json", "[1.5,0.0,-2.0]", nullptr);
-        CHECK(vnear(kid.parts[0].localPos, plain.parts[0].localPos));   // the root is not moved
         CHECK(vnear(kid.parts[1].localPos - plain.parts[1].localPos, d));
         // the load-bearing one: the grandchild hangs off the MOVED kid, so it
         // travels by the same vector instead of staying at the original attach
@@ -2234,9 +2236,22 @@ int main() {
         const glm::dvec3 turned = plain.parts[1].localRot * d;
         CHECK(vnear(grand.parts[2].localPos - plain.parts[2].localPos, turned));
         CHECK(!vnear(turned, d));   // the pin above means something
+        // The root has no edge to solve along -- recomputePoses pins it at the
+        // origin and the part window hides its placement block for that reason --
+        // so a "shift" authored there must be inert, for the whole tree and not
+        // just for the root itself. The old version of this check read the root's
+        // own pose, which stays put whatever the file says, and proved nothing.
+        BuildShip rooted = tree("/tmp/test_shipload_shift_d.json", nullptr, nullptr,
+                                "[1.5,0.0,-2.0]");
+        CHECK(rooted.parts.size() == plain.parts.size());
+        for(size_t i = 0; i < plain.parts.size(); i++) {
+            CHECK(vnear(rooted.parts[i].localPos, plain.parts[i].localPos));
+            CHECK(mnear(rooted.parts[i].localRot, plain.parts[i].localRot));
+        }
         std::remove("/tmp/test_shipload_shift_a.json");
         std::remove("/tmp/test_shipload_shift_b.json");
         std::remove("/tmp/test_shipload_shift_c.json");
+        std::remove("/tmp/test_shipload_shift_d.json");
         // A non-finite displacement never reaches the solver. The JSON parser is
         // what refuses an overflowing literal (it errors before parse_vec3 sees
         // the value), so this pins the OUTCOME -- a def cannot smuggle an

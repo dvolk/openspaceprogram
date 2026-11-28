@@ -734,14 +734,19 @@ struct ShipPart {
                            //   edge: clock angle about the parent's stack axis,
                            //   turned into a contact by ellipseContact().
     double offset;         // m of gap along the attach axis / contact normal
-    /* #1047: the builder's displacement in metres, in the PARENT's local frame
-       (the frame "point"/"normal" are authored in, so its Z is the surface the
-       part sits on). The edge still decides where a part mates; shift moves it
-       from there, INSIDE the solve -- see solveEdge. It lands in the part's
-       solved pose rather than sitting beside it, so a part added to a shifted
-       part hangs off the shifted pose: every child solves off its parent's
-       solved localPos. Nothing checks it: a part floated off its neighbours
-       welds where the builder left it. BuildPart::shift has the editor side. */
+    /* #1047: the builder's displacement in metres, in the PARENT's local frame --
+       the same frame "point"/"normal" are authored in, so its axes are the
+       PARENT's: Z is the parent's stack axis, NOT the contact normal (a surface
+       contact's normal lies in the parent's XY plane -- see contactNormal below),
+       so pushing a surface part off the skin means moving along the normal's own
+       components, or using "offset", which already runs along it. The edge still
+       decides where a part mates; shift moves it from there, INSIDE the solve --
+       see solveEdge. It lands in the part's solved pose rather than sitting
+       beside it, so a part added to a shifted part hangs off the shifted pose:
+       every child solves off its parent's solved localPos. Nothing checks it: a
+       part floated off its neighbours welds where the builder left it. A shift on
+       the ROOT is inert (the ship frame is built on it) and still written back.
+       BuildPart::shift has the editor side. */
     glm::dvec3 shift = glm::dvec3(0.0);
     /* Stack edges mate two named nodes (defaults: parent "bottom"/"top" and
        child "top"/"bottom" for down/up). */

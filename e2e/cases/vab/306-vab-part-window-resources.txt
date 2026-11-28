@@ -54,9 +54,11 @@ EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Mass: 280.230
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Size: 3.0m dia x 3.0m"
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Carries 1401.1kg Hydrogen"
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Carries 1401.1kg LOX"
-# Type + Mass + Size + two Carries rows, and no staff row (a tank has no seats). The
-# count is the tripwire: it moves if a row is deleted, renamed or hidden by a clip.
-CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l]) == 5
+# Type + Mass + Size + two Carries rows, and no staff row (a tank has no seats).
+# Plus the two placement rows (#1047), which every non-root part's window carries
+# and the capsule's does not: the count is the tripwire, so it moves if a row is
+# deleted, renamed or hidden by a clip.
+CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l]) == 7
 CHECK 'label="Seat 1##s0"' not in out
 # The card's own arithmetic: the "+ Nkg at launch" figure is the sum of its Carries
 # rows (gameui.cpp sums def.capacity over everything but EC). An identity, not a

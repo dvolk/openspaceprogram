@@ -42,6 +42,24 @@ void emit_sim_events(Game &g) {
        same frame so one-shot actions fire on time. */
     if(!g.args.sim_presses.empty()) {
         const Uint32 now = g.schedClockMs();  // sim ms under --sim-steps (#472)
+        /* What is held when this event goes out, not just what this event is. A
+           real keyboard carries the live modifier bits on EVERY event, and imgui
+           ASSIGNS io.KeyMods from them (imgui_impl_sdl3.cpp:371) -- so an event
+           that reports 0 mid-hold wipes the modifier for everything downstream,
+           and a case that holds LSHIFT over a click loses it again as soon as any
+           other scripted key falls due inside that window. Built from the press
+           state rather than from the clock, so the order the case lists its
+           presses in is the order they physically went down: a press that has not
+           been sent yet is not under the finger. The release event skips itself,
+           which is what clears the bit. */
+        auto held_mods = [&](const SimKeyPress &self, bool self_down) {
+            Uint16 m = 0;
+            for(const SimKeyPress &q : g.args.sim_presses) {
+                const bool down = &q == &self ? self_down : (q.down_sent && !q.up_sent);
+                if(down) { m |= modBitsForKeysym(q.key); }
+            }
+            return m;
+        };
         auto push_key = [&](SDL_EventType type, const SimKeyPress &p) {
             SDL_Event kev = {0};
             kev.type = type;
@@ -50,8 +68,7 @@ void emit_sim_events(Game &g) {
             kev.key.repeat = false;
             kev.key.key = p.key;
             kev.key.scancode = p.sc;
-            // The release carries no bits: that is what clears the mod again.
-            kev.key.mod = (type == SDL_EVENT_KEY_DOWN) ? modBitsForKeysym(p.key) : 0;
+            kev.key.mod = held_mods(p, type == SDL_EVENT_KEY_DOWN);
             SDL_PushEvent(&kev);
         };
         for(auto &p : g.args.sim_presses) {
@@ -465,10 +482,12 @@ void vabKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
        move it, and an undo is not VAB-scene-only for long. It still only fires here, in
        vabKeyActions, because a staging edit only exists in the editor.
 
-       Not reachable from --sim-press, which carries no modifiers (keys.h's slotSimKey), so
-       the e2e drives the Staging window's Undo button instead -- same vabUndoStaging, same
-       reconciliation. No Ctrl+Y: autoStage is deterministic, so pressing it again is the
-       redo, and a single retype is still a retype. */
+       Reachable from --sim-press as a chord the case builds by hand: hold LCTRL over a
+       window that covers the Z press, and held_mods above puts the bit on that event so
+       slotFired sees Ctrl+Z. The e2e drives the Staging window's Undo button instead --
+       same vabUndoStaging, same reconciliation -- because that path does not depend on
+       two scripted presses lining up. No Ctrl+Y: autoStage is deterministic, so pressing
+       it again is the redo, and a single retype is still a retype. */
     if(slotFired(Slot::UndoStaging, ksc, kmod, g.binds) && !repeat) { vabUndoStaging(g); }
     if((ksc == SDL_SCANCODE_DELETE || ksc == SDL_SCANCODE_X) && !repeat) {
         /* Del DETACHES the selected subtree (Shift+Del truly deletes). A

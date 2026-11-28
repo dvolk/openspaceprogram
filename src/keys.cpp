@@ -85,8 +85,10 @@ void KeyBindings::resetDefaults() {
     add(Slot::KillRot,       SDL_SCANCODE_X);
     add(Slot::ThrottleUp,    SDL_SCANCODE_R);
     add(Slot::ThrottleDown,  SDL_SCANCODE_F);
-    // Brakes: B is retrograde slew, so a free plain key (sim-press carries no
-    // modifiers, which rules out a Shift+B chord for the e2e).
+    // Brakes: B is retrograde slew, so a free plain key. A Shift+B chord would
+    // reach the suite now (a scripted modifier held across the press carries
+    // the bit, events.cpp's held_mods), but not SlotProbe::held, which matches
+    // only a mods==0 binding -- and Brakes is a held action.
     add(Slot::Brakes,        SDL_SCANCODE_O);
     // A burn should not require opening a window and clicking a button mid-flight.
     add(Slot::SlewPrograde,  SDL_SCANCODE_Z);
@@ -95,9 +97,10 @@ void KeyBindings::resetDefaults() {
        group (C is the camera, V the kerbal, U undock, P the porkchop, M the surface
        map, G the kerbal's grab, and 1..0 are scene/editor keys), so air-prograde takes
        it. Air-retrograde goes on Shift+Y the way ThrustLatch goes on Shift+T -- a chord
-       -- because there is no plain letter left. A chord is unreachable from
-       --sim-press, which ignores modifiers, so the e2e hook for this pair is
-       --autopilot air-prograde | air-retrograde rather than a key press. */
+       -- because there is no plain letter left. A chord cannot be HELD from
+       --sim-press: SlotProbe::held goes through slotSimKey, which matches only a
+       mods==0 binding, and this pair slews while the key is down. So the e2e hook
+       stays --autopilot air-prograde | air-retrograde rather than a key press. */
     add(Slot::SlewAirPrograde, SDL_SCANCODE_Y);
     perSlot[(size_t)Slot::SlewAirRetrograde].push_back(KeyBind{SDL_SCANCODE_Y, SDL_KMOD_LSHIFT});
     perSlot[(size_t)Slot::SlewAirRetrograde].push_back(KeyBind{SDL_SCANCODE_Y, SDL_KMOD_RSHIFT});

@@ -1030,11 +1030,12 @@ void vabOpenPartWindow(Game &g, int partIdx, int px, int py) {
     g.vab.partWinMx = px;
     g.vab.partWinMy = py;
     g.vab.partWinPlaced = false;   // place it next to the click on the first draw
-    /* The stat rows are plain imgui Text, so --ui-list cannot see them and a
-       case has nothing to pin -- they are the ones #644 would put through
-       uiText (#601). This line is the testable face of the dossier:
-       what the window decided the part carries. Log-style short names, as
-       --fuel-log prints them (kResources, shipdef.h #334). */
+    /* The dossier's stat rows go through uiText (#601), so --ui-list prints them
+       with their values and vab/306 pins the figures off the screen. This line is
+       the other face: what the window DECIDED the part carries, in log-style
+       short names as --fuel-log prints them (kResources, shipdef.h #334). A case
+       that wants the window's spelling pins the rows; one that wants the
+       loader's pins this. */
     char res[200];
     res[0] = '\0';
     size_t used = 0;

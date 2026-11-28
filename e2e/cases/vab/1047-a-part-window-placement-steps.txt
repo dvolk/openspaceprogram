@@ -2,19 +2,25 @@ NAME vab-part-window-placement
 CLAIM A part's window moves the part, at the step it says, and leaves its neighbours alone.
 KIND invariant
 # #1047's first slice: the part window (right-click a part) writes a displacement
-# and the pose is re-solved. Two rows say what happened -- "gap / shift / step" is
-# what the builder asked for and "on the ship" is what the solve produced -- and
-# both go through uiText (#601), so the case reads the numbers the player reads
-# instead of trusting a log line the window never prints.
+# and the pose is re-solved. Two rows say what happened -- "in <parent>: gap /
+# shift / step" is what the builder asked for, in which frame, and "on the ship"
+# is what the solve made of it -- and both go through uiText (#601), so the case
+# reads the numbers the player reads instead of trusting a log line the window
+# never used to print.
 #
-# The pins are DELTAS, not figures: baropod's tank reads +0.15 +0.50 0 after three
-# fine X steps and one coarse Y step (0.05 m a click, 0.50 m with Shift held
-# across the click), and the barometer bolted to the capsule next door has not
-# moved by anything. The row prints which step is live while the key is still
-# down, so a modifier that stopped reaching imgui moves that figure -- and it had
-# stopped: --sim-press pushed a modifier key with no modifier BITS on the event,
-# and imgui builds io.KeyMods from those bits rather than from the keysym, so
-# holding LSHIFT changed nothing (events.cpp:modBitsForKeysym).
+# The pins are DELTAS, not figures: on baropod the tank's three fine X steps read
+# +0.15 +0.00 0 and the one Y step with Shift held across the click adds +0.50
+# (0.05 m a click, 0.50 m coarse), while the barometer bolted to the same capsule
+# has not moved by anything. The request row prints which step is live while the
+# key is still down, so a modifier that stopped reaching imgui moves that figure
+# -- and it had stopped: --sim-press pushed a modifier key with no modifier BITS
+# on the event, and imgui builds io.KeyMods from those bits rather than from the
+# keysym, so holding LSHIFT changed nothing (events.cpp:modBitsForKeysym). The
+# dump between the fine and coarse halves is what separates a wrong step size
+# from a wrong total, the Shift press sits a full second past the last fine click
+# so a scripted modifier still down cannot be mistaken for the next step's, and
+# the dump that pins the coarse figure sits inside the hold, where the row still
+# prints 0.50.
 #
 # What is NOT here: the promise that a part built on a moved part hangs off where
 # it moved, rather than off the attach it would have had. That rule is why the
@@ -26,7 +32,7 @@ KIND invariant
 # go red). This case could not reach it: the only way to name a part in the editor
 # is a 3D pick, and on this hull the tank's child sits behind the Staging table,
 # where --ui-focus rightly refuses.
-ARGS --width 1920 --height 1080 --timeout 16
+ARGS --width 1920 --height 1080 --timeout 18
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start,
 # then the 4 key. Game Debug puts this def in the Load picker.
 ARGS --ui-click 1000,"Title Menu/New Game"
@@ -43,30 +49,55 @@ ARGS --ui-click 6300,"VAB TopBar/Load"
 ARGS --ui-focus 8000,barometer_1
 ARGS --sim-mouse 8100,0,CUR,CUR,RMB
 ARGS --ui-list 8600
-# The tank: three fine steps on X, then Shift held across one Y step.
+# The tank: three fine steps on X.
 ARGS --ui-focus 9600,fuel_tank_1
 ARGS --sim-mouse 9700,0,CUR,CUR,RMB
 ARGS --ui-list 10200
 ARGS --ui-click 10700,"Fuel Tank (2m x 2m)##fuel_tank_1/x+##pos"
 ARGS --ui-click 11000,"Fuel Tank (2m x 2m)##fuel_tank_1/x+##pos"
 ARGS --ui-click 11300,"Fuel Tank (2m x 2m)##fuel_tank_1/x+##pos"
-ARGS --sim-press 11600,800,LSHIFT
-ARGS --ui-click 11800,"Fuel Tank (2m x 2m)##fuel_tank_1/y+##pos"
-ARGS --ui-list 12200
+ARGS --ui-list 11800
+# Then one coarse step, with Shift down across the whole click. The dump lands
+# INSIDE the hold: the row prints whichever step is live as it draws, so a dump
+# after the scripted release reads 0.05 again -- right on screen, useless as a
+# pin for the coarse half (measured: the +0.50 landed and the row still said 0.05
+# at 13600, two hundred ms past the up event).
+ARGS --sim-press 12600,900,LSHIFT
+ARGS --ui-click 12900,"Fuel Tank (2m x 2m)##fuel_tank_1/y+##pos"
+ARGS --ui-list 13300
+# Reset, and the pose back where it started. The editor has no undo for a
+# placement click, so the button goes back to what the design said when the card
+# opened rather than to zero. What this pin CANNOT see: baropod authors no gap and
+# no shift, so "restore the design" and "flatten to zero" print the same row here.
+# It does catch a reset that does nothing, or that moves the wrong part. Killing
+# the zeroing mutation needs a fixture def with a non-zero authored "offset" -- a
+# res/ships row with "offset": 0.25 on one edge -- and that is the honest next
+# step if this button survives its first playtest.
+ARGS --ui-click 13800,"Fuel Tank (2m x 2m)##fuel_tank_1/reset##pos"
+ARGS --ui-list 14200
 # And the neighbour again.
-ARGS --ui-focus 12900,barometer_1
-ARGS --sim-mouse 13000,0,CUR,CUR,RMB
-ARGS --ui-list 13500
+ARGS --ui-focus 14800,barometer_1
+ARGS --sim-mouse 14900,0,CUR,CUR,RMB
+ARGS --ui-list 15400
 EXPECT [vab] part window: 'barometer_1'
 EXPECT [vab] part window: 'fuel_tank_1'
-EXPECT [uilist] window="Fuel Tank (2m x 2m)##fuel_tank_1" label="gap 0.00 m  shift +0.15 +0.50 +0.00 m  step 0.50"
-# Four readout rows, one per dump, and every one of them DRAWN: switch either row
-# back to plain ImGui::Text and this count drops to zero, which is what #333's
-# unassertable readout used to look like.
-CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and 'label="on the ship: ' in l]) == 4
-# In dump order: barometer, tank, tank, barometer. Tolerance is the printing's own
-# resolution (0.01 m) plus slack.
-CHECK (lambda r: len(r) == 4 and abs(r[2][0] - r[1][0] - 0.15) < 0.02 and abs(r[2][1] - r[1][1] - 0.5) < 0.02 and abs(r[2][2] - r[1][2]) < 0.02 and abs(r[3][0] - r[0][0]) < 0.005 and abs(r[3][1] - r[0][1]) < 0.005 and abs(r[3][2] - r[0][2]) < 0.005)([[float(v) for v in re.findall(r"[-+]?\d+\.\d+", l.split('label="on the ship: ')[1])] for l in out.split("\n") if 'label="on the ship: ' in l])
+EXPECT [uilist] window="Fuel Tank (2m x 2m)##fuel_tank_1" label="in Capsule (2m): gap 0.00 m  shift +0.15 +0.00 +0.00 m  step 0.05"
+EXPECT [uilist] window="Fuel Tank (2m x 2m)##fuel_tank_1" label="in Capsule (2m): gap 0.00 m  shift +0.15 +0.50 +0.00 m  step 0.50"
+# The log the window prints now, one line per click, so a script can follow the
+# same numbers without reading a widget.
+EXPECT [vab] placement fuel_tank_1: gap +0.00 m shift +0.15 +0.50 +0.00 m
+EXPECT [vab] placement fuel_tank_1: gap +0.00 m shift +0.00 +0.00 +0.00 m
+# Six readout rows, one per dump, and every one of them DRAWN -- not clipped back
+# to the card's edge: switch either row to plain ImGui::Text or let the card run
+# off the viewport and this count drops.
+CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and " clipped" not in l and 'label="on the ship: ' in l]) == 6
+# In dump order: barometer, tank, tank after the fine steps, tank after the coarse
+# one, tank after reset, barometer. Tolerance is the printing's own resolution
+# (0.01 m) plus slack. The fine and coarse halves are pinned as STEPS, not as one
+# total, so a step size that moved cannot hide behind a sum that still works out;
+# the reset half is pinned against the tank's own first figure rather than a
+# hardcoded origin, because what reset restores is the design, not zero.
+CHECK (lambda r: len(r) == 6 and abs(r[2][0] - r[1][0] - 0.15) < 0.02 and abs(r[2][1] - r[1][1]) < 0.02 and abs(r[2][2] - r[1][2]) < 0.02 and abs(r[3][0] - r[2][0]) < 0.02 and abs(r[3][1] - r[2][1] - 0.5) < 0.02 and abs(r[3][2] - r[2][2]) < 0.02 and abs(r[4][0] - r[1][0]) < 0.005 and abs(r[4][1] - r[1][1]) < 0.005 and abs(r[4][2] - r[1][2]) < 0.005 and abs(r[5][0] - r[0][0]) < 0.005 and abs(r[5][1] - r[0][1]) < 0.005 and abs(r[5][2] - r[0][2]) < 0.005)([[float(v) for v in re.findall(r"[-+]?\d+\.\d+", l.split('label="on the ship: ')[1])] for l in out.split("\n") if 'label="on the ship: ' in l])
 # Nothing was refused on the way: a path that stopped naming a live button prints
 # FAILED, and the EXPECTs above would still be satisfied by the older dumps.
 FORBID FAILED

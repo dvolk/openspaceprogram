@@ -1312,11 +1312,20 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
 
         /* #1047: "shift": [x, y, z] in the PARENT's local frame -- the builder's
            displacement, applied inside solveEdge. Signed, unlike "offset" (a gap
-           along an axis cannot be negative). The finite guard is a backstop in the
-           same shape as "angle"'s just above: the JSON parser already refuses an
-           overflowing literal ("number overflow", before parse_vec3 runs), but an
-           infinite pose would ride straight into the physics world, so the loader
-           that hands one out says so itself rather than trusting its reader. */
+           along an axis cannot be negative). The finite guard is the same
+           belt-and-braces as "angle"'s just above and "trim"'s below: JSON has no
+           infinity, so an overflowing literal dies in the parser
+           ("number overflow", before parse_vec3 runs -- tests/test_scenarios.cpp
+           pins that shape for a different field). What none of the three catches
+           is a LARGE but finite figure: [1e308, 0, 0] passes here and
+           parentRot * shift overflows the pose into inf. It does not reach the sim
+           quietly -- Vehicle::rebuildCompound asserts the pose spread and the
+           inertia diagonal are finite (vehicle.cpp:1989, measured with exactly that
+           vector), so today a hand-written def that does this aborts on the trip
+           wire rather than flying wrong. A load-time refusal naming the part would
+           be the politer answer, and is the gate worth building if anyone ever
+           parses these files without exceptions; this guard only stops a value
+           that a future reader could hand over already-infinite. */
         if(pv.contains("shift")) {
             sp.shift = parse_vec3(pv, "shift", pctx);
             if(!std::isfinite(sp.shift.x) || !std::isfinite(sp.shift.y)
@@ -2058,6 +2067,11 @@ BuildShip BuildShip::detachSubtree(int idx) {
             bp.angle = 0.0;
             bp.roll = 0.0;
             bp.offset = 0.0;
+            /* #1047: and its displacement. A root's shift is ignored by the solve,
+               but the stashed subassembly carries the field, so "pass the detached
+               root straight back through graftTree" would re-plant the whole
+               assembly offset by a shift that belonged to the hull it came from. */
+            bp.shift = glm::dvec3(0.0);
         } else {
             bp.parent = (int)toNew[(size_t)parts[i].parent];
         }

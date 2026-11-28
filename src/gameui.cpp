@@ -7711,9 +7711,16 @@ void drawSaveLoad(Game &g) {
    (tests/test_hooks.cpp), which is the same guard the launch runs. */
 void drawVabPartWindow(Game &g) {
     if(g.vab.partWinId.empty()) { return; }
-    /* Not const: the placement buttons below (#1047) write this part. The vector
-       never grows while the window is open (Delete and Detach close it), so the
-       pointer stays good across recomputePoses(). */
+    /* Not const: the placement buttons below (#1047) write this part. Holding a
+       pointer into g.vab.build.parts is safe HERE for one reason -- this lookup
+       runs every frame after the ops that swap that vector. Detach subtree and
+       Delete##sel live in the "VAB" panel above, whose End() precedes this
+       function, and vabPlace (the only appender) runs after the whole UI pass
+       (main.cpp's vabClickAfterUI). So a part deleted this frame is caught by the
+       nullptr test below rather than being read through a stale pointer -- and
+       anything added here that mutates the vector from inside this window would
+       dangle, which is why the dossier re-derives from partWinId instead of
+       caching an index. */
     BuildPart *bp = nullptr;
     for(BuildPart &p : g.vab.build.parts) {
         if(p.id == g.vab.partWinId) { bp = &p; break; }
@@ -7751,6 +7758,8 @@ void drawVabPartWindow(Game &g) {
         y = std::max(y, (float)vp->WorkPos.y);
         ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Appearing);
         g.vab.partWinPlaced = true;
+        g.vab.partWinOffset0 = bp->offset;
+        g.vab.partWinShift0 = bp->shift;
     }
 
     StaticBuilding *pad = homeCrewPad(g.sys);
@@ -7868,22 +7877,26 @@ void drawVabPartWindow(Game &g) {
         /* #1047: placement. The edge decides where a part MATES; these move it from
            there. "gap" is the authored "offset" -- a gap along the attach axis or
            the contact normal, until now only settable by hand in a ship JSON -- and
-           the shift is metres in the PARENT's frame, the frame a surface contact's
-           "point"/"normal" are authored in. Both land in the SOLVED pose rather
-           than beside it, so a part added to a moved part hangs off where the moved
-           part went; "on the ship" is what the solve made of the request, and a
-           child's row moves by the same amount as its parent's. 0.05 m a click,
-           0.5 m with Shift held. Nothing checks for overlap: a part floated off its
-           neighbours is the builder's call, and it welds where it was left. The gap
-           clamps at 0 because the loader refuses a negative "offset" -- a button
-           that went negative would save a file the game cannot load. The rows go
-           through uiText (#601) so --ui-list prints the numbers the builder reads.
-           The root has no edge to move along: the ship frame is built on it. */
+           the shift is metres in the PARENT's frame (see ShipPart::shift: its Z is
+           the parent's stack axis, not the contact normal), which is why the row
+           says IN WHICH PART that frame belongs to. Both land in the SOLVED pose
+           rather than beside it, so a part added to a moved part hangs off where
+           the moved part went; "on the ship" is what the solve made of the request,
+           and a child's row moves by the same amount as its parent's. 0.05 m a
+           click, 0.5 m with Shift held across the click. Nothing checks for
+           overlap: a part floated off its neighbours is the builder's call, and it
+           welds where it was left. The gap clamps at 0 because the loader refuses a
+           negative "offset" -- a button that went negative would save a file the
+           game cannot load. Both rows print AFTER the buttons, so on the frame a
+           click lands they describe the same pose rather than one step apart, and
+           both go through uiText (#601) so --ui-list sees the numbers. The root has
+           no edge to move along, and says so: the ship frame is built on it. */
         if(bp->parent >= 0) {
             ImGui::Separator();
+            /* The parent always precedes its child in construction order
+               (recomputePoses asserts it), so indexing here is safe. */
+            const BuildPart &par = g.vab.build.parts[(size_t)bp->parent];
             const double pstep = (ImGui::GetIO().KeyMods & ImGuiMod_Shift) ? 0.5 : 0.05;
-            uiText("gap %.2f m  shift %+.2f %+.2f %+.2f m  step %.2f",
-                   bp->offset, bp->shift.x, bp->shift.y, bp->shift.z, pstep);
             bool moved = false;
             if(ImGui::Button("gap-##pos")) { bp->offset = std::max(0.0, bp->offset - pstep); moved = true; }
             ImGui::SameLine();
@@ -7902,13 +7915,31 @@ void drawVabPartWindow(Game &g) {
             if(ImGui::Button("z+##pos")) { bp->shift.z += pstep; moved = true; }
             ImGui::SameLine();
             if(ImGui::Button("reset##pos")) {
-                bp->offset = 0.0;
-                bp->shift = glm::dvec3(0.0);
+                /* Back to what the design said when this card opened, not to zero:
+                   "gap" is an AUTHORED field, and the editor has no undo, so a
+                   reset that flattened it would quietly re-gap a joint a player
+                   saved by hand. Snapshot taken at partWinPlaced. */
+                bp->offset = g.vab.partWinOffset0;
+                bp->shift = g.vab.partWinShift0;
                 moved = true;
             }
-            if(moved) { g.vab.build.recomputePoses(); }
+            if(moved) {
+                g.vab.build.recomputePoses();
+                printf("[vab] placement %s: gap %+.2f m shift %+.2f %+.2f %+.2f m\n",
+                       bp->id.c_str(), bp->offset, bp->shift.x, bp->shift.y,
+                       bp->shift.z);
+            }
+            /* After the buttons: a click both requests and solves in one frame, so
+               printing the request first would show yesterday's request next to
+               today's pose. */
+            uiText("in %s: gap %.2f m  shift %+.2f %+.2f %+.2f m  step %.2f",
+                   par.def != nullptr ? par.def->label().c_str() : par.id.c_str(),
+                   bp->offset, bp->shift.x, bp->shift.y, bp->shift.z, pstep);
             uiText("on the ship: %+.2f %+.2f %+.2f m",
                    bp->localPos.x, bp->localPos.y, bp->localPos.z);
+        } else {
+            ImGui::Separator();
+            ImGui::TextDisabled("placement: root -- the ship frame is built on it");
         }
     }
     ImGui::End();
@@ -8189,8 +8220,10 @@ void drawVabUI(Game &g) {
         if(stab.valid) {
             /* Same +-0.005 verdict as the flight window's SM row (#1106 review):
                %+.2f prints +0.00 either way, and one law must not call the same
-               margin "restoring" on the pad and "(neutral)" in the air. */
-            ImGui::Text("Aero: CLa %.1f m2/rad  SM %+.2fm %s",
+               margin "restoring" on the pad and "(neutral)" in the air. Through
+               uiText (#601): a placement shift moves the part this margin is
+               measured from, so the suite has to be able to read the number. */
+            uiText("Aero: CLa %.1f m2/rad  SM %+.2fm %s",
                         stab.slope, stab.margin,
                         stab.margin > 0.005
                             ? "restoring"
@@ -8198,8 +8231,10 @@ void drawVabUI(Game &g) {
         } else {
             /* Dashed, not zeroed: LiftSlopeSum::usable refuses to quote where the
                average of a cancelled sum landed (#454's Np=+15.9 m lie). The reason
-               stays off the row -- an instrument reads "-", the manual says why. */
-            ImGui::TextDisabled("Aero: CLa %.1f m2/rad  SM -", stab.slope);
+               stays off the row -- an instrument reads "-", the manual says why.
+               Registered like the row above so the pair has one channel: which half
+               of the pair printed is the fact a case can then pin. */
+            uiTextDisabled("Aero: CLa %.1f m2/rad  SM -", stab.slope);
         }
         /* #1106: this row walks SURFACES -- a hull part's slope needs its projected
            silhouette, which the pad has no geometry for. A build that opts parts

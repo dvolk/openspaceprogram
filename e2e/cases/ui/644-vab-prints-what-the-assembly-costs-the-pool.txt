@@ -51,10 +51,14 @@ EXPECT [uilist] window="VAB" label="EC: full drums need 3075 W, store runs them"
 EXPECT [uilist] window="Reaction Wheel (4.5m)##wheel_1" label="Power: 2250 W while commanding (one drum at full demand)"
 FORBID error:
 FORBID FAILED
-# Four rows and not three or five: the two terms, the rated drum figure, and the two
-# verdicts this hull earns. A verdict that printed on a hull that does not need one, or a
-# term that moved into a second row, changes this count (#650/#653: count what was drawn).
-CHECK len([l for l in out.split("\n") if 'window="VAB"' in l and l.rstrip().endswith(" text")]) == 4
+# Five rows and not four or six: the two terms, the rated drum figure, the two
+# verdicts this hull earns, and the pad's Aero pair -- one of the CLa/SM halves (#1047's
+# review pass put that row in the registry, since a part's placement shift moves the
+# margin it prints and a case has to be able to read it; power_test lifts nothing, so the
+# dashed half is the one drawn). A verdict that printed on a hull that does not need one,
+# or a term that moved into a second row, changes this count (#650/#653: count what was
+# drawn).
+CHECK len([l for l in out.split("\n") if 'window="VAB"' in l and l.rstrip().endswith(" text")]) == 5
 # The verdicts are the same arithmetic the sim runs (powerTick), read off the screen rather
 # than restated here: the at-rest drain is gen taken off const, and the demand the gate
 # weighs is const plus the rated drum figure. Bands, not equality: every figure in the dump
