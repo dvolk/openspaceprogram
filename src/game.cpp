@@ -1418,6 +1418,11 @@ void Game::clearEphemeralState() {
        reporting a mate the player just un-did -- and name a hull of the old world while
        doing it. */
     dock_go_at = -1.0;
+    /* #1243: a world's buildings die with it (TerrainBody::pads), so an id held across
+       a teardown names nothing -- or worse, whichever building the next system places
+       under that id. The strip belongs to the world, not to the player's setup, so it
+       resets here rather than surviving the way the planner's knobs do. */
+    hlsTarget.clear();
     /* Per-active-ship, and a teardown has none. Not the only place this needs
        clearing: ui_remove_vehicle hands control to a successor, which must not
        inherit the latch, so it clears its own (game.cpp). */

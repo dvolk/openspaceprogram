@@ -38,6 +38,7 @@
 #include "orbitsample.h" // OrbitSampleCache + open-arc sampling
 #include "orbitmap.h"    // OrbitMap + contrastingColor
 #include "equirect.h"    // equirectLonLat / equirectDir
+#include "hls.h"         // the Dock/HLS window's heading-and-landing readout (#1243)
 #include "surfmap.h"     // surfmapShade / surfmapWraps + surfmapCompute
 #include "texture.h"     // make_texture_r8
 #include "vab.h"         // the editor ops (drawVabUI)
@@ -6557,10 +6558,115 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     }
 }
 
+/* The heading-and-landing half of the Dock/HLS window (#1243): distance, localizer,
+   glidescope. Every figure comes out of hls::measure() -- the one pure answer that
+   tests/test_hls.cpp pins -- so a number a pilot reads cannot disagree with a number a
+   case asserts, the way #1026 made the dock gate and the Docking dial agree. Nothing is
+   compared to a threshold HERE: kCourseDeg and kGlideDeg are printed beside the figures
+   they describe rather than being re-decided on the way to the screen, because there is
+   no landing rule yet to disagree with. */
+static void drawHlsBlock(Game &g, Vehicle *a, const StaticBuilding *nav) {
+    const hls::Read h = hls::situation(a, nav, g.time);
+    /* Named like the docking panel names its pair: the active hull changes under this
+       window (the ship list, a dock, a split) and a panel of bare figures would be
+       describing whichever hull it is drawing rather than the one the player picked. */
+    uiText("%s -> %s", a->displayName().c_str(), nav->display_name.c_str());
+    if(h.why != hls::Read::Measured) {
+        /* A refusal in words, because an empty panel reads as a broken panel. Orbital
+           is the one that needs the sentence most: the station IS in the list, and the
+           approach to it is the dial below rather than a runway frame drawn on a body
+           it is not standing on. */
+        uiText("%s", hls::whySentence(h.why));
+    } else {
+        const bool funnel = nav->hasFlag("RUNWAY");
+        if(funnel) {
+            /* The two-digit number carries the direction (the "runway 27" habit) because
+               a strip is flown from both ends and the panel has to name which one it is
+               measuring -- #1243's runway-vs-space-port complication. The raw heading
+               rides beside it, since a designation is rounded to a 10 deg bucket. */
+            uiText("runway %02d: fly %.0f deg", h.designation, h.landHdgDeg);
+        } else {
+            uiText("approach heading %.0f deg", h.landHdgDeg);
+        }
+        char dist[32];
+        uiText("%s out, %+.1f deg off course (%+.0f m)",
+               fmt_dist(h.dist, dist, sizeof dist), h.offCourseDeg, h.across);
+        uiText("%.0f m above the deck, path %+.1f deg", h.above, h.pathDeg);
+        if(funnel) {
+            uiText("%+.0f m vs the %.1f deg funnel", h.glideErr, hls::kGlideDeg);
+        }
+        uiText("closing %+.1f m/s, sinking %+.1f m/s", h.closing, h.sink);
+        if(h.tracking) {
+            uiText("track %+.1f deg off the extension", h.trackErrDeg);
+        } else {
+            uiTextDisabled("no track: too slow to have a heading");
+        }
+    }
+    /* The same 2 Hz instrument cadence the docking half of this window prints on, and
+       the same reason: this is a gauge, so a per-frame print is a log nobody reads, and
+       a printed line is the only way a case can EXPECT a number a pilot actually saw.
+       Only while the window is open, which is a choice the player made. at=/size= is the
+       anchor pin (#1026); the width gate keeps a pre-anchor placeholder rect out of it. */
+    if(ImGui::GetTime() >= g.hud.hls_next_read
+       && ImGui::GetWindowSize().x > 64.0f) {
+        g.hud.hls_next_read = ImGui::GetTime() + kDockReadSec;
+        const ImVec2 wp = ImGui::GetWindowPos();
+        const ImVec2 wsz = ImGui::GetWindowSize();
+        /* track= prints only when there IS a ground track, so a case that reads it
+           against a parked hull sees the row without the field rather than a number
+           nobody was told (the aprg=/aoa= dash convention, kept as an absent key
+           because there is no dash on a figure that was never drawn). */
+        char trk[32] = "";
+        if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f", h.trackErrDeg); }
+        printf("[hls] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f along=%.1f across=%+.1f"
+               " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%.1f rwy=%d"
+               " clos=%+.2f sink=%+.2f%s at=%.0f,%.0f size=%.0f,%.0f\n",
+               a->displayName().c_str(), nav->display_name.c_str(),
+               hls::whyToken(h.why), h.dist, h.along, h.across, h.above,
+               h.offCourseDeg, h.pathDeg, h.glideErr, h.landHdgDeg, h.designation,
+               h.closing, h.sink, trk, wp.x, wp.y, wsz.x, wsz.y);
+    }
+}
+
 void drawUIDock(Game &g) {
     drawWin(g, W_Dock, [&] {
         Vehicle *a = g.ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
+        /* One window, two instruments (#1243). The strip cannot be a row in the Target
+           window: a transfer row has to be PLAN-ABLE, and a pad standing on the ground
+           has no conic about the body for the solver to aim at (flight/873-c pins that
+           exclusion rather than leaving it out). So the panel asks its own question --
+           which strip am I flying to -- and picking one takes the panel over: a pilot
+           lining up for a runway wants distance, course and path, not a port-to-port
+           dial for a mate nobody armed. Clearing the row gives the dial back. */
+        StaticBuilding *nav = nullptr;
+        if(a->m_parent != nullptr) {
+            for(StaticBuilding *p : a->m_parent->pads) {
+                if(p->id == g.hlsTarget) { nav = p; break; }
+            }
+            /* Rows are the buildings on the hull's own body: a strip you are not above
+               is not a landing. An orbital station stays a row and says so in the block
+               below, because "where can I go" should list what is there rather than hide
+               it. Ids are the handle buildings.h keys placements by, so the selection is
+               an id and re-resolves every frame -- the same reason the transfer planner
+               keys its selection by identity (#276). */
+            const char *cur = nav != nullptr ? nav->display_name.c_str() : "none";
+            if(uiBeginCombo("Nav target", cur)) {
+                if(ImGui::Selectable("none", nav == nullptr)) { g.hlsTarget.clear(); }
+                for(StaticBuilding *p : a->m_parent->pads) {
+                    ImGui::PushID(p->id.c_str());
+                    if(ImGui::Selectable(p->display_name.c_str(), p == nav)) {
+                        g.hlsTarget = p->id;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+        }
+        if(nav != nullptr) {
+            drawHlsBlock(g, a, nav);
+            return;
+        }
         /* One answer, from the same pass the dock gate runs (Vehicle::dockSituation),
            so what the dial draws is what the gate measured, not a second opinion. */
         const Vehicle::DockSit s = a->dockSituation();

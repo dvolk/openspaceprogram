@@ -1,0 +1,224 @@
+// hls.h -- the heading-and-landing situation for a ground target (#1243).
+//
+// A localizer and a glidescope are one frame and five projections, so the answer
+// lives here as PURE math: Runway and measure() take vectors and hand back
+// vectors -- no Game, no hull, no pad, no Bullet -- so tests/test_hls.cpp links
+// nothing but itself and pins the exact figures a pilot reads (the buildingair.h
+// and losses.h pattern). hls.cpp is the thin end: it fills a Runway from a
+// building's pose law and a hull's COM state, and says the two things only the
+// world can tell (which body, orbital or not).
+//
+// WHY A SEPARATE TARGET AT ALL. TransferPlanner::XferTarget is a PLAN-ABLE row:
+// targetState() owes the solver a conic about the focus body, and a pad standing on
+// the ground has none -- which is why flight/873-c pins pads OUT of that list on
+// purpose rather than leaving them out. "Which strip am I flying to" is a different
+// question from "what do I burn at", so it gets its own selection and its own
+// readout, and the planner's law stays untouched. The choice is argued on #1243.
+//
+// THE FRAME. Everything below is the body's ROTATING frame: where a surface pad
+// stands, where an air platform rides the wind, and where the HUD reads its own
+// Hdg/lat/lon rows (render.cpp's surf_pos/surf_vel). A surface pad does not move in
+// that frame; a balloon platform does, by the wind, which is why closing and sink
+// use the RELATIVE velocity rather than the hull's.
+//
+// MEASURED FROM. The deck ORIGIN. buildings.h defines height_m as the building
+// origin above the terrain, and for a space pad that origin is the deck top, so
+// `above` is height above the touchdown surface. For a long strip the origin sits at
+// its CENTRE, so along/dist read short by half the strip once you are close
+// (ksc_runway: 450 m of a 900 m deck). A threshold would fix that and no shipped
+// building can name one yet -- #1246, rather than a field invented here.
+#pragma once
+
+#include <cassert>
+#include <cmath>
+#include <numbers>
+
+#include <glm/glm.hpp>
+
+#include "equirect.h"  // equirectEast/North, wrapSignedDeg: the one lon/lat law
+#include "orbit.h"     // projectVecOntoPlane, wrapAngleToPositive
+
+class Vehicle;
+class StaticBuilding;
+
+namespace hls {
+
+/* The strip as its building describes it. `axis` is the building's long axis
+   (buildings.h: buildingOrient spins local +X about local up; vehicle.cpp:1214
+   stands a hull nose along it). It is a LINE, not a direction to fly: which END the
+   approach comes in from is the hull's business, decided in measure() the way a real
+   approach takes the threshold nearest you. */
+struct Runway {
+    glm::dvec3 origin = glm::dvec3(0.0);
+    glm::dvec3 vel = glm::dvec3(0.0);   // the deck's own motion (0 on the ground)
+    glm::dvec3 up = glm::dvec3(0.0, 1.0, 0.0);
+    glm::dvec3 axis = glm::dvec3(1.0, 0.0, 0.0);
+    /* Does this site have a constant-angle funnel to compare against? A RUNWAY-flagged
+       pad does. A space-port pad does not: a rocket comes down a curve, and printing
+       "212 m below the 3 deg path" for it would be advice nobody authored. */
+    bool funnel = false;
+};
+
+/* The funnel, in degrees, for a site that has one. The real-world habit rather than a
+   law of this game -- nothing in the physics reads it -- named here so the figure the
+   window prints and a test pins cannot disagree about what "on the path" means (the
+   kDockRung* pattern in vehicle.h). */
+inline constexpr double kGlideDeg = 3.0;
+/* Half-width of the on-course band, degrees. Same habit, same reason. */
+inline constexpr double kCourseDeg = 2.0;
+/* Below this horizontal speed the ground track has no direction to compare against the
+   strip, so trackErrDeg would be the contact solver's jitter rather than a heading. The
+   game asks this question twice elsewhere -- kAoAFlowFloor for a flow, kConicSpeedFloor
+   for a plane -- and neither fits: this is about a pilot turning toward a line, and 1 m/s
+   is well under any airframe's stall while staying far above a parked hull's jitter. */
+inline constexpr double kTrackFloorMps = 1.0;
+/* Within this of the deck origin there is no ruler to read: the strip's own scale is
+   larger than the distance, and along/across would be noise wearing instrument clothes. */
+inline constexpr double kMeasureFloorM = 1.0;
+
+struct Read {
+    /* Order is the order situation() asks them, so a refusal says the first true thing
+       rather than whichever check happened to be written first. */
+    enum Why : unsigned char {
+        NoTarget,   // nothing picked to fly toward
+        OtherBody,  // that strip is on a world this hull is not on
+        Orbital,    // the target is an orbital building: no local horizon, so that approach is docking's
+        AtDeck,     // within kMeasureFloorM of the deck origin
+        Measured,   // every figure below means something
+    };
+    Why why = NoTarget;
+
+    double dist = 0.0;    // m, straight line to the deck origin
+    double along = 0.0;   // m out along the strip from its origin, never negative
+    double across = 0.0;  // m off that line; + = the RIGHT of a pilot flying in to land
+    double above = 0.0;   // m above the deck plane
+
+    double closing = 0.0; // m/s, + = the distance shrinking
+    double sink = 0.0;    // m/s, + = descending toward the deck plane
+
+    /* The localizer needle: the angle between the strip's extended centreline and the
+       line out to this hull, + = the hull sits right of it. It is the angular form of
+       across, and the one that means anything at range -- kCourseDeg is the band. */
+    double offCourseDeg = 0.0;
+    /* How high the strip sits above the horizon as seen from here. On a 3 deg funnel
+       this reads 3.0 the whole way in, which is what makes it distance-free and why a
+       glidescope is drawn this way rather than as a height. */
+    double pathDeg = 0.0;
+    /* m above (+) the authored funnel; only meaningful when the Runway has one. */
+    double glideErr = 0.0;
+    /* The ground track against straight-in at this end: + = tracking to the right of
+       the direction of flight that landing here takes. False when there is no ground
+       track to speak of, which is the state a parked hull is in. */
+    double trackErrDeg = 0.0;
+    bool tracking = false;
+
+    /* The heading flown when landing on the end being approached: 0 = north, 90 = east,
+       read in equirect.h's basis exactly as the HUD's Hdg row is. `designation` is the
+       two-digit habit on top of it -- the number that carries the direction so the panel
+       does not have to imply it (#1243's runway/space-port complication). */
+    double landHdgDeg = 0.0;
+    int designation = 0;   // 01..36; 0 when there is no strip to name
+
+    /* Unit vector from the deck origin out toward this hull along the strip, i.e. the
+       approach corridor. A hull flying IN to land travels -course. Everything above is
+       resolved on this; a painter drawing the localizer later reads it rather than
+       picking an end for itself. */
+    glm::dvec3 course = glm::dvec3(0.0);
+};
+
+/* One answer for one hull and one strip, all in the body's rotating frame. */
+inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec3 &hullVel) {
+    constexpr double r2d = 180.0 / std::numbers::pi;
+    constexpr double d2r = std::numbers::pi / 180.0;
+    Read r;
+    const glm::dvec3 up = glm::normalize(rw.up);
+    glm::dvec3 axis = glm::normalize(rw.axis);
+    /* buildingOrient spins about up and buildingair builds from an ENU basis, so the
+       deck's long axis is horizontal by construction. If this ever fires, a caller
+       handed over a basis it did not derive from a building. */
+    assert(std::fabs(glm::dot(axis, up)) < 1e-9);
+
+    const glm::dvec3 rel = hullPos - rw.origin;
+    r.dist = glm::length(rel);
+    if(!(r.dist > kMeasureFloorM)) {
+        r.why = Read::AtDeck;
+        return r;
+    }
+
+    /* Which end: the one this hull is standing off, as an approach picks the threshold
+       nearest it. After this, `course` points from the deck out toward the hull. */
+    double along = glm::dot(rel, axis);
+    if(along < 0.0) { axis = -axis; along = -along; }
+    r.course = axis;
+    /* A pilot flying -course has their right hand at cross(-course, up), which by
+       anti-commutativity is cross(up, course). */
+    const glm::dvec3 right = glm::cross(up, axis);
+    r.along = along;
+    r.across = glm::dot(rel, right);
+    r.above = glm::dot(rel, up);
+
+    /* Relative to the DECK, so a hull sitting still on a drifting air platform reads
+       closing 0 rather than the wind. */
+    const glm::dvec3 relVel = hullVel - rw.vel;
+    r.closing = -glm::dot(relVel, rel / r.dist);
+    r.sink = -glm::dot(relVel, up);
+
+    r.offCourseDeg = std::atan2(r.across, along) * r2d;
+    r.pathDeg = std::atan2(r.above, along) * r2d;
+    if(rw.funnel) { r.glideErr = r.above - along * std::tan(kGlideDeg * d2r); }
+
+    const glm::dvec3 east = equirectEast(up);
+    const glm::dvec3 north = equirectNorth(up, east);
+    /* Landing on this end means flying -course, so that is the heading the designation
+       numbers. lround of a heading in [0,360) can only reach 36 or 0, and 0 degrees of
+       the compass is the same strip as 36. */
+    r.landHdgDeg = wrapAngleToPositive(
+        std::atan2(-glm::dot(axis, east), -glm::dot(axis, north))) * r2d;
+    const int num = (int)std::lround(r.landHdgDeg / 10.0);
+    r.designation = num == 0 ? 36 : num;
+
+    const glm::dvec3 hor = projectVecOntoPlane(relVel, up);
+    r.tracking = glm::length(hor) >= kTrackFloorMps;
+    if(r.tracking) {
+        const double trk = wrapAngleToPositive(
+            std::atan2(glm::dot(hor, east), glm::dot(hor, north)));
+        r.trackErrDeg = wrapSignedDeg((trk - glm::radians(r.landHdgDeg)) * r2d);
+    }
+    r.why = Read::Measured;
+    return r;
+}
+
+/* The game-side entry (#1243): resolve one building's pose law and one hull's COM
+   state into the frame measure() wants, and answer the two questions only the world
+   can -- is the strip on the body this hull is on, and is it standing on the ground at
+   all. Defined in hls.cpp, where StaticBuilding and Vehicle are complete; everything
+   above stays free of both so the unit test links nothing but itself. */
+Read situation(Vehicle *hull, const StaticBuilding *pad, double time);
+
+/* How a verdict is SAID, one table for the token a test greps and the sentence a pilot
+   reads (the kDockWhy pattern in vehicle.cpp: two spellings of one refusal is how a
+   verdict ends up empty in one place and stale in the other). */
+inline const char *whyToken(Read::Why w) {
+    switch(w) {
+        case Read::NoTarget:   return "notarget";
+        case Read::OtherBody:  return "otherbody";
+        case Read::Orbital:    return "orbital";
+        case Read::AtDeck:     return "ondeck";
+        case Read::Measured:   return "measured";
+    }
+    assert(false);
+    return "?";
+}
+inline const char *whySentence(Read::Why w) {
+    switch(w) {
+        case Read::NoTarget:   return "no landing target picked";
+        case Read::OtherBody:  return "that strip is on another world";
+        case Read::Orbital:    return "that target is in orbit: docking is the approach for it";
+        case Read::AtDeck:     return "you are standing on the strip";
+        case Read::Measured:   return "on approach";
+    }
+    assert(false);
+    return "?";
+}
+
+}  // namespace hls

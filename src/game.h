@@ -301,6 +301,9 @@ struct HudState {
        reads it, warped or not: a gauge that goes quiet at 100x is a gauge that stops
        existing exactly when the hulls are being flown hardest. */
     double dock_next_read = 0.0;
+    /* #1243: the same cadence for the Dock/HLS window's [hls] line -- one window, one
+       instrument tick, whichever half of it is being drawn. */
+    double hls_next_read = 0.0;
 };
 
 /* VAB editor SESSION state (Game::vab), not save state: the build tree round-trips
@@ -871,6 +874,17 @@ struct Game {
        the absorbed hull is retired -- there is nothing left to point at. */
     std::string dock_go_a, dock_go_b;
     double dock_go_at = -1.0;   // Game::currentTime (wall), -1 = never
+
+    /* #1243: which ground building this hull is flying toward, by StaticBuilding::id
+       (unique across the system -- buildings.h), "" for none. A SEPARATE selection from
+       TransferPlanner::xfer_sel on purpose: a transfer row has to be plan-able, and a pad
+       on the ground has no conic about the body for the Lambert solver to aim at, which is
+       what flight/873-c pins. "Which strip am I landing on" asks a different question, so
+       it gets its own row list (every building on the hull's own body) and its own readout
+       in the Dock/HLS window. It is per-world, and it resolves against whatever body the
+       hull is on now: a Kerbin strip keeps its selection through a Mun sortie and reads
+       again on the way home. */
+    std::string hlsTarget;
 
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
     double currentTime = 0.001 * (double)(SDL_GetTicks());
