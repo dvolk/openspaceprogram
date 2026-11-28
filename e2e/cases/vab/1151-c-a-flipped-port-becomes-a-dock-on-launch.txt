@@ -1,5 +1,5 @@
 NAME a-flipped-port-becomes-a-dock-on-launch
-CLAIM Flipping which stack end mates turns a port-on-port stack into a dock the hull can split along.
+CLAIM Flipping which stack end mates turns a port-on-port stack into a dock the hull can split along, and the card names the half that leaves.
 KIND invariant
 # #1151's VAB half, and the end of the loop 1151-a/1151-b start. res/ships/port_stack.json
 # stacks two r1 ports the natural way -- port_1.top meets port_2.bottom -- which solves as
@@ -22,10 +22,16 @@ KIND invariant
 # count is exactly one across the run -- the through-stack that existed before the click
 # made none, and nothing after it makes another.
 #
-# U afterwards is the claim's other half: the split-off hull takes the fallback name
-# "<def> <part id>" -- the VAB has no way to name a pre-docked pair yet -- and the mass log
-# (#367) shows two hulls of two parts at 646.87 kg each, which add back to the 1293.74 kg
-# that launched. Redocking is pinned by 1151-b, not here.
+# U afterwards is the claim's other half: the split-off hull leaves with the NAME the card
+# gave it, and the mass log (#367) shows two hulls of two parts at 646.87 kg each, which
+# add back to the 1293.74 kg that launched. The name is part of authoring the seam rather
+# than a bonus on top: unnamed, the half leaves as "<def> <part id>", which makes the toast
+# read like a name collision ("Undocked port_stack port_2"). A ship file could always say
+# it -- "undock_as" -- and the editor could not, which is what the card's field is for. The
+# fallback itself stays what it was for a def that still says nothing (1151-a's pair names
+# itself in its JSON, so nothing here pins the fallback but port_stack.json carries no
+# undock_as and the field's blank hint says what would happen).
+# Redocking is pinned by 1151-b, not here.
 #
 # The launch needs a warp press: a ship launched from the editor starts PAUSED, so without
 # '.' the sim never advances past t=0 and a scripted U never fires.
@@ -45,6 +51,7 @@ ARGS --sim-mouse 9300,0,CUR,CUR,RMB
 ARGS --ui-list 9800
 ARGS --ui-click 10500,"Docking Port (2m)##port_2/flip##pos"
 ARGS --ui-list 11200
+ARGS --ui-type 11700,"Docking Port (2m)##port_2/name the hull that leaves##pos",Hopper
 ARGS --ui-click 12000,"VAB TopBar/##vabscn"
 ARGS --ui-click 12500,"##Combo_00/rot-orbit"
 ARGS --ui-click 13000,"VAB TopBar/LAUNCH"
@@ -52,9 +59,10 @@ ARGS --sim-press 14000,0,PERIOD
 ARGS --sim-press 18500,0,U
 EXPECT [vab] loaded port_stack (4 parts)
 EXPECT [vab] flip port_2 on port_1: top <-> top (was top <-> bottom)
-EXPECT [dock] authored seam: 'port_1' <-> 'port_2' as 'port_stack port_2'
+EXPECT [vab] name the hull leaving 'port_2' as "Hopper"
+EXPECT [dock] authored seam: 'port_1' <-> 'port_2' as 'Hopper'
 EXPECT [vab] launched 'port_stack' (4 parts)
-EXPECT [toast] Undocked port_stack port_2
+EXPECT [toast] Undocked Hopper
 EXPECT [undock] t=
 # Exactly one authored seam in the whole run: the through-stack that stood before the
 # click made none, the flipped pair made one, and launching did not make a second.
@@ -65,7 +73,10 @@ CHECK out.index('[vab] flip port_2') < out.index('edge: top on port_1 <-> top on
 # The button is a real one: drawn, visible, and not greyed out for a stack edge.
 CHECK (lambda rows: len(rows) >= 2 and all(" disabled" not in r and " clipped" not in r for r in rows))([l for l in out.splitlines() if '[uilist]' in l and 'label="flip##pos"' in l])
 # The split is two hulls of two parts each, and their mass is the launched mass.
-CHECK (lambda rows: (lambda a, b: a and b and a[-1][1] == 2 and b[-1][1] == 2 and a[-1][3] == 0 and b[-1][3] == 0 and abs(a[-1][2] - b[-1][2]) < 1e-6 and abs(a[-1][2] + b[-1][2] - max(r[2] for r in rows)) < 0.01)([r for r in rows if r[0] == "port_stack"], [r for r in rows if r[0] == "port_stack port_2"]))([(m.group(1), int(m.group(2)), float(m.group(3)), int(m.group(4))) for m in re.finditer(r'\[mass\] t=[0-9.]+s ship="([^"]+)" parts=(\d+) mass=([0-9.]+) kg.*?railed=(\d)', out)])
+CHECK (lambda rows: (lambda a, b: a and b and a[-1][1] == 2 and b[-1][1] == 2 and a[-1][3] == 0 and b[-1][3] == 0 and abs(a[-1][2] - b[-1][2]) < 1e-6 and abs(a[-1][2] + b[-1][2] - max(r[2] for r in rows)) < 0.01)([r for r in rows if r[0] == "port_stack"], [r for r in rows if r[0] == "Hopper"]))([(m.group(1), int(m.group(2)), float(m.group(3)), int(m.group(4))) for m in re.finditer(r'\[mass\] t=[0-9.]+s ship="([^"]+)" parts=(\d+) mass=([0-9.]+) kg.*?railed=(\d)', out)])
+# The name is the card's, not the fallback's: without the field the split-off hull
+# would answer to "<def> <part id>", and every figure above would still pass.
+FORBID Undocked port_stack port_2
 FORBID Nothing docked to undock
 FORBID Cannot dock
 FORBID REFUSED

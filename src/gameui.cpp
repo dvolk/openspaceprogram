@@ -8091,6 +8091,34 @@ void drawVabPartWindow(Game &g) {
             } else {
                 uiTextDisabled("edge: surface -- no stack ends to choose");
             }
+            /* #1151: what the half that LEAVES this seam is called. A ship file has
+               always been able to say it ("undock_as", read by
+               Vehicle::noteAuthoredDockSeams); the editor had no way to, so a pair
+               flipped here left as "<def> <part id>" and the undock toast read like a
+               name collision. Only a port stacked on a port can become a seam, so the
+               field appears there rather than on every part, where it could never mean
+               anything. */
+            if(bp->def != nullptr && par.def != nullptr
+               && bp->def->docking_port && par.def->docking_port) {
+                if(g.vab.nameEditId != bp->id) {
+                    g.vab.nameEditId = bp->id;
+                    snprintf(g.vab.nameEdit, sizeof g.vab.nameEdit, "%s",
+                             bp->undockAs.c_str());
+                }
+                if(ImGui::InputText("name the hull that leaves##pos", g.vab.nameEdit,
+                                    sizeof g.vab.nameEdit)) {
+                    bp->undockAs = g.vab.nameEdit;
+                    printf("[vab] name the hull leaving '%s' as \"%s\"\n",
+                           bp->id.c_str(), bp->undockAs.c_str());
+                    fflush(stdout);
+                }
+                if(bp->undockAs.empty()) {
+                    /* The fallback spelled out instead of waiting to surprise the
+                       player in a toast. */
+                    uiTextDisabled("blank leaves it as \"%s %s\"",
+                                   g.vab.build.name.c_str(), bp->id.c_str());
+                }
+            }
         } else {
             /* Registered like the two rows the root does not have: "why is there
                no placement block here" is a fact the player reads, and a plain

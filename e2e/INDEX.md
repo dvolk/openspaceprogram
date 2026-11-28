@@ -359,7 +359,7 @@ judgement. Select by number, name or path, e.g.
 | `vab/1078-a-small-ladders-click-place.txt` | invariant | A 0.5 m ladder armed from the palette surface-places on a tank click and launches with the ship. |
 | `vab/1120-a-catalog-rcs-rating-needs-authored-bells.txt` | invariant | A parts catalog that rates RCS without authoring bells is refused at boot and named, instead of booting a hull that thrusts six ways from its CoM. |
 | `vab/1133-a-vab-polar-pad-in-the-dropdown.txt` | invariant | The VAB site dropdown offers the polar pad and launches on it. |
-| `vab/1151-c-a-flipped-port-becomes-a-dock-on-launch.txt` | invariant | Flipping which stack end mates turns a port-on-port stack into a dock the hull can split along. |
+| `vab/1151-c-a-flipped-port-becomes-a-dock-on-launch.txt` | invariant | Flipping which stack end mates turns a port-on-port stack into a dock the hull can split along, and the card names the half that leaves. |
 | `vab/1170-cylinder-capsule-root-place.txt` | invariant | The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass. |
 | `vab/1229-a-fitted-ortho-views.txt` | invariant | Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box. |
 

@@ -403,6 +403,15 @@ struct VabState {
     int partWinMx = 0, partWinMy = 0;   // where it was opened (first-draw placement)
     bool partWinPlaced = false;
 
+    /* #1151: the draft for a seam's name -- the BuildPart::undock_as that says what
+       the half leaving the seam is called. imgui's InputText edits a char array rather
+       than a std::string, so the buffer is persistent (like saveName above) and
+       `nameEditId` says which part it belongs to: opening the card on another part
+       loads that part's name instead of leaving the last one on screen to be typed
+       into it. */
+    std::string nameEditId;
+    char nameEdit[64] = {0};
+
     /* The Staging window's table, cached against a content hash of the build
        (#293). The window redraws every frame; the build only changes when the
        player edits it, and a burn simulation costs 84-473 us on a real ship
