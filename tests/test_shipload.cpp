@@ -2361,6 +2361,16 @@ int main() {
         BuildShip again = BuildShip::fromShipDef(load_ship_def(ab, cat));
         CHECK(std::abs(again.parts[1].offset - 0.75) < 1e-9);
         CHECK(vnear(again.parts[1].authoredShift, glm::dvec3(0.0, 0.50, 0.0)));
+        /* ShipPart::shift promises both halves for a ROOT: inert, and still written
+           back. The inert half is pinned above (the whole tree equals the unshifted
+           one); this is the save half -- the number survives, and nothing moves. */
+        again.parts[0].shift = glm::dvec3(3.0, 0.0, 0.0);
+        CHECK(save_ship_def(again, ab));
+        ShipDef back = load_ship_def(ab, cat);
+        CHECK(vnear(back.parts[0].shift, glm::dvec3(3.0, 0.0, 0.0)));
+        BuildShip rt = BuildShip::fromShipDef(back);
+        CHECK(vnear(rt.parts[0].localPos, again.parts[0].localPos));
+        CHECK(vnear(rt.parts[1].localPos, again.parts[1].localPos));
         std::remove(ab);
     }
     // an occupied stack port refuses new attachments (the editor rule);
