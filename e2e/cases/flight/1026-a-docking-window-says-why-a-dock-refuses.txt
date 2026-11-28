@@ -29,7 +29,7 @@
 # initial_size rather than whatever the widest line happened to measure, so both this case
 # and 1026-b pin the same rect, and it only moves when someone changes uiwins.cpp or the
 # Resources bar above it on purpose. That rect is also what sizes the approach dial
-# (dockDialRadius, gameui.cpp) -- the ring takes whatever square the window has -- so the
+# (instrumentRadius, gameui.cpp) -- the ring takes whatever square the window has -- so the
 # pin doubles as "the instrument is the size the panel declares, not a collapsed one".
 # cap= IS THE GATE (#1152). Every other case that cares about the capture distance asks the
 # law in C++ or reads only a verdict here; this is the row where the pair's own distance
