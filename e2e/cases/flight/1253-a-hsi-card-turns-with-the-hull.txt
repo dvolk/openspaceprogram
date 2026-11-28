@@ -1,0 +1,83 @@
+NAME hsi-card-turns-with-the-hull
+CLAIM The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose.
+KIND invariant
+# #1253 made the landing readout a compass CARD. A card is drawn with ImDrawList, which is
+# hit-tested by nothing -- --ui-click cannot reach a needle, and there is no widget to
+# EXPECT -- so the window prints the geometry it drew next to the figures it measures, and
+# this case reads that. flight/1243-b owns the needle that points at the strip; this one
+# owns the two marks that describe the HULL, which need the hull moving in a way that
+# would wreck 1243-b's straight-in geometry.
+#
+# WHY THE SIGN MATTERS AND WHERE IT CAME FROM. A roll pointer on the wrong side is the
+# classic silent mirror: every number stays plausible, the card looks like an instrument,
+# and the pilot is told to bank into the sky that is going the wrong way. The game's sign
+# was measured before this case was written -- a hull held on the E key (Slot::RollRight)
+# runs roll=+4.7 -> +29.0 -> +76.0 deg on [surfinfo], so + is rolled right -- and the card
+# draws its pointer at the bearing +roll, i.e. clockwise from the top index, because
+# hsiAt() puts 0 deg at screen-up and grows it toward the right. Both halves of that chain
+# are pinned below: the key makes roll positive, and the drawn bearing (rollptr=) is the
+# SAME signed number rather than its mirror.
+#
+# THE CAP. The bezel is ruled to +-60 of bank and the pointer travels to 70 (kRollLimit-
+# Deg): past a steep bank an attitude indicator is not what you are flying by any more, and
+# a pointer that ran the whole circle would come back round onto the index at 360 and read
+# as wings level. The hold below drives the hull through 176 deg and past the wrap, so the
+# pin is not vacuous -- and the wrapped rows are the interesting ones: a hull at 190 deg
+# of bank is banked LEFT, so the pointer has to sit at -70, not +70.
+#
+# HEADING-UP, NOT ROLL-UP. The rose is turned by g.hud.view.heading alone, so rolling does
+# not spin the card: a roll through 176 deg of bank moves the nose's compass heading by
+# under 5 deg while the bank goes through the scale. That is the claim the viewhdg CHECK
+# makes -- if the card were drawn from the banked frame, the rose would swing with the roll
+# and the numbers would say so.
+#
+# Not pinned here, and worth knowing: the card's own pixels -- that the letters sit where
+# the bearings say they do, that the bars are the thickness and colour claimed -- are only
+# checkable by looking. The numbers they are drawn FROM are all pinned here or in 1243-b.
+ARGS --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1700,"Target/HSI"
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/KSC runway"
+ARGS --sim-press 5000,600,E
+ARGS --ui-list 4500
+EXPECT [uilist] window="HSI" label="skiff -> KSC runway"
+# Opened from the Target window's own row (#1253): the strip this card draws is picked
+# in that window, so its switch sits beside the Porkchop one rather than in the panel.
+EXPECT [uilist] window="Target" label="HSI"
+# The strip is picked mid-run, so the window's first ticks are the refusal.
+CHECK sum(1 for r in hsi if r["why"] == "measured") >= 8
+# A refusal invents no geometry: with no card on screen there is no bar to place and no
+# pointer to swing, so every drawn figure is absent rather than parked mid-box (the dash
+# convention, kept as None). The hull's own heading and bank still print -- they are
+# measurements of the hull, not marks the card made.
+CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None for r in hsi if r["why"] != "measured")
+CHECK all(r["cdil"] is not None and r["cdig"] is not None for r in hsi if r["why"] == "measured")
+# Wings level until the key lands, and hard after it: the hold carries the hull through
+# 150 deg of right bank and, past the 180 wrap, into left bank.
+CHECK max(r["roll"] for r in hsi) > 150.0
+CHECK min(r["roll"] for r in hsi) < -100.0
+CHECK abs([r for r in hsi if r["why"] == "measured"][0]["roll"]) < 0.5
+# The pointer's bearing IS the bank, same sign, capped at the end of its scale (the
+# kRollLimitDeg in drawHsiCard) -- and the cap engaged in both directions, so neither of
+# those clauses is vacuous. Only rows that drew a pointer are read here: the refusal rows
+# above have none.
+CHECK all(r["rollptr"] == max(-70.0, min(70.0, r["roll"])) for r in hsi if r["rollptr"] is not None)
+CHECK sum(1 for r in hsi if r["rollptr"] == 70.0) >= 1
+CHECK sum(1 for r in hsi if r["rollptr"] == -70.0) >= 1
+CHECK all((r["rollptr"] > 0.0) == (r["roll"] > 0.0) for r in hsi if r["rollptr"] is not None and abs(r["roll"]) > 0.05)
+# The pointer's PIXELS rather than its bearing, because a bearing on the right side still
+# draws on the wrong one: the triangle's tip was handed hsiAt(centre, R, rollptr, 0.83), so
+# its offset from the centre is a known distance on a known side. A CHECK's allowlist has no
+# sin, so the exact figure is taken where the bearing is known exactly -- the capped rows,
+# where 0.83 * sin(70 deg) = 0.78 of the card radius (measured: rad=114, rollx=+72 at
+# rollptr=+70.0, and -72 at -70.0). 1.5 px is the roundings on both.
+CHECK all(abs(abs(r["rollx"]) - 0.78 * r["rad"]) <= 1.5 for r in hsi if r["rollptr"] is not None and abs(r["rollptr"]) == 70.0)
+CHECK all(abs(r["rollx"]) <= 0.83 * r["rad"] + 1.0 for r in hsi if r["rollx"] is not None)
+CHECK all((r["rollx"] > 0.0) == (r["rollptr"] > 0.0) for r in hsi if r["rollx"] is not None and abs(r["rollptr"]) > 1.0)
+# And the rose did not come with it: through all of that bank the card's heading figure
+# stays within 5 deg of the 265 the bed asked for.
+CHECK all(abs(r["viewhdg"] - 265.0) < 5.0 for r in hsi)
+CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
+FORBID error:
+FORBID FAILED

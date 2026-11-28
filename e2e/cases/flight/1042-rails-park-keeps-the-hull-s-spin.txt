@@ -24,7 +24,8 @@ NAME rails-park-keeps-the-hull-s-spin
 CLAIM Parking a hull on rails and waking it keeps the spin it had: the docking dial's relative twist is the same figure on both sides of an F6 round trip, and not zero.
 KIND invariant
 ARGS --dock-test spin --time-accel 1 --timeout 6 --width 1280 --height 720
-ARGS --ui-click 1500,"Windows/Docking"
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1600,"Target/Docking"
 ARGS --sim-press 3000,0,F6,4500,0,F6
 EXPECT Dock-test (spin): the probe rolls at 4 deg/s about its own bore
 FORBID FAILED

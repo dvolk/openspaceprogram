@@ -17,7 +17,8 @@ NAME docking-window-blames-the-rails-not-the-ports
 CLAIM A dock whose target is still on the rails is reported as a rails state, in the gate's order, with no port figures invented for it.
 KIND invariant
 ARGS --dock-test misaligned --time-accel 0 --width 1280 --height 720 --timeout 2
-ARGS --ui-click 300,"Windows/Docking"
+ARGS --ui-click 300,"Windows/Target"
+ARGS --ui-click 400,"Target/Docking"
 EXPECT [dockwin] a="dockprobe" b="dockstation" why=targetrails at=821,144 size=451,470
 FORBID why=misaligned
 FORBID [dock] t=

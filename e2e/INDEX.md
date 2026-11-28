@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 502 |
+| `invariant` | a behaviour or a player route the game must keep | 503 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 60 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **584** |
+| | **total** | **585** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (203)
+## flight (204)
 
 | case | kind | pins |
 |---|---|---|
@@ -222,9 +222,10 @@ judgement. Select by number, name or path, e.g.
 | `flight/1223-a-start-ship-spawns-at-an-angle-of-attack.txt` | invariant | aoa= hands the hull the angle of attack the aero law measures (+ = nose above the flow), while pitch= leaves that angle at zero and moves the flight path instead. |
 | `flight/1236-xr2-takes-off-and-holds-its-line.txt` | golden | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
 | `flight/1243-a-target-window-defaults-to-no-plan.txt` | invariant | A selected target says why it has no plan, and the checkbox is what buys the plan back. |
-| `flight/1243-b-hsi-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets distance, localizer and glidescope rows in the HSI window, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over. |
+| `flight/1243-b-hsi-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets an HSI card whose needles point at the strip it chose, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over. |
 | `flight/1243-c-a-ground-target-plans-nothing.txt` | invariant | A ground target selected with planning asked for prints one refusal instead of a solution, takes no Lambert run, and gives the orbit map no plane. |
 | `flight/1250-a-cycling-ships-keeps-every-hull-on-its-conic.txt` | invariant | Cycling the active hull leaves every other hull on its own conic, to within its printed velocity. |
+| `flight/1253-a-hsi-card-turns-with-the-hull.txt` | invariant | The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose. |
 
 ## crew (43)
 

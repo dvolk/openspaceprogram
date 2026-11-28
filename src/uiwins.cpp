@@ -269,11 +269,15 @@ const WinDef kWins[W_Count] = {
            Measured early on: opened while the target was still on the rails it fitted to
            three text rows (364x122), and when the target woke the rest arrived below the
            fold -- the panel the player clicked for, hidden. So the size is declared, and
-           dockDialRadius() (gameui.cpp) makes the ring whatever square that leaves: at
+           instrumentRadius(2.0f) (gameui.cpp) makes the ring whatever square that leaves: at
            451x470 the radius is ~200 px, and resizing the window scales the instrument
            rather than revealing it. 470 also keeps the panel inside a 720-tall screen
            below its anchor (measured y=144).
-           Closed by default: with no port armed there is nothing to draw. */
+           Closed by default: with no port armed there is nothing to draw.
+           Not in the Windows panel (#1253): its checkbox is the TARGET window's, next to
+           the Porkchop one, because the panel answers about the target this hull is
+           closing on -- the same reason a porkchop grid's switch lives there and not in
+           the hub. */
         /* Named "Docking" again (#1253). #1243 renamed this "Dock/HLS" because the
            heading-and-landing readout had moved into it, on the argument that one
            window answering "what am I aiming at" beats two the player has to know the
@@ -288,7 +292,7 @@ const WinDef kWins[W_Count] = {
         .opts = { .slot = ui::Slot::TopRight, .below = "Resources",
                   .initial_size = ImVec2(451.0f, 470.0f),
                   .closable = true, .default_open = false },
-        .role = WinRole::Persistent, .inList = true,
+        .role = WinRole::Persistent, .inList = false,
     },
     [W_Hsi] = {
         /* The heading-and-landing window (#1243), on its own since #1253: until the
@@ -304,21 +308,38 @@ const WinDef kWins[W_Count] = {
            squarely over the Target window, whose own combo sits at 758,404. The two
            windows you use together, pick the strip and read the approach, cannot cover
            each other, and that pair is what flight/1243-b clicks.
-           320x280 keeps it inside the left column's free band: anchored at y=300 it
-           ends at 580, and the Orbital Map's own chrome starts at ~590 at 1920x1080.
-           380 reached to 680 and cut a notch out of the top of the map, which is the
-           same 6-px-overlap reads-as-one-window problem the W_DeltaV entry records.
+           451x470, the same size as the Docking window on purpose: these are the two
+           instrument windows that #1253 split apart, and a card and a dial drawn at
+           different sizes read as one of them being the minor instrument. instrumentRadius()
+           takes the largest square the window leaves, which measures 204 px of radius here
+           -- height-limited (470 - the one row of words above it - padding, halved) against
+           217 from the width -- against the docking ring's ~200.
+           The previous 320x290 was sized to stay out of the left column's way: anchored at
+           y=300 it ended at 590, just clear of the Orbital Map's window, which starts at
+           592 at 1920x1080 (BottomLeft, 480x480, its first chrome row registering at 620 and
+           its box bottoming at 1072). At 470 tall this window runs 300..770 and covers the
+           map's top 178 px, and that overlap is taken rather than fixed: coming down to a
+           strip and watching an orbital map are different phases of one flight, nobody reads
+           both at once, and the player either closes one or accepts the clutter. The
+           overlaps this file objects to elsewhere -- W_DeltaV, and the MiddleLeft placement
+           rejected above -- differ in kind: there one window hides a control the other one
+           needs, in a pair used at the same moment.
+           The card grows with the window and the roll scale is ruled on that square's BEZEL
+           rather than costing extra height, so nothing about the readouts above it changes.
            Declared rather than content-fit for the measured reason recorded on W_Dock
            above: the fit is ONE-SHOT (ui.h:264-268), so this window would size itself
-           to whichever refusal sentence happened to be up the frame it appeared -- "that
-           target is in orbit" is two lines -- and the instrument would arrive later,
+           to whichever refusal happened to be up the frame it appeared -- "no landing
+           target picked", "you are standing on the strip" and "that strip is on another
+           world" are three different widths -- and the instrument would arrive later,
            below the fold.
-           Closed by default: with no ground site selected there is nothing to fly. */
+           Closed by default: with no ground site selected there is nothing to fly. Not in
+           the Windows panel either (#1253): like Docking's, its checkbox is the TARGET
+           window's, beside the Porkchop one -- the strip it reads is picked there. */
         .name = "HSI", .label = "HSI",
         .opts = { .slot = ui::Slot::TopLeft, .below = "Surface",
-                  .initial_size = ImVec2(320.0f, 280.0f),
+                  .initial_size = ImVec2(451.0f, 470.0f),
                   .closable = true, .default_open = false },
-        .role = WinRole::Persistent, .inList = true,
+        .role = WinRole::Persistent, .inList = false,
     },
     // --- title -----------------------------------------------------------
     [W_TitleMenu] = {
@@ -450,7 +471,9 @@ static const Win kFlightWinIds[] = {
     W_Recorder,
     // #1026: consulted while maneuvering, so in the list and drawn in flight.
     W_Dock,
-    // #1253: split off the Dock/HLS panel, so it needs its own row in the list.
+    // #1253: split off the Dock/HLS panel, so drawn in flight as its own window. Not in
+    // the Windows panel: both instrument switches live on the Target window, where the
+    // thing they read is picked.
     W_Hsi,
     W_Settings, W_Controls, W_Debug, W_Telemetry, W_SaveLoad,
 };

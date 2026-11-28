@@ -131,6 +131,55 @@ int main() {
         CHECK(r.offCourseDeg < 0.0, "and the needle flips with it");
     }
 
+    printf("== the card's needles: scale, clamp, which side ==\n");
+    {
+        /* needleLat/needleGlide are the two deflections the HSI card draws (#1253). They
+           live in hsi.h rather than beside the AddLine they feed so these facts have a test
+           at all: a draw call is out of reach here. Both are fractions of the deviation
+           box's half-width, so +-1 is the bar ON the edge of its box. The asks are laid out
+           on hand-written Reads because the two functions only read the two angles --
+           measure()'s own angles are pinned above, and against a hand-stated angle a scale
+           can be pinned as an exact number instead of a tolerance. */
+        const auto atOff = [](double offDeg) { Read r; r.offCourseDeg = offDeg; return r; };
+        const auto atPath = [](double pathDeg) { Read r; r.pathDeg = pathDeg; return r; };
+
+        // FLY TO THE NEEDLE: the bar sits on the side you steer TOWARD, so a hull right of
+        // the centreline draws its bar LEFT of centre. A mirror here tells a pilot to steer
+        // away from the strip, and every other figure on the card stays plausible.
+        CHECK_NEAR(needleLat(atOff(1.0)), -0.5, 1e-12, "1 deg right of centre = half a box LEFT");
+        CHECK_NEAR(needleLat(atOff(-1.0)), 0.5, 1e-12, "and the other side mirrors it");
+        CHECK_NEAR(needleLat(atOff(0.0)), 0.0, 1e-12, "on the line, on the line");
+        // kCourseDeg IS the full scale, as a number: 2 deg off puts the bar on the edge.
+        CHECK_NEAR(needleLat(atOff(kCourseDeg)), -1.0, 1e-12, "2 deg = the edge of the box");
+        CHECK_NEAR(needleLat(atOff(45.0)), -1.0, 1e-12, "and past it the bar pins, it does not run");
+        CHECK_NEAR(needleLat(atOff(-45.0)), 1.0, 1e-12, "in either direction");
+
+        /* The glidescope's full scale is kGlideCdiDeg -- degrees OF DEVIATION from the
+           authored path -- and NOT kGlideDeg, the path's own angle. Pinned as bare numbers
+           because that is the whole reason a second constant exists: with the path's 3 deg
+           as the scale, the row below would read 0.1667 rather than 0.5, and on an approach
+           that begins thousands of metres over the funnel the bar sits pinned at the edge of
+           its box with no readable part of the flight left (measured on flight/1243-b: every
+           tick of that approach reads ~52 deg up). */
+        CHECK_NEAR(needleGlide(atPath(kGlideDeg)), 0.0, 1e-12, "on the authored path: centred");
+        CHECK_NEAR(needleGlide(atPath(3.5)), 0.5, 1e-12, "1 deg of scale: half up = half a box");
+        CHECK_NEAR(needleGlide(atPath(2.5)), -0.5, 1e-12,
+                   "under the path draws the bar ABOVE centre, to fly up onto it");
+        CHECK_NEAR(needleGlide(atPath(4.0)), 1.0, 1e-12, "1 deg over = the bottom of the box");
+        CHECK_NEAR(needleGlide(atPath(52.0)), 1.0, 1e-12, "far over it still ends at the edge");
+        CHECK_TRUE(kGlideCdiDeg < kGlideDeg,
+                   "a deviation scale cannot be the path's own angle");
+
+        // The law, applied to a real measurement rather than a hand-stated angle: the same
+        // 2 deg full scale, off the across= pinned above. Literal 2.0, not kCourseDeg.
+        const Read r = measure(rw, at(rw, 3000.0, 300.0, 100.0), glm::dvec3(0.0));
+        CHECK(needleLat(r) < 0.0, "a hull right of the centreline, deflected left");
+        CHECK_NEAR(needleLat(r), -r.offCourseDeg / 2.0, 1e-12, "measured row, same scale");
+        const Read hi = measure(rw, at(rw, 3000.0, 3000.0 * std::tan(3.5 * d2r)),
+                                glm::dvec3(0.0));
+        CHECK_NEAR(needleGlide(hi), 0.5, 1e-6, "measured 3.5 deg path: half a box below centre");
+    }
+
     printf("== a deck is a segment, not a point ==\n");
     {
         /* The site's origin stands at the MIDDLE of a long strip (height_m is the
@@ -194,6 +243,11 @@ int main() {
         const Read r = measure(rw, pos, -rw.axis * 100.0);
         CHECK_TRUE(r.tracking, "100 m/s of ground speed has a direction");
         CHECK_NEAR(r.trackErrDeg, 0.0, 1e-6, "tracking the centreline");
+        /* The same figure as a bearing, which is what the card plots the crab dot at:
+           straight in means the dot sits exactly on the strip's own heading, and a card
+           that used trackErrDeg for it would put the dot at the top of the rose no
+           matter where the strip was. */
+        CHECK_NEAR(r.trackDeg, r.landHdgDeg, 1e-6, "straight in: the track IS the landing heading");
         /* Turned 10 deg to the right of straight-in. Built on the perpendicular so
            the ask is exact rather than tan-close. */
         const glm::dvec3 right = glm::cross(rw.up, rw.axis);
@@ -201,6 +255,7 @@ int main() {
                             + right * std::sin(10.0 * d2r);
         const Read t = measure(rw, pos, trk * 100.0);
         CHECK_NEAR(t.trackErrDeg, 10.0, 1e-6, "10 deg right of straight-in");
+        CHECK_NEAR(t.trackDeg, t.landHdgDeg + 10.0, 1e-6, "and the bearing agrees with the error");
         // A parked hull has jitter, not a heading.
         const Read q = measure(rw, pos, P.east * 0.4);
         CHECK_TRUE(not q.tracking, "below the floor there is no track to report");
@@ -223,6 +278,12 @@ int main() {
         const Read r = measure(pad, at(pad, 3000.0, 300.0), glm::dvec3(0.0));
         CHECK_NEAR(r.glideErr, 0.0, 1e-12, "no funnel authored, no funnel error printed");
         CHECK_NEAR(r.pathDeg, 5.71, 0.01, "while the distance-free angle still reads");
+        /* The card flags its glidescope bar rather than parking it mid-box, and that
+           needs the site's answer in Read -- not hasFlag() asked again on the way to the
+           screen, which is how two spellings of one fact start disagreeing. */
+        CHECK_TRUE(not r.funnel, "the refusal carried out of the Runway");
+        CHECK_TRUE(measure(strip(P, 95.0), at(pad, 3000.0, 300.0), glm::dvec3(0.0)).funnel,
+                   "and the authored funnel carries out the same way");
     }
 
     printf("== the designation habit wraps ==\n");

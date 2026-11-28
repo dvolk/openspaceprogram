@@ -598,9 +598,10 @@ $(TESTDIR)/test_flightlog: $(TESTDIR)/obj/test_flightlog.o
 $(TESTDIR)/test_losses: $(TESTDIR)/obj/test_losses.o
 	$(CXX) -o $@ $^
 
-# Same shape for hsi.h (#1243): the figures the Dock/HLS panel prints are one
-# frame and five projections, so they pin without the physics chain. hsi.cpp --
-# the end that reads a StaticBuilding's pose law -- is covered by the e2e case.
+# Same shape for hsi.h (#1243): the figures the HSI card draws are one frame and five
+# projections, so they pin without the physics chain -- including the two needle scales,
+# which live in hsi.h for exactly that reason. hsi.cpp -- the end that reads a
+# StaticBuilding's pose law -- is covered by the e2e cases.
 $(TESTDIR)/test_hsi: $(TESTDIR)/obj/test_hsi.o
 	$(CXX) -o $@ $^
 

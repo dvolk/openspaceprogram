@@ -49,7 +49,8 @@ NAME docking-window-says-why-a-dock-refuses
 CLAIM The Docking panel reports the gate that stopped a mate, and the pair it calls refused really does not mate.
 KIND invariant
 ARGS --dock-test misaligned --width 1280 --height 720 --timeout 3
-ARGS --ui-click 200,"Windows/Docking"
+ARGS --ui-click 200,"Windows/Target"
+ARGS --ui-click 300,"Target/Docking"
 EXPECT Dock-test (misaligned)
 EXPECT [dockwin] a="dockprobe" b="dockstation" why=misaligned
 EXPECT at=821,144 size=451,470

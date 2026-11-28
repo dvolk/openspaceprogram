@@ -859,12 +859,31 @@ DOCKWIN_RE = re.compile(
 # same pure answer tests/test_hsi.cpp pins, so a case reads what the panel showed rather
 # than re-deriving it. track= is ABSENT rather than dashed when the hull is too slow to
 # have a ground heading -- no number was drawn, so no number prints.
+# #1253 turned that panel into a compass CARD, and ImDrawList is hit-tested by nothing:
+# a case cannot --ui-click a needle, so the card's own geometry prints here or it is
+# unpinnable. viewhdg=/roll= are the two angles the card is rotated by (both dash when the
+# game has no answer, which it does not whenever the nose points at the local vertical), and
+# rollptr= is where its bank pointer is drawn: the bearing right of the top index, so the
+# pair pins which way a bank moves the pointer. cdil=/cdig= are the localizer and glidescope
+# needles as FRACTIONS of the deviation box's half-width (+ = the bar right of / below
+# centre, the FLY TO THE NEEDLE rule); trk= is the ground track as a bearing, which is where
+# the crab dot sits.
+# ctr=/rad= are the card's centre and radius in window pixels, and latx=/glidy=/rollx=/
+# crab= are those same four marks as the PIXELS that were drawn, offset from that centre.
+# The two spellings are deliberate: the fraction is what the scale laws say, the pixel is
+# what the draw call was handed, and a mirrored bar or a flipped hsiAt() moves only the
+# pixel. Any of them dashes when its mark was not drawn -- no card, no heading for the rose
+# half, no ground track for the crab dot, no authored funnel for the glidescope bar.
 HSI_RE = re.compile(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     r"\s+dist=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
     r"\s+off=([-\d.e+]+) path=([-\d.e+]+) glide=([-\d.e+]+) hdg=([-\d.e+]+)"
     r"\s+rwy=(\d+)\s+clos=([-\d.e+]+) sink=([-\d.e+]+)"
-    r"(?:\s+track=([-\d.e+]+))?"
+    r"(?:\s+track=([-\d.e+]+)\s+trk=([-\d.e+]+))?"
+    r"\s+viewhdg=([-\d.e+]+)\s+roll=([-\d.e+]+)\s+rollptr=([-\d.e+]+)"
+    r"\s+cdil=([-\d.e+]+)\s+cdig=([-\d.e+]+)"
+    r"\s+ctr=([-\d.e+,]+)\s+rad=([-\d.e+]+)\s+latx=([-\d.e+]+)\s+glidy=([-\d.e+]+)"
+    r"\s+rollx=([-\d.e+]+)\s+crab=([-\d.e+,]+)"
     r"\s+at=([-\d.]+),([-\d.]+)\s+size=([-\d.]+),([-\d.]+)"
 )
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
@@ -2158,11 +2177,23 @@ def parse_hsi(out):
     nav target, so a run that never picks one has no rows rather than rows of zeros.
     Every figure comes from hsi::measure() (src/hsi.h), the one answer the panel draws
     and tests/test_hsi.cpp pins. `track` is None when the hull was too slow to have a
-    ground heading: the panel had no needle to draw, so the line has no field."""
+    ground heading: the panel had no needle to draw, so the line has no field.
+    Since #1253 the panel is a compass card, and a card cannot be clicked, so the geometry
+    it drew prints alongside the figures it measured: `viewhdg`/`roll` (the angles it is
+    rotated by), `rollptr` (the bank pointer's bearing right of the index), `cdil`/`cdig`
+    (the two needles as fractions of the deviation box's half-width), `ctr`/`rad` (where the
+    card landed and how big it is, in window pixels) and `latx`/`glidy`/`rollx`/`crab` (the
+    same four marks as drawn pixels, offset from that centre). None means the mark was not
+    drawn: a refusal, no heading for the rose half, no ground track, or a site with no
+    funnel. A case that wants the SCALE reads the fraction; one that wants the PICTURE reads
+    the pixel -- they are logged separately because a mirrored draw call moves only the
+    second."""
     rows = []
     for m in HSI_RE.finditer(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
-         clos, sink, track, atx, aty, szx, szy) = m.groups()
+         clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
+         ctr, rad, latx, glidy, rollx, crab,
+         atx, aty, szx, szy) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
             "dist": num(dist), "along": num(along), "across": num(across),
@@ -2170,6 +2201,12 @@ def parse_hsi(out):
             "glide": num(glide), "hdg": num(hdg),
             "rwy": int(rwy) if rwy else None,
             "closing": num(clos), "sink": num(sink), "track": num(track),
+            "trk": num(trk), "viewhdg": num(viewhdg), "roll": num(roll),
+            "rollptr": num(rollptr), "cdil": num(cdil), "cdig": num(cdig),
+            "ctr": None if ctr == "-" else tuple(float(v) for v in ctr.split(",")),
+            "rad": num(rad), "latx": num(latx), "glidy": num(glidy),
+            "rollx": num(rollx),
+            "crab": None if crab == "-" else tuple(float(v) for v in crab.split(",")),
             "at": (float(atx), float(aty)), "size": (float(szx), float(szy)),
         })
     return rows

@@ -34,7 +34,8 @@ NAME stale-dock-arm-keeps-the-target
 CLAIM Cutting the armed port off the active hull drops only that half of the docking intent: the panel keeps naming the same target.
 KIND invariant
 ARGS --dock-test stale-arm --width 1280 --height 720 --timeout 5
-ARGS --ui-click 200,"Windows/Docking"
+ARGS --ui-click 200,"Windows/Target"
+ARGS --ui-click 300,"Target/Docking"
 ARGS --sim-press 2500,0,SPACE
 EXPECT Dock-test (stale-arm)
 EXPECT Stage: dropped 1 ship(s)

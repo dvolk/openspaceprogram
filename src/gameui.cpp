@@ -1519,16 +1519,27 @@ void drawUIReadouts(Game &g) {
             }
             ImGui::EndCombo();
         }
-        /* Two checkboxes, one row, in the order they act (#1253 flipped them):
-           Compute transfer is the mode -- does this window solve anything at all --
-           and Porkchop opens the window that shows what the solve found. Asking
-           whether to plan before asking where to look at the plan is the order the
-           window is used in. Both are switches about the plan rather than readouts
-           of it. The window is pinned at 420 x 328 (uiwins.cpp), so the row this
-           frees is scroll headroom, not height -- with a porkchop plan armed the
-           content ends within a few px of the bottom edge either way, and the next
-           line added here puts the scrollbar back. The Porkchop window hangs off
-           this window, not the Windows list. */
+        /* Four checkboxes, one row, in the order they act (#1253 flipped the first two
+           and added the last two). Compute transfer is the mode -- does this window
+           solve anything at all -- and Porkchop opens the window that shows what the
+           solve found: asking whether to plan before asking where to look at the plan is
+           the order the window is used in. Docking and HSI open the two instruments that
+           read the row picked above, so their switches live here too: the strip the HSI
+           answers about is chosen by this window's combo, and the docking panel answers
+           about the port pair this hull is closing on. Both left the Windows panel for
+           the reason Porkchop and Guidance already left it -- one home for a switch, and
+           the hub stops being where you look for something that belongs to a target.
+           Every handle re-reads the flag each frame (the title bar's X, this box,
+           winOpen/setWinOpen are the same pair the panel rows use), so a checkbox can
+           never disagree with a window's state; what is worth avoiding is two places to
+           look for it.
+           One row, not a second one, and measured rather than assumed: the four rects
+           land at 758..898, 906..988, 996..1071, 1079..1125, so 367 px of control
+           inside the 404 px of content width the declared 420 leaves at 1920x1080 and
+           the default 14 px font. All four sit on one line at y=428..448, which spends
+           none of the window's declared height -- a second row would have cost 22 px of
+           a fit uiwins.cpp already records as tight. If a larger ui_scale takes the row
+           over, imgui wraps it onto the next line rather than clipping it. */
         /* A target is worth selecting even with no plan: its orbit is on the
            map, and its plane is one of the map's planes. Off, nothing solves,
            so the HUD burn marker, the map arc and everything below go quiet
@@ -1544,6 +1555,16 @@ void drawUIReadouts(Game &g) {
         bool pc_open = winOpen(W_Porkchop);
         if(ImGui::Checkbox("Porkchop", &pc_open)) {
             setWinOpen(W_Porkchop, pc_open);
+        }
+        ImGui::SameLine();
+        bool dock_open = winOpen(W_Dock);
+        if(ImGui::Checkbox("Docking", &dock_open)) {
+            setWinOpen(W_Dock, dock_open);
+        }
+        ImGui::SameLine();
+        bool hsi_open = winOpen(W_Hsi);
+        if(ImGui::Checkbox("HSI", &hsi_open)) {
+            setWinOpen(W_Hsi, hsi_open);
         }
         /* Re-resolved rather than reusing `sel`: the combo above may have just
            changed the selection, and the row it names is this frame's. */
@@ -6332,21 +6353,22 @@ void drawUIRecorder(Game &g) {
    100x while the hulls were flying hardest. */
 static constexpr double kDockReadSec = 0.5;
 
-/* The dial is the whole panel, so it takes half the content width or half the room below
-   the cursor, whichever is smaller -- a square the window can actually hold. Dragging the
-   Docking window bigger therefore scales the ring, both markers, the arrow and their
-   strokes together, which is why this window declares an initial_size rather than fitting
-   itself (uiwins.cpp): the size the player sees is the size of the instrument. The line
-   held back is the closing-speed readout under the circle, plus its 10 px of clear air. The
-   floor is in font units because GetFontSize() carries the DPI scale, as in
-   ui::Options::fixed_width (ui.h); below it the dial would be a smudge, so it overflows
-   the window instead. */
-static float dockDialRadius() {
+/* The largest square a window can hold for a figure that IS the panel: half the content
+   width, or half the height left once `linesBelow` rows of text have been paid for,
+   whichever is smaller. Both instrument windows ask through this -- the docking dial with
+   its closing-speed row under the ring, the HSI card with nothing below it because its
+   distance is drawn inside the card (#1253). Dragging either window bigger scales the
+   figure and its strokes together, which is why both declare an initial_size rather than
+   fitting themselves (uiwins.cpp): the size the player sees is the size of the instrument.
+   The floor is in font units because GetFontSize() carries the DPI scale, as in
+   ui::Options::fixed_width (ui.h); below it the figure is a smudge, so it overflows the
+   window instead and imgui gives a scrollbar. */
+static float instrumentRadius(float linesBelow) {
     const ImGuiStyle &st = ImGui::GetStyle();
     const float availW = ImGui::GetWindowWidth() - 2.0f * st.WindowPadding.x;
     const float lineH = ImGui::GetTextLineHeight() + st.ItemSpacing.y;
     const float roomH = ImGui::GetWindowHeight() - ImGui::GetCursorPosY()
-                      - 2.0f * st.WindowPadding.y - 2.0f * lineH;
+                      - 2.0f * st.WindowPadding.y - linesBelow * lineH;
     return std::max(1.5f * ImGui::GetFontSize(), std::min(0.5f * availW, 0.5f * roomH));
 }
 
@@ -6428,7 +6450,8 @@ static void drawDashRing(ImDrawList *dl, const ImVec2 &c, float rad, ImU32 col, 
    A drawing, not a widget: ImDrawList is hit-tested by nothing, so --ui-click cannot reach
    it, which is why the same figures go into the [dockwin] line. */
 static void dockApproachDial(const Vehicle::DockRead &r) {
-    const float R = dockDialRadius();
+    // Two rows of text stay under the ring: the closing speed and its clear air.
+    const float R = instrumentRadius(2.0f);
     // The dial is the whole panel now, so it sits in the middle of the window.
     ImGui::SetCursorPosX((ImGui::GetWindowWidth() - 2.0f * R) * 0.5f);
     ImGui::Dummy(ImVec2(2.0f * R, 2.0f * R));
@@ -6579,50 +6602,270 @@ static StaticBuilding *hsiSite(const Game &g) {
     return (xt != nullptr && xt->kind() == TargetKind::ground) ? xt->site : nullptr;
 }
 
-/* The HSI window (#1243, its own window since #1253): distance, localizer, glidescope.
-   Every figure comes out of hsi::measure() -- the one pure answer that
-   tests/test_hsi.cpp pins -- so a number a pilot reads cannot disagree with a number a
-   case asserts, the way #1026 made the dock gate and the Docking dial agree. Nothing is
-   compared to a threshold HERE: kCourseDeg and kGlideDeg are printed beside the figures
-   they describe rather than being re-decided on the way to the screen, because there is
-   no landing rule yet to disagree with. */
+/* A point on the card. `relDeg` is a compass bearing -- 0 = north, 90 = east, equirect.h's
+   basis, the one both the HUD's Hdg row and hsi::Read's landHdgDeg are written in --
+   already turned by the card's own rotation, so every caller passes `bearing - heading`
+   and the top of the card means the nose. Screen y runs DOWN, so 0 deg is up: x = sin,
+   y = -cos. Flip that and the card shows east on the wrong side while every number inside
+   it stays correct -- which is why the [hsi] line logs the resolved POINTS (crab=, latx=,
+   glidy=, rollx=) and not only the bearings and fractions they were computed from: a case
+   can then compare the side that got drawn against the figure it was drawn from, which is
+   the only way a mirror shows up outside a screenshot. */
+static ImVec2 hsiAt(const ImVec2 &c, float rad, double relDeg, double frac) {
+    const double a = relDeg * (std::numbers::pi / 180.0);
+    return ImVec2(c.x + rad * (float)frac * (float)std::sin(a),
+                  c.y - rad * (float)frac * (float)std::cos(a));
+}
+
+/* How far the bezel's bank pointer travels, degrees of roll. Past this the pointer pins at
+   the end of its scale: an attitude indicator stops being read at a steep bank (the horizon
+   is gone and the compass is what you have), and a pointer that ran the full circle would
+   sit back on the index at 360 and read as wings level. The scale is ruled to 60; 70 gives
+   the pointer a little travel past its last tick without reaching the index. */
+static constexpr double kRollLimitDeg = 70.0;
+
+/* What the card actually put on screen, in the same pixels the draw calls used.
+   #1253's instrument is drawn with ImDrawList, which is hit-tested by nothing, so a case
+   can only see it through the [hsi] line -- and a BEARING and a SIDE are two different
+   claims. Log only the bearings and fractions and a mirrored card is invisible: flip
+   hsiAt()'s sin, or draw a bar at `c.x - needle * CB`, and every number stays right while
+   the picture tells the pilot to bank the wrong way. So the resolved offsets are recorded
+   from the same variables the AddLine/AddCircle calls were handed, and flight/1243-b and
+   flight/1253-a compare them against the figures they were drawn from. `rad` is here so a
+   case can also read the offsets as fractions, and check the card still fits its window. */
+struct HsiDrawn {
+    bool card = false;      // a card went up at all (false on a refusal)
+    float cx = 0.0f, cy = 0.0f, rad = 0.0f;
+    bool rose = false;      // the compass half: rose, letters, course needle, crab dot
+    bool roll = false;      // the bank pointer
+    double rollPtr = 0.0;   // its bearing right of the index, capped at kRollLimitDeg
+    double rollX = 0.0;     // and where that landed, offset from the card's centre
+    double latX = 0.0;      // the localizer bar, offset from the centre
+    bool glide = false;     // the glidescope bar (false = flagged: no authored funnel)
+    double glideY = 0.0;
+    bool crab = false;      // the drift dot (false below hsi::kTrackFloorMps)
+    double crabX = 0.0, crabY = 0.0;
+};
+
+/* The card (#1253): drawn, not printed. What goes in it, and why these marks:
+   rose    a compass ring at 0.86 of the radius, turning so the TOP of the card is where the
+           nose points -- heading-up. The heading is the game's one compass heading,
+           g.hud.view.heading (the Surface window's Hdg row, render.cpp's spin about the
+           local vertical in the rotating frame). There is no second definition to draw
+           with, and hsi::measure() resolves its strip in the same basis, so the needle and
+           the rose cannot come from different worlds.
+   roll    a scale ruled on the bezel and a pointer on it, because the card above is level
+           by design and the hull's bank has to live somewhere. Sign MEASURED, not assumed:
+           a hull held on the E key (Slot::RollRight) runs roll=+4.7 -> +29.0 -> +76.0 deg,
+           so + is rolled right and the pointer belongs to the right of the index. flight/
+           1253-a pins that end to end: the key makes roll positive, and the pointer's
+           bearing and its drawn pixel offset carry the same sign.
+   index   the heading mark at the top, fixed: the rose turns under it. A hull flying the
+           strip's own heading has its course needle under this mark, which is the picture
+           the whole instrument exists to give.
+   course  one needle from the centre at landHdgDeg - heading: which way a landing at THIS
+           end is flown. A strip is flown from both ends and this needle says which end
+           measure() chose, so the "runway 27" sentence it replaces carried less than it
+           seemed to.
+   bars    the localizer (vertical) and the glidescope (horizontal) inside a box at 0.30 of
+           the radius, deflected FLY TO THE NEEDLE -- see the bar block -- with a dot at
+           each half-scale mark so the box needs no legend.
+   crab    a dot on the ring at the ground track, so the gap between where the nose points
+           and where the hull is going is visible. Absent below hsi::kTrackFloorMps, because
+           a dot parked under the index would claim straight tracking.
+   DME     the distance, the one figure here that has no scale to be drawn on, in the
+           lower middle where an HSI puts it.
+   Everything the text version printed beyond that -- the designation, the off-course
+   degrees, the metres above the deck, closing and sink -- left the window and stayed in the
+   [hsi] line a case reads. A card with sentences in it is what this ticket asked to stop
+   being. */
+static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
+                            double needleGlide) {
+    HsiDrawn drawn;
+    drawn.card = true;
+    const float R = instrumentRadius(0.0f);   // the distance is drawn INSIDE the card
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - 2.0f * R) * 0.5f);
+    ImGui::Dummy(ImVec2(2.0f * R, 2.0f * R));
+    const ImVec2 o = ImGui::GetItemRectMin();
+    const ImVec2 c(o.x + R, o.y + R);
+    drawn.cx = c.x; drawn.cy = c.y; drawn.rad = R;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const float lw = 1.0f;
+    const double r2d = 180.0 / std::numbers::pi;
+    const double hdg = g.hud.view.heading * r2d;
+    const double rollDeg = g.hud.view.roll * r2d;
+    /* render.cpp builds both of those from vectors that become PARALLEL when the nose
+       points at the local vertical: projectVecOntoPlane collapses the facing vector and
+       normalize() answers NaN. A NaN into AddTriangleFilled is a triangle at NaN and a NaN
+       token makes the whole [hsi] row unparseable, so a non-finite angle gets no mark and
+       no number. What is NOT handled here is the state just short of that, where the
+       heading is a finite number made of noise -- recorded as an issue rather than fixed by
+       a threshold invented on the way to the screen. */
+    const bool roseOk = std::isfinite(hdg);
+    drawn.rose = roseOk;
+    const ImU32 roseCol = IM_COL32(170, 175, 184, 235);
+    const ImU32 faintCol = IM_COL32(120, 122, 130, 200);
+    const ImU32 courseCol = IM_COL32(250, 232, 150, 255);   // the docking dial's yellow
+    const ImU32 barCol = IM_COL32(240, 242, 245, 255);
+    const ImU32 shadowCol = IM_COL32(0, 0, 0, 190);
+
+    // The bezel, which is what the roll scale below is ruled against.
+    dl->AddCircle(c, R, faintCol, 96, lw);
+
+    /* The roll scale, ruled to +-60 of bank; the pointer travels to kRollLimitDeg. */
+    for(int d : {-60, -45, -30, -20, -10, 10, 20, 30, 45, 60}) {
+        dl->AddLine(hsiAt(c, R, d, 1.0), hsiAt(c, R, d, d % 30 == 0 ? 0.88 : 0.93),
+                    roseCol, lw);
+    }
+    dl->AddTriangleFilled(hsiAt(c, R, -2.4, 1.0), hsiAt(c, R, 2.4, 1.0),
+                          hsiAt(c, R, 0.0, 0.905), barCol);
+    if(std::isfinite(rollDeg)) {
+        const double rollPtr = std::clamp(rollDeg, -kRollLimitDeg, kRollLimitDeg);
+        const ImVec2 pt = hsiAt(c, R, rollPtr, 0.83);
+        dl->AddTriangleFilled(hsiAt(c, R, rollPtr - 2.2, 0.90),
+                              hsiAt(c, R, rollPtr + 2.2, 0.90), pt, barCol);
+        drawn.roll = true;
+        drawn.rollPtr = rollPtr;
+        drawn.rollX = (double)pt.x - c.x;
+    }
+
+    /* The compass half. Everything here is a bearing turned by the heading, so with no
+       usable heading there is nothing to place: the card keeps its bezel, its deviation
+       box and its bars -- those answer about the strip, not about the nose -- and loses the
+       rose rather than drawing one out of noise. */
+    if(roseOk) {
+        /* Ticks 30 deg apart, longer at the cardinals. */
+        const float roseR = R * 0.86f;
+        dl->AddCircle(c, roseR, roseCol, 96, lw);
+        for(int d = 0; d < 360; d += 30) {
+            const double rel = (double)d - hdg;
+            dl->AddLine(hsiAt(c, roseR, rel, 1.0),
+                        hsiAt(c, roseR, rel, d % 90 == 0 ? 0.90 : 0.95), roseCol, lw);
+        }
+        /* The letters sit INSIDE the tick ends, and upright (they are labels, not part of
+           the rotation). The gate is the geometry rather than a magic radius: a letter is
+           centred at 0.62 of the card radius and the cardinal ticks stop at 0.90 of the
+           rose, so it clears them when half a text line fits in the gap between. Working
+           that out from CalcTextSize is what keeps it true at the ui_scale a settings.json
+           can carry, which is the mistake the Docking window's rows already made (#116). */
+        const ImVec2 nsz = ImGui::CalcTextSize("N");
+        if(R * (0.86f * 0.90f - 0.62f) >= nsz.y * 0.5f) {
+            static const char *const kCard[4] = {"N", "E", "S", "W"};
+            for(int i = 0; i < 4; i++) {
+                const ImVec2 p = hsiAt(c, R, (double)i * 90.0 - hdg, 0.62);
+                const ImVec2 tl(p.x - nsz.x * 0.5f, p.y - nsz.y * 0.5f);
+                dl->AddText(ImVec2(tl.x + 1.0f, tl.y + 1.0f), shadowCol, kCard[i]);
+                dl->AddText(tl, roseCol, kCard[i]);
+            }
+        }
+
+        /* The course needle: the direction a landing at the approached end is flown,
+           against the heading the top of the card already means. Dead straight in it lies
+           under the index; a hull flying the reciprocal has it pointing down. Two strokes
+           of a head rather than a filled triangle, so it stays a direction and does not
+           read as a place. */
+        const double relCourse = h.landHdgDeg - hdg;
+        const ImVec2 tip = hsiAt(c, R, relCourse, 0.80);
+        dl->AddLine(c, tip, courseCol, lw + 0.5f);
+        dl->AddLine(hsiAt(c, R, relCourse - 4.0, 0.72), tip, courseCol, lw + 0.5f);
+        dl->AddLine(hsiAt(c, R, relCourse + 4.0, 0.72), tip, courseCol, lw + 0.5f);
+    }
+
+    /* The deviation box and its half-scale dots. The box IS the ruler: full deflection is
+       the bar on its edge, which is hsi::kCourseDeg across and hsi::kGlideCdiDeg up/down
+       (hsi.h puts both scales and the clamping in one place so they have a unit test). */
+    const float CB = R * 0.30f;
+    dl->AddRect(ImVec2(c.x - CB, c.y - CB), ImVec2(c.x + CB, c.y + CB), faintCol,
+                0.0f, 0, lw);
+    for(int s = -1; s <= 1; s += 2) {
+        dl->AddCircleFilled(ImVec2(c.x + (float)s * CB * 0.5f, c.y), 1.5f, faintCol);
+        dl->AddCircleFilled(ImVec2(c.x, c.y + (float)s * CB * 0.5f), 1.5f, faintCol);
+    }
+    /* FLY TO THE NEEDLE, which is the entire reason these two bars exist: each sits on the
+       side you steer TOWARD, so following it closes the error instead of doubling it. hsi's
+       needle helpers hand over the signs already folded -- a hull right of the centreline
+       draws its bar left of centre, a hull above the authored path draws its bar below it.
+       The bar's position is computed ONCE into latX/glideY and both the AddLine and the
+       [hsi] line use that, so the log says where the bar is rather than where a formula
+       about the card says it should be: latx=/glidy= are offsets from the centre, and a
+       mirrored draw shows up as a sign change in them while every other number holds. */
+    const float latX = c.x + (float)needleLat * CB;
+    dl->AddLine(ImVec2(latX, c.y - CB), ImVec2(latX, c.y + CB), barCol, lw + 1.0f);
+    drawn.latX = (double)latX - c.x;
+    if(h.funnel) {
+        const float glideY = c.y + (float)needleGlide * CB;
+        dl->AddLine(ImVec2(c.x - CB, glideY), ImVec2(c.x + CB, glideY), barCol, lw + 1.0f);
+        drawn.glide = true;
+        drawn.glideY = (double)glideY - c.y;
+    } else {
+        /* No authored funnel, so this axis has no answer. Slashed corner to corner rather
+           than left blank or parked mid-box: a line through the middle is exactly the mark
+           a bar makes when it IS on the path, and the box's own edges are the same faint
+           colour, so a faint anything in there reads as a ruler line. The diagonal reads as
+           a struck-out field, which is what it is. */
+        dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
+    }
+
+    if(roseOk && h.tracking) {
+        const ImVec2 cp = hsiAt(c, R, h.trackDeg - hdg, 0.78);
+        dl->AddCircleFilled(cp, 2.2f, courseCol, 12);
+        drawn.crab = true;
+        drawn.crabX = (double)cp.x - c.x;
+        drawn.crabY = (double)cp.y - c.y;
+    }
+
+    /* The hull's own mark, drawn LAST: every needle here says where the strip is RELATIVE
+       to this mark, so nothing may sit on top of it. Fixed to the screen -- the rose
+       turning under it is what shows the heading, and the bezel pointer is what shows the
+       bank. */
+    const float aw = R * 0.20f, ad = R * 0.055f;
+    dl->AddLine(ImVec2(c.x - aw, c.y), ImVec2(c.x + aw, c.y), barCol, lw + 1.0f);
+    dl->AddLine(ImVec2(c.x - aw, c.y), ImVec2(c.x - aw, c.y + ad), barCol, lw + 1.0f);
+    dl->AddLine(ImVec2(c.x + aw, c.y), ImVec2(c.x + aw, c.y + ad), barCol, lw + 1.0f);
+    dl->AddLine(ImVec2(c.x, c.y - aw * 0.7f), ImVec2(c.x, c.y + aw * 0.6f), barCol, lw + 1.0f);
+
+    /* The distance, the one figure that cannot be drawn to scale. Drawn over the card with
+       a dark copy underneath, the same trick the map's site labels use: AddText has no
+       outline. */
+    char dist[32];
+    fmt_dist(h.dist, dist, sizeof dist);
+    const ImVec2 ds = ImGui::CalcTextSize(dist);
+    const ImVec2 dp(c.x - ds.x * 0.5f, c.y + R * 0.45f);
+    dl->AddText(ImVec2(dp.x + 1.0f, dp.y + 1.0f), shadowCol, dist);
+    dl->AddText(dp, barCol, dist);
+    return drawn;
+}
+
+/* The HSI window (#1243, its own window since #1253): an instrument rather than a readout.
+   Every figure comes out of hsi::measure() -- the one pure answer that tests/test_hsi.cpp
+   pins -- so what a pilot sees cannot disagree with what a case asserts, the way #1026 made
+   the dock gate and the Docking dial agree. Even the two needle scales are applied there
+   rather than here (hsi::needleLat/needleGlide), because a draw call is out of reach of a
+   unit test and kGlideCdiDeg's whole job is to NOT be kGlideDeg. There is no landing rule
+   yet for the scales to disagree with -- they describe the instrument, not the world. */
 static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
     const hsi::Read h = hsi::situation(a, nav, g.time);
     /* Named like the docking panel names its pair: the active hull changes under this
        window (the ship list, a dock, a split) and a panel of bare figures would be
-       describing whichever hull it is drawing rather than the one the player picked. */
+       describing whichever hull it is drawing rather than the one the player picked.
+       Beyond this row and the distance inside the card the window says nothing in words:
+       the two deviations ARE the readout now (#1253). */
     uiText("%s -> %s", a->displayName().c_str(),
            nav ? nav->display_name.c_str() : "(no ground target)");
+    /* The needles come out of hsi.h rather than out of arithmetic here: its needleLat/
+       needleGlide carry the two scales and the FLY TO THE NEEDLE sign folding, and a draw
+       call in this file is out of reach of tests/test_hsi.cpp. With the deflection here,
+       kGlideCdiDeg could go back to being kGlideDeg and no test would notice. */
+    const double needleLat = hsi::needleLat(h);
+    const double needleGlide = hsi::needleGlide(h);
+    HsiDrawn drawn;
     if(h.why != hsi::Read::Measured) {
-        /* A refusal in words, because an empty panel reads as a broken panel. Orbital
-           is the one that needs the sentence most: the station IS in the list, and the
-           approach to it is the docking dial rather than a runway frame drawn on a body
-           it is not standing on. */
+        /* A refusal in words, because an empty panel reads as a broken panel and a card
+           parked at its defaults would read as a centred approach -- which is the one
+           thing a pilot could act on by mistake. */
         uiText("%s", hsi::whySentence(h.why));
     } else {
-        const bool funnel = nav->hasFlag("RUNWAY");
-        if(funnel) {
-            /* The two-digit number carries the direction (the "runway 27" habit) because
-               a strip is flown from both ends and the panel has to name which one it is
-               measuring -- #1243's runway-vs-space-port complication. The raw heading
-               rides beside it, since a designation is rounded to a 10 deg bucket. */
-            uiText("runway %02d: fly %.0f deg", h.designation, h.landHdgDeg);
-        } else {
-            uiText("approach heading %.0f deg", h.landHdgDeg);
-        }
-        char dist[32];
-        uiText("%s out, %+.1f deg off course (%+.0f m)",
-               fmt_dist(h.dist, dist, sizeof dist), h.offCourseDeg, h.across);
-        uiText("%.0f m above the deck, path %+.1f deg", h.above, h.pathDeg);
-        if(funnel) {
-            uiText("%+.0f m vs the %.1f deg funnel", h.glideErr, hsi::kGlideDeg);
-        }
-        uiText("closing %+.1f m/s, sinking %+.1f m/s", h.closing, h.sink);
-        if(h.tracking) {
-            uiText("track %+.1f deg off the extension", h.trackErrDeg);
-        } else {
-            uiTextDisabled("no track: too slow to have a heading");
-        }
+        drawn = drawHsiCard(g, h, needleLat, needleGlide);
     }
     /* The same 2 Hz instrument cadence the docking panel prints on (#734), and the same
        reason: this is a gauge, so a per-frame print is a log nobody reads, and a printed
@@ -6637,16 +6880,64 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         /* track= prints only when there IS a ground track, so a case that reads it
            against a parked hull sees the row without the field rather than a number
            nobody was told (the aprg=/aoa= dash convention, kept as an absent key
-           because there is no dash on a figure that was never drawn). */
-        char trk[32] = "";
-        if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f", h.trackErrDeg); }
+           because there is no dash on a figure that was never drawn). It is the error
+           against the strip's extension; trk= beside it is the SAME track as a bearing
+           in the rose's own basis, because the card plots the crab dot at a bearing and
+           not at an offset from a line it does not draw.
+           viewhdg=/roll= are the two angles the card is rotated by -- the game's compass
+           heading and the hull's bank. They dash instead of printing nan: both come out of
+           vectors that turn parallel when the nose points at the local vertical (see
+           drawHsiCard), and a nan token would drop the whole row from the case parser.
+           Everything from cdil= on is the CARD rather than the strip. cdil=/cdig= are the
+           two needles in fractions of the deviation box's half-width (so +-1 is the bar on
+           the edge of its box, signed by FLY TO THE NEEDLE: + = right of / below centre),
+           which is where the scales kCourseDeg and kGlideCdiDeg show up. ctr=/rad= are
+           where the card landed and how big it is, and latx=/glidy=/rollx=/crab= are those
+           same marks as the PIXELS actually drawn, offset from that centre: logged from the
+           variables handed to the draw calls, so a mirrored bar or a flipped hsiAt() moves
+           these and nothing else. A pilot reads a picture; a case reads a line, and this is
+           the only bridge between them. Every one of them dashes when the mark was not
+           drawn: no card, no heading for the rose half, no ground track for the crab dot,
+           no authored funnel for the glidescope bar. */
+        char trk[48] = "";
+        if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
+        const double viewHdgDeg = g.hud.view.heading * 180.0 / std::numbers::pi;
+        const double viewRollDeg = g.hud.view.roll * 180.0 / std::numbers::pi;
+        char hdgs[24], rolls[24];
+        if(std::isfinite(viewHdgDeg)) { snprintf(hdgs, sizeof hdgs, "%+.1f", viewHdgDeg); }
+        else { snprintf(hdgs, sizeof hdgs, "-"); }
+        if(std::isfinite(viewRollDeg)) { snprintf(rolls, sizeof rolls, "%+.1f", viewRollDeg); }
+        else { snprintf(rolls, sizeof rolls, "-"); }
+        char cdils[16] = "-", cdigs[16] = "-", ctors[32] = "-", rads[16] = "-";
+        char latxs[16] = "-", glidys[16] = "-", ptrs[16] = "-", rollxs[16] = "-";
+        char crabs[32] = "-";
+        if(drawn.card) {
+            snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
+            snprintf(rads, sizeof rads, "%.0f", drawn.rad);
+            snprintf(latxs, sizeof latxs, "%+.0f", drawn.latX);
+            snprintf(cdils, sizeof cdils, "%+.2f", needleLat);
+            if(drawn.glide) {
+                snprintf(glidys, sizeof glidys, "%+.0f", drawn.glideY);
+                snprintf(cdigs, sizeof cdigs, "%+.2f", needleGlide);
+            }
+            if(drawn.roll) {
+                snprintf(ptrs, sizeof ptrs, "%+.1f", drawn.rollPtr);
+                snprintf(rollxs, sizeof rollxs, "%+.0f", drawn.rollX);
+            }
+            if(drawn.crab) {
+                snprintf(crabs, sizeof crabs, "%+.0f,%+.0f", drawn.crabX, drawn.crabY);
+            }
+        }
         printf("[hsi] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f along=%.1f across=%+.1f"
-               " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%.1f rwy=%d"
-               " clos=%+.2f sink=%+.2f%s at=%.0f,%.0f size=%.0f,%.0f\n",
+               " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%+.1f rwy=%d"
+               " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
+               " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
+               " at=%.0f,%.0f size=%.0f,%.0f\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
                hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, h.glideErr, h.landHdgDeg, h.designation,
-               h.closing, h.sink, trk, wp.x, wp.y, wsz.x, wsz.y);
+               h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
+               ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y);
     }
 }
 
@@ -6654,6 +6945,10 @@ void drawUIHsi(Game &g) {
     drawWin(g, W_Hsi, [&] {
         Vehicle *a = g.ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
+        /* The card turns with g.hud.view, so it needs the same stale-snapshot guard the
+           readout windows take (#790): a hull switched under this window would otherwise
+           draw last frame's heading on top of this frame's strip. */
+        syncShipView(g);
         drawHsiBlock(g, a, hsiSite(g));
     });
 }

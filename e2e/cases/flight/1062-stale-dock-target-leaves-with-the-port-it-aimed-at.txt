@@ -27,17 +27,33 @@
 # panel naming targetgone (the FORBID), and leaves the gate pointing at a hull that no
 # longer carries the port it is aiming at.
 #
-# The window opens at 400 ms, not 800: [dockwin] rows carry no timestamp, so this case can
+# The window opens at 500 ms, not 800: [dockwin] rows carry no timestamp, so this case can
 # only reason about ORDER, and the opening row has to be clear of the control hand-off at
-# 1500 ms. At 800 that was one 0.5 s print bucket of margin; at 400 there are two rows
+# 1500 ms. At 800 that was one 0.5 s print bucket of margin; at 500 there are two rows
 # before the hand-off, and the first one pins the fixture's own verdict (misaligned) rather
 # than a "not one of the bad ones" negative that also passes on toofast or myrails.
+#
+# This is the one docking case that no longer runs at 1280x720, and the reason is the
+# window layout rather than the claim. The Docking switch lives on the Target window now
+# (#1253), so the Target window has to be opened to reach it -- and closed again before the
+# Ship List is used, because its 420x328 body sits on top of the Ship List's rows at any
+# size (measured at 1920x1080: the "dockstation" row lands at 844,550, inside the Target
+# window's 750..1170 x 376..704, and the click reports "nothing was hovered at release").
+# Closing it again means clicking its row in the Windows panel, and at 1280x720 that panel
+# sits UNDER the open Docking window (panel rows 1153..1264 x 220..504 inside the Docking
+# frame 821..1272 x 144..614), so the case cannot undo the step that made the switch
+# reachable. At the default 1920x1080 the panel's Target row (1793..1861, y 640..660) is
+# below the Docking window's bottom edge at 614, so the sequence is possible. The other six
+# docking cases keep the 720-tall layout and its at= pin; this one pins the 1920 anchor
+# instead, which is the same claim about hanging below Resources.
 NAME stale-dock-target-leaves-with-the-port-it-aimed-at
 CLAIM Switching to the target hull and staging it drops both halves of the docking target and keeps the armed port.
 KIND invariant
-ARGS --dock-test stale-target --width 1280 --height 720 --timeout 9
+ARGS --dock-test stale-target --timeout 9
 ARGS --ui-click 200,"Windows/Ship List"
-ARGS --ui-click 400,"Windows/Docking"
+ARGS --ui-click 400,"Windows/Target"
+ARGS --ui-click 500,"Target/Docking"
+ARGS --ui-click 700,"Windows/Target"
 ARGS --ui-click 1500,"Ship List/dockstation"
 ARGS --sim-press 3000,0,SPACE
 ARGS --ui-click 4200,"Ship List/dockprobe"
@@ -46,7 +62,7 @@ EXPECT Dock-test (stale-target)
 # this fixture, so "2 part(s)" is the station's decoupler-and-port stack coming off -- the
 # targeted port with it.
 EXPECT Stage: dropped 1 ship(s) / 2 part(s)
-EXPECT [dockwin] a="dockprobe" b="" why=notarget at=821,144 size=451,470
+EXPECT [dockwin] a="dockprobe" b="" why=notarget at=1461,144 size=451,470
 CHECK len(dockwin) >= 10
 # Both halves were live to begin with: the row names the target and blames neither half
 # of the intent. (If the fixture never targeted anything, the rows below prove nothing

@@ -79,6 +79,14 @@ struct Runway {
 inline constexpr double kGlideDeg = 3.0;
 /* Half-width of the on-course band, degrees. Same habit, same reason. */
 inline constexpr double kCourseDeg = 2.0;
+/* What bends the glidescope needle to the edge of its box: degrees OF DEVIATION from the
+   authored path, an instrument scale rather than another angle of the approach. It is NOT
+   kGlideDeg. Reusing the path's own 3 deg as the full scale means the bar only reaches the
+   edge at twice the glide path, which on this game's numbers -- a hull starts an approach
+   thousands of metres over the funnel -- leaves the needle pinned for the whole flight. A
+   real glidescope's full-scale deviation is under a degree; 1 deg is that order, and keeps
+   the last part of an approach legible. Nothing in the physics reads it. */
+inline constexpr double kGlideCdiDeg = 1.0;
 /* Below this horizontal speed the ground track has no direction to compare against the
    strip, so trackErrDeg would be the contact solver's jitter rather than a heading. The
    game asks this question twice elsewhere -- kAoAFlowFloor for a flow, kConicSpeedFloor
@@ -124,7 +132,20 @@ struct Read {
        the direction of flight that landing here takes. False when there is no ground
        track to speak of, which is the state a parked hull is in. */
     double trackErrDeg = 0.0;
+    /* The ground track itself, 0 = north, 90 = east, in the same basis as landHdgDeg.
+       trackErrDeg is that number against the strip; the HSI card wants the absolute one,
+       because its compass turns with the hull's heading and a crab marker has to sit at a
+       bearing, not at an offset from a line the card does not draw. */
+    double trackDeg = 0.0;
     bool tracking = false;
+
+    /* Carried out of the Runway: does this site have an authored funnel at all. The
+       card's glidescope needle is meaningless without one (a space-port pad authors no
+       constant-angle path -- see Runway::funnel), so it draws flagged rather than flat.
+       Only ever true from measure(): situation() answers NoTarget / Orbital / OtherBody
+       before it has looked at a building, and those Reads carry the default false, which
+       is right -- there is no site to have authored anything. */
+    bool funnel = false;
 
     /* The heading flown when landing on the end being approached: 0 = north, 90 = east,
        read in equirect.h's basis exactly as the HUD's Hdg row is. `designation` is the
@@ -145,6 +166,11 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     constexpr double r2d = 180.0 / std::numbers::pi;
     constexpr double d2r = std::numbers::pi / 180.0;
     Read r;
+    /* Carried straight through: the card needs to know whether the glidescope bar is a
+       measurement or a flag, and that is a fact about the site rather than about the
+       hull. Set before the early return, since a hull standing on the deck still wants to
+       be told what kind of site it is standing on. */
+    r.funnel = rw.funnel;
     const glm::dvec3 up = glm::normalize(rw.up);
     glm::dvec3 axis = glm::normalize(rw.axis);
     /* buildingOrient spins about up and buildingair builds from an ENU basis, so the
@@ -204,10 +230,30 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     if(r.tracking) {
         const double trk = wrapAngleToPositive(
             std::atan2(glm::dot(hor, east), glm::dot(hor, north)));
+        r.trackDeg = trk * r2d;
         r.trackErrDeg = wrapSignedDeg((trk - glm::radians(r.landHdgDeg)) * r2d);
     }
     r.why = Read::Measured;
     return r;
+}
+
+/* The card's two needles (#1253): each deviation as a fraction of its box's half-width,
+   where 1.0 puts the bar ON the edge of the box and the value clamps there. They live HERE
+   rather than in the painter for two reasons. The two scales are the whole point of
+   kCourseDeg and kGlideCdiDeg, and a draw call in gameui.cpp is out of reach of
+   tests/test_hsi.cpp -- with the deflection in that file, kGlideCdiDeg could be set back to
+   kGlideDeg and every test would stay green (measured: every tick of the only flight that
+   exercises the bar reads 52 deg up, so the bar is clamped and the scale is invisible).
+   And the signs fold to FLY TO THE NEEDLE here: a bar sits on the side you steer TOWARD, so
+   a hull right of the centreline (offCourseDeg > 0, hsi.h's right-hand rule) draws its bar
+   LEFT of centre, and a hull above the authored path draws its bar BELOW centre. That is the
+   instrument's convention, not a fact about the geometry, and it is the kind of thing that
+   mirrors silently -- so it gets a name and both directions get pinned. */
+inline double needleLat(const Read &r) {
+    return std::clamp(-r.offCourseDeg / kCourseDeg, -1.0, 1.0);
+}
+inline double needleGlide(const Read &r) {
+    return std::clamp((r.pathDeg - kGlideDeg) / kGlideCdiDeg, -1.0, 1.0);
 }
 
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
