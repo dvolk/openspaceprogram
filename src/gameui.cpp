@@ -1545,7 +1545,18 @@ void drawUIReadouts(Game &g) {
            changed the selection, and the row it names is this frame's. */
         const TransferPlanner::XferTarget *t = xferTarget();
         if(t == nullptr) {
-            ImGui::Text("Select a target body, station or ship.");
+            ImGui::Text("Select a target body, station, ship or place on the ground.");
+            return;
+        }
+        /* A GROUND row (#1243) is picked to be flown AT, not planned to, and it is
+           the one row whose answer does not depend on the Compute transfer box:
+           ticking that on would promise a plan that cannot exist. So it is refused
+           before the "turn it on" line, and the sentence names where the useful
+           readout lives instead. Registered through uiTextDisabled so a case can
+           assert the REASON rather than infer it from an absent row (#601). */
+        if(!t->plannable()) {
+            uiTextDisabled("no plan: %s does not orbit -- fly it with the Dock/HLS readout",
+                           t->name);
             return;
         }
         if(!xfer_compute) {
@@ -6632,36 +6643,19 @@ void drawUIDock(Game &g) {
     drawWin(g, W_Dock, [&] {
         Vehicle *a = g.ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
-        /* One window, two instruments (#1243). The strip cannot be a row in the Target
-           window: a transfer row has to be PLAN-ABLE, and a pad standing on the ground
-           has no conic about the body for the solver to aim at (flight/873-c pins that
-           exclusion rather than leaving it out). So the panel asks its own question --
-           which strip am I flying to -- and picking one takes the panel over: a pilot
-           lining up for a runway wants distance, course and path, not a port-to-port
-           dial for a mate nobody armed. Clearing the row gives the dial back. */
+        /* One window, two instruments (#1243). The strip is picked where every
+           other target is picked -- the TARGET window's dropdown -- because two
+           selectors answering "what am I aiming at" can only ever disagree with
+           each other. The planner carries a building that stands on the body as a
+           GROUND row, and selecting one takes this panel over: a pilot lining up
+           for a runway wants distance, course and path, not a port-to-port dial
+           for a mate nobody armed. Selecting a body, a ship or a station gives the
+           dial back -- and a station is the right answer there anyway, since you
+           dock with one rather than land on it. */
         StaticBuilding *nav = nullptr;
-        if(a->m_parent != nullptr) {
-            for(StaticBuilding *p : a->m_parent->pads) {
-                if(p->id == g.hlsTarget) { nav = p; break; }
-            }
-            /* Rows are the buildings on the hull's own body: a strip you are not above
-               is not a landing. An orbital station stays a row and says so in the block
-               below, because "where can I go" should list what is there rather than hide
-               it. Ids are the handle buildings.h keys placements by, so the selection is
-               an id and re-resolves every frame -- the same reason the transfer planner
-               keys its selection by identity (#276). */
-            const char *cur = nav != nullptr ? nav->display_name.c_str() : "none";
-            if(uiBeginCombo("Nav target", cur)) {
-                if(ImGui::Selectable("none", nav == nullptr)) { g.hlsTarget.clear(); }
-                for(StaticBuilding *p : a->m_parent->pads) {
-                    ImGui::PushID(p->id.c_str());
-                    if(ImGui::Selectable(p->display_name.c_str(), p == nav)) {
-                        g.hlsTarget = p->id;
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndCombo();
-            }
+        if(const TransferPlanner::XferTarget *xt = g.xferPlanner.target();
+           xt != nullptr && xt->kind() == TargetKind::ground) {
+            nav = xt->site;
         }
         if(nav != nullptr) {
             drawHlsBlock(g, a, nav);

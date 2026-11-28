@@ -1,5 +1,5 @@
 NAME hls-readout-points-at-the-strip-it-chose
-CLAIM A hull that picks a ground building as its nav target gets distance, localizer and glidescope rows in the Dock/HLS window instead of the docking dial, and the figures name the end of the strip it is approaching.
+CLAIM A hull that selects a ground building as its target gets distance, localizer and glidescope rows in the Dock/HLS window instead of the docking dial, and the Target window says out loud that there is no plan to it.
 KIND invariant
 # #1243's widget, pinned the way #1026 pinned the docking dial: while that half of the
 # panel is drawn it publishes one [hls] row per instrument tick carrying the figures it
@@ -7,7 +7,10 @@ KIND invariant
 # themselves come from hls::measure() (src/hls.h), which tests/test_hls.cpp pins against
 # hand-computed geometry; what THIS case owns is the chain a unit test cannot reach --
 # a building def's heading_deg arriving as a compass number, the selection being made
-# through the window's own combo, and the hull's state arriving in the frame the strip
+# in the TARGET window's combo -- the one row that both marks the strip on the map and
+# takes this panel over, because #1243 folded the two pickers into one and two answers
+# to "what am I aiming at" can only disagree with each other -- and the hull's state
+# arriving in the frame the strip
 # stands in (a hull in an atmosphere on a rotating world rides 175 m/s over the ground
 # it is being measured against, and a panel that used the conic's velocity instead of
 # the ground-relative one would say so in `clos=`).
@@ -34,14 +37,17 @@ KIND invariant
 # flight reads ~4840 -- half a kilometre of runway the hull has not reached, which is
 # the state the along= pin below refuses to accept.
 ARGS --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
-ARGS --ui-click 1500,"Windows/Dock/HLS"
-ARGS --ui-click 2600,"Dock/HLS/Nav target"
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1600,"Windows/Dock/HLS"
+ARGS --ui-click 2600,"Target/Target"
 ARGS --ui-click 3200,"##Combo_00/KSC runway"
 ARGS --ui-list 4200
 EXPECT path="##Combo_00/KSC runway" window="##Combo_00" label="KSC runway"
 # The rows a pilot actually saw, not just the log line behind them.
 EXPECT [uilist] window="Dock/HLS" label="runway 27: fly 265 deg"
-EXPECT [uilist] window="Dock/HLS" label="Nav target"
+# The refusal sits where the choice was made: one selection, two windows, and the
+# window that offered the row is the one that says what a row on the ground cannot do.
+EXPECT [uilist] window="Target" label="no plan: KSC runway does not orbit -- fly it with the Dock/HLS readout"
 CHECK len(hls) >= 8
 CHECK all(r["pad"] == "KSC runway" for r in hls)
 CHECK all(r["ship"] == "skiff" for r in hls)

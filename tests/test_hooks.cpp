@@ -149,6 +149,21 @@ static void test_target_identity() {
     CHECK(!targetMatches(rows[2], shipRef));
     CHECK(!targetMatches(rows[0], stationRef));
     CHECK(!targetMatches(rows[1], stationRef));
+    /* #1243 adds a FOURTH kind under the same label again: a building standing on
+       the ground, also called "a". Same identity machinery -- name plus kind -- and
+       the only kind that refuses to be planned to. plannable() is in this test
+       because it is the row's own answer, not a caller's guess: the solver, the
+       swept grid, --xfer-log and the map's plane slot each ask it rather than
+       re-deriving that a runway has no conic about the body. */
+    rows.push_back({ names[0], nullptr, nullptr, nullptr, fakeS(2) });
+    const TargetRef groundRef{names[0], TargetKind::ground};
+    CHECK(rows[3].kind() == TargetKind::ground);
+    CHECK(!rows[3].plannable());
+    CHECK(rows[0].plannable() && rows[1].plannable() && rows[2].plannable());
+    CHECK(findTargetRow(rows, groundRef) == &rows[3]);
+    CHECK(!targetMatches(rows[3], stationRef));
+    CHECK(!targetMatches(rows[2], groundRef));
+    CHECK(!targetMatches(rows[3], bodyRef));
     /* Retiring the vessel: its row goes, the body's stays. This is the LOOKUP
        half of what Game::dropVehicleRefs relies on -- a ship selection stops
        resolving while a same-named body selection stays put. The CLEARING half
@@ -158,10 +173,11 @@ static void test_target_identity() {
        Erasing is by POINTER, not by name, so the same-named station row (#873)
        survives a vessel's death untouched -- and vice versa. */
     eraseShipTargetRows(rows, fakeV(1));
-    CHECK(rows.size() == 2);
+    CHECK(rows.size() == 3);   // body, station and ground all survive a vessel's row
     CHECK(findTargetRow(rows, shipRef) == nullptr);
     CHECK(findTargetRow(rows, bodyRef) == &rows[0]);
     CHECK(findTargetRow(rows, stationRef) == &rows[1]);
+    CHECK(findTargetRow(rows, groundRef) == &rows[2]);
 }
 
 static void test_drop_question() {

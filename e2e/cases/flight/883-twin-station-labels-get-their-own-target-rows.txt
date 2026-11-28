@@ -37,8 +37,11 @@ FORBID error:
 # The whole line is spelled out, so it also pins that this fixture's Kerbin has
 # no child bodies and this hull has no siblings: on shipped KSP the same
 # diagnostic leads with "Mun" "Minmus" (see 873-c), and adding a body or a
-# sibling vessel to the fixture would need this line to grow with it.
-EXPECT [xfer] --transfer-target "no such thing" is not plannable here; this hull can aim at: "Twin station" "Twin station #2"
+# sibling vessel to the fixture would need this line to grow with it. It grew
+# once already: #1243 made the surface pad a row too, so "Main space port" now
+# leads -- which is also what makes the twins' KIND the only thing telling them
+# apart from a building that stands on the ground.
+EXPECT [xfer] --transfer-target "no such thing" is not a target here; this hull can aim at: "Main space port" "Twin station" "Twin station #2"
 # The rename says itself at placement, and says WHICH building already owns the
 # label. Counted rather than EXPECTed so a rename that fired again -- per frame,
 # or on the re-place after a system switch -- goes red. One run, so this proves

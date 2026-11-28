@@ -1,0 +1,30 @@
+# #1243 put a runway in the same list as a moon. This pins the other half of that
+# sentence: being a row does NOT make a thing plan-able. --xfer-log means "print the
+# plan", and a hull handed a ground target with planning switched on prints the
+# refusal instead of an arc -- once, not on every log tick.
+#
+# A refusal rather than silence for the same reason the --transfer-target miss got
+# its own sentence: a log that names a target and then says nothing about it has the
+# shape of a broken solver, and the reader has no way to tell that from a run that
+# simply did not try.
+#
+# The map's plane slot is the second observable, and the one that could have gone
+# wrong silently: a point welded to a spinning body has a perfectly well-defined
+# cross(r, v) -- the body's EQUATOR plane. Offering that as "the target's plane"
+# would fill the fourth slot with a number that means nothing about the strip, the
+# same lie the grounded-vessel check above it already refuses (transferplanner.cpp).
+NAME a-ground-target-plans-nothing
+CLAIM A ground target selected with planning asked for prints one refusal instead of a solution, takes no Lambert run, and gives the orbit map no plane.
+KIND invariant
+ARGS --time-accel 1 --timeout 6 --startship racer,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --transfer-target "KSC runway" --xfer-log --orbit-interval 1.0 --map-plane 3 --map-dump 3000
+FORBID error:
+FORBID no-solution
+EXPECT [xfer] --xfer-log: "KSC runway" stands on the ground; no arc to a place that does not move
+# One refusal, not one per tick: six seconds at 1 Hz is six chances to spam the log.
+CHECK out.count("stands on the ground; no arc") == 1
+# No solution line at all: the solve path is gated before it can run, so no arc,
+# no burn marker and no v_inf to read.
+CHECK len(xfer) == 0
+# The map keeps its own planes and declines to invent a fourth from the ground.
+CHECK all(m["slot"] != "tgt" for m in mapb)

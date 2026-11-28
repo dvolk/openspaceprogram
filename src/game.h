@@ -884,17 +884,6 @@ struct Game {
     std::string dock_go_a, dock_go_b;
     double dock_go_at = -1.0;   // Game::currentTime (wall), -1 = never
 
-    /* #1243: which ground building this hull is flying toward, by StaticBuilding::id
-       (unique across the system -- buildings.h), "" for none. A SEPARATE selection from
-       TransferPlanner::xfer_sel on purpose: a transfer row has to be plan-able, and a pad
-       on the ground has no conic about the body for the Lambert solver to aim at, which is
-       what flight/873-c pins. "Which strip am I landing on" asks a different question, so
-       it gets its own row list (every building on the hull's own body) and its own readout
-       in the Dock/HLS window. It is per-world, and it resolves against whatever body the
-       hull is on now: a Kerbin strip keeps its selection through a Mun sortie and reads
-       again on the way home. */
-    std::string hlsTarget;
-
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
     double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;

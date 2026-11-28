@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 500 |
+| `invariant` | a behaviour or a player route the game must keep | 501 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 60 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **582** |
+| | **total** | **583** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (201)
+## flight (202)
 
 | case | kind | pins |
 |---|---|---|
@@ -152,7 +152,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/863-dock-bubble-rest.txt` | invariant | A ship spawned beside the space dock rides its SoI bubble: at rest relative to the dock, like a ship on a pad. |
 | `flight/864-platform-parked-rails-warp.txt` | invariant | A ship parked on the platform rides rails warp frozen in the platform's frame while the platform drifts. |
 | `flight/865-platform-park-save-load.txt` | invariant | A ship parked on the platform saves its bubble-frame pose and loads back onto the deck. |
-| `flight/873-c-stations-are-target-rows-pads-are-not.txt` | invariant | The transfer target list carries this body's orbital stations and none of its pads. |
+| `flight/873-c-target-list-carries-stations-and-ground.txt` | invariant | The transfer target list carries this body's orbital stations and its ground buildings alike. |
 | `flight/873-transfer-to-an-orbital-station.txt` | invariant | The Target window plans a transfer to an orbital station: intercept only, and its authored orbit becomes the map's Target plane. |
 | `flight/876-flying-hull-holds-its-frame.txt` | invariant | An airborne ship's turntable returns to the hull frame and stays there: the ground-frame weight decays to zero, the hull's own axes hold the turntable, and a slow low apex does not swing the frame back. |
 | `flight/876-pad-camera-horizon-frame.txt` | golden | A landed ship's turntable lives in the local-vertical frame: its yaw axis is the local vertical, a left/right drag orbits instead of rolling, and panning down stops at the deck at any zoom. |
@@ -222,7 +222,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1223-a-start-ship-spawns-at-an-angle-of-attack.txt` | invariant | aoa= hands the hull the angle of attack the aero law measures (+ = nose above the flow), while pitch= leaves that angle at zero and moves the flight path instead. |
 | `flight/1236-xr2-takes-off-and-holds-its-line.txt` | golden | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
 | `flight/1243-a-target-window-defaults-to-no-plan.txt` | invariant | A selected target says why it has no plan, and the checkbox is what buys the plan back. |
-| `flight/1243-b-hls-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that picks a ground building as its nav target gets distance, localizer and glidescope rows in the Dock/HLS window instead of the docking dial, and the figures name the end of the strip it is approaching. |
+| `flight/1243-b-hls-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets distance, localizer and glidescope rows in the Dock/HLS window instead of the docking dial, and the Target window says out loud that there is no plan to it. |
+| `flight/1243-c-a-ground-target-plans-nothing.txt` | invariant | A ground target selected with planning asked for prints one refusal instead of a solution, takes no Lambert run, and gives the orbit map no plane. |
 
 ## crew (43)
 

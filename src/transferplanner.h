@@ -34,8 +34,13 @@ class StaticBuilding;
 
 /* What kind of thing a row names, and therefore what a plan against it means.
    Part of the IDENTITY (TargetRef) because the same label can name two of them:
-   a vessel may be named after a body, and a station after either. */
-enum class TargetKind { body, ship, station };
+   a vessel may be named after a body, and a station after either.
+   GROUND (#1243) is a building standing ON the focus body -- runway, launch pad,
+   balloon platform. One selection to rule them all was the ask: the player picks
+   the strip in the TARGET window and the Dock/HLS readout takes over. What makes
+   it a different kind is not whether it can be SELECTED but whether an arc can be
+   aimed at it, which is what plannable() answers. */
+enum class TargetKind { body, ship, station, ground };
 
 /* The kind's own word, for the log. Spelled once so a printer and a CHECK
    cannot drift apart from what the enum says (the frame.h refPlaneName
@@ -46,6 +51,7 @@ inline const char *kindName(TargetKind k) {
         case TargetKind::body: return "body";
         case TargetKind::ship: return "ship";
         case TargetKind::station: return "station";
+        case TargetKind::ground: return "ground";
     }
     assert(false);
     return "?";
@@ -67,27 +73,37 @@ struct TargetRef {
 class TransferPlanner {
 public:
     struct XferTarget {
-        /* Defaulted like the three pointers: an all-null row is a row that names
-           nothing, and kind() asserts exactly one pointer is set -- in a build
-           without asserts it would answer "station" and targetState() would
-           dereference null, so the row sites setting all four fields by name-slot
-           is what keeps this unreachable. */
+        /* Defaulted like the pointers: an all-null row is a row that names
+           nothing, and kind() asserts one pointer is set -- in a build without
+           asserts it would answer "ground" and targetState() would dereference
+           null, so the row sites setting all five fields by name-slot is what
+           keeps this unreachable. */
         const char *name = nullptr;
         TerrainBody *body = nullptr;      // body target (capture available)
         Vehicle *ship = nullptr;          // ship target (intercept only)
         /* An ORBITAL building (#873): a state pair about the same body, so it
-           plans like a ship. A surface pad is never a row, and neither is an air
-           platform -- its pose law is the wind, in the rotating frame, so it has
-           no conic about the body for a transfer to aim at. */
+           plans like a ship. */
         StaticBuilding *station = nullptr;
+        /* A building that stands ON the focus body instead of orbiting it
+           (#1243): a runway, a launch pad, a platform riding the wind. It is in
+           the list to be flown AT -- the Dock/HLS readout, the map's mark, the
+           relative-velocity pair -- and never to be solved for: a conic aimed at
+           a point on the ground ends in the ground. */
+        StaticBuilding *site = nullptr;
         /* Exactly one pointer is set, and that IS the kind -- derived rather
            than stored, so a tag cannot disagree with the row it describes. */
         TargetKind kind() const {
             if(body != nullptr) { return TargetKind::body; }
             if(ship != nullptr) { return TargetKind::ship; }
-            assert(station != nullptr);
-            return TargetKind::station;
+            if(station != nullptr) { return TargetKind::station; }
+            assert(site != nullptr);
+            return TargetKind::ground;
         }
+        /* Can an arc be aimed at this row? Every consumer that could solve, sweep,
+           log, or ask for a plane asks this instead of re-deriving the reason: the
+           Lambert path, the porkchop sweep, the target's own period, --xfer-log and
+           targetPlaneNormal() all have nothing to say about a strip of ground. */
+        bool plannable() const { return kind() != TargetKind::ground; }
     };
 
     /* A POINTER, not a reference: resetForNewWorld() replaces *this wholesale.
@@ -207,6 +223,10 @@ public:
        runs every frame, so without this an unmatched name would print on every
        one; holding the NAME means a second bad name still gets its answer. */
     std::string xfer_tgt_warned;
+    /* Likewise the --xfer-log note that a selected GROUND row has no solution to
+       print (#1243). Silent would read as a broken solver, which is the same
+       complaint the miss above answers. */
+    std::string xfer_ground_noted;
     /* The selected row in the CURRENT list, or null. One scan of a list that is
        already in cache, so every reader takes a pointer and there is no index
        left to keep in step with a rebuild (#392). "Current" means whatever was

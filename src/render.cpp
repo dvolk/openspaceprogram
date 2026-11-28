@@ -1551,7 +1551,11 @@ void paintWorld(Game &g) {
        A BODY target gets neither: its relative state is the intercept the
        TARGET window already prints, and there is no direction at a planet worth
        burning against. A vessel or an orbital station (#873) does, and so does
-       an armed docking port whether or not it is the transfer target. */
+       an armed docking port whether or not it is the transfer target. A GROUND row
+       (#1243) does too, and that is much of why a player selects one: the lift
+       below takes the pad's own motion out of the rotating frame -- the co-rotation
+       for a surface strip, the wind for a platform -- so the pair reads the speed
+       OVER the runway rather than that plus the planet turning under it. */
     {
         // Both velocities into the shared inertial frame (stasis + frame
         // velocity), then the difference back into this render frame.

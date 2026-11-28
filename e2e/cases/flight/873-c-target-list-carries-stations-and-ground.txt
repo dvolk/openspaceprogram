@@ -1,0 +1,39 @@
+# Which things the TARGET window offers is the whole feature here, and the list is
+# otherwise an imgui combo with no face in the log. #873 put this body's ORBITAL
+# stations on it. #1243 put the REST of its buildings on it too, under GROUND: a
+# runway or a pad is somewhere a player wants the map to mark and the Dock/HLS
+# readout to point at, even though no conic ends there -- a row owes a STATE now,
+# not a Lambert arc (transferplanner.cpp's row comment has the argument).
+#
+# So this case runs the other way round from the original, which asked for a pad by
+# name precisely because the pad was NOT a row. A pad asked for by name selects now
+# (see 1243-b flying to one), so the list gets printed by asking for a name that is
+# not there at all -- the only face the row list has in a log.
+#
+# The order is the order the planner builds: child bodies, sibling vessels, then
+# this body's buildings -- surface and orbital in one loop, so they interleave in
+# authored order rather than grouping by kind.
+NAME target-list-carries-stations-and-ground
+CLAIM The transfer target list carries this body's orbital stations and its ground buildings alike.
+KIND invariant
+ARGS --time-accel 1 --timeout 3 --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --transfer-target "Nowhere port" --orbit-interval 1.0
+FORBID error:
+EXPECT [xfer] --transfer-target "Nowhere port" is not a target here; this hull can aim at: "Mun" "Minmus" "Main space port" "KSC runway" "Polar pad" "Kerbin station" "Kerbin space dock"
+# Once, not once a frame: the warning is stamped with the name that was reported.
+CHECK out.count("can aim at:") == 1
+# The stations come last and BOTH are there (#873's half of the claim).
+CHECK out.count('"Kerbin station" "Kerbin space dock"') == 1
+# All three shipped surface sites are rows now. One CHECK per site so a filter that
+# drops one kind -- say an orbital-only test resurrected from the old rule -- names
+# which site went missing instead of shortening a line.
+CHECK out.count('"Main space port"') == 1
+CHECK out.count('"KSC runway"') == 1
+CHECK out.count('"Polar pad"') == 1
+# Air platforms are rows too (the filter is "not orbital", not "on the ground"),
+# because a platform's pose law is as much a state as a pad's -- only its plan
+# refusal is the same one. Shipped Kerbin has none, so that term is still pinned
+# nowhere; e2e/fixtures/systems/688-kerbin-wind.json has the wind block that would
+# let a fixture place one. Noted on #884, which #1243 narrows rather than closes:
+# selecting a platform shows where it IS, and where it will be when you arrive is
+# still unanswered weather.

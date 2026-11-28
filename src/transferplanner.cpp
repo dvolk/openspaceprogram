@@ -165,6 +165,32 @@ TransferPlanner::TargetState TransferPlanner::targetState(
         assert(bf != nullptr);   // attach_bubble_frame gives every orbital pad one
         d.r = bf->GetPositionRelTo(inertial);
         d.v = bf->GetVelocityRelTo(inertial);
+    } else if(t.site) {
+        /* Ground (#1243): not in orbit, and no arc to it, but it still has a
+           state, and three consumers ask for one -- the map's mark, the
+           you-target / target-you pair, and the Dock/HLS readout. An AIR platform
+           has a bubble node parented on the body's rotating pose frame and clocked
+           from the wind law, so the tree already carries its drift and the lift is
+           the station's. A SURFACE pad has no node at all: it is static IN THE
+           ROTATING FRAME, so its velocity there is zero and switchFrameState adds
+           the co-rotation (#946's law for anything welded to the ground). Taking
+           the spin from the frame instead of assuming a still target is what keeps
+           a marker reading "220 m/s over the runway" rather than that plus 175 m/s
+           of Kerbin underneath it. */
+        if(t.site->driven()) {
+            Frame *bf = t.site->frame;
+            assert(bf != nullptr);   // a driven pose always gets a bubble node
+            d.r = bf->GetPositionRelTo(inertial);
+            d.v = bf->GetVelocityRelTo(inertial);
+        } else {
+            Frame *rf = t.site->parent->rot_frame;
+            assert(rf != nullptr);
+            switchFrameState(rf, inertial, t.site->origin(),
+                             glm::dvec3(0.0), d.r, d.v);
+        }
+        // No conic about the body, so mu / r_cap / tof_max stay default: a ground
+        // row is never solved for, swept, or given a period (plannable()).
+        return d;
     } else {
         Frame *tsf = t.ship->frame;
         const glm::dvec3 tcom = t.ship->get_center_of_mass();
@@ -238,7 +264,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
         TerrainBody *pb = g->ship->frame->body;
         for(auto *b : g->sys.bodies) {
             if(b->frame && b->frame->parent == pb->frame) {
-                xferTargets.push_back({b->name.c_str(), b, nullptr, nullptr});
+                xferTargets.push_back({.name = b->name.c_str(), .body = b});
             }
         }
         /* Sibling vessels: Game::vehicles filtered to the subject's SoI body.
@@ -246,17 +272,12 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
            Part (part.h), never a target here. */
         for(auto *s : g->vehicles) {
             if(s != g->ship && s->m_parent == pb) {
-                xferTargets.push_back({s->displayName().c_str(), nullptr, s,
-                                       nullptr});
+                xferTargets.push_back({.name = s->displayName().c_str(), .ship = s});
             }
         }
         /* Orbital buildings of the same body (#873): a station is as flyable as
            a sibling vessel, and its pose law is a Kepler conic under the same
-           mu, so the solver needs nothing new. A surface pad is not a row -- it
-           has no conic, and the Surface Map and the VAB picker are its business.
-           An air platform is not either: its pose is the zonal wind in the
-           ROTATING frame (buildingair.h), so about the body it has no orbit to
-           plan against, and #884 covers what targeting one would mean.
+           mu, so the solver needs nothing new.
            The station the hull is standing IN stays a row, the way a vessel
            docked to you stays one: the last kilometre IS the feature. Dropping
            it here cleared the target at the BUBBLE EDGE -- ~9 km out for a 10 km
@@ -274,10 +295,30 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
            be re-placed over a live row, since place_world_buildings is
            idempotent per body by instance id. */
         for(StaticBuilding *p : pb->pads) {
-            if(p->orbital && p->frame != nullptr) {
-                xferTargets.push_back({p->display_name.c_str(),
-                                       nullptr, nullptr, p});
+            if(p->orbital) {
+                if(p->frame != nullptr) {
+                    xferTargets.push_back({.name = p->display_name.c_str(),
+                                           .station = p});
+                }
+                continue;
             }
+            /* #1243: the rest of them -- a runway, a launch pad, a platform
+               riding the wind -- are rows too, under GROUND. The reason is that a
+               player asks "which strip am I flying to" ONCE, in the Target window;
+               a second picker beside the Dock/HLS readout could only ever disagree
+               with it. What used to keep these out was that they have no conic
+               about the body, and that argument died in the same change: a row no
+               longer OWES a Lambert arc (xfer_compute is off by default, and a
+               ground row refuses it out loud even when on), it only owes a state --
+               and standing on a spinning body is a state, which targetState()
+               lifts through the rotating frame exactly as #946 does for anything
+               welded to the ground. So a ground row buys the Dock/HLS readout, the
+               map's mark and the relative-velocity pair, and answers "no plan".
+               #884 stays open for the weather half: an air platform can be
+               SELECTED now, but nobody can answer where it will be when you
+               arrive, since it drifts with the zonal wind at tens of m/s
+               (buildingair.h). Selecting one shows where it IS. */
+            xferTargets.push_back({.name = p->display_name.c_str(), .site = p});
         }
         // --transfer-target wins over the window's combo on every rebuild.
         if(!g->args.transfer_target.empty()) {
@@ -290,10 +331,13 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                once per name, since this runs every frame. */
             if(xfer_sel.empty() && xfer_tgt_warned != g->args.transfer_target) {
                 xfer_tgt_warned = g->args.transfer_target;
-                printf("[xfer] --transfer-target \"%s\" is not plannable here; this hull "
+                /* "not a target", not "not plannable": since #1243 the list holds
+                   rows that are targets and still cannot be planned to, so the old
+                   word would read as if a runway had been left out on purpose. */
+                printf("[xfer] --transfer-target \"%s\" is not a target here; this hull "
                        "can aim at:", g->args.transfer_target.c_str());
                 for(const auto &t : xferTargets) { printf(" \"%s\"", t.name); }
-                if(xferTargets.empty()) { printf(" nothing (no body, vessel or station shares this ship's SoI)"); }
+                if(xferTargets.empty()) { printf(" nothing (no body, vessel, station or ground site shares this ship's SoI)"); }
                 printf("\n");
                 fflush(stdout);
             }
@@ -321,21 +365,27 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
            target is set, so re-picking the SAME target would clear no dirty term
            and leave the solution blank for up to 30 frames. */
         dropSolve();
-    } else if(!xfer_compute) {
+    } else if(!xfer_compute || !t->plannable()) {
         /* A target is also just something to look at: its orbit is on the map
            and its plane is one of the map's planes. With planning off nothing
            solves, so the HUD burn marker, the map arc and the window's solution
            block all go quiet together -- and unstamped solve identities mean a
            stale solution cannot be drawn for a frame on the way back, nor a
            solve be skipped on the way forward (those terms are what make it
-           dirty). */
+           dirty).
+           A GROUND row lands on the same path even with planning ON (#1243): the
+           arc would end inside the planet. The Target window says why instead of
+           going quiet without a word, and everything a ground row IS selected for
+           -- the Dock/HLS readout, the map's mark, the relative-velocity pair --
+           needs no solve. */
         dropSolve();
         // The target's own period still feeds the porkchop range sliders, which
         // describe the target rather than a plan. Same 30-frame cadence as a
         // live solve: a scalar the sliders read is not worth a state lift on
-        // every frame.
+        // every frame. A ground row has no period -- it is not falling around
+        // anything -- so the sliders keep the last plannable target's.
         xfer.frame++;
-        if(xfer.frame - xfer.period_frame >= 30) {
+        if(t->plannable() && xfer.frame - xfer.period_frame >= 30) {
             xfer.period_frame = xfer.frame;
             const InertialShip s1 = shipInertial(*g, com, vel);
             pc_period = targetState(*t, s1.inertial).tof_max / 3.0;
@@ -383,7 +433,18 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
 
     // --xfer-log: the planner's current solution.
     if(g->args.xfer_log && t != nullptr && xfer_compute) {
-        if(g->logDue(kGateXfer, g->logClockMs(), g->orbit_log_interval_ms)) {
+        if(!t->plannable()) {
+            /* A ground row has no solution to print, and a log that goes quiet
+               about a target it was explicitly handed reads as a broken solver --
+               the same silence the unmatched-name note above exists for. Say it
+               once per selection, since this runs every frame. */
+            if(xfer_ground_noted != t->name) {
+                xfer_ground_noted = t->name;
+                printf("[xfer] --xfer-log: \"%s\" stands on the ground; no arc to a "
+                       "place that does not move\n", t->name);
+                fflush(stdout);
+            }
+        } else if(g->logDue(kGateXfer, g->logClockMs(), g->orbit_log_interval_ms)) {
             const char *tn = t->name;
             /* A drawn or logged plan always belongs to the hull in control
                (#809): the solve stamps the subject and the subject term makes a
@@ -511,6 +572,10 @@ bool TransferPlanner::targetPlaneNormal(Frame *focus_inertial,
     // under it -- the body's own equator plane, which the Equatorial slot
     // already offers under an honest name.
     if(t->ship && t->ship->isGrounded()) { return false; }
+    /* A GROUND row (#1243) is the same lie told from the other side: the point is
+       welded to the surface, so cross(r, v) is the equator plane by construction.
+       The row is on the map as a MARK, not as a plane to aim a transfer window at. */
+    if(!t->plannable()) { return false; }
     // The same state lift the solver uses, so the plane the map shows cannot
     // disagree with the transfer planned to this target.
     const TargetState d = targetState(*t, focus_inertial);
@@ -529,7 +594,9 @@ bool TransferPlanner::targetPlaneNormal(Frame *focus_inertial,
 
 void TransferPlanner::porkchopCompute() {
     const XferTarget *t = target();
-    if(t == nullptr) { return; }
+    // A ground row has no arrival conic to sweep over: every grid point would
+    // end inside the planet (#1243).
+    if(t == nullptr || !t->plannable()) { return; }
     // One sweep at a time: the window's button is disabled mid-sweep but the P
     // key is not, and a --porkchop-bench list can queue minutes of worker time
     // that abort() would then have to wait out.

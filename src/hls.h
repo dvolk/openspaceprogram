@@ -8,12 +8,18 @@
 // building's pose law and a hull's COM state, and says the two things only the
 // world can tell (which body, orbital or not).
 //
-// WHY A SEPARATE TARGET AT ALL. TransferPlanner::XferTarget is a PLAN-ABLE row:
-// targetState() owes the solver a conic about the focus body, and a pad standing on
-// the ground has none -- which is why flight/873-c pins pads OUT of that list on
-// purpose rather than leaving them out. "Which strip am I flying to" is a different
-// question from "what do I burn at", so it gets its own selection and its own
-// readout, and the planner's law stays untouched. The choice is argued on #1243.
+// WHY IT IS A ROW IN THE TARGET WINDOW. A ground building is a TransferPlanner row
+// of kind GROUND, selected in the TARGET window beside a body, a ship or a station
+// (#1243). It used to carry its own picker next to the readout, on the argument that
+// XferTarget is a PLAN-ABLE row -- targetState() owes the solver a conic, and a pad
+// standing on the ground has none, which is why flight/873-c used to pin pads OUT of
+// that list on purpose. That argument died inside the same ticket: planning is off
+// unless someone asks, and a row then only owes a STATE -- and standing on a spinning
+// body is a state, which targetState() lifts through the rotating frame exactly as
+// #946 does for anything welded to the ground. One selection also cannot disagree with
+// itself, which two were free to. What is unplannable is stated once, in
+// XferTarget::plannable(), and answered at every consumer: no solve, no swept grid, no
+// target plane, and the TARGET window says so in words rather than going quiet.
 //
 // THE FRAME. Everything below is the body's ROTATING frame: where a surface pad
 // stands, where an air platform rides the wind, and where the HUD reads its own
