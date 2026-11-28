@@ -463,6 +463,107 @@ int main() {
                    "nor one with no stroke to size against");
     }
 
+    /* Bump stop (#1254). `travel` is the free stroke; past it the buffer keeps working,
+       which is the difference between a strut that owns a landing and a strut that hands
+       the landing to Bullet collision. */
+    {
+        // No authored stroke -> no stop at all. Every pin written before this change
+        // builds Input without .travel, so this is the back-compat door.
+        wheel::Input in = rest(10.0);
+        CHECK_NEAR(wheel::force(in).z, 100000.0, 1e-9,
+                   "no travel authored: the spring term stands alone, however deep");
+
+        const double T = 0.4;
+        in = rest(wheel::kStopStart * T);
+        in.travel = T;
+        CHECK_NEAR(wheel::force(in).z, 10000.0 * wheel::kStopStart * T, 1e-9,
+                   "at the bite point the stop contributes exactly nothing");
+        wheel::Input qUnder = rest(wheel::kStopStart * T - 1e-9);
+        qUnder.travel = T;
+        wheel::Input qOver = rest(wheel::kStopStart * T + 1e-9);
+        qOver.travel = T;
+        CHECK_TRUE(std::fabs(wheel::force(qOver).z - wheel::force(qUnder).z) < 1.0,
+                   "and it ramps in rather than stepping at the bite");
+
+        // Quadratic in the bite: half way into the band is a quarter of its wall force.
+        in.compression = wheel::kStopStart * T + 0.5 * (wheel::kStopMax - wheel::kStopStart) * T;
+        in.travel = T;
+        const double band = (wheel::kStopMax - wheel::kStopStart) * T;
+        CHECK_NEAR(wheel::force(in).z, 10000.0 * in.compression
+                   + wheel::kStopScale * 10000.0 * band * 0.25,
+                   1e-9, "half into the band = a quarter of the stop's force");
+        in.compression = wheel::kStopMax * T;
+        CHECK_NEAR(wheel::force(in).z, 10000.0 * wheel::kStopMax * T
+                   + wheel::kStopScale * 10000.0 * band, 1e-9, "solid end = the whole stop");
+        in.compression = 3.0 * T;
+        CHECK_NEAR(wheel::force(in).z, 10000.0 * 3.0 * T
+                   + wheel::kStopScale * 10000.0 * band, 1e-9,
+                   "past solid the stop saturates -- the spring keeps its own slope");
+
+        // Monotone, and never a pull, whatever the rate.
+        double prev = -1.0;
+        for(double x = 0.0; x <= 2.0 * T; x += T / 20.0) {
+            wheel::Input q = rest(x);
+            q.travel = T;
+            const double F = wheel::force(q).z;
+            CHECK_TRUE(F >= prev, "the push only ever grows through the stop");
+            CHECK_TRUE(F >= 0.0, "and never pulls, however deep");
+            prev = F;
+        }
+        wheel::Input open = rest(0.05);
+        open.travel = T;
+        open.compressRate = -50.0;   // opening like mad
+        CHECK_NEAR(glm::length(wheel::force(open)), 0.0, 1e-12,
+                   "a strut on the stop still cannot stick");
+    }
+
+    /* What the stop buys, in joules rather than in feel. The parked ride and the solid
+       end bound the energy one strut can take; three of them bound the hull's. These are
+       the numbers behind #1254: the shipped strut's wall is worth about 1.3 m/s of
+       descent, which is why a "gentle" 1-3 m/s touchdown used to flip a plane. */
+    {
+        const double g = 9.8026;                       // Kerbin's runway deck
+        const double m = 658.11;                       // skiff_gear
+        // Integrate force over compression at zero rate: what the strut can store.
+        auto absorb = [](double spring, double travel, double from, double to) {
+            const int n = 2000;
+            const double h = (to - from) / n;
+            double W = 0.0;
+            for(int i = 0; i < n; i++) {
+                const double x = from + h * (i + 0.5);
+                wheel::Input in = rest(x);
+                in.spring = spring;   // rest() authors 10 kN/m; these pins rate the struts we ship
+                in.travel = travel;
+                W += wheel::force(in).z * h;
+            }
+            return W;
+        };
+        // The shipped strut, as it stands today: 25 kN/m, 0.15 m, parked 0.086 m down.
+        const double oldStatic = m * g / (3 * 25000.0);
+        CHECK_NEAR(oldStatic, 0.0860, 1e-3, "the shipped strut parks this far down");
+        CHECK_TRUE(oldStatic < wheel::kStopStart * 0.15,
+                   "which is short of the bite, so a parked hull never meets the stop");
+        const double oldFree = 3.0 * absorb(25000.0, 0.15, oldStatic, 0.15);
+        CHECK_NEAR(std::sqrt(2.0 * oldFree / m), 1.312, 0.05,
+                   "its free stroke is worth this much touchdown sink");
+        CHECK_TRUE(oldFree < 0.5 * m * 1.5 * 1.5,
+                   "so a 1.5 m/s arrival used to be past the strut entirely");
+        // What the stop itself buys on the strut we ship: it nearly doubles the wall, and
+        // that is all it buys -- the rest is stroke, which is what C3 (#1254) is for.
+        const double oldSolid = 3.0 * absorb(25000.0, 0.15, oldStatic, wheel::kStopMax * 0.15);
+        CHECK_NEAR(std::sqrt(2.0 * oldSolid / m), 1.895, 0.05,
+                   "and the stop takes the shipped strut's ceiling to this");
+        CHECK_TRUE(oldSolid > 1.7 * oldFree, "measured, that is most of a doubling");
+        // The C3 retune this stop exists to allow: 21 kN/m, 0.4 m of free stroke, stop
+        // to 0.5 m, parked 0.102 m down. Not the shipped catalogue yet -- the target.
+        const double newStatic = m * g / (3 * 21000.0);
+        const double newW = 3.0 * absorb(21000.0, 0.4, newStatic, wheel::kStopMax * 0.4);
+        CHECK_NEAR(newStatic, 0.1024, 1e-3, "the retuned strut parks here");
+        CHECK_NEAR(std::sqrt(2.0 * newW / m), 5.048, 0.1,
+                   "and stroke plus stop takes the touchdown ceiling to this");
+        CHECK_TRUE(newW > 8.0 * oldFree, "measured, that is an order of magnitude more strut");
+    }
+
     printf("test_wheels: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -37,6 +37,33 @@ inline constexpr double kLatStiff   = 4000.0; // N per (m/s) of lateral slip
 inline constexpr double kBrakeGrip  = 0.8;    // brake friction coefficient
 inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
 
+/* BUMP STOP (#1254). `travel` used to be a wall: the caller clamped compression to it, so
+   the spring's push could never exceed spring*travel, and a hull arriving faster than that
+   can arrest simply carried on down until the collision hull met the terrain. On the
+   shipped gear that wall is worth about 1.2 m/s of descent (658.11 kg on three 25 kN/m
+   struts with 0.15 m of travel sits 0.081 m down under its own weight, leaving 0.069 m;
+   with zeta 0.64 the peak extra stroke is 0.059 m per m/s of sink), which is why a
+   "gentle" 1-3 m/s touchdown flips a plane: Bullet then resolves the landing, at a patch
+   about a metre fore/aft of the COM, with the terrain triangle's normal and its own
+   friction instead of the tire law. #1216 caught the same takeover from the other end and
+   printed the drawn wheel 87 cm inside the deck.
+   So travel is the END OF THE FREE STROKE, not the end of the suspension. Past
+   kStopStart x travel the force picks up a quadratic term -- a real strut's buffer, which
+   ramps in rather than kicking -- and it keeps working up to kStopMax x travel, after
+   which there is nothing left to give. This is what lets a sane landing stay on the
+   springs, and it is what makes a hard one read as a firm stop rather than a trip through
+   the ground.
+   The scale is a stability choice as much as a feel one: this is an EXPLICIT force held
+   for a substep, so the stop band's rate has to stay inside h < 2/omega. At the shipped
+   retune (20 kN/m per wheel, 0.4 m of travel) the solid-end rate is ~kStopScale x the
+   spring rate, omega ~ 24 rad/s, so the limit is 0.085 s -- outside the coarsest substep
+   the shipped loop makes (h = 0.0556 s at warp 10) with a ~1.5x margin. #1215's sizing
+   keeps that margin mass-independent, because along its branch omega pins at
+   sqrt(g/kRideStroke) whatever the hull weighs. */
+inline constexpr double kStopStart = 1.0;    // fraction of travel where the buffer bites
+inline constexpr double kStopMax   = 1.25;   // fraction of travel where it is solid
+inline constexpr double kStopScale = 4.0;    // x spring AND damper over the stop band
+
 /* A strut is authored ONCE, against the airframe it was tuned with, and a hull a
    few times heavier out-rates it: the spring can only ever push spring*travel, so
    the wheel sinks onto its bump stops and the hull rests on BULLET COLLISION
@@ -101,7 +128,11 @@ inline double sizingFactor(double hullWeightN, double sumAuthoredK, double short
 // the contact (ray + analytic fall-through) and the patch velocity; this header
 // only turns those into a force.
 struct Input {
-    double compression;      // m, (radius+travel) - rayDistance, clamped [0,travel]
+    double compression;      // m, (radius+travel) - rayDistance, clamped [0, kStopMax*travel]
+    /* m, the strut's free stroke (wheel_travel / leg_travel). 0 means "no authored
+       bump stop", which is what every pin written before the stop exists asks for, and
+       what a caller with no stroke figure to pass should use. */
+    double travel = 0.0;
     double compressRate;     // m/s, d(compression)/dt (positive = closing)
     double spring;           // N/m
     double damp;             // N s/m
@@ -158,13 +189,38 @@ inline glm::dvec3 force(const Input &in) {
        makes (max h ~0.117 s by substepCount). Measured parked at warp 1 and warp 10
        the sized hull is bit-identical, so this has not bitten yet; if it ever does,
        the bound is the caller's own impulseMass(hull, rel, n) / (h*h). */
-    double damper = in.damp * in.compressRate;
+    /* Where the buffer is, computed BEFORE the damper: the stop is not only stiffer
+       there, it is damper-bound. See the stop block under the never-pull clamp. */
+    const double band = in.travel > 0.0 ? (kStopMax - kStopStart) * in.travel : 0.0;
+    double bite = 0.0;
+    if(band > 0.0 && in.compression > kStopStart * in.travel) {
+        bite = (in.compression - kStopStart * in.travel) / band;
+        if(bite > 1.0) { bite = 1.0; }
+    }
+    double damper = in.damp * (1.0 + kStopScale * bite) * in.compressRate;
     if(in.normalStopRate > 0.0) {
         const double mom = in.normalStopRate * std::fabs(in.compressRate);
         if(std::fabs(damper) > mom) { damper = std::copysign(mom, damper); }
     }
     double N = in.spring * in.compression + damper;
     if(N < 0.0) { N = 0.0; }
+
+    /* The bump stop (kStopStart above). Quadratic in the bite, so the rate comes in from
+       nothing at the bite point rather than stepping -- a strut whose last 25% is 4x
+       steeper than its first 75% is what a buffered damper rod does, and a step would put
+       a force discontinuity at exactly the compression a parked hull sits nearest.
+       Added after the never-pull clamp: the stop only ever pushes.
+       The damping factor above rises with the SAME kStopScale, which is not decoration:
+       the stop's secant rate at bite is kStopScale x spring, so scaling c the same way
+       holds the heave mode at a constant damping ratio through the band -- the argument
+       #1215 makes for scaling c with the sizing rule, one band further along the strut.
+       Without it the first cut of this block made flight/1158-c ring: a legged hull
+       coming down at 6 m/s reached |w| 0.149 rad/s after t=5 against the 0.032 it settles
+       at with no stop at all, because the four footpads bite a few millimetres apart and a
+       4x stiffer pad turns each of those differences into a torque spike. Damped, the
+       buffer takes the closing rate out and takes force BACK on the rebound, so it returns
+       what it stored as heat instead of as a bounce. */
+    if(bite > 0.0) { N += kStopScale * in.spring * band * bite * bite; }
 
     // Tire: split the patch velocity into rolling / lateral components.
     const glm::dvec3 n = in.normal;

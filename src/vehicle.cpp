@@ -5773,7 +5773,10 @@ void Vehicle::applyGroundForces(double h) {
         glm::dvec3 hit, n;
         double dist;
         if(!groundContact(axle, down, reach, dist, hit, n)) { continue; }
-        const double compression = std::clamp((R + T) - dist, 0.0, T);
+        /* Not clamped at travel: past the free stroke the bump stop keeps working, which
+           is the whole point of it (#1254) -- clamping here is what handed the rest of a
+           firmer-than-1.2-m/s landing to Bullet collision. */
+        const double compression = std::clamp((R + T) - dist, 0.0, wheel::kStopMax * T);
         double spring = d.wheel_spring * gain, damp = d.wheel_damp * gain;
         if(compression <= 0.0) { continue; }   // airborne: no force
         /* The ground is stationary in the ship's frame: terrain and pads are
@@ -5803,6 +5806,7 @@ void Vehicle::applyGroundForces(double h) {
         const glm::dvec3 rel = hit - com;
         wheel::Input in;
         in.compression  = compression;
+        in.travel       = T;   // the bump stop's reference (wheel.h, #1254)
         in.compressRate = -glm::dot(vRel + glm::cross(omega, axle - com), n);
         in.spring       = spring;
         in.damp         = damp;
@@ -5857,7 +5861,7 @@ void Vehicle::applyGroundForces(double h) {
         glm::dvec3 hit, n;
         double dist;
         if(!groundContact(foot, down, reach, dist, hit, n)) { continue; }
-        const double compression = std::clamp((pad + T) - dist, 0.0, T);
+        const double compression = std::clamp((pad + T) - dist, 0.0, wheel::kStopMax * T);
         double spring = d.leg_spring * gain, damp = d.leg_damp * gain;   // same group, same factor
         if(compression <= 0.0) { continue; }   // airborne: no force
         const glm::dvec3 vRel = vel;
@@ -5872,6 +5876,7 @@ void Vehicle::applyGroundForces(double h) {
         const glm::dvec3 rel = hit - com;
         wheel::Input in;
         in.compression  = compression;
+        in.travel       = T;   // the bump stop's reference (wheel.h, #1254)
         in.compressRate = -glm::dot(vRel + glm::cross(omega, foot - com), n);
         in.spring       = spring;
         in.damp         = damp;
@@ -5933,7 +5938,7 @@ void Vehicle::logLegContacts(double t) {
                    t, name.c_str(), kind, (unsigned long long)p->uid, mesh, travel, spring, damp);
             return;
         }
-        const double comp = std::clamp((mesh + travel) - dist, 0.0, travel);
+        const double comp = std::clamp((mesh + travel) - dist, 0.0, wheel::kStopMax * travel);
         printf("[leglog] t=%.3fs ship=\"%s\" %s uid=%llu mesh=%.3f m gap=%.3f m comp=%.3f m travel=%.3f k=%.0f N/m c=%.0f N s/m\n",
                t, name.c_str(), kind, (unsigned long long)p->uid, mesh, dist - mesh,
                comp, travel, spring, damp);
