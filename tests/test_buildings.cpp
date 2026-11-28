@@ -148,7 +148,7 @@ int main() {
             "world_buildings": [
                 {"id": "a", "type": "space_port", "body": "Earth",
                  "lat_deg": 10.0, "lon_deg": 20.0,
-                 "height_m": 7.5, "heading_deg": 45.0,
+                 "height_m": 7.5, "heading_deg": 45.0, "length_m": 900.0,
                  "flags": ["VAB_LAUNCH_PAD"]}
             ]})");
         std::vector<WorldBuilding> ws = parse_world_buildings(doc, "mem");
@@ -158,13 +158,14 @@ int main() {
         CHECK(!ws[0].hasFlag("NOPE"));
         CHECK(ws[0].height_m == 7.5);
         CHECK(ws[0].heading_deg == 45.0);
+        CHECK(ws[0].length_m == 900.0);
         // degrees -> equirectDir(radians)
         const glm::dvec3 want = equirectDir(20.0 * std::numbers::pi / 180.0,
                                             10.0 * std::numbers::pi / 180.0);
         CHECK(vnear(ws[0].dir(), want));
     }
     {
-        // defaults: height_m 5, heading 0, no flags
+        // defaults: height_m 5, heading 0, no length (a point pad), no flags
         nlohmann::json doc = nlohmann::json::parse(R"({
             "world_buildings": [
                 {"id": "a", "type": "t", "body": "B", "lat_deg": 0, "lon_deg": 0}
@@ -173,7 +174,19 @@ int main() {
         CHECK(ws.size() == 1);
         CHECK(ws[0].height_m == 5.0);
         CHECK(ws[0].heading_deg == 0.0);
+        CHECK(ws[0].length_m == 0.0);
         CHECK(ws[0].flags.empty());
+    }
+    {
+        /* A deck span is a ruler, so a negative one is refused rather than folded:
+           length_m/2 along the axis is where the threshold an approach measures from
+           stands, and a negative value would put it past the far end (#1246). */
+        nlohmann::json doc = nlohmann::json::parse(R"({
+            "world_buildings": [
+                {"id": "a", "type": "t", "body": "B", "lat_deg": 0, "lon_deg": 0,
+                 "length_m": -100}
+            ]})");
+        CHECK(expect_throw([&]() { parse_world_buildings(doc, "mem"); }));
     }
     CHECK(parse_world_buildings(nlohmann::json::object(), "mem").empty());
     {
@@ -668,13 +681,17 @@ int main() {
            one for a pad that comes back: the number has to be re-measured, not
            remembered, so a terrain change under it during those two weeks would
            fail here rather than quietly inherit a stale figure. */
-        struct PadWant { const char *id; double asl; };
+        struct PadWant { const char *id; double asl; double len; };
         static const PadWant kWant[] = {
-            {"main_space_port", 260.1},
-            {"ksc_runway", 249.6},
-            {"polar_pad", 50.1},
-            {"moho_pad", 125.9},
-            {"duna_pad", 65.0},
+            {"main_space_port", 260.1, 0.0},
+            // The runway's span is authored, not implied by its mesh: hls::measure()
+            // puts the threshold an approach measures from at length_m/2 along the
+            // axis, so 900 here is what stops the readout billing 450 m of deck the
+            // hull has not reached (#1246).
+            {"ksc_runway", 249.6, 900.0},
+            {"polar_pad", 50.1, 0.0},
+            {"moho_pad", 125.9, 0.0},
+            {"duna_pad", 65.0, 0.0},
         };
         const bool pinHere = logical == "res/systems/ksp_system.json";
         bool seen[sizeof(kWant) / sizeof(kWant[0])] = {};
@@ -779,6 +796,13 @@ int main() {
                                "the datum, not the %.1f m the prose quotes "
                                "-- fix the comment or re-measure the pin\n",
                                logical.c_str(), w.id.c_str(), asl, e.asl);
+                        g_failures++;
+                    }
+                    if(w.length_m != e.len) {
+                        printf("FAIL %s: site '%s' authors length_m %.1f, not "
+                               "%.1f -- the HLS readout measures its approach from "
+                               "half of that (#1246)\n",
+                               logical.c_str(), w.id.c_str(), w.length_m, e.len);
                         g_failures++;
                     }
                 }

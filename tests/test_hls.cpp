@@ -131,6 +131,40 @@ int main() {
         CHECK(r.offCourseDeg < 0.0, "and the needle flips with it");
     }
 
+    printf("== a deck is a segment, not a point ==\n");
+    {
+        /* The site's origin stands at the MIDDLE of a long strip (height_m is the
+           origin above terrain, and runway.obj is x +-450), so a ruler laid from the
+           origin tells a hull 500 m from the threshold that it is 950 m out (#1246). */
+        Runway rwy = strip(P, 95.0);
+        rwy.half = 450.0;
+        const Read a = measure(rwy, at(rwy, 950.0, 157.1), glm::dvec3(0.0));
+        CHECK_NEAR(a.along, 500.0, 1e-6, "along starts at the threshold, not the middle");
+        CHECK_NEAR(a.dist, std::sqrt(500.0 * 500.0 + 157.1 * 157.1), 1e-6,
+                   "and so does the straight line");
+        CHECK_NEAR(a.pathDeg, std::atan2(157.1, 500.0) / d2r, 1e-9,
+                   "the glidescope stands at the threshold too");
+        CHECK_NEAR(a.glideErr, 157.1 - 500.0 * std::tan(kGlideDeg * d2r), 1e-6,
+                   "so does the funnel error");
+        /* Inside the deck's own length the reference point walks with the hull, so the
+           readout never goes negative and the angles never fold past abeam. */
+        const Read b = measure(rwy, at(rwy, 200.0, 30.0), glm::dvec3(0.0));
+        CHECK_NEAR(b.along, 0.0, 1e-12, "inside the deck there is nothing out in front");
+        CHECK_NEAR(b.dist, 30.0, 1e-6, "and dist is the drop to the deck");
+        CHECK_NEAR(b.pathDeg, 90.0, 1e-6, "the deck is below, not ahead");
+        /* Standing anywhere on it is standing on it, whatever the origin says -- which
+           is the state a point-pad ruler got wrong at the far end of a strip. */
+        CHECK_TRUE(measure(rwy, at(rwy, 450.0, 0.2), glm::dvec3(0.0)).why == Read::AtDeck,
+                   "on the deck at the far threshold: refused");
+        // The end chosen is still the hull's side, threshold and all.
+        const Read w = measure(rwy, at(rwy, -950.0), glm::dvec3(0.0));
+        CHECK_NEAR(w.along, 500.0, 1e-6, "the other end has its own threshold");
+        CHECK_NEAR(w.landHdgDeg, 95.0, 1e-6, "and is flown the other way");
+        // A pad that authors no length is a point, and nothing above moved it.
+        const Read p0 = measure(rw, at(rw, 950.0, 157.1), glm::dvec3(0.0));
+        CHECK_NEAR(p0.along, 950.0, 1e-6, "half = 0 keeps the point-pad ruler");
+    }
+
     printf("== closing and sink are deck-relative ==\n");
     {
         const glm::dvec3 pos = at(rw, 3000.0, 300.0);

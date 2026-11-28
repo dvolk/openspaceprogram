@@ -24,6 +24,9 @@ Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
 
     Runway rw;
     rw.funnel = pad->hasFlag("RUNWAY");
+    /* The site says how far its deck runs; a strip's origin is its middle, so half of
+       that is how far the threshold sits from where height_m stands (#1246). */
+    rw.half = pad->length_m * 0.5;
     if(pad->air) {
         /* The deck rides the wind, so the strip moves in the rotating frame. poseAt/
            stateAt are pure f(clock) (buildingair.h), so this is the same pose the

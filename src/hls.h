@@ -21,14 +21,17 @@
 // that frame; a balloon platform does, by the wind, which is why closing and sink
 // use the RELATIVE velocity rather than the hull's.
 //
-// MEASURED FROM. The deck ORIGIN. buildings.h defines height_m as the building
-// origin above the terrain, and for a space pad that origin is the deck top, so
-// `above` is height above the touchdown surface. For a long strip the origin sits at
-// its CENTRE, so along/dist read short by half the strip once you are close
-// (ksc_runway: 450 m of a 900 m deck). A threshold would fix that and no shipped
-// building can name one yet -- #1246, rather than a field invented here.
+// MEASURED FROM. A deck is a SEGMENT, not a point. buildings.h puts height_m at the
+// building ORIGIN, which for a long strip is its middle, and length_m says how far the
+// deck runs along its axis from there; measure() therefore lays its ruler on the
+// threshold of the end being approached -- the point of that segment nearest the hull --
+// so dist, along, the localizer needle and the glidescope all start where the deck does,
+// and a hull parked at the far end of a 900 m strip reads standing on it rather than 900
+// m out (#1246, measured on ksc_runway). A pad that authors no length is a point, and
+// every figure here reduces to what it was before.
 #pragma once
 
+#include <algorithm>  // min: the deck's reference point clamps to its threshold
 #include <cassert>
 #include <cmath>
 #include <numbers>
@@ -53,6 +56,10 @@ struct Runway {
     glm::dvec3 vel = glm::dvec3(0.0);   // the deck's own motion (0 on the ground)
     glm::dvec3 up = glm::dvec3(0.0, 1.0, 0.0);
     glm::dvec3 axis = glm::dvec3(1.0, 0.0, 0.0);
+    /* Half the deck's length along `axis` (m); 0 for a pad that is a point. The origin
+       sits at a strip's CENTRE, so the threshold an approach flies to is this far along
+       the axis from it (#1246). */
+    double half = 0.0;
     /* Does this site have a constant-angle funnel to compare against? A RUNWAY-flagged
        pad does. A space-port pad does not: a rocket comes down a curve, and printing
        "212 m below the 3 deg path" for it would be advice nobody authored. */
@@ -72,8 +79,8 @@ inline constexpr double kCourseDeg = 2.0;
    for a plane -- and neither fits: this is about a pilot turning toward a line, and 1 m/s
    is well under any airframe's stall while staying far above a parked hull's jitter. */
 inline constexpr double kTrackFloorMps = 1.0;
-/* Within this of the deck origin there is no ruler to read: the strip's own scale is
-   larger than the distance, and along/across would be noise wearing instrument clothes. */
+/* Within this of the DECK there is no ruler to read: the strip's own scale is larger than
+   the distance, and along/across would be noise wearing instrument clothes. */
 inline constexpr double kMeasureFloorM = 1.0;
 
 struct Read {
@@ -88,8 +95,9 @@ struct Read {
     };
     Why why = NoTarget;
 
-    double dist = 0.0;    // m, straight line to the deck origin
-    double along = 0.0;   // m out along the strip from its origin, never negative
+    double dist = 0.0;    // m, straight line to the deck (its nearest point)
+    double along = 0.0;   // m out along the strip from the threshold being flown to;
+                          // 0 once the hull is inside the deck's length
     double across = 0.0;  // m off that line; + = the RIGHT of a pilot flying in to land
     double above = 0.0;   // m above the deck plane
 
@@ -139,33 +147,41 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     assert(std::fabs(glm::dot(axis, up)) < 1e-9);
 
     const glm::dvec3 rel = hullPos - rw.origin;
-    r.dist = glm::length(rel);
+
+    /* Which end: the one this hull is standing off, as an approach picks the threshold
+       nearest it. After this, `course` points from the deck out toward the hull. */
+    double out = glm::dot(rel, axis);
+    if(out < 0.0) { axis = -axis; out = -out; }
+    r.course = axis;
+    /* The ruler starts at the deck, not at the origin a strip is centred on:
+       ksc_runway's middle sits 450 m inside its own deck, so measuring to the origin
+       tells a hull 500 m from the threshold that it is 950 m out (#1246). Inside the
+       deck's length the reference point walks with the hull instead, which keeps dist
+       and along from going negative and the angles below from folding past abeam. */
+    const glm::dvec3 ref = rw.origin + axis * std::min(out, rw.half);
+    const glm::dvec3 relRef = hullPos - ref;
+    r.dist = glm::length(relRef);
     if(!(r.dist > kMeasureFloorM)) {
         r.why = Read::AtDeck;
         return r;
     }
 
-    /* Which end: the one this hull is standing off, as an approach picks the threshold
-       nearest it. After this, `course` points from the deck out toward the hull. */
-    double along = glm::dot(rel, axis);
-    if(along < 0.0) { axis = -axis; along = -along; }
-    r.course = axis;
     /* A pilot flying -course has their right hand at cross(-course, up), which by
        anti-commutativity is cross(up, course). */
     const glm::dvec3 right = glm::cross(up, axis);
-    r.along = along;
+    r.along = glm::dot(relRef, axis);
     r.across = glm::dot(rel, right);
     r.above = glm::dot(rel, up);
 
     /* Relative to the DECK, so a hull sitting still on a drifting air platform reads
        closing 0 rather than the wind. */
     const glm::dvec3 relVel = hullVel - rw.vel;
-    r.closing = -glm::dot(relVel, rel / r.dist);
+    r.closing = -glm::dot(relVel, relRef / r.dist);
     r.sink = -glm::dot(relVel, up);
 
-    r.offCourseDeg = std::atan2(r.across, along) * r2d;
-    r.pathDeg = std::atan2(r.above, along) * r2d;
-    if(rw.funnel) { r.glideErr = r.above - along * std::tan(kGlideDeg * d2r); }
+    r.offCourseDeg = std::atan2(r.across, r.along) * r2d;
+    r.pathDeg = std::atan2(r.above, r.along) * r2d;
+    if(rw.funnel) { r.glideErr = r.above - r.along * std::tan(kGlideDeg * d2r); }
 
     const glm::dvec3 east = equirectEast(up);
     const glm::dvec3 north = equirectNorth(up, east);

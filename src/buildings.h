@@ -62,6 +62,12 @@ struct WorldBuilding {
     double lon_deg = 0.0;
     double height_m = 5.0;    // origin above terrain (space_port pad top)
     double heading_deg = 0.0; // spin about local up
+    /* How far the deck runs along the building's long axis, metres, CENTRED on the
+       origin; 0 = a pad that is a point. A strip's origin is its middle (that is
+       where height_m stands), so an instrument flying to it measures from the
+       threshold at length_m/2 rather than from the middle (#1246). The shipped
+       runway's 900 matches runway.obj, which is x +-450. */
+    double length_m = 0.0;
     std::vector<std::string> flags;
 
     /* Orbital placement (a space dock / station): mutually exclusive with the

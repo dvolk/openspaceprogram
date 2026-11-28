@@ -745,6 +745,10 @@ public:
     glm::dvec3 dir = glm::dvec3(0.0, 1.0, 0.0); // unit up (body rotating frame)
     double height_m = 5.0;    // origin above terrain
     double heading_deg = 0.0; // spin about local up
+    /* Deck extent along poseOrient[0], centred on the origin (buildings.h). 0 = a
+       point pad; the runway's 900 m is why an approach measures to a threshold
+       instead of to the strip's middle (#1246). */
+    double length_m = 0.0;
     /* Unassigned kerbals standing here (part.h: suit Parts, owned). Launch
        takes one into a seat; recover puts them back. Empty for non-home pads. */
     std::vector<Part *> crew;

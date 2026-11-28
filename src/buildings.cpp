@@ -252,6 +252,19 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
             }
             w.heading_deg = ev["heading_deg"].get<double>();
         }
+        if(ev.contains("length_m")) {
+            /* A deck extent, not a decoration: hls::measure() puts the threshold an
+               approach measures from at length_m/2 along the axis. A negative value
+               would move the threshold to the wrong end, so it is refused here rather
+               than folded later. */
+            if(!ev["length_m"].is_number()
+               || !std::isfinite(ev["length_m"].get<double>())
+               || ev["length_m"].get<double>() < 0.0) {
+                throw std::runtime_error(ctx + "\"length_m\" must be a finite"
+                                               " non-negative number");
+            }
+            w.length_m = ev["length_m"].get<double>();
+        }
         if(ev.contains("flags")) {
             if(!ev["flags"].is_array()) {
                 throw std::runtime_error(ctx + "\"flags\" must be an array of strings");
@@ -521,6 +534,8 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
                    sp->display_name.c_str(), base.c_str(), who.c_str());
         }
         sp->flags = w.flags;
+        // Deck extent, so a strip's approach measures to its threshold (#1246).
+        sp->length_m = w.length_m;
         if(w.orbital) {
             /* A space dock / station: a driven pose on a Kepler orbit, in the
                body's inertial frame. The circular authoring form becomes a full

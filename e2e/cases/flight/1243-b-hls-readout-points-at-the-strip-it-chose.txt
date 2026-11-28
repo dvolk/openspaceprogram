@@ -26,6 +26,13 @@ KIND invariant
 # What is NOT pinned as exact is the flight: at 90 m/s out of 6 km the skiff is well
 # above trim, so it trades height for speed -- sink grows +30 -> +100 m/s and closing
 # with it. Those are pinned as signs and as a decreasing distance, not as numbers.
+#
+# The ruler starts at the THRESHOLD, not at the point the site is centred on. The bed's
+# lat/lon lies ~5000 m along the axis from the deck's MIDDLE (4982 m of longitude plus
+# 436 m of latitude, and the strip runs 085), and ksc_runway authors length_m 900
+# (#1246), so the first tick reads ~4400 m out. Without the authored span the same
+# flight reads ~4840 -- half a kilometre of runway the hull has not reached, which is
+# the state the along= pin below refuses to accept.
 ARGS --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Dock/HLS"
 ARGS --ui-click 2600,"Dock/HLS/Nav target"
@@ -48,6 +55,10 @@ CHECK all(r["rwy"] == 27 for r in hls)
 CHECK all(abs(r["off"]) < 1.0 for r in hls)
 CHECK all(abs(r["across"]) < 50.0 for r in hls)
 CHECK all((r["off"] < 0.0) == (r["across"] < 0.0) for r in hls)
+# Measured from the threshold, on the first tick (the run flies ~700 m inward after it):
+# ~5000 m from the strip's middle minus half its authored 900 m deck. A site that stops
+# authoring length_m reads 4800 here (#1246).
+CHECK 4200.0 < hls[0]["along"] < 4450.0
 # And it is closing, monotonically: every tick nearer than the last.
 CHECK all(r["closing"] > 0.0 for r in hls)
 CHECK all(hls[i]["dist"] > hls[i + 1]["dist"] for i in range(len(hls) - 1))
