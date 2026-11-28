@@ -1,0 +1,63 @@
+NAME a-port-armed-over-a-port-turns-itself-over
+CLAIM A click aimed at a stack node puts the armed part on that node, and a docking port armed over another port takes the other end on its own until Z says otherwise.
+KIND invariant
+# #1151's auto rule, reached at last by #1245's node aim. The rule lives in the NODE
+# branch of vabUpdateHover, which only runs when pickVabNode finds the cursor within
+# kVabNodePickPx of a node marker. A port's stack nodes sit 0.125 m off its own origin,
+# so --ui-focus on the PART lands on something the node picker refuses and the ghost falls
+# through to the surface branch: vab/1151-c had to reach the flip through the part card's
+# button on an already-placed part, which pins the edge rewrite but not the rule a player
+# actually meets while holding a part in the air.
+#
+# PART#NODE projects the node marker and spirals until the game's OWN pickers agree --
+# pickVabPart hits that part AND pickVabNode answers this node at the same radius the
+# hover uses (one constant, kVabNodePickPx, so the aim cannot report a pixel the editor
+# would then refuse). TAB hides the windows first: at 1280x720 the capsule's top node
+# projects under the Staging window, and the aim names the covering panel rather than
+# parking a click beneath it.
+#
+# Three placements off ONE armed port, in the order a player meets them, and the pair of
+# node ids in each [vab] place line is the claim:
+#   port on a capsule      -> top <-> bottom   nothing to decide, the natural mate
+#   port on that port      -> top <-> top      the rule: two funnels must face each other
+#   Z, then port on a port -> bottom <-> top   the player said otherwise; the rule stays out
+# A through-stack (top <-> bottom between two ports) reads as one long adapter with both
+# funnels pointing away from each other, which is what arming a port over a port does not
+# mean. The ghost's own flip line prints which way it decided, and the third placement
+# proves the manual choice survives the rule re-solving every frame.
+#
+# The aim targets a BOTTOM node for the third leg: the flipped port's free end points back
+# up its own body, and its top marker stands inside the pair it just mated with, where no
+# pixel picks it.
+ARGS --timeout 14 --frame-cap 30 --width 1280 --height 720
+ARGS --startship racer,res/ships/racer.json,Kerbin,rot-orbit
+ARGS --sim-press 1000,0,4
+ARGS --ui-click 2500,"Palette/Capsule (2m)##capsule"
+ARGS --sim-mouse 3200,0,960,540,LMB
+ARGS --ui-scroll 3800,"Palette/Capsule (2m)##capsule",-12
+ARGS --ui-click 4400,"Palette/Docking Port (2m)##docking_port_r1"
+ARGS --sim-press 5000,0,TAB
+ARGS --ui-focus 5600,capsule_1#top
+ARGS --sim-mouse 5900,0,CUR,CUR,LMB
+ARGS --ui-focus 7000,docking_port_r1_2#top
+ARGS --sim-mouse 7300,0,CUR,CUR,LMB
+ARGS --ui-focus 8200,docking_port_r1_3#bottom
+ARGS --sim-press 8600,0,Z
+ARGS --sim-mouse 8900,0,CUR,CUR,LMB
+EXPECT [vab] place capsule_1 as the root part
+EXPECT [uifocus] 'capsule_1#top' ->
+EXPECT [vab] place docking_port_r1_2 on capsule_1: stack top <-> bottom
+EXPECT [vab] place docking_port_r1_3 on docking_port_r1_2: stack top <-> top
+EXPECT [vab] flip the ghost: end to end (natural)
+EXPECT [vab] place docking_port_r1_4 on docking_port_r1_3: stack bottom <-> top
+# Every aim found a pixel the game itself would accept: a refused aim prints FAILED, and
+# a placement that missed the node branch says "surface via" instead of naming two nodes.
+CHECK len([l for l in out.splitlines() if "[uifocus]" in l and "FAILED" in l]) == 0
+CHECK len([l for l in out.splitlines() if "surface via" in l]) == 0
+# Four placements: the root, then three ports off one palette click. An aim that fell
+# through, or an arm that died after its first place, changes this count before it changes
+# the node ids above.
+CHECK len([l for l in out.splitlines() if "[vab] place " in l]) == 4
+FORBID FAILED
+FORBID error:
+FORBID launch refused

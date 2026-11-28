@@ -106,19 +106,50 @@ std::string nextBuildId(const BuildShip &bs, const std::string &base, int &n) {
    load-bearing, not decoration: tanker's part 1 projects to 960,540 from the
    default VAB view and the pick there returns part 3, so the projection alone
    would aim a click at the wrong part. uiWindowAtPixel supplies the other half of
-   "clickable" (see UiCoverTest in pick.h). */
-std::string vabAimAtPart(Game &g, const std::string &id, double &sx, double &sy) {
+   "clickable" (see UiCoverTest in pick.h).
+
+   "PART#NODE" aims at a stack NODE instead (the '#' because '/' already means
+   SHIP/PART, see events.cpp). A part's mount origin is not where its nodes are: a
+   2 m port's stack ports sit 0.125 m off its origin, which at the editor's framing
+   is inside the 24 px the node branch of vabUpdateHover asks for, so a scripted
+   placement fell through to the surface branch and never reached the rule that
+   turns a port over when it is armed over another port (#1151, unpinnable until
+   #1245). The verify asks both pickers because the hover resolves a node only
+   after it has hit a part. */
+std::string vabAimAtPart(Game &g, const std::string &spec, double &sx, double &sy) {
     if(!sceneIs(g, SceneId::Vab)) { return "not in the VAB editor"; }
+    const size_t hash = spec.find('#');
+    const std::string id = hash == std::string::npos ? spec : spec.substr(0, hash);
     int want = -1;
     for(size_t i = 0; i < g.vab.build.parts.size(); i++) {
         if(g.vab.build.parts[i].id == id) { want = (int)i; break; }
     }
     if(want < 0) { return "no such part in the build"; }
-    return aimAtPoint(g, g.vab.build.parts[(size_t)want].localPos,
+    if(hash == std::string::npos) {
+        return aimAtPoint(g, g.vab.build.parts[(size_t)want].localPos,
+                          [&](int px, int py) {
+            int got = -1;
+            PickBodyHit hit;
+            return pickVabPart(g, px, py, got, hit) && got == want;
+        }, sx, sy, uiWindowAtPixel);
+    }
+    const std::string nodeId = spec.substr(hash + 1);
+    const PartDef *def = g.vab.build.parts[(size_t)want].def;
+    int nodeIdx = -1;
+    if(def != nullptr) {
+        for(size_t i = 0; i < def->nodes.size(); i++) {
+            // pickVabNode refuses a surface port, so aiming at one would be a lie.
+            if(def->nodes[i].surface) { continue; }
+            if(def->nodes[i].id == nodeId) { nodeIdx = (int)i; break; }
+        }
+    }
+    if(nodeIdx < 0) { return "no stack node '" + nodeId + "' on '" + id + "'"; }
+    return aimAtPoint(g, vabNodePos(g, want, nodeIdx),
                       [&](int px, int py) {
         int got = -1;
         PickBodyHit hit;
-        return pickVabPart(g, px, py, got, hit) && got == want;
+        return pickVabPart(g, px, py, got, hit) && got == want
+            && pickVabNode(g, px, py, want, kVabNodePickPx) == nodeIdx;
     }, sx, sy, uiWindowAtPixel);
 }
 
@@ -227,7 +258,7 @@ void vabUpdateHover(Game &g, int px, int py) {
     const BuildPart &pp = g.vab.build.parts[(size_t)pi];
     if(pp.def == nullptr) { return; }
 
-    const int node = pickVabNode(g, px, py, pi, 24.0);
+    const int node = pickVabNode(g, px, py, pi, kVabNodePickPx);
     const bool alt = altHeld();                      // Alt bypasses while held
     const bool snapL = g.vab.snapLen != alt;
     const bool snapA = g.vab.snapAng != alt;

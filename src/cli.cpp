@@ -442,7 +442,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "FORBID FAILED. Prints "
                    "[uifocus] so a case can pin it. A bare PART_ID is a VAB "
                    "build part; SHIP/PART_ID is a part of a ship in the world, "
-                   "which is how a Flight case reaches a part's RMB window.")
+                   "which is how a Flight case reaches a part's RMB window; "
+                   "PART_ID#NODE_ID is one of a build part's stack NODES, which "
+                   "is what a stacking click actually aims at -- the part's own "
+                   "origin sits further in than its nodes do.")
         ->delimiter(',');
 
     std::vector<std::string> sim_mode;

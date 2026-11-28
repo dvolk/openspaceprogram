@@ -21,8 +21,15 @@ glm::dvec3 vabNodePos(const Game &g, int partIdx, int nodeIdx);
 // Where a named build part can be CLICKED, for --ui-focus. Returns empty on
 // success (and a pixel whose real pick lands on that part), or the reason it
 // could not be aimed: wrong scene, no such part, behind the camera, or hidden
-// from this angle -- which is the case a test must answer by orbiting.
+// from this angle -- which is the case a test must answer by orbiting. `id` may
+// carry "#NODE" to aim at that part's stack node instead of its origin (#1245).
 std::string vabAimAtPart(Game &g, const std::string &id, double &sx, double &sy);
+
+/* How close a cursor must come to a stack node's marker for the node to win. One
+   constant because the harness aims with it: --ui-focus PART#NODE verifies a pixel
+   against pickVabNode at this radius, so an aim can never report a pixel the
+   editor would then refuse (#1245). */
+constexpr double kVabNodePickPx = 24.0;
 
 // Nearest STACK node to the mouse within `thresholdPx`; -1 if none.
 // Occupied ports are skipped (falls through to surface attach).

@@ -115,7 +115,9 @@ void emit_sim_events(Game &g) {
        part selects its occluder, and the case sees that.
        Bare PART_ID aims at the VAB build; SHIP/PART_ID aims at a part of a ship
        in the world (the Flight scene's part windows are opened by RMB-picking a
-       part, so they need this too). VAB part ids never contain '/'.
+       part, so they need this too); PART_ID#NODE_ID aims at one of the build
+       part's STACK NODES, which is where a stacking click actually lands (#1245).
+       VAB part ids never contain '/' or '#'.
        Deliberately emitted BEFORE --sim-mouse: a case aims at 1000 and clicks at
        1100, and under a coarse --frame-cap both can fall due in one batch. The
        MOTION has to be in that batch ahead of the click, or the click lands on
@@ -123,6 +125,16 @@ void emit_sim_events(Game &g) {
     /* One aim computation, shared by the --ui-focus op and the CUR re-aim in
        --sim-mouse below. */
     auto aim_at = [&](const UiFocus &f, double &sx, double &sy) -> std::string {
+        /* "PART#NODE" is one of the VAB build's STACK NODES (#1245); "SHIP/PART"
+           is a part of a ship in the world. A spec that spells both cannot mean
+           either, so it is refused rather than guessed at. */
+        if(f.part.find('#') != std::string::npos) {
+            if(f.part.find('/') != std::string::npos) {
+                return "names a ship path and a node at once (PART#NODE in the"
+                       " editor, SHIP/PART in flight)";
+            }
+            return vabAimAtPart(g, f.part, sx, sy);
+        }
         const size_t slash = f.part.rfind('/');
         if(slash == std::string::npos) {
             return vabAimAtPart(g, f.part, sx, sy);
