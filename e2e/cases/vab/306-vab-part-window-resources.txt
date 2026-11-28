@@ -56,12 +56,15 @@ EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Size: 3.0m di
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Carries 1401.1kg Hydrogen"
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Carries 1401.1kg LOX"
 # Type + Mass + Size + two Carries rows, and no staff row (a tank has no seats).
-# Plus the two placement rows (#1047), which every part with a parent carries. The
-# count is the tripwire, so it moves if a row is deleted, renamed or hidden by a
-# clip -- hence " clipped" stays out of the tally: a row the card ran off-screen
-# still prints its text to this dump, and a window that wandered off the viewport
-# would otherwise be counted as working.
-CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and " clipped" not in l and 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l]) == 7
+# Plus the three placement rows (#1047 + #1151) that every part with a parent
+# carries. The count is the tripwire, so it moves if a row is deleted, renamed or
+# hidden by a clip -- hence " clipped" stays out of the tally: a row the card ran
+# off-screen still prints its text to this dump, and a window that wandered off the
+# viewport would otherwise be counted as working.
+CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and " clipped" not in l and 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l]) == 8
+# This tank is surface-mounted, so the edge row says that instead of naming two
+# stack nodes: a flip button here would do nothing, and the row is why.
+EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="edge: surface -- no stack ends to choose"
 # The seat rows are the "if the part has seats" half, and they are window-scoped
 # because both halves live in this one run: the tank earns none, the capsule earns
 # one. A global absence check here would fail the moment any dump showed a crewed
@@ -74,6 +77,9 @@ EXPECT [uilist] window="Capsule (2m)##capsule_1" label="Seat 1##s0"
 # still prints (unlike an invisible one), so the player can be TOLD why the
 # placement controls are missing rather than left to notice their absence.
 EXPECT [uilist] window="Capsule (2m)##capsule_1" label="placement: root -- the ship frame is built on it"
+# ... and the edge row goes with the edge, not with every card: the root has no
+# parent to name an end against.
+CHECK len([l for l in out.split("\n") if 'window="Capsule (2m)##capsule_1"' in l and 'label="edge:' in l]) == 0
 CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and " clipped" not in l and 'window="Capsule (2m)##capsule_1"' in l and 'label="on the ship' in l]) == 0
 # The card's own arithmetic: the "+ Nkg at launch" figure is the sum of its Carries
 # rows (gameui.cpp sums def.capacity over everything but EC). An identity, not a

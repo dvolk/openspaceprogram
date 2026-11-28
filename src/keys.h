@@ -75,6 +75,13 @@ enum class Slot {
     VabViewLeft,   // '8'
     VabViewDorsal, // '9'
     VabViewBelly,  // '0'
+    /* VAB only (#1151): flip WHICH of the part's stack ends mates, so a docking port
+       can face another port instead of standing on it. Plain 'Z' — free here because
+       vabKeyActions is the only handler the editor scene runs, so SlewPrograde (also
+       plain Z) never sees the press. A slot rather than a fixed editor scancode like
+       Q/E because a key nobody can find in the key map is a key nobody uses, and this
+       one has no muscle memory behind it yet. */
+    VabFlip,       // 'z'
     // --- Flight: held commands while piloting (tick.cpp) -------------------
     PitchUp,
     PitchDown,

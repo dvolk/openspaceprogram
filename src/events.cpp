@@ -465,6 +465,11 @@ void vabKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     if(ImGui::GetIO().WantCaptureKeyboard) { return; }
     if(ksc == SDL_SCANCODE_Q) { vabRotate(g, -5.0); }
     if(ksc == SDL_SCANCODE_E) { vabRotate(g, +5.0); }
+    /* #1151: which stack end mates. A slot, not a fixed scancode like Q/E, so the
+       key map shows it and a player can move it. Plain Z is free in this handler --
+       the editor scene runs only vabKeyActions, so SlewPrograde (also plain Z) does
+       not see the press. */
+    if(slotFired(Slot::VabFlip, ksc, kmod, g.binds) && !repeat) { vabFlip(g); }
     /* The six fitted orthographic views (#1229), slots on 5,6,7,8,9,0 and fired
        only here, in the editor: the same digits a player would reach for, with
        the free-cam C below as the way back out. Not repeat-gated on purpose for

@@ -40,6 +40,17 @@ int vabPlace(Game &g);
 // Q/E: spin the ghost or selected part about its attach axis. No-op if neither.
 void vabRotate(Game &g, double deltaDeg);
 
+/* 'z' / the part window's flip button (#1151): choose the OTHER stack end of the
+   armed ghost or the selected part as the one that mates, so a docking port can
+   face a port (nose to nose, which Vehicle::noteAuthoredDockSeams turns into a
+   DockSeam) instead of standing on it. The subtree turns with it because poses are
+   derived from the edge. A surface edge or a one-ended part refuses out loud. */
+void vabFlip(Game &g);
+
+// The placed-part half of vabFlip, addressed by index (the part window's card
+// owns its own part; `selected` is not the card).
+void vabFlipPart(Game &g, int idx);
+
 // Link-mode click: first hovered part = SOURCE, second = DESTINATION. Empty
 // space is ignored; a self-link, a duplicate direction, a source a delete
 // already removed, and a link that would close a fuel loop all refuse.

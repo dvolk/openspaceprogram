@@ -70,6 +70,10 @@ void KeyBindings::resetDefaults() {
     add(Slot::VabViewLeft,   SDL_SCANCODE_8);
     add(Slot::VabViewDorsal, SDL_SCANCODE_9);
     add(Slot::VabViewBelly,  SDL_SCANCODE_0);
+    /* #1151: flip which stack end mates. Plain Z, which the editor has free (its
+       only key handler is vabKeyActions, so SlewPrograde never sees the press) and
+       which the issue asked for. */
+    add(Slot::VabFlip,       SDL_SCANCODE_Z);
 
     // Flight (piloting: orbit / first person, tick.cpp)
     add(Slot::PitchUp,       SDL_SCANCODE_W);
@@ -233,6 +237,7 @@ const char *slotName(Slot s) {
         case Slot::VabViewLeft:    return "vab_view_left";
         case Slot::VabViewDorsal:  return "vab_view_dorsal";
         case Slot::VabViewBelly:   return "vab_view_belly";
+        case Slot::VabFlip:        return "vab_flip";
         case Slot::PitchUp:        return "pitch_up";
         case Slot::PitchDown:      return "pitch_down";
         case Slot::YawLeft:        return "yaw_left";
@@ -324,6 +329,7 @@ const char *slotLabel(Slot s) {
         case Slot::VabViewLeft:    return "VAB view: from the left";
         case Slot::VabViewDorsal:  return "VAB view: from above";
         case Slot::VabViewBelly:   return "VAB view: from below";
+        case Slot::VabFlip:        return "VAB: flip which stack end mates";
         case Slot::PitchUp:        return "Pitch up";
         case Slot::PitchDown:      return "Pitch down";
         case Slot::YawLeft:        return "Yaw left";
@@ -387,6 +393,7 @@ SlotGroup slotGroup(Slot s) {
         case Slot::VabViewNose: case Slot::VabViewTail:
         case Slot::VabViewRight: case Slot::VabViewLeft:
         case Slot::VabViewDorsal: case Slot::VabViewBelly:
+        case Slot::VabFlip:
             return SlotGroup::Game;
         case Slot::PitchUp: case Slot::PitchDown:
         case Slot::YawLeft: case Slot::YawRight:

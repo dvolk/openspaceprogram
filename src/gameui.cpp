@@ -7722,8 +7722,13 @@ void drawVabPartWindow(Game &g) {
        dangle, which is why the dossier re-derives from partWinId instead of
        caching an index. */
     BuildPart *bp = nullptr;
-    for(BuildPart &p : g.vab.build.parts) {
-        if(p.id == g.vab.partWinId) { bp = &p; break; }
+    int bpIndex = -1;   // the same part by index, for the ops that take one (vabFlipPart)
+    for(size_t i = 0; i < g.vab.build.parts.size(); i++) {
+        if(g.vab.build.parts[i].id == g.vab.partWinId) {
+            bp = &g.vab.build.parts[i];
+            bpIndex = (int)i;
+            break;
+        }
     }
     if(bp == nullptr || bp->def == nullptr) {
         g.vab.partWinId.clear();   // the part was deleted or detached
@@ -7912,6 +7917,21 @@ void drawVabPartWindow(Game &g) {
             ImGui::SameLine();
             if(ImGui::Button("z+##pos")) { bp->shift.z += pstep; moved = true; }
             ImGui::SameLine();
+            /* #1151: WHICH of this part's stack ends mates the parent's node. A
+               docking port onto a docking port wants the far end -- nose to nose,
+               which Vehicle::noteAuthoredDockSeams turns into a DockSeam at build,
+               so the pair can be pulled apart in flight. A surface edge bolts to a
+               facet and has no ends to choose between, so the button is registered
+               but greyed (#601: the reason has to be visible to --ui-list) rather
+               than offering a control that does nothing. */
+            if(bp->attach == AttachMode::Surface) {
+                ImGui::BeginDisabled();
+                ImGui::Button("flip##pos");
+                ImGui::EndDisabled();
+            } else if(ImGui::Button("flip##pos")) {
+                vabFlipPart(g, bpIndex);
+            }
+            ImGui::SameLine();
             if(ImGui::Button("reset##pos")) {
                 /* Back to what the DESIGN said, not to zero: "gap" is an authored
                    field, and the editor has no undo, so a reset that flattened it
@@ -7947,6 +7967,16 @@ void drawVabPartWindow(Game &g) {
                    bp->offset, bp->shift.x, bp->shift.y, bp->shift.z, pstep);
             uiText("on the ship: %+.2f %+.2f %+.2f m",
                    bp->localPos.x, bp->localPos.y, bp->localPos.z);
+            /* The edge itself, in the ids the ship file will carry. top<->bottom is
+               one long adapter; top<->top turns this part end over end so the two
+               free ends face each other (#1151). After the buttons, like the rows
+               above, so a click's row describes the pose the click just solved. */
+            if(bp->attach != AttachMode::Surface) {
+                uiText("edge: %s on %s <-> %s on this part",
+                       bp->parentNode.c_str(), par.id.c_str(), bp->childNode.c_str());
+            } else {
+                uiTextDisabled("edge: surface -- no stack ends to choose");
+            }
         } else {
             /* Registered like the two rows the root does not have: "why is there
                no placement block here" is a fact the player reads, and a plain

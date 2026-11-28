@@ -339,6 +339,15 @@ struct VabState {
     glm::dmat3 ghostRot;
     glm::dvec3 ghostPoint, ghostNormal;     // parent-local surface contact
     std::string ghostParentNode, ghostChildNode;   // stack ghost's mated ids
+    /* #1151: which of the armed part's stack ends mates the hovered node. false =
+       the end that points back at the parent, so the child stands ON the parent;
+       true = the other handedness, which turns the child end over end and brings
+       the two ends nose to nose -- what two docking ports need to be dockable.
+       ghostFlipArm is the armed catalog name the player's own choice belongs to:
+       the choice dies with the arm rather than leaking into the next part, and
+       an untouched ghost takes the auto rule (port onto port flips by itself). */
+    bool ghostFlip = false;
+    std::string ghostFlipArm;   // "" = the player has not spoken this arm
     // Pending roll for the armed part (deg); stored on the placed part then reset.
     double ghostRoll = 0.0;
     double ghostRollUsed = 0.0;  // the effective (snap-rounded) roll the

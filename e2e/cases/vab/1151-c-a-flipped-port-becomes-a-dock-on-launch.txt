@@ -1,0 +1,73 @@
+NAME a-flipped-port-becomes-a-dock-on-launch
+CLAIM Flipping which stack end mates turns a port-on-port stack into a dock the hull can split along.
+KIND invariant
+# #1151's VAB half, and the end of the loop 1151-a/1151-b start. res/ships/port_stack.json
+# stacks two r1 ports the natural way -- port_1.top meets port_2.bottom -- which solves as
+# one long adapter: the two funnels point AWAY from each other, nothing can separate the
+# pair, and Vehicle::noteAuthoredDockSeams rightly refuses it. One click on the part card's
+# flip button changes WHICH of port_2's ends mates (top<->top), the solver turns the part
+# end over end, and the pair now meets nose to nose at the distance a flight dock would
+# have welded it at.
+#
+# The card is the route because a placed part's edge is editable there: the row says which
+# two node ids the edge names, the button swaps to the other handedness, and the row that
+# prints after the click says the new pair. A flip is not a rotation -- Q/E spin about the
+# edge's axis and leave the ends alone -- and it is not the #1047 gap/shift either, which
+# move a part off its joint rather than turning it around the joint.
+#
+# The oracle is not the log line, though the line names both node pairs so a reader can
+# tell flip from no-flip. It is what the build then says: [dock] authored seam, with the
+# same figures the dock's own law measured for the hand-authored pair in 1151-a (bore
+# -1.00, gap 0.000 m against a 0.100 m capture). Only the flipped state produces it, so the
+# count is exactly one across the run -- the through-stack that existed before the click
+# made none, and nothing after it makes another.
+#
+# U afterwards is the claim's other half: the split-off hull takes the fallback name
+# "<def> <part id>" -- the VAB has no way to name a pre-docked pair yet -- and the mass log
+# (#367) shows two hulls of two parts at 646.87 kg each, which add back to the 1293.74 kg
+# that launched. Redocking is pinned by 1151-b, not here.
+#
+# The launch needs a warp press: a ship launched from the editor starts PAUSED, so without
+# '.' the sim never advances past t=0 and a scripted U never fires.
+ARGS --dev-scenarios --timeout 26 --mass-log
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --sim-press 3100,0,F1
+ARGS --ui-click 3600,"Game Debug/Dev vehicles in the VAB picker"
+ARGS --sim-press 4100,0,F1
+ARGS --ui-type 5200,"VAB TopBar/##vehfilter",port_stack
+ARGS --ui-click 5800,"VAB TopBar/##vabload"
+ARGS --ui-click 6400,"port_stack"
+ARGS --ui-click 7000,"VAB TopBar/Load"
+ARGS --ui-focus 9000,port_2
+ARGS --sim-mouse 9300,0,CUR,CUR,RMB
+ARGS --ui-list 9800
+ARGS --ui-click 10500,"Docking Port (2m)##port_2/flip##pos"
+ARGS --ui-list 11200
+ARGS --ui-click 12000,"VAB TopBar/##vabscn"
+ARGS --ui-click 12500,"##Combo_00/rot-orbit"
+ARGS --ui-click 13000,"VAB TopBar/LAUNCH"
+ARGS --sim-press 14000,0,PERIOD
+ARGS --sim-press 18500,0,U
+EXPECT [vab] loaded port_stack (4 parts)
+EXPECT [vab] flip port_2 on port_1: top <-> top (was top <-> bottom)
+EXPECT [dock] authored seam: 'port_1' <-> 'port_2' as 'port_stack port_2'
+EXPECT [vab] launched 'port_stack' (4 parts)
+EXPECT [toast] Undocked port_stack port_2
+EXPECT [undock] t=
+# Exactly one authored seam in the whole run: the through-stack that stood before the
+# click made none, the flipped pair made one, and launching did not make a second.
+CHECK out.count("[dock] authored seam") == 1
+# The card row changed under the click, in the right order: bottom before, top after.
+CHECK out.index('edge: top on port_1 <-> bottom on this part') < out.index('[vab] flip port_2')
+CHECK out.index('[vab] flip port_2') < out.index('edge: top on port_1 <-> top on this part')
+# The button is a real one: drawn, visible, and not greyed out for a stack edge.
+CHECK (lambda rows: len(rows) >= 2 and all(" disabled" not in r and " clipped" not in r for r in rows))([l for l in out.splitlines() if '[uilist]' in l and 'label="flip##pos"' in l])
+# The split is two hulls of two parts each, and their mass is the launched mass.
+CHECK (lambda rows: (lambda a, b: a and b and a[-1][1] == 2 and b[-1][1] == 2 and a[-1][3] == 0 and b[-1][3] == 0 and abs(a[-1][2] - b[-1][2]) < 1e-6 and abs(a[-1][2] + b[-1][2] - max(r[2] for r in rows)) < 0.01)([r for r in rows if r[0] == "port_stack"], [r for r in rows if r[0] == "port_stack port_2"]))([(m.group(1), int(m.group(2)), float(m.group(3)), int(m.group(4))) for m in re.finditer(r'\[mass\] t=[0-9.]+s ship="([^"]+)" parts=(\d+) mass=([0-9.]+) kg.*?railed=(\d)', out)])
+FORBID Nothing docked to undock
+FORBID Cannot dock
+FORBID REFUSED
+FORBID error:
+FORBID FAILED

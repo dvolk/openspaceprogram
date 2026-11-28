@@ -61,14 +61,23 @@ btTransform toBt(const glm::dmat4 &m) {
     return t;
 }
 
-const Node *bestMatingChildNode(const PartDef &child, const glm::dvec3 &parentDir) {
+/* Which of the child's stack ends mates the parent node that points parentDir.
+   flip=false: the end pointing BACK at the parent, so the child stands on it --
+   a through-stack, and what a tank on a capsule wants. flip=true: the end
+   pointing the SAME way, so the solver turns the child end over end and the two
+   free ends face each other (#1151), which is what a docking port onto a
+   docking port wants. A part with one stack end answers the same both ways;
+   callers that offer the choice compare the two. */
+const Node *bestMatingChildNode(const PartDef &child, const glm::dvec3 &parentDir,
+                                bool flip) {
     const Node *best = nullptr;
     double bestDot = -2.0;
     for(size_t i = 0; i < child.nodes.size(); i++) {
         const Node &cn = child.nodes[i];
         if(cn.surface) { continue; }
-        const double d = glm::dot(glm::normalize(cn.dir), -glm::normalize(parentDir));
-        if(d > bestDot) { bestDot = d; best = &cn; }
+        const double want = (flip ? 1.0 : -1.0) * glm::dot(glm::normalize(cn.dir),
+                                                           glm::normalize(parentDir));
+        if(want > bestDot) { bestDot = want; best = &cn; }
     }
     return best;
 }
@@ -226,7 +235,19 @@ void vabUpdateHover(Game &g, int px, int py) {
         // stack attach onto the hovered port (symmetry does not apply:
         // the synthesized axial ports are singletons)
         const Node &pn = pp.def->nodes[(size_t)node];
-        const Node *cn = bestMatingChildNode(*childDef, pn.dir);
+        /* #1151: two ports stacked the natural way point their funnels AWAY from
+           each other and read as one long adapter. A player arming a port over a
+           port means "dock these two", so the ghost takes the other end unless the
+           player already said otherwise with VabFlip on this armed part. */
+        const std::string armKey = g.vab.armed + "#" + std::to_string(g.vab.armedAsm);
+        if(g.vab.ghostFlipArm != armKey) {
+            g.vab.ghostFlipArm.clear();
+            g.vab.ghostFlip = false;
+        }
+        if(g.vab.ghostFlipArm.empty()) {
+            g.vab.ghostFlip = childDef->docking_port && pp.def->docking_port;
+        }
+        const Node *cn = bestMatingChildNode(*childDef, pn.dir, g.vab.ghostFlip);
         if(cn == nullptr) { return; }
         const double roll = snapA ? snapAngleDeg(g.vab.ghostRoll) : g.vab.ghostRoll;
         g.vab.ghostRollUsed = roll;
@@ -312,6 +333,7 @@ int vabPlace(Game &g) {
             g.vab.build.graftTree(sub, rc);
         }
         g.vab.ghostRoll = 0.0;
+        g.vab.ghostFlipArm.clear();   // the next placement starts with the auto rule (#1151)
         g.vab.ghostClones.clear();
         return (int)ri;
     }
@@ -353,7 +375,29 @@ int vabPlace(Game &g) {
     }
     g.vab.build.recomputePoses();
     g.vab.ghostRoll = 0.0;   // the next placement starts unrolled
+    g.vab.ghostFlipArm.clear();   // ... and with the auto flip rule, not a held #1151 choice
     g.vab.ghostClones.clear();
+    /* Name the edge the click made, in the ids the ship file will carry. The two
+       node ids say which way round the child went -- port.top <-> port.top is
+       nose to nose and becomes a dock (Vehicle::noteAuthoredDockSeams), port.top
+       <-> port.bottom is one long adapter -- so a case can pin the flip without
+       reading a pose. fflush like every other [vab] line: stdout is a
+       block-buffered pipe under the harness. */
+    if(np.parent < 0) {
+        /* The empty-build case: there is no edge, so there are no node ids to
+           name. Printing an empty "stack <->" here would be the log lying about
+           an edge that does not exist. */
+        printf("[vab] place %s as the root part\n", np.id.c_str());
+    } else if(np.attach == AttachMode::Surface) {
+        printf("[vab] place %s on %s: surface via %s, roll %.1f deg\n",
+               np.id.c_str(), g.vab.build.parts[(size_t)parent].id.c_str(),
+               np.childNode.c_str(), np.roll);
+    } else {
+        printf("[vab] place %s on %s: stack %s <-> %s, roll %.1f deg\n",
+               np.id.c_str(), g.vab.build.parts[(size_t)parent].id.c_str(),
+               np.parentNode.c_str(), np.childNode.c_str(), np.angle);
+    }
+    fflush(stdout);
     return (int)g.vab.build.parts.size() - 1;
 }
 
@@ -375,6 +419,76 @@ void vabRotate(Game &g, double deltaDeg) {
     double &a = (bp.attach == AttachMode::Surface) ? bp.roll : bp.angle;
     a = gridStepDeg(a, deltaDeg);
     g.vab.build.recomputePoses();
+}
+
+/* #1151: flip WHICH of the part's stack ends mates, so a docking port can face
+   another port instead of standing on it. Poses are derived from the edge, so the
+   whole subtree turns with it -- the "parts added to a flipped part should be
+   flipped too" half of the request comes free and needs no separate state.
+   On a pending ghost it only moves the preview (vabUpdate re-solves the hover next
+   frame); on a placed part it rewrites the edge and re-solves. A surface edge has
+   no ends to choose between, and says so rather than doing nothing silently. */
+void vabFlipPart(Game &g, int idx) {
+    if(idx < 0 || (size_t)idx >= g.vab.build.parts.size()) {
+        g.toast("Nothing selected to flip");
+        return;
+    }
+    BuildPart &bp = g.vab.build.parts[(size_t)idx];
+    if(bp.parent < 0 || bp.def == nullptr) {
+        g.toast("%s is the root -- it has no stack end to mate", bp.id.c_str());
+        return;
+    }
+    if(bp.attach == AttachMode::Surface) {
+        g.toast("%s is surface-mounted -- it has no stack ends", bp.id.c_str());
+        return;
+    }
+    const BuildPart &par = g.vab.build.parts[(size_t)bp.parent];
+    const Node *pn = nullptr;
+    for(const Node &n : par.def->nodes) { if(n.id == bp.parentNode) { pn = &n; break; } }
+    if(pn == nullptr) {
+        /* The edge names a node the parent def does not have (an older file, or a
+           hand edit). Flipping would guess at the axis, so leave the edge alone. */
+        g.toast("%s: %s names no node on %s", bp.id.c_str(),
+                bp.parentNode.c_str(), par.id.c_str());
+        return;
+    }
+    const Node *nat = bestMatingChildNode(*bp.def, pn->dir, false);
+    const Node *alt = bestMatingChildNode(*bp.def, pn->dir, true);
+    const Node *want = (nat && nat->id != bp.childNode) ? nat
+                   : (alt && alt->id != bp.childNode) ? alt : nullptr;
+    if(want == nullptr) {
+        g.toast("%s has one stack end -- nothing to flip", bp.id.c_str());
+        printf("[vab] flip %s: %s has no other stack end than '%s'\n",
+               bp.id.c_str(), bp.def->name.c_str(), bp.childNode.c_str());
+        fflush(stdout);
+        return;
+    }
+    const std::string was = bp.childNode;
+    bp.childNode = want->id;
+    g.vab.build.recomputePoses();
+    /* fflush like the other [vab] lines (stdout is a block-buffered pipe under the
+       harness), and the parent's id goes in because the axis is the parent's. */
+    printf("[vab] flip %s on %s: %s <-> %s (was %s <-> %s)\n",
+           bp.id.c_str(), par.id.c_str(), bp.parentNode.c_str(), bp.childNode.c_str(),
+           bp.parentNode.c_str(), was.c_str());
+    fflush(stdout);
+}
+
+/* 'z': the ghost first (the part is still in the player's hand), otherwise the
+   selected part. A ghost owns the flip because a placed part's edge is already
+   written, and the two are never both meaningful: the ghost only exists while a
+   part is armed for placing. */
+void vabFlip(Game &g) {
+    if(g.vab.ghostValid && !g.vab.ghostSurface && !g.vab.ghostRoot) {
+        g.vab.ghostFlip = !g.vab.ghostFlip;
+        g.vab.ghostFlipArm = g.vab.armed + "#" + std::to_string(g.vab.armedAsm);
+        printf("[vab] flip the ghost: %s (%s)\n",
+               g.vab.ghostFlip ? "nose to nose" : "end to end",
+               g.vab.ghostFlip ? "flipped" : "natural");
+        fflush(stdout);
+        return;
+    }
+    vabFlipPart(g, g.vab.selected);
 }
 
 namespace {
