@@ -734,6 +734,15 @@ struct ShipPart {
                            //   edge: clock angle about the parent's stack axis,
                            //   turned into a contact by ellipseContact().
     double offset;         // m of gap along the attach axis / contact normal
+    /* #1047: the builder's displacement in metres, in the PARENT's local frame
+       (the frame "point"/"normal" are authored in, so its Z is the surface the
+       part sits on). The edge still decides where a part mates; shift moves it
+       from there, INSIDE the solve -- see solveEdge. It lands in the part's
+       solved pose rather than sitting beside it, so a part added to a shifted
+       part hangs off the shifted pose: every child solves off its parent's
+       solved localPos. Nothing checks it: a part floated off its neighbours
+       welds where the builder left it. BuildPart::shift has the editor side. */
+    glm::dvec3 shift = glm::dvec3(0.0);
     /* Stack edges mate two named nodes (defaults: parent "bottom"/"top" and
        child "top"/"bottom" for down/up). */
     std::string parentNode;
@@ -892,6 +901,10 @@ struct BuildPart {
        in-flight trim the moment a ship goes back through the VAB). */
     double trim = 0.0;
     double offset = 0.0;
+    /* ShipPart::shift (#1047), edited here: the part window's gap and shift buttons
+       write this and recomputePoses() re-solves. No undo exists for the VAB, so the
+       window also carries a reset for the case the buttons overshoot. */
+    glm::dvec3 shift = glm::dvec3(0.0);
     int stage = 1;
     glm::dvec3 localPos;  // solved, ship-local frame S (root frame)
     glm::dmat3 localRot;
@@ -1151,13 +1164,18 @@ std::vector<SymClone> radialSymmetryClones(const glm::dvec3 &parentPos,
                                            int n);
 
 /* Solve one parent->child edge into the child's pose in the parent's frame
-   (stack: attachNodes; surface: attachSurface). Throws if a node is missing. */
+   (stack: attachNodes; surface: attachSurface). Throws if a node is missing.
+   `shift` (#1047) is applied last, in the parent's frame: parentRot * shift. It is a
+   required argument with no default on purpose -- the two callers are the editor's
+   recomputePoses and build_ship, and "one solver for flight and the editor" only
+   holds if a field cannot be quietly skipped by one of them (#289). */
 AttachPose solveEdge(const glm::dvec3 &parentPos, const glm::dmat3 &parentRot,
                      const PartDef &parentDef, const PartDef &childDef,
                      AttachMode mode,
                      const std::string &parentNode, const std::string &childNode,
                      const glm::dvec3 &contactPoint, const glm::dvec3 &contactNormal,
-                     double angleDeg, double rollDeg, double offset);
+                     double angleDeg, double rollDeg, double offset,
+                     const glm::dvec3 &shift);
 
 /* Hull margin resolution: ship def wins over part catalog; either may be unset
    (-1); both unset -> physics default. */

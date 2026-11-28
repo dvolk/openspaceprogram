@@ -17,6 +17,26 @@
 #include "../middleware/imgui/imgui.h"
 #include "../middleware/imgui/backends/imgui_impl_sdl3.h"
 
+/* Which modifier bits a keysym stands for. SDL reports the bits on every key
+   event and imgui derives io.KeyMods from THOSE (imgui_impl_sdl3.cpp:371), not
+   from the keysym -- so a pushed LSHIFT with mod 0 lands in imgui's key array as
+   ImGuiKey_LeftShift and KeyMods never sees Shift at all. Anything in the UI that
+   reads a modifier (the VAB placement buttons' coarse step, #1047) then reads the
+   unmodified value under --sim-press, while it works on a real keyboard. */
+static Uint16 modBitsForKeysym(SDL_Keycode k) {
+    switch(k) {
+        case SDLK_LSHIFT: return SDL_KMOD_LSHIFT;
+        case SDLK_RSHIFT: return SDL_KMOD_RSHIFT;
+        case SDLK_LCTRL:  return SDL_KMOD_LCTRL;
+        case SDLK_RCTRL:  return SDL_KMOD_RCTRL;
+        case SDLK_LALT:   return SDL_KMOD_LALT;
+        case SDLK_RALT:   return SDL_KMOD_RALT;
+        case SDLK_LGUI:   return SDL_KMOD_LGUI;
+        case SDLK_RGUI:   return SDL_KMOD_RGUI;
+        default: return 0;
+    }
+}
+
 void emit_sim_events(Game &g) {
     /* --sim-press: synthetic keys that fell due, down-then-up, polled in the
        same frame so one-shot actions fire on time. */
@@ -30,6 +50,8 @@ void emit_sim_events(Game &g) {
             kev.key.repeat = false;
             kev.key.key = p.key;
             kev.key.scancode = p.sc;
+            // The release carries no bits: that is what clears the mod again.
+            kev.key.mod = (type == SDL_EVENT_KEY_DOWN) ? modBitsForKeysym(p.key) : 0;
             SDL_PushEvent(&kev);
         };
         for(auto &p : g.args.sim_presses) {

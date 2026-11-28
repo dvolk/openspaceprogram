@@ -85,7 +85,7 @@ void build_ship_structure(Vehicle *ship, const ShipDef &def, Shader *partsshader
         const AttachPose ap = solveEdge(pPos, pRot, *pp.def, *sp.def, sp.attach,
                                         sp.parentNode, sp.childNode,
                                         sp.contactPoint, sp.contactNormal,
-                                        sp.angle, sp.roll, sp.offset);
+                                        sp.angle, sp.roll, sp.offset, sp.shift);
         pos[i] = ap.childPos;
         rot[i] = ap.childRot;
     }

@@ -7711,8 +7711,11 @@ void drawSaveLoad(Game &g) {
    (tests/test_hooks.cpp), which is the same guard the launch runs. */
 void drawVabPartWindow(Game &g) {
     if(g.vab.partWinId.empty()) { return; }
-    const BuildPart *bp = nullptr;
-    for(const BuildPart &p : g.vab.build.parts) {
+    /* Not const: the placement buttons below (#1047) write this part. The vector
+       never grows while the window is open (Delete and Detach close it), so the
+       pointer stays good across recomputePoses(). */
+    BuildPart *bp = nullptr;
+    for(BuildPart &p : g.vab.build.parts) {
         if(p.id == g.vab.partWinId) { bp = &p; break; }
     }
     if(bp == nullptr || bp->def == nullptr) {
@@ -7861,6 +7864,51 @@ void drawVabPartWindow(Game &g) {
                 ImGui::PopStyleVar();   // the dot's FramePadding gutter
                 ImGui::EndCombo();
             }
+        }
+        /* #1047: placement. The edge decides where a part MATES; these move it from
+           there. "gap" is the authored "offset" -- a gap along the attach axis or
+           the contact normal, until now only settable by hand in a ship JSON -- and
+           the shift is metres in the PARENT's frame, the frame a surface contact's
+           "point"/"normal" are authored in. Both land in the SOLVED pose rather
+           than beside it, so a part added to a moved part hangs off where the moved
+           part went; "on the ship" is what the solve made of the request, and a
+           child's row moves by the same amount as its parent's. 0.05 m a click,
+           0.5 m with Shift held. Nothing checks for overlap: a part floated off its
+           neighbours is the builder's call, and it welds where it was left. The gap
+           clamps at 0 because the loader refuses a negative "offset" -- a button
+           that went negative would save a file the game cannot load. The rows go
+           through uiText (#601) so --ui-list prints the numbers the builder reads.
+           The root has no edge to move along: the ship frame is built on it. */
+        if(bp->parent >= 0) {
+            ImGui::Separator();
+            const double pstep = (ImGui::GetIO().KeyMods & ImGuiMod_Shift) ? 0.5 : 0.05;
+            uiText("gap %.2f m  shift %+.2f %+.2f %+.2f m  step %.2f",
+                   bp->offset, bp->shift.x, bp->shift.y, bp->shift.z, pstep);
+            bool moved = false;
+            if(ImGui::Button("gap-##pos")) { bp->offset = std::max(0.0, bp->offset - pstep); moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("gap+##pos")) { bp->offset += pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("x-##pos")) { bp->shift.x -= pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("x+##pos")) { bp->shift.x += pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("y-##pos")) { bp->shift.y -= pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("y+##pos")) { bp->shift.y += pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("z-##pos")) { bp->shift.z -= pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("z+##pos")) { bp->shift.z += pstep; moved = true; }
+            ImGui::SameLine();
+            if(ImGui::Button("reset##pos")) {
+                bp->offset = 0.0;
+                bp->shift = glm::dvec3(0.0);
+                moved = true;
+            }
+            if(moved) { g.vab.build.recomputePoses(); }
+            uiText("on the ship: %+.2f %+.2f %+.2f m",
+                   bp->localPos.x, bp->localPos.y, bp->localPos.z);
         }
     }
     ImGui::End();

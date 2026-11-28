@@ -2195,6 +2195,122 @@ int main() {
             CHECK(mnear(p.localRot, want.childRot));
         }
     }
+    // --- #1047 shift: the builder's displacement, inside the solve ---------
+    // "shift" is metres read in the PARENT's frame and folded into the child's
+    // SOLVED pose rather than stored beside it. Two properties follow, and the
+    // part window depends on both: the rotation keeps its opinion (a shift says
+    // nothing about which way a part faces), and a part added to a shifted part
+    // hangs off where the shifted part went.
+    {
+        // root -> kid (stack, turned 90 deg) -> grand; either edge may carry one
+        auto tree = [&](const char *path, const char *kidShift,
+                        const char *grandShift) {
+            std::ofstream f(path);
+            f << R"JSON({"name":"shift","parts":[{"part":"capsule","id":"root"},
+                {"part":"tank_r1.5h3","id":"kid","parent":"root","attach":"down",
+                 "parentNode":"top","childNode":"bottom","angle":90)JSON";
+            if(kidShift) f << ",\"shift\":" << kidShift;
+            f << R"JSON(},
+                {"part":"tank_r1.5h3","id":"grand","parent":"kid","attach":"down",
+                 "parentNode":"top","childNode":"bottom")JSON";
+            if(grandShift) f << ",\"shift\":" << grandShift;
+            f << "}]}";
+            f.close();
+            return BuildShip::fromShipDef(load_ship_def(path, cat));
+        };
+        const glm::dvec3 d(1.5, 0.0, -2.0);
+        BuildShip plain = tree("/tmp/test_shipload_shift_a.json", nullptr, nullptr);
+        BuildShip kid = tree("/tmp/test_shipload_shift_b.json", "[1.5,0.0,-2.0]", nullptr);
+        CHECK(vnear(kid.parts[0].localPos, plain.parts[0].localPos));   // the root is not moved
+        CHECK(vnear(kid.parts[1].localPos - plain.parts[1].localPos, d));
+        // the load-bearing one: the grandchild hangs off the MOVED kid, so it
+        // travels by the same vector instead of staying at the original attach
+        CHECK(vnear(kid.parts[2].localPos - plain.parts[2].localPos, d));
+        CHECK(mnear(kid.parts[1].localRot, plain.parts[1].localRot));
+        CHECK(mnear(kid.parts[2].localRot, plain.parts[2].localRot));
+        // The frame is the parent's, not the world's: the kid is turned 90 deg,
+        // so the same authored numbers land sideways on the grandchild.
+        BuildShip grand = tree("/tmp/test_shipload_shift_c.json", nullptr, "[1.5,0.0,-2.0]");
+        const glm::dvec3 turned = plain.parts[1].localRot * d;
+        CHECK(vnear(grand.parts[2].localPos - plain.parts[2].localPos, turned));
+        CHECK(!vnear(turned, d));   // the pin above means something
+        std::remove("/tmp/test_shipload_shift_a.json");
+        std::remove("/tmp/test_shipload_shift_b.json");
+        std::remove("/tmp/test_shipload_shift_c.json");
+        // A non-finite displacement never reaches the solver. The JSON parser is
+        // what refuses an overflowing literal (it errors before parse_vec3 sees
+        // the value), so this pins the OUTCOME -- a def cannot smuggle an
+        // infinite pose into the physics world -- rather than the loader's
+        // isfinite backstop, which sits behind it the same way "angle"'s does.
+        {
+            const char *bad = "/tmp/test_shipload_shift_bad.json";
+            std::ofstream f(bad);
+            f << R"JSON({"name":"bad","parts":[{"part":"capsule","id":"root"},
+                {"part":"tank_r1.5h3","id":"kid","parent":"root","attach":"down",
+                 "parentNode":"top","childNode":"bottom","shift":[1e400,0.0,0.0]}]})JSON";
+            f.close();
+            CHECK(expect_throw_saying([&] { load_ship_def(bad, cat); }, "number overflow"));
+            std::remove(bad);
+        }
+        // save_ship_def keeps the displacement, and writes nothing when there is
+        // none: the shipped defs stay byte for byte.
+        {
+            const char *rt = "/tmp/test_shipload_shift_rt.json";
+            CHECK(save_ship_def(kid, rt));
+            BuildShip back = BuildShip::fromShipDef(load_ship_def(rt, cat));
+            CHECK(back.parts.size() == kid.parts.size());
+            for(size_t i = 0; i < kid.parts.size(); i++) {
+                CHECK(back.parts[i].id == kid.parts[i].id);
+                CHECK(vnear(back.parts[i].localPos, kid.parts[i].localPos));
+                CHECK(mnear(back.parts[i].localRot, kid.parts[i].localRot));
+            }
+            std::ifstream in(rt);
+            std::stringstream ss;
+            ss << in.rdbuf();
+            CHECK(ss.str().find("\"shift\":") != std::string::npos);
+            std::remove(rt);
+            const char *rt0 = "/tmp/test_shipload_shift_rt0.json";
+            CHECK(save_ship_def(plain, rt0));
+            std::ifstream in0(rt0);
+            std::stringstream ss0;
+            ss0 << in0.rdbuf();
+            CHECK(ss0.str().find("\"shift\":") == std::string::npos);
+            std::remove(rt0);
+        }
+        // The editor shape: the part window writes shift (or the gap) and
+        // re-solves. Everything built on the moved part travels with it and
+        // everything else stays exactly put -- checked for both halves against
+        // the real tanker tree, where the moved part has children AND siblings.
+        auto moves_with = [&](const char *ship, double gap, const glm::dvec3 *off) {
+            BuildShip ed = BuildShip::fromShipDef(load_ship_def(ship, cat));
+            std::vector<glm::dvec3> before;
+            std::vector<glm::dmat3> beforeRot;
+            for(const BuildPart &p : ed.parts) {
+                before.push_back(p.localPos);
+                beforeRot.push_back(p.localRot);
+            }
+            if(off) ed.parts[1].shift = *off;
+            if(gap != 0.0) ed.parts[1].offset = gap;
+            ed.recomputePoses();
+            const glm::dvec3 delta = ed.parts[1].localPos - before[1];
+            CHECK(glm::length(delta) > 0.1);
+            size_t moved = 0;
+            for(size_t i = 0; i < ed.parts.size(); i++) {
+                bool under = (i == 1);
+                for(int p = ed.parts[i].parent; p >= 0 && !under;
+                    p = ed.parts[(size_t)p].parent)
+                    under = (p == 1);
+                CHECK(vnear(ed.parts[i].localPos - before[i],
+                            under ? delta : glm::dvec3(0.0)));
+                CHECK(mnear(ed.parts[i].localRot, beforeRot[i]));   // nothing turned
+                if(under) moved++;
+            }
+            return moved;
+        };
+        const glm::dvec3 floated(0.7, -1.25, 0.4);
+        CHECK(moves_with("res/ships/tanker.json", 0.0, &floated) >= 2);
+        CHECK(moves_with("res/ships/tanker.json", 2.0, nullptr) >= 2);
+    }
     // an occupied stack port refuses new attachments (the editor rule);
     // surface edges never occupy a stack port
     {

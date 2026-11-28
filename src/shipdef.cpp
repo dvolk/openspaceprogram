@@ -1310,6 +1310,21 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
                                      + "\"offset\" must be >= 0 (m)");
         }
 
+        /* #1047: "shift": [x, y, z] in the PARENT's local frame -- the builder's
+           displacement, applied inside solveEdge. Signed, unlike "offset" (a gap
+           along an axis cannot be negative). The finite guard is a backstop in the
+           same shape as "angle"'s just above: the JSON parser already refuses an
+           overflowing literal ("number overflow", before parse_vec3 runs), but an
+           infinite pose would ride straight into the physics world, so the loader
+           that hands one out says so itself rather than trusting its reader. */
+        if(pv.contains("shift")) {
+            sp.shift = parse_vec3(pv, "shift", pctx);
+            if(!std::isfinite(sp.shift.x) || !std::isfinite(sp.shift.y)
+               || !std::isfinite(sp.shift.z)) {
+                throw std::runtime_error(pctx + "\"shift\" must hold finite metres");
+            }
+        }
+
         /* Node ids and contacts are validated here so a typo is a load error,
            not a null deref in build_ship. */
         sp.parentNode = optString(pv, "parentNode", std::string(""), pctx);
@@ -1826,8 +1841,10 @@ AttachPose solveEdge(const glm::dvec3 &parentPos, const glm::dmat3 &parentRot,
                      AttachMode mode,
                      const std::string &parentNode, const std::string &childNode,
                      const glm::dvec3 &contactPoint, const glm::dvec3 &contactNormal,
-                     double angleDeg, double rollDeg, double offset)
+                     double angleDeg, double rollDeg, double offset,
+                     const glm::dvec3 &shift)
 {
+    AttachPose ap;
     if(mode == AttachMode::Down || mode == AttachMode::Up) {
         const Node *pn = parentDef.findNode(parentNode);
         const Node *cn = childDef.findNode(childNode);
@@ -1836,16 +1853,25 @@ AttachPose solveEdge(const glm::dvec3 &parentPos, const glm::dmat3 &parentRot,
                                                  "missing node (parent '") + parentNode
                                      + "' / child '" + childNode + "')");
         }
-        return attachNodes(parentPos, parentRot, *pn, *cn, angleDeg, offset);
+        ap = attachNodes(parentPos, parentRot, *pn, *cn, angleDeg, offset);
+    } else {
+        // surface edge
+        const Node *cn = childDef.findNode(childNode);
+        if(cn == nullptr) {
+            throw std::runtime_error(std::string("solveEdge: surface edge references a "
+                                                 "missing child node '") + childNode + "'");
+        }
+        ap = attachSurface(parentPos, parentRot, contactPoint, contactNormal,
+                           *cn, rollDeg, offset);
     }
-    // surface edge
-    const Node *cn = childDef.findNode(childNode);
-    if(cn == nullptr) {
-        throw std::runtime_error(std::string("solveEdge: surface edge references a "
-                                             "missing child node '") + childNode + "'");
-    }
-    return attachSurface(parentPos, parentRot, contactPoint, contactNormal,
-                         *cn, rollDeg, offset);
+    /* #1047: the builder's displacement, applied last and read in the PARENT's
+       frame. Landing it in the solved pose is what makes the editor's promise true
+       -- move a part and the parts added to it hang off where it went, because both
+       recomputePoses and build_ship solve children off this result. The rotation is
+       untouched: a shift has no opinion about which way the part faces (that is the
+       tilt half of #1047, still open). */
+    ap.childPos += parentRot * shift;
+    return ap;
 }
 
 void BuildShip::recomputePoses() {
@@ -1866,7 +1892,7 @@ void BuildShip::recomputePoses() {
                                         *pp.def, *bp.def, bp.attach,
                                         bp.parentNode, bp.childNode,
                                         bp.contactPoint, bp.contactNormal,
-                                        bp.angle, bp.roll, bp.offset);
+                                        bp.angle, bp.roll, bp.offset, bp.shift);
         bp.localPos = ap.childPos;
         bp.localRot = ap.childRot;
     }
@@ -1948,6 +1974,7 @@ BuildShip BuildShip::fromShipDef(const ShipDef &def) {
         bp.roll = sp.roll;
         bp.trim = sp.trim;
         bp.offset = sp.offset;
+        bp.shift = sp.shift;
         bp.stage = sp.stage;
         if(sp.parent >= 0) {
             auto it = physIndex.find((size_t)sp.parent);
@@ -2174,6 +2201,7 @@ ShipDef BuildShip::toShipDef() const {
         sp.attach = bp.attach;
         sp.angle = bp.angle;
         sp.offset = bp.offset;
+        sp.shift = bp.shift;
         sp.parentNode = bp.parentNode;
         sp.childNode = bp.childNode;
         sp.contactPoint = bp.contactPoint;
@@ -2396,6 +2424,11 @@ bool save_ship_def(const BuildShip &bs, const char *path) {
             pv["roll"] = wrap360(sp.roll);
         }
         if(sp.offset != 0.0) { pv["offset"] = sp.offset; }
+        /* #1047: written only when the builder moved the part, so a def that never
+           nudges anything stays the file it was. */
+        if(sp.shift.x != 0.0 || sp.shift.y != 0.0 || sp.shift.z != 0.0) {
+            pv["shift"] = { sp.shift.x, sp.shift.y, sp.shift.z };
+        }
         if(sp.stage != 1) { pv["stage"] = sp.stage; }
         /* Trim, unlike roll/angle, is a signed small angle around a neutral: no
            wrap, and omitted at neutral so a def that never trims stays as it was. */

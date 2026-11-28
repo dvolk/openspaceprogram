@@ -1,0 +1,72 @@
+NAME vab-part-window-placement
+CLAIM A part's window moves the part, at the step it says, and leaves its neighbours alone.
+KIND invariant
+# #1047's first slice: the part window (right-click a part) writes a displacement
+# and the pose is re-solved. Two rows say what happened -- "gap / shift / step" is
+# what the builder asked for and "on the ship" is what the solve produced -- and
+# both go through uiText (#601), so the case reads the numbers the player reads
+# instead of trusting a log line the window never prints.
+#
+# The pins are DELTAS, not figures: baropod's tank reads +0.15 +0.50 0 after three
+# fine X steps and one coarse Y step (0.05 m a click, 0.50 m with Shift held
+# across the click), and the barometer bolted to the capsule next door has not
+# moved by anything. The row prints which step is live while the key is still
+# down, so a modifier that stopped reaching imgui moves that figure -- and it had
+# stopped: --sim-press pushed a modifier key with no modifier BITS on the event,
+# and imgui builds io.KeyMods from those bits rather than from the keysym, so
+# holding LSHIFT changed nothing (events.cpp:modBitsForKeysym).
+#
+# What is NOT here: the promise that a part built on a moved part hangs off where
+# it moved, rather than off the attach it would have had. That rule is why the
+# displacement lands INSIDE solveEdge instead of beside the pose -- a child solves
+# off its parent's solved pose, so inheriting is not something to remember -- and
+# tests/test_shipload.cpp pins it directly: shift a part in a real ship tree and
+# every descendant moves by the same vector while non-descendants do not move at
+# all, checked by mutation (delete the line in solveEdge and four of those checks
+# go red). This case could not reach it: the only way to name a part in the editor
+# is a 3D pick, and on this hull the tank's child sits behind the Staging table,
+# where --ui-focus rightly refuses.
+ARGS --width 1920 --height 1080 --timeout 16
+# Reached the way a player reaches the editor: Title Menu -> New Game -> Start,
+# then the 4 key. Game Debug puts this def in the Load picker.
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --sim-press 3100,0,F1
+ARGS --ui-click 3600,"Game Debug/Dev vehicles in the VAB picker"
+ARGS --sim-press 4100,0,F1
+ARGS --ui-type 4600,"VAB TopBar/##vehfilter",baropod
+ARGS --ui-click 5100,"VAB TopBar/##vabload"
+ARGS --ui-click 5700,"baropod"
+ARGS --ui-click 6300,"VAB TopBar/Load"
+# The neighbour on the capsule, read first so its "before" is on record.
+ARGS --ui-focus 8000,barometer_1
+ARGS --sim-mouse 8100,0,CUR,CUR,RMB
+ARGS --ui-list 8600
+# The tank: three fine steps on X, then Shift held across one Y step.
+ARGS --ui-focus 9600,fuel_tank_1
+ARGS --sim-mouse 9700,0,CUR,CUR,RMB
+ARGS --ui-list 10200
+ARGS --ui-click 10700,"Fuel Tank (2m x 2m)##fuel_tank_1/x+##pos"
+ARGS --ui-click 11000,"Fuel Tank (2m x 2m)##fuel_tank_1/x+##pos"
+ARGS --ui-click 11300,"Fuel Tank (2m x 2m)##fuel_tank_1/x+##pos"
+ARGS --sim-press 11600,800,LSHIFT
+ARGS --ui-click 11800,"Fuel Tank (2m x 2m)##fuel_tank_1/y+##pos"
+ARGS --ui-list 12200
+# And the neighbour again.
+ARGS --ui-focus 12900,barometer_1
+ARGS --sim-mouse 13000,0,CUR,CUR,RMB
+ARGS --ui-list 13500
+EXPECT [vab] part window: 'barometer_1'
+EXPECT [vab] part window: 'fuel_tank_1'
+EXPECT [uilist] window="Fuel Tank (2m x 2m)##fuel_tank_1" label="gap 0.00 m  shift +0.15 +0.50 +0.00 m  step 0.50"
+# Four readout rows, one per dump, and every one of them DRAWN: switch either row
+# back to plain ImGui::Text and this count drops to zero, which is what #333's
+# unassertable readout used to look like.
+CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and 'label="on the ship: ' in l]) == 4
+# In dump order: barometer, tank, tank, barometer. Tolerance is the printing's own
+# resolution (0.01 m) plus slack.
+CHECK (lambda r: len(r) == 4 and abs(r[2][0] - r[1][0] - 0.15) < 0.02 and abs(r[2][1] - r[1][1] - 0.5) < 0.02 and abs(r[2][2] - r[1][2]) < 0.02 and abs(r[3][0] - r[0][0]) < 0.005 and abs(r[3][1] - r[0][1]) < 0.005 and abs(r[3][2] - r[0][2]) < 0.005)([[float(v) for v in re.findall(r"[-+]?\d+\.\d+", l.split('label="on the ship: ')[1])] for l in out.split("\n") if 'label="on the ship: ' in l])
+# Nothing was refused on the way: a path that stopped naming a live button prints
+# FAILED, and the EXPECTs above would still be satisfied by the older dumps.
+FORBID FAILED
