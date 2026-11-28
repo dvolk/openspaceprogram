@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 501 |
+| `invariant` | a behaviour or a player route the game must keep | 502 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 60 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **583** |
+| | **total** | **584** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (202)
+## flight (203)
 
 | case | kind | pins |
 |---|---|---|
@@ -224,6 +224,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/1243-a-target-window-defaults-to-no-plan.txt` | invariant | A selected target says why it has no plan, and the checkbox is what buys the plan back. |
 | `flight/1243-b-hls-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets distance, localizer and glidescope rows in the Dock/HLS window instead of the docking dial, and the Target window says out loud that there is no plan to it. |
 | `flight/1243-c-a-ground-target-plans-nothing.txt` | invariant | A ground target selected with planning asked for prints one refusal instead of a solution, takes no Lambert run, and gives the orbit map no plane. |
+| `flight/1250-a-cycling-ships-keeps-every-hull-on-its-conic.txt` | invariant | Cycling the active hull leaves every other hull on its own conic, to within its printed velocity. |
 
 ## crew (43)
 

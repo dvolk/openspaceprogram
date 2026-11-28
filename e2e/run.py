@@ -607,6 +607,22 @@ MASS_RE = re.compile(
     r"\[mass\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+parts=(\d+)\s+"
     r"mass=([-\d.]+)\s*kg(?:\s+hullmass=([-\d.]+)\s*kg)?\s+railed=(\d)"
 )
+# --fleet-log (tick.cpp): every hull on ONE tick, in the focus body's inertial
+# node (#1250). pos/vel are that hull's state in the common frame, so two rows
+# at the same t can be differenced directly -- which is the only way to see a
+# hull being re-expressed: rel is its offset from the ACTIVE hull, the distance
+# the player watches, because the camera rides the active hull. own/bt are the
+# same point in the hull's OWN frame, from the frame model and from Bullet:
+# dev is nonzero only when the two disagree, i.e. the world moved under a hull
+# that nobody re-homed.
+FLEET_RE = re.compile(
+    r"\[fleet\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+active=(\d)\s+rails=(\d)\s+"
+    r"frame=\"([^\"]*)\"\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
+    r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
+    r"rel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+d=([-\d.]+)\s+m\s+"
+    r"own=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+bt=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
+    r"dev=([-\d.]+)\s+m"
+)
 DRAG_RE = re.compile(
     r"\[drag\]\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
     r"\|v\|=([-\d.]+) m/s\s+\|F\|=([-\d.]+) N"
@@ -923,7 +939,8 @@ ROW_PARSERS = [
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
     ("leglog", LEGLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
-    ("mass", MASS_RE, "world"), ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
+    ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
+    ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
     ("hls", HLS_RE, "world"),
@@ -1988,6 +2005,23 @@ def parse_mass(out):
     return rows
 
 
+def parse_fleet(out):
+    rows = []
+    for m in FLEET_RE.finditer(out):
+        (t, ship, active, rails, frame, px, py, pz, vx, vy, vz,
+         rx, ry, rz, d, ox, oy, oz, bx, by, bz, dev) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "active": int(active),
+            "rails": int(rails), "frame": frame,
+            "pos": (float(px), float(py), float(pz)),
+            "vel": (float(vx), float(vy), float(vz)),
+            "rel": (float(rx), float(ry), float(rz)), "d": float(d),
+            "own": (float(ox), float(oy), float(oz)),
+            "bt": (float(bx), float(by), float(bz)), "dev": float(dev),
+        })
+    return rows
+
+
 def parse_shake(out):
     rows = []
     for m in SHAKE_RE.finditer(out):
@@ -2871,6 +2905,7 @@ def run_case(case):
     power = parse_scoped(world, parse_power)
     dv = parse_scoped(world, parse_dv)
     mass = parse_scoped(world, parse_mass)
+    fleet = parse_scoped(world, parse_fleet)
     drag = parse_scoped(world, parse_drag)
     ctrl = parse_ctrl(world)
     surface = parse_surface(world)
@@ -2909,6 +2944,7 @@ def run_case(case):
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
+        "fleet": fleet,
         "drag": drag, "shake": shake,
         "rec": rec,
         "ctrl": ctrl,

@@ -1,0 +1,45 @@
+# #1250: switching the active hull must not move the OTHER hulls.
+#
+# Two hulls ride 15 m apart at the orbital space dock (300 km, 1981 m/s); a
+# third sits on the ground, in Kerbin's rotating frame. Cycling out to the
+# ground hull parks both orbital ones on their conics; cycling back wakes one
+# through Game::select_vehicle and the other through Game::updateProximity.
+# Waking writes the rail pose -- which describes the instant the frame tree was
+# last snapshotted -- so the hop into the dock's bubble has to happen against
+# THAT clock. It used to be left to tick.cpp's per-vehicle loop, which runs
+# after UpdateOrbitRails: a stale pose met a fresh transform and the hull landed
+# one tick along the station's path, 33 m at 1x (1981/60) and 3.3 km at warp
+# 100. The neighbour was woken by the proximity pass, which hops at the right
+# clock, so only ONE of the two moved -- which is what the player saw as a hull
+# jumping diagonally across the station.
+#
+# The CHECK is per hull, in the one frame every row shares (the focus body's
+# inertial node): between two samples a free-falling hull moves what its own
+# printed velocity says, to within the metre-scale curvature of its conic. A
+# re-homing error is metres of POSITION with no metres of velocity, so it cannot
+# hide in that difference. 4000 m^2 of slack is ~5 m at this speed; the bug
+# measures ~26000.
+NAME cycling-ships-keeps-every-hull-on-its-conic
+CLAIM Cycling the active hull leaves every other hull on its own conic, to within its printed velocity.
+KIND invariant
+ARGS --startship orb1,res/ships/racer.json,Kerbin,pad,site=kerbin_dock
+ARGS --startship orb2,res/ships/racer.json,Kerbin,pad,site=kerbin_dock
+ARGS --startship ground1,res/ships/racer.json,Kerbin,pad,site=ksc_runway
+ARGS --time-accel 1 --timeout 12 --fleet-log --orbit-interval 0.2 --prox-log
+ARGS --sim-press 3000,0,]
+ARGS --sim-press 6000,0,]
+ARGS --sim-press 9000,0,]
+# The sequence the ticket describes: orbital -> orbital -> ground -> orbital.
+EXPECT Active ship 2 of 3: orb2
+EXPECT Active ship 3 of 3: ground1
+EXPECT Active ship 1 of 3: orb1
+# Rows must exist, or the continuity CHECK below is all() over nothing (#653).
+CHECK len(fleet) >= 30
+CHECK len(set(r["ship"] for r in fleet)) == 3
+# Every hull, every pair of consecutive samples: |dpos| == |vel| * dt.
+CHECK all(abs(sum((a["pos"][k]-b["pos"][k])**2 for k in range(3)) - sum((b["vel"][k]*(a["t"]-b["t"]))**2 for k in range(3))) < 4000 for n in ("orb1", "orb2", "ground1") for o in [[r for r in fleet if r["ship"] == n]] for a, b in zip(o[1:], o[:-1]))
+# The frame model and Bullet agree on where each hull is: a hull the world moved
+# under without a re-home shows up here, not in pos.
+CHECK all(r["dev"] < 0.01 for r in fleet)
+FORBID FAILED
+FORBID error:

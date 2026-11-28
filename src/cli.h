@@ -191,6 +191,7 @@ struct GameArgs {
     bool power_log = false;      // power balance (gen/draw/pool/gate)
     bool steer_log = false;      // attitude bill: what it may spend, asked, spent
     bool prox_log = false;       // proximity engage/release + distances
+    bool fleet_log = false;      // every vehicle's pose on ONE tick, vs the active hull
     double prox_fly_on = 2000.0;    // engage radius while the active ship flies (m)
     double prox_fly_off = 10000.0;  // release radius while flying (m)
     double prox_ground_on = 10.0;   // engage radius while grounded (m; 0 = never auto-wake)

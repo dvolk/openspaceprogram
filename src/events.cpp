@@ -755,7 +755,7 @@ void poll_events(Game &g) {
                     g.time_accel /= 10;
                     if(leaving_rails_warp && g.ship != nullptr) {
                         // Only the active ship re-enters physics; idle ones stay parked.
-                        g.ship->leaveRails();
+                        g.ship->leaveRails(g.time);
                     }
                     g.toast("Time accel: %dx", g.time_accel);
                 }

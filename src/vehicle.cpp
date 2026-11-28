@@ -9620,7 +9620,7 @@ bool Vehicle::goOnRails() {
     return true;
 }
 
-void Vehicle::leaveRails() {
+void Vehicle::leaveRails(double t) {
     if(!onRails) { return; }
     writeRailPose();
     if(!hullInWorld()) { AddPhysicsBody(hull); }
@@ -9628,6 +9628,12 @@ void Vehicle::leaveRails() {
     railFrozen = false;
     printf("@@@ %s left the rails around %s\n",
            displayName().c_str(), frame->body->name.c_str());
+    /* The hop belongs here, with the pose it re-expresses: rail_pos is in the
+       rail frame's axes as of `t`, so it must meet the frame tree at `t`. See
+       the header note (#1250) for what deferring it costs. No-op when the rail
+       frame is already the right SoI, which is the case for every wake inside one
+       frame (a grounded park, a suit's hull). */
+    switchFrames(t);
 }
 
 RailEnd Vehicle::railAdvance(double t, const double step) {
@@ -9714,7 +9720,7 @@ RailEnd Vehicle::railAdvance(double t, const double step) {
             writeRailPose();
             return end;
         }
-        leaveRails();   // writes the pose and re-adds the hull
+        leaveRails(t);   // writes the pose, re-adds the hull, re-homes it at t
         return end;
     }
     writeRailPose();

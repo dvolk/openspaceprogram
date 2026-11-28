@@ -1739,7 +1739,7 @@ void Game::select_vehicle(Vehicle *v) {
            (#1162). */
         if(!anySuitHangsOn(ship)) { ship->goOnRails(); }
     }
-    v->leaveRails();
+    v->leaveRails(time);
     ship = v;
     /* A hand-off starts a new story for the Recorder window (#972). The samples
        the old hull made are not this hull's ascent, and the four loss channels
@@ -2030,8 +2030,7 @@ void Game::kerbalEVA(Part *suit) {
        proximity pass's own sequence); from here the pass keeps it live, the
        kerbal being right beside it. A no-ladder fallback EVA parks as before. */
     if(onLadder) {
-        ship->leaveRails();
-        ship->switchFrames(time);
+        ship->leaveRails(time);
     }
     toast("EVA: %s", who.c_str());
     /* Log the capsule's slot in the ship's part list (e2e pins "part 0"). */
@@ -2342,13 +2341,13 @@ void Game::updateProximity() {
         a->gapTo(s, d, rate);
         if(s->onRails && r_on > 0.0 && d < r_on) {
             s->releaseControl();   // no armed commands once it's live
-            s->leaveRails();
-            /* Re-express the woken ship NOW, while the transforms are still at
-               last tick's epoch (this runs before UpdateOrbitRails); later would
-               rotate a stale rail_pos. switchFrames drops it into the SOI's
-               rotating frame only INSIDE the atmosphere shell -- above the shell
-               the rotating frame's SOI ends and the ship stays inertial. */
-            s->switchFrames(time);
+            /* leaveRails re-expresses the woken ship itself, against the
+               transforms that are still at last tick's epoch (this runs before
+               UpdateOrbitRails); deferring the hop would rotate a stale rail_pos
+               (#1250). The hop drops it into the SOI's rotating frame only INSIDE
+               the atmosphere shell -- above the shell the rotating frame's SOI
+               ends and the ship stays inertial. */
+            s->leaveRails(time);
             /* A woken suit also loses its last armed law (#215): releaseControl is a
                Vehicle method and knows nothing about walkDir/mode/grounded, and
                tick.cpp's per-tick disarm pass already walked past this hull while it was
@@ -2393,8 +2392,7 @@ void Game::updateProximity() {
     prox_stamp_ = time;
 
     if(any_engaged && a->onRails) {
-        a->leaveRails();
-        a->switchFrames(time);   // same epoch-consistency as the neighbor wake
+        a->leaveRails(time);   // the hop rides with it: same epoch as the neighbour wake
         /* As at the neighbour wake above: this happens AFTER tick.cpp's disarm pass and
            AFTER this tick's arm, so the substeps that follow would run whatever law the
            suit wore on the rails (#215). Next tick arms it properly from the live pose. */
@@ -2705,7 +2703,7 @@ void Game::undock() {
     }
     // Undock needs the parts in the physics world: wake a railed ship first.
     if(a->onRails) {
-        a->leaveRails();
+        a->leaveRails(time);
         if(time_accel >= kRailsWarp) {
             time_accel = 1;
             toast("Undock: left the rails, warp 1x");
@@ -2750,7 +2748,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
 
     // Staging needs the parts in the physics world: wake a railed ship first.
     if(a->onRails) {
-        a->leaveRails();
+        a->leaveRails(time);
         if(time_accel >= kRailsWarp) {
             time_accel = 1;
             toast("Staging: left the rails, warp 1x");
@@ -2928,7 +2926,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
 
     if(wasActive) {
         if(next != nullptr) {
-            next->leaveRails();
+            next->leaveRails(time);
             ship = next;
             /* The latch is per-active-ship and this handoff does not go through
                select_vehicle (dropVehicleRefs already nulled `ship`), so it has

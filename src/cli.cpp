@@ -883,6 +883,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "decoupler hands its subtree to a new Vehicle, so a split's "
                  "mass can only be added up if the survivor prints its own");
 
+    app.add_flag("--fleet-log", args.fleet_log,
+                 "Print EVERY vehicle's pose to stdout on --orbit-interval: its "
+                 "frame, whether it is on rails, and its position and velocity "
+                 "in the focus body's inertial node -- plus its offset from the "
+                 "ACTIVE hull, which is the distance a player watches. --orbit-log "
+                 "prints only the hull under control, so when a ship switch "
+                 "re-expresses a NEIGHBOUR the hulls visibly move and no log says "
+                 "where the metres came from");
+
     app.add_flag("--power-log", args.power_log,
                  "Print the ship's electrical balance to stdout every 0.5s of "
                  "wall time, paused or not -- generation (W), constant draw "

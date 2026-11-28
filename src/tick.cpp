@@ -291,7 +291,7 @@ void tick(Game &g) {
                             slotActive.held(Slot::RcsLeft) || slotActive.held(Slot::RcsRight);
                 if(g.ship->isEva()) { wake = wake || slotActive.held(Slot::Space); }
                 if(wake) {
-                    g.ship->leaveRails();
+                    g.ship->leaveRails(g.time);
                     if(g.time_accel >= kRailsWarp) {
                         g.time_accel = 1;
                         g.toast("Control input: left the rails, warp 1x");
@@ -311,7 +311,7 @@ void tick(Game &g) {
             // holding. X kill-rot below overrides while held.
             if(g.ship->applySlewRequest(game_running)) {
                 if(g.ship->onRails) {
-                    g.ship->leaveRails();
+                    g.ship->leaveRails(g.time);
                     if(g.time_accel >= kRailsWarp) {
                         g.time_accel = 1;
                         g.toast("Control input: left the rails, warp 1x");
@@ -659,6 +659,49 @@ void tick(Game &g) {
         if(g.args.mass_log) {
             if(g.logDue(kGateMass, g.logClockMs(), kStateLogMs)) {
                 for(auto *s : vehicles) { mass_log(s, g.time); }
+            }
+        }
+
+        /* --fleet-log: every vehicle's pose on ONE tick, in the focus body's
+           INERTIAL node, and each one's offset from the ACTIVE hull. --orbit-log
+           prints the hull under control, so a switch that re-expresses a
+           NEIGHBOUR leaves no trace anywhere: the other hulls visibly jump and no
+           log says where the metres came from. The offset column is the one the
+           player watches -- the camera rides the active hull. */
+        if(g.ship && g.args.fleet_log && g.ship->m_parent != nullptr) {
+            if(g.logDue(kGateFleet, g.logClockMs(), g.orbit_log_interval_ms)) {
+                Frame *root = g.ship->m_parent->frame;
+                glm::dvec3 ap(0.0), av(0.0);
+                g.ship->comStateIn(root, ap, av);
+                for(auto *s : vehicles) {
+                    glm::dvec3 p, v;
+                    s->comStateIn(root, p, v);
+                    const glm::dvec3 rel = p - ap;
+                    /* own = the frame model's COM in THIS hull's frame; bt = what
+                       Bullet actually holds, which is also in that frame (a hull's
+                       Bullet pose is written by moveToFrame/placeShip). The two are
+                       the same point, so dev is ~0 while nothing has moved the world
+                       under the hull -- and a frame switch that leaves a hull behind
+                       shows up in dev, not in pos: pos is derived from the frame
+                       chain, so it cannot see a desync between the chain and physics. */
+                    const glm::dvec3 own = s->get_center_of_mass();
+                    const glm::dvec3 bt = s->hull ? GetPosition(s->hull)
+                                                  : glm::dvec3(0.0);
+                    printf("[fleet] t=%.3fs ship=\"%s\" active=%d rails=%d "
+                           "frame=\"%s\" pos=[%.3f %.3f %.3f] "
+                           "vel=[%.3f %.3f %.3f] "
+                           "rel=[%.3f %.3f %.3f] d=%.3f m "
+                           "own=[%.3f %.3f %.3f] bt=[%.3f %.3f %.3f] "
+                           "dev=%.4f m\n",
+                           g.time, s->displayName().c_str(),
+                           (s == g.ship) ? 1 : 0, s->onRails ? 1 : 0,
+                           s->frame ? s->frame->name.c_str() : "(none)",
+                           p.x, p.y, p.z, v.x, v.y, v.z,
+                           rel.x, rel.y, rel.z, glm::length(rel),
+                           own.x, own.y, own.z, bt.x, bt.y, bt.z,
+                           glm::length(bt - own));
+                }
+                fflush(stdout);
             }
         }
 
