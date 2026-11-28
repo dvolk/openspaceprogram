@@ -1,0 +1,47 @@
+NAME pre-docked-hull-splits-in-two
+CLAIM A ship def that carries a dock can be taken apart in flight.
+KIND invariant
+# #1151's first slice. res/ships/predock.json is two rockets authored NOSE TO NOSE: the
+# edge from port_a to port_b is a stack edge between two docking ports whose mating
+# nodes point the SAME way (parentNode "top", childNode "top"), so the solver turns the
+# child end over end and the funnels meet at the shared interface. build_ship reads that
+# edge as a DOCK -- the same DockSeam record a flight mate writes -- because without a
+# seam nothing can cut it, and the player would have built two vessels and got one hull
+# with no way back apart.
+#
+# What makes this an authored DOCK rather than one long adapter is the dock's own law,
+# not a new permission: the bores must be anti-parallel inside kDockAlign and the faces
+# the ports present to each other must be within dockCaptureRange. The build line prints
+# both figures, and the second CHECK reads them back: gap 0.000 m against a capture of
+# 0.100 m for two r1 ports. That is the same standoff #1153's snap leaves a mated pair
+# at, which is the point -- the def is describing a pair the docking rules would have
+# agreed to, so the split is not a special favour to the def.
+#
+# The mass rows are the proof that U made TWO vessels rather than a renamed one:
+# --mass-log prints every hull on the same tick (#367), so after the split both names
+# appear, the part counts add to the def's eight, and the two masses add back to the
+# whole. A split that only renamed the hull, or left one side out of the physics world
+# (railed=1), fails here even if [undock] printed.
+#
+# What this case leaves for 1151-b: docking back together. The pair after the split sits
+# at 0 m, one intent away from mating, and that intent is two part-window clicks --
+# --ui-focus SHIP/PART does aim flight parts (events.cpp gates it to the Flight scene), so
+# 1151-b arms port_a, targets port_b and reads the mate. Here the seam is only proven
+# cuttable, not matable.
+ARGS --startship predock,res/ships/predock.json,Kerbin,rot-orbit
+ARGS --time-accel 1 --timeout 12 --mass-log
+ARGS --sim-press 8000,0,U
+EXPECT [dock] authored seam: 'port_a' <-> 'port_b' as 'flyer'
+EXPECT [undock] t=
+EXPECT [toast] Undocked flyer
+# The pair is at the distance a flight dock would have welded it at, not merely close.
+CHECK (lambda m: abs(float(m.group(1))) < 1e-9 and abs(float(m.group(2)) - 0.100) < 1e-9)(re.search(r'\[dock\] authored seam: [^\n]*gap ([0-9.]+) m, capture ([0-9.]+) m', out))
+# Two hulls afterwards, four parts each, and the mass is the same eight parts' mass:
+# the survivor kept its name, the leaving half took the def's "undock_as".
+CHECK (lambda rows: (lambda f, p: len(f) >= 2 and len(p) >= 2 and f[-1][1] == 4 and p[-1][1] == 4 and f[-1][3] == 0 and p[-1][3] == 0 and abs(f[-1][2] + p[-1][2] - max(r[2] for r in rows)) < 0.01)([r for r in rows if r[0] == "flyer"], [r for r in rows if r[0] == "predock"]))([(m.group(1), int(m.group(2)), float(m.group(3)), int(m.group(4))) for m in re.finditer(r'\[mass\] t=[0-9.]+s ship="([^"]+)" parts=(\d+) mass=([0-9.]+) kg.*?railed=(\d)', out)])
+# Before U there is one hull named predock with all eight parts, so the split is the
+# event and not the spawn.
+CHECK (lambda r: len(r) >= 6 and all(x == 8 for x in r[:6]))([int(m.group(1)) for m in re.finditer(r'\[mass\] t=[0-9.]+s ship="predock" parts=(\d+)', out)])
+FORBID Nothing docked to undock
+FORBID error:
+FORBID FAILED

@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 494 |
+| `invariant` | a behaviour or a player route the game must keep | 496 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 60 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **576** |
+| | **total** | **578** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (197)
+## flight (199)
 
 | case | kind | pins |
 |---|---|---|
@@ -205,6 +205,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1126-a-half-dialed-ring-spends-half.txt` | invariant | At half pointing authority this ring spends half of what flight/677 spends at full on the same press: 69 N m of torque at 1.05 rad/s^2 and 0.028 kg/s of hydrazine (#1126). |
 | `flight/1148-b-legacy-settings-inherit-the-new-brackets.txt` | invariant | A settings.json written before the brackets moved still hands '[' and ']' to the fleet rather than to camera speed. |
 | `flight/1148-brackets-cycle-ships.txt` | invariant | [ steps the active ship backwards and ] forwards, wrapping around the fleet, and the Controls window shows both brackets on the ship slots and -/= on camera speed. |
+| `flight/1151-a-pre-docked-hull-splits-in-two.txt` | invariant | A ship def that carries a dock can be taken apart in flight. |
+| `flight/1151-b-pre-docked-pair-mates-back-together.txt` | invariant | An authored seam is a real dock: take the pair apart and the docking rules put it back. |
 | `flight/1153-a-dock-snaps-the-seam-shut.txt` | invariant | A pair that captures tilted welds straight: the donor is moved by about the air and the tilt, and the mated seam is left with neither. |
 | `flight/1158-a-legs-stand-close-to-their-feet.txt` | golden | A landed hull's drawn footpads rest within 0.07 m of the ground, on suspension that has neither gone slack nor reached its bump stops. |
 | `flight/1158-b-gear-stands-close-on-the-runway.txt` | golden | A geared hull's drawn tyres touch the runway within 0.1 m, with suspension stroke left over. |

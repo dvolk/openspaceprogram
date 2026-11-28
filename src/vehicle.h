@@ -2487,6 +2487,15 @@ public:
     /* Absorbed docks, innermost first -- the LAST is the one undock selects. */
     std::vector<DockSeam> seams;
 
+    /* #1151: record a seam for every edge of a freshly built hull that is two docking
+       ports met nose to nose -- an AUTHORED pre-docked pair, which the def spells with
+       a stack edge whose mating nodes point the same way. Same two gates as a flight
+       mate (kDockAlign, dockCaptureRange), so a def cannot claim a dock the docking
+       rules would refuse. nameById is the def's "undock_as" per part id; fallbackName
+       names a split-off hull that was never given one. */
+    void noteAuthoredDockSeams(const std::map<std::string, std::string> &nameById,
+                               const std::string &fallbackName);
+
     /* Docking INTENT (per ship): a dock needs BOTH halves -- target ship + port,
        and THIS ship's port that mates with it. */
     Vehicle *dockTargetShip = nullptr;

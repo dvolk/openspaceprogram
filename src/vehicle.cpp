@@ -124,6 +124,30 @@ void build_ship_structure(Vehicle *ship, const ShipDef &def, Shader *partsshader
         fflush(stdout);
     }
 
+    /* #1151: an AUTHORED pre-docked pair. A stack edge between two docking ports can
+       be a through-stack (the child's mating node points back at the parent's, so the
+       pair reads as one long adapter) or two ships that met nose to nose (the child's
+       mating node points the SAME way, so the solver turns the child end over end and
+       the two funnels meet face to face). The second is a dock that the def happens to
+       be carrying as one hull, and it has to survive as one: without a seam nothing can
+       cut it, so the player builds two vessels and gets one with no way back apart.
+
+       The test is the dock's own law rather than the node names, because the built tree
+       keeps no node names: the bores must be anti-parallel inside kDockAlign, and the
+       faces the ports present to each other (dockFace -- whichever end points at the
+       neighbour) must be within the distance the dock would have captured at. A
+       through-stack reads +1 on the bore test; a nose-to-nose pair the author gapped
+       apart fails the face test, and a seam would promise a split that the dock itself
+       would never have agreed to. */
+    /* #1151: a def can carry a dock. See Vehicle::noteAuthoredDockSeams. */
+    std::map<std::string, std::string> seamNames;
+    for(size_t i = 1; i < n; i++) {
+        if(!physical[i].undockAs.empty()) {
+            seamNames[physical[i].id] = physical[i].undockAs;
+        }
+    }
+    ship->noteAuthoredDockSeams(seamNames, def.name);
+
     ship->controller = ship->parts[cit->second];
 
     /* 4) resolve the fuel links (ids -> Part*). Reject cycles: the drain model
@@ -6957,6 +6981,81 @@ double Vehicle::dockCaptureRange(const Part *pa, const Part *pb) {
        should fail in. */
     if(!std::isfinite(depth)) { return 0.0; }
     return std::max(kDockCaptureFrac * depth, 1.25 * dockStandoff(pa, pb));
+}
+
+/* #1151: a def can carry a DOCK. A stack edge between two docking ports is either a
+   through-stack (the child's mating node points back at the parent's, so the pair reads
+   as one long adapter) or two ships that met nose to nose (the child's mating node
+   points the SAME way, so the solver turns the child end over end and the two funnels
+   meet face to face). The second is a dock that the def is carrying as a single hull,
+   and it has to survive as one: with no seam nothing can cut it, so the player builds
+   two vessels and gets one with no way back apart -- and no Docking window entry
+   either, because the window reads seams.
+
+   The test is the dock's OWN law, not the node names, because the built tree keeps no
+   node names: bores anti-parallel inside kDockAlign, and the faces the ports present to
+   each other (dockFace) within dockCaptureRange -- the same two gates a flight mate has
+   to pass, so an authored seam is exactly a pair the dock would have agreed to. A
+   through-stack reads +1 on the bore test and never becomes a seam; a nose-to-nose pair
+   the author gapped apart fails the distance test, and a seam there would promise a
+   split of something the dock would never have welded.
+
+   Construction order does the ordering: parents come before children, so the LAST seam
+   is the OUTERMOST pair, which is what undock peels -- absorbShip's rule, kept.
+   nameById comes from the def's "undock_as" (empty for a part that said nothing);
+   fallbackName is the def's name, used to name a split-off hull that was never named. */
+void Vehicle::noteAuthoredDockSeams(const std::map<std::string, std::string> &nameById,
+                                    const std::string &fallbackName) {
+    for(size_t i = 1; i < parts.size(); i++) {
+        Part *p = parts[i];
+        Part *q = p->parent;
+        const std::map<std::string, std::string>::const_iterator want
+            = nameById.find(p->id);
+        const bool named = want != nameById.end();
+        if(q == nullptr || !p->isDockingPort() || !q->isDockingPort()) {
+            if(named) {
+                printf("[dock] \"undock_as\" on '%s' names no dock seam: its edge to '%s'"
+                       " is not a pair of docking ports\n", p->id.c_str(),
+                       q != nullptr ? q->id.c_str() : "(none)");
+                fflush(stdout);
+            }
+            continue;
+        }
+        const double bore = glm::dot(q->localRot[2], p->localRot[2]);
+        /* dockFace wants the NEIGHBOUR's position, not the delta between them: it
+           subtracts this part's own pose to get the direction, so a delta measures from
+           twice the part centre (measured: a true 0 m face gap read 0.250 m). */
+        const DockFace fa = dockFace(q, q->localPos, q->localRot, p->localPos);
+        const DockFace fb = dockFace(p, p->localPos, p->localRot, q->localPos);
+        const double gap = glm::length(fa.face - fb.face);
+        const double cap = dockCaptureRange(q, p);
+        if(bore <= -kDockAlign && gap <= cap) {
+            DockSeam se;
+            se.port = q;
+            se.root = p;
+            se.name = named ? want->second : fallbackName + " " + p->id;
+            /* The leaving half never had switches of its own to freeze: it starts as
+               part of this hull, so it leaves with this hull's orders (#657's rule,
+               applied to the only state there is). */
+            se.wheels_enabled = wheels_enabled;
+            se.surfaces_enabled = surfaces_enabled;
+            se.rcs_attitude_enabled = rcs_attitude_enabled;
+            se.tvc_enabled = tvc_enabled;
+            se.sas_turn_rate = sas_turn_rate;
+            se.rcs_thrust_frac = rcs_thrust_frac;
+            se.rcs_attitude_frac = rcs_attitude_frac;
+            seams.push_back(se);
+            printf("[dock] authored seam: '%s' <-> '%s' as '%s' (bore %.2f, gap %.3f m,"
+                   " capture %.3f m)\n", q->id.c_str(), p->id.c_str(), se.name.c_str(),
+                   bore, gap, cap);
+            fflush(stdout);
+        } else if(named) {
+            printf("[dock] \"undock_as\" on '%s' names no dock seam: bore %.2f, gap"
+                   " %.3f m against capture %.3f m -- the pair is not nose to nose\n",
+                   p->id.c_str(), bore, gap, cap);
+            fflush(stdout);
+        }
+    }
 }
 
 Vehicle::DockRead Vehicle::dockRead(const Part *pa, const Vehicle *b,

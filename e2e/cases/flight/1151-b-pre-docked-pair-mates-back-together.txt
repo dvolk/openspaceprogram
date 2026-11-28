@@ -1,0 +1,61 @@
+NAME pre-docked-pair-mates-back-together
+CLAIM An authored seam is a real dock: take the pair apart and the docking rules put it back.
+KIND invariant
+# #1151's other half. flight/1151-a shows build_ship turning the port-to-port edge in
+# res/ships/predock.json into a DockSeam; that alone could be a cosmetic mark, a hull with
+# a scratch saying "you may split here". This case shows the mark is the same object a
+# flight mate writes, by driving the pair BACK together through the docking rules:
+# U cuts it into predock and flyer, then the part windows arm port_a on the active hull
+# and pick flyer's port_b as the target, and Game::updateDocking decides on its own
+# whether these two may mate.
+#
+# The gate is the point. Nothing here tells the game these two belong together: no
+# "undock_as" is read after spawn (that name lives in the def and in the seam), and the
+# two hulls have no memory of each other. They mate because they still satisfy the dock's
+# own laws -- bores anti-parallel, faces within the pair's capture distance, relative
+# speed inside kDockMaxV. The dock line prints all three and the first CHECK reads them
+# back: d 0.000 m against cap 0.100 m, v 0.000 m/s. A def that was authored with the ports
+# facing the wrong way or 0.35 m apart would split (1151-a can show that) but never mate
+# back, and 1151's unit test pins the refusal.
+#
+# The mass rows are the round trip's ledger: one hull of 8 parts / 2540.44 kg, then two
+# hulls of 4 parts each, then one hull of 8 parts again at the same mass. --mass-log
+# prints every hull on the same tick (#367), so a re-dock that merged the parts but left
+# the donor's empty hull in the world, or that lost a part, shows up as a wrong row rather
+# than a plausible-looking [dock] line.
+#
+# The RMB orbit drag is not decoration. port_a sits in the middle of an eight-part line,
+# so its mount origin -- the pixel aimAtPoint spirals around (pick.cpp) -- stands behind
+# the capsule at the default framing, and --ui-focus prints FAILED. Orbiting exposes the
+# port's own collision cylinder; that is the same reason flight/492 drags before it aims.
+ARGS --startship predock,res/ships/predock.json,Kerbin,rot-orbit
+ARGS --width 1920 --height 1080 --time-accel 1 --timeout 20 --mass-log
+ARGS --sim-mouse 1500,400,1400,540,RMB
+ARGS --sim-press 8000,0,U
+ARGS --ui-focus 10000,predock/port_a
+ARGS --sim-mouse 10300,0,CUR,CUR,RMB
+ARGS --ui-click 11000,"predock > Docking Port (2m)##3/Arm for docking"
+ARGS --ui-focus 12000,flyer/port_b
+ARGS --sim-mouse 12300,0,CUR,CUR,RMB
+ARGS --ui-click 13500,"flyer > Docking Port (2m)##0/Target for docking"
+EXPECT [dock] authored seam: 'port_a' <-> 'port_b' as 'flyer'
+EXPECT [undock] t=
+EXPECT ship=predock part=3 (docking_port_r1)
+EXPECT ship=flyer part=0 (docking_port_r1)
+EXPECT [uifocus] 'flyer/port_b' ->
+EXPECT [toast] Armed port
+EXPECT [toast] Docking target: flyer
+EXPECT [toast] Docked with flyer
+EXPECT [dock] t=
+# Exactly one flight dock: the intent is consumed by the mate, so the pair that still sits
+# at 0 m does not keep re-docking every tick.
+CHECK out.count("[dock] t=") == 1
+# It mated inside the distance the gate asked for, and the weld left no air or kink.
+CHECK (lambda m: float(m.group(1)) <= float(m.group(2)) and float(m.group(3)) < 0.15 and float(m.group(4)) < 1e-6 and float(m.group(5)) < 1e-6)(re.search(r'\[dock\] t=[0-9.]+ a="predock" b="flyer" d=([0-9.]+) m cap=([0-9.]+) m v=([0-9.]+) m/s snap=([0-9.]+) m turn=[0-9.-]+ deg postgap=([0-9.]+) m', out))
+# The ledger: whole, two halves, whole again -- and the whole is the same mass both times.
+CHECK (lambda rows: (lambda pre, mid, post: pre and mid and post and pre[0][1] == 8 and all(r[1] == 4 for r in mid) and len({r[0] for r in mid}) == 2 and post[0][1] == 8 and post[-1][0] == "predock" and abs(post[-1][2] - pre[0][2]) < 1e-6 and len({r[0] for r in post}) == 1)([r for r in rows if r[3] < 8.0], [r for r in rows if 9.0 < r[3] < 13.5], [r for r in rows if r[3] > 15.0]))([(m.group(2), int(m.group(3)), float(m.group(4)), float(m.group(1))) for m in re.finditer(r'\[mass\] t=([0-9.]+)s ship="([^"]+)" parts=(\d+) mass=([0-9.]+) kg.*?railed=(\d)', out)])
+FORBID REFUSED
+FORBID Cannot dock
+FORBID Nothing docked to undock
+FORBID error:
+FORBID FAILED

@@ -1334,6 +1334,12 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
             }
         }
 
+        /* #1151: the name the split-off hull takes if this edge is a pre-docked
+           pair. No geometry check here: whether the edge IS one is what build_ship
+           decides from the solved poses, and it prints a line when a def asked for a
+           name that nothing will use. */
+        sp.undockAs = optString(pv, "undock_as", std::string(""), pctx);
+
         /* Node ids and contacts are validated here so a typo is a load error,
            not a null deref in build_ship. */
         sp.parentNode = optString(pv, "parentNode", std::string(""), pctx);
@@ -1986,6 +1992,7 @@ BuildShip BuildShip::fromShipDef(const ShipDef &def) {
         bp.shift = sp.shift;
         bp.authoredOffset = sp.offset;   // what the file said, for the window's reset
         bp.authoredShift = sp.shift;
+        bp.undockAs = sp.undockAs;
         bp.stage = sp.stage;
         if(sp.parent >= 0) {
             auto it = physIndex.find((size_t)sp.parent);
@@ -2222,6 +2229,7 @@ ShipDef BuildShip::toShipDef() const {
         sp.angle = bp.angle;
         sp.offset = bp.offset;
         sp.shift = bp.shift;
+        sp.undockAs = bp.undockAs;
         sp.parentNode = bp.parentNode;
         sp.childNode = bp.childNode;
         sp.contactPoint = bp.contactPoint;
@@ -2449,6 +2457,9 @@ bool save_ship_def(const BuildShip &bs, const char *path) {
         if(sp.shift.x != 0.0 || sp.shift.y != 0.0 || sp.shift.z != 0.0) {
             pv["shift"] = { sp.shift.x, sp.shift.y, sp.shift.z };
         }
+        /* #1151: only when a pre-docked pair was named, so a def that never docks
+           stays the file it was. */
+        if(!sp.undockAs.empty()) { pv["undock_as"] = sp.undockAs; }
         if(sp.stage != 1) { pv["stage"] = sp.stage; }
         /* Trim, unlike roll/angle, is a signed small angle around a neutral: no
            wrap, and omitted at neutral so a def that never trims stays as it was. */

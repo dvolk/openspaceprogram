@@ -750,6 +750,15 @@ struct ShipPart {
        where the builder left it. A shift on the ROOT is inert (the ship frame is
        built on it) and still written back. BuildPart::shift has the editor side. */
     glm::dvec3 shift = glm::dvec3(0.0);
+    /* #1151: the name the SPLIT-OFF hull takes when a pre-docked pair is cut apart.
+       Set it on the child of a stack edge whose parent AND child are docking ports and
+       whose mating nodes point the SAME way: the solver turns that child end over end,
+       so the two funnels meet face to face and the def is carrying two ships as one
+       hull. build_ship records such an edge as a Vehicle::DockSeam -- the same record a
+       flight dock writes -- so undock can cut it and the Docking window can say what is
+       joined to what. Without this name the split-off vessel is called "<def> <part id>".
+       On any other edge it does nothing, and build_ship says so. */
+    std::string undockAs;
     /* Stack edges mate two named nodes (defaults: parent "bottom"/"top" and
        child "top"/"bottom" for down/up). */
     std::string parentNode;
@@ -921,6 +930,10 @@ struct BuildPart {
        step later. Not written out -- they are a copy of fields that are. */
     double authoredOffset = 0.0;
     glm::dvec3 authoredShift = glm::dvec3(0.0);
+    /* ShipPart::undockAs (#1151), carried so a design that arrives through the VAB
+       leaves it again with its seam names intact. The VAB has no way to author a
+       pre-docked pair yet; it can only fail to lose one. */
+    std::string undockAs;
     int stage = 1;
     glm::dvec3 localPos;  // solved, ship-local frame S (root frame)
     glm::dmat3 localRot;

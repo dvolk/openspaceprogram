@@ -2281,6 +2281,154 @@ static void test_a_sideways_port_moves_the_dial_but_not_the_verdict() {
     destroyShip(A.v);
 }
 
+/* --- an AUTHORED pre-docked pair (#1151) ----------------------------------
+
+   A def can carry two ships that are already docked: a stack edge between two docking
+   ports whose mating nodes point the SAME way turns the child end over end, so the two
+   funnels meet face to face. build_ship has to read that as a DOCK -- the same
+   DockSeam a flight mate records -- or the player builds two vessels and gets one hull
+   with no way back apart, and a Docking window with nothing to say about it.
+
+   These fixtures hand-build the solved pose the def solver produces (attach() takes a
+   pose, and attachDown() on a flipped parent lands its child on the far side of it), so
+   the test is about the LAW noteAuthoredDockSeams applies -- bores anti-parallel inside
+   kDockAlign, presented faces inside dockCaptureRange -- and not about node maths,
+   which test_shipload.cpp pins where the nodes are actually named. res/ships/predock.json
+   is the same shape authored as a file, and flight/1151-a runs it end to end. */
+static void test_an_authored_dock_becomes_a_seam() {
+    printf("== a nose-to-nose port pair in a def becomes a seam (#1151) ==\n");
+    Ship s; s.v = new Vehicle; s.v->name = "predock";
+    Part *tank  = mkPart(s, "tankRoot", 1000.0, 1.0, 1.0, kTankHz, false);
+    Part *portA = mkPart(s, "port_a",     50.0, 1.0, 1.0, kPortHz, true);
+    Part *portB = mkPart(s, "port_b",     50.0, 1.0, 1.0, kPortHz, true);
+    Part *pod   = mkPart(s, "podFlyer",  300.0, 1.0, 1.0, 1.0, false);
+    /* mkPart names the DEF, not the part: the seam lookup keys on Part::id, which the
+       def-spawn path fills and a hand-built fixture has to fill by hand. */
+    tank->id = "tank_root"; portA->id = "port_a"; portB->id = "port_b"; pod->id = "pod_1";
+    s.v->setRoot(tank);
+    s.v->attachDown(portA);                    // stacked on the tank, bore +Z
+    /* portB hangs off portA's top end, turned end over end: its own +Z now points back
+       down the stack, so the funnels meet at the shared interface (0 m apart, which is
+       exactly where #1153's snap leaves a docked pair). */
+    const glm::dmat3 turn(1.0, 0.0, 0.0,   0.0, -1.0, 0.0,   0.0, 0.0, -1.0);
+    s.v->attach(portB, partIndex(s.v, portA),
+                portA->localPos + portA->localRot * glm::dvec3(0.0, 0.0, 2.0 * kPortHz),
+                portA->localRot * turn);
+    s.v->attachDown(pod);                      // hangs off the flipped port: the far half
+
+    /* The leaving half never had switches of its own to freeze: it starts inside this
+       hull, so it leaves with this hull's orders (#657's frozen-orders rule, applied to
+       the only state there is). */
+    s.v->rcs_thrust_frac = 0.4;
+    s.v->sas_turn_rate = 1.5;
+    std::map<std::string, std::string> names;
+    names["port_b"] = "flyer";
+    s.v->noteAuthoredDockSeams(names, s.v->name);
+    CHECK(s.v->seams.size() == 1);
+    if(s.v->seams.size() == 1) {
+        CHECK(s.v->seams[0].port == portA);
+        CHECK(s.v->seams[0].root == portB);
+        CHECK(s.v->seams[0].name == "flyer");
+        CHECK_NEAR(s.v->seams[0].rcs_thrust_frac, 0.4, 1e-12,
+                   "the split-off hull gets back the orders the hull it left was flying");
+        CHECK_NEAR(s.v->seams[0].sas_turn_rate, 1.5, 1e-12,
+                   "including the turn-rate dial, not just the switches");
+    }
+
+    /* The same law applied twice: a three-hull chain, and the OUTERMOST pair is the one
+       undock peels -- which is the ordering absorbShip keeps, so authored seams and
+       flown seams cannot disagree about what 'back apart' means. An unnamed pair takes
+       the def's name plus the part id. */
+    Part *portC = mkPart(s, "port_c", 50.0, 1.0, 1.0, kPortHz, true);
+    portC->id = "port_c";
+    s.v->attach(portC, partIndex(s.v, portB),
+                portB->localPos + portB->localRot * glm::dvec3(0.0, 0.0, 2.0 * kPortHz),
+                portB->localRot * turn);
+    s.v->controller = tank;
+    s.v->init();                               // the one hull body, like every ship here
+    s.v->placeShip(glm::dvec3(0.0), glm::dmat3(1.0));
+    s.v->seams.clear();
+    s.v->noteAuthoredDockSeams(names, "predock");
+    CHECK(s.v->seams.size() == 2);
+    if(s.v->seams.size() == 2) {
+        CHECK(s.v->seams[0].root == portB);
+        CHECK(s.v->seams[1].root == portC);          // last = outermost = what undock takes
+        CHECK(s.v->seams[1].name == "predock port_c");   // the unnamed pair's fallback
+    }
+
+    /* Cutting the outer seam leaves the inner one on the hull that takes the leaving
+       tree with it, and takes the cut seam off both -- undock's bookkeeping, reached
+       here the same way Game::undock reaches it. */
+    Vehicle *out = s.v->extractSubtreeAsShip(s.v->seams.back().root, "third");
+    CHECK(out != nullptr);
+    if(out != nullptr) {
+        CHECK(out->parts.size() == 1);              // portC alone
+        CHECK(out->seams.empty());
+        CHECK(s.v->seams.size() == 1);              // portA <-> portB stays
+        CHECK(s.v->parts.size() == 4);
+        destroyShip(out);
+    }
+    destroyShip(s.v);
+}
+
+/* And the pairs that are NOT docks: a through-stack (the ordinary way to put a port on
+   a port, which is one long adapter, not two ships), a nose-to-nose pair the author
+   gapped apart, and a name on an edge that has no port pair at all. All three read as
+   nothing to undock -- the first because the bores agree instead of opposing, the second
+   because the dock itself would not have closed at that distance, the third because
+   there is no pair to cut. */
+static void test_an_authored_pair_that_is_not_a_dock_gets_no_seam() {
+    printf("== a port stack that is not nose to nose stays one hull (#1151) ==\n");
+    {   // the through-stack: portB mated end-to-end the way attachDown solves it
+        Ship s; s.v = new Vehicle; s.v->name = "adapter";
+        Part *tank  = mkPart(s, "tankRoot", 1000.0, 1.0, 1.0, kTankHz, false);
+        Part *portA = mkPart(s, "port_a",     50.0, 1.0, 1.0, kPortHz, true);
+        Part *portB = mkPart(s, "port_b",     50.0, 1.0, 1.0, kPortHz, true);
+        portA->id = "port_a"; portB->id = "port_b";
+        s.v->setRoot(tank);
+        s.v->attachDown(portA);
+        s.v->attachDown(portB);
+        std::map<std::string, std::string> names;
+        names["port_b"] = "should-not-split";
+        s.v->noteAuthoredDockSeams(names, s.v->name);
+        CHECK(s.v->seams.empty());
+        destroyShip(s.v);
+    }
+    {   // nose to nose, but standing apart: the capture gate would never have closed
+        Ship s; s.v = new Vehicle; s.v->name = "wide";
+        Part *tank  = mkPart(s, "tankRoot", 1000.0, 1.0, 1.0, kTankHz, false);
+        Part *portA = mkPart(s, "port_a",     50.0, 1.0, 1.0, kPortHz, true);
+        Part *portB = mkPart(s, "port_b",     50.0, 1.0, 1.0, kPortHz, true);
+        portA->id = "port_a"; portB->id = "port_b";
+        s.v->setRoot(tank);
+        s.v->attachDown(portA);
+        const glm::dmat3 turn(1.0, 0.0, 0.0,   0.0, -1.0, 0.0,   0.0, 0.0, -1.0);
+        // 0.6 m of centre spacing against 0.25 m of port: 0.35 m between the faces,
+        // over the 0.100 m two r1-class ports capture at.
+        s.v->attach(portB, partIndex(s.v, portA),
+                    portA->localPos + portA->localRot * glm::dvec3(0.0, 0.0, 0.6),
+                    portA->localRot * turn);
+        std::map<std::string, std::string> names;
+        names["port_b"] = "should-not-split";
+        s.v->noteAuthoredDockSeams(names, s.v->name);
+        CHECK(s.v->seams.empty());
+        destroyShip(s.v);
+    }
+    {   // a name on a part whose parent is not a port: no seam, no crash
+        Ship s; s.v = new Vehicle; s.v->name = "namednothing";
+        Part *tank  = mkPart(s, "tankRoot", 1000.0, 1.0, 1.0, kTankHz, false);
+        Part *pod   = mkPart(s, "podSmall",  300.0, 1.0, 1.0, 1.0, false);
+        pod->id = "podSmall";
+        s.v->setRoot(tank);
+        s.v->attachDown(pod);
+        std::map<std::string, std::string> names;
+        names["podSmall"] = "misnamed";
+        s.v->noteAuthoredDockSeams(names, s.v->name);
+        CHECK(s.v->seams.empty());
+        destroyShip(s.v);
+    }
+}
+
 int main() {
     test_absorb();
     /* The ladder runs BEFORE the snap test on purpose. dockRead, absorbShip's #1153 snap and
@@ -2306,6 +2454,8 @@ int main() {
     test_the_capture_distance_is_the_ports_own_size();
     test_the_dock_situation_says_why_a_pair_will_not_mate();
     test_a_sideways_port_moves_the_dial_but_not_the_verdict();
+    test_an_authored_dock_becomes_a_seam();
+    test_an_authored_pair_that_is_not_a_dock_gets_no_seam();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }
