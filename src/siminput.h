@@ -102,6 +102,7 @@ struct UiClick {
     bool down_sent;    // press queued (item found)
     bool up_sent;      // release queued
     bool done;         // clicked, or gave up
+    bool waited = false;  // saw the item registered with no geometry (#1241)
     /* --ui-type: text to enter once the click has focused this widget. Empty
        for a plain --ui-click. It goes through imgui's own input queue (a
        select-all, then the characters), so the widget's own filters, length cap

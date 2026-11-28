@@ -96,6 +96,14 @@ bool pastDeadline(Uint32 now, Uint32 at) {
     return now >= at && now - at >= kUiClickRetryMs;
 }
 
+/* A rect with no interior. imgui clips an item that fell out of its window by
+   inverting an axis, and an item that drew nothing leaves Min == Max; either
+   way there is no point inside it for a click to land on. GetArea() cannot be
+   the test: a rect inverted on BOTH axes multiplies out POSITIVE. */
+bool noInterior(const ImRect &r) {
+    return r.Min.x >= r.Max.x || r.Min.y >= r.Max.y;
+}
+
 /* Compare a --ui-click path segment against a registered label EXACTLY.
    imgui's "##id" / "###id" disambiguators are part of the registered label
    and --ui-list prints them, so the dump is the source of truth. Stripping
@@ -183,8 +191,7 @@ void dumpUiItems(Uint32 now_ms) {
         if(it.label.empty()) { continue; }   // window title bars, decorations
         // A clipped item's rect is not clickable: say so, rather than have
         // --ui-click refuse a rect the dump advertised as live.
-        const bool clipped = it.visible.Min.x > it.visible.Max.x
-                          || it.visible.Min.y > it.visible.Max.y;
+        const bool clipped = noInterior(it.visible);
         /* A readout row prints the text it drew, so a case can pin the number the
            player reads -- and a row whose value moves is a row whose EXPECT moves.
            ` text` marks it as not clickable (#601). */
@@ -477,10 +484,26 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
         }
         /* ItemAdd fires before imgui's clip early-out, so an item scrolled out
            of its window still registers -- with a rect that would land the
-           click on whatever is drawn there instead. */
+           click on whatever is drawn there instead. A menu that has not finished
+           sizing registers the same way for a frame, which on a loaded machine
+           is a frame a click can land on: three docking cases went red only
+           during a parallel battery, on a row that is never out of view when
+           looked for by hand (#1241). The registry is rebuilt every frame, so a
+           zero-area rect is a wait, not a verdict. A row that really is scrolled
+           out still fails here, 2.0 s later, with the reason named. */
         if(hit.visible.GetArea() <= 0.0f) {
-            failClick(c, now, "clipped (the item is scrolled out of view)");
-            c.done = true;
+            if(pastDeadline(now, c.at_ms)) {
+                failClick(c, now, "clipped (the item is scrolled out of view)");
+                c.done = true;
+            } else if(!c.waited) {
+                /* Once, so a run that goes red here says whether the wait
+                   branch ever fired at all. */
+                c.waited = true;
+                printf("[uiclick] loop=%.2fs path=\"%s\" waiting (registered"
+                       " with no geometry this frame)\n",
+                       now / 1000.0, c.path.c_str());
+                fflush(stdout);
+            }
             continue;
         }
         const float cx = (hit.visible.Min.x + hit.visible.Max.x) * 0.5f;
