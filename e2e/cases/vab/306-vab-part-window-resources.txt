@@ -28,6 +28,7 @@ ARGS --sim-mouse 9100,0,CUR,CUR,RMB
 ARGS --ui-list 9500
 ARGS --ui-focus 10000,capsule_1
 ARGS --sim-mouse 10100,0,CUR,CUR,RMB
+ARGS --ui-list 10600
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
 # the 4 key.
 # Game Debug turns on dev vehicles, which is what puts this def in the
@@ -55,11 +56,25 @@ EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Size: 3.0m di
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Carries 1401.1kg Hydrogen"
 EXPECT [uilist] window="Fuel Tank (3m x 3m)##tank_r1.5h3_2" label="Carries 1401.1kg LOX"
 # Type + Mass + Size + two Carries rows, and no staff row (a tank has no seats).
-# Plus the two placement rows (#1047), which every non-root part's window carries
-# and the capsule's does not: the count is the tripwire, so it moves if a row is
-# deleted, renamed or hidden by a clip.
-CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l]) == 7
-CHECK 'label="Seat 1##s0"' not in out
+# Plus the two placement rows (#1047), which every part with a parent carries. The
+# count is the tripwire, so it moves if a row is deleted, renamed or hidden by a
+# clip -- hence " clipped" stays out of the tally: a row the card ran off-screen
+# still prints its text to this dump, and a window that wandered off the viewport
+# would otherwise be counted as working.
+CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and " clipped" not in l and 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l]) == 7
+# The seat rows are the "if the part has seats" half, and they are window-scoped
+# because both halves live in this one run: the tank earns none, the capsule earns
+# one. A global absence check here would fail the moment any dump showed a crewed
+# part, which is what the second --ui-list does.
+CHECK len([l for l in out.split("\n") if 'window="Fuel Tank (3m x 3m)##tank_r1.5h3_2"' in l and 'label="Seat 1##s0"' in l]) == 0
+EXPECT [uilist] window="Capsule (2m)##capsule_1" label="Seat 1##s0"
+# The capsule at the other end of the same ship is the ROOT, so it gets the frame
+# row instead of the buttons: no step to press and no solved pose to read, because
+# the solve pins the root at the origin. It is a disabled row, which --ui-list
+# still prints (unlike an invisible one), so the player can be TOLD why the
+# placement controls are missing rather than left to notice their absence.
+EXPECT [uilist] window="Capsule (2m)##capsule_1" label="placement: root -- the ship frame is built on it"
+CHECK len([l for l in out.split("\n") if l.rstrip().endswith(" text") and " clipped" not in l and 'window="Capsule (2m)##capsule_1"' in l and 'label="on the ship' in l]) == 0
 # The card's own arithmetic: the "+ Nkg at launch" figure is the sum of its Carries
 # rows (gameui.cpp sums def.capacity over everything but EC). An identity, not a
 # figure, so a parts rebalance moves the numbers without moving the assertion. The

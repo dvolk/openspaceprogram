@@ -2326,6 +2326,43 @@ int main() {
         CHECK(moves_with("res/ships/tanker.json", 0.0, &floated) >= 2);
         CHECK(moves_with("res/ships/tanker.json", 2.0, nullptr) >= 2);
     }
+    /* The part window's reset goes back to what the DESIGN said, and the baseline
+       it compares against lives on the BuildPart (authoredOffset/authoredShift),
+       not on the card -- re-picking the part is how the card is reached. Pinning
+       that here is what makes the e2e's reset case mean something: without an
+       authored gap in play, "back to the baseline" and "back to zero" are the same
+       assertion, and no scripted click can tell them apart. */
+    {
+        const char *ab = "/tmp/test_shipload_authored.json";
+        {
+            std::ofstream f(ab);
+            f << R"JSON({"name":"authored","parts":[{"part":"capsule","id":"root"},
+                {"part":"tank_r1.5h3","id":"kid","parent":"root","attach":"down",
+                 "parentNode":"top","childNode":"bottom","offset":0.25,
+                 "shift":[1.5,0.0,-2.0]}]})JSON";
+            f.close();
+        }
+        BuildShip ed = BuildShip::fromShipDef(load_ship_def(ab, cat));
+        CHECK(ed.parts.size() == 2);
+        CHECK(std::abs(ed.parts[1].offset - 0.25) < 1e-9);
+        CHECK(vnear(ed.parts[1].shift, glm::dvec3(1.5, 0.0, -2.0)));
+        CHECK(std::abs(ed.parts[1].authoredOffset - 0.25) < 1e-9);
+        CHECK(vnear(ed.parts[1].authoredShift, glm::dvec3(1.5, 0.0, -2.0)));
+        /* The buttons nudge; the baseline they can be reset back to does not move.
+           The card does exactly this: write the field, recompute, print. */
+        ed.parts[1].offset = 0.75;
+        ed.parts[1].shift = glm::dvec3(0.0, 0.50, 0.0);
+        ed.recomputePoses();
+        CHECK(std::abs(ed.parts[1].authoredOffset - 0.25) < 1e-9);
+        CHECK(vnear(ed.parts[1].authoredShift, glm::dvec3(1.5, 0.0, -2.0)));
+        // A save writes the CURRENT placement, not the baseline, so reloading a
+        // design re-bases it -- the scope the field comment promises.
+        CHECK(save_ship_def(ed, ab));
+        BuildShip again = BuildShip::fromShipDef(load_ship_def(ab, cat));
+        CHECK(std::abs(again.parts[1].offset - 0.75) < 1e-9);
+        CHECK(vnear(again.parts[1].authoredShift, glm::dvec3(0.0, 0.50, 0.0)));
+        std::remove(ab);
+    }
     // an occupied stack port refuses new attachments (the editor rule);
     // surface edges never occupy a stack port
     {
@@ -2464,6 +2501,29 @@ int main() {
         CHECK(bs.parts[3].attach == AttachMode::Surface);
     }
     // --- detachSubtree / graftTree (the subassembly model ops) ---------------
+    /* The stashed root's placement fields go with the edge it no longer has. They
+       are inert today -- the solve pins a root at the origin and graftTree plants
+       from the CALLER's root, never this one -- so this pin exists to keep them
+       from surviving as a number that disagrees with the next reader (#1047). */
+    {
+        ShipDef tk2 = load_ship_def("res/ships/tanker.json", cat);
+        BuildShip bs = BuildShip::fromShipDef(tk2);
+        bs.parts[1].offset = 0.4;
+        bs.parts[1].shift = glm::dvec3(0.25, -0.5, 1.0);
+        bs.parts[2].shift = glm::dvec3(0.0, 0.75, 0.0);   // a descendant keeps its own
+        BuildShip sub = bs.detachSubtree(1);
+        CHECK(sub.parts.size() == 6);
+        CHECK(sub.parts[0].parent == -1);
+        CHECK(std::abs(sub.parts[0].offset) < 1e-12);
+        CHECK(vnear(sub.parts[0].shift, glm::dvec3(0)));
+        CHECK(std::abs(sub.parts[0].authoredOffset) < 1e-12);
+        CHECK(vnear(sub.parts[0].authoredShift, glm::dvec3(0)));
+        size_t eng = (size_t)-1;
+        for(size_t i = 0; i < sub.parts.size(); i++)
+            if(sub.parts[i].id == "engine_1") eng = i;
+        CHECK(eng != (size_t)-1);
+        CHECK(vnear(sub.parts[eng].shift, glm::dvec3(0.0, 0.75, 0.0)));
+    }
     {
         // tanker: detaching the tank subtree and grafting it back with the
         // SAME edge reproduces the original ship exactly (ids, order, poses)

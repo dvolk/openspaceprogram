@@ -7758,8 +7758,6 @@ void drawVabPartWindow(Game &g) {
         y = std::max(y, (float)vp->WorkPos.y);
         ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Appearing);
         g.vab.partWinPlaced = true;
-        g.vab.partWinOffset0 = bp->offset;
-        g.vab.partWinShift0 = bp->shift;
     }
 
     StaticBuilding *pad = homeCrewPad(g.sys);
@@ -7915,19 +7913,31 @@ void drawVabPartWindow(Game &g) {
             if(ImGui::Button("z+##pos")) { bp->shift.z += pstep; moved = true; }
             ImGui::SameLine();
             if(ImGui::Button("reset##pos")) {
-                /* Back to what the design said when this card opened, not to zero:
-                   "gap" is an AUTHORED field, and the editor has no undo, so a
-                   reset that flattened it would quietly re-gap a joint a player
-                   saved by hand. Snapshot taken at partWinPlaced. */
-                bp->offset = g.vab.partWinOffset0;
-                bp->shift = g.vab.partWinShift0;
-                moved = true;
+                /* Back to what the DESIGN said, not to zero: "gap" is an authored
+                   field, and the editor has no undo, so a reset that flattened it
+                   would quietly re-gap a joint a player saved by hand. The baseline
+                   rides on the BuildPart, so it survives re-picking the part -- a
+                   baseline kept on the card would be thrown away by the very action
+                   that opens the card. */
+                if(bp->offset != bp->authoredOffset || bp->shift != bp->authoredShift) {
+                    bp->offset = bp->authoredOffset;
+                    bp->shift = bp->authoredShift;
+                    moved = true;
+                }
             }
             if(moved) {
                 g.vab.build.recomputePoses();
-                printf("[vab] placement %s: gap %+.2f m shift %+.2f %+.2f %+.2f m\n",
-                       bp->id.c_str(), bp->offset, bp->shift.x, bp->shift.y,
-                       bp->shift.z);
+                /* fflush like every other [vab] line: under the harness stdout is a
+                   block-buffered pipe, and a case that ties this to a --ui-list dump
+                   needs the two in the order they happened. The parent's ID goes in
+                   because these are the parent's axes -- the same reason the row
+                   names it -- and "gap" prints unsigned to match the row, since a
+                   sign on one channel and not the other is #334's two-spellings bug
+                   waiting to happen. */
+                printf("[vab] placement %s in %s: gap %.2f m shift %+.2f %+.2f %+.2f m\n",
+                       bp->id.c_str(), par.id.c_str(),
+                       bp->offset, bp->shift.x, bp->shift.y, bp->shift.z);
+                fflush(stdout);
             }
             /* After the buttons: a click both requests and solves in one frame, so
                printing the request first would show yesterday's request next to
@@ -7938,8 +7948,12 @@ void drawVabPartWindow(Game &g) {
             uiText("on the ship: %+.2f %+.2f %+.2f m",
                    bp->localPos.x, bp->localPos.y, bp->localPos.z);
         } else {
+            /* Registered like the two rows the root does not have: "why is there
+               no placement block here" is a fact the player reads, and a plain
+               imgui row would make it the one thing in this block a case cannot
+               see (#601). */
             ImGui::Separator();
-            ImGui::TextDisabled("placement: root -- the ship frame is built on it");
+            uiTextDisabled("placement: root -- the ship frame is built on it");
         }
     }
     ImGui::End();

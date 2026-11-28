@@ -66,13 +66,16 @@ ARGS --sim-press 12600,900,LSHIFT
 ARGS --ui-click 12900,"Fuel Tank (2m x 2m)##fuel_tank_1/y+##pos"
 ARGS --ui-list 13300
 # Reset, and the pose back where it started. The editor has no undo for a
-# placement click, so the button goes back to what the design said when the card
-# opened rather than to zero. What this pin CANNOT see: baropod authors no gap and
-# no shift, so "restore the design" and "flatten to zero" print the same row here.
-# It does catch a reset that does nothing, or that moves the wrong part. Killing
-# the zeroing mutation needs a fixture def with a non-zero authored "offset" -- a
-# res/ships row with "offset": 0.25 on one edge -- and that is the honest next
-# step if this button survives its first playtest.
+# placement click, so the button goes back to what the DESIGN said rather than to
+# zero, and that baseline rides on the build part (BuildPart::authoredOffset /
+# authoredShift) rather than on the card -- re-picking the part is how the card is
+# reached, so a card-scoped snapshot would be thrown away by the action it was
+# meant to protect. What this case still CANNOT see: baropod authors no gap and no
+# shift, so "restore the design" and "flatten to zero" print the same row here. It
+# catches a reset that does nothing, or that moves the wrong part. The half that
+# needs an authored gap is pinned in tests/test_shipload.cpp instead, where a def
+# with "offset": 0.25 and a shift survives a nudge unchanged -- which is what the
+# button compares against.
 ARGS --ui-click 13800,"Fuel Tank (2m x 2m)##fuel_tank_1/reset##pos"
 ARGS --ui-list 14200
 # And the neighbour again.
@@ -84,9 +87,11 @@ EXPECT [vab] part window: 'fuel_tank_1'
 EXPECT [uilist] window="Fuel Tank (2m x 2m)##fuel_tank_1" label="in Capsule (2m): gap 0.00 m  shift +0.15 +0.00 +0.00 m  step 0.05"
 EXPECT [uilist] window="Fuel Tank (2m x 2m)##fuel_tank_1" label="in Capsule (2m): gap 0.00 m  shift +0.15 +0.50 +0.00 m  step 0.50"
 # The log the window prints now, one line per click, so a script can follow the
-# same numbers without reading a widget.
-EXPECT [vab] placement fuel_tank_1: gap +0.00 m shift +0.15 +0.50 +0.00 m
-EXPECT [vab] placement fuel_tank_1: gap +0.00 m shift +0.00 +0.00 +0.00 m
+# same numbers without reading a widget. It names the parent (these are the
+# parent's axes) and prints "gap" unsigned like the row does -- one channel
+# signed and one not is #334's two-spellings bug waiting to happen.
+EXPECT [vab] placement fuel_tank_1 in capsule_1: gap 0.00 m shift +0.15 +0.50 +0.00 m
+EXPECT [vab] placement fuel_tank_1 in capsule_1: gap 0.00 m shift +0.00 +0.00 +0.00 m
 # Six readout rows, one per dump, and every one of them DRAWN -- not clipped back
 # to the card's edge: switch either row to plain ImGui::Text or let the card run
 # off the viewport and this count drops.

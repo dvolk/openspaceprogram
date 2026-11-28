@@ -51,7 +51,11 @@ void emit_sim_events(Game &g) {
            state rather than from the clock, so the order the case lists its
            presses in is the order they physically went down: a press that has not
            been sent yet is not under the finger. The release event skips itself,
-           which is what clears the bit. */
+           which is what clears the bit. Ties go by that same order: presses fall
+           due as the case lists them and are never sorted, so two presses at one
+           identical timestamp need the modifier listed FIRST to count as held
+           under the other. Every case spaces them by hundreds of ms, which is the
+           honest way to write it. */
         auto held_mods = [&](const SimKeyPress &self, bool self_down) {
             Uint16 m = 0;
             for(const SimKeyPress &q : g.args.sim_presses) {

@@ -736,17 +736,19 @@ struct ShipPart {
     double offset;         // m of gap along the attach axis / contact normal
     /* #1047: the builder's displacement in metres, in the PARENT's local frame --
        the same frame "point"/"normal" are authored in, so its axes are the
-       PARENT's: Z is the parent's stack axis, NOT the contact normal (a surface
-       contact's normal lies in the parent's XY plane -- see contactNormal below),
-       so pushing a surface part off the skin means moving along the normal's own
-       components, or using "offset", which already runs along it. The edge still
-       decides where a part mates; shift moves it from there, INSIDE the solve --
-       see solveEdge. It lands in the part's solved pose rather than sitting
-       beside it, so a part added to a shifted part hangs off the shifted pose:
-       every child solves off its parent's solved localPos. Nothing checks it: a
-       part floated off its neighbours welds where the builder left it. A shift on
-       the ROOT is inert (the ship frame is built on it) and still written back.
-       BuildPart::shift has the editor side. */
+       PARENT's: Z is the parent's stack axis, NOT the contact normal. A contact
+       normal is usually not axis-aligned even in this frame: the "angle" shorthand
+       (ellipseContact) produces one with no Z, but an authored "normal" is free
+       and snapSurfaceContact keeps the picked facet's polar tilt, so a part
+       bolted to a shoulder or a cone sits on a tilted one. To push a part off the
+       skin use "offset", which already runs along the normal, or move along the
+       normal's own components. The edge still decides where a part mates; shift
+       moves it from there, INSIDE the solve -- see solveEdge. It lands in the
+       part's solved pose rather than sitting beside it, so a part added to a
+       shifted part hangs off the shifted pose: every child solves off its parent's
+       solved localPos. Nothing checks it: a part floated off its neighbours welds
+       where the builder left it. A shift on the ROOT is inert (the ship frame is
+       built on it) and still written back. BuildPart::shift has the editor side. */
     glm::dvec3 shift = glm::dvec3(0.0);
     /* Stack edges mate two named nodes (defaults: parent "bottom"/"top" and
        child "top"/"bottom" for down/up). */
@@ -910,6 +912,15 @@ struct BuildPart {
        write this and recomputePoses() re-solves. No undo exists for the VAB, so the
        window also carries a reset for the case the buttons overshoot. */
     glm::dvec3 shift = glm::dvec3(0.0);
+    /* What the design file said for the two above, kept so the window's reset can
+       go back to the PART's own baseline. It has to live here rather than on the
+       card: re-picking the part is how the card is reached, so a baseline captured
+       at card-open is thrown away by the same action it was meant to protect. A
+       freshly placed part has neither, so the defaults are the answer; a saved and
+       reloaded design re-reads them from the file, which is the same truth one
+       step later. Not written out -- they are a copy of fields that are. */
+    double authoredOffset = 0.0;
+    glm::dvec3 authoredShift = glm::dvec3(0.0);
     int stage = 1;
     glm::dvec3 localPos;  // solved, ship-local frame S (root frame)
     glm::dmat3 localRot;

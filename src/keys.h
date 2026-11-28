@@ -151,7 +151,11 @@ bool slotFired(Slot s, SDL_Scancode sc, Uint16 mods, const KeyBindings &kb);
 // Held path (tick.cpp / eva.cpp): is slot s currently armed?
 bool slotHeld(Slot s, const bool *keyState, Uint16 mods, const KeyBindings &kb);
 
-// A synthetic key (--sim-press) has no modifier state: only plain bindings match.
+/* The held path's --sim-press shim: a scripted press arms a slot here only if the
+   binding itself carries no modifiers, so a chord can never be HELD from the suite.
+   It is not a statement about the press's own modifiers -- those reach the edge path
+   (slotFired) on the event, from events.cpp's held_mods -- so a chord on a LATCHING
+   slot is reachable by script. */
 bool slotSimKey(Slot s, SDL_Scancode sc, const KeyBindings &kb);
 
 struct SimKeyPress;   // siminput.h; named through a pointer so keys.h never pulls it in

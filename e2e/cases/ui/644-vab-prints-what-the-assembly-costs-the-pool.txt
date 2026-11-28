@@ -58,7 +58,7 @@ FORBID FAILED
 # dashed half is the one drawn). A verdict that printed on a hull that does not need one,
 # or a term that moved into a second row, changes this count (#650/#653: count what was
 # drawn).
-CHECK len([l for l in out.split("\n") if 'window="VAB"' in l and l.rstrip().endswith(" text")]) == 5
+CHECK len([l for l in out.split("\n") if 'window="VAB"' in l and " clipped" not in l and l.rstrip().endswith(" text")]) == 5
 # The verdicts are the same arithmetic the sim runs (powerTick), read off the screen rather
 # than restated here: the at-rest drain is gen taken off const, and the demand the gate
 # weighs is const plus the rated drum figure. Bands, not equality: every figure in the dump

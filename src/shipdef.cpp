@@ -1984,6 +1984,8 @@ BuildShip BuildShip::fromShipDef(const ShipDef &def) {
         bp.trim = sp.trim;
         bp.offset = sp.offset;
         bp.shift = sp.shift;
+        bp.authoredOffset = sp.offset;   // what the file said, for the window's reset
+        bp.authoredShift = sp.shift;
         bp.stage = sp.stage;
         if(sp.parent >= 0) {
             auto it = physIndex.find((size_t)sp.parent);
@@ -2067,11 +2069,15 @@ BuildShip BuildShip::detachSubtree(int idx) {
             bp.angle = 0.0;
             bp.roll = 0.0;
             bp.offset = 0.0;
-            /* #1047: and its displacement. A root's shift is ignored by the solve,
-               but the stashed subassembly carries the field, so "pass the detached
-               root straight back through graftTree" would re-plant the whole
-               assembly offset by a shift that belonged to the hull it came from. */
+            /* #1047: and its displacement. A root's shift is inert -- the solve pins
+               the root at the origin -- so clearing it changes nothing today. It
+               stays cleared because the stashed root's edge is dead the moment it is
+               detached: graftTree plants from the CALLER's root, not this one, and a
+               field that describes an edge no longer walked is just a number waiting
+               to disagree with the next reader. */
             bp.shift = glm::dvec3(0.0);
+            bp.authoredOffset = 0.0;
+            bp.authoredShift = glm::dvec3(0.0);
         } else {
             bp.parent = (int)toNew[(size_t)parts[i].parent];
         }
