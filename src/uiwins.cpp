@@ -274,7 +274,13 @@ const WinDef kWins[W_Count] = {
            rather than revealing it. 470 also keeps the panel inside a 720-tall screen
            below its anchor (measured y=144).
            Closed by default: with no port armed there is nothing to draw. */
-        .name = "Docking", .label = "Docking",
+        /* Named "Dock/HLS" (#1243), not "Docking": the same panel is where a
+           heading-and-landing readout belongs once a ground building can be the
+           selected target, and one window that changes what it shows beats two
+           windows the player has to know the difference between. The slash is
+           safe in a --ui-click path because findMatches tries every split
+           position (uiinput.cpp), so "Windows/Dock/HLS" still resolves. */
+        .name = "Dock/HLS", .label = "Dock/HLS",
         .opts = { .slot = ui::Slot::TopRight, .below = "Resources",
                   .initial_size = ImVec2(451.0f, 470.0f),
                   .closable = true, .default_open = false },

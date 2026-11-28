@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 497 |
+| `invariant` | a behaviour or a player route the game must keep | 498 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 60 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **579** |
+| | **total** | **580** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (199)
+## flight (200)
 
 | case | kind | pins |
 |---|---|---|
@@ -221,6 +221,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/1221-drag-row-names-the-speed-it-billed.txt` | invariant | The [drag] row prints the air-relative speed its own forces and Mach were paid on (tas=) and the flow-frame force pair behind Ld= (FlowL=/FlowD=), and those close against \|F\| on every billed row. |
 | `flight/1223-a-start-ship-spawns-at-an-angle-of-attack.txt` | invariant | aoa= hands the hull the angle of attack the aero law measures (+ = nose above the flow), while pitch= leaves that angle at zero and moves the flight path instead. |
 | `flight/1236-xr2-takes-off-and-holds-its-line.txt` | golden | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
+| `flight/1243-a-target-window-defaults-to-no-plan.txt` | invariant | A selected target says why it has no plan, and the checkbox is what buys the plan back. |
 
 ## crew (43)
 

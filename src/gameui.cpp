@@ -1547,7 +1547,15 @@ void drawUIReadouts(Game &g) {
             ImGui::Text("Select a target body, station or ship.");
             return;
         }
-        if(!xfer_compute) { return; }
+        if(!xfer_compute) {
+            /* Off is the default now (#1243), so "where did the burn arrow go" is
+               the first question every player of this window hits, and a bare
+               return leaves the window mute about it. Registered through
+               uiTextDisabled so a case can assert the REASON rather than infer it
+               from an absent row (#601). */
+            uiTextDisabled("no plan: turn on Compute transfer above");
+            return;
+        }
         /* Only a BODY has a capture leg. A vessel and an orbital station are
            both state pairs about the focus body, so the plan ends at a
            rendezvous with no second burn (#873). */

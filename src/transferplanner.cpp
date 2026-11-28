@@ -116,6 +116,16 @@ void dumpPorkchop(const std::string &dir, const std::string &target,
 }
 } // namespace
 
+TransferPlanner::TransferPlanner(Game &g) : g(&g) {
+    /* #1243 flipped the player-facing default of xfer_compute to off, so the CLI
+       has to say when a run wants planning: asking for the solution log, or naming
+       the thing to solve for, IS asking for a plan. Without this the flag help
+       would read "and tick a box in a window", and every case that reads the
+       planner through --xfer-log would go quiet for a reason that has nothing to
+       do with what it is pinning. */
+    if(g.args.xfer_log || !g.args.transfer_target.empty()) { xfer_compute = true; }
+}
+
 TransferPlanner::TargetState TransferPlanner::targetState(
         const XferTarget &t, Frame *inertial) const {
     TargetState d;

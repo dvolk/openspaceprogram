@@ -1,0 +1,34 @@
+NAME target-window-defaults-to-no-plan
+CLAIM A selected target says why it has no plan, and the checkbox is what buys the plan back.
+KIND invariant
+# #1243's first bullet: "Compute transfer" starts OFF. The reason is a cost and a
+# nuisance at once -- the solve is a Lambert run every 30 frames, and selecting a
+# target to LOOK at something (its orbit on the map, its plane as one of the map's
+# four slots) used to buy a burn arrow on the HUD nobody asked for. render/202 already
+# pins that OFF silences the solve while keeping the plane; what it cannot pin is that
+# OFF is where a new game starts, because it passes --xfer-log, which asks for the plan
+# and so gets one (transferplanner.cpp's constructor).
+#
+# So the oracle here is the window's own words, counted across three --ui-list dumps:
+# at 2.2 s the Target window is open with no target, so it says "Select a target..."
+# and has no plan-row to show; at 4.0 s Minmus is selected and the row "no plan: turn
+# on Compute transfer above" appears; at 6.5 s the box has been clicked and the row is
+# gone. Exactly one occurrence is the whole claim -- off by default, stated rather than
+# silently missing, and the checkbox is the switch. A dump that showed the row before
+# the target was picked, or still showed it after the click, breaks the count.
+#
+# The row goes through uiTextDisabled, so it is registered like every other readout and
+# a case can assert the REASON instead of inferring it from an absent block (#601).
+ARGS --time-accel 1 --timeout 12 --startship racer,res/ships/racer.json,Kerbin,inertial-orbit
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-list 2200
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/Minmus"
+ARGS --ui-list 4000
+ARGS --ui-click 5000,"Target/Compute transfer"
+ARGS --ui-list 6500
+EXPECT path="##Combo_00/Minmus" window="##Combo_00" label="Minmus"
+EXPECT [uilist] window="Target" label="no plan: turn on Compute transfer above"
+CHECK out.count('no plan: turn on Compute transfer above') == 1
+FORBID error:
+FORBID FAILED

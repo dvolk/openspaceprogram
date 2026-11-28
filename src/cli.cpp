@@ -655,8 +655,8 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_flag("--xfer-log", args.xfer_log,
                  "Periodically print the transfer planner's solution to "
                  "stdout (needs a target -- --transfer-target selects one -- "
-                 "and the TARGET window's \"Compute transfer\" on, which it "
-                 "starts as)");
+                 "and the TARGET window's \"Compute transfer\", which asking "
+                 "for this log turns on)");
 
     app.add_flag("--relvel-log", args.relvel_log,
                  "Periodically print what the HUD's two target "

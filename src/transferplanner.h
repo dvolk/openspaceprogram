@@ -90,8 +90,15 @@ public:
         }
     };
 
-    // A POINTER, not a reference: resetForNewWorld() replaces *this wholesale.
-    explicit TransferPlanner(Game &g) : g(&g) {}
+    /* A POINTER, not a reference: resetForNewWorld() replaces *this wholesale.
+       A run that ASKS about transfers gets planning switched on (#1243):
+       --xfer-log prints the solution and --transfer-target names what to solve
+       for, so either flag is an explicit request for a plan. Flipping the
+       player default off without this would silently silence every case that
+       reads the planner through those flags, and the flag's help would have to
+       say "and tick a box in a window". Defined in the .cpp: Game is only
+       forward-declared here, and args lives inside it. */
+    explicit TransferPlanner(Game &g);
 
     // Per-frame: rebuild the target list, recompute on input change or every
     // 30 frames, fire the --xfer-log.
@@ -103,10 +110,15 @@ public:
     /* The TARGET window's "Compute transfer". Off, NOTHING solves: the target
        stays selected (its orbit is on the map, and its plane is one of the
        map's planes) but the burn marker, the map arc, the solution block and
-       --xfer-log all go quiet, and no Lambert run happens. A porkchop grid is
-       still an explicit request in its own window, so it sweeps regardless;
-       "Send best" turns planning back on because the plan needs it. */
-    bool xfer_compute = true;
+       --xfer-log all go quiet together, and no Lambert run happens. A porkchop
+       grid is still an explicit request in its own window, so it sweeps
+       regardless; "Send best" turns planning back on because the plan needs it.
+       OFF by default (#1243): a Lambert run every 30 frames is a real cost
+       whether or not anyone is looking, and most flights never want a burn --
+       selecting a target to watch its orbit should not buy a solve and a burn
+       arrow nobody asked for. The window says why there is no plan rather than
+       going quiet without a word (gameui.cpp). */
+    bool xfer_compute = false;
 
     /* Unit normal of the selected target's orbit about the body the ship
        orbits, in that body's INERTIAL frame -- the frame the orbit map and the
