@@ -23,8 +23,14 @@ ARGS --width 1920 --height 1080 --timeout 13
 ARGS --ui-click 8200,"VAB/Add fuel link"
 ARGS --ui-focus 8800,capsule_1
 ARGS --sim-mouse 8900,0,CUR,CUR,LMB
+# engine_1 projects to 960,693 at 1920x1080, inside the Staging window's rect, and
+# --ui-focus refuses to aim under a panel instead of clicking whatever is on top.
+# TAB hides the windows for the two clicks that need the view and brings them back
+# for LAUNCH. capsule_1 is high enough to aim without this. (#1248)
+ARGS --sim-press 9150,0,TAB
 ARGS --ui-focus 9400,engine_1
 ARGS --sim-mouse 9500,0,CUR,CUR,LMB
+ARGS --sim-press 9700,0,TAB
 ARGS --ui-click 10500,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
 # the 4 key.

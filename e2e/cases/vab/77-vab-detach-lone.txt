@@ -12,8 +12,15 @@ NAME vab-detach-lone
 CLAIM Detaching a leaf by a real pick removes it from the build.
 KIND invariant
 ARGS --width 1920 --height 1080 --timeout 15
+# The aim refuses rather than clicking blind, and at 1920x1080 engine_1 projects to
+# 960,693 -- dead under the Staging window (bottom-centre, 300x430, open by default),
+# which covers x 818..1118 / y 670..1100. TAB hides the panels, the aim finds the
+# pixel, TAB brings them back for the Detach button below. (#1248: the panel sits on
+# the middle of the VAB view, so a low part is unclickable until windows are hidden.)
+ARGS --sim-press 8300,0,TAB
 ARGS --ui-focus 8500,engine_1
 ARGS --sim-mouse 8600,0,CUR,CUR,LMB
+ARGS --sim-press 8800,0,TAB
 ARGS --ui-click 9500,"VAB/Detach subtree"
 ARGS --ui-click 11000,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
