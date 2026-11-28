@@ -9622,17 +9622,29 @@ bool Vehicle::goOnRails() {
 
 void Vehicle::leaveRails(double t) {
     if(!onRails) { return; }
+    /* What the hop below is correct against: the rail state and the frame tree
+       describe the SAME instant. `t` is not that instant -- the proximity pass
+       hands the clock of the tick it is about to run, which is why moveToFrame
+       refuses to compare them -- so this is the predicate, and it is the one a
+       rail state that never got advanced would trip. A FROZEN park is exempt:
+       railAdvance returns at once for one, so its rail_epoch sits at the park
+       instant while the tree runs on, and a frozen pose is static in its frame
+       rather than coasting to a clock. */
+    assert(railFrozen || rail_epoch == frame->rail_time);
     writeRailPose();
     if(!hullInWorld()) { AddPhysicsBody(hull); }
     onRails = false;
     railFrozen = false;
     printf("@@@ %s left the rails around %s\n",
            displayName().c_str(), frame->body->name.c_str());
-    /* The hop belongs here, with the pose it re-expresses: rail_pos is in the
-       rail frame's axes as of `t`, so it must meet the frame tree at `t`. See
-       the header note (#1250) for what deferring it costs. No-op when the rail
-       frame is already the right SoI, which is the case for every wake inside one
-       frame (a grounded park, a suit's hull). */
+    /* The hop belongs here, with the pose it re-expresses: rail_pos is written in
+       the rail frame's axes, so it has to meet the frame tree before the tree
+       moves. See the header note (#1250) for what deferring it costs -- 33 m at
+       1x on the orbital dock, which the player sees as a neighbour teleporting.
+       switchFrames does nothing when the rail frame is already the right SoI, as
+       it is for a park frozen in the frame it is standing in; a conic wake above
+       the atmosphere shell hops out of the inertial node into a building bubble,
+       and inside the shell into the body's rotating frame. */
     switchFrames(t);
 }
 

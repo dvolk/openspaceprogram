@@ -493,7 +493,9 @@ void tick(Game &g) {
                        gravity, no forces and no integration here at all -- it
                        stands still while g.time runs on. Loud beats silent: every
                        leaveRails() caller bounds the warp as it leaves (control
-                       wake above, select_vehicle, stage, undock), and
+                       wake above, select_vehicle, stage, undock) -- except the
+                       kerbalEVA wake, which is safe only because select_vehicle(k)
+                       runs a statement earlier and clamps there -- and
                        Game::updateProximity() now clamps its cap below
                        kRailsWarp, because it is the one caller that takes hulls
                        off the rails without the player asking. */
@@ -667,39 +669,35 @@ void tick(Game &g) {
            prints the hull under control, so a switch that re-expresses a
            NEIGHBOUR leaves no trace anywhere: the other hulls visibly jump and no
            log says where the metres came from. The offset column is the one the
-           player watches -- the camera rides the active hull. */
+           player watches -- the camera rides the active hull.
+           node= names the frame every pos/vel sits in, because it follows the
+           FOCUS body: a run that hands the ship to another SoI mid-case changes
+           it, and rows on either side of that are not differencable. t goes out
+           to microseconds for the same reason in miniature -- the CHECK that
+           reads this column divides a position delta by a time delta, and at
+           %.3f the rounding on t alone is worth ~1000 m^2 of residual at 2 km/s,
+           most of the slack a case can afford. Nothing here compares Bullet to
+           the frame model: a hull's COM IS its Bullet transform (comPos and
+           GetPosition both read getCenterOfMassPosition), so any such column
+           would print 0.0000 forever. */
         if(g.ship && g.args.fleet_log && g.ship->m_parent != nullptr) {
             if(g.logDue(kGateFleet, g.logClockMs(), g.orbit_log_interval_ms)) {
-                Frame *root = g.ship->m_parent->frame;
+                Frame *node = g.ship->m_parent->frame;
                 glm::dvec3 ap(0.0), av(0.0);
-                g.ship->comStateIn(root, ap, av);
+                g.ship->comStateIn(node, ap, av);
                 for(auto *s : vehicles) {
                     glm::dvec3 p, v;
-                    s->comStateIn(root, p, v);
+                    s->comStateIn(node, p, v);
                     const glm::dvec3 rel = p - ap;
-                    /* own = the frame model's COM in THIS hull's frame; bt = what
-                       Bullet actually holds, which is also in that frame (a hull's
-                       Bullet pose is written by moveToFrame/placeShip). The two are
-                       the same point, so dev is ~0 while nothing has moved the world
-                       under the hull -- and a frame switch that leaves a hull behind
-                       shows up in dev, not in pos: pos is derived from the frame
-                       chain, so it cannot see a desync between the chain and physics. */
-                    const glm::dvec3 own = s->get_center_of_mass();
-                    const glm::dvec3 bt = s->hull ? GetPosition(s->hull)
-                                                  : glm::dvec3(0.0);
-                    printf("[fleet] t=%.3fs ship=\"%s\" active=%d rails=%d "
-                           "frame=\"%s\" pos=[%.3f %.3f %.3f] "
+                    printf("[fleet] t=%.6fs ship=\"%s\" active=%d rails=%d "
+                           "frame=\"%s\" node=\"%s\" pos=[%.3f %.3f %.3f] "
                            "vel=[%.3f %.3f %.3f] "
-                           "rel=[%.3f %.3f %.3f] d=%.3f m "
-                           "own=[%.3f %.3f %.3f] bt=[%.3f %.3f %.3f] "
-                           "dev=%.4f m\n",
+                           "rel=[%.3f %.3f %.3f] d=%.3f m\n",
                            g.time, s->displayName().c_str(),
                            (s == g.ship) ? 1 : 0, s->onRails ? 1 : 0,
-                           s->frame ? s->frame->name.c_str() : "(none)",
+                           s->frame->name.c_str(), node->name.c_str(),
                            p.x, p.y, p.z, v.x, v.y, v.z,
-                           rel.x, rel.y, rel.z, glm::length(rel),
-                           own.x, own.y, own.z, bt.x, bt.y, bt.z,
-                           glm::length(bt - own));
+                           rel.x, rel.y, rel.z, glm::length(rel));
                 }
                 fflush(stdout);
             }

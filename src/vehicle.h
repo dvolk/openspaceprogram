@@ -2992,14 +2992,18 @@ public:
     bool goOnRails();
 
     /* Re-enter physics from rails: rebuild the Bullet state AND re-express it
-       into the SoI it now belongs to. `t` must be the tree's last clock, which is
-       the instant rail_pos describes (rail_epoch): the pose is only valid against
-       the transforms it was written under, so a wake that defers the hop to the
-       per-vehicle loop -- which runs AFTER UpdateOrbitRails -- meets a frame that
-       has moved on. Measured on the orbital space dock: switching ships there left
-       the woken hull one tick behind its own conic, 33 m of station travel at 1x
-       (1981 m/s / 60) and 3.3 km at warp 100, which the player sees as the
-       neighbouring hull jumping diagonally across the station (#1250). */
+       into the SoI it now belongs to. The hop rides with the pose because that
+       pose is only valid against the frame transforms it was written under: a
+       wake that defers it to the per-vehicle loop -- which runs AFTER
+       UpdateOrbitRails -- meets a frame that has moved on. Measured on the
+       orbital space dock: switching ships there left the woken hull one tick
+       behind its own conic, 33 m of station travel at 1x (1981 m/s / 60) and
+       3.3 km at warp 100, which the player sees as the neighbouring hull
+       jumping diagonally across the station (#1250).
+       `t` is the tick the wake belongs to -- the stamp setSoi journals, and one
+       tick AHEAD of the tree when the proximity pass calls this before
+       UpdateOrbitRails. The epoch that the pose must match is frame->rail_time,
+       asserted against rail_epoch inside. */
     void leaveRails(double t);
 
     /* Per-tick rail advance: propagate the conic, test the END of the advance for

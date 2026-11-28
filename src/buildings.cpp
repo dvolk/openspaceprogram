@@ -455,6 +455,12 @@ static void attach_bubble_frame(StaticBuilding *sp, TerrainBody *hb,
     f->rot_frame = hb->rot_frame;
     f->building = sp;
     f->soi = w.bubble_km * 1000.0;
+    /* Same clock as the tree it joins, not the 0.0 default: a node minted into an
+       already-running tree (installSystem places buildings after syncRails) would
+       otherwise fail moveToFrame's epoch assert the first time a wake hops a hull
+       into it. load_system re-clocks the whole forest at t=0 after placement,
+       which is what covers the startup route. */
+    f->rail_time = sp->poseFrame()->rail_time;
     f->driven_tick = [sp](Frame *, double t) { sp->tickFrame(t); };
     f->parent->children.push_back(f);
     sp->frame = f;

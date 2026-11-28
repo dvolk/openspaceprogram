@@ -2027,8 +2027,13 @@ void Game::kerbalEVA(Part *suit) {
     /* select_vehicle PARKS the ship it switches away from, and a grip on a
        railed hull clears on the first resolution -- the kerbal would fall off
        the ladder it just spawned holding (#1073). Wake it back up (the
-       proximity pass's own sequence); from here the pass keeps it live, the
-       kerbal being right beside it. A no-ladder fallback EVA parks as before. */
+       proximity pass's own sequence, and leaveRails re-homes it in the same
+       breath); from here the pass keeps it live, the kerbal being right beside
+       it. A no-ladder fallback EVA parks as before.
+       This is the one wake that does NOT bound the warp itself: the
+       select_vehicle above already dropped it to 10x, so the hull this wakes
+       into is off rails warp before the wake happens. Nothing enforces that
+       ordering, so it is stated here rather than left to be rediscovered. */
     if(onLadder) {
         ship->leaveRails(time);
     }
@@ -2406,8 +2411,9 @@ void Game::updateProximity() {
        hull at rails warp gets no gravity, no forces and no integration at all:
        it freezes wherever it stands while the clock keeps running. Measured on
        two pad ships with --prox-warp 20 --time-accel 20: 40 s of sim, [surfinfo]
-       lat/lon unchanged to the last digit. Every other leaveRails() caller drops
-       the warp past the rails boundary itself (select_vehicle, stage, undock);
+       lat/lon unchanged to the last digit. Other leaveRails() callers drop the
+       warp past the rails boundary themselves -- select_vehicle, stage, undock;
+       the list is not exhaustive and kerbalEVA rides select_vehicle's clamp --
        this one owns the boundary. --prox-warp has no validator, so a negative
        value would also reverse the sim clock; clamp that to a pause. */
     double cap = args.prox_warp;
