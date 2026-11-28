@@ -301,9 +301,11 @@ struct HudState {
        reads it, warped or not: a gauge that goes quiet at 100x is a gauge that stops
        existing exactly when the hulls are being flown hardest. */
     double dock_next_read = 0.0;
-    /* #1243: the same cadence for the Dock/HLS window's [hls] line -- one window, one
-       instrument tick, whichever half of it is being drawn. */
-    double hls_next_read = 0.0;
+    /* #1243: the same cadence again for the HSI window's [hsi] line. Separate from
+       dock_next_read because #1253 split the one Dock/HLS panel into two windows that
+       can both be open in the same frame: one stamp would let whichever draws first
+       starve the other to silence. */
+    double hsi_next_read = 0.0;
 };
 
 /* VAB editor SESSION state (Game::vab), not save state: the build tree round-trips

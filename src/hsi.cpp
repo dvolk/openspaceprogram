@@ -1,7 +1,7 @@
-// hls.cpp -- the game-side end of the heading-and-landing readout (#1243): resolve
-// one building's pose law into an hls::Runway and one hull's COM state into the same
-// frame, then hand both to hls::measure(), which is where the figures come from.
-#include "hls.h"
+// hsi.cpp -- the game-side end of the heading-and-landing readout (#1243): resolve
+// one building's pose law into an hsi::Runway and one hull's COM state into the same
+// frame, then hand both to hsi::measure(), which is where the figures come from.
+#include "hsi.h"
 
 #include <glm/glm.hpp>
 
@@ -10,7 +10,7 @@
 #include "terrain.h"      // StaticBuilding, TerrainBody::rot_frame
 #include "vehicle.h"
 
-namespace hls {
+namespace hsi {
 
 Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
     Read r;
@@ -56,4 +56,4 @@ Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
     return measure(rw, hp, hv);
 }
 
-}  // namespace hls
+}  // namespace hsi

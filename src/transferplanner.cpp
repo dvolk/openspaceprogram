@@ -168,7 +168,7 @@ TransferPlanner::TargetState TransferPlanner::targetState(
     } else if(t.site) {
         /* Ground (#1243): not in orbit, and no arc to it, but it still has a
            state, and three consumers ask for one -- the map's mark, the
-           you-target / target-you pair, and the Dock/HLS readout. An AIR platform
+           you-target / target-you pair, and the HSI window. An AIR platform
            has a bubble node parented on the body's rotating pose frame and clocked
            from the wind law, so the tree already carries its drift and the lift is
            the station's. A SURFACE pad has no node at all: it is static IN THE
@@ -305,14 +305,14 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
             /* #1243: the rest of them -- a runway, a launch pad, a platform
                riding the wind -- are rows too, under GROUND. The reason is that a
                player asks "which strip am I flying to" ONCE, in the Target window;
-               a second picker beside the Dock/HLS readout could only ever disagree
+               a second picker beside the HSI window could only ever disagree
                with it. What used to keep these out was that they have no conic
                about the body, and that argument died in the same change: a row no
                longer OWES a Lambert arc (xfer_compute is off by default, and a
                ground row refuses it out loud even when on), it only owes a state --
                and standing on a spinning body is a state, which targetState()
                lifts through the rotating frame exactly as #946 does for anything
-               welded to the ground. So a ground row buys the Dock/HLS readout, the
+               welded to the ground. So a ground row buys the HSI window, the
                map's mark and the relative-velocity pair, and answers "no plan".
                #884 stays open for the weather half: an air platform can be
                SELECTED now, but nobody can answer where it will be when you
@@ -376,7 +376,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
            A GROUND row lands on the same path even with planning ON (#1243): the
            arc would end inside the planet. The Target window says why instead of
            going quiet without a word, and everything a ground row IS selected for
-           -- the Dock/HLS readout, the map's mark, the relative-velocity pair --
+           -- the HSI window, the map's mark, the relative-velocity pair --
            needs no solve. */
         dropSolve();
         // The target's own period still feeds the porkchop range sliders, which

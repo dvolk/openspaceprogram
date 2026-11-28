@@ -1,8 +1,8 @@
 # Which things the TARGET window offers is the whole feature here, and the list is
 # otherwise an imgui combo with no face in the log. #873 put this body's ORBITAL
 # stations on it. #1243 put the REST of its buildings on it too, under GROUND: a
-# runway or a pad is somewhere a player wants the map to mark and the Dock/HLS
-# readout to point at, even though no conic ends there -- a row owes a STATE now,
+# runway or a pad is somewhere a player wants the map to mark and the HSI window
+# to point at, even though no conic ends there -- a row owes a STATE now,
 # not a Lambert arc (transferplanner.cpp's row comment has the argument).
 #
 # So this case runs the other way round from the original, which asked for a pad by

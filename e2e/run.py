@@ -853,14 +853,14 @@ DOCKWIN_RE = re.compile(
     r"\s+along=([-\d.e+]+)\s+closing=([-\d.e+]+))?"
     r"\s+at=([-\d.]+),([-\d.]+)\s+size=([-\d.]+),([-\d.]+)"
 )
-# [hls] is the heading-and-landing half of the Dock/HLS window (gameui.cpp, #1243): one
+# [hsi] is the heading-and-landing half of the HSI window (gameui.cpp, #1243): one
 # row per instrument tick while that half is drawn, i.e. while a ground building is
-# selected as the hull's nav target. The figures come from hls::measure() (hls.h), the
-# same pure answer tests/test_hls.cpp pins, so a case reads what the panel showed rather
+# selected as the hull's nav target. The figures come from hsi::measure() (hsi.h), the
+# same pure answer tests/test_hsi.cpp pins, so a case reads what the panel showed rather
 # than re-deriving it. track= is ABSENT rather than dashed when the hull is too slow to
 # have a ground heading -- no number was drawn, so no number prints.
-HLS_RE = re.compile(
-    r"\[hls\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
+HSI_RE = re.compile(
+    r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     r"\s+dist=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
     r"\s+off=([-\d.e+]+) path=([-\d.e+]+) glide=([-\d.e+]+) hdg=([-\d.e+]+)"
     r"\s+rwy=(\d+)\s+clos=([-\d.e+]+) sink=([-\d.e+]+)"
@@ -942,7 +942,7 @@ ROW_PARSERS = [
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
-    ("hls", HLS_RE, "world"),
+    ("hsi", HSI_RE, "world"),
     ("scene", SCENE_RE, "out"), ("fuel", FUEL_RE, "world"),
 ]
 
@@ -2152,15 +2152,15 @@ def parse_dockwin(out):
     return rows
 
 
-def parse_hls(out):
-    """One row per instrument tick of the Dock/HLS window's heading-and-landing half
+def parse_hsi(out):
+    """One row per instrument tick of the HSI window's heading-and-landing half
     (#1243) -- which is drawn only while the hull has a ground building picked as its
     nav target, so a run that never picks one has no rows rather than rows of zeros.
-    Every figure comes from hls::measure() (src/hls.h), the one answer the panel draws
-    and tests/test_hls.cpp pins. `track` is None when the hull was too slow to have a
+    Every figure comes from hsi::measure() (src/hsi.h), the one answer the panel draws
+    and tests/test_hsi.cpp pins. `track` is None when the hull was too slow to have a
     ground heading: the panel had no needle to draw, so the line has no field."""
     rows = []
-    for m in HLS_RE.finditer(out):
+    for m in HSI_RE.finditer(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, atx, aty, szx, szy) = m.groups()
         rows.append({
@@ -2913,7 +2913,7 @@ def run_case(case):
     surf = parse_scoped(world, parse_surf)
     orbinfo = parse_scoped(world, parse_orbinfo)
     dockwin = parse_scoped(world, parse_dockwin)
-    hls = parse_scoped(world, parse_hls)
+    hsi = parse_scoped(world, parse_hsi)
     scene = parse_scene(out)
     mapb = parse_scoped(world, parse_mapb)
     mapbldg = parse_scoped(world, parse_mapbldg)
@@ -2949,7 +2949,7 @@ def run_case(case):
         "uilist": uilist,
         "cam": cam,
         "terrain": terrain,
-        "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hls": hls,
+        "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
         "mapb": mapb, "mapbldg": mapbldg,
         "plane": plane, "slew": slew, "relvel": relvel, "tgtmark": tgtmark,
         # The handoffs themselves: [{"verb": switch/removed/unchanged/none, "name": ...}].

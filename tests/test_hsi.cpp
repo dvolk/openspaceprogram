@@ -1,12 +1,12 @@
-// test_hls -- the pure heading-and-landing situation math (src/hls.h, #1243).
-// No Bullet, no GL, no Game: the figures the Dock/HLS panel prints come out of
-// hls::measure(), and this pins them against hand-computed geometry on the SAME
+// test_hsi -- the pure heading-and-landing situation math (src/hsi.h, #1243).
+// No Bullet, no GL, no Game: the figures the HSI window prints come out of
+// hsi::measure(), and this pins them against hand-computed geometry on the SAME
 // compass equirect.h gives the HUD's Hdg row (atan2(east, north) from north, as in
 // render.cpp:325). The thin end that fills a Runway from a StaticBuilding and a
-// hull state lives in hls.cpp and is covered by the e2e case, which is what pins
+// hull state lives in hsi.cpp and is covered by the e2e case, which is what pins
 // the shipped ksc_runway's actual heading.
 //
-// Build & run (from repo root): make test_hls   (or: make test)
+// Build & run (from repo root): make test_hsi   (or: make test)
 
 #include <cmath>
 #include <cstdio>
@@ -16,10 +16,10 @@
 #include <glm/glm.hpp>
 
 #include "equirect.h"
-#include "hls.h"
+#include "hsi.h"
 #include "tchecks.h"
 
-using namespace hls;
+using namespace hsi;
 
 namespace {
 
@@ -252,6 +252,6 @@ int main() {
               "the ruler constants are usable");
     }
 
-    printf("test_hls: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_hsi: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

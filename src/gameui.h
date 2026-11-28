@@ -15,6 +15,10 @@ void drawUIRecorder(Game &g);
    entry point because it anchors under the resource bars, and because its readout comes
    from Vehicle::dockSituation() -- the same pass the dock gate runs -- not from ShipView. */
 void drawUIDock(Game &g);
+/* The heading-and-landing window (#1243), a window of its own since #1253: it used to
+   take over the docking panel when the target stood on the ground. Its figures come from
+   hsi::measure(), the same pure answer the unit test pins. */
+void drawUIHsi(Game &g);
 
 void drawTitleMenu(Game &g);
 void drawSpaceCenterMenu(Game &g);

@@ -1,10 +1,10 @@
-// hls.h -- the heading-and-landing situation for a ground target (#1243).
+// hsi.h -- the heading-and-landing situation for a ground target (#1243).
 //
 // A localizer and a glidescope are one frame and five projections, so the answer
 // lives here as PURE math: Runway and measure() take vectors and hand back
-// vectors -- no Game, no hull, no pad, no Bullet -- so tests/test_hls.cpp links
+// vectors -- no Game, no hull, no pad, no Bullet -- so tests/test_hsi.cpp links
 // nothing but itself and pins the exact figures a pilot reads (the buildingair.h
-// and losses.h pattern). hls.cpp is the thin end: it fills a Runway from a
+// and losses.h pattern). hsi.cpp is the thin end: it fills a Runway from a
 // building's pose law and a hull's COM state, and says the two things only the
 // world can tell (which body, orbital or not).
 //
@@ -50,7 +50,7 @@
 class Vehicle;
 class StaticBuilding;
 
-namespace hls {
+namespace hsi {
 
 /* The strip as its building describes it. `axis` is the building's long axis
    (buildings.h: buildingOrient spins local +X about local up; vehicle.cpp:1214
@@ -213,7 +213,7 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
    state into the frame measure() wants, and answer the two questions only the world
    can -- is the strip on the body this hull is on, and is it standing on the ground at
-   all. Defined in hls.cpp, where StaticBuilding and Vehicle are complete; everything
+   all. Defined in hsi.cpp, where StaticBuilding and Vehicle are complete; everything
    above stays free of both so the unit test links nothing but itself. */
 Read situation(Vehicle *hull, const StaticBuilding *pad, double time);
 
@@ -243,4 +243,4 @@ inline const char *whySentence(Read::Why w) {
     return "?";
 }
 
-}  // namespace hls
+}  // namespace hsi

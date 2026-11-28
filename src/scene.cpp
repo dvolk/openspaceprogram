@@ -40,6 +40,8 @@ void flightDrawUi(Game &g) {
     drawUIRecorder(g);
     // After the readouts: the docking panel anchors under the resource bars (#1026).
     drawUIDock(g);
+    // #1253: the landing instrument split out of that panel into its own window.
+    drawUIHsi(g);
     drawPartWindows(g);
     drawSaveLoad(g);
 }

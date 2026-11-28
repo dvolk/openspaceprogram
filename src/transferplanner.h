@@ -37,7 +37,7 @@ class StaticBuilding;
    a vessel may be named after a body, and a station after either.
    GROUND (#1243) is a building standing ON the focus body -- runway, launch pad,
    balloon platform. One selection to rule them all was the ask: the player picks
-   the strip in the TARGET window and the Dock/HLS readout takes over. What makes
+   the strip in the TARGET window and the HSI window takes over. What makes
    it a different kind is not whether it can be SELECTED but whether an arc can be
    aimed at it, which is what plannable() answers. */
 enum class TargetKind { body, ship, station, ground };
@@ -86,7 +86,7 @@ public:
         StaticBuilding *station = nullptr;
         /* A building that stands ON the focus body instead of orbiting it
            (#1243): a runway, a launch pad, a platform riding the wind. It is in
-           the list to be flown AT -- the Dock/HLS readout, the map's mark, the
+           the list to be flown AT -- the HSI window, the map's mark, the
            relative-velocity pair -- and never to be solved for: a conic aimed at
            a point on the ground ends in the ground. */
         StaticBuilding *site = nullptr;

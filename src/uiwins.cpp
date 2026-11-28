@@ -274,15 +274,49 @@ const WinDef kWins[W_Count] = {
            rather than revealing it. 470 also keeps the panel inside a 720-tall screen
            below its anchor (measured y=144).
            Closed by default: with no port armed there is nothing to draw. */
-        /* Named "Dock/HLS" (#1243), not "Docking": the same panel is where a
-           heading-and-landing readout belongs once a ground building can be the
-           selected target, and one window that changes what it shows beats two
-           windows the player has to know the difference between. The slash is
-           safe in a --ui-click path because findMatches tries every split
-           position (uiinput.cpp), so "Windows/Dock/HLS" still resolves. */
-        .name = "Dock/HLS", .label = "Dock/HLS",
+        /* Named "Docking" again (#1253). #1243 renamed this "Dock/HLS" because the
+           heading-and-landing readout had moved into it, on the argument that one
+           window answering "what am I aiming at" beats two the player has to know the
+           difference between. That held while the readout was six lines of text. It
+           stopped holding once the readout wanted to BE an instrument: a compass card
+           cannot share the square the approach dial already spent, and a panel that
+           silently turns into a different instrument when the target changes is the
+           kind of thing a player has to be told twice. So: two windows, two names, two
+           checkboxes, and each one says in words when its own instrument has nothing to
+           draw. "Docking" is the name it had before #1243. */
+        .name = "Docking", .label = "Docking",
         .opts = { .slot = ui::Slot::TopRight, .below = "Resources",
                   .initial_size = ImVec2(451.0f, 470.0f),
+                  .closable = true, .default_open = false },
+        .role = WinRole::Persistent, .inList = true,
+    },
+    [W_Hsi] = {
+        /* The heading-and-landing window (#1243), on its own since #1253: until the
+           split it took over the Docking panel whenever the target stood on the ground.
+           A ground site is picked where every other target is picked -- the TARGET
+           window's dropdown -- and this window is where the approach to it is read.
+           TopLeft under the Surface readouts, in the column the flight instruments
+           already own: TopLeft is Orbital with Surface beside it, TopRight is Resources
+           and Docking, BottomLeft the Orbital Map, BottomCenter the Recorder,
+           BottomRight Vessel Info/Systems, Center Target/Autopilot/Guidance/Porkchop,
+           MiddleRight the Windows panel. MiddleLeft was the first guess here and is
+           wrong: measured at 1920x1080 a 340x420 window there lands at 790,330 --
+           squarely over the Target window, whose own combo sits at 758,404. The two
+           windows you use together, pick the strip and read the approach, cannot cover
+           each other, and that pair is what flight/1243-b clicks.
+           320x280 keeps it inside the left column's free band: anchored at y=300 it
+           ends at 580, and the Orbital Map's own chrome starts at ~590 at 1920x1080.
+           380 reached to 680 and cut a notch out of the top of the map, which is the
+           same 6-px-overlap reads-as-one-window problem the W_DeltaV entry records.
+           Declared rather than content-fit for the measured reason recorded on W_Dock
+           above: the fit is ONE-SHOT (ui.h:264-268), so this window would size itself
+           to whichever refusal sentence happened to be up the frame it appeared -- "that
+           target is in orbit" is two lines -- and the instrument would arrive later,
+           below the fold.
+           Closed by default: with no ground site selected there is nothing to fly. */
+        .name = "HSI", .label = "HSI",
+        .opts = { .slot = ui::Slot::TopLeft, .below = "Surface",
+                  .initial_size = ImVec2(320.0f, 280.0f),
                   .closable = true, .default_open = false },
         .role = WinRole::Persistent, .inList = true,
     },
@@ -416,6 +450,8 @@ static const Win kFlightWinIds[] = {
     W_Recorder,
     // #1026: consulted while maneuvering, so in the list and drawn in flight.
     W_Dock,
+    // #1253: split off the Dock/HLS panel, so it needs its own row in the list.
+    W_Hsi,
     W_Settings, W_Controls, W_Debug, W_Telemetry, W_SaveLoad,
 };
 // The set, not a guard in each window's body, is what hides the flight

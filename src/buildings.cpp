@@ -253,7 +253,7 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
             w.heading_deg = ev["heading_deg"].get<double>();
         }
         if(ev.contains("length_m")) {
-            /* A deck extent, not a decoration: hls::measure() puts the threshold an
+            /* A deck extent, not a decoration: hsi::measure() puts the threshold an
                approach measures from at length_m/2 along the axis. A negative value
                would move the threshold to the wrong end, so it is refused here rather
                than folded later. */

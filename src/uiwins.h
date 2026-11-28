@@ -28,6 +28,7 @@ enum Win : int {
     W_SurfaceMap, W_VesselInfo, W_Systems, W_ShipList, W_Autopilot, W_Guidance,
     W_Target, W_Porkchop, W_Recorder,
     W_Dock,      // the docking panel: what a mate is decided by (#1026)
+    W_Hsi,       // the landing instrument: localizer, glidescope, heading (#1243, #1253)
     // title
     W_TitleMenu, W_NewGame, W_Readme,
     // space center hub

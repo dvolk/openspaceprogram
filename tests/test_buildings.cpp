@@ -684,7 +684,7 @@ int main() {
         struct PadWant { const char *id; double asl; double len; };
         static const PadWant kWant[] = {
             {"main_space_port", 260.1, 0.0},
-            // The runway's span is authored, not implied by its mesh: hls::measure()
+            // The runway's span is authored, not implied by its mesh: hsi::measure()
             // puts the threshold an approach measures from at length_m/2 along the
             // axis, so 900 here is what stops the readout billing 450 m of deck the
             // hull has not reached (#1246).
@@ -800,7 +800,7 @@ int main() {
                     }
                     if(w.length_m != e.len) {
                         printf("FAIL %s: site '%s' authors length_m %.1f, not "
-                               "%.1f -- the HLS readout measures its approach from "
+                               "%.1f -- the HSI measures its approach from "
                                "half of that (#1246)\n",
                                logical.c_str(), w.id.c_str(), w.length_m, e.len);
                         g_failures++;

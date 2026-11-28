@@ -29,7 +29,7 @@ NAME docking-window-says-go-when-the-hulls-mate
 CLAIM The Docking window reports a mate that already happened, names the hull that was absorbed, and stops claiming it once the moment has passed.
 KIND invariant
 ARGS --dock-test near --width 1280 --height 720 --timeout 5
-ARGS --ui-click 200,"Windows/Dock/HLS"
+ARGS --ui-click 200,"Windows/Docking"
 EXPECT Dock-test (near)
 EXPECT [dock] t=
 EXPECT [dockwin] a="dockprobe" b="dockstation" why=go

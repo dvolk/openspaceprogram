@@ -38,7 +38,7 @@
 #include "orbitsample.h" // OrbitSampleCache + open-arc sampling
 #include "orbitmap.h"    // OrbitMap + contrastingColor
 #include "equirect.h"    // equirectLonLat / equirectDir
-#include "hls.h"         // the Dock/HLS window's heading-and-landing readout (#1243)
+#include "hsi.h"         // the HSI window's heading-and-landing readout (#1243)
 #include "surfmap.h"     // surfmapShade / surfmapWraps + surfmapCompute
 #include "texture.h"     // make_texture_r8
 #include "vab.h"         // the editor ops (drawVabUI)
@@ -1519,16 +1519,16 @@ void drawUIReadouts(Game &g) {
             }
             ImGui::EndCombo();
         }
-        /* Two checkboxes, one row: both are switches about the plan rather than
-           readouts of it. The window is pinned at 420 x 328 (uiwins.cpp), so the
-           row this frees is scroll headroom, not height -- with a porkchop plan
-           armed the content ends within a few px of the bottom edge either way,
-           and the next line added here puts the scrollbar back. The Porkchop
-           window hangs off this window, not the Windows list. */
-        bool pc_open = winOpen(W_Porkchop);
-        if(ImGui::Checkbox("Porkchop", &pc_open)) {
-            setWinOpen(W_Porkchop, pc_open);
-        }
+        /* Two checkboxes, one row, in the order they act (#1253 flipped them):
+           Compute transfer is the mode -- does this window solve anything at all --
+           and Porkchop opens the window that shows what the solve found. Asking
+           whether to plan before asking where to look at the plan is the order the
+           window is used in. Both are switches about the plan rather than readouts
+           of it. The window is pinned at 420 x 328 (uiwins.cpp), so the row this
+           frees is scroll headroom, not height -- with a porkchop plan armed the
+           content ends within a few px of the bottom edge either way, and the next
+           line added here puts the scrollbar back. The Porkchop window hangs off
+           this window, not the Windows list. */
         /* A target is worth selecting even with no plan: its orbit is on the
            map, and its plane is one of the map's planes. Off, nothing solves,
            so the HUD burn marker, the map arc and everything below go quiet
@@ -1537,28 +1537,28 @@ void drawUIReadouts(Game &g) {
            turns planning back on. It rides above the "no target yet" return
            because it is a mode: the setting you want is the one you leave in
            place before you pick what to plan a burn to. */
-        ImGui::SameLine();
         if(ImGui::Checkbox("Compute transfer", &xfer_compute) && !xfer_compute) {
             planner.clearPorkchopPlan();
+        }
+        ImGui::SameLine();
+        bool pc_open = winOpen(W_Porkchop);
+        if(ImGui::Checkbox("Porkchop", &pc_open)) {
+            setWinOpen(W_Porkchop, pc_open);
         }
         /* Re-resolved rather than reusing `sel`: the combo above may have just
            changed the selection, and the row it names is this frame's. */
         const TransferPlanner::XferTarget *t = xferTarget();
-        if(t == nullptr) {
-            ImGui::Text("Select a target body, station, ship or place on the ground.");
-            return;
-        }
+        if(t == nullptr) { return; }
         /* A GROUND row (#1243) is picked to be flown AT, not planned to, and it is
            the one row whose answer does not depend on the Compute transfer box:
-           ticking that on would promise a plan that cannot exist. So it is refused
-           before the "turn it on" line, and the sentence names where the useful
-           readout lives instead. Registered through uiTextDisabled so a case can
-           assert the REASON rather than infer it from an absent row (#601). */
-        if(!t->plannable()) {
-            uiTextDisabled("no plan: %s does not orbit -- fly it with the Dock/HLS readout",
-                           t->name);
-            return;
-        }
+           ticking that on would promise a plan that cannot exist. Nothing is said
+           about it here (#1253): the sentence used to read "no plan: KSC runway does
+           not orbit -- fly it with the Dock/HLS readout", which sat under the plan
+           checkboxes while describing a different window's instrument, and a player
+           who has just picked a strip does not need it spelled out again. What a
+           ground row is for is drawn in the HSI window, which the Windows panel
+           lists beside Docking. */
+        if(!t->plannable()) { return; }
         if(!xfer_compute) {
             /* Off is the default now (#1243), so "where did the burn arrow go" is
                the first question every player of this window hits, and a bare
@@ -6569,25 +6569,36 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     }
 }
 
-/* The heading-and-landing half of the Dock/HLS window (#1243): distance, localizer,
-   glidescope. Every figure comes out of hls::measure() -- the one pure answer that
-   tests/test_hls.cpp pins -- so a number a pilot reads cannot disagree with a number a
+/* The strip this hull is flying at. The strip is picked where every other target is
+   picked -- the TARGET window's dropdown (#1243) -- because two selectors answering
+   "what am I aiming at" can only ever disagree with each other. The planner carries a
+   building that stands on the body as a GROUND row; this is the one question that row
+   answers, and since #1253 exactly one window asks it. */
+static StaticBuilding *hsiSite(const Game &g) {
+    const TransferPlanner::XferTarget *xt = g.xferPlanner.target();
+    return (xt != nullptr && xt->kind() == TargetKind::ground) ? xt->site : nullptr;
+}
+
+/* The HSI window (#1243, its own window since #1253): distance, localizer, glidescope.
+   Every figure comes out of hsi::measure() -- the one pure answer that
+   tests/test_hsi.cpp pins -- so a number a pilot reads cannot disagree with a number a
    case asserts, the way #1026 made the dock gate and the Docking dial agree. Nothing is
    compared to a threshold HERE: kCourseDeg and kGlideDeg are printed beside the figures
    they describe rather than being re-decided on the way to the screen, because there is
    no landing rule yet to disagree with. */
-static void drawHlsBlock(Game &g, Vehicle *a, const StaticBuilding *nav) {
-    const hls::Read h = hls::situation(a, nav, g.time);
+static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
+    const hsi::Read h = hsi::situation(a, nav, g.time);
     /* Named like the docking panel names its pair: the active hull changes under this
        window (the ship list, a dock, a split) and a panel of bare figures would be
        describing whichever hull it is drawing rather than the one the player picked. */
-    uiText("%s -> %s", a->displayName().c_str(), nav->display_name.c_str());
-    if(h.why != hls::Read::Measured) {
+    uiText("%s -> %s", a->displayName().c_str(),
+           nav ? nav->display_name.c_str() : "(no ground target)");
+    if(h.why != hsi::Read::Measured) {
         /* A refusal in words, because an empty panel reads as a broken panel. Orbital
            is the one that needs the sentence most: the station IS in the list, and the
-           approach to it is the dial below rather than a runway frame drawn on a body
+           approach to it is the docking dial rather than a runway frame drawn on a body
            it is not standing on. */
-        uiText("%s", hls::whySentence(h.why));
+        uiText("%s", hsi::whySentence(h.why));
     } else {
         const bool funnel = nav->hasFlag("RUNWAY");
         if(funnel) {
@@ -6604,7 +6615,7 @@ static void drawHlsBlock(Game &g, Vehicle *a, const StaticBuilding *nav) {
                fmt_dist(h.dist, dist, sizeof dist), h.offCourseDeg, h.across);
         uiText("%.0f m above the deck, path %+.1f deg", h.above, h.pathDeg);
         if(funnel) {
-            uiText("%+.0f m vs the %.1f deg funnel", h.glideErr, hls::kGlideDeg);
+            uiText("%+.0f m vs the %.1f deg funnel", h.glideErr, hsi::kGlideDeg);
         }
         uiText("closing %+.1f m/s, sinking %+.1f m/s", h.closing, h.sink);
         if(h.tracking) {
@@ -6613,14 +6624,14 @@ static void drawHlsBlock(Game &g, Vehicle *a, const StaticBuilding *nav) {
             uiTextDisabled("no track: too slow to have a heading");
         }
     }
-    /* The same 2 Hz instrument cadence the docking half of this window prints on, and
-       the same reason: this is a gauge, so a per-frame print is a log nobody reads, and
-       a printed line is the only way a case can EXPECT a number a pilot actually saw.
-       Only while the window is open, which is a choice the player made. at=/size= is the
-       anchor pin (#1026); the width gate keeps a pre-anchor placeholder rect out of it. */
-    if(ImGui::GetTime() >= g.hud.hls_next_read
+    /* The same 2 Hz instrument cadence the docking panel prints on (#734), and the same
+       reason: this is a gauge, so a per-frame print is a log nobody reads, and a printed
+       line is the only way a case can EXPECT a number a pilot actually saw. Only while
+       the window is open, which is a choice the player made. at=/size= is the anchor pin
+       (#1026); the width gate keeps a pre-anchor placeholder rect out of it. */
+    if(ImGui::GetTime() >= g.hud.hsi_next_read
        && ImGui::GetWindowSize().x > 64.0f) {
-        g.hud.hls_next_read = ImGui::GetTime() + kDockReadSec;
+        g.hud.hsi_next_read = ImGui::GetTime() + kDockReadSec;
         const ImVec2 wp = ImGui::GetWindowPos();
         const ImVec2 wsz = ImGui::GetWindowSize();
         /* track= prints only when there IS a ground track, so a case that reads it
@@ -6629,38 +6640,34 @@ static void drawHlsBlock(Game &g, Vehicle *a, const StaticBuilding *nav) {
            because there is no dash on a figure that was never drawn). */
         char trk[32] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f", h.trackErrDeg); }
-        printf("[hls] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f along=%.1f across=%+.1f"
+        printf("[hsi] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f along=%.1f across=%+.1f"
                " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%.1f rwy=%d"
                " clos=%+.2f sink=%+.2f%s at=%.0f,%.0f size=%.0f,%.0f\n",
-               a->displayName().c_str(), nav->display_name.c_str(),
-               hls::whyToken(h.why), h.dist, h.along, h.across, h.above,
+               a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
+               hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, h.glideErr, h.landHdgDeg, h.designation,
                h.closing, h.sink, trk, wp.x, wp.y, wsz.x, wsz.y);
     }
+}
+
+void drawUIHsi(Game &g) {
+    drawWin(g, W_Hsi, [&] {
+        Vehicle *a = g.ship;
+        if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
+        drawHsiBlock(g, a, hsiSite(g));
+    });
 }
 
 void drawUIDock(Game &g) {
     drawWin(g, W_Dock, [&] {
         Vehicle *a = g.ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
-        /* One window, two instruments (#1243). The strip is picked where every
-           other target is picked -- the TARGET window's dropdown -- because two
-           selectors answering "what am I aiming at" can only ever disagree with
-           each other. The planner carries a building that stands on the body as a
-           GROUND row, and selecting one takes this panel over: a pilot lining up
-           for a runway wants distance, course and path, not a port-to-port dial
-           for a mate nobody armed. Selecting a body, a ship or a station gives the
-           dial back -- and a station is the right answer there anyway, since you
-           dock with one rather than land on it. */
-        StaticBuilding *nav = nullptr;
-        if(const TransferPlanner::XferTarget *xt = g.xferPlanner.target();
-           xt != nullptr && xt->kind() == TargetKind::ground) {
-            nav = xt->site;
-        }
-        if(nav != nullptr) {
-            drawHlsBlock(g, a, nav);
-            return;
-        }
+        /* One question, one answer: the strip is picked where every other target is
+           picked -- the TARGET window's dropdown (#1243) -- and the window that reads
+           it is the HSI (#1253). This panel used to switch itself over to the landing
+           readout when the target stood on the ground; now it simply has nothing to
+           plot, and says so with the dock verdict below rather than becoming a
+           different instrument under the player's cursor. */
         /* One answer, from the same pass the dock gate runs (Vehicle::dockSituation),
            so what the dial draws is what the gate measured, not a second opinion. */
         const Vehicle::DockSit s = a->dockSituation();

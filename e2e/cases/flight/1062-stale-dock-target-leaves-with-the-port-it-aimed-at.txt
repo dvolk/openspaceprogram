@@ -37,7 +37,7 @@ CLAIM Switching to the target hull and staging it drops both halves of the docki
 KIND invariant
 ARGS --dock-test stale-target --width 1280 --height 720 --timeout 9
 ARGS --ui-click 200,"Windows/Ship List"
-ARGS --ui-click 400,"Windows/Dock/HLS"
+ARGS --ui-click 400,"Windows/Docking"
 ARGS --ui-click 1500,"Ship List/dockstation"
 ARGS --sim-press 3000,0,SPACE
 ARGS --ui-click 4200,"Ship List/dockprobe"
