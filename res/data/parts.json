@@ -1842,7 +1842,7 @@
       "leg_foot": 0.05,
       "leg_travel": 0.15,
       "leg_spring": 60000.0,
-      "leg_damp": 8000.0,
+      "leg_damp": 10000.0,
       "leg_float": 0.02,
       "nodes": [
         {

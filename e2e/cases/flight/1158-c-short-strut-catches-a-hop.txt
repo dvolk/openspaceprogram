@@ -9,11 +9,17 @@
 # arrival spends.)
 #
 # Stage after 0.5 s, throttle for 500 ms (T; the keys are SIM-clocked under --sim-steps,
-# #472): the racer_legs hull reaches alt 11.9 m and comes back at 6.38 m/s (t=2.5). It does
-# not tip -- worst nose.z 0.9897 through the rebound -- and it settles (|w| under 0.032
-# after t=5, 0.0000 by the end, |v| 0.00 at the last row). The honest cost, which this case
-# does not paper over: peak compression is 0.1470 of the 0.15 stroke (measured at 7f395330), so a
-# 6 m/s arrival uses 98% of the landing stroke and leaves 3 mm before kStopStart -- the stop band
+# #472): the racer_legs hull reaches alt 12.0 m and comes back at 6.38 m/s (t=2.5). It does
+# not tip -- worst nose.z 0.9875 through the rebound -- and it settles (|w| under 0.026
+# after t=5, 0.0000 by the end, |v| 0.00 at the last row). That settling line is the part that
+# was RED: with the leg authored at leg_damp 8000 N s/m the hull still rocked at |w| 0.1423 at
+# t=5.2 and did not fall under the 0.05 band until t=5.4 -- a 0.80 s tilt mode, amplitude ratio
+# 0.41 per cycle (zeta ~0.14), with every footpad planted (11226 of 11266 late [grndlog] rows
+# carry Fn > 0). #1257 raised leg_damp to 10000 and the late peak is now 0.0255: settled inside
+# the gate, at a heave damping ratio of 0.86 rather than 0.69, so the strut is still a spring
+# and not a dashpot. The honest cost, which this case does not paper over: peak compression is
+# 0.1440 of the 0.15 stroke, so a
+# 6 m/s arrival uses 96% of the landing stroke and leaves 6 mm before kStopStart -- the stop band
 # then runs on to 1.25 x travel = 0.1875 m. This line claimed 0.138 and "12 mm" for a while, which
 # was 4x too much slack; the pin near the end of this file is what stops that drifting again
 # (#1264).
@@ -66,10 +72,10 @@ CHECK max(d["v"] for d in dbg) > 5.0
 # groundContact's analytic fall-through answers however far away it is (8.8 m at the top of
 # this hop), so a large gap IS the airborne row.
 CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 1.0
-# The stop never engaged: compression stayed under travel (peak 0.1470 of 0.15), so the spring was
+# The stop never engaged: compression stayed under travel (peak 0.1440 of 0.15), so the spring was
 # holding the hull rather than the leg sitting solid on its stop.
 CHECK all(r["comp"] < r["travel"] for r in leglog)
-# The margin above is 3 mm, so "under travel" is not a comfortable claim -- pin where the peak
+# The margin above is 6 mm, so "under travel" is not a comfortable claim -- pin where the peak
 # actually lands. A retune that pushes the peak into the stop band reddens HERE, instead of leaving
 # this file's prose describing a case that no longer exists (#1264). A retune that makes the strut
 # much softer reddens here too: the case would stop testing a nearly-spent landing.

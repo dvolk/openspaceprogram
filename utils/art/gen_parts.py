@@ -688,9 +688,22 @@ EXTRA_FIELDS["gear_nose"] = dict(EXTRA_FIELDS["gear"], wheel_steer=20.0)
 # nose strut's stroke is exactly what saves a gentle landing, see the gear note and
 # #1254.) What travel does set is whether the hull rocks on after a
 # hop: at 0.2 the same 6 m/s arrival keeps |w| at 0.074 after t=5 s against
-# 0.032 at 0.15 (e2e 1158-c). 1158-a/c pin the float and the reserve.
+# 0.032 at 0.15 (e2e 1158-c; 0.0255 now, after the damper raise below). 1158-a/c
+# pin the float and the reserve.
 EXTRA_FIELDS["leg"] = {"mass": 40.0, "leg_foot": 0.05, "leg_travel": 0.15,
-                       "leg_spring": 60000.0, "leg_damp": 8000.0,
+                       "leg_spring": 60000.0,
+                       # leg_damp 8000 -> 10000 (#1257). The residual after a hop is a 0.80 s
+                       # TILT mode -- w about the hull's long axis, |w| 0.1423 still at t=5.2,
+                       # amplitude ratio 0.41 per cycle (zeta ~0.14) -- with every footpad
+                       # planted (11226 of 11266 late [grndlog] rows carry Fn > 0), so it is not
+                       # legs falling back onto the deck. The axial law does see it: 1.25x the
+                       # damper takes the late |w| from 0.1423 to 0.0255, and 4x to 0.0044. 1.25x
+                       # is the pick because it keeps heave under-damped -- zeta 0.69 -> 0.86 --
+                       # so the leg is still a spring that cushions rather than a dashpot that
+                       # transmits. Rest compression moves 0.0970 -> 0.0990 m and the hop's peak
+                       # goes DOWN (0.1470 -> 0.1440 of 0.15), so nothing here buys the settle
+                       # with a deeper squat.
+                       "leg_damp": 10000.0,
                        # leg_float: the DRAWN clearance (#1166), the leg's twin of
                        # wheel_float. Since the mesh telescopes, "travel is the float AND
                        # the landing stroke" -- the sentence this note used to carry, and
