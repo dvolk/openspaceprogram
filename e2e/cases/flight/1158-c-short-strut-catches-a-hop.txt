@@ -3,14 +3,20 @@
 # landing stroke: compression is clamped to travel. This case lands on the shortened strut hard
 # enough to find out what that costs, because "it stands lower" is worthless if the hull then
 # bottoms out and tips. (#1166 has since un-welded the two, so the float no longer has to be
-# bought with stroke -- but the clamp is still there, so the cost this case pins is real.)
+# bought with stroke. #1254 then replaced the hard clamp at travel with a bump-stop BAND --
+# kStopStart 1.0, kStopMax 1.25, kStopScale 4.0 in src/wheel.h -- so spending the whole stroke is
+# now a stiffer buffer rather than a wall; what this case pins is still how much stroke a 6 m/s
+# arrival spends.)
 #
 # Stage after 0.5 s, throttle for 500 ms (T; the keys are SIM-clocked under --sim-steps,
 # #472): the racer_legs hull reaches alt 11.9 m and comes back at 6.38 m/s (t=2.5). It does
 # not tip -- worst nose.z 0.9897 through the rebound -- and it settles (|w| under 0.032
 # after t=5, 0.0000 by the end, |v| 0.00 at the last row). The honest cost, which this case
-# does not paper over: peak compression is 0.138 of the 0.15 stroke, so a 6 m/s arrival uses
-# 92% of the landing stroke and leaves 12 mm before a leg is solid on its stop.
+# does not paper over: peak compression is 0.1470 of the 0.15 stroke (measured at 7f395330), so a
+# 6 m/s arrival uses 98% of the landing stroke and leaves 3 mm before kStopStart -- the stop band
+# then runs on to 1.25 x travel = 0.1875 m. This line claimed 0.138 and "12 mm" for a while, which
+# was 4x too much slack; the pin near the end of this file is what stops that drifting again
+# (#1264).
 #
 # The burn is 500 ms, not the 600 ms this case was written with, because the PREMISE is a
 # 6 m/s arrival and the hull got lighter under it: #1171 began weighing parts off their own
@@ -60,9 +66,14 @@ CHECK max(d["v"] for d in dbg) > 5.0
 # groundContact's analytic fall-through answers however far away it is (8.8 m at the top of
 # this hop), so a large gap IS the airborne row.
 CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 1.0
-# The clamp never engaged: compression stayed under travel (peak 0.138 of 0.15), so the spring
-# was holding the hull rather than the leg sitting solid on its stop.
+# The stop never engaged: compression stayed under travel (peak 0.1470 of 0.15), so the spring was
+# holding the hull rather than the leg sitting solid on its stop.
 CHECK all(r["comp"] < r["travel"] for r in leglog)
+# The margin above is 3 mm, so "under travel" is not a comfortable claim -- pin where the peak
+# actually lands. A retune that pushes the peak into the stop band reddens HERE, instead of leaving
+# this file's prose describing a case that no longer exists (#1264). A retune that makes the strut
+# much softer reddens here too: the case would stop testing a nearly-spent landing.
+CHECK 0.14 < max(r["comp"] for r in leglog) < 0.15
 # ... and the two columns are the real thing, not a degenerate read: the mesh pin is 1158-a's,
 # repeated here because this case is the one that asserts a comp MAGNITUDE, and a logger whose
 # mesh read collapsed to 0 would report comp ~0.07 and pass a bare `comp < travel`.
