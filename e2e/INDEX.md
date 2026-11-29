@@ -6,8 +6,8 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 508 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 65 |
+| `invariant` | a behaviour or a player route the game must keep | 507 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 66 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
 | | **total** | **595** |
@@ -230,7 +230,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/1253-a-hsi-card-turns-with-the-hull.txt` | invariant | The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose. |
 | `flight/1254-a-gear-lands-gentle-upright.txt` | golden | A geared plane that hops and rolls out stands upright on its springs, nose wheel clear of the deck, never bottomed out. |
 | `flight/1254-b-spaceplane-lands-gentle-upright.txt` | golden | A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out. |
-| `flight/1258-drag-row-splits-its-torque-onto-the-hulls-axes.txt` | invariant | The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against \|tau\| on every billed row, and on a downwind runway roll the yaw axis carries the 200 N m that \|tau\| hides inside a 1000 N m pitch bill. |
+| `flight/1258-drag-row-splits-its-torque-onto-the-hulls-axes.txt` | golden | The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against \|tau\| on every billed row, and on a downwind runway roll the yaw axis carries a 200 N m that \|tau\| hides inside a 1000 N m pitch bill. |
 | `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck while it is still inside the strip. |
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
 | `flight/1266-a-legged-hull-hops-the-same-at-10x.txt` | golden | At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: \|w\| peaks at 0.569 rad/s 2 s in, and per substep the struts take the catch at 0.147 m of a 0.150 m stroke without ever passing it. |

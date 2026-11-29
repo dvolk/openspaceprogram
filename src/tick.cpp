@@ -1610,8 +1610,15 @@ void tick(Game &g) {
                    the vocabulary [grndlog] already uses (#1260) -- roll about the nose,
                    pitch about right, yaw about up -- because the rate a reader puts beside
                    it is [attlog]'s w=, and a second vocabulary would make a rolling hull
-                   read as a yawing one. Appended last, like every other [drag] field, so
-                   existing parsers keep matching. */
+                   read as a yawing one. One translation to keep: attitudeBasis()'s first
+                   column is up x nose, the hull's physical PORT side, and the controls'
+                   "yaw right" is negative about up -- so tauY is positive when the air is
+                   turning the hull counter-clockwise seen from above, the way [surf]'s
+                   hdg= falls. All else is rarely equal on a rolling hull: with Kerbin's
+                   wind reversed this same column reads +270..+1440 N m while hdg rises
+                   85 -> 100, the tires doing the turning. Read tauY against Beta, not
+                   against hdg. Appended last, like every other [drag] field, so existing
+                   parsers keep matching. */
                 if(g.ship->lastDragAlphaValid) {
                     const glm::dmat3 b = g.ship->attitudeBasis();   // [right, up, nose]
                     printf(" tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
