@@ -10,14 +10,18 @@
 #
 # Match the flight and the arrow points the other way. Hold 520 at warp 10 and 5350 at warp 1 give
 # the same trajectory (apex alt_agl 25.1 / 25.0 m, arrival sink -13.62 / -13.62 m/s, peak hs
-# 123.0 / 123.0 m/s). On that pair the coarse warp-10 step CATCHES (+0.210 m of clearance) and
-# warp 1 is the one that goes under. Warp 1 gets there sooner too: it is already 0.090 m under at
-# a sink of -10.0 m/s, where warp 10 is still clean at -13.6. One substep of h = 0.0556 s (warp
-# 10; the 3-substep floor in substepCount, and 10x warp 1's h) is 0.98 m of travel at 17.6 m/s, so
-# the coarse step does not resolve the dip -- but the same compression is pushed for 10x long, so
-# it arrests the hull sooner. Sink speed is the axis, not warp. (Holds scale by roughly 1/warp:
-# the press quantizes to whole logic ticks, so 520 ms at warp 10 lines up with 5350 ms at warp 1,
-# not with 5200.)
+# 123.0 / 123.0 m/s, same touchdown longitude 270.171). On that pair the coarse warp-10 step
+# CATCHES (+0.210 m of clearance) and warp 1 is the one that goes under. Warp 1 gets there at a
+# lower sink too: it is already 0.090 m under at -10.0 m/s, where warp 10 is still clean at -13.6.
+# Two cautions for anyone re-running the pair. (1) --sim-steps has to scale with warp as well:
+# 400 ticks at warp 1 is only 6.7 s of sim, in which the hull never gets airborne (min gap +0.046,
+# nothing to compare). The warp-1 arm above uses --sim-steps 4000. (2) WHY warp changes the sign is
+# not settled and is #1266's, not this case's. What is measured: at warp 1 the axial damper is the
+# dominant lever -- patching wheel_damp to 1000 gives -0.341 and to 10000 gives +0.045, catching it
+# with no warp change at all -- while at warp 10 a 33x damper range leaves minGap at +0.210 even
+# though the c= column moves from 15006 to 500193. The likely reason is wheel.h's #862 impulse
+# clamp on the damper, whose own comment gives the condition h > m/(n*wheel_damp). "Sink speed is
+# the axis, warp is not" stands; "coarse steps arrest better" does not.
 #
 # What is pinned here is therefore the arrest, measured at warp 10 because that is the regime
 # #1216 named: brakes released (O) at 0.5 s, throttle held 520 scripted ms from 1 s. The hull
@@ -27,12 +31,16 @@
 # is +0.210 m with comp 0.190 of the 0.400 stroke: less than half the stroke, nowhere near the
 # 1.25 x travel = 0.500 m ceiling where the leg goes solid (#1254's bump-stop band).
 #
-# Determinism, which #1262 makes worth stating out loud: with --terrain-log the tree never
-# grows a patch with collision in this window (collision=0 throughout, deepest 3), so
-# groundContact answers on the analytic surface for every contact row and no async LOD switch
-# is in play. Six runs -- three plain, three with --hold-jobs 0,60000 -- printed the same
-# minGap +0.210, maxComp 0.190 and min vs -13.62. If a later change lets a max-LOD leaf land
-# under the gear mid-run, this case's margin becomes load-dependent and needs the same flag.
+# Determinism, which #1262 makes worth stating out loud: with --terrain-log every [terrain] row in
+# this window reads collision=0, so groundContact answers on the analytic surface for every contact
+# row. The reason is margin, not a frozen tree: a patch only grows a collider at depth >=
+# max_depth, which these runs print as 12 (src/terrain.cpp), while the tree in this window reaches
+# deepest 1..5 and that depth is itself scheduling-dependent (#475 says patch/collision counts are
+# not pinnable in a scripted run). So there are ~7 levels of headroom before #1262's surface switch
+# could reach this case, not a guarantee. Measured: nine runs -- plain, with --terrain-log, and with
+# --hold-jobs 0,60000, launched concurrently -- printed the same minGap +0.210, maxComp 0.190 and
+# min vs -13.62. (--terrain-log is a printf; if this margin ever does become load-dependent, the
+# flag that controls it is --hold-jobs, not the log.)
 NAME heavy-hull-caught-by-its-struts-at-a-14-m-s-sink
 CLAIM A 4 t spaceplane that lands on terrain at 13.6 m/s sink at warp 10 is held by its springs: no gear face goes under the surface and the strut stays off its bump stop.
 KIND invariant
@@ -52,9 +60,12 @@ CHECK mass[0]["ship"] == "spaceplane" and abs(mass[0]["mass"] - 4061.63) < 1.0
 CHECK mass[-1]["mass"] < mass[0]["mass"]
 CHECK -14.5 < min(s["vs"] for s in surf) < -13.0
 CHECK max(s["hs"] for s in surf) > 110.0
-# Downrange of the deck, so this is a terrain catch and not a landing on the slab: 0.12 deg of
-# longitude at Kerbin's 600 km radius is ~1.26 km, and the catch row reads 270.171.
-CHECK max(abs(s["lon"] - 270.0376) for s in surf) > 0.12
+# Downrange of the deck, so this is a terrain catch and not a landing on the slab: 0.1 deg of
+# longitude at Kerbin's 600 km radius is ~1.05 km, and the deck ends at +-450 m. Measured on the
+# FIRST heavily loaded row (comp > 0.15), not on the run max -- the hull keeps rolling for another
+# 40 s after the catch, so a run-max version of this line would pass even if the touchdown were on
+# the slab. The catch row reads lon 270.171.
+CHECK abs([s for s in surf if s["t"] >= min(r["t"] for r in leglog if r["comp"] > 0.15)][0]["lon"] - 270.0376) > 0.1
 # THE INVARIANT. gap is the nominal contact face's height above the ground; negative is a part
 # under the surface, which is what the player sees as the plane clipping into the runway.
 CHECK all(r["gap"] >= 0.0 for r in leglog if r["gap"] is not None)

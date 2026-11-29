@@ -692,17 +692,26 @@ EXTRA_FIELDS["gear_nose"] = dict(EXTRA_FIELDS["gear"], wheel_steer=20.0)
 # pin the float and the reserve.
 EXTRA_FIELDS["leg"] = {"mass": 40.0, "leg_foot": 0.05, "leg_travel": 0.15,
                        "leg_spring": 60000.0,
-                       # leg_damp 8000 -> 10000 (#1257). The residual after a hop is a 0.80 s
-                       # TILT mode -- w about the hull's long axis, |w| 0.1423 still at t=5.2,
-                       # amplitude ratio 0.41 per cycle (zeta ~0.14) -- with every footpad
-                       # planted (11226 of 11266 late [grndlog] rows carry Fn > 0), so it is not
-                       # legs falling back onto the deck. The axial law does see it: 1.25x the
-                       # damper takes the late |w| from 0.1423 to 0.0255, and 4x to 0.0044. 1.25x
-                       # is the pick because it keeps heave under-damped -- zeta 0.69 -> 0.86 --
-                       # so the leg is still a spring that cushions rather than a dashpot that
-                       # transmits. Rest compression moves 0.0970 -> 0.0990 m and the hop's peak
-                       # goes DOWN (0.1470 -> 0.1440 of 0.15), so nothing here buys the settle
-                       # with a deeper squat.
+                       # leg_damp 8000 -> 10000 (#1257). What it fixes: flight/1158-c's late
+                       # window. The hull used to still be rocking at |w| 0.1423 at t=5.2 and only
+                       # fell under the case's 0.05 band at t=5.40, with every footpad planted
+                       # (11226 of 11266 late [grndlog] rows carry Fn > 0, |Ft|/Fn mean 0.030 and
+                       # peak 0.902 against kGrip 0.9). At 10000 the late peak is 0.0255 and the
+                       # case is green.
+                       # What it is NOT: a damped ringing mode. The rock is a TILT (|wx| dominates,
+                       # |wz| mean 0.0018) with a ~0.80 s period, and its envelope is driven, not
+                       # exponential -- successive peak ratios are 0.84 / 0.41 / 0.33, so zeta is
+                       # 0.03, 0.14 or 0.17 depending on which pair you take. The real effect of
+                       # the change is at the SOURCE: max |wx| after t=3.4 s goes 0.2987 -> 0.0126.
+                       # And it is not free: the run's TRANSIENT peak |w| goes 0.4941 -> 0.6572
+                       # at warp 1, and 1.2274 -> 2.8957 at warp 4, while at warp 10 the damper is
+                       # inert (peak |w| 0.4010 for 8000, 10000 and 32000 alike). Suspension
+                       # authority running off with the substep is its own question -- filed
+                       # as #1266, not answered here.
+                       # Rest compression does not move at all (0.087..0.097 across the four legs,
+                       # identical at 8000 / 10000 / 32000 -- a damper cannot shift a static
+                       # equilibrium), and the hop's peak compression goes DOWN, 0.1470 -> 0.1440
+                       # of 0.15.
                        "leg_damp": 10000.0,
                        # leg_float: the DRAWN clearance (#1166), the leg's twin of
                        # wheel_float. Since the mesh telescopes, "travel is the float AND

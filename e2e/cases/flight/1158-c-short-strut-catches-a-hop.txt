@@ -13,11 +13,16 @@
 # not tip -- worst nose.z 0.9875 through the rebound -- and it settles (|w| under 0.026
 # after t=5, 0.0000 by the end, |v| 0.00 at the last row). That settling line is the part that
 # was RED: with the leg authored at leg_damp 8000 N s/m the hull still rocked at |w| 0.1423 at
-# t=5.2 and did not fall under the 0.05 band until t=5.4 -- a 0.80 s tilt mode, amplitude ratio
-# 0.41 per cycle (zeta ~0.14), with every footpad planted (11226 of 11266 late [grndlog] rows
-# carry Fn > 0). #1257 raised leg_damp to 10000 and the late peak is now 0.0255: settled inside
-# the gate, at a heave damping ratio of 0.86 rather than 0.69, so the strut is still a spring
-# and not a dashpot. The honest cost, which this case does not paper over: peak compression is
+# t=5.2 and did not fall under the 0.05 band until t=5.4, with every footpad planted (11226 of
+# 11266 late [grndlog] rows carry Fn > 0, |Ft|/Fn mean 0.030, peak 0.902 against kGrip 0.9). The
+# rock is a TILT -- |wx| dominates, |wz| mean 0.0018 -- on a ~0.80 s period, and its envelope is
+# driven rather than ringing: successive peak ratios are 0.84 / 0.41 / 0.33, so no single damping
+# ratio describes it. #1257 raised leg_damp 8000 -> 10000 and the late peak is now 0.0255, green
+# inside the gate. What actually changed is the EXCITATION, not the decay: max |wx| after t=3.4 s
+# goes 0.2987 -> 0.0126. And the transient gets worse on the way -- peak |w| over the whole run
+# 0.4941 -> 0.6572 at warp 1, and 1.2274 -> 2.8957 at warp 4 -- which nothing in this file checks,
+# because every check below is at t > 5 or on compression. That asymmetry is #1266's, not this
+# case's; the numbers here are what it starts from. The honest cost, which this case does not paper over: peak compression is
 # 0.1440 of the 0.15 stroke, so a
 # 6 m/s arrival uses 96% of the landing stroke and leaves 6 mm before kStopStart -- the stop band
 # then runs on to 1.25 x travel = 0.1875 m. This line claimed 0.138 and "12 mm" for a while, which
@@ -92,7 +97,7 @@ CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["c
 # reddens here rather than looking merely odd in a screenshot.
 CHECK all(abs(r["slide"] - (r["travel"] - 0.02)) < 0.002 for r in leglog if r["comp"] == 0.0)
 CHECK all(r["drawgap"] > 0.0 for r in leglog)
-# Upright the whole way, including the rebound row (worst 0.9897).
+# Upright the whole way, including the rebound row (worst 0.9875; 0.9832 at the pre-#1257 damper).
 CHECK all(a["nose"][2] > 0.98 for a in att)
 # And it settles: no residual rock after the bounce, and standing still at the end.
 CHECK all(a["wnorm"] < 0.05 for a in att if a["t"] > 5.0)
