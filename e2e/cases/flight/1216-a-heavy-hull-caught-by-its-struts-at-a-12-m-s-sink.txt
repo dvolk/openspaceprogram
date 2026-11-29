@@ -48,8 +48,12 @@
 # SAME catch drives comp to 0.500 -- solid on #1254's bump stop -- on 6 rows, with 34 rows
 # past the 0.400 travel, while the gate's maximum across the same window is 0.131. So "held
 # by its springs" here means "held at the rate this case looks", and #1216's arrest question
-# starts lower on the sink curve than the gate numbers suggest. (gap= is not printed per
-# substep, so "does a face go under the surface" is still only visible at the gate.)
+# starts lower on the sink curve than the gate numbers suggest. (gap=/drawgap= are now printed
+# per substep too, which is what #1268 asked for, and flight/1268-a pins what they say at this
+# arrival: the nominal face goes 0.118 m UNDER while the drawn face stays +0.002 m clear -- the
+# real stroke peaked at 0.518 m against the 0.520 m where #1166's telescoping runs out of
+# travel to hide it. Do not read that as the model being safe: flight/1268-b, this hull at the
+# next rung of the curve (-20.81 m/s), reads drawgap -0.174 m, a drawn tyre inside the runway.)
 #
 # The deck roll is not innocent either, and one filter had to change for it: the pad rows
 # carry comp up to 0.221 with gap down to 0.179, so "the first row with comp > 0.15" is a row

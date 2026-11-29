@@ -558,13 +558,19 @@ LEGLOG_RE = re.compile(
 # --ground-log (vehicle.cpp logGroundContact): the force half of --leg-log (#1260), one row
 # per contact per SUBSTEP. Columns are non-optional for the same reason as above: the
 # printer and this parser ship in one tree.
+# gap=/drawgap= are the point of #1268: comp= is clamped at 1.25 x travel by applyGroundForces,
+# so the moment a strut is solid on its stop that column stops telling the truth about depth.
+# gap= keeps counting (it is travel minus the UNCLAMPED stroke) and drawgap= is the face the
+# player sees, which is the only way "the wheel is inside the runway" becomes a per-substep
+# number -- flight/1268-a (+0.002 m at a 12.5 m/s catch) and flight/1268-b (-0.174 m at 20.8).
+# Both run ALONG the strut rather than vertically; see logGroundContact's note in vehicle.cpp.
 GRNDLOG_RE = re.compile(
     r'\[grndlog\]\s+t=([\d.]+)s\s+ship="(.+?)"\s+(leg|gear)\s+uid=(\d+)\s+'
     r"arm=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"n=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"Fn=([-\d.]+) Ft=([-\d.]+)\s+"
     r"roll=([-\d.]+) pitch=([-\d.]+) yaw=([-\d.]+)\s+"
-    r"comp=([-\d.]+) slip=([-\d.]+)"
+    r"comp=([-\d.]+) gap=([-\d.]+) drawgap=([-\d.]+) slip=([-\d.]+)"
 )
 DRAINLOG_RE = re.compile(
     r"\[drainlog\]\s+t=([\d.]+)s\s+dt=([\d.]+)s\s+ship=\"([^\"]*)\"\s+"
@@ -1984,7 +1990,7 @@ def parse_grndlog(out):
     rows = []
     for m in GRNDLOG_RE.finditer(out):
         (t, ship, kind, uid, ax, ay, az, nx, ny, nz, fn, ft,
-         roll, pitch, yaw, comp, slip) = m.groups()
+         roll, pitch, yaw, comp, gap, drawgap, slip) = m.groups()
         rows.append({
             "t": float(t), "ship": ship, "kind": kind, "uid": int(uid),
             # The contact patch offset from the hull COM in the HULL's own axes
@@ -2003,10 +2009,10 @@ def parse_grndlog(out):
             # contact path (hull-vs-ground) quietly drops to 1/3 of weight.
             "Fn": float(fn), "Ft": float(ft),
             # That contact's torque resolved on the hull's own axes, N m: roll about
-            # the NOSE, pitch about RIGHT, yaw about UP -- src/vehicle.cpp:5758 prints
+            # the NOSE, pitch about RIGHT, yaw about UP -- logGroundContact prints
             # dot(tau,b[2]), dot(tau,b[0]), dot(tau,b[1]) off attitudeBasis()'s
             # [right, up, nose] columns. (Until now this comment said roll about up and
-            # yaw about nose, which is those two swapped; #1258's [drag] split cites this
+            # yaw about nose, which are those two swapped; #1258's [drag] split cites this
             # row as its vocabulary, so the wrong labels were about to be copied.)
             # Sign, since it is not what the words suggest: attitudeBasis()[0] is
             # up x nose, which is the hull's PHYSICAL PORT side, and the controls'
@@ -2014,6 +2020,14 @@ def parse_grndlog(out):
             # POSITIVE yaw= turns the heading DOWN, not right.
             "roll": float(roll), "pitch": float(pitch), "yaw": float(yaw),
             "comp": float(comp),
+            # Depth, per substep (#1268). comp= is std::clamp'ed to 1.25 x travel inside
+            # the force loop, so 0.500 on a 0.400-travel strut means "at least solid on the
+            # bump stop", never "how far past it". gap= is the same ray unclamped -- travel
+            # minus the real stroke -- so it goes negative exactly when the nominal contact
+            # face is under the surface. drawgap= is that face minus the strut's visual
+            # slide, i.e. what the player sees: drawgap < 0 is #1216's "the plane clips into
+            # the runway", and before this column no per-substep row could say either way.
+            "gap": float(gap), "drawgap": float(drawgap),
             # Tangential speed at the patch, m/s. A tire scrubbing sideways is what
             # makes a rolling hull yaw; ~0 means the tires are not the culprit.
             "slip": float(slip),

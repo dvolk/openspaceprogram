@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 508 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 66 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 68 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **596** |
+| | **total** | **598** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (215)
+## flight (217)
 
 | case | kind | pins |
 |---|---|---|
@@ -236,6 +236,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
 | `flight/1266-a-legged-hull-hops-the-same-at-10x.txt` | golden | At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: \|w\| peaks at 0.569 rad/s 2 s in, and per substep the struts take the catch at 0.147 m of a 0.150 m stroke without ever passing it. |
 | `flight/1266-b-leg-hops-the-same-at-1x.txt` | golden | At warp 1 the leg-part hull's powered hop peaks at 0.569 rad/s 2 s in and all four legs load through the catch, the same figures flight/1266-a reads at --time-accel 10. |
+| `flight/1268-a-a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps.txt` | golden | The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke. |
+| `flight/1268-b-the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival.txt` | golden | At the 20.8 m/s arrival the per-substep drawgap reaches -0.174 m on 25 rows (nominal face -0.294 m on 51), i.e. the drawn tyre is inside the ground, and the strut is pinned at its 0.500 m ceiling while asking for 1.06 MN. |
 | `flight/1269-a-ten-x-answers-at-the-same-rate-as-one-x.txt` | invariant | At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces. |
 
 ## crew (43)

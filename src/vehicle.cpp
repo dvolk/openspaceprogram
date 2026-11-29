@@ -5741,22 +5741,39 @@ double Vehicle::strutGain() {
    slip= is |contactVel| in the ground plane: the speed of the HULL at the patch, which is
    what the tire law is asked to arrest, not a skid meter. A wheel rolling freely reads its
    full ground speed there (23 m/s down the runway) and a parked one reads 0; only the
-   force the slip produces says whether the tire is gripping or sliding. */
+   force the slip produces says whether the tire is gripping or sliding.
+   gap=/drawgap= are [leglog]'s two faces measured on the SAME ray the force law used, and
+   gap= is RAW while comp= is not: compression arrives here already clamped to
+   kStopMax x travel, so once a strut is solid on its stop comp= cannot say how much FURTHER
+   it went -- and that is exactly the regime where the drawn wheel can sink below the deck
+   (#1268). gap= is travel minus the unclamped stroke, so it keeps counting past solid;
+   drawgap= is what the player sees under the wheel, and it is the column that turns "the
+   plane clips into the runway" (#1216) from an impression into a number per substep. Its
+   slide uses the CLAMPED compression on purpose, because that is what Vehicle::Draw offsets
+   the mesh by (p->strutComp): past solid, the drawn face stops descending while gap= does
+   not, and the difference between them is the depth of the clip.
+   Two caveats, both inherited from [leglog]. These run ALONG the strut -- the ray follows
+   the part's +Z -- so on a splayed mount neither is a vertical clearance. And the bottom
+   here is the AUTHORED wheel_radius/leg_foot that the ray was aimed with, where [leglog]
+   measures from the collision hull's lowest vertex; the shipped gear (0.35) and leg (0.05)
+   parts agree exactly, so the two logs are comparable today, and a part authored otherwise
+   would make them differ by exactly that much. */
 static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
                              const glm::dvec3 &rel, const glm::dvec3 &n,
-                             const glm::dvec3 &F, double compression, double slipM) {
+                             const glm::dvec3 &F, double compression, double slipM,
+                             double gap, double drawgap) {
     const glm::dmat3 b = v->attitudeBasis();   // columns [right, up, nose]
     const glm::dmat3 toHull = glm::transpose(b);
     const glm::dvec3 arm = toHull * rel;
     const glm::dvec3 tau = glm::cross(rel, F);
     printf("[grndlog] t=%.3fs ship=\"%s\" %s uid=%llu arm=[%.2f %.2f %.2f]"
            " n=[%.3f %.3f %.3f] Fn=%.0f Ft=%.0f roll=%.0f pitch=%.0f yaw=%.0f"
-           " comp=%.3f slip=%.2f\n",
+           " comp=%.3f gap=%.3f drawgap=%.3f slip=%.2f\n",
            t, v->displayName().c_str(), kind, (unsigned long long)p->uid,
            arm.x, arm.y, arm.z, n.x, n.y, n.z,
            glm::dot(F, n), glm::length(F - n * glm::dot(F, n)),
            glm::dot(tau, b[2]), glm::dot(tau, b[0]), glm::dot(tau, b[1]),
-           compression, slipM);
+           compression, gap, drawgap, slipM);
 }
 
 /* The ground reaction on the gear wheels and landing legs (src/wheel.h). Per
@@ -5880,7 +5897,11 @@ void Vehicle::applyGroundForces(double h, double logAt) {
                         / (h * (double)gearParts.size());
         const glm::dvec3 F = wheel::force(in);
         ApplyForce(hull, rel, F);
-        if(logAt >= 0.0) { logGroundContact(logAt, this, p, "gear", rel, n, F, compression, slipM); }
+        if(logAt >= 0.0) {   // gap/drawgap off the ray, not off the clamped comp= (see above)
+            const double gap = dist - R;
+            logGroundContact(logAt, this, p, "gear", rel, n, F, compression, slipM,
+                             gap, gap - wheel::visualSlide(T, compression, d.wheel_float));
+        }
         if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround }); }
     }
 
@@ -5943,7 +5964,11 @@ void Vehicle::applyGroundForces(double h, double logAt) {
                         / (h * (double)legParts.size());
         const glm::dvec3 F = wheel::force(in);
         ApplyForce(hull, rel, F);
-        if(logAt >= 0.0) { logGroundContact(logAt, this, p, "leg", rel, n, F, compression, slipM); }
+        if(logAt >= 0.0) {   // the same pair, off the footpad the ray was aimed with
+            const double gap = dist - pad;
+            logGroundContact(logAt, this, p, "leg", rel, n, F, compression, slipM,
+                             gap, gap - wheel::visualSlide(T, compression, d.leg_float));
+        }
         if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround }); }
     }
 }
