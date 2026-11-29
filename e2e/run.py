@@ -897,6 +897,11 @@ DOCKWIN_RE = re.compile(
 # what the draw call was handed, and a mirrored bar or a flipped hsiAt() moves only the
 # pixel. Any of them dashes when its mark was not drawn -- no card, no heading for the rose
 # half, no ground track for the crab dot, no authored funnel for the glidescope bar.
+# oslax=/osgly= are a fifth mark of the same kind (#1255): the apex of the chevron the card
+# draws OUTSIDE the deviation box when a needle is clamped past its full scale. Pixel, not
+# boolean, on purpose -- +-1 would report the mark correctly even after it slid back inside
+# the box, which is the failure this field exists to catch. Both dash when no chevron went
+# up, which is also how a card with no glidescope bar says so.
 HSI_RE = re.compile(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     r"\s+dist=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
@@ -908,10 +913,10 @@ HSI_RE = re.compile(
     r"\s+ctr=([-\d.e+,]+)\s+rad=([-\d.e+]+)\s+latx=([-\d.e+]+)\s+glidy=([-\d.e+]+)"
     r"\s+rollx=([-\d.e+]+)\s+crab=([-\d.e+,]+)"
     r"\s+at=([-\d.]+),([-\d.]+)\s+size=([-\d.]+),([-\d.]+)"
-    # The off-scale chevrons (#1255): signed by the side the bar was clamped to, "-" when
-    # no mark was drawn. Optional as a pair so a log from a binary that predates them still
-    # parses -- both then read None, which is also what a card with no chevron means.
-    r"(?:\s+oslat=([-\d.e+]+)\s+osglide=([-\d.e+]+))?"
+    # The off-scale chevrons (#1255): the apex pixel of each mark, dashed when none was drawn.
+    # Optional as a pair so a log from a binary that predates them still parses -- both then
+    # read None, which is also what a card with no chevron means.
+    r"(?:\s+oslax=([-\d.e+]+)\s+osgly=([-\d.e+]+))?"
 )
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
 # needed it: prg/rtg are now the ONLY place the CONIC's prograde angle prints -- the
@@ -2267,7 +2272,7 @@ def parse_hsi(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy, oslat, osglide) = m.groups()
+         atx, aty, szx, szy, oslax, osgly) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
             "dist": num(dist), "along": num(along), "across": num(across),
@@ -2282,10 +2287,11 @@ def parse_hsi(out):
             "rollx": num(rollx),
             "crab": None if crab == "-" else tuple(float(v) for v in crab.split(",")),
             "at": (float(atx), float(aty)), "size": (float(szx), float(szy)),
-            # None = no chevron. +-1 = which side of the box the bar was pinned to and the
-            # mark was drawn outside it (#1255) -- the one distinction cdil= cannot make,
-            # since it reads +-1 for an honest full-scale deflection too.
-            "offscale_lat": num(oslat), "offscale_glide": num(osglide),
+            # None = no chevron. Otherwise the apex's offset from the card's centre, which is
+            # how a case checks the mark is OUTSIDE the deviation box (0.30 * rad) rather than
+            # on its edge -- the distinction cdil=/cdig= cannot make, since they read +-1 for
+            # an honest full-scale deflection too (#1255).
+            "oslax": num(oslax), "osgly": num(osgly),
         })
     return rows
 

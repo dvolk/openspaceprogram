@@ -265,7 +265,11 @@ inline double needleGlide(const Read &r) { return std::clamp(deflectGlide(r), -1
    chevron means "past the edge", which is the one thing the box itself cannot say.
    Off-scale on the glidescope is the common case, not the exotic one: a hull that
    starts above a 3 deg funnel is past it for the whole approach (flight/1243-b reads
-   cdig=+1.00 on every tick), so the mark has to be cheap to look at or it is noise. */
+   cdig=+1.00 on every tick), so the mark has to be cheap to look at or it is noise.
+   PRECONDITION: these answer about the two angles, nothing else. A Read that measured
+   no strip (why != Measured) still carries pathDeg 0, which is 3 deg off the funnel and
+   so reads off-scale -- the card is safe because it only asks where a bar exists, and a
+   caller that asks on its own has to gate on the verdict first. */
 inline bool offScaleLat(const Read &r) { return std::fabs(deflectLat(r)) > 1.0; }
 inline bool offScaleGlide(const Read &r) { return std::fabs(deflectGlide(r)) > 1.0; }
 

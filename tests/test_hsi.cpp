@@ -201,19 +201,22 @@ int main() {
 
         // Which side the mark goes on follows the bar it explains. The side survives the
         // clamp -- only the size of the error is lost, which is what the chevron restores.
+        // (A HULL left of the centreline deflects its BAR right of centre, and needleLat is
+        // the bar: these signs are the bar's, per the [hsi] convention #1253 settled.)
         CHECK(needleLat(atOff(-63.0)) > 0.0 && deflectLat(atOff(-63.0)) > 0.0,
-              "left of centre: bar and deflection both positive");
+              "hull left of centre: bar and deflection both positive, i.e. both right");
         CHECK(needleLat(atOff(63.0)) < 0.0 && deflectLat(atOff(63.0)) < 0.0,
-              "right of centre: both negative, so the side is not the thing the clamp eats");
+              "hull right: both negative, so the side is not the thing the clamp eats");
         CHECK_NEAR(std::fabs(deflectLat(atOff(63.0))), 31.5, 1e-12,
-                   "31 full scales of error, of which the box draws one");
+                   "31.5 full scales of error, of which the box draws one");
 
         // One axis can be past its ruler while the other is comfortably inside it. That is
         // an ordinary approach, not a corner case: flight/1243-b sits ~52 deg over a 3 deg
-        // funnel with its localizer near centred for every tick of the flight.
+        // funnel with its localizer near centred for every tick of the flight. Its bar reads
+        // exactly 1.0 -- pinned above, twice -- which is the point: the bar cannot say more,
+        // so the mark has to be a separate decision.
         CHECK(!offScaleLat(atOff(0.2)) && offScaleGlide(atPath(52.0)),
               "centred left-right and pegged up-down, which is what that approach looks like");
-        CHECK_NEAR(needleGlide(atPath(52.0)), 1.0, 1e-12, "and the bar gives no hint of it");
         CHECK(!offScaleGlide(atPath(kGlideDeg)), "on the path: no mark");
         CHECK(offScaleGlide(atPath(kGlideDeg + kGlideCdiDeg + 0.001)), "one past the scale: mark");
         CHECK(offScaleGlide(atPath(-10.0)), "under the path goes past it too, other side");
