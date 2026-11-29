@@ -2,8 +2,10 @@
 # like it sat on invisible tyres: gear.obj draws a wheel whose bottom is 0.35 m below the part
 # origin (matching wheel_radius = 0.35, so the DRAWN wheel is right), yet the hull rested ~0.3
 # m higher than that. The gap was wheel_travel = 0.4 -- the contact face rides at the drawn
-# radius and the strut holds the hull up by the unused part of its stroke, so the visible
-# float is travel - W/(n*k) exactly (src/wheel.h "RIDE HEIGHT").
+# radius and the strut holds the hull up by the unused part of its stroke, so the hull's
+# clearance was travel - W/(n*k) exactly (src/wheel.h "RIDE HEIGHT") and the drawn tyre sat at
+# the top of all of it. Since #1166 the mesh slides down that unused stroke and the player sees
+# wheel_float = 0.02 instead; gap= below is now the collision clearance, drawgap= is the rubber.
 #
 # The runway hull is where the trade-off bites, because a gear spring is soft (25000 N/m
 # against a leg's 60000) and the tyres carry the whole 658.11 kg skiff. At 0.15 the loaded
@@ -18,7 +20,7 @@
 # 850-runway-rest already pins that the hull does not sink or slide here; this pins where the
 # drawn rubber meets the deck.
 NAME gear-stands-close-on-the-runway
-CLAIM A geared hull's drawn tyres touch the runway within 0.1 m, with suspension stroke left over.
+CLAIM A geared hull's drawn tyres sit 0.03 m off the runway, with suspension stroke left over.
 KIND golden
 ARGS --time-accel 1 --sim-steps 400 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --mass-log --no-paint --orbit-interval 0.5
@@ -32,9 +34,10 @@ CHECK all(m["ship"] == "skiffgear" and abs(m["mass"] - 658.11) < 1.0 for m in ma
 # Three wheels (two mains + nose gear), all of them on the deck.
 CHECK all(r["kind"] == "gear" and r["gap"] is not None for r in leglog if r["t"] > 1.0)
 # travel - W/(n*k) = 0.150 - 658.11*9.81/75000 = 0.064 m on an even share, and the least
-# loaded tyre gives the worst gap. Measured 0.041..0.077 m; at travel 0.4 this hull used to
-# read 0.29..0.33. The band is looser than the legs' because the gear spring is soft and the
-# hull is light, not because the measurement is softer.
+# loaded tyre gives the worst clearance. Measured 0.041..0.077 m; at travel 0.4 this hull used
+# to read 0.29..0.33. The band is looser than the legs' because the gear spring is soft and
+# the hull is light, not because the measurement is softer. Since #1166 this is stroke left
+# over for a landing, not the visible float -- see drawgap= at the bottom.
 CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.1
 # The drawn bottom is the drawn tyre: gear.obj spans z -0.35..0.65, wheel_radius = 0.35. This
 # is what ties the gap column to the mesh rather than to the part origin.
@@ -46,3 +49,10 @@ CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["c
 # 0.13*25000/(9.81*0.41) = 808 kg of hull, about +150 kg. Bottoming the tyre is another ~275 kg
 # past that. On the 536 kg hull this line sat 0.036 m from the reserve's edge instead.
 CHECK all(0.03 < r["comp"] < r["travel"] - 0.02 for r in leglog if r["t"] > 1.0)
+# THE DRAWN TYRE (#1166): slide= is (travel - comp) - wheel_float, so drawgap= -- rubber to
+# deck -- is the authored 0.020 m on all three wheels whatever the load. Measured 0.020 on both
+# mains and the nose gear while gap= still reads 0.044/0.073/0.076. This is the half of #1158
+# that stroke tuning could never reach: a deep strut used to LOOK like invisible tyres, which
+# is precisely what a soft landing needs.
+CHECK all(abs(r["drawgap"] - 0.02) < 0.002 for r in leglog if r["comp"] > 0)
+CHECK all(abs(r["slide"] - (r["travel"] - r["comp"] - 0.02)) < 0.002 for r in leglog if r["comp"] > 0)

@@ -37,16 +37,18 @@ inline constexpr double kLatStiff   = 4000.0; // N per (m/s) of lateral slip
 inline constexpr double kBrakeGrip  = 0.8;    // brake friction coefficient
 inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
 
-/* BUMP STOP (#1254). `travel` used to be a wall: the caller clamped compression to it, so
+/* Bump stop (#1254). `travel` used to be a wall: the caller clamped compression to it, so
    the spring's push could never exceed spring*travel, and a hull arriving faster than that
    can arrest simply carried on down until the collision hull met the terrain. On the
-   shipped gear that wall is worth about 1.2 m/s of descent (658.11 kg on three 25 kN/m
-   struts with 0.15 m of travel sits 0.081 m down under its own weight, leaving 0.069 m;
-   with zeta 0.64 the peak extra stroke is 0.059 m per m/s of sink), which is why a
+   shipped gear that wall is worth 1.31 m/s of descent -- 658.11 kg on three 25 kN/m struts
+   with 0.15 m of travel parks 0.086 m down under its own weight (0.110 at the worst corner,
+   e2e 1158-b), leaving 0.040..0.064 m, and 3 x 0.5k(x^2-x0^2) = 566 J -- which is why a
    "gentle" 1-3 m/s touchdown flips a plane: Bullet then resolves the landing, at a patch
    about a metre fore/aft of the COM, with the terrain triangle's normal and its own
    friction instead of the tire law. #1216 caught the same takeover from the other end and
-   printed the drawn wheel 87 cm inside the deck.
+   printed the drawn wheel 87 cm inside the deck. The stop itself only lifts that ceiling to
+   1.90 m/s; stroke is what buys the rest (#1166 and the retune in #1254), and
+   tests/test_wheels.cpp keeps the joules behind all three figures pinned.
    So travel is the END OF THE FREE STROKE, not the end of the suspension. Past
    kStopStart x travel the force picks up a quadratic term -- a real strut's buffer, which
    ramps in rather than kicking -- and it keeps working up to kStopMax x travel, after
@@ -63,6 +65,22 @@ inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
 inline constexpr double kStopStart = 1.0;    // fraction of travel where the buffer bites
 inline constexpr double kStopMax   = 1.25;   // fraction of travel where it is solid
 inline constexpr double kStopScale = 4.0;    // x spring AND damper over the stop band
+
+/* THE DRAWN STRUT (#1166). `travel` is measured with the strut fully stretched, so the
+   stroke it has NOT used became the air the player sees: `gap + comp == travel` on every
+   loaded row, which is why cutting travel (#1158, 0.4 -> 0.15) buys ride height and sells
+   the landing cushion in the same move. There is no travel that gives both.
+   This un-welds them. A part's mesh is authored with its contact face exactly where
+   comp == travel puts it (the lowest hull vertex: wheel_radius 0.35, leg_foot 0.05), so
+   sliding the mesh down the part's own strut axis by the SPARE stroke puts the drawn face
+   back on the deck: slide = (travel - compression) - ride. `ride` is authored and says how
+   far off the deck the art wants to stand clear; slide == 0 is a strut solid on its stop,
+   slide == travel - ride is fully stretched, and either way the drawn face sits `ride`
+   above the contact. Nothing here reaches the physics: the collision hull keeps the part's
+   nominal pose, so the strut still owns its whole travel of clearance. */
+inline double visualSlide(double travel, double compression, double ride) {
+    return (travel - compression) - ride;
+}
 
 /* A strut is authored ONCE, against the airframe it was tuned with, and a hull a
    few times heavier out-rates it: the spring can only ever push spring*travel, so
@@ -97,10 +115,11 @@ inline constexpr double kStopScale = 4.0;    // x spring AND damper over the sto
        0.019 m of tyre-to-deck clearance at warp 1 as at warp 10's h = 0.0556 s, so
        the static case is substep-proof; a warp-10 TOUCHDOWN arrives with more than
        the leftover 0.019 m to spend and drops onto collision regardless (#1216).
-     * The float stays welded to the stroke (#1166): the DRAWN wheel does not
-       telescope, so ride height and landing stroke remain one quantity. Sizing does
-       change the float -- that is the point -- and past the ride it makes it the same
-       kRideStroke for every hull, where before it was wherever collision left it.
+     * The float used to stay welded to the stroke (#1166): the DRAWN wheel did not move,
+       so ride height and landing stroke were one quantity. They are not any more --
+       Vehicle::Draw slides the mesh by visualSlide() -- so sizing a hull to a deeper ride
+       no longer grows a deeper visible gap. Sizing still changes the STROKE, which is the
+       point; what it changes is the cushion rather than the air the player can see.
    kRideStroke is a measured datum, not a knob: the skiff's loaded main compresses
    0.106..0.109 of its 0.15, so a group that would sink past 0.106 under its own hull
    is exactly the one that needs resizing -- which for the shipped gear means it

@@ -7,13 +7,16 @@
 #
 #   compression = clamp((meshExtent + travel) - dist, 0, travel)
 #
-# so the resting float is exactly travel - W/(n*k): the strut holds the hull up by whatever
-# of its stroke it has NOT used, and that same remainder is the landing stroke. float and
-# stroke are ONE number, so shortening the strut is the only way to close the visible gap
-# until a strut telescopes and the drawn mesh slides with compression (#1166). leg_travel
-# went 0.4 -> 0.15: the racer_legs hull (2270.09 kg on four legs, k=60000) burns
-# 0.087..0.097 m of stroke holding itself up, so 0.15 keeps it spring-borne with 0.053 m
-# to spare on its worst leg.
+# so the resting float was exactly travel - W/(n*k): the strut held the hull up by whatever
+# of its stroke it had NOT used, and that same remainder was the landing stroke. ONE number
+# doing two jobs, which is why the only way to close the visible hover was to shorten the
+# strut -- taking away the stroke that catches you. #1166 un-welded them: the collision hull
+# stays at its nominal pose and keeps travel - comp of clearance while Vehicle::Draw slides
+# the mesh down by (travel - comp) - leg_float, so leg_float is a draw-only authoring
+# number and travel is free to be deep again. The shipped catalogue still reads 0.15 --
+# C3 (#1254) takes it up -- so the arithmetic below is unchanged: the racer_legs hull
+# (2270.09 kg on four legs, k=60000) burns 0.087..0.097 m of stroke holding itself up, so
+# 0.15 keeps it spring-borne with 0.053 m to spare on its worst leg.
 #
 # Those numbers moved once, and the pin moved with them (#1181). This case was written
 # against a 2926.63 kg hull; #1171 began weighing parts off their own mesh instead of the
@@ -22,13 +25,16 @@
 # below so the next such retune reddens THAT line and says so, instead of making the float
 # drift by 3 cm with no explanation.
 #
-# --leg-log reads each gear/leg contact back against its DRAWN mesh (min-z over
-# Body::hullVerts, negated), so gap= is the float a player actually sees and comp= is what
-# the spring took. The mesh= pin below is what ties those two columns to the drawn part:
-# gap + comp == travel holds by construction of the logger (both come from the same dist),
-# so on its own that identity only catches a slipped printf argument, not a wrong extent.
+# --leg-log reads each gear/leg contact back against the part's NOMINAL mesh extent (min-z
+# over Body::hullVerts, negated) -- which is where its COLLISION hull sits, since #1166
+# leaves the hull alone and slides only the drawn mesh. So gap= is the stroke clearance the
+# strut still owns, comp= is what the spring took, slide= is the mesh slide and drawgap= is
+# the float a player actually sees (gap - slide). The mesh= pin below is what ties these
+# columns to the part: gap + comp == travel holds by construction of the logger (both come
+# from the same dist), so on its own that identity only catches a slipped printf argument,
+# not a wrong extent.
 NAME legs-stand-close-to-their-feet
-CLAIM A landed hull's drawn footpads rest within 0.07 m of the ground, on suspension that has neither gone slack nor reached its bump stops.
+CLAIM A landed hull floats on suspension that has neither gone slack nor reached its bump stops, and its drawn footpads sit 0.03 m off the ground.
 KIND golden
 ARGS --time-accel 1 --sim-steps 400 --startship rl,res/ships/racer_legs.json,Kerbin,pad
 ARGS --leg-log --mass-log --no-paint --orbit-interval 0.5
@@ -45,16 +51,15 @@ CHECK all(m["ship"] == "rl" and abs(m["mass"] - 2270.09) < 1.0 for m in mass)
 # which on a planet it always does, via groundContact's analytic fall-through -- so this is
 # really asserting the hull has a parent body and is in the world.
 CHECK all(r["gap"] is not None for r in leglog if r["t"] > 1.0)
-# The float itself: travel - W/(n*k) = 0.150 - 2270.09*9.81/240000 = 0.057 m on an even
-# share, and 0.063 on the worst-loaded leg. Measured 0.053..0.063 m across the four legs,
-# each steady to a millimetre once the hull has settled. At travel 0.4 this case used to
-# read 0.273..0.302 -- the hover the report complained about -- on the heavier hull.
-# The ceiling was 0.06, which the 2926.63 kg hull met with room to spare. It cannot be met
-# at 2270.09 kg without changing the game rather than the case: closing the last few mm
-# wants a stiffer leg spring (less stroke used at rest) or #1166's mesh ride allowance (the
-# drawn footpad extended to where the contact already is). Both are the owner's call, so the
-# band here states what the current arithmetic answers, and the visual target stays open on
-# #1166/#1181.
+# The strut's CLEARANCE, not the visible float: travel - W/(n*k) = 0.150 -
+# 2270.09*9.81/240000 = 0.057 m on an even share, 0.063 on the worst-loaded leg. Measured
+# 0.053..0.063 m across the four legs, each steady to a millimetre once the hull has
+# settled. At travel 0.4 this column read 0.273..0.302 -- the hover the report complained
+# about, back when the drawn pad sat at the top of all that unused stroke. Since #1166 the
+# pad no longer does (see drawgap= below), so this band is a headroom guard rather than a
+# beauty contest: a hull heavy enough to eat all of travel has no landing stroke left and
+# starts being caught by hull-vs-terrain collision, which is what the report's hover really
+# was. It cannot go below ~0.05 without a stiffer leg spring, which is a tuning call.
 CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.07
 # The drawn mesh bottom agrees with the def face the contact is built from (leg.obj spans
 # z -0.05..2.75, leg_foot = 0.05). This is the pin that stops the logger reporting a gap
@@ -62,6 +67,16 @@ CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.07
 CHECK all(abs(r["mesh"] - 0.05) < 0.005 for r in leglog)
 # The two columns come from one measurement (a slipped printf argument is the failure here).
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)
+# THE DRAWN FOOTPAD (#1166). slide= is (travel - comp) - leg_float, so the pad the player
+# sees sits leg_float = 0.020 m off the ground whatever the spring is doing -- measured
+# 0.020 on every leg, settled and settling. Before the slide these pads drew the 0.053..
+# 0.063 m of gap= above; after C3 doubles travel they will still draw 0.020, which is the
+# point: the visual is no longer paid for out of the landing stroke.
+CHECK all(abs(r["drawgap"] - 0.02) < 0.002 for r in leglog if r["comp"] > 0)
+# And the slide itself, tied back to the def rather than to the logger's own arithmetic:
+# stale Part::strutComp or the wrong def field here reddens this while drawgap= still looks
+# plausible.
+CHECK all(abs(r["slide"] - (r["travel"] - r["comp"] - 0.02)) < 0.002 for r in leglog if r["comp"] > 0)
 # The load-headroom guard: the spring carries the hull (0.087..0.097 m in) and is not at its
 # stop. A hull heavy enough that W/(n*k) reaches travel stops being held by its legs and
 # starts being held by hull-vs-terrain collision, which is the scrub/pump regime wheel.h

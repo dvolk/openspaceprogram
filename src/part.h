@@ -89,6 +89,13 @@ struct Part {
        slewed angle, so they cannot disagree about where the plate is. */
     double controlHinge = 0.0;
     double controlHingeRateMax = 0.0;
+    /* LANDING STRUT compression (m). Transient like controlDefl (not saved -- it is
+       implied by the hull pose and the contact, and a hull off the ground has none):
+       Vehicle::applyGroundForces writes it every substep for a gear wheel or a leg, zero
+       when that strut holds no load. Render-only -- Vehicle::Draw slides the mesh by
+       wheel::visualSlide() so the drawn wheel/footpad keeps its authored float above the
+       deck whatever the stroke (#1166). The ground law itself never reads it back. */
+    double strutComp = 0.0;
     /* TRIM (deg, #492): the standing command this control surface is held at when
        nothing is asking it for travel. Saved with the part (ShipPart::trim authored
        it, the part window edits it), unlike the deflection above, which is

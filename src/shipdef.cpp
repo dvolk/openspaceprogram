@@ -35,8 +35,8 @@ PartDef::PartDef()
       control_area(0.0), control_axis(ControlAxis::Pitch), cl_control(0.0),
       max_deflection(0.0), hinge_rate(glm::radians(kDefaultHingeRateDeg)), chute_area(0.0),
       wheel_radius(0.0), wheel_travel(0.0), wheel_spring(0.0), wheel_damp(0.0),
-      wheel_steer(0.0),
-      leg_foot(0.0), leg_travel(0.0), leg_spring(0.0), leg_damp(0.0) {
+      wheel_steer(0.0), wheel_float(0.0),
+      leg_foot(0.0), leg_travel(0.0), leg_spring(0.0), leg_damp(0.0), leg_float(0.0) {
     capacity.resize((int)ResourceType::Num, 0.0);
     propellant_rate.resize((int)ResourceType::Num, 0.0);
 }
@@ -1009,12 +1009,19 @@ PartsCatalog load_parts_catalog(const char *path) {
         d.wheel_spring = optNumber(pv, "wheel_spring", 0.0, ctx, "N/m");
         d.wheel_damp   = optNumber(pv, "wheel_damp", 0.0, ctx, "N s/m");
         d.wheel_steer  = optNumber(pv, "wheel_steer", 0.0, ctx, "deg");
+        d.wheel_float  = optNumber(pv, "wheel_float", 0.0, ctx, "m");
         if(d.wheel_radius < 0.0 || d.wheel_travel < 0.0 || d.wheel_spring < 0.0
-           || d.wheel_damp < 0.0 || d.wheel_steer < 0.0) {
+           || d.wheel_damp < 0.0 || d.wheel_steer < 0.0 || d.wheel_float < 0.0) {
             throw std::runtime_error(ctx + "wheel fields must be >= 0");
         }
         if(d.wheel_steer > 90.0) {
             throw std::runtime_error(ctx + "\"wheel_steer\" must be <= 90 (deg)");
+        }
+        if(d.wheel_float > d.wheel_travel) {
+            /* The drawn float is carved out of the spare stroke (wheel::visualSlide), so a
+               float past the stroke asks the mesh to stand clear of the deck even with the
+               strut fully stretched -- the wheel would hang below where the contact is. */
+            throw std::runtime_error(ctx + "\"wheel_float\" must be <= \"wheel_travel\"");
         }
         if(d.wheel_radius > 0.0 && (d.wheel_travel <= 0.0 || d.wheel_spring <= 0.0)) {
             throw std::runtime_error(ctx + "\"wheel_radius\" > 0 requires "
@@ -1028,9 +1035,13 @@ PartsCatalog load_parts_catalog(const char *path) {
         d.leg_travel = optNumber(pv, "leg_travel", 0.0, ctx, "m");
         d.leg_spring = optNumber(pv, "leg_spring", 0.0, ctx, "N/m");
         d.leg_damp   = optNumber(pv, "leg_damp", 0.0, ctx, "N s/m");
+        d.leg_float  = optNumber(pv, "leg_float", 0.0, ctx, "m");
         if(d.leg_foot < 0.0 || d.leg_travel < 0.0 || d.leg_spring < 0.0
-           || d.leg_damp < 0.0) {
+           || d.leg_damp < 0.0 || d.leg_float < 0.0) {
             throw std::runtime_error(ctx + "leg fields must be >= 0");
+        }
+        if(d.leg_float > d.leg_travel) {
+            throw std::runtime_error(ctx + "\"leg_float\" must be <= \"leg_travel\"");
         }
         if(d.leg_foot > 0.0 && (d.leg_travel <= 0.0 || d.leg_spring <= 0.0)) {
             throw std::runtime_error(ctx + "\"leg_foot\" > 0 requires "

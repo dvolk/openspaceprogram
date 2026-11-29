@@ -643,6 +643,14 @@ struct PartDef {
     double wheel_spring;   // N/m, suspension stiffness
     double wheel_damp;     // N s/m, suspension damping
     double wheel_steer;    // deg, max nose-wheel deflection (0 = fixed)
+    /* The DRAWN float (m, #1166): how far above the deck the art wants this wheel to sit
+       when the strut is loaded. `travel` is measured from the strut fully stretched, so
+       the spare stroke used to BE the visible gap (gap + comp == travel) and cutting it
+       cut the cushion too. Vehicle::Draw slides the mesh by wheel::visualSlide(), which
+       holds this figure instead. Draw-only: the collision hull keeps the nominal pose, so
+       the strut keeps all of `travel` as clearance. NOT the same thing as wheel.h's
+       "designed ride" (kRideStroke), which is a compression. */
+    double wheel_float;
 
     bool isGearWheel() const { return wheel_radius > 0.0; }
 
@@ -658,6 +666,7 @@ struct PartDef {
     double leg_travel;   // m, crush stroke
     double leg_spring;   // N/m, suspension stiffness
     double leg_damp;     // N s/m, suspension damping
+    double leg_float;    // m, the DRAWN float (#1166); see wheel_float above
 
     bool isLeg() const { return leg_foot > 0.0; }
 

@@ -208,8 +208,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1151-a-pre-docked-hull-splits-in-two.txt` | invariant | A ship def that carries a dock can be taken apart in flight. |
 | `flight/1151-b-pre-docked-pair-mates-back-together.txt` | invariant | An authored seam is a real dock: take the pair apart and the docking rules put it back. |
 | `flight/1153-a-dock-snaps-the-seam-shut.txt` | invariant | A pair that captures tilted welds straight: the donor is moved by about the air and the tilt, and the mated seam is left with neither. |
-| `flight/1158-a-legs-stand-close-to-their-feet.txt` | golden | A landed hull's drawn footpads rest within 0.07 m of the ground, on suspension that has neither gone slack nor reached its bump stops. |
-| `flight/1158-b-gear-stands-close-on-the-runway.txt` | golden | A geared hull's drawn tyres touch the runway within 0.1 m, with suspension stroke left over. |
+| `flight/1158-a-legs-stand-close-to-their-feet.txt` | golden | A landed hull floats on suspension that has neither gone slack nor reached its bump stops, and its drawn footpads sit 0.03 m off the ground. |
+| `flight/1158-b-gear-stands-close-on-the-runway.txt` | golden | A geared hull's drawn tyres sit 0.03 m off the runway, with suspension stroke left over. |
 | `flight/1158-c-short-strut-catches-a-hop.txt` | golden | A legged hull that hops off its pads and comes down at 6 m/s does not reach its bump stops, tip, or keep bouncing. |
 | `flight/1164-a-alt-dims-rcs-authority.txt` | invariant | Holding Alt cuts RCS authority to a third -- the translation ask AND the pointing rows -- without re-rating the ring, and letting go brings the whole ring back (#1164). |
 | `flight/1164-b-alt-composes-with-the-rcs-dials.txt` | invariant | Alt's third multiplies the Systems dials rather than replacing them: a hull dialed to 50 % and held with Alt asks a sixth, and the pointing rows take the same two cuts (#1164, #1067, #1124). |

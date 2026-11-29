@@ -1772,6 +1772,7 @@
       "wheel_spring": 25000.0,
       "wheel_damp": 3000.0,
       "wheel_steer": 0.0,
+      "wheel_float": 0.02,
       "nodes": [
         {
           "id": "srf",
@@ -1807,6 +1808,7 @@
       "wheel_spring": 25000.0,
       "wheel_damp": 3000.0,
       "wheel_steer": 20.0,
+      "wheel_float": 0.02,
       "nodes": [
         {
           "id": "srf",
@@ -1841,6 +1843,7 @@
       "leg_travel": 0.15,
       "leg_spring": 60000.0,
       "leg_damp": 8000.0,
+      "leg_float": 0.02,
       "nodes": [
         {
           "id": "srf",

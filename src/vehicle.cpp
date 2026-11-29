@@ -5772,11 +5772,13 @@ void Vehicle::applyGroundForces(double h) {
         const double reach = R + T + 0.2;   // a little slop past full extension
         glm::dvec3 hit, n;
         double dist;
+        p->strutComp = 0.0;   // no ray, no load: the mesh hangs at full extension
         if(!groundContact(axle, down, reach, dist, hit, n)) { continue; }
         /* Not clamped at travel: past the free stroke the bump stop keeps working, which
            is the whole point of it (#1254) -- clamping here is what handed the rest of a
-           firmer-than-1.2-m/s landing to Bullet collision. */
+           firmer-than-1.3-m/s landing to Bullet collision. */
         const double compression = std::clamp((R + T) - dist, 0.0, wheel::kStopMax * T);
+        p->strutComp = compression;   // what the mesh draws against (#1166); the law does not read it
         double spring = d.wheel_spring * gain, damp = d.wheel_damp * gain;
         if(compression <= 0.0) { continue; }   // airborne: no force
         /* The ground is stationary in the ship's frame: terrain and pads are
@@ -5860,8 +5862,10 @@ void Vehicle::applyGroundForces(double h) {
         const double reach = pad + T + 0.2;
         glm::dvec3 hit, n;
         double dist;
+        p->strutComp = 0.0;   // no ray, no load (as in the gear loop)
         if(!groundContact(foot, down, reach, dist, hit, n)) { continue; }
         const double compression = std::clamp((pad + T) - dist, 0.0, wheel::kStopMax * T);
+        p->strutComp = compression;   // what the mesh draws against (#1166)
         double spring = d.leg_spring * gain, damp = d.leg_damp * gain;   // same group, same factor
         if(compression <= 0.0) { continue; }   // airborne: no force
         const glm::dvec3 vRel = vel;
@@ -5916,7 +5920,8 @@ void Vehicle::logLegContacts(double t) {
        prints an 86 km "float", and partWorldPose would dereference hull). */
     if((gearParts.empty() && legParts.empty()) || hull == nullptr || !hullInWorld()) { return; }
     const std::string name = displayName();
-    auto row = [&](Part *p, const char *kind, double travel, double spring, double damp) {
+    auto row = [&](Part *p, const char *kind, double travel, double flt,
+                   double spring, double damp) {
         glm::dvec3 origin; glm::dmat3 pRot;
         partWorldPose(p, origin, pRot);
         /* The drawn bottom, as the min over the hull verts. Missing geometry is
@@ -5939,9 +5944,16 @@ void Vehicle::logLegContacts(double t) {
             return;
         }
         const double comp = std::clamp((mesh + travel) - dist, 0.0, wheel::kStopMax * travel);
-        printf("[leglog] t=%.3fs ship=\"%s\" %s uid=%llu mesh=%.3f m gap=%.3f m comp=%.3f m travel=%.3f k=%.0f N/m c=%.0f N s/m\n",
+        /* `gap` is the collision-relevant one: the nominal (undrawn) mesh bottom to the
+           deck, which is what the strut has left of its travel. `slide` is how far the
+           mesh is DRAWN down that axis and `drawgap` is what the player actually sees
+           under the wheel (#1166) -- the two are only equal when slide is 0. Pinning both
+           is what stops a future change silently re-welding them. */
+        const double slide = wheel::visualSlide(travel, comp, flt);
+        printf("[leglog] t=%.3fs ship=\"%s\" %s uid=%llu mesh=%.3f m gap=%.3f m comp=%.3f m"
+               " travel=%.3f slide=%.3f drawgap=%.3f k=%.0f N/m c=%.0f N s/m\n",
                t, name.c_str(), kind, (unsigned long long)p->uid, mesh, dist - mesh,
-               comp, travel, spring, damp);
+               comp, travel, slide, dist - mesh - slide, spring, damp);
     };
     /* k= and c= are the rates the ground pass is USING, so a hull that out-rates
        its catalogue strut shows the sized numbers here rather than ones the sim no
@@ -5950,10 +5962,12 @@ void Vehicle::logLegContacts(double t) {
        intuitive sqrt(k) would shrink it as k grows. */
     const double gain = strutGain();   // the same call the ground pass makes
     for(Part *p : gearParts) {
-        row(p, "gear", p->def->wheel_travel, p->def->wheel_spring * gain, p->def->wheel_damp * gain);
+        row(p, "gear", p->def->wheel_travel, p->def->wheel_float,
+            p->def->wheel_spring * gain, p->def->wheel_damp * gain);
     }
     for(Part *p : legParts) {
-        row(p, "leg", p->def->leg_travel, p->def->leg_spring * gain, p->def->leg_damp * gain);
+        row(p, "leg", p->def->leg_travel, p->def->leg_float,
+            p->def->leg_spring * gain, p->def->leg_damp * gain);
     }
 }
 
@@ -7741,7 +7755,26 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
         if(p->def != nullptr && p->def->control_area > 0.0 && p->controlDefl != 0.0) {
             pr = glm::mat3_cast(controlSurfaceVisualRot(p->controlDefl, pr)) * pr;
         }
-        const glm::dmat4 model = glm::translate(pp) * glm::dmat4(pr);
+        /* A landing strut TELESCOPES (#1166). `travel` is measured from the strut fully
+           stretched, so the stroke it has not used used to be the air under the wheel --
+           gap + comp == travel -- and shortening it to fix the look shortened the landing
+           cushion with it. The mesh now slides along the part's own strut axis (-Z, the
+           axis applyGroundForces rays down) by the spare stroke less the authored float,
+           so the drawn wheel/footpad holds `wheel_float`/`leg_float` of clearance whatever
+           the compression. Draw-only: the collision hull keeps the part's nominal pose, so
+           the strut still owns all of its travel as clearance. */
+        double slide = 0.0;
+        if(p->def != nullptr) {
+            if(p->def->isGearWheel()) {
+                slide = wheel::visualSlide(p->def->wheel_travel, p->strutComp,
+                                           p->def->wheel_float);
+            } else if(p->def->isLeg()) {
+                slide = wheel::visualSlide(p->def->leg_travel, p->strutComp,
+                                           p->def->leg_float);
+            }
+        }
+        const glm::dmat4 model = glm::translate(pp) * glm::dmat4(pr)
+                                 * glm::translate(glm::dvec3(0.0, 0.0, -slide));
         /* A person, not a module: the flat green texture is tinted per kerbal
            (crew.h), so kerbals who walk at the same time are not clones. A
            seated suit is not in `parts` and a pad suit is not drawn at all, so

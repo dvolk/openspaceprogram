@@ -1,8 +1,9 @@
 # THE OTHER HALF OF SHORTENING THE STRUT (#1158). 1158-a and 1158-b buy a smaller visible
-# float by cutting leg_travel from 0.4 to 0.15, and the same number is the whole landing
-# stroke: compression is clamped to travel. This case lands on the shortened strut hard enough
-# to find out what that costs, because "it stands lower" is worthless if the hull then bottoms
-# out and tips.
+# float by cutting leg_travel from 0.4 to 0.15, and at the time the same number was the whole
+# landing stroke: compression is clamped to travel. This case lands on the shortened strut hard
+# enough to find out what that costs, because "it stands lower" is worthless if the hull then
+# bottoms out and tips. (#1166 has since un-welded the two, so the float no longer has to be
+# bought with stroke -- but the clamp is still there, so the cost this case pins is real.)
 #
 # Stage after 0.5 s, throttle for 500 ms (T; the keys are SIM-clocked under --sim-steps,
 # #472): the racer_legs hull reaches alt 11.9 m and comes back at 6.38 m/s (t=2.5). It does
@@ -29,8 +30,9 @@
 # And stroke length is NOT what saves a genuinely bad landing: measured arrivals of 15.7 m/s
 # tip the hull (nose.z goes to -0.35..-0.42, |w| peaks 1.5..2.0 rad/s) at travel 0.20, 0.15 and
 # 0.13 alike -- again on the pre-#1171 hull, and the 9 m/s row above points the same way on the
-# current one. What a landing needs is a strut that stays spring-borne, not a longer one --
-# hence #1166, which would take the float out of the picture entirely.
+# current one. What a landing needs is a strut that stays spring-borne, not a shorter one --
+# which is why #1166 un-welded the drawn float from the stroke: now travel can grow without the
+# hull appearing to stand on stilts, and this case's premise stops being a trade-off.
 NAME short-strut-catches-a-hop
 CLAIM A legged hull that hops off its pads and comes down at 6 m/s does not reach its bump stops, tip, or keep bouncing.
 KIND golden
@@ -52,9 +54,11 @@ CHECK mass[-1]["mass"] < mass[0]["mass"]
 # It really flew: 3.5 m of climb over the run (spawn rest 8.4 m), and a fast arrival.
 CHECK max(d["alt"] for d in dbg) > 11.0
 CHECK max(d["v"] for d in dbg) > 5.0
-# The legs left the ground during the hop. gap is the drawn footpad's distance to the terrain
-# under the hull, and on a planet groundContact's analytic fall-through answers however far
-# away it is (8.8 m at the top of this hop), so a large gap IS the airborne row.
+# The legs left the ground during the hop. gap is the nominal contact face's height above the
+# terrain (since #1166 the collision hull stays at its nominal pose, so this is stroke
+# clearance rather than what the eye sees; drawgap= is the drawn pad), and on a planet
+# groundContact's analytic fall-through answers however far away it is (8.8 m at the top of
+# this hop), so a large gap IS the airborne row.
 CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 1.0
 # The clamp never engaged: compression stayed under travel (peak 0.138 of 0.15), so the spring
 # was holding the hull rather than the leg sitting solid on its stop.
@@ -65,6 +69,12 @@ CHECK all(r["comp"] < r["travel"] for r in leglog)
 CHECK all(abs(r["mesh"] - 0.05) < 0.005 for r in leglog)
 CHECK max(r["comp"] for r in leglog) > 0.05
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)
+# #1166 on a hop: while a leg is slack its mesh hangs at the end of its travel, so slide=
+# reads travel - leg_float = 0.130 and drawgap= stays the pad's actual height above the
+# terrain. A slide that stopped tracking compression, or a pad drawn through the ground,
+# reddens here rather than looking merely odd in a screenshot.
+CHECK all(abs(r["slide"] - (r["travel"] - 0.02)) < 0.002 for r in leglog if r["comp"] == 0.0)
+CHECK all(r["drawgap"] > 0.0 for r in leglog)
 # Upright the whole way, including the rebound row (worst 0.9897).
 CHECK all(a["nose"][2] > 0.98 for a in att)
 # And it settles: no residual rock after the bounce, and standing still at the end.

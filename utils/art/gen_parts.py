@@ -655,6 +655,11 @@ EXTRA_FIELDS = {
     # the light hulls pass through the rule untouched.
     "gear":              {"mass": 30.0, "wheel_travel": 0.15, "wheel_spring": 25000.0,
                           "wheel_damp": 3000.0, "wheel_steer": 0.0,
+                          # wheel_float: the DRAWN clearance (#1166). The mesh slides down
+                          # its strut axis by the spare stroke (src/wheel.h::visualSlide),
+                          # so the visible float is this number rather than travel-comp.
+                          # 0.02 reads as rubber on the deck without a visible gap.
+                          "wheel_float": 0.02,
                           "nodes": [{"id": "srf", "pos": [0.0, 0.0, 0.65],
                                      "dir": [0.0, 0.0, 1.0], "surface": True}]},
     "fuel_link":         {"fuel_link": True},
@@ -684,6 +689,11 @@ EXTRA_FIELDS["gear_nose"] = dict(EXTRA_FIELDS["gear"], wheel_steer=20.0)
 # 0.032 at 0.15 (e2e 1158-c). 1158-a/c pin the float and the reserve.
 EXTRA_FIELDS["leg"] = {"mass": 40.0, "leg_foot": 0.05, "leg_travel": 0.15,
                        "leg_spring": 60000.0, "leg_damp": 8000.0,
+                       # leg_float: the DRAWN clearance (#1166), the leg's twin of
+                       # wheel_float. Since the mesh telescopes, "travel is the float AND
+                       # the landing stroke" -- the sentence this note used to carry, and
+                       # the reason #1158 could not have both -- is no longer true.
+                       "leg_float": 0.02,
                        "nodes": [{"id": "srf", "pos": [-0.986, 0.0, 2.6],
                                   "dir": [-1.0, 0.0, 0.0], "surface": True}]}
 

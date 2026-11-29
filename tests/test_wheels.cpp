@@ -564,6 +564,37 @@ int main() {
         CHECK_TRUE(newW > 8.0 * oldFree, "measured, that is an order of magnitude more strut");
     }
 
+    /* THE DRAWN STRUT (#1166). visualSlide() is the whole render rule: the collision hull
+       stays at the nominal pose and keeps travel - comp of clearance, while the mesh moves
+       down the strut by (travel - comp) - float, so the gap the eye sees is the authored
+       float at every compression. That un-welds the two quantities #1166 found tangled:
+       the ride height (travel - W/nk) and the stroke the spring has used are no longer the
+       same number wearing two hats. */
+    {
+        const double T = 0.4, flt = 0.02;
+        CHECK_NEAR(wheel::visualSlide(T, T, flt), -flt, 1e-12,
+                   "solid on its stop: the pad draws ABOVE where it was placed");
+        CHECK_NEAR(wheel::visualSlide(T, 0.0, flt), T - flt, 1e-12,
+                   "fully stretched: the pad draws at the end of its travel");
+        CHECK_NEAR(wheel::visualSlide(T, T - flt, flt), 0.0, 1e-12,
+                   "no slide at all at the authored pose");
+        // The point of the whole thing: what the player sees does not move while the strut
+        // works, from fully stretched through the bump stop.
+        for(double comp = 0.0; comp <= wheel::kStopMax * T + 1e-12; comp += T / 10.0) {
+            const double drawn = (T - comp) - wheel::visualSlide(T, comp, flt);
+            CHECK_NEAR(drawn, flt, 1e-12, "the drawn float holds while the strut works");
+        }
+        CHECK_TRUE(wheel::visualSlide(T, wheel::kStopMax * T, flt) < 0.0,
+                   "bottomed out, the pad draws up rather than through the deck");
+        // The shipped gear (travel 0.15, float 0.02) at the compression the game actually
+        // parks it at, and at the end of the stop. The second line is the #1158 hover: with
+        // no slide, a bottomed-out 0.15 m strut showed its pad 150 mm in the air.
+        CHECK_NEAR(wheel::visualSlide(0.15, 0.086, 0.02), 0.044, 1e-3,
+                   "the shipped gear, parked: 44 mm of slide");
+        CHECK_NEAR(wheel::visualSlide(0.15, 0.15 * wheel::kStopMax, 0.02), -0.0575, 1e-3,
+                   "and at the stop: 57 mm up, not 150 mm down");
+    }
+
     printf("test_wheels: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
