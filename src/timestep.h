@@ -14,17 +14,21 @@
 constexpr double kMaxSubStep = 0.1;
 constexpr int kMaxSubSteps = 2000;
 
-/* How many logic ticks one frame may catch up (tick.cpp's spiral-of-death cap):
-   kMaxCatchUpTicks / physics_hz seconds of hitch tolerance before the leftover
-   wall time is discarded rather than simulated. A player wants this finite -- a
+/* How many FRAMES one frame may catch up (tick.cpp's spiral-of-death cap):
+   kMaxCatchUpFrames / physics_hz seconds of hitch tolerance before the leftover
+   wall time is discarded rather than simulated. Counted in frames rather than
+   ticks because a frame's debt scales with --time-accel off rails (#1269), while
+   the hitch tolerance a player wants does not. A player wants this finite -- a
    game that came back from a stall should not spend ten seconds simulating the
    stall. A --timeout-driven run must know what it cost, hence Game::
    sim_seconds_dropped (#402) and main.cpp's report. */
-constexpr int kMaxCatchUpTicks = 10;
+constexpr int kMaxCatchUpFrames = 10;
 
 inline int substepCount(double step, double maxSubStep = kMaxSubStep) {
-    /* --max-sub-step (#1266) puts a warp-10 tick on warp 1's 5.56 ms substep
-       (30 instead of 3) so "is the 10x band just coarse steps?" is measurable.
+    /* --max-sub-step (#1266) asks for a finer h than the shipped cap gives. Since
+       #1269 an off-rails tick is one dt at every warp rung, so the ticks that need
+       it are the rails ones (step = dt*time_accel) and an off-rails run at a slow
+       --physics-hz; on a 60 Hz off-rails tick the floor of 3 already gives 5.56 ms.
        It can only make h FINER: the floor of 3 still pins h >= step/3, and every
        kMaxSubStep citation elsewhere is a coarsest-h bound, so none of them moves.
        0 = the shipped cap, which is what every run that does not ask gets;
@@ -40,7 +44,7 @@ inline int substepCount(double step, double maxSubStep = kMaxSubStep) {
 }
 
 /* --sim-steps (cli.cpp) keys a scripted run's input schedules and log gates to
-   TICKS RUN, not to the wall clock and not to g.time.
+   FRAMES RUN, not to the wall clock and not to g.time.
 
    Not g.time, even though that is the sim clock: a mid-run save load or New Game
    rewrites g.time (save.cpp's setTime, game.cpp's newGame), so a base captured at
@@ -48,13 +52,16 @@ inline int substepCount(double step, double maxSubStep = kMaxSubStep) {
    undefined behaviour, which in practice quietly guts the log gates. A paused sim
    also freezes g.time while the step budget keeps draining, so the scripted
    presses never fall due at all. Both were reproduced in review.
-   Ticks run is monotone by construction, and it matches what the option
+   Frames run is monotone by construction, and it matches what the option
    promises: N steps at --physics-hz is N/hz seconds of RUN time. Sim seconds are
-   a different number -- at --time-accel 100 one tick is 100xdt of sim but still
-   only dt of run -- and this clock deliberately tracks the run. */
-inline uint32_t scriptedClockMs(long long ticksRun, double dt) {
-    if(ticksRun < 0) { ticksRun = 0; }
-    const double ms = (double)ticksRun * dt * 1000.0;
+   a different number, and NOT the tick count either: off rails a frame runs
+   --time-accel ticks (#1269), so counting ticks here would shorten every warped
+   case's press schedule by its warp the moment warp started buying ticks. On
+   rails one frame still carries dt*time_accel of sim but only dt of run, and this
+   clock deliberately tracks the run. */
+inline uint32_t scriptedClockMs(long long framesRun, double dt) {
+    if(framesRun < 0) { framesRun = 0; }
+    const double ms = (double)framesRun * dt * 1000.0;
     // Round rather than truncate: N steps at 60 Hz must land exactly on the log
     // interval, or the run's last row falls off the end.
     double whole = std::llround(ms);

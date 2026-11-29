@@ -434,10 +434,11 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
         armRcs(glm::dvec3(0.0));   // hanging, not flying
         glm::dvec3 A, B, out;
         ladderSegment(A, B, out);
-        /* The tick spans g.dt * time_accel of sim time (tick.cpp's substep
-           loop); the hold target must advance on the SAME clock or the climb
-           crawls at physics warp while the ship's physics runs full speed. */
-        ladderS = glm::clamp(ladderS + climbDir * kClimbSpeed * g.dt * g.time_accel,
+        /* The tick spans g.tickSim() of sim time (tick.cpp's substep loop), which
+           off rails is one dt whatever the warp; the hold target must advance on
+           the SAME clock or the climb crawls at physics warp while the ship's
+           physics runs full speed. */
+        ladderS = glm::clamp(ladderS + climbDir * kClimbSpeed * g.tickSim(),
                              0.0, glm::length(B - A));
         if(jumpWanted) {
             /* SPACE on a ladder: let go with an outward kick. The space law

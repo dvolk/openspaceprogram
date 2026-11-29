@@ -24,9 +24,11 @@ KIND invariant
 ARGS --startship stager,res/ships/stager.json,Moho,pad --ascent 220e3 --time-accel 10
 ARGS --ascent-log --orbit-log --orbit-interval 1 --mass-log
 ARGS --sim-steps 6000 --timeout 200 --no-paint
-# 6000 logic ticks is ~1000 s of sim at warp 10 (0.1667 s of sim a tick), and the
+# 6000 scripted FRAMES is ~1000 s of sim at warp 10 (#1269: a frame runs 10 ticks
+# of 1/60 s each, so the frame is still 0.1667 s of sim and --sim-steps still
+# means run time), and the
 # Done verdict hands the clock back to 1x (#612). The verdict lands at ~910 s, so
-# ~5400 ticks buy the flight and the last ~600 ticks are worth ~10 s: enough
+# ~5400 frames buy the flight and the last ~600 are worth ~100 s: enough
 # margin to see a stall, not enough to run the case long.
 LIMIT 60
 EXPECT Autopilot: ascent armed on 'stager'
@@ -39,11 +41,17 @@ EXPECT autopilot press: staged
 EXPECT Stage: dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
 FORBID autopilot press: refused
 FORBID phase=failed
-# The mass the ask was sized against (3516.62 kg spawn, 7 parts; the dropped
-# stage is 633.03 kg of it). Red here means 220 km is no longer a two-stage hop
-# on Moho, so re-derive the ask -- see the header -- rather than widen the bands.
+# The mass the ask was sized against (7 parts; the dropped stage is 633.03 kg of
+# it). Read this as a SAMPLE, not as the spawn figure: --mass-log's own cadence
+# puts the first row at t=4.850 s, after ~3 s of burn, so the number moves when
+# anything that changes the throttle history moves -- #1269 (off rails a tick is
+# one 1/--physics-hz slice of sim at every warp, so this autopilot now updates at
+# 60 Hz at 10x instead of 6) shifted it 3516.62 -> 3518.32 with the flight and the
+# press untouched. The spawn-time pin is the 633.03 dropped-stage row below, which
+# did not move. Red here means 220 km is no longer a two-stage hop on Moho, so
+# re-derive the ask -- see the header -- rather than widen the bands.
 CHECK len(mass) >= 4
-CHECK mass[0]["ship"] == "stager" and mass[0]["parts"] == 7 and abs(mass[0]["mass"] - 3516.62) < 1.0
+CHECK mass[0]["ship"] == "stager" and mass[0]["parts"] == 7 and abs(mass[0]["mass"] - 3518.32) < 1.0
 CHECK any(m["ship"] == "stager Decoupler (2m)" and m["parts"] == 3 and abs(m["mass"] - 633.03) < 1.0 for m in mass)
 # The mission the press exists for: the press row above says the stage was dry,
 # so without it the law has no thrust and the phase ends Failed with "the tanks

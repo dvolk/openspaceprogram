@@ -927,7 +927,7 @@ ORBINFO_RE = re.compile(
     r"energy=([-\d.e+]+) J/kg"
 )
 # What a --timeout run says about its own sim clock (#402): "the sim advanced X s
-# in Y s of wall clock", and the WARNING that follows it when the 10-tick catch-up
+# in Y s of wall clock", and the WARNING that follows it when the 10-frame catch-up
 # cap threw some of the remaining wall time away. Before that line existed a
 # wall-clock run reported only its wall cutoff, so `--timeout 180 --time-accel 4`
 # read as 720 s of flight and could quietly have been 437 s of it -- a factor that

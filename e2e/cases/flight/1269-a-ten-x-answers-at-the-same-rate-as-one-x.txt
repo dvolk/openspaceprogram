@@ -1,0 +1,53 @@
+# WARP BUYS TICKS, IT DOES NOT COARSEN THEM (#1269).
+#
+# Off rails, one logic tick is one 1/--physics-hz slice of sim at EVERY rung, so a
+# warp-10 frame runs 10 ticks and every once-per-tick pass -- the actuator solve, SAS,
+# staging, proximity, the ground contact -- keeps the 60 Hz rate it is tuned against.
+# Before this, the ladder was decimal (1 then 10, rails from 11) and the 10x rung took
+# one 166.7 ms tick per frame: the game answered six times a second instead of sixty,
+# and "flying at 10x is a different flight" was the symptom rather than a mystery.
+#
+# What this case pins is the RATE, because the rate is arithmetic: with --physics-hz 60
+# each tick runs substepCount(1/60) = 3 Bullet substeps, so contact instants land on a
+# 1/180 s grid and one second of sim holds exactly 180 of them whatever --time-accel.
+# Under the old shape the same window held 18 -- the run was 10x quieter and no golden
+# number in any case said so.
+#
+# The identity this is standing in for was measured directly, not inferred from these
+# counts: the same hull on the same control schedule, run at warp 1, 2, 4 and 10 with
+# --sim-steps 60000/w and press ms scaled by 1/w, with --hold-jobs 0,100000000 so the
+# terrain job pool cannot move the surface under it (#475/#1262). All four printed
+# BYTE-IDENTICAL [grndlog] streams -- 83693 rows, t= stamps included. Drop the job
+# hold and the streams split, but at t=111 s rather than t=0, and the split is the job
+# pool's wall-clock scheduling, not the rung.
+#
+# Two things this change does NOT claim. (1) The scripted clocks still count RUN
+# milliseconds (one frame = 1/--physics-hz of run at any rung), so a press schedule
+# meant to fly the same trajectory across rungs scales its ms by 1/warp -- see the
+# 1216 pair -- and at 10x the press edge lands on a 166.7 ms grid of SIM time, which is
+# why 1216's arrival retunes jump in ~4 m/s steps. (2) Rails warp keeps dt*time_accel
+# per tick on purpose: one conic evaluation is cheap and 10^7 ticks per frame is not an
+# option, so anything above kRailsWarp is exempt from everything above.
+NAME ten-x-answers-at-the-same-rate-as-one-x
+CLAIM At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces.
+KIND invariant
+ARGS --time-accel 10 --sim-steps 400 --hold-jobs 0,100000000
+ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
+ARGS --ground-log --no-paint
+ARGS --sim-press 500,0,O,1000,520,T
+LIMIT 60
+EXPECT [grndlog]
+FORBID error:
+# Non-vacuous: the whole 66.7 s window is full of contact rows.
+CHECK len(grndlog) >= 1000
+# THE PIN. t=5..6 s is mid roll on the deck, so contact is continuous there and the
+# window holds every substep instant: 1 s / (1/180 s) = 180. The old shape read 18.
+CHECK len({r["t"] for r in grndlog if 5.0 <= r["t"] < 6.0}) == 180
+# Same arithmetic from the other side: no two consecutive instants are further apart
+# than one substep plus the stamp's 3-decimal rounding.
+CHECK (lambda ts: max(b - a for a, b in zip(ts, ts[1:])) < 0.007)(sorted({r["t"] for r in grndlog if 5.0 <= r["t"] < 6.0}))
+# Not one gear echoing: the window carries all three, each pushing with a real
+# share of a 4 t hull. (slip= stays ~0 here because the tires are rolling free, so
+# it cannot be the non-vacuity witness.)
+CHECK len({r["uid"] for r in grndlog if 5.0 <= r["t"] < 6.0}) == 3
+CHECK max(r["Fn"] for r in grndlog if 5.0 <= r["t"] < 6.0) > 1000.0

@@ -6710,7 +6710,8 @@ void Vehicle::dropDrainWindow() {
 }
 
 /* --drain-log's sampler: called on every tick the sim steps this ship, with
-   the sim time that tick advanced by (g.dt * g.time_accel). Each sample adds
+   the sim time that tick advanced by (Game::tickSim: one --physics-hz tick off
+   rails at any warp, dt*time_accel on rails). Each sample adds
    one tick's spend to the running totals, so the rows tile the timeline --
    whatever the warp, every sim second between two prints is counted exactly
    once. The step is the caller's, not a difference of this ship's clock: a
@@ -9830,7 +9831,8 @@ RailEnd Vehicle::railAdvance(double t, const double step) {
    Bill the hop the hull SPENT on rails, not the one it happens to land in: `railAdvance`
    clears `onRails` when the conic reaches the air, and a rails-warp tick never runs the
    substep loop (tick.cpp picks one branch or the other), so a guard on the POST-advance
-   `onRails` gave the landing hop -- `g.dt * time_accel` of sim, 500 s at warp 10000x --
+   `onRails` gave the landing hop -- the rails tick's `g.tickSim`, which is
+   `dt * time_accel`, 500 s at warp 10000x --
    to nobody. Measured: `power_test` met the atmosphere 41.9 Wh lighter than the watts in
    its own rows say, and a hull that warps all the way down gets exactly one such hop
    (#898). A hop that ends parked on the ground was always billed, because RailEndGround

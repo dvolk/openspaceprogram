@@ -890,6 +890,23 @@ struct Game {
     double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;
     const double dt = 1.0 / args.physics_hz;   // --physics-hz (60 default)
+    /* How far one logic tick advances AT THE RUNG THE GAME IS ON right now: one
+       dt at every off-rails warp -- warp buys ticks, not coarser ones, so every
+       once-per-tick pass keeps the --physics-hz rate it is tuned against (#1269)
+       -- the whole dt*time_accel hop on rails, where one conic evaluation is
+       cheap enough to take the hop and 10^7 ticks per frame is not, and 0 while
+       paused.
+       A function, not a field armed once a frame, because the tick loop changes
+       time_accel mid-tick: a control wake leaving the rails (tick.cpp:308/:328),
+       Game::updateProximity waking a railed hull, the autopilot handing the clock
+       back after a mission. A frame-armed value carries the OLD rung into the
+       integrator -- measured: --time-accel 100 with a W press at 1 s ran one full
+       1.667 s hop through Bullet's substep loop, so the run reported 102.65 s of
+       sim where 101.00 is right. At max warp that is 166,666 s in one tick. */
+    double tickSim() const {
+        return (time_accel > 0 && time_accel < kRailsWarp) ? dt
+                                                           : dt * (double)time_accel;
+    }
     // Counts TICKS, not the Bullet substeps inside each one.
     long long logic_ticks = 0;
 
@@ -950,11 +967,13 @@ struct Game {
     bool openRecorder(Uint32 now_ms);
 
     /* --sim-steps (cli.cpp) makes a scripted run reproducible (#472): exactly one
-       tick per frame and a fixed number of ticks. The step count alone is not
-       enough -- a --sim-press on the wall clock lands on a different tick on a
-       faster machine, and a wall-gated log row samples a different substep -- so
-       the two clocks below switch together when the mode is on, and stay exactly
-       as they were (process-relative for the logs, loop-relative for the
+       tick's worth of accumulator per frame and a fixed number of FRAMES. Off
+       rails a frame then runs --time-accel of those ticks (#1269), which is why
+       the unit is named for the frame rather than the tick. The step count alone
+       is not enough -- a --sim-press on the wall clock lands on a different tick
+       on a faster machine, and a wall-gated log row samples a different substep
+       -- so the two clocks below switch together when the mode is on, and stay
+       exactly as they were (process-relative for the logs, loop-relative for the
        schedules) when it is off. Off is the player's choice for good reasons: a
        sim-clock log gate goes quiet while paused and fires on every tick at warp
        (#374).
@@ -973,15 +992,25 @@ struct Game {
        mode they follow frame rate by design. [porkchop] depends on job timing
        rather than the camera and is not pinn-able either way. --pose-jitter
        prints a wall-clock frame dt too.
-       The scripted clock counts TICKS, not g.time: g.time can rewind (a load or a
+       The scripted clock counts FRAMES, not g.time: g.time can rewind (a load or a
        New Game mid-run) and stops dead while paused, and either would freeze or
-       reverse a schedule. One tick always moves it dt. */
-    long long sim_steps_left = -1;     // < 0: off. Else ticks still owed.
-    long long sim_ticks_run = 0;       // spent so far: the scripted clock's base
-    double sim_seconds_ran = 0.0;      // sum of dt*time_accel: what the run simulated
-    /* #402: the sim time tick.cpp's 10-tick catch-up cap threw away, valued at the
-       warp of the frame that dropped it. Wall-clock stepping only -- a scripted run
-       cannot lose ticks. Non-zero means this run is shorter than its
+       reverse a schedule. One frame always moves it dt of RUN time whatever
+       --time-accel, so a press of N ms still covers N*time_accel ms of SIM: a
+       schedule meant to fly the same trajectory at two rungs scales by 1/warp
+       (the 1216 cases walk through it). */
+    long long sim_steps_left = -1;     // < 0: off. Else FRAMES still owed.
+    /* The scripted clock's base: FRAMES, one per tick() call. Not a tick count:
+       off rails a frame runs --time-accel ticks (#1269), so counting ticks here
+       would shorten every warped case's press schedule by its warp. --sim-press
+       schedules and --orbit-interval gates mean RUN milliseconds -- the same
+       1/physics_hz per frame they always meant. */
+    long long sim_frames_run = 0;
+    double sim_seconds_ran = 0.0;      // sum of tickSim(): what the run simulated
+    /* #402: the sim time tick.cpp's 10-frame catch-up cap threw away. Off rails
+       the accumulator is already in sim seconds; on rails it is wall seconds and
+       tick.cpp converts at tickSim(), because a railed slot is worth dt*time_accel
+       of sim. Wall-clock stepping only -- a scripted run cannot lose ticks.
+       Non-zero means this run is shorter than its
        --timeout x --time-accel asks for, by an amount that depends on how fast this
        machine drew frames, which is exactly what makes a "sim seconds" assertion
        lie on one box and hold on another. */
@@ -990,15 +1019,15 @@ struct Game {
     /* The clock --sim-press / --sim-mouse / --sim-mode / --ui-* schedules are
        keyed to. Always run-relative ms (t=0 when the main loop starts), so a case
        file's delays keep their meaning; scripted mode just measures that elapsed
-       run time by ticks instead of the wall clock. */
+       run time by scripted frames instead of the wall clock. */
     Uint32 schedClockMs() const {
-        return (sim_steps_left >= 0) ? scriptedClockMs(sim_ticks_run, dt)
+        return (sim_steps_left >= 0) ? scriptedClockMs(sim_frames_run, dt)
                                      : (Uint32)(SDL_GetTicks() - loop_start_ms);
     }
     // The clock the periodic state logs gate on: process-relative ms when the
     // wall clock is in charge (that is what --orbit-interval has always meant).
     Uint32 logClockMs() const {
-        return (sim_steps_left >= 0) ? scriptedClockMs(sim_ticks_run, dt)
+        return (sim_steps_left >= 0) ? scriptedClockMs(sim_frames_run, dt)
                                      : (Uint32)SDL_GetTicks();
     }
 

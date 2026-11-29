@@ -2761,7 +2761,8 @@ public:
     void Draw(const Camera* camera, Frame *renderFrame);
 
     // Single place to control the ship. While paused every command is dropped.
-    /* step = the tick's simulated duration (dt * time_accel): fuel flow and the
+    /* step = the tick's simulated duration (Game::tickSim(): one 1/--physics-hz
+       tick off rails at any warp, dt * time_accel on rails): fuel flow and the
        throttle ramp scale by it, so both no-op at step == 0 -- pass the real dt. */
     void Command(ShipCmd cmd, bool simActive, double step = 0.0);
 

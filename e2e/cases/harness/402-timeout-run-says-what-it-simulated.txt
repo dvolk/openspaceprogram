@@ -1,5 +1,5 @@
 # #402: a --timeout run used to report only its wall cutoff, so `--timeout 180
-# --time-accel 4` read as 720 s of flight even when tick.cpp's 10-tick catch-up cap
+# --time-accel 4` read as 720 s of flight even when tick.cpp's 10-frame catch-up cap
 # had thrown the rest away -- measured at 437 s of 720 under xvfb, in a run that
 # looked like it had simply failed to circularize in time. How much is lost depends
 # on how fast this box draws frames and on how many runs share it, so it is not a
@@ -10,13 +10,15 @@
 #   8 such runs at once       381.0-398.0 s          (95-99%)
 #   20 s at 1000x            19850.0 s of 20000      (99.25%)
 #
-# So the game now prices what the cap discards -- Game::sim_seconds_dropped, valued
-# at the warp of the frame that dropped it -- and prints the accounting at the
+# So the game now prices what the cap discards -- Game::sim_seconds_dropped, summed
+# in sim seconds (off rails tick.cpp feeds the accumulator in sim seconds, so a
+# dropped slot is worth its face value; ON rails it feeds wall seconds and converts
+# at tickSim(), a railed slot buying dt*time_accel of sim) -- and prints the accounting at the
 # cutoff:
 #
 #   Timeout reached (40.0 s); exiting main loop.
 #     the sim advanced 159.7 s in 40.0 s of wall clock.
-#     WARNING: the 10-tick catch-up cap (167 ms/frame at 60 Hz) discarded another
+#     WARNING: the 10-frame catch-up cap (167 ms/frame at 60 Hz) discarded another
 #     46.4 s of sim time, so this run fell short of its --timeout x --time-accel.
 #
 # What is pinned here is the SELF-CONSISTENCY: the advanced figure must match the

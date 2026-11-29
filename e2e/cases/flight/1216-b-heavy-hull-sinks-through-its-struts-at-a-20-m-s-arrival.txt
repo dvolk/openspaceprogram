@@ -1,0 +1,95 @@
+# THE FAILING END OF THE SAME CURVE (#1216, #1269). 1216-a is 12.5 m/s of sink and is caught
+# at the rate that case samples; this is 20.8 m/s and is NOT. RED AT HEAD: the check that fails
+# is the gap one, with one row reading -0.264 m. It is filed as a witness, the way 1158-c was
+# for #1257 until that closed green, so that nobody retunes a strut (or the bump-stop band,
+# #1254) and makes a hard arrival pass while this one gets worse. It is currently the only case
+# in the battery that declares itself red, and the runner has no expected-fail concept --
+# `make e2e-all` counts this FAIL alongside a real regression, so the difference has to live in
+# this file and in #1216.
+#
+# The hold had to move when #1269 made the tick warp-independent (off rails one logic tick is
+# one 1/--physics-hz slice of sim at every rung, so warp buys ticks rather than coarseness and
+# this flight is now the same flight at warp 1, 2, 4 and 10 -- see 1216-a for the byte-identity
+# measurement). At 10x a scripted press edge lands on a 166.7 ms grid of SIM time, so the
+# reachable arrivals come in ~4 m/s jumps: 520 -> -12.53 (1216-a, caught), 534 -> -16.40
+# (still caught), 552 -> -20.81 (buried, this case). 550 used to be the failing hold and now
+# lands on the 534 rung, which is caught -- the failing end of the curve moved with the ladder,
+# not with the struts.
+#
+# Measured at HEAD: the hull leaves the deck at t=17.9 s, reaches apex alt_agl 52.67 m, comes
+# back at t=29.85 s at -20.81 m/s sink and hs 128.99 m/s, 1.7 km downrange (lon 270.1971
+# against the site's 270.0376; the deck ends at +-450 m). The main strut goes solid at
+# comp 0.500 m = 1.25 x travel, which is the ceiling of #1254's bump-stop band, and the nominal
+# contact face is still 0.264 m UNDER the surface. So the leg has given everything the model
+# allows and the hull keeps going, into the regime src/wheel.h's RIDE HEIGHT note refuses to
+# rest in, and the player sees a plane sunk into the runway.
+#
+# Read comp= carefully in this run. It is a CLAMPED readout -- applyGroundForces clamps it to
+# kStopMax x travel -- so 0.500 is the top of the column, not the amount of leg used. The true
+# geometric compression at that row is travel - gap = 0.400 + 0.264 = 0.664 m, i.e. 1.66 x
+# travel, and the identity gap + comp == travel that 1158-a and 1158-c pin is false here
+# (0.236 != 0.400). Nothing in this file asserts that identity, deliberately: it holds while the
+# strut is spring-borne and this case is about the strut being past its model.
+#
+# And nothing is colliding. Every [terrain] row reads collision=0 (colliders exist only at depth
+# >= max_depth = 12; this window reaches deepest 1..5), and the deck slab is 1.7 km away, so the
+# hull is arrested by the SAME analytic strut law -- one frozen at its ceiling. That is why it
+# bounces back out to alt_agl 2.70 m rather than staying buried. The original #1216 repro, which
+# lands on the slab, is the collider case; this one is not.
+#
+# The hull itself behaves: pitch min -14.41, roll max 1.63, and it bounces back up (alt_agl
+# 2.10 -> 2.70 m). Nothing tips. The single wrong thing is depth, which is why the failing check
+# is the gap one and not an attitude one.
+#
+# What is NOT the mechanism, and #1269 settled the half of it that used to be open: warp. The
+# old note here compared a warp-10 run against a warp-1 run (hold 5500 rather than 550, since
+# press ms scale by 1/warp) and found warp-1 burying at a LOWER sink, -0.215 m at -17.2 m/s and
+# -0.090 m already at -10.0 m/s. That difference was the coarse 10x tick, not the rung: at the
+# faithful step both rungs run the same 5.56 ms substep and print the same rows. So the quantity
+# that predicts burial is sink speed, and #1216's title is about warp only because its own repro
+# conflated the two by leaving the press durations unscaled. WHY the damper still behaves
+# differently at different steps is open and filed as #1266 -- patching wheel_damp at warp 1
+# flipped that arrival between buried and caught (1000 -> -0.341, 3000 -> -0.124,
+# 10000 -> +0.045) while at warp 10 a 33x damper range left minGap unmoved; the clamp's ceiling
+# falls as 1/h, so the finer step is expected to move that balance now.
+#
+# What would green this case: a strut that stops the hull instead of going solid (more stroke,
+# or the sim declining the arrival) is #1216's decision to make. The energy pins below are what
+# say which arrival is being discussed.
+NAME heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival
+CLAIM A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground.
+KIND invariant
+ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02
+ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
+ARGS --leg-log --info-log --mass-log --no-paint
+ARGS --sim-press 500,0,O,1000,552,T
+LIMIT 40
+EXPECT [leglog]
+EXPECT [surfinfo]
+FORBID error:
+CHECK len(leglog) >= 60
+CHECK len(surf) >= 60
+# The arrival. 32 scripted ms of extra throttle (520 -> 552) is the whole difference between
+# this case and 1216-a: sink -12.53 -> -20.81 m/s. That is one scripted frame -- the press edge
+# quantizes at 1/--physics-hz of run, which is time_accel/--physics-hz of sim, so holds from
+# 551 through 566 produce the same run and the two ends of this curve sit one frame apart. The
+# curve itself (12.5 caught, 20.8 not) is what the pair is for, not the exact holds.
+CHECK mass[0]["ship"] == "spaceplane" and abs(mass[0]["mass"] - 4061.63) < 1.0
+CHECK -21.2 < min(s["vs"] for s in surf) < -20.4
+CHECK max(s["hs"] for s in surf) > 110.0
+# The catch, not the run: first heavily loaded row (comp > 0.10) AFTER the hull was airborne (a
+# leg gap over 5 m) -- the deck roll carries comp up to 0.22, so the old "first row over 0.15"
+# filter lands on the pad. The catch reads lon 270.1971, ~1.7 km downrange of the site and well
+# past the +-450 m deck.
+CHECK abs([s for s in surf if s["t"] >= min(r["t"] for r in leglog if r["comp"] > 0.10 and r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0))][0]["lon"] - 270.0376) > 0.1
+# THE FAILING CHECK, and the ticket: nothing goes under the surface. One row reads -0.264 m.
+CHECK all(r["gap"] >= 0.0 for r in leglog if r["gap"] is not None)
+# Not vacuous, and not a degenerate read: 271 loaded rows, all on the sized group, all on the
+# 0.35 m mesh. The strut reaches 0.500 m = 1.25 x travel (solid on the stop) -- asserted only as
+# a lower bound, so a fix that stops the hull higher passes instead of tripping this line.
+CHECK sum(1 for r in leglog if r["comp"] > 0.0) >= 100
+CHECK all(r["k"] > 100000 for r in leglog if r["comp"] > 0.0)
+CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
+# Upright -- the attitude is not what is wrong here.
+CHECK all(s["pitch"] > -20 for s in surf)
+CHECK all(abs(s["roll"]) < 25 for s in surf)

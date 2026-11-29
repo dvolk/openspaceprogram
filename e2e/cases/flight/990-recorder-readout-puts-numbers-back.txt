@@ -91,8 +91,12 @@
 # no Recorder code touched and the rest height byte-identical. An EXPECT carrying those digits
 # is therefore a golden case wearing an invariant label: it reddens on any aero, mass or
 # contact change -- which is exactly how it went red (#1201's list). So the EXPECT now pins
-# what the case is actually for, the sample identity on the mission clock (t=23.00), and the
-# numbers below carry the claims as bands.
+# what the case is actually for, the sample identity on the mission clock (t=22.95), and the
+# numbers below carry the claims as bands. The t= digit itself moved 23.00 -> 22.95 under
+# #1269: off rails a tick is one 1/--physics-hz slice at any warp, so the recorder's gate
+# fires on a 1/60 s grid instead of a 4/60 s one at warp 4, and the click lands on the
+# neighbouring sample. Still a law-shaped claim -- which sample, on the mission clock -- but
+# the digit carries the tick rate, so it moves when the tick rate moves.
 # Three of the columns are one number, and the CHECKs below say so without pinning the jitter:
 #     sqrt(2 q / rho) = sqrt(2 x 20.1541 / 1.1941) = 5.8095 m/s of air over the hull, while the
 #     authored ramp (5 m/s at 0, 40 m/s at 11205 m) reads 5.8359 at alt_asl 267.591 m. The
@@ -125,10 +129,10 @@ ARGS --sim-mouse 8400,0,776,620,1
 ARGS --ui-click 9000,"Recorder/Unpin"
 ARGS --sim-mouse 9400,600,700,560,1
 ARGS --sim-mouse 9600,0,950,560,0
-# Claim 1, the mission clock: the pinned sample is t=23.00 s, not the file's t= column.
+# Claim 1, the mission clock: the pinned sample is t=22.95 s, not the file's t= column.
 # This is the part of the row that is a LAW, so it is the part the EXPECT carries. The
 # digits that used to sit behind it do not belong here -- see the snapshot note above.
-EXPECT [recwin] pin t=23.00
+EXPECT [recwin] pin t=22.95
 EXPECT [recwin] unpin
 EXPECT [recwin] fit=off
 CHECK out.count("[recwin] pin ") == 1

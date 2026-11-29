@@ -76,7 +76,19 @@ CHECK all(d["sidecda"] > 1.0 for d in drag if d.get("aoa") is not None and abs(d
 # t = 60 s (-0.94) and t = 190 s (-1.13), fall within two logged rows of where the climb's
 # AoA crosses zero, which is where the upwind partition swaps hands -- so a shift in the
 # guidance's pitch program moves this floor again before anything is wrong with the law.
-CHECK all(-2.5 < d["sidecp"] < -0.7 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5)
+#
+# It moved again (#1269), exactly that way, so the law and the depth are now asserted
+# separately. Off rails a tick is one 1/--physics-hz slice of sim at every warp, so at 10x
+# the guidance updates at 60 Hz instead of 6, the pitch program crosses zero between
+# different logged rows, and one billed row (t = 39.8 s, SideCdA 2.07 m2, aoa -0.3 deg)
+# lands at -0.23. The other 23 still read -1.15..-2.33. Nothing about the strip law
+# changed; the sample moved. So the direction #947 was actually about -- SideCp negative,
+# the normal force aft of the COM -- is asserted on every billed row, and the DEPTH is
+# carried as a count and a floor rather than a per-row band, so a pitch-program shift only
+# reddens this if the whole band lifts.
+CHECK all(d["sidecp"] < 0.0 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5)
+CHECK sum(1 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5 and d["sidecp"] < -1.0) >= 20
+CHECK min(d["sidecp"] for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5) > -2.6
 CHECK sum(1 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5) >= 10
 # THE FIGHT IS GONE in the fat air (rho >= 0.01, after the t=10 s pitch-over the guidance
 # itself commands): the hull holds inside 3 deg of its line -- measured -0.6..+2.3, against

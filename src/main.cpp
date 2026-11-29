@@ -1529,8 +1529,9 @@ int main(int argc, char **argv)
     // events.cpp and the timeout check below both measure from this.
     game.loop_start_ms = SDL_GetTicks();
 
-    /* --sim-steps: the same budget in TICKS instead of wall seconds (#472). The
-       scripted clock counts ticks run (game.h), so nothing else needs a base. */
+    /* --sim-steps: the same budget in FRAMES instead of wall seconds (#472). The
+       scripted clock counts frames run (game.h), so nothing else needs a base;
+       off rails each frame runs --time-accel of those ticks (#1269). */
     game.sim_steps_left = args.sim_steps;
 
     game.sky_dim = args.sky_dim;
@@ -1547,10 +1548,10 @@ int main(int argc, char **argv)
         printf(" | auto-exit after %.1f s (wall clock)", args.timeout_seconds);
     }
     if(args.sim_steps >= 0) {
-        printf(" | scripted: %lld logic ticks, tick-clocked schedules", args.sim_steps);
+        printf(" | scripted: %lld frames, frame-clocked schedules", args.sim_steps);
         if(args.timeout_seconds > 0.0) {
             printf(" | NOTE --timeout %.1f s is wall clock and may cut the scripted "
-                   "run short of its %lld ticks", args.timeout_seconds, args.sim_steps);
+                   "run short of its %lld frames", args.timeout_seconds, args.sim_steps);
         }
     }
     printf("\n");
@@ -1558,8 +1559,9 @@ int main(int argc, char **argv)
 
     /* --frame-cap: budget per loop iteration (0 = uncapped). In the wall-clock
        mode the logic tick runs off its own accumulator, so this bounds the drawing
-       only. Under --sim-steps the sim takes exactly one tick per frame, so the
-       frame rate IS the sim's rate: the 60 fps default would spread 840 steps over
+       only. Under --sim-steps each frame owes a fixed tick count -- one at warp 1,
+       --time-accel off rails above it (#1269) -- so the frame rate IS the sim's
+       rate: the 60 fps default would spread 840 frames over
        14 real seconds, and the idle throttle's 100 ms budget spread that same run
        over 85 s (measured). So a scripted run is uncapped unless it asked for a
        rate -- if a case names --frame-cap, the slow frames are part of what it is
@@ -1571,7 +1573,7 @@ int main(int argc, char **argv)
         printf("frame cap: %d fps\n", eff_frame_cap);
     } else {
         printf("frame cap: off (uncapped%s)\n",
-               scripted ? " -- scripted: one tick per frame" : "");
+               scripted ? " -- scripted: the frame count bounds the run" : "");
     }
     if(args.no_paint) {
         // Say it in the log: a run that draws nothing looks like a run that
@@ -1584,16 +1586,23 @@ int main(int argc, char **argv)
     /* A run that asked for a finer substep has to say what it actually got: the
        floor of 3 substeps and the kMaxSubSteps clamp both bite at the extremes, and
        a log that cannot name its own step is useless for the #1266 comparisons. */
-    if(args.max_sub_step != 0.0 && time_accel > 0 && time_accel < kRailsWarp) {
-        const double step = (double)time_accel / args.physics_hz;
+    if(args.max_sub_step != 0.0 && time_accel > 0) {
+        /* Which step this rung actually ticks: off rails one logic tick is
+           1/physics_hz of sim at any --time-accel (#1269), on rails it carries
+           the whole hop. A cap below step/3 cannot be granted -- the floor of 3
+           substeps wins -- so the line names the number the run really ran on. */
+        const bool onRails = (time_accel >= kRailsWarp);
+        const double step = onRails ? (double)time_accel / args.physics_hz
+                                    : 1.0 / args.physics_hz;
         const int n = substepCount(step, args.max_sub_step);
-        printf("substep cap: %.4f ms -> %d per tick, %.3f ms each (tick %.1f ms)\n",
-               args.max_sub_step * 1000.0, n, 1000.0 * step / n, step * 1000.0);
+        printf("substep cap: %.4f ms -> %d per tick, %.3f ms each (tick %.1f ms%s)\n",
+               args.max_sub_step * 1000.0, n, 1000.0 * step / n, step * 1000.0,
+               onRails ? ", on rails" : "");
     }
 
     /* Scripted schedules are polled at the top of the frame, BEFORE that frame's
-       tick, so the last thing a run can act on is an event due at the clock of
-       its (N-1)th tick. A press scheduled past that is a silent no-op -- the case
+       ticks, so the last thing a run can act on is an event due at the clock of
+       its (N-1)th frame. A press scheduled past that is a silent no-op -- the case
        runs the full budget, the press never lands, and the difference looks like
        physics. Name it at boot instead. */
     if(scripted) {
@@ -1640,12 +1649,14 @@ int main(int argc, char **argv)
        later gate CAN drop pixels; --idle-fps does not use it. In the wall-clock
        mode the logic tick is untouched by this, so a minimized window still warps
        at full rate; only one-shot presses quantise to the idle interval.
-       Floor: tick.cpp's spiral-of-death clamp takes at most 10 ticks per frame,
-       so an idle frame slower than 10/dt silently loses sim time -- hence the
-       physics_hz/8 floor. This bounds IDLE_MS only: a --frame-cap slower than
-       physics_hz/10 loses sim time hidden or not.
-       Off under --sim-steps UNLESS THE CASE ASKS: there the frame budget IS the
-       tick rate (one tick per frame, no clamp to lose time), so the default idle
+       Floor: tick.cpp's spiral-of-death clamp takes at most 10 frames' worth of
+       tick debt, so an idle frame slower than 10/dt silently loses sim time --
+       hence the physics_hz/8 floor. This bounds IDLE_MS only: a --frame-cap
+       slower than physics_hz/10 loses sim time hidden or not.
+       Off under --sim-steps UNLESS THE CASE ASKS: there the frame budget only
+       sets how fast the scripted frames go (each frame owes its tick count --
+       one at warp 1, --time-accel off rails above it (#1269) -- and the frame
+       count, not the clock, bounds the run), so the default idle
        100 ms budget would quietly run a case 6x slower for no benefit. A case that
        names --idle-fps wants the idle path itself under test (--force-occluded is
        its headless cover), so it gets it: the run just takes longer, never fewer
@@ -1663,7 +1674,7 @@ int main(int argc, char **argv)
         printf("idle: %d ms/frame while the window is occluded/minimized",
                idle_ms);
         if(idle_fps > (double)args.idle_fps) {
-            printf(" (--idle-fps %d raised to %.1f: the 10-tick catch-up "
+            printf(" (--idle-fps %d raised to %.1f: the 10-frame catch-up "
                    "clamp at %.0f Hz allows no slower frame)",
                    args.idle_fps, idle_fps, args.physics_hz);
         }
@@ -1880,19 +1891,19 @@ int main(int argc, char **argv)
             if(idling) {
                 if(scripted) {
                     // Only reachable when the case named --idle-fps (see above).
-                    // One tick per frame, so this budget changes how long the run
-                    // takes, never how many ticks it runs.
+                    // One scripted step is one frame, so this budget changes how
+                    // long the run takes, never how much sim it runs.
                     printf("[idle] window hidden: %d ms/frame budget "
-                           "(--sim-steps: one tick per frame, so this slows the "
+                           "(--sim-steps: one frame per step, so this slows the "
                            "run down rather than losing sim time)\n",
                            iter_cap_ms);
                 } else {
                     // The ceiling this budget can hold, not a promise about
                     // --physics-hz.
                     printf("[idle] window hidden: %d ms/frame budget "
-                           "(sim ceiling %.0f Hz at 10 ticks/frame)\n",
+                           "(sim ceiling %.0f Hz at 10 frames of catch-up)\n",
                            iter_cap_ms,
-                           1000.0 * kMaxCatchUpTicks / (double)iter_cap_ms);
+                           1000.0 * kMaxCatchUpFrames / (double)iter_cap_ms);
                 }
             } else {
                 printf("[idle] window visible: drawing every frame\n");
@@ -1906,7 +1917,7 @@ int main(int argc, char **argv)
                 printf("Timeout reached (%.1f s); exiting main loop.\n", elapsed_s);
                 if(scripted) {
                     // The NOTE at boot said this could happen; say what it cost.
-                    printf("  %lld of %lld scripted ticks never ran: --timeout is "
+                    printf("  %lld of %lld scripted frames never ran: --timeout is "
                            "wall clock.\n", game.sim_steps_left, args.sim_steps);
                 } else {
                     /* #402: a wall-clock run at warp N asks for N x timeout of sim
@@ -1921,11 +1932,11 @@ int main(int argc, char **argv)
                     printf("  the sim advanced %.1f s in %.1f s of wall clock.\n",
                            game.sim_seconds_ran, elapsed_s);
                     if(game.sim_seconds_dropped > 0.5) {
-                        printf("  WARNING: the %d-tick catch-up cap (%.0f ms/frame at "
+                        printf("  WARNING: the %d-frame catch-up cap (%.0f ms/frame at "
                                "%.0f Hz) discarded another %.1f s of sim time, so this "
-                               "run fell short of its --timeout x --time-accel. Pin ticks "
+                               "run fell short of its --timeout x --time-accel. Pin frames "
                                "with --sim-steps if the case measures sim seconds (#402).\n",
-                               kMaxCatchUpTicks, 1000.0 * kMaxCatchUpTicks * game.dt,
+                               kMaxCatchUpFrames, 1000.0 * kMaxCatchUpFrames * game.dt,
                                1.0 / game.dt, game.sim_seconds_dropped);
                     }
                 }

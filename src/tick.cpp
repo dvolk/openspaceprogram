@@ -120,35 +120,51 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
 }
 
 void tick(Game &g) {
-    /* --sim-steps (#472): exactly one tick per frame, decided by the sim rather
-       than by how long this frame happened to take. Wall-clock stepping is what
+    /* --sim-steps (#472): a fixed accumulator per frame rather than whatever the
+       wall clock happened to give, so two runs of one case step identically.
+       Off rails the frame owes --time-accel ticks (#1269), so the unit the
+       scripted budget and clocks count is the FRAME. Wall-clock stepping is what
        makes a long flight irreproducible -- a slow frame drops the leftover time
        below, so two runs of one case step a different number of times. */
     const bool scripted = (g.sim_steps_left >= 0);
+    /* Warp buys TICKS, not coarser ones. Off rails one logic tick is one dt of
+       sim at every rung, so a warp-10 frame runs 10 ticks and every once-per-tick
+       pass -- the actuator solve, SAS, staging, proximity, the ground contact --
+       keeps the --physics-hz rate it is tuned against. Measured before this was
+       true: the same hull and the same control schedule flies a 25.1 m apex with a
+       -13.62 m/s arrival on a 166.7 ms tick and a ~15.5 m apex with a -9.85 m/s
+       arrival on any tick <= 100 ms (#1269). Rails warp keeps the old shape on
+       purpose: one conic evaluation is cheap, and dt*time_accel at 10^7 is what
+       makes the rails ladder reach the outer system at all. */
+    const double feed = (g.time_accel > 0 && g.time_accel < kRailsWarp)
+                          ? (double)g.time_accel : 1.0;
     if(scripted) {
-        g.accumulator = g.dt;
+        g.sim_frames_run++;   // the press/log clock's base: one per frame
+        g.accumulator = g.dt * feed;
     } else {
         double newTime = (double)(SDL_GetTicks()) * 0.001;
         double frameTime = newTime - g.currentTime;
         g.currentTime = newTime;
-        g.accumulator += frameTime;
+        g.accumulator += frameTime * feed;
 
-        /* Spiral-of-death clamp: at most 10 ticks of catch-up, i.e. 10/physics_hz
-           seconds of wall-clock hitch tolerance. A frame slower than that
-           silently drops sim time -- so price what it drops (#402): at the warp this
-           frame ran at, the leftover was worth this much simulated time. Nothing
-           warns the PLAYER here; a game hitched in a menu losing catch-up time is
+        /* Spiral-of-death clamp: at most 10 FRAMES of catch-up, i.e.
+           10/physics_hz seconds of wall-clock hitch tolerance however many ticks
+           those frames owe. A frame slower than that silently drops sim time --
+           so price what it drops (#402). Off rails the accumulator is fed in SIM
+           seconds (frameTime * feed), so a dropped slot is worth its face value;
+           on rails feed is 1 and a slot is dt of WALL that buys dt*time_accel of
+           sim, so the leftover has to be converted or the accounting under-reports
+           by exactly the warp factor -- at max warp, by 10^7. Nothing warns the
+           PLAYER here; a game hitched in a menu losing catch-up time is
            exactly what the cap is for. main.cpp reports the total when a run was
            driven by --timeout, where the loss quietly shortens whatever the run
            measured. */
-        if(g.accumulator > kMaxCatchUpTicks * g.dt) {
-            g.sim_seconds_dropped += (g.accumulator - kMaxCatchUpTicks * g.dt)
-                                   * g.time_accel;
-            g.accumulator = kMaxCatchUpTicks * g.dt;
+        const double cap = kMaxCatchUpFrames * g.dt * feed;
+        if(g.accumulator > cap) {
+            g.sim_seconds_dropped += (g.accumulator - cap) / g.dt * g.tickSim();
+            g.accumulator = cap;
         }
     }
-    const long long ticks_before = g.logic_ticks;
-
     /* The live list, not a snapshot: an SoI crossing re-homes a Vehicle without
        moving it between containers, so a mid-tick crossing cannot reshuffle or
        dangle the walk. Only a death changes it, and Game::retire erases the
@@ -334,7 +350,7 @@ void tick(Game &g) {
             if (slotActive.held(Slot::RollRight)) { g.ship->Command(ShipCmd(Roll,   f_roll  * +1.0f), game_running); }
 
             // Thrust latch keeps engines lit with the key released.
-            if (slotActive.held(Slot::Thrust) || g.thrust_latched) { g.ship->Command(ShipCmd(Thrust), game_running, g.dt * g.time_accel); }
+            if (slotActive.held(Slot::Thrust) || g.thrust_latched) { g.ship->Command(ShipCmd(Thrust), game_running, g.tickSim()); }
             if (slotActive.held(Slot::KillRot)) { g.ship->Command(ShipCmd(KillRot), game_running); }
 
             // Throttle is a control input, so it ramps on WALL time (g.dt),
@@ -356,7 +372,7 @@ void tick(Game &g) {
             if(g.ascent && game_running && g.ship == g.ascent_ship) {
                 const bool was_flying = g.ascent->active();
                 bool want_stage = false;
-                flyAscent(*g.ship, *g.ascent, g.dt * g.time_accel, &want_stage);
+                flyAscent(*g.ship, *g.ascent, g.tickSim(), &want_stage);
                 if(want_stage) {
                     /* The press lives here, not in the driver: separating a hull
                        restructures the world -- a new Vehicle in the list, chutes,
@@ -424,14 +440,13 @@ void tick(Game &g) {
             }
         }
 
-        // Advance the analytic clock by exactly the physics timestep --
+        // Advance the analytic clock by exactly what this tick integrates --
         // the frame tree and the ship integration must share the clock.
-        g.time += g.dt * g.time_accel;
+        g.time += g.tickSim();
         g.logic_ticks++;   // one logic tick ran (its substeps are not counted)
-        g.sim_ticks_run++; // the --sim-steps clock's own count: never rewound
         /* How much sim this run actually simulated, summed per tick so a load
            that rewinds g.time cannot corrupt it (--sim-steps exit report). */
-        g.sim_seconds_ran += g.dt * g.time_accel;
+        g.sim_seconds_ran += g.tickSim();
 
         // Driven buildings (orbital docks/stations, air platforms) ride the
         // clock even while PAUSED: the pose is a pure f(time), so driving it
@@ -484,7 +499,7 @@ void tick(Game &g) {
             if(g.time_accel >= kRailsWarp) {
                 /* Rails warp: analytic coast (or frozen on the ground);
                    Bullet is not stepped. */
-                const double step = g.dt * g.time_accel;
+                const double step = g.tickSim();   // dt*time_accel here: rails keeps the hop
                 RailEnd end = RailEndNone;
                 Vehicle *ended = nullptr;
                 for(auto *s : vehicles) {
@@ -519,7 +534,7 @@ void tick(Game &g) {
             } else {
 
             for(auto *s : vehicles) {
-                if(s->onRails) { s->railsTick(g.time, g.dt * g.time_accel); }
+                if(s->onRails) { s->railsTick(g.time, g.tickSim()); }
                 else { s->switchFrames(g.time); }
                 // Keep the compound COM tracking the mass distribution.
                 // Not on the rails-warp path: nothing burns there.
@@ -532,9 +547,12 @@ void tick(Game &g) {
             // Integrate the step in substeps, re-applying gravity + thrust +
             // rotation before EACH: Bullet clears forces at each step, and
             // velocity-dependent terms must not freeze at the step start.
-            // Grow the count so the substep stays <= the cap (kMaxSubStep unless
-            // --max-sub-step asks for finer) at high time-accel.
-            const double step = g.dt * g.time_accel;
+            // Off rails the step is one dt at EVERY warp rung (warp buys ticks,
+            // top of this function), so this count no longer grows with warp:
+            // at the default 60 Hz the substep is 5.56 ms at warp 1 and at warp
+            // 10 alike. It still grows for a slow --physics-hz tick, and
+            // --max-sub-step still asks for finer.
+            const double step = g.tickSim();
             const int n = substepCount(step, g.args.max_sub_step);
             const double h = step / n;
             for (int i = 0; i < n; i++) {
@@ -721,7 +739,7 @@ void tick(Game &g) {
            dt= in the row says how much sim that row covers. A paused ship
            never steps, so it prints nothing rather than repeating a row. */
         if(g.ship && g.args.drain_log) {
-            if(g.time_accel != 0) { g.ship->drainSample(g.dt * g.time_accel); }
+            if(g.time_accel != 0) { g.ship->drainSample(g.tickSim()); }
             if(g.logDue(kGateDrain, g.logClockMs(), kStateLogMs)) {
                 g.ship->drain_log(g.time);
             }
@@ -1841,29 +1859,32 @@ void tick(Game &g) {
         g.accumulator -= g.dt;
     }
 
-    /* --sim-steps (#472): spend the budget on the ticks actually run, then stop
-       the main loop. In this mode the accumulator is set to exactly dt, so one
-       frame runs one tick; counting ticks instead of frames keeps the promise if
-       that ever changes. */
+    /* --sim-steps (#472): spend the budget on FRAMES, then stop the main loop.
+       One frame is one tick at warp 1 (the accumulator is set to exactly dt),
+       and --time-accel ticks per frame off rails above it, so a frame is the
+       unit whose RUN length --sim-press and --orbit-interval are counted in.
+       Counting ticks instead would silently shorten every warped case by its
+       warp factor the moment warp started buying ticks rather than a coarser
+       tick (#1269). */
     if(g.sim_steps_left >= 0) {
-        g.sim_steps_left -= (g.logic_ticks - ticks_before);
+        g.sim_steps_left -= 1;
         if(g.sim_steps_left <= 0) {
             /* sim_seconds_ran is what this run simulated, summed tick by tick:
                neither a load rewinding g.time (which brings its own t0, so a
                difference reads like a confident -9999996.92 s of negative
                flight) nor warp at 1e5 can mislead it. Print both numbers: the
                sim clock alone says nothing to a run that reloaded. */
-            printf("Sim steps reached (%lld ticks); the sim advanced %.2f s "
+            printf("Sim steps reached (%lld frames); the sim advanced %.2f s "
                    "(clock t = %.2f s); exiting main loop.\n",
                    g.args.sim_steps, g.sim_seconds_ran, g.time);
-            /* A paused sim still spends ticks and scripted presses, so every log
+            /* A paused sim still spends frames and scripted presses, so every log
                row samples the same state. Warn over the WHOLE run -- a per-frame
                check would cry wolf for a run that paused on its last tick and
                miss a run that was frozen for all of it. A case that means a
                paused sim (--time-accel 0 with logs to read) still sees this, so
                the message says which of the two it is. */
             if(!(g.sim_seconds_ran > 0.0)) {
-                printf("WARNING: --sim-steps ran %lld ticks and the sim never advanced "
+                printf("WARNING: --sim-steps ran %lld frames and the sim never advanced "
                        "once (--time-accel 0? paused?) -- scripted input fired into a "
                        "frozen world and every log row sampled the same state. Unless "
                        "this case means a paused sim, it measured nothing.\n",
