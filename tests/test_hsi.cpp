@@ -180,6 +180,46 @@ int main() {
         CHECK_NEAR(needleGlide(hi), 0.5, 1e-6, "measured 3.5 deg path: half a box below centre");
     }
 
+    printf("== past the edge of the ruler (#1255) ==\n");
+    {
+        /* The box IS the ruler, which is right up until a needle is more than full scale
+           off: 2 deg and 63 deg then draw the same bar on the same edge, and the card says
+           nothing about which one it is. deflectLat/deflectGlide are the same fractions
+           before the clamp, so the clamp's own reach is visible, and offScaleLat/
+           offScaleGlide are the predicate behind the chevron the card draws outside the box
+           -- and behind [hsi]'s oslat=/osglide=, which is how a case sees the mark. */
+        const auto atOff = [](double offDeg) { Read r; r.offCourseDeg = offDeg; return r; };
+        const auto atPath = [](double pathDeg) { Read r; r.pathDeg = pathDeg; return r; };
+
+        // The sentence the clamped numbers cannot say. These two Reads draw IDENTICALLY and
+        // are told apart here, which is the whole fix.
+        CHECK_NEAR(needleLat(atOff(kCourseDeg)), needleLat(atOff(63.0)), 0.0,
+                   "2 deg off and 63 deg off put the bar in the same pixel");
+        CHECK_TRUE(!offScaleLat(atOff(kCourseDeg)), "2 deg is full scale, not past it");
+        CHECK_TRUE(offScaleLat(atOff(63.0)), "63 is");
+        CHECK_TRUE(offScaleLat(atOff(kCourseDeg + 0.001)), "the line is full scale, not a band");
+
+        // Which side the mark goes on follows the bar it explains. The side survives the
+        // clamp -- only the size of the error is lost, which is what the chevron restores.
+        CHECK(needleLat(atOff(-63.0)) > 0.0 && deflectLat(atOff(-63.0)) > 0.0,
+              "left of centre: bar and deflection both positive");
+        CHECK(needleLat(atOff(63.0)) < 0.0 && deflectLat(atOff(63.0)) < 0.0,
+              "right of centre: both negative, so the side is not the thing the clamp eats");
+        CHECK_NEAR(std::fabs(deflectLat(atOff(63.0))), 31.5, 1e-12,
+                   "31 full scales of error, of which the box draws one");
+
+        // One axis can be past its ruler while the other is comfortably inside it. That is
+        // an ordinary approach, not a corner case: flight/1243-b sits ~52 deg over a 3 deg
+        // funnel with its localizer near centred for every tick of the flight.
+        CHECK(!offScaleLat(atOff(0.2)) && offScaleGlide(atPath(52.0)),
+              "centred left-right and pegged up-down, which is what that approach looks like");
+        CHECK_NEAR(needleGlide(atPath(52.0)), 1.0, 1e-12, "and the bar gives no hint of it");
+        CHECK(!offScaleGlide(atPath(kGlideDeg)), "on the path: no mark");
+        CHECK(offScaleGlide(atPath(kGlideDeg + kGlideCdiDeg + 0.001)), "one past the scale: mark");
+        CHECK(offScaleGlide(atPath(-10.0)), "under the path goes past it too, other side");
+        CHECK(needleGlide(atPath(-10.0)) < 0.0, "and the mark follows the bar, not the sign of the angle");
+    }
+
     printf("== a deck is a segment, not a point ==\n");
     {
         /* The site's origin stands at the MIDDLE of a long strip (height_m is the

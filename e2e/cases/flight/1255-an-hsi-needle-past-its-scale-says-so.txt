@@ -1,0 +1,70 @@
+# A NEEDLE PAST ITS SCALE SAYS SO (#1255).
+#
+# The deviation box IS the ruler: full deflection is the bar on the box's own edge, at
+# hsi::kCourseDeg (2 deg) across and hsi::kGlideCdiDeg (1 deg) up/down. That is the right
+# design right up to the point where an error is BIGGER than the scale, because then 2 deg
+# off and 63 deg off draw the identical picture -- a bright line sitting on the edge of the
+# box -- and the card cannot tell a pilot who is one correction away from one who is not
+# landing here this pass. A real instrument pegs the needle and shows a flag; the peg was
+# here, the flag was not. #1253 took away the text that used to say it in words ("%s out,
+# %+.1f deg off course"), which is what the ticket asked for, so nothing said it at all.
+#
+# The fix is a chevron outside the box, on the side the bar was clamped to -- outward, so
+# it reads "still that way", which is the same direction FLY TO THE NEEDLE already asks
+# for. It is drawn from offScaleLat/offScaleGlide (hsi.h), the same predicate the log
+# reports as oslat=/osglide=, so a case sees the mark rather than the pixels: an ImDrawList
+# is hit-tested by nothing, so --ui-click cannot reach a needle, let alone a chevron.
+#
+# The bed is the issue's own: a hull 5 km out on the EXTENDED CENTRELINE of the KSC runway
+# (so the geometry is the same one flight/1243-b flies straight in on) with the heading
+# asked at 265 but the TARGET picked as the Main space port instead of the strip. That is
+# ~63 deg off the localizer, i.e. 31 full scales of it, and it does not resolve inside the
+# run. The Main space port has no authored funnel, so the glidescope field is struck out
+# corner to corner -- and a field that has no bar can have no off-scale mark either, which
+# is pinned below rather than left to the diagonal.
+#
+# What the two pictures look like, side by side, is pinned across THIS case and 1243-b
+# (same bed, same clicks, different target): here every measured tick carries the mark;
+# there the localizer never gets one (off under a degree) while the glidescope carries it
+# on every tick, ~50 deg past its 1 deg scale. Between them the mark fires on both sides of
+# its threshold and on neither axis at once. The exact edge -- full scale is not yet off
+# scale, and a hair past it is -- is pinned by tests/test_hsi.cpp, where an angle can be
+# stated rather than flown.
+NAME hsi-needle-past-its-scale-says-so
+CLAIM An HSI needle clamped past its full scale gets an off-scale mark outside the deviation box on the side the bar is pinned to, logged as oslat=/osglide=, while a needle inside its scale and a field with no bar at all report no mark.
+KIND invariant
+ARGS --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1700,"Target/HSI"
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/Main space port"
+EXPECT [hsi]
+CHECK len(hsi) >= 8
+CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
+# The geometry the case is built on: nowhere near the chosen strip's centreline. 20 deg is
+# not a threshold, it is a description -- the real figure is ~63, and the threshold that
+# matters is the scale's own edge, pinned next.
+CHECK all(abs(r["off"]) > 20.0 for r in hsi if r["why"] == "measured")
+# The mark, on every measured tick, and on the side the bar is pinned to. cdil= alone cannot
+# tell these two situations apart -- it reads +-1 here and for an honest 2 deg deflection --
+# so the pair is what separates "on the edge" from "past the edge".
+CHECK all(r["offscale_lat"] in (1.0, -1.0) for r in hsi if r["why"] == "measured")
+CHECK all(r["cdil"] in (1.0, -1.0) for r in hsi if r["why"] == "measured")
+CHECK all((r["offscale_lat"] > 0.0) == (r["cdil"] > 0.0) for r in hsi if r["why"] == "measured")
+# Threshold read off the row itself: kCourseDeg is 2.0, so a mark means |off| past 2 deg and
+# no mark means inside it. Literal 2.0, not a constant a case cannot see.
+CHECK all((r["offscale_lat"] is not None) == (abs(r["off"]) > 2.0) for r in hsi if r["why"] == "measured")
+# The bar really is on its box's edge when the mark goes up: the deviation box is 0.30 of
+# the card radius, and latx= is the pixel the AddLine was handed (1.0 px is the %.0f
+# rounding on both sides, as in 1243-b). The mark explains a bar that is there, not one the
+# law merely wanted.
+CHECK all(abs(abs(r["latx"]) - 0.30 * r["rad"]) <= 1.0 for r in hsi if r["offscale_lat"] is not None)
+CHECK all((r["offscale_lat"] > 0.0) == (r["latx"] > 0.0) for r in hsi if r["offscale_lat"] is not None and abs(r["latx"]) > 1.0)
+# No authored funnel, so this card has no glidescope bar: no bar, no mark. The struck-out
+# field and the absent mark are the same decision, and pinning it here stops a fix that
+# marks an axis the card refused to answer.
+CHECK all(r["cdig"] is None and r["glidy"] is None and r["offscale_glide"] is None for r in hsi if r["why"] == "measured")
+# A refusal draws no card, so it has no marks at all -- the dash convention, kept.
+CHECK all(r["offscale_lat"] is None and r["offscale_glide"] is None for r in hsi if r["why"] != "measured")
+FORBID error:
+FORBID FAILED

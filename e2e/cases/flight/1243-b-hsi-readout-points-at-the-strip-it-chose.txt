@@ -128,6 +128,16 @@ CHECK all(abs(r["cdil"] - max(-1.0, min(1.0, -r["off"] / 2.0))) < 0.01 for r in 
 # saturates the glidescope, so what the case owns is that the saturation reaches the card.
 CHECK all(abs(r["cdig"] - max(-1.0, min(1.0, r["path"] - 3.0))) < 0.01 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdig"] == 1.0 for r in hsi if r["why"] == "measured")
+# oslat=/osglide= are the off-scale chevrons (#1255): drawn when the bar is on its box's
+# edge because it was CLAMPED there, which is the one thing cdil=/cdig= cannot say -- they
+# read +-1 for an honest full-scale deflection too. This flight is the two halves of that
+# sentence in one card: localizer inside the 2 deg scale (off under 1 deg), so NO mark;
+# glidescope ~50 deg past a 1 deg scale from the first tick to the last, so a mark every
+# tick, on the side the bar is pinned to. That is the situation the ticket complains about
+# -- the horizontal bar has been sitting on the bottom edge of the box for the whole
+# approach -- and the card now says "past the edge" instead of "on the edge".
+CHECK all(r["offscale_lat"] is None for r in hsi if r["why"] == "measured")
+CHECK all(r["offscale_glide"] == 1.0 for r in hsi if r["why"] == "measured")
 # And now the PIXELS, which is the half that cannot be pinned any other way. An ImDrawList
 # is hit-tested by nothing -- --ui-click cannot reach a bar -- so a mirrored card is
 # invisible to a case unless the line says where the bar LANDED. latx=/glidy=/crab= are the
@@ -149,7 +159,7 @@ CHECK all((r["glidy"] > 0.0) == (r["path"] > 3.0) for r in hsi if r["why"] == "m
 CHECK all(r["ctr"][0] - r["rad"] >= r["at"][0] - 1.0 and r["ctr"][0] + r["rad"] <= r["at"][0] + r["size"][0] + 1.0 and r["ctr"][1] - r["rad"] >= r["at"][1] - 1.0 and r["ctr"][1] + r["rad"] <= r["at"][1] + r["size"][1] + 1.0 for r in hsi if r["ctr"] is not None)
 # A refusal draws no card, so it has no geometry at all to report -- not a bar parked
 # mid-box, not a centre, not a radius (the dash convention, kept as None).
-CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None for r in hsi if r["why"] != "measured")
+CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["offscale_lat"] is None and r["offscale_glide"] is None for r in hsi if r["why"] != "measured")
 # The crab dot's bearing against the nose's OWN compass heading, which comes from
 # render.cpp's surface frame rather than from hsi::measure() -- two independent readings of
 # which way the hull is going, agreeing within a few degrees. A dot plotted from an offset

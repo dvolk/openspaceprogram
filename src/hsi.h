@@ -249,12 +249,25 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
    LEFT of centre, and a hull above the authored path draws its bar BELOW centre. That is the
    instrument's convention, not a fact about the geometry, and it is the kind of thing that
    mirrors silently -- so it gets a name and both directions get pinned. */
-inline double needleLat(const Read &r) {
-    return std::clamp(-r.offCourseDeg / kCourseDeg, -1.0, 1.0);
-}
-inline double needleGlide(const Read &r) {
-    return std::clamp((r.pathDeg - kGlideDeg) / kGlideCdiDeg, -1.0, 1.0);
-}
+inline double deflectLat(const Read &r) { return -r.offCourseDeg / kCourseDeg; }
+inline double deflectGlide(const Read &r) { return (r.pathDeg - kGlideDeg) / kGlideCdiDeg; }
+inline double needleLat(const Read &r) { return std::clamp(deflectLat(r), -1.0, 1.0); }
+inline double needleGlide(const Read &r) { return std::clamp(deflectGlide(r), -1.0, 1.0); }
+
+/* Off scale (#1255): the bar is sitting on its box's edge because it was CLAMPED
+   there, not because the error is that size. The box is the ruler, so a needle that
+   is 2 deg off and one that is 63 deg off draw the same picture -- on a real CDI
+   full-scale deflection is itself the signal (the needle pegs, or an off-scale flag
+   comes out), and here it was just a slightly thicker box edge. The painter draws a
+   chevron outside the box when these say so; [hsi] logs the same decision as
+   oslat=/osglide= so a case can pin the mark rather than the pixels.
+   Strictly > 1: at exactly full scale the bar is legitimately on the edge, and the
+   chevron means "past the edge", which is the one thing the box itself cannot say.
+   Off-scale on the glidescope is the common case, not the exotic one: a hull that
+   starts above a 3 deg funnel is past it for the whole approach (flight/1243-b reads
+   cdig=+1.00 on every tick), so the mark has to be cheap to look at or it is noise. */
+inline bool offScaleLat(const Read &r) { return std::fabs(deflectLat(r)) > 1.0; }
+inline bool offScaleGlide(const Read &r) { return std::fabs(deflectGlide(r)) > 1.0; }
 
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
    state into the frame measure() wants, and answer the two questions only the world

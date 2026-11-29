@@ -908,6 +908,10 @@ HSI_RE = re.compile(
     r"\s+ctr=([-\d.e+,]+)\s+rad=([-\d.e+]+)\s+latx=([-\d.e+]+)\s+glidy=([-\d.e+]+)"
     r"\s+rollx=([-\d.e+]+)\s+crab=([-\d.e+,]+)"
     r"\s+at=([-\d.]+),([-\d.]+)\s+size=([-\d.]+),([-\d.]+)"
+    # The off-scale chevrons (#1255): signed by the side the bar was clamped to, "-" when
+    # no mark was drawn. Optional as a pair so a log from a binary that predates them still
+    # parses -- both then read None, which is also what a card with no chevron means.
+    r"(?:\s+oslat=([-\d.e+]+)\s+osglide=([-\d.e+]+))?"
 )
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
 # needed it: prg/rtg are now the ONLY place the CONIC's prograde angle prints -- the
@@ -2263,7 +2267,7 @@ def parse_hsi(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy) = m.groups()
+         atx, aty, szx, szy, oslat, osglide) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
             "dist": num(dist), "along": num(along), "across": num(across),
@@ -2278,6 +2282,10 @@ def parse_hsi(out):
             "rollx": num(rollx),
             "crab": None if crab == "-" else tuple(float(v) for v in crab.split(",")),
             "at": (float(atx), float(aty)), "size": (float(szx), float(szy)),
+            # None = no chevron. +-1 = which side of the box the bar was pinned to and the
+            # mark was drawn outside it (#1255) -- the one distinction cdil= cannot make,
+            # since it reads +-1 for an honest full-scale deflection too.
+            "offscale_lat": num(oslat), "offscale_glide": num(osglide),
         })
     return rows
 

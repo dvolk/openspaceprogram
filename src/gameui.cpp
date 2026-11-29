@@ -6641,8 +6641,10 @@ struct HsiDrawn {
     double rollPtr = 0.0;   // its bearing right of the index, capped at kRollLimitDeg
     double rollX = 0.0;     // and where that landed, offset from the card's centre
     double latX = 0.0;      // the localizer bar, offset from the centre
+    bool latOff = false;    // ...and whether it is there because it was CLAMPED (#1255)
     bool glide = false;     // the glidescope bar (false = flagged: no authored funnel)
     double glideY = 0.0;
+    bool glideOff = false;  // ditto for the horizontal bar -- the common case, not the rare one
     bool crab = false;      // the drift dot (false below hsi::kTrackFloorMps)
     double crabX = 0.0, crabY = 0.0;
 };
@@ -6805,6 +6807,31 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
            a struck-out field, which is what it is. */
         dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
     }
+    /* Past the edge (#1255). The box IS the ruler, which is the right design until a needle
+       is more than full scale off: then 2 deg and 63 deg are the same picture, a bar on the
+       box's own edge, and the card cannot tell a pilot who is one correction away from one
+       who is not landing here this pass. A real instrument pegs the needle and shows a flag;
+       this draws a chevron OUTSIDE the box on the side the bar is pinned to -- outward, so it
+       reads as "still that way", which is the same direction FLY TO THE NEEDLE asks for. It
+       sits at 1.16 CB, inside the card but clear of the box and of the roll pointer's scale,
+       and it is the bar's own colour so it belongs to the bar and not to the box.
+       Only the clamped case gets one: at exactly full scale the bar is honestly on the edge,
+       and a mark for that would be a mark for the ruler itself. */
+    const float cg = CB * 0.16f, ca = CB * 0.10f;
+    if(hsi::offScaleLat(h)) {
+        const float s = needleLat >= 0.0 ? 1.0f : -1.0f;
+        const float gx = c.x + s * (CB + cg);
+        dl->AddLine(ImVec2(gx - s * ca, c.y - ca), ImVec2(gx, c.y), barCol, lw + 1.0f);
+        dl->AddLine(ImVec2(gx, c.y), ImVec2(gx - s * ca, c.y + ca), barCol, lw + 1.0f);
+        drawn.latOff = true;
+    }
+    if(drawn.glide && hsi::offScaleGlide(h)) {
+        const float s = needleGlide >= 0.0 ? 1.0f : -1.0f;
+        const float gy = c.y + s * (CB + cg);
+        dl->AddLine(ImVec2(c.x - ca, gy - s * ca), ImVec2(c.x, gy), barCol, lw + 1.0f);
+        dl->AddLine(ImVec2(c.x, gy), ImVec2(c.x + ca, gy - s * ca), barCol, lw + 1.0f);
+        drawn.glideOff = true;
+    }
 
     if(roseOk && h.tracking) {
         const ImVec2 cp = hsiAt(c, R, h.trackDeg - hdg, 0.78);
@@ -6895,10 +6922,13 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            where the card landed and how big it is, and latx=/glidy=/rollx=/crab= are those
            same marks as the PIXELS actually drawn, offset from that centre: logged from the
            variables handed to the draw calls, so a mirrored bar or a flipped hsiAt() moves
-           these and nothing else. A pilot reads a picture; a case reads a line, and this is
-           the only bridge between them. Every one of them dashes when the mark was not
-           drawn: no card, no heading for the rose half, no ground track for the crab dot,
-           no authored funnel for the glidescope bar. */
+           these and nothing else. oslat=/osglide= are the off-scale chevrons (#1255): signed
+           by the side the bar was clamped to, dashed when no chevron was drawn -- cdil= reads
+           +-1 for an honest full-scale deflection as well, so these two are the only way to
+           tell "on the edge" from "past the edge". A pilot reads a picture; a case reads a
+           line, and this is the only bridge between them. Every one of them dashes when the
+           mark was not drawn: no card, no heading for the rose half, no ground track for the
+           crab dot, no authored funnel for the glidescope bar. */
         char trk[48] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
         const double viewHdgDeg = g.hud.view.heading * 180.0 / std::numbers::pi;
@@ -6910,6 +6940,7 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         else { snprintf(rolls, sizeof rolls, "-"); }
         char cdils[16] = "-", cdigs[16] = "-", ctors[32] = "-", rads[16] = "-";
         char latxs[16] = "-", glidys[16] = "-", ptrs[16] = "-", rollxs[16] = "-";
+        char oslats[16] = "-", osglides[16] = "-";
         char crabs[32] = "-";
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
@@ -6919,6 +6950,14 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
             if(drawn.glide) {
                 snprintf(glidys, sizeof glidys, "%+.0f", drawn.glideY);
                 snprintf(cdigs, sizeof cdigs, "%+.2f", needleGlide);
+            }
+            /* Which way the off-scale chevron went, from the same flag the painter used
+               (#1255). Not derivable from cdil=, which reads +-1 for an honest full-scale
+               deflection too: the dash means "no mark was drawn", the sign means which side
+               the mark is on, so a chevron mirrored into the box shows up here. */
+            if(drawn.latOff) { snprintf(oslats, sizeof oslats, "%+d", needleLat >= 0.0 ? 1 : -1); }
+            if(drawn.glideOff) {
+                snprintf(osglides, sizeof osglides, "%+d", needleGlide >= 0.0 ? 1 : -1);
             }
             if(drawn.roll) {
                 snprintf(ptrs, sizeof ptrs, "%+.1f", drawn.rollPtr);
@@ -6932,12 +6971,13 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%+.1f rwy=%d"
                " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
                " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
-               " at=%.0f,%.0f size=%.0f,%.0f\n",
+               " at=%.0f,%.0f size=%.0f,%.0f oslat=%s osglide=%s\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
                hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, h.glideErr, h.landHdgDeg, h.designation,
                h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
-               ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y);
+               ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
+               oslats, osglides);
     }
 }
 
