@@ -394,7 +394,7 @@ int main() {
         const double kAuth = 25000.0, cAuth = 3000.0, travel = 0.15;
         const double g = 9.81;
         // The shipped datum: the skiff's loaded main compresses 0.106..0.109 of its
-        // 0.15 (e2e 1158-b reads the free stroke), so a group sized to land an even
+        // 0.4 travel (e2e 1158-b reads the free stroke), so a group sized to land an even
         // share on 0.106 engages just past where that hull sits at all -- and at that
         // hull the factor is exactly 1.0, bit for bit.
         const double skiffW = 658.11 * g;
@@ -538,9 +538,10 @@ int main() {
             }
             return W;
         };
-        // The shipped strut, as it stands today: 25 kN/m, 0.15 m, parked 0.086 m down.
+        // The OLD shipped strut (travel 0.15, before #1254 restored 0.4): 25 kN/m, 0.15 m,
+        // parked 0.086 m down. Kept as the reference the bump stop was sized against.
         const double oldStatic = m * g / (3 * 25000.0);
-        CHECK_NEAR(oldStatic, 0.0860, 1e-3, "the shipped strut parks this far down");
+        CHECK_NEAR(oldStatic, 0.0860, 1e-3, "the old 0.15 strut parks this far down");
         CHECK_TRUE(oldStatic < wheel::kStopStart * 0.15,
                    "which is short of the bite, so a parked hull never meets the stop");
         const double oldFree = 3.0 * absorb(25000.0, 0.15, oldStatic, 0.15);
@@ -548,20 +549,32 @@ int main() {
                    "its free stroke is worth this much touchdown sink");
         CHECK_TRUE(oldFree < 0.5 * m * 1.5 * 1.5,
                    "so a 1.5 m/s arrival used to be past the strut entirely");
-        // What the stop itself buys on the strut we ship: it nearly doubles the wall, and
-        // that is all it buys -- the rest is stroke, which is what C3 (#1254) is for.
+        // What the stop itself buys on the old 0.15 strut: it nearly doubles the wall, and
+        // that is all it buys -- the rest is stroke, which is what #1254 restored.
         const double oldSolid = 3.0 * absorb(25000.0, 0.15, oldStatic, wheel::kStopMax * 0.15);
         CHECK_NEAR(std::sqrt(2.0 * oldSolid / m), 1.895, 0.05,
                    "and the stop takes the shipped strut's ceiling to this");
         CHECK_TRUE(oldSolid > 1.7 * oldFree, "measured, that is most of a doubling");
-        // The C3 retune this stop exists to allow: 21 kN/m, 0.4 m of free stroke, stop
-        // to 0.5 m, parked 0.102 m down. Not the shipped catalogue yet -- the target.
+        // The softer-spring retune TARGET considered for #1254: 21 kN/m, 0.4 m of free
+        // stroke, stop to 0.5 m, parked 0.102 m down. The shipped catalogue did NOT take the
+        // softer spring -- it kept 25 kN/m and restored the stroke (next block); stroke, not
+        // rate, is what fixed the endo.
         const double newStatic = m * g / (3 * 21000.0);
         const double newW = 3.0 * absorb(21000.0, 0.4, newStatic, wheel::kStopMax * 0.4);
         CHECK_NEAR(newStatic, 0.1024, 1e-3, "the retuned strut parks here");
         CHECK_NEAR(std::sqrt(2.0 * newW / m), 5.048, 0.1,
                    "and stroke plus stop takes the touchdown ceiling to this");
         CHECK_TRUE(newW > 8.0 * oldFree, "measured, that is an order of magnitude more strut");
+        // The ACTUAL shipped catalogue after #1254: 25 kN/m (unchanged), travel restored to
+        // 0.4 m, parked 0.086 m down. This is the config e2e 1254-a/b land upright on.
+        const double shipFree = 3.0 * absorb(25000.0, 0.4, oldStatic, 0.4);
+        const double shipSolid = 3.0 * absorb(25000.0, 0.4, oldStatic, wheel::kStopMax * 0.4);
+        CHECK_NEAR(std::sqrt(2.0 * shipFree / m), 4.17, 0.1,
+                   "the shipped 0.4 free stroke is worth ~4.2 m/s of touchdown sink");
+        CHECK_NEAR(std::sqrt(2.0 * shipSolid / m), 5.54, 0.2,
+                   "and to the solid end of the stop ~5.5 m/s");
+        CHECK_TRUE(shipFree > 8.0 * oldFree,
+                   "restoring the stroke is an order of magnitude more cushion than 0.15");
     }
 
     /* THE DRAWN STRUT (#1166). visualSlide() is the whole render rule: the collision hull

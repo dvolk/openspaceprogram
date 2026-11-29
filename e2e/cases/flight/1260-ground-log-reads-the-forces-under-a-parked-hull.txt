@@ -58,10 +58,13 @@ CHECK all(r["nz"] > 0.9999 and abs(r["nx"]) < 0.005 and abs(r["ny"]) < 0.02 for 
 CHECK all(r["Fn"] > 1000.0 for r in grndlog if r["t"] > 1.0)
 CHECK all(abs(sum(r["Fn"] for r in grndlog if r["t"] == t) - 658.11 * 9.81) < 0.02 * 658.11 * 9.81 for t in set(r["t"] for r in grndlog if r["t"] > 1.0))
 # THE TIRE. Zero airspeed, brakes held from spawn: a parked hull scrubs nothing. Measured
-# max |Ft| = 14 N and slip = 0.00. This is the line that would have killed the "the tires
-# side-loaded the hull over" reading of #1254 before anyone spent an hour on it, and the
-# column that will measure #1258's mystery ~115 N sideways force when that is chased.
-CHECK all(abs(r["Ft"]) < 60.0 and abs(r["slip"]) < 0.02 for r in grndlog if r["t"] > 1.0)
+# max |Ft| = 16 N and slip = 0.00 once rung down. The gate is t > 2.0, same as the moments
+# below: #1254's travel 0.4 parks the hull 0.25 m higher, so the drop onto the struts rings
+# down longer (|Ft| 95 N at 1.0-1.5 s, 16 N by 1.5 s) -- the transient is the hull's own, not
+# scrub. This is the line that would have killed the "the tires side-loaded the hull over"
+# reading of #1254 before anyone spent an hour on it, and the column that will measure
+# #1258's mystery ~115 N sideways force when that is chased.
+CHECK all(abs(r["Ft"]) < 60.0 and abs(r["slip"]) < 0.02 for r in grndlog if r["t"] > 2.0)
 # THE MOMENTS, which is the half the geometry logs cannot see at all. A hull that is not
 # tipping is a moment balance: per substep the three contacts sum to roll 0, pitch +14,
 # yaw -8 N m once the hull has rung down. The gate is t > 2.0 because the drop-off onto the
@@ -80,9 +83,12 @@ CHECK all(abs(sum(r["yaw"] for r in grndlog if r["t"] == t)) < 50.0 for t in set
 # pair that makes a rolling hull legible as arm-times-force rather than as a mystery, and it
 # is why the axes have to be named the way [attlog] names them.
 CHECK all(abs(r["roll"] - r["armx"] * r["Fn"]) < 30.0 for r in grndlog if r["t"] > 1.0)
-# All three patches hang below the COM (arm y = -1.25 for the mains, -1.41 for the nose gear,
-# in hull axes), which is what makes Fn x arm a restoring roll at all.
-CHECK all(-1.6 < r["army"] < -1.0 for r in grndlog if r["t"] > 1.0)
+# All three patches hang below the COM (arm y = -1.49 for the mains, -1.66 for the nose gear,
+# in hull axes), which is what makes Fn x arm a restoring roll at all. The arms grew 0.25 m
+# deeper when #1254 restored wheel_travel 0.4: static compression is travel-independent (W/k),
+# so the hull parks 0.25 m higher and rel = hit - com shifts by exactly that. The drawn wheel
+# still sits at wheel_float 0.02 (#1166 telescopes it); only the collision patch arm moves.
+CHECK all(-1.85 < r["army"] < -1.0 for r in grndlog if r["t"] > 1.0)
 # THE TWO LOGS AGREE. leglog probes the strut from the drawn mesh bottom, grndlog takes the
 # compression the force law itself used, and they run in different places (the log gate after
 # the substeps, the applier inside them). Measured identical to the printed 3 decimals:

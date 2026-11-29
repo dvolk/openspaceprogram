@@ -1,6 +1,7 @@
 # A 4 TONNE AIRFRAME ON THE SHIPPED GEAR (#1215). The spaceplane is six times the
-# skiff, and one strut can only ever push spring*travel = 25000 * 0.15 = 3.75 kN, so
-# three of them topped out at 11.25 kN against ~39.8 kN of weight. The wheels sank
+# skiff, and one strut can only ever push spring*travel = 25000 * 0.4 = 10 kN, so
+# three of them top out at 30 kN against ~39.8 kN of weight (at the old 0.15 travel it
+# was 11.25 kN, #1254). The wheels sank
 # onto their bump stops and Bullet's collision carried the hull instead -- the regime
 # src/wheel.h's RIDE HEIGHT note refuses to rest in. To the player that read as a
 # plane glued to the runway: brakes off, throttle open, nothing moves, and at high
@@ -38,11 +39,12 @@ CHECK all(r["k"] > 100000 for r in leglog if r["t"] > 1.0)
 # here, zeta 0.26 against the skiff's 0.64, and the plane rings for a couple of seconds
 # on every touchdown. That is the failure this line is drawn against.
 CHECK all(abs(r["c"] / r["k"] - 0.12) < 0.005 for r in leglog if r["t"] > 1.0)
-# Standing on the springs, never at the bump stop. The reserve here is thinner than
-# the skiff's 0.02 m (1158-b) because the load is uneven the same way it is there:
-# the nose corner carries ~1.24x the even share, so it rides at 0.132 of its 0.15
-# while the mains sit at 0.086..0.098. Stroke past that is #1166's telescoping
-# strut, not a stiffer spring -- a stiffer spring only moves the float.
+# Standing on the springs, never at the bump stop. The load is uneven the same way it
+# is on the skiff (1158-b): the nose corner carries ~1.24x the even share, so it rides
+# at 0.130 of its 0.4 travel while the mains sit at 0.086..0.098, leaving ~0.27 m of
+# reserve at the worst corner (it was 0.019 m at the old 0.15 travel, #1254). Stroke
+# past that is #1166's telescoping strut, not a stiffer spring -- a stiffer spring only
+# moves the float.
 # Gate on comp= > 0, not on the row existing: after the climb every row reads
 # comp=0, and an all() over airborne rows would say nothing about the strut at all.
 # And count the rows the two bands below actually walk, so a run where the plane

@@ -1,0 +1,46 @@
+# A GEARED PLANE LANDS GENTLE AND STANDS UPRIGHT (#1254). The player's flip is a nose-wheel
+# endo -- "a bicycle going down a too tall hill": the nose wheel is the worst corner (it parks
+# ~0.11 m into its stroke, #1218), and at the short travel 0.15 (#1158) it had ~40 mm of cushion
+# left, worth ~1 m/s of sink. A 1-3 m/s touchdown bottomed it out, the drawn wheel penetrated the
+# deck, and the crosswind-yawed wheel's tangential grab (13 kN, 1.5 m below the COM) pitched the
+# hull over the nose: pitch +2.8 -> -78 deg in 0.8 s, then onto its side. Restoring wheel_travel
+# 0.4 (utils/art/gen_parts.py) gives the nose ~0.29 m of cushion; the same hop stands upright.
+#
+# This is the hop-and-land bed the issue body asks for, approximated with a throttle pulse since
+# an approach spawn (low altitude + velocity) does not exist yet: O releases the spawn brakes at
+# 0.5 s, T held 2.5 s rolls the skiff out to ~21 m/s and lifts it ~0.6 m, then it touches down and
+# rolls. No stick input. The endo is in the rollout, not a big drop, so this catches it.
+#
+# Measured at travel 0.4 on the clean law (tmp/night12/clean_skiff_04.log): pitch down to -20.7
+# deg (a touchdown transient that recovers), roll within 5.6 deg, peak comp 0.334 of 0.4
+# (spring-borne, never solid), nose gap min +0.066 m (clear). At travel 0.15 the same command
+# endoed (pitch -88, roll 176; clean_skiff_015.log). The upright bands are loose enough for
+# #1262's run-to-run spread and tight enough to catch the endo, which is tens of degrees away.
+NAME gear-lands-gentle-upright
+CLAIM A geared plane that hops and rolls out stands upright on its springs, nose wheel clear of the deck, never bottomed out.
+KIND golden
+ARGS --time-accel 1 --sim-steps 1500 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --leg-log --info-log --mass-log --no-paint --orbit-interval 0.1
+ARGS --sim-press 500,0,O,1000,2500,T
+LIMIT 30
+EXPECT [leglog]
+EXPECT [surfinfo]
+FORBID error:
+CHECK len(mass) >= 4
+CHECK all(m["ship"] == "skiffgear" and abs(m["mass"] - 658.11) < 1.0 for m in mass)
+# It really rolled out and lifted off (spawn rest alt_agl ~1.55 m): a fast hop, not a parked hull.
+CHECK max(s["hs"] for s in surf) > 15
+CHECK max(s["alt_agl"] for s in surf) > 1.9
+# Upright the whole way: no nose-over endo (pitch -88 at travel 0.15) and no roll flip (176).
+# -35 rather than -25 because the clean law's touchdown transient reaches -20.7 and #1262 moves
+# it a few degrees run to run; the endo is far past either band.
+CHECK all(s["pitch"] > -35 for s in surf)
+CHECK all(abs(s["roll"]) < 25 for s in surf)
+# Spring-borne: compression never reached the bump stop (peak 0.334 of 0.4) and no wheel's drawn
+# bottom penetrated the deck (gap min +0.066). These are the two halves of the endo mechanism.
+# A loaded-row count so a fluke all-airborne run cannot pass the all-rows guards vacuously.
+CHECK sum(1 for r in leglog if r["comp"] > 0) >= 9
+CHECK all(r["comp"] < r["travel"] for r in leglog)
+CHECK all(r["gap"] > 0 for r in leglog if r["gap"] is not None)
+# The mesh read is the real wheel (gear.obj bottom 0.35 below the origin), not a degenerate 0.
+CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)

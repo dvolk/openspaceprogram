@@ -631,29 +631,28 @@ EXTRA_FIELDS = {
     # wheel hangs below the belly it is bolted to; the rolling direction is the
     # part's +Y (src/wheel.h).
     #
-    # SPRING-ONLY SUPPORT, spelled out (#1158, wheel.h "RIDE HEIGHT"): the
-    # contact face rides (travel - compression) above the ray hit, so
-    #     float = travel - W/(n*k)     and     landing stroke = travel - comp
-    # i.e. the visible float above the drawn tyre and the stroke left for a
-    # touchdown are ONE quantity. Raising the spring makes the float worse (less
-    # compression = more unused strut); the only way to have both is a strut that
-    # telescopes, so the drawn mesh slides with compression -- an issue, not a
-    # tweak here (#1166). What 0.4 -> 0.15 buys: a skiff's tyres sit 0.041..0.077
-    # m off the deck instead of 0.29..0.33 (0.092..0.126 at the half-step 0.2).
-    # What it costs is the load ceiling, and the load is uneven: the main wheel
-    # takes 42% of the 659 kg hull on a third of the wheels, compressing
-    # 0.106..0.109 of its 0.15, so a ~38% heavier plane puts THAT wheel on its
-    # bump stops -- not the 74% (n*k*travel = 1.15 t) an even share implies. On
-    # the stops the hull is held by collision, the scrub/pump regime wheel.h
-    # refuses to rest on. e2e 1158-b pins 0.02 m of stroke still free on every
-    # wheel, which is what turns that ceiling red.
-    # That ceiling is no longer a ceiling on hull MASS: a strut past its designed
-    # ride rates itself to the load it carries (src/wheel.h::sizingFactor, riding at
-    # kRideStroke = 0.106 m), so the 4.1 t spaceplane stands on 125 kN/m instead of
-    # sinking onto the deck. What the numbers above still pin is the RIDE: 0.106 is
-    # both where the sized strut parks and where the shipped skiff already sits, so
-    # the light hulls pass through the rule untouched.
-    "gear":              {"mass": 30.0, "wheel_travel": 0.15, "wheel_spring": 25000.0,
+    # LANDING STROKE (#1158, #1254, wheel.h "RIDE HEIGHT"): the contact face rides
+    # (travel - compression) above the ray hit, so the stroke left for a touchdown
+    # is travel - comp. #1158 cut travel 0.4 -> 0.15 to shrink the visible float
+    # back when float and stroke were ONE quantity. #1166 (landed) telescopes the
+    # drawn mesh by the spare stroke (wheel_float below), so the rubber now sits
+    # 0.02 m off the deck whatever the travel -- the look-fix no longer needs a
+    # short strut, and the short strut was costing the landing.
+    # What 0.15 cost: the nose wheel is the worst corner (it parks ~0.11 m in,
+    # #1218), leaving ~0.04 m of stroke ~= 1 m/s of sink. A 1-3 m/s touchdown
+    # bottomed it out, the drawn wheel penetrated the deck, and the crosswind-yawed
+    # wheel's tangential grab (13 kN, 1.5 m below the COM) pitched the hull over
+    # the nose -- the "bicycle over the bars" endo of #1254. Restoring 0.4 gives
+    # the nose ~0.29 m of cushion; measured gentle landings (skiff T-2500,
+    # spaceplane T-1500/2500) stand upright with the nose clear (gap +0.05) where
+    # 0.15 endoed (pitch -78 / -63 / -83 deg). e2e 1254-lands-gentle pins it.
+    # The spring/damp pair is unchanged (25000 / 3000, heave zeta ~0.64): stroke,
+    # not rate, is what the endo needed. Heavy hulls still rate themselves to the
+    # load (src/wheel.h::sizingFactor at kRideStroke = 0.106 m), so the 4.1 t
+    # spaceplane stands on 125 kN/m; light hulls pass through the rule untouched.
+    # 1158-b pins the collision clearance (gap, ~0.29..0.33 at 0.4) and the drawn
+    # float (drawgap, 0.02) separately -- the two quantities #1166 un-welded.
+    "gear":              {"mass": 30.0, "wheel_travel": 0.4, "wheel_spring": 25000.0,
                           "wheel_damp": 3000.0, "wheel_steer": 0.0,
                           # wheel_float: the DRAWN clearance (#1166). The mesh slides down
                           # its strut axis by the spare stroke (src/wheel.h::visualSlide),
@@ -684,7 +683,10 @@ EXTRA_FIELDS["gear_nose"] = dict(EXTRA_FIELDS["gear"], wheel_steer=20.0)
 # strut. Hard landings turned out NOT to be the constraint: measured arrivals of
 # 6.0 and 10.8 m/s stay upright at 0.20/0.15/0.13 alike (worst nose.z 0.967), and
 # the hull tips over at ~15.7 m/s at every travel, so stroke length is not what
-# saves a bad landing. What travel does set is whether the hull rocks on after a
+# saves a bad landing. (That measurement is a VERTICAL hop -- no horizontal speed,
+# so no nose-wheel endo. A geared plane rolling at speed is the opposite case: its
+# nose strut's stroke is exactly what saves a gentle landing, see the gear note and
+# #1254.) What travel does set is whether the hull rocks on after a
 # hop: at 0.2 the same 6 m/s arrival keeps |w| at 0.074 after t=5 s against
 # 0.032 at 0.15 (e2e 1158-c). 1158-a/c pin the float and the reserve.
 EXTRA_FIELDS["leg"] = {"mass": 40.0, "leg_foot": 0.05, "leg_travel": 0.15,

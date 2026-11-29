@@ -39,16 +39,17 @@ inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
 
 /* Bump stop (#1254). `travel` used to be a wall: the caller clamped compression to it, so
    the spring's push could never exceed spring*travel, and a hull arriving faster than that
-   can arrest simply carried on down until the collision hull met the terrain. On the
-   shipped gear that wall is worth 1.31 m/s of descent -- 658.11 kg on three 25 kN/m struts
-   with 0.15 m of travel parks 0.086 m down under its own weight (0.110 at the worst corner,
-   e2e 1158-b), leaving 0.040..0.064 m, and 3 x 0.5k(x^2-x0^2) = 566 J -- which is why a
-   "gentle" 1-3 m/s touchdown flips a plane: Bullet then resolves the landing, at a patch
-   about a metre fore/aft of the COM, with the terrain triangle's normal and its own
-   friction instead of the tire law. #1216 caught the same takeover from the other end and
-   printed the drawn wheel 87 cm inside the deck. The stop itself only lifts that ceiling to
-   1.90 m/s; stroke is what buys the rest (#1166 and the retune in #1254), and
-   tests/test_wheels.cpp keeps the joules behind all three figures pinned.
+   can arrest simply carried on down until the collision hull met the terrain. On the OLD
+   shipped gear (travel 0.15, before #1254 restored 0.4) that wall was worth 1.31 m/s of
+   descent -- 658.11 kg on three 25 kN/m struts with 0.15 m of travel parks 0.086 m down
+   under its own weight (0.110 at the worst corner, e2e 1158-b), leaving 0.040..0.064 m, and
+   3 x 0.5k(x^2-x0^2) = 566 J -- which is why a "gentle" 1-3 m/s touchdown flips a plane: the
+   nose strut bottoms out, the drawn wheel penetrates the deck, and the yawed wheel's grab
+   pitches the hull over the nose (the #1254 endo). #1216 caught the same takeover from the
+   other end and printed the drawn wheel 87 cm inside the deck. The stop itself only lifts
+   that ceiling to 1.90 m/s; stroke is what buys the rest, and #1254 restored travel 0.4
+   (~0.29 m of nose cushion, gentle landings stand upright -- e2e 1254-a/b).
+   tests/test_wheels.cpp keeps the joules behind the 0.15 figures pinned as the reference.
    So travel is the END OF THE FREE STROKE, not the end of the suspension. Past
    kStopStart x travel the force picks up a quadratic term -- a real strut's buffer, which
    ramps in rather than kicking -- and it keeps working up to kStopMax x travel, after
@@ -57,9 +58,9 @@ inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
    the ground.
    The scale is a stability choice as much as a feel one: this is an EXPLICIT force held
    for a substep, so the stop band's rate has to stay inside h < 2/omega. At the shipped
-   retune (20 kN/m per wheel, 0.4 m of travel) the solid-end rate is ~kStopScale x the
-   spring rate, omega ~ 24 rad/s, so the limit is 0.085 s -- outside the coarsest substep
-   the shipped loop makes (h = 0.0556 s at warp 10) with a ~1.5x margin. #1215's sizing
+   gear (25 kN/m per wheel, 0.4 m of travel) the solid-end rate is ~kStopScale x the
+   spring rate, omega ~ 21 rad/s on the skiff heave, so the limit is ~0.094 s -- outside the
+   coarsest substep the shipped loop makes (h = 0.0556 s at warp 10) with a ~1.7x margin. #1215's sizing
    keeps that margin mass-independent, because along its branch omega pins at
    sqrt(g/kRideStroke) whatever the hull weighs. */
 inline constexpr double kStopStart = 1.0;    // fraction of travel where the buffer bites
@@ -107,10 +108,11 @@ inline double visualSlide(double travel, double compression, double ride) {
    exactly the hull this rule exists to rescue.
    What it does NOT buy:
      * A corner can still out-load the group. The ride is what the WEIGHT needs if it
-       sits evenly, so a corner carrying more than travel/ride = 1.42x the mean load
-       is back on its bump stops whatever the factor came out to. Measured worst
-       corners are 1.23x (the skiff, e2e 1158-b) and 1.24x (the spaceplane), so the
-       margin is ~15%, and it is load imbalance, not mass, that runs out first.
+       sits evenly, so a corner carrying more than travel/ride the mean load is back on
+       its bump stops whatever the factor came out to. At the shipped travel 0.4 that is
+       0.4/0.106 = 3.77x (it was 1.42x at the old 0.15, #1254). Measured worst corners are
+       1.23x (the skiff, e2e 1158-b) and 1.24x (the spaceplane), so the margin is now ~3x,
+       and it is load imbalance, not mass, that runs out first.
      * DYNAMIC stroke. Parked, the spaceplane reads the same 0.131 worst corner and
        0.019 m of tyre-to-deck clearance at warp 1 as at warp 10's h = 0.0556 s, so
        the static case is substep-proof; a warp-10 TOUCHDOWN arrives with more than
@@ -121,7 +123,7 @@ inline double visualSlide(double travel, double compression, double ride) {
        no longer grows a deeper visible gap. Sizing still changes the STROKE, which is the
        point; what it changes is the cushion rather than the air the player can see.
    kRideStroke is a measured datum, not a knob: the skiff's loaded main compresses
-   0.106..0.109 of its 0.15, so a group that would sink past 0.106 under its own hull
+   0.106..0.109 of its 0.4 travel, so a group that would sink past 0.106 under its own hull
    is exactly the one that needs resizing -- which for the shipped gear means it
    starts at hull weight > 3*25000*0.106/g = 811 kg. Note it is a WORST-corner
    datum, so that hull's heaviest main already sits past the mark the rule aims at:

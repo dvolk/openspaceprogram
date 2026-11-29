@@ -8,9 +8,9 @@
 # wheel_float = 0.02 instead; gap= below is now the collision clearance, drawgap= is the rubber.
 #
 # The runway hull is where the trade-off bites, because a gear spring is soft (25000 N/m
-# against a leg's 60000) and the tyres carry the whole 658.11 kg skiff. At 0.15 the loaded
-# main compresses 0.106 m of its 0.15, so this hull has 1.4x of load left before that wheel
-# reaches its bump stop -- under the even three-way share (n*k*travel/g = 1.15 t), because
+# against a leg's 60000) and the tyres carry the whole 658.11 kg skiff. At 0.4 the loaded
+# main compresses 0.106 m of its 0.4, so this hull has ~3.8x of load left before that wheel
+# reaches its bump stop -- under the even three-way share (n*k*travel/g = 3.06 t), because
 # the three wheels carry 41/29/29 % of the hull. They did not when this case was written: on
 # the 658.65 kg pre-#1171 hull the main took 42% on a third of the wheels and the ceiling was
 # only ~0.91 t; #1171 took 122 kg out and #1204's pod allowance put it back, which is why
@@ -33,21 +33,21 @@ CHECK len(mass) >= 4
 CHECK all(m["ship"] == "skiffgear" and abs(m["mass"] - 658.11) < 1.0 for m in mass)
 # Three wheels (two mains + nose gear), all of them on the deck.
 CHECK all(r["kind"] == "gear" and r["gap"] is not None for r in leglog if r["t"] > 1.0)
-# travel - W/(n*k) = 0.150 - 658.11*9.81/75000 = 0.064 m on an even share, and the least
-# loaded tyre gives the worst clearance. Measured 0.041..0.077 m; at travel 0.4 this hull used
-# to read 0.29..0.33. The band is looser than the legs' because the gear spring is soft and
-# the hull is light, not because the measurement is softer. Since #1166 this is stroke left
-# over for a landing, not the visible float -- see drawgap= at the bottom.
-CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.1
+# travel - W/(n*k) = 0.400 - 658.11*9.81/75000 = 0.314 m on an even share, and the least
+# loaded tyre gives the worst clearance. Measured 0.29..0.33 m at travel 0.4 (restored by
+# #1254; it read 0.041..0.077 at the short 0.15). The band is looser than the legs' because
+# the gear spring is soft and the hull is light, not because the measurement is softer. Since
+# #1166 this is stroke left over for a landing, not the visible float -- see drawgap= below.
+CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.35
 # The drawn bottom is the drawn tyre: gear.obj spans z -0.35..0.65, wheel_radius = 0.35. This
 # is what ties the gap column to the mesh rather than to the part origin.
 CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)
-# Loaded (0.073..0.109 m in) and not at the bump stop -- the load-headroom guard, see 1158-a.
-# The heaviest corner (uid 22, 41% of the hull) has 0.044 m of its 0.15 stroke left. The guard
-# reserves 0.02 m of that, so 0.024 m is what this case can lose: it reddens at comp 0.13, i.e.
-# 0.13*25000/(9.81*0.41) = 808 kg of hull, about +150 kg. Bottoming the tyre is another ~275 kg
-# past that. On the 536 kg hull this line sat 0.036 m from the reserve's edge instead.
+# Loaded (0.073..0.110 m in) and not at the bump stop -- the load-headroom guard, see 1158-a.
+# The heaviest corner (uid 22, 41% of the hull) has ~0.29 m of its 0.4 stroke left. The guard
+# reserves 0.02 m of that: it reddens at comp 0.38, i.e. 0.38*25000/(9.81*0.41) = 2362 kg of
+# hull. At the short 0.15 travel this guard reddened at ~808 kg (#1254); the restored stroke
+# is what gives a gentle landing its cushion.
 CHECK all(0.03 < r["comp"] < r["travel"] - 0.02 for r in leglog if r["t"] > 1.0)
 # THE DRAWN TYRE (#1166): slide= is (travel - comp) - wheel_float, so drawgap= -- rubber to
 # deck -- is the authored 0.020 m on all three wheels whatever the load. Measured 0.020 on both

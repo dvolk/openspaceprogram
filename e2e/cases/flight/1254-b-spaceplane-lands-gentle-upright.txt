@@ -1,0 +1,42 @@
+# THE 4.1 t SPACEPLANE LANDS GENTLE AND STANDS UPRIGHT (#1254, #1216). Same nose-wheel endo as
+# 1254-a, worse numbers: the spaceplane's nose wheel parks at comp 0.130 of 0.15 (20 mm of cushion,
+# ~0.6 m/s of sink) even with the strut group sized 5x to the hull weight (src/wheel.h::sizingFactor,
+# k 125 kN/m). A gentle hop bottomed it out and pitched the hull over the nose: nose Fn ~200 kN
+# (5x hull weight), gap -0.06 m (penetrating), pitch -63 deg, flipped. wheel_travel 0.4 gives the
+# nose ~0.27 m of cushion and the same hop stands upright. The sizing rule rates the spring to the
+# load; the STROKE is what absorbs the touchdown, and #1158's cut had sold it (#1254).
+#
+# T held 1.5 s (the spaceplane jet is 105 kN, T/W ~2.6, so a short hold hops it): rolls out to
+# ~37 m/s, lifts ~1 m, touches down and rolls. No stick input. Measured at travel 0.4 on the clean
+# law (tmp/night12/clean_sp_04.log): pitch -5.4..1.1 deg, roll within 1.3 deg, peak comp 0.305 of
+# 0.4, nose gap min +0.095 m. At travel 0.15 the nose bottoms out (comp 0.188 > 0.15) and penetrates
+# (gap -0.065, clean_sp_015.log); whether that run also endoos is #1262-dependent, so the reliable
+# pin here is spring-borne + clear (comp < travel, gap > 0), which the short travel fails.
+NAME spaceplane-lands-gentle-upright
+CLAIM A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out.
+KIND golden
+ARGS --time-accel 1 --sim-steps 1700 --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
+ARGS --leg-log --info-log --mass-log --no-paint --orbit-interval 0.1
+ARGS --sim-press 500,0,O,1000,1500,T
+LIMIT 30
+EXPECT [leglog]
+EXPECT [surfinfo]
+FORBID error:
+CHECK len(mass) >= 4
+# Spawn mass (the hop burns fuel, so later rows are lighter -- pin the first, like 1215).
+CHECK mass[0]["ship"] == "spaceplane" and abs(mass[0]["mass"] - 4061.63) < 1.0
+CHECK mass[-1]["mass"] < mass[0]["mass"]
+# The strut group is sized to the heavy hull (k > 100 kN/m, #1215), not the authored 25 kN/m.
+CHECK all(r["k"] > 100000 for r in leglog if r["t"] > 1.0 and r["comp"] > 0)
+# It really rolled out and lifted (spawn rest alt_agl ~2.1 m).
+CHECK max(s["hs"] for s in surf) > 25
+CHECK max(s["alt_agl"] for s in surf) > 2.5
+# Upright: no nose-over endo (pitch -63 in the travel-0.15 runs that tip) and no roll flip.
+CHECK all(s["pitch"] > -25 for s in surf)
+CHECK all(abs(s["roll"]) < 25 for s in surf)
+# Spring-borne and clear of the deck: the two halves of the endo mechanism. A loaded-row count
+# so a fluke all-airborne run cannot pass the all-rows guards vacuously.
+CHECK sum(1 for r in leglog if r["comp"] > 0) >= 9
+CHECK all(r["comp"] < r["travel"] for r in leglog)
+CHECK all(r["gap"] > 0 for r in leglog if r["gap"] is not None)
+CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
