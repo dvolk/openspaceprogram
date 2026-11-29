@@ -7762,9 +7762,12 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
            axis applyGroundForces rays down) by the spare stroke less the authored float,
            so the drawn wheel/footpad holds `wheel_float`/`leg_float` of clearance whatever
            the compression. Draw-only: the collision hull keeps the part's nominal pose, so
-           the strut still owns all of its travel as clearance. */
+           the strut still owns all of its travel as clearance. A strut that has NEVER been
+           computed (strutComp < 0) keeps the authored pose: there is no load to answer yet,
+           and a hull planted pad-on-ground -- or a launched one held paused -- would otherwise
+           show its pads travel - float under the deck until the law first runs. */
         double slide = 0.0;
-        if(p->def != nullptr) {
+        if(p->def != nullptr && p->strutComp >= 0.0) {
             if(p->def->isGearWheel()) {
                 slide = wheel::visualSlide(p->def->wheel_travel, p->strutComp,
                                            p->def->wheel_float);

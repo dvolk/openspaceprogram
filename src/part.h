@@ -94,8 +94,11 @@ struct Part {
        Vehicle::applyGroundForces writes it every substep for a gear wheel or a leg, zero
        when that strut holds no load. Render-only -- Vehicle::Draw slides the mesh by
        wheel::visualSlide() so the drawn wheel/footpad keeps its authored float above the
-       deck whatever the stroke (#1166). The ground law itself never reads it back. */
-    double strutComp = 0.0;
+       deck whatever the stroke (#1166). The ground law itself never reads it back.
+       NEGATIVE means NEVER COMPUTED, which is not the same thing as slack: a hull planted
+       pad-on-ground (build_ship) or one held paused has had no contact yet, and drawing it
+       fully extended would put its pads travel - float UNDER the deck. */
+    double strutComp = -1.0;
     /* TRIM (deg, #492): the standing command this control surface is held at when
        nothing is asking it for travel. Saved with the part (ShipPart::trim authored
        it, the part window edits it), unlike the deflection above, which is
