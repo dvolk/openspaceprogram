@@ -258,20 +258,35 @@ inline double needleGlide(const Read &r) { return std::clamp(deflectGlide(r), -1
    there, not because the error is that size. The box is the ruler, so a needle that
    is 2 deg off and one that is 63 deg off draw the same picture -- on a real CDI
    full-scale deflection is itself the signal (the needle pegs, or an off-scale flag
-   comes out), and here it was just a slightly thicker box edge. The painter draws a
-   chevron outside the box when these say so; [hsi] logs the same decision as
-   oslat=/osglide= so a case can pin the mark rather than the pixels.
-   Strictly > 1: at exactly full scale the bar is legitimately on the edge, and the
-   chevron means "past the edge", which is the one thing the box itself cannot say.
+   comes out), and here it was just a slightly thicker box edge. chevronCount is the
+   whole mark law: zero means the card draws no mark, and a number is how many
+   chevrons go outside the box. [hsi] logs the decision as oslax=/osgly= (the
+   outermost chevron's apex) and osln=/osgn= (how many went up) so a case can pin the
+   mark rather than the pixels.
+   Strictly past full scale: at exactly 1.0 the bar is legitimately on the edge, and
+   the chevrons mean "past the edge", which is the one thing the box itself cannot
+   say.
    Off-scale on the glidescope is the common case, not the exotic one: a hull that
    starts above a 3 deg funnel is past it for the whole approach (flight/1243-b reads
    cdig=+1.00 on every tick), so the mark has to be cheap to look at or it is noise.
-   PRECONDITION: these answer about the two angles, nothing else. A Read that measured
+   PRECONDITION: this answers about the two angles, nothing else. A Read that measured
    no strip (why != Measured) still carries pathDeg 0, which is 3 deg off the funnel and
    so reads off-scale -- the card is safe because it only asks where a bar exists, and a
    caller that asks on its own has to gate on the verdict first. */
-inline bool offScaleLat(const Read &r) { return std::fabs(deflectLat(r)) > 1.0; }
-inline bool offScaleGlide(const Read &r) { return std::fabs(deflectGlide(r)) > 1.0; }
+/* One chevron per doubling of the error past full scale: 1 for barely past the edge,
+   2 at 2 full scales, 3 at 4, 4 at 8 and beyond. Log rather than one-per-full-scale
+   because 63 deg off is 31.5 scales of localizer and the mark is a glance, not a plot.
+   Capped at 4 because that is what the card has room for: the deviation box's edge is
+   at 0.30 of the radius and the cardinal letters ride at 0.62, so a fourth mark still
+   has air before them and a fifth would be a rung nothing can display. A window the
+   player dragged smaller fits fewer, and the painter caps to that as well. The count
+   lives HERE rather than in the painter for the same reason needleLat does: a draw
+   call in gameui.cpp is out of reach of tests/test_hsi.cpp. */
+inline int chevronCount(double deflection) {
+    const double d = std::fabs(deflection);
+    if(d <= 1.0) { return 0; }
+    return std::min(4, 1 + (int)std::floor(std::log2(d)));
+}
 
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
    state into the frame measure() wants, and answer the two questions only the world

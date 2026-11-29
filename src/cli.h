@@ -150,6 +150,10 @@ struct GameArgs {
     double record_interval = 0.25;
     bool dbg_log = false;
     bool info_log = false;       // dump Orbit/Surface Info to stdout
+    /* The HSI card's own numbers (#1243/#1253). Off by default: unlike Orbit/Surface
+       Info, there is no text on screen this duplicates -- the card is drawn -- so the
+       row exists to be read by a case, not by a pilot reading a console. */
+    bool hsi_log = false;
     bool debug_accel = false;   // per-substep thrust/velocity dump
     bool xfer_log = false;
     /* The HUD's target relative-velocity markers (#873). Billboards, so this is

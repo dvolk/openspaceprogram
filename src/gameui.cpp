@@ -6624,6 +6624,12 @@ static ImVec2 hsiAt(const ImVec2 &c, float rad, double relDeg, double frac) {
    the pointer a little travel past its last tick without reaching the index. */
 static constexpr double kRollLimitDeg = 70.0;
 
+/* Where the rose's cardinal letters ride, as a fraction of the card radius. Named
+   because two things have to agree on it: the letters themselves (their gate and their
+   place) and the off-scale chevrons, which run out along the same axes and must stop
+   short of them. */
+static constexpr float kLetterFrac = 0.62f;
+
 /* What the card actually put on screen, in the same pixels the draw calls used.
    #1253's instrument is drawn with ImDrawList, which is hit-tested by nothing, so a case
    can only see it through the [hsi] line -- and a BEARING and a SIDE are two different
@@ -6641,12 +6647,14 @@ struct HsiDrawn {
     double rollPtr = 0.0;   // its bearing right of the index, capped at kRollLimitDeg
     double rollX = 0.0;     // and where that landed, offset from the card's centre
     double latX = 0.0;      // the localizer bar, offset from the centre
-    bool latOff = false;    // ...and whether it is there because it was CLAMPED (#1255)
-    double latOffX = 0.0;   // the off-scale chevron's apex, same origin as latX
+    bool latOff = false;    // ...and whether it is past the edge because it was CLAMPED (#1255)
+    double latOffX = 0.0;   // the outermost off-scale chevron's apex, same origin as latX
+    int latOffN = 0;        // how many chevrons went up
     bool glide = false;     // the glidescope bar (false = flagged: no authored funnel)
     double glideY = 0.0;
     bool glideOff = false;  // ditto for the horizontal bar -- the common case, not the rare one
     double glideOffY = 0.0;
+    int glideOffN = 0;
     bool crab = false;      // the drift dot (false below hsi::kTrackFloorMps)
     double crabX = 0.0, crabY = 0.0;
 };
@@ -6674,11 +6682,16 @@ struct HsiDrawn {
    bars    the localizer (vertical) and the glidescope (horizontal) inside a box at 0.30 of
            the radius, deflected FLY TO THE NEEDLE -- see the bar block -- with a dot at
            each half-scale mark so the box needs no legend.
+   marks   a stack of chevrons outside the box on the side a bar is pinned to, one per
+           doubling of the error past full scale (#1255) -- the mark for "the clamp is what
+           you are seeing", which the box itself cannot make.
    crab    a dot on the ring at the ground track, so the gap between where the nose points
            and where the hull is going is visible. Absent below hsi::kTrackFloorMps, because
            a dot parked under the index would claim straight tracking.
-   DME     the distance, the one figure here that has no scale to be drawn on, in the
-           lower middle where an HSI puts it.
+   DME     the distance, the one figure here that has no scale to be drawn on. Not in the
+           dial: it sits in the card's bottom-left corner, off both instrument axes, so the
+           bars and their off-scale marks have the axes to themselves (see the seat comment
+           at the draw).
    Everything the text version printed beyond that -- the designation, the off-course
    degrees, the metres above the deck, closing and sink -- left the window and stayed in the
    [hsi] line a case reads. A card with sentences in it is what this ticket asked to stop
@@ -6712,6 +6725,10 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const ImU32 courseCol = IM_COL32(250, 232, 150, 255);   // the docking dial's yellow
     const ImU32 barCol = IM_COL32(240, 242, 245, 255);
     const ImU32 shadowCol = IM_COL32(0, 0, 0, 190);
+    /* One glyph measure for the whole card: the letters' gate and their centring, and the
+       off-scale chevrons' stopping distance (a mark must not walk into where a letter
+       sits). Both need the same text metrics, so both take them from here. */
+    const ImVec2 nsz = ImGui::CalcTextSize("N");
 
     // The bezel, which is what the roll scale below is ruled against.
     dl->AddCircle(c, R, faintCol, 96, lw);
@@ -6748,15 +6765,14 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
         }
         /* The letters sit INSIDE the tick ends, and upright (they are labels, not part of
            the rotation). The gate is the geometry rather than a magic radius: a letter is
-           centred at 0.62 of the card radius and the cardinal ticks stop at 0.90 of the
-           rose, so it clears them when half a text line fits in the gap between. Working
+           centred at kLetterFrac of the card radius and the cardinal ticks stop at 0.90 of
+           the rose, so it clears them when half a text line fits in the gap between. Working
            that out from CalcTextSize is what keeps it true at the ui_scale a settings.json
            can carry, which is the mistake the Docking window's rows already made (#116). */
-        const ImVec2 nsz = ImGui::CalcTextSize("N");
-        if(R * (0.86f * 0.90f - 0.62f) >= nsz.y * 0.5f) {
+        if(R * (0.86f * 0.90f - kLetterFrac) >= nsz.y * 0.5f) {
             static const char *const kCard[4] = {"N", "E", "S", "W"};
             for(int i = 0; i < 4; i++) {
-                const ImVec2 p = hsiAt(c, R, (double)i * 90.0 - hdg, 0.62);
+                const ImVec2 p = hsiAt(c, R, (double)i * 90.0 - hdg, kLetterFrac);
                 const ImVec2 tl(p.x - nsz.x * 0.5f, p.y - nsz.y * 0.5f);
                 dl->AddText(ImVec2(tl.x + 1.0f, tl.y + 1.0f), shadowCol, kCard[i]);
                 dl->AddText(tl, roseCol, kCard[i]);
@@ -6813,11 +6829,22 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
        is more than full scale off: then 2 deg and 63 deg are the same picture, a bar on the
        box's own edge, and the card cannot tell a pilot who is one correction away from one
        who is not landing here this pass. A real instrument pegs the needle and shows a flag;
-       this draws a chevron OUTSIDE the box on the side the bar is pinned to -- outward, so it
-       reads "still that way", which is the same direction FLY TO THE NEEDLE asks for. It is
-       the bar's own colour so it belongs to the bar and not to the box.
-       Only the clamped case gets one: at exactly full scale the bar is honestly on the edge,
-       and a mark for that would be a mark for the ruler itself.
+       this draws N chevrons OUTSIDE the box on the side the bar is pinned to -- outward, so
+       it reads "still that way", which is the same direction FLY TO THE NEEDLE asks for.
+       The count is one per doubling of the error past full scale (hsi::chevronCount), so the
+       mark grows with the error instead of saying only that there is one. It is the bar's
+       own colour so it belongs to the bar and not to the box.
+       Only the clamped case gets chevrons: at exactly full scale the bar is honestly on the
+       edge, and a mark for that would be a mark for the ruler itself.
+       The apex of chevron i sits cg + i * pitch out of the box edge, at a pitch of 2*ca so
+       consecutive marks keep a wing of air between them; the outermost apex is what [hsi]
+       logs, so a case can pin the extent of the mark rather than just that it exists.
+       The STACK IS CAPPED BY WHAT FITS, not only by the law's number. Both axes run the
+       marks out along the rose's own axes, and the cardinal letters ride at kLetterFrac of
+       the radius, so a mark past that reads as part of the rose -- measured at rad=204, a
+       fifth chevron's apex lands 2 px from a letter. hsi::chevronCount already caps at four
+       because four is what fits at the shipped size; this cap is what keeps the promise when
+       the player drags the window smaller, where fewer still fit.
        The STANDOFF is floored on the pen, not on the card. CB shrinks when the player drags
        the window while lw does not, so a fraction-only gap closes up and the mark stops being
        a separate thing -- measured at rad=38 (CB=11), a 0.16/0.10 pair puts the chevron's
@@ -6826,21 +6853,33 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
        air, which is the smallest thing that still looks like two marks; at the shipped size
        (CB=61) the fraction wins and nothing changes. */
     const float ca = CB * 0.10f, cg = std::max(CB * 0.16f, ca + 2.5f);
-    if(hsi::offScaleLat(h)) {
+    const float pitch = 2.0f * ca;
+    const int room = 1 + (int)((R * kLetterFrac - std::max(nsz.x, nsz.y) * 0.5f - 1.0f
+                                - CB - cg) / pitch);
+    const int latN = std::min(hsi::chevronCount(hsi::deflectLat(h)), room);
+    if(latN > 0) {
         const float s = needleLat >= 0.0 ? 1.0f : -1.0f;
-        const float gx = c.x + s * (CB + cg);
-        dl->AddLine(ImVec2(gx - s * ca, c.y - ca), ImVec2(gx, c.y), barCol, lw + 1.0f);
-        dl->AddLine(ImVec2(gx, c.y), ImVec2(gx - s * ca, c.y + ca), barCol, lw + 1.0f);
+        for(int i = 0; i < latN; i++) {
+            const float gx = c.x + s * (CB + cg + i * pitch);
+            dl->AddLine(ImVec2(gx - s * ca, c.y - ca), ImVec2(gx, c.y), barCol, lw + 1.0f);
+            dl->AddLine(ImVec2(gx, c.y), ImVec2(gx - s * ca, c.y + ca), barCol, lw + 1.0f);
+        }
         drawn.latOff = true;
-        drawn.latOffX = (double)gx - c.x;
+        drawn.latOffX = (double)(c.x + s * (CB + cg + (latN - 1) * pitch)) - c.x;
+        drawn.latOffN = latN;
     }
-    if(drawn.glide && hsi::offScaleGlide(h)) {
+    const int glideN = drawn.glide
+                     ? std::min(hsi::chevronCount(hsi::deflectGlide(h)), room) : 0;
+    if(glideN > 0) {
         const float s = needleGlide >= 0.0 ? 1.0f : -1.0f;
-        const float gy = c.y + s * (CB + cg);
-        dl->AddLine(ImVec2(c.x - ca, gy - s * ca), ImVec2(c.x, gy), barCol, lw + 1.0f);
-        dl->AddLine(ImVec2(c.x, gy), ImVec2(c.x + ca, gy - s * ca), barCol, lw + 1.0f);
+        for(int i = 0; i < glideN; i++) {
+            const float gy = c.y + s * (CB + cg + i * pitch);
+            dl->AddLine(ImVec2(c.x - ca, gy - s * ca), ImVec2(c.x, gy), barCol, lw + 1.0f);
+            dl->AddLine(ImVec2(c.x, gy), ImVec2(c.x + ca, gy - s * ca), barCol, lw + 1.0f);
+        }
         drawn.glideOff = true;
-        drawn.glideOffY = (double)gy - c.y;
+        drawn.glideOffY = (double)(c.y + s * (CB + cg + (glideN - 1) * pitch)) - c.y;
+        drawn.glideOffN = glideN;
     }
 
     if(roseOk && h.tracking) {
@@ -6861,13 +6900,28 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     dl->AddLine(ImVec2(c.x + aw, c.y), ImVec2(c.x + aw, c.y + ad), barCol, lw + 1.0f);
     dl->AddLine(ImVec2(c.x, c.y - aw * 0.7f), ImVec2(c.x, c.y + aw * 0.6f), barCol, lw + 1.0f);
 
-    /* The distance, the one figure that cannot be drawn to scale. Drawn over the card with
-       a dark copy underneath, the same trick the map's site labels use: AddText has no
-       outline. */
+    /* The distance, the one figure that cannot be drawn to scale.
+       Where it sits is not free. Bottom-centre, where an HSI puts it, is on the
+       glidescope's own axis, and the off-scale chevrons run OUT along that axis from the
+       box's edge -- measured at rad=204 a stack of marks reaches 108 px below the centre
+       while a bottom-centre number starts at 92, so the number sat inside the stack and,
+       being drawn last, ate it. A diagonal seat is no better: the cardinal letters ride at
+       kLetterFrac of the radius and TURN with the rose, so a fixed diagonal meets one of
+       them a quarter of the time, and at 0.62 there is no radius inside the dial that is
+       clear of both the box's corner and the letters' band -- 27 px of gap for a 55 px
+       number. So the number leaves the dial: it sits in the card's bottom-left corner,
+       outside the bezel, which is the one part of the card no needle, mark or letter ever
+       enters. The stacks are capped short of the letters, so they cannot reach it either.
+       What this does NOT hold at is a card so small the number's own line does not fit
+       between the box's bottom edge and the square's -- under about rad=24, where
+       instrumentRadius()'s own floor says the figure is a smudge and imgui has already
+       given the window a scrollbar. Recorded as #1273 rather than fixed by a fudge.
+       Drawn with a dark copy underneath, the same trick the map's site labels use: AddText
+       has no outline. */
     char dist[32];
     fmt_dist(h.dist, dist, sizeof dist);
     const ImVec2 ds = ImGui::CalcTextSize(dist);
-    const ImVec2 dp(c.x - ds.x * 0.5f, c.y + R * 0.45f);
+    const ImVec2 dp(o.x + 2.0f, o.y + 2.0f * R - 2.0f - ds.y);
     dl->AddText(ImVec2(dp.x + 1.0f, dp.y + 1.0f), shadowCol, dist);
     dl->AddText(dp, barCol, dist);
     return drawn;
@@ -6907,9 +6961,14 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
     /* The same 2 Hz instrument cadence the docking panel prints on (#734), and the same
        reason: this is a gauge, so a per-frame print is a log nobody reads, and a printed
        line is the only way a case can EXPECT a number a pilot actually saw. Only while
-       the window is open, which is a choice the player made. at=/size= is the anchor pin
-       (#1026); the width gate keeps a pre-anchor placeholder rect out of it. */
-    if(ImGui::GetTime() >= g.hud.hsi_next_read
+       the window is open, which is a choice the player made, and only under --hsi-log,
+       which is the player's second choice: this row carries no text the window already
+       shows (the card is drawn, and #1253 took the sentences out of it), so unlike the
+       docking panel's row it is a witness rather than an echo, and a console does not
+       need one. at=/size= is the anchor pin (#1026); the width gate keeps a pre-anchor
+       placeholder rect out of it. */
+    if(g.args.hsi_log
+       && ImGui::GetTime() >= g.hud.hsi_next_read
        && ImGui::GetWindowSize().x > 64.0f) {
         g.hud.hsi_next_read = ImGui::GetTime() + kDockReadSec;
         const ImVec2 wp = ImGui::GetWindowPos();
@@ -6932,12 +6991,14 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            where the card landed and how big it is, and latx=/glidy=/rollx=/crab= are those
            same marks as the PIXELS actually drawn, offset from that centre: logged from the
            variables handed to the draw calls, so a mirrored bar or a flipped hsiAt() moves
-           these and nothing else. oslax=/osgly= are the off-scale chevrons' apexes (#1255),
-           same origin: dashed when no chevron was drawn, and otherwise a pixel that has to
-           sit OUTSIDE the deviation box -- cdil= reads +-1 for an honest full-scale
-           deflection as well, so these two are the only way to tell "on the edge" from "past
-           the edge", and the only way to catch a mark that drifted back inside it. A pilot
-           reads a picture; a case reads a line, and this is the only bridge between them.
+           these and nothing else. oslax=/osgly= are the off-scale chevrons' outermost
+           apexes (#1255), same origin, and osln=/osgn= how many chevrons went up: dashed
+           when no chevron was drawn, and otherwise a pixel that has to sit OUTSIDE the
+           deviation box -- cdil= reads +-1 for an honest full-scale deflection as well, so
+           these two are the only way to tell "on the edge" from "past the edge", and the
+           only way to catch a mark that drifted back inside it. Chevron COUNT is a glance,
+           so a case pins it rather than the raw geometry. A pilot reads a picture; a
+           case reads a line, and this is the only bridge between them.
            Every one of them dashes when the mark was not drawn: no card, no heading for the
            rose half, no ground track for the crab dot, no authored funnel for the glidescope
            bar. */
@@ -6952,7 +7013,7 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         else { snprintf(rolls, sizeof rolls, "-"); }
         char cdils[16] = "-", cdigs[16] = "-", ctors[32] = "-", rads[16] = "-";
         char latxs[16] = "-", glidys[16] = "-", ptrs[16] = "-", rollxs[16] = "-";
-        char oslaxs[16] = "-", osglys[16] = "-";
+        char oslaxs[16] = "-", osglys[16] = "-", oslns[16] = "-", osgns[16] = "-";
         char crabs[32] = "-";
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
@@ -6963,12 +7024,14 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                 snprintf(glidys, sizeof glidys, "%+.0f", drawn.glideY);
                 snprintf(cdigs, sizeof cdigs, "%+.2f", needleGlide);
             }
-            /* The off-scale chevron's apex, from the same variable its AddLine was handed
-               (#1255) -- not its sign re-derived here. The pixel is the claim: a mark that
-               slid inside the box, or onto the box's own edge, is the bug this field exists
-               to catch, and +-1 would report it either way. */
-            if(drawn.latOff) { snprintf(oslaxs, sizeof oslaxs, "%+.0f", drawn.latOffX); }
-            if(drawn.glideOff) { snprintf(osglys, sizeof osglys, "%+.0f", drawn.glideOffY); }
+            /* The off-scale chevrons' apex, from the same variable the outermost AddLine
+               was handed (#1255) -- not its sign re-derived here. The pixel is the claim:
+               a mark that slid back inside the box, or short of the box's own edge, is
+               the bug this field exists to catch, and +-1 would report it either way. The
+               count beside it is how many went up, so the mark's LENGTH is visible to a
+               case rather than inferred from the pixel. */
+            if(drawn.latOff) { snprintf(oslaxs, sizeof oslaxs, "%+.0f", drawn.latOffX); snprintf(oslns, sizeof oslns, "%d", drawn.latOffN); }
+            if(drawn.glideOff) { snprintf(osglys, sizeof osglys, "%+.0f", drawn.glideOffY); snprintf(osgns, sizeof osgns, "%d", drawn.glideOffN); }
             if(drawn.roll) {
                 snprintf(ptrs, sizeof ptrs, "%+.1f", drawn.rollPtr);
                 snprintf(rollxs, sizeof rollxs, "%+.0f", drawn.rollX);
@@ -6981,13 +7044,13 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%+.1f rwy=%d"
                " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
                " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
-               " at=%.0f,%.0f size=%.0f,%.0f oslax=%s osgly=%s\n",
+               " at=%.0f,%.0f size=%.0f,%.0f oslax=%s osgly=%s osln=%s osgn=%s\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
                hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, h.glideErr, h.landHdgDeg, h.designation,
                h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
                ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
-               oslaxs, osglys);
+               oslaxs, osglys, oslns, osgns);
     }
 }
 

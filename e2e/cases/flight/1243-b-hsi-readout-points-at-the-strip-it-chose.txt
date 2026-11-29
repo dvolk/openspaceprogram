@@ -59,7 +59,12 @@ KIND invariant
 # What is NOT pinned here is the bank pointer's side, because pinning it needs the hull
 # rolled, which would wreck the straight-in geometry this case is built on. That half of
 # the card lives in flight/1253-a.
-ARGS --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+#
+# ARGS carries --hsi-log because the [hsi] row is opt-in rather than riding on the window
+# being open: it carries figures the window no longer says in words (#1253 took the
+# sentences out), so it is a witness for a case rather than an echo for a pilot. Drop the
+# flag and this case has no rows at all, which is the loud way to notice.
+ARGS --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1600,"Target/Docking"
 ARGS --ui-click 1700,"Target/HSI"
@@ -128,16 +133,23 @@ CHECK all(abs(r["cdil"] - max(-1.0, min(1.0, -r["off"] / 2.0))) < 0.01 for r in 
 # saturates the glidescope, so what the case owns is that the saturation reaches the card.
 CHECK all(abs(r["cdig"] - max(-1.0, min(1.0, r["path"] - 3.0))) < 0.01 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdig"] == 1.0 for r in hsi if r["why"] == "measured")
-# oslax=/osgly= are the off-scale chevrons' apex pixels (#1255): drawn when a bar is on its
-# box's edge because it was CLAMPED there, which is the one thing cdil=/cdig= cannot say --
-# they read +-1 for an honest full-scale deflection too. This flight is the two halves of
-# that sentence in one card: localizer inside the 2 deg scale (off under a degree), so NO
-# mark; glidescope ~50 deg past a 1 deg scale from the first tick to the last, so a mark on
-# every tick, outside the box (0.30 * rad) rather than on its edge. That is the situation the
-# ticket complains about -- the horizontal bar has sat on the bottom edge of the box for the
-# whole approach -- and the card now says "past the edge" instead of "on the edge".
+# oslax=/osgly= are the OUTERMOST apex of the off-scale chevron stack (#1255): drawn when a
+# bar is on its box's edge because it was CLAMPED there, which is the one thing cdil=/cdig=
+# cannot say -- they read +-1 for an honest full-scale deflection too. osln=/osgn= are the
+# counts, so a case pins the mark's length rather than inferring it from the apex pixel.
+# This flight is the two halves of that sentence in one card: localizer inside the 2 deg
+# scale (off under a degree), so NO mark on either spelling of it; glidescope ~50 deg past a
+# 1 deg scale from the first tick to the last, so four marks on every tick -- the ladder's
+# cap -- outside the box (0.30 * rad) rather than on its edge, and short of the cardinal
+# letters (0.62). That is the situation the ticket complains about -- the horizontal bar has
+# sat on the bottom edge of the box for the whole approach -- and the card now says "past
+# the edge" instead of "on the edge". Four marks down that centre line is also what moved
+# the distance readout out of the dial's bottom-centre and into the card's bottom-left
+# corner: the stack ran through the number, being drawn after it.
 CHECK all(r["oslax"] is None for r in hsi if r["why"] == "measured")
-CHECK all(0.30 * r["rad"] + 1.0 < abs(r["osgly"]) < r["rad"] for r in hsi if r["why"] == "measured")
+CHECK all(r["osln"] is None for r in hsi if r["why"] == "measured")
+CHECK all(r["osgn"] == 4 for r in hsi if r["why"] == "measured")
+CHECK all(0.30 * r["rad"] + 1.0 < abs(r["osgly"]) < 0.62 * r["rad"] for r in hsi if r["why"] == "measured")
 CHECK all((r["osgly"] > 0.0) == (r["glidy"] > 0.0) for r in hsi if r["why"] == "measured")
 # And now the PIXELS, which is the half that cannot be pinned any other way. An ImDrawList
 # is hit-tested by nothing -- --ui-click cannot reach a bar -- so a mirrored card is
@@ -160,7 +172,7 @@ CHECK all((r["glidy"] > 0.0) == (r["path"] > 3.0) for r in hsi if r["why"] == "m
 CHECK all(r["ctr"][0] - r["rad"] >= r["at"][0] - 1.0 and r["ctr"][0] + r["rad"] <= r["at"][0] + r["size"][0] + 1.0 and r["ctr"][1] - r["rad"] >= r["at"][1] - 1.0 and r["ctr"][1] + r["rad"] <= r["at"][1] + r["size"][1] + 1.0 for r in hsi if r["ctr"] is not None)
 # A refusal draws no card, so it has no geometry at all to report -- not a bar parked
 # mid-box, not a centre, not a radius (the dash convention, kept as None).
-CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["oslax"] is None and r["osgly"] is None for r in hsi if r["why"] != "measured")
+CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None for r in hsi if r["why"] != "measured")
 # The crab dot's bearing against the nose's OWN compass heading, which comes from
 # render.cpp's surface frame rather than from hsi::measure() -- two independent readings of
 # which way the hull is going, agreeing within a few degrees. A dot plotted from an offset

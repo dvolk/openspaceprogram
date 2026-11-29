@@ -662,6 +662,19 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "values (body, vel, alt, apsides, elements, attitude, "
                  "surface coords) to stdout");
 
+    app.add_flag("--hsi-log", args.hsi_log,
+                 "Periodically print the HSI card's numbers to stdout: the "
+                 "strip's figures (dist, along, across, above, off course, "
+                 "path, glide error, closing, sink), the two needles as "
+                 "fractions of the deviation box, and the PIXELS the card drew "
+                 "its marks at (the bars, the bank pointer, the crab dot, the "
+                 "off-scale chevrons) with the card's centre and radius. The "
+                 "card is DRAWN rather than printed, so this is the only way "
+                 "any of it exists outside a screenshot -- and the reason the "
+                 "row is opt-in instead of riding on the window being open: a "
+                 "pilot reads the instrument, not a console streaming it at "
+                 "2 Hz.");
+
     app.add_flag("--debug-accel", args.debug_accel,
                  "Per-substep dump of every ship's thrust force + velocity "
                  "(diagnosing spurious forces on dropped ships)");

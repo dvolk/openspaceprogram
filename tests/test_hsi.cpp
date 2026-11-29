@@ -185,9 +185,10 @@ int main() {
         /* The box IS the ruler, which is right up until a needle is more than full scale
            off: 2 deg and 63 deg then draw the same bar on the same edge, and the card says
            nothing about which one it is. deflectLat/deflectGlide are the same fractions
-           before the clamp, so the clamp's own reach is visible, and offScaleLat/
-           offScaleGlide are the predicate behind the chevron the card draws outside the box
-           -- and behind [hsi]'s oslat=/osglide=, which is how a case sees the mark. */
+           before the clamp, so the clamp's own reach is visible, and chevronCount is the
+           mark law behind the chevrons the card draws outside the box -- zero for no mark,
+           a number for how many -- and behind [hsi]'s oslax=/osln=, which is how a case
+           sees the mark. */
         const auto atOff = [](double offDeg) { Read r; r.offCourseDeg = offDeg; return r; };
         const auto atPath = [](double pathDeg) { Read r; r.pathDeg = pathDeg; return r; };
 
@@ -195,9 +196,33 @@ int main() {
         // are told apart here, which is the whole fix.
         CHECK_NEAR(needleLat(atOff(kCourseDeg)), needleLat(atOff(63.0)), 0.0,
                    "2 deg off and 63 deg off put the bar in the same pixel");
-        CHECK_TRUE(!offScaleLat(atOff(kCourseDeg)), "2 deg is full scale, not past it");
-        CHECK_TRUE(offScaleLat(atOff(63.0)), "63 is");
-        CHECK_TRUE(offScaleLat(atOff(kCourseDeg + 0.001)), "the line is full scale, not a band");
+        CHECK_TRUE(chevronCount(deflectLat(atOff(kCourseDeg))) == 0,
+                   "2 deg is full scale, not past it");
+        CHECK_TRUE(chevronCount(deflectLat(atOff(63.0))) > 0, "63 is");
+        CHECK_TRUE(chevronCount(deflectLat(atOff(kCourseDeg + 0.001))) > 0,
+                   "the line is full scale, not a band");
+
+        // The ladder: one chevron per doubling of the error past full scale, and no mark
+        // at or inside full scale. One for barely past the edge, two at 2 scales, three at
+        // 4, four at 8 and beyond -- log rather than one-per-scale because 63 deg off is
+        // 31.5 scales, and capped at four because that is what fits between the deviation
+        // box (0.30 of the card radius) and the cardinal letters (0.62).
+        CHECK_TRUE(chevronCount(1.0) == 0 && chevronCount(0.99) == 0,
+                   "full scale or inside it draws no mark");
+        CHECK_TRUE(chevronCount(1.001) == 1, "barely past: one");
+        CHECK_TRUE(chevronCount(1.99) == 1, "under 2: one");
+        CHECK_TRUE(chevronCount(2.0) == 2, "2 scales: two");
+        CHECK_TRUE(chevronCount(3.99) == 2, "under 4: two");
+        CHECK_TRUE(chevronCount(4.0) == 3, "4 scales: three");
+        CHECK_TRUE(chevronCount(7.99) == 3, "under 8: three");
+        CHECK_TRUE(chevronCount(8.0) == 4, "8 scales: four");
+        CHECK_TRUE(chevronCount(16.0) == 4 && chevronCount(31.5) == 4 && chevronCount(49.0) == 4,
+                   "past the cap: still four, never more");
+        // The count follows the bar's sign, not the angle's: the same law for the other
+        // side of each axis, and no mark when the axis is inside its scale.
+        CHECK_TRUE(chevronCount(deflectLat(atOff(63.0))) == 4, "hull right: bar negative but counted");
+        CHECK_TRUE(chevronCount(deflectLat(atOff(-63.0))) == 4, "hull left: bar positive, counted");
+        CHECK_TRUE(chevronCount(deflectLat(atOff(0.2))) == 0, "inside the scale: no mark");
 
         // Which side the mark goes on follows the bar it explains. The side survives the
         // clamp -- only the size of the error is lost, which is what the chevron restores.
@@ -215,11 +240,14 @@ int main() {
         // funnel with its localizer near centred for every tick of the flight. Its bar reads
         // exactly 1.0 -- pinned above, twice -- which is the point: the bar cannot say more,
         // so the mark has to be a separate decision.
-        CHECK(!offScaleLat(atOff(0.2)) && offScaleGlide(atPath(52.0)),
+        CHECK(chevronCount(deflectLat(atOff(0.2))) == 0
+              && chevronCount(deflectGlide(atPath(52.0))) == 4,
               "centred left-right and pegged up-down, which is what that approach looks like");
-        CHECK(!offScaleGlide(atPath(kGlideDeg)), "on the path: no mark");
-        CHECK(offScaleGlide(atPath(kGlideDeg + kGlideCdiDeg + 0.001)), "one past the scale: mark");
-        CHECK(offScaleGlide(atPath(-10.0)), "under the path goes past it too, other side");
+        CHECK(chevronCount(deflectGlide(atPath(kGlideDeg))) == 0, "on the path: no mark");
+        CHECK(chevronCount(deflectGlide(atPath(kGlideDeg + kGlideCdiDeg + 0.001))) == 1,
+              "one past the scale: one mark");
+        CHECK(chevronCount(deflectGlide(atPath(-10.0))) > 0,
+              "under the path goes past it too, other side");
         CHECK(needleGlide(atPath(-10.0)) < 0.0, "and the mark follows the bar, not the sign of the angle");
     }
 

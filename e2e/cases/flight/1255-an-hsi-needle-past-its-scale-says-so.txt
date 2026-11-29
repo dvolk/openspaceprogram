@@ -9,33 +9,50 @@
 # here, the flag was not. #1253 took away the text that used to say it in words ("%s out,
 # %+.1f deg off course"), which is what the ticket asked for, so nothing said it at all.
 #
-# The fix is a chevron outside the box, on the side the bar was clamped to -- outward, so
-# it reads "still that way", which is the same direction FLY TO THE NEEDLE already asks
-# for. It is drawn from offScaleLat/offScaleGlide (hsi.h), and the log reports the mark's
-# APEX PIXEL as oslax=/osgly= rather than a boolean -- same reason latx=/glidy= are pixels:
-# a mark that has slid back onto the box's own edge still "exists", and only its position
-# says whether a pilot can see it as a separate thing. An ImDrawList is hit-tested by
-# nothing, so --ui-click cannot reach a needle, let alone a chevron.
+# The fix is a stack of chevrons outside the box, on the side the bar was clamped to --
+# outward, so the mark reads "still that way", the same direction FLY TO THE NEEDLE already
+# asks for. The count is one per doubling of the error past full scale (hsi::chevronCount),
+# capped at four: 1 for barely past the edge, 2 at 2 full scales, 3 at 4, 4 at 8 and beyond.
+# Log rather than one-per-scale because 63 deg off is 31.5 scales of localizer, and capped
+# at four because that is the most that fits between the box's edge (0.30 of the card
+# radius) and the cardinal letters (0.62) -- at rad=204 a fifth apex lands 2 px from a
+# letter and reads as part of the rose. A window the player dragged smaller fits fewer, and
+# the painter caps to that as well. The mark is logged as the OUTERMOST chevron's apex
+# PIXEL (oslax=/osgly=) and the count (osln=/osgn=), not as a boolean -- same reason
+# latx=/glidy= are pixels: a mark that has slid back onto the box's own edge still
+# "exists", and only its position says whether a pilot can see it as a separate thing. An
+# ImDrawList is hit-tested by nothing, so --ui-click cannot reach a needle, let alone a
+# chevron stack.
+#
+# One consequence lives in 1243-b's picture rather than in either claim: the distance
+# readout moved from the dial's bottom-centre to the card's bottom-left corner. The marks
+# run down that centre line, and a stack of them walked through the number -- bottom-centre
+# is 0.45 of the radius while the fourth mark's apex is at 0.53, and there is no seat inside
+# the dial that clears both the box's corner and the turning cardinal letters.
 #
 # The bed is the issue's own: a hull 5 km out on the EXTENDED CENTRELINE of the KSC runway
 # (so the geometry is the same one flight/1243-b flies straight in on) with the heading
 # asked at 265 but the TARGET picked as the Main space port instead of the strip. That is
-# ~63 deg off the localizer, i.e. 31 full scales of it, and it does not resolve inside the
+# ~63 deg off the localizer, i.e. 31.5 full scales of it, and it does not resolve inside the
 # run. The Main space port has no authored funnel, so the glidescope field is struck out
 # corner to corner -- and a field that has no bar can have no off-scale mark either, which
 # is pinned below rather than left to the diagonal.
 #
 # What the two pictures look like, side by side, is pinned across THIS case and 1243-b
-# (same bed, same clicks, different target): here every measured tick carries the mark;
-# there the localizer never gets one (off under a degree) while the glidescope carries it
-# on every tick, ~50 deg past its 1 deg scale. Between them the mark fires on both sides of
-# its threshold and on neither axis at once. The exact edge -- full scale is not yet off
+# (same bed, same clicks, different target): here every measured tick carries the mark on
+# the localizer axis; the glidescope carries nothing on either. 1243-b is the mirror --
+# the localizer inside its scale (no mark) while the glidescope carries a mark on every
+# tick, ~50 deg past its 1 deg scale. Between them the mark fires on both sides of its
+# threshold and on neither axis at once. The exact edge -- full scale is not yet off
 # scale, and a hair past it is -- is pinned by tests/test_hsi.cpp, where an angle can be
 # stated rather than flown.
+#
+# ARGS carries --hsi-log: the row is opt-in, since it witnesses marks that are drawn rather
+# than words the window already shows.
 NAME hsi-needle-past-its-scale-says-so
-CLAIM An HSI needle clamped past its full scale gets an off-scale chevron outside the deviation box on the side the bar is pinned to, logged as the mark's apex pixel (oslax=/osgly=), while a needle inside its scale and a field with no bar at all report no mark.
+CLAIM An HSI needle clamped past its full scale gets off-scale chevrons outside the deviation box on the side the bar is pinned to, logged as the outermost apex pixel (oslax=/osgly=) and the count (osln=/osgn=), while a needle inside its scale and a field with no bar at all report no mark.
 KIND invariant
-ARGS --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --hsi-log --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
@@ -48,10 +65,11 @@ CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 # matters is the scale's own edge, pinned next.
 CHECK all(abs(r["off"]) > 20.0 for r in hsi if r["why"] == "measured")
 # The mark, on every measured tick, and outside the box it is complaining about. oslax= is
-# the chevron's apex as a PIXEL offset from the card's centre, from the same variable its
-# AddLine was handed -- cdil= alone cannot tell these two situations apart (it reads +-1 for
-# an honest 2 deg deflection), and a boolean would keep reporting the mark correctly even
-# after it slid back inside the box, which is the failure this pins against.
+# the outermost chevron's apex as a PIXEL offset from the card's centre, from the same
+# variable the outermost AddLine was handed -- cdil= alone cannot tell these two situations
+# apart (it reads +-1 for an honest 2 deg deflection), and a boolean would keep reporting
+# the mark correctly even after it slid back inside the box, which is the failure this
+# pins against.
 CHECK all(r["oslax"] is not None for r in hsi if r["why"] == "measured")
 CHECK all(r["cdil"] in (1.0, -1.0) for r in hsi if r["why"] == "measured")
 CHECK all((r["oslax"] > 0.0) == (r["cdil"] > 0.0) for r in hsi if r["why"] == "measured")
@@ -59,21 +77,29 @@ CHECK all((r["oslax"] > 0.0) == (r["cdil"] > 0.0) for r in hsi if r["why"] == "m
 # no mark means inside it. Literal 2.0, not a constant a case cannot see.
 CHECK all((r["oslax"] is not None) == (abs(r["off"]) > 2.0) for r in hsi if r["why"] == "measured")
 # Outside the deviation box (0.30 of the card radius) with a pixel of clean air to spare,
-# and still inside the card. The +1.0 is not slack: the standoff is floored on the pen rather
-# than on the card, because CB shrinks when the window is dragged while lw does not, and
-# measured at rad=38 a fraction-only standoff left box edge, pegged bar and mark as one 2 px
-# column -- the mark was drawn and said nothing.
-CHECK all(0.30 * r["rad"] + 1.0 < abs(r["oslax"]) < r["rad"] for r in hsi if r["why"] == "measured")
+# and short of the cardinal letters (0.62), which is where a mark would stop reading as a
+# mark and start reading as part of the rose. The +1.0 on the near side is not slack: the
+# standoff is floored on the pen rather than on the card, because CB shrinks when the window
+# is dragged while lw does not, and measured at rad=38 a fraction-only standoff left box
+# edge, pegged bar and mark as one 2 px column -- the mark was drawn and said nothing.
+CHECK all(0.30 * r["rad"] + 1.0 < abs(r["oslax"]) < 0.62 * r["rad"] for r in hsi if r["why"] == "measured")
+# The count is the sentence the bar cannot say. This bed reads ~63 deg off, i.e. 31.5 full
+# scales of error: four chevrons, both because the ladder is one per doubling rather than
+# one per scale and because four is the most the card has room for. Pinned as a literal,
+# not recomputed from off= -- a case must not derive the answer it checks against. The
+# exact ladder (1 past full scale, 2 at 2 scales, 3 at 4, 4 at 8) is pinned by
+# tests/test_hsi.cpp, where an angle can be stated rather than flown.
+CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
 # The bar it explains really is pinned on that edge: latx= is the pixel the AddLine got, and
 # a clamped needle puts it at 0.30 * rad exactly (1.0 px is the %.0f rounding on both sides,
 # as in 1243-b). The mark sits beyond a bar that is actually there.
 CHECK all(abs(abs(r["latx"]) - 0.30 * r["rad"]) <= 1.0 for r in hsi if r["oslax"] is not None)
 CHECK all((r["oslax"] > 0.0) == (r["latx"] > 0.0) for r in hsi if r["oslax"] is not None and abs(r["latx"]) > 1.0)
-# No authored funnel, so this card has no glidescope bar: no bar, no mark. The struck-out
-# field and the absent mark are the same decision, and pinning it here stops a fix that
-# marks an axis the card refused to answer.
-CHECK all(r["cdig"] is None and r["glidy"] is None and r["osgly"] is None for r in hsi if r["why"] == "measured")
+# No authored funnel, so this card has no glidescope bar: no bar, no mark, no count. The
+# struck-out field and the absent mark are the same decision, and pinning it here stops a
+# fix that marks an axis the card refused to answer.
+CHECK all(r["cdig"] is None and r["glidy"] is None and r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
 # A refusal draws no card, so it has no marks at all -- the dash convention, kept.
-CHECK all(r["oslax"] is None and r["osgly"] is None for r in hsi if r["why"] != "measured")
+CHECK all(r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None for r in hsi if r["why"] != "measured")
 FORBID error:
 FORBID FAILED
