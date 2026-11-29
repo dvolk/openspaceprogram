@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 503 |
+| `invariant` | a behaviour or a player route the game must keep | 505 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 63 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **588** |
+| | **total** | **590** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (207)
+## flight (209)
 
 | case | kind | pins |
 |---|---|---|
@@ -217,6 +217,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1206-xr2-throttle-open-envelope.txt` | golden | The XR-2 is the hull that carries the 2 m jet -- 0.35 m2 of mouth, a 700 m/s nozzle, a 105.0 kN machine, a 1.4 kg/s pump. 4044.2 kg of tanks-full hull spawned at 84.9 m/s and 8.5 km with the throttle pinned open for 90 s: on EVERY row the thrust the sim actually arms -- [drainlog]'s own figure -- is the single-stream 1/2 rho A (v_e^2 - v^2) for that mouth, to within 2.4%, and the drain that pays for it runs 0.452 kg/s at 224.7 m/s in the low field and 0.227 kg/s at 63 m/s up at 12.5 km. One stream, metered against the air the mouth catches, at both ends of the arc -- and the hull stands in front of that mouth: the silhouette lets the flow reach none of its 0.35 m2, so the engine is credited air its own hull is blocking (#1207). |
 | `flight/1211-held-alpha-polar-of-the-xr2.txt` | golden | Trimming nothing but its own authored elevator, the XR-2 holds its angle of attack to a tenth of a degree for the 14 s after the spawn transient, and its bill at that angle is 2.55 m2 of body form against 0.40 m2 of surface profile and 0.50 m2 of induced -- 74% of it the hull, which is the bar #1211 says a shaping claim has to move. |
 | `flight/1215-heavy-plane-rolls-off-the-runway.txt` | invariant | A 4 t plane stands on its springs and rolls down the runway and leaves it. |
+| `flight/1216-a-heavy-hull-caught-by-its-struts-at-a-14-m-s-sink.txt` | invariant | A 4 t spaceplane that lands on terrain at 13.6 m/s sink at warp 10 is held by its springs: no gear face goes under the surface and the strut stays off its bump stop. |
+| `flight/1216-b-heavy-hull-sinks-through-its-struts-at-an-18-m-s-arrival.txt` | invariant | A 4 t spaceplane that lands on terrain at 17.6 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1219-a-hinge-cannot-snap-past-its-rate.txt` | invariant | Every control surface moves at or under its authored hinge rate, and its travel stop is still reachable -- the [ctrl] row's maxrate= witness never exceeds the shipped 600 deg/s default. |
 | `flight/1221-drag-row-names-the-speed-it-billed.txt` | invariant | The [drag] row prints the air-relative speed its own forces and Mach were paid on (tas=) and the flow-frame force pair behind Ld= (FlowL=/FlowD=), and those close against \|F\| on every billed row. |
 | `flight/1223-a-start-ship-spawns-at-an-angle-of-attack.txt` | invariant | aoa= hands the hull the angle of attack the aero law measures (+ = nose above the flow), while pitch= leaves that angle at zero and moves the flight path instead. |
