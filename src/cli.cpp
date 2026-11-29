@@ -312,7 +312,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "FlowL=/FlowD=, and tas=, the speed THROUGH THE AIR the forces "
                  "were paid on: |v| on the same row is speed over the ground, and "
                  "on a windy body they differ by more than a factor of two in q "
-                 "(#1221, #1222); plus one [surface] line per lifting "
+                 "(#1221, #1222); plus tauR=/tauP=/tauY=, the air's torque split "
+                 "onto the hull's own roll/pitch/yaw axes -- |tau| prints one "
+                 "number for a vector whose three axes answer different questions, "
+                 "and on a hull rolling down a runway the pitch bill is 3-5x the "
+                 "yaw bill that is turning it off the strip (#1258); plus one "
+                 "[surface] line per lifting "
                  "part: its angle, its q, its Mach and the watts the air is taking "
                  "from it (#730)) -- the "
                  "'is drag acting?' instrument");

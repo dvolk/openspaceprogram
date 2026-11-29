@@ -1601,6 +1601,26 @@ void tick(Game &g) {
                 } else {
                     printf(" tas=- FlowL=- FlowD=-");
                 }
+                /* The YAW part of the torque whose size |tau| prints. On a hull rolling
+                   down a runway that magnitude is almost all pitch: the #1258 repro reads
+                   620..1070 N m there while the hull's heading walks 15 m across a 30 m
+                   deck, and no field on this row said which axis any of it sat on. Whether
+                   an airframe is weathervaning or a tire law is letting it slide is a YAW
+                   question, so the row now answers it. Resolved on the hull's own axes in
+                   the vocabulary [grndlog] already uses (#1260) -- roll about the nose,
+                   pitch about right, yaw about up -- because the rate a reader puts beside
+                   it is [attlog]'s w=, and a second vocabulary would make a rolling hull
+                   read as a yawing one. Appended last, like every other [drag] field, so
+                   existing parsers keep matching. */
+                if(g.ship->lastDragAlphaValid) {
+                    const glm::dmat3 b = g.ship->attitudeBasis();   // [right, up, nose]
+                    printf(" tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
+                           glm::dot(g.ship->lastAeroTorque, b[2]),
+                           glm::dot(g.ship->lastAeroTorque, b[0]),
+                           glm::dot(g.ship->lastAeroTorque, b[1]));
+                } else {
+                    printf(" tauR=- tauP=- tauY=-");
+                }
                 printf("\n");
                 // Control surfaces' applied deflections.
                 if(!g.ship->lastControlDeflections.empty()) {

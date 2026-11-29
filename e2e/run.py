@@ -733,6 +733,14 @@ DRAG_RE = re.compile(
     # every case that quotes an earlier column, keeps matching.
     r"(?:\s+(?:tas=([-\d.]+) m/s FlowL=([-\d.]+) N FlowD=([-\d.]+) N"
     r"|tas=- FlowL=- FlowD=-))?"
+    # #1258: tauR=/tauP=/tauY= -- the aero torque resolved on the HULL's own axes (roll
+    # about the nose, pitch about right, yaw about up: [grndlog]'s vocabulary, #1260).
+    # |tau| prints a vector's SIZE, and on a hull rolling down a runway that size is
+    # almost all pitch -- the #1258 repro reads |tau| 620..1070 N m with tauY +198..+245
+    # N m walking it off a 30 m deck, and no column told a reader which axis any of it
+    # was on. Same lastDragAlphaValid gate as the group above, printed last. %+.1f prints
+    # a leading +, so the class carries + as well as -.
+    r"(?:\s+(?:tauR=([-+\d.]+) tauP=([-+\d.]+) tauY=([-+\d.]+) Nm|tauR=- tauP=- tauY=-))?"
 )
 # --drag-log's control surfaces (src/tick.cpp): one [ctrl] line under each [drag]
 # line, one "name[index](axis)=±deg" term per surface the aero pass scored. It
@@ -2536,7 +2544,8 @@ def parse_drag(out):
     for m in DRAG_RE.finditer(out):
         (t, alt, rho, v, F, L, lup, up, tau, cd, a, aoa, chute, ind,
          beta, cpl, cla, sm, profile, formcp, airT, airP, airA, mach, ld,
-         sidecda, sidecp, bodycda, bodycp, jeta, tas, flowl, flowd) = m.groups()
+         sidecda, sidecp, bodycda, bodycp, jeta, tas, flowl, flowd,
+         tuar, taup, tauy) = m.groups()
         row = {
             # alt_asl: metres above the body's sea-level DATUM, which is NOT the
             # ground and goes negative exactly where rho peaks (#245). Renamed from
@@ -2651,6 +2660,17 @@ def parse_drag(out):
             row["tas"] = float(tas)
             row["flow_lift"] = float(flowl)
             row["flow_drag"] = float(flowd)
+        # #1258: the torque's three axes. "tau" above is |lastAeroTorque| and says
+        # nothing about WHICH axis the airframe is being turned on -- a ground roll that
+        # walks off a 30 m deck was invisible in this row because the pitch bill
+        # (tau_pitch, 570..1340 N m here) swamped the yaw bill (tau_yaw, 200..245 N m on
+        # the #1258 wind, ~0 with the wind authored out). Axes are the hull's own, in
+        # [grndlog]'s vocabulary: roll about the nose, pitch about right, yaw about up.
+        # Absent together on the same no-usable-flow gate as aoa/tas.
+        if tuar is not None:
+            row["tau_roll"] = float(tuar)
+            row["tau_pitch"] = float(taup)
+            row["tau_yaw"] = float(tauy)
         rows.append(row)
     return rows
 

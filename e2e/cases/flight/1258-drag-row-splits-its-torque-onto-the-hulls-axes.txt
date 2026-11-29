@@ -1,0 +1,63 @@
+# THE [drag] ROW SAYS WHICH AXIS ITS TORQUE IS ON (#1258).
+#
+# |tau| has always printed the SIZE of the aero torque. On a hull rolling down a runway
+# that size is almost all pitch, so the component that walks the hull off the deck was
+# not in the log at all: the #1258 repro reads |tau| 620..1070 N m through the coast and
+# the heading still falls 85.00 -> 77.87 deg across it. Asking "is the airframe
+# weathervaning or is the tire law letting it slide?" with that row is asking a question
+# the row cannot answer -- and #1258's own "instrument first" note stalled for exactly
+# that reason.
+#
+# tauR=/tauP=/tauY= resolve the same vector (Vehicle::lastAeroTorque) on the hull's own
+# axes, in [grndlog]'s vocabulary (#1260): roll about the nose, pitch about right, yaw
+# about up. Matching the spelling is not decoration -- the rate a reader puts beside it
+# is [attlog]'s w=, and a second vocabulary would make a rolling hull read as a yawing
+# one. Appended after FlowD= like every other [drag] column, so existing parsers hold.
+#
+# What the split shows on the shipped runway, one column at a time (Kerbin authors 5.0
+# m/s of surface wind, which reads wind_east=5.78 due east at ksc_runway, and the pad
+# spawns this hull at hdg 85 -- downwind):
+#
+#   shipped   tauY +198 -> +245 N m while Beta grows 1.1 -> 3.0 deg; hdg 85 -> 77.9
+#   wind 0    tauY ~0.1 N m (tauR ~0 too); hdg 85.00 -> 84.98 over the same 13 s
+#
+# i.e. the yaw bill is the wind's, and it is what moves the hull; the pitch bill
+# (tauP 570..1340 N m) is the big number that was hiding it. That is also why a
+# magnitude-only column was worth nothing here: tauY is a fifth of tauP at t=5 and a
+# third of it by t=14, and it is tauY the player feels.
+#
+# What this case pins, and what it deliberately does not:
+#   1. The split closes on its own arithmetic -- sqrt(tauR^2 + tauP^2 + tauY^2) IS |tau|,
+#      to the printed precision, on every billed row. By construction (one vector, three
+#      axes), which is the point: if a future row prints an axis from a different pass,
+#      this reddens.
+#   2. Dash discipline: the trio is present exactly when aoa is, on the same
+#      lastDragAlphaValid gate. A dash is not a zero.
+#   3. The yaw bill is real on this hull (> 150 N m) while being swamped by the pitch
+#      bill (> 3x), and its sign is the sign the heading actually moves.
+# NOT pinned: any claim about what #1258's fix should be. If the runway's heading,
+# Kerbin's surface-wind table, or this hull's fin get re-authored, tauY is the number to
+# re-read and this case is where that decision shows up.
+NAME drag-row-splits-its-torque-onto-the-hulls-axes
+CLAIM The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against |tau| on every billed row, and on a downwind runway roll the yaw axis carries the 200 N m that |tau| hides inside a 1000 N m pitch bill.
+KIND invariant
+ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --drag-log --info-log --sim-steps 900 --orbit-interval 1.0 --no-paint
+ARGS --sim-press 500,0,O --sim-press 1000,4000,T
+LIMIT 45
+EXPECT [drag]
+FORBID error:
+CHECK len([d for d in drag if d.get("tau_yaw") is not None]) >= 8
+# 1. The row closes: the three axes are one vector, the one |tau| already sized.
+CHECK all(abs((d["tau_roll"] ** 2 + d["tau_pitch"] ** 2 + d["tau_yaw"] ** 2) ** 0.5 - d["tau"]) < 0.4 for d in drag if d.get("tau_yaw") is not None)
+# 2. Dashed together with the flow fields, never a lone zero.
+CHECK all((d.get("tau_yaw") is not None) == (d.get("aoa") is not None) for d in drag)
+# 3a. The yaw bill is a real number here, and |tau| is the wrong proxy for it: the pitch
+# bill is more than three times as large at the same instant.
+CHECK 150.0 < max(d["tau_yaw"] for d in drag if d.get("tau_yaw") is not None) < 400.0
+CHECK max(d["tau_pitch"] for d in drag if d.get("tau_pitch") is not None) > 3.0 * max(d["tau_yaw"] for d in drag if d.get("tau_yaw") is not None)
+# 3b. And it holds through the unpowered coast -- the hull is still being turned after
+# the throttle closes (thrust ends at t=5.3, --drain-log), which is what makes it an
+# airframe question rather than a throttle-transient one.
+CHECK all(d["tau_yaw"] > 100.0 for d in drag if 6.0 <= d["t"] <= 14.0)
+CHECK min(s["hdg"] for s in surf if 6.0 <= s["t"] <= 14.0) < 82.0
