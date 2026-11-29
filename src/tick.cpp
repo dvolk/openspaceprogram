@@ -581,7 +581,11 @@ void tick(Game &g) {
                     s->applyAeroForce(h, g.sun);
                     // Gear ground reaction (a no-op without wheels). Same fresh
                     // pose/velocity as aero; physics_tick below integrates it.
-                    s->applyGroundForces(h);
+                    /* tSub, not g.time: the four substeps of a frame are different
+                       instants of the ground law (#1260), and stamping them all with
+                       the frame's clock would print four identical rows a millisecond
+                       apart, which is the one thing the flag exists to separate. */
+                    s->applyGroundForces(h, g.args.ground_log ? tSub : -1.0);
                     /* #675: last, so it reads the three forces THIS substep handed
                        the integrator -- thrust, gravity, air -- in one breath. It
                        charges nothing Bullet has not already been given, and a

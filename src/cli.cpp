@@ -978,6 +978,20 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "is the damper rate it uses with it -- the c/k ratio is how "
                  "the damping rule gets read");
 
+    app.add_flag("--ground-log", args.ground_log,
+                 "Print one row per ground contact per SUBSTEP -- the force half of "
+                 "--leg-log (#1260). arm= is the contact patch offset from the hull COM "
+                 "in the hull's own [right, up, nose] axes, n= is the contact normal, "
+                 "Fn=/Ft= split the force along that normal and the ground plane, "
+                 "roll=/pitch=/yaw= are that contact's torque about the hull's nose, "
+                 "right and up axes (the same vocabulary [attlog] uses for the rate), "
+                 "comp= is the suspension compression and slip= the tangential speed of "
+                 "the hull at the patch -- a freely rolling wheel reads its ground speed "
+                 "there, only Ft= says whether the tire is gripping. It says which law is "
+                 "at fault: a wheel carrying nothing, a "
+                 "tire scrubbing, or a moment the struts cannot see. Per substep, so it "
+                 "is loud -- pair it with --sim-steps and grep.");
+
     app.add_option("--postfx", args.postfx_spec,
                    "Post-processing effect, in the order given; repeatable "
                    "and/or comma-separated (e.g. --postfx cas,grain). "

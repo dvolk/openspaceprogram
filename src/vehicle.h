@@ -2174,8 +2174,9 @@ public:
     /* The ground reaction on the gear wheels and landing legs, per SUBSTEP
        (src/wheel.h). A no-op for a hull with neither. Runs beside the aero pass;
        nothing integrates until physics_tick, so it reads the same fresh pose
-       and velocity the aero does. */
-    void applyGroundForces(double h);
+       and velocity the aero does. `logAt` >= 0 prints one --ground-log row per
+       contact, stamped with the substep's sim time (#1260); pass -1 for quiet. */
+    void applyGroundForces(double h, double logAt);
 
     /* The contact find both ground loops share: ray from `from` along `down`
        to `reach`, analytic terrain fall-through outside a building bubble,

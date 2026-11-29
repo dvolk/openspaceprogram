@@ -5722,13 +5722,52 @@ double Vehicle::strutGain() {
     return wheel::sizingFactor(getMass() * gLocal, sumK, shortest);
 }
 
+/* --ground-log (#1260): one row per contact per SUBSTEP, printed from inside the loops
+   that compute the force. --leg-log answers where a wheel is; this answers what it is
+   pushing with, which is the question every ground-handling bug asks first ("is it the
+   strut, the tire, or the air?"). arm= is the patch offset from the hull COM in the
+   hull's own [right, up, nose] axes (attitudeBasis, so it reads the same whatever the
+   heading), and Fn=/Ft= split the force along the contact normal and the ground plane.
+   One row per contact per substep is a lot of text on purpose: a ride that pins a wheel
+   for two substeps is the interesting case, and the flag is meant to be grepped, not
+   read. t= is the SUBSTEP's clock (tick.cpp tSub), not the frame's, so consecutive
+   substeps are h seconds apart; stamping them with g.time would print four rows at one
+   instant, which is the one thing the flag exists to separate.
+   roll=/pitch=/yaw= resolve that contact's torque on the hull's OWN axes using the same
+   vocabulary the [attlog] rate already uses (#571): roll about nose, pitch about right,
+   yaw about up. Matching spellings matter, because a ground-handling argument gets tested
+   by putting these moments next to the attitude rate -- two vocabularies would make a
+   rolling hull read as a yawing one.
+   slip= is |contactVel| in the ground plane: the speed of the HULL at the patch, which is
+   what the tire law is asked to arrest, not a skid meter. A wheel rolling freely reads its
+   full ground speed there (23 m/s down the runway) and a parked one reads 0; only the
+   force the slip produces says whether the tire is gripping or sliding. */
+static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
+                             const glm::dvec3 &rel, const glm::dvec3 &n,
+                             const glm::dvec3 &F, double compression, double slipM) {
+    const glm::dmat3 b = v->attitudeBasis();   // columns [right, up, nose]
+    const glm::dmat3 toHull = glm::transpose(b);
+    const glm::dvec3 arm = toHull * rel;
+    const glm::dvec3 tau = glm::cross(rel, F);
+    printf("[grndlog] t=%.3fs ship=\"%s\" %s uid=%llu arm=[%.2f %.2f %.2f]"
+           " n=[%.3f %.3f %.3f] Fn=%.0f Ft=%.0f roll=%.0f pitch=%.0f yaw=%.0f"
+           " comp=%.3f slip=%.2f\n",
+           t, v->displayName().c_str(), kind, (unsigned long long)p->uid,
+           arm.x, arm.y, arm.z, n.x, n.y, n.z,
+           glm::dot(F, n), glm::length(F - n * glm::dot(F, n)),
+           glm::dot(tau, b[2]), glm::dot(tau, b[0]), glm::dot(tau, b[1]),
+           compression, slipM);
+}
+
 /* The ground reaction on the gear wheels and landing legs (src/wheel.h). Per
    contact: ray down the strut/leg axis to the ground (groundContact), then the
    spring + tire force applied at the patch -- the gear rolls and brakes on
    demand, the leg stands with the brake held on. A no-op for a hull with
    neither. Forces accumulate on the one body like aero and thrust; nothing
-   integrates until physics_tick. */
-void Vehicle::applyGroundForces(double h) {
+   integrates until physics_tick. logAt >= 0 is the --ground-log gate (#1260): the
+   substep's timestamp, carried in because the loops are the only place the force
+   exists. */
+void Vehicle::applyGroundForces(double h, double logAt) {
     if((gearParts.empty() && legParts.empty()) || hull == nullptr || !hullInWorld()) { return; }
     /* h is the substep the tire force is held for, and the momentum clamp below
        divides by it. The caller is the substep loop (tick.cpp), which cannot
@@ -5841,6 +5880,7 @@ void Vehicle::applyGroundForces(double h) {
                         / (h * (double)gearParts.size());
         const glm::dvec3 F = wheel::force(in);
         ApplyForce(hull, rel, F);
+        if(logAt >= 0.0) { logGroundContact(logAt, this, p, "gear", rel, n, F, compression, slipM); }
         if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround }); }
     }
 
@@ -5903,6 +5943,7 @@ void Vehicle::applyGroundForces(double h) {
                         / (h * (double)legParts.size());
         const glm::dvec3 F = wheel::force(in);
         ApplyForce(hull, rel, F);
+        if(logAt >= 0.0) { logGroundContact(logAt, this, p, "leg", rel, n, F, compression, slipM); }
         if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround }); }
     }
 }

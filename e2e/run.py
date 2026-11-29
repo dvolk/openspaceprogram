@@ -555,6 +555,17 @@ LEGLOG_RE = re.compile(
     # an optional column cannot tell a strut that stopped telescoping from one that was
     # never asked to.
 )
+# --ground-log (vehicle.cpp logGroundContact): the force half of --leg-log (#1260), one row
+# per contact per SUBSTEP. Columns are non-optional for the same reason as above: the
+# printer and this parser ship in one tree.
+GRNDLOG_RE = re.compile(
+    r'\[grndlog\]\s+t=([\d.]+)s\s+ship="(.+?)"\s+(leg|gear)\s+uid=(\d+)\s+'
+    r"arm=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
+    r"n=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
+    r"Fn=([-\d.]+) Ft=([-\d.]+)\s+"
+    r"roll=([-\d.]+) pitch=([-\d.]+) yaw=([-\d.]+)\s+"
+    r"comp=([-\d.]+) slip=([-\d.]+)"
+)
 DRAINLOG_RE = re.compile(
     r"\[drainlog\]\s+t=([\d.]+)s\s+dt=([\d.]+)s\s+ship=\"([^\"]*)\"\s+"
     r"thrust=([-\d.]+)N\s+(.*)"
@@ -959,7 +970,7 @@ ROW_PARSERS = [
     ("surfmark", SURFMARK_RE, "world"),
     ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
-    ("leglog", LEGLOG_RE, "world"),
+    ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
@@ -1948,6 +1959,40 @@ def parse_leglog(out):
             # together, so a heavy hull whose k is 5x authored reads c 5x authored
             # too. A sqrt(k) damper would show the ratio SHRINKING with mass.
             "c": float(c),
+        })
+    return rows
+
+
+def parse_grndlog(out):
+    rows = []
+    for m in GRNDLOG_RE.finditer(out):
+        (t, ship, kind, uid, ax, ay, az, nx, ny, nz, fn, ft,
+         roll, pitch, yaw, comp, slip) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "kind": kind, "uid": int(uid),
+            # The contact patch offset from the hull COM in the HULL's own axes
+            # (attitudeBasis columns [right, up, nose]), so a parked hull reads the
+            # same arm at any heading. Compare with leglog's gap/travel: leglog says
+            # where a wheel is, this says what it is pushing with.
+            "armx": float(ax), "army": float(ay), "armz": float(az),
+            # The contact normal in WORLD axes. On a flat deck it must be exactly
+            # local up -- and that is the column that names #1254's real cause: on a
+            # hull that has drifted off the 30 m runway deck, the deck's edge becomes
+            # a 0.56 m step and nz collapses from 1.0 to a sideways shove.
+            "nx": float(nx), "ny": float(ny), "nz": float(nz),
+            # Force along the normal and force in the ground plane. Summing Fn over
+            # DISTINCT uid per substep gives what the ground carries, which on a
+            # parked hull must equal hull mass * g -- #1247 pinned that the OTHER
+            # contact path (hull-vs-ground) quietly drops to 1/3 of weight.
+            "Fn": float(fn), "Ft": float(ft),
+            # That contact's torque about the hull's own axes, N m: roll about [up],
+            # pitch about [right], yaw about [nose]. A rolling hull is a moment
+            # balance, so these are the half of the story --leg-log cannot see.
+            "roll": float(roll), "pitch": float(pitch), "yaw": float(yaw),
+            "comp": float(comp),
+            # Tangential speed at the patch, m/s. A tire scrubbing sideways is what
+            # makes a rolling hull yaw; ~0 means the tires are not the culprit.
+            "slip": float(slip),
         })
     return rows
 
@@ -2944,6 +2989,7 @@ def run_case(case):
     ascent = parse_scoped(world, parse_ascent)
     eva = parse_scoped(world, parse_eva)
     leglog = parse_scoped(world, parse_leglog)
+    grndlog = parse_scoped(world, parse_grndlog)
     fuel = parse_scoped(world, parse_fuel)
     drainlog = parse_scoped(world, parse_drainlog)
     power = parse_scoped(world, parse_power)
@@ -2986,7 +3032,7 @@ def run_case(case):
     rec_all, rec_any = recording_aggregates(vacuous)
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
-        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog,
+        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "drag": drag, "shake": shake,
