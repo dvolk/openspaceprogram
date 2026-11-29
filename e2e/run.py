@@ -1993,9 +1993,16 @@ def parse_grndlog(out):
             # parked hull must equal hull mass * g -- #1247 pinned that the OTHER
             # contact path (hull-vs-ground) quietly drops to 1/3 of weight.
             "Fn": float(fn), "Ft": float(ft),
-            # That contact's torque about the hull's own axes, N m: roll about [up],
-            # pitch about [right], yaw about [nose]. A rolling hull is a moment
-            # balance, so these are the half of the story --leg-log cannot see.
+            # That contact's torque resolved on the hull's own axes, N m: roll about
+            # the NOSE, pitch about RIGHT, yaw about UP -- src/vehicle.cpp:5758 prints
+            # dot(tau,b[2]), dot(tau,b[0]), dot(tau,b[1]) off attitudeBasis()'s
+            # [right, up, nose] columns. (Until now this comment said roll about up and
+            # yaw about nose, which is those two swapped; #1258's [drag] split cites this
+            # row as its vocabulary, so the wrong labels were about to be copied.)
+            # Sign, since it is not what the words suggest: attitudeBasis()[0] is
+            # up x nose, which is the hull's PHYSICAL PORT side, and the controls'
+            # "yaw right" is negative about up (e2e/run.py's stick note), so a
+            # POSITIVE yaw= turns the heading DOWN, not right.
             "roll": float(roll), "pitch": float(pitch), "yaw": float(yaw),
             "comp": float(comp),
             # Tangential speed at the patch, m/s. A tire scrubbing sideways is what
