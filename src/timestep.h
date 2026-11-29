@@ -4,8 +4,9 @@
 #include <cstdint>
 
 /* How the tick loop (src/tick.cpp) splits one tick of `step` simulated seconds
-   into Bullet substeps: each <= kMaxSubStep, never fewer than 3 (the low-accel
-   baseline), never more than kMaxSubSteps (a hitch must not stall the frame).
+   into Bullet substeps: each <= kMaxSubStep (or --max-sub-step, below), never
+   fewer than 3 (the low-accel baseline), never more than kMaxSubSteps (a hitch
+   must not stall the frame).
 
    The unit tests mirror the tick loop through this, so it is the only
    definition -- a test that re-derives it drifts. This header must stay free
@@ -21,10 +22,20 @@ constexpr int kMaxSubSteps = 2000;
    sim_seconds_dropped (#402) and main.cpp's report. */
 constexpr int kMaxCatchUpTicks = 10;
 
-inline int substepCount(double step) {
-    int n = (int)(step / kMaxSubStep + 0.5);
+inline int substepCount(double step, double maxSubStep = kMaxSubStep) {
+    /* --max-sub-step (#1266) puts a warp-10 tick on warp 1's 5.56 ms substep
+       (30 instead of 3) so "is the 10x band just coarse steps?" is measurable.
+       It can only make h FINER: the floor of 3 still pins h >= step/3, and every
+       kMaxSubStep citation elsewhere is a coarsest-h bound, so none of them moves.
+       0 = the shipped cap, which is what every run that does not ask gets;
+       cli.cpp refuses 0 < cap < 1e-3, so the cast below cannot overflow. */
+    if(maxSubStep == 0.0) { maxSubStep = kMaxSubStep; }
+    const double want = step / maxSubStep + 0.5;
+    // Clamp before casting: step/maxSubStep is unbounded in double range, and a
+    // double->int cast outside int range is UB (it lands on INT_MIN on x86, which
+    // the floor below would turn into the COARSEST substep the caller refused).
+    int n = (want >= (double)kMaxSubSteps) ? kMaxSubSteps : (int)want;
     if (n < 3) { n = 3; }
-    if (n > kMaxSubSteps) { n = kMaxSubSteps; }
     return n;
 }
 

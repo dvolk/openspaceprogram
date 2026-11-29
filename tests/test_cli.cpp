@@ -496,6 +496,47 @@ int main() {
         assert(scriptedClockMs(1, 1.0 / 60.0) == 17);
     }
 
+    // 3g2) The substep plan (#1266), including --max-sub-step. The shipped cap is
+    //     what makes a warp-10 tick coarse: at --time-accel 10 and --physics-hz 60
+    //     the tick is 1/6 s, so a 0.1 s cap asks for 2 substeps and the floor of 3
+    //     gives h = 1/18 s = 55.6 ms -- ten times warp 1's 5.56 ms substep, which is
+    //     where the ground-contact band lives. Asking for warp 1's cap on the same
+    //     tick must give 30; the floor of 3 must survive a short tick; a hitch must
+    //     still be capped; and a cap the clamp would eat must be refused, not
+    //     rounded.
+    {
+        assert(substepCount(1.0 / 60.0) == 3);          // warp 1: h = 5.56 ms
+        assert(substepCount(1.0 / 6.0) == 3);           // warp 10: h = 55.6 ms
+        assert(substepCount(1.0 / 6.0, 1.0 / 180.0) == 30);
+        assert(fabs((1.0 / 6.0) / 30.0 - 1.0 / 180.0) < 1e-12);
+        assert(substepCount(1.0 / 60.0, 1.0 / 180.0) == 3);   // exact division
+        assert(substepCount(1.0 / 6.0, 0.0) == 3);            // 0 = shipped cap
+        assert(substepCount(1.0 / 6.0, 0.001) == 167);
+        // Math, not a reachable tick (the loop's step is <= 2 s off rails): this is
+        // the clamp, and it must clamp before the cast rather than through it.
+        assert(substepCount(1e7 / 60.0, 0.001) == kMaxSubSteps);
+        assert(substepCount(1e7 / 60.0, 1e-12) == kMaxSubSteps);
+    }
+    {
+        GameArgs args;
+        assert(args.max_sub_step == 0.0);   // absent = the shipped cap
+        const char *argv[] = {"osp", "--max-sub-step", "0.0055556"};
+        bool ok = false;
+        int code = -1;
+        run(3, (char **)argv, args, ok, code);
+        assert(ok);
+        assert(fabs(args.max_sub_step - 0.0055556) < 1e-12);
+    }
+    for(const char *bad : {"0.0005", "1e-9", "0.5"}) {
+        GameArgs args;
+        const char *argv[] = {"osp", "--max-sub-step", bad};
+        bool ok = true;
+        int code = 0;
+        run(3, (char **)argv, args, ok, code);
+        assert(!ok);
+        assert(code != 0);
+    }
+
     // 3h) cli_given.frame_cap / cli_given.idle_fps: what a scripted run reads to
     //     know the case ASKED for a frame rate or the idle throttle. Get these
     //     wrong and a case's own --frame-cap is silently lifted (its slow frames

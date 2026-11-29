@@ -23,6 +23,15 @@
 # clamp on the damper, whose own comment gives the condition h > m/(n*wheel_damp). "Sink speed is
 # the axis, warp is not" stands; "coarse steps arrest better" does not.
 #
+# SAMPLED, NOT BOUNDED (#1268): the +0.210 / 0.190 above are what this case's own gate happens
+# to see. The gate counts TICKS, so --orbit-interval 0.02 at warp 10 is 2 ticks = 0.333 s of sim
+# per row, and the touchdown is shorter than that. At --orbit-interval 0.0166667 (1 tick =
+# 0.167 s) the SAME flight -- apex alt_agl 25.1 m and min vs -13.62 m/s identical to the digit --
+# reads minGap -0.066 m and maxComp 0.466, and per SUBSTEP (--ground-log) comp reaches 0.500 at
+# t=26.778s, i.e. the leg solid on its stop. That is not a coarse-step artefact either: the
+# per-substep maximum is 0.500 at warp 1 (h = 5.56 ms) too. So this case pins a sample of the
+# catch, not a bound on it, and #1216's arrest question starts at a lower sink than it thought.
+#
 # What is pinned here is therefore the arrest, measured at warp 10 because that is the regime
 # #1216 named: brakes released (O) at 0.5 s, throttle held 520 scripted ms from 1 s. The hull
 # rolls to hs 123 m/s, leaves the deck, and comes back down at t=26.7 s at -13.62 m/s sink,

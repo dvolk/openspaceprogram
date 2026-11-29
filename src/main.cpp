@@ -1581,6 +1581,15 @@ int main(int argc, char **argv)
     }
     printf("logic tick: %.0f Hz (%.1f ms)\n",
            args.physics_hz, 1000.0 / args.physics_hz);
+    /* A run that asked for a finer substep has to say what it actually got: the
+       floor of 3 substeps and the kMaxSubSteps clamp both bite at the extremes, and
+       a log that cannot name its own step is useless for the #1266 comparisons. */
+    if(args.max_sub_step != 0.0 && time_accel > 0 && time_accel < kRailsWarp) {
+        const double step = (double)time_accel / args.physics_hz;
+        const int n = substepCount(step, args.max_sub_step);
+        printf("substep cap: %.4f ms -> %d per tick, %.3f ms each (tick %.1f ms)\n",
+               args.max_sub_step * 1000.0, n, 1000.0 * step / n, step * 1000.0);
+    }
 
     /* Scripted schedules are polled at the top of the frame, BEFORE that frame's
        tick, so the last thing a run can act on is an event due at the clock of

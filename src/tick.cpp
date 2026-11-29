@@ -532,10 +532,10 @@ void tick(Game &g) {
             // Integrate the step in substeps, re-applying gravity + thrust +
             // rotation before EACH: Bullet clears forces at each step, and
             // velocity-dependent terms must not freeze at the step start.
-            // Grow the count so the substep stays <= kMaxSubStep at high
-            // time-accel.
+            // Grow the count so the substep stays <= the cap (kMaxSubStep unless
+            // --max-sub-step asks for finer) at high time-accel.
             const double step = g.dt * g.time_accel;
-            const int n = substepCount(step);
+            const int n = substepCount(step, g.args.max_sub_step);
             const double h = step / n;
             for (int i = 0; i < n; i++) {
                 // Driven buildings advance their POSE on the substep clock (the

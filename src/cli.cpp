@@ -4,6 +4,7 @@
 #include "settings.h"   // kTerrainPxMin/Max (the --terrain-px range)
 #include "sas_policy.h"  // sasPolicyName: the --sas-policy member list
 #include "slew_mode.h"   // slewModeWords: the --autopilot member list (#498)
+#include "timestep.h"    // kMaxSubSteps: the floor under --max-sub-step
 #include "version.h"   // VERSION
 
 #include <cctype>
@@ -1134,6 +1135,30 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "scale with it. 5..1000")
         ->check(CLI::Range(5.0, 1000.0));
 
+    app.add_option("--max-sub-step", args.max_sub_step,
+                   std::string("Cap one tick's Bullet substep at this many "
+                               "SIMULATED seconds (default: kMaxSubStep 0.1 s, "
+                               "and 0 keeps that). The tick loop never drops "
+                               "below 3 substeps, so at --time-accel 10 and "
+                               "--physics-hz 60 the tick is 1/6 s and that floor "
+                               "gives a 1/18 s = 55.6 ms substep; 0.0055556 asks "
+                               "for warp 1's 5.56 ms substep on the same tick, "
+                               "which is how the cost and the fidelity of a coarse "
+                               "step get measured separately instead of both being "
+                               "blamed on warp (#1266). It only makes the substep "
+                               "FINER and moves no per-tick pass -- the tick's own "
+                               "length is --physics-hz's business -- but several "
+                               "laws divide by the substep (the wheels' impulse "
+                               "budget, the attitude slew cap), so a finer cap "
+                               "changes what they ask for as well as how "
+                               "accurately they land. 0, or 0.001..0.1: below "
+                               "0.001 the ")
+                   + std::to_string(kMaxSubSteps)
+                   + "-substep-per-tick clamp eats the request, and a measurement "
+                     "that silently answers a different question is worse than "
+                     "none")
+        ->check(CLI::Range(0.0, 0.1));
+
     app.add_flag("--perf", args.perf,
                  "Print a per-frame phase timing breakdown (events / logic / "
                  "jobs / refresh (the 3D state pass) / render (the paint pass) "
@@ -1264,6 +1289,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     {
         const std::pair<const char *, double> numeric[] = {
             {"--physics-hz", args.physics_hz},
+            {"--max-sub-step", args.max_sub_step},
             {"--start-time", args.start_time},
             {"--timeout", args.timeout_seconds},
             {"--exhaust-scale", args.exhaust_scale},
@@ -1290,6 +1316,17 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                 *exit_code = 1;
                 return false;
             }
+        }
+        /* A substep cap that the per-tick clamp would eat is a measurement that
+           answers a different question: below 1 ms the kMaxSubSteps clamp binds at
+           every legal tick (step <= 2 s at 5..1000 Hz below rails warp), so the run
+           integrates at step/2000 no matter what was asked. Refuse the range. */
+        if(args.max_sub_step > 0.0 && args.max_sub_step < 1e-3) {
+            printf("error: --max-sub-step %g s needs more than the %d substeps a "
+                   "tick may run; ask for >= 0.001 s, or 0 for the shipped cap\n",
+                   args.max_sub_step, kMaxSubSteps);
+            *exit_code = 1;
+            return false;
         }
         const std::pair<const char *, const std::vector<double> &> vectors[] = {
             {"--free-cam-pos", args.free_cam_pos},

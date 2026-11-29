@@ -253,6 +253,10 @@ struct GameArgs {
     int force_occluded_ms = -1;
     int vsync = 1;           // 0 = off, 1 = one refresh per swap
     double physics_hz = 60.0;  // the fixed logic tick rate
+    /* Substep cap for one tick, in sim seconds (0 = kMaxSubStep). Lowering it
+       buys accuracy at high --time-accel without changing the tick, i.e. without
+       changing when anything that runs per tick runs (#1266). */
+    double max_sub_step = 0.0;
     bool perf = false;   // print a per-frame phase timing breakdown
     /* --perf-gpu: pay for the GPU's own completion at the end of the 3D pass, so
        --perf's paint half says what the frame cost to DRAW and not just what it
