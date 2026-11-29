@@ -1,0 +1,49 @@
+# THE SAME HOP AT WARP 1, SO THE 10x PIN MEANS SOMETHING (#1266, via #1269).
+#
+# This is flight/1266-a's schedule at --time-accel 1, pinning the SAME figures: peak
+# |w| 0.5690 rad/s at t=2.017, [grndlog] 13430 rows with max comp 0.1470 m of a
+# 0.150 m stroke, max Fn 54929 N. The runner cannot diff two runs inside one case, so
+# the cross-rung identity is carried by two cases reading the same numbers: if any rung
+# starts flying its own flight, one of the pair goes red. Measured directly as well --
+# with every rung logging once per frame and the warp-1 series sub-sampled to the other
+# rungs' row times, the |w| series matches at warp 1, 2, 4, 5 and 10 to
+# 0.000000 rad/s, at leg_damp shipped / 8000 / 32000.
+#
+# Why warp 1 is the more informative of the pair: [leglog] is gated on the scripted
+# FRAME clock, so warp 1 samples it at 60/s of SIM and warp 10 at only 6/s. The finer
+# sampling sees the catch on all FOUR legs (uids 13-16 crossing comp 0.12, 69 loaded
+# rows) where the 10x run shows just two (uids 14, 16, 6 rows) -- from identical
+# physics. It also sees the floor nearer: the deepest gap on a loaded leg is 0.0030 m
+# here against 0.0080 m at 10x. Both numbers describe the same strut event, and neither
+# bounds it; the bound is the per-substep stream, which says 0.1470 m of stroke spent
+# and 0 of 13430 instants past it (#1268 is exactly about this trap).
+#
+# A dead damper is not subtle here: leg_damp 0 on the leg part reads max |w| 0.7322 at
+# t=2.183 (outside the band below) and max comp 0.1500, exactly the full stroke.
+NAME legged-hull-hops-the-same-at-1x
+CLAIM At warp 1 the leg-part hull's powered hop peaks at 0.569 rad/s 2 s in and all four legs load through the catch, the same figures flight/1266-a reads at --time-accel 10.
+KIND golden
+ARGS --time-accel 1 --sim-steps 1200 --orbit-interval 0.0167
+ARGS --startship rl,res/ships/racer_legs.json,Kerbin,pad
+ARGS --att-log --leg-log --ground-log --no-paint
+ARGS --sim-press 667,333,T
+LIMIT 60
+EXPECT [attlog]
+EXPECT [leglog]
+EXPECT [grndlog]
+FORBID error:
+# 1200 scripted frames, one [attlog] row each; 4 legs x 1200 [leglog] rows.
+CHECK len(att) >= 1000
+CHECK len(leglog) >= 4000
+CHECK len(grndlog) >= 10000
+# Same figures as flight/1266-a at warp 10, and the same t.
+CHECK 0.56 < max(a["wnorm"] for a in att) < 0.58
+CHECK 2.0 <= max(att, key=lambda a: a["wnorm"])["t"] < 2.1
+CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 5.0
+CHECK 0.14 < max(r["comp"] for r in grndlog) < 0.150
+CHECK max(r["Fn"] for r in grndlog) > 50000.0
+# The finer leg-log: all four legs take the catch, none of them under the surface, and
+# the floor here (0.0030 m) is 2.7x nearer than what the 10x sampler reports.
+CHECK len({r["uid"] for r in leglog if r["comp"] is not None and r["comp"] > 0.12}) == 4
+CHECK min(r["gap"] for r in leglog if r["comp"] is not None and r["comp"] > 0.12) > 0.002
+CHECK max(r["c"] for r in leglog) == 10000.0

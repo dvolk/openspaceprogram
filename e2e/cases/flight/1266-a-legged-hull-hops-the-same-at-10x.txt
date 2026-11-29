@@ -1,62 +1,86 @@
-# A LEGGED HULL'S HOP IS THE SAME HOP AT 10x (#1266, via #1269).
+# A LEG-PART HULL'S POWERED HOP AT 10x IS THE SAME HOP AS AT 1x (#1266, via #1269).
 #
 # #1266 measured that once the game ran at warp 10 the strut damper stopped changing
 # the hull's rock: peak |w| came out identical to four digits across leg_damp 8000 /
 # 10000 / 32000, while at warp 1 the damper was the dominant lever. Two things were
-# folded into that table, and only one of them was physics:
+# folded into that table and neither was the hull:
 #
 #   * the TICK. Off rails the ladder used to stretch one tick to 166.7 ms at 10x, and
 #     the damper's impulse clamp (#862, normalStopRate * |compressRate|) has an
 #     authority ceiling that falls as 1/h -- so at 10x most of the authored damping was
-#     thrown away before it reached the hull. #1269 made the tick 1/60 s at every
+#     thrown away before it reached the hull. 2ff56749 made the tick 1/60 s at every
 #     off-rails rung and this half went away.
-#   * the SAMPLING. [attlog] and [leglog] are gated on the scripted FRAME clock, so a
-#     warp-10 run read 6 samples/s of SIM against warp 1's 60. The old table compared a
-#     peak caught at 60/s with a peak caught at 6/s and called the difference physics.
+#   * the SAMPLING. [attlog] and [leglog] are gated on the scripted FRAME clock
+#     (g.logDue(gate, logClockMs(), --orbit-interval)), so a warp-10 run reads
+#     6 samples/s of SIM against warp 1's 60 -- at the default 1 s gate, 2 rows against
+#     20. The old table compared a peak caught at 60/s with a peak caught at 6/s.
 #
-# Re-measured with both held straight -- every rung logging once per frame
-# (--orbit-interval 0.0167) and the warp-1 series sub-sampled to the other rungs' row
-# times -- racer_legs' [attlog] |w| series is ROW-IDENTICAL at warp 1, 2, 4, 5 and 10:
-# max difference 0.000000 rad/s over the 20 s window, for shipped c=10000, for 8000 and
-# for 32000. Two schedules had to be fixed before that could be seen at all: the presses
-# must be written in warp-1 TICKS and only at values every rung can hit exactly (20 / 40
-# / 20 ticks -- 33 / 67 / 33 ms at 10x), otherwise the rungs fire on different ticks and
-# the flight differs before the physics does; and --hold-jobs must span the whole run,
-# because --hold-jobs is wall clock and a resuming terrain job pool moves the surface
-# under the hull (#1262).
+# With both held straight -- every rung logging once per frame (--orbit-interval
+# 0.0167) and the warp-1 series sub-sampled to the other rungs' row times -- racer_legs'
+# [attlog] |w| series is ROW-IDENTICAL at warp 1, 2, 4, 5 and 10: max difference
+# 0.000000 rad/s over the 20 s window, at leg_damp shipped/8000/32000. The per-substep
+# stream says it without any sub-sampling: [grndlog] prints 13430 rows at warp 1 AND at
+# warp 10, with max comp 0.1470 m and max Fn 54929 N in both.
 #
-# What did NOT go away is #1266's interesting half, and this case's numbers show it: at
-# matched sampling the peak |w| is 0.527 at leg_damp 8000, 0.569 at the shipped 10000
-# and 0.490 at 32000. The shipped value is WORSE than both ends -- non-monotone, and now
-# non-monotone at every rung, so it is a tuning/physics question about how the damper
-# couples into the hop, not a step artefact.
+# Two schedules had to be fixed before the identity was visible at all. The presses must
+# be written in warp-1 TICKS at values every rung hits exactly (T at tick 40, held 20 --
+# 67/33 ms at 10x, 667/333 ms at warp 1); written in ms otherwise they fire on different
+# ticks per rung and the flight differs before the physics does -- my first attempt put
+# warp 10 one tick early and the two series disagreed by 0.63 rad/s, which looked exactly
+# like the bug being chased. And 1158-c's SPACE press is dead on this hull ("Stage:
+# nothing left to separate"; dropping it leaves the att/leg streams byte-identical), so
+# only the throttle window is scripted here. --hold-jobs is NOT needed for a 20 s run
+# (identical streams with and without); the long 200 s cross-rung comparison in
+# flight/1269-a does need it, because --hold-jobs bounds the terrain pool while the hull
+# keeps falling onto freshly-resolved ground (#1262).
 #
-# Pinned below: the shipped hull's hop at 10x -- peak |w| 0.569 rad/s landing at
-# t = 2.02 s, four legs reporting, 480 leg rows, and a catch that comes within 8 mm of
-# the surface without ever going under it (min gap 0.008 m at 0.142 m of a 0.150 m
-# stroke, i.e. 95% of the strut spent -- #1259's parked-droop concern in motion).
+# WHAT DID NOT GO AWAY. At matched sampling the response is still not monotone in
+# damping at the shipped substep -- peak |w| 0.527 at leg_damp 8000, 0.569 at the
+# shipped 10000, 0.490 at 32000 -- and it is now identically so at warp 1, 2, 4, 5 and
+# 10, so it is not a warp effect. It is not a property of the hull either: holding the
+# tick at 1/60 s and refining only Bullet's substep with --max-sub-step, the ordering
+# turns monotone at h = 1 ms (0.583 / 0.560 / 0.275) while h = 2 ms is still
+# non-monotone (0.529 / 0.711 / 0.367). The open question is convergence in h, which is
+# what #1266 is now about.
+#
+# SAMPLED, NOT BOUNDED (#1268, and this case is the second example of it): the catch is
+# one sample on [leglog] and many on [grndlog]. At this rung the 6/s leg-log catches
+# comp > 0.12 on 2 of the 4 legs (uids 14, 16) at a minimum gap of 0.008 m; warp 1's
+# 60/s log (flight/1266-b) catches all four legs at 0.003 m, and the per-substep stream
+# puts the deepest compression at 0.1470 m of the 0.150 m stroke -- 98%, with 0 of the
+# 13430 instants past the stroke or on the bump stop. So "no leg goes under the surface"
+# is asserted here against the substep stream, not against whatever a 6 Hz sampler saw.
 NAME legged-hull-hops-the-same-at-10x
-CLAIM At --time-accel 10 a legged hull dropped by a hop rocks on the same clock as at warp 1: |w| peaks at 0.569 rad/s 2 s in, all four legs report the catch, and no gear face goes under the surface.
-KIND invariant
-ARGS --time-accel 10 --sim-steps 120 --hold-jobs 0,100000000 --orbit-interval 0.0167
+CLAIM At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: |w| peaks at 0.569 rad/s 2 s in, and per substep the struts take the catch at 0.147 m of a 0.150 m stroke without ever passing it.
+KIND golden
+ARGS --time-accel 10 --sim-steps 120 --orbit-interval 0.0167
 ARGS --startship rl,res/ships/racer_legs.json,Kerbin,pad
-ARGS --leg-log --att-log --no-paint
-ARGS --sim-press 33,0,SPACE,67,33,T
+ARGS --att-log --leg-log --ground-log --no-paint
+ARGS --sim-press 67,33,T
 LIMIT 30
 EXPECT [attlog]
 EXPECT [leglog]
+EXPECT [grndlog]
 FORBID error:
-# One row per scripted frame for 20 s of sim, and four legs x 120 rows.
+# One [attlog] row per scripted frame (120) and one per contact per substep (13430).
 CHECK len(att) >= 100
-CHECK len(leglog) >= 400
-CHECK len({r["uid"] for r in leglog}) == 4
-# THE PIN: the hull's rock. 0.569 rad/s is what warp 1 reads at the same instant; at
-# the old 166.7 ms tick the same window read 0.4010 whatever the damper said.
+CHECK len(grndlog) >= 10000
+# THE PIN: the hull's rock. 0.5690 rad/s at t=2.017 is what warp 1 reads at the same
+# instant (flight/1266-b); at the old 166.7 ms tick the same window read 0.4010 no
+# matter what leg_damp said.
 CHECK 0.56 < max(a["wnorm"] for a in att) < 0.58
 CHECK 2.0 <= max(att, key=lambda a: a["wnorm"])["t"] < 2.1
-# The catch: loaded (comp 0.10+ of a 0.150 m stroke) and never through the ground.
-CHECK min(r["gap"] for r in leglog if r["gap"] is not None) > 0.0
-CHECK 0.10 < max(r["comp"] for r in leglog) < 0.15
-CHECK max(r["comp"] for r in leglog) < max(r["travel"] for r in leglog)
-# The damper column is really there, so a future run that loses it cannot pass.
+# The hop happened: a leg face is 6.8 m off the deck mid-flight.
+CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 5.0
+# THE HONEST ARREST PIN, per substep: 0.147 m of 0.150 m spent, nothing past the
+# stroke, and the deck pushing with ~55 kN somewhere in the catch.
+CHECK 0.14 < max(r["comp"] for r in grndlog) < 0.150
+CHECK max(r["Fn"] for r in grndlog) > 50000.0
+# What this rung's 6/s leg-log happens to see: two legs caught above their 0.111 m pad
+# rest, and neither of them under the surface. warp 1 sees all four (1266-b).
+CHECK len({r["uid"] for r in leglog if r["comp"] is not None and r["comp"] > 0.12}) == 2
+CHECK min(r["gap"] for r in leglog if r["comp"] is not None and r["comp"] > 0.12) > 0.0
+# The authored damper is still on the strut (c= is re-derived by the same call the
+# ground pass uses, so this pins the column and the authoring, not the physics -- the
+# |w| pin above is what a dead damper breaks, reading 0.7322 at leg_damp 0).
 CHECK max(r["c"] for r in leglog) == 10000.0

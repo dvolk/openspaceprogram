@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 508 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 63 |
+| `invariant` | a behaviour or a player route the game must keep | 507 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 65 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **593** |
+| | **total** | **594** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (212)
+## flight (213)
 
 | case | kind | pins |
 |---|---|---|
@@ -232,7 +232,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1254-b-spaceplane-lands-gentle-upright.txt` | golden | A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out. |
 | `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck while it is still inside the strip. |
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
-| `flight/1266-a-legged-hull-hops-the-same-at-10x.txt` | invariant | At --time-accel 10 a legged hull dropped by a hop rocks on the same clock as at warp 1: \|w\| peaks at 0.569 rad/s 2 s in, all four legs report the catch, and no gear face goes under the surface. |
+| `flight/1266-a-legged-hull-hops-the-same-at-10x.txt` | golden | At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: \|w\| peaks at 0.569 rad/s 2 s in, and per substep the struts take the catch at 0.147 m of a 0.150 m stroke without ever passing it. |
+| `flight/1266-b-leg-hops-the-same-at-1x.txt` | golden | At warp 1 the leg-part hull's powered hop peaks at 0.569 rad/s 2 s in and all four legs load through the catch, the same figures flight/1266-a reads at --time-accel 10. |
 | `flight/1269-a-ten-x-answers-at-the-same-rate-as-one-x.txt` | invariant | At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces. |
 
 ## crew (43)
