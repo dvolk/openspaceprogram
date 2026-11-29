@@ -43,15 +43,22 @@ CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.35
 # is what ties the gap column to the mesh rather than to the part origin.
 CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)
-# Loaded (0.073..0.110 m in) and not at the bump stop -- the load-headroom guard, see 1158-a.
-# The heaviest corner (uid 22, 41% of the hull) has ~0.29 m of its 0.4 stroke left. The guard
-# reserves 0.02 m of that: it reddens at comp 0.38, i.e. 0.38*25000/(9.81*0.41) = 2362 kg of
-# hull. At the short 0.15 travel this guard reddened at ~808 kg (#1254); the restored stroke
-# is what gives a gentle landing its cushion.
-CHECK all(0.03 < r["comp"] < r["travel"] - 0.02 for r in leglog if r["t"] > 1.0)
+# Loaded (0.073..0.110 m in) and nowhere near the bump stop -- the load-headroom guard, see
+# 1158-a. The heaviest corner (uid 22, 41% of the hull) has ~0.29 m of its 0.4 stroke left.
+# CHECK all(0.03 < comp < travel - 0.02) was this guard, and it was 10x weaker than it looked:
+# it reddened only at comp 0.38, which is a hull that has already spent 95% of its stroke
+# standing up -- the exact failure #1259 was filed to catch (a corner at full extension stops
+# pulling, the support polygon drops to a line, and the hull has no roll stiffness left). It now
+# asks for what the issue asked for: half the stroke kept as droop. Reddens at comp 0.20, i.e.
+# 0.20*25000/(9.81*0.41) = 1244 kg of hull -- 1.9x the 658.11 kg this band is derived from.
+# Measured worst corner 0.106, so the gate has ~2x of margin over today's hull and would have
+# caught the 0.15-travel catalogue (which parked at comp 0.106 of 0.15, 70% spent).
+CHECK all(0.03 < r["comp"] < r["travel"] * 0.5 for r in leglog if r["t"] > 1.0)
 # THE DRAWN TYRE (#1166): slide= is (travel - comp) - wheel_float, so drawgap= -- rubber to
 # deck -- is the authored 0.020 m on all three wheels whatever the load. Measured 0.020 on both
-# mains and the nose gear while gap= still reads 0.044/0.073/0.076. This is the half of #1158
+# mains and the nose gear while gap= reads 0.297/0.322/0.324 at the restored 0.4 travel (it read
+# 0.044/0.073/0.076 under the short 0.15 that #1254 replaced -- the numbers a reader here is most
+# likely to remember, so they are written down rather than left implied). This is the half of #1158
 # that stroke tuning could never reach: a deep strut used to LOOK like invisible tyres, which
 # is precisely what a soft landing needs.
 CHECK all(abs(r["drawgap"] - 0.02) < 0.002 for r in leglog if r["comp"] > 0)

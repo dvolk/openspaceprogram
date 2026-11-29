@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 505 |
+| `invariant` | a behaviour or a player route the game must keep | 506 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 63 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **590** |
+| | **total** | **591** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (209)
+## flight (210)
 
 | case | kind | pins |
 |---|---|---|
@@ -230,6 +230,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/1253-a-hsi-card-turns-with-the-hull.txt` | invariant | The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose. |
 | `flight/1254-a-gear-lands-gentle-upright.txt` | golden | A geared plane that hops and rolls out stands upright on its springs, nose wheel clear of the deck, never bottomed out. |
 | `flight/1254-b-spaceplane-lands-gentle-upright.txt` | golden | A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out. |
+| `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no input keeps all three tyres on the deck while it is still inside the strip. |
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
 
 ## crew (43)
