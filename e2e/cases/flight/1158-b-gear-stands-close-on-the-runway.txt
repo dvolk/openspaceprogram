@@ -9,12 +9,16 @@
 #
 # The runway hull is where the trade-off bites, because a gear spring is soft (25000 N/m
 # against a leg's 60000) and the tyres carry the whole 658.11 kg skiff. At 0.4 the loaded
-# main compresses 0.106 m of its 0.4, so this hull has ~3.8x of load left before that wheel
+# wheel compresses 0.103 m of its 0.4, so this hull has ~3.8x of load left before that wheel
 # reaches its bump stop -- under the even three-way share (n*k*travel/g = 3.06 t), because
-# the three wheels carry 41/29/29 % of the hull. They did not when this case was written: on
-# the 658.65 kg pre-#1171 hull the main took 42% on a third of the wheels and the ceiling was
+# the three wheels carry 40/30/29 % of the hull -- measured off rest comp x 25000 over the hull
+# weight (0.103 / 0.078 / 0.076 m at 25 kN/m against 658.11 kg x 9.81). The loaded one is not a
+# main: --ground-log's contact arms are uid 22 [0.00, -1.41, +1.43], uid 23 [-0.56, -1.41, -1.12]
+# and uid 24 [+0.56, -1.41, -1.12] (right, down, along-nose), so uid 22 is a gear_nose part and the
+# two mains sit aft at 29 % each. They did not when this case was written: on
+# the 658.65 kg pre-#1171 hull the nose took 42% on a third of the wheels and the ceiling was
 # only ~0.91 t; #1171 took 122 kg out and #1204's pod allowance put it back, which is why
-# the share reads 41% again. #1181 is the record of that mass change moving the float column;
+# the share reads 40% again. #1181 is the record of that mass change moving the float column;
 # the mass is pinned below so the next one says so here instead.
 #
 # 850-runway-rest already pins that the hull does not sink or slide here; this pins where the
@@ -43,16 +47,19 @@ CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.35
 # is what ties the gap column to the mesh rather than to the part origin.
 CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)
-# Loaded (0.073..0.110 m in) and nowhere near the bump stop -- the load-headroom guard, see
-# 1158-a. The heaviest corner (uid 22, 41% of the hull) has ~0.29 m of its 0.4 stroke left.
-# CHECK all(0.03 < comp < travel - 0.02) was this guard, and it was 10x weaker than it looked:
-# it reddened only at comp 0.38, which is a hull that has already spent 95% of its stroke
-# standing up -- the exact failure #1259 was filed to catch (a corner at full extension stops
-# pulling, the support polygon drops to a line, and the hull has no roll stiffness left). It now
-# asks for what the issue asked for: half the stroke kept as droop. Reddens at comp 0.20, i.e.
-# 0.20*25000/(9.81*0.41) = 1244 kg of hull -- 1.9x the 658.11 kg this band is derived from.
-# Measured worst corner 0.106, so the gate has ~2x of margin over today's hull and would have
-# caught the 0.15-travel catalogue (which parked at comp 0.106 of 0.15, 70% spent).
+# Loaded (0.075..0.104 m in today) and nowhere near the bump stop -- the load-headroom guard, see
+# 1158-a. The most loaded wheel (uid 22, the nose gear -- see the arm note above) has ~0.30 m of its
+# 0.4 stroke left. CHECK all(0.03 < comp < travel - 0.02) was this guard, and it reserved far less
+# than it looked like: 0.02 m of droop, reddening only at comp 0.38 -- a hull that has already spent
+# 95% of its stroke standing up, which is the exact failure #1259 was filed to catch (a corner at
+# full extension stops pulling, the support polygon drops to a line, and the hull has no roll
+# stiffness left). It now reserves what the issue asked for: half the stroke as droop. For this hull
+# that is 0.20*25000/(9.81*0.40) = 1274 kg before it bites, against the old guard's 2421 kg -- 10x
+# the droop for 1.9x the mass headroom. Measured worst wheel is 0.104 of 0.400, so the gate has ~2x
+# of margin over today's hull. It does catch the catalogue this was all about: this case's own
+# command run against a parts file with wheel_travel 0.15 parks the three wheels at comp
+# 0.106 / 0.077 / 0.075 of 0.150 -- #1259's numbers, reproduced -- and all three sit at or past half
+# stroke, so every row reddens here where the old line passed them.
 CHECK all(0.03 < r["comp"] < r["travel"] * 0.5 for r in leglog if r["t"] > 1.0)
 # THE DRAWN TYRE (#1166): slide= is (travel - comp) - wheel_float, so drawgap= -- rubber to
 # deck -- is the authored 0.020 m on all three wheels whatever the load. Measured 0.020 on both
