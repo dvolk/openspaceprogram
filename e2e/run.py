@@ -805,9 +805,16 @@ SHAKE_RE = re.compile(
 # pole/gf/pin additionally dash outside orbit mode, where ref and orbitPitch are
 # whatever the last orbit frame left. roll goes NOISY rather than dashing when
 # the view line runs along lv, so a case pins it at a side view, never at the
-# poles. hi= never dashes -- it is the turntable's live +side stop, the number
-# pin= compares against, so a case can tell "held at the stop" from "past a
-# stop that moved" (pitch > hi never happens: ComputeView() pulls it back).
+# poles. hi= and lo= never dash -- they are the turntable's live +side and -side
+# stops, the numbers pin= compares against, so a case can tell "held at the stop"
+# from "past a stop that moved" (pitch never lands outside [lo, hi]: ComputeView()
+# pulls it back). A body focus narrows both to the backdrop band (#1301).
+# spin=/lon= are the body-focus pair (#1301), and they dash for a ship focus
+# exactly where pole= stops dashing: spin is the turntable's up against the
+# focused body's spin axis (0 = the backdrop stands over the equator, 90 = it
+# lies on its side), lon is the camera's longitude in that body's equatorial
+# frame (0 = its prime meridian faces the camera). A fixed yaw with lon
+# advancing is the backdrop drift -- the surface creeping through the frame.
 # pan=/aim= are the #919 aim offset: panning moves no part of the position, so a
 # case pins a drag as aim moving while dist/yaw/pitch/camh do not. mmb= is the
 # MMB-drag gate in events.cpp, the pan twin of rmb=.
@@ -819,10 +826,12 @@ CAM_RE = re.compile(
     r"(?:lv=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]|lv=\[-\])\s+"
     r"roll=(?:([-+\d.]+) deg|-)\s+"
     r"pole=(?:([-+\d.]+) deg|-)\s+"
+    r"spin=(?:([-+\d.]+) deg|-)\s+"
+    r"lon=(?:([-+\d.]+) deg|-)\s+"
     r"ax1=(?:([-+\d.]+) deg|-)\s+"
     r"gf=(?:([-+]\d+\.\d+)|-)\s+"
     r"camh=(?:([-+\d.]+) m|-)\s+"
-    r"hi=([-+\d.]+) rad\s+"
+    r"hi=([-+\d.]+) rad\s+lo=([-+\d.]+) rad\s+"
     r"pan=(?:\[([-+\d.]+) ([-+\d.]+)\]|-)\s+"
     r"aim=(?:\[([-+\d.]+) ([-+\d.]+)\]|-)\s+"
     r"pin=(hi|lo|-)\s+rmb=(\d)\s+mmb=(\d)\s+cap=(\d)"
@@ -2171,7 +2180,8 @@ def parse_cam(out):
     rows = []
     for m in CAM_RE.finditer(out):
         (t, mode, focus, yaw, pitch, dist,
-         fx, fy, fz, ux, uy, uz, lvx, lvy, lvz, roll, pole, ax1, gf, camh, hi,
+         fx, fy, fz, ux, uy, uz, lvx, lvy, lvz, roll, pole, spin, lon, ax1, gf,
+         camh, hi, lo,
          pany, panp, aimx, aimy, pin, rmb, mmb, cap, fov) = m.groups()
         lv = None if lvx is None else (num(lvx), num(lvy), num(lvz))
         pan = None if pany is None else (float(pany), float(panp))
@@ -2186,11 +2196,15 @@ def parse_cam(out):
             # printed nothing (#876).
             "lv": lv,
             "roll": num(roll), "pole": num(pole), "ax1": num(ax1),
+            # #1301: the body-focus pair. Dashes for a ship focus, so a case
+            # that selects on spin must select body-focus rows and no other.
+            "spin": num(spin), "lon": num(lon),
             "gf": num(gf),
             "camh": num(camh),
-            # The live +side stop: pitch never exceeds it, so pin == "hi" means
-            # pitch == hi and a case can say so numerically.
-            "hi": float(hi),
+            # The live stops: pitch never leaves [lo, hi], so pin == "hi" means
+            # pitch == hi and a case can say so numerically. A backdrop body
+            # narrows both to its band (#1301).
+            "hi": float(hi), "lo": float(lo),
             # #919: pan is the aim offset in rad, aim where that leaves the
             # focus on screen in deg (+x right, +y up). Dashed outside orbit.
             "pan": pan,

@@ -1,0 +1,23 @@
+# The hub frames the home planet the same way the title does, and it parks the
+# turntable on entry rather than inheriting whatever angle the title was left at.
+# The title drag here is the marker: it puts the camera at its +side stop with
+# yaw at -8 rad, and every row after [spacecenter] reads yaw 0 / pitch 0 again.
+# Without the park, a player who fiddled with the backdrop and then started a new
+# game would open the hub looking at the pole -- inside the band, but not the
+# framing the hub means.
+NAME space-center-re-parks-the-backdrop
+CLAIM Entering the space center re-parks the backdrop instead of keeping the title's angle.
+KIND invariant
+ARGS --title-body Kerbin --timeout 8 --no-paint --cam-log --orbit-interval 1
+ARGS --sim-mouse 1000,700,1600,200,RMB
+ARGS --ui-click 3000,"Title Menu/New Game"
+ARGS --ui-click 4200,"New Game/Start"
+EXPECT [spacecenter] entered
+CHECK any(c["pin"] == "hi" for c in cam)
+CHECK any(abs(c["yaw"]) > 1.0 for c in cam)
+CHECK all(c["spin"] is not None and abs(c["spin"]) < 0.1 for c in cam)
+CHECK abs(last(cam)["yaw"]) < 1e-9
+CHECK abs(last(cam)["pitch"]) < 1e-9
+CHECK all(abs(c["pitch"]) <= 0.35 + 1e-9 for c in cam[-4:])
+FORBID error:
+LIMIT 60

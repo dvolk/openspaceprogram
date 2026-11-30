@@ -76,6 +76,11 @@ void spaceCenterEnter(Game &g) {
             if(g.focusTargets[i].body == g.home) { g.focusBody = i; break; }
         }
         g.camera->setSubject(g.focusWorldPos(g.focusBody));   // the planet is a new subject (#919)
+        /* Park the turntable the way the title does: equator level, on the epoch
+           meridian. A snapshot pop hands a flight its own angles back, so this
+           only fires when the hub itself is the destination (#1301). */
+        g.camera->orbitYaw = 0.0;
+        g.camera->orbitPitch = 0.0;
         g.camera->distance = 2.0 * g.home->radius;
         g.camera->ComputeView();   // a sane pose immediately, not next frame
     }
@@ -130,8 +135,12 @@ void staffLoungeDrawUi(Game &g) {
    Designated initializers because update / refresh / paint share one signature,
    so a swapped pair would compile silently and paint with no state. */
 const SceneDef kScenes[(size_t)SceneId::COUNT] = {
-    // Title runs the sim + world so the backdrop body turns behind the menu;
-    // its key map is the flight one (vessel keys no-op with no vessel).
+    // Title runs the sim + world so the backdrop moves behind the menu: the
+    // camera trails the body's spin at render.cpp's backdrop drift, so the
+    // surface creeps through the frame and the day/night boundary comes round
+    // with it (#1301 -- before that the camera corotated and one meridian
+    // stood still). Its key map is the flight one (vessel keys no-op with no
+    // vessel).
     { .name = "title", .pilot = false, .backdrop = Backdrop::Sky,
       .wins = kTitleWins, .enter = floorEnter, .exit = floorExit,
       .update = tick, .refresh = refreshWorld, .paint = paintWorld,

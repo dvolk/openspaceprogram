@@ -557,6 +557,16 @@ static double groundFrameWeight(Game &g, Vehicle *ship) {
     return g.cam_ground_w;
 }
 
+/* Permutation from a body's LOCAL axes to the orbit basis of a backdrop camera
+   looking at that body: columns are [meridian, -local Z, pole]. A body frame's
+   spin axis is local +Y (frame.h) and its meshes are authored about local +Z,
+   so the spin frame's own orient has the pole in the wrong column for a
+   turntable -- this moves it into the up column without touching what any other
+   consumer reads. Right-handed: x̂ × (−ẑ) = ŷ. */
+static const glm::dmat3 kEquatorialCamBasis(1.0, 0.0, 0.0,
+                                           0.0, 0.0, -1.0,
+                                           0.0, 1.0, 0.0);
+
 /* State half of the 3D pass (#212). The terrain LOD owns the ground's Bullet
    collision bodies, so skipping it changes collision outcomes, not just
    pixels (#24). */
@@ -598,8 +608,14 @@ void refreshWorld(Game &g) {
     if(camera->mode == CAM_ORBIT) {
         camera->Follow(g.focusWorldPos(g.focusBody));
         // The orbit offset lives in this orientation: the ship's attitude when
-        // focused on the ship, the body's rotating frame when on a body.
+        // focused on the ship, the body's equatorial frame when on a body.
         if(g.focusTargets[g.focusBody].body == nullptr) {
+            /* A ship focus owns the whole sky again: the deck stop (#876) only
+               narrows the +side, so the -side goes back to the pole. Writing
+               this once here, rather than beside each downLimit below, is what
+               keeps a backdrop's narrow band (#1301) from surviving the switch
+               into a flight. */
+            camera->upLimit = Camera::kPitchLimit;
             if(ship->isEva()) {
                 // North-up on the kerbal's up, tangent plane from the WORLD
                 // axes: the frame's orient spins with the planet, and the
@@ -651,8 +667,48 @@ void refreshWorld(Game &g) {
             }
         } else {
             TerrainBody *b = g.focusTargets[g.focusBody].body;
-            camera->ref = b->frame->getRotFrame()->GetOrientRelTo(rf);
-            camera->downLimit = Camera::kPitchLimit;
+            /* A body focus is the title / space-center backdrop: the whole globe
+               in frame, nobody steering. The turntable's up is ref's THIRD column,
+               so the basis has to be built with the pole in it. A body's spin axis
+               is local +Y (frame.h), and GetOrientRelTo hands us that in its
+               SECOND column -- its third is the body's local +Z, which lies IN the
+               equatorial plane -- so feeding the spin frame straight through made
+               the backdrop orbit on its side: the pole lay across the frame and
+               orbitPitch sat at its stop at every park (#1301). Permute to
+               [meridian, -local Z, pole]: right-handed, and pitch 0 now stands
+               over the equator with north up.
+               The pole itself comes from spinAxisRelTo() -- the ONE spelling of
+               "the body's pole" -- and is CHECKED against the basis here rather
+               than trusted twice, because a moon's tilt rides in initial_orient
+               and a silent disagreement would put the backdrop back on its side. */
+            const glm::dmat3 spin = b->frame->getRotFrame()->GetOrientRelTo(rf);
+            /* The backdrop does not ride the spin frame exactly: it lags it by
+               this angle per second of SIM time, so the surface creeps through
+               the frame instead of one meridian standing frozen while only the
+               terminator moves -- which is what scene.cpp has always claimed the
+               scene does.
+               It is a RATE, not a fraction of the spin, because a fraction is
+               invisible: Kerbin turns at 2.2e-4 rad/s, so even 20% of that is 4
+               arcminutes a second. 0.03 rad/s laps any body in ~209 s of sim
+               time, so at the 2-radius framing a point on the equator crosses the
+               visible disc in a little under a minute, and the day/night boundary
+               comes round with it (see the --sky-dim-log sweep: sun_off runs a
+               full circle as the camera laps).
+               A taste figure, and e2e render/1301-a pins it, so re-tuning is a
+               deliberate edit rather than a silent one. */
+            constexpr double kBackdropDriftRadS = 0.03;
+            const glm::dmat3 lag =
+                glm::dmat3(glm::rotate(-kBackdropDriftRadS * g.time,
+                                       glm::dvec3(0.0, 1.0, 0.0)));
+            camera->ref = spin * lag * kEquatorialCamBasis;
+            assert(glm::length(camera->ref[2]) > 0.99 &&
+                   glm::dot(camera->ref[2],
+                            b->frame->spinAxisRelTo(rf)) > 0.999);
+            /* The band, both ways: over a whole globe the pole is something to
+               look AT, not somewhere the camera is allowed to stand, so a drag
+               stays near the equatorial plane (#1301). */
+            camera->downLimit = Camera::kBackdropPitchBand;
+            camera->upLimit = Camera::kBackdropPitchBand;
         }
     }
 
@@ -741,6 +797,17 @@ void refreshWorld(Game &g) {
                        surface frame does. pole needs the hull to stay in a
                        known pose to mean anything (a hop's arc drifts it a few
                        degrees); ax1 says which frame is in charge either way.
+                 spin  a body focus's pole=: the turntable's yaw axis against the
+                       FOCUSED body's spin axis, deg. pole dashes there (a body
+                       focus has no local vertical), so this is the backdrop's
+                       alignment number: 0 = standing over the equator with the
+                       pole up, 90 = the globe on its side (#1301).
+                 lon   the camera's longitude IN that body's equatorial frame,
+                       deg: 0 = the body's prime meridian faces the camera. The
+                       backdrop drift made readable -- a fixed yaw with lon
+                       advancing is the surface creeping through the frame; lon
+                       frozen means the camera corotates and only the terminator
+                       moves (#1301).
                  gf    the ground-frame weight this frame: 1 = the turntable
                        lives in the north-up surface frame, 0 = the hull's
                        attitude holds it, dash where no framing ran (free or
@@ -767,14 +834,16 @@ void refreshWorld(Game &g) {
                        subject landed, but it cannot contradict a broken up/right
                        the way a screen-space measurement could.
                lv/roll/pole/camh dash when there is no local vertical to measure
-               against (no ship, or a body focus). pole, gf and pin dash in free
-               or first person too: there ref and orbitPitch are whatever the
-               last orbit frame left, not what built this view.
+               against (no ship, or a body focus); spin is the other way round --
+               it needs a body focus, so it dashes for a ship. pole, gf and pin
+               dash in free or first person too: there ref and orbitPitch are
+               whatever the last orbit frame left, not what built this view.
                pin= says the pitch clamp is holding -- the only reason a drag
-               would print unchanged yaw/pitch. hi is the live +side stop it is
-               held to -- the deck while gf is up, the pole while it is not --
-               and ComputeView() pulls the pitch back to it every frame, so a
-               row can sit AT hi but never past it. Meaningless unless
+               would print unchanged yaw/pitch. hi and lo are the live stops it
+               is held to: the deck while gf is up, the pole while it is not, and
+               a narrow band both ways over a backdrop body (#1301).
+               ComputeView() pulls the pitch back inside them every frame, so a
+               row can sit AT a stop but never past it. Meaningless unless
                mode=orbit. */
             glm::dvec3 lv;
             const bool orbit = camera->mode == CAM_ORBIT;
@@ -789,8 +858,38 @@ void refreshWorld(Game &g) {
             const double ax1_deg = have_lv && orbit
                 ? acosUnit(glm::dot(base_ref[2], ship->attitudeBasis()[1])) * rad2deg
                 : 0.0;
+            /* #1301: the backdrop's version of pole=. A body focus has no local
+               vertical, so pole= dashes exactly where the backdrop needs an
+               up-alignment number: this is the angle between the turntable's up
+               and the FOCUSED body's spin axis. 0 deg = standing over the
+               equator with the pole up; 90 deg = the backdrop lying on its side,
+               which is what handing the turntable the spin frame's own basis
+               produced. */
+            TerrainBody *focusBody = g.focusTargets[g.focusBody].body;
+            const double spin_deg = orbit && focusBody
+                ? acosUnit(glm::dot(base_ref[2],
+                                    focusBody->frame->spinAxisRelTo(rf))) * rad2deg
+                : 0.0;
+            /* The camera's longitude IN the focused body's equatorial frame: 0
+               when the body's prime meridian faces the camera. This is the
+               backdrop drift made visible -- with the player's yaw untouched it
+               advances at kBackdropDriftRadS, which is the surface creeping
+               through the frame. Both vectors are read in the render frame, so
+               there is no world-space round trip, and the ±20 deg band keeps the
+               projection off the pole where the azimuth is undefined. */
+            double lon_deg = 0.0;
+            if(orbit && focusBody) {
+                const glm::dmat3 spin =
+                    focusBody->frame->getRotFrame()->GetOrientRelTo(rf);
+                const glm::dvec3 ahead = glm::cross(focusBody->frame->spinAxisRelTo(rf),
+                                                    spin[0]);
+                const glm::dvec3 off =
+                    camera->GetPos() - g.focusWorldPos(g.focusBody);
+                lon_deg = std::atan2(glm::dot(off, ahead), glm::dot(off, spin[0]))
+                          * rad2deg;
+            }
             const double camh = have_lv ? glm::dot(camera->GetPos() - com, lv) : 0.0;
-            char lv_s[32], roll_s[16], pole_s[16], ax1_s[16], camh_s[32], gf_s[8], pin_s[8];
+            char lv_s[32], roll_s[16], pole_s[16], spin_s[16], lon_s[16], ax1_s[16], camh_s[32], gf_s[8], pin_s[8];
             if(have_lv) {
                 snprintf(lv_s, sizeof lv_s, "%+.4f %+.4f %+.4f", lv.x, lv.y, lv.z);
                 snprintf(roll_s, sizeof roll_s, "%+.1f deg", roll_deg);
@@ -806,6 +905,13 @@ void refreshWorld(Game &g) {
             } else {
                 snprintf(pole_s, sizeof pole_s, "-");
                 snprintf(ax1_s, sizeof ax1_s, "-");
+            }
+            if(orbit && focusBody) {
+                snprintf(spin_s, sizeof spin_s, "%+.1f deg", spin_deg);
+                snprintf(lon_s, sizeof lon_s, "%+.1f deg", lon_deg);
+            } else {
+                snprintf(spin_s, sizeof spin_s, "-");
+                snprintf(lon_s, sizeof lon_s, "-");
             }
             if(orbit && cam_gf >= 0.0) {
                 snprintf(gf_s, sizeof gf_s, "%+.3f", cam_gf);
@@ -837,11 +943,12 @@ void refreshWorld(Game &g) {
                 snprintf(aim_s, sizeof aim_s, "-");
             }
             const double hiStop = camera->orbitHiStop();
+            const double loStop = camera->orbitLoStop();
             if(!orbit) {
                 snprintf(pin_s, sizeof pin_s, "-");
             } else if(camera->orbitPitch >= hiStop - 1e-6) {
                 snprintf(pin_s, sizeof pin_s, "hi");
-            } else if(camera->orbitPitch <= -Camera::kPitchLimit + 1e-6) {
+            } else if(camera->orbitPitch <= loStop + 1e-6) {
                 snprintf(pin_s, sizeof pin_s, "lo");
             } else {
                 snprintf(pin_s, sizeof pin_s, "-");
@@ -849,13 +956,14 @@ void refreshWorld(Game &g) {
             printf("[camlog] t=%.3fs mode=%s focus=\"%s\" "
                    "yaw=%+.5f rad pitch=%+.5f rad dist=%.3f m "
                    "fwd=[%+.4f %+.4f %+.4f] up=[%+.4f %+.4f %+.4f] "
-                   "lv=[%s] roll=%s pole=%s ax1=%s gf=%s camh=%s hi=%+.5f rad "
+                   "lv=[%s] roll=%s pole=%s spin=%s lon=%s ax1=%s gf=%s camh=%s "
+                   "hi=%+.5f rad lo=%+.5f rad "
                    "pan=%s aim=%s pin=%s rmb=%d mmb=%d cap=%d fov=%.1f\n",
                    g.time, mode, g.focusTargets[g.focusBody].name,
                    camera->orbitYaw, camera->orbitPitch, camera->distance,
                    camera->forward.x, camera->forward.y, camera->forward.z,
                    camera->up.x, camera->up.y, camera->up.z,
-                   lv_s, roll_s, pole_s, ax1_s, gf_s, camh_s, hiStop,
+                   lv_s, roll_s, pole_s, spin_s, lon_s, ax1_s, gf_s, camh_s, hiStop, loStop,
                    pan_s, aim_s, pin_s,
                    g.rmbCam ? 1 : 0,
                    g.mmbCam ? 1 : 0,
@@ -1722,8 +1830,10 @@ void refreshVab(Game &g) {
     cam->ref = glm::dmat3(1.0);
     // The editor's frame is the build tree, which has no deck to stop at:
     // leaving a flight frame's downLimit here would hold the editor's pitch to
-    // wherever the last landed hull's stop was.
+    // wherever the last landed hull's stop was. Same for a backdrop's narrow
+    // band (#1301).
     cam->downLimit = Camera::kPitchLimit;
+    cam->upLimit = Camera::kPitchLimit;
     cam->Follow(g.vab.center);
     cam->ComputeView();
 

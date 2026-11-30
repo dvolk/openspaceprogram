@@ -1,0 +1,29 @@
+# The same drag that orbits a ship focus to the poles must not do that to a
+# backdrop: its ref plane IS the body's equator, so the pole is something to
+# look at, not somewhere the camera stands. A backdrop narrows BOTH stops to
+# Camera::kBackdropPitchBand, and the -side stop needed its own spelling -- the
+# old code hard-knew the -side was the pole, which is why a band that only
+# lowered the +side would have done nothing at all.
+# Two drags, each far past the band (700 px at 200 px/rad = 3.5 rad), one to
+# each stop: pin= names which stop holds, and hi=/lo= print the band so the case
+# says what it is rather than trusting the constant. spin= stays 0 the whole
+# way: the tilt is a few degrees of elevation, never a roll onto the side.
+NAME a-backdrop-drag-stays-in-the-equatorial-band
+CLAIM A drag on the backdrop tilts about 20 deg either way and never to the poles.
+KIND golden
+ARGS --title-body Kerbin --timeout 8 --no-paint --cam-log --orbit-interval 1
+ARGS --sim-mouse 1500,0,1600,900,0
+ARGS --sim-mouse 2000,700,1600,200,RMB
+ARGS --sim-mouse 3500,700,1600,1000,RMB
+EXPECT [camlog]
+CHECK any(c["pin"] == "lo" for c in cam)
+CHECK last(cam)["pin"] == "hi"
+CHECK abs(last(cam)["pitch"] - last(cam)["hi"]) < 1e-6
+CHECK all(abs(c["pitch"]) <= 0.35 + 1e-9 for c in cam)
+CHECK all(abs(c["hi"] - 0.35) < 1e-9 and abs(c["lo"] + 0.35) < 1e-9 for c in cam)
+CHECK all(abs(c["spin"]) < 0.1 for c in cam)
+# imgui never ate the gesture, so the pins above are the clamp working and not a
+# drag that stopped reaching the camera.
+CHECK last(cam)["cap"] == 0
+FORBID error:
+LIMIT 60

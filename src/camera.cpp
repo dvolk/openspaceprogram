@@ -183,10 +183,17 @@ double Camera::orbitHiStop() const {
     return std::min(kPitchLimit, downLimit);
 }
 
+double Camera::orbitLoStop() const {
+    // The mirror of orbitHiStop(), including the NaN trap: kPitchLimit first,
+    // so a poisoned upLimit narrows nothing rather than opening the turntable.
+    return -std::min(kPitchLimit, upLimit);
+}
+
 void Camera::clampOrbitPitch() {
     const double hi = orbitHiStop();
+    const double lo = orbitLoStop();
     if (orbitPitch > hi) { orbitPitch = hi; }
-    if (orbitPitch < -kPitchLimit) { orbitPitch = -kPitchLimit; }
+    if (orbitPitch < lo) { orbitPitch = lo; }
 }
 
 double Camera::panPxPerRad() const {

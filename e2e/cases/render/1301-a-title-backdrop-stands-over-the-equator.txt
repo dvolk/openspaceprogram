@@ -1,0 +1,33 @@
+# The backdrop camera's orbit basis used to be the focused body's spin frame
+# handed over straight. A body's spin axis is its local +Y (frame.h), and the
+# turntable's up is ref's THIRD column, so the backdrop orbited on its side: the
+# pole lay across the frame, the terminator ran diagonally, and orbitPitch sat at
+# its stop before anyone touched a mouse (it had nowhere else to sit). spin= is
+# the angle between the turntable's up and the body's real pole, so the whole
+# first half of #1301 is one number here: 0.
+# The other half is lon= -- the camera's longitude IN the body's frame. The
+# camera rides the spin minus the backdrop drift, so with nobody dragging, lon
+# advances at that drift instead of freezing. A frozen lon is what made the
+# scene.cpp comment a lie: the same meridian faced the menu forever and only the
+# terminator moved.
+# 1.7189 deg/s is the drift restated from render.cpp's kBackdropDriftRadS
+# (0.03 rad/s = one lap of any body in ~209 s of sim time); it is a taste figure
+# and this case is where re-tuning it becomes a deliberate edit.
+NAME title-backdrop-stands-over-the-equator
+CLAIM A title backdrop must frame the body pole-up and let the surface creep past.
+KIND golden
+ARGS --title-body Kerbin --timeout 8 --time-accel 3 --no-paint
+ARGS --cam-log --orbit-interval 2
+EXPECT [camlog]
+EXPECT [title] backdrop: Kerbin (pinned)
+CHECK len(cam) >= 4
+CHECK all(c["focus"] == "Kerbin" for c in cam)
+CHECK all(c["spin"] is not None and abs(c["spin"]) < 0.1 for c in cam)
+# Nobody dragged: the turntable stays level and un-pinned, so a row cannot be
+# sitting at a stop to explain its own pitch.
+CHECK all(abs(c["pitch"]) < 1e-9 for c in cam)
+CHECK all(c["pin"] == "-" for c in cam)
+CHECK all(c["lon"] is not None for c in cam)
+CHECK abs((last(cam)["lon"] - cam[0]["lon"]) / (last(cam)["t"] - cam[0]["t"]) + 1.7189) < 0.05
+FORBID error:
+LIMIT 60

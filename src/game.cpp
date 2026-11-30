@@ -860,6 +860,12 @@ void Game::parkTitleCamera() {
         camera->mode = CAM_ORBIT;
         // A backdrop is a new subject, so no framing carries over to it (#919).
         camera->setSubject(focusWorldPos(idx));
+        /* Nor does any turntable angle: stand over the equator on the epoch
+           meridian. The drift render.cpp adds is a function of sim time, so a
+           pinned --title-body gives the same framing to the same run -- which is
+           what lets an e2e case assert the backdrop is level (#1301). */
+        camera->orbitYaw = 0.0;
+        camera->orbitPitch = 0.0;
         // 2 radii frames any body size -- don't "scale" it further.
         camera->distance = 2.0 * (double)b->radius;
         camera->ComputeView();

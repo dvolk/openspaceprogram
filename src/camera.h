@@ -39,7 +39,10 @@ public:
     glm::dvec3 renderOrigin = glm::dvec3(0.0);
 
     // Orbit state: pos = focus + ref * offset(yaw, pitch) * distance. `ref` is
-    // the orientation the caller sets every frame (ship attitude / body spin).
+    // the orientation the caller sets every frame (ship attitude / a body
+    // focus's EQUATORIAL frame -- for the latter its up column is the spin axis,
+    // NOT the body's local +Z, which lies IN the equatorial plane; see
+    // render.cpp's body-focus branch, #1301).
     // Up is the ref up projected off the view -- path-independent (no trackball
     // holonomy); the cost is the usual orbit-camera pole, which Pitch() clamps
     // short of.
@@ -53,6 +56,14 @@ public:
     // #876's --cam-log prints whether this clamp is holding, and the log must
     // not restate the literal to say so.
     static constexpr double kPitchLimit = 1.52;
+
+    /* How far either way a body-focus backdrop may leave its ref plane, rad
+       (~20 deg). A backdrop's ref is the body's equatorial frame, and the whole
+       point of that choice is that the pole stays up; letting the turntable run
+       to the poles would put it back on its side with a drag, which is the
+       second half of #1301. Wide enough to see a polar cap, tight enough that
+       the equator never leaves the frame. */
+    static constexpr double kBackdropPitchBand = 0.35;
 
     // Pixels of RMB drag per radian of orbit. Named because PanPx() converts
     // its own drag from the screen's scale instead (panPxPerRad(), which is
@@ -69,9 +80,18 @@ public:
        The caller writes it every frame next to ref, and ComputeView() ENFORCES
        it, not just Pitch(): a stop that moves under a pitch already at the old
        one -- zooming out at the pad, or scene.cpp popping a parked pitch -- has
-       to pull the view back, or the turntable keeps drawing underground. The
-       -side stop stays at the pole. */
+       to pull the view back, or the turntable keeps drawing underground. */
     double downLimit = kPitchLimit;
+
+    /* The -side stop's MAGNITUDE, rad: how far the camera may climb ABOVE ref's
+       plane. Defaults to kPitchLimit -- the other pole, the same reason as above.
+       A body-focus backdrop narrows BOTH stops to kBackdropPitchBand instead:
+       its ref plane is the body's equator, so the pole is a direction to look
+       AT, not a place the camera is allowed to stand (#1301). Written by the
+       same caller that writes ref; refreshVab resets both, because a stop left
+       over from one focus would hold the next one somewhere it was never meant
+       for. */
+    double upLimit = kPitchLimit;
 
     /* Aim offset, rad: how far the LOOK direction is rotated off the line to
        the focus -- pitch about the un-panned view right, then yaw about its
@@ -174,6 +194,8 @@ public:
     // The live +side stop, rad: what clampOrbitPitch() holds orbitPitch to and
     // what #876's cam-log prints as hi= beside pin=.
     double orbitHiStop() const;
+    // The live -side stop, rad (negative): min(-kPitchLimit, -upLimit).
+    double orbitLoStop() const;
     const glm::dvec3& GetPos() const;
     const glm::dvec3& GetRenderOrigin() const { return renderOrigin; }
     const glm::dvec3& GetForward() const;
