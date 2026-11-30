@@ -2645,7 +2645,8 @@ DebugStartShips loadDebugStartShips(const char *path) {
            (main.cpp) refuses on the command line. */
         static const char *const kOptional[] = {"site", "lat_deg", "lon_deg", "alt_m",
                                                 "speed_mps", "heading_deg", "pitch_deg",
-                                                "roll_deg", "yaw_deg", "aoa_deg"};
+                                                "roll_deg", "yaw_deg", "aoa_deg",
+                                                "off_ahead_m", "off_side_m", "off_up_m"};
         for(const auto &kv : ev.items()) {
             bool known = false;
             for(const char *const field : kStartShipFields) {
@@ -2661,7 +2662,7 @@ DebugStartShips loadDebugStartShips(const char *path) {
                                          + " ship, name, body, scenario, site,"
                                          + " lat_deg, lon_deg, alt_m, speed_mps,"
                                          + " heading_deg, pitch_deg, roll_deg, yaw_deg,"
-                                         + " aoa_deg)");
+                                         + " aoa_deg, off_ahead_m, off_side_m, off_up_m)");
             }
         }
         e.ship = ev["ship"].get<std::string>();
@@ -2787,6 +2788,31 @@ DebugStartShips loadDebugStartShips(const char *path) {
                                          + " which is a heading_deg, not an incidence");
             }
             (e.*(f.slot)) = v;
+        }
+        /* Where to STAND the bed (#1251): three signed offsets in the metres the sim speaks,
+           along the bed's own axes (SpawnPlace::off_*_m, vehicle.h). Nothing to wrap and
+           nothing to bound here -- how far a bed may move is a question about the BODY it
+           stands on, so the bed refusals (a pad bed stands on its site) live in
+           build_start_vehicles and the ground refusal (an offset that buries the hull)
+           lives in spawn_vehicle, where the radius is known. */
+        struct OffsetField {
+            const char *key;
+            double DebugStartShip::*slot;
+        };
+        const OffsetField kOffset[] = {
+            {"off_ahead_m", &DebugStartShip::off_ahead_m},
+            {"off_side_m", &DebugStartShip::off_side_m},
+            {"off_up_m", &DebugStartShip::off_up_m},
+        };
+        for(const OffsetField &f : kOffset) {
+            if(!ev.contains(f.key)) { continue; }
+            const nlohmann::json &cv = ev[f.key];
+            if(!cv.is_number() || !std::isfinite(cv.get<double>())) {
+                throw std::runtime_error(std::string("start ships: entry ")
+                                         + std::to_string(i) + " of " + path
+                                         + ": \"" + f.key + "\" must be a number");
+            }
+            (e.*(f.slot)) = cv.get<double>();
         }
         list.ships.push_back(e);
     }

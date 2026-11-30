@@ -2863,6 +2863,81 @@ static void check_startship_state() {
            " [0,360) for a place), NaN when unasked, 4 refusals shared with --startship\n");
 }
 
+/* Where to STAND the bed (#1251), through the same JSON door as the state asks above.
+   The offset's geometry is pinned by the e2e cases (it needs a spawn to measure against);
+   what lives here is the door: that the three keys are known, that an unasked one stays
+   NaN rather than becoming a 0 that would silently make an ask "asked", and that the
+   refusal for a typo names the fields the author should have typed. */
+static void check_startship_offset() {
+    auto pathFor = [](const char *tag, const nlohmann::json &extra) {
+        nlohmann::json e = {{"ship", "res/ships/skiff_trim.json"}, {"name", "v"},
+                            {"body", "Kerbin"}, {"scenario", "flying-cruise"}};
+        for(const auto &kv : extra.items()) { e[kv.key()] = kv.value(); }
+        nlohmann::json j;
+        j["ships"] = nlohmann::json::array({e});
+        std::filesystem::create_directories("tmp");
+        const std::string path = std::string("tmp/test_bed_offset_") + tag + ".json";
+        std::ofstream(path) << j.dump();
+        return path;
+    };
+    auto loadEntry = [&](const char *tag, const nlohmann::json &extra,
+                         DebugStartShip &out) {
+        const std::string path = pathFor(tag, extra);
+        std::string err;
+        try {
+            DebugStartShips d = loadDebugStartShips(path.c_str());
+            if(d.ships.size() != 1) { err = "loaded " + std::to_string(d.ships.size()); }
+            else { out = d.ships[0]; }
+        } catch(const std::exception &ex) {
+            err = ex.what();
+        }
+        std::remove(path.c_str());
+        return err;
+    };
+
+    DebugStartShip s;
+    std::string err = loadEntry("all", {{"off_ahead_m", -8.0}, {"off_side_m", 10.0},
+                                        {"off_up_m", 4.0}}, s);
+    CHECK(err.empty(), "the three offset asks load from JSON");
+    if(err.empty()) {
+        /* Signed, all three: "behind", "below" and the other binormal side are asks people
+           mean, and a magnitude here would be a direction wearing the wrong clothes. */
+        CHECK_NEAR(s.off_ahead_m, -8.0, 1e-12, "a backwards offset lands negative");
+        CHECK_NEAR(s.off_side_m, 10.0, 1e-12, "off_side_m lands");
+        CHECK_NEAR(s.off_up_m, 4.0, 1e-12, "off_up_m lands");
+        CHECK(s.offsetAsked(), "an asked offset says so");
+    }
+    err = loadEntry("none", nlohmann::json::object(), s);
+    CHECK(err.empty(), "an entry with no offset asks loads");
+    if(err.empty()) {
+        CHECK_TRUE(std::isnan(s.off_ahead_m), "ahead stays unasked rather than 0");
+        CHECK_TRUE(std::isnan(s.off_side_m), "side stays unasked rather than 0");
+        CHECK_TRUE(std::isnan(s.off_up_m), "up stays unasked rather than 0");
+        CHECK(!s.offsetAsked(), "and an unasked offset is not an asked one");
+    }
+    /* A typed 0 IS an ask -- it just asks for nothing. It has to survive as 0 rather than
+       as NaN, because the Spawn line echoes what was asked, and "0" and "nothing" are
+       different sentences about the same hull. */
+    err = loadEntry("zero", {{"off_side_m", 0.0}}, s);
+    CHECK(err.empty(), "an explicit zero offset loads");
+    if(err.empty()) {
+        CHECK_NEAR(s.off_side_m, 0.0, 1e-12, "the zero lands rather than vanishing");
+        CHECK(!std::isnan(s.off_side_m), "and stays a number");
+    }
+    err = loadEntry("str", {{"off_up_m", "up"}}, s);
+    CHECK(err.find("must be a number") != std::string::npos,
+          "a string offset refuses rather than reading 0");
+    /* The typo the door exists for: the CLI spells these ahead=/side=/up=, and an entry
+       that spells one off_forward_m would otherwise parse as asking for nothing. */
+    err = loadEntry("typo", {{"off_forward_m", 5.0}}, s);
+    CHECK(err.find("unknown field") != std::string::npos,
+          "an unknown offset key refuses");
+    CHECK(err.find("off_ahead_m") != std::string::npos,
+          "and the refusal names the fields that do exist");
+    printf("  startship offset JSON: 3 asks landed (signed), NaN when unasked, a typed 0 "
+           "kept as 0, 2 refusals shared with --startship\n");
+}
+
 int main() {
     check_vab_gate();
     check_flying_beds();
@@ -2872,6 +2947,7 @@ int main() {
     check_bed_turn();
     check_bed_state();
     check_startship_state();
+    check_startship_offset();
     // The files the heli-* radii were read off. ksp_system/old_system are not
     // checked: they have no Mercury/Earth/Jupiter/Uranus.
     const char *paths[] = {

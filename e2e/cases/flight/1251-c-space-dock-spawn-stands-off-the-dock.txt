@@ -1,0 +1,32 @@
+# The other half of #1251: a space dock. An orbital site parks every ship it spawns at the
+# SAME bubble-local pose -- 50 m along the dock's local -Z, at rest -- because the pad slot
+# rule ("pads do not slot") gives no spread. Two racer ships on kerbin_dock therefore
+# start inside each other, and the only way to separate them was to spawn one, undock and
+# fly it over.
+#
+# ahead=/side=/up= move that parking pose within the dock's bubble. The bubble axes ARE the
+# dock's attitude, and for a body-fixed dock (every shipped one) they are the LVLH axes of
+# buildingorbit.h: +Z nadir, +Y the orbit normal, +X completing the right hand -- which
+# makes +X RETROGRADE, so the asks land as (-X, +Y, -Z). The [dbg] rows are bubble-local
+# (#855 reads them the same way), so the asked displacement is the measured one.
+NAME space-dock-spawn-stands-off-the-dock
+CLAIM Two ships on one space dock, the second asking ahead=12 side=5, park 12 m along the track and 5 m across it rather than in each other.
+KIND invariant
+ARGS --time-accel 1 --timeout 6 --dbg-log --orbit-log --orbit-interval 1.0
+ARGS --startship park1,res/ships/racer.json,Kerbin,pad,kerbin_dock
+ARGS --startship park2,res/ships/racer.json,Kerbin,pad,site=kerbin_dock,ahead=12,side=5
+# F6, not a pixel: the second hull is only observable once it is the active ship.
+ARGS --sim-press 2500,50,F6
+EXPECT Spawn 'park2' in Kerbin's 'kerbin_dock': offset ahead +12 side +5 up +0 m
+FORBID error:
+CHECK len(shipswitch) == 1
+CHECK first(shipswitch)["name"] == "park2"
+# Both hulls, one row each side of the handoff. The asked triple, measured: -X along the
+# track (prograde), +Y the orbit normal, Z unchanged. Loose to 1.5 m because the bubble
+# turns at the dock's mean motion between the two rows, and a hull at rest in it drifts.
+CHECK (lambda pr: abs(pr[1][0] - pr[0][0] + 12.0) < 1.5 and abs(pr[1][1] - pr[0][1] - 5.0) < 1.5 and abs(pr[1][2] - pr[0][2]) < 1.5)(([d["pos"] for d in dbg if d["ship"] is None][-1], [d["pos"] for d in dbg if d["ship"] == "park2"][0]))
+# And they are still beside the dock, not off in some other frame (#855's claim, here with
+# the offset on top of it).
+CHECK all("bubble" in o["frame"] for o in orbit)
+CHECK all(abs(d["v"]) < 0.5 for d in dbg)
+LIMIT 60

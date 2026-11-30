@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 509 |
+| `invariant` | a behaviour or a player route the game must keep | 513 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 68 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **599** |
+| | **total** | **603** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (218)
+## flight (222)
 
 | case | kind | pins |
 |---|---|---|
@@ -227,6 +227,10 @@ judgement. Select by number, name or path, e.g.
 | `flight/1243-b-hsi-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets an HSI card whose needles point at the strip it chose, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over. |
 | `flight/1243-c-a-ground-target-plans-nothing.txt` | invariant | A ground target selected with planning asked for prints one refusal instead of a solution, takes no Lambert run, and gives the orbit map no plane. |
 | `flight/1250-a-cycling-ships-keeps-every-hull-on-its-conic.txt` | invariant | Cycling the active hull leaves every other hull on its own conic, to within its printed velocity. |
+| `flight/1251-a-start-ship-stands-off-its-bed.txt` | invariant | --startship ahead=/side=/up= moves a circular bed's place and leaves its state alone, and says the ask on the Spawn line. |
+| `flight/1251-b-two-hulls-start-ten-metres-apart-on-one-bed.txt` | invariant | Two --startship entries on one orbit bed, the second asking side=-10, open exactly 10 m apart. |
+| `flight/1251-c-space-dock-spawn-stands-off-the-dock.txt` | invariant | Two ships on one space dock, the second asking ahead=12 side=5, park 12 m along the track and 5 m across it rather than in each other. |
+| `flight/1251-d-a-deck-refuses-a-spawn-offset.txt` | invariant | ahead=/side=/up= on a surface-pad start ship is refused at boot, naming the space dock as the pad that does take one. |
 | `flight/1253-a-hsi-card-turns-with-the-hull.txt` | invariant | The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose. |
 | `flight/1254-a-gear-lands-gentle-upright.txt` | golden | A geared plane that hops and rolls out stands upright on its springs, nose wheel clear of the deck, never bottomed out. |
 | `flight/1254-b-spaceplane-lands-gentle-upright.txt` | golden | A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out. |

@@ -662,9 +662,33 @@ static glm::dvec3 windVelRot(const TerrainBody &b, const std::vector<WindLevel> 
     return east * enu.x + equirectNorth(up, east) * enu.y + up * enu.z;
 }
 
+/* The radius (m, from the home frame's origin) a CIRCULAR bed stands at -- the three
+   sources spawn_vehicle uses, spelled once: an asked altitude (alt= / "alt_m", SpawnPlace;
+   NaN = not asked) replaces everything, otherwise abs_r > 0 pins an absolute radius (the
+   neptune/oort ladder), otherwise alt_frac scales the ALTITUDE ABOVE SEA LEVEL -- against
+   the atmosphere top for flying beds, against the near-body shell for the orbit beds.
+   A function rather than four lines inside the bed because the door in
+   build_start_vehicles has to ask the same question about an asked OFFSET (#1251): an up=
+   deeper than this bed is high would stand the hull under the datum, and answering that
+   needs the radius, not a guess. */
+static double circularBedRadius(const ScenarioDef &sc, const TerrainBody &home,
+                                double asked_alt_m)
+{
+    if(std::isnan(asked_alt_m) && sc.abs_r > 0.0) { return sc.abs_r; }
+    const double top = home.surface.atmosphere.top();
+    const double shell = home.rot_frame->soi - home.seaLevelRadius();
+    const double alt = !std::isnan(asked_alt_m)
+                     ? asked_alt_m
+                     : ((sc.atmo_frac && top > 0.0)
+                      ? sc.alt_frac * top
+                      : sc.alt_frac * shell);
+    return home.seaLevelRadius() + alt;
+}
+
 /* slot_offset (m): lateral separation for ships sharing an orbit scenario, applied
    along the orbit binormal so each orbit keeps its shape. Pads ignore it.
-   `place` (nullable): a map point an air bed must pass over (SpawnPlace). */
+   `place` (nullable): a map point an air bed must pass over, and the same carrier for an
+   asked altitude and bed offset (SpawnPlace). */
 void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
                           System &sys, double slot_offset, double t,
                           const SpawnPlace *place)
@@ -691,6 +715,10 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
        scenario ran, and only this says the height is not the one that scenario authors. */
     char place_txt[96] = "";
     char alt_txt[48] = "";
+    /* ... and off_txt for an asked bed offset (#1251), the fourth way a Spawn line can
+       disagree with the scenario name beside it. Small and fixed: three metre figures the
+       parse already bounded. */
+    char off_txt[80] = "";
     /* ... and state_txt for an asked speed/aim (#1220), which is the third way a Spawn
        line can disagree with the scenario name beside it. A std::string rather than a
        buffer: the state asks carry unchecked magnitudes, so they overflow any fixed size,
@@ -704,7 +732,8 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            one altitude cannot place it at all. build_start_vehicles refuses lat/lon and
            alt on one, so reaching here is a bug. */
         assert(place == nullptr
-               || (!place->asked() && !place->altAsked() && !place->stateAsked()));
+               || (!place->asked() && !place->altAsked() && !place->stateAsked()
+                   && !place->offsetAsked()));
         // Ellipse in the equatorial plane (world X-Z), prograde like the circular
         // beds: periapsis along +Z, apsides are root-frame directions.
         /* The bed apsides are authored ABOVE MEAN SEA LEVEL (#404), so they
@@ -736,13 +765,9 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
             velWorld = (xhat * e - zhat) * (h / p);
         }
     } else {
-        // Circular bed: radius from the home frame origin. abs_r > 0 pins an absolute
-        // radius (the neptune/oort ladder); otherwise alt_frac scales the ALTITUDE
-        // ABOVE SEA LEVEL -- against the atmosphere top for flying beds, against the
-        // near-body shell for the orbit beds.
-        const double sea_r = home->seaLevelRadius();
-        const double top = home->surface.atmosphere.top();
-        const double shell = home->rot_frame->soi - sea_r;
+        // Circular bed: radius from the home frame origin (circularBedRadius: an asked
+        // altitude, else an authored absolute radius, else alt_frac of the air top or
+        // the shell).
         /* An asked altitude (alt= / "alt_m", SpawnPlace) replaces the height this bed
            authors, whichever source that height came from -- a fraction of the air top, a
            fraction of the shell, or a pinned radius -- because the height IS what the
@@ -754,12 +779,7 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            the SOI for one that only orbits (#818) -- so resolve_frame_by_soi below lands
            the bed on this body's frame, rotating or inertial as the height says. */
         const bool alt_asked = place != nullptr && place->altAsked();
-        const double alt = alt_asked
-                         ? place->alt_m
-                         : ((sc.atmo_frac && top > 0.0)
-                          ? sc.alt_frac * top
-                          : sc.alt_frac * shell);
-        const double r = (!alt_asked && sc.abs_r > 0.0) ? sc.abs_r : sea_r + alt;
+        const double r = circularBedRadius(sc, *home, alt_asked ? place->alt_m : kNoCoord);
         /* Which plane the bed's orbit sits in, in the home frame's axes. A polar bed
            sits over the GEOGRAPHIC pole (#174) -- the frame's +Y is the RAIL plane's
            normal, off the spin axis by the axial tilt. An -eq bed (#182) hangs off
@@ -835,6 +855,50 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            600 km circle, 0.002 deg of the map. Same shape-preserving rule as every
            other bed, deliberately not a second one for placed ships. */
         shipWorldPos += glm::normalize(glm::cross(rhat, vhat)) * slot_offset;
+    }
+
+    if(place != nullptr && place->offsetAsked()) {
+        /* Where to STAND the bed (#1251), so two hulls can start next to each other
+           without one spawning, flying over and spawning again. Metres along the bed's
+           own axes -- ahead is along the velocity the bed carries, up is its radial, side
+           is the binormal -- which is the same triad the slot spread above uses, so
+           `side +20` on an orbit bed lands where slot 1 would have stood, and ahead/up
+           give the two directions slots never do (the issue's "forward and back could
+           collide with the space dock" is exactly why ahead is a number the caller types
+           rather than a spread the bed picks).
+           Orthogonal by construction on a circular bed (vhat is cross(plane normal, rhat)),
+           so the three asks add without dragging each other. The STATE is left alone: the
+           hull keeps the bed's velocity, which is what the bed computed its speed for, and
+           an offset hull is 10 m off a 700 km circle rather than in a different orbit.
+           After the slot spread on purpose: the bed's own de-confliction goes first, then
+           the caller's ask adds to it. */
+        const glm::dvec3 rhat = glm::normalize(shipWorldPos - center);
+        const glm::dvec3 vhat = glm::normalize(velWorld);
+        const double ahead = std::isnan(place->off_ahead_m) ? 0.0 : place->off_ahead_m;
+        const double side = std::isnan(place->off_side_m) ? 0.0 : place->off_side_m;
+        const double up = std::isnan(place->off_up_m) ? 0.0 : place->off_up_m;
+        const glm::dvec3 moved = shipWorldPos + vhat * ahead
+                               + glm::normalize(glm::cross(rhat, vhat)) * side
+                               + rhat * up;
+        /* A hull under the datum. build_start_vehicles answers this at the door, where the
+           message can reach the player; this is the backstop for any route past that door
+           (a throw here aborts, since apply_scenarios runs outside main's try). */
+        const double moved_r = glm::length(moved - center);
+        if(moved_r < home->seaLevelRadius()) {
+            char asked[32], floor_[32];
+            snprintf(asked, sizeof asked, "%.0f", moved_r);
+            snprintf(floor_, sizeof floor_, "%.0f", home->seaLevelRadius());
+            throw std::runtime_error("spawn: bed '" + std::string(sc.name) + "' offset puts "
+                + home->name + "'s hull " + asked + " m out, inside " + home->name
+                + "'s mean-sea radius (" + floor_ + " m) -- an up= offset cannot go below"
+                " the datum");
+        }
+        shipWorldPos = moved;
+        /* %g, like the speed refusal above: the parse takes any finite number, and %.0f
+           would spend 300 digits printing 1e300 before the part of the line that answers
+           a reader's question. */
+        snprintf(off_txt, sizeof off_txt, ", offset ahead %+g side %+g up %+g m",
+                 ahead, side, up);
     }
 
     Frame *frame = resolve_frame_by_soi(sys.root->frame, shipWorldPos);
@@ -1113,7 +1177,7 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
                      glm::length(air));
         }
     }
-    printf("Spawn '%s' around %s: frame '%s' @ world (%.0f, %.0f, %.0f), r = %.0f m, |v| = %.1f m/s%s%s%s%s\n",
+    printf("Spawn '%s' around %s: frame '%s' @ world (%.0f, %.0f, %.0f), r = %.0f m, |v| = %.1f m/s%s%s%s%s%s\n",
            sc.name, home->name.c_str(), frame->name.c_str(),
            shipWorldPos.x, shipWorldPos.y, shipWorldPos.z,
            glm::length(shipWorldPos - center),
@@ -1122,7 +1186,7 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
               one velWorld carries (which on Kerbin still has the body's 177 m/s of
               co-rotation in it). */
            (sc.speed_frac > 0.0 || sc.speed_load > 0.0) ? glm::length(vel) : glm::length(velWorld),
-           air_txt, place_txt, alt_txt, state_txt.c_str());
+           air_txt, place_txt, alt_txt, off_txt, state_txt.c_str());
 }
 
 /* Ships sharing a (body, scenario) orbit bed are pushed this far apart along the
@@ -1616,6 +1680,64 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                 }
             }
         }
+        /* Where to STAND the bed (#1251) rides the same two bed refusals as an asked
+           height or state: an ellipse bed's apsides ARE the bed -- shifting it sideways
+           leaves an ellipse whose Pe/Ap no longer describe it. A pad bed's place is its
+           site's, so it refuses too -- EXCEPT a pad bed standing on an ORBITAL site (a
+           space dock), which is the other case the issue names: every ship on one dock
+           lands at the SAME pose (50 m along the dock's local -Z), because pads get no slot
+           spread, so two of them spawn inside each other. There the asks move the hull
+           within the dock's bubble. A surface pad or an air platform still refuses: its
+           hull rests ON a deck, and moving it off the deck is a grounding question -- which
+           edge, does it still sit -- rather than a spawn one. */
+        const StaticBuilding *dock = nullptr;
+        if(fe.offsetAsked()) {
+            if(sc->ell_phase >= 0) {
+                throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                         + ": ahead/side/up move a bed, but '" + fe.scenario
+                                         + "' authors its apsides (peri_alt/apo_alt), which"
+                                         + " ARE the bed -- ask a circular bed instead"
+                                         + ": rot-orbit, inertial-orbit, high-orbit or a"
+                                         + " flying-* bed");
+            }
+            if(sc->on_pad) {
+                /* Resolved exactly as place_vehicle resolves it -- the named site, else the
+                   body's default -- so the refusal and the placement cannot mean two
+                   different sites. */
+                const StaticBuilding *ps = site != nullptr ? site : find_launch_site(hb, "");
+                if(ps == nullptr || !ps->orbital) {
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": ahead/side/up move a bed, but '"
+                                             + fe.scenario + "' stands on a pad -- its place"
+                                             + " is the site's. A space dock is the pad that"
+                                             + " takes an offset; a deck does not.");
+                }
+                dock = ps;
+            }
+            /* The one direction an offset can ask for that a body cannot give: under the
+               datum. Only the radial ask can get there (ahead/side are tangential, so they
+               add in quadrature and never pull the radius in), and it gets there exactly
+               when it is deeper than the bed is high. Answered HERE, at the door, because
+               spawn_vehicle's matching throw is a backstop that cannot be caught --
+               apply_scenarios runs inside Game::settleVehicles, outside main's try -- so
+               past this door it aborts the process instead of printing (bed_refusal's
+               "needs air" answer is in the same two places for the same reason). */
+            if(!std::isnan(fe.off_up_m) && fe.off_up_m < 0.0 && !sc->on_pad) {
+                const double r = circularBedRadius(*sc, *hb, fe.alt_m);
+                const double sea = hb->seaLevelRadius();
+                if(r + fe.off_up_m < sea) {
+                    char ask[32], deep[32];
+                    snprintf(ask, sizeof ask, "%.0f", fe.off_up_m);
+                    snprintf(deep, sizeof deep, "%.0f", sea - r);
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": up " + ask + " m is deeper than '"
+                                             + fe.scenario + "' stands above " + hb->name
+                                             + "'s datum, so the hull would start inside the"
+                                             + " body -- the least that bed takes is " + deep
+                                             + " m");
+                }
+            }
+        }
         Vehicle *v = place_vehicle(g, fe.ship, fe.name, hb, sc, site);
         /* The asks ride on the hull to spawn_vehicle, whose caller is
            apply_scenarios -- see SpawnPlace. */
@@ -1628,6 +1750,48 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
         v->place.roll_deg = fe.roll_deg;
         v->place.yaw_deg = fe.yaw_deg;
         v->place.aoa_deg = fe.aoa_deg;
+        v->place.off_ahead_m = fe.off_ahead_m;
+        v->place.off_side_m = fe.off_side_m;
+        v->place.off_up_m = fe.off_up_m;
+        if(dock != nullptr) {
+            /* A pad bed on an ORBITAL site is parked bubble-local (place_vehicle_def: 50 m
+               along the dock's local -Z, identity pose, at rest in the bubble), so the asks
+               move it within those axes. For a body-fixed dock -- every shipped one -- the
+               bubble axes are the LVLH axes of buildingorbit.h: +Z toward the body, +Y the
+               orbit normal, +X completing the right hand, which makes +X RETROGRADE. So the
+               three asks land as (-X, +Y, -Z): ahead is prograde, side is the orbit normal,
+               up is away from the body -- the same right-handed triple the bed path uses
+               (cross(up, ahead)), and the parked pose is itself an `up` of 50 m. A sky-fixed
+               dock hangs them on its parent's axes instead, which is what sky-fixed means:
+               the two hulls still start the asked distance apart, just not along the track.
+               The velocity is NOT touched -- a hull at rest in the bubble is at rest
+               wherever in the bubble it stands (#855's drift is the relative dynamics, not
+               the pose). */
+            const double ahead = std::isnan(fe.off_ahead_m) ? 0.0 : fe.off_ahead_m;
+            const double side = std::isnan(fe.off_side_m) ? 0.0 : fe.off_side_m;
+            const double up = std::isnan(fe.off_up_m) ? 0.0 : fe.off_up_m;
+            const glm::dvec3 moved = GetPosition(v->hull)
+                                   + glm::dvec3(-ahead, side, -up);
+            /* The bubble is the limit here, not the datum: the hull has just been homed to
+               the dock's frame, and standing it outside that frame's sphere would leave it
+               answering to a different one. */
+            assert(dock->frame != nullptr);
+            if(glm::length(moved) > dock->frame->soi) {
+                char ask[24], edge[24];
+                snprintf(ask, sizeof ask, "%.0f", glm::length(moved));
+                snprintf(edge, sizeof edge, "%.0f", dock->frame->soi);
+                throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                         + ": the offset stands the hull " + ask
+                                         + " m out from '" + dock->id + "', outside its "
+                                         + edge + " m bubble -- the offset has to fit inside"
+                                         + " the dock (bubble_km)");
+            }
+            setPosRot(v->hull, moved, GetOrient(v->hull));
+            printf("Spawn '%s' in %s's '%s': offset ahead %+.0f side %+.0f up %+.0f m,"
+                   " parked %.0f m local\n",
+                   v->name.c_str(), hb->name.c_str(), dock->id.c_str(),
+                   ahead, side, up, glm::length(moved));
+        }
         spawn_crew(v, g.sys);
         if(first == nullptr) { first = v; }
     }

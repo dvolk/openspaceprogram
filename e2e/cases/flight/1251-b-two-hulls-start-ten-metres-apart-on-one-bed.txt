@@ -1,0 +1,22 @@
+# The goal #1251 was filed for: two hulls on one bed, 10 m apart, without spawning one,
+# flying it over and spawning the other.
+#
+# Two ships sharing a (body, scenario) bed already get pushed 20 m apart along the orbit
+# binormal (ORBIT_SLOT_SPACING), and that spread is the only separation a bed gives. side=
+# adds to it in the same axis, so ship 2 asks -10 to come back to 10 m; the ask and the
+# slot compose rather than fight, which is what lets a case measure an exact gap.
+#
+# A side offset is cross(up, ahead) -- the orbit normal -- so the two hulls sit in planes
+# 10 m apart rather than one ahead of the other: no phasing, no closing, and exactly the
+# "same alt but slightly different inclination" the ticket asked for.
+NAME two-hulls-start-ten-metres-apart-on-one-bed
+CLAIM Two --startship entries on one orbit bed, the second asking side=-10, open exactly 10 m apart.
+KIND invariant
+ARGS --timeout 3 --startship lead,res/ships/racer.json,Kerbin,rot-orbit
+ARGS --startship chase,res/ships/racer.json,Kerbin,rot-orbit,side=-10
+FORBID error:
+CHECK re.search(r"Spawn 'rot-orbit'.*offset ahead \+0 side -10 up \+0 m", out)
+# Both Spawn lines, and the gap between the two places they name. The echo says what was
+# asked; this says the hull actually opened there.
+CHECK (lambda p: abs(((p[1][0] - p[0][0])**2 + (p[1][1] - p[0][1])**2 + (p[1][2] - p[0][2])**2)**0.5 - 10.0) < 0.05)([(float(w[0]), float(w[1]), float(w[2])) for w in re.findall(r"@ world \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)", out)])
+LIMIT 40

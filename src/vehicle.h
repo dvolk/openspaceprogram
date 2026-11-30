@@ -192,8 +192,34 @@ struct SpawnPlace {
     double roll_deg = kNoCoord;
     double yaw_deg = kNoCoord;
     double aoa_deg = kNoCoord;
+    /* And where to STAND the bed, relative to where it stands (#1251) -- so two ships can
+       start near each other without spawning, moving, then spawning. Metres, signed, in the
+       frame the bed itself carries: `off_ahead_m` along the velocity the bed gives the hull,
+       `off_up_m` along local up (its radial), `off_side_m` along cross(up, ahead) -- the
+       orbit binormal, which is the direction orbit slots already spread along
+       (ORBIT_SLOT_SPACING in vehicle.cpp), so `side +20` lands a second ship where slot 1
+       would have stood.
+       It moves the PLACE and leaves the STATE alone: the hull keeps the bed's velocity, so
+       an offset hull starts a few metres off the circle this radius implies and drifts from
+       it the way any formation offset does (10 m on a 700 km bed is a 7e-5 m/s speed
+       mismatch -- nothing inside a test run). Re-solving the circular speed for the new
+       radius instead would change two numbers when the caller moved one, and the speed is
+       already the thing speed=/speed_load= are for.
+       Refused on an ellipse bed, whose apsides ARE the bed, and on a pad bed -- except a
+       pad bed standing on an ORBITAL site (a space dock), where the parked pose is
+       bubble-local and the three asks move the hull within the dock instead: the dock parks
+       every ship at the same pose (pads get no slot spread), so two ships on one dock would
+       otherwise spawn inside each other. There the axes are the dock's own (a body-fixed
+       dock's are LVLH, so -X ahead, +Y side, -Z up), and the bubble radius is the limit
+       rather than the datum. Both refusals are in build_start_vehicles, where the scenario
+       and the site are known. */
+    double off_ahead_m = kNoCoord;
+    double off_side_m = kNoCoord;
+    double off_up_m = kNoCoord;
     bool asked() const { return !std::isnan(lat_deg); }
     bool altAsked() const { return !std::isnan(alt_m); }
+    bool offsetAsked() const { return !std::isnan(off_ahead_m) || !std::isnan(off_side_m)
+                                    || !std::isnan(off_up_m); }
     bool speedAsked() const { return !std::isnan(speed_mps); }
     bool stateAsked() const {
         return speedAsked() || !std::isnan(heading_deg) || !std::isnan(pitch_deg)

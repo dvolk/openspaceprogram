@@ -1325,6 +1325,16 @@ struct DebugStartShip {
     double roll_deg = kNoCoord;
     double yaw_deg = kNoCoord;
     double aoa_deg = kNoCoord;
+    /* And where to STAND the bed, metres along its own axes (#1251) -- ahead along the
+       velocity the bed gives the hull, up along its radial, side along cross(up, ahead).
+       Same NaN rule as everything above: asked or not asked. A pad bed takes them only on a
+       space dock, where they stand the hull within the dock's bubble; see SpawnPlace
+       (vehicle.h) for the geometry and the refusals. */
+    double off_ahead_m = kNoCoord;
+    double off_side_m = kNoCoord;
+    double off_up_m = kNoCoord;
+    bool offsetAsked() const { return !std::isnan(off_ahead_m) || !std::isnan(off_side_m)
+                                    || !std::isnan(off_up_m); }
 };
 
 // The parsed "ships" array.

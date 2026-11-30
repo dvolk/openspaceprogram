@@ -1,0 +1,29 @@
+# A bed places one hull per (body, scenario) slot, so two measurements that want the same
+# bed at slightly different places have to spawn, fly, and spawn again (#1251). ahead=,
+# side= and up= stand the bed itself off, in the frame the bed carries: ahead along the
+# velocity it gives the hull, up along its radial, side along cross(up, ahead).
+# The claim that matters is what does NOT move: the hull keeps the bed's velocity, so an
+# offset hull is a few metres off the same circle rather than in a different orbit. A
+# re-solved circular speed would change two numbers when the caller moved one.
+NAME start-ship-stands-off-its-bed
+CLAIM --startship ahead=/side=/up= moves a circular bed's place and leaves its state alone, and says the ask on the Spawn line.
+KIND invariant
+ARGS --timeout 4 --orbit-log --orbit-interval 1
+ARGS --startship up,res/ships/racer.json,Kerbin,inertial-orbit,up=100
+ARGS --startship base,res/ships/racer.json,Kerbin,inertial-orbit
+FORBID error:
+# The echo, next to the radius it produced. inertial-orbit's own height is 127500 m
+# above Kerbin's datum, so the asked hull opens 100 m over the unasked one.
+CHECK re.search(r"Spawn 'inertial-orbit'.*offset ahead \+0 side \+0 up \+100 m", out)
+CHECK re.search(r"Spawn 'inertial-orbit'.* r = 727600 m", out)
+CHECK re.search(r"Spawn 'inertial-orbit'.* r = 727500 m(?!.*offset)", out)
+# The two |v| figures are the same: the ask moved 100 m of radius and did not re-solve
+# the orbit for it.
+CHECK len(re.findall(r"\|v\| = 2203\.4 m/s", out)) == 2
+# And the sim agrees about where the asked hull opened: the ACTIVE ship is the asked one
+# (first built), and a circular bed opened 100 m higher has both apsides there. Loose on
+# purpose -- an untrimmed hull sinks, and this case is about the spawn, not the fly.
+CHECK len(orbit) >= 2
+CHECK abs(first(orbit)["peri_asl"] - 127600.0) < 300.0
+CHECK abs(first(orbit)["apo_asl"] - 127600.0) < 300.0
+LIMIT 40

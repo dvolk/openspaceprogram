@@ -1,0 +1,14 @@
+# The offset moves a BED. A pad bed's place is not a bed's place: it is the site's, and a
+# hull standing on a deck rests on that deck, so "10 m to the side" is a question about the
+# deck -- which kerb, does the hull still sit, what does the support margin read -- rather
+# than a spawn one. Refuse it in the same shape the alt= and state asks are refused, and
+# name the pad that DOES take an offset (a space dock, whose spawn is a pose inside a
+# bubble rather than a rest on a surface) so the reader is not left hunting for the knob.
+NAME a-deck-refuses-a-spawn-offset
+CLAIM ahead=/side=/up= on a surface-pad start ship is refused at boot, naming the space dock as the pad that does take one.
+KIND invariant
+ARGS --timeout 2 --startship skid,res/ships/spaceplane.json,Kerbin,pad,ksc_runway,side=10
+EXPECT error: start ships: entry 0: ahead/side/up move a bed, but 'pad' stands on a pad
+EXPECT A space dock is the pad that takes an offset; a deck does not.
+EXIT 1
+LIMIT 40

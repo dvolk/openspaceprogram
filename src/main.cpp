@@ -224,6 +224,7 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
     bool got_site = false, got_lat = false, got_lon = false, got_alt = false;
     bool got_speed = false, got_hdg = false, got_pitch = false;
     bool got_roll = false, got_yaw = false, got_aoa = false;
+    bool got_ahead = false, got_side = false, got_up = false;
     for(size_t k = 4; k < f.size(); k++) {
         const std::string &fld = f[k];
         const std::string at = "field " + std::to_string(k + 1) + " '" + fld + "': ";
@@ -334,10 +335,31 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
                                                     : &DebugStartShip::aoa_deg;
             (out.*(slot)) = num;
             got = true;
+        } else if(key == "ahead" || key == "side" || key == "up") {
+            /* Where to STAND the bed (#1251), metres along the axes of the bed itself:
+               ahead is along the velocity the bed gives the hull, up is its radial, side
+               is cross(up, ahead) -- the way orbit slots already spread, so `side=20` puts
+               this ship where slot 1 would have stood. Signed, because "behind" and "below"
+               are things you want to ask for; the hull keeps the bed's velocity, so this
+               moves the place, not the state (SpawnPlace::off_*_m, vehicle.h). Unbounded
+               here: what the bed can carry is a question about the BODY, so the pad and
+               ellipse refusals are in build_start_vehicles and the one that would bury the
+               hull under the sea is in spawn_vehicle. */
+            bool &got = key == "ahead" ? got_ahead : key == "side" ? got_side : got_up;
+            if(got) { err = at + '"' + key + "\" given twice"; return false; }
+            if(!parseNumber(val, num)) {
+                err = at + '"' + key + "\" is not a number (metres, signed)";
+                return false;
+            }
+            double DebugStartShip::*slot = key == "ahead" ? &DebugStartShip::off_ahead_m
+                                     : key == "side" ? &DebugStartShip::off_side_m
+                                                     : &DebugStartShip::off_up_m;
+            (out.*(slot)) = num;
+            got = true;
         } else {
             err = at + "unknown optional field \"" + key
                   + "\" (known: site, lat, lon, alt, speed, heading, pitch, roll, yaw,"
-                  " aoa)";
+                  " aoa, ahead, side, up)";
             return false;
         }
     }
