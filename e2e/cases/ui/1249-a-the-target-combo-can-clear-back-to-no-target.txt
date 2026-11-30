@@ -1,0 +1,57 @@
+# #1249 asked for a way back to no target: "the TARGET window's dropdown can pick a
+# thing, but there is no row that means nothing". It was wrong about the build -- the
+# combo has carried a `none` row since d5d7792c (#873), which is what `planner.selectTarget
+# ("", body)` and the comment on it ("An empty name clears the selection whatever the kind
+# says, which is what the window's 'none' row relies on") were written for. What was missing
+# was any pin, so the claim could not be checked without clicking by hand. This case clicks
+# it: Windows menu -> Target window -> the Target combo -> a station row -> the combo again
+# -> the `none` row.
+#
+# WHY A PIN AND NOT JUST A LOOK. #1275's review found this very combo silently losing rows
+# to imgui's popup height (ui/873-d), and a `none` row is the easiest row in the list to
+# delete by accident -- it is the first, it has no data behind it, and nothing else reads
+# that call. So the case pins three separate facts: the row is DRAWN with the popup open
+# (--ui-list, taken one click before it is needed), clicking it stops the planner solving
+# (the [xferlog] rows stop coming), and nothing in between reports a failed click.
+#
+# The other half of the ticket -- does clearing drop the porkchop plan and the map's plane?
+# -- reads yes in transferplanner.cpp:354-361: the swept grid is dropped on a target-IDENTITY
+# change (`pc.valid && pc_target != xfer_sel`), and an armed plan is cleared by
+# `clearPorkchopPlan()` when its own stamped target no longer matches the selection. Clearing
+# to an empty selection is such a change, and it is the same path `dropStaleTarget()` walks
+# when a target ship is deleted -- which 241/809 already pin.
+NAME the-target-combo-can-clear-back-to-no-target
+CLAIM Clicking the none row in the Target combo clears the selection, and the transfer solves stop.
+KIND invariant
+ARGS --time-accel 1 --timeout 10 --xfer-log --orbit-interval 1
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --ui-click 2000,"Windows/Target" --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/Kerbin station"
+ARGS --ui-click 4800,"Target/Target"
+ARGS --ui-list 5200
+ARGS --ui-click 5400,"##Combo_00/none"
+EXPECT path="##Combo_00/none" window="##Combo_00" label="none"
+FORBID FAILED
+FORBID error:
+# THE ROW IS DRAWN. Taken with the popup open, one click before the one that needs it
+# (873-d's lesson: a row that exists in data but is folded away does not exist to a click,
+# and the click would report "not found" rather than a wrong selection).
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "none" for r in uilist)
+# It is the FIRST row, which is why a fold never eats it: the popup is HeightLarge and the
+# list below it is what overflows (873-d pins the tail of that list at 16 rows).
+CHECK len([r for r in uilist if r["window"] == "##Combo_00"]) == 16
+# IT SELECTS. --xfer-log prints a solve only while something is selected, so the rows are
+# the selection: the station click at 3.2 s is followed by solves naming that station.
+CHECK len([x for x in xfer if x["t"] < 4.0]) >= 1
+CHECK all(x["target"] == "Kerbin station" for x in xfer)
+# AND IT CLEARS. The `none` click lands at 5.4 s of a 10 s run; the solve gate prints once
+# a second, so an uncleared planner would keep answering at t=6.3, 7.3, 8.3, 9.3. Nothing
+# after the click does: the last solve the run prints is 5.3, and the margin is the second
+# between the click and the next gate rather than a tuned window.
+CHECK max(x["t"] for x in xfer) < 5.4
+CHECK len([x for x in xfer if x["t"] >= 6.0]) == 0
+# MUTATION. Delete the `none` Selectable and the click reports FAILED (FORBID catches it)
+# while the uilist CHECK reddens one line earlier. Make the row call something that does not
+# clear -- selectTarget(xferTargets[0].name, ...), say, or drop only xfer_targets -- and every
+# CHECK up to the last stays green while max(x["t"]) walks to 9.3: the solves keep coming,
+# which is the failure the ticket described.
