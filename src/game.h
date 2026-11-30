@@ -1515,14 +1515,17 @@ struct Game {
     void recoverActive();
     /* #1276: a launch pad or runway tops the hull up. Every tank the hull was
        BUILT to carry (Part::capacityOf > 0, so rocket, mono, jet and EC alike)
-       comes back to full in one go -- Part::fillTanks(), the same rule a fresh
-       hull spawns with (#383), rather than a second rule about which fluids
-       count as "fuel". `site` answers with the service site's display name.
+       comes back to full in one go -- Part::fillTanks(), the same top-up that
+       seeds a fresh hull (#383), rather than a second rule about which fluids
+       count as "fuel". A tank already above its catalog ceiling keeps the
+       surplus (#389).
        False = refused, with the reason in a toast: the hull has to be landed
-       (the predicate recoverActive uses) AND standing at a site on its own
-       body -- see kPadReachBand. A seated kerbal's suit and any cargo pocket
-       keep what they hold: only the hull's tanks are touched. */
-    bool refuelAtPad(Vehicle *v, std::string *site = nullptr);
+       (Vehicle::isGrounded, the predicate Recover uses -- though Recover also
+       wants the home body, and a service deck services wherever it is) AND
+       standing at a service deck on its own body, within kPadReachBand.
+       Not touched: a seated kerbal's suit or a cargo pocket, neither of which
+       is in `Vehicle::parts`. */
+    bool refuelAtPad(Vehicle *v);
     /* Stores on the walking kerbal's suit; refuses a duplicate already held. */
     void runExperiment(Kerbal *k);
     /* Same, for a SEATED occupant: the suit Part is the storage and the capsule

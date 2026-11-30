@@ -1476,6 +1476,38 @@ static void test_an_emptied_hull_drops_the_fuel_cache() {
     destroyShip(s);
 }
 
+/* #1276's fill rule, at the one line it lives in. Part::fillTanks() tops UP and never
+   down: a save may name MORE than today's catalog holds -- save.cpp lets an over-capacity
+   tank through on purpose, because a rebalanced parts.json reaches existing saves and a
+   hull that was legal when it was written must not brick the career (#389) -- so a pad
+   fill that ASSIGNS the capacity deletes the difference and then toasts about a refuel.
+   Pinned here rather than in an e2e case: the hazard is one line of part.h, and reaching
+   it in game needs a hand-edited save fixture. */
+static void test_a_fill_tops_up_and_never_takes() {
+    printf("== fillTanks: up to the ceiling, never down (#1276, #389) ==\n");
+    Ship s; s.v = new Vehicle;
+    Part *tank = addPart(s, 100, 50);
+    Part *flat = addPart(s, 0, 0);        // no capacity anywhere: not a tank
+    initShip(s);
+    CHECK_REL(tank->resources.current[(int)ResourceType::Hydrogen], 100.0, 1e-12,
+              "a fresh hull starts full");
+
+    /* The rebalance: the catalog ceiling moved under a hull that was legal when the
+       save was written, and one part lost its tank role entirely. */
+    tank->resources.current[(int)ResourceType::Hydrogen] = 140.0;
+    tank->resources.current[(int)ResourceType::LOX] = 20.0;
+    flat->resources.current[(int)ResourceType::LOX] = 7.0;
+    tank->fillTanks();
+    flat->fillTanks();
+    CHECK_REL(tank->resources.current[(int)ResourceType::Hydrogen], 140.0, 1e-12,
+              "an over-capacity tank keeps its propellant");
+    CHECK_REL(tank->resources.current[(int)ResourceType::LOX], 50.0, 1e-12,
+              "and the same part still tops up the resource that WAS short");
+    CHECK_REL(flat->resources.current[(int)ResourceType::LOX], 7.0, 1e-12,
+              "a part with no ceiling keeps what it holds instead of being zeroed");
+    destroyShip(s);
+}
+
 int main() {
     test_prorata_in_group();
     printf("\n");
@@ -1526,6 +1558,8 @@ int main() {
     test_group_tank_table_matches_a_scan();
     printf("\n");
     test_an_emptied_hull_drops_the_fuel_cache();
+    printf("\n");
+    test_a_fill_tops_up_and_never_takes();
 
     printf("\n%d checks, %d failures\n", g_checks, g_failures);
     if(g_failures == 0) {

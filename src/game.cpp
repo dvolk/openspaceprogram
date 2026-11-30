@@ -2773,13 +2773,25 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
 /* #1276: ground services. Two questions, asked in the order a player asks them
    -- are you down, and are you AT somewhere -- and each refusal names the one
    that failed, because a bare "cannot refuel" reads like a broken button. */
-bool Game::refuelAtPad(Vehicle *v, std::string *site) {
-    if(site != nullptr) { site->clear(); }
+bool Game::refuelAtPad(Vehicle *v) {
     if(v == nullptr || v->isEva()) { return false; }
-    // The same predicate Recover uses, so the two ground-ops buttons agree.
     if(!v->isGrounded()) {
         toast("%s is not landed", v->displayName().c_str());
         return false;
+    }
+    assert(v->m_parent != nullptr);   // isGrounded() says false with no body, so the gate above buys this
+    /* A fill moves mass, so the hull has to be in the physics world: the same wake
+       undock and stage ask for. A parked hull at high warp sits on rails, and a
+       frozen hull keeps its rail pose -- refreshCompound() would move the Bullet
+       body under it (refreshMassProps re-places it at the new solved COM) while
+       writeRailPose() is not reached for a railFrozen hull, so it wakes with the
+       two disagreeing. */
+    if(v->onRails) {
+        v->leaveRails(time);
+        if(time_accel >= kRailsWarp) {
+            time_accel = 1;
+            toast("Refuel: left the rails, warp 1x");
+        }
     }
     /* Which site, not merely whether the body has one: a hull can be landed on
        Kerbin 40 km from the strip, and the readout has to name the nearest.
@@ -2787,7 +2799,9 @@ bool Game::refuelAtPad(Vehicle *v, std::string *site) {
        a horizon at all, how far to its nearest point" for the instruments, so
        borrow it rather than writing a second distance rule that can drift from
        the one on the HSI. Its why= also drops orbital decks, which are docking
-       and have their own refuelling conversation (#1276 comment). */
+       and have their own refuelling conversation (#1298). Recover asks one more
+       question this one does not: Recover wants the HOME body, while a service
+       deck services a hull wherever that deck happens to be (duna_pad is a pad). */
     StaticBuilding *best = nullptr;
     double bestD = kPadReachBand;
     for(StaticBuilding *p : v->m_parent->pads) {
@@ -2810,40 +2824,40 @@ bool Game::refuelAtPad(Vehicle *v, std::string *site) {
        do anything with the fuel it just got. What is NOT topped up is anything
        that is not the hull's own tank: a seated kerbal's suit, or a cargo
        pocket strapped on, keeps what its kerbal was carrying. */
-    /* Two passes, because the second one writes: read every tank's contents and
-       ceiling first, then fill, and the delta is the difference of the sums. */
-    double before[(int)ResourceType::Num] = {};
-    double ceiling[(int)ResourceType::Num] = {};
+    /* What the pad would put back, per resource: the sum of what each tank is
+       MISSING. Asking before writing does two things. "Nothing to do" can refuse
+       without touching the hull at all, and a tank sitting above its catalog
+       ceiling -- which save.cpp lets a save keep on purpose, because a rebalanced
+       parts file reaches old saves (#389) -- adds nothing to the sum instead of
+       being truncated to capacity. A fill can never delete propellant. */
+    double gain[(int)ResourceType::Num] = {};
     for(Part *p : v->parts) {
         for(int r = 0; r < (int)ResourceType::Num; r++) {
-            before[r] += p->resources.current[r];
-            ceiling[r] += p->capacityOf(r);
+            const double short_ = p->capacityOf(r) - p->resources.current[r];
+            if(short_ > 0.0) { gain[r] += short_; }
         }
     }
-    for(Part *p : v->parts) {
-        p->fillTanks();
-    }
-    double gained[(int)ResourceType::Num] = {};
     bool any = false;
     for(int r = 0; r < (int)ResourceType::Num; r++) {
-        gained[r] = ceiling[r] - before[r];
-        if(gained[r] > 0.0) { any = true; }
+        if(gain[r] > 0.0) { any = true; }
     }
     if(!any) {
         toast("Tanks already full at %s", best->display_name.c_str());
         return false;
     }
+    for(Part *p : v->parts) {
+        p->fillTanks();
+    }
     /* Fuel has weight: without this the hull keeps flying on the Bullet mass it
        had before the fill until something else rebuilds the compound. */
     v->refreshCompound();
-    if(site != nullptr) { *site = best->display_name; }
     std::string what;
     for(int r = 0; r < (int)ResourceType::Num; r++) {
-        if(gained[r] <= 0.0) { continue; }
+        if(gain[r] <= 0.0) { continue; }
         if(!what.empty()) { what += ", "; }
         char buf[64];
         snprintf(buf, sizeof(buf), "%s +%.1f %s", resourceShort((ResourceType)r),
-                 gained[r], resourceUnit((ResourceType)r));
+                 gain[r], resourceUnit((ResourceType)r));
         what += buf;
     }
     toast("Refuelled at %s", best->display_name.c_str());

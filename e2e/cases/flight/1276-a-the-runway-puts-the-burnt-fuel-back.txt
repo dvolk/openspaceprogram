@@ -1,11 +1,18 @@
 # #1276's ask, literally: a capsule button that fills the tanks back up when the hull is
 # landed at a pad or a runway.
 #
-# The drain here is the held throttle with the brakes on (brakes are on at spawn, which is
-# what flight/852 relies on): the jet drinks, the hull does not move, so it is still
-# landed -- the same predicate Recover uses -- when the button is pressed. The button lives
-# on the capsule's part card, so the [uifocus] + --sim-mouse CUR pair opens that card
-# without hardcoding pixels (flight/1151-b's idiom).
+# The drain is a held throttle on a parked hull: the jet drinks while the gear holds the
+# hull at |v| = 0.00, so it is still landed -- isGrounded, the predicate Recover uses --
+# when the button is pressed. The hold is the tyre law, NOT the brakes: pressing O (brakes
+# off; they are on at spawn, which is what flight/852 leans on) changes nothing measured --
+# |v| stays 0.00 and the fill still answers.
+#
+# --time-accel 10 is load-bearing. At 20 a parked hull goes on rails, which stops the burn
+# (measured 0.4 kg burnt there against 4.3 kg here) and makes the pre-press deficit this
+# case watches for vanish.
+#
+# The button lives on the capsule's part card, so the [uifocus] + --sim-mouse CUR pair
+# opens that card without hardcoding pixels (flight/1151-b's idiom).
 NAME the-runway-puts-the-burnt-fuel-back
 CLAIM A landed hull that has burnt jet fuel gets every tank back to the ceiling its PartDefs author when its capsule card's "Refuel ship" button is pressed.
 KIND invariant
@@ -15,18 +22,21 @@ ARGS --sim-press 1000,9000,T
 ARGS --ui-focus 11000,skiffgear/pod
 ARGS --sim-mouse 11500,0,CUR,CUR,RMB
 ARGS --ui-click 12500,"skiffgear > Capsule (1m)##0/Refuel ship##refuel"
-# The burn was real: the tank opens full and goes down before the press.
+# The burn was real. The bound is HALF the deficit measured here (4.3 kg), because the
+# cutoff is wall clock and a slower host banks less sim time before the press: do not
+# tighten this toward the measurement.
 CHECK first(fuel)["groups"][0]["JF"][0] > 69.0
-CHECK min(r["groups"][0]["JF"][0] for r in fuel) < 66.5
+CHECK first(fuel)["groups"][0]["JF"][0] - min(r["groups"][0]["JF"][0] for r in fuel) > 2.0
 # The press answered, and said which deck answered it.
 EXPECT [refuel] t=
 CHECK re.search(r'\[refuel\] t=[0-9.]+ ship="skiffgear" site="KSC runway" dist=\d+ m', out)
-# Everything the hull was BUILT to carry came back to its ceiling -- jet fuel and the
-# pod's battery (see 1276-c for why the battery is in the deal).
-CHECK abs(last(fuel)["groups"][0]["JF"][0] - last(fuel)["groups"][0]["JF"][1]) < 0.05
-# The battery comes back too. The peak is what matters, not the last row: life support
-# spends the pool again the moment the pad stops paying for it.
-CHECK re.search(r'\[refuel\][^\n]*EC \+[\d.]+ Wh', out)
+# Everything the hull was BUILT to carry came back: the jet tank is at the figure it
+# opened at (see 1276-c for why the pod's battery is in the deal).
+CHECK last(fuel)["groups"][0]["JF"][0] == first(fuel)["groups"][0]["JF"][0]
+# The battery comes back too, and the line's EC term is a real number rather than "+0.0".
+# The peak is what matters, not the last row: life support spends the pool again the moment
+# the pad stops paying for it.
+CHECK re.search(r'\[refuel\][^\n]*EC \+[1-9]', out)
 CHECK max(r["groups"][0]["EC"][0] for r in fuel) > 1999.5
 FORBID error:
 LIMIT 60

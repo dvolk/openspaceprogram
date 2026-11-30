@@ -407,13 +407,22 @@ struct Part {
     bool isBattery() const {
         return def != nullptr && def->batteryWh() > 0.0;
     }
-    /* Top every resource up to the def's capacity. A fresh ship and a fresh
-       suit both start full, and it is one rule, not two -- only the contents
-       are state, never the capacity (#383). A non-tank's capacity is all zero,
-       so this is a no-op there and callers need not ask isTank() first. */
+    /* Top every resource up to the def's capacity -- UP only, never down. A
+       fresh ship and a fresh suit both start full, and it is one rule, not two:
+       only the contents are state, never the capacity (#383). A non-tank's
+       capacity is all zero, so this is a no-op there and callers need not ask
+       isTank() first.
+       The direction is load-bearing. A save may legitimately name MORE than
+       today's catalog holds -- save.cpp refuses negative contents but deliberately
+       lets an over-capacity tank through, because a rebalanced parts.json reaches
+       existing saves on purpose and a hull that was legal when it was written must
+       not brick the career (#389). So anything that fills a LIVE hull (Game::
+       refuelAtPad, #1276) must not silently delete the difference: an assign here
+       would turn a refuel into a loss of propellant and toast about it. */
     void fillTanks() {
         for(int r = 0; r < (int)ResourceType::Num; r++) {
-            resources.current[r] = capacityOf(r);
+            const double cap = capacityOf(r);
+            if(cap > resources.current[r]) { resources.current[r] = cap; }
         }
     }
 

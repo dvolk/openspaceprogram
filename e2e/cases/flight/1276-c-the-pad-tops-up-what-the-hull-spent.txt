@@ -14,11 +14,13 @@ ARGS --sim-mouse 5500,0,CUR,CUR,RMB
 ARGS --ui-click 6500,"skiffgear > Capsule (1m)##0/Refuel ship##refuel"
 # Reaching this refusal-free answer means the two gates passed: landed, and standing at a
 # service deck that has a name to say.
-CHECK re.search(r'\[refuel\] t=[0-9.]+ ship="skiffgear" site="KSC runway" dist=\d+ m EC \+[\d.]+ Wh', out)
+CHECK re.search(r'\[refuel\] t=[0-9.]+ ship="skiffgear" site="KSC runway" dist=\d+ m EC \+[1-9]', out)
 CHECK not re.search(r'\[refuel\][^\n]*JF', out)
 # The pod spent the pool while it sat there, and the peak after the press is the pad
 # paying it back -- the last row cannot show that, since life support starts spending
-# again the moment the fill lands.
+# again the moment the fill lands. The life-support bill is ~0.03 Wh/s of sim, so the
+# 1 Wh these bounds ask for is ~33 s of a measured ~65 s before the press: a slower host
+# still clears it, but do not push the numbers together.
 CHECK min(r["groups"][0]["EC"][0] for r in fuel) < 1999.0
 CHECK max(r["groups"][0]["EC"][0] for r in fuel) > 1999.5
 FORBID error:
