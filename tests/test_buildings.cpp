@@ -18,21 +18,37 @@
 //   - no two pads on a body are on top of each other,
 //   - every pad's lat/lon round-trips through the equirect projection the
 //     Surface Map marks sites with,
-//   - every pad's deck actually reaches the ground under its footprint,
+//   - every pad's deck actually reaches the ground under its footprint, and a
+//     strip's deck does not STEP across its footprint either -- the ground a
+//     runway covers has to be flat enough that a wheel never notices the deck
+//     edge, which is not the same demand as "the deck reaches the ground" and
+//     is where a strip's # of metres-per-substep ground rows comes from (#1261),
 //   - where the shipped fictional system's pad decks stand above their body's
 //     sea-level datum, because comments elsewhere quote those numbers as if
 //     they were authored (#983),
 //   - no two buildings in one system answer to the same label, and no shipped
 //     world needs the placement-time rename that keeps labels unique (#883).
+//
+// This binary is also the site survey the strip rule above grades against, so
+// the number a new airfield is chosen by and the number that check enforces are
+// the same walk over the same loaded terrain (see the --survey block below):
+//
+//   build/<arch>/tests/test_buildings --survey Kerbin --near 0.29,270.29,250
+//
+// Run it without --survey and it is a plain test; with it, the survey runs from
+// inside the shipped-system loop, since that is where the loaded terrain is, and
+// every check above still runs. From the repo root either way: it reads res/.
 
 #include "buildings.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -63,6 +79,74 @@ static nlohmann::json read_json(const char *path) {
     return nlohmann::json::parse(f, nullptr, true);
 }
 
+/* One walk over a deck footprint, answering both questions about it on the same
+   lattice: the ground's own height range under the footprint (gmin/gmax, metres
+   from the body centre), and the range of how far the deck's top face stands
+   above that ground (lo/hi). They are not one number: the deck is a flat
+   tangent plane, so it falls off its own sphere by s^2 / (2R) -- 0.17 m at the
+   corner of the shipped 900 m strip -- and that spread rides on the ground's own
+   unevenness. ksc_runway's ground spans 0.56 m while its deck-to-ground step
+   spans 0.73 m. The two are not a clean sum either: range(f + g) is at most
+   range(f) + range(g), and the survey prints sites where the step comes out
+   BELOW the ground range, so the sag is a floor that separates the quantities,
+   not a term to add by hand -- deckSagFloor() below charges it to the body.
+   `height_m` is measured above the ground sampled at `up`, the way placement
+   measures it (src/buildings.h:63); the lo..hi range is invariant in it to
+   ~1e-7 m for the metre-scale heights an author writes, so a screen at height 0
+   and a grading at the authored height decide the same sites. Pass nullptr for
+   whatever a caller does not need. */
+static void footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
+                           double height_m, const glm::dmat3 &orient,
+                           double halfX, double yMin, double yMax, double step,
+                           double *gmin, double *gmax, double *lo, double *hi) {
+    const double g0 = (double)hb->GetTerrainHeight(glm::vec3(up));
+    const glm::dvec3 org = up * (height_m + g0);
+    if(gmin) { *gmin = 1e30; }
+    if(gmax) { *gmax = -1e30; }
+    if(lo) { *lo = 1e30; }
+    if(hi) { *hi = -1e30; }
+    for(double u = -halfX; u <= halfX + 1e-9; u += step) {
+        for(double v = yMin; v <= yMax + 1e-9; v += step) {
+            // A point on the deck plane: its radius IS the deck height there,
+            // so the difference is how far the deck sits above that ground.
+            const glm::dvec3 q = org + orient * glm::dvec3(u, v, 0.0);
+            const double g = (double)hb->GetTerrainHeight(
+                                 glm::vec3(glm::normalize(q)));
+            const double clear = glm::length(q) - g;
+            if(gmin && g < *gmin) { *gmin = g; }
+            if(gmax && g > *gmax) { *gmax = g; }
+            if(lo && clear < *lo) { *lo = clear; }
+            if(hi && clear > *hi) { *hi = clear; }
+        }
+    }
+}
+
+/* How much of a deck's clearance spread is the flat slab rather than the ground.
+   A tangent plane falls away from its own sphere by (x^2 + y^2) / (2R) across
+   the footprint: 0.17 m at the corner of a 900 x 30 m strip on Kerbin, 0.51 m on
+   Mun, 1.7 m on Minmus. A real strip is built along the ground, so that much is
+   an artefact of modelling a deck as a slab. The strip rule is charged the floor
+   and graded on what is left, otherwise "flat enough" is unmeetable on a small
+   body no matter how smooth its ground is -- and the budget would silently mean a
+   different allowance per body. */
+static double deckSagFloor(const TerrainBody *hb, double halfX, double halfY) {
+    return (halfX * halfX + halfY * halfY) / (2.0 * (double)hb->radius);
+}
+
+/* A strip is rolled on, not merely stood on. check_pad_grounding's band is the
+   slab depth, so a site with 2.5 m of ground range across 900 m passes it while
+   the deck meets the ground 2.5 m lower at one end than the other -- and the
+   step at the outline is what #1261 is about. So a RUNWAY site is graded against
+   a stated budget tighter than the slab, once the flat-deck floor is charged
+   (deckSagFloor): the shipped strip keeps 0.56 m of ground inside a 1.00 m
+   allowance. It is an authoring floor for the data, not a suspension figure --
+   the shipped wheels author 0.4 m of travel (res/data/parts.json:1771), so a
+   site sitting AT this budget already asks more of the gear than its travel, and
+   where the number should really come from is #1278. A pad is not graded this
+   way: its 26 m footprint has no long edge for a wheel to run off, so the budget
+   is only the strip rule and the slab band stays the pad rule. */
+static constexpr double kStripStepBudget = 1.0;
+
 /* A pad deck is a flat tangent-plane slab; the ground under it is not. That
    is why the building is buried at all: height_m lifts the deck clear of the
    surface sampled at the pad's own dir, and the mesh's own depth carries it
@@ -72,28 +156,51 @@ static nlohmann::json read_json(const char *path) {
    spawn in the ground). Footprint and depth are the building mesh's box, top
    face at the origin: space_port.obj is x -12.99..12.99, y -41.11..15.00,
    z -10..0; runway.obj (utils/art/gen_runway.py) is x +-450, y +-15, z -4..0.
-   Re-derive from the OBJ's v lines if a mesh changes. */
-static void check_pad_grounding(const std::string &logical,
+   Re-derive from the OBJ's v lines if a mesh changes. Returns whether this site
+   was graded as a strip, so the caller can fail when a system has none to
+   grade (#1133's rule: a pin that matches nothing passes silently). */
+static bool check_pad_grounding(const std::string &logical,
                                 const WorldBuilding &w, TerrainBody *hb) {
     double halfX = 13.0, yMin = -41.0, yMax = 15.0, slabDepth = 10.0;
     if(w.type == "runway") {
         halfX = 450.0; yMin = -15.0; yMax = 15.0; slabDepth = 4.0;
     }
+    /* The game decides "is this a strip" from the RUNWAY flag (vehicle.cpp:1229
+       stands a hull nose-along-deck, hsi.cpp:26 gives it a glideslope funnel)
+       while this file takes the footprint box from the TYPE. If they disagree,
+       the game drives on a deck the pin never measured -- a runway type without
+       the flag gets graded over the pad box, and a flagged pad gets strip rules
+       over a 26 m box that cannot show a step. So they must agree by rule. */
+    if(w.hasFlag("RUNWAY") != (w.type == "runway")) {
+        printf("FAIL %s: site '%s' is type '%s' with RUNWAY flag %s -- the game "
+               "reads the flag (vehicle.cpp:1229, hsi.cpp:26) and this test "
+               "measures the footprint from the type, so they have to agree\n",
+               logical.c_str(), w.id.c_str(), w.type.c_str(),
+               w.hasFlag("RUNWAY") ? "set" : "absent");
+        g_failures++;
+    }
     const glm::dvec3 up = w.dir();
-    const glm::dvec3 org = up * (w.height_m
-                                 + (double)hb->GetTerrainHeight(glm::vec3(up)));
     const glm::dmat3 orient =
         buildingOrient(up, w.heading_deg * std::numbers::pi / 180.0);
     double lo = 1e30, hi = -1e30;
-    for(double u = -halfX; u <= halfX; u += 2.0) {
-        for(double v = yMin; v <= yMax; v += 2.0) {
-            // A point on the deck plane: its radius IS the deck height there,
-            // so the difference is how far the deck sits above that ground.
-            const glm::dvec3 q = org + orient * glm::dvec3(u, v, 0.0);
-            const double clear = glm::length(q)
-                - (double)hb->GetTerrainHeight(glm::vec3(glm::normalize(q)));
-            lo = std::min(lo, clear);
-            hi = std::max(hi, clear);
+    footprintStats(hb, up, w.height_m, orient, halfX, yMin, yMax, 2.0,
+                   nullptr, nullptr, &lo, &hi);
+    if(w.hasFlag("RUNWAY")) {
+        const double sag = deckSagFloor(hb, halfX, (yMax - yMin) / 2.0);
+        const double ground = std::max(0.0, hi - lo - sag);
+        printf("[stripfit] %-28s %-8s %-18s step=%.2f m (deck floor %.2f + "
+               "ground %.2f) budget=%.2f m (deck %.2f..%.2f m above ground)\n",
+               logical.c_str(), w.body.c_str(), w.id.c_str(), hi - lo, sag,
+               ground, kStripStepBudget, lo, hi);
+        if(ground > kStripStepBudget) {
+            printf("FAIL %s: strip '%s' deck steps %.2f m from one end of its "
+                   "footprint to the other, %.2f m of ground over the %.2f m a "
+                   "strip may have once its %.2f m flat-deck floor is charged"
+                   " -- that is the kerb a wheel meets at the deck outline"
+                   " (#1261)\n",
+                   logical.c_str(), w.id.c_str(), hi - lo, ground,
+                   kStripStepBudget, sag);
+            g_failures++;
         }
     }
     if(lo <= 0.0) {
@@ -108,6 +215,7 @@ static void check_pad_grounding(const std::string &logical,
                logical.c_str(), w.id.c_str(), hi, slabDepth);
         g_failures++;
     }
+    return w.hasFlag("RUNWAY");
 }
 
 /* A pad deck's height above the body's sea-level DATUM: height_m lifts the deck
@@ -125,7 +233,463 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
            - hb->seaLevelRadius();
 }
 
-int main() {
+// --- site survey (test CLI, #1277) ---------------------------------------
+//
+//   build/<arch>/tests/test_buildings --survey BODY
+//       [--size LEN,WID] [--near LAT,LON,RADIUS_KM] [--budget M] [--grade M]
+//       [--az-step DEG] [--limit N]
+//
+// Where a strip can go is the same question check_pad_grounding asks about a
+// shipped site: the deck must not step more than the strip budget from one end
+// of its footprint to the other, standing dry, on a cross-slope a wheel can
+// roll. So this screens with that rule rather than a copy of it, and reads the
+// terrain through the loaded body -- procedural noise or a mapped body's
+// heightmap, straight from res/systems. It replaces the throwaway
+// tmp/runway_probe.cpp that sited ksc_runway (#1261 quotes its 0.56 m).
+//
+// Candidates are screened on a 10 m lattice, and a candidate only takes a
+// --limit slot once the 2 m lattice the shipped check uses has graded it through
+// the same call, so what is printed is what the check would measure. --near is
+// the mode that picks a site; without it the whole body is swept at 2 deg x 15
+// deg -- 187k placements, measured at 96 s for Kerbin and several times that for
+// a mapped body, which is swept once per shipped file that defines it.
+struct SurveyOpts {
+    std::string body;
+    double len = 900.0, wid = 30.0;
+    double budget = kStripStepBudget;
+    double grade = 0.8;        // m off the best-fit grade along the strip
+    double azstep = 0.0;       // 0 = the default for the mode
+    int limit = 12;
+    bool near = false;
+    double alat = 0.0, alon = 0.0, arad_km = 250.0;
+};
+
+// The screen lattice. Below a footprint of about 3 x this, scoreStrip has too
+// few centreline samples to fit a grade at all, so the CLI refuses smaller.
+static constexpr double kScreenStep = 10.0;
+
+struct SurveySite {
+    double lat = 0.0, lon = 0.0, heading = 0.0, height_m = 0.0;
+    double step = 0.0;        // deck-to-ground range, as the check measures it
+    double floor_m = 0.0;     // how much of that is the flat slab, not ground
+    double uneven = 0.0;      // step - floor: what the budget is about
+    double lo = 0.0;          // that deck's smallest clearance over its plot
+    double ground_span = 0.0; // the ground's own range, for the print only
+    double dev = 0.0;         // m off the best-fit grade along the length
+    double min_asl = 0.0;     // lowest ground under the footprint, m above sea
+    double dist_km = 0.0;     // cached for the sort and the print
+};
+
+// Great-circle distance between two lat/lon, km.
+static double groundKm(double lat1, double lon1, double lat2, double lon2,
+                       double radius) {
+    const glm::dvec3 a = equirectDir(glm::radians(lon1), glm::radians(lat1));
+    const glm::dvec3 b = equirectDir(glm::radians(lon2), glm::radians(lat2));
+    return radius * std::acos(std::clamp(glm::dot(a, b), -1.0, 1.0)) / 1000.0;
+}
+
+/* What a heading_deg MEANS on the ground, in degrees from local east toward
+   local north. It is not a compass bearing: heading spins the deck frame built
+   by faceAlong(), whose base axis is a discrete pick (src/vehicle.cpp:458), so
+   the same heading 5 reads as 5 deg north of east at lon 270 and 95 deg --
+   within 5 deg of due north -- at lon 45. Printing only the authored number
+   invites an author to read a runway designation ("strip 27") into a value that
+   carries none. A strip is flown both ways, so the figure folds into [0, 180). */
+static double azimuthFromEast(const glm::dvec3 &up, double heading_deg) {
+    const glm::dmat3 orient =
+        buildingOrient(up, heading_deg * std::numbers::pi / 180.0);
+    const glm::dvec3 east = equirectEast(up);
+    const glm::dvec3 north = equirectNorth(up, east);
+    double az = std::fmod(std::atan2(glm::dot(orient[0], north),
+                                     glm::dot(orient[0], east))
+                          * 180.0 / std::numbers::pi, 180.0);
+    if(az < 0.0) { az += 180.0; }
+    // A strip lying exactly east-west can land on 180 - 1e-15, which prints as
+    // "180 deg from east" and reads as a north-south heading.
+    if(az > 180.0 - 1e-9) { az = 0.0; }
+    return az;
+}
+
+// Score one candidate on the `step` lattice. Fills the deck step and the part of
+// it that is the flat slab, the worst departure from a best-fit grade along the
+// strip, the lowest ground under it, and the height_m that puts the deck 0.5 m
+// proud of the highest ground in the footprint -- the recipe the shipped strip is
+// authored with (#1261). The lo..hi range is invariant in height_m (see
+// footprintStats), so screening at height 0 decides what the authored height
+// would decide. False rejects what cannot be authored: over budget, too far off
+// grade, under water, or not a finite measurement.
+static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
+                       double lat, double lon, double heading, SurveySite &s,
+                       double step) {
+    const glm::dvec3 up = equirectDir(glm::radians(lon), glm::radians(lat));
+    const glm::dmat3 orient =
+        buildingOrient(up, heading * std::numbers::pi / 180.0);
+    const double g0 = (double)hb->GetTerrainHeight(glm::vec3(up));
+    const double hx = o.len / 2.0, hw = o.wid / 2.0;
+    double gmin = 1e30, gmax = -1e30, lo = 1e30, hi = -1e30;
+    footprintStats(hb, up, 0.0, orient, hx, -hw, hw, step,
+                   &gmin, &gmax, &lo, &hi);
+    /* Least-squares grade along the centreline, then the worst departure from
+       it. A strip may run at a constant grade uphill and a wheel rolling it
+       never knows; what this bounds is the wiggle on top of that grade. It says
+       nothing about cross-track relief, which reaches the survey through the
+       step instead -- spelled out because "grade" invites reading the other
+       question into it. */
+    std::vector<double> us, zs;
+    double su = 0, sz = 0, suu = 0, suz = 0;
+    for(double u = -hx; u <= hx + 1e-9; u += step) {
+        const double g = (double)hb->GetTerrainHeight(glm::vec3(
+            glm::normalize(up * g0 + orient * glm::dvec3(u, 0.0, 0.0))));
+        us.push_back(u);
+        zs.push_back(g);
+        su += u; sz += g; suu += u * u; suz += u * g;
+    }
+    // parseSurveyArgs refuses a footprint narrower than the lattice that samples
+    // it, so the fit is always well posed here.
+    assert(zs.size() >= 2);
+    const size_t n = zs.size();
+    const double grade = ((double)n * suz - su * sz) / ((double)n * suu - su * su);
+    const double icpt = (sz - grade * su) / (double)n;
+    double dev = 0;
+    for(size_t i = 0; i < n; i++) {
+        dev = std::max(dev, std::fabs(zs[i] - (icpt + grade * us[i])));
+    }
+    s.lat = lat; s.lon = lon; s.heading = heading;
+    s.step = hi - lo;
+    s.floor_m = deckSagFloor(hb, hx, hw);
+    // The floor estimates the deck's share of the step, so on ground that is
+    // flat to within the estimate the subtraction can come out a hair under
+    // zero. A strip cannot be flatter than flat.
+    s.uneven = std::max(0.0, s.step - s.floor_m);
+    s.lo = lo;
+    s.ground_span = gmax - gmin;
+    s.dev = dev;
+    s.min_asl = gmin - hb->seaLevelRadius();
+    s.height_m = (gmax - g0) + 0.5;
+    // Every one of these has to be a number before it is compared: a bare <=
+    // reads a NaN as a pass, which is how #604 put it for CHECKs here.
+    if(!std::isfinite(s.uneven) || !std::isfinite(dev)
+       || !std::isfinite(s.min_asl)) {
+        return false;
+    }
+    return s.uneven <= o.budget && dev <= o.grade
+           && (!hb->surface.has_sea || s.min_asl > 5.0);
+}
+
+/* Several shipped files can define the same body with the same terrain -- Earth
+   is in four -- and surveying identical ground four times only multiplies the
+   output and the runtime. Bodies agree when every terrain parameter, the
+   heightmap they sample and the seed rotation that orients the noise all agree,
+   which is what the survey reads; anything else and the second sweep is a
+   different world, so it runs. */
+static std::string terrainSignature(const TerrainBody *hb) {
+    const Surface &s = hb->surface;
+    char b[96];
+    std::string k;
+    std::snprintf(b, sizeof b, "r%.0f a%.5g d%.5g p%.5g f%.5g o%d sea%.2f sea%d hm%d %dx%d",
+                  (double)hb->radius, (double)s.amplitude,
+                  (double)s.detail_amplitude, (double)s.persistence,
+                  (double)s.frequency, (int)s.octaves, (double)s.sea_level,
+                  s.has_sea ? 1 : 0, s.heightmap ? 1 : 0,
+                  s.heightmap ? s.heightmap->w : 0,
+                  s.heightmap ? s.heightmap->h : 0);
+    k += b;
+    for(int c = 0; c < 3; c++) {
+        for(int r = 0; r < 3; r++) {
+            std::snprintf(b, sizeof b, " %.7f", (double)s.seed_rot[c][r]);
+            k += b;
+        }
+    }
+    return k;
+}
+
+static long runSurvey(const System &sys, const std::string &logical,
+                      const SurveyOpts &o) {
+    TerrainBody *hb = sys.find(o.body);
+    assert(hb != nullptr);   // the caller checks, and lists bodies if not
+    // parseSurveyArgs refuses a polar --near for the same reason runSurvey would.
+    assert(!o.near || std::fabs(o.alat) <= 75.0);
+    // Distance is quoted from the body's default launch site: an airfield is
+    // chosen relative to where the player already is.
+    double alat = o.alat, alon = o.alon;
+    if(!o.near) {
+        for(const WorldBuilding &w : sys.world_buildings) {
+            if(w.body == o.body && !w.orbital && !w.air
+               && w.hasFlag("VAB_LAUNCH_PAD")) {
+                alat = w.lat_deg; alon = w.lon_deg;
+                break;
+            }
+        }
+    }
+    const double degKm = hb->radius * std::numbers::pi / 180.0 / 1000.0;
+    // 25 grid steps across the requested radius: fine enough to find a plateau,
+    // coarse enough that a 250 km box stays a minute of work.
+    const double step = o.near ? std::max(0.03, o.arad_km / degKm / 25.0) : 2.0;
+    const double azstep = o.azstep > 0.0 ? o.azstep : (o.near ? 10.0 : 15.0);
+    // Sites closer together than this are the same plateau measured twice. Kept
+    // inside the asked-for radius, or a 4 km box prints "at least 5 km apart"
+    // while being too small to hold two sites at that spacing.
+    const double spacing = o.near ? std::min(o.arad_km,
+                                             std::max(o.arad_km / 20.0, 5.0))
+                                  : 10.0;
+    const double sag = deckSagFloor(hb, o.len / 2.0, o.wid / 2.0);
+    printf("[survey] %s body %s strip %gx%g m budget %.2f m of ground (deck "
+           "steps up to %.2f m including its %.2f m flat-deck floor) grade dev "
+           "<= %.2f m grid %.2f deg az %.0f deg%s\n", logical.c_str(),
+           o.body.c_str(), o.len, o.wid, o.budget, o.budget + sag, sag, o.grade,
+           step, azstep, o.near ? "" : " (whole body)");
+    if(hb->surface.heightmap) {
+        const auto &hm = *hb->surface.heightmap;
+        // Says what the answer cannot be: on a mapped body the survey can only
+        // see relief the map samples carry, so "flat" here is a resolution
+        // statement as much as a ground statement.
+        printf("[survey] %s is mapped at %dx%d: ground finer than %.0f x %.0f km "
+               "is interpolated between map samples, not modelled, so every dry "
+               "spot reads flat at strip scale (#1279).\n", o.body.c_str(),
+               hm.w, hm.h,
+               2.0 * std::numbers::pi * hb->radius / (double)hm.w / 1000.0,
+               std::numbers::pi * hb->radius / (double)hm.h / 1000.0);
+    }
+    if(o.len != 900.0 || o.wid != 30.0) {
+        printf("[survey] note: the strip check grades a runway footprint as "
+               "900x30 m (runway.obj x +-450, y +-15) and this asked for %.0fx"
+               "%.0f, so these sites are not what check_pad_grounding will "
+               "measure -- nothing ties length_m to the mesh yet (#1275).\n",
+               o.len, o.wid);
+        if(o.len <= 120.0 && o.wid <= 120.0) {
+            printf("[survey] that box is pad-sized: a pad is graded by the slab "
+                   "band, not the step budget, and its deck is 26x56 m of type "
+                   "space_port, so the lines below are launch-pad candidates "
+                   "screened for flatness.\n");
+        }
+    }
+
+    std::vector<SurveySite> found;
+    long tried = 0;
+    /* A whole-body sweep stops 5 deg short of the poles: at a pole the row/lon
+       box degenerates and a strip there is a polar-orbit question, not a runway
+       one. Noted because polar_pad sits at 88.8 deg, so a sweep will never
+       propose anything like it. */
+    const double latlo = o.near ? std::max(-85.0, alat - o.arad_km / degKm)
+                                : -85.0;
+    const double lathi = o.near ? std::min(85.0, alat + o.arad_km / degKm)
+                                : 85.0;
+    for(double lat = latlo; lat <= lathi + 1e-9; lat += step) {
+        // A row's longitude span for the radius, from that row's own cos(lat):
+        // one span for the whole box either cuts the polar rows (the floor that
+        // used to do it surveyed ~1/10 of a 60 km disk near lat 88) or sweeps
+        // useless degrees of empty space at the equator.
+        const double clat = std::max(0.02, std::cos(lat * std::numbers::pi
+                                                        / 180.0));
+        const double lonspan = o.near ? o.arad_km / degKm / clat : 180.0;
+        for(double lon = alon - lonspan; lon <= alon + lonspan; lon += step) {
+            const double dist = groundKm(alat, alon, lat, lon, hb->radius);
+            // --near means a radius, not the lat/lon square that boxes it in: at
+            // 250 km a corner is 350 km out, and "within 250 km of the space
+            // port" is the question #1275 asks. This is a property of the grid
+            // point, so it runs once per point rather than once per azimuth.
+            if(o.near && dist > o.arad_km) { continue; }
+            for(double az = 0; az < 180.0; az += azstep) {
+                SurveySite s;
+                tried++;
+                if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep)) {
+                    s.dist_km = dist;
+                    found.push_back(s);
+                }
+            }
+        }
+    }
+    /* Flattest first, then nearest. Unevenness decides whether a strip can be
+       authored at all, so it leads; within a quarter-metre band of it the player
+       reaches the close one, so distance breaks the tie. A bare flatness sort
+       answers "where is the flattest rock" and returns sites 250 km out when one
+       3 km away is 0.2 m bumpier. The band is a cliff by construction -- 0.249
+       and 0.251 land on either side of it -- and it is a tie-break between sites
+       that already clear the budget, not a grading. It ranks on the screen
+       figure, so an exact re-measure can shuffle near-neighbours in the final
+       list; the printed figures are the exact ones either way. */
+    std::sort(found.begin(), found.end(), [&](const SurveySite &a,
+                                              const SurveySite &b) {
+        const long ba = (long)(a.uneven / 0.25), bb = (long)(b.uneven / 0.25);
+        if(ba != bb) { return ba < bb; }
+        return a.dist_km < b.dist_km;
+    });
+    /* Every candidate is re-graded on the 2 m lattice check_pad_grounding reads,
+       through the same call with the same gates, so what is printed is that
+       check's figure and the two lattices cannot drift into two different
+       quantities. The screen steps over a bump between samples, so a candidate
+       that clears 10 m can fail 2 m. All three outcomes are counted: a candidate
+       dropped for spacing was never measured, and folding it into "failed the
+       lattice" would credit the lattice with rejections it did not make. */
+    std::vector<SurveySite> picks;
+    long exact_pass = 0, exact_rej = 0, too_close = 0;
+    for(const SurveySite &c : found) {
+        SurveySite s = c;
+        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, 2.0)) {
+            exact_rej++;
+            continue;
+        }
+        exact_pass++;
+        bool far = true;
+        for(const SurveySite &p : picks) {
+            if(groundKm(p.lat, p.lon, s.lat, s.lon, hb->radius) < spacing) {
+                far = false;
+                break;
+            }
+        }
+        if(!far) { too_close++; continue; }
+        if((int)picks.size() < o.limit) { picks.push_back(s); }
+    }
+    printf("[survey] %ld placements: %zu clear the budget on the %g m screen; of "
+           "those %zu also clear it on the 2 m lattice the check reads, %zu fail "
+           "that lattice, %zu sit within %.0f km of a site already taken; "
+           "printing %zu\n", tried, found.size(), kScreenStep, exact_pass,
+           exact_rej, too_close, spacing, picks.size());
+    for(size_t k = 0; k < picks.size(); k++) {
+        const SurveySite &s = picks[k];
+        const glm::dvec3 up = equirectDir(glm::radians(s.lon), glm::radians(s.lat));
+        // Paste-ready except for the name: two pasted sites that both fall back
+        // to the catalog label "Runway" trip the label-uniqueness check below
+        // (#883), and a site called site_7 is not a place a player is told
+        // about. A pad-sized box gets a pad's line, because pasting a 56 m
+        // "runway" with a length_m the HSI would bill an approach against is a
+        // wrong object, not a short one.
+        const bool padBox = o.len <= 120.0 && o.wid <= 120.0;
+        if(padBox) {
+            printf("[survey] {\"id\": \"pad_%zu\", \"type\": \"space_port\", "
+                   "\"body\": \"%s\", \"lat_deg\": %.4f, \"lon_deg\": %.4f, "
+                   "\"height_m\": %.2f, \"heading_deg\": %.2f, "
+                   "\"display_name\": \"Launch pad %zu\", \"flags\": "
+                   "[\"VAB_LAUNCH_PAD\"]}\n", k + 1, o.body.c_str(), s.lat,
+                   s.lon, s.height_m, s.heading, k + 1);
+        } else {
+            printf("[survey] {\"id\": \"site_%zu\", \"type\": \"runway\", \"body\": "
+                   "\"%s\", \"lat_deg\": %.4f, \"lon_deg\": %.4f, \"height_m\": "
+                   "%.2f, \"heading_deg\": %.2f, \"length_m\": %.0f, \"display_name\":"
+                   " \"Runway site %zu\", \"flags\": [\"VAB_LAUNCH_PAD\", "
+                   "\"RUNWAY\"]}\n", k + 1, o.body.c_str(), s.lat, s.lon,
+                   s.height_m, s.heading, o.len, k + 1);
+        }
+        printf("           %.2f m of ground for the budget (deck steps %.2f m, "
+               "of which %.2f m is its flat-deck floor; the ground's own range "
+               "is %.2f m)  grade dev %.2f m  lowest ground %.1f m ASL  deck "
+               "%.2f..%.2f m above the ground it was authored for  %.1f km from "
+               "%.4f/%.4f  heading %.0f deg means %.0f deg from east\n",
+               s.uneven, s.step, s.floor_m, s.ground_span, s.dev, s.min_asl,
+               s.lo + s.height_m, s.lo + s.height_m + s.step, s.dist_km,
+               alat, alon, s.heading, azimuthFromEast(up, s.heading));
+    }
+    return exact_pass;
+}
+
+// Parsed once, from argv; empty body means the survey was not asked for.
+static SurveyOpts g_survey;
+
+/* Reads `want` numbers from argv into v: one per argv entry, or several in one
+   entry separated by commas ("--near 51.47,-0.454,100" and "--near 51.47 -0.454
+   100" both work). Fewer than `want` means an argument error, and so does a
+   surplus field or a token stod cannot read whole -- including one that throws,
+   which would otherwise abort the test binary instead of exiting 1. */
+static std::vector<double> takeNums(int argc, char **argv, int &i, int want) {
+    std::vector<double> v;
+    while(i + 1 < argc && (int)v.size() < want) {
+        const std::string tok = argv[++i];
+        size_t pos = 0;
+        while(pos <= tok.size() && (int)v.size() < want) {
+            const size_t comma = tok.find(',', pos);
+            const std::string part = tok.substr(
+                pos, comma == std::string::npos ? std::string::npos
+                                                : comma - pos);
+            if(part.empty()) { return {}; }
+            try {
+                size_t eaten = 0;
+                const double d = std::stod(part, &eaten);
+                if(eaten != part.size() || !std::isfinite(d)) { return {}; }
+                v.push_back(d);
+            } catch(const std::exception &) {
+                return {};
+            }
+            if(comma == std::string::npos) { break; }
+            // A field left over after the flag got its numbers is a typo, not
+            // a free pass: "--budget 1,2" must not quietly read as "--budget 1".
+            if((int)v.size() == want) { return {}; }
+            pos = comma + 1;
+        }
+    }
+    return v;
+}
+
+static bool parseSurveyArgs(int argc, char **argv) {
+    for(int i = 3; i < argc; i++) {
+        const std::string a = argv[i];
+        const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
+        if(a != "--size" && a != "--near" && a != "--budget"
+           && a != "--limit" && a != "--grade" && a != "--az-step") {
+            return false;
+        }
+        const std::vector<double> v = takeNums(argc, argv, i, want);
+        if((int)v.size() < want) { return false; }
+        if(a == "--size") { g_survey.len = v[0]; g_survey.wid = v[1]; }
+        if(a == "--budget") { g_survey.budget = v[0]; }
+        if(a == "--grade") { g_survey.grade = v[0]; }
+        if(a == "--az-step") { g_survey.azstep = v[0]; }
+        if(a == "--limit") {
+            /* 3.7 and 1e30 are both typos: one rounds to a count nobody asked
+               for, the other is UB to cast. */
+            if(v[0] != std::floor(v[0]) || v[0] < 1.0 || v[0] > 100000.0) {
+                return false;
+            }
+            g_survey.limit = (int)v[0];
+        }
+        if(a == "--near") {
+            g_survey.near = true;
+            g_survey.alat = v[0]; g_survey.alon = v[1]; g_survey.arad_km = v[2];
+        }
+    }
+    /* The footprint has to be wider than the screen lattice that measures it: at
+       a 5 m strip the screen takes one sample, the grade fit divides by zero and
+       every NaN comparison below quietly becomes a pass. The upper bounds are not
+       physics but manners -- --size 1e7,30 or --az-step 0.001 turns the sweep
+       into a hang that prints nothing at all. */
+    return g_survey.len >= 3.0 * kScreenStep && g_survey.wid >= kScreenStep
+           && g_survey.len <= 20000.0 && g_survey.wid <= 2000.0
+           && g_survey.budget > 0.0 && g_survey.grade >= 0.0
+           && (g_survey.azstep == 0.0
+               || (g_survey.azstep >= 0.5 && g_survey.azstep <= 90.0))
+           && g_survey.limit > 0 && g_survey.arad_km > 0.0
+           && g_survey.arad_km <= 20000.0
+           && std::fabs(g_survey.alon) <= 360.0;
+}
+
+int main(int argc, char **argv) {
+    if(argc > 1) {
+        if(std::string(argv[1]) != "--survey") {
+            printf("usage: %s [--survey BODY [--size LEN,WID] "
+                   "[--near LAT,LON,RADIUS_KM] [--budget M] [--grade M] "
+                   "[--az-step DEG] [--limit N]]\n", argv[0]);
+            return 1;
+        }
+        if(argc < 3) {
+            printf("--survey needs a body name\n");
+            return 1;
+        }
+        g_survey.body = argv[2];
+        if(!parseSurveyArgs(argc, argv)) {
+            printf("bad --survey arguments\n");
+            return 1;
+        }
+        /* A polar --near anchor is refused rather than answered: within 15 deg of
+           a pole, degrees of longitude stop being distance, the radius box
+           degenerates, and rows past 90 deg mirror rows already swept. Answering
+           a tenth of the asked-for area is worse than saying no. */
+        if(g_survey.near && std::fabs(g_survey.alat) > 75.0) {
+            printf("survey: --near at lat %.2f is refused -- within 15 deg of a "
+                   "pole, degrees of longitude are not distance and the radius "
+                   "cannot be boxed. Sweep the body, or move the anchor.\n",
+                   g_survey.alat);
+            return 1;
+        }
+    }
     // --- catalog ---------------------------------------------------------
     BuildingsCatalog cat = load_buildings_catalog("res/data/buildings.json");
     CHECK(cat.buildings.size() >= 1);
@@ -629,6 +1193,13 @@ int main() {
     }
 
     // --- shipped systems carry a home launch pad --------------------------
+    // A --survey run asks every shipped file that carries the body: Kerbin is
+    // in ksp_system and solar_system, Earth in four, and each is a separate
+    // world with its own terrain block. Which file answered is printed per run.
+    std::vector<std::string> surveyHomes;
+    std::map<std::string, std::string> surveySwept;   // terrain sig -> file
+    bool surveyBodySeen = false;
+    long surveySites = 0;
     for(const auto &entry : std::filesystem::directory_iterator("res/systems")) {
         if(entry.path().extension() != ".json") { continue; }
         const std::string path = entry.path().string();
@@ -666,6 +1237,8 @@ int main() {
             CHECK(sys.world_buildings.size() == 1);
         }
         bool homePad = false;
+        // Sites the strip rule actually measured this file (see the pin below).
+        int gradedStrips = 0;
         /* Pad decks the prose quotes (#983), and the accounting that makes the pin
            hard to lose. They are GENERATED -- terrain height at the pad's own dir
            plus its authored height_m -- so nothing else watches them, and "moho_pad
@@ -751,7 +1324,7 @@ int main() {
             }
             // ... and the deck it puts on that body reaches the ground
             if(!w.orbital && !w.air && wb != nullptr) {
-                check_pad_grounding(logical, w, wb);
+                if(check_pad_grounding(logical, w, wb)) { gradedStrips++; }
                 /* The number, printed where it earns its keep: the pinned pads, so
                    a stale one sits on the line above its own failure, and any deck
                    under its body's sea level -- the state #1007 moved three shipped
@@ -808,6 +1381,30 @@ int main() {
                 }
             }
         }
+        // The survey reads the loaded body, so it runs inside this loop rather
+        // than loading a system of its own. A body can be carried by more than
+        // one shipped file (Kerbin is in ksp_system and solar_system, Earth in
+        // four), and each is a separate world, so every file that has it gets
+        // asked -- unless its terrain is byte-identical to one already swept.
+        if(!g_survey.body.empty()) {
+            if(sys.home != nullptr) {
+                surveyHomes.push_back(logical + " home " + sys.home->name);
+            }
+            TerrainBody *hb = sys.find(g_survey.body);
+            if(hb != nullptr) {
+                surveyBodySeen = true;
+                const std::string sig = terrainSignature(hb);
+                const auto seenIt = surveySwept.find(sig);
+                if(seenIt != surveySwept.end()) {
+                    printf("[survey] %s body %s: same terrain as %s, already "
+                           "swept\n", logical.c_str(), g_survey.body.c_str(),
+                           seenIt->second.c_str());
+                } else {
+                    surveySwept[sig] = logical;
+                    surveySites += runSurvey(sys, logical, g_survey);
+                }
+            }
+        }
         /* Every pinned id has to have been SEEN, or the pin above compared nothing.
            The same rule covers the discriminator itself: the want list is keyed to
            this one file because main_space_port also exists on Eerbon (at 26.0 m,
@@ -825,6 +1422,16 @@ int main() {
                     g_failures++;
                 }
             }
+        }
+        /* The same rule as seen[] applied to the strip: a RUNWAY site is the
+           only thing the step budget measures, and this file ships one. If it
+           stops being a strip -- retyped to a pad, its flag dropped, moved onto
+           a body with no terrain -- the budget grades nothing and the test still
+           says OK, which is how #1133's pad stayed hidden for two weeks. */
+        if(logical == "res/systems/ksp_system.json" && gradedStrips == 0) {
+            printf("FAIL %s: nothing was graded as a strip, so the deck-step rule "
+                   "is measuring no site here (#1277)\n", logical.c_str());
+            g_failures++;
         }
         /* A body's DEFAULT site is the first VAB_LAUNCH_PAD ON THAT BODY
            (find_launch_site filters by body, and so does the VAB dropdown),
@@ -883,10 +1490,11 @@ int main() {
                 if(a.orbital || b.orbital || a.air || b.air) { continue; }
                 TerrainBody *wb = sys.find(a.body);
                 if(wb == nullptr) { continue; }
-                // Chord x radius: over these separations it is the arc to
-                // within a metre, and we only care about the order of magnitude.
-                const double m = glm::length(a.dir() - b.dir())
-                               * (double)wb->radius;
+                // Arc, not chord: the chord (glm::length(a.dir() - b.dir()) *
+                // radius) agrees to a metre over these separations, and the
+                // survey above already computes the arc, so share one helper.
+                const double m = groundKm(a.lat_deg, a.lon_deg, b.lat_deg,
+                                          b.lon_deg, wb->radius) * 1000.0;
                 if(m < 200.0) {
                     printf("FAIL %s: pads '%s' and '%s' sit %g m apart on %s\n",
                            logical.c_str(), a.id.c_str(), b.id.c_str(), m,
@@ -921,6 +1529,42 @@ int main() {
         if(!homePad) {
             printf("FAIL %s: no VAB_LAUNCH_PAD on home '%s'\n",
                    logical.c_str(), sys.home ? sys.home->name.c_str() : "(none)");
+            g_failures++;
+        }
+    }
+
+    /* A survey that graded nothing is a tool that quietly stopped working. A
+       renamed body, a terrain block the loader started ignoring, or a budget no
+       strip could ever meet all look like a clean run with no output, and a
+       typo'd body name is indistinguishable from that -- so both get a message
+       and a non-zero exit, plus the list of what IS there. A whole-body sweep
+       that comes back empty is pinned as a failure; --near legitimately can,
+       since a 1 km radius over hills has no answer to give. */
+    if(!g_survey.body.empty()) {
+        if(!surveyBodySeen) {
+            /* Bounded on purpose: res/systems carries every moon and rock the
+               solar files define, so printing all 300 body names buries the
+               answer. The homes are where a site is actually wanted. */
+            printf("survey: no body '%s' in res/systems. Systems there: \n",
+                   g_survey.body.c_str());
+            for(const std::string &h : surveyHomes) {
+                printf("  %s\n", h.c_str());
+            }
+            printf("  (every body a file defines is in its own bodies block)\n");
+            return 1;
+        }
+        if(surveySites == 0 && !g_survey.near) {
+            /* Sweeping a whole body and grading nothing is the tool going quiet
+               on a question it used to answer: a terrain block it stopped
+               reading, a budget nobody could meet, a strip length the body's own
+               curvature refuses. Each one looks like a clean run, so it exits
+               non-zero and names what to look at. */
+            printf("FAIL: --survey %s graded no %gx%g m site anywhere in the "
+                   "body, once the flat-deck floor printed above is charged "
+                   "against its %.2f m budget -- either this body cannot hold a "
+                   "strip that long or the budget is wrong (#1277)\n",
+                   g_survey.body.c_str(), g_survey.len, g_survey.wid,
+                   g_survey.budget);
             g_failures++;
         }
     }
