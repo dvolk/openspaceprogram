@@ -115,6 +115,32 @@ struct Read {
     double across = 0.0;  // m off that line; + = the RIGHT of a pilot flying in to land
     double above = 0.0;   // m above the deck plane
 
+    /* The way to the deck (#1286): the bearing FROM THIS HULL to the very point `dist=`
+       measures to, 0 = north, 90 = east, in equirect.h's basis like every other angle
+       here. It is the angular spelling of the same line `dist=` lengths, and it answers
+       the question the course needle does NOT. The needle says which way a landing at the
+       approached end is FLOWN, and a pilot who reads that as "where the airport is" is far
+       out: on Heathrow -> Frankfurt the card prints a needle of 196.6 with the field lying
+       at 99.9, 97 deg apart. A real HSI carries both needles; this one carried only the
+       first, and its one mark that did point at the place was a world-space billboard off
+       the instrument (#1157).
+       MEASURED AT THE HULL, not at the deck. Rotating-frame positions are body-centred
+       (frame.h), and two ground points' verticals are not parallel: over the 650 km of
+       Heathrow -> Frankfurt the two horizontal planes differ by ~7 deg of meridian
+       convergence, and 7 deg held for that crossing arrives 80 km to the side. The rose
+       turns by the heading render.cpp reads AT THE HULL, so the mark that has to agree with
+       the nose is measured in the hull's plane. Doing it there costs nothing at approach
+       scale and buys the long one: projecting the chord onto the hull's horizontal plane IS
+       the great circle's initial bearing, both lying in the plane through the body's centre
+       and the two points, so one figure serves a 4 km approach and a 650 km crossing. */
+    double bearDeg = 0.0;
+    /* Does that bearing have a direction at all? Over the deck -- or over the stretch of it
+       the ruler is standing on -- the place is BELOW, and an azimuth taken out of the
+       horizontal component would be the contact solver's jitter. The mark is absent there,
+       the way the crab dot is absent below kTrackFloorMps: a diamond parked at north would
+       claim a direction that is not there. */
+    bool placeOk = false;
+
     double closing = 0.0; // m/s, + = the distance shrinking
     double sink = 0.0;    // m/s, + = descending toward the deck plane
 
@@ -204,6 +230,22 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     r.along = glm::dot(relRef, axis);
     r.across = glm::dot(rel, right);
     r.above = glm::dot(rel, up);
+
+    /* Read::bearDeg: the same line as an azimuth a pilot can steer at. In the HULL's
+       horizontal plane, so its own vertical -- which for a rotating-frame position is the
+       position normalised -- not the deck's, and so not the plane `along`/`across`/`above`
+       above are resolved in. At 4 km the two planes differ by hundredths of a degree; at
+       650 km they are 7 apart, which is the difference between a mark that leads to the
+       field and one that leads 80 km past it. */
+    const glm::dvec3 upHere = glm::normalize(hullPos);
+    const glm::dvec3 eastHere = equirectEast(upHere);
+    const glm::dvec3 northHere = equirectNorth(upHere, eastHere);
+    const glm::dvec3 toward = projectVecOntoPlane(ref - hullPos, upHere);
+    r.placeOk = glm::length(toward) > kMeasureFloorM;
+    if(r.placeOk) {
+        r.bearDeg = wrapAngleToPositive(
+            std::atan2(glm::dot(toward, eastHere), glm::dot(toward, northHere))) * r2d;
+    }
 
     /* Relative to the DECK, so a hull sitting still on a drifting air platform reads
        closing 0 rather than the wind. */

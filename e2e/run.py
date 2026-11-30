@@ -910,6 +910,14 @@ DOCKWIN_RE = re.compile(
 # osln=/osgn= are how many went up, so a case pins the count rather than inferring it
 # from the pixel. Both pairs dash when no chevron was drawn. Both dash when no chevron went
 # up, which is also how a card with no glidescope bar says so.
+# bear=/place= are the eighth mark on the card (#1286): the bearing from the hull to the
+# point dist= measures to, and the lozenge the card drew at it on the rose ring. The two
+# are on the line because the card's yellow stroke -- hdg=, the heading a landing at the
+# approached end is FLOWN -- was being read as the direction the airport LIES, and on the
+# first route anyone flies now those are 97 deg apart. A case that wants the way to fly
+# reads bear=; one that wants the PICTURE reads place=, offset from the card's centre like
+# the other drawn marks. Both dash when the direction does not exist: over the deck, the
+# place is BELOW.
 HSI_RE = re.compile(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     r"\s+dist=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
@@ -926,6 +934,9 @@ HSI_RE = re.compile(
     # read None, which is also what a card with no chevron means.
     r"(?:\s+oslax=([-\d.e+]+)\s+osgly=([-\d.e+]+))?"
     r"(?:\s+osln=([-\d.e+]+)\s+osgn=([-\d.e+]+))?"
+    # The place mark (#1286): the bearing to the deck, and the lozenge's offset from the
+    # card's centre. Optional as a pair so a log from a binary that predates them parses.
+    r"(?:\s+bear=([-\d.e+]+)\s+place=([-\d.e+,]+))?"
 )
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
 # needed it: prg/rtg are now the ONLY place the CONIC's prograde angle prints -- the
@@ -2283,13 +2294,18 @@ def parse_hsi(out):
     drawn: a refusal, no heading for the rose half, no ground track, or a site with no
     funnel. A case that wants the SCALE reads the fraction; one that wants the PICTURE reads
     the pixel -- they are logged separately because a mirrored draw call moves only the
-    second."""
+    second.
+    Since #1286 the card also carries a mark for the PLACE: `bear` is the bearing from the
+    hull to the point `dist` measures to, and `place` the lozenge drawn at it on the rose
+    ring. Neither is a spelling of `hdg`, which is the heading a landing at the approached
+    end is flown; a cross-country leg puts the two ~90 deg apart, which is the confusion the
+    mark exists to end. Both are None when the direction does not exist."""
     rows = []
     for m in HSI_RE.finditer(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy, oslax, osgly, osln, osgn) = m.groups()
+         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
             "dist": num(dist), "along": num(along), "across": num(across),
@@ -2312,6 +2328,14 @@ def parse_hsi(out):
             # the mark's LENGTH is pinned, not inferred from the apex pixel alone.
             "oslax": num(oslax), "osgly": num(osgly),
             "osln": num(osln), "osgn": num(osgn),
+            # The place mark (#1286). `bear` is the bearing FROM the hull TO the deck -- the
+            # way to fly -- which is a different figure from `hdg` (the heading a landing at
+            # the approached end is flown) and is the distinction the card got wrong in a
+            # player's hands. None when the direction does not exist: over the deck, the
+            # place is below. `place` is the lozenge's offset from the card's centre.
+            "bear": num(bear),
+            "place": None if place in (None, "-")
+                     else tuple(float(v) for v in place.split(",")),
         })
     return rows
 

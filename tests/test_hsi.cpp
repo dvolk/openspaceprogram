@@ -332,6 +332,106 @@ int main() {
         CHECK_TRUE(not q.tracking, "below the floor there is no track to report");
     }
 
+    printf("== the way to the place (#1286) ==\n");
+    {
+        /* bearDeg is the direction the deck LIES, which the card now draws -- and it is a
+           different fact from landHdgDeg, the direction a landing at the approached end is
+           FLOWN. A player who read the card's yellow stroke as "where the airport is" got
+           Heathrow -> Frankfurt wrong by 97 deg, so the marks that answer the two questions
+           have to be pinned apart. The strip here runs azimuth 95, and `right` is
+           cross(up, axis) at azimuth 5 (the across= block above pins that handedness). */
+        const Read in = measure(rw, at(rw, 3000.0), glm::dvec3(0.0));
+        /* 275, the reciprocal of the strip's azimuth 95 -- to a hundredth, not to a
+           millionth. bearDeg is taken in the HULL's plane and landHdgDeg in the deck's, and
+           over 3 km out at KSC's lat 0.34 those two frames are 0.0016 deg apart (convergency
+           is delta-lon times sin-lat, and 3 km of Kerbin is 0.29 deg of longitude). The
+           block below is where that gap is pinned rather than tolerated; here it is why the
+           tolerance is 0.01 and not 1e-6. */
+        CHECK_NEAR(in.bearDeg, 275.0, 0.01, "3 km out along the axis, the deck lies 275");
+        CHECK_NEAR(in.bearDeg, in.landHdgDeg, 0.01,
+                   "flying straight in, the way there and the way a landing is flown agree");
+
+        /* Abeam is where the two come apart: 3 km off the SIDE of the strip, 10 m along it.
+           The deck lies 185 (the reciprocal of `right`'s azimuth 5, pulled round by the 10 m
+           of along-offset), while a landing at the end measure() chose is flown at 275. The
+           card that had one mark drew one of these and a pilot took it for the other. */
+        const Read abeam = measure(rw, at(rw, 10.0, 0.0, 3000.0), glm::dvec3(0.0));
+        CHECK_NEAR(abeam.bearDeg, 185.19, 0.05, "the deck lies back the way `right` came");
+        CHECK_NEAR(abeam.landHdgDeg, 275.0, 1e-6, "while a landing here is flown along the strip");
+        CHECK_NEAR(std::fabs(wrapSignedDeg(abeam.bearDeg - abeam.landHdgDeg)), 89.81, 0.05,
+                   "the two marks are near enough perpendicular, which is the bug");
+
+        /* The ruler walks to the THRESHOLD, so the mark points at the end being flown and
+           not at the middle the site is centred on: 950 m out along a 900 m strip and 1000 m
+           to the side gives -(axis*500 + right*1000) once the reference has walked 450 m
+           inward, against -(axis*950 + right*1000) if it had stayed put. 211.6 or 228.6 --
+           17 deg apart, which is a lot of heading to be off by at 1 km. */
+        Runway rwy = strip(P, 95.0);
+        rwy.half = 450.0;
+        const Read thr = measure(rwy, at(rwy, 950.0, 0.0, 1000.0), glm::dvec3(0.0));
+        CHECK_NEAR(thr.bearDeg, 275.0 - std::atan2(1000.0, 500.0) / d2r, 0.05,
+                   "the mark is the way to the threshold, not to the strip's middle");
+        CHECK(std::fabs(thr.bearDeg - (275.0 - std::atan2(1000.0, 950.0) / d2r)) > 10.0,
+              "and no accident is satisfying that: the origin answer is 17 deg off");
+
+        /* Over the deck there is no way to it: the place is BELOW, and an azimuth taken out
+           of the horizontal component is jitter. The mark is absent rather than parked at
+           north, the way the crab dot is absent below kTrackFloorMps. */
+        const Read over = measure(rwy, at(rwy, 0.0, 100.0), glm::dvec3(0.0));
+        CHECK_TRUE(over.why == Read::Measured, "100 m over the middle is still measurable");
+        CHECK_TRUE(!over.placeOk, "and still has no bearing: the deck is underfoot");
+        CHECK_TRUE(measure(rwy, at(rwy, 3000.0, 157.1), glm::dvec3(0.0)).placeOk,
+                   "out on approach it does");
+    }
+
+    printf("== that bearing is taken at the HULL, not at the deck ==\n");
+    {
+        /* Rotating-frame positions are body-centred, so a ground point's vertical is its own
+           radius and two ground points' horizontal planes are not parallel. At lat 51 over
+           the 650 km of Heathrow -> Frankfurt the two differ by ~7 deg of meridian
+           convergence: a mark drawn from the DECK's plane leads a pilot 80 km past the field
+           while looking exactly right on the card.
+           No Kerbin test can see this. KSC sits at lat 0.34, where sin(lat) is 0.006 and
+           convergency is a few thousandths of a degree at any range the game measures at, so
+           the planet here has to be a big one and the two points far apart -- which is also
+           the case the mark was added for. */
+        constexpr double R = 6371000.0;
+        const double lon1 = -0.45 * d2r, lat1 = 51.47 * d2r;   // the hull: Heathrow
+        const double lon2 = 8.57 * d2r, lat2 = 50.03 * d2r;    // the deck: Frankfurt
+        const glm::dvec3 upD = equirectDir(lon2, lat2);
+        const glm::dvec3 hp = equirectDir(lon1, lat1) * R;      // the hull's own place
+        Runway far;
+        far.origin = upD * R;
+        far.up = upD;
+        far.axis = equirectEast(upD);      // a strip running east-west; its own line is not
+                                           // what is under test, only its place
+        far.funnel = false;
+        const Read r = measure(far, hp, glm::dvec3(0.0));
+        CHECK_TRUE(r.why == Read::Measured && r.placeOk, "a 650 km reading is a reading");
+
+        /* The textbook initial bearing of the great circle between the two, written out here
+           rather than read back from measure(), so the pin is a second opinion over the same
+           sphere rather than the same formula twice. */
+        const double expect = wrapAngleToPositive(std::atan2(
+            std::sin(lon2 - lon1) * std::cos(lat2),
+            std::cos(lat1) * std::sin(lat2)
+              - std::sin(lat1) * std::cos(lat2) * std::cos(lon2 - lon1))) / d2r;
+        CHECK_NEAR(r.bearDeg, expect, 1e-6, "the mark is a great circle's initial bearing");
+
+        /* And the deck's plane -- which is the plane along/across/above are resolved in --
+           is NOT within that tolerance. Spelled out so the pin above cannot be passing by
+           luck: on this pair the two answers differ by degrees, and the one the rose needs
+           is the one measure() gives. */
+        const glm::dvec3 eastD = equirectEast(upD), northD = equirectNorth(upD, eastD);
+        const glm::dvec3 atDeck = projectVecOntoPlane(far.origin - hp, upD);
+        const double deckFrame = wrapAngleToPositive(
+            std::atan2(glm::dot(atDeck, eastD), glm::dot(atDeck, northD))) / d2r;
+        CHECK(std::fabs(wrapSignedDeg(r.bearDeg - deckFrame)) > 3.0,
+              "measuring at the deck is degrees wrong here, and the test would say so");
+        CHECK_NEAR(r.dist, glm::length(hp - far.origin), 1e-6,
+                   "and it is the same straight line the card's DME prints");
+    }
+
     printf("== refusals ==\n");
     {
         const Read d = measure(rw, rw.origin + up * 0.2, glm::dvec3(0.0));

@@ -34,7 +34,7 @@ KIND invariant
 # Not pinned here, and worth knowing: the card's own pixels -- that the letters sit where
 # the bearings say they do, that the bars are the thickness and colour claimed -- are only
 # checkable by looking. The numbers they are drawn FROM are all pinned here or in 1243-b.
-ARGS --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --hsi-log --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
@@ -51,7 +51,7 @@ CHECK sum(1 for r in hsi if r["why"] == "measured") >= 8
 # pointer to swing, so every drawn figure is absent rather than parked mid-box (the dash
 # convention, kept as None). The hull's own heading and bank still print -- they are
 # measurements of the hull, not marks the card made.
-CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None for r in hsi if r["why"] != "measured")
+CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["bear"] is None and r["place"] is None for r in hsi if r["why"] != "measured")
 CHECK all(r["cdil"] is not None and r["cdig"] is not None for r in hsi if r["why"] == "measured")
 # Wings level until the key lands, and hard after it: the hold carries the hull through
 # 150 deg of right bank and, past the 180 wrap, into left bank.
@@ -79,5 +79,18 @@ CHECK all((r["rollx"] > 0.0) == (r["rollptr"] > 0.0) for r in hsi if r["rollx"] 
 # stays within 5 deg of the 265 the bed asked for.
 CHECK all(abs(r["viewhdg"] - 265.0) < 5.0 for r in hsi)
 CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
+# The place mark (#1286) holds still while the hull falls over. The bearing to the deck is a
+# fact about where the deck is, so through 280 deg of bank and the wrap it stays on the 265
+# the bed asked for -- and the lozenge stays at the top of the card, within a few degrees of
+# the index the rose turns under. A mark that came round with the bank, or that was drawn at
+# an offset from the strip instead of at a bearing, moves here.
+CHECK all(abs(r["bear"] - 265.0) < 2.0 for r in hsi if r["bear"] is not None)
+CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 2.0 for r in hsi if r["place"] is not None)
+CHECK all(abs(r["place"][0]) < 0.12 * r["rad"] for r in hsi if r["place"] is not None)
+# WHY --hsi-log IS ON THE ARGS LINE. The [hsi] row is opt-in (#1255 put it behind the flag),
+# and this case reads nothing but that row: without the flag every CHECK above walks an empty
+# table, and every all() over it is vacuously true. That is how this case sat -- green in a
+# summary, pinning nothing -- for three commits, because its two EXPECTs are about the window
+# table and passed regardless. Noted so the next window-behind-a-flag case does not repeat it.
 FORBID error:
 FORBID FAILED

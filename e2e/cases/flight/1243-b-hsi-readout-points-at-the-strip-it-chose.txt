@@ -172,7 +172,7 @@ CHECK all((r["glidy"] > 0.0) == (r["path"] > 3.0) for r in hsi if r["why"] == "m
 CHECK all(r["ctr"][0] - r["rad"] >= r["at"][0] - 1.0 and r["ctr"][0] + r["rad"] <= r["at"][0] + r["size"][0] + 1.0 and r["ctr"][1] - r["rad"] >= r["at"][1] - 1.0 and r["ctr"][1] + r["rad"] <= r["at"][1] + r["size"][1] + 1.0 for r in hsi if r["ctr"] is not None)
 # A refusal draws no card, so it has no geometry at all to report -- not a bar parked
 # mid-box, not a centre, not a radius (the dash convention, kept as None).
-CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None for r in hsi if r["why"] != "measured")
+CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None and r["bear"] is None and r["place"] is None for r in hsi if r["why"] != "measured")
 # The crab dot's bearing against the nose's OWN compass heading, which comes from
 # render.cpp's surface frame rather than from hsi::measure() -- two independent readings of
 # which way the hull is going, agreeing within a few degrees. A dot plotted from an offset
@@ -185,6 +185,21 @@ CHECK all(abs(r["trk"] - r["viewhdg"]) < 10.0 for r in hsi if r["why"] == "measu
 # dot is nearly under the index, where its y IS the radius.)
 CHECK all(abs(r["crab"][1] + 0.78 * r["rad"]) <= 1.5 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0)
 CHECK all((r["crab"][0] > 0.0) == (((r["trk"] - r["viewhdg"] + 180.0) % 360.0) - 180.0 > 0.0) for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0)
+# The place mark (#1286): the bearing from the hull to the point dist= measures to, and the
+# lozenge the card drew at it. On THIS bed the two directional answers the card gives
+# coincide -- the hull sits on the strip's extended centreline flying 265, so the way to the
+# deck and the way a landing at the approached end is flown are the same number. That is
+# precisely why one mark was enough for an approach and was not enough across a country;
+# flight/1286-a owns the geometry where the two come apart.
+CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
+CHECK all(abs(r["bear"] - r["hdg"]) < 1.0 for r in hsi if r["bear"] is not None)
+# Dead ahead, so the lozenge sits on the index at top-dead-centre: its y IS the rose ring
+# (0.86 of the card radius) above the centre, and x is only the drift off the index -- 0.05 of
+# the radius is under 4 deg out there. This is also the one state where the mark meets the
+# index triangle (which reaches 0.905), and the three reading as one line -- nose, strip,
+# place -- is the point of an approach card.
+CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
+CHECK all(abs(r["place"][0]) < 0.05 * r["rad"] for r in hsi if r["place"] is not None)
 # The other window is still a docking panel: it kept answering about ports the whole
 # way through, including after the strip was picked.
 CHECK len(dockwin) >= 4
