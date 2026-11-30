@@ -24,9 +24,11 @@ from flatten_normals import flatten
 R = 0.35          # wheel radius (m) -- also PartDef.wheel_radius
 WIDTH = 0.22      # wheel width along the axle (X)
 STRUT = 0.4       # strut length up +Z
+STRUT_SIDE = 0.12  # strut post cross-section (m)
 STRUT_TOP = 0.65  # mount face height (the surface node sits here)
-SLEEVE = 0.10     # sleeve post side (m) -- under STRUT's 0.12 so it reads as a rod
-                  # sliding inside the drawn strut rather than a second strut
+SLEEVE = 0.10     # sleeve post side (m): narrower than the drawn strut so it reads
+                  # as a rod sliding inside it rather than as a second strut
+assert SLEEVE < STRUT_SIDE, "the sleeve must fit inside the drawn strut post"
 
 
 def main():
@@ -38,7 +40,7 @@ def main():
     wheel = trimesh.creation.cylinder(radius=R, height=WIDTH, sections=24)
     # trimesh's cylinder axis is Z; turn it onto X so the axle is X.
     wheel.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
-    strut = trimesh.creation.box(extents=[0.12, 0.12, STRUT])
+    strut = trimesh.creation.box(extents=[STRUT_SIDE, STRUT_SIDE, STRUT])
     strut.apply_translation([0, 0, STRUT_TOP - STRUT / 2])
     gear = trimesh.util.concatenate([wheel, strut])
     dst = ship(a.out, "meshes", "gear.obj", force=a.force)

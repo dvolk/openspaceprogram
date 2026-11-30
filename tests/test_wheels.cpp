@@ -4,10 +4,12 @@
 // fall-through) and the one-body application live in Vehicle::applyGroundForces
 // and are covered end-to-end by the runway e2e cases.
 //
-// Build & run (from repo root): make test_wheels   (or: make test)
+// Build & run (from repo root): make test_wheels   (or: make test). The sleeve
+// pin at the end reads res/shaders/partsShader.vs as text, so the cwd matters.
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include <glm/glm.hpp>
 
@@ -606,6 +608,27 @@ int main() {
                    "the shipped gear, parked: 44 mm of slide");
         CHECK_NEAR(wheel::visualSlide(0.15, 0.15 * wheel::kStopMax, 0.02), -0.0575, 1e-3,
                    "and at the stop: 57 mm up, not 150 mm down");
+    }
+
+    /* THE SLEEVE HAS TO STAY LIT (#1302). The oleo post is drawn as a unit mesh stretched
+       along +Z by the slide, so the model matrix handed to the shader is not orthonormal --
+       and this project's "Normal" uniform IS the model matrix (body.cpp DrawModelAt). The
+       cap's normal arrives with length == slide, which is 0.25..0.29 for the shipped gear
+       parked on the runway, and partsShader.fs clamps its light term into [0.15, 1.0], so
+       an un-normalized normal puts that 10x10 cm face at the dark floor exactly where the
+       strut meets the hull -- the one place the sleeve is supposed to be looking at. The
+       shader source is not compiled by any unit test, so the line is pinned as text. */
+    {
+        FILE *f = std::fopen("res/shaders/partsShader.vs", "r");
+        CHECK_TRUE(f != nullptr, "partsShader.vs readable");
+        if(f) {
+            char buf[4096];
+            const size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
+            buf[n] = '\0';
+            std::fclose(f);
+            CHECK_TRUE(std::strstr(buf, "normalize(Normal * vec4(normal, 0.0))") != nullptr,
+                       "partsShader.vs normalizes the model-transformed normal");
+        }
     }
 
     printf("test_wheels: %d checks, %d failures\n", g_checks, g_failures);

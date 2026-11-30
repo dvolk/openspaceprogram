@@ -830,6 +830,30 @@ int main() {
         CHECK(leg != nullptr && leg->sleeve.empty() && leg->sleeve_texture.empty());
     }
 
+    /* The sleeve CONTRACT, weighed on the art instead of asserted only in the draw
+       (#1302). Vehicle::Draw scales the sleeve along +Z by the spare stroke, so a post
+       authored anything other than z 0..1 draws the wrong length at every compression
+       and nothing else notices; and the gap it fills only closes if the gear's own
+       mesh top still sits at the node the sleeve hangs from. Art is hand-edited in this
+       repo -- the byte pin only catches a generator drifting -- so these are the checks
+       that redden a trimmed strut post or a re-scaled sleeve. load_parts_catalog also
+       refuses a def whose sleeve cannot reach, so the shipped catalogue loading at all
+       is part of the proof; these say WHICH way it would have refused. */
+    {
+        const PartDef *gd = cat.find("gear");
+        const Node *gn = gd == nullptr ? nullptr : gd->findSurfaceNode();
+        const MeshGeom sl = readMeshGeom("meshes/gear_sleeve.obj");
+        CHECK(sl.readable && sl.hasExtents);
+        CHECK(sl.readable && sl.hasExtents && near(sl.lo.z, 0.0) && near(sl.hi.z, 1.0));
+        CHECK(sl.readable && sl.hasExtents
+              && near(sl.lo.x, -0.05) && near(sl.hi.x, 0.05));
+        CHECK(gn != nullptr && gd != nullptr && gd->has_mesh_extents
+              && near(gn->pos.z, gd->mesh_max.z));
+        // The sleeve must stay the inner rod: narrower than the drawn strut post.
+        CHECK(gd != nullptr && sl.readable && sl.hasExtents
+              && sl.hi.x - sl.lo.x < gd->mesh_max.x - gd->mesh_min.x);
+    }
+
     /* TVC in the SHIPPED catalog (#442): the gimbals were hand-added to
        parts.json long after the generator learned them, so a generator that
        forgets a field silently deletes a ship's steering authority. Pin the
@@ -3587,6 +3611,37 @@ int main() {
               "\"sleeve\": \"s.obj\" } ] }",
               "parts: x in /tmp/test_shipload_numfield.json: \"sleeve\" and "
               "\"sleeve_texture\" must be set together" },
+            /* The rest of the sleeve contract (#1302). Vehicle::Draw hangs the post from
+               the part's surface node and scales it along +Z, so a def that mis-states
+               where that node is draws the sleeve somewhere else -- floating in the air or
+               buried in the hull -- instead of failing. These cases use the REAL gear mesh
+               so the load reaches the checks that run after the mesh is read (a bogus mesh
+               throws before them); the node is the one the shipped catalog authors. */
+            { "{ \"parts\": [ { \"name\": \"g\", \"type\": \"command\", "
+              "\"mesh\": \"meshes/gear.obj\", \"texture\": \"textures/gear.png\", \"mass\": 1.0, "
+              "\"nodes\": [{ \"id\": \"srf\", \"pos\": [0,0,0.65], \"dir\": [0,0,1], \"surface\": true }], "
+              "\"sleeve\": \"meshes/gear_sleeve.obj\", \"sleeve_texture\": \"textures/gear.png\" } ] }",
+              "parts: g in /tmp/test_shipload_numfield.json: \"sleeve\" needs a strut part" },
+            { "{ \"parts\": [ { \"name\": \"g\", \"type\": \"command\", "
+              "\"mesh\": \"meshes/gear.obj\", \"texture\": \"textures/gear.png\", \"mass\": 1.0, "
+              "\"wheel_radius\": 0.35, \"wheel_travel\": 0.4, \"wheel_spring\": 25000, "
+              "\"nodes\": [{ \"id\": \"ball\", \"kind\": \"ball\", \"pos\": [0,0,0], \"dir\": [0,0,1] }], "
+              "\"sleeve\": \"meshes/gear_sleeve.obj\", \"sleeve_texture\": \"textures/gear.png\" } ] }",
+              "parts: g in /tmp/test_shipload_numfield.json: \"sleeve\" needs a surface node" },
+            { "{ \"parts\": [ { \"name\": \"g\", \"type\": \"command\", "
+              "\"mesh\": \"meshes/gear.obj\", \"texture\": \"textures/gear.png\", \"mass\": 1.0, "
+              "\"wheel_radius\": 0.35, \"wheel_travel\": 0.4, \"wheel_spring\": 25000, "
+              "\"nodes\": [{ \"id\": \"srf\", \"pos\": [0.1,0,0.65], \"dir\": [0,0,1], \"surface\": true }], "
+              "\"sleeve\": \"meshes/gear_sleeve.obj\", \"sleeve_texture\": \"textures/gear.png\" } ] }",
+              "\"sleeve\" needs its surface node on the strut axis" },
+            /* 0.5 instead of 0.65: the node is on the axis but not where the mesh ends, so
+               the post would hang from inside the gear and leave the real gap open. */
+            { "{ \"parts\": [ { \"name\": \"g\", \"type\": \"command\", "
+              "\"mesh\": \"meshes/gear.obj\", \"texture\": \"textures/gear.png\", \"mass\": 1.0, "
+              "\"wheel_radius\": 0.35, \"wheel_travel\": 0.4, \"wheel_spring\": 25000, "
+              "\"nodes\": [{ \"id\": \"srf\", \"pos\": [0,0,0.5], \"dir\": [0,0,1], \"surface\": true }], "
+              "\"sleeve\": \"meshes/gear_sleeve.obj\", \"sleeve_texture\": \"textures/gear.png\" } ] }",
+              "\"sleeve\" needs its surface node flush with the mesh top" },
         };
         for(size_t k = 0; k < sizeof(catcases) / sizeof(catcases[0]); k++) {
             std::ofstream f(bad);

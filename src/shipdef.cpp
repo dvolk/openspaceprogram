@@ -1135,6 +1135,37 @@ PartsCatalog load_parts_catalog(const char *path) {
             d.has_mesh_extents = true;
         }
 
+        /* THE SLEEVE'S CONTRACT (#1302). Vehicle::Draw hangs the sleeve on the part's
+           surface node and stretches it along local +Z by the spare stroke, so three
+           things have to be true of the art: the part is a strut part at all (slide is
+           0 for anything else, so the sleeve would be dead weight), its surface node
+           lies ON the strut axis facing +Z, and the part's own mesh top is flush with
+           that node -- which is the very assumption that made the slide open a gap.
+           Art authored otherwise draws a rod out of the part's flank (the leg's node
+           sits at x=-0.986 facing -X) or leaves a hole the sleeve was meant to fill,
+           and neither shows up in a catalogue diff. Refuse it here, where the def can
+           be named, instead of drawing nonsense. */
+        if(!d.sleeve.empty()) {
+            if(!d.isGearWheel() && !d.isLeg()) {
+                throw std::runtime_error(ctx + "\"sleeve\" needs a strut part "
+                                              "(\"wheel_radius\" or \"leg_foot\" > 0)");
+            }
+            const Node *srf = d.findSurfaceNode();
+            if(srf == nullptr) {
+                throw std::runtime_error(ctx + "\"sleeve\" needs a surface node to hang from");
+            }
+            if(std::fabs(srf->pos.x) > 1e-9 || std::fabs(srf->pos.y) > 1e-9
+               || glm::length(srf->dir - glm::dvec3(0.0, 0.0, 1.0)) > 1e-9) {
+                throw std::runtime_error(ctx + "\"sleeve\" needs its surface node on the "
+                                              "strut axis (pos x/y == 0, dir +Z)");
+            }
+            if(!d.has_mesh_extents || std::fabs(srf->pos.z - d.mesh_max.z) > 1e-6) {
+                throw std::runtime_error(ctx + "\"sleeve\" needs its surface node flush with "
+                                              "the mesh top (the slide moves the mesh down "
+                                              "from there)");
+            }
+        }
+
         cat.parts.push_back(d);
     }
     return cat;

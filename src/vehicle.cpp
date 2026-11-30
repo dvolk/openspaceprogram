@@ -8126,20 +8126,22 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
            the part's surface node and scale it to the slide, so it fills exactly the air
            the slide opened and the strut meets the hull again at any compression. The
            mount end never moves -- node, attach and collision hull keep the part's
-           nominal pose -- so picking and physics are untouched, and a strut solid on its
-           bump stop (slide <= 0) needs no sleeve: its own mesh already reaches past the
-           mount. */
+           nominal pose -- so picking and physics are untouched.
+           slide <= 0 draws no sleeve because the mesh top has already gone PAST the
+           mount: at comp = 1.25 x travel the post ends up ~0.12 m inside the hull,
+           which is #1216/#1268's bottoming-out regime, not something this fills.
+           load_parts_catalog refuses a sleeve whose node is off the strut axis or not
+           flush with the mesh top, so the geometry below cannot be nonsense. */
         if(slide > 0.0 && p->sleeve != nullptr) {
             const Node *srf = p->def->findSurfaceNode();
-            if(srf != nullptr) {
-                const glm::dmat4 sleeveModel =
-                    glm::translate(pp) * glm::dmat4(pr)
-                    * glm::translate(srf->pos)
-                    * glm::translate(glm::dvec3(0.0, 0.0, -slide))
-                    * glm::scale(glm::dvec3(1.0, 1.0, slide));
-                DrawModelAt(camera, p->sleeve, p->body->shader, p->sleeve_texture,
-                            sleeveModel, sunlightVec, shadow, xformShip);
-            }
+            assert(srf != nullptr);
+            const glm::dmat4 sleeveModel =
+                glm::translate(pp) * glm::dmat4(pr)
+                * glm::translate(srf->pos)
+                * glm::translate(glm::dvec3(0.0, 0.0, -slide))
+                * glm::scale(glm::dvec3(1.0, 1.0, slide));
+            DrawModelAt(camera, p->sleeve, p->body->shader, p->sleeve_texture,
+                        sleeveModel, sunlightVec, shadow, xformShip);
         }
 
         /* Deployed canopy (PartDef.chute_mesh): a quad at the canopy anchor. Placeholder
