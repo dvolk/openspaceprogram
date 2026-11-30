@@ -352,11 +352,21 @@ inline glm::dvec3 dragForce(const DragAtmosphere &a, double cd, double area,
    from ahead, so v_rel points BACKWARD: a nose above the flow has v_rel leaning
    DOWN, i.e. dot(v_rel, up) < 0, hence the negated up term. BETA needs no such
    flip -- v_rel leaning toward +right already means the wind arrives from the
-   ship's right, which IS the conventional positive sideslip. */
+   ship's right, which IS the conventional positive sideslip.
+
+   WHAT TO HAND IT AS `right`: the PILOT's right, not the hull's +X. faceAlong()
+   builds the ship basis as nose +Z, up +Y, +X = up x nose, which is the pilot's
+   LEFT (tests/test_scenarios.cpp pins that faceAlong fact, and the bed turns'
+   signs are negated because of it). Passing shipRot[0] here mirrors Beta while
+   leaving alpha correct, which is #1225: every readout printed the wind on the
+   opposite side to this comment. The aero pass now passes -shipRot[0], and
+   SilhouetteMemo's key and flowDirection()'s rebuild move with it, so the
+   direction sampled is the same vector and every force is bit-identical -- only
+   the number a pilot reads moves. */
 struct AeroFrame {
     double v = 0.0;         // speed |v_rel|
     double alpha = 0.0;     // angle of attack, rad; + = nose above flight path
-    double beta = 0.0;      // sideslip, rad; + = flow from the ship's right
+    double beta = 0.0;      // sideslip, rad; + = flow arriving from the pilot's right
     bool valid = false;     // false when v=0 or the nose axis is degenerate
     /* False when the flow lies within kBetaIllCondDeg of the hull's UP axis: beta's
        two atan2 arguments are the flow's nose and right components, and both vanish
@@ -390,7 +400,9 @@ inline AeroFrame aeroFrame(const glm::dvec3 &v_rel,
 }
 
 /* The inverse of those two angles: the unit flow direction that aeroFrame()
-   would report as (alpha, beta). Exact everywhere except the corner where both
+   would report as (alpha, beta). Pass the SAME `right` axis that built the angles
+   -- a key from one axis and a rebuild from the other samples the mirror image.
+   Exact everywhere except the corner where both
    reach +-90: the direction is built from their TANGENTS, and at the rim both are
    infinite -- only their ratio says which broadside direction it is, so that one
    point is ambiguous (SilhouetteMemo keeps its chart inside +-75 for the same

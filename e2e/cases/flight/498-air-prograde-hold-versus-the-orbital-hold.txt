@@ -1,5 +1,5 @@
 NAME air-prograde-hold-versus-the-orbital-hold
-CLAIM Latched to the AIR's prograde, a skiff spawned 8 deg off the wind puts its nose on the air and holds it there (Beta -0.0 deg on every row past t = 6 s, slew error 0.0025 rad); pressing Z at 20 s hands the same hull to the ORBIT's prograde and it settles 5.6 deg off the wind and stays there for a minute -- two holds, two aims, and only one of them is the direction a plane flies.
+CLAIM Latched to the AIR's prograde, a skiff spawned 8 deg off the wind puts its nose on the air and holds it there (Beta within half a degree on every row past t = 6 s, slew error 0.0025 rad); pressing Z at 20 s hands the same hull to the ORBIT's prograde and it settles 5.6 deg off the wind and stays there for a minute -- two holds, two aims, and only one of them is the direction a plane flies.
 KIND invariant
 # WHY THIS CASE EXISTS. #498's first half -- an air-relative marker and readout -- landed
 # months ago (flight/498-surface-prograde pins aprg= against prg=). The half that stayed
@@ -24,9 +24,12 @@ KIND invariant
 #
 # MEASURED (this build, under the harness; Beta from [drag], E = the nose-to-target angle
 # from [slew], 200 air-prograde rows and 500 prograde rows):
-#   air-prograde  t= 0.1..20.0   E 0.1330 -> 0.0025 rad      Beta -3.6 at t=1, -0.0 from t=6
+#   air-prograde  t= 0.1..20.0   E 0.1330 -> 0.0025 rad      Beta +4.2 at t=1, 0.0 (+-.4) from t=6
 #   Z pressed at t=20.0
-#   prograde      t=20.1..70.0   E 0.7719 -> 0.3427 -> 0.8043   Beta -6.1..-5.5 from t=22 on
+#   prograde      t=20.1..70.0   E 0.7719 -> 0.3427 -> 0.8043   Beta +5.5..+6.4 from t=22 on
+# The signs are the #1225 convention (+Beta = the air arriving from the pilot's right),
+# which is why they read positive where this case first quoted them negative. The magnitudes
+# did not move: the flip is at the ship's call site, and the hull was doing the same flying.
 # The conic hold's E does not converge either way: the hull swings toward the target for a
 # few seconds (0.77 -> 0.34 by t=21), then the target -- which is the ground's motion, not
 # the plane's -- walks back off it (0.44 at t=30, 0.76 at t=45, 0.8043 at t=70 and still
@@ -74,9 +77,12 @@ CHECK all(s["E"] < 0.02 for s in slew if s["mode"] == "air-prograde" and s["t"] 
 # The orbit hold, same hull, one key press later: it puts the nose 5.6 deg off the wind and
 # holds it there, while never getting inside 0.34 rad of the thing it is aiming at. The Beta
 # floor is the player-visible half -- a plane whose autopilot makes it fly sideways -- and
-# 4.0 is 1.6 deg inside the measured -5.5..-6.1, so a hull that stopped sideslipping reddens
-# this rather than quietly proving the two holds had collapsed into one.
-CHECK all(d["beta"] < -4.0 for d in drag if d.get("beta") is not None and d["t"] >= 22)
+# 4.0 is 1.5 deg inside the measured +5.5..+6.4, so a hull that stopped sideslipping reddens
+# this rather than quietly proving the two holds had collapsed into one. The SIGN is the
+# #1225 convention: positive means the air arrives from the pilot's right, i.e. the orbital
+# hold has the nose left of its own flight path. The sign test in words, with the wind as the
+# only air motion and no ship velocity to confuse the frame, lives in flight/1225-a/b.
+CHECK all(d["beta"] > 4.0 for d in drag if d.get("beta") is not None and d["t"] >= 22)
 # The hold never acquires its target: 0.3427 rad is the closest it ever comes, and 0.25
 # leaves 27% of room under that rather than the 12% a 0.3 floor would. The trough sits at
 # t = 21.8, so a window cut that moves by a second does not decide which sample owns it.

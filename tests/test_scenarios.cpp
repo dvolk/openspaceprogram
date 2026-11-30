@@ -2667,6 +2667,13 @@ static void check_bed_state() {
     const glm::dmat3 level = faceAlong(flow, up);
     const glm::dvec3 left = level[0], top = level[1], nav = level[2];
 
+    /* AeroFrame asked the way THE SHIP asks it (vehicle.cpp's applyAeroForce): the
+       yaw-plane angle is measured against the pilot's RIGHT, which faceAlong builds
+       as -X of the hull basis (#1225). Routing every ask below through this helper
+       is what stops this test restating the law with the other hand -- three files
+       used to state two conventions, and that is how the readout got wrong. */
+    auto shipFrame = [&](const glm::dmat3 &m) { return aeroFrame(flow, -m[0], m[1], m[2]); };
+
     /* roll + drops the RIGHT wing: the top tips toward -X (the pilot's right) and the
        nose does not move at all. */
     const glm::dmat3 bank = bedHullTurns(level, 20.0, 0.0, 0.0);
@@ -2698,7 +2705,7 @@ static void check_bed_state() {
     const glm::dmat3 down = bedHullTurns(level, 0.0, 0.0, -6.0);
     CHECK_NEAR(glm::dot(down[2], top), -std::sin(6.0 * rad), 1e-12,
                "aoa -6 drops the nose below the flow");
-    const AeroFrame fr = aeroFrame(flow, inc[0], inc[1], inc[2]);
+    const AeroFrame fr = shipFrame(inc);
     CHECK_TRUE(fr.valid, "the law can read this attitude");
     CHECK_NEAR(glm::degrees(fr.alpha), 4.0, 1e-9, "aoa=4 reads AoA +4.0 in drag.h's own frame");
     CHECK_NEAR(glm::degrees(fr.beta), 0.0, 1e-9, "and Beta stays zero");
@@ -2711,20 +2718,21 @@ static void check_bed_state() {
        one-field-two-meanings inside the ASK rather than the readout. */
     for(const double bank : { 0.0, 30.0, 90.0, 180.0 }) {
         const glm::dmat3 t = bedHullTurns(level, bank, 0.0, 4.0);
-        CHECK_NEAR(glm::degrees(aeroFrame(flow, t[0], t[1], t[2]).alpha), 4.0, 1e-9,
+        CHECK_NEAR(glm::degrees(shipFrame(t).alpha), 4.0, 1e-9,
                    "a bank never shortens the asked incidence");
     }
     /* Both at once, which is what a polar sweep actually asks for: an incidence held
        against a sideslip. The two are not symmetric -- drag.h reads each as an angle in
        its own projection plane, so an incidence leaves alpha exactly as asked whatever the
        yaw does, while the same yaw reads 3.007 rather than 3.000 once 4 deg of incidence
-       tilts the flow out of the yaw plane: the row's beta is atan(tan(yaw) / cos(aoa)).
+       tilts the flow out of the yaw plane: the row's beta is -atan(tan(yaw) / cos(aoa)) --
+       negative, because a nose yawed RIGHT means the air arrives from the LEFT (#1225).
        Hold aoa while sweeping yaw; do not try to hold beta while pitching. */
     const glm::dmat3 both_angles = bedHullTurns(level, 0.0, 3.0, 4.0);
-    const AeroFrame fr2 = aeroFrame(flow, both_angles[0], both_angles[1], both_angles[2]);
+    const AeroFrame fr2 = shipFrame(both_angles);
     CHECK_NEAR(glm::degrees(fr2.alpha), 4.0, 1e-9, "aoa still reads exactly 4 next to a 3 deg yaw");
-    CHECK_NEAR(glm::degrees(fr2.beta), 3.0, 1e-2, "the yaw still reads 3, to the deg or so"
-               " an incidence adds in the projection plane");
+    CHECK_NEAR(glm::degrees(fr2.beta), -3.0, 1e-2, "the yaw still reads 3 deg, signed - because"
+               " the wind is on the left, and an incidence adds in the projection plane");
     /* The one leak, stated rather than hidden. Ask a bank AND a sideslip together and the
        hull already reads alpha = atan2(sin(yaw) x sin(bank), cos(yaw)) before any
        incidence: -2.543 deg at yaw=-6 roll=25, and a full 8 at roll=90, where the
@@ -2735,20 +2743,33 @@ static void check_bed_state() {
     const double leak = std::atan2(std::sin(-6.0 * rad) * std::sin(25.0 * rad),
                                    std::cos(-6.0 * rad)) / rad;
     const glm::dmat3 noinc = bedHullTurns(level, 25.0, -6.0, 0.0);
-    CHECK_NEAR(glm::degrees(aeroFrame(flow, noinc[0], noinc[1], noinc[2]).alpha), leak, 1e-9,
+    CHECK_NEAR(glm::degrees(shipFrame(noinc).alpha), leak, 1e-9,
                "a bank crossed with a sideslip leaks into the measured incidence");
     const glm::dmat3 leaked = bedHullTurns(level, 25.0, -6.0, 8.0);
-    CHECK_NEAR(glm::degrees(aeroFrame(flow, leaked[0], leaked[1], leaked[2]).alpha), leak + 8.0,
+    CHECK_NEAR(glm::degrees(shipFrame(leaked).alpha), leak + 8.0,
                1e-9, "and aoa=8 adds exactly 8 deg on top of that leak");
     /* The bank-alone and yaw-alone cases stay clean, which is why the pair above is worth
        calling out rather than the general case: a sideslip with the wings level leaks no
        alpha, and an incidence with the nose on the track leaks no sideslip. */
     const glm::dmat3 bankonly = bedHullTurns(level, 25.0, 0.0, 0.0);
-    CHECK_NEAR(glm::degrees(aeroFrame(flow, bankonly[0], bankonly[1], bankonly[2]).alpha),
+    CHECK_NEAR(glm::degrees(shipFrame(bankonly).alpha),
                0.0, 1e-9, "a bank alone makes no incidence");
     const glm::dmat3 yawonly = bedHullTurns(level, 0.0, -6.0, 0.0);
-    CHECK_NEAR(glm::degrees(aeroFrame(flow, yawonly[0], yawonly[1], yawonly[2]).alpha),
+    CHECK_NEAR(glm::degrees(shipFrame(yawonly).alpha),
                0.0, 1e-9, "and a sideslip alone makes no incidence either");
+    /* THE CONVENTION, IN WORDS (#1225) -- the sentence every readout has to keep true.
+       yaw - sends the nose to the pilot's LEFT while the path keeps going, so the air
+       arrives from their RIGHT, and Beta reads POSITIVE. Reversing yaw flips it: the
+       `slip` basis two blocks up has the nose right of the track, and its beta is the
+       same number negative. That is what a pilot trims against, and it is carried by the
+       SURFACE window's Beta row, [surfinfo] beta=, --drag-log's Beta=, and the flight
+       recorder's beta= column. e2e flight/1225-a pins the same sentence through the
+       log with an authored wind on a parked hull, where there is no velocity of the
+       ship's own to confuse which side the air came from. */
+    CHECK_NEAR(glm::degrees(shipFrame(yawonly).beta), 6.0, 1e-9,
+               "a wind arriving from the pilot's right reads Beta > 0 (#1225)");
+    CHECK_NEAR(glm::degrees(shipFrame(bedHullTurns(level, 0.0, 6.0, 0.0)).beta), -6.0, 1e-9,
+               "and the same hull yawed the other way, wind from the left, reads Beta < 0");
 
     /* And the order a player reads it in: the yaw happens in the AIMED frame, then the
        bank about the new nose. Bank first and the yaw runs about a banked up axis --

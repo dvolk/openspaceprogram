@@ -203,16 +203,19 @@ static void teardown(Bench &b) {
 }
 
 /* Fly the hull at (speed, alpha, beta) and step the aero pass once. The hull sits at
-   the identity pose with no spin, so frame S is the world and the ship axes are x
-   right, y up, z nose. flowDirection() is drag.h's own inverse of aeroFrame's two
+   the identity pose with no spin, so frame S is the world and the ship axes are +Z
+   nose, +Y up and +X = up x nose, which faceAlong builds on the PILOT'S LEFT. That is
+   why flowDirection() is asked with -x below: the ship measures its angles against the
+   pilot's right (#1225), so the bench's `betaDeg` is the same number --drag-log prints
+   rather than its mirror. flowDirection() is drag.h's own inverse of aeroFrame's two
    angles, so the bench asks for an angle by NAME instead of hand-building the vector
-   and hoping. `pitchRate` is rad/s about the ship's RIGHT axis -- the rate column
+   and hoping. `pitchRate` is rad/s about the ship's +X -- the rate column
    (test_rate_column); at 0 it is exactly the steady stream every pin above assumes. */
 static void fly(Vehicle *v, double speed, double alphaDeg, double betaDeg,
                 double pitchRate = 0.0) {
     const double a = std::numbers::pi / 180.0 * alphaDeg;
     const double bt = std::numbers::pi / 180.0 * betaDeg;
-    const glm::dvec3 flow = flowDirection(a, bt, glm::dvec3(1, 0, 0),
+    const glm::dvec3 flow = flowDirection(a, bt, glm::dvec3(-1, 0, 0),
                                           glm::dvec3(0, 1, 0), glm::dvec3(0, 0, 1));
     assert(glm::length(flow) > 0.0);
     v->setVelocity(flow * speed);
@@ -1950,16 +1953,20 @@ static void test_neutral_fin_alpha_gate() {
     auto side = [&](double trimDeg, double beta) {
         fin->trimDeg = trimDeg;
         fly(b.v, 200.0, 0.0, beta);
-        return b.v->lastAeroForce.x;
+        return b.v->lastAeroForce.x;    // along the hull's +X, i.e. the pilot's LEFT
     };
     const double n15 = side(0.0, 15.0);
     const double c15 = side(glm::degrees(1e-12), 15.0);
     printf("[fin] beta 15 at 200 m/s: uncommanded side %10.2f N   1e-12 rad trim %10.2f N"
            "   jump %10.2f N\n", n15, c15, c15 - n15);
     /* Uncommanded, a fin standing in a 15 deg sideslip adds exactly nothing: what is
-       left is the pod's own form drag off the nose. */
-    CHECK_NEAR(n15, -4946.76, 0.01, "an uncommanded fin makes no side force at all");
-    CHECK_NEAR(c15, -96896.19, 0.01, "a 1e-12 rad command buys the whole weathervane");
+       left is the pod's own form drag off the nose. The SIGNS of both figures are what
+       fly()'s #1225 flip moved: beta 15 now means the air arrives from the pilot's right,
+       so the along-+X (pilot's-left) force component is positive. Measured bit-identical
+       to the old -4946.76 / -96896.19 in magnitude, which is the claim the flip makes --
+       the sampled flow is the same vector, mirrored only in the name of its angle. */
+    CHECK_NEAR(n15, +4946.76, 0.01, "an uncommanded fin makes no side force at all");
+    CHECK_NEAR(c15, +96896.19, 0.01, "a 1e-12 rad command buys the whole weathervane");
     CHECK_TRUE(std::fabs(c15) > 19.0 * std::fabs(n15),
                "so the law jumps by 20x the ship's own side force on a command of nothing");
 

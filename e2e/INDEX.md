@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 525 |
+| `invariant` | a behaviour or a player route the game must keep | 527 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 75 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **622** |
+| | **total** | **624** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (237)
+## flight (239)
 
 | case | kind | pins |
 |---|---|---|
@@ -99,11 +99,11 @@ judgement. Select by number, name or path, e.g.
 | `flight/461-pad-def-attitude-starts-level.txt` | invariant | A ship def can ask for its pad attitude, so a winged airframe starts with its nose on the horizon and its wings level instead of standing on its tail. |
 | `flight/472-scripted-cadence-across-a-load.txt` | invariant | A scripted run keeps printing its logs at an exact cadence through a quickload that rewinds the sim clock, and keeps printing them after it. |
 | `flight/472-scripted-paused-sim-says-so.txt` | harness | A scripted run whose sim never advances prints the rows AND says the run measured nothing, instead of exiting 0 on a frozen world. |
-| `flight/485-per-surface-alpha.txt` | golden | The [surface] row #485 adds quotes all ten lifting or steering parts of the skiff on every --drag-log sample -- each one's own angle of attack signed into SHIP axes plus the dynamic pressure of the flow standing at it -- so a mirrored twin pair reads alike (wing_l and wing_r within 0.3 deg while the airframe is in the flow), the tailplane's -5 deg mount incidence shows as a 4.9-6.0 deg gap between tail and wing, the fin's angle IS the sideslip it is weathervaning against (within 1.2 deg of -Beta on rows over 4 deg), and each part's q matches 0.5*rho*v^2 inside 8%. |
+| `flight/485-per-surface-alpha.txt` | golden | The [surface] row #485 adds quotes all ten lifting or steering parts of the skiff on every --drag-log sample -- each one's own angle of attack signed into SHIP axes plus the dynamic pressure of the flow standing at it -- so a mirrored twin pair reads alike (wing_l and wing_r within 0.3 deg while the airframe is in the flow), the tailplane's -5 deg mount incidence shows as a 4.9-6.0 deg gap between tail and wing, the fin's angle IS the sideslip it is weathervaning against (within 1.2 deg of Beta on rows over 4 deg), and each part's q matches 0.5*rho*v^2 inside 8%. |
 | `flight/490-skiff-trim-and-weathervane.txt` | golden | The skiff is the airframe the aero design point was written for: 568 kg on 24 m2 of AR-10.7 wing, a command pod stacked on a jet fuel tank, spawned at 80 m/s and 8.5 km, given full throttle for 20 s and then left alone: it trades that excess through one phugoid of 60..107 m/s and 8421..8905 m while its angle of attack never leaves +2.4..+3.1 deg, and settles back to +2.4..+2.5 with +0.55 m of static margin and the hull's along-flow bill BEHIND its balance point on every row. One second of rudder puts 5.2 deg of sideslip on it and the weathervane has it back inside 0.2 deg by t=37 s. On cruise rows the hull bill is Cd 0.37 on 0.80-0.81 m2, where the smooth spindle this replaced paid 0.11 on 0.87. |
 | `flight/492-elevator-trim.txt` | golden | The same 569 kg skiff, with 12 deg of elevator trim authored on the parts and nothing else changed, holds +4.7..+6.0 deg of angle of attack through its phugoid with the stick released: the download that trims this airframe comes from deflection, and the standing bill is real (0.34-0.51 m2 of induced CdA while the hull is pointing into the flow, 0.87 the instant the rudder is kicked). The gravity-keyed bed spawns it at 80 m/s of GROUND speed, and Kerbin's column is worth 31.6 m/s at that band -- 19 deg off the spawn heading -- so the hull arrives with 52 m/s of air and this run stays inside its envelope and settles back after the kick. |
 | `flight/498-air-hold-arrives-from-the-keyboard.txt` | invariant | Y in a flying skiff latches the AIR-prograde hold and a second press releases it: the toast fires, [slew] prints mode=air-prograde only between the two presses, and the law's own target vector is the hull's air-relative velocity (dot(nose, target) >= 0.99999), not the conic's. |
-| `flight/498-air-prograde-hold-versus-the-orbital-hold.txt` | invariant | Latched to the AIR's prograde, a skiff spawned 8 deg off the wind puts its nose on the air and holds it there (Beta -0.0 deg on every row past t = 6 s, slew error 0.0025 rad); pressing Z at 20 s hands the same hull to the ORBIT's prograde and it settles 5.6 deg off the wind and stays there for a minute -- two holds, two aims, and only one of them is the direction a plane flies. |
+| `flight/498-air-prograde-hold-versus-the-orbital-hold.txt` | invariant | Latched to the AIR's prograde, a skiff spawned 8 deg off the wind puts its nose on the air and holds it there (Beta within half a degree on every row past t = 6 s, slew error 0.0025 rad); pressing Z at 20 s hands the same hull to the ORBIT's prograde and it settles 5.6 deg off the wind and stays there for a minute -- two holds, two aims, and only one of them is the direction a plane flies. |
 | `flight/498-air-retrograde-aims-behind-the-nose.txt` | invariant | Latched to the air RETROGRADE, the law's target vector is anti-parallel to the hull's own nose (dot(nose, target) <= -0.9 on every row), while the same hull under the air prograde hold puts the same dot at +0.998. The sign is the whole of what the mode adds, so it is what gets pinned. |
 | `flight/498-surface-prograde.txt` | invariant | A plane cruising inside an atmosphere reads two different progrades: the air-relative one sits 4.85-5.05 deg off the nose -- the same angle the aero law calls its angle of attack -- while the conic one sits 30.5-31.7 deg off, because the conic points where the ground is going rather than where the plane is flying. |
 | `flight/541-booster-root-decoupler.txt` | invariant | Pressing a stage on a ship whose root part is the decoupler says which part cannot separate, instead of claiming the ship has run out of stages. |
@@ -222,6 +222,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1219-a-hinge-cannot-snap-past-its-rate.txt` | invariant | Every control surface moves at or under its authored hinge rate, and its travel stop is still reachable -- the [ctrl] row's maxrate= witness never exceeds the shipped 600 deg/s default. |
 | `flight/1221-drag-row-names-the-speed-it-billed.txt` | invariant | The [drag] row prints the air-relative speed its own forces and Mach were paid on (tas=) and the flow-frame force pair behind Ld= (FlowL=/FlowD=), and those close against \|F\| on every billed row. |
 | `flight/1223-a-start-ship-spawns-at-an-angle-of-attack.txt` | invariant | aoa= hands the hull the angle of attack the aero law measures (+ = nose above the flow), while pitch= leaves that angle at zero and moves the flight path instead. |
+| `flight/1225-a-wind-on-the-pilots-left-reads-beta-negative.txt` | invariant | A hull parked on Kerbin's northern airstrip prints a negative Beta, because the authored east wind arrives from the west and the west is 54 deg to the pilot's left. |
+| `flight/1225-b-wind-on-the-pilots-right-reads-beta-positive.txt` | invariant | A hull parked on Kerbin's equatorial airstrip prints a positive Beta, because the authored east wind arrives from the west and the west is 75 deg to the pilot's right. |
 | `flight/1236-xr2-takes-off-and-holds-its-line.txt` | golden | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
 | `flight/1243-a-target-window-defaults-to-no-plan.txt` | invariant | A selected target says why it has no plan, and the checkbox is what buys the plan back. |
 | `flight/1243-b-hsi-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets an HSI card whose needles point at the strip it chose, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over. |

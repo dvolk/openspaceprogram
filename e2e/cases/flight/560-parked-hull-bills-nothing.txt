@@ -41,25 +41,32 @@ EXPECT [drag]
 # while every physics claim it makes stayed true. The settled rows are now the last 15 the run
 # logs (t=11..25 at today's rate), and the settle is pinned on its own below, with room instead of
 # a cliff. --sim-steps, not --timeout: the settle is chaotic, and a wall-clock log gate samples
-# it at a different phase each run. Logic-tick gating puts the rows at t=1..N identically.
+# it at a different phase each run. Logic-tick gating puts the rows at t=1..N identically --
+# which is worth saying precisely, because three runs of this rig print the same 25 rows at
+# t=1..25 while the hull inside them twitches on a different tick each time (#1322).
 CHECK len(drag) >= 10
 # THE SETTLE, named. The hull first reads 0.00 m/s at t=6 and the pin gives it 8. It does not
 # STAY there until t=9: #945 leaves the parts behind others out of the cd vote, so a parked hull's
 # Cd falls from 1.100 to 0.389 at the SAME billed area (A= prints 0.81 before and 0.82 after) and
 # the wind's force on it drops 31.0 -> 17.2 N. Less force means less aerodynamic damping of the
-# landing-gear settle, and its tail creeps -- measured t=7 0.01, t=8 0.02, then 0.00 from t=9. So
-# the pin the tail below depends on is not "when does it first read zero" but "when does it stop
-# carrying any ground speed at all", and that is given t <= 12 (measured 8). Twelve seconds is not
-# a hiding place -- a hull parked on landing gear in 5.8 m/s of air that needs longer than that to
-# stop moving is a different physics story, and it deserves a red case that says which. (Whether
-# the creeping ticks are real is #856's open question, not this case's.)
+# landing-gear settle, and its tail creeps. What creeps is now measured, not assumed: three
+# identical runs of this rig (same binary, same --sim-steps 1500; tmp/night14/v_560_1..3.log) put
+# a 0.01..0.02 m/s row at t=17, at t=20 and at t=23. The twitch lands on a DIFFERENT TICK each
+# run, so the old "no row carries speed past t=12" pin was a bet on a random tick -- the same
+# mistake the header above calls out, two rows further down. The tail is therefore pinned by
+# MAGNITUDE instead: nothing past the settle carries more than 0.03 m/s (half the wind's own
+# 5.8), and at most 4 rows in the last 15 carry a hundredth or more. Whether a parked hull should
+# twitch at all is #856's question, and #1322 now carries this measurement.
 CHECK first([d["t"] for d in drag if d["v"] == 0.0]) <= 8.0
-CHECK max([d["t"] for d in drag if d["v"] != 0.0]) <= 12.0
+CHECK all(d["v"] <= 0.03 for d in drag[-15:])
+CHECK len([d for d in drag[-15:] if d["v"] >= 0.01]) <= 4
 # And the tail the other CHECKs weigh must start after the settle whatever the row rate: if the
 # log ever prints more rows per second, drag[-15] moves toward the end (still settled); if it
 # prints FEWER, this fails loudly instead of letting a settling row pose as a settled one.
 CHECK drag[-15]["t"] >= 9.0
-CHECK all(d["v"] == 0.0 for d in drag[-15:])
+# (The old `d["v"] == 0.0` for the whole tail is gone rather than widened: the tolerance pin
+# two lines up already says what is true -- at rest within the twitch -- and an exact-zero pin
+# on a tail whose twitch lands on a random tick is a coin flip, not a claim.)
 # WHAT THE FLOW IS: the row's |v| is the hull over the ground (0.00) and its Mach is over the
 # air (tick.cpp says so explicitly), so Mach x a is the air coming at a parked hull. Measured
 # 5.80 m/s against the authored 5.82 the profile implies at 260.8 m -- which is the wind feature

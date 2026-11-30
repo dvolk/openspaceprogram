@@ -1,0 +1,53 @@
+# The other half of #1225's sentence. flight/1225-a parks a hull where Kerbin's due-east
+# deck wind arrives 54 deg to the pilot's LEFT and reads a NEGATIVE Beta; this one parks a
+# hull where the same wind arrives 75 deg to the pilot's RIGHT, and the readout has to flip.
+# A single case cannot pin a convention -- one row is satisfied by dropping the sign, and
+# that is how the bug survived: every beta CHECK in the battery except one used abs().
+#
+# THE RIG. A parked hull, because a flying bed aims the hull through the air and its own
+# velocity hides the wind (the ticket's dead end). `skiff_gear` stands on equator_airstrip
+# (-1.0 / 230.2865, a deck 51.0 m above Kerbin's sea) with its nose at hdg ~195. Kerbin
+# authors 5.16 m/s of EAST air at this deck, so the air blows toward the east and arrives
+# from the west -- azimuth 270 -- which is 75 deg COUNTERclockwise from the nose, and
+# counterclockwise on a compass is the pilot's RIGHT. Conventional sideslip is positive for
+# a wind off the right, so Beta reads +74.6 here against -53.9 at the northern strip.
+#
+# WHY THE HULL IS ALLOWED TO CREEP. A parked plane weathervanes in a wind: hdg walks
+# 195.19 -> 197.09 over these 8 s, and beta tracks it (74.03 -> 72.94), which is what
+# #1321 is about. The precision here is therefore RELATIVE -- beta against the row's own
+# hdg, inside 0.3 deg -- and the absolute bands are loose enough that #1321 moving the creep
+# will not move this case. The sign is not loose: it is the ticket.
+NAME wind-on-the-pilots-right-reads-beta-positive
+CLAIM A hull parked on Kerbin's equatorial airstrip prints a positive Beta, because the authored east wind arrives from the west and the west is 75 deg to the pilot's right.
+KIND invariant
+ARGS --timeout 8 --info-log --orbit-interval 1
+ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=equator_airstrip
+EXPECT [surfinfo]
+CHECK len(surf) >= 6
+CHECK all(s["sit"] == "landed" for s in surf)
+# The strip is the one the row says it is, so the hdg band below means this site's geometry
+# and not whichever pad the spawn fell back to.
+CHECK all(abs(s["lat"] + 1.0) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 230.2865) < 0.01 for s in surf)
+# THE FLOW IS THE WIND, due east: no north leg, 5.16 m/s at this deck, and the airspeed a
+# parked hull reads agrees, so the arrival direction really is 270.
+CHECK all(5.0 < s["wind_east"] < 5.4 for s in surf)
+CHECK all(s["wind_north"] == 0.0 for s in surf)
+CHECK all(5.0 < s["tas"] < 5.5 for s in surf)
+CHECK all(s["beta"] is not None for s in surf)
+CHECK all(194.0 < s["hdg"] < 199.0 for s in surf)
+# THE CONVENTION, AS ARITHMETIC: beta = 270 - hdg, clockwise-positive, which here is +74
+# because the nose sits 74 deg COUNTERclockwise of where the air comes from. First row
+# skipped (t < 1.5): still settling onto the gear, where hdg itself moves 0.25 deg.
+CHECK all(abs(s["beta"] - (270.0 - s["hdg"])) < 0.3 for s in surf if s["t"] >= 1.5)
+# AND AS WORDS: the wind is on the RIGHT, so the number is POSITIVE. #1225 printed -74.6 in
+# this window -- the same two rows the northern strip gives, with the sides swapped.
+CHECK all(s["beta"] > 70.0 for s in surf if s["t"] >= 1.5)
+# The unsigned air-prograde offset the same row prints is the same 75 deg, so the hull really
+# is that far off the air; only Beta says which side.
+CHECK all(abs(s["aprg"]) - abs(s["beta"]) < 0.6 for s in surf if s["t"] >= 1.5)
+FORBID error:
+# MUTATION. Passing +shipRot[0] as the aero frame's right axis -- the pre-#1225 spelling --
+# prints -74.6 here and +53.9 at flight/1225-a: both sign CHECKs go red, both magnitude
+# CHECKs stay green. site=equator_airstrip -> north_airstrip puts the nose the other side of
+# 270 and the sign CHECK reddens with it, which is the pair this case exists to hold.

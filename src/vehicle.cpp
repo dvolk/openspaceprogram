@@ -4610,13 +4610,18 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        asked the way every other consumer asks it (#571): attitudeRef()'s axes.
        partRot(p) is exactly sRot * p->localRot, and sRot is already in hand, so
        asking costs nothing that the old hand-rolled rootPart() version did not.
-       Ship-local axes: nose +Z, right +X, up +Y. */
+       Ship-local axes: nose +Z, up +Y, and +X = up x nose, which faceAlong builds
+       on the PILOT'S LEFT (see the faceAlong comment above, and the bed turns that
+       are negated because of it). So the axis the aero ANGLES are measured against
+       is -X: `aeroRight` below. Getting this backwards is #1225 -- alpha stays
+       correct either way, so nothing but a sideslip readout ever says so. */
     const Part *ref = attitudeRef();
     const glm::dmat3 shipRot = (ref != nullptr) ? sRot * ref->localRot
                                                 : glm::dmat3(1.0);
     const glm::dvec3 nose  = shipRot[2];
     const glm::dvec3 right = shipRot[0];
     const glm::dvec3 up    = shipRot[1];
+    const glm::dvec3 aeroRight = -right;
     /* The same axes in the reference part's own local frame. The readout's build-fact questions (#485)
        are asked here, once per pass, in these vectors rather than in the world ones, so
        their answers are fixed at load. In world vectors the arithmetic is mathematically
@@ -4625,7 +4630,7 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     const glm::dvec3 shipLocalUp    = (ref != nullptr) ? ref->localRot[1] : glm::dvec3(0.0, 1.0, 0.0);
     const glm::dvec3 shipLocalRight = (ref != nullptr) ? ref->localRot[0] : glm::dvec3(1.0, 0.0, 0.0);
     lastUpVert = glm::dot(up, com / r);  // upright? (see lastUpVert)
-    const AeroFrame fr = aeroFrame(vrel, right, up, nose);
+    const AeroFrame fr = aeroFrame(vrel, aeroRight, up, nose);
     const double alpha   = fr.valid ? fr.alpha   : 0.0;
     lastDragAlpha = alpha;
     lastDragBeta  = fr.valid ? fr.beta : 0.0;
@@ -4920,8 +4925,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                                        std::vector<double> &pcd, std::vector<double> &ppj,
                                        std::vector<glm::dvec3> &pcp,
                                        std::vector<double> &pcdsup) {
+                                       // aeroRight, the same axis the KEY above was
+                                       // measured against (#1225). Half-flipping the
+                                       // pair would cache the mirror image.
                                        return billAtS(glm::transpose(sRot)
-                                           * flowDirection(na, nb, right, up, nose),
+                                           * flowDirection(na, nb, aeroRight, up, nose),
                                            pv, pcd, ppj, pcp, pcdsup);
                                    });
             }
