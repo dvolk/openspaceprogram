@@ -1,0 +1,54 @@
+# #1282: "they all fit under 'pad' scenario and the list is just names". Since #1275 Kerbin
+# ships eleven VAB ground sites in one dropdown, and a name carries nothing load-bearing --
+# "Northern pad" beside "Northern airstrip" looks like two of a kind, while the RUNWAY flag
+# behind those words decides whether a spawned hull stands on a 900 m deck it can roll off
+# (vehicle.cpp) or a point it cannot. So every site row now reads "[runway] ..." or
+# "[pad] ...", in the TARGET combo as well as the VAB picker, and the surface map marks the
+# pair differently (render/1284-a).
+#
+# WHAT THIS CASE ADDS OVER THE VAB HALF (vab/1133-a, which now pins the same two spellings
+# in the spawn picker): the TARGET combo's row text and the row's IDENTITY are two different
+# strings. selectTarget() matches on display_name, and --transfer-target, the save's pose
+# references and dropStaleTarget() all match on that same bare name. So the tag has to be
+# paint. --transfer-target "KSC runway" is the probe: it selects BY NAME on every rebuild,
+# and a tag that leaked into the identity would make that CLI request unmatched, which the
+# planner says out loud ("is not a target here", transferplanner.cpp) -- FORBID below. Then
+# the click path proves the opposite half: the decorated text IS what imgui hit-tests, so a
+# case cannot keep clicking an undecorated path and be none the wiser.
+#
+# The two orbital rows are the nullptr branch of siteKindTag: a space dock on a Kepler orbit
+# is not a patch of ground, and tagging it [pad] would be the misleading half of the same
+# feature. They are pinned by exact label, so a tag appearing there reddens a CHECK rather
+# than only reading odd.
+NAME the-target-combo-says-which-rows-are-runways
+CLAIM Ground rows in the Target combo read [runway] or [pad]; the plain name still selects.
+KIND invariant
+ARGS --time-accel 1 --timeout 8 --orbit-interval 1
+ARGS --transfer-target "KSC runway"
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --ui-click 2000,"Windows/Target" --ui-click 2600,"Target/Target"
+ARGS --ui-list 3000
+ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
+EXPECT path="##Combo_00/[runway] KSC runway" window="##Combo_00" label="[runway] KSC runway"
+FORBID FAILED
+FORBID error:
+FORBID is not a target here
+# Both spellings are DRAWN, in one popup. One of each is what stops the tag being a constant
+# someone forgot to make conditional; the dump is taken with the popup open, one step before
+# the click that needs it (873-d's lesson: a row that is not drawn does not exist to a click).
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "[runway] KSC runway" for r in uilist)
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "[pad] Main space port" for r in uilist)
+# The orbital pair, exactly: rows exist, no tag on either.
+CHECK len([r for r in uilist if r["window"] == "##Combo_00" and r["label"] in ("Kerbin station", "Kerbin space dock")]) == 2
+# And the tag did not reach the count of rows: sixteen, the same as 873-d pins (none + 11
+# ground rows + 2 orbital + Mun + Minmus). A tag that split a row in two, or a kind added as
+# its own row, lands here first.
+CHECK len([r for r in uilist if r["window"] == "##Combo_00"]) == 16
+# MUTATION (measured, one CLI swap rather than a src edit -- same witness, no rebuild). Ask
+# for the DECORATED name from the command line: --transfer-target "[runway] KSC runway" prints
+# '[xfer] --transfer-target "[runway] KSC runway" is not a target here; this hull can aim at:
+# ... "KSC runway" ...', once per rebuild. So the FORBID line above is a live witness, not a
+# decorative one: paint the tag into the identity instead of the label and the CLI match fails
+# that way every frame, while every CHECK stays green. Delete the tag from the label and the
+# two CHECKs go red and the click reports '##Combo_00/[runway] KSC runway FAILED not found',
+# which FORBID FAILED catches.

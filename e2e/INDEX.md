@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 528 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 75 |
+| `invariant` | a behaviour or a player route the game must keep | 529 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **625** |
+| | **total** | **627** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -469,7 +469,7 @@ judgement. Select by number, name or path, e.g.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (81)
+## ui (82)
 
 | case | kind | pins |
 |---|---|---|
@@ -554,8 +554,9 @@ judgement. Select by number, name or path, e.g.
 | `ui/1115-a-part-card-dashes-in-vacuum.txt` | invariant | Above the air, a body card prints the dashed trio and a surface card the dashed pair -- exact spellings, same row counts as the live blocks, and a never-billed peak that still answers 0.0 W. |
 | `ui/1207-jet-card-says-why-it-makes-what-it-makes.txt` | invariant | Click the skiff's engine in flight and the engine answers for itself: 2.40 kN of push, 0.021 kg/s of fuel, 3.7 kg/s of air, a 700 m/s wake, bound by its own nozzle -- and beside it the mouth that number is metered against, 0.02 m2 authored with 0% of it reaching the flow, because the pod and tank stand in front of it. The card's static lines say the two facts a builder chooses a jet on: the mouth is 10% of the part's own 0.20 m2 disc, and its thrust falls to nothing at 700 m/s. |
 | `ui/1249-a-the-target-combo-can-clear-back-to-no-target.txt` | invariant | Clicking the none row in the Target combo clears the selection, and the transfer solves stop. |
+| `ui/1282-a-the-target-combo-says-which-rows-are-runways.txt` | invariant | Ground rows in the Target combo read [runway] or [pad]; the plain name still selects. |
 
-## render (99)
+## render (100)
 
 | case | kind | pins |
 |---|---|---|
@@ -655,6 +656,7 @@ judgement. Select by number, name or path, e.g.
 | `render/1146-a-approach-ladder-points-out-of-the-targeted-port.txt` | invariant | A targeted docking port shows a ladder of 2 m squares normal out of the face it presents to the armed hull, sized and spaced by one set of constants, and it stops when the dock consumes the intent. |
 | `render/1146-b-approach-ladder-counts-rungs-up-to-its-reach-and-then-says-nothing.txt` | invariant | Out along the bore the ladder highlights the rung at the port's own face gap and, past its 20 m of rungs, stops claiming a rung at all rather than sticking at the last one. |
 | `render/1146-c-approach-ladder-stays-dark-while-the-gate-refuses-the-pair.txt` | invariant | Warp puts the targeted station on the rails, the capture gate refuses the pair for that named reason, and the ladder draws nothing rather than holding up a 20 m guide for a mate that cannot happen. |
+| `render/1284-a-surfmap-marks-a-strip-differently-from-a-pad.txt` | golden | Every Surface Map mark says which kind of ground it is: six runways, five pads. |
 | `render/1301-a-title-backdrop-stands-over-the-equator.txt` | golden | A title backdrop must frame the body pole-up and let the surface creep past. |
 | `render/1301-b-a-backdrop-drag-stays-in-the-equatorial-band.txt` | golden | A drag on the backdrop tilts about 20 deg either way and never to the poles. |
 | `render/1301-c-space-center-re-parks-the-backdrop.txt` | invariant | Entering the space center re-parks the backdrop instead of keeping the title's angle. |

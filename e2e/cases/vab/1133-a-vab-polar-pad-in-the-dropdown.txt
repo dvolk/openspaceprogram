@@ -32,7 +32,7 @@ KIND invariant
 ARGS --timeout 15 --info-log --orbit-interval 1
 ARGS --ui-click 8000,"VAB TopBar/##vabsite"
 ARGS --ui-list 8400
-ARGS --ui-click 8500,"##Combo_00/Polar pad"
+ARGS --ui-click 8500,"##Combo_00/[pad] Polar pad"
 ARGS --ui-click 9500,"VAB TopBar/LAUNCH"
 ARGS --sim-press 10200,0,PERIOD
 ARGS --sim-press 10600,0,PERIOD
@@ -59,12 +59,21 @@ EXPECT [scene] vab -> flight (enterFlight)
 # tall (middleware/imgui/imgui_widgets.cpp:2036-2040), so when #1275 grew this list from
 # four rows to twelve -- five airstrips and three pads onto the port, runway and dock that
 # were already there -- the picker silently stopped offering the last two:
-# "--ui-click 8500,##Combo_00/Far-side pad" reported not found while the row was in the
+# "--ui-click 8500,##Combo_00/[pad] Far-side pad" reported not found while the row was in the
 # data and in the loop. The dump is taken with the popup open, one step before the click,
 # and counts the rows the popup registered. Kerbin space dock is one of the twelve because
 # it is flagged VAB_LAUNCH_PAD, which is the flag this loop filters on.
 CHECK len([r for r in uilist if r["window"] == "##Combo_00"]) == 12
-CHECK any(r["window"] == "##Combo_00" and r["label"] == "Far-side pad" for r in uilist)
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "[pad] Far-side pad" for r in uilist)
+# #1282: the row now says WHAT it is -- "[runway]"/"[pad]" -- because the flag behind the
+# name is what decides the spawn pose (a hull on a strip rolls, a hull on a pad stands), and
+# "Northern pad" beside "Northern airstrip" does not say so. The tag is part of the row's
+# text, so it is part of what a click names: both spellings below are pinned in one popup,
+# which is what stops the tag being a constant someone forgot to make conditional. The
+# space dock names the nullptr branch -- a driven site is not a patch of ground, so it keeps
+# its bare name.
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "[runway] KSC runway" for r in uilist)
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "Kerbin space dock" for r in uilist)
 CHECK len(surf) >= 3
 CHECK max(s["t"] for s in surf) > 2.0
 CHECK all(abs(s["lat"] - 88.8) < 0.01 for s in surf)
@@ -82,7 +91,7 @@ CHECK all(o["vel"] < 4.0 for o in orbinfo)
 FORBID FAILED
 FORBID error:
 # MUTATION (measured, one data edit): strip VAB_LAUNCH_PAD from the polar_pad row and the
-# dropdown loses the row, so the click reports '##Combo_00/Polar pad FAILED not found'. The
+# dropdown loses the row, so the click reports '##Combo_00/[pad] Polar pad FAILED not found'. The
 # popup then closes under the next scripted click, so LAUNCH reports 'MISMATCH nothing was
 # hovered at release'; both refusals trip FORBID FAILED, EXPECT [scene] vab -> flight goes
 # red, and len(surf) >= 3 fails. The three lat/lon/sit CHECKs then walk an empty list -- the

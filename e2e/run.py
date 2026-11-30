@@ -386,10 +386,12 @@ SURFMAP_RE = re.compile(
 # printed. lon/lat are the degrees the mark's pixel comes from (equirectLonLat of the pad's dir),
 # not the pixel: px belongs to the player's pan and zoom. lon unwraps to [0, 360), so an authored
 # west-negative Earth site prints one turn later (alcantara -44.4175 -> 315.5825), the same
-# spelling tests/test_buildings.cpp documents.
+# spelling tests/test_buildings.cpp documents. kind= is which glyph that mark drew --
+# "runway" or "pad" (#1284) -- printed from the same SiteMark field the draw call branches on,
+# so the choice a player sees as shape and colour has a witness a CHECK can read.
 SURFMARK_RE = re.compile(
     r"\[surfmark\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+marks=(\d+)"
-    r"(?:\s+id=\"([^\"]*)\"\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
+    r"(?:\s+id=\"([^\"]*)\"\s+kind=\"([^\"]*)\"\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
 )
 # --solar-log (src/cli.cpp's flag, printed by the kGateSolar block in tick.cpp): the
 # star as the world states it, and the ground under the hull as the world states it.
@@ -1900,14 +1902,15 @@ def parse_surfmap(out):
 def parse_surfmark(out):
     # The marks the Surface Map window draws, published on a gate while it is open. See
     # SURFMARK_RE: this is the draw-side witness, where [surfmap]'s sites= is the bake-side
-    # count. The marks= column is on every row; the id/lon/lat tail is absent on the marks=0
-    # row, which is a body with nothing to mark -- an absence the case can see.
+    # count. The marks= column is on every row; the id/kind/lon/lat tail is absent on the
+    # marks=0 row, which is a body with nothing to mark -- an absence the case can see.
     rows = []
     for m in SURFMARK_RE.finditer(out):
-        (t, body, marks, mid, lon, lat) = m.groups()
+        (t, body, marks, mid, kind, lon, lat) = m.groups()
         rows.append({
             "t": float(t), "body": body, "marks": int(marks),
             "id": mid,
+            "kind": kind,
             "lon": None if lon is None else float(lon),
             "lat": None if lat is None else float(lat),
         })

@@ -23,7 +23,7 @@ Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
     if(hull->m_parent != pad->parent) { r.why = Read::OtherBody; return r; }
 
     Runway rw;
-    rw.funnel = pad->hasFlag("RUNWAY");
+    rw.funnel = pad->isRunway();
     /* The site says how far its deck runs; a strip's origin is its middle, so half of
        that is how far the threshold sits from where height_m stands (#1246). */
     rw.half = pad->length_m * 0.5;

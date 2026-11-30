@@ -1,0 +1,49 @@
+# #1284: "Different surface map icon for runways -- keep it simple. maybe just different
+# color. or upside down. or both." Both: a strip marks apex-down in pale cyan, a pad keeps
+# the amber up-triangle (src/gameui.cpp). Kerbin ships eleven of these marks since #1275, and
+# two of them -- north_airstrip and north_pad -- stand a few hundred metres apart, so on the
+# map they are one blob of two kinds; shape plus colour is what tells them apart before a
+# label is readable.
+#
+# WHAT A CASE CAN AND CANNOT SEE. There is no pixel readback in this harness, so the glyph
+# itself -- that the apex flipped and the fill moved -- is out of reach; it needs eyes, and
+# the claim below does not pretend otherwise. What IS pinned is the term the glyph chooses
+# with: each [surfmark] row now prints kind="runway"|"pad", printed from the same SiteMark
+# field the draw call branches on, from the code that draws rather than from the bake
+# (1133-b's lesson -- the bake's sites= cannot see a draw loop that marks nothing). So the
+# case pins that the authored RUNWAY flag reaches the mark, for every mark, with the shipped
+# split named: six strips and five pads, and the two ids a player is most likely to confuse
+# read the opposite ways.
+#
+# Degrees are the other figure here (1133-b's argument, unchanged): pixels belong to the
+# player's pan and zoom, so a mark's lat/lon is what a case can hold still.
+NAME surfmap-marks-a-strip-differently-from-a-pad
+CLAIM Every Surface Map mark says which kind of ground it is: six runways, five pads.
+KIND golden
+ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --timeout 8 --surfmap-log --surfmap-n 128
+ARGS --ui-click 2000,"Windows/Surface Map"
+EXPECT [surfmark]
+CHECK last(surfmark)["marks"] == 11
+# Read one published group (rows print in draw order, so all of one frame shares one t).
+# Every mark answers the question -- no empty kind, no third spelling.
+CHECK (lambda g: all(m["kind"] in ("runway", "pad") for m in g))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+CHECK (lambda g: len([m for m in g if m["kind"] == "runway"]) == 6 and len([m for m in g if m["kind"] == "pad"]) == 5)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# The golden split, by id. This is the shipped table: a strip authored without the RUNWAY
+# flag, or a pad given it, reddens here even though everything still loads -- which is the
+# point, since the same flag is what decides a spawn pose (vehicle.cpp) and whether the HSI
+# draws a glide funnel (hsi.cpp).
+CHECK (lambda g: sorted(m["id"] for m in g if m["kind"] == "runway") == sorted(["ksc_runway", "north_airstrip", "south_airstrip", "equator_airstrip", "highland_airstrip", "antipodal_airstrip"]))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# The neighbour pair, one row each: at 258.2915/29.3737 and 258.3391/29.3737 these two marks
+# sit within a glyph of each other, which is the case for two channels on one mark.
+CHECK (lambda g: [m for m in g if m["id"] == "north_airstrip"][0]["kind"] == "runway")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+CHECK (lambda g: [m for m in g if m["id"] == "north_pad"][0]["kind"] == "pad")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+FORBID error:
+FORBID FAILED
+# MUTATION (measured): strip the RUNWAY flag from ksc_runway in res/data/ksp_launch_sites.json
+# and its rows print kind="pad" while the other five strips keep kind="runway" -- the golden
+# split CHECK and the neighbour-pair CHECK both go red, and marks= stays 11, so a count alone
+# would see nothing. The same edit also moves that hull's spawn pose from nose-along-the-deck
+# to the vertical pad pose (vehicle.cpp reads the identical flag). What no CHECK here can catch
+# is a draw-side mistake that ignores m.runway and paints both kinds the same glyph: the log
+# would stay green. That half is the triangle branch in src/gameui.cpp and the screen.

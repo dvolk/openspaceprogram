@@ -56,7 +56,7 @@ ARGS --hsi-log --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
-ARGS --ui-click 3200,"##Combo_00/Main space port"
+ARGS --ui-click 3200,"##Combo_00/[pad] Main space port"
 EXPECT [hsi]
 CHECK len(hsi) >= 8
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6

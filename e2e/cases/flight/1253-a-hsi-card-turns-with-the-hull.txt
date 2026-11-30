@@ -41,7 +41,7 @@ ARGS --hsi-log --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.jso
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
-ARGS --ui-click 3200,"##Combo_00/KSC runway"
+ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
 ARGS --sim-press 5000,600,E
 ARGS --ui-list 4500
 EXPECT [uilist] window="HSI" label="skiff -> KSC runway"

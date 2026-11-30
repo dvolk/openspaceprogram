@@ -1099,6 +1099,26 @@ static const char *windToward(double east, double north) {
     return kNames[((oct % 8) + 8) % 8];
 }
 
+/* What KIND of ground a site row names (#1282). Every list of sites -- the VAB spawn
+   picker, the TARGET combo, the surface map's marks -- used to print bare names, and a
+   name is not load-bearing: "Northern pad" and "Northern airstrip" look alike in a
+   dropdown, while the RUNWAY flag behind them decides whether a spawned hull stands on a
+   900 m deck it can roll off (vehicle.cpp) or a point it cannot. So the lists say what the
+   data says. nullptr for a driven site (an orbital dock, a drifting platform): calling
+   that a pad is the misleading half, and it already reads as itself.
+   Display text ONLY -- the row's identity stays the plain display_name, which
+   selectTarget, --transfer-target and the save's pose references all match on. */
+static const char *siteKindTag(const StaticBuilding &p) {
+    if(p.driven()) { return nullptr; }
+    return p.isRunway() ? "runway" : "pad";
+}
+
+static std::string siteRowLabel(const StaticBuilding &p) {
+    const char *tag = siteKindTag(p);
+    if(tag == nullptr) { return p.display_name; }
+    return std::string("[") + tag + "] " + p.display_name;
+}
+
 // The flight windows below assume an active vessel: ui_remove_vehicle refuses
 // the last.
 void drawUIReadouts(Game &g) {
@@ -1514,7 +1534,16 @@ void drawUIReadouts(Game &g) {
                 // row steals the first's (the VAB site combo below does the same
                 // thing for the same reason).
                 ImGui::PushID(i);
-                if(ImGui::Selectable(xferTargets[i].name,
+                /* A GROUND row says what kind of place it is (#1282) -- the same tag the
+                   VAB picker and the surface map use, so one vocabulary covers "which of
+                   these is a strip" wherever the player asks. The name the planner matches
+                   on stays undecorated. */
+                std::string ground;
+                if(xferTargets[i].site != nullptr) {
+                    ground = siteRowLabel(*xferTargets[i].site);
+                }
+                if(ImGui::Selectable(ground.empty() ? xferTargets[i].name
+                                                    : ground.c_str(),
                                      planner.isTarget(xferTargets[i]))) {
                     // By identity, and the row's KIND with it: a body, a vessel
                     // and a station can share a name, and the list shows a row
@@ -2379,7 +2408,7 @@ void drawUIReadouts(Game &g) {
            the map's pixels are baked in (equirect.h) -- so a site's pixel is equirectLonLat
            straight, no transform. */
         struct SiteMark { ImVec2 px; const std::string *name; const std::string *id;
-                          double lon, lat; };
+                          double lon, lat; bool runway; };
         // Reused: one entry per VAB pad on the mapped body, rebuilt every frame
         // the window is open. The name pointers are into the body's pads, which
         // outlive the frame.
@@ -2396,7 +2425,8 @@ void drawUIReadouts(Game &g) {
             if(p->driven()) { continue; }
             double lon, lat;
             equirectLonLat(p->dir, lon, lat);
-            site_marks.push_back({ map_px(lon, lat), &p->display_name, &p->id, lon, lat });
+            site_marks.push_back({ map_px(lon, lat), &p->display_name, &p->id, lon, lat,
+                                   p->isRunway() });
         }
         /* The MARKS, published by the code that draws them. --surfmap-log's sites=
            counts the flag filter inside the BAKE (src/surfmap.cpp), which is a different
@@ -2419,19 +2449,33 @@ void drawUIReadouts(Game &g) {
         if(!site_marks.empty()) {
             const ImU32 site_fill =
                 ImGui::GetColorU32(ImVec4(0.95f, 0.72f, 0.20f, 1.0f));
+            /* A STRIP gets its own mark (#1284): apex down and cool where a pad points up
+               in amber. Same three offsets mirrored, so the marks stay one shape family,
+               and the pair differs in two channels at once -- Kerbin now ships eleven of
+               these, and telling a strip from a pad across a whole map should not need the
+               label read first. */
+            const ImU32 strip_fill =
+                ImGui::GetColorU32(ImVec4(0.45f, 0.80f, 0.95f, 1.0f));
             const ImU32 site_edge =
                 ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.65f));
             const ImU32 site_text =
                 ImGui::GetColorU32(ImVec4(1.0f, 0.92f, 0.65f, 1.0f));
+            const ImU32 strip_text =
+                ImGui::GetColorU32(ImVec4(0.78f, 0.93f, 1.0f, 1.0f));
             const float sr = 5.0f;
             const float sm_img_w_s = sm_img_w * sm_scale;
+            auto tri = [&](const ImVec2 &p, bool apex_down, ImU32 fill) {
+                const float ay = apex_down ? sr : -sr;
+                const float by = apex_down ? -sr * 0.8f : sr * 0.8f;
+                const ImVec2 a(p.x, p.y + ay), b(p.x - sr, p.y + by),
+                                c(p.x + sr, p.y + by);
+                dl->AddTriangleFilled(a, b, c, fill);
+                dl->AddTriangle(a, b, c, site_edge, 1.0f);
+            };
             dl->PushClipRect(sm_p0, sm_vp_max, true);
             for(const SiteMark &m : site_marks) {
-                const ImVec2 a(m.px.x, m.px.y - sr);
-                const ImVec2 b(m.px.x - sr, m.px.y + sr * 0.8f);
-                const ImVec2 c(m.px.x + sr, m.px.y + sr * 0.8f);
-                dl->AddTriangleFilled(a, b, c, site_fill);
-                dl->AddTriangle(a, b, c, site_edge, 1.0f);
+                const ImU32 fill = m.runway ? strip_fill : site_fill;
+                tri(m.px, m.runway, fill);
                 /* A site within a glyph of an edge is half clipped, and the map's edges are the
                    SAME meridian, so the other half belongs on the far side. The seam is at the
                    zoomed image's left/right edges (sm_img_min/max). */
@@ -2439,22 +2483,17 @@ void drawUIReadouts(Game &g) {
                     const ImVec2 q(m.px.x < sm_img_min.x + sm_img_w_s * 0.5f
                                        ? m.px.x + sm_img_w_s : m.px.x - sm_img_w_s,
                                    m.px.y);
-                    dl->AddTriangleFilled(ImVec2(q.x, q.y - sr),
-                                          ImVec2(q.x - sr, q.y + sr * 0.8f),
-                                          ImVec2(q.x + sr, q.y + sr * 0.8f),
-                                          site_fill);
-                    dl->AddTriangle(ImVec2(q.x, q.y - sr),
-                                    ImVec2(q.x - sr, q.y + sr * 0.8f),
-                                    ImVec2(q.x + sr, q.y + sr * 0.8f),
-                                    site_edge, 1.0f);
+                    tri(q, m.runway, fill);
                 }
                 /* Printed where the triangle is made, not where the list is built: a
-                   mark that reaches this point has been drawn. */
+                   mark that reaches this point has been drawn. The kind rides along
+                   because it is the same term the glyph above chooses with: the shape
+                   is for the player, kind= is what a case can read (#1284). */
                 if(sm_pub_due) {
                     printf("[surfmark] t=%.1fs body=\"%s\" marks=%d id=\"%s\" "
-                           "lon=%.4f deg lat=%.4f deg\n",
+                           "kind=\"%s\" lon=%.4f deg lat=%.4f deg\n",
                            g.time, sm_body->name.c_str(), (int)site_marks.size(),
-                           m.id->c_str(),
+                           m.id->c_str(), m.runway ? "runway" : "pad",
                            m.lon * 180.0 / std::numbers::pi,
                            m.lat * 180.0 / std::numbers::pi);
                 }
@@ -2469,7 +2508,7 @@ void drawUIReadouts(Game &g) {
                 const float ty = m.px.y - ts.y * 0.5f;
                 // AddText has no outline: a dark copy a pixel down-right keeps the label readable.
                 dl->AddText(ImVec2(tx + 1.0f, ty + 1.0f), site_edge, nm);
-                dl->AddText(ImVec2(tx, ty), site_text, nm);
+                dl->AddText(ImVec2(tx, ty), m.runway ? strip_text : site_text, nm);
             }
             if(sm_pub_due) { fflush(stdout); }
             dl->PopClipRect();
@@ -2549,7 +2588,8 @@ void drawUIReadouts(Game &g) {
                 if(d2 < best) { best = d2; near = &m; }
             }
             if(near != nullptr) {
-                snprintf(site_s, sizeof(site_s), "  site: %s",
+                snprintf(site_s, sizeof(site_s), "  site: %s%s",
+                         near->runway ? "[runway] " : "[pad] ",
                          near->name->c_str());
             }
             /* #745: on a temperature map, the number UNDER THE CURSOR rather than a legend
@@ -8912,7 +8952,11 @@ void drawVabUI(Game &g) {
                             if(!p->hasFlag("VAB_LAUNCH_PAD")) { continue; }
                             // Unique id: two pads may share a display name.
                             ImGui::PushID(p->id.c_str());
-                            if(ImGui::Selectable(p->display_name.c_str(),
+                            /* [runway] / [pad] (#1282): this is the picker where the tag
+                               pays -- the flag decides the spawn pose, and the name alone
+                               does not say so. g.vab.siteName keeps matching p->id. */
+                            const std::string row = siteRowLabel(*p);
+                            if(ImGui::Selectable(row.c_str(),
                                                  g.vab.siteName == p->id)) {
                                 g.vab.siteName = p->id;
                             }

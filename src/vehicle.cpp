@@ -1293,7 +1293,7 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
         for(const auto &sp : def.parts) {
             if(sp.def != nullptr && sp.def->type == "gear") { has_gear = true; break; }
         }
-        if(site->hasFlag("RUNWAY") || (site->air && has_gear)) {
+        if(site->isRunway() || (site->air && has_gear)) {
             pad_orient = faceAlong(pad_orient * glm::dvec3(1.0, 0.0, 0.0), pad_dir);
         }
         /* A def may tilt the airframe off the local vertical (ShipDef::attitude,

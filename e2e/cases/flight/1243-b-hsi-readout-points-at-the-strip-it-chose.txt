@@ -69,9 +69,12 @@ ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1600,"Target/Docking"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
-ARGS --ui-click 3200,"##Combo_00/KSC runway"
+ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
 ARGS --ui-list 4200
-EXPECT path="##Combo_00/KSC runway" window="##Combo_00" label="KSC runway"
+# "[runway] KSC runway" since #1282 tagged every site row with its kind: the click path is
+# what imgui hit-tests, so a row that loses its tag stops existing to this line instead of
+# quietly selecting something else.
+EXPECT path="##Combo_00/[runway] KSC runway" window="##Combo_00" label="[runway] KSC runway"
 # Two instrument windows, and their switches on the row of the window that picks what
 # they read -- beside Porkchop's -- rather than in the Windows panel. The merged
 # "Dock/HLS" name is gone for good, and so is the panel row that carried it (#1253).

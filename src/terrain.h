@@ -812,6 +812,11 @@ public:
         }
         return false;
     }
+    /* The authored RUNWAY flag (buildings.h): a strip with a deck to roll along, as
+       opposed to a point pad. Named because the spawn pose, the HSI funnel and the UI's
+       site rows all ask that of the DATA -- a display_name that happens to contain
+       "runway" is not what decides how a hull spawns. */
+    bool isRunway() const { return hasFlag("RUNWAY"); }
     // Building origin in the body's rotating frame.
     glm::dvec3 origin() const;
 

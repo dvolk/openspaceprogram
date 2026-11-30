@@ -2813,7 +2813,7 @@ bool Game::refuelAtPad(Vehicle *v) {
     for(StaticBuilding *p : v->m_parent->pads) {
         /* pads holds every authored building on the body, so the flags say
            which of them are service decks rather than scenery. */
-        if(!p->hasFlag("VAB_LAUNCH_PAD") && !p->hasFlag("RUNWAY")) { continue; }
+        if(!p->hasFlag("VAB_LAUNCH_PAD") && !p->isRunway()) { continue; }
         const hsi::Read r = hsi::situation(v, p, time);
         if(r.why != hsi::Read::Measured && r.why != hsi::Read::AtDeck) { continue; }
         if(r.dist < bestD) { bestD = r.dist; best = p; }
