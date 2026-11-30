@@ -35,4 +35,4 @@ CHECK min(d["v"] for d in drag if 2 < d["t"] < 4) > 10
 # and the hull still weighs its parts.
 CHECK sum(1 for r in leglog if r["comp"] > 0) >= 6
 CHECK all(r["comp"] < r["travel"] for r in leglog)
-CHECK all(abs(m["mass"] - m["hullmass"]) < 0.5 for m in mass)
+CHECK all(m["hullmass"] is not None and abs(m["mass"] - m["hullmass"]) < 0.2 for m in mass)

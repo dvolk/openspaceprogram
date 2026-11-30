@@ -16,7 +16,7 @@
 # hull is the one whose folded inertia was rebuilt from JSON.
 NAME stowed-gear-survives-save-load
 CLAIM A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back.
-KIND invariant
+KIND golden
 ARGS --time-accel 1
 ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --timeout 19 --drag-log --mass-log --compound-check --no-paint --orbit-interval 1.0
@@ -32,7 +32,7 @@ CHECK gear[-1]["refused"] is None and gear[-1]["stowed"] == 0
 CHECK any(d["a"] < 1.0 for d in drag if "a" in d)
 CHECK all(d["a"] > 1.2 for d in drag if d["t"] > 14.5 and "a" in d)
 # Cargo either way: the hull weighs exactly what its parts weigh.
-CHECK all(abs(m["mass"] - m["hullmass"]) < 0.5 for m in mass)
+CHECK all(m["hullmass"] is not None and abs(m["mass"] - m["hullmass"]) < 0.2 for m in mass)
 FORBID error:
 FORBID does NOT reproduce
 FORBID [load] refused

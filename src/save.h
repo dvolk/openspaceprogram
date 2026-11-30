@@ -154,6 +154,11 @@ struct SaveDock {
     double sas_turn_rate = 0.0;   // 0 = unlimited, exactly as on the ship
     double rcs_thrust_frac = 1.0; // #1067's dial; absent = full authority
     double rcs_attitude_frac = 1.0; // #1124's second dial; absent = full authority
+    /* The gear latch the absorbed hull was flying with (#1305). Same rule as the
+       orders above: it does not apply to the merged hull, it waits for the hull that
+       leaves when this seam is cut. Absent = down, which is also every save written
+       before this row existed. */
+    bool gear_stowed = false;
 };
 
 /* One roster entry as saved (save.json's "roster"). Identity only: WHO is where
@@ -913,7 +918,7 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
                a reader (and a hand-edit) sees. */
             if(!d.wheels_enabled || !d.surfaces_enabled || !d.rcs_attitude_enabled
                || !d.tvc_enabled || d.sas_turn_rate > 0.0 || d.rcs_thrust_frac != 1.0
-               || d.rcs_attitude_frac != 1.0) {
+               || d.rcs_attitude_frac != 1.0 || d.gear_stowed) {
                 dj["wheels_enabled"] = d.wheels_enabled;
                 dj["surfaces_enabled"] = d.surfaces_enabled;
                 dj["rcs_attitude_enabled"] = d.rcs_attitude_enabled;
@@ -921,6 +926,7 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
                 dj["sas_turn_rate"] = d.sas_turn_rate;
                 dj["rcs_thrust_frac"] = d.rcs_thrust_frac;   // #1067
                 dj["rcs_attitude_frac"] = d.rcs_attitude_frac;   // #1124
+                dj["gear_stowed"] = d.gear_stowed;   // #1305
             }
             docks.push_back(dj);
         }
@@ -1036,6 +1042,7 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
             if(d.contains("sas_turn_rate") && d["sas_turn_rate"].is_number()) { dk.sas_turn_rate = d["sas_turn_rate"].get<double>(); }
             if(d.contains("rcs_thrust_frac") && d["rcs_thrust_frac"].is_number()) { dk.rcs_thrust_frac = d["rcs_thrust_frac"].get<double>(); }   // #1067
             if(d.contains("rcs_attitude_frac") && d["rcs_attitude_frac"].is_number()) { dk.rcs_attitude_frac = d["rcs_attitude_frac"].get<double>(); }   // #1124
+            if(d.contains("gear_stowed") && d["gear_stowed"].is_boolean()) { dk.gear_stowed = d["gear_stowed"].get<bool>(); }   // #1305
             s.docks.push_back(dk);
         }
     }

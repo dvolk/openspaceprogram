@@ -2024,7 +2024,9 @@ void spin_log(Vehicle *ship, double time) {
     const double M = ship->m_parent->mass;
     glm::dvec3 tau(0, 0, 0);
     for(size_t i = 0; i < ship->parts.size(); i++) {
-        const glm::dvec3 p = ship->partPos(ship->parts[i]);
+        /* compoundHost: this row claims to be the torque applyGravity is spending, so
+           it reads each kg from the seat the body carries it in (#1305). */
+        const glm::dvec3 p = ship->partPos(ship->compoundHost(ship->parts[i]));
         const double r = glm::length(p);
         // effectiveMass: same mass basis as applyGravity
         const glm::dvec3 F = -G * M * ship->parts[i]->effectiveMass() * p / (r * r * r);
@@ -2834,7 +2836,12 @@ void Vehicle::checkCompoundInvariants() const {
     /* What each CHILD weighs, folded exactly as rebuildCompound folds it (#1305).
        Recomputed here rather than read back from geomMasses: the point of this
        function is that an independent recomposition of the assembly lands on what
-       Bullet answers, and the mass bookkeeping is part of what could go wrong. */
+       Bullet answers, and the mass bookkeeping is part of what could go wrong.
+       Independent only up to the fold RULE: this walks the same compoundHost() that
+       built compoundParts, so it can catch mass lost, doubled or left on a stowed
+       child -- it cannot catch mass folded onto the WRONG host, because both sides
+       agree on the host by construction. tests/test_inertia.cpp's hand-written
+       per-host figures are what pin the host choice. */
     std::vector<double> entryMass(compoundParts.size(), 0.0);
     double total = 0.0, extent = 0.0;
     for(Part *p : parts) {
@@ -4001,7 +4008,14 @@ glm::dvec3 Vehicle::applyGravity() {
         // effectiveMass: the force must carry the same mass as the COM and the inertia.
         const double m = p->effectiveMass();
         if(m == 0) { continue; }
-        const glm::dvec3 pp = partPos(p);
+        /* #1305: pull a part's kg from the seat the BODY carries it in. A stowed gear
+           rides its fold host, so a law that still pulls at the authored mount puts
+           gravity's resultant a fold lever away from the COM the hull rotates about:
+           sum m (r_part - r_host) x g, which measured 3.9e3 N m and a 0.95 rad/s
+           swing on four folded legs. The lever, the force and the frame terms all
+           hang off the same point, so they have to name the same one. */
+        const Part *gp = compoundHost(p);
+        const glm::dvec3 pp = partPos(gp);
         /* Gravity points at the BODY CENTRE: the frame origin for a body
            frame, offset for a building frame (#850). The force lever stays
            part-minus-COM -- it is about the hull, not the body. */
@@ -4017,7 +4031,7 @@ glm::dvec3 Vehicle::applyGravity() {
         if(frame->isNonInertial()) {
             // In non-inertial coordinates the ship additionally feels the
             // frame terms (see GetFictitiousAccel in frame.h).
-            const glm::dvec3 a_fict = frame->GetFictitiousAccel(pp, partVel(p));
+            const glm::dvec3 a_fict = frame->GetFictitiousAccel(pp, partVel(gp));
             const glm::dvec3 ff = m * a_fict;
             ApplyForce(hull, pp - com, ff);
             ff_total += ff;
@@ -6981,12 +6995,13 @@ void Vehicle::tq_log(double time) {
     for(Part *p : parts) {
         const double m = p->effectiveMass();
         if(m == 0) { continue; }
-        const glm::dvec3 pp = partPos(p);
+        const Part *gp = compoundHost(p);   // #1305: the seat applyGravity pulls from
+        const glm::dvec3 pp = partPos(gp);
         const glm::dvec3 b1b2 = pp - frame->gravity_center;   // matches applyGravity
         const double r2 = glm::length2(b1b2);
         F += G * m * parent_mass * (-b1b2) / (r2 * sqrt(r2));
         if(frame->isNonInertial()) {
-            F += m * frame->GetFictitiousAccel(pp, partVel(p));
+            F += m * frame->GetFictitiousAccel(pp, partVel(gp));
         }
     }
     for(Part *p : parts) {
@@ -7494,6 +7509,7 @@ void Vehicle::noteAuthoredDockSeams(const std::map<std::string, std::string> &na
             se.sas_turn_rate = sas_turn_rate;
             se.rcs_thrust_frac = rcs_thrust_frac;
             se.rcs_attitude_frac = rcs_attitude_frac;
+            se.gear_stowed = gearStowed;   // #1305: the same freeze, the same reason
             seams.push_back(se);
             printf("[dock] authored seam: '%s' <-> '%s' as '%s' (bore %.2f, gap %.3f m,"
                    " capture %.3f m)\n", q->id.c_str(), p->id.c_str(), se.name.c_str(),
@@ -7917,7 +7933,8 @@ void Vehicle::absorbShip(Vehicle *B, Part *portA, Part *portB, DockSnap *snap) {
                               .tvc_enabled = B->tvc_enabled,
                               .sas_turn_rate = B->sas_turn_rate,
                               .rcs_thrust_frac = B->rcs_thrust_frac,
-                              .rcs_attitude_frac = B->rcs_attitude_frac });
+                              .rcs_attitude_frac = B->rcs_attitude_frac,
+                              .gear_stowed = B->gearStowed });   // #1305
 
     // Rebuild as the union and regroup fuel: the ports are fuel barriers, so the two
     // fuel systems stay separate.
@@ -8040,7 +8057,9 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
        separating at 20 km with its gear away must not be handed gear it never asked
        for, and the half left behind must not suddenly grow some. Unlike brakesOn
        below, there is no physics at the seam to decide: both sides simply keep the
-       latch they were flying with. */
+       latch they were flying with. A cut at a SEAM ROOT overrules that with the latch
+       the leaving hull ARRIVED with (DockSeam::gear_stowed), which is what makes an
+       undock return the switch rather than the survivor's. */
     nv->gearStowed = gearStowed;
     nv->sas_turn_rate = sas_turn_rate;                 // #678's dial travels too
     nv->rcs_thrust_frac = rcs_thrust_frac;             // #1067's the same way
@@ -8147,6 +8166,7 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
         nv->sas_turn_rate = cut.sas_turn_rate;
         nv->rcs_thrust_frac = cut.rcs_thrust_frac;
         nv->rcs_attitude_frac = cut.rcs_attitude_frac;
+        nv->gearStowed = cut.gear_stowed;   // #1305: its own latch, not the survivor's
     }
 
     /* A kerbal follows its capsule automatically: the seat is containment on

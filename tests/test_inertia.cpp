@@ -1174,6 +1174,147 @@ static void test_gear_stow_root() {
     destroyShip(s);
 }
 
+/* TWO DEEP: a gear bolted to another gear. The fold has to walk PAST the hidden
+   ancestor to the first part that keeps a shape. A one-step version of the rule
+   (host = p->parent) cannot be seen by the mass totals -- it lands on a part that
+   has no compound entry, which is why this pins compoundHost() by name as well as
+   the totals it produces. */
+static void test_gear_stow_deep() {
+    Ship s; s.v = new TestVehicle;
+    Part *tank  = addBox(s, "tank",    900.0, 1.0, 1.0, 3.0,
+                         glm::dvec3(0.0, 0.0,  0.0), glm::dmat3(1.0));
+    Part *gA    = addBox(s, "gear_a",   30.0, 0.3, 0.3, 0.5,
+                         glm::dvec3(0.0, 0.0, -2.0), glm::dmat3(1.0), 0.35);
+    Part *gB    = addBox(s, "gear_b",   30.0, 0.3, 0.3, 0.5,
+                         glm::dvec3(0.0, 0.0, -3.0), glm::dmat3(1.0), 0.35);
+    gA->parent = tank;
+    gB->parent = gA;      // a gear hanging off a gear
+    finishShip(s);
+    checkCom(s, "chain gear down: COM");
+    checkCompound(s, "chain gear down: compound");
+
+    s.v->setGearStowed(true);
+    CHECK_TRUE(s.v->gearHidden(gA) && s.v->gearHidden(gB),
+               "chain: both gears are hidden");
+    CHECK_TRUE(s.v->compoundHost(gA) == tank && s.v->compoundHost(gB) == tank,
+               "chain: the fold skips the hidden gear, it does not stop at the parent");
+    CHECK_TRUE(s.v->compoundShape()->getNumChildShapes() == 1
+               && s.v->compoundParts.size() == 1 && s.v->compoundParts[0] == tank,
+               "chain: one entry carries the hull");
+
+    /* Everything sits at the tank's mount, so the folded COM IS that mount and the
+       tensor is the tank's own shape scaled by the mass now riding on it. */
+    const double mEntry = s.mass[0] + s.mass[1] + s.mass[2];
+    CHECK_NEAR((double)s.v->hull->mass, mEntry, 1e-9,
+               "chain: the single entry weighs the whole ship");
+    glm::dvec3 pOrigin; glm::dmat3 pBasis;
+    Vehicle::fromBt(s.v->principal, pOrigin, pBasis);
+    const double comTol = 1e-9 * std::max(1.0, glm::length(tank->localPos));
+    for(int c = 0; c < 3; c++) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "chain: the COM sits at the fold host [%d]", c);
+        CHECK_NEAR(pOrigin[c], tank->localPos[c], comTol, buf);
+    }
+    const glm::dmat3 wantS = partInertia(mEntry, s.il[0] * (mEntry / s.mass[0]),
+                                         tank->localRot, tank->localPos, tank->localPos);
+    const btVector3 &bi = s.v->hull->btBody->getLocalInertia();
+    const glm::dmat3 diag(bi.getX(), 0.0, 0.0,
+                          0.0, bi.getY(), 0.0,
+                          0.0, 0.0, bi.getZ());
+    const glm::dmat3 gotS = pBasis * diag * glm::transpose(pBasis);
+    double trace = 0.0;
+    for(int c = 0; c < 3; c++) { trace += std::fabs(wantS[c][c]); }
+    const double iTol = 1e-5 * std::max(1.0, trace);
+    for(int c = 0; c < 3; c++) {
+        for(int r = 0; r < 3; r++) {
+            char buf[96];
+            snprintf(buf, sizeof(buf), "chain: folded inertia [col %d row %d]", c, r);
+            CHECK_NEAR(gotS[c][r], wantS[c][r], iTol, buf);
+        }
+    }
+    s.v->checkCompoundInvariants();
+    destroyShip(s);
+}
+
+/* BURNING WITH THE LATCH UP. A stow re-homes mass onto another child, and a drain
+   then takes the in-place refreshMassProps() path rather than a rebuild -- that path
+   has to fold the same way, or the live body drifts away from the parts until the
+   next geometry change pays for a rebuild. Twin ships: one refreshes, one rebuilds,
+   and the absolute figures come from a hand-folded reference so a bug the two paths
+   share cannot pass. */
+static void test_gear_stow_burn() {
+    auto build = [](Ship &s) {
+        s.v = new TestVehicle;
+        Part *tank  = addBox(s, "tank",   900.0, 1.0, 1.0, 3.0,
+                             glm::dvec3(0.0, 0.0,  0.0), glm::dmat3(1.0));
+        Part *pylon = addBox(s, "pylon",   50.0, 0.4, 0.4, 1.2,
+                             glm::dvec3(0.0, 0.0, -3.0), glm::dmat3(1.0));
+        Part *gl    = addBox(s, "gear_l",  30.0, 0.3, 0.3, 0.5,
+                             glm::dvec3(2.0, 0.0, -4.0), glm::dmat3(1.0), 0.35);
+        pylon->parent = tank;
+        gl->parent    = pylon;
+        finishShip(s);
+        s.v->setGearStowed(true);
+    };
+    Ship a, b;
+    build(a);
+    build(b);
+    const HullSnap before = snapHull(a.v);
+
+    a.v->parts[0]->body->mass *= 0.95;   // drain 5% of the tank, latch still up
+    b.v->parts[0]->body->mass *= 0.95;
+    CHECK_TRUE(a.v->refreshMassProps(),
+               "stow burn: only masses moved, so the in-place refresh applies");
+    b.v->rebuildCompound();
+
+    const HullSnap ha = snapHull(a.v), hb = snapHull(b.v);
+    cmpHull(ha, hb, "stow burn: the refresh must equal the rebuild, bit for bit");
+
+    /* Absolute: the tank entry carries the burnt tank plus the stowed gear, the
+       pylon entry carries the pylon. */
+    const double mTank  = a.mass[0] * 0.95;
+    const double mPylon = a.mass[1] + a.mass[2];
+    CHECK_NEAR(ha.mass, mTank + mPylon, 1e-9 * (mTank + mPylon),
+               "stow burn: the refreshed body still weighs the folded parts");
+    const glm::dvec3 comS = (mTank * a.v->parts[0]->localPos
+                             + mPylon * a.v->parts[1]->localPos) / (mTank + mPylon);
+    const glm::dmat3 wantS =
+          partInertia(mTank,  a.il[0] * (mTank  / a.mass[0]),
+                      a.v->parts[0]->localRot, a.v->parts[0]->localPos, comS)
+        + partInertia(mPylon, a.il[1] * (mPylon / a.mass[1]),
+                      a.v->parts[1]->localRot, a.v->parts[1]->localPos, comS);
+    glm::dvec3 pOrigin; glm::dmat3 pBasis;
+    Vehicle::fromBt(a.v->principal, pOrigin, pBasis);
+    const double comTol = 1e-9 * std::max(1.0, glm::length(comS));
+    for(int c = 0; c < 3; c++) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "stow burn: folded COM [%d]", c);
+        CHECK_NEAR(pOrigin[c], comS[c], comTol, buf);
+    }
+    const btVector3 &bi = a.v->hull->btBody->getLocalInertia();
+    const glm::dmat3 diag(bi.getX(), 0.0, 0.0,
+                          0.0, bi.getY(), 0.0,
+                          0.0, 0.0, bi.getZ());
+    const glm::dmat3 gotS = pBasis * diag * glm::transpose(pBasis);
+    double trace = 0.0;
+    for(int c = 0; c < 3; c++) { trace += std::fabs(wantS[c][c]); }
+    const double iTol = 1e-5 * std::max(1.0, trace);
+    for(int c = 0; c < 3; c++) {
+        for(int r = 0; r < 3; r++) {
+            char buf[96];
+            snprintf(buf, sizeof(buf), "stow burn: folded inertia [col %d row %d]", c, r);
+            CHECK_NEAR(gotS[c][r], wantS[c][r], iTol, buf);
+        }
+    }
+    /* Not vacuous: the drain moved the folded COM and tensor. */
+    CHECK_TRUE(!(ha.pOrigin == before.pOrigin), "stow burn: the drain moved the COM");
+    CHECK_TRUE(!(ha.localInertia == before.localInertia),
+               "stow burn: the drain changed the inertia");
+    a.v->checkCompoundInvariants();
+    destroyShip(a);
+    destroyShip(b);
+}
+
 int main() {
     printf("== ship mass properties + the compound body (src/vehicle.h) ==\n");
     test_single();
@@ -1186,6 +1327,8 @@ int main() {
     test_mass_refresh();
     test_gear_stow();
     test_gear_stow_root();
+    test_gear_stow_deep();
+    test_gear_stow_burn();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }

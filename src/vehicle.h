@@ -2256,9 +2256,15 @@ public:
        told where to sit, so a hidden part's effectiveMass() rides on the nearest
        ancestor that keeps a shape (gearFoldHost), AT that ancestor's mount. The
        compound therefore always weighs exactly the analytic part sum
-       (rebuildCompound, checkCompoundInvariants), and a stow shifts the COM by the
-       few centimetres from a wheel centre to the tank it bolts to -- which is what
-       "folded into the attached part" means in a one-body hull.
+       (rebuildCompound, checkCompoundInvariants).
+       That mount is not near the part. The shipped leg is 2.8 m tall, so stowing one
+       moves 40 kg most of the way up the hull: on racer_legs a stow jumps the COM
+       0.22 m and drops the pitch inertia 25% (8869 -> 6659 kg m^2) in one frame. It
+       is the same jump a decoupler makes, just reversible, and it is why every law
+       that spends this mass has to read the seat rather than the mount -- applyGravity
+       pulls each part from compoundHost(p), which is the difference between a hull
+       that trims and one that swings (3.9e3 N m of spurious gravity torque measured
+       when it did not).
        What v1 does NOT model: no door, hinge or stow rate -- the change is one
        frame wide -- and nothing about a hull that lands gear-up beyond the fact that
        whatever is left of its hull takes the landing. Stowing is refused while the
@@ -2569,6 +2575,12 @@ public:
            told to steer with half its ring should not get a full one back from a
            dock, nor lose it to one. */
         double rcs_attitude_frac = 1.0;
+        /* The gear latch (#1305), frozen the same way. The merged hull is flown from
+           the survivor's latch, so the absorbed side's stow neither applies nor is
+           thrown away -- it comes back to the hull that arrives when this seam is cut.
+           Without it, undocking hands a lander gear it was told away (or takes away
+           gear the player never stowed) and there is nothing left to restore from. */
+        bool gear_stowed = false;
     };
     /* Absorbed docks, innermost first -- the LAST is the one undock selects. */
     std::vector<DockSeam> seams;

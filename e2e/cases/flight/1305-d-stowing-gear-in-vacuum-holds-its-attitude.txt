@@ -1,0 +1,39 @@
+# STOWING GEAR IN VACUUM MUST NOT TORQUE THE HULL (#1305).
+# A stow re-homes mass inside the compound: 40 kg per leg leaves a footpad 2.75 m below a
+# stack node and rides the node instead. The rigid body then rotates about the folded COM,
+# so a gravity law that keeps pulling each part at its AUTHORED mount puts the resultant of
+# gravity a fold lever away from the COM -- sum m (r_part - r_host) x g, which is not a tidal
+# effect at all: it scales with local g and the ship's own mass, not with the gradient.
+#
+# Measured on racer_legs (4 legs x 40 kg, 84 km over Kerbin, no throttle, SAS off):
+# the tidal-torque row jumps 1.6e-3 -> 3.9e3 N m at the press and |w| runs from 1.7e-3 to
+# 0.95 rad/s within three seconds -- the hull swings like a 25 s pendulum, and pressing G
+# again swings it back. Same press over the Mun (g ~1/6) gives ~1/7 the rate, which is what
+# pins the mechanism to local gravity. After the fix (applyGravity reads compoundHost(p))
+# the torque stays ~1.3e-3 N m and |w| peaks at 6e-3 rad/s, which is the genuine
+# gravity-gradient response of the folded hull.
+#
+# Nothing else in the change could see this: --compound-check compares the compound to the
+# folded model (both sides agree), and the other three cases read area, Cd, part counts and
+# mass. Attitude is the account a wrong fold spends its error in.
+NAME stowing-gear-in-vacuum-holds-its-attitude
+CLAIM Stowing the gear in vacuum leaves the hull's rotation alone: gravity pulls each folded kilogram from the seat the body carries it in, so tidal torque and |w| stay at their pre-press level.
+KIND golden
+ARGS --time-accel 1 --sim-steps 600 --startship racerlegs,res/ships/racer_legs.json,Kerbin,flying-high,alt=84000
+ARGS --spin-log --mass-log --compound-check --no-paint --orbit-interval 1.0
+ARGS --sim-press 3000,0,G
+LIMIT 30
+EXPECT [gear]
+EXPECT [spin]
+FORBID error:
+FORBID does NOT reproduce
+CHECK len(spin) >= 10
+CHECK gear[0]["stowed"] == 1 and gear[0]["bearing"] == 0 and gear[0]["refused"] is None
+# Free body in a shallow gradient: microrad/s of rate and ~1e-3 N m of tidal torque, before
+# and after the press alike. The bands sit between the measured 1.4e-3 / 6e-3 and the bug's
+# 3.9e3 / 0.95.
+CHECK all(s["tau"] < 1e-2 for s in spin if s["tau"] is not None)
+CHECK max(s["wabs"] for s in spin if s["wabs"] is not None) < 0.02
+# And the same hull either way: the fold moves mass around, it does not make the ship
+# lighter or heavier.
+CHECK all(m["hullmass"] is not None and abs(m["mass"] - m["hullmass"]) < 0.2 for m in mass)

@@ -569,6 +569,7 @@ SaveShip saveShipFromVehicle(Vehicle *v,
         dk.sas_turn_rate = v->seams[k].sas_turn_rate;
         dk.rcs_thrust_frac = v->seams[k].rcs_thrust_frac;   // #1067
         dk.rcs_attitude_frac = v->seams[k].rcs_attitude_frac;   // #1124
+        dk.gear_stowed = v->seams[k].gear_stowed;               // #1305
         s.docks.push_back(dk);
     }
     /* Every ship delete clears the other ships' dock intents first (game.cpp),
@@ -1192,7 +1193,8 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
                                               .tvc_enabled = s.docks[k].tvc_enabled,
                                               .sas_turn_rate = s.docks[k].sas_turn_rate,
                                               .rcs_thrust_frac = s.docks[k].rcs_thrust_frac,
-                                              .rcs_attitude_frac = s.docks[k].rcs_attitude_frac });
+                                              .rcs_attitude_frac = s.docks[k].rcs_attitude_frac,
+                                              .gear_stowed = s.docks[k].gear_stowed });   // #1305
     }
     return v;
 }

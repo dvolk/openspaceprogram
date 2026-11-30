@@ -21,3 +21,8 @@ CHECK eva[-1]["alt"] < 6.5
 CHECK (lambda es: abs(es[-1]["pos"][0] - es[0]["pos"][0]) + abs(es[-1]["pos"][1] - es[0]["pos"][1]) > 2.0)([e for e in eva if e["t"] > 7.2])
 FORBID error:
 FORBID FAILED
+# Plain G is the hull's gear latch (#1305) as well as the kerbal's grab, and BOTH are
+# answered inside flightKeyActions, so the grab must not reach the latch: without the
+# suit-side gate every let-go toasts "Racer carries no landing gear" and prints a
+# [gear] row for a hull that was never the subject of the press.
+FORBID [gear]

@@ -476,8 +476,12 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
        sink onto its own fuselage. What happens to a hull that TOUCHES DOWN gear-up is
        deliberately undesigned in v1 -- whatever is left of the hull takes the
        landing -- which is why the refusal is only about the hull that is already
-       loaded. [gear] is the row e2e reads: the latch that landed, or why it did not. */
-    if(slotFired(Slot::GearStow, ksc, kmod, g.binds) && !repeat && g.ship != nullptr) {
+       loaded. [gear] is the row e2e reads: the latch that landed, or why it did not.
+       The isEva() door is load-bearing, not tidiness: EvaGrab is plain G as well and
+       is handled in THIS function (not an EVA-only one), so a kerbal wearing no gear
+       would answer every ladder grab with "carries no landing gear". */
+    if(slotFired(Slot::GearStow, ksc, kmod, g.binds) && !repeat && g.ship != nullptr
+       && !g.ship->isEva()) {
         Vehicle *v = g.ship;
         const char *refused = nullptr;
         if(v->gearParts.empty() && v->legParts.empty()) {

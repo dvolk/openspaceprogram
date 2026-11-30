@@ -653,6 +653,20 @@ FLEET_RE = re.compile(
 # gate the game itself used -- any gear wheel or leg carrying load -- which is NOT
 # the same question as grounded= asks: a hull rolling out at 50 m/s is not
 # grounded and still must not lose the wheels under it.
+# --spin-log (vehicle.cpp spin_log): the hull's rotational state, on two lines -- the
+# kinematics and the tidal gravity torque the game is spending. #1305 needs the pair:
+# stowing gear re-homes mass inside the compound, and a gravity law that keeps pulling
+# at the authored mounts bills thousands of N m of torque for a hull nobody touched.
+# Each regex stays inside one line (see parse_scoped); the two are printed together, so
+# parse_spin pairs them by order.
+SPIN_RE = re.compile(
+    r"\[spin\]\s+t=([\d.]+)s\s+ship=(\S+)\s+parts=(\d+)\s+mass=([-\d.]+)\s*kg\s+"
+    r"com=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+railed=(\d)"
+    r"(?:\s+\|v\|=([-\d.]+) m/s)?"
+    r"(?:\s+w=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\])?"
+    r"(?:\s+\|w\|=([-\d.e+]+) rad/s)?"
+)
+SPIN_TAU_RE = re.compile(r"\[spin\]\s+tidal gravity torque \|tau\|=([-\d.e+]+)")
 GEAR_RE = re.compile(
     r"\[gear\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+stowed=(\d)\s+"
     r"wheels=(\d+)\s+legs=(\d+)\s+bearing=(\d)"
@@ -1036,7 +1050,7 @@ ROW_PARSERS = [
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
-    ("gear", GEAR_RE, "world"),
+    ("gear", GEAR_RE, "world"), ("spin", SPIN_RE, "world"),
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
@@ -2150,6 +2164,33 @@ def parse_dv(out):
     return rows
 
 
+def parse_spin(out):
+    rows = []
+    for m in SPIN_RE.finditer(out):
+        (t, ship, parts, mass, cx, cy, cz, railed, v,
+         wx, wy, wz, wabs) = m.groups()
+        row = {
+            "t": float(t), "ship": ship, "parts": int(parts),
+            "mass": float(mass),
+            "com": (float(cx), float(cy), float(cz)),
+            "railed": int(railed),
+        }
+        if v is not None:
+            row["v"] = float(v)
+        if wx is not None:
+            row["w"] = (float(wx), float(wy), float(wz))
+        if wabs is not None:
+            row["wabs"] = float(wabs)
+        rows.append(row)
+    # The torque line is printed with every kinematics line, so the two lists pair by
+    # order. A row whose pair is missing reads None rather than borrowing its
+    # neighbour's number.
+    taus = [float(x) for x in SPIN_TAU_RE.findall(out)]
+    for i, row in enumerate(rows):
+        row["tau"] = taus[i] if i < len(taus) else None
+    return rows
+
+
 def parse_gear(out):
     rows = []
     for m in GEAR_RE.finditer(out):
@@ -3134,6 +3175,7 @@ def run_case(case):
     mass = parse_scoped(world, parse_mass)
     fleet = parse_scoped(world, parse_fleet)
     gear = parse_scoped(world, parse_gear)
+    spin = parse_scoped(world, parse_spin)
     drag = parse_scoped(world, parse_drag)
     ctrl = parse_ctrl(world)
     surface = parse_surface(world)
@@ -3174,6 +3216,7 @@ def run_case(case):
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "gear": gear,
+        "spin": spin,
         "drag": drag, "shake": shake,
         "rec": rec,
         "ctrl": ctrl,

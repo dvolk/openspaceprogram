@@ -96,18 +96,20 @@ void KeyBindings::resetDefaults() {
     // HELD slot never does, because SlotProbe::held matches only a mods==0
     // binding.
     add(Slot::Brakes,        SDL_SCANCODE_O);
-    /* Stow the gear (#1305). Plain G, which the flight group has free: the only
-       other occupant is the kerbal's grab, an EVA slot that evaKeyActions alone
-       handles, so a press cannot mean both. The #498 note above counts G as taken
-       for that reason; it is taken by the KERBAL, not by the hull. */
+    /* Stow the gear (#1305). Plain G, which the flight group has free -- but the
+       kerbal's grab (EvaGrab) is plain G too, and BOTH are handled inside
+       flightKeyActions, so the split is not the handler: each side gates on the
+       subject (EvaGrab wants isEva(), GearStow wants !isEva()). Without the second
+       gate every ladder grab toasts "carries no landing gear". The #498 note above
+       counts G as taken for that reason; it is taken by the KERBAL, not by the hull. */
     add(Slot::GearStow,      SDL_SCANCODE_G);
     // A burn should not require opening a window and clicking a button mid-flight.
     add(Slot::SlewPrograde,  SDL_SCANCODE_Z);
     add(Slot::SlewRetrograde,SDL_SCANCODE_B);
     /* Air-relative prograde (#498). Y is the last free plain letter in the flight
        group (C is the camera, V the kerbal, U undock, P the porkchop, M the surface
-       map, G the gear latch (#1305) -- the kerbal's grab is EVA-only, so it never
-       claimed this key in flight -- and 1..0 are scene/editor keys), so air-prograde takes
+       map, G the gear latch (#1305) -- which shares plain G with the kerbal's grab and
+       splits from it on the isEva() gate, not on the handler -- and 1..0 are scene/editor keys), so air-prograde takes
        it. Air-retrograde goes on Shift+Y the way ThrustLatch goes on Shift+T -- a chord
        -- because there is no plain letter left. The chord is a LATCH (events.cpp's
        toggleSlew), so --sim-press can drive it now: hold LSHIFT over a window that

@@ -33,7 +33,7 @@ CHECK all(d["a"] > 1.2 for d in drag if 4 < d["t"] < 12 and "a" in d)
 CHECK all(d["a"] < 1.0 for d in drag if d["t"] > 13 and "a" in d)
 # Cargo, not a jettison: the part list never shrinks and the rigid body still weighs it.
 CHECK all(m["parts"] == 16 for m in mass)
-CHECK all(abs(m["mass"] - m["hullmass"]) < 0.5 for m in mass)
+CHECK all(m["hullmass"] is not None and abs(m["mass"] - m["hullmass"]) < 0.2 for m in mass)
 # The wheels carried the hull on the strip (comp ~0.10 of travel 0.40 at t=1, every row
 # before t=5 compressed), stopped carrying it at liftoff ~11 s, and print nothing once the
 # latch moves -- logLegContacts answers for parts the hull still has.

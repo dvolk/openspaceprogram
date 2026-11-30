@@ -91,11 +91,13 @@ int main() {
     assert(!slotSimKey(Slot::UndoStaging, SDL_SCANCODE_Z, kb));
     assert(slotGroup(Slot::UndoStaging) == SlotGroup::Game);
 
-    /* Stow the gear (#1305): plain G in the FLIGHT group. G is also the kerbal's
-       grab, and that is not a collision -- the two handlers drive different subjects
-       (flightKeyActions a hull, evaKeyActions a kerbal), the same mode-split that
-       lets W mean both pitch and walk. Nothing else in flight takes plain G, so one
-       press is one latch. */
+    /* Stow the gear (#1305): plain G in the FLIGHT group -- the SAME plain key the
+       kerbal's grab answers, and both are answered inside flightKeyActions, so the
+       key map alone cannot keep one press meaning one thing. What does is each side's
+       subject gate (EvaGrab asks isEva(), GearStow asks !isEva() -- events.cpp), and
+       these two asserts are why that gate is load-bearing rather than tidy: with it
+       removed, a ladder grab answers "carries no landing gear". Nothing else in
+       flight takes plain G. */
     assert(hasPlain(Slot::GearStow, SDL_SCANCODE_G));
     assert(slotFired(Slot::GearStow, SDL_SCANCODE_G, 0, kb));
     assert(!slotFired(Slot::GearStow, SDL_SCANCODE_G, SDL_KMOD_LSHIFT, kb));
