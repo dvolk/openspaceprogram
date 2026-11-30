@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 524 |
+| `invariant` | a behaviour or a player route the game must keep | 525 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 75 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **621** |
+| | **total** | **622** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (236)
+## flight (237)
 
 | case | kind | pins |
 |---|---|---|
@@ -249,6 +249,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/1269-a-ten-x-answers-at-the-same-rate-as-one-x.txt` | invariant | At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces. |
 | `flight/1275-a-a-hull-stands-on-the-mountain-pad.txt` | invariant | A hull parked on Kerbin's mountain pad rides its deck 4.1 km above the sea. |
 | `flight/1275-b-the-far-strip-spawns-nose-along-its-deck.txt` | invariant | A hull spawned on Kerbin's antipodal airstrip stands level on a deck 1563 km from home. |
+| `flight/1275-c-gear-on-the-northern-strip.txt` | invariant | A plane on its gear stands on Kerbin's northern airstrip with the same ride it has at home. |
 | `flight/1276-a-the-runway-puts-the-burnt-fuel-back.txt` | invariant | A landed hull that has burnt jet fuel gets every tank back to the ceiling its PartDefs author when its capsule card's "Refuel ship" button is pressed. |
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |
 | `flight/1276-c-the-pad-tops-up-what-the-hull-spent.txt` | invariant | A parked hull at a runway that only spent battery comes back to full on EC, and the line that names the deck lists only that resource. |

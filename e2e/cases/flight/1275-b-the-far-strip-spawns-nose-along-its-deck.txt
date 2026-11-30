@@ -1,16 +1,22 @@
-# The other four Kerbin airstrips #1275 added are 419 to 1563 km from the space
-# port, and antipodal_airstrip is the far end of that: lon 90.2865 is the meridian
-# on the other side of the planet from main_space_port's 270.2865, 1563 km out on a
-# 600 km radius (the antipode itself is -0.3438/90.0382, 1885 km away). A site that
-# far from home is only worth shipping if a hull can actually stand on it, so this
-# is the door for the strip half of the data: spawn there and read the ground back.
+# The five Kerbin airstrips #1275 added stand 320 to 1563 km from the space port
+# (327/320/419/1070/1563, north through antipodal; from ksc_runway it is
+# 326/320/417/1069/1564), and antipodal_airstrip is the far end of that: lon 90.2865
+# is the meridian on the other side of the planet from main_space_port's 270.2865,
+# 1563 km out on a 600 km radius (the antipode itself is -0.3438/90.0382, 1885 km
+# away). A site that far from home is only worth shipping if a hull can actually
+# stand on it, so this is the door for the strip half of the data: spawn there and
+# read the ground back.
 #
 # What ksc_runway cannot pin is the pose at a DIFFERENT site. RUNWAY is what makes a
 # spawn horizontal (vehicle.cpp:1229 stands a hull nose-along-deck) and the shipped
 # runway cases all use ksc_runway, so a new strip that loads but never reaches that
 # path -- a flag typo, a type/flag disagreement -- would still leave every existing
 # case green. Here pitch stays at -0.0002 deg and the hull sits "landed" with
-# alt_agl 1.62 m and alt_asl 83.80 m, all steady across the run.
+# alt_agl 1.62 m and alt_asl 83.80 m, and those three figures hold across the run.
+# They are the ONLY three that hold: res/ships/racer.json has no landing gear, so the
+# forced-flat pose stands it on its fuselage and roll walks from -0.08 to -14 deg over
+# five seconds. That is #1318, not this site, and this case does not pin roll -- a
+# CHECK on it would be a CHECK on the def's belly, not on the deck.
 #
 # hdg= carries the heading lesson the site table's note warns about. heading_deg
 # spins the mesh's long axis about local up, and faceAlong picks which world axis

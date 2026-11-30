@@ -1,0 +1,62 @@
+# The strip half of #1275 gets its wheels tested here. 1275-b stands a gearless hull
+# on the far-side strip and reads the pose back; this one stands a GEAR'D hull on the
+# northern strip (29.3737 / 258.2915, 326 km from ksc_runway) and reads the suspension
+# back, which is the fact no other case measures on a shipped deck that is not
+# ksc_runway: every wheel-holding case in the battery runs at home.
+#
+# The ride is the same as at home, and that is the claim. Measured side by side with
+# --leg-log (tmp/night14/n2_north_airstrip.log vs tmp/night14/n2_ksc_runway.log):
+# three gear uids, compression 0.066..0.098 m here against 0.076..0.103 m at
+# ksc_runway, out of 0.400 m of travel, and drawgap 0.020 m -- the authored
+# wheel_float, nothing visible under the wheel -- at both. alt_agl comes out 2.1238 m
+# here and 2.0613 m there, and the 6.2 cm difference is the 6 cm the two decks author
+# apart (height_m 0.56 against 0.50), which is the site reaching the hull rather than
+# the hull finding its own height.
+#
+# What this does NOT pin is heading. A parked hull on this strip weathervanes: hdg
+# walks from 323.9 to 317.7 in the first 40 s at 1x and settles near 269.6 after 600 s
+# of sim, about 54 deg from the way it was spawned, while its contact normals stay
+# exactly the site's radial up (so it is not a slope). That is #1321, and the CHECKs
+# below stay inside the first seconds instead of pinning a number that ticket is about
+# to change. Roll likewise creeps 0.50 -> 0.84 deg over the sampled window and settles
+# near -0.19 after ten minutes; the CHECK bounds it loosely so #1321's fix moves it
+# without breaking here, and a #1293-style lost wheel (a wheel off the ground past ~3
+# deg of roll) would still show up as a missing uid.
+NAME gear-on-the-northern-strip
+CLAIM A plane on its gear stands on Kerbin's northern airstrip with the same ride it has at home.
+KIND invariant
+ARGS --timeout 6 --info-log --leg-log --orbit-interval 2
+ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=north_airstrip
+EXPECT [surfinfo]
+EXPECT [leglog]
+CHECK len(surf) >= 3
+CHECK all(s["sit"] == "landed" for s in surf)
+CHECK all(abs(s["lat"] - 29.3737) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 258.2915) < 0.01 for s in surf)
+# alt_agl sits on the deck (height_m 0.56 above the ground the site was surveyed at);
+# alt_asl 11.94 m is that deck above Kerbin's sea, which is what makes this strip dry
+# (the lowest ground under its footprint is 9.7 m ASL).
+CHECK all(2.05 < s["alt_agl"] < 2.20 for s in surf)
+CHECK all(11.5 < s["alt_asl"] < 12.4 for s in surf)
+CHECK all(3.9 < s["pitch"] < 4.3 for s in surf)
+CHECK all(abs(s["roll"]) < 1.5 for s in surf)
+CHECK all(322.0 < s["hdg"] < 325.0 for s in surf)
+# Wheels, not a belly: three gear contacts, each carrying part of the hull, none
+# bottomed out on its bump stop and none floating. comp is the stroke the spring is
+# using (ksc_runway reads the same band), drawgap the float the player would see.
+CHECK len({r["uid"] for r in leglog}) == 3
+CHECK all(r["kind"] == "gear" for r in leglog)
+CHECK all(0.05 < r["comp"] < 0.15 for r in leglog)
+CHECK all(r["travel"] == 0.400 for r in leglog)
+CHECK all(abs(r["drawgap"] - 0.020) < 0.002 for r in leglog)
+FORBID error:
+FORBID FAILED
+# MUTATION (what each CHECK is for). --startship site=north_airstrip -> main_space_port
+# moves every coordinate CHECK and the alt_asl one with it, so the row is doing the
+# site. Dropping VAB_LAUNCH_PAD from the north_airstrip row makes the spawn fall back to
+# the body's default site, which is the same set of coordinate failures -- there is no
+# "site not found" toast on this path, which is what 1133-a's dropdown click is for.
+# Cutting a gear part's travel in res/data/parts.json to 0.15 puts every comp at the
+# stop and trips the comp band and the travel pin, and the hull would sit lower, so the
+# alt_agl band goes red with it (#1215 sizes k to the hull past the designed ride, so k
+# alone is not the fact here).

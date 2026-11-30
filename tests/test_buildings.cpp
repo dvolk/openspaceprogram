@@ -15,7 +15,8 @@
 //   - a default-constructed TerrainBody is destructible: every owner pointer
 //     null and every loader-filled scalar 0 (#227),
 //   - every shipped system carries at least one VAB_LAUNCH_PAD on its home,
-//   - no two pads on a body are on top of each other,
+//   - no two launch decks on one body overlap -- measured as the deck boxes, not
+//     as a distance between their centres, which a 900 m strip defeats (#1275),
 //   - every pad's lat/lon round-trips through the equirect projection the
 //     Surface Map marks sites with,
 //   - every pad's deck actually reaches the ground under its footprint, and a
@@ -133,6 +134,52 @@ static double deckSagFloor(const TerrainBody *hb, double halfX, double halfY) {
     return (halfX * halfX + halfY * halfY) / (2.0 * (double)hb->radius);
 }
 
+/* How close two decks on one body actually come, in metres, measuring the boxes
+   rather than the deck centres. The centre version is the wrong shape for a 900 m
+   strip: a pad 200 m from a strip's CENTRE is 250 m INSIDE its deck, and a centre
+   floor of a few hundred metres passes it. Returns the worst (largest) of the four
+   2D separating-axis gaps of the two oriented footprints, so a negative number
+   means the boxes overlap and a positive one is a lower bound on the real gap.
+   Same boxes as check_pad_grounding: runway.obj x +-450, y +-15; space_port.obj
+   x +-13, y -41..15, which is off-centre in y by -13 -- a pad's deck does not
+   extend equally fore and aft of its lat/lon, and a rule that ignores that says a
+   pad is 13 m where it is not.
+   Tangent-plane maths, not geodesic: this rule bites over hundreds of metres, where
+   chord and arc agree to a metre (see the pair loop's comment) and the two tangent
+   planes differ by less than the margin the rule asks for. */
+static double deckGapM(const WorldBuilding &a, const WorldBuilding &b,
+                       const TerrainBody *hb) {
+    auto boxOf = [](const WorldBuilding &w, double &cy, double &hx, double &hy) {
+        if(w.type == "runway") { cy = 0.0; hx = 450.0; hy = 15.0; }
+        else { cy = -13.0; hx = 13.0; hy = 28.0; }
+    };
+    double cay = 0.0, cby = 0.0, hax = 0.0, hay = 0.0, hbx = 0.0, hby = 0.0;
+    boxOf(a, cay, hax, hay);
+    boxOf(b, cby, hbx, hby);
+    const glm::dmat3 oa =
+        buildingOrient(a.dir(), a.heading_deg * std::numbers::pi / 180.0);
+    const glm::dmat3 ob =
+        buildingOrient(b.dir(), b.heading_deg * std::numbers::pi / 180.0);
+    // Separation of the two box CENTRES: the chord between the authored deck
+    // centres, plus each box's own y offset in its own frame (see the y -41..15
+    // note above: the pad's centre is 13 m behind its authored point).
+    const glm::dvec3 w = (b.dir() - a.dir()) * (double)hb->radius
+                       + ob * glm::dvec3(0.0, cby, 0.0)
+                       - oa * glm::dvec3(0.0, cay, 0.0);
+    double gap = -1e30;
+    for(int side = 0; side < 2; side++) {
+        for(int k = 0; k < 2; k++) {
+            const glm::dvec3 ax = (side == 0 ? oa : ob)[k];
+            const double supA = hax * std::fabs(glm::dot(oa[0], ax))
+                              + hay * std::fabs(glm::dot(oa[1], ax));
+            const double supB = hbx * std::fabs(glm::dot(ob[0], ax))
+                              + hby * std::fabs(glm::dot(ob[1], ax));
+            gap = std::max(gap, std::fabs(glm::dot(w, ax)) - supA - supB);
+        }
+    }
+    return gap;
+}
+
 /* A strip is rolled on, not merely stood on. check_pad_grounding's band is the
    slab depth, so a site with 2.5 m of ground range across 900 m passes it while
    the deck meets the ground 2.5 m lower at one end than the other -- and the
@@ -160,10 +207,13 @@ static constexpr double kStripStepBudget = 1.0;
    was graded as a strip, so the caller can fail when a system has none to
    grade (#1133's rule: a pin that matches nothing passes silently). `deckStep`,
    when given, takes the deck's step across its own footprint so the caller can
-   ask whether the survey would have measured the same thing. */
+   ask whether the survey would have measured the same thing; `stripGround` takes
+   the ground's share of that step -- the figure the budget and the site notes
+   quote -- which only a strip has. */
 static bool check_pad_grounding(const std::string &logical,
                                 const WorldBuilding &w, TerrainBody *hb,
-                                double *deckStep = nullptr) {
+                                double *deckStep = nullptr,
+                                double *stripGround = nullptr) {
     double halfX = 13.0, yMin = -41.0, yMax = 15.0, slabDepth = 10.0;
     if(w.type == "runway") {
         halfX = 450.0; yMin = -15.0; yMax = 15.0; slabDepth = 4.0;
@@ -192,6 +242,7 @@ static bool check_pad_grounding(const std::string &logical,
     if(w.hasFlag("RUNWAY")) {
         const double sag = deckSagFloor(hb, halfX, (yMax - yMin) / 2.0);
         const double ground = std::max(0.0, hi - lo - sag);
+        if(stripGround) { *stripGround = ground; }
         /* Print a strip only when the ground under it is worth reading. Earth
            ships twenty strips that all grade 0.00 m, and a line each per solar
            file is 80 rows of nothing every run (#1000 is about exactly this).
@@ -1337,6 +1388,25 @@ int main(int argc, char **argv) {
         };
         const bool pinHere = logical == "res/systems/ksp_system.json";
         bool seen[sizeof(kWant) / sizeof(kWant[0])] = {};
+        /* The same trick for the per-strip ground figures the site table's note
+           quotes (#1275 lists one figure per Kerbin strip, and #1261 quotes
+           ksc_runway's in its own comment). They print every run in [stripfit], so
+           a reader assumes they are measured facts; until now nothing refused when
+           one moved, which is exactly the #983 failure this file already fixes for
+           deck altitudes. Tolerance is tighter than the 2 m the ASL pins allow
+           because these are quoted to 0.01 m and the figure IS the reason a site
+           was chosen -- 0.05 m is below the print's resolution but well above the
+           1e-9 a lattice change shows up as, so a re-graded site still goes red. */
+        struct StripWant { const char *id; double ground; };
+        static const StripWant kStripWant[] = {
+            {"ksc_runway", 0.56},
+            {"north_airstrip", 0.19},
+            {"south_airstrip", 0.31},
+            {"equator_airstrip", 0.31},
+            {"highland_airstrip", 0.37},
+            {"antipodal_airstrip", 0.26},
+        };
+        bool seenStrip[sizeof(kStripWant) / sizeof(kStripWant[0])] = {};
         for(const WorldBuilding &w : sys.world_buildings) {
             TerrainBody *wb = sys.find(w.body);
             if(wb == nullptr) {
@@ -1391,10 +1461,50 @@ int main(int argc, char **argv) {
                     g_failures++;
                 }
             }
+            /* Every shipped surface site is expressed at the 4 dp a survey row
+               carries, with four named exceptions. Be clear about what that IS: a
+               precision rule, not membership in some grid. A coordinate at 4 dp is
+               not proof the point lies on the lattice a given --near sweep sampled
+               (#1314 is about that lattice being the answer's shape); it is proof
+               the author pasted what a tool printed instead of typing a spot by
+               hand. 1e-4 deg is 67 m on Kerbin, so the gap between 4 dp and 6 dp is
+               a different patch of ground -- the drift #1277 was about. This used to
+               live inside the RUNWAY branch, which quietly exempted the #1275 pads
+               even though the same tool sited them; it now covers every surface row
+               on any body. The exemptions are hand-authored predecessors that
+               predate the survey tool and are pinned by their own degree CHECKs. */
+            static const char *kHandAuthored[] = {
+                "ksc_runway", "main_space_port", "moho_pad", "duna_pad",
+            };
+            if(!w.orbital && !w.air
+               && std::find(std::begin(kHandAuthored), std::end(kHandAuthored),
+                            std::string(w.id)) == std::end(kHandAuthored)
+               && (snapDeg4(w.lat_deg) != w.lat_deg
+                   || snapDeg4(w.lon_deg) != w.lon_deg)) {
+                printf("FAIL %s: site '%s' is authored at %.6f/%.6f, not the 4 dp "
+                       "every other shipped site carries -- paste the row the survey "
+                       "printed, or add the id to kHandAuthored and say why (#1277)\n",
+                       logical.c_str(), w.id.c_str(), w.lat_deg, w.lon_deg);
+                g_failures++;
+            }
+            /* ... and inside one turn of the meridian. #1315: the survey prints a
+               candidate west of the anchor as lon 422.2865 rather than 62.2865,
+               which round-trips to the same dir() and so loads green. Degrees past
+               360 in a shipped table are a paste of an unwrapped number, and the
+               next reader cannot tell a wrap from a typo. Half-open on purpose:
+               Earth authors its west sites negative (alcantara -44.4175) and the
+               rest of the catalog runs 0..360, so the only rule BOTH satisfy is one
+               turn either way. */
+            if(!w.orbital && !w.air && (w.lon_deg < -180.0 || w.lon_deg >= 360.0)) {
+                printf("FAIL %s: site '%s' authors lon %.6f, outside [-180, 360) -- "
+                       "unwrap it (#1315)\n",
+                       logical.c_str(), w.id.c_str(), w.lon_deg);
+                g_failures++;
+            }
             // ... and the deck it puts on that body reaches the ground
             if(!w.orbital && !w.air && wb != nullptr) {
-                double deckStep = 0.0;
-                if(check_pad_grounding(logical, w, wb, &deckStep)) {
+                double deckStep = 0.0, stripGround = 0.0;
+                if(check_pad_grounding(logical, w, wb, &deckStep, &stripGround)) {
                     gradedStrips++;
                     if(w.body == "Earth") { earthStrips++; }
                     /* The survey and the check are supposed to be ONE question
@@ -1414,22 +1524,6 @@ int main(int argc, char **argv) {
                        cleared -- the only question here is whether the two paths
                        see the same ground. */
                     if(w.type == "runway" && w.hasFlag("RUNWAY")) {
-                        /* Shipped strips must sit on the grid the survey measures
-                           at. A coordinate typed past 4 dp is a different patch of
-                           ground than anything the sweep graded -- the same
-                           half-metre that made #1277's drift. ksc_runway is the one
-                           exemption: it predates the tool and was sited by
-                           tmp/runway_probe.cpp at more decimals. */
-                        if(w.id != "ksc_runway"
-                           && (snapDeg4(w.lat_deg) != w.lat_deg
-                               || snapDeg4(w.lon_deg) != w.lon_deg)) {
-                            printf("FAIL %s: strip '%s' is authored at %.6f/%.6f, "
-                                   "not the 4 dp a survey row carries -- paste the "
-                                   "row the survey printed (#1277)\n",
-                                   logical.c_str(), w.id.c_str(), w.lat_deg,
-                                   w.lon_deg);
-                            g_failures++;
-                        }
                         SurveyOpts so;   // 900 x 30: the runway box the check above uses
                         SurveySite ss;
                         scoreStrip(wb, so, w.lat_deg, w.lon_deg, w.heading_deg,
@@ -1441,6 +1535,20 @@ int main(int argc, char **argv) {
                                    "two questions (#1277)\n",
                                    logical.c_str(), w.id.c_str(), deckStep, ss.step);
                             g_failures++;
+                        }
+                        for(size_t k = 0; k < sizeof(kStripWant)
+                                                   / sizeof(kStripWant[0]); k++) {
+                            if(!pinHere || w.id != kStripWant[k].id) { continue; }
+                            seenStrip[k] = true;
+                            if(std::fabs(stripGround - kStripWant[k].ground) > 0.05) {
+                                printf("FAIL %s: strip '%s' has %.2f m of ground "
+                                       "across its footprint, not the %.2f m the site "
+                                       "note quotes -- re-pick the site or fix the "
+                                       "note (#1275)\n",
+                                       logical.c_str(), w.id.c_str(), stripGround,
+                                       kStripWant[k].ground);
+                                g_failures++;
+                            }
                         }
                     }
                 }
@@ -1541,6 +1649,15 @@ int main(int argc, char **argv) {
                     g_failures++;
                 }
             }
+            for(size_t k = 0; k < sizeof(kStripWant) / sizeof(kStripWant[0]); k++) {
+                if(!seenStrip[k]) {
+                    printf("FAIL %s: no strip '%s' to pin -- renamed, retyped as a "
+                           "pad, or lost its RUNWAY flag, so the ground figure the "
+                           "site note quotes stopped being checked\n",
+                           logical.c_str(), kStripWant[k].id);
+                    g_failures++;
+                }
+            }
         }
         /* The same rule as seen[] applied to the strip: a RUNWAY site is the
            only thing the step budget measures, and this file ships one. If it
@@ -1604,10 +1721,20 @@ int main(int argc, char **argv) {
                on home, is a VAB pad, and projects back to the
                degrees it was authored with. */
         }
-        // Two pads on one body must not overlap: a deck is 26 x 56 m and pad
-        // ships stand 20 m apart, so this floor catches a copy-paste
-        // coordinate slip while still leaving room for two real pads at one
-        // complex (the shipped Earth sites are ~679 km apart at closest).
+        /* Two decks on one body must not sit on each other. The old version asked
+           only how far apart the deck CENTRES were, which is the wrong question for
+           a 900 m strip: a pad 200 m from a strip's CENTRE is 250 m INSIDE its deck,
+           and a 200 m centre floor waved that through. Ask the boxes (deckGapM),
+           which is what a player sees -- two launch aprons sharing ground. The 20 m
+           floor is this comment's own old figure for pad ships standing apart at one
+           complex: a guard against a copy-paste coordinate slip, not a planning
+           distance. What the shipped data actually does: Kerbin's north_airstrip and
+           north_pad are 434 m between centres -- the figure the old rule saw -- and
+           their decks clear each other by 317.9 m, which the [deckpair] line below
+           prints rather than leaving this comment to remember it. The closest Earth
+           pair is 337 km (heathrow to charles de Gaulle), not the "679 km" this
+           comment used to claim. #1275 is where the question got sharp enough to
+           notice. */
         for(size_t i = 0; i < sys.world_buildings.size(); i++) {
             for(size_t k = i + 1; k < sys.world_buildings.size(); k++) {
                 const WorldBuilding &a = sys.world_buildings[i];
@@ -1618,16 +1745,31 @@ int main(int argc, char **argv) {
                 if(a.orbital || b.orbital || a.air || b.air) { continue; }
                 TerrainBody *wb = sys.find(a.body);
                 if(wb == nullptr) { continue; }
-                // Arc, not chord: the chord (glm::length(a.dir() - b.dir()) *
-                // radius) agrees to a metre over these separations, and the
-                // survey above already computes the arc, so share one helper.
-                const double m = groundKm(a.lat_deg, a.lon_deg, b.lat_deg,
-                                          b.lon_deg, wb->radius) * 1000.0;
-                if(m < 200.0) {
-                    printf("FAIL %s: pads '%s' and '%s' sit %g m apart on %s\n",
-                           logical.c_str(), a.id.c_str(), b.id.c_str(), m,
-                           a.body.c_str());
+                const double gap = deckGapM(a, b, wb);
+                if(gap < 20.0) {
+                    // Arc, not chord: the chord (glm::length(a.dir() - b.dir()) *
+                    // radius) agrees to a metre over these separations, and the
+                    // survey above already computes the arc, so share one helper.
+                    const double m = groundKm(a.lat_deg, a.lon_deg, b.lat_deg,
+                                              b.lon_deg, wb->radius) * 1000.0;
+                    printf("FAIL %s: decks '%s' and '%s' on %s come within %g m of "
+                           "each other (%g m between their centres) -- two launch "
+                           "decks cannot share the same ground\n",
+                           logical.c_str(), a.id.c_str(), b.id.c_str(),
+                           a.body.c_str(), gap, m);
                     g_failures++;
+                } else if(gap < 1000.0) {
+                    /* A pair of decks closer than a kilometre is worth a line, for
+                       the same reason [stripfit] prints: the shipped Kerbin north
+                       pair is close enough that a reader wants the real clearance,
+                       and quoting it here beats quoting a centre distance that says
+                       something else. Pairs under the floor print their own FAIL
+                       above, so this never doubles up. */
+                    printf("[deckpair] %-28s %-8s %-18s / %-18s gap=%.1f m (centres "
+                           "%.1f m apart)\n", logical.c_str(), a.body.c_str(),
+                           a.id.c_str(), b.id.c_str(), gap,
+                           groundKm(a.lat_deg, a.lon_deg, b.lat_deg, b.lon_deg,
+                                    wb->radius) * 1000.0);
                 }
             }
         }
