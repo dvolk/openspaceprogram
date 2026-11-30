@@ -1,0 +1,53 @@
+# #1275 put five airstrips and three pads on Kerbin. mountain_pad is the row with
+# the most that could be wrong: its deck stands 4145.8 m above Kerbin's own sea --
+# the highest deck on the body -- sited from a 56x26 m flatness sweep on a 4.1 km
+# mountainside, while space_port.obj's deck box is 26 wide x 56 long and offset in
+# y (so the sweep's box is not the mesh's box, which the survey says out loud).
+#
+# tests/test_buildings.cpp already grades the slab band: the deck must clear the
+# ground at every sample of its footprint (lo > 0) and stay inside its 10 m slab
+# (hi < 10), and it pins the 4145.8 m deck so the prose cannot rot. What it never
+# does is put a HULL there. This is that door: stand a hull on the deck and watch
+# it over seconds. The failure this catches is the one the deck grading cannot
+# see -- a deck that clears its own plot while the hillside next to it pushes the
+# hull, or a plot on a shoulder the hull slides off once the sim runs.
+#
+# alt_asl= is the hull's height above the body's sea datum, so this measures the
+# survey's figure against the shipped engine rather than against itself; alt_agl=
+# is its height over the terrain under it. Measured at --timeout 8: alt_asl holds
+# 4149.02 m and alt_agl 3.83579 m for every row of the run, and bme= says
+# "mountains" -- the palette band the point falls in, which nobody authored. Both
+# must hold STEADY across the run: a buried deck reads as a small alt_agl that
+# grows as Bullet pushes the hull out, a floating one reads large until the hull
+# drops. "." is WarpUp: the launch hands flight a paused sim, so without the
+# presses every row below is one spawn instant repeated. Two presses take it to 1x
+# then 10x, and max(t) proves the CHECKs walked seconds.
+NAME hull-stands-on-the-mountain-pad
+CLAIM A hull parked on Kerbin's mountain pad rides its deck 4.1 km above the sea.
+KIND invariant
+ARGS --timeout 8 --info-log --orbit-interval 1
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad,site=mountain_pad
+ARGS --sim-press 2000,0,PERIOD
+ARGS --sim-press 2600,0,PERIOD
+EXPECT [surfinfo]
+CHECK len(surf) >= 3
+CHECK max(s["t"] for s in surf) > 2.0
+CHECK all(abs(s["lat"] + 40.0) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 178.1947) < 0.01 for s in surf)
+CHECK all(s["sit"] == "landed" for s in surf)
+CHECK all(4144.0 < s["alt_asl"] < 4156.0 for s in surf)
+CHECK all(2.5 < s["alt_agl"] < 5.0 for s in surf)
+CHECK all(s["bme"] == "mountains" for s in surf)
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, one data edit): lift mountain_pad's height_m 0.62 -> 11.0, past
+# the 10 m slab. This case goes red on both altitude CHECKs -- alt_agl 3.83579 ->
+# 14.2158 m, alt_asl 4149.02 -> 4159.4 m -- while lat/lon/sit stay exactly where they
+# are. test_buildings catches the same edit twice from the other end ("deck sits
+# 11.1878 m above the lowest ground on its footprint, past the 10 m slab", and the
+# 4145.8 m deck pin). Being straight about what this does and does not show: the hull
+# does NOT fall when its deck is lifted, because Bullet stands a hull on the deck
+# wherever that deck is -- so the steady-altitude CHECKs here catch a deck that has
+# MOVED out from under the hull, and the slide-off case (a plot on a shoulder the hull
+# walks off once the sim runs) is the failure only this door can see, since the deck
+# grading never puts a hull on the plot at all.

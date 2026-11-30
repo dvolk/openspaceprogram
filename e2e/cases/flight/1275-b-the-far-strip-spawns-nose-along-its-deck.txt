@@ -1,0 +1,51 @@
+# The other four Kerbin airstrips #1275 added are 419 to 1563 km from the space
+# port, and antipodal_airstrip is the far end of that: lon 90.2865 is the meridian
+# on the other side of the planet from main_space_port's 270.2865, 1563 km out on a
+# 600 km radius (the antipode itself is -0.3438/90.0382, 1885 km away). A site that
+# far from home is only worth shipping if a hull can actually stand on it, so this
+# is the door for the strip half of the data: spawn there and read the ground back.
+#
+# What ksc_runway cannot pin is the pose at a DIFFERENT site. RUNWAY is what makes a
+# spawn horizontal (vehicle.cpp:1229 stands a hull nose-along-deck) and the shipped
+# runway cases all use ksc_runway, so a new strip that loads but never reaches that
+# path -- a flag typo, a type/flag disagreement -- would still leave every existing
+# case green. Here pitch stays at -0.0002 deg and the hull sits "landed" with
+# alt_agl 1.62 m and alt_asl 83.80 m, all steady across the run.
+#
+# hdg= carries the heading lesson the site table's note warns about. heading_deg
+# spins the mesh's long axis about local up, and faceAlong picks which world axis
+# that lands on -- so the same number means a different compass bearing at another
+# site. Measured: ksc_runway authors heading_deg 5 and spawns at hdg 84.9996 (90 - 5,
+# five degrees north of east), while this row authors 15 and spawns at hdg 254.86
+# (270 - 15: the axis pick put local +X along WEST here). Both are the ship and the
+# mesh agreeing, because the spawn reads the building basis rather than the number.
+# Pinning the figure here is what keeps that flip from becoming a surprise.
+NAME far-strip-spawns-nose-along-its-deck
+CLAIM A hull spawned on Kerbin's antipodal airstrip stands level on a deck 1563 km from home.
+KIND invariant
+ARGS --timeout 5 --info-log --orbit-interval 1
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad,site=antipodal_airstrip
+EXPECT [surfinfo]
+CHECK len(surf) >= 3
+CHECK all(abs(s["lat"] + 31.0) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 90.2865) < 0.01 for s in surf)
+CHECK all(s["sit"] == "landed" for s in surf)
+CHECK all(abs(s["pitch"]) < 0.02 for s in surf)
+CHECK all(1.2 < s["alt_agl"] < 2.2 for s in surf)
+CHECK all(80.0 < s["alt_asl"] < 88.0 for s in surf)
+CHECK all(abs(s["hdg"] - 254.86) < 0.3 for s in surf)
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, one data edit -- and the first attempt was the wrong probe, so
+# both figures are here). Author antipodal_airstrip heading_deg 15.0 -> 95.0: hdg= moves
+# to 174.855 and this case goes red on the hdg CHECK alone. But test_buildings catches
+# that edit too, and for a different reason -- a strip turned 80 deg at that site crosses
+# 2.71 m of ground instead of 0.26 m, so it also prints "strip 'antipodal_airstrip' deck
+# steps 2.88 m ... over the 1.00 m a strip may have" and "deck sits 1.2156 m BELOW the
+# ground across its footprint". Two doors, both red.
+#
+# The edit only THIS door can see is heading_deg 15.0 -> 195.0: the runway footprint is
+# symmetric about its centre (runway.obj is x +-450, y +-15), so half a turn samples the
+# same ground and the deck grading is bit-identical -- test_buildings comes back with 0
+# FAILs, rc=0 -- while the hull noses the other way, hdg= 74.8513, and the hdg CHECK goes
+# red alone. A strip can point its threshold at the sky and still be perfectly flat.

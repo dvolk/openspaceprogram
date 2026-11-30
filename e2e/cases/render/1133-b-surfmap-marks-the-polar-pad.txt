@@ -10,15 +10,16 @@
 # gate while the window is open, each row carrying that frame's count, and a lone marks=0
 # row when the body has none. A count from the bake cannot see a draw loop that marks
 # nothing -- measured: putting `continue` as the first line of that loop's body leaves the
-# bake printing sites=3 here and sites=14 in 163, whose own sites pin stays green, while the
+# bake printing sites=3 here and sites=34 in 163, whose own sites pin stays green, while the
 # log prints NO [surfmark] row at all -- not even the marks=0 row, because that one asks
 # whether the bake's list is empty, and the bake still found three sites. Which is the hole
 # this case was written into when its CLAIM says "marks". Both halves are pinned now.
 #
 # kerbin_dock carries VAB_LAUNCH_PAD too and must NOT appear in either: both loops skip
 # driven() buildings, since a station on a Kepler orbit has no place on an equirectangular
-# ground map. So the set is three -- main space port, KSC runway, polar pad -- and a
-# fourth would mean something orbital got painted onto the terrain.
+# ground map. So the set is every Kerbin surface row the table ships -- the three this case
+# was written for, plus the five airstrips and three pads #1275 added -- and one more than
+# that would mean something orbital got painted onto the terrain.
 #
 # The degrees in the [surfmark] rows are what the pixel is computed FROM
 # (equirectLonLat of the pad's dir), so a convention slip -- lon sign, degrees vs radians,
@@ -30,7 +31,7 @@
 # Kerbin's 600 km radius -- off the top row instead of smeared along the pole: #1007 found
 # Kerbin's pole ground 328 m under the body's own sea.
 NAME surfmap-marks-the-polar-pad
-CLAIM The Surface Map marks all three of Kerbin's ground pads.
+CLAIM The Surface Map marks all eleven of Kerbin's ground sites.
 KIND golden
 ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --timeout 10 --surfmap-log --surfmap-n 128
@@ -39,22 +40,27 @@ EXPECT [surfmap]
 EXPECT [surfmark]
 CHECK len(surfmap) >= 1
 CHECK last(surfmap)["body"] == "Kerbin"
-CHECK last(surfmap)["sites"] == 3
-# The same three from the window's own publish: marks= is the count this frame marked,
+CHECK last(surfmap)["sites"] == 11
+# The same eleven from the window's own publish: marks= is the count this frame marked,
 # and the id set is read off the LAST published group (rows print in draw order, so all
 # of one frame shares one t).
-CHECK last(surfmark)["marks"] == 3
-CHECK (lambda s: set(m["id"] for m in surfmark if m["t"] == s["t"] and m["id"]) == set(["main_space_port", "ksc_runway", "polar_pad"]))(last(surfmark))
+CHECK last(surfmark)["marks"] == 11
+CHECK (lambda s: set(m["id"] for m in surfmark if m["t"] == s["t"] and m["id"]) == set(["main_space_port", "ksc_runway", "polar_pad", "north_airstrip", "south_airstrip", "equator_airstrip", "highland_airstrip", "antipodal_airstrip", "mountain_pad", "north_pad", "far_pad"]))(last(surfmark))
 CHECK (lambda p: abs(p["lat"] - 88.8) < 1e-3 and abs(p["lon"] - 171.4) < 1e-3)([m for m in surfmark if m["id"] == "polar_pad"][-1])
+# One of the new rows end to end: authored degrees in, map degrees out. The antipodal
+# strip is the one worth reading -- lon 90.2865 is the meridian on the far side of the
+# planet from the space port's 270.2865, so a sign or frame slip here lands a marker on
+# the near side, where the authored row is 1563 km away from it.
+CHECK (lambda p: abs(p["lat"] + 31.0) < 1e-3 and abs(p["lon"] - 90.2865) < 1e-3)([m for m in surfmark if m["id"] == "antipodal_airstrip"][-1])
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, one data edit). Strip VAB_LAUNCH_PAD from the polar_pad row and the
-# bake prints sites=2 while the window publishes marks=2 rows for main_space_port and
-# ksc_runway only. Nothing else notices: the row still loads, the system still has 7
-# buildings, and tests/test_buildings passes end to end -- rc=0, its polar_pad deck pin
-# still printing 50.1 -- because no unit test filters on that flag. The picker half goes
-# red at the same time (vab/1133-a: "##Combo_00/Polar pad FAILED not found"), which is the
-# pair this data needs: one flag, two player-visible doors.
+# bake prints sites=10 while the window publishes marks=10 rows without polar_pad. Nothing
+# else notices: the row still loads, the system still has 15 buildings, and
+# tests/test_buildings passes end to end -- rc=0, its polar_pad deck pin still printing
+# 50.1 -- because no unit test filters on that flag. The picker half goes red at the same
+# time (vab/1133-a: "##Combo_00/Polar pad FAILED not found"), which is the pair this data
+# needs: one flag, two player-visible doors.
 # MUTATION (measured, one src edit): `continue` as the first line of the draw loop's body
 # in src/gameui.cpp. 163 keeps its sites==14 pin and fails only the new [surfmark] line;
 # here EXPECT [surfmark] and all three [surfmark] CHECKs go red.

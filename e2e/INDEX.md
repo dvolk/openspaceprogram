@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 522 |
+| `invariant` | a behaviour or a player route the game must keep | 524 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 75 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **619** |
+| | **total** | **621** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (234)
+## flight (236)
 
 | case | kind | pins |
 |---|---|---|
@@ -247,6 +247,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1268-a-a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps.txt` | golden | The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke. |
 | `flight/1268-b-the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival.txt` | golden | At the 20.8 m/s arrival the per-substep drawgap reaches -0.174 m on 25 rows (nominal face -0.294 m on 51), i.e. the drawn tyre is inside the ground, and the strut is pinned at its 0.500 m ceiling while asking for 1.06 MN. |
 | `flight/1269-a-ten-x-answers-at-the-same-rate-as-one-x.txt` | invariant | At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces. |
+| `flight/1275-a-a-hull-stands-on-the-mountain-pad.txt` | invariant | A hull parked on Kerbin's mountain pad rides its deck 4.1 km above the sea. |
+| `flight/1275-b-the-far-strip-spawns-nose-along-its-deck.txt` | invariant | A hull spawned on Kerbin's antipodal airstrip stands level on a deck 1563 km from home. |
 | `flight/1276-a-the-runway-puts-the-burnt-fuel-back.txt` | invariant | A landed hull that has burnt jet fuel gets every tank back to the ceiling its PartDefs author when its capsule card's "Refuel ship" button is pressed. |
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |
 | `flight/1276-c-the-pad-tops-up-what-the-hull-spent.txt` | invariant | A parked hull at a runway that only spent battery comes back to full on EC, and the line that names the deck lists only that resource. |
@@ -642,7 +644,7 @@ judgement. Select by number, name or path, e.g.
 | `render/872-orbital-station-on-the-map.txt` | invariant | The orbital/Tracking maps mark each orbital station around the focused body, conic included. |
 | `render/873-b-relative-velocity-markers-follow-a-station.txt` | invariant | The HUD's target relative-velocity markers are placed for an orbital station, from the velocity its pose law drives. |
 | `render/892-radial-pair-in-a-tipping-bubble.txt` | invariant | Inside a building bubble whose deck tips, the radial in/out pair tracks the planet instead of the station. |
-| `render/1133-b-surfmap-marks-the-polar-pad.txt` | golden | The Surface Map marks all three of Kerbin's ground pads. |
+| `render/1133-b-surfmap-marks-the-polar-pad.txt` | golden | The Surface Map marks all eleven of Kerbin's ground sites. |
 | `render/1145-b-no-selected-target-no-mark.txt` | invariant | With no transfer target selected the HUD places no target mark. |
 | `render/1145-c-body-target-mark-sits-on-the-authored-mun-distance.txt` | invariant | A body target gets the mark at its centre, at the Kerbin-Mun distance its authored orbital rate implies. |
 | `render/1145-target-mark-is-placed-at-the-selected-station.txt` | invariant | The HUD marks a selected transfer target at the target's own point: station kind, at its authored orbit radius, with the marker handed the eye-to-target direction. |

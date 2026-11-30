@@ -1282,8 +1282,9 @@ int main(int argc, char **argv) {
         if(logical.find("solar_system") != std::string::npos) {
             CHECK(sys.world_buildings.size() == kSolarSiteRows);
         }
-        // The fictional systems name a site fragment too (#226): 7 Kerbol sites
-        // (pad, runway, polar pad, station, dock, Moho, Duna) and 1 Eerbon site.
+        // The fictional systems name a site fragment too (#226): 15 Kerbol sites
+        // (pad, KSC runway, polar pad, five more airstrips, three more pads,
+        // station, dock, Moho, Duna -- #1275's Kerbin half) and 1 Eerbon site.
         // Exact counts so a fragment that stops loading is a failure, not a smaller
         // pass. For THESE two systems the table is the whole list -- no shipped
         // system authors pads inline since #1063, and #1133 put Kerbin's polar pad
@@ -1293,7 +1294,7 @@ int main(int argc, char **argv) {
         // res/systems/wind_playground.json) still add an inline pad of their own and
         // are deliberately NOT in this loop: their counts would move with the tables.
         if(logical == "res/systems/ksp_system.json") {
-            CHECK(sys.world_buildings.size() == 7);
+            CHECK(sys.world_buildings.size() == 15);
         }
         if(logical == "res/systems/old_system.json") {
             CHECK(sys.world_buildings.size() == 1);
@@ -1328,6 +1329,9 @@ int main(int argc, char **argv) {
             // hull has not reached (#1246).
             {"ksc_runway", 249.6, 900.0},
             {"polar_pad", 50.1, 0.0},
+            /* #1275's mountain pad is Kerbin's highest deck and the site table's
+               note quotes its altitude, so that is the figure this holds. */
+            {"mountain_pad", 4145.8, 0.0},
             {"moho_pad", 125.9, 0.0},
             {"duna_pad", 65.0, 0.0},
         };
@@ -1410,13 +1414,13 @@ int main(int argc, char **argv) {
                        cleared -- the only question here is whether the two paths
                        see the same ground. */
                     if(w.type == "runway" && w.hasFlag("RUNWAY")) {
-                        /* Earth's strips are survey rows, so they must sit on the
-                           grid the survey measures at. A coordinate typed past 4 dp
-                           is a different patch of ground than anything the sweep
-                           graded -- the same half-metre that made #1277's drift.
-                           Kerbin's strip is exempt: it predates the tool and was
-                           sited by tmp/runway_probe.cpp at more decimals. */
-                        if(w.body == "Earth"
+                        /* Shipped strips must sit on the grid the survey measures
+                           at. A coordinate typed past 4 dp is a different patch of
+                           ground than anything the sweep graded -- the same
+                           half-metre that made #1277's drift. ksc_runway is the one
+                           exemption: it predates the tool and was sited by
+                           tmp/runway_probe.cpp at more decimals. */
+                        if(w.id != "ksc_runway"
                            && (snapDeg4(w.lat_deg) != w.lat_deg
                                || snapDeg4(w.lon_deg) != w.lon_deg)) {
                             printf("FAIL %s: strip '%s' is authored at %.6f/%.6f, "
