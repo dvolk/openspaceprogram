@@ -81,7 +81,7 @@ IN_PLACE = {"gen_gear.py", "gen_leg.py", "gen_ladder.py", "gen_kerbal.py",
 
 # (script, argv, [paths under res/ that run writes]).
 PINS = [
-    ("gen_gear.py",     [], ["meshes/gear.obj"]),
+    ("gen_gear.py",     [], ["meshes/gear.obj", "meshes/gear_sleeve.obj"]),
     ("gen_leg.py",      [], ["meshes/leg.obj"]),
     ("gen_ladder.py",   [], ["meshes/ladder.obj", "textures/ladder.png"]),
     # Ladder size variants (#1078): one art family, the length is the size; the
@@ -697,6 +697,10 @@ STYLE_OK = {
     # where it has 3950 today (assimp's JoinIdenticalVertices folds some of that back, but it
     # is still a bigger VBO and a bigger hull input) -- and buy nothing (#1179).
     "meshes/gear.obj": ("off their own face normal", "no uv field"),
+    # The oleo sleeve (#1302) is a plain rod, not paint: it wears gear.png's fill and
+    # gen_gear.py flattens its normals, so only the missing uv layer of the gear
+    # family is left on it (#1173).
+    "meshes/gear_sleeve.obj": ("no uv field",),
     "meshes/kerbal.obj": ("off their own face normal", "no uv field"),
     "meshes/balloon_platform.obj": ("off their own face normal", "no uv field",
                                     "file faces"),

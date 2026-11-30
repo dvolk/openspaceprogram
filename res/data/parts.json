@@ -1773,6 +1773,8 @@
       "wheel_damp": 3000.0,
       "wheel_steer": 0.0,
       "wheel_float": 0.02,
+      "sleeve": "meshes/gear_sleeve.obj",
+      "sleeve_texture": "textures/gear.png",
       "nodes": [
         {
           "id": "srf",
@@ -1809,6 +1811,8 @@
       "wheel_damp": 3000.0,
       "wheel_steer": 20.0,
       "wheel_float": 0.02,
+      "sleeve": "meshes/gear_sleeve.obj",
+      "sleeve_texture": "textures/gear.png",
       "nodes": [
         {
           "id": "srf",

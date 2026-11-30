@@ -8118,6 +8118,30 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
                         p->shroud_texture, model, sunlightVec, shadow, xformShip);
         }
 
+        /* THE OLEO SLEEVE (#1302). The slide above moves the WHOLE mesh, and a gear's
+           mesh top is authored flush with its surface node, so a strut with spare
+           stroke draws its upper end `slide` below the hull it is bolted to: the wheel
+           reads right (drawgap = wheel_float) while the strut becomes a detached stub.
+           A `sleeve` mesh is authored as a unit post spanning local z 0..1; hang it from
+           the part's surface node and scale it to the slide, so it fills exactly the air
+           the slide opened and the strut meets the hull again at any compression. The
+           mount end never moves -- node, attach and collision hull keep the part's
+           nominal pose -- so picking and physics are untouched, and a strut solid on its
+           bump stop (slide <= 0) needs no sleeve: its own mesh already reaches past the
+           mount. */
+        if(slide > 0.0 && p->sleeve != nullptr) {
+            const Node *srf = p->def->findSurfaceNode();
+            if(srf != nullptr) {
+                const glm::dmat4 sleeveModel =
+                    glm::translate(pp) * glm::dmat4(pr)
+                    * glm::translate(srf->pos)
+                    * glm::translate(glm::dvec3(0.0, 0.0, -slide))
+                    * glm::scale(glm::dvec3(1.0, 1.0, slide));
+                DrawModelAt(camera, p->sleeve, p->body->shader, p->sleeve_texture,
+                            sleeveModel, sunlightVec, shadow, xformShip);
+            }
+        }
+
         /* Deployed canopy (PartDef.chute_mesh): a quad at the canopy anchor. Placeholder
            visual -- the analytic physics acts at this SAME anchor. */
         if(p->chute == ChuteDeployed && p->chute_mesh != nullptr) {

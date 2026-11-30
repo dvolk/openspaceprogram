@@ -810,6 +810,26 @@ int main() {
         CHECK(cap != nullptr && cap->chute_area == 0.0);
     }
 
+    /* The strut sleeve in the SHIPPED catalog (#1302). Vehicle::Draw slides a strut
+       part's mesh down its own axis by the spare stroke, and gear.obj's mesh top IS
+       its mount face, so a geared hull needs the sleeve to keep the drawn strut
+       touching the hull it is bolted to. gen_parts.py owns this field, so a
+       generator that drops it fails here instead of shipping planes on stubs with
+       25-30 cm of air above them. The sleeve hangs from the part's surface node, so
+       that node has to be there too. */
+    {
+        const char *geared[] = {"gear", "gear_nose"};
+        for(const char *n : geared) {
+            const PartDef *d = cat.find(n);
+            CHECK(d != nullptr);
+            CHECK(d != nullptr && !d->sleeve.empty() && !d->sleeve_texture.empty());
+            CHECK(d != nullptr && d->findSurfaceNode() != nullptr);
+        }
+        // A leg's art has no post authored to its mount face, so it declares none.
+        const PartDef *leg = cat.find("leg");
+        CHECK(leg != nullptr && leg->sleeve.empty() && leg->sleeve_texture.empty());
+    }
+
     /* TVC in the SHIPPED catalog (#442): the gimbals were hand-added to
        parts.json long after the generator learned them, so a generator that
        forgets a field silently deletes a ship's steering authority. Pin the
@@ -3559,6 +3579,14 @@ int main() {
               "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
               "\"hull_margin\": -0.5 } ] }",
               "parts: x in /tmp/test_shipload_numfield.json: \"hull_margin\" must be >= 0 (m)" },
+            /* The strut sleeve (#1302) is a mesh plus a texture, like the engine shroud:
+               a half-set is a catalog typo, and the strut it belongs to would quietly
+               draw its gap again -- the exact symptom the sleeve exists to kill. */
+            { "{ \"parts\": [ { \"name\": \"x\", \"type\": \"command\", "
+              "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
+              "\"sleeve\": \"s.obj\" } ] }",
+              "parts: x in /tmp/test_shipload_numfield.json: \"sleeve\" and "
+              "\"sleeve_texture\" must be set together" },
         };
         for(size_t k = 0; k < sizeof(catcases) / sizeof(catcases[0]); k++) {
             std::ofstream f(bad);

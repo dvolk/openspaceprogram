@@ -445,6 +445,13 @@ PartsCatalog load_parts_catalog(const char *path) {
                 throw std::runtime_error(ctx
                                          + "\"shroud\" and \"shroud_texture\" must be set together");
             }
+            // all-or-nothing, same rule as the shroud above
+            d.sleeve = optString(pv, "sleeve", std::string(""), ctx);
+            d.sleeve_texture = optString(pv, "sleeve_texture", std::string(""), ctx);
+            if((d.sleeve.empty()) != (d.sleeve_texture.empty())) {
+                throw std::runtime_error(ctx
+                                         + "\"sleeve\" and \"sleeve_texture\" must be set together");
+            }
             d.mass = optNumber(pv, "mass", -1.0, ctx, "kg");
             if(d.mass <= 0.0) {
                 throw std::runtime_error(ctx + "\"mass\" must be > 0 (kg)");

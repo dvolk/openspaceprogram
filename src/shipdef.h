@@ -183,6 +183,15 @@ struct PartDef {
        child sits on its exhaust face. Both fields must be set together. */
     std::string shroud;          // shroud mesh subpath under res/
     std::string shroud_texture;  // shroud texture subpath under res/
+    /* Landing-strut sleeve (optional): the exposed rod of an oleo (#1302). A strut
+       part's mesh is drawn TRANSLATED down its own strut axis by the spare stroke
+       (wheel::visualSlide), and a gear's authored mesh top IS its mount face, so the
+       slide leaves that much air between the hull and the drawn strut. Vehicle::Draw
+       hangs this mesh -- authored as a unit post spanning z 0..1 -- from the part's
+       surface node down to the mesh top, scaled to the slide. Both fields must be
+       set together; a part with no sleeve keeps the old pose. */
+    std::string sleeve;
+    std::string sleeve_texture;
     double mass;          // kg
 
     /* Physical size [m]; the .obj is authored to match (origin centered,

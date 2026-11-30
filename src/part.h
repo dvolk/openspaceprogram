@@ -52,6 +52,11 @@ struct Part {
     /* The engine shroud: NON-OWNING (the registries own them); null without one. */
     Mesh *shroud = nullptr;
     Texture *shroud_texture = nullptr;
+    /* The landing-strut sleeve (#1302): NON-OWNING, null without one. Vehicle::Draw
+       hangs it from the part's surface node down to the slid mesh top, so the strut
+       keeps touching the hull whatever its compression. */
+    Mesh *sleeve = nullptr;
+    Texture *sleeve_texture = nullptr;
     /* The parachute canopy overlay: NON-OWNING, null for non-chute parts.
        Resolved at build/load, drawn while chute == ChuteDeployed. */
     Mesh *chute_mesh = nullptr;

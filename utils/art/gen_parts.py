@@ -659,6 +659,13 @@ EXTRA_FIELDS = {
                           # so the visible float is this number rather than travel-comp.
                           # 0.02 reads as rubber on the deck without a visible gap.
                           "wheel_float": 0.02,
+                          # sleeve: the exposed rod (#1302). The drawn gear mesh slides down
+                          # its strut axis by the spare stroke, and its authored top IS the
+                          # mount face, so the slide opens that much air between the hull and
+                          # the strut. Vehicle::Draw hangs this unit post from the mount face
+                          # down to the mesh top, which keeps the strut bolted to the hull.
+                          "sleeve": "meshes/gear_sleeve.obj",
+                          "sleeve_texture": "textures/gear.png",
                           "nodes": [{"id": "srf", "pos": [0.0, 0.0, 0.65],
                                      "dir": [0.0, 0.0, 1.0], "surface": True}]},
     "fuel_link":         {"fuel_link": True},
@@ -745,7 +752,8 @@ EXTRA_FIELDS["ladder_0.5m"] = {"mass": 1.25, "nodes": ladder_nodes(0.5)}
 # every overlay-art path in the table must name its own asset directory
 for _n, _f in EXTRA_FIELDS.items():
     for _k, _pfx in (("shroud", "meshes/"), ("shroud_texture", "textures/"),
-                     ("chute_mesh", "meshes/"), ("chute_texture", "textures/")):
+                     ("chute_mesh", "meshes/"), ("chute_texture", "textures/"),
+                     ("sleeve", "meshes/"), ("sleeve_texture", "textures/")):
         if _k in _f:
             assert _f[_k].startswith(_pfx), _f[_k]
     # ... and no part declares a Cd here, where DRAG_CD would overwrite it

@@ -40,6 +40,10 @@ Part *make_part(const PartDef &pd, double hull_margin,
         p->shroud = get_mesh(std::string("res/") + pd.shroud);
         p->shroud_texture = get_texture(std::string("res/") + pd.shroud_texture);
     }
+    if(!pd.sleeve.empty()) {
+        p->sleeve = get_mesh(std::string("res/") + pd.sleeve);
+        p->sleeve_texture = get_texture(std::string("res/") + pd.sleeve_texture);
+    }
     for(int r = 0; r < (int)ResourceType::Num; r++) {
         // No cast: SavePart.fuel is double and the store is double (#379), so
         // this was the last narrowing on the load path -- half a ULP at 12 kWh
