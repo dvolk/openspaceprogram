@@ -43,6 +43,14 @@ struct CameraSnapshot {
     double distance = 10.0;           // orbit radius
     double yaw = 0.0, pitch = 0.0;    // orbit angles
     double panYaw = 0.0, panPitch = 0.0;   // orbit aim offset (#919)
+    /* The pitch stops the pose was legal under. They ride the snapshot with it:
+       the camera is ONE object, and restoreCamera() calls ComputeView(), which
+       clamps -- so a hub or lab excursion (whose backdrop band is ±20 deg, #1301)
+       would otherwise snap a landed flight's deck-parked pitch to its own stop on
+       the way back in and lose it permanently. Defaults are the pole, what a
+       ship-focus frame writes. */
+    double downLimit = Camera::kPitchLimit;
+    double upLimit = Camera::kPitchLimit;
     float fov = 1.0471976f;           // RADIANS, Camera::fov's own unit -- the
                                       // 60 deg this default spells is pre-clamp.
                                       // #1069: a flight's scrolled frustum rides

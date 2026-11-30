@@ -21,7 +21,7 @@ CHECK last(cam)["pin"] == "hi"
 CHECK abs(last(cam)["pitch"] - last(cam)["hi"]) < 1e-6
 CHECK all(abs(c["pitch"]) <= 0.35 + 1e-9 for c in cam)
 CHECK all(abs(c["hi"] - 0.35) < 1e-9 and abs(c["lo"] + 0.35) < 1e-9 for c in cam)
-CHECK all(abs(c["spin"]) < 0.1 for c in cam)
+CHECK all(c["spin"] is not None and abs(c["spin"]) < 0.1 for c in cam)
 # imgui never ate the gesture, so the pins above are the clamp working and not a
 # drag that stopped reaching the camera.
 CHECK last(cam)["cap"] == 0

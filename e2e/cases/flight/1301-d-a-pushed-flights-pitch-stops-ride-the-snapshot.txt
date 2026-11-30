@@ -1,0 +1,35 @@
+# The camera is ONE object shared by the scenes, and a push parks its pose in a
+# CameraSnapshot while the excursion repaints it with its OWN framing. A backdrop
+# narrows the pitch band to +/-20 deg (#1301), so on pop the parked pitch came
+# back through ComputeView() against the hub's band and got snapped -- permanently,
+# because the snapped value is what the member then held.
+# Here a landed hull is RMB-dragged down to its deck stop (hi=+0.80608 rad from
+# #876's deck limit, camh -7.2 m), ESCAPE pushes the hub (which runs the backdrop's
+# hi=+0.35 band), and Resume Flight pops back. Before #1301's band a hub visit could
+# only ever WIDEN a flight's stops, so this is a regression the band introduced: the
+# camera used to jump 3.8 m up with "[cam] restored" printed as if nothing moved.
+# The snapshot now carries downLimit/upLimit and restoreCamera writes them BEFORE any
+# ComputeView().
+NAME a-pushed-flights-pitch-stops-ride-the-snapshot
+CLAIM Resume Flight must keep the pitch a flight parked at its deck stop, even after an excursion with a narrower band.
+KIND invariant
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --timeout 9 --cam-log --orbit-interval 1
+ARGS --sim-mouse 1000,0,960,300,0
+ARGS --sim-mouse 1500,600,960,900,RMB
+ARGS --sim-press 3000,0,ESCAPE
+ARGS --ui-click 5000,"Game Menu/Resume Flight"
+EXPECT [scene] flight -> spacecenter (push)
+EXPECT [scene] spacecenter -> flight (pop)
+CHECK len(cam) >= 6
+# The drag really reached the flight's own +side stop (the deck), underground.
+CHECK any(c["focus"] == "ship" and c["pin"] == "hi" and c["camh"] is not None and c["camh"] < -5.0 for c in cam)
+# And the hub's band really was the live one in between.
+CHECK any(c["focus"] == "Kerbin" and abs(c["hi"] - 0.35) < 1e-9 for c in cam)
+# Back in the flight: the same stop, the same pitch, the same height.
+CHECK last(cam)["focus"] == "ship"
+CHECK last(cam)["hi"] > 0.5
+CHECK abs(last(cam)["pitch"] - last(cam)["hi"]) < 1e-6
+CHECK abs(last(cam)["camh"] + 7.2) < 0.3
+FORBID error:
+LIMIT 60

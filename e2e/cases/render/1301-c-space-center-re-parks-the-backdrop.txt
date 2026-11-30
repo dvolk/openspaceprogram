@@ -1,23 +1,26 @@
 # The hub frames the home planet the same way the title does, and it parks the
 # turntable on entry rather than inheriting whatever angle the title was left at.
-# The title drag here is the marker: it puts the camera at its +side stop with
-# yaw at -8 rad, and every row after [spacecenter] reads yaw 0 / pitch 0 again.
-# Without the park, a player who fiddled with the backdrop and then started a new
-# game would open the hub looking at the pole -- inside the band, but not the
-# framing the hub means.
+# The two title drags are the marker: one yaws the backdrop (+6.0 rad = 1200 px at
+# kCamOrbitPx = 200 px/rad) and one drives pitch into the band's -side stop
+# (pin=lo). Every row after [spacecenter] must read yaw 0 / pitch 0 again. Without
+# the park a player who fiddled with the backdrop and then started a new game would
+# open the hub looking at a limb -- inside the band, but not the framing the hub
+# means. The cursor is parked first so those two drags are the case's own arithmetic
+# rather than a side effect of where the harness starts the pointer.
 NAME space-center-re-parks-the-backdrop
 CLAIM Entering the space center re-parks the backdrop instead of keeping the title's angle.
 KIND invariant
 ARGS --title-body Kerbin --timeout 8 --no-paint --cam-log --orbit-interval 1
-ARGS --sim-mouse 1000,700,1600,200,RMB
+ARGS --sim-mouse 800,0,1600,900,0
+ARGS --sim-mouse 1000,700,400,900,RMB
+ARGS --sim-mouse 2000,700,400,200,RMB
 ARGS --ui-click 3000,"Title Menu/New Game"
 ARGS --ui-click 4200,"New Game/Start"
 EXPECT [spacecenter] entered
-CHECK any(c["pin"] == "hi" for c in cam)
-CHECK any(abs(c["yaw"]) > 1.0 for c in cam)
+CHECK any(c["pin"] == "lo" for c in cam)
+CHECK any(c["yaw"] > 3.0 for c in cam)
 CHECK all(c["spin"] is not None and abs(c["spin"]) < 0.1 for c in cam)
 CHECK abs(last(cam)["yaw"]) < 1e-9
 CHECK abs(last(cam)["pitch"]) < 1e-9
-CHECK all(abs(c["pitch"]) <= 0.35 + 1e-9 for c in cam[-4:])
 FORBID error:
 LIMIT 60

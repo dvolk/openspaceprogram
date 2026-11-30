@@ -18,8 +18,12 @@
 //     renderer's reverse-Z [0,1] window, cull angles opened so the draw pass
 //     fails open, the fit keeping the SHORTER screen axis whole, and the wheel
 //     resizing the box only while ortho is live.
+//   - the pitch band's two stops: downLimit (the deck a grounded hull stops at,
+//     #876) and upLimit (a backdrop's band, #1301 -- the -side stop was hard-known
+//     as the pole, so a band that narrowed only the +side did nothing), enforced by
+//     ComputeView() as well as Pitch(), and a NaN stop narrowing nothing.
 // Exits nonzero on a jump, a NaN, a non-closing loop, a holonomy roll, an
-// escaped fov, or a stale aspect.
+// escaped fov, a stale aspect, or a pitch outside its stops.
 //
 // Build & run (from repo root):
 /*   g++ -O2 -std=c++20 -I./src -I./middleware/glm/ tests/test_orbitcam.cpp \
@@ -392,6 +396,71 @@ int main() {
             printf("FAIL: a perspective free camera resized an unused ortho box\n");
             bad = true;
         }
+    }
+
+    printf("\n=== Pitch stops: downLimit (#876) and upLimit (#1301) ===\n");
+    printf("The band is the caller's, written every frame beside ref: the +side\n");
+    printf("stop is the deck a grounded hull stands on, while the -side stop used to\n");
+    printf("be hard-known as the pole. A backdrop narrows BOTH to +/-20 deg, so the\n");
+    printf("-side has to be a stop of its own -- and a stop that moved under a pitch\n");
+    printf("already past it must pull the view back, not keep drawing underground.\n");
+    printf("A poisoned stop must narrow nothing rather than open the turntable.\n\n");
+    {
+        Camera cam(glm::dvec3(0, 0, 0), 60.0f * deg, 16.0f / 9.0f, 1.0f, 1e13f);
+        cam.distance = 100.0;
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+
+        // Default: the pole both ways.
+        if (std::fabs(cam.orbitHiStop() - Camera::kPitchLimit) > 1e-12
+           || std::fabs(cam.orbitLoStop() + Camera::kPitchLimit) > 1e-12) {
+            printf("FAIL: the default band is not the pole (+%.4f / %.4f)\n",
+                   cam.orbitHiStop(), cam.orbitLoStop());
+            bad = true;
+        }
+        // A ground-locked frame's deck stop narrows the +side only (#876).
+        cam.downLimit = 0.4;
+        cam.Pitch(2.0);   // far past the stop
+        if (std::fabs(cam.orbitPitch - 0.4) > 1e-12) {
+            printf("FAIL: a deck stop of 0.4 held pitch at %.4f\n", cam.orbitPitch);
+            bad = true;
+        }
+        // A backdrop band narrows both ways (#1301).
+        cam.downLimit = cam.upLimit = 0.35;
+        cam.Pitch(-2.0);
+        if (std::fabs(cam.orbitPitch + 0.35) > 1e-12) {
+            printf("FAIL: a band of 0.35 held pitch at %.4f -- the -side stop is not\n"
+                   "       being read (it used to be hard-coded to the pole)\n",
+                   cam.orbitPitch);
+            bad = true;
+        }
+        // A stop that narrowed while the pitch sat outside it: ComputeView()
+        // enforces it, not just Pitch(), because a scene parks a pitch and then
+        // calls ComputeView().
+        cam.orbitPitch = 1.2;
+        cam.ComputeView();
+        if (cam.orbitPitch > 0.35 + 1e-12 || cam.orbitPitch < -0.35 - 1e-12) {
+            printf("FAIL: ComputeView() left pitch at %.4f outside a 0.35 band\n",
+                   cam.orbitPitch);
+            bad = true;
+        }
+        // The NaN trap: this is the whole reason orbitHiStop()/orbitLoStop() put
+        // kPitchLimit FIRST inside std::min.
+        cam.downLimit = cam.upLimit = nan;
+        cam.orbitPitch = 0.0;
+        cam.Pitch(10.0);
+        if (cam.orbitPitch > Camera::kPitchLimit + 1e-12) {
+            printf("FAIL: a NaN downLimit let pitch reach %.4f rad\n", cam.orbitPitch);
+            bad = true;
+        }
+        cam.Pitch(-20.0);
+        if (cam.orbitPitch < -Camera::kPitchLimit - 1e-12) {
+            printf("FAIL: a NaN upLimit let pitch reach %.4f rad\n", cam.orbitPitch);
+            bad = true;
+        }
+        printf("stops: pole default +%.2f/%.2f; deck 0.40 held; band 0.35 held both\n"
+               "       ways; ComputeView() pulled a stale pitch back; NaN fell back\n"
+               "       to the pole\n",
+               Camera::kPitchLimit, -Camera::kPitchLimit);
     }
 
     if (!bad) { printf("\nPASS\n"); }

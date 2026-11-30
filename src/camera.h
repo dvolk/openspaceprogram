@@ -61,8 +61,10 @@ public:
        (~20 deg). A backdrop's ref is the body's equatorial frame, and the whole
        point of that choice is that the pole stays up; letting the turntable run
        to the poles would put it back on its side with a drag, which is the
-       second half of #1301. Wide enough to see a polar cap, tight enough that
-       the equator never leaves the frame. */
+       second half of #1301. Wide enough that a drag shows mid-latitude weather
+       and the limb; at the 2-radius framing it does NOT reach a pole, which would
+       need ~60 deg off the equator because the disc already spans 30 deg of
+       surface arc. */
     static constexpr double kBackdropPitchBand = 0.35;
 
     // Pixels of RMB drag per radian of orbit. Named because PanPx() converts
@@ -194,7 +196,8 @@ public:
     // The live +side stop, rad: what clampOrbitPitch() holds orbitPitch to and
     // what #876's cam-log prints as hi= beside pin=.
     double orbitHiStop() const;
-    // The live -side stop, rad (negative): min(-kPitchLimit, -upLimit).
+    // The live -side stop, rad (negative): -min(kPitchLimit, upLimit). The
+    // ordering is the NaN trap, not cosmetics -- see orbitLoStop().
     double orbitLoStop() const;
     const glm::dvec3& GetPos() const;
     const glm::dvec3& GetRenderOrigin() const { return renderOrigin; }
@@ -211,7 +214,7 @@ private:
     // Unit focus->camera offset in the ref frame. Pitch positive toward ref -ẑ.
     glm::dvec3 orbitOffset() const;
 
-    // Hold orbitPitch inside [-kPitchLimit, orbitHiStop()]. Pitch() calls it and
+    // Hold orbitPitch inside [orbitLoStop(), orbitHiStop()]. Pitch() calls it and
     // ComputeView() calls it, so a stop that moved since the last drag cannot
     // leave the view outside it.
     void clampOrbitPitch();

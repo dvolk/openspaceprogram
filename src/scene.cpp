@@ -199,6 +199,8 @@ CameraSnapshot captureCamera(const Game &g) {
     s.pitch = g.camera->orbitPitch;
     s.panYaw = g.camera->panYaw;
     s.panPitch = g.camera->panPitch;
+    s.downLimit = g.camera->downLimit;   // the pose's legal band, #1301
+    s.upLimit = g.camera->upLimit;
     s.fov = g.camera->fov;   // #1069: the flight scroll rides home with the pose
     // The focus as a BODY, not an index: focusTargets shifts when the "ship"
     // entry is inserted or dropped.
@@ -224,6 +226,14 @@ void restoreCamera(Game &g, const CameraSnapshot &s) {
        flight its scrolled FOV back on "Resume Flight" -- the push side put the
        configured figure on the shared camera for the excursion scene. */
     g.camera->setFov(s.fov);
+    /* The stops come back BEFORE the pose does: every branch below ends in
+       ComputeView(), which clamps orbitPitch to whatever the live stops are, and
+       the excursion scene just painted with its own (a backdrop band of ±20 deg,
+       #1301). Restoring the pose against the hub's band snapped a landed flight's
+       deck-parked pitch and kept the snapped value, so Resume Flight moved the
+       camera with no word about it. */
+    g.camera->downLimit = s.downLimit;
+    g.camera->upLimit = s.upLimit;
     if(s.mode == CAM_FREE) {
         g.camera->setFreePose(s.pos, s.fwd, s.up);
     } else if(s.mode == CAM_FIRST) {

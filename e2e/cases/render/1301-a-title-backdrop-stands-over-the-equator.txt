@@ -13,6 +13,11 @@
 # 1.7189 deg/s is the drift restated from render.cpp's kBackdropDriftRadS
 # (0.03 rad/s = one lap of any body in ~209 s of sim time); it is a taste figure
 # and this case is where re-tuning it becomes a deliberate edit.
+# The slope check measures across cam[0]..last(cam], so it only holds while the
+# longitude stays inside one atan2 revolution: here the run spans ~41 deg of lon.
+# Raising --time-accel, lengthening --timeout, or raising the drift past ~7 deg/s
+# would wrap lon and turn a clean fail into a nonsense slope -- keep the budget in
+# mind when editing the ARGS below.
 NAME title-backdrop-stands-over-the-equator
 CLAIM A title backdrop must frame the body pole-up and let the surface creep past.
 KIND golden
