@@ -1227,12 +1227,15 @@ int main(int argc, char **argv)
     const glm::vec4 retrograde_color  = glm::vec4(1.00f, 0.25f, 0.25f, 1.0f);
     const glm::vec4 radial_color      = glm::vec4(0.75f, 0.35f, 1.00f, 1.0f);
     const glm::vec4 normal_color      = glm::vec4(0.30f, 0.55f, 1.00f, 1.0f);
-    // #55ee55, the authored green of target_icon.png -- which the shader throws
-    // away, so the two are kept equal by hand if the art ever changes. It is not
-    // prograde_color on purpose: a green square sitting on a green diamond is a
-    // legibility problem, and this is lighter and a ring rather than a direction.
-    const glm::vec4 target_color      = glm::vec4(85.0f / 255.0f, 238.0f / 255.0f,
-                                                  85.0f / 255.0f, 1.0f);
+    // The target's green, one constant for the billboard and the HSI card's place mark
+    // (#1286, constants.h). The art is the third spelling: #55ee55 is authored into
+    // target_icon.png and the shader throws that colour away, so the two move together by hand
+    // if the art ever changes. It is not prograde_color on purpose: a green square sitting on a
+    // green diamond is a legibility problem, and this is lighter and a ring rather than a
+    // direction.
+    const glm::vec4 target_color      = glm::vec4(kTargetRgb[0] / 255.0f,
+                                                  kTargetRgb[1] / 255.0f,
+                                                  kTargetRgb[2] / 255.0f, 1.0f);
 
     Billboard *front_indicator =
         mk_billboard(billboardshader, front_indicator_texture, 1.0, 1.0, front_color);

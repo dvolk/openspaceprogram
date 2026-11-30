@@ -314,3 +314,13 @@ inline constexpr double kRingMeshRadiusM = 1000.0;
    Where: the surface map's cursor row and the atlas' K-with-C rows (gameui.cpp). */
 inline constexpr double kCelsiusOffset = 273.15;
 inline double celsiusOf(double kelvin) { return kelvin - kCelsiusOffset; }
+
+/* [C] The target's green, spelled ONCE (#1286): the tint the world-space target billboard is
+   painted with, and the one the HSI card's place mark wears. Both marks answer "the thing you
+   picked", so they cannot be recoloured independently -- and the mark on the instrument exists
+   precisely so the square out the window has a twin the pilot can read while turning. Kept as
+   0-255 channels because main.cpp wants a glm::vec4 over 255 and gameui.cpp wants an ImU32.
+   The art is the third spelling: target_icon.png is authored #55ee55 and the shader throws the
+   texture's own colour away, so if the art ever changes, these channels and it move together.
+   Where: target_color (main.cpp), placeCol in drawHsiCard (gameui.cpp). */
+inline constexpr unsigned char kTargetRgb[3] = {85, 238, 85};

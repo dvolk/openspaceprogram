@@ -6685,15 +6685,17 @@ struct HsiDrawn {
            as a place, and fairly -- a stroke with an arrowhead on one end, on a compass card,
            starting at the ship's own mark, is a place pointer to the eye whatever the painter
            intends (#1286).
-   place   an open diamond ON the rose ring at bearDeg - heading, in the target billboard's
-           green: the direction the strip LIES, which is not the direction a landing is
-           flown. On a cross-country leg the two are near a right angle -- Heathrow ->
-           Frankfurt, the field lying at 99.9 with the approached end flown at 196.6 -- and
-           the card answered
-           only the second while the player was asking it the first (#1286). Same green as
-           the square out the window so the two read as one target, and the only mark on this
-           card that does not move when the hull turns. Absent over the deck, where the place
-           is BELOW and an azimuth has no side to be on.
+   place   an open lozenge -- a square set on its points -- ON the rose ring at bearDeg -
+           heading, in the target billboard's green: the direction the strip LIES, which is
+           not the direction a landing is flown. On a cross-country leg the two are near a
+           right angle -- Heathrow -> Frankfurt, the field lying at 99.9 with the approached
+           end flown at 196.6 -- and the card answered only the second while the player was
+           asking it the first (#1286). Same green as the square out the window, so the two
+           read as one target. Like the course line it is a fixed bearing, so it holds still
+           while the hull turns and the rose comes round under it; what it never follows is
+           the hull's own motion, which is the crab dot's job.
+           Absent when the deck's reference point is underfoot, or off to one side by less
+           than hsi::kBearFloorM, where that side is an offset rather than a direction.
    bars    the localizer (vertical) and the glidescope (horizontal) inside a box at 0.30 of
            the radius, deflected FLY TO THE NEEDLE -- see the bar block -- with a dot at
            each half-scale mark so the box needs no legend.
@@ -6739,11 +6741,11 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const ImU32 faintCol = IM_COL32(120, 122, 130, 200);
     const ImU32 courseCol = IM_COL32(250, 232, 150, 255);   // the docking dial's yellow
     const ImU32 courseFaint = IM_COL32(250, 232, 150, 120); // ...the end not being flown
-    /* The target's own green, the tint main.cpp paints the world-space target billboard
-       with (85/238/85). The card's place mark wears it so that the square a pilot sees out
-       the window and the diamond on the rose are unmistakably the SAME thing -- the fix for
-       #1286 is not a new idea of a mark, it is the target's mark moved onto the instrument. */
-    const ImU32 placeCol = IM_COL32(85, 238, 85, 255);
+    /* The target's own green (constants.h's kTargetRgb, shared with main.cpp's billboard), so
+       that the square a pilot sees out the window and the diamond on the rose are unmistakably
+       the SAME thing -- the fix for #1286 is not a new idea of a mark, it is the target's mark
+       moved onto the instrument. */
+    const ImU32 placeCol = IM_COL32(kTargetRgb[0], kTargetRgb[1], kTargetRgb[2], 255);
     const ImU32 barCol = IM_COL32(240, 242, 245, 255);
     const ImU32 shadowCol = IM_COL32(0, 0, 0, 190);
     /* One glyph measure for the whole card: the letters' gate and their centring, and the
@@ -6812,30 +6814,33 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
 
         if(h.placeOk) {
             /* The way to it: an open lozenge straddling the rose ring, at the bearing the
-               deck lies. Elongated along the radius so it reads as a mark set ON a compass
-               rather than as a dot that happens to be round -- the crab dot is round and
-               yellow and 8 px inside it, and the two must not trade places at a glance. It
-               rides ON the ring (0.86) because it belongs to the rose rather than to the
-               ship, and stops short of the index's tip (0.905) because the two meet at
-               top-dead-centre the moment a pilot is flying straight in at the field, which
-               is the one state where this card is being looked at hardest.
-               The half-diagonal across the ring is the SAME length as the one along it,
-               which is why `side` is an angle at all: at a radius, a length only exists as
-               one. That keeps the lozenge the same size at every ui_scale and every window
-               size, which a pair of fixed degrees would not. */
+               deck lies. A square set on its points rather than a filled dot, because the crab
+               dot just inside it is round and yellow and the two must not trade places at a
+               glance -- measured at rad=204, this mark's near vertex sits 10 px from that
+               dot's centre. Both half-diagonals are the same length: `side` is the along-ring
+               one turned into the angle it subtends at the ring, because at a radius a length
+               only exists as an angle. That is what keeps the mark the same size at every
+               ui_scale and window size, which a pair of fixed degrees would not.
+               It rides ON the ring because it belongs to the rose rather than to the ship, and
+               its outer vertex stops a line-width short of the index's tip (0.905). The two
+               meet at top-dead-centre the moment a pilot is flying straight in at the field --
+               the state flight/1243-b pins -- and that is meant to read as one line: nose,
+               strip, place. Sitting on the ring also puts it across the rose's own tick at
+               that bearing, and near the top of the card across a bezel roll tick; it is drawn
+               after them and in a colour nothing else on the card wears, so it wins. */
             const double rel = h.bearDeg - hdg;
-            const float ring = 0.86f, dd = 0.032f;
-            const double side = (double)dd / (double)ring * r2d;
-            const ImVec2 p1 = hsiAt(c, R, rel, ring + dd);
-            const ImVec2 p2 = hsiAt(c, R, rel + side, ring);
-            const ImVec2 p3 = hsiAt(c, R, rel, ring - dd);
-            const ImVec2 p4 = hsiAt(c, R, rel - side, ring);
+            const float dd = R * 0.032f;             // half the along-ring diagonal, in px
+            const double side = (double)dd / (double)roseR * r2d;
+            const ImVec2 p1 = hsiAt(c, roseR + dd, rel, 1.0f);
+            const ImVec2 p2 = hsiAt(c, roseR, rel + side, 1.0f);
+            const ImVec2 p3 = hsiAt(c, roseR - dd, rel, 1.0f);
+            const ImVec2 p4 = hsiAt(c, roseR, rel - side, 1.0f);
             dl->AddLine(p1, p2, placeCol, lw + 1.0f);
             dl->AddLine(p2, p3, placeCol, lw + 1.0f);
             dl->AddLine(p3, p4, placeCol, lw + 1.0f);
             dl->AddLine(p4, p1, placeCol, lw + 1.0f);
             drawn.place = true;
-            const ImVec2 mid = hsiAt(c, R, rel, ring);
+            const ImVec2 mid = hsiAt(c, roseR, rel, 1.0f);   // the p1/p3 midpoint, on the ring
             drawn.placeX = (double)mid.x - c.x;
             drawn.placeY = (double)mid.y - c.y;
         }
@@ -7052,15 +7057,19 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            Every one of them dashes when the mark was not drawn: no card, no heading for the
            rose half, no ground track for the crab dot, no authored funnel for the glidescope
            bar.
-           bear=/place= are the eighth mark (#1286). bear= is the bearing from the hull to
-           the point dist= measures to -- the way to the strip -- and place= the lozenge the
+           bear=/place= are a new mark on the card (#1286). bear= is the bearing from the hull
+           to the point dist= measures to -- the way to the strip -- and place= the lozenge the
            card drew at it on the rose. They answer a different question from hdg=, which is
-           the heading a landing at the approached end is FLOWN, and the two are the source
-           of the confusion that ticket is: on the first route anyone flies now they sit 86
-           deg apart, and the card had a mark for only the first. A case that wants the way
-           to fly reads bear=; one that wants the PICTURE reads place=. Both dash when there
-           is no direction to give, which is the state of being over the deck: the place is
-           BELOW, and an azimuth out of that is jitter wearing a bearing's clothes. */
+           the heading a landing at the approached end is FLOWN, and that distinction is the
+           ticket: on the first route anyone flies now the two sit 97 deg apart, and the card
+           had a mark for only the second. A case that wants the way to fly reads bear=; one
+           that wants the PICTURE reads place=. bear= dashes when the direction does not exist:
+           the deck's reference point underfoot, where an azimuth out of the horizontal
+           component would be jitter wearing a bearing's clothes (hsi::kBearFloorM). place=
+           dashes for that too, AND for the reachable middle case where the figure exists but
+           there is no rose to put it on -- a nose at the local vertical, which is what makes
+           viewhdg= dash.
+        */
         char trk[48] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
         const double viewHdgDeg = g.hud.view.heading * 180.0 / std::numbers::pi;

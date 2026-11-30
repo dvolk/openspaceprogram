@@ -21,13 +21,15 @@ KIND invariant
 # THE CAP. The bezel is ruled to +-60 of bank and the pointer travels to 70 (kRollLimit-
 # Deg): past a steep bank an attitude indicator is not what you are flying by any more, and
 # a pointer that ran the whole circle would come back round onto the index at 360 and read
-# as wings level. The hold below drives the hull through 176 deg and past the wrap, so the
-# pin is not vacuous -- and the wrapped rows are the interesting ones: a hull at 190 deg
-# of bank is banked LEFT, so the pointer has to sit at -70, not +70.
+# as wings level. The hold below runs the bank past the cap and through the +-180 wrap --
+# sampled at 2 Hz it reads +0.0, +4.7, ... +155.3, -179.2, -153.5, -128.4 -- so the pin is
+# not vacuous, and the wrapped rows are the interesting ones: a hull that has rolled past
+# 180 to the right is banked LEFT, so the pointer has to sit at -70, not +70.
 #
 # HEADING-UP, NOT ROLL-UP. The rose is turned by g.hud.view.heading alone, so rolling does
-# not spin the card: a roll through 176 deg of bank moves the nose's compass heading by
-# under 5 deg while the bank goes through the scale. That is the claim the viewhdg CHECK
+# not spin the card: a roll that runs from 0 to the cap, wraps, and comes back to -128 moves
+# the nose's compass heading by under 5 deg (265.0 to 264.4) while the bank goes through the
+# whole scale. That is the claim the viewhdg CHECK
 # makes -- if the card were drawn from the banked frame, the rose would swing with the roll
 # and the numbers would say so.
 #
@@ -53,8 +55,8 @@ CHECK sum(1 for r in hsi if r["why"] == "measured") >= 8
 # measurements of the hull, not marks the card made.
 CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["bear"] is None and r["place"] is None for r in hsi if r["why"] != "measured")
 CHECK all(r["cdil"] is not None and r["cdig"] is not None for r in hsi if r["why"] == "measured")
-# Wings level until the key lands, and hard after it: the hold carries the hull through
-# 150 deg of right bank and, past the 180 wrap, into left bank.
+# Wings level until the key lands, and hard after it: the hold carries the hull past 150 deg
+# of right bank and, past the 180 wrap, into left bank.
 CHECK max(r["roll"] for r in hsi) > 150.0
 CHECK min(r["roll"] for r in hsi) < -100.0
 CHECK abs([r for r in hsi if r["why"] == "measured"][0]["roll"]) < 0.5
@@ -80,10 +82,13 @@ CHECK all((r["rollx"] > 0.0) == (r["rollptr"] > 0.0) for r in hsi if r["rollx"] 
 CHECK all(abs(r["viewhdg"] - 265.0) < 5.0 for r in hsi)
 CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
 # The place mark (#1286) holds still while the hull falls over. The bearing to the deck is a
-# fact about where the deck is, so through 280 deg of bank and the wrap it stays on the 265
-# the bed asked for -- and the lozenge stays at the top of the card, within a few degrees of
-# the index the rose turns under. A mark that came round with the bank, or that was drawn at
-# an offset from the strip instead of at a bearing, moves here.
+# fact about where the deck is, so while the bank runs to its cap, wraps and comes back the
+# figure stays on the 265 the bed asked for -- and the lozenge stays at the top of the card,
+# 0.86 of the radius below the centre, within 3 px of one another on every tick, while the
+# rose turns under it. What this pins is a mark that came round with the bank; that it marks
+# the DECK rather than the strip's line is 1286-a's pin, because this bed is straight in,
+# where those two answers are the same number and no card can tell them apart.
+CHECK sum(1 for r in hsi if r["place"] is not None) >= 8
 CHECK all(abs(r["bear"] - 265.0) < 2.0 for r in hsi if r["bear"] is not None)
 CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 2.0 for r in hsi if r["place"] is not None)
 CHECK all(abs(r["place"][0]) < 0.12 * r["rad"] for r in hsi if r["place"] is not None)

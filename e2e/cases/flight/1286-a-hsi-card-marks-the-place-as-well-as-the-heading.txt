@@ -57,8 +57,9 @@ EXPECT [uilist] window="Target" label="HSI"
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 CHECK all(r["pad"] == "KSC runway" for r in hsi if r["why"] == "measured")
 # The strip, as always: its line does not care where the hull is. 085/265, the 265 end being
-# approached, so designation 27 -- the end measure() chose because out= is 903 m and the deck
-# only reaches 450 m from its middle.
+# approached, so designation 27 -- the end measure() chose because the hull stands 705 m out
+# along the strip from its middle and the deck only reaches 450 m from there (along= prints the
+# 255 m left over once that 450 is spent).
 CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 27 for r in hsi if r["why"] == "measured")
 # The way to the deck: 177.8 at the first tick, and round to 175.0 by the last as the hull
@@ -81,8 +82,8 @@ CHECK all(r["track"] is not None and abs(r["trk"] - 275.0) < 5.0 for r in hsi if
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
 # On the LEFT of the card, and just the little bit below its horizontal axis: rel = bear -
-# viewhdg runs -97 to -100 deg, so sin is -0.99 and cos +0.12, giving x nearly the whole radius
-# and y a tenth of one. Those two arms are the sides a case can name without a sine, and they
+# viewhdg runs -97.2 to -100.1 deg, so sin is -0.99 and cos -0.12 to -0.17; hsiAt()'s y arm is
+# -cos, so those come out as x nearly the whole radius to the LEFT and y a sixth of one DOWN. Those two arms are the sides a case can name without a sine, and they
 # are the sides that would flip if the mark were drawn at the strip's heading instead.
 CHECK all(r["place"][0] < -0.70 * r["rad"] for r in hsi if r["place"] is not None)
 CHECK all(0.0 < r["place"][1] < 0.20 * r["rad"] for r in hsi if r["place"] is not None)

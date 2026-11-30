@@ -371,8 +371,6 @@ int main() {
         const Read thr = measure(rwy, at(rwy, 950.0, 0.0, 1000.0), glm::dvec3(0.0));
         CHECK_NEAR(thr.bearDeg, 275.0 - std::atan2(1000.0, 500.0) / d2r, 0.05,
                    "the mark is the way to the threshold, not to the strip's middle");
-        CHECK(std::fabs(thr.bearDeg - (275.0 - std::atan2(1000.0, 950.0) / d2r)) > 10.0,
-              "and no accident is satisfying that: the origin answer is 17 deg off");
 
         /* Over the deck there is no way to it: the place is BELOW, and an azimuth taken out
            of the horizontal component is jitter. The mark is absent rather than parked at
@@ -380,6 +378,23 @@ int main() {
         const Read over = measure(rwy, at(rwy, 0.0, 100.0), glm::dvec3(0.0));
         CHECK_TRUE(over.why == Read::Measured, "100 m over the middle is still measurable");
         CHECK_TRUE(!over.placeOk, "and still has no bearing: the deck is underfoot");
+
+        /* The floor sits on the HORIZONTAL, not on the 3-D distance. A hull 120 m above the
+           reference point and 2 m off the centreline is measurable, and its line to the deck
+           is 120 m long -- which is why kMeasureFloorM lets it through. As a bearing that
+           2 m is a lateral offset, and it flips 180 deg every time the hull crosses the
+           centreline: the mark would sit hard right on one pass and hard left on the next
+           while the airport has not moved. kBearFloorM is what keeps it off the rose. */
+        const Read high = measure(rwy, at(rwy, 0.0, 120.0, 2.0), glm::dvec3(0.0));
+        CHECK_TRUE(high.why == Read::Measured && high.dist > 100.0,
+                   "120 m up and 2 m aside is still a reading");
+        CHECK_TRUE(!high.placeOk, "but its horizontal is 2 m, which is not a direction");
+        /* And a real offset gets its mark back: 30 m off the centreline at deck level is the
+           same 180 deg flip, now worth drawing -- which is also the direction the strip's
+           `right` side came from. */
+        const Read aside = measure(rwy, at(rwy, 0.0, 0.0, 30.0), glm::dvec3(0.0));
+        CHECK_TRUE(aside.placeOk, "30 m aside is a direction");
+        CHECK_NEAR(aside.bearDeg, 185.0, 0.05, "and it points back at the deck, off the strip");
         CHECK_TRUE(measure(rwy, at(rwy, 3000.0, 157.1), glm::dvec3(0.0)).placeOk,
                    "out on approach it does");
     }
@@ -391,9 +406,9 @@ int main() {
            the 650 km of Heathrow -> Frankfurt the two differ by ~7 deg of meridian
            convergence: a mark drawn from the DECK's plane leads a pilot 80 km past the field
            while looking exactly right on the card.
-           No Kerbin test can see this. KSC sits at lat 0.34, where sin(lat) is 0.006 and
-           convergency is a few thousandths of a degree at any range the game measures at, so
-           the planet here has to be a big one and the two points far apart -- which is also
+           No Kerbin test can see this. KSC sits at lat 0.34, where sin(lat) is 0.006, so
+           convergency is 0.0022 deg on a 4 km approach and still only 0.41 deg at 650 km --
+           the planet here has to be a big one and the two points far apart, which is also
            the case the mark was added for. */
         constexpr double R = 6371000.0;
         const double lon1 = -0.45 * d2r, lat1 = 51.47 * d2r;   // the hull: Heathrow

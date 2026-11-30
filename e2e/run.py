@@ -910,7 +910,7 @@ DOCKWIN_RE = re.compile(
 # osln=/osgn= are how many went up, so a case pins the count rather than inferring it
 # from the pixel. Both pairs dash when no chevron was drawn. Both dash when no chevron went
 # up, which is also how a card with no glidescope bar says so.
-# bear=/place= are the eighth mark on the card (#1286): the bearing from the hull to the
+# bear=/place= are a new mark on the card (#1286): the bearing from the hull to the
 # point dist= measures to, and the lozenge the card drew at it on the rose ring. The two
 # are on the line because the card's yellow stroke -- hdg=, the heading a landing at the
 # approached end is FLOWN -- was being read as the direction the airport LIES, and on the

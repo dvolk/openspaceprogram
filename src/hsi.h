@@ -96,6 +96,14 @@ inline constexpr double kTrackFloorMps = 1.0;
 /* Within this of the DECK there is no ruler to read: the strip's own scale is larger than
    the distance, and along/across would be noise wearing instrument clothes. */
 inline constexpr double kMeasureFloorM = 1.0;
+/* The horizontal component of the line to the deck must clear this before that line gets
+   a BEARING. kMeasureFloorM cannot serve: it is a 3-D distance from the deck, and a hull
+   120 m above the reference point and 2 m aside clears it easily while its horizontal
+   component is nothing but a lateral offset -- measured, such a hull gets a mark pointing
+   straight across the centreline, which flips 180 deg each time it crosses it. 10 m is an
+   order of magnitude over contact-solver jitter and two orders under the smallest range
+   at which a pilot would call anything "the way to the field". */
+inline constexpr double kBearFloorM = 10.0;
 
 struct Read {
     /* Order is the order situation() asks them, so a refusal says the first true thing
@@ -136,8 +144,9 @@ struct Read {
     double bearDeg = 0.0;
     /* Does that bearing have a direction at all? Over the deck -- or over the stretch of it
        the ruler is standing on -- the place is BELOW, and an azimuth taken out of the
-       horizontal component would be the contact solver's jitter. The mark is absent there,
-       the way the crab dot is absent below kTrackFloorMps: a diamond parked at north would
+       horizontal component would be the contact solver's jitter: kBearFloorM is that floor,
+       taken across the deck's plane rather than through it. The mark is absent there, the
+       way the crab dot is absent below kTrackFloorMps: a diamond parked at north would
        claim a direction that is not there. */
     bool placeOk = false;
 
@@ -234,14 +243,14 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     /* Read::bearDeg: the same line as an azimuth a pilot can steer at. In the HULL's
        horizontal plane, so its own vertical -- which for a rotating-frame position is the
        position normalised -- not the deck's, and so not the plane `along`/`across`/`above`
-       above are resolved in. At 4 km the two planes differ by hundredths of a degree; at
-       650 km they are 7 apart, which is the difference between a mark that leads to the
-       field and one that leads 80 km past it. */
+       above are resolved in. At 4 km the two planes differ by two thousandths of a degree;
+       over the 650 km of Heathrow -> Frankfurt they are 7 apart, which is the difference
+       between a mark that leads to the field and one that leads 80 km past it. */
     const glm::dvec3 upHere = glm::normalize(hullPos);
     const glm::dvec3 eastHere = equirectEast(upHere);
     const glm::dvec3 northHere = equirectNorth(upHere, eastHere);
     const glm::dvec3 toward = projectVecOntoPlane(ref - hullPos, upHere);
-    r.placeOk = glm::length(toward) > kMeasureFloorM;
+    r.placeOk = glm::length(toward) > kBearFloorM;
     if(r.placeOk) {
         r.bearDeg = wrapAngleToPositive(
             std::atan2(glm::dot(toward, eastHere), glm::dot(toward, northHere))) * r2d;
