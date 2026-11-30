@@ -192,12 +192,15 @@ static bool check_pad_grounding(const std::string &logical,
     if(w.hasFlag("RUNWAY")) {
         const double sag = deckSagFloor(hb, halfX, (yMax - yMin) / 2.0);
         const double ground = std::max(0.0, hi - lo - sag);
-        /* Only a strip that is using half its budget or more says so. Earth now
+        /* Print a strip only when the ground under it is worth reading. Earth
            ships twenty strips that all grade 0.00 m, and a line each per solar
-           file is 80 rows of nothing every run (#1000 is about exactly this);
-           the figure still shows when a site is close enough to the bar to be
-           worth reading, and the FAIL below carries it when it crosses. */
-        if(ground > 0.5 * kStripStepBudget) {
+           file is 80 rows of nothing every run (#1000 is about exactly this).
+           The gate is "any ground at all", not "half the budget": a fraction
+           hides the small-but-real cases. ksc_runway's 0.54 m of ground cleared
+           the old 0.5 threshold by 0.04, and a slightly calmer site would have
+           been silent while still not being flat. A quiet line now means the
+           footprint really is level. */
+        if(ground > 0.0) {
             printf("[stripfit] %-28s %-8s %-18s step=%.2f m (deck floor %.2f + "
                    "ground %.2f) budget=%.2f m (deck %.2f..%.2f m above ground)\n",
                    logical.c_str(), w.body.c_str(), w.id.c_str(), hi - lo, sag,
@@ -262,8 +265,10 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 // --limit slot once the 2 m lattice the shipped check uses has graded it through
 // the same call, so what is printed is what the check would measure. --near is
 // the mode that picks a site; without it the whole body is swept at 2 deg x 15
-// deg -- 187k placements, measured at 96 s for Kerbin and several times that for
-// a mapped body, which is swept once per shipped file that defines it.
+// deg -- 187k placements (186,792, measured), at 96 s for Kerbin and several
+// times that for a mapped body. A body carried by several shipped files is a
+// separate world each time, but terrainSignature() skips the resweep when its
+// terrain is byte-identical to one already swept.
 struct SurveyOpts {
     std::string body;
     double len = 900.0, wid = 30.0;
@@ -493,13 +498,16 @@ static long runSurvey(const System &sys, const std::string &logical,
        propose anything like it.
 
        Each lattice point is snapped to the 4 dp a row is authored and printed at
-       before anything measures it. On a mapped body the ground is piecewise
-       linear between map samples, so a few metres of drift can cross a texel
-       edge and change the deck's measured step by more than the budget leaves
-       room for: an Earth sweep quoted 0.02 m for a site whose pasted 4-dp row
-       check_pad_grounding measures at 0.51 m. Grading the number the author
-       pastes is what keeps the survey and the shipped check asking one
-       question. */
+       before anything measures it. The height both halves read is a float at the
+       body's radius -- terrainHeight() answers `radius + relief` in float, and at
+       6.371e6 m one float step IS 0.5 m -- so moving a site a few metres can jump
+       one of its samples half a metre, which is more than a tenth of the budget
+       and plenty to move a candidate across it. An Earth sweep quoted 0.02 m of
+       ground for a site whose pasted 4-dp row check_pad_grounding measured at
+       0.51 m. Grading the number the author pastes is what keeps the survey and
+       the shipped check asking one question. A consequence for anyone choosing a
+       --budget on a mapped body: its samples only come in half-metre steps, so
+       any budget below 0.5 m selects the same sites there (#1278). */
     const double latlo = o.near ? std::max(-85.0, alat - o.arad_km / degKm)
                                 : -85.0;
     const double lathi = o.near ? std::min(85.0, alat + o.arad_km / degKm)
@@ -1046,13 +1054,19 @@ int main(int argc, char **argv) {
     }
 
     // --- world_buildings_files: named fragments merge in ------------------
+    /* One number, two places that need it: the parse of the solar system's
+       merged table and the load of every solar variant. Both tables are
+       hand-authored data no generator writes, so an exact count is what makes a
+       fragment that stops loading a failure rather than a smaller pass (#1133).
+       14 Earth launch ranges + 20 airfields + Venus's cloud platform. */
+    static constexpr size_t kSolarSiteRows = 35;
     {
         // The shipped Earth table reaches the solar systems in full, and the
         // table's own order survives: its first VAB_LAUNCH_PAD IS the game's
         // default site (find_launch_site's fallback).
         const std::string p = "res/systems/solar_system.json";
         std::vector<WorldBuilding> ws = parse_world_buildings_all(read_json(p.c_str()), p);
-        CHECK(ws.size() == 35);   // 14 Earth ranges + 20 airfields + Venus's platform
+        CHECK(ws.size() == kSolarSiteRows);
         CHECK(!ws.empty() && ws[0].id == "baikonur");
         // Fragment order is the default-site rule, so the airfields table joining
         // Earth has to come AFTER the launch table rather than ahead of it.
@@ -1141,6 +1155,19 @@ int main(int argc, char **argv) {
               {"lat_deg", 0.0}, {"lon_deg", 0.0} }
         });
         CHECK(expect_throw([&]() { parse_world_buildings_all(doc, "mem"); }));
+    }
+
+    // --- the survey's 4 dp snap (#1277) -------------------------------
+    {
+        /* snapDeg4 is what the survey-vs-check fix IS, and runSurvey only runs
+           under --survey, so without this the fix has no witness at all: the
+           lattice has to be measured at the number a row prints, because the
+           height both paths read is a float at the body's radius and one float
+           step at Earth is 0.5 m. Format then re-read, never a binary round --
+           an author pastes what was printed, so that spelling is the site. */
+        CHECK(snapDeg4(51.37264) == 51.3726);
+        CHECK(snapDeg4(-0.43751) == -0.4375);
+        CHECK(snapDeg4(snapDeg4(37.41372)) == snapDeg4(37.41372));
     }
 
     // --- buildingOrient --------------------------------------------------
@@ -1251,12 +1278,9 @@ int main(int argc, char **argv) {
         CHECK(sys.world_buildings.size() >= 1);
         /* Every solar_system variant names the same site files, so each must carry
            the whole set: the >= 1 above and homePad below would both pass on a
-           single pad if a variant lost the reference. Exact rather than a floor
-           because the two tables are hand-authored data no generator writes, so
-           the count is also the number of rows the pad selector offers on Earth
-           (14 launch ranges, 20 airfields, plus Venus's cloud platform). */
+           single pad if a variant lost the reference. */
         if(logical.find("solar_system") != std::string::npos) {
-            CHECK(sys.world_buildings.size() == 35);
+            CHECK(sys.world_buildings.size() == kSolarSiteRows);
         }
         // The fictional systems name a site fragment too (#226): 7 Kerbol sites
         // (pad, runway, polar pad, station, dock, Moho, Duna) and 1 Eerbon site.
@@ -1371,21 +1395,49 @@ int main(int argc, char **argv) {
                     if(w.body == "Earth") { earthStrips++; }
                     /* The survey and the check are supposed to be ONE question
                        (#1277), and that claim is only worth what a pin makes it.
-                       Grade the authored row through the survey's own scorer and
-                       compare the number both print: a lattice change in either
-                       half, or a row past the 4 dp the survey prints, shows up
-                       here as two different figures for one site rather than as
-                       a site that fits when picked and fails when shipped. */
-                    SurveyOpts so;   // 900 x 30: the runway box the check above uses
-                    SurveySite ss;
-                    scoreStrip(wb, so, w.lat_deg, w.lon_deg, w.heading_deg,
-                               ss, 2.0);
-                    if(std::fabs(ss.step - deckStep) > 1e-6) {
-                        printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
-                               "%.4f m through the survey's scorer -- one site, "
-                               "two questions (#1277)\n",
-                               logical.c_str(), w.id.c_str(), deckStep, ss.step);
-                        g_failures++;
+                       Grade the same authored row through the survey's own scorer
+                       and refuse if the two halves report different ground. They
+                       measure one footprint only because the survey's box and the
+                       default deck's box are the same 900 x 30, the scorer runs on
+                       the 2 m lattice the survey re-grades its picks with, and
+                       dir() and equirectDir() agree; change any of that -- a
+                       lattice step, the survey's box, the heading convention --
+                       and authors pick sites by a number the shipped check never
+                       measured. scoreStrip's true/false is deliberately not
+                       consulted: it fills s.step before its authoring gates
+                       (budget, grade dev, dry ground), and those are the survey's
+                       taste for NEW candidates, not the bar this row already
+                       cleared -- the only question here is whether the two paths
+                       see the same ground. */
+                    if(w.type == "runway" && w.hasFlag("RUNWAY")) {
+                        /* Earth's strips are survey rows, so they must sit on the
+                           grid the survey measures at. A coordinate typed past 4 dp
+                           is a different patch of ground than anything the sweep
+                           graded -- the same half-metre that made #1277's drift.
+                           Kerbin's strip is exempt: it predates the tool and was
+                           sited by tmp/runway_probe.cpp at more decimals. */
+                        if(w.body == "Earth"
+                           && (snapDeg4(w.lat_deg) != w.lat_deg
+                               || snapDeg4(w.lon_deg) != w.lon_deg)) {
+                            printf("FAIL %s: strip '%s' is authored at %.6f/%.6f, "
+                                   "not the 4 dp a survey row carries -- paste the "
+                                   "row the survey printed (#1277)\n",
+                                   logical.c_str(), w.id.c_str(), w.lat_deg,
+                                   w.lon_deg);
+                            g_failures++;
+                        }
+                        SurveyOpts so;   // 900 x 30: the runway box the check above uses
+                        SurveySite ss;
+                        scoreStrip(wb, so, w.lat_deg, w.lon_deg, w.heading_deg,
+                                   ss, 2.0);
+                        if(!std::isfinite(ss.step) ||
+                           std::fabs(ss.step - deckStep) > 1e-6) {
+                            printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
+                                   "%.4f m through the survey's scorer -- one site, "
+                                   "two questions (#1277)\n",
+                                   logical.c_str(), w.id.c_str(), deckStep, ss.step);
+                            g_failures++;
+                        }
                     }
                 }
                 /* The number, printed where it earns its keep: the pinned pads, so
