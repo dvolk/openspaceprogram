@@ -26,6 +26,7 @@
 #include "datadir.h"  // settings.json's location
 #include "shipdef.h"  // PartDef (crew_capacity)
 #include "buildings.h" // place_world_buildings
+#include "hsi.h"       // situation: which pad a hull is standing on (#1276)
 #include "shader.h"   // get_shader
 #include "skybox.h"   // Skybox::load
 #include "terragen.h" // biomeAt / biomeName
@@ -2767,6 +2768,89 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     printf("[undock] t=%.3f a=\"%s\" b=\"%s\"\n", time, a->displayName().c_str(),
            out->displayName().c_str());
     return out;
+}
+
+/* #1276: ground services. Two questions, asked in the order a player asks them
+   -- are you down, and are you AT somewhere -- and each refusal names the one
+   that failed, because a bare "cannot refuel" reads like a broken button. */
+bool Game::refuelAtPad(Vehicle *v, std::string *site) {
+    if(site != nullptr) { site->clear(); }
+    if(v == nullptr || v->isEva()) { return false; }
+    // The same predicate Recover uses, so the two ground-ops buttons agree.
+    if(!v->isGrounded()) {
+        toast("%s is not landed", v->displayName().c_str());
+        return false;
+    }
+    /* Which site, not merely whether the body has one: a hull can be landed on
+       Kerbin 40 km from the strip, and the readout has to name the nearest.
+       hsi::situation already asks "is that deck on this body, is it a deck with
+       a horizon at all, how far to its nearest point" for the instruments, so
+       borrow it rather than writing a second distance rule that can drift from
+       the one on the HSI. Its why= also drops orbital decks, which are docking
+       and have their own refuelling conversation (#1276 comment). */
+    StaticBuilding *best = nullptr;
+    double bestD = kPadReachBand;
+    for(StaticBuilding *p : v->m_parent->pads) {
+        /* pads holds every authored building on the body, so the flags say
+           which of them are service decks rather than scenery. */
+        if(!p->hasFlag("VAB_LAUNCH_PAD") && !p->hasFlag("RUNWAY")) { continue; }
+        const hsi::Read r = hsi::situation(v, p, time);
+        if(r.why != hsi::Read::Measured && r.why != hsi::Read::AtDeck) { continue; }
+        if(r.dist < bestD) { bestD = r.dist; best = p; }
+    }
+    if(best == nullptr) {
+        toast("%s is not at a launch pad or runway", v->displayName().c_str());
+        return false;
+    }
+    /* One rule for what "full" means: Part::fillTanks() is how a fresh hull and
+       a fresh suit are seeded (#383), so the pad tops up exactly the fluids the
+       hull was BUILT to carry -- rocket, mono, jet and EC -- instead of this
+       function keeping its own list of which ones count as fuel. Deliberate:
+       EC comes back too, since a dead battery on a runway is a hull that cannot
+       do anything with the fuel it just got. What is NOT topped up is anything
+       that is not the hull's own tank: a seated kerbal's suit, or a cargo
+       pocket strapped on, keeps what its kerbal was carrying. */
+    /* Two passes, because the second one writes: read every tank's contents and
+       ceiling first, then fill, and the delta is the difference of the sums. */
+    double before[(int)ResourceType::Num] = {};
+    double ceiling[(int)ResourceType::Num] = {};
+    for(Part *p : v->parts) {
+        for(int r = 0; r < (int)ResourceType::Num; r++) {
+            before[r] += p->resources.current[r];
+            ceiling[r] += p->capacityOf(r);
+        }
+    }
+    for(Part *p : v->parts) {
+        p->fillTanks();
+    }
+    double gained[(int)ResourceType::Num] = {};
+    bool any = false;
+    for(int r = 0; r < (int)ResourceType::Num; r++) {
+        gained[r] = ceiling[r] - before[r];
+        if(gained[r] > 0.0) { any = true; }
+    }
+    if(!any) {
+        toast("Tanks already full at %s", best->display_name.c_str());
+        return false;
+    }
+    /* Fuel has weight: without this the hull keeps flying on the Bullet mass it
+       had before the fill until something else rebuilds the compound. */
+    v->refreshCompound();
+    if(site != nullptr) { *site = best->display_name; }
+    std::string what;
+    for(int r = 0; r < (int)ResourceType::Num; r++) {
+        if(gained[r] <= 0.0) { continue; }
+        if(!what.empty()) { what += ", "; }
+        char buf[64];
+        snprintf(buf, sizeof(buf), "%s +%.1f %s", resourceShort((ResourceType)r),
+                 gained[r], resourceUnit((ResourceType)r));
+        what += buf;
+    }
+    toast("Refuelled at %s", best->display_name.c_str());
+    printf("[refuel] t=%.3f ship=\"%s\" site=\"%s\" dist=%.0f m %s\n", time,
+           v->displayName().c_str(), best->display_name.c_str(), bestD,
+           what.c_str());
+    return true;
 }
 
 /* Stage: fire the active stage's decouplers. Each decoupler's child-side

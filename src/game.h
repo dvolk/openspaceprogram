@@ -1513,6 +1513,16 @@ struct Game {
     /* Refuses unless grounded on the home body (--recover-anywhere lifts that).
        Unlike ui_remove_vehicle this allows the last vessel. */
     void recoverActive();
+    /* #1276: a launch pad or runway tops the hull up. Every tank the hull was
+       BUILT to carry (Part::capacityOf > 0, so rocket, mono, jet and EC alike)
+       comes back to full in one go -- Part::fillTanks(), the same rule a fresh
+       hull spawns with (#383), rather than a second rule about which fluids
+       count as "fuel". `site` answers with the service site's display name.
+       False = refused, with the reason in a toast: the hull has to be landed
+       (the predicate recoverActive uses) AND standing at a site on its own
+       body -- see kPadReachBand. A seated kerbal's suit and any cargo pocket
+       keep what they hold: only the hull's tanks are touched. */
+    bool refuelAtPad(Vehicle *v, std::string *site = nullptr);
     /* Stores on the walking kerbal's suit; refuses a duplicate already held. */
     void runExperiment(Kerbal *k);
     /* Same, for a SEATED occupant: the suit Part is the storage and the capsule

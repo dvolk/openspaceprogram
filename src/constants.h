@@ -246,6 +246,18 @@ inline constexpr double kOrbitCutMargin = 10e3;
 inline constexpr double kShipGroundBand = 100.0;   // m
 inline constexpr double kShipGroundSpeed = 3.0;    // m/s
 
+/* How far from a pad or runway a landed hull still counts as standing AT it
+   [m]. kShipGroundBand says the hull is on the ground; this says the ground
+   it is on belongs to a site, and the deck is bigger than a point: ksc_runway
+   is 900 m long, so its centre is 450 m from either threshold, and a hull
+   parked in the grass beside a strip should still be serviceable. It is
+   nowhere near the gap between Kerbin's sites (the runway and the polar pad
+   are 88 degrees of latitude apart), so it cannot reach across the map.
+   hsi::measure's AtDeck floor (1 m) is a "you are basically on the deck"
+   test for the needles, not a reach bound -- do not borrow it.
+   Where: Game::refuelAtPad (game.cpp). */
+inline constexpr double kPadReachBand = 500.0;   // m
+
 /* The "in the terrain band" periapsis depth [m]: a conic whose periapsis
    is at or below radius + this reads as flying, not orbiting.
    Changes: whether a prox-woken ship uses the ground or the flying radii.

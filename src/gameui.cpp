@@ -4994,6 +4994,19 @@ void drawPartWindows(Game &g) {
                 if(!anyInRange) {
                     ImGui::Text("  (no one in reach to board or store)");
                 }
+                /* #1276: ground services. This is the hull-level button on the
+                   capsule card, next to the other things you do to a crewed
+                   hull rather than to one part. It is drawn whether or not the
+                   hull is standing at a pad, like Recover in the ESC hub: the
+                   rule and its reason live in Game::refuelAtPad, which answers
+                   false and toasts which half failed, so the card never has to
+                   re-derive "am I at an airfield" and get a different answer
+                   than the instruments do. No worldChanged: a fill moves fluid,
+                   not parts. */
+                ImGui::Separator();
+                if(ImGui::SmallButton("Refuel ship##refuel")) {
+                    g.refuelAtPad(ship);
+                }
             }
             // --- science (this part is a kerbal suit) --------------------------
             // v1 only kerbals run/hold experiments. The capsule's buttons cover an ABOARD

@@ -1,0 +1,19 @@
+# The other half of #1276's sentence: "when landed". The gate is the same predicate
+# Recover uses, and the refusal says which half failed rather than swallowing the press --
+# a button that does nothing reads as a broken button, which is what the ticket's v1 would
+# otherwise leave the player to discover.
+NAME a-hull-in-the-air-cannot-be-refuelled
+CLAIM The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone.
+KIND invariant
+ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,flying-low
+ARGS --width 1920 --height 1080 --time-accel 1 --timeout 9 --fuel-log
+ARGS --ui-focus 3000,skiffgear/pod
+ARGS --sim-mouse 3500,0,CUR,CUR,RMB
+ARGS --ui-click 4500,"skiffgear > Capsule (1m)##0/Refuel ship##refuel"
+EXPECT [toast] skiffgear is not landed
+CHECK len(fuel) >= 2
+# Nothing was filled: the tank reads the same at the end as it did at the start.
+CHECK first(fuel)["groups"][0]["JF"][0] == last(fuel)["groups"][0]["JF"][0]
+FORBID [refuel] t=
+FORBID error:
+LIMIT 60
