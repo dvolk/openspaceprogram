@@ -1,0 +1,38 @@
+# THE GEAR LATCH REFUSES WHILE THE HULL STANDS ON ITS GEAR (#1305).
+# "Behaviour on ground undefined, or maybe just unavailable when grounded" -- the issue body
+# leaves it open, and the version that does not punish the player is a refusal with a toast:
+# a hull that loses its wheels between the runway and the air drops onto its fuselage, and
+# the mass that was riding 3 m below the COM does not move with it. So G answers "no" and
+# says why.
+#
+# The gate had to be "is anything carrying load", not "is the hull grounded". isGrounded() is
+# the grounded-ORBIT-HANDOFF question -- COM within kShipGroundBand = 100 m of the surface AND
+# |v| under kShipGroundSpeed = 3 m/s -- and the first cut used it, so a skiff that had already
+# rolled out past 3 m/s read as airborne and lost its gear on the strip. Pressed at 3 s here
+# the hull is 17 m/s along the runway with all three springs still compressed (comp
+# 0.054..0.105 of travel 0.400), which is exactly the case that mistake waved through.
+# gearBearing() asks the suspension instead: any gear wheel or leg with strutComp > 0.
+NAME gear-latch-refuses-while-bearing
+CLAIM A hull that is bearing on its gear cannot stow it -- parked or rolling -- and the springs keep carrying it.
+KIND golden
+ARGS --time-accel 1 --sim-steps 600 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --drag-log --leg-log --mass-log --compound-check --no-paint --orbit-interval 1.0
+ARGS --sim-press 500,0,O,1000,4000,T,1500,0,G,3000,0,G
+LIMIT 30
+EXPECT [gear]
+EXPECT [leglog]
+EXPECT [drag]
+FORBID error:
+FORBID does NOT reproduce
+# One row per press, and neither one moved the latch.
+CHECK len(gear) == 2
+CHECK all(g["refused"] == "bearing" and g["stowed"] == 0 for g in gear)
+CHECK all(g["bearing"] == 1 and g["wheels"] == 3 for g in gear)
+# The second press is the one with teeth: the hull is rolling well past the speed a
+# grounded-ness test would accept, so the refusal is the suspension's doing.
+CHECK min(d["v"] for d in drag if 2 < d["t"] < 4) > 10
+# And it is not cosmetic: the wheels are still under the hull, compressed on their springs,
+# and the hull still weighs its parts.
+CHECK sum(1 for r in leglog if r["comp"] > 0) >= 6
+CHECK all(r["comp"] < r["travel"] for r in leglog)
+CHECK all(abs(m["mass"] - m["hullmass"]) < 0.5 for m in mass)

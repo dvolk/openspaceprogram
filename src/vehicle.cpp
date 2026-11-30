@@ -2201,14 +2201,36 @@ void Vehicle::rebuildCompound() {
     // ownership back-pointers (part.h)
     for(Part *p : parts) { p->owner = this; }
 
+    /* The children are the parts that keep a collision hull. A stowed gear or leg
+       brings none (#1305), so from here on `compoundParts` -- not `parts` -- is what
+       maps a child index back to a Part (pick.cpp), and geomMasses is positional to
+       IT. The reserved capacity is still the full part count: nothing stops a hull
+       whose gear is deployed. */
     geomS = new btCompoundShape(false, (int)parts.size());
-    geomMasses.resize(parts.size());
-    btScalar total = 0;
-    for(size_t i = 0; i < parts.size(); i++) {
-        Part *p = parts[i];
+    for(Part *p : parts) {
+        if(compoundHost(p) != p) { continue; }
         geomS->addChildShape(toBt(p->localPos, p->localRot), p->body->shape);
+        compoundParts.push_back(p);
+    }
+    /* The masses, one per child above. A hidden part's kilograms fold into its
+       host's entry (vehicle.h), so `total` stays the analytic part sum and
+       calculatePrincipalAxisTransform solves the ship as built -- which is the
+       invariant checkCompoundInvariants holds against the same rule. The host scan
+       is O(gear x parts): single-digit gear counts, and noise beside the AABB tree
+       this call re-mints. */
+    geomMasses.assign(compoundParts.size(), 0);
+    btScalar total = 0;
+    for(Part *p : parts) {
         // effectiveMass: body mass + contained crew/inventory (part.h)
-        geomMasses[i] = (btScalar)p->effectiveMass();
+        const btScalar m = (btScalar)p->effectiveMass();
+        Part *host = compoundHost(p);
+        const size_t slot = (size_t)(std::find(compoundParts.begin(),
+                                               compoundParts.end(), host)
+                                     - compoundParts.begin());
+        assert(slot < compoundParts.size()
+               && "a part's mass has no entry to ride on in the compound");
+        geomMasses[slot] += m;
+        total += m;
         /* Bullet's calculatePrincipalAxisTransform btAsserts every child mass
            > 0, but btAssert compiles out unless BT_DEBUG is defined (btScalar.h)
            and we never define it, so that guard is not live in ANY config we
@@ -2217,9 +2239,7 @@ void Vehicle::rebuildCompound() {
            --mass-log would still report mass and hullmass agreeing.
            make_part asserts the def's mass and the save loader refuses negative
            contents, so a zero here means a Part was minted some other way. */
-        assert(geomMasses[i] > 0 && "a part in the compound weighs nothing");
-        total += geomMasses[i];
-        compoundParts.push_back(p);
+        assert(geomMasses[slot] > 0 && "a part in the compound weighs nothing");
     }
     /* A ship is ONE Body, so it is the SUM that has to fit: an infinite total makes
        calculatePrincipalAxisTransform answer with a NaN inertia tensor and a NaN
@@ -2322,17 +2342,26 @@ void Vehicle::rebuildCompound() {
 bool Vehicle::refreshMassProps() {
     if(hull == nullptr || hull->btBody == nullptr) { return false; }
     btCompoundShape *nc = compoundShape();
-    if(nc == nullptr || geomS == nullptr
-       || geomS->getNumChildShapes() != (int)parts.size()
-       || nc->getNumChildShapes() != (int)parts.size()) { return false; }
+    /* The child list is the parts minus a stowed hull's gear (#1305), so the mirror
+       is compared against compoundParts -- the list that was built with it. */
+    if(nc == nullptr || geomS == nullptr || compoundParts.empty()
+       || geomS->getNumChildShapes() != (int)compoundParts.size()
+       || nc->getNumChildShapes() != (int)compoundParts.size()) { return false; }
 
-    geomMasses.resize(parts.size());
+    geomMasses.assign(compoundParts.size(), 0);
     btScalar total = 0;
-    for(size_t i = 0; i < parts.size(); i++) {
-        // effectiveMass, exactly as rebuildCompound counts it
-        geomMasses[i] = (btScalar)parts[i]->effectiveMass();
-        assert(geomMasses[i] > 0 && "a part in the compound weighs nothing");
-        total += geomMasses[i];
+    for(Part *p : parts) {
+        // effectiveMass, exactly as rebuildCompound counts it -- and folded onto
+        // the same host, so a mass refresh cannot move a stow's kilograms back out.
+        const btScalar m = (btScalar)p->effectiveMass();
+        Part *host = compoundHost(p);
+        const size_t slot = (size_t)(std::find(compoundParts.begin(),
+                                               compoundParts.end(), host)
+                                     - compoundParts.begin());
+        if(slot >= compoundParts.size()) { return false; }   // mirrors out of date
+        geomMasses[slot] += m;
+        assert(geomMasses[slot] > 0 && "a part in the compound weighs nothing");
+        total += m;
     }
     // Same door as rebuildCompound's: burning only moves mass, it must not create
     // a total the compound cannot be solved for (#547).
@@ -2459,6 +2488,53 @@ void Vehicle::groupLegParts() {
     for(Part *p : parts) {
         if(p->isLeg()) { legParts.push_back(p); }
     }
+}
+
+/* #1305: the gear is stowed, so this wheel/footpad is not there to be drawn,
+   projected, picked or stood on. gearParts/legParts stay COMPLETE on purpose --
+   they answer "what gear does this hull carry", which is what the Vessel Info rows
+   ask -- and the loops that act on them ask this instead. */
+bool Vehicle::gearHidden(const Part *p) const {
+    return gearStowed && (p->isGearWheel() || p->isLeg());
+}
+
+Part *Vehicle::gearFoldHost(const Part *p) const {
+    for(Part *a = p->parent; a != nullptr; a = a->parent) {
+        if(!gearHidden(a)) { return a; }
+    }
+    return const_cast<Part *>(p);   // nothing above keeps a shape (see vehicle.h)
+}
+
+Part *Vehicle::compoundHost(const Part *p) const {
+    return gearHidden(p) ? gearFoldHost(p) : const_cast<Part *>(p);
+}
+
+bool Vehicle::gearBearing() const {
+    if(gearStowed) { return false; }
+    /* strutComp is -1 until the ground law first runs on a part (part.h), 0 while a
+       strut holds no load, and the compression it found when it does. */
+    for(const Part *p : gearParts) { if(p->strutComp > 0.0) { return true; } }
+    for(const Part *p : legParts) { if(p->strutComp > 0.0) { return true; } }
+    return false;
+}
+
+/* The one door on the latch (events.cpp's G, the save loader, a hull that splits).
+ * Both caches that keyed on "which parts are there" have to learn that the answer
+ * changed even though the parts did not. */
+void Vehicle::setGearStowed(bool stowed) {
+    if(gearStowed == stowed) { return; }
+    gearStowed = stowed;
+    /* The silhouette chart is fingerprinted to the parts, their mounts and their
+       drag anchors (#463) -- all unchanged here -- so refreshAeroGeom would answer
+       with a bill for wheels that are no longer in the airflow. Bump the generation;
+       the next substep that needs a direction refills it. */
+    aeroSil.invalidate();
+    /* The compound holds the shapes and the folded masses, so it is the change.
+       rebuildCompound re-keys the geometry cache and re-checks its own invariants,
+       and it is the same call staging and docking pay -- once per press, not per
+       substep. A hull that was never built (a save still being assembled) takes the
+       flag now and gets its compound from finalize(). */
+    if(hull != nullptr) { rebuildCompound(); }
 }
 
 /* #556: which panels are one wing. The law is drag.h::classifyLiftingSystems; this
@@ -2708,13 +2784,18 @@ bool Vehicle::checkPartInvariants() const {
 }
 
 glm::dvec3 Vehicle::compoundCom() const {
+    /* The COM of the body Bullet accelerates, which since #1305 is not quite the
+       COM of the parts as authored: a stowed gear's mass sits on its fold host, not
+       at its own mount. refreshCompound compares THIS against the body's principal
+       origin, so both sides have to speak the folded model or the gate mis-reads a
+       burn as a geometry change and pays a full rebuild. */
     double total = 0.0;
     glm::dvec3 com(0.0);
-    for(size_t i = 0; i < parts.size(); i++) {
+    for(Part *p : parts) {
         // effectiveMass, as in rebuildCompound
-        const double m = parts[i]->effectiveMass();
+        const double m = p->effectiveMass();
         total += m;
-        com += m * parts[i]->localPos;
+        com += m * compoundHost(p)->localPos;
     }
     return (total > 0.0) ? com / total : com;
 }
@@ -2749,25 +2830,49 @@ void Vehicle::refreshCompound() {
 void Vehicle::checkCompoundInvariants() const {
     btCompoundShape *cs = compoundShape();
     if(cs == nullptr) { return; }
+
+    /* What each CHILD weighs, folded exactly as rebuildCompound folds it (#1305).
+       Recomputed here rather than read back from geomMasses: the point of this
+       function is that an independent recomposition of the assembly lands on what
+       Bullet answers, and the mass bookkeeping is part of what could go wrong. */
+    std::vector<double> entryMass(compoundParts.size(), 0.0);
     double total = 0.0, extent = 0.0;
-    glm::dvec3 com(0.0);
-    for(size_t i = 0; i < parts.size(); i++) {
-        // effectiveMass, as in rebuildCompound
-        const double m = parts[i]->effectiveMass();
-        total += m;
-        com += m * parts[i]->localPos;
-        extent = std::max(extent, glm::length(parts[i]->localPos));
+    for(Part *p : parts) {
+        Part *host = compoundHost(p);
+        const size_t slot = (size_t)(std::find(compoundParts.begin(),
+                                               compoundParts.end(), host)
+                                     - compoundParts.begin());
+        if(slot >= compoundParts.size()) {
+            printf("[compound] '%s': a part's mass has no entry to ride on\n",
+                   displayName().c_str());
+            fflush(stdout);
+            assert(false && "every part's mass needs a compound entry");
+            continue;
+        }
+        entryMass[slot] += p->effectiveMass();
+        total += p->effectiveMass();
+        extent = std::max(extent, glm::length(p->localPos));
     }
     if(total <= 0.0) { return; }
+
+    glm::dvec3 com(0.0);
+    for(size_t i = 0; i < compoundParts.size(); i++) {
+        com += entryMass[i] * compoundParts[i]->localPos;
+    }
     com /= total;
 
-    /* The analytic tensor about the authored COM, in S axes. The shape's inertia is
-       scaled from body mass up to effectiveMass (linear for a fixed shape), as is the
-       parallel-axis term. */
+    /* The analytic tensor about the authored COM, in S axes, ONE CHILD AT A TIME.
+       The shape's inertia is scaled from body mass up to what that child weighs
+       (linear for a fixed shape), as is the parallel-axis term -- and a stowed
+       gear's kilograms land inside its host's child, which is exactly how Bullet
+       weighs them: btCompoundShape.cpp:226 calls
+       childShape->calculateLocalInertia(masses[k]), so the host's hull carries
+       them, not as a detached point mass. A part that left the compound brings no
+       shape of its own at all. */
     glm::dmat3 want(0.0);
-    for(size_t i = 0; i < parts.size(); i++) {
-        Part *p = parts[i];
-        const double m = p->effectiveMass();
+    for(size_t i = 0; i < compoundParts.size(); i++) {
+        const Part *p = compoundParts[i];
+        const double m = entryMass[i];
         const double bm = p->body->mass;
         const double scale = (bm > 0.0) ? m / bm : 0.0;
         const glm::dvec3 il = getInertiaDiag(p->body);
@@ -2846,23 +2951,25 @@ void Vehicle::checkHullMirrorInvariants() const {
     if(hull == nullptr || hull->btBody == nullptr) { return; }
 
     /* `geomS` is the mirror refreshMassProps() re-solves against, so it must
-       hold the same shapes at the same authored poses, in part order. It is
+       hold the same shapes at the same authored poses, in parts order -- the
+       parts that keep a shape, that is: a stowed gear left both the live compound
+       and this mirror together (#1305), so the yardstick is compoundParts. It is
        only rebuilt at a full rebuild, so this is the tripwire for a part whose
        shape or mount moved while the fingerprint still said otherwise: today
        every runtime writer of localPos/localRot (setRoot, attach*, absorbShip,
        extractSubtreeAsShip) ends in rebuildCompound(), so if that pairing ever
        slips, the mass path is the first place it would bite. */
-    if(geomS == nullptr || geomS->getNumChildShapes() != (int)parts.size()) {
+    if(geomS == nullptr || geomS->getNumChildShapes() != (int)compoundParts.size()) {
         printf("[compound] '%s': the S-frame geometry mirror holds %d children "
-               "for %zu parts\n", displayName().c_str(),
-               geomS ? geomS->getNumChildShapes() : -1, parts.size());
+               "for %zu shape-bearing parts\n", displayName().c_str(),
+               geomS ? geomS->getNumChildShapes() : -1, compoundParts.size());
         fflush(stdout);
         assert(false && "the S-frame geometry mirror must mirror the parts");
     } else {
-        for(size_t i = 0; i < parts.size(); i++) {
+        for(size_t i = 0; i < compoundParts.size(); i++) {
             glm::dvec3 cp; glm::dmat3 cr;
             fromBt(geomS->getChildTransform((int)i), cp, cr);
-            const Part *p = parts[i];
+            const Part *p = compoundParts[i];
             assert(geomS->getChildShape((int)i) == p->body->shape
                    && "the S-frame mirror points at another part's shape");
             assert(glm::length(cp - p->localPos) < 1e-12
@@ -4587,6 +4694,12 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         aeroSilPartPtr.clear();
         for(Part *p : parts) {
             if(p->body == nullptr || p->body->hullVerts.empty()) { continue; }
+            /* Stowed gear presents nothing to the air (#1305). The chart this pass
+               caches is keyed to the flow direction and bumped by a generation in
+               setGearStowed, because the geometry fingerprint cannot see a latch
+               that changes which parts are projected rather than which parts there
+               are. */
+            if(gearHidden(p)) { continue; }
             /* #455: a lifting or steering part is not body. The chart's cells are
                the union this law charges, so the exclusion has to apply here too --
                a node filled WITH the wings and queried WITHOUT them would answer the
@@ -6022,6 +6135,12 @@ static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
    substep's timestamp, carried in because the loops are the only place the force
    exists. */
 void Vehicle::applyGroundForces(double h, double logAt) {
+    /* Stowed (#1305): the wheels and footpads are out of the collision compound, so
+       a spring force at their mounts would hold a hull up on struts nobody can see.
+       gearParts/legParts stay complete across a stow (they answer "what gear does
+       this hull carry"), so the latch is checked once, here, rather than in each
+       loop below. */
+    if(gearStowed) { return; }
     if((gearParts.empty() && legParts.empty()) || hull == nullptr || !hullInWorld()) { return; }
     /* h is the substep the tire force is held for, and the momentum clamp below
        divides by it. The caller is the substep loop (tick.cpp), which cannot
@@ -6220,7 +6339,10 @@ void Vehicle::applyGroundForces(double h, double logAt) {
 void Vehicle::logLegContacts(double t) {
     /* The same precondition applyGroundForces has: a hull that is not in the
        world has no ground to report against (a parked legged hull otherwise
-       prints an 86 km "float", and partWorldPose would dereference hull). */
+       prints an 86 km "float", and partWorldPose would dereference hull).
+       A stowed hull reports nothing (#1305): the row's whole point is where the
+       part's DRAWN bottom sits above the ground, and there is no drawing. */
+    if(gearStowed) { return; }
     if((gearParts.empty() && legParts.empty()) || hull == nullptr || !hullInWorld()) { return; }
     const std::string name = displayName();
     auto row = [&](Part *p, const char *kind, double travel, double flt,
@@ -7913,6 +8035,13 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
     nv->surfaces_enabled = surfaces_enabled;
     nv->rcs_attitude_enabled = rcs_attitude_enabled;   // #595's door travels too
     nv->tvc_enabled = tvc_enabled;                     // #768's door travels too
+    /* A stow is a switch the player set and expects to find as left (#1305), so it
+       crosses a stage or undock the way the orders above do -- and it has to: a hull
+       separating at 20 km with its gear away must not be handed gear it never asked
+       for, and the half left behind must not suddenly grow some. Unlike brakesOn
+       below, there is no physics at the seam to decide: both sides simply keep the
+       latch they were flying with. */
+    nv->gearStowed = gearStowed;
     nv->sas_turn_rate = sas_turn_rate;                 // #678's dial travels too
     nv->rcs_thrust_frac = rcs_thrust_frac;             // #1067's the same way
     nv->rcs_attitude_frac = rcs_attitude_frac;         // #1124's second dial too
@@ -8079,6 +8208,11 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
        hinge is its own slanted span, and a mirrored mount's is upside down
        along with its deflection. */
     for(Part *p : parts) {
+        /* A stowed wheel or footpad is not on the hull any more (#1305) -- no mesh,
+           and no oleo sleeve to fill the air a slide would have opened (slide= is
+           moot for a part that draws nothing, so sleeveDrawn goes to the "nothing
+           drawn" sentinel rather than keeping last frame's post). */
+        if(gearHidden(p)) { p->sleeveDrawn = -1.0; continue; }
         // One body per ship, so a part's pose is derived, not read off its own body.
         glm::dvec3 pp; glm::dmat3 pr;
         partPoseRelCom(p, pp, pr);

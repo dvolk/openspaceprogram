@@ -2246,6 +2246,55 @@ public:
        longer needs a special latch to be observable.) */
     bool brakesOn = false;
 
+    /* STOWED GEAR (#1305): one latch for a whole hull -- G throws every gear wheel
+       AND leg footpad on it, not one part at a time. A stowed part still exists:
+       same Part, same mass, same mount, same catalogue. What leaves is its
+       collision shape, its silhouette polygon and its mesh -- and with them the
+       form drag a wheel in the slipstream costs and the ground reaction that would
+       otherwise stand the hull on struts nobody can see.
+       THE MASS RULE. Dropping a child takes its kilograms with it unless they are
+       told where to sit, so a hidden part's effectiveMass() rides on the nearest
+       ancestor that keeps a shape (gearFoldHost), AT that ancestor's mount. The
+       compound therefore always weighs exactly the analytic part sum
+       (rebuildCompound, checkCompoundInvariants), and a stow shifts the COM by the
+       few centimetres from a wheel centre to the tank it bolts to -- which is what
+       "folded into the attached part" means in a one-body hull.
+       What v1 does NOT model: no door, hinge or stow rate -- the change is one
+       frame wide -- and nothing about a hull that lands gear-up beyond the fact that
+       whatever is left of its hull takes the landing. Stowing is refused while the
+       hull is grounded (events.cpp), so a hull never loses springs it is standing
+       on mid-load. */
+    bool gearStowed = false;
+    /* The only writer. A stow changes neither the part set nor their mounts, so the
+       silhouette cache's fingerprint still MATCHES and would keep billing a hull
+       whose wheels went quiet: the generation bump is what makes it forget (#463).
+       The compound re-makes itself around the change, because that is where the
+       shapes and the folded masses live. */
+    void setGearStowed(bool stowed);
+    /* A gear wheel or leg footpad while this hull's gear is stowed: out of the
+       compound, out of the silhouette union, out of the draw, out of the ground
+       law and out of --leg-log. */
+    bool gearHidden(const Part *p) const;
+    /* Where a hidden part's mass rides. Walking up the attach tree to the first
+       part that keeps a shape is the whole rule; a part with nothing above it that
+       keeps one -- a hull whose ROOT part is the gear -- carries itself, because the
+       compound has to weigh the whole ship and there is nowhere else to put it. That
+       fail-safe keeps the mass accounting exact and leaves such a root wheel with a
+       collision hull, which is the lesser lie. */
+    Part *gearFoldHost(const Part *p) const;
+    /* The compound entry that carries p's kilograms: itself when it keeps a shape,
+       its fold host when it does not. rebuildCompound and refreshMassProps both
+       route through this so the child list and the mass list cannot disagree. */
+    Part *compoundHost(const Part *p) const;
+    /* True while one of this hull's struts is carrying it. applyGroundForces writes
+       strutComp every substep, so compression > 0 means a wheel or footpad found
+       ground under it this instant. This, and not isGrounded(), is the gate the G
+       latch wants: isGrounded caps at kShipGroundSpeed = 3 m/s, so a spaceplane
+       rolling down the strip at 4 m/s reads as NOT landed -- and folding its gear at
+       that moment would drop the hull onto its own fuselage. isGrounded still backs
+       it up for a hull resting on a deck the strut rays miss (#850). */
+    bool gearBearing() const;
+
     /* THE FRAME THE CONTROLS, THE ATTITUDE LAWS AND THE AERO PASS SPEAK (#571):
        the root part -- the pitch/yaw/roll axes the stick drives, the TVC disk's
        normal, the nose the autopilot aligns, the frame AoA and beta are measured

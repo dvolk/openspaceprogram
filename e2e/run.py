@@ -646,6 +646,18 @@ FLEET_RE = re.compile(
     r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"rel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+d=([-\d.]+)\s+m"
 )
+# The gear latch (#1305): one row per G press, printing what the latch decided.
+# refused= is absent when the latch moved, so the two readings a case cares about
+# ("the hull is standing on its gear, so this press must do nothing" and "this one
+# stowed it") are both visible without scraping the toast text. bearing= is the
+# gate the game itself used -- any gear wheel or leg carrying load -- which is NOT
+# the same question as grounded= asks: a hull rolling out at 50 m/s is not
+# grounded and still must not lose the wheels under it.
+GEAR_RE = re.compile(
+    r"\[gear\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+stowed=(\d)\s+"
+    r"wheels=(\d+)\s+legs=(\d+)\s+bearing=(\d)"
+    r"(?:\s+refused=(\w+))?"
+)
 DRAG_RE = re.compile(
     r"\[drag\]\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
     r"\|v\|=([-\d.]+) m/s\s+\|F\|=([-\d.]+) N"
@@ -1024,6 +1036,7 @@ ROW_PARSERS = [
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
+    ("gear", GEAR_RE, "world"),
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
@@ -2137,6 +2150,18 @@ def parse_dv(out):
     return rows
 
 
+def parse_gear(out):
+    rows = []
+    for m in GEAR_RE.finditer(out):
+        (t, ship, stowed, wheels, legs, bearing, refused) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "stowed": int(stowed),
+            "wheels": int(wheels), "legs": int(legs),
+            "bearing": int(bearing), "refused": refused,
+        })
+    return rows
+
+
 def parse_mass(out):
     rows = []
     for m in MASS_RE.finditer(out):
@@ -3108,6 +3133,7 @@ def run_case(case):
     dv = parse_scoped(world, parse_dv)
     mass = parse_scoped(world, parse_mass)
     fleet = parse_scoped(world, parse_fleet)
+    gear = parse_scoped(world, parse_gear)
     drag = parse_scoped(world, parse_drag)
     ctrl = parse_ctrl(world)
     surface = parse_surface(world)
@@ -3147,6 +3173,7 @@ def run_case(case):
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
+        "gear": gear,
         "drag": drag, "shake": shake,
         "rec": rec,
         "ctrl": ctrl,

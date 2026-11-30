@@ -110,7 +110,8 @@ struct Ship {
    placeShip() + partWorldPose() have to reproduce. */
 static Part *addBox(Ship &s, const char *name, double m,
                     double hx, double hy, double hz,
-                    const glm::dvec3 &pos, const glm::dmat3 &rot) {
+                    const glm::dvec3 &pos, const glm::dmat3 &rot,
+                    double wheel_radius = 0.0, double leg_foot = 0.0) {
     const glm::dvec3 il = boxInertia(m, hx, hy, hz);
 
     btBoxShape *shape = new btBoxShape(btVector3(hx, hy, hz));
@@ -125,6 +126,12 @@ static Part *addBox(Ship &s, const char *name, double m,
     d.mass   = (float)m;
     d.radius = (float)hx;
     d.height = (float)(2.0 * hz);
+    /* A gear wheel or a leg footpad, for the #1305 stow cases: shipdef.h makes
+       those two numbers the whole predicate. */
+    d.wheel_radius = (float)wheel_radius;
+    d.wheel_travel = (wheel_radius > 0.0) ? 0.4f : 0.0f;
+    d.leg_foot     = (float)leg_foot;
+    d.leg_travel   = (leg_foot > 0.0) ? 0.15f : 0.0f;
     s.defs.push_back(d);
 
     Part *p = new Part;
@@ -1014,6 +1021,159 @@ static void test_contained_kerbal() {
     destroyShip(s);
 }
 
+/* STOWED GEAR (#1305). G takes a hull's wheels and footpads out of the collision
+   compound and folds their kilograms onto the part each is bolted to. These are the
+   pins that make that safe to ship:
+     - the ship still weighs what it did, in BOTH accounts (the analytic part sum and
+       the compound Bullet accelerates), so no delta-v readout moves on a keypress;
+     - the compound's children are exactly the parts that kept a hull, and the stowed
+       shapes are not among them -- which is the whole point of the latch;
+     - the COM and tensor move by exactly what the fold says. The reference is written
+       out here (entries, folded masses, host poses) rather than read back from the
+       code under test, including the part Bullet is picky about: a host's OWN hull is
+       weighed with the mass that child now carries, so a folded 30 kg rides inside the
+       host's box rather than as a detached point mass;
+     - dropping the stow hands the deployed assembly back, numbers and all. */
+static void test_gear_stow() {
+    Ship s; s.v = new TestVehicle;
+    Part *tank  = addBox(s, "tank",   900.0, 1.0, 1.0, 3.0,
+                         glm::dvec3(0.0, 0.0,  0.0), glm::dmat3(1.0));
+    Part *pylon = addBox(s, "pylon",   50.0, 0.4, 0.4, 1.2,
+                         glm::dvec3(0.0, 0.0, -3.0), glm::dmat3(1.0));
+    Part *gl    = addBox(s, "gear_l",  30.0, 0.3, 0.3, 0.5,
+                         glm::dvec3( 2.0, 0.0, -4.0), glm::dmat3(1.0), 0.35);
+    Part *gr    = addBox(s, "gear_r",  30.0, 0.3, 0.3, 0.5,
+                         glm::dvec3(-2.0, 0.0, -4.0), glm::dmat3(1.0), 0.35);
+    Part *leg   = addBox(s, "leg_f",   40.0, 0.2, 0.2, 1.4,
+                         glm::dvec3(0.0, 1.2, -4.5), glm::dmat3(1.0), 0.0, 0.05);
+    /* addBox bolts everything to the root; re-parent so the fold has somewhere
+       non-trivial to go: gear_l rides on the pylon, not on the tank. */
+    pylon->parent = tank;
+    gl->parent    = pylon;
+    gr->parent    = tank;
+    leg->parent   = pylon;
+    finishShip(s);
+    checkCom(s, "gear down: COM");
+    checkInertia(s, "gear down: inertia");
+    checkCompound(s, "gear down: compound");
+
+    const double massDown = s.v->getMass();
+    const int kidsDown = s.v->compoundShape()->getNumChildShapes();
+    CHECK_TRUE(kidsDown == 5, "gear down: every part has a child hull");
+
+    s.v->setGearStowed(true);
+
+    /* The parts are not gone -- the latch hides them -- and all three Suspension
+       elements answer gearHidden while the tank and pylon do not. */
+    CHECK_TRUE(s.v->parts.size() == 5, "stowed: the parts are still aboard");
+    CHECK_TRUE(!s.v->gearHidden(tank) && !s.v->gearHidden(pylon),
+               "stowed: a tank and a pylon are not gear");
+    CHECK_TRUE(s.v->gearHidden(gl) && s.v->gearHidden(gr) && s.v->gearHidden(leg),
+               "stowed: two wheels and a footpad are hidden");
+
+    /* Two children left, in parts order, and none of the stowed shapes among them. */
+    btCompoundShape *cs = s.v->compoundShape();
+    CHECK_TRUE(cs->getNumChildShapes() == 2, "stowed: the wheels left the compound");
+    CHECK_TRUE(s.v->compoundParts.size() == 2
+               && s.v->compoundParts[0] == tank && s.v->compoundParts[1] == pylon,
+               "stowed: compoundParts is the shape-bearing set");
+    {
+        bool stowedShape = false;
+        for(int i = 0; i < cs->getNumChildShapes(); i++) {
+            btCollisionShape *kid = cs->getChildShape(i);
+            if(kid == gl->body->shape || kid == gr->body->shape
+               || kid == leg->body->shape) { stowedShape = true; }
+        }
+        CHECK_TRUE(!stowedShape, "stowed: a stowed hull is still colliding");
+    }
+
+    /* Mass: both accounts, unchanged. This is the one the player would feel -- a
+       hull that got 100 kg lighter every time G was pressed. */
+    CHECK_NEAR(s.v->getMass(), massDown, 1e-9, "stowed: the part sum is untouched");
+    CHECK_NEAR((double)s.v->hull->mass, massDown, 1e-9,
+               "stowed: the compound still weighs the whole ship");
+
+    /* The folded reference, in frame S. */
+    const double mTank  = s.mass[0] + s.mass[3];              // + gear_r
+    const double mPylon = s.mass[1] + s.mass[2] + s.mass[4];  // + gear_l + leg_f
+    CHECK_NEAR(mTank + mPylon, massDown, 1e-12, "stowed: the fold loses nothing");
+    const glm::dvec3 comS = (mTank * tank->localPos + mPylon * pylon->localPos)
+                          / (mTank + mPylon);
+    const glm::dmat3 wantS =
+          partInertia(mTank,  s.il[0] * (mTank  / s.mass[0]),
+                      tank->localRot,  tank->localPos,  comS)
+        + partInertia(mPylon, s.il[1] * (mPylon / s.mass[1]),
+                      pylon->localRot, pylon->localPos, comS);
+
+    glm::dvec3 pOrigin; glm::dmat3 pBasis;
+    Vehicle::fromBt(s.v->principal, pOrigin, pBasis);
+    const double comTol = 1e-9 * std::max(1.0, glm::length(comS));
+    for(int c = 0; c < 3; c++) {
+        char buf[128];
+        snprintf(buf, sizeof(buf), "stowed: the COM moved to the fold [%d]", c);
+        CHECK_NEAR(pOrigin[c], comS[c], comTol, buf);
+    }
+    const btVector3 &bi = s.v->hull->btBody->getLocalInertia();
+    const glm::dmat3 diag(bi.getX(), 0.0, 0.0,
+                          0.0, bi.getY(), 0.0,
+                          0.0, 0.0, bi.getZ());
+    const glm::dmat3 gotS = pBasis * diag * glm::transpose(pBasis);
+    double trace = 0.0;
+    for(int c = 0; c < 3; c++) { trace += std::fabs(wantS[c][c]); }
+    const double iTol = 1e-5 * std::max(1.0, trace);
+    for(int c = 0; c < 3; c++) {
+        for(int r = 0; r < 3; r++) {
+            char buf[128];
+            snprintf(buf, sizeof(buf), "stowed: folded inertia [col %d row %d]", c, r);
+            CHECK_NEAR(gotS[c][r], wantS[c][r], iTol, buf);
+        }
+    }
+    /* The fold has to reach the tensor the game steers with, not just the shape. */
+    const glm::dmat3 gotW = s.sRot * gotS * glm::transpose(s.sRot);
+    checkRot(gotW, s.v->getInertia(), iTol,
+             "stowed: folded compound inertia == getInertia() (world axes)");
+    /* And the stowed COM is NOT the deployed one -- if it were, the fold was never
+       applied and everything above is agreeing with nothing. */
+    {
+        glm::dvec3 downCom(0.0);
+        for(size_t i = 0; i < s.pos.size(); i++) { downCom += s.mass[i] * s.v->parts[i]->localPos; }
+        downCom /= massDown;
+        CHECK_TRUE(glm::length(comS - downCom) > 0.01,
+                   "stowed: the fold actually moved the COM");
+    }
+
+    /* And back: the deployed assembly, numbers and all. */
+    s.v->setGearStowed(false);
+    CHECK_TRUE(s.v->compoundShape()->getNumChildShapes() == kidsDown,
+               "gear down again: every hull came back");
+    checkCom(s, "gear down again: COM");
+    checkInertia(s, "gear down again: inertia");
+    checkCompound(s, "gear down again: compound");
+    destroyShip(s);
+}
+
+/* NOTHING TO FOLD INTO: a hull whose ROOT part is the gear (the VAB's root is
+   simply whatever was placed first, so a player can build this). Its mass has no
+   ancestor to ride on, so the wheel keeps its collision hull -- a compound that
+   weighed less than the ship would trip rebuildCompound's own door. */
+static void test_gear_stow_root() {
+    Ship s; s.v = new TestVehicle;
+    Part *root = addBox(s, "gear_root", 30.0, 0.3, 0.3, 0.5,
+                        glm::dvec3(0.0, 0.0, 0.0), glm::dmat3(1.0), 0.35);
+    Part *tank = addBox(s, "tank", 900.0, 1.0, 1.0, 3.0,
+                        glm::dvec3(0.0, 0.0, 3.5), glm::dmat3(1.0));
+    tank->parent = root;
+    finishShip(s);
+    s.v->setGearStowed(true);
+    CHECK_TRUE(s.v->gearHidden(root), "root gear: hidden for draw and drag");
+    CHECK_TRUE(s.v->compoundShape()->getNumChildShapes() == 2,
+               "root gear: it keeps its hull -- nothing else can carry its mass");
+    CHECK_NEAR(s.v->hull->mass, s.v->getMass(), 1e-9,
+               "root gear: the compound still weighs the ship");
+    checkCompound(s, "root gear: compound");
+    destroyShip(s);
+}
+
 int main() {
     printf("== ship mass properties + the compound body (src/vehicle.h) ==\n");
     test_single();
@@ -1024,6 +1184,8 @@ int main() {
     test_contained_kerbal();
     test_refresh();
     test_mass_refresh();
+    test_gear_stow();
+    test_gear_stow_root();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }

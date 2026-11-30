@@ -3482,7 +3482,13 @@ void drawUIReadouts(Game &g) {
         /* "Throttle", not "Thrust Util": the engine command value R/F ramp (0..1), not a
            utilisation ratio. */
         ImGui::Text("Throttle: %.0f%%", ship->throttle() * 100);
-        if(!ship->gearParts.empty()) {
+        if(!ship->gearParts.empty() || !ship->legParts.empty()) {
+            /* The latch itself (#1305), above the brakes it gates: a hull flying
+               gear-up has nothing to brake, and this is the row that tells a pilot
+               why the O key is doing nothing. */
+            const auto &gb = g.binds.perSlot[(size_t)Slot::GearStow];
+            ImGui::Text("Gear: %s (%s)", ship->gearStowed ? "stowed" : "down",
+                        gb.empty() ? "?" : bindLabel(gb[0]).c_str());
             const auto &bb = g.binds.perSlot[(size_t)Slot::Brakes];
             ImGui::Text("Brakes: %s (%s)", ship->brakesOn ? "on" : "off",
                         bb.empty() ? "?" : bindLabel(bb[0]).c_str());

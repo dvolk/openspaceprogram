@@ -546,6 +546,7 @@ SaveShip saveShipFromVehicle(Vehicle *v,
     s.slew_request = (int)v->slewRequestMode();
     s.slew_free_dir = v->slewFreeDir();   // the aim travels with a SlewFree latch (#606)
     s.brakes_on = v->brakesOn;
+    s.gear_stowed = v->gearStowed;   // #1305
     s.wheels_enabled = v->wheels_enabled;
     s.surfaces_enabled = v->surfaces_enabled;
     s.rcs_attitude_enabled = v->rcs_attitude_enabled;   // #595
@@ -1139,6 +1140,11 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
     // longer depends on it: a ship parked on a platform rests at v=0 in the
     // building's bubble frame, #850.)
     v->brakesOn = s.brakes_on;
+    /* The gear latch goes through its setter (#1305): a stowed hull's collision
+       compound must be built WITHOUT the wheel shapes and with their mass folded onto
+       the parts that carry them, so assigning the bit after finalize() would leave a
+       hull that weighs the ship but still bumps on wheels nobody draws. */
+    v->setGearStowed(s.gear_stowed);
     /* A SlewFree latch belongs to a mission law, and no law survives a load --
        Game::clearEphemeralState drops it (#612) -- so restoring the latch would
        give the hull a steering target with nothing behind it: it turns forever

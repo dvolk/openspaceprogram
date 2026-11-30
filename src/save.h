@@ -199,6 +199,11 @@ struct SaveShip {
        rotating frame) yet is parked, and a runway ship can roll with brakes on.
        Absent = on (every spawn starts braked). */
     bool brakes_on = true;
+    /* The landing-gear latch (#1305): a hull flying with its wheels folded into the
+       hull keeps doing so across a save -- its drag and its mass distribution depend
+       on the answer. Absent = gear down, which is what every save written before
+       this row existed means. */
+    bool gear_stowed = false;
     /* The wheels' enable mask (#425 D-2): a vessel that has been told not to spend
        its drums keeps that choice across a save, because it is a property of the
        vessel and not a control preference like the pilot-vs-SAS rule. Absent = on. */
@@ -882,6 +887,7 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
                                                   s.slew_free_dir.z});
     }
     j["brakes_on"] = s.brakes_on;
+    j["gear_stowed"] = s.gear_stowed;   // #1305
     j["wheels_enabled"] = s.wheels_enabled;
     j["surfaces_enabled"] = s.surfaces_enabled;
     j["rcs_attitude_enabled"] = s.rcs_attitude_enabled;   // #595
@@ -1005,6 +1011,7 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
     if(j.contains("slew_request") && j["slew_request"].is_number()) { s.slew_request = j["slew_request"].get<int>(); }
     if(j.contains("slew_free_dir") && j["slew_free_dir"].is_array()) { s.slew_free_dir = vec3FromJson(j["slew_free_dir"]); }
     if(j.contains("brakes_on") && j["brakes_on"].is_boolean()) { s.brakes_on = j["brakes_on"].get<bool>(); }
+    if(j.contains("gear_stowed") && j["gear_stowed"].is_boolean()) { s.gear_stowed = j["gear_stowed"].get<bool>(); }
     if(j.contains("wheels_enabled") && j["wheels_enabled"].is_boolean()) { s.wheels_enabled = j["wheels_enabled"].get<bool>(); }
     if(j.contains("surfaces_enabled") && j["surfaces_enabled"].is_boolean()) { s.surfaces_enabled = j["surfaces_enabled"].get<bool>(); }
     if(j.contains("rcs_attitude_enabled") && j["rcs_attitude_enabled"].is_boolean()) { s.rcs_attitude_enabled = j["rcs_attitude_enabled"].get<bool>(); }

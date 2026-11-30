@@ -92,6 +92,10 @@ enum class Slot {
     Thrust,
     ThrustLatch,   // latch thrust to fire (toggle; a plain thrust release)
     Brakes,        // toggle the gear brakes (latching; B is retrograde slew)
+    /* Stow / drop the whole hull's landing gear (#1305). Latching like Brakes, and
+       plain G: the only other thing on G is the kerbal's grab, which is an EVA slot,
+       so the two handlers never see each other's press. */
+    GearStow,
     KillRot,
     ThrottleUp,
     ThrottleDown,

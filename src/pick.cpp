@@ -99,8 +99,9 @@ bool pickBody(const PickRay &ray, const Body *body, PickBodyHit &hit) {
                    body->btBody->getWorldTransform(), hit);
 }
 
-/* The child index IS the part index: rebuildCompound fills compoundParts in
-   parts order. */
+/* The child index indexes `compoundParts`, which is `parts` minus whatever a stowed
+   hull leaves out of its collision body (#1305). rebuildCompound fills it in parts
+   order, so a hit maps back through that list -- not through parts. */
 static bool pickShipChild(const PickRay &ray, Vehicle *ship, size_t child,
                           PickBodyHit &hit) {
     btCompoundShape *cs = ship->compoundShape();
@@ -134,21 +135,31 @@ bool pickShipPart(Game &g, int px, int py,
         PickRay sray{ glm::dvec3(po.x, po.y, po.z),
                       glm::normalize(glm::dmat3(invXf) * ray.dir) };
 
-        for(size_t i = 0; i < s->parts.size(); i++) {
+        for(size_t c = 0; c < s->compoundParts.size(); c++) {
             PickBodyHit h;
-            if(!pickShipChild(sray, s, i, h)) { continue; }
+            if(!pickShipChild(sray, s, c, h)) { continue; }
             if(h.dist < bestDist) {
                 bestDist = h.dist;
                 bestShip = s;
-                bestPart = i;
+                bestPart = c;
                 bestHit = h;
             }
         }
     }
     if(bestShip == nullptr) { return false; }
 
+    /* Callers index Vehicle::parts (openPartWindow, the [pick] line), so hop from
+       the compound child back to the part it belongs to. A stowed gear has no child
+       to hit, so it can never come back from here (#1305). */
+    Part *hitPart = bestShip->compoundParts[bestPart];
+    size_t hitIndex = bestShip->parts.size();
+    for(size_t i = 0; i < bestShip->parts.size(); i++) {
+        if(bestShip->parts[i] == hitPart) { hitIndex = i; break; }
+    }
+    if(hitIndex == bestShip->parts.size()) { return false; }
+
     ship = bestShip;
-    part = bestPart;
+    part = hitIndex;
     hit = bestHit;
     return true;
 }
@@ -200,22 +211,30 @@ std::string flightAimAtPart(Game &g, const std::string &shipName,
     }
     if(want == nullptr) { return "no ship named '" + shipName + "' in the world"; }
     size_t wantPart = 0;
-    bool found = false;
+    Part *wantPartObj = nullptr;
     for(size_t i = 0; i < want->parts.size(); i++) {
-        if(want->parts[i]->id == partId) { wantPart = i; found = true; break; }
+        if(want->parts[i]->id == partId) { wantPart = i; wantPartObj = want->parts[i]; break; }
     }
-    if(!found) {
+    if(wantPartObj == nullptr) {
         return "no part '" + partId + "' on ship '" + shipName + "'";
     }
     btCompoundShape *cs = want->compoundShape();
-    if(cs == nullptr || (int)wantPart >= cs->getNumChildShapes()) {
-        return "ship '" + shipName + "' has no collision shape";
+    if(cs == nullptr) { return "ship '" + shipName + "' has no collision shape"; }
+    /* The part has to be IN the compound to be clickable. A stowed wheel is not
+       (#1305), so the spiral below could never verify a pixel that picks it. */
+    int wantChild = -1;
+    for(size_t c = 0; c < want->compoundParts.size(); c++) {
+        if(want->compoundParts[c] == wantPartObj) { wantChild = (int)c; break; }
+    }
+    if(wantChild < 0 || wantChild >= cs->getNumChildShapes()) {
+        return "part '" + partId + "' is stowed away inside '" + shipName
+             + "' and has no shape to click";
     }
 
     /* The part's own transform, exactly as pickShipPart casts against it, then
        hopped into the frame the camera's view is built in. */
     const btTransform child = want->hull->btBody->getCenterOfMassTransform()
-                            * cs->getChildTransform((int)wantPart);
+                            * cs->getChildTransform(wantChild);
     const btVector3 c = child.getOrigin();
     const glm::dvec4 pS = want->renderXform(g.ship->frame)
                         * glm::dvec4(c.getX(), c.getY(), c.getZ(), 1.0);

@@ -91,9 +91,26 @@ int main() {
     assert(!slotSimKey(Slot::UndoStaging, SDL_SCANCODE_Z, kb));
     assert(slotGroup(Slot::UndoStaging) == SlotGroup::Game);
 
+    /* Stow the gear (#1305): plain G in the FLIGHT group. G is also the kerbal's
+       grab, and that is not a collision -- the two handlers drive different subjects
+       (flightKeyActions a hull, evaKeyActions a kerbal), the same mode-split that
+       lets W mean both pitch and walk. Nothing else in flight takes plain G, so one
+       press is one latch. */
+    assert(hasPlain(Slot::GearStow, SDL_SCANCODE_G));
+    assert(slotFired(Slot::GearStow, SDL_SCANCODE_G, 0, kb));
+    assert(!slotFired(Slot::GearStow, SDL_SCANCODE_G, SDL_KMOD_LSHIFT, kb));
+    assert(slotSimKey(Slot::GearStow, SDL_SCANCODE_G, kb));   // --sim-press can drive it
+    assert(slotGroup(Slot::GearStow) == SlotGroup::Flight);
+    assert(slotFired(Slot::EvaGrab, SDL_SCANCODE_G, 0, kb));  // the kerbal keeps it too
+    for(size_t i = 0; i < (size_t)Slot::SLOT_COUNT; i++) {
+        if((Slot)i == Slot::GearStow || (Slot)i == Slot::EvaGrab) { continue; }
+        if(slotGroup((Slot)i) != SlotGroup::Flight) { continue; }
+        assert(!hasPlain((Slot)i, SDL_SCANCODE_G));
+    }
+
     /* Air-relative prograde (#498). Y is plain and Shift+Y is the chord: every other
        plain letter is taken in the flight group (C camera, V kerbal, U undock, P porkchop,
-       M surface map, G kerbal's grab), so the retrograde half goes on a modifier the way
+       M surface map, G the gear latch), so the retrograde half goes on a modifier the way
        ThrustLatch does. The mod mask is compared EXACTLY, so plain Y cannot fire the chord
        slot and vice versa -- that is what keeps one key press meaning one latch. And a
        chord is invisible to --sim-press (slotSimKey wants mods == 0), which is why the

@@ -1,0 +1,42 @@
+# STOWING THE GEAR SHEDS ITS WHEELS, NOT ITS MASS (#1305).
+# G once the hull is off its springs takes every gear wheel and leg out of the physics hull:
+# no collision entry, no silhouette polygon, no mesh, no ground reaction. The mass is not
+# jettisoned -- it folds into the nearest part that still has a shape, at that part's mount,
+# which is the difference between cargo and a part that fell off. That fold is why this case
+# runs --compound-check: Bullet weighs each compound child with its OWN entry mass
+# (btCompoundShape::calculatePrincipalAxisTransform), so a folded host's inertia has to scale
+# with the mass it picked up, and the analytic mirror in checkCompoundInvariants has to model
+# the same thing or the two disagree the moment anything is stowed.
+#
+# O releases the spawn brakes at 0.5 s, T held 14 s rolls the skiff out and lifts it, G at
+# 1.5 s is the refusal this case does NOT want (it is what 1305-a pins), G at 12 s lands in the
+# air, where bearing= finally lets it through. Measured on that run: stowed 0 -> 1 with
+# refused=bearing then no refusal; A 1.39 -> 0.80 m2 and Cd 0.596 -> 0.367 (the three wheels
+# are most of the silhouette); parts stays 16 and |mass - hullmass| stays under 0.06 kg, so
+# the fold moved the mass rather than deleting it.
+NAME stowing-gear-sheds-its-wheels-not-its-mass
+CLAIM Stowing the gear in flight takes the wheels out of the hull -- silhouette and Cd drop, mass does not, and the compound still reproduces the part assembly.
+KIND golden
+ARGS --time-accel 1 --sim-steps 1200 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --drag-log --mass-log --leg-log --compound-check --no-paint --orbit-interval 1.0
+ARGS --sim-press 500,0,O,1000,14000,T,1500,0,G,12000,0,G
+LIMIT 60
+EXPECT [gear]
+EXPECT [drag]
+FORBID error:
+FORBID does NOT reproduce
+CHECK len(gear) == 2
+CHECK gear[0]["refused"] == "bearing" and gear[0]["stowed"] == 0
+CHECK gear[1]["refused"] is None and gear[1]["stowed"] == 1 and gear[1]["bearing"] == 0
+# The silhouette is what the stow buys: ~1.39 m2 down, ~0.80 m2 stowed.
+CHECK all(d["a"] > 1.2 for d in drag if 4 < d["t"] < 12 and "a" in d)
+CHECK all(d["a"] < 1.0 for d in drag if d["t"] > 13 and "a" in d)
+# Cargo, not a jettison: the part list never shrinks and the rigid body still weighs it.
+CHECK all(m["parts"] == 16 for m in mass)
+CHECK all(abs(m["mass"] - m["hullmass"]) < 0.5 for m in mass)
+# The wheels carried the hull on the strip (comp ~0.10 of travel 0.40 at t=1, every row
+# before t=5 compressed), stopped carrying it at liftoff ~11 s, and print nothing once the
+# latch moves -- logLegContacts answers for parts the hull still has.
+CHECK len(leglog) >= 9
+CHECK all(r["comp"] > 0 for r in leglog if r["t"] < 5)
+CHECK sum(1 for r in leglog if r["t"] > 12) == 0

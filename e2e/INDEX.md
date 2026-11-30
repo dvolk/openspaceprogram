@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 522 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 71 |
+| `invariant` | a behaviour or a player route the game must keep | 523 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 73 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **615** |
+| | **total** | **618** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (231)
+## flight (233)
 
 | case | kind | pins |
 |---|---|---|
@@ -253,6 +253,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1286-a-hsi-card-marks-the-place-as-well-as-the-heading.txt` | invariant | A hull sitting off to the side of its strip gets an HSI card that marks the way to the deck as well as the way a landing at the approached end is flown: the lozenge rides the rose ring at the bearing to the deck, some 87 deg from the course line, and the two figures cannot be mistaken for one another. |
 | `flight/1301-d-a-pushed-flights-pitch-stops-ride-the-snapshot.txt` | invariant | Resume Flight must keep the pitch a flight parked at its deck stop, even after an excursion with a narrower band. |
 | `flight/1302-a-a-drawn-strut-wears-its-sleeve.txt` | golden | A painted geared hull draws an oleo sleeve spanning exactly the air its struts slide. |
+| `flight/1305-a-gear-latch-refuses-while-bearing.txt` | golden | A hull that is bearing on its gear cannot stow it: every press is refused and the springs keep carrying the hull. |
+| `flight/1305-b-stowing-gear-sheds-its-wheels-not-its-mass.txt` | golden | Stowing the gear in flight takes the wheels out of the hull -- silhouette and Cd drop, mass does not, and the compound still reproduces the part assembly. |
 
 ## crew (43)
 
@@ -394,7 +396,7 @@ judgement. Select by number, name or path, e.g.
 | `vab/1170-cylinder-capsule-root-place.txt` | invariant | The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass. |
 | `vab/1229-a-fitted-ortho-views.txt` | invariant | Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box. |
 
-## save (61)
+## save (62)
 
 | case | kind | pins |
 |---|---|---|
@@ -459,6 +461,7 @@ judgement. Select by number, name or path, e.g.
 | `save/1102-a-new-game-leaves-no-dir.txt` | invariant | A New Game that never saves leaves no directory under saves/. |
 | `save/1124-a-saved-rcs-pointing-dial-refused.txt` | invariant | A save whose RCS pointing dial sits outside 0..1 is refused, not loaded as a hull that claims to steer with more than its ring. |
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
+| `save/1305-c-stowed-gear-survives-save-load.txt` | invariant | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
 ## ui (80)
 

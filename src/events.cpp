@@ -470,6 +470,36 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         g.ship->brakesOn = !g.ship->brakesOn;
         g.toast("Brakes %s", g.ship->brakesOn ? "on" : "off");
     }
+    /* Stow or drop the whole hull's landing gear (#1305). The wheel leaves the
+       collision body, the drag silhouette and the ground law, so it is refused while
+       the hull is standing on it: a plane parked on the runway must not be allowed to
+       sink onto its own fuselage. What happens to a hull that TOUCHES DOWN gear-up is
+       deliberately undesigned in v1 -- whatever is left of the hull takes the
+       landing -- which is why the refusal is only about the hull that is already
+       loaded. [gear] is the row e2e reads: the latch that landed, or why it did not. */
+    if(slotFired(Slot::GearStow, ksc, kmod, g.binds) && !repeat && g.ship != nullptr) {
+        Vehicle *v = g.ship;
+        const char *refused = nullptr;
+        if(v->gearParts.empty() && v->legParts.empty()) {
+            refused = "no_gear";
+            g.toast("%s carries no landing gear", v->displayName().c_str());
+        } else if(v->isGrounded() || v->gearBearing()) {
+            /* Either the hull reads as landed, or its struts are carrying it this
+               instant. The second is the one that catches a rolling takeoff run,
+               which isGrounded() waves through above 3 m/s. */
+            refused = "bearing";
+            g.toast("%s is standing on its gear", v->displayName().c_str());
+        } else {
+            v->setGearStowed(!v->gearStowed);
+            g.toast("Gear %s", v->gearStowed ? "stowed" : "down");
+        }
+        printf("[gear] t=%.1fs ship=\"%s\" stowed=%d wheels=%zu legs=%zu bearing=%d%s%s\n",
+               g.time, v->displayName().c_str(), v->gearStowed ? 1 : 0,
+               v->gearParts.size(), v->legParts.size(),
+               v->gearBearing() ? 1 : 0,
+               refused ? " refused=" : "", refused ? refused : "");
+        fflush(stdout);
+    }
 }
 
 /* Fixed scancodes (editor-local). An imgui text field owns the keyboard. */

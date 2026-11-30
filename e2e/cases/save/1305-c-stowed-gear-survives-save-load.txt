@@ -1,0 +1,38 @@
+# THE GEAR LATCH SURVIVES A SAVE (#1305).
+# A stowed hull saves as 16 parts and a hull that weighs them, with no wheel shapes in its
+# compound -- so loading has to put the LATCH back, not re-derive it from the parts. Order
+# matters: the reader applies the flag through Vehicle::setGearStowed after the hull is
+# assembled, because that setter is what rebuilds the compound and invalidates the silhouette
+# cache. Assigning the bit alone would load a hull that weighs its gear and still bumps on
+# wheels nobody can see; applying it before finalize() would fold mass onto a host whose shape
+# list was not finished yet.
+#
+# The clock rewinds on load, so the harness only sees rows after the last "Loaded game from"
+# line: the run stows at 12.1 s (1305-b pins that press), quicksaves at 13.5 s, quickloads,
+# and presses G once more. Measured on that run: the row the harness keeps is the post-load
+# press at 14.5 s, reporting stowed=0 with no refusal -- only possible if the load restored a
+# stowed hull -- and the silhouette answers with the gear back out: A 0.80 m2 on the loaded
+# row at 14 s, 1.39 m2 from 15 s on. --compound-check runs the whole way, because the loaded
+# hull is the one whose folded inertia was rebuilt from JSON.
+NAME stowed-gear-survives-save-load
+CLAIM A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back.
+KIND invariant
+ARGS --time-accel 1
+ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --timeout 19 --drag-log --mass-log --compound-check --no-paint --orbit-interval 1.0
+ARGS --sim-press 500,0,O,1000,18000,T,12000,0,G
+ARGS --sim-press 13500,0,F5,15000,0,F9,15500,0,PERIOD,16500,0,G
+LIMIT 60
+EXPECT [gear]
+EXPECT [drag]
+FILE saves/*/quicksave-00/ships/v0.json '"gear_stowed"' "true"
+CHECK len(gear) == 1
+CHECK gear[-1]["refused"] is None and gear[-1]["stowed"] == 0
+# Stowed when it came back, wheels out again after the press.
+CHECK any(d["a"] < 1.0 for d in drag if "a" in d)
+CHECK all(d["a"] > 1.2 for d in drag if d["t"] > 14.5 and "a" in d)
+# Cargo either way: the hull weighs exactly what its parts weigh.
+CHECK all(abs(m["mass"] - m["hullmass"]) < 0.5 for m in mass)
+FORBID error:
+FORBID does NOT reproduce
+FORBID [load] refused
