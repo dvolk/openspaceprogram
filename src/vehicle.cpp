@@ -6253,10 +6253,15 @@ void Vehicle::logLegContacts(double t) {
            under the wheel (#1166) -- the two are only equal when slide is 0. Pinning both
            is what stops a future change silently re-welding them. */
         const double slide = wheel::visualSlide(travel, comp, flt);
+        /* `sleeve` is read off Part::sleeveDrawn -- what the renderer HUNG there last
+           frame -- not recomputed from the slide, so a strut that stopped wearing its
+           sleeve reads -1 here instead of looking exactly like one that never needed it
+           (#1302). -1 also covers a hull with no sleeve art (the landing leg) and a run
+           that never painted (--no-paint). */
         printf("[leglog] t=%.3fs ship=\"%s\" %s uid=%llu mesh=%.3f m gap=%.3f m comp=%.3f m"
-               " travel=%.3f slide=%.3f drawgap=%.3f k=%.0f N/m c=%.0f N s/m\n",
+               " travel=%.3f slide=%.3f drawgap=%.3f sleeve=%.3f k=%.0f N/m c=%.0f N s/m\n",
                t, name.c_str(), kind, (unsigned long long)p->uid, mesh, dist - mesh,
-               comp, travel, slide, dist - mesh - slide, spring, damp);
+               comp, travel, slide, dist - mesh - slide, p->sleeveDrawn, spring, damp);
     };
     /* k= and c= are the rates the ground pass is USING, so a hull that out-rates
        its catalogue strut shows the sized numbers here rather than ones the sim no
@@ -8142,6 +8147,9 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
                 * glm::scale(glm::dvec3(1.0, 1.0, slide));
             DrawModelAt(camera, p->sleeve, p->body->shader, p->sleeve_texture,
                         sleeveModel, sunlightVec, shadow, xformShip);
+            p->sleeveDrawn = slide;
+        } else {
+            p->sleeveDrawn = -1.0;
         }
 
         /* Deployed canopy (PartDef.chute_mesh): a quad at the canopy anchor. Placeholder

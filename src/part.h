@@ -57,6 +57,12 @@ struct Part {
        keeps touching the hull whatever its compression. */
     Mesh *sleeve = nullptr;
     Texture *sleeve_texture = nullptr;
+    /* What Vehicle::Draw last hung at this part, in metres: the post's length, or -1 for
+       nothing drawn -- no sleeve art, no slide to fill, or the part was never drawn. Only
+       written while painting, so --no-paint leaves it at -1. --leg-log's sleeve= column
+       reads this rather than recomputing the draw rule, so a strut that stops wearing its
+       sleeve shows up as a number instead of as a missing column (#1302). */
+    double sleeveDrawn = -1.0;
     /* The parachute canopy overlay: NON-OWNING, null for non-chute parts.
        Resolved at build/load, drawn while chute == ChuteDeployed. */
     Mesh *chute_mesh = nullptr;

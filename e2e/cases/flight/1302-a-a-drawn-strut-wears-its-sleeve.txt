@@ -1,0 +1,43 @@
+# THE STRUT HAS TO REACH ITS HULL (#1302). #1166 slid the whole gear mesh down the strut by
+# the spare stroke so the drawn tyre holds wheel_float at any compression, and #1254 put
+# wheel_travel back to 0.4 to buy the landing cushion. Together they left a 0.28 m gap of air
+# between a geared hull and the top of its own drawn gear: gear.obj's mesh top is authored
+# flush with the part's surface node, so sliding the mesh moves the strut's upper end off the
+# mount it is bolted to. The fix draws an oleo sleeve -- a unit post hung from the surface node
+# and scaled to the slide -- so the strut meets the hull again while the node, the attach joint
+# and the collision hull keep the nominal pose.
+#
+# sleeve= is that post's length AS THE RENDERER DREW IT (Part::sleeveDrawn), not a restatement
+# of slide=: the draw writes it, so deleting the draw branch turns this column into -1 and this
+# case reddens. Nothing else in the battery would: 1158-a/b pin the drawn tyre and the stroke,
+# and every one of them runs --no-paint, so a sleeve that stopped being drawn would change no
+# number they read. That is why the case that pins the sleeve paints.
+#
+# The post must equal the slide exactly -- less leaves air at the hull, more drives the post
+# through it -- and can never exceed the travel it is drawn out of. A strut solid on its bump
+# stop draws no sleeve at all (its own mesh top has already passed the mount); that pose belongs
+# to flight/1268-a/b, and this hull parks at comp 0.076..0.103 of 0.400, far from the stop.
+NAME the-drawn-strut-wears-its-sleeve
+CLAIM A painted geared hull draws an oleo sleeve spanning exactly the air its struts slide.
+KIND golden
+ARGS --time-accel 1 --sim-steps 400 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --leg-log --orbit-interval 0.5
+LIMIT 20
+EXPECT [leglog]
+FORBID error:
+CHECK len(leglog) >= 12
+# Three wheels, all standing, all wearing a post.
+CHECK all(r["kind"] == "gear" and r["sleeve"] > 0.0 for r in leglog if r["t"] > 1.0)
+# The post spans the slack: same number, to within a frame's worth of hull motion. sleeve= is
+# what the LAST PAINTED FRAME hung there and slide= is what this instant's compression asks
+# for, so while the hull is still settling they differ by however far the strut moved between
+# the two -- measured 0.001..0.003 m at t 0.5..1.5, and 0.000 m from t 2.0 on, once the skiff
+# has stopped bobbing. The band below is therefore read on the settled hull; tightening it to
+# the printed millimetre only works after the settle, and the point is not the millimetre --
+# it is that the two are the same quantity, not a slide nobody drew.
+CHECK all(abs(r["sleeve"] - r["slide"]) < 2e-3 for r in leglog if r["t"] >= 2.5)
+# Never longer than the stroke it is drawn out of, and never reaching the stop regime where
+# the gear mesh itself passes the mount (slide <= 0 there, so no post is wanted).
+CHECK all(0.0 < r["sleeve"] <= r["travel"] for r in leglog if r["t"] > 1.0)
+# And the tyre is still where #1166 put it: wheel_float, not gap.
+CHECK all(abs(r["drawgap"] - 0.02) < 0.005 for r in leglog if r["comp"] > 0.0)

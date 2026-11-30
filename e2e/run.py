@@ -548,12 +548,15 @@ LEGLOG_RE = re.compile(
     r"mesh=([-\d.]+) m\s+gap=([-\d.]+) m\s+"
     r"comp=([-\d.]+) m\s+travel=([-\d.]+)\s+"
     r"slide=([-\d.]+) drawgap=([-\d.]+)\s+"
+    r"sleeve=([-\d.]+)\s+"
     r"k=([-\d.]+) N/m\s+c=([-\d.]+) N s/m"
     # c= is NOT optional: the printer and this parser ship in the same tree, so a
     # row without it is a printer that lost the column, not a field nobody asked for.
     # Same shape as POWER_RE's net=. slide=/drawgap= are held to the same rule (#1166):
     # an optional column cannot tell a strut that stopped telescoping from one that was
-    # never asked to.
+    # never asked to. sleeve= is held to it too (#1302): the number comes off the draw,
+    # so a strut that stopped wearing its oleo sleeve reddens a case instead of leaving
+    # the gap looking like a def that never asked for a sleeve.
 )
 # --ground-log (vehicle.cpp logGroundContact): the force half of --leg-log (#1260), one row
 # per contact per SUBSTEP. Columns are non-optional for the same reason as above: the
@@ -1966,7 +1969,7 @@ def parse_eva(out):
 def parse_leglog(out):
     rows = []
     for m in LEGLOG_RE.finditer(out):
-        t, ship, kind, uid, mesh, gap, comp, travel, slide, drawgap, k, c = m.groups()
+        t, ship, kind, uid, mesh, gap, comp, travel, slide, drawgap, sleeve, k, c = m.groups()
         rows.append({
             "t": float(t), "ship": ship, "kind": kind, "uid": int(uid),
             # The part's DRAWN bottom, positive: -min(z) over Body::hullVerts, so
@@ -1993,7 +1996,13 @@ def parse_leglog(out):
             # travel cut the landing cushion with it. drawgap is the authored
             # wheel_float/leg_float on a settled hull; if it ever equals gap again the
             # telescope stopped drawing, and the 1158-a/b pins say so.
-            "slide": float(slide), "drawgap": float(drawgap), "k": float(k),
+            "slide": float(slide), "drawgap": float(drawgap),
+            # The oleo post the renderer HUNG from the mount to cover that slide (#1302):
+            # read off the draw, not recomputed, so -1 means nothing was drawn -- no sleeve
+            # art (a landing leg), no slide to fill, or a --no-paint run that never painted
+            # one. It is the last PAINTED frame's number, so while a hull is still settling
+            # it trails slide= by a frame of motion; on a settled one the two agree.
+            "sleeve": float(sleeve), "k": float(k),
             # c/k is the damping ratio in one read: the sizing scales the two
             # together, so a heavy hull whose k is 5x authored reads c 5x authored
             # too. A sqrt(k) damper would show the ratio SHRINKING with mass.

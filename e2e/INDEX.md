@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 520 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 68 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 69 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **610** |
+| | **total** | **611** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (229)
+## flight (230)
 
 | case | kind | pins |
 |---|---|---|
@@ -251,6 +251,7 @@ judgement. Select by number, name or path, e.g.
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |
 | `flight/1276-c-the-pad-tops-up-what-the-hull-spent.txt` | invariant | A parked hull at a runway that only spent battery comes back to full on EC, and the line that names the deck lists only that resource. |
 | `flight/1286-a-hsi-card-marks-the-place-as-well-as-the-heading.txt` | invariant | A hull sitting off to the side of its strip gets an HSI card that marks the way to the deck as well as the way a landing at the approached end is flown: the lozenge rides the rose ring at the bearing to the deck, some 87 deg from the course line, and the two figures cannot be mistaken for one another. |
+| `flight/1302-a-a-drawn-strut-wears-its-sleeve.txt` | golden | A painted geared hull draws an oleo sleeve spanning exactly the air its struts slide. |
 
 ## crew (43)
 

@@ -1019,7 +1019,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "the ground pass is USING, which past the designed ride is "
                  "sized to the hull rather than the catalogue (#1215), and c= "
                  "is the damper rate it uses with it -- the c/k ratio is how "
-                 "the damping rule gets read");
+                 "the damping rule gets read. slide= is how far the mesh is drawn down "
+                 "its strut axis and drawgap= the float that leaves under the wheel "
+                 "(#1166); sleeve= is the oleo post the renderer actually hung from the "
+                 "mount to cover that slide, read off the draw rather than recomputed, so "
+                 "-1 means nothing was drawn -- no sleeve art, no slide, or --no-paint "
+                 "(#1302)");
 
     app.add_flag("--ground-log", args.ground_log,
                  "Print one row per ground contact per SUBSTEP -- the force half of "
