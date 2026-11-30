@@ -1493,7 +1493,14 @@ void drawUIReadouts(Game &g) {
         }
         const TransferPlanner::XferTarget *sel = xferTarget();
         const char *cur = (sel != nullptr) ? sel->name : "none";
-        if(uiBeginCombo("Target", cur)) {
+        /* HeightLarge, not the default: imgui's regular combo popup is eight rows
+           tall (middleware/imgui/imgui_widgets.cpp:2036-2040), and a body's target
+           list is bodies + vessels + EVERY building on it. Kerbin reached 15 rows
+           when #1275 shipped five airstrips and three pads, and Earth has ~40 since
+           the airfield tables landed, so the default silently hid the bottom of the
+           list -- including the stations, which are sorted last (e2e ui/873-d was
+           clicking a row that was no longer drawn). */
+        if(uiBeginCombo("Target", cur, ImGuiComboFlags_HeightLarge)) {
             // "none" is a real entry so the target can be cleared from here.
             if(ImGui::Selectable("none", sel == nullptr)) {
                 planner.selectTarget(std::string(), TargetKind::body);
@@ -8893,7 +8900,13 @@ void drawVabUI(Game &g) {
                 }
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(160);
-                if(uiBeginCombo("##vabsite", siteLabel.c_str())) {
+                // HeightLarge: the default popup is 8 rows and Kerbin's site list
+                // now holds twelve -- eleven pads plus the space dock, which is
+                // flagged VAB_LAUNCH_PAD (#1275 added five airstrips and three
+                // pads) -- so the picker stopped drawing the last two. e2e
+                // vab/1133-a counts the popup's rows to keep that honest.
+                if(uiBeginCombo("##vabsite", siteLabel.c_str(),
+                                ImGuiComboFlags_HeightLarge)) {
                     if(hb != nullptr) {
                         for(auto *p : hb->pads) {
                             if(!p->hasFlag("VAB_LAUNCH_PAD")) { continue; }

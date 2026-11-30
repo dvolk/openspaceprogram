@@ -12,10 +12,20 @@ KIND invariant
 ARGS --time-accel 1 --timeout 6 --xfer-log --orbit-interval 1
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --ui-click 2000,"Windows/Target" --ui-click 2600,"Target/Target"
+ARGS --ui-list 3000
 ARGS --ui-click 3200,"##Combo_00/Kerbin station"
 EXPECT path="##Combo_00/Kerbin station" window="##Combo_00" label="Kerbin station"
 FORBID FAILED
 FORBID error:
+# The popup has to DRAW the row, not just own it. imgui's default combo popup is
+# eight rows tall (middleware/imgui/imgui_widgets.cpp:2036-2040), and Kerbin's list
+# reached sixteen entries when #1275 added five airstrips and three pads, so the
+# stations -- which sort last -- silently stopped existing to a click. The dump is
+# taken with the popup open, one row before the click that needs it.
+CHECK len([r for r in uilist if r["window"] == "##Combo_00"]) == 16
+# Specifically the TAIL row: that is the one a fold eats first, and it is below the
+# station this case clicks, so pinning it covers the whole list by geometry.
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "Kerbin space dock" for r in uilist)
 # Nothing plans before the click (there is no target), and every solve after it
 # names the station.
 CHECK len(xfer) >= 2

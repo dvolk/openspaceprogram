@@ -31,6 +31,7 @@ CLAIM The VAB site dropdown offers the polar pad and launches on it.
 KIND invariant
 ARGS --timeout 15 --info-log --orbit-interval 1
 ARGS --ui-click 8000,"VAB TopBar/##vabsite"
+ARGS --ui-list 8400
 ARGS --ui-click 8500,"##Combo_00/Polar pad"
 ARGS --ui-click 9500,"VAB TopBar/LAUNCH"
 ARGS --sim-press 10200,0,PERIOD
@@ -54,6 +55,16 @@ ARGS --ui-click 5700,"racer"
 ARGS --ui-click 6300,"VAB TopBar/Load"
 EXPECT [vab] launched 'racer' (4 parts)
 EXPECT [scene] vab -> flight (enterFlight)
+# The list has to be DRAWN, not just loaded. imgui's regular combo popup is eight rows
+# tall (middleware/imgui/imgui_widgets.cpp:2036-2040), so when #1275 grew this list from
+# four rows to twelve -- five airstrips and three pads onto the port, runway and dock that
+# were already there -- the picker silently stopped offering the last two:
+# "--ui-click 8500,##Combo_00/Far-side pad" reported not found while the row was in the
+# data and in the loop. The dump is taken with the popup open, one step before the click,
+# and counts the rows the popup registered. Kerbin space dock is one of the twelve because
+# it is flagged VAB_LAUNCH_PAD, which is the flag this loop filters on.
+CHECK len([r for r in uilist if r["window"] == "##Combo_00"]) == 12
+CHECK any(r["window"] == "##Combo_00" and r["label"] == "Far-side pad" for r in uilist)
 CHECK len(surf) >= 3
 CHECK max(s["t"] for s in surf) > 2.0
 CHECK all(abs(s["lat"] - 88.8) < 0.01 for s in surf)
