@@ -7381,6 +7381,27 @@ void Vehicle::noteAuthoredDockSeams(const std::map<std::string, std::string> &na
     }
 }
 
+/* Which seam a part sits on (#1265) -- see the declaration. A merged hull holds every
+   part of both hulls, so a clicked port is on a seam in one of two ways: it is the near
+   side's port, or it belongs to a hull that came aboard and therefore hangs below that
+   seam's root. The parent chain is the whole test because absorbShip hangs the absorbed
+   root directly off the surviving port, and extractSubtreeAsShip re-roots the other way;
+   there is no third shape a seam can take. */
+int Vehicle::seamAt(const Part *p) const {
+    if(p == nullptr) { return -1; }
+    /* The joint this part itself forms, ahead of any joint above it: on a train A-B-C a
+       player clicking B's lower port means the B/C joint, not the outermost one. */
+    for(size_t k = 0; k < seams.size(); k++) {
+        if(seams[k].port == p) { return (int)k; }
+    }
+    for(const Part *q = p; q != nullptr; q = q->parent) {
+        for(size_t k = 0; k < seams.size(); k++) {
+            if(seams[k].root == q) { return (int)k; }   // nearest ancestor root first
+        }
+    }
+    return -1;
+}
+
 Vehicle::DockRead Vehicle::dockRead(const Part *pa, const Vehicle *b,
                                     const Part *pb) const {
     DockRead r;

@@ -1452,6 +1452,73 @@ static void test_seam_nested_dock() {
     destroyShip(A.v);
 }
 
+/* --- which seam a part sits on (#1265) ---------------------------------- */
+/* A docking port's "Undock here" row has to answer "which joint is under the cursor",
+   and in a three-hull train that is deliberately NOT the joint the U key peels. A
+   absorbed B, which had already absorbed C, so A holds six parts and two seams:
+   {portB, portC} innermost, {portA, tankB} outermost (absorbShip's order, which is what
+   makes seams.back() the peelable one). Every part of the train is asked. The two
+   answers that matter are portB -- which sits on BOTH joints, and must name the one it
+   itself forms -- and tankA, which is above every joint and is on none. The last three
+   lines show the answer is a complete selector: cut the seam seamAt names and C comes off
+   alone while A keeps B, which is the choice the key could not make. */
+static void test_the_part_clicked_names_the_joint_under_it() {
+    printf("== seamAt: the cursor picks the joint, not the outermost one ==\n");
+
+    /* C: port (root) + tank. */
+    Ship C; C.v = new Vehicle; C.v->name = "C";
+    Part *portC = mkPart(C, "portC",    50.0, 1.0, 1.0, kPortHz, true);
+    Part *tankC = mkPart(C, "tankC",  1000.0, 1.0, 1.0, kTankHz, false);
+    C.v->setRoot(portC);
+    C.v->attachDown(tankC);
+    C.v->controller = portC;
+    C.v->init();
+    C.v->placeShip(glm::dvec3(0.0, 0.0, 2.0), glm::dmat3(1.0));
+
+    /* B: tank (root) + port, docks C. */
+    Ship B; B.v = new Vehicle; B.v->name = "B";
+    Part *tankB = mkPart(B, "tankB",  1000.0, 1.0, 1.0, kTankHz, false);
+    Part *portB = mkPart(B, "portB",    50.0, 1.0, 1.0, kPortHz, true);
+    B.v->setRoot(tankB);
+    B.v->attachDown(portB);
+    B.v->controller = tankB;
+    B.v->init();
+    B.v->placeShip(glm::dvec3(0.0, 0.0, 1.0), glm::dmat3(1.0));
+
+    /* A: tank (root) + port, absorbs B (which already holds C). */
+    Ship A; A.v = new Vehicle; A.v->name = "A";
+    Part *tankA = mkPart(A, "tankA",  1000.0, 1.0, 1.0, kTankHz, false);
+    Part *portA = mkPart(A, "portA",    50.0, 1.0, 1.0, kPortHz, true);
+    A.v->setRoot(tankA);
+    A.v->attachDown(portA);
+    A.v->controller = tankA;
+    A.v->init();
+    A.v->placeShip(glm::dvec3(0.0), glm::dmat3(1.0));
+
+    B.v->absorbShip(C.v, portB);
+    A.v->absorbShip(B.v, portA);
+    CHECK_TRUE(A.v->seams.size() == 2, "seamAt: a train of three hulls holds two seams");
+    if(A.v->seams.size() != 2) { return; }
+    const int BC = 0, AB = 1;
+
+    CHECK_TRUE(A.v->seamAt(portA) == AB, "seamAt: a port names the joint it forms");
+    CHECK_TRUE(A.v->seamAt(tankA) == -1, "seamAt: a part above every joint is on none");
+    CHECK_TRUE(A.v->seamAt(portB) == BC,
+               "seamAt: a port takes its OWN joint over the one hanging it there");
+    CHECK_TRUE(A.v->seamAt(tankB) == AB,
+               "seamAt: an absorbed root sits on the joint that brought it in");
+    CHECK_TRUE(A.v->seamAt(portC) == BC, "seamAt: C's root sits on the B/C joint");
+    CHECK_TRUE(A.v->seamAt(tankC) == BC, "seamAt: and so does a part below C's root");
+    CHECK_TRUE(A.v->seamAt(nullptr) == -1, "seamAt: nothing clicked is no joint");
+
+    Vehicle *out = A.v->extractSubtreeAsShip(A.v->seams[BC].root, "C", 0.0);
+    CHECK_TRUE(out != nullptr, "seamAt: cutting the seam it names splits C off");
+    CHECK_TRUE(out != nullptr && out->parts.size() == 2 && A.v->parts.size() == 4,
+               "seamAt: C's two parts leave, the other four stay");
+    CHECK_TRUE(A.v->seams.size() == 1 && A.v->seams[0].root == tankB,
+               "seamAt: the cut seam is gone, the joint above it survives");
+}
+
 /* --- seam KEPT on the survivor when a stage drops only its far end -------- */
 /* A: capsule -> port P. B: bRoot -> decoupler -> tank, docked onto P. Staging
    the decoupler drops only {decoupler, tank}; the seam {P, bRoot} has BOTH
@@ -2448,6 +2515,7 @@ int main() {
     test_seam_staging();
     test_the_root_parts_stage_is_counted();
     test_seam_nested_dock();
+    test_the_part_clicked_names_the_joint_under_it();
     test_seam_kept_across_stage();
     test_experiments_ride_parts();
     test_dock_mass_door();

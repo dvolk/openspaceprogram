@@ -2524,6 +2524,16 @@ public:
     /* Absorbed docks, innermost first -- the LAST is the one undock selects. */
     std::vector<DockSeam> seams;
 
+    /* Which seam a part sits ON, or -1 (#1265). A part sits on seam k if it IS k.port
+       (the near side's port -- the joint this very part forms), or if it hangs in the
+       subtree rooted at k.root (the hull that came aboard). Port first, then the NEAREST
+       ancestor root walking up the tree, so a port that is itself a joint names its own
+       joint rather than the one above it: a three-hull train has more than one seam and
+       the player clicking a port means the joint at their cursor, not the outermost one
+       the U key peels. Cheap -- `seams` is a handful long (the recorder charts it) and a
+       parent chain is a part list deep. */
+    int seamAt(const Part *p) const;
+
     /* #1151: record a seam for every edge of a freshly built hull that is two docking
        ports met nose to nose -- an AUTHORED pre-docked pair, which the def spells with
        a stack edge whose mating nodes point the same way. Same two gates as a flight

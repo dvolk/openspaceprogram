@@ -1,0 +1,32 @@
+# #1265's other half, and the half that keeps the button from being a trick.
+#
+# The rule is "control follows the port you clicked", not "control jumps to whatever just
+# moved". Clicking the NEAR port of the same pre-docked pair cuts the same joint -- the seam
+# is one object, seen from either side (Vehicle::seamAt answers for both: the part IS the
+# seam's port, or it hangs below the seam's root) -- and the clicked part stays with the
+# survivor, so the player keeps flying 'predock'. That is the behaviour a pilot expects when
+# they undock their own ship from something: the split happens, the camera and the controls
+# do not lurch.
+#
+# The pair to the far-port case (1265-a), which clicks part 4 and ends up in 'flyer'. Both
+# together pin the direction: the same seam, cut from either end, hands over only when the
+# clicked half actually leaves.
+NAME the-near-port-undocks-without-moving-the-controls
+CLAIM Clicking the near port's "Undock here" cuts the same joint but leaves the player flying the hull they were in -- no ship switch.
+KIND invariant
+ARGS --startship predock,res/ships/predock.json,Kerbin,rot-orbit
+ARGS --width 1920 --height 1080 --time-accel 1 --timeout 12
+ARGS --sim-mouse 1500,400,1400,540,RMB
+ARGS --ui-focus 5000,predock/port_a
+ARGS --sim-mouse 5300,0,CUR,CUR,RMB
+ARGS --ui-click 6000,"predock > Docking Port (2m)##3/Undock here"
+# The near port, the same joint, the same leaver.
+CHECK re.search(r'\[pick\] t=[0-9.]+ ship=predock part=3 \(docking_port_r1\)', out)
+CHECK re.search(r'\[undock\] t=[0-9.]+ a="predock" b="flyer"', out)
+# And no handoff at all: select_vehicle printed nothing, because the clicked part's hull was
+# already the active one.
+CHECK len(shipswitch) == 0
+FORBID Active ship
+FORBID Nothing docked to undock
+FORBID error:
+LIMIT 60

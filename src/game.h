@@ -1471,8 +1471,20 @@ struct Game {
        (#1039): the verdict itself lives for one physics tick and the panel draws after
        the gate, so the fact has to be kept by the game rather than re-asked. */
     bool dockedJustNow(const Vehicle *a, std::string &mate) const;
-    // Splits the most recent seam off the active ship.
+    // Splits the most recent seam off the active ship (the U key).
     void undock();
+    /* #1265: cut the seam a given part sits on, whichever hull the player right-clicked,
+       and hand the controls to the hull that ENDS UP owning that part. That is the whole
+       point of the button: in a pre-docked pair or a train, U peels the outermost seam and
+       leaves you flying whatever it was peeling it from, while clicking the far port splits
+       that joint and puts you in the hull that just came off. Returns false (with a toast)
+       if the part is not on a seam or the cut was refused. */
+    bool undockAt(Part *at);
+    /* The cut both paths share: wake a railed hull, name the leaver, split the subtree,
+       adopt it, and take the held GO verdict back with the seam (#1039). Returns the new
+       hull, or nullptr if the extract refused. BY VALUE: extractSubtreeAsShip rebuilds
+       a->seams, so a reference into that vector would not survive the call. */
+    Vehicle *splitSeam(Vehicle *a, Vehicle::DockSeam seam);
     /* What a stage press did. Game::stage() is the player's key and answers with
        prints and toasts; the autopilot needs the ANSWER rather than the noise,
        because a press that was refused and a press that separated nothing are

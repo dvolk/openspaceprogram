@@ -1,0 +1,42 @@
+# #1265's ask, literally: an undock button ON a docking port, and the controls follow the
+# port that was clicked.
+#
+# Before this, the only undock was the U key, and the U key is not a choice: it peels
+# seams.back(), the OUTERMOST seam of the ACTIVE hull, and leaves the controls where they
+# were. In the pre-docked pair from res/ships/predock.json that happens to work, because
+# there is one seam and the player is flying the hull it was authored into. In a train --
+# the case the ticket names, since the VAB can now build predocked ships -- it is the wrong
+# joint and the wrong hull: you cannot say "open the joint under my cursor" and you cannot
+# say "put me in the half that just came off".
+#
+# So the port card asks Vehicle::seamAt(part) -- which joint THIS part forms -- and the cut
+# hands the controls to whichever hull ends up owning the clicked part (Part::owner, which
+# extractSubtreeAsShip re-points). Clicking the FAR port of the pair therefore splits at
+# that joint and puts the player in 'flyer', the hull that just left. The [uifocus] +
+# --sim-mouse CUR pair is how a part window gets opened without hardcoding pixels
+# (flight/1151-b's idiom, including the RMB orbit drag that exposes port_a's mount origin,
+# which sits mid-stack behind the capsule at the default framing).
+NAME an-undock-button-on-a-docking-port-takes-the-controls
+CLAIM Right-clicking the far port of a pre-docked pair and pressing its "Undock here" button splits that joint and switches control to the hull that owns the clicked port.
+KIND invariant
+ARGS --startship predock,res/ships/predock.json,Kerbin,rot-orbit
+ARGS --width 1920 --height 1080 --time-accel 1 --timeout 12 --ui-list 5600
+ARGS --sim-mouse 1500,400,1400,540,RMB
+ARGS --ui-focus 5000,predock/port_b
+ARGS --sim-mouse 5300,0,CUR,CUR,RMB
+ARGS --ui-click 6000,"predock > Docking Port (2m)##4/Undock here"
+# The window that got the click is the far port's, and it offered the joint by name.
+CHECK re.search(r'\[pick\] t=[0-9.]+ ship=predock part=4 \(docking_port_r1\)', out)
+CHECK any("Dock seam: 'flyer' splits off here" in it["label"] for it in uilist)
+# The seam opened, and the leaver is the seam's own name from the def's "undock_as".
+EXPECT [undock] t=
+CHECK re.search(r'\[undock\] t=[0-9.]+ a="predock" b="flyer"', out)
+# The point of the ticket: control moved to the hull that owns the port that was clicked.
+# One handoff, to 'flyer' -- not the survivor, and not a second switch behind it.
+CHECK len(shipswitch) == 1
+CHECK first(shipswitch)["name"] == "flyer"
+# And it was the button, not a fall-through to the key: the key's "nothing docked" refusal
+# would mean the seam was never seen at the port.
+FORBID Nothing docked to undock
+FORBID error:
+LIMIT 60

@@ -4309,6 +4309,10 @@ void drawPartWindows(Game &g) {
             /* A successful pickup may have dropped an EARLIER part_sels entry, shifting what
                this loop indexes. */
             bool worldChanged = false;
+        /* #1265: the undock button below is drawn where the port's other rows are, but the
+           cut itself waits until the body is done -- it moves parts OUT of this hull's list,
+           and every section under the port card indexes ship->parts[part]. */
+        Part *undockHere = nullptr;
         /* AlwaysAutoResize is not cosmetic. Without it imgui auto-fits a window
            for the two frames after it opens and then FREEZES the size
            (AutoFitFrames is set once, at creation -- imgui.cpp:6748). The content
@@ -4782,6 +4786,21 @@ void drawPartWindows(Game &g) {
                 } else {
                     ImGui::Text("(switch to a controllable ship to use this port)");
                 }
+                /* #1265: a port that is ALREADY a joint. The U key peels the OUTERMOST seam
+                   and leaves the controls where they were, so in a pre-docked pair or a
+                   three-hull train there was no way to choose WHICH joint opens, nor which
+                   hull the player ends up flying. This row names the joint the clicked part
+                   itself forms, and the cut below follows the part: click the near port and
+                   you stay put, click the far one and you get the hull that just came off. */
+                const int seamIdx = ship->seamAt(ship->parts[part]);
+                if(seamIdx >= 0) {
+                    ImGui::Separator();
+                    uiText("Dock seam: '%s' splits off here, and control follows this port",
+                           ship->seams[size_t(seamIdx)].name.c_str());
+                    if(ImGui::SmallButton("Undock here")) {
+                        undockHere = ship->parts[part];
+                    }
+                }
             }
             // --- crew (this part is a capsule) ---------------------------------
             // A seat gets an EVA button; a walking kerbal in boarding range gets Board.
@@ -5164,6 +5183,16 @@ void drawPartWindows(Game &g) {
                     ImGui::Text("  (no cargo in range)");
                 }
             }
+        }
+        /* The undock the port card asked for, deferred to here on purpose: the cut moves
+           parts out of this hull's list, so the crew/science/inventory sections above would
+           have indexed ship->parts[part] against a list that just shrank. Doing it after
+           the body means this frame draws once more against the old world -- which is what
+           the pick-up path already does -- and undockAt drops this hull's part windows, so
+           the window is gone next frame either way. */
+        if(undockHere != nullptr) {
+            g.undockAt(undockHere);
+            worldChanged = true;
         }
         ImGui::End();
         if(!open) {

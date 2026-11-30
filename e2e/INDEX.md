@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 515 |
+| `invariant` | a behaviour or a player route the game must keep | 517 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 68 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **605** |
+| | **total** | **607** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (224)
+## flight (226)
 
 | case | kind | pins |
 |---|---|---|
@@ -240,6 +240,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1258-drag-row-splits-its-torque-onto-the-hulls-axes.txt` | golden | The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against \|tau\| on every billed row, and on a downwind runway roll the yaw axis carries a 200 N m that \|tau\| hides inside a 1000 N m pitch bill. |
 | `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck while it is still inside the strip. |
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
+| `flight/1265-a-an-undock-button-on-a-docking-port-takes-the-controls.txt` | invariant | Right-clicking the far port of a pre-docked pair and pressing its "Undock here" button splits that joint and switches control to the hull that owns the clicked port. |
+| `flight/1265-b-the-near-port-undocks-without-moving-the-controls.txt` | invariant | Clicking the near port's "Undock here" cuts the same joint but leaves the player flying the hull they were in -- no ship switch. |
 | `flight/1266-a-legged-hull-hops-the-same-at-10x.txt` | golden | At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: \|w\| peaks at 0.569 rad/s 2 s in, and per substep the struts take the catch at 0.147 m of a 0.150 m stroke without ever passing it. |
 | `flight/1266-b-leg-hops-the-same-at-1x.txt` | golden | At warp 1 the leg-part hull's powered hop peaks at 0.569 rad/s 2 s in and all four legs load through the catch, the same figures flight/1266-a reads at --time-accel 10. |
 | `flight/1268-a-a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps.txt` | golden | The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke. |

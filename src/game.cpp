@@ -2707,6 +2707,31 @@ void Game::undock() {
         toast("Nothing docked to undock");
         return;
     }
+    splitSeam(a, a->seams.back());
+}
+
+/* #1265: the docking port's own button. The player chose a JOINT by choosing a part, so
+   the seam comes from the part rather than from seams.back(), and the hull that ends up
+   owning the clicked part is the one to fly -- the near port leaves you where you were,
+   the far one hands you the hull that just came off. */
+bool Game::undockAt(Part *at) {
+    Vehicle *a = at != nullptr ? at->owner : nullptr;
+    if(a == nullptr || a->isEva()) { return false; }
+    /* No toast for "not a seam": the port card only draws the button when seamAt answers,
+       and nothing between that draw and this call can change the tree. The refusal is
+       here because undockAt is a general entry point, not because a player can reach it. */
+    const int k = a->seamAt(at);
+    if(k < 0) { return false; }
+    if(splitSeam(a, a->seams[size_t(k)]) == nullptr) { return false; }
+    /* Part pointers survive the cut -- only their owner changes -- so this answers where
+       the clicked port ended up without re-deriving which side of the seam it was on.
+       select_vehicle is a no-op when the hull was already the active one. */
+    select_vehicle(at->owner);
+    return true;
+}
+
+/* The cut the key and the button share. */
+Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     // Undock needs the parts in the physics world: wake a railed ship first.
     if(a->onRails) {
         a->leaveRails(time);
@@ -2715,7 +2740,6 @@ void Game::undock() {
             toast("Undock: left the rails, warp 1x");
         }
     }
-    Vehicle::DockSeam seam = a->seams.back();
     /* The seam carries the partner's name, which another live vessel may already
        hold -- two ships docked to the same class, or the partner still flying as
        its own vessel. Undocking would then mint a second vehicle under one name,
@@ -2725,7 +2749,7 @@ void Game::undock() {
     Vehicle *out = a->extractSubtreeAsShip(seam.root, nm, time);
     if(out == nullptr) {
         toast("Cannot undock");
-        return;
+        return nullptr;
     }
     vehicles.push_back(out);   // the split ship joins the list at the cut
     out->enterWorld();   // the split leaves world registration to the caller
@@ -2742,6 +2766,7 @@ void Game::undock() {
 
     printf("[undock] t=%.3f a=\"%s\" b=\"%s\"\n", time, a->displayName().c_str(),
            out->displayName().c_str());
+    return out;
 }
 
 /* Stage: fire the active stage's decouplers. Each decoupler's child-side
