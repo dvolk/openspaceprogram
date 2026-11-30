@@ -21,17 +21,18 @@ KIND invariant
 # THE CAP. The bezel is ruled to +-60 of bank and the pointer travels to 70 (kRollLimit-
 # Deg): past a steep bank an attitude indicator is not what you are flying by any more, and
 # a pointer that ran the whole circle would come back round onto the index at 360 and read
-# as wings level. The hold below runs the bank past the cap and through the +-180 wrap --
-# sampled at 2 Hz it reads +0.0, +4.7, ... +155.3, -179.2, -153.5, -128.4 -- so the pin is
-# not vacuous, and the wrapped rows are the interesting ones: a hull that has rolled past
-# 180 to the right is banked LEFT, so the pointer has to sit at -70, not +70.
+# as wings level. The hold below runs the bank past the cap, through the +-180 wrap, and back
+# toward level, so BOTH caps engage and neither cap pin is vacuous. The wrapped rows are the
+# interesting ones: a hull that has rolled past 180 to the right is banked LEFT, so the
+# pointer has to sit at -70, not +70. The sampled ticks move a few degrees between runs -- at
+# 2 Hz the bank integration is not tick-reproducible -- so every pin below is a bound rather
+# than a quoted figure.
 #
 # HEADING-UP, NOT ROLL-UP. The rose is turned by g.hud.view.heading alone, so rolling does
-# not spin the card: a roll that runs from 0 to the cap, wraps, and comes back to -128 moves
-# the nose's compass heading by under 5 deg (265.0 to 264.4) while the bank goes through the
-# whole scale. That is the claim the viewhdg CHECK
-# makes -- if the card were drawn from the banked frame, the rose would swing with the roll
-# and the numbers would say so.
+# not spin the card: while the bank runs through its whole scale, wraps and comes back, the
+# nose's compass heading moves by well under a degree off the 265 the bed asked for. That is
+# the claim the viewhdg CHECK makes -- if the card were drawn from the banked frame, the rose
+# would swing with the roll and the numbers would say so.
 #
 # Not pinned here, and worth knowing: the card's own pixels -- that the letters sit where
 # the bearings say they do, that the bars are the thickness and colour claimed -- are only
@@ -72,8 +73,8 @@ CHECK all((r["rollptr"] > 0.0) == (r["roll"] > 0.0) for r in hsi if r["rollptr"]
 # draws on the wrong one: the triangle's tip was handed hsiAt(centre, R, rollptr, 0.83), so
 # its offset from the centre is a known distance on a known side. A CHECK's allowlist has no
 # sin, so the exact figure is taken where the bearing is known exactly -- the capped rows,
-# where 0.83 * sin(70 deg) = 0.78 of the card radius (measured: rad=114, rollx=+72 at
-# rollptr=+70.0, and -72 at -70.0). 1.5 px is the roundings on both.
+# where 0.83 * sin(70 deg) = 0.78 of the card radius (measured: rad=204, rollx=+159 at
+# rollptr=+70.0, and -159 at -70.0; 0.78 * 204 = 159.1). 1.5 px is the roundings on both.
 CHECK all(abs(abs(r["rollx"]) - 0.78 * r["rad"]) <= 1.5 for r in hsi if r["rollptr"] is not None and abs(r["rollptr"]) == 70.0)
 CHECK all(abs(r["rollx"]) <= 0.83 * r["rad"] + 1.0 for r in hsi if r["rollx"] is not None)
 CHECK all((r["rollx"] > 0.0) == (r["rollptr"] > 0.0) for r in hsi if r["rollx"] is not None and abs(r["rollptr"]) > 1.0)
@@ -83,9 +84,9 @@ CHECK all(abs(r["viewhdg"] - 265.0) < 5.0 for r in hsi)
 CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
 # The place mark (#1286) holds still while the hull falls over. The bearing to the deck is a
 # fact about where the deck is, so while the bank runs to its cap, wraps and comes back the
-# figure stays on the 265 the bed asked for -- and the lozenge stays at the top of the card,
-# 0.86 of the radius below the centre, within 3 px of one another on every tick, while the
-# rose turns under it. What this pins is a mark that came round with the bank; that it marks
+# figure stays on the 265 the bed asked for -- and the lozenge stays on the index at
+# top-dead-centre: 0.86 of the radius ABOVE the centre (placeY is a y-down offset, so -175 at
+# rad=204), within 2 px of that ring on every tick, while the rose turns under it. What this pins is a mark that came round with the bank; that it marks
 # the DECK rather than the strip's line is 1286-a's pin, because this bed is straight in,
 # where those two answers are the same number and no card can tell them apart.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 8
@@ -93,9 +94,11 @@ CHECK all(abs(r["bear"] - 265.0) < 2.0 for r in hsi if r["bear"] is not None)
 CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 2.0 for r in hsi if r["place"] is not None)
 CHECK all(abs(r["place"][0]) < 0.12 * r["rad"] for r in hsi if r["place"] is not None)
 # WHY --hsi-log IS ON THE ARGS LINE. The [hsi] row is opt-in (#1255 put it behind the flag),
-# and this case reads nothing but that row: without the flag every CHECK above walks an empty
-# table, and every all() over it is vacuously true. That is how this case sat -- green in a
-# summary, pinning nothing -- for three commits, because its two EXPECTs are about the window
-# table and passed regardless. Noted so the next window-behind-a-flag case does not repeat it.
+# and this case reads nothing but that row, so without the flag the table is empty: the counts
+# below go to zero and the all()s pass vacuously. The flag went missing from this ARGS line for
+# three commits and nobody noticed, because no run of this case happened in that window -- its
+# two EXPECTs are about the window table and pass whatever the flag does, which is how a
+# partial run looks fine around a case that is reading nothing. Noted so the next
+# window-behind-a-flag case does not repeat it.
 FORBID error:
 FORBID FAILED

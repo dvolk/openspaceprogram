@@ -914,10 +914,12 @@ DOCKWIN_RE = re.compile(
 # point dist= measures to, and the lozenge the card drew at it on the rose ring. The two
 # are on the line because the card's yellow stroke -- hdg=, the heading a landing at the
 # approached end is FLOWN -- was being read as the direction the airport LIES, and on the
-# first route anyone flies now those are 97 deg apart. A case that wants the way to fly
+# Earth leg #1286 was filed from those are 97 deg apart. A case that wants the way to fly
 # reads bear=; one that wants the PICTURE reads place=, offset from the card's centre like
-# the other drawn marks. Both dash when the direction does not exist: over the deck, the
-# place is BELOW.
+# the other drawn marks. bear= dashes when the direction does not exist (the deck's
+# reference point within hsi::kBearFloorM, in the hull's horizontal plane); place= dashes
+# for that too AND for having no rose to put a mark on -- a nose at the local vertical,
+# which is what dashes viewhdg=.
 HSI_RE = re.compile(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     r"\s+dist=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
@@ -2331,8 +2333,10 @@ def parse_hsi(out):
             # The place mark (#1286). `bear` is the bearing FROM the hull TO the deck -- the
             # way to fly -- which is a different figure from `hdg` (the heading a landing at
             # the approached end is flown) and is the distinction the card got wrong in a
-            # player's hands. None when the direction does not exist: over the deck, the
-            # place is below. `place` is the lozenge's offset from the card's centre.
+            # player's hands. None when the direction does not exist -- the deck's reference
+            # point within hsi::kBearFloorM of the hull, in the hull's horizontal plane.
+            # `place` is the lozenge's offset from the card's centre, and None for that
+            # reason OR for there being no rose to draw it on (nose at the local vertical).
             "bear": num(bear),
             "place": None if place in (None, "-")
                      else tuple(float(v) for v in place.split(",")),

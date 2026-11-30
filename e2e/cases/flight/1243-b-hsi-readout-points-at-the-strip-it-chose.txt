@@ -180,8 +180,8 @@ CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["ra
 CHECK all(abs(r["trk"] - r["viewhdg"]) < 10.0 for r in hsi if r["why"] == "measured" and r["trk"] is not None)
 # Where that dot landed: it rides at 0.78 of the card radius, on the side of the top index
 # the track is on. This flight tracks a couple of degrees left of the nose, so the dot sits
-# left of top-dead-centre and all but on the ring -- measured crab=-4,-89 at rad=114, where
-# 0.78*114 = 88.9. (No sin in a CHECK's allowlist, so the ring pin is only taken while the
+# left of top-dead-centre and all but on the ring -- measured crab=-5,-159 at rad=204, where
+# 0.78*204 = 159.1. (No sin in a CHECK's allowlist, so the ring pin is only taken while the
 # dot is nearly under the index, where its y IS the radius.)
 CHECK all(abs(r["crab"][1] + 0.78 * r["rad"]) <= 1.5 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0)
 CHECK all((r["crab"][0] > 0.0) == (((r["trk"] - r["viewhdg"] + 180.0) % 360.0) - 180.0 > 0.0) for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0)

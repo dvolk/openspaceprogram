@@ -380,18 +380,18 @@ int main() {
         CHECK_TRUE(!over.placeOk, "and still has no bearing: the deck is underfoot");
 
         /* The floor sits on the HORIZONTAL, not on the 3-D distance. A hull 120 m above the
-           reference point and 2 m off the centreline is measurable, and its line to the deck
-           is 120 m long -- which is why kMeasureFloorM lets it through. As a bearing that
-           2 m is a lateral offset, and it flips 180 deg every time the hull crosses the
-           centreline: the mark would sit hard right on one pass and hard left on the next
-           while the airport has not moved. kBearFloorM is what keeps it off the rose. */
-        const Read high = measure(rwy, at(rwy, 0.0, 120.0, 2.0), glm::dvec3(0.0));
-        CHECK_TRUE(high.why == Read::Measured && high.dist > 100.0,
-                   "120 m up and 2 m aside is still a reading");
-        CHECK_TRUE(!high.placeOk, "but its horizontal is 2 m, which is not a direction");
-        /* And a real offset gets its mark back: 30 m off the centreline at deck level is the
-           same 180 deg flip, now worth drawing -- which is also the direction the strip's
-           `right` side came from. */
+           reference point and 5 m off the centreline is measurable, and its line to the deck
+           is 120 m long -- which is why kMeasureFloorM lets it through. As a bearing that 5
+           m is a lateral offset: the mark would sit hard right of the strip and hard left of
+           it on the next pass, for an airport that has not moved. kBearFloorM keeps an offset
+           that size off the rose, and the 30 m hull below keeps the floor from being set
+           somewhere silly above it. */
+        const Read high = measure(rwy, at(rwy, 0.0, 120.0, 5.0), glm::dvec3(0.0));
+        CHECK_TRUE(high.why == Read::Measured, "120 m up and 5 m aside is still a reading");
+        CHECK_TRUE(high.dist > 100.0, "and it clears the DISTANCE floor ten times over");
+        CHECK_TRUE(!high.placeOk, "but its HORIZONTAL is 5 m, which is not a direction");
+        /* And a real offset gets its mark back: 30 m off the centreline at deck level, in the
+           direction the strip's `right` side came from. */
         const Read aside = measure(rwy, at(rwy, 0.0, 0.0, 30.0), glm::dvec3(0.0));
         CHECK_TRUE(aside.placeOk, "30 m aside is a direction");
         CHECK_NEAR(aside.bearDeg, 185.0, 0.05, "and it points back at the deck, off the strip");

@@ -82,9 +82,11 @@ CHECK all(r["track"] is not None and abs(r["trk"] - 275.0) < 5.0 for r in hsi if
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
 # On the LEFT of the card, and just the little bit below its horizontal axis: rel = bear -
-# viewhdg runs -97.2 to -100.1 deg, so sin is -0.99 and cos -0.12 to -0.17; hsiAt()'s y arm is
-# -cos, so those come out as x nearly the whole radius to the LEFT and y a sixth of one DOWN. Those two arms are the sides a case can name without a sine, and they
-# are the sides that would flip if the mark were drawn at the strip's heading instead.
+# viewhdg runs -97.2 to -100.1 deg: sin is -0.99, cos -0.125 to -0.175, and hsiAt()'s y arm is
+# -cos, so the arms come out x nearly the whole radius to the LEFT and y a tenth to a seventh
+# of one DOWN (measured place[1]/rad: 0.108 to 0.152). Those two arms are the sides a case
+# can name without a sine, and they are the sides that would flip if the mark were drawn at
+# the strip's heading instead.
 CHECK all(r["place"][0] < -0.70 * r["rad"] for r in hsi if r["place"] is not None)
 CHECK all(0.0 < r["place"][1] < 0.20 * r["rad"] for r in hsi if r["place"] is not None)
 # Not the crab dot: that one sits under the index (the hull flies nearly along the strip), so

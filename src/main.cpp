@@ -1233,9 +1233,9 @@ int main(int argc, char **argv)
     // if the art ever changes. It is not prograde_color on purpose: a green square sitting on a
     // green diamond is a legibility problem, and this is lighter and a ring rather than a
     // direction.
-    const glm::vec4 target_color      = glm::vec4(kTargetRgb[0] / 255.0f,
-                                                  kTargetRgb[1] / 255.0f,
-                                                  kTargetRgb[2] / 255.0f, 1.0f);
+    const glm::vec4 target_color      = glm::vec4(kTargetRgb255[0] / 255.0f,
+                                                  kTargetRgb255[1] / 255.0f,
+                                                  kTargetRgb255[2] / 255.0f, 1.0f);
 
     Billboard *front_indicator =
         mk_billboard(billboardshader, front_indicator_texture, 1.0, 1.0, front_color);

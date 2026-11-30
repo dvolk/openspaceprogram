@@ -98,11 +98,14 @@ inline constexpr double kTrackFloorMps = 1.0;
 inline constexpr double kMeasureFloorM = 1.0;
 /* The horizontal component of the line to the deck must clear this before that line gets
    a BEARING. kMeasureFloorM cannot serve: it is a 3-D distance from the deck, and a hull
-   120 m above the reference point and 2 m aside clears it easily while its horizontal
-   component is nothing but a lateral offset -- measured, such a hull gets a mark pointing
-   straight across the centreline, which flips 180 deg each time it crosses it. 10 m is an
-   order of magnitude over contact-solver jitter and two orders under the smallest range
-   at which a pilot would call anything "the way to the field". */
+   120 m above the reference point and a few metres aside clears it easily, while its
+   horizontal component is nothing but a lateral offset -- measured, such a hull gets a mark
+   pointing straight across the centreline. What a floor can bound is how much ANGLE some
+   given position slop buys: at exactly 10 m of horizontal, half a metre of slop swings the
+   printed bearing 3 deg, where a 1 m floor lets the same slop swing it 27. Past the floor
+   the mark does change side when the hull does, because out there that is genuinely which
+   side the place is on -- whether it should latch rather than snap is #1292, the same
+   question #1272 asks of the off-scale chevrons. */
 inline constexpr double kBearFloorM = 10.0;
 
 struct Read {
@@ -112,7 +115,7 @@ struct Read {
         NoTarget,   // nothing picked to fly toward
         OtherBody,  // that strip is on a world this hull is not on
         Orbital,    // the target is an orbital building: no local horizon, so that approach is docking's
-        AtDeck,     // within kMeasureFloorM of the deck origin
+        AtDeck,     // within kMeasureFloorM of the deck, at its nearest point
         Measured,   // every figure below means something
     };
     Why why = NoTarget;
@@ -145,9 +148,9 @@ struct Read {
     /* Does that bearing have a direction at all? Over the deck -- or over the stretch of it
        the ruler is standing on -- the place is BELOW, and an azimuth taken out of the
        horizontal component would be the contact solver's jitter: kBearFloorM is that floor,
-       taken across the deck's plane rather than through it. The mark is absent there, the
-       way the crab dot is absent below kTrackFloorMps: a diamond parked at north would
-       claim a direction that is not there. */
+       taken across the HULL's horizontal plane -- the plane this bearing lives in -- rather
+       than through it. The mark is absent there, the way the crab dot is absent below
+       kTrackFloorMps: a lozenge parked at north would claim a direction that is not there. */
     bool placeOk = false;
 
     double closing = 0.0; // m/s, + = the distance shrinking
