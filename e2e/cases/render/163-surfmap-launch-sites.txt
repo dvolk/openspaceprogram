@@ -7,16 +7,16 @@
 # flag string: a typo draws no sites at all and still compiles clean.
 #
 # Earth, not the default Kerbin system, because it carries the shipped real
-# site table (fourteen ranges) and so is the case where the markers actually
+# site tables -- fourteen launch ranges (res/data/earth_launch_sites.json) and
+# twenty airfields (res/data/earth_airfields.json) -- so the markers actually
 # have to coexist. It used to be fifteen: Earth's polar pad went away with
 # #1063 and this case never said so, which is how a deleted pad hid for two
 # weeks -- #1133 is that ticket, and it is why render/1133-b now watches
-# Kerbin's own marker count. Earth stays at fourteen on purpose: this table
-# is real launch centres at their real coordinates, and an invented pad at
-# lat 90 has no place among them (Kerbin's polar pad has #1133's survey and a
-# dry deck under it). Opening the window is what puts the overlay on screen
-# at all -- M computes the map even with the window shut -- and the
-# two clicks on "Site labels" walk the checkbox both ways.
+# Kerbin's own marker count. Airfields count here because they are pads too:
+# the VAB offers them and a hull is recovered to them, exactly like ksc_runway,
+# and the marker filter reads the flag rather than the type. Opening the window
+# is what puts the overlay on screen at all -- M computes the map even with the
+# window shut -- and the two clicks on "Site labels" walk the checkbox both ways.
 NAME surfmap-launch-sites
 CLAIM The Surface Map marks every launch pad on the mapped body.
 KIND golden
@@ -29,10 +29,10 @@ ARGS --ui-click 5000,"Surface Map/Site labels"
 EXPECT [surfmap]
 CHECK len(surfmap) >= 2
 CHECK last(surfmap)["body"] == "Earth"
-CHECK last(surfmap)["sites"] == 14
+CHECK last(surfmap)["sites"] == 34
 # The same count from the other half of the window: [surfmark] is what src/gameui.cpp
 # marks each frame (one row per mark on a 1 s gate, each carrying the frame's count), so a
-# bake that counts fourteen and a window that marks none cannot both be true.
-CHECK last(surfmark)["marks"] == 14
+# bake that counts thirty-four and a window that marks none cannot both be true.
+CHECK last(surfmark)["marks"] == 34
 FORBID error:
 FORBID FAILED

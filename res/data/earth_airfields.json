@@ -1,0 +1,305 @@
+{
+  "note": "A world_buildings fragment (src/buildings.cpp): the solar systems name it under \"world_buildings_files\" AFTER res/data/earth_launch_sites.json, so Baikonur stays the first VAB_LAUNCH_PAD on Earth and therefore the game's default site (find_launch_site's fallback; tests/test_buildings.cpp pins that front row and counts these twenty). Twenty airfields at the real fields' coordinates, named after them, all one length: length_m 900 because runway.obj is x +-450 and nothing ties length_m to the mesh yet (#1275). They are VAB_LAUNCH_PADs as well as RUNWAYs, like ksc_runway, so the VAB offers them, the Surface Map marks them, and a hull can be recovered to them; the RUNWAY flag is what stands a spawn nose-along-deck (src/vehicle.cpp:1229) and gives the HSI a glideslope funnel (src/hsi.cpp:26), and tests/test_buildings.cpp refuses a row whose flag and type disagree.\n\nWhere each row sits was asked of the engine rather than of an atlas: build/linux-v2-znver3/tests/test_buildings --survey Earth --near LAT,LON,15 --budget 0.4 (#1277) screens the ground the game actually draws within 15 km of the real field and prints a paste-ready row. Two things about res/heightmaps/earth/earth_hm.i16 decide the answer, and both are worth knowing before adding a site. The map samples every ~14.8 km and the body adds a 250 m residual octave, so a field's published elevation is not the ground under it here: Schiphol stands on 55 m ASL in the game and its real -3 m never enters, while Heathrow's flood plain sits under the sea line and its row had to move 12 km to the nearest dry ground. (Three fields that look obvious on a map -- Incheon, Ezeiza, Anchorage -- have no dry flat ground for a strip anywhere within 15 km.) And ground finer than a map sample cannot be measured at all, so these strips are graded against relief the map interpolates rather than the airfield's own (#1279). The rows are the real field's place to within a few km, 12 km at the worst, not its threshold.\n\nThe 0.4 m survey budget is deliberate slack, not the shipped bar: check_pad_grounding allows 1.00 m, so every row here also survives the tightening #1278 talks about, where the allowance would come from the 0.4 m of wheel travel the shipped gear authors.\n\nheading_deg is a spin about local up from faceAlong's discrete axis pick, NOT a compass bearing: the same number points a different way at every longitude (src/vehicle.cpp:458; azimuthFromEast() in tests/test_buildings.cpp prints what a heading means as an angle from east). These rows carry the bearing the survey found flat rather than the field's real runway alignment, because on this map the real alignment is not a thing a strip can hold: the texel under a site is one tilted plane, so a 900 m deck steps metres unless it lies along that plane's contour. Frankfurt's real alignment steps 4.48 m of ground at its own site where the shipped bearing steps none, and seven more rows moved the same way. Re-site them to their fields' real headings once #1279 gives Earth ground at airfield scale.",
+  "world_buildings": [
+    {
+      "id": "heathrow",
+      "type": "runway",
+      "display_name": "Heathrow",
+      "body": "Earth",
+      "lat_deg": 51.3726,
+      "lon_deg": -0.4375,
+      "height_m": 0.5,
+      "heading_deg": 10.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "charles_de_gaulle",
+      "type": "runway",
+      "display_name": "Charles de Gaulle",
+      "body": "Earth",
+      "lat_deg": 49.0548,
+      "lon_deg": 2.612,
+      "height_m": 0.5,
+      "heading_deg": 130.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "frankfurt",
+      "type": "runway",
+      "display_name": "Frankfurt",
+      "body": "Earth",
+      "lat_deg": 50.0184,
+      "lon_deg": 8.5406,
+      "height_m": 0.5,
+      "heading_deg": 80.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "schiphol",
+      "type": "runway",
+      "display_name": "Schiphol",
+      "body": "Earth",
+      "lat_deg": 52.2932,
+      "lon_deg": 4.7536,
+      "height_m": 0.5,
+      "heading_deg": 170.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "sheremetyevo",
+      "type": "runway",
+      "display_name": "Sheremetyevo",
+      "body": "Earth",
+      "lat_deg": 55.9579,
+      "lon_deg": 37.4137,
+      "height_m": 0.5,
+      "heading_deg": 30.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "istanbul",
+      "type": "runway",
+      "display_name": "Istanbul",
+      "body": "Earth",
+      "lat_deg": 41.2159,
+      "lon_deg": 28.6829,
+      "height_m": 0.5,
+      "heading_deg": 160.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "dubai",
+      "type": "runway",
+      "display_name": "Dubai",
+      "body": "Earth",
+      "lat_deg": 25.1779,
+      "lon_deg": 55.4253,
+      "height_m": 0.5,
+      "heading_deg": 160.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "cairo",
+      "type": "runway",
+      "display_name": "Cairo",
+      "body": "Earth",
+      "lat_deg": 30.167,
+      "lon_deg": 31.4896,
+      "height_m": 0.5,
+      "heading_deg": 40.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "or_tambo",
+      "type": "runway",
+      "display_name": "O. R. Tambo",
+      "body": "Earth",
+      "lat_deg": -26.1541,
+      "lon_deg": 28.2458,
+      "height_m": 0.5,
+      "heading_deg": 160.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "delhi",
+      "type": "runway",
+      "display_name": "Delhi",
+      "body": "Earth",
+      "lat_deg": 28.5425,
+      "lon_deg": 77.0797,
+      "height_m": 0.5,
+      "heading_deg": 150.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "mumbai",
+      "type": "runway",
+      "display_name": "Mumbai",
+      "body": "Earth",
+      "lat_deg": 19.0737,
+      "lon_deg": 72.8754,
+      "height_m": 0.5,
+      "heading_deg": 0.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "beijing",
+      "type": "runway",
+      "display_name": "Beijing",
+      "body": "Earth",
+      "lat_deg": 40.1551,
+      "lon_deg": 116.6179,
+      "height_m": 0.5,
+      "heading_deg": 0.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "narita",
+      "type": "runway",
+      "display_name": "Narita",
+      "body": "Earth",
+      "lat_deg": 35.75,
+      "lon_deg": 140.4023,
+      "height_m": 0.5,
+      "heading_deg": 10.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "changi",
+      "type": "runway",
+      "display_name": "Changi",
+      "body": "Earth",
+      "lat_deg": 1.3443,
+      "lon_deg": 104.0045,
+      "height_m": 0.5,
+      "heading_deg": 80.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "sydney",
+      "type": "runway",
+      "display_name": "Sydney",
+      "body": "Earth",
+      "lat_deg": -33.8732,
+      "lon_deg": 151.1036,
+      "height_m": 0.5,
+      "heading_deg": 40.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "melbourne",
+      "type": "runway",
+      "display_name": "Melbourne",
+      "body": "Earth",
+      "lat_deg": -37.6582,
+      "lon_deg": 144.7629,
+      "height_m": 0.5,
+      "heading_deg": 40.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "jfk",
+      "type": "runway",
+      "display_name": "JFK",
+      "body": "Earth",
+      "lat_deg": 40.6251,
+      "lon_deg": -73.7777,
+      "height_m": 0.5,
+      "heading_deg": 130.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "ohare",
+      "type": "runway",
+      "display_name": "O'Hare",
+      "body": "Earth",
+      "lat_deg": 41.9637,
+      "lon_deg": -87.9061,
+      "height_m": 0.5,
+      "heading_deg": 0.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "los_angeles",
+      "type": "runway",
+      "display_name": "Los Angeles",
+      "body": "Earth",
+      "lat_deg": 33.9276,
+      "lon_deg": -118.3607,
+      "height_m": 0.5,
+      "heading_deg": 130.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    },
+    {
+      "id": "guarulhos",
+      "type": "runway",
+      "display_name": "Guarulhos",
+      "body": "Earth",
+      "lat_deg": -23.4505,
+      "lon_deg": -46.4701,
+      "height_m": 0.5,
+      "heading_deg": 160.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    }
+  ]
+}

@@ -158,9 +158,12 @@ static constexpr double kStripStepBudget = 1.0;
    z -10..0; runway.obj (utils/art/gen_runway.py) is x +-450, y +-15, z -4..0.
    Re-derive from the OBJ's v lines if a mesh changes. Returns whether this site
    was graded as a strip, so the caller can fail when a system has none to
-   grade (#1133's rule: a pin that matches nothing passes silently). */
+   grade (#1133's rule: a pin that matches nothing passes silently). `deckStep`,
+   when given, takes the deck's step across its own footprint so the caller can
+   ask whether the survey would have measured the same thing. */
 static bool check_pad_grounding(const std::string &logical,
-                                const WorldBuilding &w, TerrainBody *hb) {
+                                const WorldBuilding &w, TerrainBody *hb,
+                                double *deckStep = nullptr) {
     double halfX = 13.0, yMin = -41.0, yMax = 15.0, slabDepth = 10.0;
     if(w.type == "runway") {
         halfX = 450.0; yMin = -15.0; yMax = 15.0; slabDepth = 4.0;
@@ -185,13 +188,21 @@ static bool check_pad_grounding(const std::string &logical,
     double lo = 1e30, hi = -1e30;
     footprintStats(hb, up, w.height_m, orient, halfX, yMin, yMax, 2.0,
                    nullptr, nullptr, &lo, &hi);
+    if(deckStep) { *deckStep = hi - lo; }
     if(w.hasFlag("RUNWAY")) {
         const double sag = deckSagFloor(hb, halfX, (yMax - yMin) / 2.0);
         const double ground = std::max(0.0, hi - lo - sag);
-        printf("[stripfit] %-28s %-8s %-18s step=%.2f m (deck floor %.2f + "
-               "ground %.2f) budget=%.2f m (deck %.2f..%.2f m above ground)\n",
-               logical.c_str(), w.body.c_str(), w.id.c_str(), hi - lo, sag,
-               ground, kStripStepBudget, lo, hi);
+        /* Only a strip that is using half its budget or more says so. Earth now
+           ships twenty strips that all grade 0.00 m, and a line each per solar
+           file is 80 rows of nothing every run (#1000 is about exactly this);
+           the figure still shows when a site is close enough to the bar to be
+           worth reading, and the FAIL below carries it when it crosses. */
+        if(ground > 0.5 * kStripStepBudget) {
+            printf("[stripfit] %-28s %-8s %-18s step=%.2f m (deck floor %.2f + "
+                   "ground %.2f) budget=%.2f m (deck %.2f..%.2f m above ground)\n",
+                   logical.c_str(), w.body.c_str(), w.id.c_str(), hi - lo, sag,
+                   ground, kStripStepBudget, lo, hi);
+        }
         if(ground > kStripStepBudget) {
             printf("FAIL %s: strip '%s' deck steps %.2f m from one end of its "
                    "footprint to the other, %.2f m of ground over the %.2f m a "
@@ -403,6 +414,16 @@ static std::string terrainSignature(const TerrainBody *hb) {
     return k;
 }
 
+/* The 4 dp spelling a world_buildings row carries, and the number a survey line
+   prints. Format then re-read rather than rounding the binary: the author pastes
+   what was printed, so the measured point has to be that point, and a binary
+   round-half can land on a different value than %.4f prints. */
+static double snapDeg4(double deg) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%.4f", deg);
+    return std::stod(b);
+}
+
 static long runSurvey(const System &sys, const std::string &logical,
                       const SurveyOpts &o) {
     TerrainBody *hb = sys.find(o.body);
@@ -469,12 +490,22 @@ static long runSurvey(const System &sys, const std::string &logical,
     /* A whole-body sweep stops 5 deg short of the poles: at a pole the row/lon
        box degenerates and a strip there is a polar-orbit question, not a runway
        one. Noted because polar_pad sits at 88.8 deg, so a sweep will never
-       propose anything like it. */
+       propose anything like it.
+
+       Each lattice point is snapped to the 4 dp a row is authored and printed at
+       before anything measures it. On a mapped body the ground is piecewise
+       linear between map samples, so a few metres of drift can cross a texel
+       edge and change the deck's measured step by more than the budget leaves
+       room for: an Earth sweep quoted 0.02 m for a site whose pasted 4-dp row
+       check_pad_grounding measures at 0.51 m. Grading the number the author
+       pastes is what keeps the survey and the shipped check asking one
+       question. */
     const double latlo = o.near ? std::max(-85.0, alat - o.arad_km / degKm)
                                 : -85.0;
     const double lathi = o.near ? std::min(85.0, alat + o.arad_km / degKm)
                                 : 85.0;
-    for(double lat = latlo; lat <= lathi + 1e-9; lat += step) {
+    for(double latp = latlo; latp <= lathi + 1e-9; latp += step) {
+        const double lat = snapDeg4(latp);
         // A row's longitude span for the radius, from that row's own cos(lat):
         // one span for the whole box either cuts the polar rows (the floor that
         // used to do it surveyed ~1/10 of a 60 km disk near lat 88) or sweeps
@@ -482,7 +513,8 @@ static long runSurvey(const System &sys, const std::string &logical,
         const double clat = std::max(0.02, std::cos(lat * std::numbers::pi
                                                         / 180.0));
         const double lonspan = o.near ? o.arad_km / degKm / clat : 180.0;
-        for(double lon = alon - lonspan; lon <= alon + lonspan; lon += step) {
+        for(double lonp = alon - lonspan; lonp <= alon + lonspan; lonp += step) {
+            const double lon = snapDeg4(lonp);
             const double dist = groundKm(alat, alon, lat, lon, hb->radius);
             // --near means a radius, not the lat/lon square that boxes it in: at
             // 250 km a corner is 350 km out, and "within 250 km of the space
@@ -1020,8 +1052,11 @@ int main(int argc, char **argv) {
         // default site (find_launch_site's fallback).
         const std::string p = "res/systems/solar_system.json";
         std::vector<WorldBuilding> ws = parse_world_buildings_all(read_json(p.c_str()), p);
-        CHECK(ws.size() >= 15);   // 14 Earth ranges + Venus's cloud platform
+        CHECK(ws.size() == 35);   // 14 Earth ranges + 20 airfields + Venus's platform
         CHECK(!ws.empty() && ws[0].id == "baikonur");
+        // Fragment order is the default-site rule, so the airfields table joining
+        // Earth has to come AFTER the launch table rather than ahead of it.
+        CHECK(ws.size() > 14 && ws[14].id == "heathrow");
         // The table's own coordinates survive the parse (lon is east-positive,
         // so a west site is negative -- equirectDir takes either spelling).
         for(const WorldBuilding &w : ws) {
@@ -1214,11 +1249,14 @@ int main(int argc, char **argv) {
             continue;
         }
         CHECK(sys.world_buildings.size() >= 1);
-        // Every solar_system variant names the same site file, so each must
-        // carry the whole table: the >= 1 above and homePad below would both
-        // pass on a single pad if a variant lost the reference.
+        /* Every solar_system variant names the same site files, so each must carry
+           the whole set: the >= 1 above and homePad below would both pass on a
+           single pad if a variant lost the reference. Exact rather than a floor
+           because the two tables are hand-authored data no generator writes, so
+           the count is also the number of rows the pad selector offers on Earth
+           (14 launch ranges, 20 airfields, plus Venus's cloud platform). */
         if(logical.find("solar_system") != std::string::npos) {
-            CHECK(sys.world_buildings.size() >= 15);   // 14 Earth ranges + Venus's platform
+            CHECK(sys.world_buildings.size() == 35);
         }
         // The fictional systems name a site fragment too (#226): 7 Kerbol sites
         // (pad, runway, polar pad, station, dock, Moho, Duna) and 1 Eerbon site.
@@ -1239,6 +1277,9 @@ int main(int argc, char **argv) {
         bool homePad = false;
         // Sites the strip rule actually measured this file (see the pin below).
         int gradedStrips = 0;
+        // Of those, the ones res/data/earth_airfields.json put on Earth, counted
+        // for the fragment-load pin below.
+        int earthStrips = 0;
         /* Pad decks the prose quotes (#983), and the accounting that makes the pin
            hard to lose. They are GENERATED -- terrain height at the pad's own dir
            plus its authored height_m -- so nothing else watches them, and "moho_pad
@@ -1324,7 +1365,29 @@ int main(int argc, char **argv) {
             }
             // ... and the deck it puts on that body reaches the ground
             if(!w.orbital && !w.air && wb != nullptr) {
-                if(check_pad_grounding(logical, w, wb)) { gradedStrips++; }
+                double deckStep = 0.0;
+                if(check_pad_grounding(logical, w, wb, &deckStep)) {
+                    gradedStrips++;
+                    if(w.body == "Earth") { earthStrips++; }
+                    /* The survey and the check are supposed to be ONE question
+                       (#1277), and that claim is only worth what a pin makes it.
+                       Grade the authored row through the survey's own scorer and
+                       compare the number both print: a lattice change in either
+                       half, or a row past the 4 dp the survey prints, shows up
+                       here as two different figures for one site rather than as
+                       a site that fits when picked and fails when shipped. */
+                    SurveyOpts so;   // 900 x 30: the runway box the check above uses
+                    SurveySite ss;
+                    scoreStrip(wb, so, w.lat_deg, w.lon_deg, w.heading_deg,
+                               ss, 2.0);
+                    if(std::fabs(ss.step - deckStep) > 1e-6) {
+                        printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
+                               "%.4f m through the survey's scorer -- one site, "
+                               "two questions (#1277)\n",
+                               logical.c_str(), w.id.c_str(), deckStep, ss.step);
+                        g_failures++;
+                    }
+                }
                 /* The number, printed where it earns its keep: the pinned pads, so
                    a stale one sits on the line above its own failure, and any deck
                    under its body's sea level -- the state #1007 moved three shipped
@@ -1432,6 +1495,15 @@ int main(int argc, char **argv) {
             printf("FAIL %s: nothing was graded as a strip, so the deck-step rule "
                    "is measuring no site here (#1277)\n", logical.c_str());
             g_failures++;
+        }
+        /* The same rule for the second strip table: Earth's twenty airfields are
+           only worth having if they load. A dropped "world_buildings_files" entry
+           or a fragment that fails to parse would take the whole set out and leave
+           every other pin here still green -- the count is what makes the fragment
+           itself a test subject, and it is why the deck-step rule bites on Earth
+           rather than only on Kerbin. */
+        if(logical.find("solar_system") != std::string::npos) {
+            CHECK(earthStrips == 20);
         }
         /* A body's DEFAULT site is the first VAB_LAUNCH_PAD ON THAT BODY
            (find_launch_site filters by body, and so does the VAB dropdown),
