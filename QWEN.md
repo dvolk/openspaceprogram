@@ -3,7 +3,7 @@
 - Very early development, don't worry about breaking changes if it improves the game. We don't need any backward compatibility- it's just you and me working on and running the game.
 - Look for opportunities to simplify.
 - Use assert for important invariants
-- Issue tracking: use the wrapper 'python3 utils/tea.py' (not raw 'tea'). Commands: 'new --title "..." < tmp/body.md' (write the body as a MARKDOWN file and pipe it - the web UI renders it, so use ## headings, bullets and code fences; '--body "..."' only for one-liners), 'ls [--state all] [--keyword str] [--all]', 'show IDX [--comments]', 'comment IDX --body "..."', 'close IDX', 'open IDX', 'edit IDX [--title ...] [--body ...] [--labels a,b]', 'ci [--limit N] [--sha SHA] [--jobs] [--wait SECS]' (the workflow runs a push produced - a run answers status AND conclusion, so green means done + success; '--wait' polls to completion, max 600s), 'ci-log [--run N] [--job NAME] [--step NAME] [--grep RE] [--tail N] [--full]' (what CI printed - grep '::error::' to find why it failed). Never pass an empty body to edit (labels-only edits need no body). All output is JSON; all errors are JSON with non-zero exit.
+- Issue tracking: use the wrapper 'python3 utils/tea.py' (not raw 'tea'). Commands: 'new --title "..." < tmp/body.md' (write the body as a MARKDOWN file and pipe it - the web UI renders it, so use ## headings, bullets and code fences; '--body "..."' only for one-liners), 'ls [--state all] [--keyword str] [--all]', 'show IDX [--comments]', 'comment IDX --body "..."', 'close IDX --fixed <sha|#issue> | --superseded #issue | --dropped [why] | --not-a-bug <why>' (a close has to name why), 'open IDX', 'edit IDX [--title ...] [--body ...] [--labels a,b]', 'ci [--limit N] [--sha SHA] [--jobs] [--wait SECS]' (the workflow runs a push produced - a run answers status AND conclusion, so green means done + success; '--wait' polls to completion, max 600s), 'ci-log [--run N] [--job NAME] [--step NAME] [--grep RE] [--tail N] [--full]' (what CI printed - grep '::error::' to find why it failed). Never pass an empty body to edit (labels-only edits need no body). All output is JSON; all errors are JSON with non-zero exit.
 - Create issues if anything looks odd, buggy or poorly designed. Issues can be speculative/future investigative work.
 - When making issues keep the title 'ELI5' level and in the body include, if appropriate, how to repro, expected, impact on player, fix ideas. Close issues when they're done.
 - Performance is very important as we might scale up the game a lot later.
@@ -16,6 +16,7 @@
 - Don't use memory: the projects moves quickly and it's usually faster to re-derive than to wrestle with outdated or incorrect notes.
 - Keep commit titles under 80 chars and use commit body to elaborate. Give yourself credit.
 - Run make test and run relevant e2e cases before committing.
+- Always commit once the work is verified - don't wait to be asked. Leave a blank line after the commit subject, or git folds the first body paragraph into the title.
 - Don't push to github.
 - Use cli options like --timeout <s>. --help to see all.
 - If unsure if something is working, first thing to do is add some debug prints and run the game.
