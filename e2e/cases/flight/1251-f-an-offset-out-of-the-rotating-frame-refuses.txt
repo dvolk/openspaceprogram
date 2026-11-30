@@ -1,0 +1,19 @@
+# A bed that reads the air lives inside the body's ROTATING frame, and spawn_vehicle says so:
+# the wind basis it builds is an east/north pair off the spin frame, so it asserts
+# frame->isRotFrame(). The door already bounded alt= against that shell, but not the stood-off
+# radius, so `up=95000` on a bed whose own height sits at 8500 m walked past every check and
+# reached the assert -- in a release build the assert is gone and the wind basis is built off
+# the wrong frame instead, which is worse than a refusal and quieter.
+#
+# One ask, three rules the door now asks about the NEW radius: the rotating-frame shell here,
+# the sphere of influence for a bed that only orbits (inertial-orbit,up=4e8 used to spawn 400
+# Mm off Kerbin wearing Kerbin's local circular speed, silently, in Kerbol's frame), and the
+# relief (flying-low,up=-8000 landed 500 m ASL, where alt=1000 on the same bed is refused for
+# flying through the mountains).
+NAME an-offset-out-of-the-rotating-frame-refuses
+CLAIM ahead=/side=/up= is refused at boot when the stood-off height leaves the body's near-body shell, naming the shell's edge.
+KIND invariant
+ARGS --timeout 2 --startship ft,res/ships/skiff_trim.json,Kerbin,flying-trim,up=95000
+EXPECT error: start ships: entry 0: the offset leaves the hull 103500 m up, outside Kerbin's near-body shell, which ends 102000 m above sea level
+EXIT 1
+LIMIT 40

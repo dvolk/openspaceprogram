@@ -342,9 +342,10 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
                this ship where slot 1 would have stood. Signed, because "behind" and "below"
                are things you want to ask for; the hull keeps the bed's velocity, so this
                moves the place, not the state (SpawnPlace::off_*_m, vehicle.h). Unbounded
-               here: what the bed can carry is a question about the BODY, so the pad and
-               ellipse refusals are in build_start_vehicles and the one that would bury the
-               hull under the sea is in spawn_vehicle. */
+               here: what a bed can carry is a question about the BODY, so every refusal --
+               the pad and ellipse beds, and the stood-off radius against the datum, the
+               relief, the rotating-frame shell, the SOI and the air a load-keyed bed needs
+               -- is in build_start_vehicles, where the message can still reach the player. */
             bool &got = key == "ahead" ? got_ahead : key == "side" ? got_side : got_up;
             if(got) { err = at + '"' + key + "\" given twice"; return false; }
             if(!parseNumber(val, num)) {

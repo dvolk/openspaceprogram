@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 513 |
+| `invariant` | a behaviour or a player route the game must keep | 515 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 68 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **603** |
+| | **total** | **605** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## flight (222)
+## flight (224)
 
 | case | kind | pins |
 |---|---|---|
@@ -231,6 +231,8 @@ judgement. Select by number, name or path, e.g.
 | `flight/1251-b-two-hulls-start-ten-metres-apart-on-one-bed.txt` | invariant | Two --startship entries on one orbit bed, the second asking side=-10, open exactly 10 m apart. |
 | `flight/1251-c-space-dock-spawn-stands-off-the-dock.txt` | invariant | Two ships on one space dock, the second asking ahead=12 side=5, park 12 m along the track and 5 m across it rather than in each other. |
 | `flight/1251-d-a-deck-refuses-a-spawn-offset.txt` | invariant | ahead=/side=/up= on a surface-pad start ship is refused at boot, naming the space dock as the pad that does take one. |
+| `flight/1251-e-an-offset-out-of-the-air-refuses.txt` | invariant | ahead=/side=/up= on a load-keyed bed is refused at boot when the stood-off height has no air, naming that height. |
+| `flight/1251-f-an-offset-out-of-the-rotating-frame-refuses.txt` | invariant | ahead=/side=/up= is refused at boot when the stood-off height leaves the body's near-body shell, naming the shell's edge. |
 | `flight/1253-a-hsi-card-turns-with-the-hull.txt` | invariant | The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose. |
 | `flight/1254-a-gear-lands-gentle-upright.txt` | golden | A geared plane that hops and rolls out stands upright on its springs, nose wheel clear of the deck, never bottomed out. |
 | `flight/1254-b-spaceplane-lands-gentle-upright.txt` | golden | A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out. |

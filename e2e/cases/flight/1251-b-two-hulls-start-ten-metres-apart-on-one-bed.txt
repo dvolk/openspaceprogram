@@ -17,6 +17,12 @@ ARGS --startship chase,res/ships/racer.json,Kerbin,rot-orbit,side=-10
 FORBID error:
 CHECK re.search(r"Spawn 'rot-orbit'.*offset ahead \+0 side -10 up \+0 m", out)
 # Both Spawn lines, and the gap between the two places they name. The echo says what was
-# asked; this says the hull actually opened there.
-CHECK (lambda p: abs(((p[1][0] - p[0][0])**2 + (p[1][1] - p[0][1])**2 + (p[1][2] - p[0][2])**2)**0.5 - 10.0) < 0.05)([(float(w[0]), float(w[1]), float(w[2])) for w in re.findall(r"@ world \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)", out)])
+# asked; this says the hull actually opened there. Loose to 1.2 m because "@ world" prints
+# whole metres, so a 3-D gap resolves no finer than +-0.87 m -- the exact ask is pinned by
+# the offset echo above, and this is the "it really moved" half.
+CHECK len(re.findall(r"@ world ", out)) == 2
+CHECK (lambda p: abs(((p[1][0] - p[0][0])**2 + (p[1][1] - p[0][1])**2 + (p[1][2] - p[0][2])**2)**0.5 - 10.0) < 1.2)([(float(w[0]), float(w[1]), float(w[2])) for w in re.findall(r"@ world \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)", out)])
+# And the ask is across the track, not along it: both hulls stand on the same radius, so
+# neither is ahead or behind and the pair is a formation, not a chase.
+CHECK (lambda r: abs(r[1] - r[0]) < 1.0)([float(x) for x in re.findall(r", r = (-?[\d.]+) m", out)])
 LIMIT 40

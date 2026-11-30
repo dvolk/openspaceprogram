@@ -201,18 +201,28 @@ struct SpawnPlace {
        would have stood.
        It moves the PLACE and leaves the STATE alone: the hull keeps the bed's velocity, so
        an offset hull starts a few metres off the circle this radius implies and drifts from
-       it the way any formation offset does (10 m on a 700 km bed is a 7e-5 m/s speed
-       mismatch -- nothing inside a test run). Re-solving the circular speed for the new
-       radius instead would change two numbers when the caller moved one, and the speed is
-       already the thing speed=/speed_load= are for.
+       it the way any formation offset does (measured: up 10 m on a 700 km bed opens
+       ecc 1.5e-5, apoapsis 20 m up, and a 0.02 m/s speed deficit -- nothing inside a test
+       run). Re-solving the circular speed for the new radius instead would change two
+       numbers when the caller moved one, and the speed is already the thing speed= and
+       speed_load= are for. One bed does move on its own: a LOAD-keyed bed (#693) bills its
+       speed against air density, so it re-bills at the stood-off height -- up 40 km on a
+       Kerbin flying bed opens nearly ten times faster, which is the same rule the bed
+       already follows for alt=.
+       `ahead` is the bed's velocity in the ROOT frame, so on a spinning body it is not the
+       track the pilot calls prograde (Kerbin: 177 m/s of 2268, about 4 deg off).
        Refused on an ellipse bed, whose apsides ARE the bed, and on a pad bed -- except a
        pad bed standing on an ORBITAL site (a space dock), where the parked pose is
        bubble-local and the three asks move the hull within the dock instead: the dock parks
        every ship at the same pose (pads get no slot spread), so two ships on one dock would
        otherwise spawn inside each other. There the axes are the dock's own (a body-fixed
        dock's are LVLH, so -X ahead, +Y side, -Z up), and the bubble radius is the limit
-       rather than the datum. Both refusals are in build_start_vehicles, where the scenario
-       and the site are known. */
+       rather than the datum. A bed that does take an offset still answers its height rules
+       at the NEW radius: the datum, the relief, the rotating-frame shell (a bed that reads
+       the air), the SOI, and the air a load-keyed bed needs. Every one of those is in
+       build_start_vehicles, where the scenario, the site and the body are known -- a throw
+       from spawn_vehicle aborts instead of printing, since apply_scenarios runs outside
+       main's try. */
     double off_ahead_m = kNoCoord;
     double off_side_m = kNoCoord;
     double off_up_m = kNoCoord;

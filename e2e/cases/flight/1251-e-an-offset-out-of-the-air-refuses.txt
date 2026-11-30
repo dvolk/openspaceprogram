@@ -1,0 +1,20 @@
+# An offset moves a bed's PLACE, and a place has a height, so the height rules a bed already
+# answers -- the air its speed bills against -- have to answer at the NEW height. They did not:
+# `alt=84000` alone is refused at the door and `alt=84000,up=5000` walked straight past it into
+# spawn_vehicle's backstop throw, which cannot be caught (apply_scenarios runs inside
+# Game::settleVehicles, outside main's try), so the process printed
+#   terminate called after throwing an instance of 'std::runtime_error'
+# and died -- which the harness already forbids ("terminate called" is in DEFAULT_FORBID), so
+# the case fails on the abort even before its EXPECT is read.
+#
+# The ask is not cosmetic either: a bed that READS the air (atmo_frac, or speed_load for a
+# #693 load-keyed bed) bills its spawn speed against density at where the hull actually
+# stands, so flying-trim at up=40000 opens nearly ten times faster than the same bed unasked.
+# Standing it past the air is a question about the air, not about the offset.
+NAME an-offset-out-of-the-air-refuses
+CLAIM ahead=/side=/up= on a load-keyed bed is refused at boot when the stood-off height has no air, naming that height.
+KIND invariant
+ARGS --timeout 2 --startship ft,res/ships/skiff_trim.json,Kerbin,flying-trim,alt=84000,up=5000
+EXPECT error: start ships: entry 0: bed 'flying-trim' needs air, and Kerbin has none at 89000 m
+EXIT 1
+LIMIT 40

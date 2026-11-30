@@ -872,8 +872,11 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            an offset hull is 10 m off a 700 km circle rather than in a different orbit.
            After the slot spread on purpose: the bed's own de-confliction goes first, then
            the caller's ask adds to it. */
+        assert(glm::length2(velWorld) > 0.0);   // a bed with no velocity has no ahead axis
+        assert(glm::length2(shipWorldPos - center) > 0.0);   // ... and no up axis
         const glm::dvec3 rhat = glm::normalize(shipWorldPos - center);
         const glm::dvec3 vhat = glm::normalize(velWorld);
+        assert(std::fabs(glm::dot(rhat, vhat)) < 1e-6);   // a radial bed has no side axis
         const double ahead = std::isnan(place->off_ahead_m) ? 0.0 : place->off_ahead_m;
         const double side = std::isnan(place->off_side_m) ? 0.0 : place->off_side_m;
         const double up = std::isnan(place->off_up_m) ? 0.0 : place->off_up_m;
@@ -1714,27 +1717,97 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                 }
                 dock = ps;
             }
-            /* The one direction an offset can ask for that a body cannot give: under the
-               datum. Only the radial ask can get there (ahead/side are tangential, so they
-               add in quadrature and never pull the radius in), and it gets there exactly
-               when it is deeper than the bed is high. Answered HERE, at the door, because
-               spawn_vehicle's matching throw is a backstop that cannot be caught --
-               apply_scenarios runs inside Game::settleVehicles, outside main's try -- so
-               past this door it aborts the process instead of printing (bed_refusal's
-               "needs air" answer is in the same two places for the same reason). */
-            if(!std::isnan(fe.off_up_m) && fe.off_up_m < 0.0 && !sc->on_pad) {
-                const double r = circularBedRadius(*sc, *hb, fe.alt_m);
+            /* The bed's own HEIGHT rules still bound a stood-off hull, so ask them about
+               the radius the offset lands on, not the radius the bed authors. The triad is
+               orthogonal on a circular bed, so this is the exact radius rather than a bound:
+               ahead/side add in quadrature and only up= moves the hull in or out. Without
+               it an offset walks a bed past every boundary alt= refuses, and all four end in
+               an abort or a nonsense spawn rather than a printed error, because
+               apply_scenarios runs outside main's try (bed_refusal's "needs air" answer is
+               in the same two places for the same reason):
+                 - under the datum, which is the one direction a body cannot give (the
+                   message names the least up= that bed takes, so the next try is obvious);
+                 - under the relief, i.e. a bed now flying through the mountains;
+                 - out of the near-body shell (for a bed that READS the air -- its height
+                   from the air top or its speed from its density), which is where
+                   spawn_vehicle's wind basis asserts on a non-rotating frame;
+                 - out of the body's SOI, where the circle belongs to another body and the
+                   spawn speed would come from the wrong mu (this is the silent one: the hull
+                   just lands in Kerbol's frame wearing Kerbin's local circular speed);
+                 - out of the air a load-keyed bed needs, which is also where its speed_load
+                   is re-billed, so a stood-off flying bed opens at the speed ITS new height
+                   implies. */
+            if(!sc->on_pad) {
                 const double sea = hb->seaLevelRadius();
-                if(r + fe.off_up_m < sea) {
-                    char ask[32], deep[32];
-                    snprintf(ask, sizeof ask, "%.0f", fe.off_up_m);
-                    snprintf(deep, sizeof deep, "%.0f", sea - r);
+                const double r_bed = circularBedRadius(*sc, *hb, fe.alt_m);
+                const double ah = std::isnan(fe.off_ahead_m) ? 0.0 : fe.off_ahead_m;
+                const double sd = std::isnan(fe.off_side_m) ? 0.0 : fe.off_side_m;
+                const double up = std::isnan(fe.off_up_m) ? 0.0 : fe.off_up_m;
+                const double radial = r_bed + up;
+                /* %g everywhere below: the parsers take any finite number, and a 1e300 ask
+                   squared is +inf, which the ceiling catches -- but %.0f would spend 309
+                   digits printing it first. */
+                const double r_off = std::sqrt(radial * radial + ah * ah + sd * sd);
+                char want[40], edge[40];
+                if(r_off < sea) {
+                    snprintf(want, sizeof want, "%g", r_off);
+                    snprintf(edge, sizeof edge, "%.0f", sea);
+                    /* The floor on up= itself, tangential asks included: the hull stays
+                       outside the sphere while |r_bed + up| >= sqrt(sea^2 - ahead^2 -
+                       side^2). */
+                    const double tan2 = ah * ah + sd * sd;
+                    char deep[40];
+                    snprintf(deep, sizeof deep, "%g",
+                             (tan2 < sea * sea ? std::sqrt(sea * sea - tan2) : 0.0) - r_bed);
                     throw std::runtime_error("start ships: entry " + std::to_string(i)
-                                             + ": up " + ask + " m is deeper than '"
-                                             + fe.scenario + "' stands above " + hb->name
-                                             + "'s datum, so the hull would start inside the"
-                                             + " body -- the least that bed takes is " + deep
-                                             + " m");
+                                             + ": the offset puts the hull " + want
+                                             + " m out from " + hb->name + "'s centre,"
+                                             + " inside its mean-sea radius (" + edge
+                                             + " m), so the hull would start inside the"
+                                             + " body -- the least up= that bed takes is "
+                                             + deep + " m");
+                }
+                const double alt_off = r_off - sea;
+                const double relief = hb->surface.authoredPeak();
+                if(alt_off < relief) {
+                    snprintf(want, sizeof want, "%.0f", alt_off);
+                    snprintf(edge, sizeof edge, "%.0f", relief);
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": the offset leaves the hull " + want
+                                             + " m up, under " + hb->name + "'s relief ("
+                                             + edge + " m above the datum), so the bed"
+                                             " flies through the mountains -- a shorter"
+                                             " up= keeps it above the peaks");
+                }
+                const double shell = hb->rot_frame->soi - sea;
+                const double soi = hb->frame->soi - sea;
+                const bool reads_air = sc->atmo_frac || sc->speed_load > 0.0;
+                const double ceiling = reads_air ? shell : soi;
+                if(!(alt_off < ceiling)) {
+                    /* Not %g of +inf: a 1e300 ask squares past the range, and "inf m up"
+                       reads like a bug in the message rather than one in the ask. */
+                    std::string height = "off the scale";
+                    if(std::isfinite(alt_off)) {
+                        snprintf(want, sizeof want, "%.0f m up", alt_off);
+                        height = want;
+                    }
+                    snprintf(edge, sizeof edge, "%.0f", ceiling);
+                    const char *region = reads_air ? "near-body shell" : "sphere of influence";
+                    const std::string why = reads_air
+                        ? std::string("above it the bed leaves ") + hb->name
+                          + "'s rotating frame (inertial-orbit/high-orbit are the beds that"
+                            " leave it on purpose)"
+                        : std::string("a circle out there is not about ") + hb->name
+                          + ", so its spawn speed would come from another body's gravity";
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": the offset leaves the hull " + height
+                                             + ", outside " + hb->name + "'s " + region
+                                             + ", which ends " + edge + " m above sea level"
+                                             + " -- " + why);
+                }
+                if(const std::string why = bed_refusal(*sc, *hb, alt_off); !why.empty()) {
+                    throw std::runtime_error("start ships: entry " + std::to_string(i) + ": "
+                                             + why);
                 }
             }
         }

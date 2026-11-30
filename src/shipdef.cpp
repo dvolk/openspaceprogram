@@ -2792,9 +2792,10 @@ DebugStartShips loadDebugStartShips(const char *path) {
         /* Where to STAND the bed (#1251): three signed offsets in the metres the sim speaks,
            along the bed's own axes (SpawnPlace::off_*_m, vehicle.h). Nothing to wrap and
            nothing to bound here -- how far a bed may move is a question about the BODY it
-           stands on, so the bed refusals (a pad bed stands on its site) live in
-           build_start_vehicles and the ground refusal (an offset that buries the hull)
-           lives in spawn_vehicle, where the radius is known. */
+           stands on, so every refusal is in build_start_vehicles, where the site and the
+           body are known and the message can still reach the player: the pad and ellipse
+           beds, and the stood-off radius against the datum, the relief, the rotating-frame
+           shell, the SOI and the air a load-keyed bed needs. */
         struct OffsetField {
             const char *key;
             double DebugStartShip::*slot;
