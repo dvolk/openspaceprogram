@@ -987,6 +987,40 @@ static void groundTrackArrow() {
     }
 }
 
+/* #1321: the nose tick's bearing -> image mapping, for the hull the arrow above will not draw.
+   The cardinal points are the whole risk: this map puts east at +x and NORTH at -y (row 0 is the
+   pole), and a sign slip mirrors the tick north-south while still looking like a tick. The
+   agreement check with surfTrackArrow is what says the two directions the window can draw come
+   from one convention rather than two that happen to match at the cardinals. */
+static void groundBearing() {
+    auto near2 = [](const glm::dvec2 &a, double x, double y) {
+        return std::abs(a.x - x) < 1e-12 && std::abs(a.y - y) < 1e-12;
+    };
+    check(near2(surfBearingImage(0.0), 0.0, -1.0), "north points up the picture");
+    check(near2(surfBearingImage(90.0), 1.0, 0.0), "east points along increasing longitude");
+    check(near2(surfBearingImage(180.0), 0.0, 1.0), "south points down");
+    check(near2(surfBearingImage(270.0), -1.0, 0.0), "west points back to lon 0");
+    {
+        const glm::dvec2 ne = surfBearingImage(45.0);
+        check(near2(ne, std::sqrt(0.5), -std::sqrt(0.5)), "northeast is up and right");
+        check(std::abs(std::hypot(ne.x, ne.y) - 1.0) < 1e-12, "and it is a unit direction");
+    }
+    // Same heading, drawn from a velocity, drawn from an attitude: the two must agree or the map
+    // shows two answers to one question depending on whether the hull is standing still.
+    {
+        const SurfArrow north = surfTrackArrow(0.0, 12.0, 1.0, 1.0, 0.0, 0.0);
+        const glm::dvec2 b = surfBearingImage(0.0);
+        check(std::abs(b.x - north.dx / north.len) < 1e-12
+                  && std::abs(b.y - north.dy / north.len) < 1e-12,
+              "a track due north and a nose due north draw the same way");
+        const SurfArrow we = surfTrackArrow(-7.0, -7.0, 1.0, 1.0, 0.0, 0.0);
+        const glm::dvec2 sw = surfBearingImage(225.0);
+        check(std::abs(sw.x - we.dx / we.len) < 1e-12
+                  && std::abs(sw.y - we.dy / we.len) < 1e-12,
+              "and so do southwest, from either source");
+    }
+}
+
 /* #1319: the Surface Map's label declutter. The window decides which names to write; what belongs
    here is the rect arithmetic it decides with, because a wrong test is INVISIBLE in the log -- the
    dropped label simply never appears, and every count stays right. The first cut of this test
@@ -1585,6 +1619,7 @@ int main() {
     groundLag();
     windLayers();
     groundTrackArrow();
+    groundBearing();
     labelDeclutter();
 
     if(g_failures == 0) {

@@ -149,6 +149,19 @@ inline SurfArrow surfTrackArrow(double vEast, double vNorth, double pxPerMps,
     return {vEast * s, -vNorth * s, len};
 }
 
+/* A COMPASS BEARING IN IMAGE SPACE (#1321). Same convention as the arrow above -- this map
+   puts east at +x and north at -y -- and the same spelling as [surfinfo]'s hdg=: degrees,
+   0 = north, 90 = east. The arrow above cannot answer "which way is this hull pointing" when
+   the hull is standing still: its deadband refuses to draw a bearing off physics jitter. A
+   parked hull still has a nose, and on a windy body it moves: measured at north_airstrip, a
+   hull left on the deck turns about 0.16 deg/s in Kerbin's 5 m/s surface wind and holds to
+   0.004 deg/s with the wind zeroed in the system file. So the direction is worth showing
+   even when the speed is not, which is why this is a bearing and not a velocity. */
+inline glm::dvec2 surfBearingImage(double bearingDeg) {
+    const double r = bearingDeg * std::numbers::pi / 180.0;
+    return {std::sin(r), -std::cos(r)};
+}
+
 inline void equirectLonLat(const glm::vec3 &d, float &lon, float &lat) {
     lat = std::asin(glm::clamp(d.y, -1.0f, 1.0f));
     lon = std::atan2(-d.z, d.x);

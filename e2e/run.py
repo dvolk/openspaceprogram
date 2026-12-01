@@ -416,6 +416,7 @@ SURFMARK_RE = re.compile(
 SURFV_RE = re.compile(
     r"\[surfv\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+east=([-\d.]+) m/s\s+"
     r"north=([-\d.]+) m/s\s+hs=([-\d.]+) m/s\s+hdg=([-\d.]+|-) deg\s+arrow=([-\d.]+) px"
+    r"\s+nose=([-\d.]+) deg"
 )
 # --solar-log (src/cli.cpp's flag, printed by the kGateSolar block in tick.cpp): the
 # star as the world states it, and the ground under the hull as the world states it.
@@ -1950,13 +1951,15 @@ def parse_surfmark(out):
 def parse_surfv(out):
     # The ground-track arrow #1283 draws off the ship dot in the Surface Map window. See
     # SURFV_RE for what each column is and why a hull parked on the deck reads hs=0.00.
+    # nose= is the hull's own bearing (#1321): attitude rather than track, so it is the one
+    # direction a standing hull has and the only one its map tick can be checked against.
     rows = []
     for m in SURFV_RE.finditer(out):
-        (t, body, east, north, hs, hdg, arrow) = m.groups()
+        (t, body, east, north, hs, hdg, arrow, nose) = m.groups()
         rows.append({
             "t": float(t), "body": body, "east": float(east), "north": float(north),
             "hs": float(hs), "hdg": None if hdg == "-" else float(hdg),
-            "arrow": float(arrow),
+            "arrow": float(arrow), "nose": float(nose),
         })
     return rows
 

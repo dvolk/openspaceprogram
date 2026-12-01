@@ -2655,6 +2655,25 @@ void drawUIReadouts(Game &g) {
                                     sm_ship, 2.0f);
                     }
                 };
+                /* #1321: a NOSE tick for a hull the arrow will not draw. The deadband is right
+                   about velocity -- a parked hull's ground speed is physics jitter, and the
+                   bearing of jitter is not a heading -- but the hull still has a nose, and on a
+                   windy body that nose moves: a hull left on north_airstrip turns about 0.16
+                   deg/s in Kerbin's 5 m/s surface wind (0.004 deg/s with the wind zeroed in the
+                   system file), so a craft parked on an apron is not facing the way it was left.
+                   The dot gave a player no way to notice. This is attitude, not speed, so the
+                   deadband does not apply to it, and it appears only where the arrow is absent:
+                   two directions from one dot would be two answers to one question. */
+                const glm::dvec2 sm_nose
+                    = surfBearingImage(view.heading * 180.0 / std::numbers::pi);
+                auto noseAt = [&](const ImVec2 &q) {
+                    if(ar.len > 0.0) { return; }
+                    // Outside the 8 px ring, so it reads as part of the mark rather than a hairline.
+                    dl->AddLine(ImVec2(q.x + (float)(sm_nose.x * 8.0), q.y + (float)(sm_nose.y * 8.0)),
+                                ImVec2(q.x + (float)(sm_nose.x * 17.0),
+                                       q.y + (float)(sm_nose.y * 17.0)),
+                                sm_ship, 1.5f);
+                };
                 // Crossing the antimeridian gets a twin on the other side; clip so neither spills.
                 // The seam is at the zoomed image's left/right edges (sm_img_min/max).
                 const bool near_left  = (p.x - sm_img_min.x) < 8.0f;
@@ -2663,6 +2682,7 @@ void drawUIReadouts(Game &g) {
                 dl->AddCircleFilled(p, 5.0f, sm_ink);
                 dl->AddCircle(p, 8.0f, sm_ship, 0, 1.5f);
                 trackAt(p);
+                noseAt(p);
                 if(near_left || near_right) {
                     const ImVec2 p2(near_left ? p.x + sm_img_w_s
                                              : p.x - sm_img_w_s,
@@ -2670,6 +2690,7 @@ void drawUIReadouts(Game &g) {
                     dl->AddCircleFilled(p2, 5.0f, sm_ink);
                     dl->AddCircle(p2, 8.0f, sm_ship, 0, 1.5f);
                     trackAt(p2);
+                    noseAt(p2);
                 }
                 /* Published on the same gate as the site marks (#1284's kind= did the same
                    trick): the figures the arrow is built from, so a case can hold the wiring
@@ -2687,10 +2708,16 @@ void drawUIReadouts(Game &g) {
                     } else {
                         snprintf(hdg_s, sizeof hdg_s, "-");
                     }
+                    /* nose= is the hull's own bearing over the ground -- attitude, printed
+                       whether or not an arrow was drawn, and the only direction a parked hull
+                       has (#1321). It is the same figure the Surface window's Hdg row and
+                       [surfinfo]'s hdg= carry, so a case can hold the map's tick against the
+                       number the pilot reads. */
                     printf("[surfv] t=%.1fs body=\"%s\" east=%.2f m/s north=%.2f m/s "
-                           "hs=%.2f m/s hdg=%s deg arrow=%.1f px\n",
+                           "hs=%.2f m/s hdg=%s deg arrow=%.1f px nose=%.2f deg\n",
                            g.time, sm_body->name.c_str(), vE, vN,
-                           std::hypot(vE, vN), hdg_s, ar.len);
+                           std::hypot(vE, vN), hdg_s, ar.len,
+                           view.heading * 180.0 / std::numbers::pi);
                     fflush(stdout);
                 }
                 dl->PopClipRect();

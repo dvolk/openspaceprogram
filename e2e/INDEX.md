@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 539 |
+| `invariant` | a behaviour or a player route the game must keep | 540 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **637** |
+| | **total** | **638** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -560,7 +560,7 @@ judgement. Select by number, name or path, e.g.
 | `ui/1300-a-title-and-hub-name-the-world-behind-them.txt` | invariant | The title menu and the Space Center menu each print the body their backdrop camera stands over, in a gray line under the version string. |
 | `ui/1300-b-the-title-footer-names-whatever-body-the-title-picked.txt` | invariant | With no --title-body, the parenthesised line on the title menu names the body the backdrop camera was parked on, whatever the random pick turned out to be. |
 
-## render (106)
+## render (107)
 
 | case | kind | pins |
 |---|---|---|
@@ -669,6 +669,7 @@ judgement. Select by number, name or path, e.g.
 | `render/1319-a-the-crowded-surfmap-places-names-not-paints-them-together.txt` | invariant | Every Kerbin site keeps its mark, the northern pair keeps BOTH names because one moves to its glyph's other side, and a name that cannot be placed anywhere says so instead of vanishing. |
 | `render/1319-b-unchecking-site-labels-says-off-not-hidden.txt` | invariant | Ticking Site labels off switches every Kerbin row's label column to "off" -- a different spelling from "hidden" -- and the eleven marks keep drawing. |
 | `render/1319-c-three-airfields-in-one-glyph-count-all-three.txt` | invariant | The hover line counts every site standing in one glyph and names the nearest of them, and a mark pinned against the map's edge says which face its name really landed on. |
+| `render/1321-a-parked-hull-shows-its-nose-on-the-surface-map.txt` | invariant | A hull standing still on the surface gets a heading tick on the Surface Map, and the figure behind it is the same heading the pilot reads rather than a bearing off ground speed. |
 | `render/1324-a-seam-site-answers-the-cursor-on-both-copies.txt` | invariant | A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site. |
 
 ## harness (19)

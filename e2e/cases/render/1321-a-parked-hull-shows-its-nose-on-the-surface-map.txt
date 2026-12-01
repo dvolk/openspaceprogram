@@ -1,0 +1,74 @@
+# #1321's other half. A hull parked on a strip turns: measured at north_airstrip over 25 s,
+# its heading walks 323.41 -> 320.01 deg, still "landed", still in the same metre of ground.
+# What this case pins is that the Surface Map can now SAY so. Before, the ship dot showed a ring
+# and nothing else: #1283's arrow has a 1 m/s deadband, and a standing hull's rotating-frame
+# ground speed is ~0, so `arrow=0.0 px hdg=-`. A direction the map refuses to invent off physics
+# jitter is also a direction the player cannot check, and the ticket's complaint is exactly that
+# -- "a player who lands, refuels and leaves has no way to notice until they come back".
+#
+# The tick: a short stroke outside the dot's 8 px ring, drawn only where the arrow is absent (two
+# directions from one dot would be two answers to one question). It comes from the hull's
+# ATTITUDE bearing -- the same number the Surface window's Hdg row and [surfinfo]'s hdg= print --
+# published as `nose=` on every row whether or not an arrow was drawn, so a case can hold the
+# wiring: rotating-frame basis, no velocity involved, one convention with the arrow.
+#
+# The drift itself is the WIND, and that is measured, not assumed. With Kerbin's surface wind
+# zeroed in a copy of the system file (tmp/night14/sys_kerbin_nowind.json), the same hull at the
+# same site holds hdg 324.153 -> 324.035 over 30 s -- 0.004 deg/s -- and [surfinfo] prints
+# tas="-" because there is no air moving over it. With the shipped wind (5 m/s east at the
+# surface, ksp_system.json) it runs 322.537 -> 317.681, 0.16 deg/s, at tas 5.04 m/s on a hull
+# that has not moved. The bearing decreases, i.e. the nose turns from 323 toward 270, and 270 is
+# INTO a wind blowing due east: the hull weathervanes, so its aero centre sits behind the gear
+# triangle. That is honest physics, and the tyres do not hold it -- which is the open question on
+# #1321 (a parking brake, or static friction in the wheel law's yaw path) and lands on the same
+# lateral code as #1293 and #1323. Nothing here changes that law; a parked hull turning faster
+# than 0.3 deg/s or drifting in lat/lon reddens this case, and so does a fix that stops it.
+#
+# What is pinned where: the sign of the mapping (north is UP the picture, east at increasing
+# longitude) is a pixel fact, so it lives in tests/test_surfmap.cpp:groundBearing -- cardinals,
+# a diagonal, unit length, and agreement with surfTrackArrow's own direction so the two directions
+# the window draws come from one convention. This case pins the number and its source.
+NAME parked-hull-shows-its-nose-on-the-surface-map
+CLAIM A hull standing still on the surface gets a heading tick on the Surface Map, and the figure behind it is the same heading the pilot reads rather than a bearing off ground speed.
+KIND invariant
+ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=north_airstrip
+ARGS --timeout 25 --info-log --orbit-interval 5 --surfmap-log --surfmap-n 128
+ARGS --ui-click 2000,"Windows/Surface Map"
+EXPECT [surfv]
+# The precondition, so the rest cannot be read as "an arrow happened to be drawn": this hull is
+# standing still, so the arrow is absent and its track bearing is an absence, not a number.
+CHECK all(s["arrow"] == 0.0 for s in surfv)
+CHECK all(s["hdg"] is None for s in surfv)
+CHECK all(s["hs"] < 0.05 for s in surfv)
+# And it is on the ground, in one place: the turn is a turn, not a taxi.
+CHECK all(s["sit"] == "landed" for s in surf)
+CHECK all(abs(s["lat"] - 29.373621) < 1e-4 for s in surf)
+CHECK all(2.10 < s["alt_agl"] < 2.15 for s in surf)
+# THE WIRING. The tick's number and the pilot's heading are one fact. The two logs print on
+# different gates -- 1 s for [surfv], 5 s for [surfinfo] -- so the nearest pair can be 2.6 s
+# apart, and a heading moving 0.165 deg/s is then 0.43 deg off on its own. Measured worst residual
+# across the run: 0.444 deg. The bound below says the two may disagree only by what a heading
+# turning at up to 0.25 deg/s would cover in the gap between them (0.05 deg of slack plus
+# 0.25 deg/s x |dt|, i.e. 0.70 deg at the worst pair) -- three times the measured value, and
+# 100x tighter than the jitter bearing this column deliberately does NOT print.
+CHECK (lambda v,i: all(abs(s["nose"] - min(i, key=lambda j: abs(j["t"] - s["t"]))["hdg"]) <= 0.05 + 0.25 * min(abs(j["t"] - s["t"]) for j in i) for s in v if s["t"] >= i[0]["t"] - 0.6))(surfv, surf)
+# And the thing the player could not see is now a moving number: 323.84 -> 320.07 over the run,
+# strictly one way. Monotone because the weathervane is slow and damped here -- a reading that
+# swung back and forth would be the jitter the deadband exists to refuse, arriving by the back
+# door as an attitude.
+CHECK (lambda v: v[-1]["nose"] - v[0]["nose"] < -2.0 and v[-1]["nose"] - v[0]["nose"] > -8.0)(surfv)
+CHECK (lambda v: all(a["nose"] > b["nose"] for a, b in zip(v, v[1:])))(surfv)
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, tmp/night14/1321_mut_tracknose.log): print nose= from the ground-track
+# bearing instead of the attitude -- the value #1283 dashes because it is jitter -- and 3 of the
+# 9 CHECKs go red: the agreement one, the turn band, and the monotone one. The column reads
+# 37.36, 50.91, 56.29, 67.46, then JUMPS to -145.98 and settles near -134.8: the same 180 deg
+# flip #1283 measured as a bearing wandering 16 deg -> 122 deg across a stationary hull. Meanwhile
+# every other CHECK stays green -- the hull is still landed, still in the same place, the arrow is
+# still absent and its track bearing still an absence. That is the shape of this bug: nothing
+# about the world changes, only the direction the map claims.
+#
+# The other door is invisible here by construction: flip surfBearingImage's sign and the tick
+# draws north-south mirrored while every figure in this log is unchanged. That is why the mapping
+# has its own unit test rather than a promise in this header.
