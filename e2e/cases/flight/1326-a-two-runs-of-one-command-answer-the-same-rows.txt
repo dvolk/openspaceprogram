@@ -63,7 +63,10 @@ CHECK all(d["v"] == 0.0 for d in drag[5:])
 # which tick a worker lands on, so the tree and the line-for-line comparison carry this
 # case, not the hull's speed.
 # On the green path the run says what it covered instead:
-#   #note RUNS 2: 157 line(s) per run compared against run 1, identical (#1326)
+#   #note RUNS 2: 157 line(s) compared against run 1, identical (#1326)
+# (The counts in the namespace and the note are totals across the comparisons a RUNS case
+# makes -- one for RUNS 2, three for RUNS 4 -- which is what lets flight/1262-a assert
+# `run_diffs == 0` and `run_lines > 50000` over its three boots.)
 # (157 rather than the ~156 a by-hand diff sees because the harness gives both spawns the
 # SAME --data-dir, so the "Data directory:" line is compared and matches instead of
 # differing -- and that is right: two runs of one command must name the same world.)

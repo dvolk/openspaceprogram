@@ -3406,7 +3406,12 @@ def run_case(case):
     # of them arrive here as the pair of lines that differ, which is the shape
     # #1262 asked CI to catch.
     out, exit_code, timed_out, duration = spawn()
+    # Counts ACROSS the comparisons a RUNS case makes: RUNS 2 compares once, RUNS 4
+    # compares three times against run 1. `run_diffs` is what turns the comparison
+    # into a CHECK -- without it a case could only hope the reader noticed the
+    # diagnostic, and a KNOWN-RED witness (#1330) needs a CHECK verdict to witness.
     compared = 0
+    diff_lines = 0
     differed = False
     for run_no in range(2, case["runs"] + 1):
         prep()
@@ -3418,7 +3423,9 @@ def run_case(case):
                         % (run_no, case["runs"], exit2, timed2, exit_code, timed_out))
             differed = True
             continue
-        compared, diffs = compare_runs(out, out2)
+        run_compared, diffs = compare_runs(out, out2)
+        compared += run_compared
+        diff_lines += len(diffs)
         for i, l1, l2 in diffs[:RUNS_DIFF_MAX]:
             diag.append("run %d of %d differs from run 1 at line %d: %r vs %r"
                         % (run_no, case["runs"], i + 1,
@@ -3428,14 +3435,14 @@ def run_case(case):
         # the pairs to find out which they are looking at.
         if diffs:
             diag.append("run %d of %d differs from run 1 in %d of %d compared line(s)%s"
-                        % (run_no, case["runs"], len(diffs), compared,
+                        % (run_no, case["runs"], len(diffs), run_compared,
                            " (first %d shown)" % RUNS_DIFF_MAX
                            if len(diffs) > RUNS_DIFF_MAX else ""))
             differed = True
     if case["runs"] > 1 and not differed:
         # A pin nobody can see is a pin nobody trusts: say what the comparison
         # actually covered, on the green path too.
-        diag.append(NOTE_PREFIX + "RUNS %d: %d line(s) per run compared against run 1, "
+        diag.append(NOTE_PREFIX + "RUNS %d: %d line(s) compared against run 1, "
                                   "identical (#1326)" % (case["runs"], compared))
 
     # 1) exit code
@@ -3550,14 +3557,18 @@ def run_case(case):
         "toast": toast,
         # None unless the run printed its --timeout accounting (#402).
         "simreport": simreport,
-        # RUNS (#1326): how many spawns the case asked for, and how many lines of
-        # run 2..N were compared against run 1. A case needs both because the
-        # comparison is the harness's verdict, not a CHECK -- and a comparison
-        # that silently compared nothing (a skip regex that swallowed the run, a
-        # keyword that stopped reaching the loop) would be a green pin nobody can
-        # see. `run_lines` is 0 for the ordinary single-spawn case.
+        # RUNS (#1326): how many spawns the case asked for, how many lines of run
+        # 2..N were compared against run 1, and how many of those differed. Both
+        # counts are needed because the comparison is the harness's verdict rather
+        # than a CHECK -- a comparison that silently compared nothing (a skip regex
+        # that swallowed the run, a keyword that stopped reaching the loop) would be
+        # a green pin nobody can see -- and `run_diffs` is what lets a case make the
+        # disagreement its own assertion, which is how a KNOWN-RED witness (#1330)
+        # gets a CHECK verdict to witness with. Both are 0 for the ordinary
+        # single-spawn case.
         "runs": case["runs"],
         "run_lines": compared,
+        "run_diffs": diff_lines,
         "first": first, "last": last, "any": rec_any, "all": rec_all,
         **CHECK_BUILTINS,
     }

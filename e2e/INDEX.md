@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 545 |
+| `invariant` | a behaviour or a player route the game must keep | 546 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 19 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **644** |
+| | **total** | **645** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (2)
+## known-red (3)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -30,8 +30,9 @@ witness that stopped witnessing asserts nothing.
 |---|---|---|
 | `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
+| `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (244)
+## flight (245)
 
 | case | kind | pins |
 |---|---|---|
@@ -255,6 +256,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1258-drag-row-splits-its-torque-onto-the-hulls-axes.txt` | golden | The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against \|tau\| on every billed row, and on a downwind runway roll the yaw axis carries a 200 N m that \|tau\| hides inside a 1000 N m pitch bill. |
 | `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck while it is still inside the strip. |
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
+| `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | invariant | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1265-a-an-undock-button-on-a-docking-port-takes-the-controls.txt` | invariant | Right-clicking the far port of a pre-docked pair and pressing its "Undock here" button splits that joint and switches control to the hull that owns the clicked port. |
 | `flight/1265-b-the-near-port-undocks-without-moving-the-controls.txt` | invariant | Clicking the near port's "Undock here" cuts the same joint but leaves the player flying the hull they were in -- no ship switch. |
 | `flight/1266-a-legged-hull-hops-the-same-at-10x.txt` | golden | At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: \|w\| peaks at 0.569 rad/s 2 s in, and per substep the struts take the catch at 0.147 m of a 0.150 m stroke without ever passing it. |
