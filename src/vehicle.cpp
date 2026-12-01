@@ -1299,10 +1299,14 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
            14.2 deg in four seconds at ksc_runway and -0.08 -> -16.9 deg at
            antipodal_airstrip, at an alt_agl that never moved. A site may yaw a
            hull; it cannot stand a pose the def has nothing to stand on. Landing
-           LEGS do not count as gear here, so a leg'd def keeps the vertical
-           pose it already takes at every pad; no shipped def stands a strip on
-           legs, so that stays a data question rather than a guess. Pinned by
-           e2e flight/1318-a. */
+           LEGS do not count as gear here either, and #1327 measured why not:
+           laid flat at ksc_runway the shipped `racer_legs` hangs all four legs
+           0.751..4.575 m above the deck (comp=0.000 in every row), sits 2.11 m
+           lower, tips through 53 deg and creeps along at 0.78 m/s, while
+           standing it compresses 0.086..0.098 m of each leg's 0.150 m travel
+           and holds still to 4e-5 m/s. Stack legs reach the ground in the pad
+           pose, not in the deck's. Pinned by e2e flight/1318-a (nothing under
+           it) and flight/1327-a (something under it that does not reach). */
         bool has_gear = false;
         for(const auto &sp : def.parts) {
             if(sp.def != nullptr && sp.def->type == "gear") { has_gear = true; break; }
