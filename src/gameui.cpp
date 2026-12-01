@@ -42,7 +42,7 @@
 #include "surfmap.h"     // surfmapShade / surfmapWraps + surfmapCompute
 #include "texture.h"     // make_texture_r8
 #include "vab.h"         // the editor ops (drawVabUI)
-#include "buildings.h"   // stripWind: which way a strip points and what the wind pays across it (#1294)
+#include "buildings.h"   // the atlas's ground-site rows: stripWind, isRunway (#1294)
 #include "render.h"      // updateShipView (re-take a stale g.hud.view snapshot)
 #include "staging.h"     // computeStaging
 #include "shipdef.h"     // list_vab_vehicle_defs
@@ -9174,7 +9174,6 @@ void drawVabUI(Game &g) {
             ImGui::EndCombo();
         }
         // Launch site: only meaningful for pad scenarios. Body-filtered.
-        StaticBuilding *vabSite = nullptr;   // the site a LAUNCH would really use
         {
             const ScenarioDef *scn = nullptr;
             try { scn = scenario_by_name(g.vab.scenarioName.empty() ? "pad"
@@ -9188,16 +9187,7 @@ void drawVabUI(Game &g) {
                 std::string siteLabel = g.vab.siteName.empty() ? "(default)" : g.vab.siteName;
                 if(hb != nullptr) {
                     for(auto *p : hb->pads) {
-                        if(p->id == g.vab.siteName) { siteLabel = p->display_name; vabSite = p; break; }
-                    }
-                    /* "(default)" is not "no site": vabLaunch resolves an empty pick
-                       through find_launch_site, which takes the first VAB_LAUNCH_PAD on
-                       the body. The strip line below has to answer for THAT site, or it
-                       quotes one strip and launches onto another. */
-                    if(vabSite == nullptr) {
-                        for(auto *p : hb->pads) {
-                            if(p->hasFlag("VAB_LAUNCH_PAD")) { vabSite = p; break; }
-                        }
+                        if(p->id == g.vab.siteName) { siteLabel = p->display_name; break; }
                     }
                 }
                 ImGui::SameLine();
@@ -9231,43 +9221,6 @@ void drawVabUI(Game &g) {
         }
         ImGui::SameLine();
         if(ImGui::Button("LAUNCH")) { vabLaunch(g); }
-
-        /* #1294: the two facts a runway pick turns on, which this picker has never
-           said. The player chooses "JFK" or "Changi" blind, and the difference is not
-           cosmetic: Earth authors ONE surface wind for the whole planet (5 m/s due east
-           at the deck), so a strip lying across it hands the hull a 60 deg sideslip at
-           the instant the roll starts (measured at JFK: Beta -60.3 parked and Fright
-           +494 N there, growing to +3971 N of a 6.9 kN total) while one laid with it
-           stays inside 0.2 deg the whole run (O'Hare). #1290's wheel tables say what
-           that buys: the shipped spaceplane loses a wheel and comes down on its nose.
-           Projected onto all twenty shipped Earth strips the share ACROSS the deck runs
-           from 0.12 m/s at O'Hare to 4.79 at Frankfurt. Nothing on screen says which
-           site is which.
-           The bearing is the DERIVED one (buildings.h:stripWind), not the authored
-           heading_deg -- that is a spin about local up off faceAlong's discrete axis
-           pick, not a compass reading (#1279), so printing it would lie about a compass.
-           It is the same number the spawn stands the hull at, which is what makes a
-           case able to hold it against [surfinfo]'s hdg=.
-           uiText, not ImGui::Text: the harness only sees rows that register (#601).
-           Dash the two absences (a pad has no takeoff direction; a windless body has no
-           wind) rather than print a zero, per #568. */
-        if(vabSite != nullptr) {
-            const StripWind sw = stripWind(*vabSite);
-            if(!sw.strip) {
-                uiText("%s: strip - (not a runway)", vabSite->display_name.c_str());
-            } else if(!sw.wind_valid) {
-                uiText("%s: strip %.1f, wind - (%s has no wind)",
-                       vabSite->display_name.c_str(), sw.bearing_deg,
-                       vabSite->parent != nullptr
-                           ? vabSite->parent->name.c_str() : "?");
-            } else {
-                uiText("%s: strip %.1f, crosswind %.1f from the %s, %s %.1f m/s",
-                       vabSite->display_name.c_str(), sw.bearing_deg,
-                       std::fabs(sw.across), sw.across >= 0.0 ? "left" : "right",
-                       sw.along >= 0.0 ? "tailwind" : "headwind",
-                       std::fabs(sw.along));
-            }
-        }
     });
 
     ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Once);
@@ -11170,6 +11123,69 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
     if(b.hasFlag("VAB_LAUNCH_PAD")) { line("launch pad", "yes"); }
 }
 
+/* A ground site's dossier (#1294): where the strip is, which way it points, and what the
+   wind pays across it. #886 kept surface buildings out of the atlas -- "a pad has a place
+   on the ground, the Surface Map pins it, and the VAB lists the ones you can launch from".
+   The last of those three is now the problem: the VAB top bar is crowded, and a site's
+   facts are reference material rather than launch flow, so they live here instead. Only the
+   row KIND changes. A site row is not a station row: the Orbital Map does not mark it, and
+   the body's (S) marker and stations= count stay the driven set the map marks (#872/#886),
+   which is what lets a case hold the two sets apart.
+   The bearing is the DERIVED one (buildings.h:stripWind), not the authored heading_deg --
+   that field is a spin about local up off faceAlong's discrete axis pick, not a compass
+   reading (#1279), so quoting it would lie about a compass. The derived number IS the hdg=
+   the RUNWAY spawn branch stands a gear'd hull at (vehicle.cpp:1305), so the atlas row and
+   the flight telemetry are one quantity measured two ways.
+   Absences dash rather than print 0.0 (#568): a pad has no deck axis, and a body with no
+   wind table has no along/across pair. Both would otherwise read as a measurement of
+   nothing, which is how a player picks a strip across the wind and loses a wheel (#1290). */
+void siteDossier(const StaticBuilding &b, const TerrainBody &host,
+                 std::vector<AtlasFact> &f) {
+    char v[128];
+    auto line = [&](const char *label, const char *value) {
+        f.push_back(AtlasFact{ label, value, false });
+    };
+    line("about", host.name.c_str());
+    /* The placed site carries its up direction, not a lat/lon pair (terrain.h), so the
+       row inverts it back through the same equirect law the Surface Map bakes pixels with
+       -- the number here and the pixel the map marks cannot come apart. Longitude is the
+       wrapped [0,360) spelling that file uses, same as [surfinfo]'s lon=. fmt_deg takes
+       radians, so these two snprintf instead of converting back at the call site. */
+    double lon = 0.0, la = 0.0;
+    equirectLonLatDeg(b.dir, lon, la);
+    snprintf(v, sizeof v, "%.2f deg", la);
+    line("latitude", v);
+    snprintf(v, sizeof v, "%.2f deg", lon);
+    line("longitude", v);
+    line("above terrain", fmt_dist(b.height_m, v, sizeof v));
+    if(b.hasFlag("VAB_LAUNCH_PAD")) { line("launch pad", "yes"); }
+    if(!b.isRunway()) { return; }   // a pad is a point: no deck, so nothing lies across it
+    line("deck length", fmt_dist(b.length_m, v, sizeof v));
+    const StripWind sw = stripWind(b);
+    // One decimal: the row is compared against [surfinfo]'s hdg=, which prints %.3f.
+    if(sw.strip) { snprintf(v, sizeof v, "%.1f deg", sw.bearing_deg); }
+    else { snprintf(v, sizeof v, "-"); }
+    line("strip bearing", v);
+    if(!sw.wind_valid) {
+        line("wind along deck", "-");
+        line("wind across deck", "-");
+        return;
+    }
+    /* Spelled out rather than signed: "wind across deck -4.4" asks the reader which way a
+       minus points, while "4.4 m/s from the right" is the call a pilot makes. +across blows
+       toward a pilot facing down the deck, so it reaches them from their left -- the same
+       reading as [grndlog]'s arm= and the wheel-force table's Fright= (#1290). */
+    char w[64];
+    snprintf(w, sizeof w, "%.1f m/s %s", std::fabs(sw.along),
+             sw.along >= 0.0 ? "tailwind" : "headwind");
+    line("wind along deck", w);
+    snprintf(w, sizeof w, "%.1f m/s %s", std::fabs(sw.across),
+             std::fabs(sw.across) < 0.05 ? "none"
+                                         : (sw.across >= 0.0 ? "from the left"
+                                                             : "from the right"));
+    line("wind across deck", w);
+}
+
 // Walk the frame tree from `b`, one row per body (tree order) plus one row per
 // station under it. A body's inertial frame has TWO kinds of children: its OWN spin
 // frame (rotating -- skipping it is what keeps this from recursing forever) and the
@@ -11189,25 +11205,36 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     if(sys.home == b) { name += "  (home)"; }
 
     /* #886: the stations the player is looking for. The SAME set the map marks
-       (collectMapStations, #872) -- a DRIVEN building, orbital or air. A surface pad
-       stays out: it has a place on the ground, the Surface Map pins it, and the VAB
-       already lists the ones you can launch from. Requires a conic-or-wind to
-       describe, hence the orbMu gate beside the orbital one. */
+       (collectMapStations, #872) -- a DRIVEN building, orbital or air. Requires a
+       conic-or-wind to describe, hence the orbMu gate beside the orbital one.
+       #1294 adds the other half: the buildings standing ON the body. They are not
+       stations and are printed as `site` rows, so the set-equality against --mapbldg
+       that #886 leans on still compares the atlas's station rows to the map's marks. */
     std::vector<AtlasRow> subs;
+    std::vector<AtlasRow> grounds;
     for(const StaticBuilding *sb : b->pads) {
-        if(sb == nullptr || !sb->driven()) { continue; }
-        if(sb->orbital && sb->orbMu <= 0.0) { continue; }
+        if(sb == nullptr) { continue; }
+        const bool driven = sb->driven();
+        if(driven && sb->orbital && sb->orbMu <= 0.0) { continue; }
         AtlasRow s;
-        s.station = true;
-        s.stationKind = sb->orbital ? "orbit" : "air";
+        s.station = driven;
+        s.site = !driven;
+        /* One vocabulary with the VAB picker and the target list (#1282): siteKindTag
+           says "runway" or "pad" and declines for a driven site, which already reads as
+           itself through --mapbldg's orbit / air. */
+        const char *tag = siteKindTag(*sb);
+        s.stationKind = driven ? (sb->orbital ? "orbit" : "air")
+                               : (tag != nullptr ? tag : "pad");
         s.rawName = sb->id;             // unique across the system (parse refuses a clash)
         s.title = sb->display_name;
         s.name = std::string((size_t)(depth + 1) * kAtlasIndent, ' ')
                + sb->display_name;
-        stationDossier(*sb, *b, s.facts);
-        subs.push_back(std::move(s));
+        if(driven) { stationDossier(*sb, *b, s.facts); }
+        else { siteDossier(*sb, *b, s.facts); }
+        (driven ? subs : grounds).push_back(std::move(s));
     }
     r.stations = (int)subs.size();
+    r.sites = (int)grounds.size();
     // The ticket's "(S)": a body worth flying to has something in its sky.
     if(r.stations > 0) { name += "  (S)"; }
     r.name = std::move(name);
@@ -11221,7 +11248,10 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     r.discovered = (int)std::min<size_t>(100, (size_t)std::lround(100.0 * cov / total));
     atlasDossier(*b, r.facts);
     out.push_back(std::move(r));
+    // Stations first: a body can have two of them and thirty-four strips, and the short
+    // interesting set should not be scattered through the long one.
     for(AtlasRow &s : subs) { out.push_back(std::move(s)); }
+    for(AtlasRow &s : grounds) { out.push_back(std::move(s)); }
 
     if(b->frame == nullptr) { return; }
     for(const Frame *child : b->frame->children) {
@@ -11287,7 +11317,7 @@ void drawResearchAtlas(Game &g) {
 
         // The Δ, × and — in the rows below render in the bundled
         // DejaVuSansMono; a --font override lacking them would show tofu.
-        ImGui::TextDisabled("select a body or station:");
+        ImGui::TextDisabled("select a body, station or site:");
         ImGui::Separator();
 
         // Tree list on the left (narrow 1/3), dossier on the right. Two side-by-side children
@@ -11325,8 +11355,10 @@ void drawResearchAtlas(Game &g) {
                                         ImGuiTableColumnFlags_WidthStretch);
                 /* A station has no research tier, no approach Δv and no study slots --
                    its dossier is where it IS, which is all in row->facts. Printing the
-                   three body rows would be three dashes pretending to be measurements. */
-                if(!row->station) {
+                   three body rows would be three dashes pretending to be measurements.
+                   Neither does a ground site (#1294): a strip is not a destination with a
+                   transfer Δv, it is a place on a body the player is already standing on. */
+                if(!row->station && !row->site) {
                     // research weight (the exact × is a tooltip on the word)
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
@@ -11380,6 +11412,14 @@ void dumpAtlas(Game &g) {
                should not have to guess where it ends. */
             printf("[atlas]   station id=%s kind=%s name=\"%s\"\n",
                    r.rawName.c_str(), r.stationKind.c_str(), r.title.c_str());
+        } else if(r.site) {
+            /* A ground site (#1294), in siteRowLabel's words (#1282). Deliberately NOT
+               "station": #886's case holds the atlas's station rows equal to the map's
+               marks, and a strip is not one of those. `id` is the building id, which is
+               what find_launch_site and the save resolve, while `name` is what the player
+               reads -- both, because a case pins the id and a human reads the name. */
+            printf("[atlas]   site id=%s kind=%s name=\"%s\"\n",
+                   r.rawName.c_str(), r.stationKind.c_str(), r.title.c_str());
         } else {
             printf("[atlas] %s weight=%s approach_dv=%ld discovered=%d%%",
                    r.rawName.c_str(), r.valueWord.c_str(), r.dv, r.discovered);
@@ -11387,10 +11427,12 @@ void dumpAtlas(Game &g) {
                can read. Omitted at zero: most bodies have none, and printing 0 on all of
                them would be noise in a 40-row dump. */
             if(r.stations > 0) { printf(" stations=%d", r.stations); }
+            // The count of strips and pads under the body, same rule (#1294).
+            if(r.sites > 0) { printf(" sites=%d", r.sites); }
             printf("\n");
         }
         // A station's facts sit one rung deeper, the way its row does in the tree.
-        const char *ind = r.station ? "    " : "  ";
+        const char *ind = (r.station || r.site) ? "    " : "  ";
         for(const AtlasFact &fa : r.facts) {
             if(fa.header) { printf("[atlas] %s[%s]\n", ind, fa.label.c_str()); }
             // 26 wide: the longest label is now "ground anchor (sea level)" at 25 (#793), which

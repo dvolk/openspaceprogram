@@ -350,7 +350,7 @@ judgement. Select by number, name or path, e.g.
 | `science/830-the-dossier-carries-the-lag-beside-the-swing-it-modifies.txt` | invariant | A world the shipped catalogue gives a ground phase lag says so in the same block as the swing it bends -- the knob in radians of phase, how far past its sun its hottest ground can sit, and the measured solar day that converts the two -- while the swing itself stays the law's two ends, so the identity that ties those ends still closes, AND the block prints what the lag leaves: an equator-at-equinox pair strictly inside the law's ends and narrowing as the knob grows. |
 | `science/840-a-lagged-summit-prices-the-forcing-its-own-world-wears.txt` | invariant | On a world that authors both a phase lag and a height term, the atlas's summit row is the temperature pair that world's sea-level equator actually wears at that epoch, moved down by the lapse -- not the law's two ends moved down, which on AltoFrio read 97.2 to 319.9 K against a Surface Map painting 99.19 to 316.53: a summit colder than the coldest pixel and hotter than the hottest one. |
 
-## vab (52)
+## vab (51)
 
 | case | kind | pins |
 |---|---|---|
@@ -405,7 +405,6 @@ judgement. Select by number, name or path, e.g.
 | `vab/1151-d-a-port-armed-over-a-port-turns-itself-over.txt` | invariant | A click aimed at a stack node puts the armed part on that node, and a docking port armed over another port takes the other end on its own until Z says otherwise. |
 | `vab/1170-cylinder-capsule-root-place.txt` | invariant | The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass. |
 | `vab/1229-a-fitted-ortho-views.txt` | invariant | Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box. |
-| `vab/1294-a-the-site-row-says-which-way-the-strip-points.txt` | invariant | The VAB site row states the chosen strip's bearing and crosswind, the bearing is the heading the hull spawns at, and a pad dashes. |
 
 ## save (62)
 
@@ -474,7 +473,7 @@ judgement. Select by number, name or path, e.g.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (84)
+## ui (85)
 
 | case | kind | pins |
 |---|---|---|
@@ -560,6 +559,7 @@ judgement. Select by number, name or path, e.g.
 | `ui/1207-jet-card-says-why-it-makes-what-it-makes.txt` | invariant | Click the skiff's engine in flight and the engine answers for itself: 2.40 kN of push, 0.021 kg/s of fuel, 3.7 kg/s of air, a 700 m/s wake, bound by its own nozzle -- and beside it the mouth that number is metered against, 0.02 m2 authored with 0% of it reaching the flow, because the pod and tank stand in front of it. The card's static lines say the two facts a builder chooses a jet on: the mouth is 10% of the part's own 0.20 m2 disc, and its thrust falls to nothing at 700 m/s. |
 | `ui/1249-a-the-target-combo-can-clear-back-to-no-target.txt` | invariant | Clicking the none row in the Target combo clears the selection, and the transfer solves stop. |
 | `ui/1282-a-the-target-combo-says-which-rows-are-runways.txt` | invariant | Ground rows in the Target combo read [runway] or [pad]; the plain name still selects. |
+| `ui/1294-a-the-atlas-names-every-strip-and-which-way-it-points.txt` | invariant | The System Atlas lists every ground site under its body, and a runway's dossier gives the bearing the hull really spawns at plus the wind split along and across its deck. |
 | `ui/1300-a-title-and-hub-name-the-world-behind-them.txt` | invariant | The title menu and the Space Center menu each print the body their backdrop camera stands over, in a gray line under the version string. |
 | `ui/1300-b-the-title-footer-names-whatever-body-the-title-picked.txt` | invariant | With no --title-body, the parenthesised line on the title menu names the body the backdrop camera was parked on, whatever the random pick turned out to be. |
 

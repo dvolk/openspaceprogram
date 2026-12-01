@@ -399,19 +399,21 @@ struct AtlasFact {
 
 // One pre-built System Atlas row (the lab renders these; see buildAtlasRows
 // for the discovered% definition and its limits). A body row is followed by one
-// row per station hanging off that body (#886): same list, same dump, so a
-// station cannot be in one face and not the other.
+// row per station hanging off that body (#886) and one per site standing on it
+// (#1294): same list, same dump, so a station cannot be in one face and not the other.
 struct AtlasRow {
-    std::string rawName;      // selection key: a body name, or a station's building id
-    std::string title;        // the dossier heading: body name, or a station's display name
+    std::string rawName;      // selection key: a body name, or a sub-row's building id
+    std::string title;        // the dossier heading: body name, or a sub-row's display name
     std::string name;         // indented + "(home)"/"(S)" marker (display)
-    std::string valueWord;    // "notable" etc. (a station row leaves this empty)
+    std::string valueWord;    // "notable" etc. (a sub-row leaves this empty)
     double valueExact = 0.0;  // the raw science_mult (tooltip)
     long dv = 0;              // approach Δv (rounded to 50), or 0
     int discovered = 0;       // 0-100
     bool station = false;     // a station sub-row: no research tier, no approach, no %
-    std::string stationKind;  // a station row: "orbit" or "air" -- --mapbldg's words (#872)
+    bool site = false;        // a ground sub-row (strip / pad): likewise, and not map-marked
+    std::string stationKind;  // a sub-row: "orbit" / "air" (#872) or "runway" / "pad" (#1282)
     int stations = 0;         // a body row: how many station rows follow it (the "(S)" marker)
+    int sites = 0;            // a body row: how many ground rows follow it (#1294)
     std::vector<AtlasFact> facts;
 };
 

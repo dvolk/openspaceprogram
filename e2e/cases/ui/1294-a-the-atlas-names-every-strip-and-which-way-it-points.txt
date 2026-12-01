@@ -1,0 +1,134 @@
+# A strip is worth choosing, and the game has never said anything about it. Earth
+# authors ONE surface wind for the whole planet -- 5 m/s due east at sea level, rising
+# to 40 m/s at the 11 km jet -- so whether the strip you picked lies along that wind or
+# across it is settled before the roll starts, and it is not cosmetic: #1290's wheel
+# tables show a shipped spaceplane losing a wheel and coming down on its nose once a few
+# m/s sideways arrive at the moment of rotation. Projected onto the twenty shipped Earth
+# strips at their own deck heights, the share ACROSS the deck runs from 0.1 m/s at
+# O'Hare to 4.8 at Frankfurt -- and the atlas is where a player reads that off, because
+# the VAB top bar is already crowded and a site's facts are reference material rather
+# than launch flow.
+#
+# So the System Atlas lists the buildings that stand ON a body, not just the ones
+# hanging in its sky (#886), and a runway's dossier says which way it points and how the
+# wind splits along and across its deck. The --atlas-dump face is the witness here: the
+# rows are pre-built strings (buildAtlasRows) that the window and the dump print
+# verbatim, so pinning the dump pins the window without scripting it.
+#
+# The bearing is DERIVED, not authored. stripWind() (src/buildings.h) reads the deck
+# axis out of the pose matrix; the authored heading_deg is a spin about local up off
+# faceAlong's discrete axis pick, which is not a compass reading (#1279 -- Heathrow
+# authors 10.0 and the game stands a hull there at 259.7). The RUNWAY spawn branch
+# points a gear'd hull's nose along that same axis (src/vehicle.cpp:1305), so the atlas
+# row's figure and the spawned hull's hdg= are ONE quantity measured two ways. That
+# agreement is what makes the row checkable instead of decorative, which is why this
+# case still drives a real launch onto Heathrow: the dump alone would keep a plausible
+# fiction green.
+#
+# The wind pair is the sim's own vector split, sampled where the deck is -- not at sea
+# level. Heathrow stands 13 m ASL, so its pair closes on 5.04 m/s; KSC's runway stands
+# ~260 m ASL and reads 5.8 there (tmp/night14/atlas_ksp.log), which is the interpolation
+# between the surface row and the jet row, not a second wind.
+#
+# Absences: a pad's dossier prints no strip rows at all -- the row's own kind=pad is the
+# answer, and fourteen "strip bearing -" lines would be noise. The wind pair DOES dash
+# ("-") on a body with no wind table, and no shipped witness exists for that arm: every
+# RUNWAY-flagged site in either shipped system stands on a body that authors wind
+# (Earth's twenty, Kerbin's six), and the sites on windless bodies (Moho, Duna) are
+# pads, which stop before the pair. tests/test_buildings.cpp pins the windless flag on a
+# hand-built body instead.
+NAME atlas-names-every-strip-and-which-way-it-points
+CLAIM The System Atlas lists every ground site under its body, and a runway's dossier gives the bearing the hull really spawns at plus the wind split along and across its deck.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --timeout 22 --info-log --orbit-interval 1
+ARGS --atlas-dump 3000
+# Reached the way a player reaches a strip: Title Menu -> New Game -> Start, the 4 key,
+# filter + row + Load to get a gear'd hull into the build, then the site dropdown.
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --ui-type 4600,"VAB TopBar/##vehfilter",spaceplane
+ARGS --ui-click 5100,"VAB TopBar/##vabload"
+ARGS --ui-click 5700,"spaceplane"
+ARGS --ui-click 6300,"VAB TopBar/Load"
+ARGS --ui-click 7000,"VAB TopBar/##vabsite"
+ARGS --ui-click 7500,"##Combo_00/[runway] Heathrow"
+ARGS --ui-click 10500,"VAB TopBar/LAUNCH"
+EXPECT [vab] launched 'spaceplane' (27 parts)
+EXPECT [scene] vab -> flight (enterFlight)
+# Every ground site the system has, once each, under the body it stands on. Earth's 34
+# (14 pads + 20 strips); the solar system's one Venus building is a driven platform, so
+# it is a station row (#886) and not a site row.
+EXPECT [atlas] Earth weight=routine approach_dv=0 discovered=0% sites=34
+EXPECT [atlas]   site id=heathrow kind=runway name="Heathrow"
+EXPECT [atlas]     strip bearing              259.7 deg
+EXPECT [atlas]     wind along deck            5.0 m/s headwind
+EXPECT [atlas]     wind across deck           0.9 m/s from the right
+EXPECT [atlas]   site id=baikonur kind=pad name="Baikonur"
+FORBID strip bearing              0.0 deg
+FORBID FAILED
+CHECK len(surf) >= 3
+# The pick reached Heathrow (its authored 51.3726,-0.4375 lands here at the row the
+# survey printed), so the strip the dossier described is the strip the hull stands on.
+CHECK all(abs(s["lat"] - 51.372609) < 0.01 and abs(s["lon"] - 359.56258) < 0.01 for s in surf)
+CHECK all(s["sit"] == "landed" for s in surf)
+# A site row is not a body row: it has no research tier, no approach delta-v and no
+# surveyed %, so its header must not print the body header's fields at all. Without
+# this, the two row kinds could collapse into one printf with dashes in the blanks.
+CHECK not re.search(r"\[atlas\]   site [^\n]*(weight=|approach_dv=|discovered=)", out)
+# One row per site, no site listed under two bodies, none missing: 34 in the whole dump,
+# and all of them inside Earth's block (the block runs to the next body header).
+CHECK len(re.findall(r"\[atlas\]   site id=", out)) == 34
+CHECK (lambda e: len(re.findall(r"\[atlas\]   site id=", e)) == 34)(re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+CHECK len(re.findall(r"\[atlas\]   site id=\S+ kind=runway", out)) == 20
+CHECK len(re.findall(r"\[atlas\]   site id=\S+ kind=pad", out)) == 14
+# The dossier block is the run of five-space-indented [atlas] lines after the row header;
+# the indent IS the tree, so it ends by construction at the next row. Do not "tidy" this
+# into `.*` with re.S -- greedy dot eats the rest of the dump and the capture lands in
+# some later site's facts, where the same label names a different strip.
+CHECK (lambda b: re.search(r"about\s+Earth", b) and re.search(r"deck length\s+900\.0 m", b) and re.search(r"launch pad\s+yes", b))(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
+# THE claim: the dossier's bearing is the heading the spawned hull stands at. surf[0] is
+# the first row after enterFlight, i.e. the spawn pose before any weathervaning. Delete
+# the derived-bearing path and quote the authored heading_deg instead and this fires
+# while every literal in the case above stays green -- the literals only say the code
+# printed its own arithmetic.
+CHECK (lambda b, s: abs(float(re.search(r"strip bearing\s+([-\d.]+) deg", b).group(1)) - s[0]["hdg"]) < 0.05)(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1), surf)
+# And the two wind figures are that wind SPLIT, not two independent printings: their
+# magnitude is the vector [surfinfo] sampled at the hull, to a tenth. The tenth carries
+# the dossier's own rounding to 0.1 on each leg, not slack in the split.
+CHECK (lambda b, s: abs((float(re.search(r"wind across deck\s+([\d.]+) m/s", b).group(1)) ** 2 + float(re.search(r"wind along deck\s+([\d.]+) m/s", b).group(1)) ** 2) ** 0.5 - (s[0]["wind_east"] ** 2 + s[0]["wind_north"] ** 2) ** 0.5) < 0.1)(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1), surf)
+# The words carry the signs, so each is pinned BESIDE its own magnitude: a hull standing
+# at hdg 259.7 with the wind blowing east is into it, and the push comes across its right
+# side. Pinning the words alone was measured to be enough at Heathrow for one arm and NOT
+# enough for the other: swapping the along/across legs leaves both words unchanged (-0.9
+# still reads "headwind", -4.9 still reads "from the right"), so only the number beside
+# the word fires. The closure CHECK above cannot see a swap at all -- it is magnitude-only.
+CHECK (lambda b: re.search(r"wind along deck\s+[45]\.\d m/s headwind", b) and re.search(r"wind across deck\s+0\.9 m/s from the right", b))(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
+# The lat/lon pair is the same place the telemetry says it is, and it is inverted out of
+# the site's own up direction rather than quoted from an authored table: a radian/degree
+# slip here reads 0.90 deg instead of 51.37 and nothing else in the dossier moves.
+CHECK (lambda b, s: abs(float(re.search(r"latitude\s+([-\d.]+) deg", b).group(1)) - s[0]["lat"]) < 0.01 and abs(float(re.search(r"longitude\s+([-\d.]+) deg", b).group(1)) - s[0]["lon"]) < 0.01)(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1), surf)
+# A pad answers for its location and owes no strip: no strip, deck or wind rows.
+CHECK (lambda b: "strip" not in b and "deck" not in b and re.search(r"launch pad\s+yes", b))(re.search(r"\[atlas\]   site id=baikonur[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
+# MUTATION (measured, one edit at a time, one build each; logs tmp/night14/mutM*_run.log).
+# - src/buildings.cpp, quote the authored spin instead of the pose axis
+#   (sw.bearing_deg = sb.heading_deg): three things fire -- the bearing literal is missing,
+#   FORBID finds "strip bearing 0.0 deg" (O'Hare and Mumbai author 0.0), and the
+#   bearing-vs-hdg CHECK fails. The wind pair and the lat/lon pair stay GREEN: they come
+#   from the axis and the up direction, not from the bearing (tmp/night14/mutM2_run.log).
+#   That CHECK is what turns "the number looks plausible" into a fact.
+# - src/buildings.cpp, swap the along/across legs: the closure CHECK stays green (a swap
+#   preserves the magnitude) and the word-only CHECK stays green too -- -0.9 still reads
+#   "headwind" and -4.9 still reads "from the right" -- so only the EXPECT literal and the
+#   number-beside-the-word CHECK fire (tmp/night14/mutM3_run.log, mutM3b_run.log). Pinning
+#   the words without their magnitudes was not enough; that is why this one reads
+#   "[45]\.\d m/s headwind".
+# - src/gameui.cpp, hand the degrees to fmt_deg (which takes radians): only the lat/lon
+#   CHECK fires, at 2944.68 deg for a hull the telemetry puts at 51.37
+#   (tmp/night14/mutM4_run.log). One CHECK, exactly the one that exists for it.
+# - src/gameui.cpp, print every sub-row as a station (drop s.site = !driven and merge the
+#   two vectors): this case loses all three site EXPECTs and all four row-count CHECKs, and
+#   ui/886 loses its marker, nesting, stations=/sites= and set-equality CHECKs -- the map
+#   still marks only the two driven buildings, which is the disagreement #886 exists to
+#   catch (tmp/night14/mutM1_run.log).

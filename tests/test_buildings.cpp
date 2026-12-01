@@ -1865,7 +1865,7 @@ int main(int argc, char **argv) {
               == "Science outpost #2 #3");
     }
 
-    // --- stripWind: what the VAB site row says about a strip (#1294) -------
+    // --- stripWind: what the atlas's site row says about a strip (#1294) ----
     /* The authored heading_deg is NOT a compass bearing (the earth_airfields note,
        #1279), so the number a player is handed has to come from the pose the spawn
        really stands the hull in. Hand-built here at lon 0 / lat 0, where faceAlong's

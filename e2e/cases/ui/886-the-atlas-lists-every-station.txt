@@ -7,10 +7,12 @@ KIND invariant
 # the lab window and --atlas-dump cannot disagree about which stations exist.
 #
 # What counts as a station here is the SAME set the map marks (collectMapStations, #872): a
-# DRIVEN building -- orbital (station / space dock) or air (balloon platform). A surface pad
-# stays out of the atlas: it has a place on the ground, the Surface Map pins it, and the VAB
-# site picker already lists the ones you can launch from. So one vocabulary across the map,
-# the map dump, and now the atlas: the same predicate, `driven()`.
+# DRIVEN building -- orbital (station / space dock) or air (balloon platform). #1294 later
+# added the buildings that stand ON a body, but as their OWN row kind ("site", printed with
+# siteRowLabel's runway / pad words), so the vocabulary the map and the map dump use for a
+# station stays exactly as wide as it was: the predicate driven() still decides what is a
+# station row, and the set-equality CHECK below is what proves the two faces did not drift
+# apart when the ground sites joined.
 #
 # In the window a station row is one indent deeper than its host, tinted the map's cyan
 # (kStationRgba), and selectable: its dossier is where the thing IS (periapsis/apoapsis alt,
@@ -37,9 +39,16 @@ CHECK re.search(r"\[atlas\] Kerbin weight=\w+ approach_dv=\d+ discovered=\d+% st
 # counting station rows inside Kerbin's block is what pins the tree placement -- the two rows
 # exist elsewhere in this dump too, and two rows in the wrong place would be just as useless.
 CHECK (lambda k: len(re.findall(r"\[atlas\]   station id=", k)) == 2)(re.search(r"\[atlas\] Kerbin weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
-# A body with no station gets neither the count nor a sub-row. Without this, stamping every
-# body with a marker -- or listing a station once per body -- keeps the two CHECKs above green.
+# A body with no station gets neither the count nor a station sub-row. Without this, stamping
+# every body with a marker -- or listing a station once per body -- keeps the two CHECKs above
+# green. Mun has no buildings of either kind, so it stays the clean case; Moho and Duna carry
+# a ground site each, which is ui/1294-a's business, not this one.
 CHECK (lambda m: "stations=" not in m and "[atlas]   station " not in m)(re.search(r"\[atlas\] Mun weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# The two sub-row kinds stay separate in the header too (#1294): Kerbin's body row counts its
+# two stations and its eleven ground sites in different words, and the eleven site rows are
+# under Kerbin rather than scattered. Drop s.site = !driven and every sub-row prints as a
+# station: this fires along with the marker and the set-equality below.
+CHECK (lambda k: re.search(r" stations=2 sites=11", k) and len(re.findall(r"\[atlas\]   site id=", k)) == 11)(re.search(r"\[atlas\] Kerbin weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
 # The atlas and the map answer for the same buildings (#872), so the two dumps list the same
 # ids. This is the CHECK that says the atlas added the stations rather than a hand-written
 # shortlist: delete collectMapStations' driven() gate, or atlasWalk's, and one side moves.
@@ -72,8 +81,9 @@ CHECK not re.search(r"\[atlas\]   station [^\n]*(weight=|approach_dv=|discovered
 #   #1133 added a Kerbin pad, so today the same mutation reads 7.
 # - Station header printed with the body's fields (weight=/approach_dv=/discovered=): only the
 #   last CHECK (tmp/night3/886_mut_header.log).
-# - driven() gate dropped, so surface pads join the atlas: the marker count (stations=4), the
-#   nesting count and the set-equality against the map all go red -- the map still marks only
-#   the two driven buildings, which is exactly the disagreement this case exists to catch
-#   (tmp/night3/886_mut_gate.log). Same count follows the table: with #1133's polar pad back
-#   that mutation reads stations=5.
+# - Sub-rows merged into one kind (atlasWalk's s.site = !driven dropped, so every building
+#   prints as a station): the marker (Kerbin reads stations=13), the nesting count, the
+#   stations=/sites= CHECK and the set-equality against the map all go red -- the map still
+#   marks only the two driven buildings (tmp/night14/mutM1_run.log). This is the mutation
+#   that used to read "drop the driven() gate so surface pads join the atlas" (#886, before
+#   #1294 gave ground sites their own row kind); the counts follow the shipped table.
