@@ -596,6 +596,11 @@ int main() {
         const Read d = measure(rw, rw.origin + up * 0.2, glm::dvec3(0.0));
         CHECK_TRUE(d.why == Read::AtDeck, "on the deck: no ruler to read");
         CHECK_NEAR(d.along, 0.0, 1e-12, "and no figures behind the refusal");
+        /* Refusing for proximity is not a verdict about the funnel. The reach rule never ran
+           on this row, so glideOk keeps the site's own answer and the card's funnel= says
+           "authored" for the runway it is standing on rather than the lie that a perfectly
+           ordinary strip had stopped reaching it. */
+        CHECK_TRUE(d.glideOk == rw.funnel, "a hull on the deck is not told the funnel is out of reach");
         // Just over the floor is measurable, and the boundary is one answer either way.
         CHECK_TRUE(measure(rw, rw.origin + rw.axis * kMeasureFloorM * 1.01,
                            glm::dvec3(0.0)).why == Read::Measured,
@@ -621,17 +626,19 @@ int main() {
     {
         /* A 3 deg funnel is a plane laid through the threshold. Everything measure() says
            about "above the path" is therefore said IN THAT PLANE, which is fine for a few km
-           and a fiction at a few hundred: the plane falls away from the surface as
-           rho(1 - cos theta), so a hull that holds the plane's height is quietly climbing off
-           the ground, and by the 653 km of Heathrow -> Frankfurt the plane lies 33.5 km UNDER
-           it -- which is where flight/1291-a's row got `above=-25609`, `cdig=-1.00`, `osgn=4`
-           for a hull at 8000 m. The rule measure() applies is the bar's own ruler: answer while
-           the plane's error stays inside ONE full-scale deflection at this distance,
+           and a fiction at a few hundred: a plane tangent to a sphere stands off it rather
+           than hugging it, rising rho(1 - cos theta) ABOVE the ground it is over, so a hull
+           that holds the plane's height is quietly climbing away from the surface. By the
+           653 km of Heathrow -> Frankfurt the plane is 33.5 km in the air -- which is where
+           flight/1291-a's row got `above=-25609`, `cdig=-1.00`, `osgn=4` for a hull standing
+           8000 m up. The rule measure() applies is the bar's own ruler: answer while the
+           plane's error stays inside ONE full-scale deflection at this distance,
            `along * tan(kGlideCdiDeg)`.
            Nothing here asks the code what its boundary is. On a tangent placement (at()) the
            error is a^2 / 2(R+h) and the full scale is a*t, t = tan(kGlideCdiDeg), so the edge
-           solves to a* = 2(R+h)t / (1 - t^2) -- written out by hand below: 20973 m at Kerbin's
-           600 km, 222.5 km on Earth's 6371 km. */
+           solves to a* = 2(R+h)t / (1 - t^2) -- worked out by hand below: 20973 m at Kerbin's
+           600 km and 222.5 km on Earth's 6371 km, for a hull ON the centreline. It is a ratio
+           on along, not a distance, so a hull to one side runs out of bar sooner. */
         constexpr double R = 600000.0;
         const double t = std::tan(kGlideCdiDeg * d2r);
         const double h = 600.0;
@@ -648,24 +655,82 @@ int main() {
            rather than the bar's 1 deg scale -- kGlideCdiDeg's whole reason to exist. */
         CHECK_TRUE(not measure(ks, at(ks, 24000.0, h), glm::dvec3(0.0)).glideOk,
                    "24 km out is a bar wrong by more than it can show");
-        /* And the bound is not an assumption about the geometry: the sag cross-checked from the
-           angle, the way the ticket quoted it, rather than from the difference measure() takes. */
+        /* Where the refusal comes from, recomputed out of the numbers this fixture was built
+           from rather than out of the vectors measure() keeps: a hull 24 km along a horizontal
+           axis and h above a deck at R + h stands sqrt((R+h)^2 + 24000^2) off the body's
+           centre, so its radial height exceeds the deck's by 479.3 m. above= reads h exactly,
+           so the plane stands 479.3 m ABOVE the ground it is over. Same geometry through
+           different arithmetic; what that buys is the sign and the size, which is what the
+           whole rule turns on. */
         const glm::dvec3 hull = at(ks, 24000.0, h);
-        const double rho = glm::length(hull);
-        const double theta = std::acos(glm::dot(up, glm::normalize(hull)));
-        CHECK_NEAR(rho * (1.0 - std::cos(theta)), rho - (R + h), 1e-6,
-                   "the sag is rho(1 - cos theta), by angle");
-        CHECK_NEAR((rho - R) - measure(ks, hull, glm::dvec3(0.0)).above,
-                   rho * (1.0 - std::cos(theta)), 1e-6,
-                   "and the radial height exceeds above= by exactly that sag");
-        /* A hull flying the plane's height at 24 km is 480 m off the ground while the card says
-           nothing of the kind: 480 m against a full scale of 419 m. Out there the bar is the
-           less accurate altimeter, so it says nothing. */
-        CHECK_TRUE(rho - (R + h) > 24000.0 * t, "more than one full scale, so refused");
+        const Read off24 = measure(ks, hull, glm::dvec3(0.0));
+        const double rho = std::sqrt((R + h) * (R + h) + 24000.0 * 24000.0);
+        CHECK_NEAR((rho - R) - off24.above, 479.3, 0.1,
+                   "the plane stands 479 m off the ground at 24 km, not nothing");
+        CHECK_NEAR(rho * (1.0 - (R + h) / rho), (rho - R) - off24.above, 1e-9,
+                   "and rho(1 - cos theta) is that same stand-off taken by angle");
+        /* A hull flying the plane's height at 24 km is 1079 m off the ground, and the card
+           says nothing about it: 479 m of plane against a full scale of 419 m, so out there
+           the bar is the less accurate altimeter of the two. */
+        CHECK(rho - (R + h) > 24000.0 * t, "more than one full scale of the bar, so refused");
+
+        /* A shipped strip has a deck to stand on, and the ruler starts at its THRESHOLD
+           (#1246), so the same algebra moves the edge: a* is the half=0 answer, and a strip of
+           half-length h* brings it in by 2*h* -- 20073 m rather than 20973 at ksc_runway's 450,
+           measured 20073.2 on the law. The (|ref| - |origin|) term inside the stand-off is a
+           further 0.17 m of stand-off, about 10 m of edge: pinned below, at the thinnest margin
+           in this file, because "just measure it from the origin" is otherwise an invisible
+           simplification rather than a change anybody can see. */
+        {
+            Runway deck = ks;
+            deck.half = 450.0;                       // ksc_runway's own length
+            const double deckStar = aStar - 900.0;
+            CHECK_NEAR(deckStar, 20073.4, 0.5, "the edge a 900 m strip puts on Kerbin");
+            CHECK_TRUE(measure(deck, at(deck, deckStar * 0.98 + 450.0, h), glm::dvec3(0.0)).glideOk,
+                       "just inside it, answered");
+            CHECK_TRUE(not measure(deck, at(deck, deckStar * 1.02 + 450.0, h), glm::dvec3(0.0)).glideOk,
+                       "just outside it, refused");
+            CHECK_TRUE(measure(ks, at(ks, deckStar * 1.02, h), glm::dvec3(0.0)).glideOk,
+                       "the same along answers on a point strip: the deck is the difference");
+            CHECK_TRUE(measure(deck, at(deck, 20070.0 + 450.0, h), glm::dvec3(0.0)).glideOk,
+                       "3 m short of the edge, and only because the ruler starts at the threshold");
+            /* Inside the deck's length the reference point walks with the hull, so along is 0
+               there by construction and the ratio has no denominator at all. */
+            CHECK_TRUE(not measure(deck, at(deck, 200.0, 300.0, 5000.0), glm::dvec3(0.0)).glideOk,
+                       "200 m in from the middle of a 900 m deck: no extension line, no answer");
+        }
+        /* Off the centreline the rule is a ratio on along, not a distance: the stand-off
+           follows the hull's GROUND distance while the full scale is only along * t. The same
+           20 km of along, measured two ways -- dead ahead the plane stands 333 m off the
+           ground against a full scale of 349 m, so it answers; 12 km to one side it stands
+           453 m off against the same 349 m, so it does not. Being abeam a strip has always
+           meant a pegged glidescope (pathDeg is near +-90 there), and this is the rule saying
+           so instead of drawing one. flight/1286-a's bed is this case. */
+        CHECK_TRUE(measure(ks, at(ks, 20000.0, h, 0.0), glm::dvec3(0.0)).glideOk,
+                   "20 km dead ahead: 333 m of plane, 349 m of scale, answered");
+        CHECK_TRUE(not measure(ks, at(ks, 20000.0, h, 12000.0), glm::dvec3(0.0)).glideOk,
+                   "the same along with 12 km of cross-track: refused");
+        /* And the floor's teeth, stated as the case it refuses: a hull 5 km straight UP from
+           the middle of the strip is dead on the localizer and its curvature residual is 0,
+           so the bare ratio would answer it -- as if hovering over a runway counted as flying
+           a 3 deg path. pathDeg reads 90 deg there, which is the tell that there is no line. */
+        CHECK_NEAR(measure(ks, at(ks, 0.0, 5000.0), glm::dvec3(0.0)).pathDeg, 90.0, 1e-9,
+                   "straight up over the strip, not down a funnel");
+        CHECK_TRUE(not measure(ks, at(ks, 0.0, 5000.0), glm::dvec3(0.0)).glideOk,
+                   "and the rule declines rather than comparing 0 against 0");
+        /* The floor's teeth, at the range where the bare ratio WOULD answer: 0.5 m out along
+           the extension line and 5 km up puts the hull 2e-7 m off the plane against a full
+           scale of 0.009 m, so the comparison comes out "on the path" on numbers that are all
+           rounding. Under kMeasureFloorM the strip has no ruler at all, and an instrument that
+           answers from rounding is worse than one that says it cannot look. */
+        CHECK_TRUE(not measure(ks, at(ks, 0.5, 5000.0), glm::dvec3(0.0)).glideOk,
+                   "half a metre along is under the ruler, not on the path");
+        CHECK_TRUE(measure(ks, at(ks, 2000.0, 5000.0), glm::dvec3(0.0)).glideOk,
+                   "and 2 km along, same height, is a real answer about the same plane");
 
         /* The reach scales with the body, which a fixed distance in the code would not. Same
-           Earth fixture as the two frame tests: 100 km on that planet answered, 300 km and the
-           653 km leg refused. */
+           Earth fixture as the two frame tests: 100 km on that planet answered, 300 km and
+           anything cross-country refused. */
         constexpr double RE = 6371000.0;
         const glm::dvec3 upD = equirectDir(8.57 * d2r, 50.03 * d2r);   // Frankfurt
         Runway em;
@@ -682,7 +747,11 @@ int main() {
         const glm::dvec3 heathrow = equirectDir(-0.45 * d2r, 51.47 * d2r) * RE;
         const Read r653 = measure(em, heathrow, glm::dvec3(0.0));
         CHECK_TRUE(r653.why == Read::Measured && not r653.glideOk,
-                   "and the leg that filed this ticket is refused");
+                   "and a 653 km leg -- the distance this ticket was filed at -- is refused");
+        /* Not the game's figure for that leg: this hull sits at the deck's own radius, so the
+           raw tangent-plane error here is tens of km, larger than flight/1291-a's -25.6 km for
+           a hull at 8000 m. What is pinned is that the Read keeps the number while refusing to
+           draw a bar out of it. */
         CHECK(std::fabs(r653.glideErr) > 20000.0,
               "the raw figure stays in the Read, huge, because it measures a plane");
     }

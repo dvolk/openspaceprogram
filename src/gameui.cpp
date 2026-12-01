@@ -6980,7 +6980,8 @@ struct HsiDrawn {
     bool latOff = false;    // ...and whether it is past the edge because it was CLAMPED (#1255)
     double latOffX = 0.0;   // the outermost off-scale chevron's apex, same origin as latX
     int latOffN = 0;        // how many chevrons went up
-    bool glide = false;     // the glidescope bar (false = flagged: no authored funnel)
+    bool glide = false;     // the glidescope bar (false = struck out: no funnel, or one that
+                            // stopped reaching this hull -- #1341; funnel= says which)
     double glideY = 0.0;
     bool glideOff = false;  // ditto for the horizontal bar -- the common case, not the rare one
     double glideOffY = 0.0;
@@ -7207,7 +7208,7 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const float latX = c.x + (float)needleLat * CB;
     dl->AddLine(ImVec2(latX, c.y - CB), ImVec2(latX, c.y + CB), barCol, lw + 1.0f);
     drawn.latX = (double)latX - c.x;
-    if(h.funnel && h.glideOk) {
+    if(h.glideOk) {  // which already carries "a funnel is authored": hsi::Read's glideOk
         const float glideY = c.y + (float)needleGlide * CB;
         dl->AddLine(ImVec2(c.x - CB, glideY), ImVec2(c.x + CB, glideY), barCol, lw + 1.0f);
         drawn.glide = true;
@@ -7216,17 +7217,22 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
         /* This axis has no answer, for one of two reasons: the site authors no funnel at all
            (a space-port pad -- a rocket comes down a curve, and "212 m below the 3 deg path"
            would be advice nobody authored), or its funnel is a tangent plane that stopped
-           reaching this hull a long way back (#1341: 653 km out over England the deck's plane
-           lies 33.5 km under the ground, so a hull at 8000 m read 25.6 km BELOW a runway with
-           this bar pegged and four chevrons on the end of it). hsi::kGlideCdiDeg's comment
-           derives the edge -- one full scale of the bar, which is 20.9 km on Kerbin and 222 km
-           on Earth.
+           reaching this hull a long way back (#1341: 653 km out over England that plane stands
+           33.5 km ABOVE the ground it is over, so a hull at 8000 m read 25.6 km BELOW a
+           runway, this bar pegged and four chevrons on the end of it). hsi::kGlideCdiDeg's
+           comment derives the edge -- where the plane's own error reaches one full scale of
+           the bar, which on the centreline is 21 km on Kerbin and 222 km on Earth.
            Slashed corner to corner either way rather than left blank or parked mid-box: a line
            through the middle is exactly the mark a bar makes when it IS on the path, and the
            box's own edges are the same faint colour, so a faint anything in there reads as a
            ruler line. The diagonal reads as a struck-out field, which is what it is. The two
            reasons are not the same sentence to a pilot, and they are not the same token in
-           [hsi] either -- funnel= says which. */
+           [hsi] either -- funnel= says which.
+           The latch goes with the bar. #1272's held answer only means something about the
+           thing it was measuring, and this axis has just stopped measuring anything: without
+           this reset, a stack latched while the plane still reached keeps emphasising an error
+           the card has refused to draw. */
+        g.hud.hsi_off_glide.reset();
         dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
     }
     /* Past the edge (#1255). The box IS the ruler, which is the right design until a needle
@@ -7426,8 +7432,8 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            A pilot reads a picture; a
            case reads a line, and this is the only bridge between them.
            Every one of them dashes when the mark was not drawn: no card, no heading for the
-           rose half, no ground track for the crab dot, no authored funnel for the glidescope
-           bar.
+           rose half, no ground track for the crab dot, no glidescope bar -- either because the
+           site authors no funnel or because its funnel stopped reaching this hull (#1341).
            bear=/place= are a new mark on the card (#1286). bear= is the bearing from the hull
            to the point dist= measures to -- the way to the strip -- and place= the lozenge the
            card drew at it on the rose. They answer a different question from hdg=, which is
@@ -7441,17 +7447,18 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            there is no rose to put it on -- a nose at the local vertical, which is what makes
            viewhdg= dash.
            funnel= says what kind of vertical answer the strip offers: "authored" (a RUNWAY with
-           a 3 deg funnel, this hull inside its reach), "outofreach" (a funnel that exists and a
-           tangent plane that stopped answering further back) or "none" (a site that authors no
-           funnel, or no reading to ask about). The second is #1341: point the card at a field
-           hundreds of km away and every vertical figure on the row is the arithmetic of a plane
-           tangent to the deck, which at 653 km sits 33.5 km under the ground. So glide=, cdig=,
-           glidy=, osgly= and osgn= all dash out there -- the bar is struck on the card, and
-           there is nothing off scale about it. above= and path= do NOT dash: they measure that
-           plane, which stays exactly the plane it is; a case that wants the reach reads funnel=
-           and hsi::kGlideCdiDeg rather than a figure here. Everything the row takes in the
-           HULL's plane or the body's keeps answering at cross-country range: dist=, clos=,
-           bear=, place=, trk=, and the strip's own hdg=/rwy=.
+           a 3 deg funnel this hull lies inside the reach of), "outofreach" (a funnel that exists
+           and a tangent plane that stopped answering further back) or "none" (a site that
+           authors no funnel). A row that refused the reading outright keeps the strip's own
+           verdict -- why= is what says nothing was measured. The second token is #1341: point
+           the card at a field hundreds of km away and every vertical figure on the row is the
+           arithmetic of a plane tangent to the deck, which at 653 km stands 33.5 km ABOVE the
+           ground it is over. So glide=, cdig=, glidy=, osgly= and osgn= all dash out there --
+           the bar is struck on the card, and there is nothing off scale about it. above= and
+           path= do NOT dash: they measure that plane, which stays exactly the plane it is; a
+           case that wants the reach reads funnel= and hsi::kGlideCdiDeg rather than a figure
+           here. Everything the row takes in the HULL's plane or the body's keeps answering at
+           cross-country range: dist=, clos=, bear=, place=, trk=, and the strip's own hdg=/rwy=.
         */
         char trk[48] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
@@ -7473,12 +7480,17 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            with a 3 deg funnel, and this hull inside its reach), "outofreach" (a funnel that
            exists and a tangent plane that stopped meaning anything further back -- #1341, edge
            at hsi::kGlideCdiDeg's one-full-scale line) and "none" (a site that authors no
-           funnel, or no reading to ask about). glide= follows the same verdict rather than
-           h.glideErr: the metres-above-the-funnel figure is a measurement of a plane, so it
-           stays computed in the Read and gets printed only while that plane reaches. */
+           funnel). A row that refused the reading altogether never reaches the reach rule, so
+           it keeps the strip's own verdict; why= is what says there is no reading. glide=
+           follows the BAR rather than the flag: the metres-above-the-plane figure is a
+           measurement that stays computed in the Read either way, and this prints only the
+           rows where a bar actually went up -- the same gate as glidy=, so the figure and the
+           pixel it came from cannot disagree about whether the axis was answered. */
         snprintf(funnels, sizeof funnels, "%s",
-                 h.funnel ? (h.glideOk ? "authored" : "outofreach") : "none");
-        if(h.glideOk) { snprintf(glides, sizeof glides, "%+.1f", h.glideErr); }
+                 !h.funnel ? "none"
+                           : (h.why == hsi::Read::Measured && !h.glideOk) ? "outofreach"
+                                                                          : "authored");
+        if(drawn.glide) { snprintf(glides, sizeof glides, "%+.1f", h.glideErr); }
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
             snprintf(rads, sizeof rads, "%.0f", drawn.rad);

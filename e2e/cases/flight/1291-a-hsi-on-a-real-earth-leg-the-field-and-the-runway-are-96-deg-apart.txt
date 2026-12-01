@@ -37,12 +37,16 @@ KIND invariant
 # THE VERTICAL HALF IS PINNED AS REFUSED, which is what #1341 changed. These rows used to read
 # `glide=-26294`, `cdig=-1.00`, `osgn=4` -- a hull at 8000 m, 25.6 km BELOW a runway's tangent
 # plane, bar pegged, four chevrons of emphasis about an error that does not exist. An authored
-# funnel is a plane laid through the threshold, and 653 km out that plane lies 33.5 km under the
-# ground. hsi.h's reach rule answers while the plane's own error stays inside ONE full-scale
-# deflection of the bar -- 222 km on Earth, 21 km on Kerbin -- and strikes the axis beyond it.
-# The raw figures `above=-25609`, `path=-62.94` still print, because they measure that plane and
-# the plane is still the plane it is; what stops printing is the advice built out of them. Every
-# horizontal answer on the row is still right, and this case still pins those.
+# funnel is a plane laid through the threshold, and a plane tangent to a sphere stands off
+# rather than hugging it: 653 km out that plane is 33.5 km in the AIR. "25.6 km below the path"
+# was a report about where the plane left the ground, not about the hull. hsi.h's reach rule
+# answers while the plane's stand-off stays inside ONE full-scale deflection at this distance
+# -- `along * tan(kGlideCdiDeg)` -- which on the centreline crosses at 222 km on Earth and 21 km
+# on Kerbin, and a good deal sooner off to one side, since being to the side shrinks `along`
+# without shrinking the stand-off. Out here the axis is struck. The raw figures `above=-25609`,
+# `path=-62.94` still print, because they measure that plane and the plane is still the plane it
+# is; what stops printing is the advice built out of them. Every horizontal answer on the row is
+# still right, and this case still pins those.
 #
 # Not pinned here either, because tests/test_hsi.cpp reaches it better: that bearDeg is the
 # great circle's initial bearing, and the hull/deck frame gap in degrees. What this case buys
@@ -106,19 +110,22 @@ CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["latx"] < 0.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
 # The vertical half, REFUSED rather than answered (#1341). Frankfurt authors a 3 deg funnel --
-# it is a RUNWAY, so funnel= is not "none" -- and this hull sits nearly 3x past the reach hsi.h
-# derives from the bar's own full scale (222.5 km on Earth). So the axis is struck: no glide=,
-# no cdig=, no bar pixel, and no chevrons about a 26 km error that is the plane's curvature
-# rather than the hull's altitude. Before this the same rows read `glide=-26294`, `cdig=-1.00`,
-# `osgn=4`, which is the picture the ticket was filed from.
+# it is a RUNWAY, so funnel= is not "none" -- and the plane it authored stopped reaching this
+# hull a very long way back. Read as the ratio hsi.h uses: 13.1 km of along gives a full scale
+# of 13.1 * tan(1 deg) = 229 m, while the plane stands 33.5 km off the ground out here -- 146
+# of them. So the axis is struck: no glide=, no cdig=, no bar pixel, and no chevrons about a
+# 26 km error that is the plane's curvature rather than the hull's altitude. Before this the
+# same rows read `glide=-26294`, `cdig=-1.00`, `osgn=4`, which is the picture the ticket was
+# filed from.
 CHECK all(r["funnel"] == "outofreach" for r in hsi if r["why"] == "measured")
 CHECK all(r["glide"] is None and r["cdig"] is None and r["glidy"] is None for r in hsi if r["why"] == "measured")
 CHECK all(r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
-# The two axes, told apart rather than swept away together: the localizer keeps its stack,
-# because out here the same 33.5 km of curvature is 5 per cent of the 652 km of across while it
-# is 100 per cent of a 34 km funnel height. osln=4 stands while osgn dashes -- if a later change
-# dashes both, or answers neither, this is the pin that says so.
-CHECK all(r["osln"] == 4 and r["osgn"] is None for r in hsi if r["why"] == "measured")
+# The two axes, told apart rather than swept away together. The localizer's figure is an angle
+# inside the deck's own plane -- this hull really is 88.85 deg off the extended centreline of a
+# runway in Germany -- so it has no plane-against-sphere problem to run out of, and its stack
+# stays up. The glidescope's figure is a HEIGHT above a plane, and that is the one that has
+# left the ground behind. osln=4 above stands while osgn= dashes below; if a later change
+# dashes both, or answers neither, those two pins are what say so.
 # And the raw plane figures stay printed, because refusing the advice is not deleting the
 # measurement: measured above -25609.5 .. -25794.2 and path -62.94 .. -63.07 across the run's
 # 10 measured rows. A case reading those with funnel=outofreach knows what they are worth.

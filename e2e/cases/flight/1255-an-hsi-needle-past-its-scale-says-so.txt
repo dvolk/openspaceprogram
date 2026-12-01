@@ -106,5 +106,10 @@ CHECK all(r["cdig"] is None and r["glidy"] is None and r["osgly"] is None and r[
 CHECK all(r["funnel"] == "none" for r in hsi if r["why"] == "measured")
 # A refusal draws no card, so it has no marks at all -- the dash convention, kept.
 CHECK all(r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None for r in hsi if r["why"] != "measured")
+# And a refusal row keeps the honest token: these ticks are before the target is picked, so
+# there is no strip and funnel= says "none". A hull standing ON a runway keeps "authored"
+# rather than claiming its own strip is out of reach -- that half is pinned by
+# tests/test_hsi.cpp, where a hull can be placed at the deck exactly.
+CHECK all(r["funnel"] == "none" for r in hsi if r["why"] != "measured")
 FORBID error:
 FORBID FAILED

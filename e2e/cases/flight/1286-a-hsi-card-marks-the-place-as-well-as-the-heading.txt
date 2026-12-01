@@ -93,13 +93,21 @@ CHECK all(0.0 < r["place"][1] < 0.20 * r["rad"] for r in hsi if r["place"] is no
 # the two marks are more than half a card apart. Round one and square one in different colours
 # is only a fix if a case can see they are not the same mark.
 CHECK all(abs(r["place"][0] - r["crab"][0]) > 0.5 * r["rad"] for r in hsi if r["place"] is not None and r["crab"] is not None)
-# And the approach instrument is still the approach instrument: 5.2 km off the centreline and
-# 255 m along it is 87 deg of localizer, so its bar is pinned at the left edge of its box with
-# the off-scale stack outside it. The place mark answers "which way"; the bars are still the
-# answer to "how would I line up", and neither quietly replaced the other.
+# And the localizer is still the localizer: 5.2 km off the centreline and 255 m along it is 87
+# deg of course error, so its bar is pinned at the left edge of its box with the off-scale stack
+# outside it. The place mark answers "which way to the strip"; the localizer answers "would a
+# landing on this strip be flown from here", and neither quietly replaced the other.
+# The GLIDESCOPE does not answer at this bed, and that is #1341 rather than a regression: 255 m
+# of along is a full scale of 4.4 m, while the 3 deg plane laid out from a strip 5.2 km to one
+# side stands ~22 m off the ground it is over. A hull abeam a runway has never had a glidescope
+# to fly -- pathDeg is near 90 deg there -- and this bed is 87 deg off the localizer for the same
+# reason. Pinned so a later change to the reach rule cannot quietly hand this bed a bar, or take
+# the localizer's stack away with the glidescope's.
 CHECK all(r["off"] > 80.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["latx"] < 0.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
+CHECK all(r["funnel"] == "outofreach" for r in hsi if r["why"] == "measured")
+CHECK all(r["glide"] is None and r["cdig"] is None and r["glidy"] is None and r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
 FORBID error:
 FORBID FAILED

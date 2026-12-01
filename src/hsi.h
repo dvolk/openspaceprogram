@@ -88,20 +88,28 @@ inline constexpr double kCourseDeg = 2.0;
    the last part of an approach legible. Nothing in the physics reads it. */
 inline constexpr double kGlideCdiDeg = 1.0;
 /* THE FUNNEL HAS A REACH (#1341). An authored funnel is a tangent plane laid through the
-   threshold, and a tangent plane falls away from a spherical surface: at the hull's angular
-   distance from the deck, the plane sits R(1 - cos theta) UNDER the ground that hull stands
-   over. Near the deck that is metres; over the 653 km of Heathrow -> Frankfurt it is 33.5 km,
-   which is how a hull at 8000 m got logged 25.6 km below a runway, 63 deg under its own
-   approach line, with the glidescope bar pegged and four chevrons shouting about it. No sum
-   was wrong -- the frame stops answering at some range, and the ruler to ask that question
-   with is the bar's own. kGlideCdiDeg IS a full-scale deflection, so the funnel reaches while
-   the plane's own error stays inside one full scale at this distance, `along *
-   tan(kGlideCdiDeg)`, and answers nothing beyond it. Solving R(1 - cos theta) = R theta
-   tan(kGlideCdiDeg) puts the edge at theta ~ 2 * kGlideCdiDeg in radians: 20.9 km on Kerbin,
-   222 km on Earth, and the 653 km leg far outside it. That is #1255's claim -- an error bigger
-   than the ruler should say so -- turned from the figure onto the frame: past here the bar
-   would be wrong by more than the bar can show. No constant of its own, because kGlideCdiDeg
-   already is the scale. */
+   threshold, and a tangent plane stands off a spherical surface rather than hugging it: at the
+   hull's angular distance from the deck, the plane is rho(1 - cos theta) ABOVE the ground the
+   hull is over. Near the deck that is centimetres; over the 653 km of Heathrow -> Frankfurt it
+   is 33.5 km, which is how a hull at 8000 m got logged 25.6 km below a runway -- 63 deg under
+   its own approach line, bar pegged, four chevrons shouting about it. No sum was wrong; the
+   frame stops answering at some range.
+   The ruler to ask that with is the bar's own. kGlideCdiDeg IS a full-scale deflection, so the
+   funnel answers while the plane's stand-off stays inside one full scale AT THIS DISTANCE:
+   `sag <= along * tan(kGlideCdiDeg)`. Note that is a ratio, not a distance. Straight out the
+   threshold's end it crosses at along ~ 2 R kGlideCdiDeg(in radians) -- 21 km at Kerbin, 222 km
+   at Earth, and the 653 km leg far outside it -- but off the axis `along` shrinks while the
+   stand-off does not, so a hull abeam the threshold is refused at almost any range:
+   flight/1286-a's bed sits 7.7 km from ksc_runway and loses the bar. That is the answer rather
+   than a side effect, because at abeam the path angle is near +-90 deg and the bar there is
+   already a pegged needle with a stack on the end of it; a real glidescope's coverage volume
+   stops well short of it too. And inside the deck's own length `along` is 0 by construction,
+   where the criterion would otherwise hang on the sign of a difference between two ~600 km
+   lengths, so it is refused outright, on the same "no ruler here" floor (kMeasureFloorM) that
+   measure() already applies to the distance.
+   This is #1255's claim -- an error bigger than the ruler should say so -- turned from the
+   figure onto the frame: past here the bar would be wrong by more than the bar can show. No
+   constant of its own, because kGlideCdiDeg already is the scale. */
 /* Below this horizontal speed the ground track has no direction to compare against the
    strip, so trackErrDeg would be the contact solver's jitter rather than a heading. The
    game asks this question twice elsewhere -- kAoAFlowFloor for a flow, kConicSpeedFloor
@@ -178,17 +186,23 @@ struct Read {
        line out to this hull, + = the hull sits right of it. It is the angular form of
        across, and the one that means anything at range -- kCourseDeg is the band. */
     double offCourseDeg = 0.0;
-    /* How high the strip sits above the horizon as seen from here. On a 3 deg funnel
-       this reads 3.0 the whole way in, which is what makes it distance-free and why a
-       glidescope is drawn this way rather than as a height. */
+    /* How high the strip's path sits above the horizon as seen from here. On a 3 deg funnel
+       this reads 3.0 the whole way in while the plane reaches, which is what makes it
+       distance-free and why a glidescope is drawn this way rather than as a height. Past the
+       reach at kGlideCdiDeg it is still the plane's own angle; it has just stopped saying
+       anything about the ground the hull is over. */
     double pathDeg = 0.0;
-    /* m above (+) the authored funnel; only meaningful when the Runway has one. */
+    /* m above (+) the deck's tangent plane, measured along the extension line. The raw
+       figure -- whether the card acts on it is glideOk's decision, taken next to it. */
     double glideErr = 0.0;
-    /* Does the funnel reach this hull at all? False for a site that authors none, and for a
-       strip whose tangent plane has fallen further than one full scale of the glidescope bar
-       (#1341, by kGlideCdiDeg). glideErr stays the raw tangent-plane figure either way -- it
-       is a measurement of a plane, not advice about a flight path -- and this is the flag that
-       says whether the card may draw a bar out of it, or say that this axis has no answer. */
+    /* Does the strip's funnel answer this hull? A site that authors no funnel never does. For
+       a hull the ruler can place, it also goes false inside the deck's length (there is no
+       extension line yet to be off the path of) and past the plane's reach -- the range at
+       which that plane stands one full scale of the glidescope bar off the ground it is over
+       (#1341, by kGlideCdiDeg). A row that refused for proximity keeps the site's own verdict,
+       since the reach rule never ran on it. glideErr stays the tangent-plane figure either
+       way: it measures a plane, not a flight path. The card draws a bar on the answering rows
+       and says the axis is blank on the rest. */
     bool glideOk = false;
     /* The ground track against straight-in at this end: + = tracking to the right of
        the direction of flight that landing here takes. False when there is no ground
@@ -234,8 +248,11 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     /* Carried straight through: the card needs to know whether the glidescope bar is a
        measurement or a flag, and that is a fact about the site rather than about the
        hull. Set before the early return, since a hull standing on the deck still wants to
-       be told what kind of site it is standing on. */
+       be told what kind of site it is standing on -- glideOk with it, so a row that refused
+       for proximity does not report its strip's funnel as being out of reach. The reach
+       rule at the bottom of this function overwrites it for any hull it can place. */
     r.funnel = rw.funnel;
+    r.glideOk = rw.funnel;
     const glm::dvec3 up = glm::normalize(rw.up);
     glm::dvec3 axis = glm::normalize(rw.axis);
     /* buildingOrient spins about up and buildingair builds from an ENU basis, so the
@@ -301,14 +318,20 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     r.pathDeg = std::atan2(r.above, r.along) * r2d;
     if(rw.funnel) {
         r.glideErr = r.above - r.along * std::tan(kGlideDeg * d2r);
-        /* How far the deck's tangent plane has fallen under the surface this hull stands over.
-           Written as radial height minus deck-plane height rather than R(1 - cos theta): the
-           same quantity, no angle to take, and non-negative by construction (to first order it
-           is |v_perp|^2 / 2R, ref and origin being on the same plane since axis is perp to up).
-           One full scale of the bar at this distance is along * tan(kGlideCdiDeg); past that
-           the bar would be wrong by more than it can show, so it stops being drawn (#1341). */
+        /* How far the deck's tangent plane stands ABOVE the surface this hull is over.
+           Written as radial height minus deck-plane height rather than rho(1 - cos theta):
+           no angle to take, and it measures from the same reference `along` is measured
+           from, which matters for a strip -- the ruler starts at its threshold, not its
+           middle (#1246). The floor on along is not decoration: at along 0 the criterion
+           degenerates into "is this hull's curvature residual <= 0", which answers a hull
+           hovering 5 km straight above the middle of the strip as if it were on a 3 deg
+           path. pathDeg is 90 deg there -- there is no extension line to be off the path of,
+           so the rule declines rather than comparing a curvature remainder against zero.
+           Otherwise: one full scale of the bar at this distance is along * tan(kGlideCdiDeg),
+           and past that the bar would be wrong by more than it can show (#1341). */
         const double sag = (glm::length(hullPos) - glm::length(ref)) - r.above;
-        r.glideOk = sag <= r.along * std::tan(kGlideCdiDeg * d2r);
+        r.glideOk = r.along > kMeasureFloorM
+                 && sag <= r.along * std::tan(kGlideCdiDeg * d2r);
     }
 
     const glm::dvec3 east = equirectEast(up);
