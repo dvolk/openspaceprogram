@@ -383,9 +383,13 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 //       or --at LAT,LON[,HEADING] (repeatable) to grade asked points instead
 //       of sweeping a lattice (#1281). --grid pins the lattice so widening --near
 //   searches more ground at the same phase instead of moving every point off the
-//   places already measured (#1340); --jobs splits the lattice rows and then the
-//   candidate list over cores, and costs nothing but cores, so it stays off unless
-//   asked for (#1339, #1344).
+//   places already measured (#1340) -- though the printed SITES still change, since
+//   the spacing filter is a fraction of the radius and flattest-first then has a
+//   bigger pool: 300/600/1300 km around KSC at --grid 0.2292 share one lattice
+//   (49627 of 206570 of 968226 points) and print 12 sites each, 15/30/65 km apart.
+//   Follow one site across widening sweeps by its lat/lon, not its rank.
+//   --jobs splits the lattice rows and then the candidate list over cores, and costs
+//   nothing but cores, so it stays off unless asked for (#1339, #1344).
 //
 // Where a strip can go is the same question check_pad_grounding asks about a
 // shipped site: the deck must not step more than the strip budget from one end
