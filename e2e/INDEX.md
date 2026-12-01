@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (2)
+## known-red (3)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -30,6 +30,7 @@ witness that stopped witnessing asserts nothing.
 |---|---|---|
 | `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
+| `flight/1236-xr2-takes-off-and-holds-its-line.txt` | #1332 | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
 
 ## flight (243)
 

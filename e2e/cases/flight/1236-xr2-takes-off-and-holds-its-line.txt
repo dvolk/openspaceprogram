@@ -1,6 +1,16 @@
 NAME xr2-takes-off-and-holds-its-line
 CLAIM The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine.
 KIND golden
+# TWO BARS RED, NAMED (#1332). Everything the CLAIM says about the trim and the settling
+# still holds -- AoA stays 2.70..2.90 deg, the phugoid decays, and the second-hundred band
+# measures 628 m -- and two bars do not: the low point after t=120 is 1952.7 m at t=400.0
+# (the floor here is 2000, the CLAIM says 2.3 km), and one row of 400 credits intake the
+# silhouette should block: `JetA=0.007 m2` at t=8.0 s, still on the deck. Both red at the
+# pre-goal base d3407cac as well, and deterministic (--sim-steps, no wall clock), so the
+# runner files this as an expected red (#1330) rather than a regression. If #1332 decides the
+# envelope is honest, these two numbers move WITH the keyword coming off; if it decides the
+# case is honest, the game starts passing and the run reddens with KNOWN-RED STALE.
+KNOWN-RED #1332
 # WHY THIS CASE EXISTS. #1236 filed the XR-2 as a hull that "dives, climbs 5 km and nearly
 # stalls instead of flying level", blamed FormCp = +2.6..+3.7 m (the along-flow push landing
 # metres in FRONT of the balance point, the #1203 shape) and asked for trim or shape to fix
