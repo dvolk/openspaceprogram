@@ -1784,7 +1784,8 @@ void tick(Game &g) {
            because the window plots MISSION time, so a warp coast stays proportional
            even though the gate is run time; and a load clears the ring
            (Game::clearEphemeralState), so the backwards clock is not the plot's
-           problem either. */
+           problem either. Since v8 the ROW prints both clocks (sim=, #1337), so a
+           reader no longer has to guess the warp factor to divide a difference by. */
         if(g.ship != nullptr) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateRec, now_ms, g.record_interval_ms)) {
@@ -1796,6 +1797,10 @@ void tick(Game &g) {
                 }
                 RecSample s = recSample(*g.ship, g.hud.view,
                                         (now_ms - g.rec.ring_t0_ms) / 1000.0);
+                /* One mission clock, both sinks (#1337): the ring takes it as sim_t
+                   below, and the row prints it as sim= -- the seconds the row's other
+                   columns are already per-second OF, which t= is not above warp 1. */
+                s.sim = g.time;
                 /* The window's Pause drops the ring copy only: the file goes on,
                    and the sampler runs either way, so resuming continues from the
                    state the hull is in NOW rather than leaving a hole the size of

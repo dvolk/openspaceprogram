@@ -29,7 +29,7 @@ ARGS --width 1920 --height 1080 --startship racer,res/ships/racer.json,Moho,pad 
 ARGS --time-accel 1 --sim-steps 2100 --record --record-interval 0.1 --drain-log --no-paint
 EXPECT record:
 EXPECT (one row per 100 ms)
-FILE flights/*.log "#rec v7 channels=t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg q gamma dv_exp grav drag steer burns seams flow veff fpd" "#ship=\"racer\" interval_ms=100" "[rec] t=0.00 "
+FILE flights/*.log "#rec v8 channels=t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg q gamma dv_exp grav drag steer burns seams flow veff fpd sim" "#ship=\"racer\" interval_ms=100" "[rec] t=0.00 "
 FORBID error:
 FORBID record: FAILED
 CHECK len(rec) >= 340

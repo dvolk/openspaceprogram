@@ -110,6 +110,10 @@ static RecSample cruise() {
     s.flow = 0.860;
     s.veff = 122093.0;
     s.fpd = 0.02527;
+    /* #1337: deliberately NOT the same number as s.t. The row's two clocks agree only
+       at warp 1, and every pinned row below prints both, so a writer that printed the
+       gate value twice has nowhere to hide. */
+    s.sim = 612.50;
     return s;
 }
 
@@ -117,7 +121,7 @@ static RecSample cruise() {
 // apart from each other by a digit and hide a real ordering bug.
 static const char *kTail = " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4"
                            " drag=140.7 steer=38.5 burns=3 seams=0"
-                           " flow=0.86000 veff=122093.0 fpd=0.02527";
+                           " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50";
 
 int main() {
     // --- a full reading, exactly as printed -------------------------------
@@ -133,7 +137,7 @@ int main() {
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
               " steer=38.5 burns=3 seams=0"
-              " flow=0.86000 veff=122093.0 fpd=0.02527");
+              " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     // --- on the ground: no air, so no flow group either -------------------
     // The air-relative readings are meaningless with rho = 0, and the flow
@@ -162,6 +166,7 @@ int main() {
        overboard. The row pins all three together below. */
     pad.flow = 0.0;
     pad.veff = pad.fpd = NAN;
+    pad.sim = 0.0;   // parked at T+0: both clocks read zero here (#1337)
     CHECK_ROW(pad,
               "t=0.00 alt_asl=0.0 alt_agl=0.0 v=0.00 v_surf=0.00 "
               "v_orb=175.00 vs=0.00 hs=0.00 lat=0.000000 lon=0.000000 "
@@ -170,7 +175,7 @@ int main() {
               "aoa=- beta=- cpl=- ind=- side=- sidecp=- blift=- blcp=- chute=0.00 T=- p=- a=- mach=- "
               "mass=6000.0 thr=0.00 stg=0"
               " q=0.0 gamma=- dv_exp=0.0 grav=0.0 drag=0.0 steer=0.0 burns=0 seams=0"
-              " flow=0.00000 veff=- fpd=-");
+              " flow=0.00000 veff=- fpd=- sim=0.00");
 
     // --- #1333: the two fuel ratios and their gates, no flight required ----
     /* recFuel() is the one place veff= and fpd= are worked out, so every combination of
@@ -250,7 +255,7 @@ int main() {
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
               " steer=38.5 burns=3 seams=0"
-              " flow=0.86000 veff=122093.0 fpd=0.02527");
+              " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     // --- a zero is a reading, not a gap ----------------------------------
     // The same rule the v3 columns follow: a hull with nothing spent prints 0 for
@@ -266,7 +271,7 @@ int main() {
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
               " steer=38.5 burns=3 seams=0"
-              " flow=0.86000 veff=122093.0 fpd=0.02527");
+              " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     /* --- a flow with AoA but no yaw (#787) --------------------------------
        Beta's floor is not AoA's: a hull parked nose-up in wind has plenty of flow
@@ -284,7 +289,7 @@ int main() {
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
               " steer=38.5 burns=3 seams=0"
-              " flow=0.86000 veff=122093.0 fpd=0.02527");
+              " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     /* --- a flight path to report, and none (#675) --------------------------
        gamma's floor is not the snapshot's. A hull sitting on a body that does not
@@ -304,7 +309,7 @@ int main() {
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=- dv_exp=2380.5 grav=612.4 drag=140.7"
               " steer=38.5 burns=3 seams=0"
-              " flow=0.86000 veff=122093.0 fpd=0.02527");
+              " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     // --- no snapshot for this hull: the frame group dashes, together ------
     // The physics group is untouched: lastDrag* belongs to the hull whatever the
@@ -325,7 +330,7 @@ int main() {
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=- dv_exp=2380.5 grav=612.4 drag=140.7"
               " steer=38.5 burns=3 seams=0"
-              " flow=0.86000 veff=122093.0 fpd=0.02527");
+              " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     // --- the header's channel list and the row's keys are the same list ----
     {

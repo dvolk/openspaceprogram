@@ -48,13 +48,22 @@
 // kg/s) and the kg burnt per metre travelled through the air (fpd=, kg/m). Until now the
 // trace said what a burn cost in delta-v (dv_exp=) and never said what it cost in propellant.
 // Same append law: a v6 reader keeps every key it knew.
-static const int kRecVersion = 7;
+// v8 (#1337) adds sim=: the MISSION clock (g.time) at the sample, next to the run clock
+// the row has always carried. They are the same number only at warp 1, and every other
+// column in the row is per mission second -- so a reader that takes a difference of t=
+// and divides a mass or speed difference by it gets the warp factor wrong (measured: at
+// warp 10 consecutive rows are 0.1 s apart on t= and 1.0 s apart in flight, and mass=
+// drops 11.3 kg between them while flow= correctly prints 11.36000 kg/s). The gate stays
+// on the run clock on purpose -- a warped coast thins the samples rather than multiplying
+// them -- so the file has to say which seconds each row covers. sim= sits at the END of
+// the row, not beside t=, because the append law outranks adjacency.
+static const int kRecVersion = 8;
 
 // The channels, in row order: the header line's contract with a reader.
 inline const char *recChannels() {
     return "t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc"
            " rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg"
-           " q gamma dv_exp grav drag steer burns seams flow veff fpd";
+           " q gamma dv_exp grav drag steer burns seams flow veff fpd sim";
 }
 
 // The dash rules come from where a number comes from, not from how sure the pass
@@ -75,6 +84,10 @@ inline const char *recChannels() {
 // if that is a NaN, the trace should show it rather than hide it.
 struct RecSample {
     double t = 0.0;        // run seconds: the log clock since THIS trace began
+    double sim = 0.0;      // mission seconds (g.time) at the sample (#1337). The row's
+                           // other columns are per mission second, so a rate read off a
+                           // difference of t= is off by the warp factor; sim= is what to
+                           // subtract. Equal to t= only at warp 1.
     double alt_asl = 0.0;  // metres above the datum (lastDragAlt)
     double alt_agl = 0.0;  // metres above the ground under the hull (ShipView)
     double v = 0.0;        // |velocity in the physics frame| -- [drag]'s |v|
@@ -283,7 +296,7 @@ inline int recRow(const RecSample &s, char *buf, size_t n) {
                                " T=%s p=%s a=%s mach=%s mass=%.1f thr=%.2f stg=%d"
                                " q=%.1f gamma=%s dv_exp=%.1f grav=%.1f drag=%.1f"
                                " steer=%.1f burns=%d seams=%d"
-                               " flow=%.5f veff=%s fpd=%s",
+                               " flow=%.5f veff=%s fpd=%s sim=%.2f",
                                s.t, s.alt_asl, agl_txt, s.v, vsurf_txt, vorb_txt,
                                vs_txt, hs_txt, lat_txt, lon_txt, pit_txt, rol_txt,
                                hdg_txt, s.dv, s.acc, s.rho, s.F, s.L, s.Cd, s.A,
@@ -291,7 +304,7 @@ inline int recRow(const RecSample &s, char *buf, size_t n) {
                                side_txt, sidecp_txt, blift_txt, blcp_txt, s.chute,
                                t_txt, p_txt, a_txt, mach_txt, s.mass, s.thr, s.stg,
                                s.q, gam_txt, s.dv_exp, s.grav, s.drag, s.steer,
-                               s.burns, s.seams, s.flow, veff_txt, fpd_txt);
+                               s.burns, s.seams, s.flow, veff_txt, fpd_txt, s.sim);
     if(wrote < 0 || (size_t)wrote >= n) { return -1; }
     return wrote;
 }
@@ -374,9 +387,10 @@ static const int kRecNumCh = (int)(sizeof(kRecChans) / sizeof(kRecChans[0]));
    sim_t is the mission clock (g.time) at the sample. The window plots against
    it, so a warp coast stays proportional; the SAMPLING GATE stays run time
    (--record-interval, and #987 is the comment that misstates it), which is why
-   the points are sparser under warp rather than more numerous. RecSample::t
-   keeps the run-clock meaning the file's rows have always had, so nothing here
-   changes the file's grammar.
+   the points are sparser under warp rather than more numerous. Since v8 (#1337)
+   the FILE prints both clocks too -- t= the run one, sim= the mission one -- so
+   this field and RecSample::sim are the same reading by construction (tick.cpp
+   stamps the sample once and both sinks take it).
 
    PLOT sim_t, NEVER s.t. s.t is the column the FILE prints, counted from the
    trace's opening (tick.cpp rewrites it per row); a graph that reads it is

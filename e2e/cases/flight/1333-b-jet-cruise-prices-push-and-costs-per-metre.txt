@@ -28,7 +28,7 @@ ARGS --sim-press 500,3000,R
 ARGS --sim-press 500,20000,T
 EXPECT record:
 EXPECT (one row per 250 ms)
-FILE flights/*.log "#rec v7 channels=t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg q gamma dv_exp grav drag steer burns seams flow veff fpd" "#ship=\"skiff\" interval_ms=250" "[rec] t=0.00 "
+FILE flights/*.log "#rec v8 channels=t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg q gamma dv_exp grav drag steer burns seams flow veff fpd sim" "#ship=\"skiff\" interval_ms=250" "[rec] t=0.00 "
 FORBID error:
 FORBID record: FAILED
 CHECK len(rec) == 60

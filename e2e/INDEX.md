@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 551 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 77 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 78 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **652** |
+| | **total** | **653** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (249)
+## flight (250)
 
 | case | kind | pins |
 |---|---|---|
@@ -285,6 +285,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1327-a-a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip.txt` | invariant | A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.922 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it. |
 | `flight/1333-a-vacuum-burn-bills-every-kilogram.txt` | invariant | --record's flow/veff/fpd columns reproduce --drain-log's rate and newtons, account for the mass the hull lost, and stop the instant the burn does. |
 | `flight/1333-b-jet-cruise-prices-push-and-costs-per-metre.txt` | invariant | --record's flow/veff/fpd columns hold up in air: they match --drain-log, fpd divides by airspeed and not ground speed, and the two ratios dash before the engine is lit. |
+| `flight/1337-a-a-warped-trace-says-which-seconds-it-covers.txt` | golden | Every trace row carries the mission clock beside the run clock, so a warped file still says how many seconds of flight its columns are per. |
 
 ## crew (43)
 

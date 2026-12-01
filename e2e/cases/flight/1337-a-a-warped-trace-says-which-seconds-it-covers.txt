@@ -1,0 +1,52 @@
+# A WARPED TRACE SAYS WHICH SECONDS IT COVERS (#1337).
+# The recorder's row gate has always counted the RUN clock (--record-interval of
+# Game::logClockMs), on purpose: a warped coast should thin the samples, not multiply
+# them. But the row printed only that clock, while every other column in the row is per
+# second of FLIGHT. At warp 10 the file therefore stamped rows 0.1 s apart that were
+# 1.0 s apart in flight, and any rate a reader worked out -- mass lost per second, dv
+# per second, the Recorder plot's shape -- came out 10x wrong (100x at rails warp),
+# with nothing in the file saying so. The ring always carried the mission clock
+# alongside (sim_t, #972); since v8 the FILE prints it too, as sim=.
+#
+# Measured on the ticket's own rig -- racer off Moho, --ascent 100e3,
+# --time-accel 10 --record-interval 0.1, 1400 scripted frames:
+#   rows                 233
+#   t=   0.00 -> 23.20   every gap exactly 0.100  (23.2 s of run)
+#   sim= 0.85 -> 232.85  every gap exactly 1.000  (232 s of flight)
+#   burning rows         31, flow= 11.36000 kg/s throughout
+#   hull mass            2100.4 -> 1755.3, so 345.1 kg went overboard
+#   sum(flow x dsim)     352.16 kg   -- the ledger closes (the 7 kg is the two edge
+#                                     rows: a row charges its whole interval, and the
+#                                     burn starts and stops inside one)
+#   sum(flow x dt)        35.22 kg   -- the same arithmetic on the old column is off
+#                                     by the warp factor, which is the bug
+# Worst per-row pairing across an interior pair of burning rows: 0.060 kg, against
+# 11.36 kg of flow in a row -- so the columns agree row by row, not just in total.
+NAME warped-trace-says-which-seconds-it-covers
+CLAIM Every trace row carries the mission clock beside the run clock, so a warped file still says how many seconds of flight its columns are per.
+KIND golden
+ARGS --startship racer,res/ships/racer.json,Moho,pad --ascent 100e3
+ARGS --time-accel 10 --record --record-interval 0.1 --sim-steps 1400 --no-paint
+LIMIT 30
+EXPECT record:
+FORBID error:
+FORBID record: FAILED
+CHECK len(rec) >= 200
+# Both clocks print on every row, and both run forwards.
+CHECK all(r["sim"] is not None and r["t"] is not None for r in rec)
+CHECK all(b["sim"] > a["sim"] and b["t"] > a["t"] for a, b in zip(rec, rec[1:]))
+# The gate is still the run clock: 0.100 s of RUN between rows, exactly as
+# --record-interval says, and 1.000 s of FLIGHT -- the warp factor, 10x.
+CHECK all(abs((b["t"] - a["t"]) - 0.1) < 1e-9 for a, b in zip(rec, rec[1:]))
+CHECK all(abs((b["sim"] - a["sim"]) - 1.0) < 1e-9 for a, b in zip(rec, rec[1:]))
+# So the file covers ten times more flight than its t= column claims.
+CHECK rec[-1]["sim"] > 230.0 and rec[-1]["t"] < 24.0
+# The burn, and the ledger on the clock the columns belong to. A row charges its whole
+# interval, so only the two edge rows are ever off; every interior pair agrees to
+# 0.060 kg against 11.36 kg of flow.
+CHECK sum(1 for r in rec if r["flow"] > 0.0) >= 25
+CHECK all(r["flow"] == 11.360 for r in rec if r["flow"] > 0.0)
+CHECK all(abs((a["mass"] - b["mass"]) - a["flow"] * (b["sim"] - a["sim"])) <= 0.1 for a, b in zip(rec, rec[1:]) if a["flow"] > 0.0 and b["flow"] > 0.0)
+# And the old column still gets it wrong by the warp factor -- pinned so nobody
+# "fixes" sim= by re-scaling t=, which would break the gate's own contract.
+CHECK abs(sum(b["flow"] * (b["t"] - a["t"]) for a, b in zip(rec, rec[1:]) if b["flow"] > 0.0) - (rec[0]["mass"] - rec[-1]["mass"])) > 100.0
