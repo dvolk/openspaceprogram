@@ -4339,6 +4339,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     lastLiftForce = glm::dvec3(0.0);
     lastFlowDrag = 0.0;
     lastFlowLift = 0.0;
+    lastAeroRight = 0.0;
+    lastAeroUp = 0.0;
+    lastAeroNose = 0.0;
     lastLiftVert = 0.0;
     lastUpVert = 0.0;
     lastAeroTorque = glm::dvec3(0.0);
@@ -6015,6 +6018,16 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     const double alongFlow = glm::dot(ftotal, flowHat);
     lastFlowDrag = -alongFlow;
     lastFlowLift = glm::length(ftotal - alongFlow * flowHat);
+    /* The same force on the HULL's axes, because the split above is about the FLOW and
+       cannot answer a ground-handling question: at a couple of degrees of sideslip its
+       perpendicular half is nearly all lift, so nothing on the --drag-log row said which
+       way ACROSS the hull the air pushes (#1290's runway roll-away, #1136's pitch one).
+       The same three axes AoA and Beta are measured against, so this rides on `aeroRight`
+       rather than asking for the basis again: shipRot[0] is up x nose, the physical PORT
+       side, and the aero angles already needed its negative. */
+    lastAeroNose = glm::dot(ftotal, nose);
+    lastAeroUp = glm::dot(ftotal, up);
+    lastAeroRight = glm::dot(ftotal, aeroRight);
     lastLiftForce = lift_total;
     lastLiftVert = glm::dot(lift_total, com / r);
     lastAeroTorque = moment;
@@ -6111,9 +6124,12 @@ double Vehicle::strutGain() {
 /* --ground-log (#1260): one row per contact per SUBSTEP, printed from inside the loops
    that compute the force. --leg-log answers where a wheel is; this answers what it is
    pushing with, which is the question every ground-handling bug asks first ("is it the
-   strut, the tire, or the air?"). arm= is the patch offset from the hull COM in the
-   hull's own [right, up, nose] axes (attitudeBasis, so it reads the same whatever the
-   heading), and Fn=/Ft= split the force along the contact normal and the ground plane.
+   strut, the tire, or the air?"). arm= is the patch offset from the hull COM in
+   attitudeBasis()'s columns (so it reads the same whatever the heading) -- and its first
+   term is along the hull's +X, the pilot's LEFT, exactly as tick.cpp's tauR/tauP/tauY
+   have to translate. So arm=[-0.78 ...] is the STARBOARD main, not the port one; reading
+   it the other way round puts a roll-away on the wrong wheels.
+   Fn=/Ft= split the force along the contact normal and the ground plane.
    One row per contact per substep is a lot of text on purpose: a ride that pins a wheel
    for two substeps is the interesting case, and the flag is meant to be grepped, not
    read. t= is the SUBSTEP's clock (tick.cpp tSub), not the frame's, so consecutive
@@ -6148,7 +6164,7 @@ static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
                              const glm::dvec3 &rel, const glm::dvec3 &n,
                              const glm::dvec3 &F, double compression, double slipM,
                              double gap, double drawgap) {
-    const glm::dmat3 b = v->attitudeBasis();   // columns [right, up, nose]
+    const glm::dmat3 b = v->attitudeBasis();   // columns [port, up, nose]
     const glm::dmat3 toHull = glm::transpose(b);
     const glm::dvec3 arm = toHull * rel;
     const glm::dvec3 tau = glm::cross(rel, F);

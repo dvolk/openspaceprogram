@@ -915,6 +915,22 @@ public:
        still #694's open call. */
     double lastFlowDrag = 0.0;
     double lastFlowLift = 0.0;
+    /* lastAeroForce resolved on the HULL's own axes, in the vocabulary --drag-log's
+       tauR=/tauP=/tauY= and [grndlog]'s arm=[...] already use: +nose along +Z, +up along
+       +Y, and +right the PILOT's right -- attitudeBasis()[0] is up x nose, the physical
+       PORT side (the ShipDef `roll_deg` block's note that faceAlong's +X is the pilot's
+       LEFT), so this is the negative of that column. A sign flipped
+       here survives every magnitude in the log, which is why the bench pins it.
+       The flow split above cannot answer a ground-handling question: it is a split about
+       the FLOW, so at small sideslip its perpendicular half is almost pure lift and says
+       nothing about which way across the hull the air is pushing. #1290's runway roll-away
+       turns on exactly that -- a hull the tires are holding, and a load transfer to one
+       main gear whose direction nothing on the row explained. #1136 asks the same in
+       pitch. These three close on the row's own |F|: sqrt(right^2 + up^2 + nose^2) IS
+       |lastAeroForce|. */
+    double lastAeroRight = 0.0;
+    double lastAeroUp = 0.0;
+    double lastAeroNose = 0.0;
     /* One gate for both readouts of the flow split (#694): --drag-log's Ld= and the F4
        aero window. False means dash, and it dashes on three counts -- no usable flow
        last pass, no along-flow force to divide by, and an along-flow force under a
@@ -2333,7 +2349,7 @@ public:
        `controller` stays the SEAT: the first-person eye sits on that part's top face, the
        boot camera aims its initial focus there, and the Vessel window's home distance
        measures to it. Where you sit and which way the ship points are different questions. */
-    glm::dmat3 attitudeBasis() const;   // == partRot(attitudeRef()), columns [right, up, nose]
+    glm::dmat3 attitudeBasis() const;   // == partRot(attitudeRef()); columns [port, up, nose]
 
     void applyRotationForce(double h);
 

@@ -1,0 +1,42 @@
+# A hull stood INTO the wind gets no push across itself (#1290, the other half).
+#
+# flight/1290-a pins that a JFK spawn -- stood ~60 deg off Earth's due-east surface wind
+# -- is pushed to the pilot's right, and that this is the force behind #1290's runway
+# roll-away (starboard main 13.4 -> 22.4 kN, port main 10.0 -> 0 by t=5.0, then a
+# cartwheel). A pin with only one side proves nothing about the direction, so this is the
+# mirror: O'Hare's spawn heading is 91.4 deg, i.e. straight down that same east wind, and
+# there the row reports next to nothing across the hull even at speed -- Fright -165.0 N
+# at tas 60.5, Beta 0.10 deg -- and the takeoff is clean on the same throttle schedule:
+# all three wheels stay near evenly loaded (16.3 / 12.0 / 11.6 kN at rest, 13.8 / 10.3 /
+# 11.4 at t=6.0) and the ground's net roll torque stays inside +-4.5 kN m through the
+# whole ground roll, against JFK's flip to +558 kN m by t=5.0, the moment its port main
+# lets go.
+#
+# The claim is a RATIO, not a tuned newton value: whatever the airframe's own asymmetry
+# is, it must stay under a tenth of the force that row is already billing, while the JFK
+# rows sit at over half of it. Beta is pinned too, because the ratio only means
+# "into the wind" if the hull actually stayed into its wind.
+#
+# A tenth and not a hundredth, because of what the row actually says at Beta 0.2 deg:
+# Fright -113.2 N against a 2.0 kN total (5.6%). A hull dead into its flow should have no
+# across-hull force at all, so that residual is the same blunt-body asymmetry #1290 is
+# about -- and tests/test_aerosweep measures it as a separate finding: on an exposed box
+# at 200 m/s the across-hull force fits ~beta^1.1 over 2..4 deg, where a crossflow strip
+# would want sin^2. #1237 already owns that exponent question, so this case pins only the
+# comparison: small beside the broadside hull, and Beta kept where the site put it.
+NAME a-hull-pointed-into-the-wind-gets-no-side-push
+CLAIM With the hull stood along Earth's authored surface wind (O'Hare, spawn hdg 91.4), the [drag] row's across-hull force stays under a tenth of the total aero force that row bills at every airspeed the run reaches (tas 5.5 to 105 m/s) -- the mirror of the JFK rows, which sit over half -- and Beta stays inside 2 deg.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --startship sp,res/ships/spaceplane.json,Earth,pad,site=ohare
+ARGS --sim-press 2000,0,O --sim-press 3000,5000,T --timeout 8 --drag-log
+EXPECT [drag]
+FORBID error:
+CHECK len([d for d in drag if d.get("force_right") is not None and d["tas"] > 30.0]) >= 2
+# The hull really is into its wind for these rows: Beta is the angle this force is asked
+# about, so a drifting Beta would make the ratio mean something else entirely.
+CHECK max(abs(d["beta"]) for d in drag if d.get("beta") is not None and d.get("tas") and d["tas"] > 30.0) < 2.0
+# Under a tenth of the total -- against JFK's 4029 N of 7089 N at a similar speed.
+CHECK all(abs(d["force_right"]) < 0.10 * d["F"] for d in drag if d.get("force_right") is not None and d["F"] > 500.0)
+# And the row still closes here, so the smallness is the law, not a dropped column.
+CHECK all(abs((d["force_right"] ** 2 + d["force_up"] ** 2 + d["force_nose"] ** 2) ** 0.5 - d["F"]) < 0.001 * d["F"] for d in drag if d.get("force_right") is not None and d["F"] > 1.0)

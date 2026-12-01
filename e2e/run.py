@@ -803,6 +803,16 @@ DRAG_RE = re.compile(
     # was on. Same lastDragAlphaValid gate as the group above, printed last. %+.1f prints
     # a leading +, so the class carries + as well as -.
     r"(?:\s+(?:tauR=([-+\d.]+) tauP=([-+\d.]+) tauY=([-+\d.]+) Nm|tauR=- tauP=- tauY=-))?"
+    # #1290: Fright=/Fup=/Fnose= -- the aero FORCE resolved on those same hull axes. The
+    # row has |F| (a magnitude) and the flow pair (a split about the FLOW), so at a few
+    # degrees of sideslip nothing said which way ACROSS the hull the air pushes: FlowL=
+    # there is nearly all lift. That is the question a hull standing on its gear asks --
+    # #1290's runway roll-away has the tyres holding 3.4..5.0 kN sideways at Beta -2.7
+    # against 0.31 kN at Beta 0.00, and no column could sit beside the number. +right is
+    # the pilot's right (attitudeBasis()[0] is the port side), and the triple closes on
+    # the row: sqrt(Fright^2 + Fup^2 + Fnose^2) IS |F|. Same gate, printed last.
+    r"(?:\s+(?:Fright=([-+\d.]+) Fup=([-+\d.]+) Fnose=([-+\d.]+) N"
+    r"|Fright=- Fup=- Fnose=-))?"
 )
 # --drag-log's control surfaces (src/tick.cpp): one [ctrl] line under each [drag]
 # line, one "name[index](axis)=±deg" term per surface the aero pass scored. It
@@ -2753,7 +2763,7 @@ def parse_drag(out):
         (t, alt, rho, v, F, L, lup, up, tau, cd, a, aoa, chute, ind,
          beta, cpl, cla, sm, profile, formcp, airT, airP, airA, mach, ld,
          sidecda, sidecp, bodycda, bodycp, jeta, tas, flowl, flowd,
-         tuar, taup, tauy) = m.groups()
+         tuar, taup, tauy, frig, fup, fnose) = m.groups()
         row = {
             # alt_asl: metres above the body's sea-level DATUM, which is NOT the
             # ground and goes negative exactly where rho peaks (#245). Renamed from
@@ -2879,6 +2889,16 @@ def parse_drag(out):
             row["tau_roll"] = float(tuar)
             row["tau_pitch"] = float(taup)
             row["tau_yaw"] = float(tauy)
+        # #1290: the FORCE on those same axes, so a ground roll can set the air's
+        # across-hull push against a wheel's tangential force. "right" is the PILOT's
+        # right (attitudeBasis()[0] is the port column, and tick.cpp negates it). Unlike
+        # flow_lift -- a split about the FLOW, so nearly all lift at small sideslip --
+        # this says which way across the hull the air is pushing, and it closes on "F":
+        # sqrt(force_right^2 + force_up^2 + force_nose^2) == |F| by construction.
+        if frig is not None:
+            row["force_right"] = float(frig)
+            row["force_up"] = float(fup)
+            row["force_nose"] = float(fnose)
         rows.append(row)
     return rows
 

@@ -1620,13 +1620,32 @@ void tick(Game &g) {
                    against hdg. Appended last, like every other [drag] field, so existing
                    parsers keep matching. */
                 if(g.ship->lastDragAlphaValid) {
-                    const glm::dmat3 b = g.ship->attitudeBasis();   // [right, up, nose]
+                    const glm::dmat3 b = g.ship->attitudeBasis();   // [port, up, nose]
                     printf(" tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
                            glm::dot(g.ship->lastAeroTorque, b[2]),
                            glm::dot(g.ship->lastAeroTorque, b[0]),
                            glm::dot(g.ship->lastAeroTorque, b[1]));
                 } else {
                     printf(" tauR=- tauP=- tauY=-");
+                }
+                /* Which way ACROSS the hull the air pushes: the whole aero force resolved
+                   on the hull's own axes, appended last like every other [drag] field.
+                   Nothing on this row could say it before -- |F| is a magnitude and
+                   FlowL= is the flow-plane perpendicular, so at a few degrees of sideslip
+                   that is nearly all lift. #1290's runway roll-away is the case: the tyres
+                   were holding 3.4..5.0 kN sideways at Beta -2.7 against 0.31 kN at Beta
+                   0.00 (no wind, same speed), and no column could sit beside that number.
+                   +right is the PILOT's right (b[0] is the port side, so the store negates
+                   it), +up and +nose the hull's own -- the same vocabulary as tauR/tauP/
+                   tauY and [grndlog]'s arm=, because the reader puts these next to a wheel
+                   load, not next to a flow angle. And the row closes: sqrt(right^2 + up^2
+                   + nose^2) IS the |F| this row printed. Dashed on the same gate. */
+                if(g.ship->lastDragAlphaValid) {
+                    printf(" Fright=%+.1f Fup=%+.1f Fnose=%+.1f N",
+                           g.ship->lastAeroRight, g.ship->lastAeroUp,
+                           g.ship->lastAeroNose);
+                } else {
+                    printf(" Fright=- Fup=- Fnose=-");
                 }
                 printf("\n");
                 // Control surfaces' applied deflections.

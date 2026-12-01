@@ -1,0 +1,53 @@
+# The [drag] row says which way ACROSS the hull the air pushes (#1290).
+#
+# #1290 is a runway roll-away. A spaceplane parked at JFK settles 0.99 deg off level, and
+# once it starts rolling its starboard main (grndlog arm.x -0.82) takes more of the hull
+# (13.4 -> 22.4 kN) while the port main (+0.82) runs out (10.0 -> 0 by t=5.0). With one
+# wheel gone the stance is a line the COM sits on, so there is no roll restoring force left
+# and the hull cartwheels (the nose gear ends up holding 105 kN at t=6.0). What moves the
+# load is a side force times the ~2.1 m from the ground to the COM -- and the [drag] row
+# could not show that force. |F| is a magnitude; FlowL=/FlowD=
+# split about the FLOW, so at a few degrees of sideslip FlowL= is nearly all lift (this
+# rig at t=4.7: FlowL 4320 N of a 6.9 kN total, on a hull 4.9 deg off its flow). The only
+# witnesses were the tyres' tangential force, and a rolling hull spends some of that
+# accelerating itself, so the air could not be separated from the inertia.
+#
+# Fright=/Fup=/Fnose= resolve the WHOLE aero force on the hull's own axes -- the same
+# vocabulary tauR=/tauP=/tauY= and [grndlog]'s arm= use, appended last so every older
+# parser keeps matching. +right is the PILOT's right: attitudeBasis()[0] is up x nose,
+# the physical PORT side, and vehicle.cpp negates it. tests/test_aerosweep pins that sign
+# and the up/nose naming against a bench hull; this case pins the row itself.
+#
+# Closure and direction, never a tuned magnitude:
+#  1. sqrt(Fright^2 + Fup^2 + Fnose^2) IS the |F| the row already printed (by
+#     construction -- one vector, three hull axes).
+#  2. They dash with the flow pair, off the same lastDragAlphaValid gate, so a hull with
+#     no flow to bill never reports a zero-sized side push.
+#  3. JFK's spawn heading stands the hull ~60 deg off Earth's due-east surface wind, and
+#     the push lands on the pilot's RIGHT -- the same side the hull then rolls toward
+#     (roll + drops the right wing, and the right main is the one that ends up carrying
+#     everything). The mirror of this pin, with the hull stood INTO the same wind, is
+#     flight/1290-b.
+#  4. The push grows with the airspeed rather than sitting at a constant wind value:
+#     parked it is the 5.1 m/s of wind paying 494 N, and at tas 43.3 it is 8x that.
+NAME drag-row-says-which-way-across-the-hull-the-air-pushes
+CLAIM The [drag] row resolves the whole aero force on the hull's own axes (Fright=/Fup=/Fnose=), those three close against |F| on every billed row, and on a hull stood broadside to an authored wind the across-hull push is positive (pilot's right) and rises with airspeed.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --startship sp,res/ships/spaceplane.json,Earth,pad,site=jfk
+ARGS --sim-press 2000,0,O --sim-press 3000,5000,T --timeout 6 --drag-log
+EXPECT [drag]
+FORBID error:
+CHECK len([d for d in drag if d.get("force_right") is not None]) >= 4
+# 1. The row closes on itself: the triple's hypotenuse is the force it always printed.
+CHECK all(abs((d["force_right"] ** 2 + d["force_up"] ** 2 + d["force_nose"] ** 2) ** 0.5 - d["F"]) < 0.001 * d["F"] for d in drag if d.get("force_right") is not None and d["F"] > 1.0)
+# 2. Dash discipline: absent exactly when the flow was refused, never a lone zero.
+CHECK all((d.get("force_right") is not None) == (d.get("tas") is not None) for d in drag)
+# 3. Broadside to an east wind at JFK (spawn hdg 330.7), the air pushes the hull to the
+#    pilot's right -- the side that at t=5.0 holds 22.4 kN of the 39.8 kN the three
+#    wheels carry at rest, with nothing left on the other one.
+CHECK all(d["force_right"] > 0.0 for d in drag if d.get("force_right") is not None and d["t"] < 3.0)
+CHECK min(d["force_right"] for d in drag if d.get("force_right") is not None and d["t"] < 3.0) > 100.0
+# 4. And it is the air's speed that pays it, not the wind's: the last billed row (tas ~44
+#    m/s, Beta ~5 deg) is several times the parked figure (tas 5.1, the wind itself).
+CHECK max(d["force_right"] for d in drag if d.get("force_right") is not None) > 5.0 * min(d["force_right"] for d in drag if d.get("force_right") is not None and d["t"] < 3.0)

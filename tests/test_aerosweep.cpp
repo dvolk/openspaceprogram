@@ -235,12 +235,14 @@ static void report(Vehicle *v, double speed, double alpha, double beta) {
            "  A %6.3f Cd %5.3f  Profile %6.4f  Induced %7.4f  CdAtot %7.4f"
            "  CpL %6.3f  FormCp %6.3f  CLa %8.3f  SM %8s  SideCdA %7.3f  SideCp %6.3f"
            "  BodyCdA %+7.3f  BodyCp %+6.3f\n",
-           // Fright: the along-+x force component (the sideslip leg; renamed from
-           // "Side" so it cannot be read as the SideCdA= bill two columns over).
+           // Fright: the PILOT'S-right force component, read straight from the field
+           // --drag-log prints rather than re-deriving it here (renamed from "Side" so it
+           // cannot be read as the SideCdA= bill two columns over; +x is the pilot's LEFT,
+           // so this is the negative of the along-+x term this row used to print).
            speed, alpha, beta, v->lastDragRho,
            v->lastAirV / (v->lastAirA > 0.0 ? v->lastAirA : 1.0),
            v->lastFlowLift, v->lastFlowDrag,
-           glm::dot(v->lastAeroForce, glm::dvec3(1, 0, 0)),
+           v->lastAeroRight,
            glm::length(v->lastAeroTorque),
            v->lastDragArea, v->lastDragCd, v->lastSurfCdA, v->lastInducedCdA,
            v->lastSurfCdA + v->lastInducedCdA
@@ -2000,6 +2002,83 @@ static void test_neutral_fin_alpha_gate() {
     teardown(pb);
 }
 
+/* The --drag-log's Fright=/Fup=/Fnose= columns (#1290): the air's WHOLE force on the
+   hull's own axes. The flow split above it cannot answer a ground-handling question --
+   it splits about the FLOW, so at a few degrees of sideslip its perpendicular half is
+   nearly all lift and says nothing about which way across the hull the air pushes.
+   These pins are conventions, not physics, and that is the point: a mirrored column
+   leaves every magnitude in the log intact and puts a rolling hull's load transfer on
+   the wrong wheels, exactly the trap #1321's nose tick was built to avoid. */
+static void test_force_resolved_on_hull_axes() {
+    printf("== the air's force on the hull's own axes ==\n");
+    Bench b = mkBench();
+    launch(b);
+    fly(b.v, 100.0, 10.0, 15.0);   // nose 10 above the flow; the flow from the pilot's RIGHT
+    const glm::dvec3 F = b.v->lastAeroForce;
+    printf("[axes] |F| %9.2f N  Fright %+9.2f  Fup %+9.2f  Fnose %+9.2f\n",
+           glm::length(F), b.v->lastAeroRight, b.v->lastAeroUp, b.v->lastAeroNose);
+    /* +right is the PILOT's right. attitudeBasis()[0] is up x nose, the PORT side, so the
+       column is the negative of it -- and the sign is the mirror of what
+       test_neutral_fin_alpha_gate pins from the other end (its +4946.76 N of along-+X
+       force at beta 15 is this figure with the opposite name). */
+    CHECK_NEAR(b.v->lastAeroRight, -glm::dot(F, b.v->attitudeBasis()[0]), 1e-9,
+               "Fright is the pilot's RIGHT, i.e. minus attitudeBasis()'s port column");
+    CHECK_TRUE(b.v->lastAeroRight < 0.0,
+               "a sideslip from the pilot's right pushes a blunt hull toward the left");
+    CHECK_NEAR(std::sqrt(b.v->lastAeroRight * b.v->lastAeroRight
+                         + b.v->lastAeroUp * b.v->lastAeroUp
+                         + b.v->lastAeroNose * b.v->lastAeroNose),
+               glm::length(F), 1e-9, "the three columns close on the row's own |F|");
+    /* ... and closing is NOT enough to tell up from nose, so name both signs: at alpha
+       +10 the air holds the hull up and drags it back. Swap the two and the identity
+       above stays green while every runway argument reads its lift as drag. */
+    CHECK_TRUE(b.v->lastAeroUp > 0.0, "the lifting half stands on the +up column");
+    CHECK_TRUE(b.v->lastAeroNose < 0.0, "the dragging half sits on the -nose column");
+    /* The #1290 question at its plainest: is there ANY across-hull force when the hull
+       points into its flow? */
+    fly(b.v, 100.0, 10.0, 0.0);
+    printf("[axes] beta 0: Fright %+9.2f N while FlowL= there is nearly all lift\n",
+           b.v->lastAeroRight);
+    CHECK_NEAR(b.v->lastAeroRight, 0.0, 1e-9, "no sideslip, no across-hull force");
+    /* The exponent, measured on one known box rather than argued: the #947 strip is
+       linear in sin(incidence) (drag.h::sideStripCdA, pinned in test_drag.cpp) and the
+       coefficient beside it is the part's FULL broadside anchor, so the force should
+       grow like sin(beta). Crossflow theory (and the Newtonian pressure on a surface
+       that nearly parallels its flow) says sin^2. Fitting the exponent here so the
+       question carries a number: printed, and pinned only as the law now stands. */
+    printf("[axes] sideslip sweep, one 1x1x2 m box (drag_side 1.0), 200 m/s:\n");
+    const double q200 = 0.5 * b.v->lastDragRho * 200.0 * 200.0;
+    double prevF = 0.0, prevBeta = 0.0, expo24 = 0.0;
+    for(const double beta : { 2.0, 4.0, 8.0, 16.0, 32.0 }) {
+        fly(b.v, 200.0, 0.0, beta);
+        const double F = std::fabs(b.v->lastAeroRight);
+        const double sb = std::sin(beta * std::numbers::pi / 180.0);
+        double expo = 0.0;
+        if(prevBeta > 0.0 && F > 0.0 && prevF > 0.0) {
+            const double s0 = std::sin(prevBeta * std::numbers::pi / 180.0);
+            expo = std::log(F / prevF) / std::log(sb / s0);
+            if(prevBeta == 2.0) { expo24 = expo; }
+        }
+        printf("        beta %5.1f  SideCdA %6.3f m2  Fright %9.1f N  F/(q sin b) %8.3f"
+               "  F/(q sin^2 b) %10.3f  exponent vs previous row %5.2f\n",
+               beta, b.v->lastSideCdA, b.v->lastAeroRight,
+               F / (q200 * sb), F / (q200 * sb * sb), expo);
+        prevF = F; prevBeta = beta;
+    }
+    /* Pinned as the law now stands, in the shape #1237 asks about: the exponent fitted
+       between 2 and 4 deg of sideslip is ~1.1, so the across-hull force grows like
+       sin(beta), while a surface that nearly parallels its flow (Newtonian Cp = 2 sin^2,
+       and crossflow theory the same way) wants ~2 -- at 2 deg that is a factor of a
+       dozen too much. SideCdA prints 0.000 across this sweep because the pod is EXPOSED
+       and #947 refuses an exposed part its flank strip, so every newton of this lateral
+       force is the union bill pointed sideways: the frontal disc times sin(beta), which
+       is what #1237 calls "its side is priced like its front". Answer the exponent and
+       this pin reddens, which is the point of pinning it. */
+    CHECK_NEAR(expo24, 1.1, 0.05,
+               "the across-hull force is linear in sideslip today (fitted 2..4 deg)");
+    teardown(b);
+}
+
 int main() {
     test_surface_sweep();
     test_lift_system_merge();
@@ -2015,6 +2094,7 @@ int main() {
     test_every_jet_affords_its_exhaust();
     test_rate_column();
     test_neutral_fin_alpha_gate();
+    test_force_resolved_on_hull_axes();
     test_hinge_travel();
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
