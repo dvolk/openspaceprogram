@@ -25,6 +25,8 @@ KIND invariant
 ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --timeout 8 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"
+ARGS --sim-mouse 3000,0,1076,534,0
+ARGS --ui-list 4500
 EXPECT [surfmark]
 CHECK last(surfmark)["marks"] == 11
 # One published group (rows print in draw order, so all of one frame shares one t). Every mark
@@ -41,6 +43,12 @@ CHECK (lambda g: len([m for m in g if m["label"] == "drawn"]) >= 4 and len([m fo
 # Two sites no rule should separate: the polar pad at the top of the map and the southern strip 119
 # deg of latitude down. Both keep their names at the whole-planet view.
 CHECK (lambda g: [m for m in g if m["id"] == "polar_pad"][0]["label"] == "drawn" and [m for m in g if m["id"] == "south_airstrip"][0]["label"] == "drawn")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# THE TRADE MADE FAIR. The mouse is parked over the pair (3000,0,1076,534,0 -- the screen pixel the
+# map itself reports for both of them in this window layout, the same absolute-pixel dependence
+# every --sim-mouse case carries), and the hover readout lands in a --ui-list row, so this is text
+# rather than a pixel readback. It names the site under the cursor AND the one hiding beneath it.
+CHECK any("cursor:" in r["label"] and "site:" in r["label"] for r in uilist)
+CHECK any("(+1 here: [runway] Northern airstrip)" in r["label"] for r in uilist)
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, tmp/night14/e2e_1319_mut.log): the overlap test in src/surfmap.h was first
@@ -49,5 +57,6 @@ FORBID FAILED
 # goes red (both names draw, one across the other) while marks=11 and every count CHECK stay green,
 # which is why the pair is pinned by id rather than by a count. tests/test_surfmap.cpp:
 # labelDeclutter catches the same typo five ways at the rect level, including that edge-touching
-# rects must NOT clash. What this case cannot see is the hover line listing a hidden name: no pixel
-# readback, so that half stays an eyes-on claim.
+# rects must NOT clash. The hover suffix is pinned by its literal string, so it goes red if the
+# "(+N here:" scan that #1319 added goes away; that half is reasoned, not a mutation I ran. What
+# stays eyes-on is only the ink -- that a name reported "drawn" is painted at the rect it claimed.
