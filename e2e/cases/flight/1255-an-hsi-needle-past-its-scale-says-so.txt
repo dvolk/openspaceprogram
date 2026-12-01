@@ -99,6 +99,11 @@ CHECK all((r["oslax"] > 0.0) == (r["latx"] > 0.0) for r in hsi if r["oslax"] is 
 # struck-out field and the absent mark are the same decision, and pinning it here stops a
 # fix that marks an axis the card refused to answer.
 CHECK all(r["cdig"] is None and r["glidy"] is None and r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
+# And the row says WHICH kind of no this is: `funnel=none` for a site that authors no funnel,
+# against #1341's `funnel=outofreach` for a runway whose 3 deg plane stopped reaching the hull
+# (flight/1291-a pins that one). Two reasons for a struck-out axis, two tokens, so a change that
+# collapses them into one string goes red here.
+CHECK all(r["funnel"] == "none" for r in hsi if r["why"] == "measured")
 # A refusal draws no card, so it has no marks at all -- the dash convention, kept.
 CHECK all(r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None for r in hsi if r["why"] != "measured")
 FORBID error:

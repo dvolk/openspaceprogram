@@ -1051,6 +1051,9 @@ HSI_RE = re.compile(
     # The place mark (#1286): the bearing to the deck, and the lozenge's offset from the
     # card's centre. Optional as a pair so a log from a binary that predates them parses.
     r"(?:\s+bear=([-\d.e+]+)\s+place=([-\d.e+,]+))?"
+    # The funnel verdict (#1341): authored / outofreach / none. Optional so a log from a binary
+    # that predates it still parses -- it then reads None, which is none of the three words.
+    r"(?:\s+funnel=([a-z]+))?"
 )
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
 # needed it: prg/rtg are now the ONLY place the CONIC's prograde angle prints -- the
@@ -2538,13 +2541,19 @@ def parse_hsi(out):
     hull to the point `dist` measures to, and `place` the lozenge drawn at it on the rose
     ring. Neither is a spelling of `hdg`, which is the heading a landing at the approached
     end is flown; a cross-country leg puts the two ~90 deg apart, which is the confusion the
-    mark exists to end. Both are None when the direction does not exist."""
+    mark exists to end. Both are None when the direction does not exist.
+    Since #1341 the row also says what the vertical half is allowed to answer: `funnel` is
+    "authored" (a RUNWAY's 3 deg path, and this hull inside its reach), "outofreach" (a funnel
+    that exists and a tangent plane whose own error now exceeds one full scale of the bar) or
+    "none" (the site authors no funnel at all). The two refusals draw the same struck-out axis,
+    so the token is the only place they differ, and `glide`/`cdig`/`glidy`/`osgly`/`osgn` are
+    None on either one."""
     rows = []
     for m in HSI_RE.finditer(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place) = m.groups()
+         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
             "dist": num(dist), "along": num(along), "across": num(across),
@@ -2577,6 +2586,11 @@ def parse_hsi(out):
             "bear": num(bear),
             "place": None if place in (None, "-")
                      else tuple(float(v) for v in place.split(",")),
+            # What the vertical half is allowed to answer (#1341): "authored", "outofreach"
+            # or "none". The latter two draw the SAME struck-out glidescope axis, so this is
+            # the only field that separates a site with no funnel from a funnel whose tangent
+            # plane stopped being a ruler at this distance.
+            "funnel": funnel,
         })
     return rows
 

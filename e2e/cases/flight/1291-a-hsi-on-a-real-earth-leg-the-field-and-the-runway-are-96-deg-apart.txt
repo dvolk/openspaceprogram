@@ -34,12 +34,15 @@ KIND invariant
 # both at once: flight/1243-b is straight in, so its two answers ARE the same number, and
 # flight/1286-a is 5.2 km to the side.
 #
-# THE VERTICAL HALF IS NOT PINNED, on purpose. The same rows read `above=-25609`,
-# `glide=-26294`, `path=-62.94`, `cdig=-1.00`, `osgn=4` -- a hull at 8000 m, 25.6 km below the
-# runway's tangent plane, glidescope bar pegged, four chevrons of emphasis. That is the deck's
-# tangent plane doing what a tangent plane does at 653 km, and it is #1341, filed alongside
-# this case; pinning those figures here would freeze that bug into a witness. Every horizontal
-# answer on the row is right, and this case pins those.
+# THE VERTICAL HALF IS PINNED AS REFUSED, which is what #1341 changed. These rows used to read
+# `glide=-26294`, `cdig=-1.00`, `osgn=4` -- a hull at 8000 m, 25.6 km BELOW a runway's tangent
+# plane, bar pegged, four chevrons of emphasis about an error that does not exist. An authored
+# funnel is a plane laid through the threshold, and 653 km out that plane lies 33.5 km under the
+# ground. hsi.h's reach rule answers while the plane's own error stays inside ONE full-scale
+# deflection of the bar -- 222 km on Earth, 21 km on Kerbin -- and strikes the axis beyond it.
+# The raw figures `above=-25609`, `path=-62.94` still print, because they measure that plane and
+# the plane is still the plane it is; what stops printing is the advice built out of them. Every
+# horizontal answer on the row is still right, and this case still pins those.
 #
 # Not pinned here either, because tests/test_hsi.cpp reaches it better: that bearDeg is the
 # great circle's initial bearing, and the hull/deck frame gap in degrees. What this case buys
@@ -102,5 +105,23 @@ CHECK all(r["off"] > 85.0 and r["off"] < 92.0 for r in hsi if r["why"] == "measu
 CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["latx"] < 0.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
+# The vertical half, REFUSED rather than answered (#1341). Frankfurt authors a 3 deg funnel --
+# it is a RUNWAY, so funnel= is not "none" -- and this hull sits nearly 3x past the reach hsi.h
+# derives from the bar's own full scale (222.5 km on Earth). So the axis is struck: no glide=,
+# no cdig=, no bar pixel, and no chevrons about a 26 km error that is the plane's curvature
+# rather than the hull's altitude. Before this the same rows read `glide=-26294`, `cdig=-1.00`,
+# `osgn=4`, which is the picture the ticket was filed from.
+CHECK all(r["funnel"] == "outofreach" for r in hsi if r["why"] == "measured")
+CHECK all(r["glide"] is None and r["cdig"] is None and r["glidy"] is None for r in hsi if r["why"] == "measured")
+CHECK all(r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
+# The two axes, told apart rather than swept away together: the localizer keeps its stack,
+# because out here the same 33.5 km of curvature is 5 per cent of the 652 km of across while it
+# is 100 per cent of a 34 km funnel height. osln=4 stands while osgn dashes -- if a later change
+# dashes both, or answers neither, this is the pin that says so.
+CHECK all(r["osln"] == 4 and r["osgn"] is None for r in hsi if r["why"] == "measured")
+# And the raw plane figures stay printed, because refusing the advice is not deleting the
+# measurement: measured above -25609.5 .. -25794.2 and path -62.94 .. -63.07 across the run's
+# 10 measured rows. A case reading those with funnel=outofreach knows what they are worth.
+CHECK all(-26000.0 < r["above"] < -25000.0 and -64.0 < r["path"] < -62.0 for r in hsi if r["why"] == "measured")
 FORBID error:
 FORBID FAILED

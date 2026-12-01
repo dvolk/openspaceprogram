@@ -7207,17 +7207,26 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const float latX = c.x + (float)needleLat * CB;
     dl->AddLine(ImVec2(latX, c.y - CB), ImVec2(latX, c.y + CB), barCol, lw + 1.0f);
     drawn.latX = (double)latX - c.x;
-    if(h.funnel) {
+    if(h.funnel && h.glideOk) {
         const float glideY = c.y + (float)needleGlide * CB;
         dl->AddLine(ImVec2(c.x - CB, glideY), ImVec2(c.x + CB, glideY), barCol, lw + 1.0f);
         drawn.glide = true;
         drawn.glideY = (double)glideY - c.y;
     } else {
-        /* No authored funnel, so this axis has no answer. Slashed corner to corner rather
-           than left blank or parked mid-box: a line through the middle is exactly the mark
-           a bar makes when it IS on the path, and the box's own edges are the same faint
-           colour, so a faint anything in there reads as a ruler line. The diagonal reads as
-           a struck-out field, which is what it is. */
+        /* This axis has no answer, for one of two reasons: the site authors no funnel at all
+           (a space-port pad -- a rocket comes down a curve, and "212 m below the 3 deg path"
+           would be advice nobody authored), or its funnel is a tangent plane that stopped
+           reaching this hull a long way back (#1341: 653 km out over England the deck's plane
+           lies 33.5 km under the ground, so a hull at 8000 m read 25.6 km BELOW a runway with
+           this bar pegged and four chevrons on the end of it). hsi::kGlideCdiDeg's comment
+           derives the edge -- one full scale of the bar, which is 20.9 km on Kerbin and 222 km
+           on Earth.
+           Slashed corner to corner either way rather than left blank or parked mid-box: a line
+           through the middle is exactly the mark a bar makes when it IS on the path, and the
+           box's own edges are the same faint colour, so a faint anything in there reads as a
+           ruler line. The diagonal reads as a struck-out field, which is what it is. The two
+           reasons are not the same sentence to a pilot, and they are not the same token in
+           [hsi] either -- funnel= says which. */
         dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
     }
     /* Past the edge (#1255). The box IS the ruler, which is the right design until a needle
@@ -7431,6 +7440,18 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            dashes for that too, AND for the reachable middle case where the figure exists but
            there is no rose to put it on -- a nose at the local vertical, which is what makes
            viewhdg= dash.
+           funnel= says what kind of vertical answer the strip offers: "authored" (a RUNWAY with
+           a 3 deg funnel, this hull inside its reach), "outofreach" (a funnel that exists and a
+           tangent plane that stopped answering further back) or "none" (a site that authors no
+           funnel, or no reading to ask about). The second is #1341: point the card at a field
+           hundreds of km away and every vertical figure on the row is the arithmetic of a plane
+           tangent to the deck, which at 653 km sits 33.5 km under the ground. So glide=, cdig=,
+           glidy=, osgly= and osgn= all dash out there -- the bar is struck on the card, and
+           there is nothing off scale about it. above= and path= do NOT dash: they measure that
+           plane, which stays exactly the plane it is; a case that wants the reach reads funnel=
+           and hsi::kGlideCdiDeg rather than a figure here. Everything the row takes in the
+           HULL's plane or the body's keeps answering at cross-country range: dist=, clos=,
+           bear=, place=, trk=, and the strip's own hdg=/rwy=.
         */
         char trk[48] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
@@ -7443,10 +7464,21 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         else { snprintf(rolls, sizeof rolls, "-"); }
         char cdils[16] = "-", cdigs[16] = "-", ctors[32] = "-", rads[16] = "-";
         char latxs[16] = "-", glidys[16] = "-", ptrs[16] = "-", rollxs[16] = "-";
+        char glides[16] = "-", funnels[16] = "none";
         char oslaxs[16] = "-", osglys[16] = "-", oslns[16] = "-", osgns[16] = "-";
         char crabs[32] = "-";
         char bears[16] = "-", places[32] = "-";
         if(h.placeOk) { snprintf(bears, sizeof bears, "%+.1f", h.bearDeg); }
+        /* funnel= says which kind of vertical answer this strip offers: "authored" (a RUNWAY
+           with a 3 deg funnel, and this hull inside its reach), "outofreach" (a funnel that
+           exists and a tangent plane that stopped meaning anything further back -- #1341, edge
+           at hsi::kGlideCdiDeg's one-full-scale line) and "none" (a site that authors no
+           funnel, or no reading to ask about). glide= follows the same verdict rather than
+           h.glideErr: the metres-above-the-funnel figure is a measurement of a plane, so it
+           stays computed in the Read and gets printed only while that plane reaches. */
+        snprintf(funnels, sizeof funnels, "%s",
+                 h.funnel ? (h.glideOk ? "authored" : "outofreach") : "none");
+        if(h.glideOk) { snprintf(glides, sizeof glides, "%+.1f", h.glideErr); }
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
             snprintf(rads, sizeof rads, "%.0f", drawn.rad);
@@ -7476,17 +7508,17 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
             }
         }
         printf("[hsi] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f along=%.1f across=%+.1f"
-               " above=%+.1f off=%+.2f path=%+.2f glide=%+.1f hdg=%+.1f rwy=%d"
+               " above=%+.1f off=%+.2f path=%+.2f glide=%s hdg=%+.1f rwy=%d"
                " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
                " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
                " at=%.0f,%.0f size=%.0f,%.0f oslax=%s osgly=%s osln=%s osgn=%s"
-               " bear=%s place=%s\n",
+               " bear=%s place=%s funnel=%s\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
                hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
-               h.offCourseDeg, h.pathDeg, h.glideErr, h.landHdgDeg, h.designation,
+               h.offCourseDeg, h.pathDeg, glides, h.landHdgDeg, h.designation,
                h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
                ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
-               oslaxs, osglys, oslns, osgns, bears, places);
+               oslaxs, osglys, oslns, osgns, bears, places, funnels);
     }
 }
 

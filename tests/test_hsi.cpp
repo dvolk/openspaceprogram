@@ -612,8 +612,79 @@ int main() {
            needs the site's answer in Read -- not hasFlag() asked again on the way to the
            screen, which is how two spellings of one fact start disagreeing. */
         CHECK_TRUE(not r.funnel, "the refusal carried out of the Runway");
+        CHECK_TRUE(not r.glideOk, "and a site with no funnel has no reach either");
         CHECK_TRUE(measure(strip(P, 95.0), at(pad, 3000.0, 300.0), glm::dvec3(0.0)).funnel,
                    "and the authored funnel carries out the same way");
+    }
+
+    printf("== the funnel's reach: a tangent plane stops answering (#1341) ==\n");
+    {
+        /* A 3 deg funnel is a plane laid through the threshold. Everything measure() says
+           about "above the path" is therefore said IN THAT PLANE, which is fine for a few km
+           and a fiction at a few hundred: the plane falls away from the surface as
+           rho(1 - cos theta), so a hull that holds the plane's height is quietly climbing off
+           the ground, and by the 653 km of Heathrow -> Frankfurt the plane lies 33.5 km UNDER
+           it -- which is where flight/1291-a's row got `above=-25609`, `cdig=-1.00`, `osgn=4`
+           for a hull at 8000 m. The rule measure() applies is the bar's own ruler: answer while
+           the plane's error stays inside ONE full-scale deflection at this distance,
+           `along * tan(kGlideCdiDeg)`.
+           Nothing here asks the code what its boundary is. On a tangent placement (at()) the
+           error is a^2 / 2(R+h) and the full scale is a*t, t = tan(kGlideCdiDeg), so the edge
+           solves to a* = 2(R+h)t / (1 - t^2) -- written out by hand below: 20973 m at Kerbin's
+           600 km, 222.5 km on Earth's 6371 km. */
+        constexpr double R = 600000.0;
+        const double t = std::tan(kGlideCdiDeg * d2r);
+        const double h = 600.0;
+        const double aStar = 2.0 * (R + h) * t / (1.0 - t * t);
+        CHECK_NEAR(aStar, 20973.4, 0.2, "the boundary this law puts on Kerbin");
+        const Runway ks = strip(P, 95.0);
+        CHECK_TRUE(measure(ks, at(ks, 3000.0, h), glm::dvec3(0.0)).glideOk,
+                   "an ordinary approach keeps its bar");
+        CHECK_TRUE(measure(ks, at(ks, aStar * 0.98, h), glm::dvec3(0.0)).glideOk,
+                   "just inside the edge, answered");
+        CHECK_TRUE(not measure(ks, at(ks, aStar * 1.02, h), glm::dvec3(0.0)).glideOk,
+                   "just outside it, refused");
+        /* 24 km is refused, and would be ANSWERED if the reach used the funnel's own 3 deg
+           rather than the bar's 1 deg scale -- kGlideCdiDeg's whole reason to exist. */
+        CHECK_TRUE(not measure(ks, at(ks, 24000.0, h), glm::dvec3(0.0)).glideOk,
+                   "24 km out is a bar wrong by more than it can show");
+        /* And the bound is not an assumption about the geometry: the sag cross-checked from the
+           angle, the way the ticket quoted it, rather than from the difference measure() takes. */
+        const glm::dvec3 hull = at(ks, 24000.0, h);
+        const double rho = glm::length(hull);
+        const double theta = std::acos(glm::dot(up, glm::normalize(hull)));
+        CHECK_NEAR(rho * (1.0 - std::cos(theta)), rho - (R + h), 1e-6,
+                   "the sag is rho(1 - cos theta), by angle");
+        CHECK_NEAR((rho - R) - measure(ks, hull, glm::dvec3(0.0)).above,
+                   rho * (1.0 - std::cos(theta)), 1e-6,
+                   "and the radial height exceeds above= by exactly that sag");
+        /* A hull flying the plane's height at 24 km is 480 m off the ground while the card says
+           nothing of the kind: 480 m against a full scale of 419 m. Out there the bar is the
+           less accurate altimeter, so it says nothing. */
+        CHECK_TRUE(rho - (R + h) > 24000.0 * t, "more than one full scale, so refused");
+
+        /* The reach scales with the body, which a fixed distance in the code would not. Same
+           Earth fixture as the two frame tests: 100 km on that planet answered, 300 km and the
+           653 km leg refused. */
+        constexpr double RE = 6371000.0;
+        const glm::dvec3 upD = equirectDir(8.57 * d2r, 50.03 * d2r);   // Frankfurt
+        Runway em;
+        em.origin = upD * RE;
+        em.up = upD;
+        em.axis = equirectEast(upD);
+        em.funnel = true;
+        CHECK_TRUE(measure(em, em.origin + em.axis * 100000.0 + upD * 300.0,
+                           glm::dvec3(0.0)).glideOk,
+                   "100 km out on Earth is still an answer");
+        CHECK_TRUE(not measure(em, em.origin + em.axis * 300000.0 + upD * 300.0,
+                               glm::dvec3(0.0)).glideOk,
+                   "300 km out is not");
+        const glm::dvec3 heathrow = equirectDir(-0.45 * d2r, 51.47 * d2r) * RE;
+        const Read r653 = measure(em, heathrow, glm::dvec3(0.0));
+        CHECK_TRUE(r653.why == Read::Measured && not r653.glideOk,
+                   "and the leg that filed this ticket is refused");
+        CHECK(std::fabs(r653.glideErr) > 20000.0,
+              "the raw figure stays in the Read, huge, because it measures a plane");
     }
 
     printf("== the designation habit wraps ==\n");

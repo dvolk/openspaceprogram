@@ -87,6 +87,21 @@ inline constexpr double kCourseDeg = 2.0;
    real glidescope's full-scale deviation is under a degree; 1 deg is that order, and keeps
    the last part of an approach legible. Nothing in the physics reads it. */
 inline constexpr double kGlideCdiDeg = 1.0;
+/* THE FUNNEL HAS A REACH (#1341). An authored funnel is a tangent plane laid through the
+   threshold, and a tangent plane falls away from a spherical surface: at the hull's angular
+   distance from the deck, the plane sits R(1 - cos theta) UNDER the ground that hull stands
+   over. Near the deck that is metres; over the 653 km of Heathrow -> Frankfurt it is 33.5 km,
+   which is how a hull at 8000 m got logged 25.6 km below a runway, 63 deg under its own
+   approach line, with the glidescope bar pegged and four chevrons shouting about it. No sum
+   was wrong -- the frame stops answering at some range, and the ruler to ask that question
+   with is the bar's own. kGlideCdiDeg IS a full-scale deflection, so the funnel reaches while
+   the plane's own error stays inside one full scale at this distance, `along *
+   tan(kGlideCdiDeg)`, and answers nothing beyond it. Solving R(1 - cos theta) = R theta
+   tan(kGlideCdiDeg) puts the edge at theta ~ 2 * kGlideCdiDeg in radians: 20.9 km on Kerbin,
+   222 km on Earth, and the 653 km leg far outside it. That is #1255's claim -- an error bigger
+   than the ruler should say so -- turned from the figure onto the frame: past here the bar
+   would be wrong by more than the bar can show. No constant of its own, because kGlideCdiDeg
+   already is the scale. */
 /* Below this horizontal speed the ground track has no direction to compare against the
    strip, so trackErrDeg would be the contact solver's jitter rather than a heading. The
    game asks this question twice elsewhere -- kAoAFlowFloor for a flow, kConicSpeedFloor
@@ -169,6 +184,12 @@ struct Read {
     double pathDeg = 0.0;
     /* m above (+) the authored funnel; only meaningful when the Runway has one. */
     double glideErr = 0.0;
+    /* Does the funnel reach this hull at all? False for a site that authors none, and for a
+       strip whose tangent plane has fallen further than one full scale of the glidescope bar
+       (#1341, by kGlideCdiDeg). glideErr stays the raw tangent-plane figure either way -- it
+       is a measurement of a plane, not advice about a flight path -- and this is the flag that
+       says whether the card may draw a bar out of it, or say that this axis has no answer. */
+    bool glideOk = false;
     /* The ground track against straight-in at this end: + = tracking to the right of
        the direction of flight that landing here takes. False when there is no ground
        track to speak of, which is the state a parked hull is in. */
@@ -278,7 +299,17 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
 
     r.offCourseDeg = std::atan2(r.across, r.along) * r2d;
     r.pathDeg = std::atan2(r.above, r.along) * r2d;
-    if(rw.funnel) { r.glideErr = r.above - r.along * std::tan(kGlideDeg * d2r); }
+    if(rw.funnel) {
+        r.glideErr = r.above - r.along * std::tan(kGlideDeg * d2r);
+        /* How far the deck's tangent plane has fallen under the surface this hull stands over.
+           Written as radial height minus deck-plane height rather than R(1 - cos theta): the
+           same quantity, no angle to take, and non-negative by construction (to first order it
+           is |v_perp|^2 / 2R, ref and origin being on the same plane since axis is perp to up).
+           One full scale of the bar at this distance is along * tan(kGlideCdiDeg); past that
+           the bar would be wrong by more than it can show, so it stops being drawn (#1341). */
+        const double sag = (glm::length(hullPos) - glm::length(ref)) - r.above;
+        r.glideOk = sag <= r.along * std::tan(kGlideCdiDeg * d2r);
+    }
 
     const glm::dvec3 east = equirectEast(up);
     const glm::dvec3 north = equirectNorth(up, east);
