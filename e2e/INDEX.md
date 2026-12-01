@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 549 |
+| `invariant` | a behaviour or a player route the game must keep | 551 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **649** |
+| | **total** | **651** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (246)
+## flight (248)
 
 | case | kind | pins |
 |---|---|---|
@@ -282,6 +282,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1322-a-the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick.txt` | invariant | With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s. |
 | `flight/1326-a-two-runs-of-one-command-answer-the-same-rows.txt` | harness | RUNS 2 spawns the same ARGS twice from a swept scratch dir and demands line-for-line agreement apart from the run's own timing -- here all 157 compared lines identical -- which is the pin #1262 asked for and no single-spawn case can make; the same rig on the shipped async ground disagrees with itself instead (43 of 157 lines, measured). |
 | `flight/1327-a-a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip.txt` | invariant | A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.922 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it. |
+| `flight/1333-a-vacuum-burn-bills-every-kilogram.txt` | invariant | --record's flow/veff/fpd columns reproduce --drain-log's rate and newtons, account for the mass the hull lost, and stop the instant the burn does. |
+| `flight/1333-b-jet-cruise-prices-push-and-costs-per-metre.txt` | invariant | --record's flow/veff/fpd columns hold up in air: they match --drain-log, fpd divides by airspeed and not ground speed, and the two ratios dash before the engine is lit. |
 
 ## crew (43)
 

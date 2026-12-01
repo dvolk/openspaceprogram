@@ -1,0 +1,65 @@
+# #1333 put three fuel columns on the trace: what the hull is spending (flow=, kg/s),
+# the push that buys (veff=, m/s, i.e. N per kg/s) and the cost of travelling (fpd=,
+# kg per metre through the air). This arm prices them where nothing is ambiguous --
+# Moho has no air, racer's engine holds one authored rating, and the ascent law runs
+# full throttle until its apoapsis and then lets go. One hull, one engine, one burn,
+# so a wrong DEFINITION shows up as a wrong NUMBER instead of a plausible curve.
+#
+# Three owners, and they agree without reading each other:
+#   [rec] flow=11.36000 veff=4400.0     -- the drain site quoting FuelDraw::drawn (what
+#                                         the tanks actually lost) and the armed newtons
+#   [drainlog] thrust=49984.0N g0=11.360 kg/s -- the sim's own bookkeeping: a tank-mass
+#                                         DIFFERENCE over the print interval, plus a sum
+#                                         of armedThrust over every part at print time
+# flow equals the log's kg/s (worst difference measured across 62 paired rows: 0.0),
+# and flow x veff = 49984.0 reproduces the log's newtons to the last printed digit.
+# veff lands on 4400.0 -- the engine's own exhaust velocity -- which is what makes the
+# column an efficiency rather than a rate wearing a second name: a reader can compare
+# it across engines, air-breathers included (see 1333-b).
+#
+# The ledger closes from the hull's side too: 312 rows x 0.1 s x 11.36000 kg/s =
+# 354.4 kg, against the 353.7 kg the trace's own mass column lost. That 0.2% is the
+# %.1f on mass and the two half intervals at the ends -- there is no third term.
+NAME vacuum-burn-bills-every-kilogram
+CLAIM --record's flow/veff/fpd columns reproduce --drain-log's rate and newtons, account for the mass the hull lost, and stop the instant the burn does.
+KIND invariant
+ARGS --width 1920 --height 1080 --startship racer,res/ships/racer.json,Moho,pad --ascent 100e3
+# --time-accel 1 on purpose: the trace's t= counts frames, so at warp it is wall time
+# and multiplying flow by a difference of it would not be a mass. 1x keeps one clock.
+ARGS --time-accel 1 --sim-steps 2100 --record --record-interval 0.1 --drain-log --no-paint
+EXPECT record:
+EXPECT (one row per 100 ms)
+FILE flights/*.log "#rec v7 channels=t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg q gamma dv_exp grav drag steer burns seams flow veff fpd" "#ship=\"racer\" interval_ms=100" "[rec] t=0.00 "
+FORBID error:
+FORBID record: FAILED
+CHECK len(rec) >= 340
+CHECK len([r for r in rec if r["flow"] > 0.0]) >= 250
+# Full throttle, one rating, no air to chew: the printed figures are literally constant,
+# so equality (not a band) is the honest check -- 11.36000 and 4400.0 both come off a
+# fixed-precision print of a number this sim never varies.
+CHECK all(r["flow"] == 11.36 and r["veff"] == 4400.0 for r in rec if r["flow"] > 0.0)
+# fpd needs air, and Moho has none: every row dashes it, INCLUDING the 312 rows that
+# were burning. This is the air gate seen from the vacuum side -- the other arm (1333-b)
+# pins the air side, and test_recorder pins the third case (burning, in air, too slow
+# for a metre to mean anything). rho=0 on every row says the dash is the sky's doing.
+CHECK all(r["fpd"] is None and r["rho"] == 0.0 for r in rec)
+# The drain log is a different owner of both figures, so this is a cross-check and not a
+# restatement: pair each of its burning rows with a trace row and ask for the same kg/s
+# and for the trace's two columns to multiply back into the log's newtons.
+CHECK len([d for d in drainlog if d["thrust"] > 0.0]) >= 50
+CHECK all(any(abs(r["flow"] - d["rates"][0]) <= 0.001 and abs(r["flow"] * r["veff"] - d["thrust"]) <= 0.1 for r in rec if r["flow"] > 0.0) for d in drainlog if d["thrust"] > 0.0)
+# The hull itself: every kg the trace billed adds up to the mass it watched leave.
+CHECK abs(sum(r["flow"] for r in rec) * 0.1 - (first(rec)["mass"] - last(rec)["mass"])) <= 1.0
+# The cut. The ascent law lets go at t=31.2s and the trace stops billing: 38 rows of
+# flow=0.00000 (a reading, per the standing rule that 0 is not a gap) with both ratios
+# dashed, the lever at 0 and the mass frozen. Before this fix the last ticking burn
+# stayed on the row -- a hull that had cut its engine read as still burning, at the
+# wrong rate, for as long as it coasted.
+CHECK len([r for r in rec if r["flow"] == 0.0]) >= 20
+CHECK all(r["veff"] is None and r["fpd"] is None and r["thr"] == 0.0 for r in rec if r["flow"] == 0.0)
+CHECK min(r["t"] for r in rec if r["flow"] == 0.0) > max(r["t"] for r in rec if r["flow"] > 0.0)
+CHECK all(abs(r["mass"] - 1755.3) < 0.05 for r in rec if r["flow"] == 0.0)
+# burns= is a COUNT and flow= is a reading; they must not be confused for each other.
+# One burn started in this run, so the count stays 1 through the coast while flow drops
+# to 0 -- which is why the coast needed its own gate rather than "burns == 0".
+CHECK all(r["burns"] == 1.0 for r in rec)

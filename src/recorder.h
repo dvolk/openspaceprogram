@@ -20,6 +20,8 @@
 #include <initializer_list>
 #include <vector>
 
+#include "constants.h"  // kAoAFlowFloor (recFuel's "is there a flow to travel through")
+
 // v2 (#674) added the frame readouts: the altitude pair, the three speeds, position,
 // attitude, delta-v and felt acceleration. Nothing was renamed or removed, so a v1
 // reader keeps every key it knew.
@@ -40,13 +42,19 @@
 // the reading --drag-log prints as BodyCdA=/BodyCp=, the hull's own normal force on
 // its EXPOSED silhouette (the fraction side= never bills). Same append law: a v5
 // reader keeps every key it knew.
-static const int kRecVersion = 6;
+// v7 (#1333) added the FUEL side of the burn: what the hull is spending (flow=, kg/s,
+// published by the drain itself at Vehicle::lastPropFlow) and the two ratios a reader
+// wants that for -- the push bought per kg of ONBOARD propellant (veff=, m/s, i.e. N per
+// kg/s) and the kg burnt per metre travelled through the air (fpd=, kg/m). Until now the
+// trace said what a burn cost in delta-v (dv_exp=) and never said what it cost in propellant.
+// Same append law: a v6 reader keeps every key it knew.
+static const int kRecVersion = 7;
 
 // The channels, in row order: the header line's contract with a reader.
 inline const char *recChannels() {
     return "t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc"
            " rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg"
-           " q gamma dv_exp grav drag steer burns seams";
+           " q gamma dv_exp grav drag steer burns seams flow veff fpd";
 }
 
 // The dash rules come from where a number comes from, not from how sure the pass
@@ -127,7 +135,51 @@ struct RecSample {
        gives a stage press and a dock or undock has never had: mass, A, Cd, chute and
        dv all jump there, and a plot showing that jump cannot say why it jumped. */
     int seams = 0;
+    /* #1333: the FUEL side of the burn.
+       flow is published, not derived: Vehicle::lastPropFlow, written by ApplyThrust from
+       FuelDraw::drawn -- the kg that LEFT the tanks this tick. 0 when nothing burned,
+       which is a reading (the same standing as chute=0), and the dash rules below turn
+       on it rather than on the ratios.
+       veff and fpd are the two ratios a reader asks a fuel rate FOR, and this is the one
+       place either is worked out (tick.cpp's sampler), spelled out here so neither reads
+       as a third measurement of anything:
+         veff = push / flow  [m/s, which is N per kg/s] -- the effective exhaust velocity
+           the tick actually delivered, and the efficiency figure. A rocket's push costs
+           its exhaust speed in N per kg; an air-breather's push comes from air it never
+           carried, so its N per kg of ONBOARD propellant is far larger and grows with
+           airspeed (drag.h: T = mdot(w-v) on a fuel burn of T(v+w)/2Q). Multiply the two
+           columns and you have the hull's thrust in N, which the trace has never printed.
+         fpd  = flow / airspeed  [kg per metre travelled through the air] -- the range
+           figure (the "litres per 100 km" of flight), and the one that needs a sky: no
+           air, or no airspeed, means no metres travelled through anything, so it dashes.
+       Both dash while nothing burns: an efficiency with no burn is not a zero. */
+    double flow = 0.0;
+    double veff = 0.0;
+    double fpd = 0.0;
 };
+
+/* #1333: the one place the two fuel ratios are worked out, so their gates exist once and
+   a unit test can pin all four combinations without flying anything. Two numbers arrive
+   from the hull -- Vehicle::lastPropFlow (kg/s the last drain tick drew) and
+   Vehicle::lastPropThrust (N those parts armed) -- plus the two air readings the sampler
+   already carries for the rest of the row.
+   The gates, in this file's own terms:
+     * flow never dashes. A coasting tick drew 0 kg/s, and 0 is a reading (the standing
+       chute=0 has). It is also what clearThrust() guarantees every tick, so a coast reads
+       0 rather than the last burn's rate.
+     * veff dashes with no burn: "how much push per kilogram" has no answer when no
+       kilogram is going overboard. It does NOT need air -- a rocket in vacuum is the
+       cleanest case there is, and reads its authored exhaust velocity.
+     * fpd needs a burn AND a sky AND a flow worth a metre (kAoAFlowFloor, the aero's own
+       "this flow has a direction" test). A hull parked in air with its engine running
+       spends kilograms and it spends metres, but not kilograms PER metre. */
+inline void recFuel(RecSample &s, double flowKgS, double thrustN,
+                    double rho, double airV) {
+    s.flow = flowKgS;
+    const bool burning = flowKgS > 0.0;
+    s.veff = burning ? thrustN / flowKgS : NAN;
+    s.fpd = (burning && rho > 0.0 && airV > kAoAFlowFloor) ? flowKgS / airV : NAN;
+}
 
 // One row, no newline, into buf. Returns the row's length, or -1 when it did not
 // fit: snprintf does not write past the buffer, but it DOES report the length it
@@ -208,6 +260,20 @@ inline int recRow(const RecSample &s, char *buf, size_t n) {
             txt[1] = '\0';
         }
     }
+    /* #1333: the two fuel ratios dash on the sampler's gate, not on a zero test here --
+       the sampler hands NaN when the tick drew nothing (veff) or when there was no air
+       to travel through (fpd). flow itself never dashes: a coasting hull IS spending
+       0 kg/s, and a plot that lost the flat parts of a burn would read a pulse train. */
+    char veff_txt[32], fpd_txt[32];
+    if(!std::isnan(s.veff)) { snprintf(veff_txt, sizeof veff_txt, "%.1f", s.veff); }
+    else { snprintf(veff_txt, sizeof veff_txt, "-"); }
+    if(!std::isnan(s.fpd)) { snprintf(fpd_txt, sizeof fpd_txt, "%.5f", s.fpd); }
+    else { snprintf(fpd_txt, sizeof fpd_txt, "-"); }
+    /* flow gets five decimals, not the three most channels use: a skiff's cruise burn
+       is 0.021 kg/s, so a .001 ruler is a 2% window on the number the other two columns
+       are ratios OF -- and flow x veff is supposed to reproduce the push, which a
+       rounded flow stops doing (measured: 0.021 x 114276.0 = 2400 N against a drain log
+       of 2445 N). rho=%.5g above sets the precedent for small readings. */
     const int wrote = snprintf(buf, n,
                                "t=%.2f alt_asl=%.1f alt_agl=%s v=%.2f v_surf=%s"
                                " v_orb=%s vs=%s hs=%s lat=%s lon=%s pitch=%s roll=%s"
@@ -216,7 +282,8 @@ inline int recRow(const RecSample &s, char *buf, size_t n) {
                                " side=%s sidecp=%s blift=%s blcp=%s chute=%.2f"
                                " T=%s p=%s a=%s mach=%s mass=%.1f thr=%.2f stg=%d"
                                " q=%.1f gamma=%s dv_exp=%.1f grav=%.1f drag=%.1f"
-                               " steer=%.1f burns=%d seams=%d",
+                               " steer=%.1f burns=%d seams=%d"
+                               " flow=%.5f veff=%s fpd=%s",
                                s.t, s.alt_asl, agl_txt, s.v, vsurf_txt, vorb_txt,
                                vs_txt, hs_txt, lat_txt, lon_txt, pit_txt, rol_txt,
                                hdg_txt, s.dv, s.acc, s.rho, s.F, s.L, s.Cd, s.A,
@@ -224,7 +291,7 @@ inline int recRow(const RecSample &s, char *buf, size_t n) {
                                side_txt, sidecp_txt, blift_txt, blcp_txt, s.chute,
                                t_txt, p_txt, a_txt, mach_txt, s.mass, s.thr, s.stg,
                                s.q, gam_txt, s.dv_exp, s.grav, s.drag, s.steer,
-                               s.burns, s.seams);
+                               s.burns, s.seams, s.flow, veff_txt, fpd_txt);
     if(wrote < 0 || (size_t)wrote >= n) { return -1; }
     return wrote;
 }
@@ -287,6 +354,14 @@ static const RecChan kRecChans[] = {
     {"grav",    &RecSample::grav,    false, "m/s"},
     {"drag",    &RecSample::drag,    false, "m/s"},
     {"steer",   &RecSample::steer,   false, "m/s"},
+    /* #1333: the fuel half. Default off, like nine channels already are -- the four
+       defaults are what an ascent is read from, and this is what a RANGE question is
+       read from. veff is the one that makes a jet and a rocket comparable (N per kg of
+       what the hull carried), and fpd is the one that answers "how far before it is
+       dry" in the units a runway question wants. */
+    {"flow",    &RecSample::flow,    false, "kg/s"},
+    {"veff",    &RecSample::veff,    false, "m/s"},
+    {"fpd",     &RecSample::fpd,     false, "kg/m"},
 };
 static const int kRecNumCh = (int)(sizeof(kRecChans) / sizeof(kRecChans[0]));
 

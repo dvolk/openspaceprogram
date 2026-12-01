@@ -116,6 +116,11 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
        Game::ship -- so this column is the only thing that marks those seams, on the
        plot or in the file. */
     s.seams = (int)v.seams.size();
+    /* #1333: the fuel side of the burn. flow is the drain's own published figure
+       (Vehicle::lastPropFlow, written by ApplyThrust from FuelDraw::drawn and cleared
+       every tick by clearThrust), so quoting it cannot disagree with --drain-log, and the
+       ratios live in recFuel() (recorder.h) where a unit test can pin their gates. */
+    recFuel(s, v.lastPropFlow, v.lastPropThrust, v.lastDragRho, v.lastAirV);
     return s;
 }
 

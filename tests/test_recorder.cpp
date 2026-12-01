@@ -100,13 +100,24 @@ static RecSample cruise() {
     s.dv_exp = 2380.5; s.grav = 612.4; s.drag = 140.7; s.steer = 38.5;
     s.burns = 3;
     s.seams = 0;   // a single hull, mated to nothing
+    /* #1333: a jet cruise. 0.860 kg/s of jetfuel -- the shipped 2 m jet's pump at
+       Kerbin's datum -- buying 105 kN of fan, so 122,093 N per kg/s. The kg/s is only
+       the fuel: what goes overboard is mostly air the hull never carried, which is the
+       entire reason an air-breather outranks a rocket on this column (the Moho ascent in
+       flight/1333-b reads veff=4400.0, the racer's authored exhaust velocity). fpd is
+       that rate per metre TRAVELLED THROUGH THE AIR: airspeed here is mach x a =
+       0.100 x 340.292 = 34.03 m/s, so 0.02527 kg per metre. */
+    s.flow = 0.860;
+    s.veff = 122093.0;
+    s.fpd = 0.02527;
     return s;
 }
 
 // The v4 tail of a full reading, spelled once so the six rows below cannot drift
 // apart from each other by a digit and hide a real ordering bug.
 static const char *kTail = " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4"
-                           " drag=140.7 steer=38.5 burns=3 seams=0";
+                           " drag=140.7 steer=38.5 burns=3 seams=0"
+                           " flow=0.86000 veff=122093.0 fpd=0.02527";
 
 int main() {
     // --- a full reading, exactly as printed -------------------------------
@@ -121,7 +132,8 @@ int main() {
               "A=3.20 aoa=2.3 beta=-1.0 cpl=0.25 ind=0.020 side=0.00 sidecp=+0.00 blift=+0.00 blcp=+0.00 chute=0.00 "
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
-              " steer=38.5 burns=3 seams=0");
+              " steer=38.5 burns=3 seams=0"
+              " flow=0.86000 veff=122093.0 fpd=0.02527");
 
     // --- on the ground: no air, so no flow group either -------------------
     // The air-relative readings are meaningless with rho = 0, and the flow
@@ -145,6 +157,11 @@ int main() {
     pad.acc = 0.0;
     pad.q = 0.0; pad.gamma = NAN;
     pad.dv_exp = pad.grav = pad.drag = pad.steer = 0.0; pad.burns = 0;
+    /* #1333: nothing burned, so the rate reads its zero (a reading, like chute=0) and
+       both ratios dash -- "push per kilogram" has no answer when no kilogram went
+       overboard. The row pins all three together below. */
+    pad.flow = 0.0;
+    pad.veff = pad.fpd = NAN;
     CHECK_ROW(pad,
               "t=0.00 alt_asl=0.0 alt_agl=0.0 v=0.00 v_surf=0.00 "
               "v_orb=175.00 vs=0.00 hs=0.00 lat=0.000000 lon=0.000000 "
@@ -152,7 +169,38 @@ int main() {
               "rho=0 F=0.00 L=0.00 Cd=0.950 A=3.20 "
               "aoa=- beta=- cpl=- ind=- side=- sidecp=- blift=- blcp=- chute=0.00 T=- p=- a=- mach=- "
               "mass=6000.0 thr=0.00 stg=0"
-              " q=0.0 gamma=- dv_exp=0.0 grav=0.0 drag=0.0 steer=0.0 burns=0 seams=0");
+              " q=0.0 gamma=- dv_exp=0.0 grav=0.0 drag=0.0 steer=0.0 burns=0 seams=0"
+              " flow=0.00000 veff=- fpd=-");
+
+    // --- #1333: the two fuel ratios and their gates, no flight required ----
+    /* recFuel() is the one place veff= and fpd= are worked out, so every combination of
+       "burning / not", "air / no air", "moving through it / not" is answerable here
+       instead of needing a vacuum flight. The gates are the whole claim: a 0 in either
+       column would be a STATEMENT (a rocket in vacuum has no kg per metre of AIR; a hull
+       that is not burning has no push-per-kilogram), not a gap -- and the file's dash
+       rules exist exactly so a gap does not read as a measurement. */
+    {
+        RecSample s;
+        recFuel(s, 11.360, 50000.0, 0.0, 700.0);   // burning, no air (the Moho ascent)
+        CHECK(s.flow == 11.360, "flow lost the drain's own figure");
+        CHECK_NEAR(s.veff, 50000.0 / 11.360, 1e-9, "veff is not N per kg/s");
+        CHECK(std::isnan(s.fpd), "fpd answered with no air to travel through");
+
+        recFuel(s, 0.860, 105000.0, 1.225, 34.0292);   // the cruise fixture's figures
+        CHECK_NEAR(s.veff, 122093.0232558, 1e-4, "veff wrong with air and a burn");
+        CHECK_NEAR(s.fpd, 0.0252725, 1e-6, "fpd wrong with air and a burn");
+
+        recFuel(s, 0.0, 0.0, 1.225, 34.0292);         // coasting in air
+        CHECK(s.flow == 0.0, "a coast must read 0 kg/s, not dash");
+        CHECK(std::isnan(s.veff) && std::isnan(s.fpd), "a coast quoted an efficiency");
+
+        recFuel(s, 0.860, 105000.0, 1.225, 0.0);      // engine running, parked in air
+        CHECK(std::isfinite(s.veff), "veff needs a burn, not a flight");
+        CHECK(std::isnan(s.fpd), "a parked hull spends kg and metres, not kg per metre");
+
+        recFuel(s, 0.860, 105000.0, 1.225, kAoAFlowFloor * 0.5);   // under the flow floor
+        CHECK(std::isnan(s.fpd), "fpd ignored kAoAFlowFloor");
+    }
 
     // --- seams= marks where the hull itself changed size (#972) ----------
     /* A dock or an undock does not change which hull is sampled: updateDocking's
@@ -201,7 +249,8 @@ int main() {
               "A=3.20 aoa=- beta=- cpl=- ind=- side=- sidecp=- blift=- blcp=- chute=0.00 "
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
-              " steer=38.5 burns=3 seams=0");
+              " steer=38.5 burns=3 seams=0"
+              " flow=0.86000 veff=122093.0 fpd=0.02527");
 
     // --- a zero is a reading, not a gap ----------------------------------
     // The same rule the v3 columns follow: a hull with nothing spent prints 0 for
@@ -216,7 +265,8 @@ int main() {
               "A=3.20 aoa=2.3 beta=0.0 cpl=0.25 ind=0.000 side=0.00 sidecp=+0.00 blift=+0.00 blcp=+0.00 chute=0.00 "
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
-              " steer=38.5 burns=3 seams=0");
+              " steer=38.5 burns=3 seams=0"
+              " flow=0.86000 veff=122093.0 fpd=0.02527");
 
     /* --- a flow with AoA but no yaw (#787) --------------------------------
        Beta's floor is not AoA's: a hull parked nose-up in wind has plenty of flow
@@ -233,7 +283,8 @@ int main() {
               "A=3.20 aoa=2.3 beta=- cpl=0.25 ind=0.020 side=0.00 sidecp=+0.00 blift=+0.00 blcp=+0.00 chute=0.00 "
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=12.50 dv_exp=2380.5 grav=612.4 drag=140.7"
-              " steer=38.5 burns=3 seams=0");
+              " steer=38.5 burns=3 seams=0"
+              " flow=0.86000 veff=122093.0 fpd=0.02527");
 
     /* --- a flight path to report, and none (#675) --------------------------
        gamma's floor is not the snapshot's. A hull sitting on a body that does not
@@ -252,7 +303,8 @@ int main() {
               "A=3.20 aoa=2.3 beta=-1.0 cpl=0.25 ind=0.020 side=0.00 sidecp=+0.00 blift=+0.00 blcp=+0.00 chute=0.00 "
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=- dv_exp=2380.5 grav=612.4 drag=140.7"
-              " steer=38.5 burns=3 seams=0");
+              " steer=38.5 burns=3 seams=0"
+              " flow=0.86000 veff=122093.0 fpd=0.02527");
 
     // --- no snapshot for this hull: the frame group dashes, together ------
     // The physics group is untouched: lastDrag* belongs to the hull whatever the
@@ -272,7 +324,8 @@ int main() {
               "A=3.20 aoa=2.3 beta=-1.0 cpl=0.25 ind=0.020 side=0.00 sidecp=+0.00 blift=+0.00 blcp=+0.00 chute=0.00 "
               "T=288.1 p=101325 a=340.3 mach=0.100 mass=6000.0 thr=0.75 stg=2"
               " q=3720.5 gamma=- dv_exp=2380.5 grav=612.4 drag=140.7"
-              " steer=38.5 burns=3 seams=0");
+              " steer=38.5 burns=3 seams=0"
+              " flow=0.86000 veff=122093.0 fpd=0.02527");
 
     // --- the header's channel list and the row's keys are the same list ----
     {

@@ -7256,6 +7256,17 @@ void Vehicle::dv_log(double time) {
 
 void Vehicle::clearThrust() {
     for(Part *p : parts) { p->armedThrust = 0.0f; }
+    /* #1333: the drain's per-tick figures ride the same clear as the armed thrust they
+       sit next to, because ApplyThrust itself does NOT run on a coasting tick -- it runs
+       while the Thrust key is held or the throttle is latched (vehicle.h:2060). Left at
+       that, the trace's flow= would hold the last burn's rate through the whole coast: a
+       step that never comes back down, on a channel whose point is WHEN the burn stopped
+       (measured: a Moho ascent whose cutoff shut the throttle still printed flow=11.360
+       and veff=4400.0 eleven rows later). The part card keeps its jetArmed* figures from
+       the last armed tick on purpose (part.h:253 -- a pilot reads them beside the lever);
+       a 0.25 s trace does not get to. */
+    lastPropFlow = 0.0;
+    lastPropThrust = 0.0;
     /* Same per-tick intent as the armed thrust it sits next to (#400 F3): a tick
        without the keys must not keep claiming the player is on the throttle. */
     throttleKeyHeld_ = false;
@@ -8739,7 +8750,15 @@ bool Vehicle::stageIsDue() {
 }
 
 void Vehicle::ApplyThrust(double step) {
+    /* #1333: publish first, every tick. A hull coasting on zero throttle, an engine
+       choked by its sky or starved of fuel, and a hull with no thruster at all all leave
+       this function early -- and each must report "spent nothing", not the figure from
+       the last tick that did produce. Same rule jetArmed* follows (part.h:253). */
+    lastPropFlow = 0.0;
+    lastPropThrust = 0.0;
     if(thruster_util == 0.0f) { return; } /* zero throttle: no burn, no plume */
+    double spentKg = 0.0;    // kg this tick, as FuelDraw::drawn reported it
+    double armedN = 0.0;     // N armed by the parts that spent it
     const int as = activeStage();
     // Jet state shared by all jet parts this tick: air-relative speed, and the air
     // under the COM -- its density AND the composition the jet gate burns against
@@ -8799,6 +8818,12 @@ void Vehicle::ApplyThrust(double step) {
             assert(drew.ok && "s must cover the jet draw too; no build sets NDEBUG");
             p->armedThrust = (float)(T * thruster_util * exhaust_scale * s);
             m_thrust = 1.0;
+            /* #1333: the hull's own figures for this tick. drawn, not flow: the kg that
+               left the tanks. A jet's ingested air is not in either sum -- it is not
+               carried, and that is exactly why an air-breather's N per kg of ONBOARD
+               propellant is so much larger than a rocket's. */
+            spentKg += drew.drawn;
+            armedN += (double)p->armedThrust;
             /* No delta-v line for a jet -- but the kg it threw out the back IS
                mass the rockets later in parts order no longer push, so the
                --dv-log cursor steps down by it anyway (#531's rule: bill the
@@ -8852,6 +8877,8 @@ void Vehicle::ApplyThrust(double step) {
         }
         p->armedThrust = (float)(p->thrust() * thruster_util * exhaust_scale * s);
         m_thrust = 1.0;
+        spentKg += dm;              // #1333: drawn, summed per engine above
+        armedN += (double)p->armedThrust;
         /* --dv-log: the rocket-equation side of the budget. Charge this
            engine's draw against the ship mass as it stands AFTER its drain, so
            a multi-engine ship charges each engine at the mass that engine
@@ -8869,6 +8896,14 @@ void Vehicle::ApplyThrust(double step) {
             dvMass = m_after;
         }
     }
+    /* #1333: the hull's draw and its push for THIS tick, both as the drain measured
+       them. `step` is the tick the caller stepped, so the division is a rate at tick
+       granularity -- which is the granularity --record samples at. Nothing else is
+       derived here: the trace's veff= (N per kg/s) and fpd= (kg per m through the air)
+       are one division apiece in the sampler, and the two operands are summed nowhere
+       else in the game. */
+    if(step > 0.0) { lastPropFlow = spentKg / step; }
+    lastPropThrust = armedN;
 }
 
 /* The two questions the readouts and the mixer ask of one row builder (#649).

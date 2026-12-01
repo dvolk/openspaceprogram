@@ -617,6 +617,27 @@ public:
     double drainSpan_ = 0.0;                // s of sim covered since the print
     bool drainPrimed_ = false;              // a sample ran on this part tree
 
+    /* #1333: what the last drain tick spent, published where the spending happens.
+       ApplyThrust already holds both figures in hand -- FuelDraw::drawn (the kg that
+       LEFT the tanks, not the draw it sized: #531's "bill the tanks, not the plan") and
+       the part's armed thrust in N -- and until now only two readers took them, each for
+       its own purpose: --drain-log differs group masses across a print span, --dv-log
+       feeds drawn into the rocket equation. There was no per-tick hull figure, so a
+       fuel-efficiency channel would have had to invent one.
+       Their lifetime is clearThrust's, not ApplyThrust's, and that is the whole design:
+       ApplyThrust runs only while the throttle is held or latched, so a readout written
+       only there would keep the last burn's rate alive through a coast (measured, before
+       this was fixed: flow=11.360 veff=4400.0 printed eleven rows after the ascent law's
+       cutoff). tick.cpp clears the armed thrust at the top of every tick (vehicle.cpp:7257)
+       and these two go with it, so 0 always means "this tick drew nothing". The part card
+       deliberately does NOT follow this rule -- jetArmed* keeps the last armed figure by
+       design (part.h:253).
+       No ratio is computed here: the trace's veff= (N per kg/s) and fpd= (kg per m
+       through the air) are one division apiece in recFuel() (recorder.h), and the two
+       operands are summed nowhere else in the game. */
+    double lastPropFlow = 0.0;     // kg/s of propellant the last drain tick drew
+    double lastPropThrust = 0.0;   // N armed by the parts that drew it
+
     /* --dv-log state: the TSIOLKOVSKY side of the budget, in m/s since the ship
        existed. The delivered side is not stored here. The impulse the integrator
        was handed, and its share along the velocity line, live in losses_ below:

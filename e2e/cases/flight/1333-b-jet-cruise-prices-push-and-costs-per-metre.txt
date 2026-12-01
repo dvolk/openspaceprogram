@@ -1,0 +1,64 @@
+# The other regime for #1333's three columns: an air-breathing engine, where the mass
+# the hull carries and the mass that leaves it are not the same thing. A skiff at 8.5 km
+# drinks 0.0214 kg/s of fuel and throws overboard a couple of kg/s of air it never
+# carried, so its veff reads ~1.1e5 m/s -- twenty-five times the vacuum arm's 4400. That
+# is not the ratio misbehaving: it is what "push per kilogram the hull CARRIED" means for
+# an engine whose reaction mass comes out of the sky, and defining it that way is exactly
+# what lets a jet and a rocket sit in the same column (the ticket asked for fuel
+# efficiency; an absolute kg/s alone does not compare anything).
+#
+# flow x veff = 0.02140 x 114276.0 = 2445.5 N, and --drain-log prints thrust=2445.4N
+# g0=0.021 kg/s at the same instant: push and rate from two places that never read each
+# other (measured worst over 29 paired rows: 5.5e-4 kg/s, 1.86 N).
+#
+# fpd= is the "fuel rate per air speed" the ticket asked for, made into a range figure:
+# kg burnt per METRE travelled through the air, i.e. flow over the airspeed the same row
+# prints as mach x a -- NOT over ground speed. Measured: fpd agrees with flow/(mach*a)
+# to 6e-6 and misses flow/v by 1.4e-4, so the two definitions are not close calls here.
+# It falls 0.00041 -> 0.00030 kg/m while the burn barely moves, which is the sentence a
+# pilot can act on: faster is cheaper per metre in this hull.
+NAME jet-cruise-prices-push-and-costs-per-metre
+CLAIM --record's flow/veff/fpd columns hold up in air: they match --drain-log, fpd divides by airspeed and not ground speed, and the two ratios dash before the engine is lit.
+KIND invariant
+ARGS --width 1920 --height 1080 --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --time-accel 1 --sim-steps 900 --record --record-interval 0.25 --drain-log --no-paint
+# Same lever script as 662's rig: T (thrust) is held from 0.5s, so the trace gets two
+# rows of air-with-the-engine-off before the burn, which is what pins the dash gates.
+ARGS --sim-press 500,3000,R
+ARGS --sim-press 500,20000,T
+EXPECT record:
+EXPECT (one row per 250 ms)
+FILE flights/*.log "#rec v7 channels=t alt_asl alt_agl v v_surf v_orb vs hs lat lon pitch roll hdg dv acc rho F L Cd A aoa beta cpl ind side sidecp blift blcp chute T p a mach mass thr stg q gamma dv_exp grav drag steer burns seams flow veff fpd" "#ship=\"skiff\" interval_ms=250" "[rec] t=0.00 "
+FORBID error:
+FORBID record: FAILED
+CHECK len(rec) == 60
+# Air, nothing burning: rho and mach are readings, flow is the real 0 (0 is not a gap --
+# the flat parts of a burn are the point of a fuel trace), and neither ratio has an
+# answer yet, because "push per kg" and "kg per metre" both divide by nothing.
+CHECK len([r for r in rec if r["flow"] == 0.0]) == 2
+CHECK all(r["rho"] > 0.0 and r["veff"] is None and r["fpd"] is None for r in rec if r["flow"] == 0.0)
+CHECK min(r["t"] for r in rec if r["flow"] > 0.0) == 0.5
+# A jet's flow DRIFTS with the air (0.02140 -> 0.02200 over 58 rows), so these columns
+# are readings off the drain and not the rating restated. Five decimals on flow is what
+# shows it: at three, a skiff looks like it burns one fixed number.
+CHECK len(set(r["flow"] for r in rec if r["flow"] > 0.0)) > 20
+CHECK all(0.02 < r["flow"] < 0.03 for r in rec if r["flow"] > 0.0)
+# Push per kilogram carried: an air-breather's whole advantage, and an order of magnitude
+# above the rocket in 1333-a without either number moving.
+CHECK all(100000.0 < r["veff"] < 120000.0 for r in rec if r["flow"] > 0.0)
+# Both figures against the drain log, which computes them elsewhere (a mass difference
+# over the print interval, and a sum over every part rather than over the parts that
+# drew). The log prints kg/s at three decimals, hence the 0.001 there and the 5 N here.
+CHECK len([d for d in drainlog if d["thrust"] > 0.0]) >= 20
+CHECK all(any(abs(r["flow"] - d["rates"][0]) <= 0.001 for r in rec if r["flow"] > 0.0) for d in drainlog if d["rates"][0] > 0.0)
+CHECK all(any(abs(r["flow"] * r["veff"] - d["thrust"]) <= 5.0 for r in rec if r["flow"] > 0.0) for d in drainlog if d["thrust"] > 0.0)
+# fpd divides by AIRSPEED (mach x a, on the same row), not by ground speed: the first
+# line is 6e-6, the second row proves the two speeds differ enough to tell apart.
+CHECK all(r["fpd"] is not None and abs(r["fpd"] - r["flow"] / (r["mach"] * r["a"])) <= 2e-5 for r in rec if r["flow"] > 0.0)
+CHECK max(abs(r["fpd"] - r["flow"] / r["v"]) for r in rec if r["flow"] > 0.0) > 5e-5
+# The range figure improves while the burn stays flat -- 0.00041 -> 0.00030 kg/m as the
+# hull accelerates. If fpd were flow/v, or flow x dt, this pair would not hold.
+CHECK first([r for r in rec if r["flow"] > 0.0])["fpd"] >= last([r for r in rec if r["flow"] > 0.0])["fpd"] * 1.3
+CHECK abs(last([r for r in rec if r["flow"] > 0.0])["flow"] - first([r for r in rec if r["flow"] > 0.0])["flow"]) < 0.001
+# And the ledger again, in air: 0.3161 kg billed against the mass column losing 0.3 kg.
+CHECK abs(sum(r["flow"] for r in rec) * 0.25 - (first(rec)["mass"] - last(rec)["mass"])) <= 0.1
