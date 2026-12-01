@@ -214,7 +214,7 @@ GeoPatch::~GeoPatch() {
     delete mesh;   // owned (procedural grid); the shader is shared
 }
 
-void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width) {
+void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
     // px_width doubles as the queue priority (job.h::post), so a subdivision
     // always outranks the one-shot jobs that post at 0.0.
     assert(px_width > 0.0 && "a subdivision request is past its LOD budget");
@@ -226,6 +226,30 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width) {
     const glm::vec3 v0 = this->v0, v1 = this->v1, v2 = this->v2, v3 = this->v3;
     const int child_depth = depth + 1;
     GeoPatch *parent = this;
+
+    /* --terrain-sync: do the worker's math here and attach in the SAME frame, so
+       the tree -- and with it the Bullet collision hull, which only exists on
+       max-depth leaves -- is a function of the camera history alone. Two scripted
+       runs then get the ground under a parked hull on the same tick (#1262) and
+       [terrain] counts become pinnable (#475). The price is that the frame pays
+       for the build inline: at the shipped 512 px budget the first frames ask for
+       dozens of patches at once. Nothing here needs the alive/flag guards the
+       async continuation needs, because no other code can have touched this patch
+       between the request and the attach. */
+    if(sync) {
+        glm::vec3 quad[4][4];
+        subdivideCorners(v0, v1, v2, v3, quad);
+        for(int q = 0; q < 4; q++) {
+            const GridGeom geom = buildGridGeom(tp, true, child_depth,
+                                                quad[q][0], quad[q][1],
+                                                quad[q][2], quad[q][3]);
+            parent->kids[q] = new GeoPatch(body, shader, child_depth,
+                                           quad[q][0], quad[q][1],
+                                           quad[q][2], quad[q][3], geom);
+        }
+        subdivide_in_flight = false;
+        return;
+    }
 
     jobs.post("Terrain", [body, shader, tp, v0, v1, v2, v3, child_depth, parent]()
               -> std::function<void()> {
@@ -371,7 +395,7 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
 }
 
 void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
-                      int max_patch_px, JobRunner &jobs) {
+                      int max_patch_px, JobRunner &jobs, bool sync) {
     // Distance to this patch's OWN surface point.
     const glm::dvec3 centroid_pos = centroid_height * (glm::dvec3)centroid;
     const double dist = glm::length(cam_bf - centroid_pos);
@@ -389,7 +413,7 @@ void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
            ground under the ship. A child cannot post until its parent's
            continuation attaches it, so the path to max_depth is ~max_depth jobs,
            each outranking the frontier. */
-        requestSubdivide(jobs, px_width);
+        requestSubdivide(jobs, px_width, sync);
     }
     else if(px_width < (double)max_patch_px * 0.5) {
         delete kids[0];
@@ -406,10 +430,10 @@ void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
     }
 
     if(kids[0] != NULL) {
-        kids[0]->Update(cam_bf, px_per_rad, max_patch_px, jobs);
-        kids[1]->Update(cam_bf, px_per_rad, max_patch_px, jobs);
-        kids[2]->Update(cam_bf, px_per_rad, max_patch_px, jobs);
-        kids[3]->Update(cam_bf, px_per_rad, max_patch_px, jobs);
+        kids[0]->Update(cam_bf, px_per_rad, max_patch_px, jobs, sync);
+        kids[1]->Update(cam_bf, px_per_rad, max_patch_px, jobs, sync);
+        kids[2]->Update(cam_bf, px_per_rad, max_patch_px, jobs, sync);
+        kids[3]->Update(cam_bf, px_per_rad, max_patch_px, jobs, sync);
     }
 }
 

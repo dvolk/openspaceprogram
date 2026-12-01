@@ -741,8 +741,9 @@ void refreshWorld(Game &g) {
 
     for(auto&& planet : planets) {
         // LOD may post async subdivision jobs; their continuations run in
-        // jobs.poll() BEFORE the paint pass draws.
-        planet->Update(camera, g.args.terrain_px, g.jobs);
+        // jobs.poll() BEFORE the paint pass draws. --terrain-sync builds them
+        // inline instead, which is what makes the counts below pinnable.
+        planet->Update(camera, g.args.terrain_px, g.jobs, g.args.terrain_sync);
 
         /* --terrain-log: the local body's tree as the LOD just left it.
            deep_off is the camera-to-nearest-deepest-leaf distance; collision
@@ -750,7 +751,8 @@ void refreshWorld(Game &g) {
            that drives the LOD replays, so the tree REQUESTS the same set of
            patches; what is still machine-dependent is when the workers hand the
            geometry and colliders back, so patch/collision COUNTS are not
-           pinn-able in a scripted run yet (#475). */
+           pinn-able in a scripted run yet (#475) -- unless --terrain-sync built
+           them inline, which lands each one in the frame that asked for it. */
         if(g.args.terrain_log && planet == localBody && planet->ready) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateTerrain, now_ms, g.orbit_log_interval_ms)) {

@@ -279,6 +279,9 @@ struct GameArgs {
     float camFovDeg = 60.0f;
     // terrain LOD: a patch subdivides while it projects wider than this [px].
     int terrain_px = 512;
+    // Build those patches inline instead of on the job worker (--terrain-sync),
+    // so the ground's collision hull lands on the same tick every run.
+    bool terrain_sync = false;
 
     std::vector<double> free_cam_pos;
     std::vector<double> free_cam_fwd;

@@ -77,14 +77,16 @@ struct GeoPatch {
     void Draw(const Camera* camera, bool skirt_pass);
     // cam_bf: camera in BODY-FIXED axes (spin undone, not just position).
     // max_patch_px [screen px]: subdivide above, collapse below half
-    // (hysteresis). Subdivision is async.
+    // (hysteresis). Subdivision is async unless `sync` (--terrain-sync: the build
+    // runs in the frame that asked for it, so the collision hull a hull stands on
+    // is a function of the sim rather than of frame rate; see #1262, #475).
     void Update(const glm::dvec3 &cam_bf, double px_per_rad,
-                int max_patch_px, JobRunner &jobs);
+                int max_patch_px, JobRunner &jobs, bool sync = false);
 
     // Main thread: the worker builds the children's GridGeoms, the continuation
     // does the GL upload + Bullet collision. px_width [screen px] doubles as the
-    // queue priority.
-    void requestSubdivide(JobRunner &jobs, double px_width);
+    // queue priority. `sync` runs the whole thing here instead of posting it.
+    void requestSubdivide(JobRunner &jobs, double px_width, bool sync = false);
 
     int CountChildren() {
         int ret = 1;
@@ -688,13 +690,14 @@ struct TerrainBody {
         return cameraInBodyFrame(transform, camera->GetPos());
     }
 
-    void Update(const Camera* camera, int max_patch_px, JobRunner &jobs) {
+    void Update(const Camera* camera, int max_patch_px, JobRunner &jobs,
+                bool sync = false) {
         if(!ready) return;
         const glm::dvec3 cam_bf = CameraInBodyFrame(camera);
         // The screen scale depends only on the camera: once, not per patch.
         const double px_per_rad = lodPxPerRad(camera->viewport_h, camera->fov);
         for(auto&& patch : patches) {
-            patch->Update(cam_bf, px_per_rad, max_patch_px, jobs);
+            patch->Update(cam_bf, px_per_rad, max_patch_px, jobs, sync);
         }
     }
 

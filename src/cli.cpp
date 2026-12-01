@@ -1269,6 +1269,18 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "ship. Adjustable in the Settings window")
         ->check(CLI::Range(kTerrainPxMin, kTerrainPxMax));
 
+    app.add_flag("--terrain-sync", args.terrain_sync,
+                 "Build terrain LOD patches inline rather than on the job "
+                 "worker, so the tree is a function of the camera history "
+                 "alone. Collision meshes only exist on max-depth leaves, so "
+                 "the off mode means the ground under a hull changes on a "
+                 "tick chosen by frame rate: two identical --sim-steps runs "
+                 "diverge there (#1262) and [terrain] patch/collision counts "
+                 "cannot be pinned (#475). Inline lands each patch in the "
+                 "frame that asked for it, which fixes both -- at the price "
+                 "of stalling the early frames while the camera's column "
+                 "drills to max depth");
+
     app.add_option("--cloud-mesh", args.cloud_mesh,
                    "Cloud deck sphere resolution (lat = lon = N rings; "
                    "default 128). The cloud detail lives in the baked "
