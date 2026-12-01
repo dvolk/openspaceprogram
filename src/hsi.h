@@ -170,10 +170,13 @@ struct Read {
        the direction of flight that landing here takes. False when there is no ground
        track to speak of, which is the state a parked hull is in. */
     double trackErrDeg = 0.0;
-    /* The ground track itself, 0 = north, 90 = east, in the same basis as landHdgDeg.
+    /* The ground track itself, 0 = north, 90 = east, in the HULL's horizontal plane -- the
+       rose's basis, like bearDeg, and NOT the same one landHdgDeg is written in (#1289).
        trackErrDeg is that number against the strip; the HSI card wants the absolute one,
        because its compass turns with the hull's heading and a crab marker has to sit at a
-       bearing, not at an offset from a line the card does not draw. */
+       bearing, not at an offset from a line the card does not draw. Where the two frames
+       diverge -- degrees over a 650 km mid-latitude leg, thousandths at Kerbin approach --
+       so does that pair of figures, and that is convergence rather than sideslip. */
     double trackDeg = 0.0;
     bool tracking = false;
 
@@ -262,6 +265,11 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     /* Relative to the DECK, so a hull sitting still on a drifting air platform reads
        closing 0 rather than the wind. */
     const glm::dvec3 relVel = hullVel - rw.vel;
+    /* Deck figures, on purpose (#1289). closing is the rate of change of the RANGE TO THE
+       DECK and sink is the rate through the DECK'S plane: both belong to the strip, and
+       neither is drawn on the rose. The ground track below is the opposite case -- it is a
+       mark on a rose that turns with the hull -- and that difference is the line this whole
+       file has to keep drawing. */
     r.closing = -glm::dot(relVel, relRef / r.dist);
     r.sink = -glm::dot(relVel, up);
 
@@ -279,11 +287,21 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     const int num = (int)std::lround(r.landHdgDeg / 10.0);
     r.designation = num == 0 ? 36 : num;
 
-    const glm::dvec3 hor = projectVecOntoPlane(relVel, up);
+    /* The ground track goes in the HULL's plane, like bearDeg above, because that is where
+       it is drawn: the rose turns by g.hud.view.heading, which render.cpp reads at the hull,
+       and the crab dot rides it at 0.78 of the radius. Resolved in the DECK's plane instead
+       -- which is what this did until #1289 -- the dot sits meridian-convergence degrees
+       away from where the hull is actually going over the ground: 0.002 deg on a 4 km Kerbin
+       approach, ~7 deg over the 650 km of Heathrow -> Frankfurt, where the card is now the
+       instrument for the leg rather than the landing (#1286). landHdgDeg stays in the deck's
+       plane just above: a runway's heading is a property of the runway, not of whoever is
+       looking at it, so trackErrDeg is the hull's track against the deck's heading, which is
+       what "crab against the extension line" means on a sphere. */
+    const glm::dvec3 hor = projectVecOntoPlane(relVel, upHere);
     r.tracking = glm::length(hor) >= kTrackFloorMps;
     if(r.tracking) {
         const double trk = wrapAngleToPositive(
-            std::atan2(glm::dot(hor, east), glm::dot(hor, north)));
+            std::atan2(glm::dot(hor, eastHere), glm::dot(hor, northHere)));
         r.trackDeg = trk * r2d;
         r.trackErrDeg = wrapSignedDeg((trk - glm::radians(r.landHdgDeg)) * r2d);
     }

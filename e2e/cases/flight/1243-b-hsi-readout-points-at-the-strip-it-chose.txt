@@ -180,7 +180,14 @@ CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["ra
 # render.cpp's surface frame rather than from hsi::measure() -- two independent readings of
 # which way the hull is going, agreeing within a few degrees. A dot plotted from an offset
 # instead of a bearing, or in a frame the rose does not use, is what this catches.
-CHECK all(abs(r["trk"] - r["viewhdg"]) < 10.0 for r in hsi if r["why"] == "measured" and r["trk"] is not None)
+# 4.0, where it used to be 10.0 (#1289): with the track now taken in the hull's own
+# horizontal plane there is no frame term left to allow for, and what remains is the wind
+# crab -- the difference between where the nose points and where the hull comes over the
+# ground in Kerbin's 31.5 m/s deck wind. Measured across this run's 18 measured rows:
+# 2.0 to 2.4 deg, every row left of the nose. On Kerbin the frame term was only ever
+# 0.002 deg, so this pin is about the sim's drift, not about the sphere; the sphere is
+# pinned in tests/test_hsi.cpp, on a 6371 km body at lat 51, where it is degrees.
+CHECK all(abs(r["trk"] - r["viewhdg"]) < 4.0 for r in hsi if r["why"] == "measured" and r["trk"] is not None)
 # Where that dot landed: it rides at 0.78 of the card radius, on the side of the top index
 # the track is on. This flight tracks a couple of degrees left of the nose, so the dot sits
 # left of top-dead-centre and all but on the ring -- measured crab=-5,-159 at rad=204, where

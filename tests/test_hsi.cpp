@@ -379,20 +379,25 @@ int main() {
         // Dead straight in: the track equals the landing heading, so 0 error.
         const Read r = measure(rw, pos, -rw.axis * 100.0);
         CHECK_TRUE(r.tracking, "100 m/s of ground speed has a direction");
-        CHECK_NEAR(r.trackErrDeg, 0.0, 1e-6, "tracking the centreline");
+        /* 1e-2, not 1e-6, and the gap is the thing itself: the track is read in the hull's
+           plane (#1289) while landHdgDeg is the strip's own, and at 3 km on the 600 km body
+           this fixture stands the two planes 0.29 deg apart, which moves this azimuth by
+           0.0017 deg -- measured, not guessed, and pinned at degrees in the big-body block
+           below where the same choice is what a pilot reads. */
+        CHECK_NEAR(r.trackErrDeg, 0.0, 1e-2, "tracking the centreline");
         /* The same figure as a bearing, which is what the card plots the crab dot at:
            straight in means the dot sits exactly on the strip's own heading, and a card
            that used trackErrDeg for it would put the dot at the top of the rose no
            matter where the strip was. */
-        CHECK_NEAR(r.trackDeg, r.landHdgDeg, 1e-6, "straight in: the track IS the landing heading");
+        CHECK_NEAR(r.trackDeg, r.landHdgDeg, 1e-2, "straight in: the track IS the landing heading");
         /* Turned 10 deg to the right of straight-in. Built on the perpendicular so
            the ask is exact rather than tan-close. */
         const glm::dvec3 right = glm::cross(rw.up, rw.axis);
         const glm::dvec3 trk = -rw.axis * std::cos(10.0 * d2r)
                             + right * std::sin(10.0 * d2r);
         const Read t = measure(rw, pos, trk * 100.0);
-        CHECK_NEAR(t.trackErrDeg, 10.0, 1e-6, "10 deg right of straight-in");
-        CHECK_NEAR(t.trackDeg, t.landHdgDeg + 10.0, 1e-6, "and the bearing agrees with the error");
+        CHECK_NEAR(t.trackErrDeg, 10.0, 1e-2, "10 deg right of straight-in");
+        CHECK_NEAR(t.trackDeg, t.landHdgDeg + 10.0, 1e-2, "and the bearing agrees with the error");
         // A parked hull has jitter, not a heading.
         const Read q = measure(rw, pos, P.east * 0.4);
         CHECK_TRUE(not q.tracking, "below the floor there is no track to report");
@@ -511,6 +516,79 @@ int main() {
               "measuring at the deck is degrees wrong here, and the test would say so");
         CHECK_NEAR(r.dist, glm::length(hp - far.origin), 1e-6,
                    "and it is the same straight line the card's DME prints");
+    }
+
+    printf("== the ground track is taken at the HULL too (#1289) ==\n");
+    {
+        /* The crab dot rides the rose, and the rose turns by g.hud.view.heading, which
+           render.cpp reads AT THE HULL. So the track has to be an azimuth in the hull's own
+           horizontal plane -- the argument #1286 settled for bearDeg, applied to the other
+           mark on the same card. Until this it was resolved in the DECK's plane, which at
+           Kerbin's lat 0.34 is the same plane to 0.002 deg and at Heathrow -> Frankfurt is
+           ~7 away. Same fixture, same reason: no Kerbin test can see the difference. */
+        constexpr double R = 6371000.0;
+        const double lon1 = -0.45 * d2r, lat1 = 51.47 * d2r;   // the hull: Heathrow
+        const double lon2 = 8.57 * d2r, lat2 = 50.03 * d2r;    // the deck: Frankfurt
+        const glm::dvec3 upD = equirectDir(lon2, lat2);
+        const glm::dvec3 hp = equirectDir(lon1, lat1) * R;
+        Runway far;
+        far.origin = upD * R;
+        far.up = upD;
+        far.axis = equirectEast(upD);      // east-west at the deck; only its place matters
+        far.funnel = false;
+
+        const glm::dvec3 upH = glm::normalize(hp);
+        const glm::dvec3 eastH = equirectEast(upH), northH = equirectNorth(upH, eastH);
+        const glm::dvec3 eastD = equirectEast(upD), northD = equirectNorth(upD, eastD);
+        /* Hand-built tracks, stated as bearings rather than read back out of measure(), so
+           the answer does not come from the formula under test. */
+        const auto deckAz = [&](glm::dvec3 v) {
+            const glm::dvec3 p = projectVecOntoPlane(v, upD);
+            return wrapAngleToPositive(std::atan2(glm::dot(p, eastD), glm::dot(p, northD))) / d2r;
+        };
+
+        /* Due east AS THE HULL MEANS IT. That velocity is not level at the deck, which is
+           the whole point: the two frames disagree by degrees here. */
+        const Read e = measure(far, hp, eastH * 100.0);
+        CHECK_TRUE(e.tracking, "100 m/s over the ground has a direction");
+        CHECK_NEAR(e.trackDeg, 90.0, 1e-9, "the hull's own east reads 090 on the rose");
+        CHECK(std::fabs(wrapSignedDeg(deckAz(eastH * 100.0) - 90.0)) > 3.0,
+              "the deck's plane says something else by degrees, so the pin above has teeth");
+        /* Due north, the other way round, and wrapped the way the card wants it. */
+        const Read n = measure(far, hp, northH * 100.0);
+        CHECK_NEAR(std::fabs(wrapSignedDeg(n.trackDeg)), 0.0, 1e-9, "the hull's own north is 360/0");
+        /* The two marks on the card have to agree with each other: a hull flying AT the
+           place puts its drift dot on the place mark. bearDeg and trackDeg are computed by
+           different lines of measure(), so this is a real cross-check rather than one number
+           printed twice -- and it is the claim the pilot actually relies on at range. */
+        const Read st = measure(far, hp, glm::dvec3(0.0));
+        const glm::dvec3 toward = glm::normalize(projectVecOntoPlane(far.origin - hp, upH));
+        const Read fly = measure(far, hp, toward * 100.0);
+        CHECK_NEAR(fly.trackDeg, st.bearDeg, 1e-9, "flying the mark puts the dot on the mark");
+        CHECK(std::fabs(wrapSignedDeg(deckAz(toward * 100.0) - st.bearDeg)) > 3.0,
+              "and in the deck's frame that same hull would read its dot off the mark");
+        /* A runway's heading stays the DECK'S, which is the half of this the issue asks to
+           keep: runway 27 is a property of the strip, not of who is looking at it, so the
+           crab figure is the hull's track against the deck's heading. The end under test is
+           the west one -- the hull stands off Heathrow, which is west of Frankfurt -- so
+           landing on it means flying east, which is 090 in the deck's own basis. */
+        CHECK_NEAR(fly.landHdgDeg, 90.0, 1e-9, "east-west at the deck is 09, in the deck's plane");
+        const double axisHullFrame = wrapAngleToPositive(std::atan2(
+            -glm::dot(far.axis, eastH), -glm::dot(far.axis, northH))) / d2r;
+        CHECK(std::fabs(wrapSignedDeg(fly.landHdgDeg - axisHullFrame)) > 3.0,
+              "reading the strip's axis in the hull's plane would be degrees wrong");
+        /* Which leaves a figure worth naming: a hull flying straight AT the field still reads
+           degrees of crab here, because it is comparing a hull-frame track with a deck-frame
+           heading across 650 km of curved ground. That is convergency, not sideslip, and it
+           is the price of the runway's heading being the strip's own. */
+        CHECK(std::fabs(fly.trackErrDeg) > 3.0,
+              "straight at the field, still degrees of crab: the convergency, on purpose");
+        /* closing and sink stay deck figures (#1289 asks for this to be written down, so it
+           is pinned as well as commented): a hull level AT THE HULL is not level through the
+           deck's plane, and the readout says the deck's answer -- which over this range is
+           metres per second, not nothing. */
+        CHECK_NEAR(e.sink, -glm::dot(eastH * 100.0, upD), 1e-9, "sink is through the deck's plane");
+        CHECK(std::fabs(e.sink) > 1.0, "and that is not a rounding: a tangent plane is not a sphere");
     }
 
     printf("== refusals ==\n");

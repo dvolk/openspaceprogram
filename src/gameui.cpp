@@ -7037,7 +7037,11 @@ struct HsiDrawn {
            you are seeing", which the box itself cannot make.
    crab    a dot on the ring at the ground track, so the gap between where the nose points
            and where the hull is going is visible. Absent below hsi::kTrackFloorMps, because
-           a dot parked under the index would claim straight tracking.
+           a dot parked under the index would claim straight tracking. That track is read in
+           the HULL's horizontal plane, the same one the place mark's bearing is read in
+           (#1289): the rose turns at the hull, so a dot taken from the deck's plane sat
+           degrees away from where the hull is actually going over the ground on a long
+           mid-latitude leg, while every Kerbin case stayed green.
    DME     the distance, the one figure here that has no scale to be drawn on. Not in the
            dial: it sits in the card's bottom-left corner, off both instrument axes, so the
            bars and their off-scale marks have the axes to themselves (see the seat comment
@@ -7383,7 +7387,11 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            because there is no dash on a figure that was never drawn). It is the error
            against the strip's extension; trk= beside it is the SAME track as a bearing
            in the rose's own basis, because the card plots the crab dot at a bearing and
-           not at an offset from a line it does not draw.
+           not at an offset from a line it does not draw. That basis is the HULL's
+           horizontal plane, like bear= (#1289); track= is that track against landHdg,
+           which stays the strip's own heading, so at cross-country range the two differ by
+           meridian convergence and a case should read track= as a navigation figure rather
+           than as sideslip.
            viewhdg=/roll= are the two angles the card is rotated by -- the game's compass
            heading and the hull's bank. They dash instead of printing nan: both come out of
            vectors that turn parallel when the nose points at the local vertical (see
