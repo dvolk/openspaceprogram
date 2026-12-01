@@ -1039,8 +1039,8 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
    a big label is first in order, not late (pinned by test_a_stage_label_is_order_not_height)
    -- but a wide ladder is presses the player or the ascent law has to spend, which is #1018.
 
-   Deliberately warn-only. A refuse today would mostly punish content: --fleet-report calls 7
-   of 35 hulls GROUNDED and 25 of the 35 are "testship" fixtures hidden from the picker
+   Deliberately warn-only. A refuse today would mostly punish content: --fleet-report calls 6
+   of 40 hulls GROUNDED and 28 of the 40 are "testship" fixtures hidden from the picker
    (#950). The one rule that could become a refuse is the root-part decoupler: it can never
    split, and game.cpp already refuses it at the press and spends the label anyway (#541), so
    the launch is not ruined -- but once #1011's window shows the part, a refuse there is the

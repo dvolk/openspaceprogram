@@ -1,0 +1,13 @@
+{
+  "name": "gearstager",
+  "testship": true,
+  "controller": "capsule_1",
+  "parts": [
+    { "part": "capsule",      "id": "capsule_1",                                  "stage": 1 },
+    { "part": "decoupler_r1", "id": "dec_1",      "parent": "capsule_1",          "stage": 2 },
+    { "part": "fuel_tank",    "id": "tank_1",     "parent": "dec_1",              "stage": 2 },
+    { "part": "engine",       "id": "engine_1",   "parent": "tank_1",             "stage": 2 },
+    { "part": "gear",         "id": "main_l", "parent": "tank_1", "attach": "surface", "angle": 250, "z": -0.3, "stage": 2 },
+    { "part": "gear",         "id": "main_r", "parent": "tank_1", "attach": "surface", "angle": 290, "z": -0.3, "stage": 2 }
+  ]
+}

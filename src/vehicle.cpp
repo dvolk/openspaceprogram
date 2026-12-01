@@ -2491,6 +2491,15 @@ void Vehicle::refreshAeroGeom() {
     groupLiftingSystems();
     groupGearParts();
     groupLegParts();
+    /* #1313: the stager took the hull's last wheel with it. A latch left up on a hull
+       that owns no gear is a switch nobody can find -- events.cpp answers every press
+       "carries no landing gear" and the Vessel Info row is gated on there BEING gear --
+       and the state rides into the save as gear_stowed: true, which is how a docking
+       rig came back gear-up for reasons the player could not see. Clear it here: this
+       is the one path that notices the parts changed, the caches keyed on the latch
+       were invalidated two lines above, and with no gear parts there is nothing folded
+       for the compound to re-key. */
+    if(gearStowed && gearParts.empty() && legParts.empty()) { gearStowed = false; }
 }
 
 /* The hull's gear wheels, in part order. Rebuilt on a geometry change (the same

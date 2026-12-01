@@ -1,0 +1,46 @@
+# A HULL THAT STAGES AWAY ITS GEAR LETS ITS LATCH DOWN TOO (#1313).
+# A wheel bolted below a decoupler leaves with the boost stage. The latch that stowed it
+# stayed up, and afterwards the hull had no gear parts, no Vessel Info row (the row is
+# gated on there BEING gear), no way to answer the key (every press says "carries no
+# landing gear") and a state that rode into the save as gear_stowed: true -- which is how
+# a docking rig came back gear-up for reasons the player could not see. The fix clears the
+# latch on the one path that notices the parts changed: Vehicle::refreshAeroGeom(), which
+# rebuilds the gear/leg caches and is where the separation is seen.
+#
+# The bench hull (res/ships/gear_stager.json, testship) is a stack, not an aeroplane: a
+# command pod over a decoupler over a boost tank over an engine, two wheels on the tank,
+# all of it stage 2. The wheels hang 7.4 m clear of the deck, so no strut ever bears and
+# the stow is legal at rest -- this case is about the PARTS, not the ground law (#1309).
+#
+# Measured (warp 1, 893 scripted frames, presses at 1 s / 3 s / 4 s):
+#   [gear] t=1.0s ship="gearstager" stowed=1 wheels=2 legs=0 bearing=0
+#   [gear] t=4.0s ship="gearstager" stowed=0 wheels=0 legs=0 bearing=0 refused=no_gear
+#   trace  mass 2120.2 -> 596.9 (1523.3 kg went overboard), stg 2 -> 1,
+#          dv 2186.6 -> 0.0 (nothing is left to push), A 9.87 -> 2.50 m2
+#   leglog 120 rows, all kind=gear, last at t=1.3 -- the wheels stop being walked the
+#          instant they fold (#1305) and never come back
+# Before the fix the second press printed stowed=1: a latched hull with no wheels, and no
+# way back short of re-bolting a wheel in the VAB.
+NAME hull-that-stages-away-its-gear-lets-its-latch-down
+CLAIM When a separation takes a hull's only landing gear, the stow latch goes back down with it instead of staying up with no row to show or press.
+KIND golden
+ARGS --startship gearstager,res/ships/gear_stager.json,Kerbin,pad
+ARGS --time-accel 1 --sim-steps 900 --orbit-interval 0.0167
+ARGS --leg-log --record --record-interval 0.5 --no-paint
+ARGS --sim-press 1000,0,G,3000,0,SPACE,4000,0,G
+LIMIT 20
+EXPECT [gear]
+FORBID error:
+FORBID record: FAILED
+CHECK len(gear) == 2
+# The stow: both wheels fold and the latch comes up.
+CHECK gear[0]["refused"] is None and gear[0]["stowed"] == 1 and gear[0]["wheels"] == 2
+CHECK sum(1 for r in leglog if r["kind"] == "gear") == len(leglog) and len(leglog) > 0
+CHECK max(r["t"] for r in leglog) < 2.0
+# The stage took the tank, the engine and both wheels with it.
+CHECK max(r["mass"] for r in rec) - min(r["mass"] for r in rec) > 1400.0
+CHECK max(r["stg"] for r in rec) == 2 and min(r["stg"] for r in rec) == 1
+CHECK rec[-1]["dv"] == 0.0
+# The press after the stage: no gear to answer, and the latch is already DOWN.
+CHECK gear[1]["refused"] == "no_gear" and gear[1]["wheels"] == 0 and gear[1]["legs"] == 0
+CHECK gear[1]["stowed"] == 0
