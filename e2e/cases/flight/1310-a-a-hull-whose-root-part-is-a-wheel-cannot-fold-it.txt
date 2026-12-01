@@ -1,0 +1,45 @@
+# A HULL WHOSE ROOT PART IS A WHEEL CANNOT FOLD IT (#1310).
+# Stowing a wheel takes its collision shape, its silhouette and its mesh out of the hull and
+# moves its kilograms onto the nearest ancestor that keeps a shape (gearFoldHost, #1305). A
+# part with no such ancestor -- the ROOT part is the gear, or the gear hangs off nothing but
+# gear -- has nowhere to fold to. The fail-safe kept the wheel's compound entry while dropping
+# everything else about it: mass exact, part half present, so the ship bumps into a ramp on a
+# collider nobody can see. Now the latch declines that fold instead, with a reason.
+#
+# The gate is one way on purpose: releasing a latch is never refused, so a hull that arrives
+# folded (a save written before this rule) can always put its gear down again.
+#
+# Bench rig res/ships/gear_root.json (testship): a gear wheel as the ROOT part with a command
+# pod on its surface node. Spawned in orbit so nothing bears -- otherwise the refusal would be
+# the #1309 one and this rule would never be reached. Measured (warp 1, 900 scripted frames,
+# presses at 1 s and 2 s):
+#   [gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 bearing=0 refused=no_host
+#   [gear] t=2.0s ship="gearroot" stowed=0 wheels=1 legs=0 bearing=0 refused=no_host
+#   leglog 30 rows, one uid, every comp=0.000, gap >= 127142 m (no ground in this world),
+#          continuous at 0.5 s from t=0.5 to t=15.0
+# The rows are the physical half of the witness: a stowed hull prints no strut rows at all
+# (#1305), so without the refusal the run answers 28 rows with a hole at t=1.5 and t=2.0 --
+# folded by the first press, released by the second.
+# No shipped hull is affected: every parent chain in res/ships/ was walked and all 15 stowable
+# parts on all 40 defs have a shape-bearing ancestor.
+NAME hull-whose-root-part-is-a-wheel-cannot-fold-it
+CLAIM The gear latch refuses to fold a wheel that has no part above it to carry its mass, instead of leaving a collider nobody can see.
+KIND golden
+ARGS --startship gearroot,res/ships/gear_root.json,Kerbin,inertial-orbit
+ARGS --time-accel 1 --sim-steps 900 --orbit-interval 0.5
+ARGS --leg-log --record --record-interval 0.5 --no-paint
+ARGS --sim-press 1000,0,G,2000,0,G
+LIMIT 20
+EXPECT [gear]
+FORBID error:
+FORBID record: FAILED
+CHECK len(gear) == 2
+CHECK all(r["refused"] == "no_host" for r in gear)
+CHECK all(r["stowed"] == 0 and r["wheels"] == 1 and r["legs"] == 0 for r in gear)
+# Not the #1309 refusal: in orbit no strut carries the hull.
+CHECK all(r["bearing"] == 0 for r in gear)
+CHECK all(r["kind"] == "gear" for r in leglog)
+# 0.5 s from t=0.5 to t=15.0 with nothing missing: the strut is walked through both presses.
+CHECK len(leglog) == 30
+CHECK all(abs((b["t"] - a["t"]) - 0.5) < 1e-9 for a, b in zip(leglog, leglog[1:]))
+CHECK all(r["comp"] == 0.0 for r in leglog) and min(r["gap"] for r in leglog) > 1000.0

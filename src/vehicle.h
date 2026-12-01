@@ -2304,9 +2304,9 @@ public:
        when it did not).
        What v1 does NOT model: no door, hinge or stow rate -- the change is one
        frame wide -- and nothing about a hull that lands gear-up beyond the fact that
-       whatever is left of its hull takes the landing. Stowing is refused while the
-       hull is grounded (events.cpp), so a hull never loses springs it is standing
-       on mid-load. */
+       whatever is left of its hull takes the landing. Stowing is refused while a strut
+       is carrying the hull (events.cpp, #1309), so a hull never loses springs it is
+       standing on mid-load. */
     bool gearStowed = false;
     /* The only writer. A stow changes neither the part set nor their mounts, so the
        silhouette cache's fingerprint still MATCHES and would keep billing a hull
@@ -2329,6 +2329,15 @@ public:
        its fold host when it does not. rebuildCompound and refreshMassProps both
        route through this so the child list and the mass list cannot disagree. */
     Part *compoundHost(const Part *p) const;
+    /* #1310: would a stow leave a strut carrying itself? True when some gear or leg
+       part has no ancestor that keeps a shape -- a hull whose ROOT part is the wheel,
+       or whose gear hangs off nothing but gear. gearFoldHost's fail-safe keeps such a
+       part's collision hull while dropping its draw, silhouette and ground law, which
+       is a part that is half present: bump into a ramp and the invisible wheel is
+       what touched it. events.cpp refuses the press for that hull, so the fail-safe
+       stays a last resort the compound invariants guard rather than something a key
+       press hits. */
+    bool stowStrandsGear() const;
     /* True while one of this hull's struts is carrying it. applyGroundForces writes
        strutComp every substep, so compression > 0 means a wheel or footpad found
        ground under it this instant. This, and not isGrounded(), is the gate the G

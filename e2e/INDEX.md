@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 551 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 79 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **654** |
+| | **total** | **655** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (251)
+## flight (252)
 
 | case | kind | pins |
 |---|---|---|
@@ -279,6 +279,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1305-b-stowing-gear-sheds-its-wheels-not-its-mass.txt` | golden | Stowing the gear in flight takes the wheels out of the hull -- silhouette and Cd drop, mass does not, and the compound still reproduces the part assembly. |
 | `flight/1305-d-stowing-gear-in-vacuum-holds-its-attitude.txt` | golden | Stowing the gear in vacuum leaves the hull's rotation alone: gravity pulls each folded kilogram from the seat the body carries it in, so tidal torque and \|w\| stay at their pre-press level. |
 | `flight/1309-a-a-hull-that-came-down-on-its-skin-can-put-its-gear-down.txt` | golden | G folds gear that carries nothing and refuses gear that carries the hull, so a hull that lands gear-up can stand back up on its gear. |
+| `flight/1310-a-a-hull-whose-root-part-is-a-wheel-cannot-fold-it.txt` | golden | The gear latch refuses to fold a wheel that has no part above it to carry its mass, instead of leaving a collider nobody can see. |
 | `flight/1313-a-a-hull-that-stages-away-its-gear-lets-its-latch-down.txt` | golden | When a separation takes a hull's only landing gear, the stow latch goes back down with it instead of staying up with no row to show or press. |
 | `flight/1318-a-runway-never-lays-down-a-hull-with-no-wheels.txt` | invariant | A def with no gear part spawned at a RUNWAY site keeps the vertical pad pose: nose 90 deg up, height unchanged, still "landed". |
 | `flight/1322-a-the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick.txt` | invariant | With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s. |

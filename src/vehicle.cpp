@@ -2538,6 +2538,16 @@ Part *Vehicle::compoundHost(const Part *p) const {
     return gearHidden(p) ? gearFoldHost(p) : const_cast<Part *>(p);
 }
 
+/* #1310. gearFoldHost's fail-safe is exact about mass and wrong about presence: the
+   wheel keeps a collision entry while losing its mesh, its silhouette and its ground
+   law. Better to decline the latch than to offer that, so this answers whether the
+   press would need the fail-safe at all. */
+bool Vehicle::stowStrandsGear() const {
+    for(const Part *p : gearParts) { if(gearFoldHost(p) == p) { return true; } }
+    for(const Part *p : legParts) { if(gearFoldHost(p) == p) { return true; } }
+    return false;
+}
+
 bool Vehicle::gearBearing() const {
     if(gearStowed) { return false; }
     /* strutComp is -1 until the ground law first runs on a part (part.h), 0 while a

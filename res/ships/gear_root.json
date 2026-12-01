@@ -1,0 +1,9 @@
+{
+  "name": "gearroot",
+  "testship": true,
+  "controller": "capsule_1",
+  "parts": [
+    { "part": "gear",    "id": "root_wheel",                                                "stage": 1 },
+    { "part": "capsule", "id": "capsule_1", "parent": "root_wheel", "attach": "surface",     "stage": 1 }
+  ]
+}

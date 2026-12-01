@@ -473,8 +473,9 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     /* Stow or drop the whole hull's landing gear (#1305). The wheel leaves the
        collision body, the drag silhouette and the ground law, so it is refused while
        the hull is standing on it: a plane parked on the runway must not be allowed to
-       sink onto its own fuselage. That is the ONLY refusal -- the latch asks what the
-       struts are doing, not where the hull is (#1309). [gear] is the row e2e reads:
+       sink onto its own fuselage. Asking what the struts are doing -- not where the
+       hull is -- is what makes both directions work (#1309); the one other refusal is
+       a hull that has nowhere to fold to (#1310, below). [gear] is the row e2e reads:
        the latch that landed, or why it did not.
        The isEva() door is load-bearing, not tidiness: EvaGrab is plain G as well and
        is handled in THIS function (not an EVA-only one), so a kerbal wearing no gear
@@ -500,6 +501,17 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
                belly-resting hull alike. */
             refused = "bearing";
             g.toast("%s is standing on its gear", v->displayName().c_str());
+        } else if(!v->gearStowed && v->stowStrandsGear()) {
+            /* #1310: every ancestor of some strut is itself stowable, so the fold has
+               nowhere to put the wheel's kilograms except the wheel's own compound
+               entry. That is the fail-safe in vehicle.cpp: mass stays exact, but the
+               part keeps a collision hull while losing its mesh, its silhouette and its
+               ground law -- the ship then bumps into things on a collider nobody can
+               see. Decline the FOLD. Note the gearStowed test: releasing a latch is
+               never refused, so a hull that arrives folded (a save written before this
+               rule) can always put its gear down again. */
+            refused = "no_host";
+            g.toast("%s has nowhere to fold its gear", v->displayName().c_str());
         } else {
             v->setGearStowed(!v->gearStowed);
             g.toast("Gear %s", v->gearStowed ? "stowed" : "down");
