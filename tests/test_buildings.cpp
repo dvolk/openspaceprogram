@@ -55,6 +55,7 @@
 #include <functional>
 #include <map>
 #include <numbers>
+#include <set>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -645,6 +646,97 @@ static void printSiteRow(const SurveySite &s, const SurveyOpts &o, size_t idx,
            s.heading, azimuthFromEast(up, s.heading));
 }
 
+/* #1340: the ends of one lattice axis, counted in whole steps of an anchored grid.
+   A lattice point is a multiple of `step` -- here the first at or above lo and the
+   last at or below hi -- so it does not depend on where the sweep was asked to look,
+   nor on which row of it is walking. That is what lets two sweeps of one region at
+   different radii SHARE points instead of sliding a fraction of a step past each
+   other: a radius change then adds points at the rim, and a site an author already
+   picked stays on the lattice the next, wider, sweep will visit. */
+static long gridFirst(double lo, double step) { return (long)std::ceil(lo / step - 1e-9); }
+static long gridLast(double hi, double step) { return (long)std::floor(hi / step + 1e-9); }
+
+/* The lattice one sweep walks (#1340). A lattice point is a whole multiple of the
+   step, so the parallels and meridians belong to the body and not to the box the
+   author asked for: widen --near and the points already inside stay exactly where
+   they were, only the rim grows. The walk used to start at the edge of that box --
+   latlo, and alon - lonspan for each row -- and lonspan depends on both the radius
+   and the row's cos(lat), so a radius change slid every column by a fraction of the
+   step. Measured on Kerbin at lat 20 between a 300 km and a 900 km sweep: the first
+   column moves 0.842 deg, 8.3 km of ground, which is most of the 1.146 deg step, so
+   of the 19 columns the two sweeps had in range NOT ONE was a place both sampled.
+   Integer counters rather than `latp += step`, because a 6000-column row drifts in
+   the addition and the lattice IS the point. */
+struct SurveyGrid {
+    bool near;
+    double alat, alon, arad_km;   // what --near draws its circle around
+    double bodyR, degKm;
+    double step, latlo, lathi;
+    long rows, colsWidest;        // the price: rows x the widest row in the box
+};
+
+static SurveyGrid surveyGrid(bool near, double alat, double alon,
+                             double arad_km, double bodyR) {
+    SurveyGrid g;
+    g.near = near;
+    g.alat = alat; g.alon = alon; g.arad_km = arad_km;
+    g.bodyR = bodyR; g.degKm = bodyR * std::numbers::pi / 180.0 / 1000.0;
+    // 25 grid steps across the requested radius: fine enough to find a plateau,
+    // coarse enough that a 250 km box stays a minute of work.
+    g.step = near ? std::max(0.03, arad_km / g.degKm / 25.0) : 2.0;
+    /* A whole-body sweep stops 5 deg short of the poles: at a pole the row/lon box
+       degenerates and a strip there is a polar-orbit question, not a runway one.
+       Noted because polar_pad sits at 88.8 deg, so a sweep will never propose
+       anything like it. */
+    g.latlo = near ? std::max(-85.0, alat - arad_km / g.degKm) : -85.0;
+    g.lathi = near ? std::min(85.0, alat + arad_km / g.degKm) : 85.0;
+    g.rows = gridLast(g.lathi, g.step) - gridFirst(g.latlo, g.step) + 1;
+    // The widest row any row gets is the poleward edge of the box, and one turn is
+    // the ceiling: past that the columns re-visit places the same row swept.
+    const double clatEdge = std::min(std::max(0.02, std::cos(g.latlo * std::numbers::pi / 180.0)),
+                                     std::max(0.02, std::cos(g.lathi * std::numbers::pi / 180.0)));
+    const double lonspan = std::min(180.0, near ? arad_km / g.degKm / clatEdge : 180.0);
+    g.colsWidest = gridLast(alon + lonspan, g.step) - gridFirst(alon - lonspan, g.step) + 1;
+    return g;
+}
+
+/* Walk the grid. Each point is snapped to the 4 dp an author pastes (#1278) and
+   wrapped to one meridian (#1315), and --near means the circle rather than the box
+   that holds it, so points outside the radius are never measured. `dist_km` is the
+   distance to the anchor, which is what the circle test needs anyway. */
+static long surveyWalk(const SurveyGrid &g,
+                       const std::function<void(double lat, double lon,
+                                                double dist_km)> &visit) {
+    long visited = 0;
+    for(long m = gridFirst(g.latlo, g.step); m <= gridLast(g.lathi, g.step); m++) {
+        const double lat = snapDeg4(m * g.step);
+        // A row's longitude span comes from that row's own cos(lat): one span for
+        // the whole box either cuts the polar rows (the floor that used to do it
+        // surveyed ~1/10 of a 60 km disk near lat 88) or sweeps useless degrees of
+        // empty space at the equator.
+        const double clat = std::max(0.02, std::cos(lat * std::numbers::pi / 180.0));
+        const double lonspan = std::min(180.0,
+                                        g.near ? g.arad_km / g.degKm / clat : 180.0);
+        for(long n = gridFirst(g.alon - lonspan, g.step);
+            n <= gridLast(g.alon + lonspan, g.step); n++) {
+            /* A whole-body sweep's lattice runs alon +- 180, so a candidate west of
+               the anchor arrives past a turn (Kerbin's anchor 270.2865 once printed
+               422.2865). Both spellings give the same dir() and the same ground;
+               only one of them reads as a meridian in a pad file (#1315). */
+            const double lon = wrapLonDeg(snapDeg4(n * g.step));
+            const double dist = groundKm(g.alat, g.alon, lat, lon, g.bodyR);
+            // --near means a radius, not the lat/lon square that boxes it in: at
+            // 250 km a corner is 350 km out, and "within 250 km of the space port"
+            // is the question #1275 asks. A property of the grid point, so it runs
+            // once per point rather than once per azimuth.
+            if(g.near && dist > g.arad_km) { continue; }
+            visit(lat, lon, dist);
+            visited++;
+        }
+    }
+    return visited;
+}
+
 static long runSurvey(const System &sys, const std::string &logical,
                       const SurveyOpts &o) {
     TerrainBody *hb = sys.find(o.body);
@@ -663,10 +755,11 @@ static long runSurvey(const System &sys, const std::string &logical,
             }
         }
     }
-    const double degKm = hb->radius * std::numbers::pi / 180.0 / 1000.0;
-    // 25 grid steps across the requested radius: fine enough to find a plateau,
-    // coarse enough that a 250 km box stays a minute of work.
-    const double step = o.near ? std::max(0.03, o.arad_km / degKm / 25.0) : 2.0;
+    // The lattice this sweep samples: one step (25 across the asked radius) fixes
+    // the parallels and meridians, and the price line and the walk below read both
+    // from it, so a sweep cannot quote one grid and walk another (#1340).
+    const SurveyGrid grid = surveyGrid(o.near, alat, alon, o.arad_km, hb->radius);
+    const double step = grid.step;
     const double azstep = o.azstep > 0.0 ? o.azstep : (o.near ? 10.0 : 15.0);
     // Sites closer together than this are the same plateau measured twice. Kept
     // inside the asked-for radius, or a 4 km box prints "at least 5 km apart"
@@ -725,10 +818,6 @@ static long runSurvey(const System &sys, const std::string &logical,
        the shipped check asking one question. A consequence for anyone choosing a
        --budget on a mapped body: its samples only come in half-metre steps, so
        any budget below 0.5 m selects the same sites there (#1278). */
-    const double latlo = o.near ? std::max(-85.0, alat - o.arad_km / degKm)
-                                : -85.0;
-    const double lathi = o.near ? std::min(85.0, alat + o.arad_km / degKm)
-                                : 85.0;
     /* Price it BEFORE it runs (#1314). An author waiting two minutes to learn a
        sweep was pointless has no way to narrow --near, so the sweep says what it
        is about to spend: the lattice is rows x columns x azimuths, and each plot
@@ -736,65 +825,38 @@ static long runSurvey(const System &sys, const std::string &logical,
        widest any row in the box gets (a row's span is arad/cos(lat), so the
        poleward edge sets it, and one turn is the ceiling), and the radius test
        drops grid points that miss the circle without ever measuring them -- so
-       this is what the sweep could spend, not what it will. */
+       this is what the sweep could spend, not what it will. Both figures come
+       from the same SurveyGrid the walk below uses (#1340), so the price cannot
+       quote a grid the sweep does not walk. */
     const long plotX = (long)(o.len / kScreenStep) + 1;
     const long plotY = (long)(o.wid / kScreenStep) + 1;
     const long perPlot = plotX * plotY + plotX;   // screen grid + centreline fit
     {
-        const double clatEdge = std::min(std::max(0.02, std::cos(latlo * std::numbers::pi / 180.0)),
-                                         std::max(0.02, std::cos(lathi * std::numbers::pi / 180.0)));
-        const double lonspan = std::min(180.0, o.near ? o.arad_km / degKm / clatEdge
-                                                      : 180.0);
-        const long rows = (long)((lathi - latlo) / step) + 1;
-        const long cols = (long)(2.0 * lonspan / step) + 1;
         const long azs = (long)std::ceil(180.0 / azstep);
-        const double whole = (double)rows * (double)cols * (double)azs;
+        const double whole = (double)grid.rows * (double)grid.colsWidest * (double)azs;
         printf("[survey] at most %ld x %ld x %ld = %.4g placements, %ld ground "
                "samples each: %.3g noise evaluations, ~%.0f s on one core if "
                "nothing were ever rejected. A rejected plot stops at the sample "
                "that decides it, so what it really spent prints with the "
                "results.\n",
-               rows, cols, azs, whole, perPlot, whole * (double)perPlot,
-               whole * (double)perPlot * 1.3e-6);
+               grid.rows, grid.colsWidest, azs, whole, perPlot,
+               whole * (double)perPlot, whole * (double)perPlot * 1.3e-6);
     }
-    for(double latp = latlo; latp <= lathi + 1e-9; latp += step) {
-        const double lat = snapDeg4(latp);
-        // A row's longitude span for the radius, from that row's own cos(lat):
-        // one span for the whole box either cuts the polar rows (the floor that
-        // used to do it surveyed ~1/10 of a 60 km disk near lat 88) or sweeps
-        // useless degrees of empty space at the equator.
-        const double clat = std::max(0.02, std::cos(lat * std::numbers::pi
-                                                        / 180.0));
-        /* Clamped at one turn: past that the columns re-visit places this same row
-           already swept (a 2000 km radius on a 600 km body is 191 deg, so the
-           polar rows asked for six turns and ~570 columns each). Nothing outside
-           the circle is measured either way -- the radius test runs first -- so
-           this only stops the sweep counting places it has already been to. */
-        const double lonspan = std::min(180.0, o.near ? o.arad_km / degKm / clat
-                                                      : 180.0);
-        for(double lonp = alon - lonspan; lonp <= alon + lonspan; lonp += step) {
-            /* A whole-body sweep's lattice runs alon +- 180, so a candidate west
-               of the anchor arrives past a turn (Kerbin's anchor 270.2865 used to
-               print 422.2865). Both spellings give the same dir() and the same
-               ground; only one of them reads as a meridian in a pad file (#1315),
-               so the row the author pastes is the wrapped one. */
-            const double lon = wrapLonDeg(snapDeg4(lonp));
-            const double dist = groundKm(alat, alon, lat, lon, hb->radius);
-            // --near means a radius, not the lat/lon square that boxes it in: at
-            // 250 km a corner is 350 km out, and "within 250 km of the space
-            // port" is the question #1275 asks. This is a property of the grid
-            // point, so it runs once per point rather than once per azimuth.
-            if(o.near && dist > o.arad_km) { continue; }
-            for(double az = 0; az < 180.0; az += azstep) {
-                SurveySite s;
-                tried++;
-                if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep, &cost)) {
-                    s.dist_km = dist;
-                    found.push_back(s);
-                }
+    /* The walk itself. A lattice point is a whole multiple of the step, which is
+       what makes two sweeps of one region at different radii sample the SAME
+       places -- see surveyGrid for why the walk used to start at the box edge
+       instead, and what that cost an author iterating on --near (#1340). */
+    const long visited = surveyWalk(grid, [&](double lat, double lon,
+                                              double dist) {
+        for(double az = 0; az < 180.0; az += azstep) {
+            SurveySite s;
+            tried++;
+            if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep, &cost)) {
+                s.dist_km = dist;
+                found.push_back(s);
             }
         }
-    }
+    });
     /* Flattest first, then nearest. Unevenness decides whether a strip can be
        authored at all, so it leads; within a quarter-metre band of it the player
        reaches the close one, so distance breaks the tie. A bare flatness sort
@@ -836,10 +898,11 @@ static long runSurvey(const System &sys, const std::string &logical,
         if(!far) { too_close++; continue; }
         if((int)picks.size() < o.limit) { picks.push_back(s); }
     }
-    printf("[survey] %ld placements: %zu clear the budget on the %g m screen; of "
+    printf("[survey] %ld lattice points, %ld placements: %zu clear the budget on "
+           "the %g m screen; of "
            "those %zu also clear it on the 2 m lattice the check reads, %zu fail "
            "that lattice, %zu sit within %.0f km of a site already taken; "
-           "printing %zu\n", tried, found.size(), kScreenStep, exact_pass,
+           "printing %zu\n", visited, tried, found.size(), kScreenStep, exact_pass,
            exact_rej, too_close, spacing, picks.size());
     /* What the sweep actually spent (#1314), next to the price printed before it
        started: the gap between the two is the veto working, and samples-per-plot
@@ -1602,6 +1665,93 @@ int main(int argc, char **argv) {
                         - groundKm(0.0, 350.0, 0.0, 370.0, R)) < 1e-9);
         CHECK(std::fabs(groundKm(-57.3, 270.2865, -57.3, 376.7, R)
                         - groundKm(-57.3, 270.2865, -57.3, 16.7, R)) < 1e-9);
+    }
+
+    // --- where the lattice points are (#1340) --------------------------
+    {
+        /* The survey's unit is its own radius / 25 samples of a degree, so a 900
+           km sweep of one anchor is exactly 3 steps of a 300 km sweep of it. The
+           narrow sweep's places should therefore be a SUBSET of the wide sweep's,
+           and the only thing that decides whether they are is where the counting
+           starts. The walk used to start at the edge of the box it was asked for
+           -- latlo, and alon - lonspan for each row -- and lonspan depends on the
+           radius AND that row's cos(lat), so widening the ring slid every point by
+           a fraction of the step. Measured on Kerbin at lat 20: a row's first
+           column lands 0.842 deg away between those two sweeps, 8.3 km of ground
+           and 0.73 of the step; between 100 km and 300 km, 0.380 deg = 3.9 km.
+           So an author widening --near to look harder got a DIFFERENT set of
+           candidate places rather than more of the same ones, and a site they had
+           already pasted could be off the lattice of the sweep checking it. */
+        const double Rk = 600000.0;
+        const SurveyGrid g300 = surveyGrid(true, 0.34377, 270.2865, 300.0, Rk);
+        const SurveyGrid g900 = surveyGrid(true, 0.34377, 270.2865, 900.0, Rk);
+        CHECK(std::fabs(g900.step - 3.0 * g300.step) < 1e-12,
+              "a 3x ring is a 3x step: 3.438 vs 1.146 deg");
+        // A lattice point keyed by the 4 dp the survey prints it at, which is the
+        // identity an author pastes (#1278) -- so this is the equality that matters.
+        auto key = [](double lat, double lon) {
+            return std::llround(lat * 1e4) * 10000000LL
+                 + std::llround(lon * 1e4);
+        };
+        std::set<long long> fineWide;
+        long fineN = 0;
+        SurveyGrid wideBoxFine = g900;
+        wideBoxFine.step = g300.step;   // the 900 km box, sampled at the 300 km unit
+        surveyWalk(wideBoxFine, [&](double lat, double lon, double) {
+            fineWide.insert(key(lat, lon)); fineN++;
+        });
+        CHECK(fineN > 10000, "the wide box at the fine unit visits 21072 points");
+
+        // Widening the ring at one step ADDS points: every place the narrow sweep
+        // sampled is a place the wider sweep samples too.
+        long narrowN = 0, kept = 0;
+        std::set<long long> pts300;
+        surveyWalk(g300, [&](double lat, double lon, double) {
+            narrowN++;
+            pts300.insert(key(lat, lon));
+            if(fineWide.count(key(lat, lon))) kept++;
+        });
+        CHECK(narrowN > 1000, "the 300 km sweep visits 1986 of them");
+        CHECK(kept == narrowN, "and the wider sweep walks every one of them");
+
+        // And the two radii agree about the ground they share. The wide sweep uses
+        // a coarser unit (3x), but every wide-sweep point that falls inside the
+        // 300 km circle is a point the 300 km sweep already visited -- so widening
+        // is not a new look at the middle, it is only a look at the rim. Anchored
+        // at the box edge instead, this is where it breaks: the wide box clamps at
+        // 85 deg, and that clamp becomes the phase of all its rows.
+        long inside = 0, onNarrow = 0;
+        surveyWalk(g900, [&](double lat, double lon, double dist) {
+            if(dist > g300.arad_km) { return; }
+            inside++;
+            if(pts300.count(key(lat, lon))) onNarrow++;
+        });
+        CHECK(inside > 50, "the two sweeps share 222 points of ground");
+        CHECK(onNarrow == inside, "and they are looking at the same places there");
+        // The printed price is rows x the widest row x azimuths, so the ceiling
+        // has to be a ceiling over what the walk visits.
+        CHECK(narrowN <= g300.rows * g300.colsWidest, "the price line cannot under-quote the walk");
+
+        // The same two grids walked the old way -- from each box's own edge,
+        // spelled here so the subset pin above is visibly not vacuous. The 900 km
+        // box clamps at 85 deg, and that clamp became the phase of every row.
+        auto boxEdge = [&](const SurveyGrid &g, std::set<long long> &pts) {
+            for(double latp = g.latlo; latp <= g.lathi + 1e-9; latp += g.step) {
+                const double lat = snapDeg4(latp);
+                const double clat = std::max(0.02, std::cos(lat * std::numbers::pi / 180.0));
+                const double lonspan = std::min(180.0, g.arad_km / g.degKm / clat);
+                for(double lonp = g.alon - lonspan; lonp <= g.alon + lonspan + 1e-9;
+                    lonp += g.step)
+                    pts.insert(key(lat, wrapLonDeg(snapDeg4(lonp))));
+            }
+        };
+        std::set<long long> oldNarrow, oldWide;
+        boxEdge(g300, oldNarrow);
+        boxEdge(g900, oldWide);
+        long oldShared = 0;
+        for(long long k : oldNarrow) if(oldWide.count(k)) oldShared++;
+        CHECK(oldNarrow.size() > 1000, "the old narrow box walked 2697 points");
+        CHECK(oldShared == 0, "and not one of them (of 2697) was a point the old wide sweep walked");
     }
 
     // --- --at LAT,LON[,HEADING] (#1281) --------------------------------
