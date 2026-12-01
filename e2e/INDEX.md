@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 543 |
+| `invariant` | a behaviour or a player route the game must keep | 545 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **641** |
+| | **total** | **643** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -487,7 +487,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (85)
+## ui (87)
 
 | case | kind | pins |
 |---|---|---|
@@ -576,6 +576,8 @@ witness that stopped witnessing asserts nothing.
 | `ui/1294-a-the-atlas-names-every-strip-and-which-way-it-points.txt` | invariant | The System Atlas lists every ground site under its body, and a runway's dossier gives the bearing the hull really spawns at plus the wind split along and across its deck. |
 | `ui/1300-a-title-and-hub-name-the-world-behind-them.txt` | invariant | The title menu and the Space Center menu each print the body their backdrop camera stands over, in a gray line under the version string. |
 | `ui/1300-b-the-title-footer-names-whatever-body-the-title-picked.txt` | invariant | With no --title-body, the parenthesised line on the title menu names the body the backdrop camera was parked on, whatever the random pick turned out to be. |
+| `ui/1329-a-the-body-dossier-ranks-its-strips-worst-across-first.txt` | invariant | The System Atlas body dossier lists every strip on that body ranked worst-across-the-deck first, and each row carries the same wind pair as that strip's own site row. |
+| `ui/1329-b-a-strip-on-a-world-with-no-air-dashes-its-wind.txt` | invariant | The System Atlas dashes a windless body's strip in both its dossier and the body's ranked strip list, while keeping the deck figures it does know, and prints no strip rows for a pad. |
 
 ## render (107)
 

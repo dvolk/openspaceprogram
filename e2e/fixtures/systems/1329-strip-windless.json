@@ -1,0 +1,133 @@
+{
+  "note": "e2e fixture for #1329: the shipped ksp_system Kerbol and Moho copied VERBATIM from 412-moho-sea.json (radius, mass, seed, amplitude, sea_level, orbit, rotation, science_mult -- nothing tuned), with two buildings: the shipped moho_pad row copied verbatim from res/data/ksp_launch_sites.json, and a 900 m RUNWAY at the same spot -- so the body has a pad AND a strip and the case can pin that the ranked strip list carries only the strip. Why a fixture at all: stripWind() (src/buildings.cpp) dashes the along/across pair when the body's air authors no wind, and NO shipped system can reach that arm -- every RUNWAY in solar_system (20) and ksp_system (6) stands on a body that authors wind, and the sites on windless bodies (Moho, Duna) are pads, which stop before the pair. tests/test_buildings.cpp pins the flag on a hand-built body; this file is what lets the System Atlas's own text -- `wind along deck  -` in a site dossier and `-` in the body's ranked strip list -- be pinned by a case. Moho keeps has_sea and sea_level as in 412: seaLevelRadius() is what the altitude columns read, and the strip sits on dry ground either way. Pinned by e2e/cases/ui/1329-b-a-strip-on-a-world-with-no-air-dashes-its-wind.txt.",
+  "home": "Moho",
+  "soi_law": "patched_conic",
+  "epoch_year": 1,
+  "skybox": "res/skybox/v1",
+  "world_buildings": [
+    {
+      "id": "moho_pad",
+      "type": "space_port",
+      "display_name": "Moho pad",
+      "body": "Moho",
+      "lat_deg": 0.286473,
+      "lon_deg": 270.286477,
+      "height_m": 5.0,
+      "heading_deg": 0.0,
+      "flags": [
+        "VAB_LAUNCH_PAD"
+      ]
+    },
+    {
+      "id": "moho_strip",
+      "type": "runway",
+      "display_name": "Moho strip",
+      "body": "Moho",
+      "lat_deg": 0.286473,
+      "lon_deg": 270.286477,
+      "height_m": 0.5,
+      "heading_deg": 5.0,
+      "length_m": 900.0,
+      "flags": [
+        "VAB_LAUNCH_PAD",
+        "RUNWAY"
+      ]
+    }
+  ],
+  "bodies": [
+    {
+      "name": "Kerbol",
+      "type": "star",
+      "radius": 261600000,
+      "mass": 1.757e+28,
+      "seed": 0.1,
+      "has_sea": false,
+      "surface": {
+        "palette": [
+          [
+            0.0,
+            [
+              1.0,
+              0.8,
+              0.35
+            ]
+          ],
+          [
+            1.0,
+            [
+              1.0,
+              1.0,
+              0.75
+            ]
+          ]
+        ]
+      },
+      "inertial": {
+        "soi": 1e+18,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "orb_ang_speed": 0.0
+      },
+      "transfer_dv": 0.0,
+      "science_mult": 2.0
+    },
+    {
+      "name": "Moho",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 250000,
+      "mass": 2.526e+21,
+      "seed": 1,
+      "has_sea": true,
+      "surface": {
+        "amplitude": 800,
+        "sea_level": 100.0,
+        "palette": [
+          [
+            0.0,
+            [
+              0.35,
+              0.22,
+              0.2
+            ]
+          ],
+          [
+            0.6,
+            [
+              0.5,
+              0.32,
+              0.3
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.65,
+              0.45,
+              0.42
+            ]
+          ]
+        ]
+      },
+      "inertial": {
+        "orb_ang_speed": 2.8356872230308897e-06,
+        "arg_peri": 0.2617993877991494,
+        "true_anomaly0": 3.140508989974855,
+        "orb_incl": 0.12217304763960307,
+        "lon_asc_node": 1.2217304763960306,
+        "ecc": 0.2
+      },
+      "rotating": {
+        "rot_ang_speed": 5.1927151299004845e-06,
+        "spin_phase0": 0.34041004981157125,
+        "axial_tilt": 0.0005235987755982988,
+        "tilt_azimuth": 3.405444219766777
+      },
+      "transfer_dv": 5346.3,
+      "science_mult": 2.3
+    }
+  ]
+}

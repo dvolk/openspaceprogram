@@ -11247,6 +11247,46 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     const size_t cov = (it != covered.end()) ? it->second.size() : 0;
     r.discovered = (int)std::min<size_t>(100, (size_t)std::lround(100.0 * cov / total));
     atlasDossier(*b, r.facts);
+    /* #1329: a site row carries a strip's figures, but reaching them costs one click per
+       strip, and "which of these could I actually take off from today" is a twenty-question
+       game on Earth -- #1290 says that question decides whether the run ends on its nose. So
+       the body's own dossier lists its strips, worst across the deck first: one row each, no
+       clicking, and the sort is what makes twenty rows readable.
+       stripWind is recomputed here rather than carried out of siteDossier, which keeps the
+       pair identical to the site row's by construction; this runs once per scene entry
+       (buildAtlasRows), not per frame. A body whose air authors no wind dashes the pair the
+       same way the site row does, and sorts last -- there is nothing to compare. */
+    struct StripRow {
+        double across;
+        std::string name;
+        std::string text;
+    };
+    std::vector<StripRow> strips;
+    for(const StaticBuilding *sb : b->pads) {
+        if(sb == nullptr || sb->driven() || !sb->isRunway()) { continue; }
+        const StripWind sw = stripWind(*sb);
+        char sv[96];
+        if(!sw.wind_valid) {
+            fmtRow(sv, sizeof sv, "-");
+        } else {
+            fmtRow(sv, sizeof sv, "%.1f across (%s), %.1f %s", fabs(sw.across),
+                   fabs(sw.across) < 0.05 ? "none" : (sw.across >= 0.0 ? "left" : "right"),
+                   fabs(sw.along), sw.along >= 0.0 ? "tailwind" : "headwind");
+        }
+        strips.push_back(StripRow{ sw.wind_valid ? fabs(sw.across) : -1.0,
+                                   sb->display_name, sv });
+    }
+    if(!strips.empty()) {
+        std::sort(strips.begin(), strips.end(),
+                  [](const StripRow &x, const StripRow &y) {
+            if(x.across != y.across) { return x.across > y.across; }
+            return x.name < y.name;   // a tie, and the windless tail, keep one stable order
+        });
+        r.facts.push_back(AtlasFact{ "strips, worst across first", std::string(), true });
+        for(const StripRow &s : strips) {
+            r.facts.push_back(AtlasFact{ s.name, s.text, false });
+        }
+    }
     out.push_back(std::move(r));
     // Stations first: a body can have two of them and thirty-four strips, and the short
     // interesting set should not be scattered through the long one.

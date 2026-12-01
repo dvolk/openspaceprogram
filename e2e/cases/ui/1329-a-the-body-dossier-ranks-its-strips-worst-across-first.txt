@@ -1,0 +1,83 @@
+# Which of Earth's twenty strips can I actually take off from today? Before #1329 the
+# System Atlas answered that one site per click, and #1290 says the answer decides whether
+# a run ends on its nose -- its wheel tables show a shipped spaceplane losing a wheel and
+# coming down on its nose once a few m/s sideways arrive at rotation. The numbers were
+# already in the atlas (#1294): 0.1 m/s across the deck at O'Hare, 6.9 at Guarulhos. What
+# was missing was the comparison, so the body's own dossier now lists its strips ranked
+# worst-across-first. Twenty rows only read as an answer if they are in that order.
+#
+# The rows are pre-built strings (buildAtlasRows runs once on scene entry, not per frame),
+# so --atlas-dump pins the window. The load-bearing CHECK here is not the sort -- it is that
+# the ranked list and each strip's own site dossier carry the SAME pair: one quantity
+# (stripWind at the deck's own height) printed twice, in the same place, two indents apart.
+# If one face samples at sea level, or one rounds differently, or one is filled from a
+# stale copy, the two dicts stop being equal and that CHECK fires while the sort stays green.
+#
+# Earth's twenty, ranked as measured (tmp/night14/atlas_1329_solar.log). Kerbin's six sit
+# in ui/1329-b's sibling claim only as counts; the windless arm of the list, which no
+# shipped system can reach, is ui/1329-b's business with its own fixture.
+NAME the-body-dossier-ranks-its-strips-worst-across-first
+CLAIM The System Atlas body dossier lists every strip on that body ranked worst-across-the-deck first, and each row carries the same wind pair as that strip's own site row.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --timeout 8 --atlas-dump 3000
+# The header, then both ends of the sort. These are the two rows a player reads first and
+# last; the middle twenty-minus-two are pinned by the CHECKs rather than by literals.
+EXPECT [atlas]   [strips, worst across first]
+EXPECT [atlas]   Guarulhos                  6.9 across (right), 2.5 headwind
+EXPECT [atlas]   O'Hare                     0.1 across (right), 5.5 tailwind
+FORBID FAILED
+# The list lives in the BODY dossier: two-space facts (three spaces after the tag), inside
+# Earth's block, which runs to the next body header. A site's own facts are four-space, so
+# the indent is what says which dossier a row belongs to.
+CHECK (lambda k: len(re.findall(r"\[atlas\] {3}\S.*?\s+[-\d.]+ across \((none|left|right)\), [-\d.]+ (tailwind|headwind)", k)) == 20)(re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# Worst first, all the way down: the across figures are non-increasing in print order. This
+# is the claim the list exists for -- twenty rows out of order are twenty clicks in a row.
+CHECK (lambda a: all(a[i] >= a[i+1] for i in range(len(a) - 1)) and len(a) == 20)([float(m[0]) for m in re.findall(r"\[atlas\] {3}\S.*?\s+([\d.]+) across \((none|left|right)\)", re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))])
+# The list is exactly the strips: the same names as the `kind=runway` site rows, no pads
+# (a pad has no deck, so nothing lies across it), none missing. Counting both sides and
+# comparing sets is what stops the list being hand-written from a table of the author's.
+CHECK (lambda k: set(re.findall(r"\[atlas\] {3}(\S.*?) {2,}[-\d.]+ across \((?:none|left|right)\), [-\d.]+ (?:tailwind|headwind)", k)) == set(re.findall(r"\[atlas\] {3}site id=\S+ kind=runway name=\"([^\"]+)\"", k)) and len(re.findall(r"\[atlas\] {3}site id=\S+ kind=runway", k)) == 20)(re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# Counting rows, not just the rows that carry numbers. Earth carries 20 strips AND 14 launch
+# pads (earth_launch_sites.json, read before earth_airfields.json), and every CHECK above
+# matches the "N across" text, so a list that also stamped the 14 pads would still report 20
+# names -- the pads would arrive as dashes, which is a wrong row that looks like nothing.
+# The list is the body row's LAST facts, so its rows are the unbroken run of 3-space lines
+# between its header and the first site row (site rows print at the same indent), and on a
+# body that authors wind none of them may be dashed.
+CHECK (lambda k: (lambda m: m is not None and m.group(1).count("\n") == 20 and len(re.findall(r"\[atlas\] {3}\S+ +-\n", m.group(1))) == 0)(re.search(r"\[strips, worst across first\]\n((?:\[atlas\] {3}(?!site id=).+\n)+)", k)))(re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# THE load-bearing one: for all twenty strips, the ranked row and the site dossier row are
+# the same four figures -- the across magnitude, which side, the along magnitude, and its
+# word. The dossier spells the side "from the left"; the list spells it "(left)". Both come
+# from stripWind() at the deck's altitude, so anything but one implementation prints two
+# different tables here.
+CHECK (lambda k: (lambda L, S: L == S and len(L) == 20)({m[0]: (m[1], m[2], m[3], m[4]) for m in re.findall(r"\[atlas\] {3}(\S.*?) {2,}([\d.]+) across \((none|left|right)\), ([\d.]+) (tailwind|headwind)", k)}, {n: (re.search(r"wind across deck\s+([\d.]+) m/s", s).group(1), {"none": "none", "from the left": "left", "from the right": "right"}[re.search(r"wind across deck\s+[\d.]+ m/s (none|from the left|from the right)", s).group(1)], re.search(r"wind along deck\s+([\d.]+) m/s", s).group(1), re.search(r"wind along deck\s+[\d.]+ m/s (headwind|tailwind)", s).group(1)) for n, s in re.findall(r"\[atlas\] {3}site id=\S+ kind=runway name=\"([^\"]+)\"((?:\n\[atlas\] {4}.*)*)", k)}))(re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# A strip list belongs to a body that HAS strips: Venus's one building is a driven platform
+# (a station row, #886), so its dossier owes no list at all. Without this, stamping every
+# body with an empty header -- or listing every building including pads -- stays green.
+CHECK (lambda v: "[strips, worst across first]" not in v)(re.search(r"\[atlas\] Venus weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# MUTATION (one edit at a time, one build each; logs tmp/night14/mut1329{a,b,c}_run.log, each
+# reverted and re-run green afterwards).
+# - src/gameui.cpp, sort ASCENDING (x.across > y.across -> x.across < y.across): the
+#   non-increasing CHECK fires. The two endpoint EXPECT literals stay PRESENT -- an EXPECT is
+#   a substring search, so it pins that a row exists, never where it sits. That is worth
+#   saying out loud: the order is this case's whole claim and exactly one CHECK holds it.
+#   The agreement CHECK stays green, because a sorted-wrong table is still a correct table.
+#   ui/1329-b is unaffected (one strip has no order). (tmp/night14/mut1329a_run.log)
+# - src/gameui.cpp, spell the SIDE the other way in the list only (across >= 0 -> "right"),
+#   leaving the magnitudes and the sort alone: the agreement CHECK fires and both endpoint
+#   EXPECTs go missing, while the sort, name-set and row-count CHECKs all stay green. This is
+#   the mutation the two faces exist for -- one quantity, two printings, disagreeing.
+#   (tmp/night14/mut1329b_run.log)
+# - src/gameui.cpp, drop the `!sb->isRunway()` guard from the list loop so pads join it: 14
+#   rows arrive at the tail (Alcantara, Baikonur, ... every one of them dashed, since
+#   stripWind() refuses to invent figures for a deck that does not exist) and the new
+#   row-count CHECK fires. The name-set and the "20 rows carry a pair" CHECKs stay GREEN --
+#   they only ever match rows that carry numbers, so a wrong row that prints nothing is
+#   invisible to them. ui/1329-b reddens too, on its adjacency and dashed-row CHECKs.
+#   (tmp/night14/mut1329c_run.log)
+# NOT pinned here, and stated so plainly: where stripWind() samples the wind (the deck's own
+# altitude, src/buildings.cpp) is NOT what the agreement CHECK can see -- both faces call the
+# same function, so moving the sample moves both and they stay equal. That choice is pinned by
+# ui/1294-a, which holds the pair's magnitude against the wind [surfinfo] samples at the hull
+# it spawned on the deck.

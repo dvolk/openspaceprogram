@@ -1,0 +1,61 @@
+# A strip on a world with no air. stripWind() (src/buildings.cpp) refuses to invent a wind
+# for a body that authors none, so the atlas dashes the along/across pair rather than
+# printing "0.0 m/s" -- which would read as a calm day, and a calm day is exactly the wrong
+# thing to print next to a body with no atmosphere at all (#568: absences dash).
+#
+# No shipped system can witness that arm, which is why this case carries a fixture: every
+# RUNWAY in solar_system (Earth's 20) and ksp_system (Kerbin's 6) stands on a body that
+# authors wind, and the sites on the windless bodies (Moho, Duna) are pads, whose dossiers
+# stop before the pair. e2e/fixtures/systems/1329-strip-windless.json is the shipped
+# Kerbol+Moho pair from 412-moho-sea.json -- nothing tuned -- with the shipped moho_pad row
+# and one 900 m RUNWAY at the same spot, so the body has a pad AND a strip and the two arms
+# can be told apart in one dump. tests/test_buildings.cpp pins the same flag on a hand-built
+# body; this pins the TEXT the player reads, in both faces of it: the site dossier and the
+# body's ranked strip list (#1329), where a windless strip sorts last because there is
+# nothing to rank.
+NAME a-strip-on-a-world-with-no-air-dashes-its-wind
+CLAIM The System Atlas dashes a windless body's strip in both its dossier and the body's ranked strip list, while keeping the deck figures it does know, and prints no strip rows for a pad.
+KIND invariant
+ARGS --system e2e/fixtures/systems/1329-strip-windless.json
+ARGS --timeout 6 --atlas-dump 3000
+EXPECT [atlas] Moho weight=exceptional approach_dv=5350 discovered=0% sites=2
+EXPECT [atlas]   site id=moho_strip kind=runway name="Moho strip"
+EXPECT [atlas]     wind along deck            -
+EXPECT [atlas]     wind across deck           -
+EXPECT [atlas]   [strips, worst across first]
+EXPECT [atlas]   Moho strip                 -
+FORBID wind along deck            0.0
+FORBID wind across deck           0.0
+FORBID FAILED
+# The absence is ONLY the wind. The strip keeps everything the deck itself says: length, and
+# the bearing, which comes from the placed pose and not from the air at all.
+CHECK (lambda b: re.search(r"deck length\s+900\.0 m", b) and re.search(r"strip bearing\s+355\.0 deg", b) and re.search(r"above terrain\s+0\.5 m", b))(re.search(r"\[atlas\] {3}site id=moho_strip[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
+# Two faces, one absence: the body's ranked list dashes the same pair the dossier dashes, and
+# carries one row -- the strip. The pad on the same body joins neither.
+CHECK (lambda k: re.search(r"\[strips, worst across first\]\n\[atlas\] {3}Moho strip\s+-\n\[atlas\] {3}site id=", k))(re.search(r"\[atlas\] Moho weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+CHECK (lambda k: len(re.findall(r" across \((?:none|left|right)\)", k)) == 0 and len(re.findall(r"\[atlas\] {3}Moho \S+ +-\n", k)) == 1)(re.search(r"\[atlas\] Moho weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# A pad owes no strip rows at all, windless or not: kind=pad is the answer, and fourteen
+# "strip bearing -" lines would be noise. The body has two sites and one strip list row.
+CHECK (lambda b: "strip" not in b and "deck" not in b and "wind" not in b and re.search(r"launch pad\s+yes", b))(re.search(r"\[atlas\] {3}site id=moho_pad[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
+CHECK (lambda k: re.search(r"sites=2", k) and len(re.findall(r"\[atlas\] {3}site id=", k)) == 2)(re.search(r"\[atlas\] Moho weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# The body really has no air: the dossier says `atmosphere  none`, which is what makes the
+# dash correct rather than a bug. Without this pin, a fixture that quietly grew wind would
+# still pass every CHECK above.
+CHECK (lambda k: re.search(r"\[atlas\] {3}atmosphere\s+none\n", k) and "air wind" not in k)(re.search(r"\[atlas\] Moho weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+# MUTATION (one edit at a time, one build each; logs tmp/night14/mut1329{d,e}_run.log, each
+# reverted and re-run green afterwards).
+# - src/gameui.cpp, print the pair even when the flag is clear (the `if(!sw.wind_valid)` dash
+#   block in siteDossier made unreachable, so the fall-through snprintfs run): the two dash
+#   EXPECTs go missing and both FORBIDs fire, and the rows read `wind along deck 0.0 m/s
+#   tailwind` / `wind across deck 0.0 m/s none` -- a calm day on a world with no air, which is
+#   the lie this case exists to catch. The ranked list keeps its dash, so the list CHECKs stay
+#   green: the dossier alone went wrong. (tmp/night14/mut1329d_run.log)
+# - src/gameui.cpp, the same in the OTHER face -- give the ranked list's windless row a
+#   number instead of a dash: it reads `Moho strip 0.0 across (none), 0.0 tailwind`, the list
+#   EXPECT and both list CHECKs go red, and the dossier CHECKs stay green. ui/1329-a stays
+#   green as well, because Earth's air hides the arm entirely: only this fixture can see the
+#   two faces disagreeing about an absence. (tmp/night14/mut1329e_run.log)
+# - The sort's windless arm: with the same -1.0 sentinel, sorting by the ALONG figure still
+#   lands the windless row last on a one-strip body, so this fixture cannot pin "windless
+#   sorts last" on its own -- ui/1329-a's twenty-strip body is what would show it, and no
+#   shipped body mixes a windless strip with windy ones. Stated rather than pinned.
