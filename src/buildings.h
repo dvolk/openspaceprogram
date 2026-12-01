@@ -132,6 +132,31 @@ std::vector<WorldBuilding> parse_world_buildings_all(
    carries its ships. */
 glm::dmat3 buildingOrient(const glm::dvec3 &up, double heading_rad);
 
+/* #1294: the two facts a pilot picks a runway with, which the site list has never
+   said. NOT the authored heading_deg: that is a spin about local up off faceAlong's
+   discrete axis pick, not a compass bearing (res/data/earth_airfields.json says so,
+   #1279), so "330.7" there lines up with a compass only by luck. The bearing here is
+   derived from the pose the game actually stands the hull in -- poseOrient[0] is the
+   deck's long axis (StaticBuilding::length_m) and the RUNWAY spawn branch points a
+   gear'd hull's nose along it (vehicle.cpp:1305) -- so this number IS the hdg= the
+   spawned hull prints, which is what makes it checkable rather than decorative.
+   The wind pair is the site's own wind (the NARROWEST authored band covering the
+   place, at the deck's altitude) resolved on that axis: +along is a TAILWIND for a
+   hull facing down the deck, +across blows toward such a pilot's RIGHT, i.e. from
+   the left. Both are what a takeoff pays, not the wind's magnitude: a 5 m/s wind is
+   nothing along a strip and everything across it.
+   `strip` is false for a site with no deck axis to speak of (a pad, or a driven
+   air/orbital pose whose heading moves); wind_valid is false when the body has no
+   wind to ask, and both cases must dash in the UI rather than print a zero (#568). */
+struct StripWind {
+    bool strip = false;
+    bool wind_valid = false;
+    double bearing_deg = 0.0;   // clockwise from local north [deg]
+    double along = 0.0;         // m/s, + = tailwind
+    double across = 0.0;        // m/s, + = toward the pilot's right
+};
+StripWind stripWind(const StaticBuilding &sb);
+
 /* Two buildings in one system that answer to one label are ONE transfer target,
    and the damage has two halves. The identity is {label, kind} with no body term
    (transferplanner.h:TargetRef), so the Target window lists two rows that read

@@ -42,6 +42,7 @@
 #include "surfmap.h"     // surfmapShade / surfmapWraps + surfmapCompute
 #include "texture.h"     // make_texture_r8
 #include "vab.h"         // the editor ops (drawVabUI)
+#include "buildings.h"   // stripWind: which way a strip points and what the wind pays across it (#1294)
 #include "render.h"      // updateShipView (re-take a stale g.hud.view snapshot)
 #include "staging.h"     // computeStaging
 #include "shipdef.h"     // list_vab_vehicle_defs
@@ -9173,6 +9174,7 @@ void drawVabUI(Game &g) {
             ImGui::EndCombo();
         }
         // Launch site: only meaningful for pad scenarios. Body-filtered.
+        StaticBuilding *vabSite = nullptr;   // the site a LAUNCH would really use
         {
             const ScenarioDef *scn = nullptr;
             try { scn = scenario_by_name(g.vab.scenarioName.empty() ? "pad"
@@ -9186,7 +9188,16 @@ void drawVabUI(Game &g) {
                 std::string siteLabel = g.vab.siteName.empty() ? "(default)" : g.vab.siteName;
                 if(hb != nullptr) {
                     for(auto *p : hb->pads) {
-                        if(p->id == g.vab.siteName) { siteLabel = p->display_name; break; }
+                        if(p->id == g.vab.siteName) { siteLabel = p->display_name; vabSite = p; break; }
+                    }
+                    /* "(default)" is not "no site": vabLaunch resolves an empty pick
+                       through find_launch_site, which takes the first VAB_LAUNCH_PAD on
+                       the body. The strip line below has to answer for THAT site, or it
+                       quotes one strip and launches onto another. */
+                    if(vabSite == nullptr) {
+                        for(auto *p : hb->pads) {
+                            if(p->hasFlag("VAB_LAUNCH_PAD")) { vabSite = p; break; }
+                        }
                     }
                 }
                 ImGui::SameLine();
@@ -9220,6 +9231,43 @@ void drawVabUI(Game &g) {
         }
         ImGui::SameLine();
         if(ImGui::Button("LAUNCH")) { vabLaunch(g); }
+
+        /* #1294: the two facts a runway pick turns on, which this picker has never
+           said. The player chooses "JFK" or "Changi" blind, and the difference is not
+           cosmetic: Earth authors ONE surface wind for the whole planet (5 m/s due east
+           at the deck), so a strip lying across it hands the hull a 60 deg sideslip at
+           the instant the roll starts (measured at JFK: Beta -60.3 parked and Fright
+           +494 N there, growing to +3971 N of a 6.9 kN total) while one laid with it
+           stays inside 0.2 deg the whole run (O'Hare). #1290's wheel tables say what
+           that buys: the shipped spaceplane loses a wheel and comes down on its nose.
+           Projected onto all twenty shipped Earth strips the share ACROSS the deck runs
+           from 0.12 m/s at O'Hare to 4.79 at Frankfurt. Nothing on screen says which
+           site is which.
+           The bearing is the DERIVED one (buildings.h:stripWind), not the authored
+           heading_deg -- that is a spin about local up off faceAlong's discrete axis
+           pick, not a compass reading (#1279), so printing it would lie about a compass.
+           It is the same number the spawn stands the hull at, which is what makes a
+           case able to hold it against [surfinfo]'s hdg=.
+           uiText, not ImGui::Text: the harness only sees rows that register (#601).
+           Dash the two absences (a pad has no takeoff direction; a windless body has no
+           wind) rather than print a zero, per #568. */
+        if(vabSite != nullptr) {
+            const StripWind sw = stripWind(*vabSite);
+            if(!sw.strip) {
+                uiText("%s: strip - (not a runway)", vabSite->display_name.c_str());
+            } else if(!sw.wind_valid) {
+                uiText("%s: strip %.1f, wind - (%s has no wind)",
+                       vabSite->display_name.c_str(), sw.bearing_deg,
+                       vabSite->parent != nullptr
+                           ? vabSite->parent->name.c_str() : "?");
+            } else {
+                uiText("%s: strip %.1f, crosswind %.1f from the %s, %s %.1f m/s",
+                       vabSite->display_name.c_str(), sw.bearing_deg,
+                       std::fabs(sw.across), sw.across >= 0.0 ? "left" : "right",
+                       sw.along >= 0.0 ? "tailwind" : "headwind",
+                       std::fabs(sw.along));
+            }
+        }
     });
 
     ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Once);

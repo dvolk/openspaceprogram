@@ -385,6 +385,42 @@ glm::dmat3 buildingOrient(const glm::dvec3 &up, double heading_rad) {
                              glm::dvec3(0.0, 0.0, 1.0));
 }
 
+StripWind stripWind(const StaticBuilding &sb) {
+    StripWind sw;
+    /* A driven pose (balloon deck, orbital dock) has no fixed deck axis to quote and
+       its `dir` is not its surface up; a plain pad has an axis but no takeoff
+       direction. Both dash in the UI -- a zero there would read as "the strip points
+       north" or "no wind", neither of which is what is going on. */
+    if(sb.driven() || !sb.isRunway()) { return sw; }
+    const glm::dvec3 up = sb.dir;
+    const glm::dvec3 axis = sb.poseOrient[0];
+    const glm::dvec3 east = equirectEast(up);
+    const glm::dvec3 north = equirectNorth(up, east);
+    double b = std::atan2(glm::dot(axis, east), glm::dot(axis, north))
+             * 180.0 / std::numbers::pi;
+    if(b < 0.0) { b += 360.0; }
+    sw.bearing_deg = b;
+    sw.strip = true;
+    if(sb.parent == nullptr) { return sw; }
+    const AtmosphereParams &atm = sb.parent->surface.atmosphere;
+    if(!atm.has_wind()) { return sw; }
+    double lon_deg = 0.0, lat_deg = 0.0;
+    equirectLonLatDeg(up, lon_deg, lat_deg);
+    /* The DECK's altitude, not the body's mean radius: wind rows are keyed by
+       altitude, and a strip built on a 700 m ridge is flown at 700 m. */
+    const double alt = glm::length(sb.posePos) - sb.parent->seaLevelRadius();
+    const glm::dvec3 w = windAt(atm.wind, alt, lat_deg, lon_deg);
+    const glm::dvec3 horiz = east * w.x + north * w.y;   // windAt is (east, north, up)
+    sw.along = glm::dot(horiz, axis);
+    /* A pilot facing down the deck has their right hand along nose x up -- the same
+       translation the [grndlog] arm= note and Fright= make (attitudeBasis()[0] is the
+       PORT side), so "crosswind from the left" here and the force the hull pays later
+       are the same side of the hull. */
+    sw.across = glm::dot(horiz, glm::cross(axis, up));
+    sw.wind_valid = true;
+    return sw;
+}
+
 /* Everything place_world_buildings can reject, checked before anything is
    instantiated. A cross-system load runs this on the incoming system so a bad
    building definition refuses BEFORE the switch tears the running game down

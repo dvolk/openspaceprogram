@@ -1,0 +1,92 @@
+# The VAB site picker has always named a strip and never said anything about it.
+# Earth authors ONE surface wind for the whole planet -- 5 m/s due east at the deck
+# -- so whether the strip you picked lies along it or across it is settled before
+# the roll starts, and it is not cosmetic. Projected onto each shipped strip (the
+# table in tmp/night14/1294_site_table.txt), eleven of the twenty Earth airfields
+# sit under 2 m/s across -- O'Hare 0.12, Sheremetyevo 0.21, Sydney 1.95 -- and nine
+# sit between 2.0 and 4.8, Delhi 2.0 through Charles de Gaulle 3.9, JFK 4.4 and
+# Frankfurt 4.8. #1290 is what a few m/s sideways buys once the roll starts: the
+# shipped spaceplane loses a wheel and comes down on its nose. The dropdown reads
+# "Heathrow"; nothing on screen said which Heathrow that was.
+#
+# [surfinfo] is the oracle here, not an atlas. stripWind() derives the bearing from
+# the deck axis IN THE POSE MATRIX (src/buildings.h), not from the authored
+# heading_deg -- that is a spin about local up off faceAlong's discrete axis pick,
+# which is not a compass reading (#1279; Heathrow authors 10.0 and the game stands a
+# hull there at 259.7). The RUNWAY spawn branch points a gear'd hull's nose along
+# that same axis (src/vehicle.cpp:1305), so the row's figure and the spawned hull's
+# hdg= are ONE quantity measured two ways -- 259.7 vs 259.658 -- and that agreement
+# is what makes the row checkable instead of decorative. The wind pair closes on the
+# wind [surfinfo] samples at the hull (5.04 m/s interpolated between the surface row
+# and the 11 km jet row): 5.0 along the deck + 0.9 across it is that vector split,
+# i.e. the two things a takeoff actually pays, not the wind's magnitude.
+#
+# Baikonur carries two halves at once: it is the PAD (a pad has no takeoff
+# direction, so the row dashes rather than answering 0.0, which would read as "due
+# north" -- #568), and it is the DEFAULT (the picker starts unselected, and
+# find_launch_site resolves an empty pick to the body's first VAB_LAUNCH_PAD). The
+# case clicks it explicitly, so the line is also pinned to answer for the site a
+# LAUNCH would really use rather than for an empty selection.
+#
+# The row's third arm -- "wind - (X has no wind)" -- has no witness here and cannot
+# get one from a dropdown pick: every RUNWAY-flagged site in either shipped system
+# stands on a body that authors wind (Earth's twenty, Kerbin's six), and the only
+# sites on windless bodies are pads, which dash for the strip first.
+# tests/test_buildings.cpp pins that flag on a hand-built windless body instead.
+#
+# MUTATION (measured, one edit at a time; logs tmp/night14/mut{A,B,C}_run.log):
+#   - src/buildings.cpp, quote the authored spin instead of the pose axis
+#     (bearing_deg = sb.heading_deg): the pad dash, the wind closure and the lat/lon
+#     pair all stay GREEN, and the row prints "strip 10.0" for a hull the game stands
+#     at hdg 259.658. The EXPECT literal and the bearing-vs-hdg CHECK go red. That
+#     CHECK is what turns "the number looks plausible" into a fact.
+#   - src/buildings.cpp, swap the along/across legs: the closure CHECK stays green --
+#     the pair's magnitude is untouched by a swap -- so only the EXPECT literal's
+#     "from the right" catches it. The wording half of that literal is load-bearing.
+#   - src/gameui.cpp, drop the arm that dashes for a pad: three things fire (the pad
+#     EXPECT, the FORBID on "strip 0.0,", and the Baikonur CHECK).
+NAME vab-site-row-says-which-way-the-strip-points
+CLAIM The VAB site row states the chosen strip's bearing and crosswind, the bearing is the heading the hull spawns at, and a pad dashes.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --timeout 20 --info-log --orbit-interval 1
+# Reached the way a player reaches it: Title Menu -> New Game -> Start, the 4 key,
+# filter + row + Load to get a gear'd hull into the build, then the site dropdown.
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --ui-type 4600,"VAB TopBar/##vehfilter",spaceplane
+ARGS --ui-click 5100,"VAB TopBar/##vabload"
+ARGS --ui-click 5700,"spaceplane"
+ARGS --ui-click 6300,"VAB TopBar/Load"
+ARGS --ui-click 7000,"VAB TopBar/##vabsite"
+ARGS --ui-click 7500,"##Combo_00/[pad] Baikonur"
+ARGS --ui-list 8000
+ARGS --ui-click 8600,"VAB TopBar/##vabsite"
+ARGS --ui-click 9100,"##Combo_00/[runway] Heathrow"
+ARGS --ui-list 9600
+ARGS --ui-click 10500,"VAB TopBar/LAUNCH"
+EXPECT [vab] launched 'spaceplane' (27 parts)
+EXPECT [scene] vab -> flight (enterFlight)
+# The pad's absence, spelled out. "strip -" is the dash; the parenthetical says why,
+# so the player is not left to guess whether the game forgot or found nothing.
+EXPECT Baikonur: strip - (not a runway)
+EXPECT Heathrow: strip 259.7, crosswind 0.9 from the right, headwind 5.0 m/s
+CHECK len(surf) >= 3
+# The pick reached Heathrow (its authored 51.3726,-0.4375 lands here at the row the
+# survey printed), so the strip the line described is the strip the hull stands on.
+CHECK all(abs(s["lat"] - 51.372609) < 0.01 and abs(s["lon"] - 359.56258) < 0.01 for s in surf)
+CHECK all(s["sit"] == "landed" for s in surf)
+# One strip line, for the site that is actually selected -- not one per pad.
+CHECK len([r for r in uilist if "Heathrow: strip" in r["label"]]) == 1
+# The row's bearing IS the spawn heading. surf[0] is the first row after
+# enterFlight, i.e. the pose the spawn put the hull in, before any weathervaning.
+CHECK (lambda ls, s: len(ls) == 1 and len(s) >= 1 and abs(float(re.search(r"strip ([-\d.]+)", ls[0]["label"]).group(1)) - s[0]["hdg"]) < 0.05)([r for r in uilist if "Heathrow: strip" in r["label"]], surf)
+# And the two wind figures are the sim's own wind, split: their magnitude is the
+# vector [surfinfo] sampled at the hull's altitude (5.04 m/s here), to a tenth. The
+# tenth carries the row's rounding to 0.1 on each leg, not slack in the split.
+CHECK (lambda ls, s: len(ls) == 1 and len(s) >= 1 and abs((float(re.search(r"crosswind ([-\d.]+)", ls[0]["label"]).group(1)) ** 2 + float(re.search(r"headwind ([-\d.]+)", ls[0]["label"]).group(1)) ** 2) ** 0.5 - (s[0]["wind_east"] ** 2 + s[0]["wind_north"] ** 2) ** 0.5) < 0.1)([r for r in uilist if "Heathrow: strip" in r["label"]], surf)
+# A pad owes no bearing. The dash is the answer; a zero would be a confident lie.
+CHECK (lambda ls: len(ls) == 1 and "strip -" in ls[0]["label"])([r for r in uilist if "Baikonur:" in r["label"]])
+FORBID strip 0.0,
+FORBID FAILED

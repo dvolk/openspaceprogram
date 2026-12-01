@@ -59,6 +59,7 @@
 #include <nlohmann/json.hpp>
 
 #include "equirect.h"
+#include "atmo.h"      // WindLevel: the authored rows stripWind resolves for #1294
 #include "system.h"
 #include "terrain.h"
 #include "tchecks.h"
@@ -1862,6 +1863,97 @@ int main(int argc, char **argv) {
               == "Science outpost #2 #2");
         CHECK(dedupBuildingName(taken, "Science outpost #2")
               == "Science outpost #2 #3");
+    }
+
+    // --- stripWind: what the VAB site row says about a strip (#1294) -------
+    /* The authored heading_deg is NOT a compass bearing (the earth_airfields note,
+       #1279), so the number a player is handed has to come from the pose the spawn
+       really stands the hull in. Hand-built here at lon 0 / lat 0, where faceAlong's
+       discrete axis pick is derivable on paper: up = (1,0,0) is least-aligned with
+       refs[1], so x = +Y and y = z x x = +Z; equirect.h's local basis there is
+       east = (0,0,-1), north = (0,1,0), so faceAlong's x IS local north and its y is
+       local WEST. poseOrient[0] = north cos h + y sin h, so the bearing is EXACTLY
+       360 - h. Swap east for north anywhere in the chain and this reads 90 - h
+       instead; drop the negate in the crosswind and the UI sends every pilot for the
+       wind that is actually coming at them from the other side. */
+    {
+        TerrainBody tb;
+        tb.radius = 600000.0f;
+        tb.surface.sea_level = 0.0f;
+        WindLevel sea;   sea.alt = 0.0;      sea.east = 6.0;
+        WindLevel aloft; aloft.alt = 2000.0; aloft.east = 2.0; aloft.up = 1.5;
+        tb.surface.atmosphere.wind.push_back(sea);
+        tb.surface.atmosphere.wind.push_back(aloft);
+        /* StaticBuilding owns a Body and may own a SoI frame, so it is neither
+           copyable nor movable: one object here, re-armed between the cases. */
+        StaticBuilding sb;
+        auto reset = [&sb, &tb]() {
+            sb.parent = &tb;
+            sb.flags = {"RUNWAY", "VAB_LAUNCH_PAD"};
+            sb.air = false;
+            sb.orbital = false;
+            sb.heading_deg = 0.0;
+            sb.dir = equirectDir(0.0, 0.0);
+            sb.posePos = sb.dir * 600000.0;   // on the datum: the sea row answers
+            sb.poseOrient = buildingOrient(sb.dir, 0.0);
+        };
+        reset();
+        {
+            StripWind w = stripWind(sb);
+            CHECK(w.strip);
+            CHECK(w.wind_valid);
+            CHECK_NEAR(w.bearing_deg, 0.0, 1e-9, "heading 0 at lon 0 lat 0 stands the strip due north");
+            CHECK_NEAR(w.along, 0.0, 1e-9, "an east wind is all cross on a north-pointing strip");
+            CHECK_NEAR(w.across, 6.0, 1e-9,
+                       "and it blows toward a pilot facing north -- i.e. from the LEFT (+across)");
+
+            sb.heading_deg = 90.0;
+            sb.poseOrient = buildingOrient(sb.dir, std::numbers::pi / 2.0);
+            w = stripWind(sb);
+            CHECK_NEAR(w.bearing_deg, 270.0, 1e-9, "heading 90 is a QUARTER TURN the other way on a compass");
+            CHECK_NEAR(w.along, -6.0, 1e-9, "a due-west strip faces an east-blowing wind head-on");
+            CHECK_NEAR(w.across, 0.0, 1e-9, "with nothing across it");
+
+            sb.heading_deg = 45.0;
+            sb.poseOrient = buildingOrient(sb.dir, std::numbers::pi / 4.0);
+            w = stripWind(sb);
+            CHECK_NEAR(w.bearing_deg, 315.0, 1e-9, "heading 45 reads 315, not 45 and not 135");
+            CHECK_NEAR(w.along, -6.0 * std::sin(std::numbers::pi / 4.0), 1e-9,
+                       "the along leg is the wind on the deck axis");
+            CHECK_NEAR(w.across, 6.0 * std::cos(std::numbers::pi / 4.0), 1e-9,
+                       "and the across leg the wind off it, same sign as the left-hand case");
+            CHECK_NEAR(w.along * w.along + w.across * w.across, 36.0, 1e-9,
+                       "the pair closes on the wind's horizontal speed -- no share lost, none invented");
+
+            /* The DECK's altitude, not the datum's: a strip standing 1500 m up is
+               flown in the wind that blows there, interpolated between the two
+               authored rows (6 at 0 m, 2 at 2000 -> 3 here). The row's rising leg is
+               not part of the pair: a crosswind is what a takeoff pays sideways, and
+               an updraft does not push a hull off the strip. */
+            sb.posePos = sb.dir * 601500.0;
+            const StripWind up_deck = stripWind(sb);
+            CHECK_NEAR(up_deck.along * up_deck.along + up_deck.across * up_deck.across,
+                       9.0, 1e-9,
+                       "the deck stands 1500 m up, where the authored profile says 3 m/s");
+        }
+        {
+            /* Both absences dash rather than answering zero: a pad has no takeoff
+               direction, and a body with no wind rows has no wind to resolve. A zero
+               would read as "due north" and "calm" -- two confident lies (#568). */
+            reset();
+            sb.flags = {"VAB_LAUNCH_PAD"};
+            CHECK(!stripWind(sb).strip, "a pad is not a strip, so no bearing is owed");
+            reset();
+            sb.air = true;   // a balloon platform: its heading drifts with the wind
+            CHECK(!stripWind(sb).strip, "a driven pose has no fixed deck axis to quote");
+            reset();
+            TerrainBody noWind;   // default-filled: no wind rows at all (#227)
+            sb.parent = &noWind;
+            StripWind w = stripWind(sb);
+            CHECK(w.strip, "the strip still points");
+            CHECK(!w.wind_valid, "but the wind pair dashes");
+            CHECK_NEAR(w.bearing_deg, 0.0, 1e-9, "the bearing survives its body");
+        }
     }
 
     if(g_failures) {
