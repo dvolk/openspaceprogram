@@ -2,15 +2,19 @@
 # Site labels box has always suppressed the names, and until now the log could not tell that
 # apart from the declutter (#1319) having hidden them -- both looked like "no label here". They
 # are different decisions and the map now says which one it made: label="off" for the box,
-# label="hidden" for a neighbour's name already owning the ground, label="drawn" otherwise.
+# label="hidden" for a neighbour already owning both patches beside the glyph, label="drawn"
+# otherwise. side= agrees with it: a mark with no name has no side.
 #
 # The other thing this pins is that turning the names off is not a way to make a site disappear:
 # marks= stays 11 and every site still prints a row, because the glyph and the label were never
 # the same decision. #1284's two glyph shapes are what carries a site with the names off.
 #
 # The click is scripted through imgui's own hit-testing (--ui-click "Surface Map/Site labels"),
-# so a renamed or folded-away box fails the click rather than clicking empty space. Rows print on
-# the 1 s gate, so the untick lands between the t=5.3 group and the t=6.3 one.
+# so a renamed or folded-away box fails the click rather than clicking empty space. The before/
+# after split below is read out of the LOG, not off the clock: the first row that says "off" is
+# the boundary and both halves have to hold up. Pinning t<6.0 instead ties a feature to a wall
+# clock -- #402's stall (61 % of sim time delivered under xvfb) moves when the rows land, and so
+# does --time-accel, which is the same argument #842 makes about betting on a millisecond.
 NAME unchecking-site-labels-says-off-not-hidden
 CLAIM Ticking Site labels off switches every Kerbin row's label column to "off" -- a different spelling from "hidden" -- and the eleven marks keep drawing.
 KIND invariant
@@ -21,19 +25,24 @@ ARGS --ui-click 5500,"Surface Map/Site labels"
 EXPECT [surfmark]
 # The box was actually clicked, in imgui's own words.
 CHECK len([c for c in uiclick if c["label"] == "Site labels"]) == 1
-# Before: the declutter's two spellings and nothing else. After: "off" everywhere.
-CHECK all(m["label"] in ("drawn", "hidden") for m in surfmark if m["t"] < 6.0)
-CHECK all(m["label"] == "off" for m in surfmark if m["t"] >= 6.0)
-CHECK len([m for m in surfmark if m["t"] >= 6.0 and m["label"] == "hidden"]) == 0
-# And the marks: eleven before the click, eleven after, one row per site in both halves. Names off
-# is not a site count going down (#1133's complaint in a different costume).
+# Where the untick landed is the first row that says "off". Everything before it is the
+# declutter's two spellings; everything after is the player's, and "hidden" does not survive the
+# box -- the player's choice and the map's crowding are different facts and #726 says they do not
+# share a word. k counts the rows that are NOT "off", so requiring 11 rows on the far side of it is
+# what stops an unticked run from passing on an empty all(), and an "off" row that turns back on
+# puts a non-off row after k and fails the second all().
+CHECK (lambda rows: (lambda k: k >= 22 and len(rows) - k >= 11 and all(m["label"] in ("drawn", "hidden") for m in rows[:k]) and all(m["label"] == "off" for m in rows[k:]))(len([m for m in rows if m["label"] != "off"])))([m for m in surfmark if m["id"] is not None])
+# A name that is off has no patch of map, so side= dashes with it.
+CHECK all(m["side"] == "-" for m in surfmark if m["id"] is not None and m["label"] == "off")
+# And the marks: eleven before the click, eleven after, one row per site in the last group. Names
+# off is not a site count going down (#1133's complaint in a different costume).
 CHECK last(surfmark)["marks"] == 11
 CHECK (lambda s: len([m for m in surfmark if m["t"] == s["t"]]) == 11)(last(surfmark))
-CHECK len([m for m in surfmark if m["t"] < 6.0]) >= 22 and len([m for m in surfmark if m["t"] >= 6.0]) >= 11
 FORBID error:
 FORBID FAILED
 # MUTATION (measured): print "hidden" for the labels-off branch instead of "off" -- a one-word
-# change that keeps every count green -- and the third CHECK goes red while #1319-a cannot see it
-# at all. That is the point of the third spelling: the player's choice and the map's crowding are
-# different facts, and #726's rule is that they do not share a word. Dropping the checkbox click
-# instead makes the first CHECK report FAILED, which is how a renamed box shows up.
+# change that keeps every count green -- and the second CHECK goes red (the after half is no
+# longer all "off", and "hidden" survives the box) while #1319-a cannot see it at all. That is the
+# point of the third spelling. Dropping the checkbox click instead makes the first CHECK report
+# FAILED, which is how a renamed box shows up; a click that lands too late to print any "off" row
+# fails k < len(rows) rather than passing quietly.

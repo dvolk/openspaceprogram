@@ -2472,14 +2472,61 @@ void drawUIReadouts(Game &g) {
                 dl->AddTriangleFilled(a, b, c, fill);
                 dl->AddTriangle(a, b, c, site_edge, 1.0f);
             };
-            /* #1319: labels claim their rects as the loop goes, in draw order. Draw order is the
-               bake's site order, so which of a colliding pair keeps its name is deterministic --
-               and the pair the player meets first (Northern airstrip / Northern pad) keeps the
-               strip, because the strips are authored before the pads that follow them. */
-            SurfLabelBoard sm_labels;
-            sm_labels.claimed.reserve(site_marks.size());
+            /* #1319: where each name is ALLOWED to go is decided before anything is painted,
+               and decided BACKWARDS. A name claims the patch of map it writes into and a name
+               that cannot find clean ground is dropped; the triangles all still paint, so what
+               goes missing is a NAME, never a site. Backwards, because glyphs paint in loop
+               order and so the LAST one wins the pixels: the pair this ticket is about, Northern
+               airstrip and Northern pad, lands 0.08 px apart, which means the amber pad triangle
+               sits on top of the cyan strip one. Claiming forward gave that triangle the strip's
+               name -- one mark, two answers. Loop order is the bake's site order (authored
+               order), so the answer is the same every frame and no name flickers while the map
+               sits still. Right of the glyph is the convention; a name moves to the glyph's left
+               when the right is taken or would run off the picture, which is what lets BOTH of
+               the shipped pair print at the whole-planet view (16 px of clean map between them).
+               The label rects are worked out before the rows print, because "hidden" is a
+               decision the log has to admit to: label="drawn", "hidden" (no clean ground for
+               this name) or "off" (the player turned Site labels off), plus side="right"/"left"
+               saying which face of the glyph the name took. The kind rides along because it is
+               the same term the glyph chooses with: the shape is for the player, kind= is what a
+               case can read (#1284). Reused like site_marks above -- this runs every frame the
+               window is open. */
+            static std::vector<SurfLabelRect> sm_want;
+            static std::vector<char> sm_named;   // 0 dropped, 1 on the right, 2 on the left
+            static SurfLabelBoard sm_board;
+            sm_want.resize(site_marks.size());
+            sm_named.assign(site_marks.size(), 0);
+            sm_board.claimed.clear();
+            sm_board.claimed.reserve(site_marks.size());
+            // With Site labels unticked nothing claims and nothing draws, so sm_named stays all
+            // zero and the rows print label="off" side="-" rather than describing a name that the
+            // player asked not to see.
+            if(g.surfmap.site_labels) {
+                for(size_t i = site_marks.size(); i-- > 0;) {
+                    const SiteMark &m = site_marks[i];
+                    const ImVec2 ts = ImGui::CalcTextSize(m.name->c_str());
+                    const float ty = m.px.y - ts.y * 0.5f;
+                    const SurfLabelRect right{ m.px.x + sr + 3.0f, ty,
+                                               m.px.x + sr + 3.0f + ts.x, ty + ts.y };
+                    const SurfLabelRect left{ m.px.x - sr - 3.0f - ts.x, ty,
+                                              m.px.x - sr - 3.0f, ty + ts.y };
+                    const bool right_first = right.x1 <= sm_img_max.x;
+                    const bool took = right_first ? sm_board.place(right, left, sm_want[i])
+                                                  : sm_board.place(left, right, sm_want[i]);
+                    if(took) {
+                        // Which face the name REALLY landed on, not which one was preferred: a
+                        // site by the map's edge prefers its left, and the column that says
+                        // "right" for a name painted to its glyph's left is a lie. The two x0
+                        // differ by more than 2*(sr + 3), so the compare is exact, not tolerant.
+                        sm_named[i] = (sm_want[i].x0 == right.x0) ? 1 : 2;
+                    } else {
+                        sm_want[i] = right_first ? right : left;
+                    }
+                }
+            }
             dl->PushClipRect(sm_p0, sm_vp_max, true);
-            for(const SiteMark &m : site_marks) {
+            for(size_t i = 0; i < site_marks.size(); ++i) {
+                const SiteMark &m = site_marks[i];
                 const ImU32 fill = m.runway ? strip_fill : site_fill;
                 tri(m.px, m.runway, fill);
                 /* A site within a glyph of an edge is half clipped, and the map's edges are the
@@ -2491,40 +2538,27 @@ void drawUIReadouts(Game &g) {
                                    m.px.y);
                     tri(q, m.runway, fill);
                 }
-                /* The label's place is worked out BEFORE the row prints, because #1319's answer
-                   to a crowded map is a decision the log has to admit to: label="drawn",
-                   "hidden" (this frame already wrote a name over this spot) or "off" (the player
-                   turned Site labels off). Printed where the triangle is made, not where the list
-                   is built: a mark that reaches this point has been drawn. The kind rides along
-                   because it is the same term the glyph above chooses with: the shape is for the
-                   player, kind= is what a case can read (#1284). */
                 const char *nm = m.name->c_str();
-                const ImVec2 ts = ImGui::CalcTextSize(nm);
-                // Right of the glyph; left of it rather than off the map.
-                float tx = m.px.x + sr + 3.0f;
-                if(tx + ts.x > sm_img_max.x) {
-                    tx = m.px.x - sr - 3.0f - ts.x;
-                }
-                const float ty = m.px.y - ts.y * 0.5f;
-                const SurfLabelRect want{ tx, ty, tx + ts.x, ty + ts.y };
-                bool draw_label = false;
-                const char *label_s = "off";
-                if(g.surfmap.site_labels) {
-                    draw_label = sm_labels.claim(want);
-                    label_s = draw_label ? "drawn" : "hidden";
-                }
+                const SurfLabelRect &want = sm_want[i];
+                const bool draw_label = sm_named[i] != 0;
+                const char *label_s = !g.surfmap.site_labels ? "off"
+                                    : (draw_label ? "drawn" : "hidden");
+                // Which side of the glyph the name ended up on, "-" when it has none. The one
+                // fact about the placement a case can read: the shipped pair is 0.08 px apart, so
+                // side= differing is what says they are two readable names rather than one smear.
+                const char *side_s = sm_named[i] == 1 ? "right" : (sm_named[i] == 2 ? "left" : "-");
                 if(sm_pub_due) {
                     printf("[surfmark] t=%.1fs body=\"%s\" marks=%d id=\"%s\" "
-                           "kind=\"%s\" label=\"%s\" lon=%.4f deg lat=%.4f deg\n",
+                           "kind=\"%s\" label=\"%s\" side=\"%s\" lon=%.4f deg lat=%.4f deg\n",
                            g.time, sm_body->name.c_str(), (int)site_marks.size(),
-                           m.id->c_str(), m.runway ? "runway" : "pad", label_s,
+                           m.id->c_str(), m.runway ? "runway" : "pad", label_s, side_s,
                            m.lon * 180.0 / std::numbers::pi,
                            m.lat * 180.0 / std::numbers::pi);
                 }
                 if(!draw_label) { continue; }
                 // AddText has no outline: a dark copy a pixel down-right keeps the label readable.
-                dl->AddText(ImVec2(tx + 1.0f, ty + 1.0f), site_edge, nm);
-                dl->AddText(ImVec2(tx, ty), m.runway ? strip_text : site_text, nm);
+                dl->AddText(ImVec2(want.x0 + 1.0f, want.y0 + 1.0f), site_edge, nm);
+                dl->AddText(ImVec2(want.x0, want.y0), m.runway ? strip_text : site_text, nm);
             }
             if(sm_pub_due) { fflush(stdout); }
             dl->PopClipRect();
@@ -2651,42 +2685,57 @@ void drawUIReadouts(Game &g) {
                                  - sm_body->seaLevelRadius();
             // The nearest site under the cursor, so a marker is still identifiable with the
             // labels box off. One suffix on the same line, never a second line.
-            char site_s[128] = "";
+            char site_s[192] = "";
             const SiteMark *near = nullptr;
-            float best = 14.0f * 14.0f;
+            const float kHoverR2 = 14.0f * 14.0f;   // cursor to mark: "the cursor is on this one"
+            const float kHereR2 = 14.0f * 14.0f;    // mark to mark: "these stand in one glyph"
+            float best = kHoverR2;
             for(const SiteMark &m : site_marks) {
                 const float dx = m.px.x - sm_mouse.x;
                 const float dy = m.px.y - sm_mouse.y;
                 const float d2 = dx * dx + dy * dy;
                 if(d2 < best) { best = d2; near = &m; }
             }
-            /* #1319: and who else stands under that same mark. Dropping a label is only a fair
+            /* #1319: and who else stands under that same mark. Dropping a name is only a fair
                trade if the name can still be had, and this line is where it is had -- the Kerbin
-               northern pair is 0.017 px apart on the default bake, so at any zoom a player can
-               actually use, one of the two names never draws. */
-            const SiteMark *under = nullptr;
-            float under_best = 14.0f * 14.0f;
+               northern pair is 0.08 px apart on screen, so at any zoom a player can use one of
+               the two names has nowhere clean to go. Measured MARK to MARK, not mouse to mark:
+               the sentence being said is "these sites stand in one glyph", and two marks 14 px
+               from the cursor on opposite sides of it are 28 px apart. The count is all of them;
+               the line names the two nearest and leaves the rest to the number. */
+            const SiteMark *u0 = nullptr, *u1 = nullptr;
+            float u0d = kHereR2, u1d = kHereR2;
             int under_n = 0;
-            for(const SiteMark &m : site_marks) {
-                if(&m == near) { continue; }
-                const float dx = m.px.x - sm_mouse.x;
-                const float dy = m.px.y - sm_mouse.y;
-                const float d2 = dx * dx + dy * dy;
-                if(d2 > under_best) { continue; }
-                under_n++;
-                under_best = d2;
-                under = &m;
+            if(near != nullptr) {
+                for(const SiteMark &m : site_marks) {
+                    if(&m == near) { continue; }
+                    const float dx = m.px.x - near->px.x;
+                    const float dy = m.px.y - near->px.y;
+                    const float d2 = dx * dx + dy * dy;
+                    if(d2 > kHereR2) { continue; }
+                    under_n++;
+                    if(d2 < u0d) { u1 = u0; u1d = u0d; u0 = &m; u0d = d2; }
+                    else if(d2 < u1d) { u1 = &m; u1d = d2; }
+                }
             }
             if(near != nullptr) {
-                if(under != nullptr) {
-                    snprintf(site_s, sizeof(site_s), "  site: %s%s (+%d here: %s%s)",
-                             near->runway ? "[runway] " : "[pad] ", near->name->c_str(),
-                             under_n, under->runway ? "[runway] " : "[pad] ",
-                             under->name->c_str());
+                int sn;
+                if(under_n == 0) {
+                    sn = snprintf(site_s, sizeof site_s, "  site: %s%s",
+                                  near->runway ? "[runway] " : "[pad] ", near->name->c_str());
                 } else {
-                    snprintf(site_s, sizeof(site_s), "  site: %s%s",
-                             near->runway ? "[runway] " : "[pad] ", near->name->c_str());
+                    sn = snprintf(site_s, sizeof site_s,
+                                  "  site: %s%s (+%d here: %s%s%s%s%s%s)",
+                                  near->runway ? "[runway] " : "[pad] ", near->name->c_str(),
+                                  under_n,
+                                  u0->runway ? "[runway] " : "[pad] ", u0->name->c_str(),
+                                  u1 ? ", " : "", u1 ? (u1->runway ? "[runway] " : "[pad] ") : "",
+                                  u1 ? u1->name->c_str() : "",
+                                  under_n > 2 ? ", ..." : "");
                 }
+                // A cut line loses the SECOND name, which is the whole point of the suffix -- the
+                // two sites would read as one again (#726). ~105 bytes for two shipped names today.
+                assert(sn > 0 && sn < (int)sizeof site_s);
             }
             /* #745: on a temperature map, the number UNDER THE CURSOR rather than a legend
                line of its own -- the window is a fixed aspect ratio and every extra row costs

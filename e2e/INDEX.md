@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 533 |
+| `invariant` | a behaviour or a player route the game must keep | 534 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **631** |
+| | **total** | **632** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -556,7 +556,7 @@ judgement. Select by number, name or path, e.g.
 | `ui/1249-a-the-target-combo-can-clear-back-to-no-target.txt` | invariant | Clicking the none row in the Target combo clears the selection, and the transfer solves stop. |
 | `ui/1282-a-the-target-combo-says-which-rows-are-runways.txt` | invariant | Ground rows in the Target combo read [runway] or [pad]; the plain name still selects. |
 
-## render (104)
+## render (105)
 
 | case | kind | pins |
 |---|---|---|
@@ -662,8 +662,9 @@ judgement. Select by number, name or path, e.g.
 | `render/1301-a-title-backdrop-stands-over-the-equator.txt` | golden | A title backdrop must frame the body pole-up and let the surface creep past. |
 | `render/1301-b-a-backdrop-drag-stays-in-the-equatorial-band.txt` | golden | A drag on the backdrop tilts about 20 deg either way and never to the poles. |
 | `render/1301-c-space-center-re-parks-the-backdrop.txt` | invariant | Entering the space center re-parks the backdrop instead of keeping the title's angle. |
-| `render/1319-a-the-crowded-surfmap-drops-a-name-not-a-site.txt` | invariant | Every Kerbin site still gets its mark, no name is painted over another, and the northern pair prints one label between them: the strip's name draws and the pad's is reported hidden. |
+| `render/1319-a-the-crowded-surfmap-places-names-not-paints-them-together.txt` | invariant | Every Kerbin site keeps its mark, the northern pair keeps BOTH names because one moves to its glyph's other side, and a name that cannot be placed anywhere says so instead of vanishing. |
 | `render/1319-b-unchecking-site-labels-says-off-not-hidden.txt` | invariant | Ticking Site labels off switches every Kerbin row's label column to "off" -- a different spelling from "hidden" -- and the eleven marks keep drawing. |
+| `render/1319-c-three-airfields-in-one-glyph-count-all-three.txt` | invariant | The hover line counts every site standing in one glyph and names the nearest of them, and a mark pinned against the map's edge says which face its name really landed on. |
 
 ## harness (19)
 

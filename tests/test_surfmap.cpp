@@ -996,9 +996,12 @@ static void groundTrackArrow() {
    shipped pair's shape rather than trusting "they overlap". */
 static void labelDeclutter() {
     // The northern pair as the window really hands it over: same y range, the strip's longer
-    // name drawn first, the pad's shorter one starting 0.06 px further along.
+    // name drawn first, the pad's shorter one starting 0.06 px further along. The _l pair is the
+    // same two names on the OTHER side of their glyphs (px 1069.61 / 1069.67, sr 5, 3 px clear).
     const SurfLabelRect strip{ 1077.61f, 526.88f, 1201.61f, 540.88f };
     const SurfLabelRect pad{ 1077.67f, 526.88f, 1164.67f, 540.88f };
+    const SurfLabelRect strip_l{ 937.61f, 526.88f, 1061.61f, 540.88f };
+    const SurfLabelRect pad_l{ 974.67f, 526.88f, 1061.67f, 540.88f };
     {
         SurfLabelBoard board;
         check(board.claim(strip), "the first name draws");
@@ -1048,6 +1051,30 @@ static void labelDeclutter() {
         check(!board.claim({ 10.0f, 0.0f, 40.0f, 10.0f }), "the short one inside it does not");
         check(board.claim({ 120.0f, 0.0f, 160.0f, 10.0f }),
               "and a name past the long one still draws, dropped label or not");
+    }
+    /* #1319's second chance: a name that cannot go right of its glyph tries the LEFT before it is
+       dropped. That is what lets BOTH of the shipped pair print at the whole-planet view. Rects as
+       the window hands them over: glyphs 0.06 px apart at 1069.61 / 1069.67, names 124 and 87 px
+       wide, and a label starting 8 px (sr 5 + 3) out from its glyph. The pad is authored after the
+       strip, so its glyph paints on top -- which is why IT gets the ground on the right. */
+    {
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(board.place(pad, pad_l, took), "the top glyph's name takes its right");
+        check(took.x0 == pad.x0 && took.x1 == pad.x1, "the preferred side, when it is free");
+        check(board.place(strip, strip_l, took), "the name under it still draws");
+        check(took.x0 == strip_l.x0 && took.x1 == strip_l.x1,
+              "on its glyph's other side, which is where the clean map is");
+        check(board.claimed.size() == 2, "two names, two patches, no overlap");
+    }
+    {
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(board.claim(pad), "one name takes the ground to the right");
+        check(board.claim(pad_l), "and another takes the ground to the left");
+        check(!board.place(strip, strip_l, took),
+              "a name with neither side free is the one that drops");
+        check(board.claimed.size() == 2, "and it claims nothing for itself");
     }
 }
 

@@ -608,15 +608,21 @@ inline ArrowRowPlan surfmapArrowRows(const std::vector<WindLevel> &rows, int h, 
 }
 
 /* #1319: the Surface Map's LABEL declutter. Kerbin's northern pair stands 434 m apart --
-   0.017 px on a 128-wide bake, still under half a pixel at 2048 -- so "Northern airstrip" and
-   "Northern pad" used to be painted across each other into unreadable ink, and the map said
-   nothing about the pad at the end of the strip. A label claims the rect it draws into; a later
-   label that would land inside one already claimed is dropped. The GLYPHS all still draw, so no
-   site disappears -- it just stops shouting over its neighbour -- and the hover line names who
-   is hiding under it.
-   Claim order is the map's draw order, which is the bake's site order, so which of a colliding
-   pair keeps its name is deterministic across frames and runs. Rects that only meet along an
-   edge do NOT clash: two names touching at a shared border are still two readable names.
+   0.08 px apart on screen at the whole-planet view -- so "Northern airstrip" and "Northern pad"
+   used to be painted across each other into unreadable ink, and the map said nothing about the
+   pad at the end of the strip. A label claims the rect it draws into; a name that cannot find
+   clean ground is dropped. The GLYPHS all still draw, so no site disappears -- it just stops
+   shouting over its neighbour -- and the hover line names who is standing under it.
+   Two rules keep the drops to the ones that have to happen:
+   - A name goes on the glyph's right (the shipped convention) and only moves to its left when
+     the right is taken or would run off the picture. The shipped pair lands 0.08 px apart, so
+     both names fit that way: one either side of the mark, 16 px of clean map between them.
+   - Names are claimed in REVERSE draw order, so a name belongs to the glyph the player actually
+     sees. Glyphs paint in draw order, so the LAST one wins the pixels; asking forward put the
+     strip's name beside the pad's triangle -- one mark, two answers.
+   Draw order is the bake's site order (TerrainBody::pads, i.e. authored order), so both choices
+   are the same every frame and no name flickers while the map sits still. Rects that only meet
+   along an edge do NOT clash: two names touching at a shared border are still two readable names.
    ImRect belongs to imgui_internal.h, so this stays four floats and its own test. */
 struct SurfLabelRect { float x0, y0, x1, y1; };
 
@@ -632,6 +638,12 @@ struct SurfLabelBoard {
         }
         claimed.push_back(r);
         return true;
+    }
+    // Take the preferred patch of map, else the back-up patch, else nothing. `took` says where.
+    bool place(const SurfLabelRect &want, const SurfLabelRect &alt, SurfLabelRect &took) {
+        if(claim(want)) { took = want; return true; }
+        if(claim(alt)) { took = alt; return true; }
+        return false;
     }
     std::vector<SurfLabelRect> claimed;
 };

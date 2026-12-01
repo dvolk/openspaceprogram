@@ -1,0 +1,81 @@
+# #1319: "Two sites 434 m apart print one Surface Map mark over the other." Kerbin's northern
+# pair -- `north_airstrip` at 29.3737/258.2915 and `north_pad` at 29.3737/258.3391 -- are 434 m of
+# arc apart. Measured on the 128 bake in a 1920x1080 window, their glyphs land at 1069.61 and
+# 1069.67: **0.06 px apart**, and 2.2 px apart even at a 2048 bake pushed to the window's 8x zoom
+# ceiling (kMapZoom, src/gameui.cpp). Their names are 124 px and 87 px wide on a picture 504 px
+# across, so the ticket's second suggestion (wait for the zoom to separate them) is not on the menu
+# at any view a player can reach.
+#
+# The map now places names instead of letting them fight (SurfLabelBoard, src/surfmap.h). Each name
+# claims the patch of map it writes into; a name whose patch is taken moves to the OTHER side of
+# its glyph before it gives up, and only then is it dropped. For the shipped pair that is enough:
+# the pad keeps its name on the right and the strip takes the left, 16 px of clean map between
+# them, so both print. `side=` in [surfmark] is what a case can read of that -- a differing pair of
+# sides is the difference between two readable names and one smear of ink.
+#
+# Two rules decide who wins a contested patch:
+#  - Names claim in REVERSE draw order, so a name belongs to the glyph the player actually sees.
+#    Glyphs paint in loop order and the last one wins the pixels, so claiming forward put the
+#    strip's name beside the pad's amber triangle: one mark, two answers. (This was the first cut's
+#    bug, found in review, not by the test that now pins the sides.)
+#  - Draw order is authored order (TerrainBody::pads), so the answer is the same every frame and no
+#    name flickers while the map sits still. Dragging slides the rects and names do pop on and off;
+#    hysteresis in a 20-line declutter is not worth it until the map itself has zoom (#853).
+#
+# A name that has nowhere to go is reported hidden, never silently missing, and the hover line names
+# the marks standing in one glyph -- which is what keeps a drop survivable. Measured at the whole-
+# planet view (tmp/night14/1319fix2_hover.log): 9 names draw, 2 hide, and the 2 are the KSC cluster
+# (main_space_port and ksc_runway, 2.6 km apart = 0.35 px, behind each other's 120 px names).
+NAME the-crowded-surfmap-places-names-not-paints-them-together
+CLAIM Every Kerbin site keeps its mark, the northern pair keeps BOTH names because one moves to its glyph's other side, and a name that cannot be placed anywhere says so instead of vanishing.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --timeout 8 --surfmap-log --surfmap-n 128
+ARGS --ui-click 2000,"Windows/Surface Map"
+ARGS --sim-mouse 3000,0,1070,534,0
+ARGS --ui-list 4500
+EXPECT [surfmark]
+CHECK last(surfmark)["marks"] == 11
+# One published group (rows print in draw order, so all of one frame shares one t). Every mark
+# answers the label question: no empty spelling, no fourth one, no mark that skipped the test.
+CHECK (lambda g: len(g) == 11 and all(m["label"] in ("drawn", "hidden") for m in g))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# side= and label= agree: a mark with no name has no side. A row saying hidden with a side, or
+# drawn with none, means the log stopped describing the draw.
+CHECK (lambda g: all((m["side"] == "-") == (m["label"] != "drawn") for m in g))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# THE TICKET'S PAIR, and the whole point of the change: same latitude, 0.0476 deg apart, and BOTH
+# names print -- the pad on its glyph's right, the strip on its left. Before #1319 both drew across
+# each other; the first cut of #1319 drew only one of them.
+CHECK (lambda g: (lambda a, p: a["label"] == "drawn" and p["label"] == "drawn" and a["side"] != p["side"] and sorted([a["side"], p["side"]]) == ["left", "right"])([m for m in g if m["id"] == "north_airstrip"][0], [m for m in g if m["id"] == "north_pad"][0]))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# A declutter, not a mute: nine of eleven names draw at the whole-planet view. A rule that dropped
+# every label would pass the pair CHECK above only by luck, so the count says which it is.
+CHECK (lambda g: len([m for m in g if m["label"] == "drawn"]) >= 8 and len([m for m in g if m["label"] == "hidden"]) >= 1)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# And the drops are the ones that have to happen: the KSC cluster, 2.6 km apart (0.35 px) under
+# each other's 120 px names, is where a name gives out. Two sites no rule should separate -- the
+# polar pad and the southern strip 119 deg of latitude down -- both keep theirs.
+CHECK (lambda g: [m for m in g if m["id"] == "ksc_runway"][0]["label"] == "hidden" and [m for m in g if m["id"] == "main_space_port"][0]["label"] == "hidden" and [m for m in g if m["id"] == "polar_pad"][0]["label"] == "drawn" and [m for m in g if m["id"] == "south_airstrip"][0]["label"] == "drawn")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# THE TRADE MADE FAIR. The mouse sits over the pair (1070,534 -- the pixel this window layout puts
+# them at, the same absolute-pixel dependence every --sim-mouse case carries) and the hover readout
+# lands in a --ui-list row, so this is text rather than a pixel readback: it names the site under
+# the cursor AND every other one standing in the same glyph, by count and by name. Order-agnostic
+# on purpose -- which of the two the cursor is nearer is a 0.06 px decision, and a case that pins
+# that pins nothing.
+CHECK any("cursor:" in r["label"] and "site:" in r["label"] for r in uilist)
+CHECK (lambda ls: any("(+1 here:" in r["label"] and "Northern pad" in r["label"] and "Northern airstrip" in r["label"] for r in ls))([r for r in uilist if "cursor:" in r["label"]])
+FORBID error:
+FORBID FAILED
+# MUTATIONS, all three run against this build:
+#  - The overlap test in src/surfmap.h was first written `b.y1 < a.y1` instead of `b.y0 < a.y1`,
+#    which still caught rects at DIFFERENT latitudes and missed exactly the shipped pair --
+#    identical y ranges. Both names then painted across each other, side= read "right" twice, and
+#    every count stayed happy (tmp/night14/e2e_mut_typo.log). That is why the pair is pinned by id
+#    and by side=, never by a count.
+#  - Remove the other-side retry and claim only the glyph's right: north_airstrip goes hidden and
+#    the drawn count falls under 8 (tmp/night14/e2e_mut_retry.log).
+#  - Claim forward instead of reverse and the KSC cluster pin goes red -- ksc_runway and
+#    main_space_port both keep names, and equator_airstrip and mountain_pad take the drops instead
+#    (tmp/night14/e2e_mut_order.log). The pair CHECK stays green under that one, because two names
+#    on opposite sides is legal either way; what the reverse pass is for is which name belongs to
+#    the glyph on top, and that is a fact about ink, not about the log.
+# tests/test_surfmap.cpp:labelDeclutter pins the same rules at the rect level with the shipped
+# numbers, including that edge-touching rects must NOT clash and that a dropped name claims
+# nothing.

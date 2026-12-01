@@ -389,12 +389,17 @@ SURFMAP_RE = re.compile(
 # spelling tests/test_buildings.cpp documents. kind= is which glyph that mark drew --
 # "runway" or "pad" (#1284) -- printed from the same SiteMark field the draw call branches on,
 # so the choice a player sees as shape and colour has a witness a CHECK can read. label= (#1319)
-# is what happened to that mark's NAME the same frame: "drawn", "hidden" (a name already claimed
-# the rect this one would have written into) or "off" (Site labels unticked). Every glyph draws
-# either way, so a label column going wrong is the declutter failing, not a site vanishing.
+# is what happened to that mark's NAME the same frame: "drawn", "hidden" (no clean ground left for
+# it: a longer name already owns both patches beside the glyph) or "off" (Site labels unticked).
+# side= says WHICH patch a drawn name took -- "right" of its glyph, the shipped convention, or
+# "left" because the right was taken or would run off the picture; "-" when there is no name. The
+# Kerbin northern pair is 0.08 px apart, so a pair of differing sides is what tells a case these
+# are two readable names rather than one smear -- the only part of the declutter a log can show.
+# Every glyph draws either way, so a label column going wrong is the declutter failing, not a site
+# vanishing.
 SURFMARK_RE = re.compile(
     r"\[surfmark\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+marks=(\d+)"
-    r"(?:\s+id=\"([^\"]*)\"\s+kind=\"([^\"]*)\"\s+label=\"([^\"]*)\""
+    r"(?:\s+id=\"([^\"]*)\"\s+kind=\"([^\"]*)\"\s+label=\"([^\"]*)\"\s+side=\"([^\"]*)\""
     r"\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
 )
 # --surfmap-log's THIRD tag: the ground-track arrow #1283 draws off the ship dot, printed
@@ -402,11 +407,10 @@ SURFMARK_RE = re.compile(
 # velocity in the body's ROTATING frame projected on the local ENU basis at the SUB-SATELLITE
 # point -- NOT the inertial velocity the orbit lines use, which is why a hull parked on the
 # deck prints hs=0.00 rather than the ~175 m/s the planet's spin carries at Kerbin's equator.
-# hdg is compass
-# bearing (0 = north, 90 = east) of that same vector, dashed when no arrow was drawn -- the
-# bearing of a parked hull's physics jitter is not a heading, and #726's rule is that an
-# absence gets its own spelling rather than a number. arrow= is the pixel length the arrow
-# actually drew after surfTrackArrow's clamps (equirect.h), so the floor and ceiling the
+# hdg is compass bearing (0 = north, 90 = east) of that same vector, dashed when no arrow was
+# drawn -- the bearing of a parked hull's physics jitter is not a heading, and #726's rule is
+# that an absence gets its own spelling rather than a number. arrow= is the pixel length the
+# arrow actually drew after surfTrackArrow's clamps (equirect.h), so the floor and ceiling the
 # player sees are testable without reading pixels. Same 1 s gate as [surfmark], and only
 # while the window is open over the hull's own body.
 SURFV_RE = re.compile(
@@ -1926,12 +1930,13 @@ def parse_surfmark(out):
     # marks=0 row, which is a body with nothing to mark -- an absence the case can see.
     rows = []
     for m in SURFMARK_RE.finditer(out):
-        (t, body, marks, mid, kind, label, lon, lat) = m.groups()
+        (t, body, marks, mid, kind, label, side, lon, lat) = m.groups()
         rows.append({
             "t": float(t), "body": body, "marks": int(marks),
             "id": mid,
             "kind": kind,
             "label": label,
+            "side": side,
             "lon": None if lon is None else float(lon),
             "lat": None if lat is None else float(lat),
         })
