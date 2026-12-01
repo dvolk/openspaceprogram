@@ -94,6 +94,30 @@ glm::dvec3 WorldBuilding::dir() const {
     return equirectDir(lon, lat);
 }
 
+/**
+ * #1315: how far a file may push a longitude. The spelling is kept -- a pad may
+ * write lon -44 or 316 for the same meridian and the dossier echoes whichever it
+ * wrote -- but only within one turn either way, the same window the shipped-table
+ * pin keeps. Past that the number stops being a meridian anyone can read: dir()
+ * feeds it straight into cos/sin, so 422.2865 lands exactly where 62.2865 does
+ * while telling the next reader nothing, and by 1e12 the argument has no digits
+ * left to say which meridian was meant at all. The survey used to print lattice
+ * points like that (alon + 180 of a whole-body --near box) and has wrapped them
+ * since, so a refusal here is a typo rather than a paste -- the message names the
+ * wrapped number in case it is still what the author meant.
+ */
+static void checkLonDeg(double lon, const std::string &ctx, const char *what) {
+    if(!std::isfinite(lon) || lon < -360.0 || lon > 360.0) {
+        std::string hint;
+        if(std::isfinite(lon)) {
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%.4f", wrapLonDeg(lon));
+            hint = std::string(" (wrapLonDeg would put it at ") + buf + ")";
+        }
+        throw std::runtime_error(ctx + std::string(what) + " must be in [-360, 360]" + hint);
+    }
+}
+
 // One "world_buildings" array -> entries; `src` names the file for messages.
 // Duplicate ids: here within an array, in parse_world_buildings_all across
 // arrays.
@@ -212,6 +236,7 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
                 throw std::runtime_error(ctx + "air needs a \"lon_deg\"");
             }
             w.air_lon_deg = optNum(av, "lon_deg");
+            checkLonDeg(w.air_lon_deg, ctx, "air \"lon_deg\"");
         } else {
             if(!ev.contains("lat_deg") || !ev["lat_deg"].is_number()
                || !ev.contains("lon_deg") || !ev["lon_deg"].is_number()
@@ -222,10 +247,10 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
             w.lat_deg = ev["lat_deg"].get<double>();
             // Kept as authored -- a pad file may write lon -44 or 316 for the same
             // meridian, and which one it wrote is what the dossier echoes. dir() below
-            // takes it through cos/sin, so the pair is equivalent either way; the
-            // finite check above is what keeps a huge value from becoming a NaN
-            // direction down the line.
+            // takes it through cos/sin, so the pair is equivalent either way; only the
+            // magnitude is bounded (#1315), never the spelling.
             w.lon_deg = ev["lon_deg"].get<double>();
+            checkLonDeg(w.lon_deg, ctx, "\"lon_deg\"");
             if(w.lat_deg < -90.0 || w.lat_deg > 90.0) {
                 throw std::runtime_error(ctx + "\"lat_deg\" must be in [-90, 90]");
             }

@@ -623,16 +623,19 @@ static long runSurvey(const System &sys, const std::string &logical,
     /* Price it BEFORE it runs (#1314). An author waiting two minutes to learn a
        sweep was pointless has no way to narrow --near, so the sweep says what it
        is about to spend: the lattice is rows x columns x azimuths, and each plot
-       asks a screen grid plus the centreline fit. For --near the columns are an
-       upper bound at the anchor's own latitude (rows nearer the pole span more
-       degrees, and the radius test drops grid points that miss the circle
-       without ever measuring them). */
+       asks a screen grid plus the centreline fit. For --near the columns are the
+       widest any row in the box gets (a row's span is arad/cos(lat), so the
+       poleward edge sets it, and one turn is the ceiling), and the radius test
+       drops grid points that miss the circle without ever measuring them -- so
+       this is what the sweep could spend, not what it will. */
     const long plotX = (long)(o.len / kScreenStep) + 1;
     const long plotY = (long)(o.wid / kScreenStep) + 1;
     const long perPlot = plotX * plotY + plotX;   // screen grid + centreline fit
     {
-        const double pclat = std::max(0.02, std::cos(alat * std::numbers::pi / 180.0));
-        const double lonspan = o.near ? o.arad_km / degKm / pclat : 180.0;
+        const double clatEdge = std::min(std::max(0.02, std::cos(latlo * std::numbers::pi / 180.0)),
+                                         std::max(0.02, std::cos(lathi * std::numbers::pi / 180.0)));
+        const double lonspan = std::min(180.0, o.near ? o.arad_km / degKm / clatEdge
+                                                      : 180.0);
         const long rows = (long)((lathi - latlo) / step) + 1;
         const long cols = (long)(2.0 * lonspan / step) + 1;
         const long azs = (long)std::ceil(180.0 / azstep);
@@ -653,9 +656,20 @@ static long runSurvey(const System &sys, const std::string &logical,
         // useless degrees of empty space at the equator.
         const double clat = std::max(0.02, std::cos(lat * std::numbers::pi
                                                         / 180.0));
-        const double lonspan = o.near ? o.arad_km / degKm / clat : 180.0;
+        /* Clamped at one turn: past that the columns re-visit places this same row
+           already swept (a 2000 km radius on a 600 km body is 191 deg, so the
+           polar rows asked for six turns and ~570 columns each). Nothing outside
+           the circle is measured either way -- the radius test runs first -- so
+           this only stops the sweep counting places it has already been to. */
+        const double lonspan = std::min(180.0, o.near ? o.arad_km / degKm / clat
+                                                      : 180.0);
         for(double lonp = alon - lonspan; lonp <= alon + lonspan; lonp += step) {
-            const double lon = snapDeg4(lonp);
+            /* A whole-body sweep's lattice runs alon +- 180, so a candidate west
+               of the anchor arrives past a turn (Kerbin's anchor 270.2865 used to
+               print 422.2865). Both spellings give the same dir() and the same
+               ground; only one of them reads as a meridian in a pad file (#1315),
+               so the row the author pastes is the wrapped one. */
+            const double lon = wrapLonDeg(snapDeg4(lonp));
             const double dist = groundKm(alat, alon, lat, lon, hb->radius);
             // --near means a radius, not the lat/lon square that boxes it in: at
             // 250 km a corner is 350 km out, and "within 250 km of the space
@@ -950,6 +964,35 @@ int main(int argc, char **argv) {
                 {"id": "x", "type": "t", "body": "B", "lat_deg": 91, "lon_deg": 0}
             ]})");
         CHECK(expect_throw([&]() { parse_world_buildings(doc, "mem"); }));
+    }
+    {
+        /* #1315: longitude is the one degree value a file may write past a turn.
+           dir() runs it through cos/sin, so -44.4175 and 315.5825 name one
+           meridian and both are legitimate spellings -- Earth's west sites use the
+           negative one, the rest of the catalog runs 0..360. One turn either way
+           is the window the shipped-table pin keeps too; beyond it the number stops
+           naming a place. 422.2865 is what the whole-body survey lattice used to
+           print for 62.2865 (a paste, not a decision), and 1e12 leaves cos() with
+           no digits to say which meridian was meant at all. */
+        auto lonRow = [](double lon) {
+            return nlohmann::json::parse(std::string(R"({"world_buildings":[{"id":"x","type":"t","body":"B",)"
+                                                     "\"lat_deg\": -0.0954, \"lon_deg\": "
+                                                     + std::to_string(lon) + "}]}" ));
+        };
+        for(double lon : { -0.4375, -44.4175, 0.0, 270.2865, 315.5825, -360.0, 360.0 }) {
+            CHECK(parse_world_buildings(lonRow(lon), "mem").size() == 1);
+        }
+        for(double lon : { 360.0001, 422.2865, -361.0, 1e12 }) {
+            CHECK(expect_throw([&]() { parse_world_buildings(lonRow(lon), "mem"); }));
+        }
+        /* The bound is a spelling rule, not a position rule: two rows that name
+           one meridian have to stand in one place. */
+        {
+            const std::vector<WorldBuilding> w = parse_world_buildings(lonRow(315.5825), "mem");
+            const std::vector<WorldBuilding> v = parse_world_buildings(lonRow(-44.4175), "mem");
+            CHECK(w.size() == 1 && v.size() == 1);
+            CHECK(vnear(w[0].dir(), v[0].dir()));
+        }
     }
     {
         nlohmann::json doc = nlohmann::json::parse(R"({
@@ -1310,6 +1353,22 @@ int main(int argc, char **argv) {
         CHECK(snapDeg4(51.37264) == 51.3726);
         CHECK(snapDeg4(-0.43751) == -0.4375);
         CHECK(snapDeg4(snapDeg4(37.41372)) == snapDeg4(37.41372));
+    }
+
+    // --- what a survey row prints as its longitude (#1315) --------------
+    {
+        /* A whole-body lattice runs alon +- 180 and a --near row runs
+           arad/cos(lat), so a candidate west of the anchor arrives past a turn
+           (Kerbin's anchor 270.2865 once printed 422.2865). The row has to name
+           the meridian, and the radius filter that decides the row exists has to
+           be blind to the spelling -- the two are one place on the ground. */
+        CHECK(std::fabs(wrapLonDeg(snapDeg4(422.2865)) - 62.2865) < 1e-9);
+        CHECK(std::fabs(wrapLonDeg(snapDeg4(-0.4375)) - 359.5625) < 1e-9);
+        const double R = 600000.0;   // Kerbin
+        CHECK(std::fabs(groundKm(0.0, 350.0, 0.0, 10.0, R)
+                        - groundKm(0.0, 350.0, 0.0, 370.0, R)) < 1e-9);
+        CHECK(std::fabs(groundKm(-57.3, 270.2865, -57.3, 376.7, R)
+                        - groundKm(-57.3, 270.2865, -57.3, 16.7, R)) < 1e-9);
     }
 
     // --- buildingOrient --------------------------------------------------
