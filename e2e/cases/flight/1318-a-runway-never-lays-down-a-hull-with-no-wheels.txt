@@ -1,0 +1,52 @@
+# A site may turn a hull, it may not invent a stance the hull has nothing to hold.
+# The RUNWAY branch of the spawn (vehicle.cpp) stands the airframe nose-along-the-deck,
+# wings level, whatever the def authored -- that is what lets a plane launch horizontal
+# without an "attitude" block. The AIR-platform branch next to it has always asked
+# whether the ship has LANDING GEAR first, because a tail-standing spaceplane tips on
+# the first physics step (#851's heuristic). The RUNWAY branch never asked, so a rocket
+# was laid flat on a strip and stood on its own fuselage.
+#
+# Measured with the shipped gearless `racer` (capsule + reaction wheel + tank + engine,
+# no part of type "gear"): at ksc_runway pitch reads -0.0002 deg -- level, on purpose --
+# and roll walks 0.17, 2.47, 10.29, 14.21 deg across the four printed seconds while
+# alt_agl sits at 1.50 m, which is a hull turning on its skin rather than a suspension
+# settling. At antipodal_airstrip the
+# same def went -0.08 -> -16.9 deg in five. 1275-b used to spawn exactly this rig and
+# documented the walk in its header while deliberately pinning nothing about it: the
+# only hull at that site was a belly, so the case had no honest wheel check to write.
+#
+# With the gate in, the same spawn takes the pad pose it is stable on: pitch
+# 89.9993..89.9999 deg (nose vertical to four ten-thousandths), alt_agl 3.71579 m pinned
+# across six seconds, sit="landed", lat/lon unmoved to 2e-7 deg. The pose is the one the
+# def already takes at main_space_port -- the decks there and here stand 8.216 m and
+# 3.716 m over the ground, which is the buildings, not the hull.
+#
+# pitch is the oracle and roll is not, and that is worth recording because it is the
+# easy wrong CHECK: with the nose ON the local vertical the Euler pair goes degenerate,
+# so roll and hdg swing through the whole circle for a hull that is not going anywhere
+# (six rows of the run print roll -12.6, +37.8, -127.3, -36.1, -137.1, +118.7). pitch is
+# the only printed figure that carries tilt. What this case does NOT fix: standing on a
+# bell is stable but not sweet, and what a hull ought to be sized to rest on is #1323.
+NAME runway-never-lays-down-a-hull-with-no-wheels
+CLAIM A def with no gear part spawned at a RUNWAY site keeps the vertical pad pose: nose 90 deg up, height unchanged, still "landed".
+KIND invariant
+ARGS --timeout 6 --info-log --orbit-interval 1
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad,site=ksc_runway
+EXPECT [surfinfo]
+CHECK len(surf) >= 4
+CHECK all(s["sit"] == "landed" for s in surf)
+CHECK all(abs(s["pitch"] - 90.0) < 0.01 for s in surf)
+CHECK all(abs(s["alt_agl"] - 3.71579) < 0.02 for s in surf)
+CHECK all(abs(s["lat"] - 0.34377) < 1e-3 for s in surf)
+CHECK all(abs(s["lon"] - 270.03819) < 1e-3 for s in surf)
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, one code edit): drop the has_gear half of the gate -- back to
+# `if(site->isRunway() || site->air)` -- and this rig is flat again. Two of the six
+# CHECKs go red: pitch reads -0.0002 deg every row (level, as the site authored it),
+# and alt_agl 1.499 m instead of 3.716 -- a hull lying on a strip is two metres lower
+# than one standing on its bell. sit="landed" and lat/lon stay green: the game thinks
+# everything is fine and the player watches a rocket on the ground that no law is
+# trying to move. roll is where the damage shows -- 0.17, 2.47, 10.29, 14.21 deg across
+# the four printed seconds -- and roll is exactly the figure this case cannot CHECK,
+# because a vertical hull's roll means nothing.

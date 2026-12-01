@@ -1288,12 +1288,22 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
            tail-standing spaceplane is an unstable equilibrium -- it tips on
            the first physics step (the old deck carry propped it up; #851 is
            the general heuristic). On its gear it is stable. Gearless hulls
-           (rockets) keep the vertical pad pose, stable on their bells. */
+           (rockets) keep the vertical pad pose, stable on their bells.
+           The RUNWAY branch needs the SAME gate (#1318): with no wheels under
+           it the flat pose rests a hull on its own fuselage, and a rounded one
+           turns on its skin -- the shipped gearless `racer` walked roll 0.17 ->
+           14.2 deg in four seconds at ksc_runway and -0.08 -> -16.9 deg at
+           antipodal_airstrip, at an alt_agl that never moved. A site may yaw a
+           hull; it cannot stand a pose the def has nothing to stand on. Landing
+           LEGS do not count as gear here, so a leg'd def keeps the vertical
+           pose it already takes at every pad; no shipped def stands a strip on
+           legs, so that stays a data question rather than a guess. Pinned by
+           e2e flight/1318-a. */
         bool has_gear = false;
         for(const auto &sp : def.parts) {
             if(sp.def != nullptr && sp.def->type == "gear") { has_gear = true; break; }
         }
-        if(site->isRunway() || (site->air && has_gear)) {
+        if(has_gear && (site->isRunway() || site->air)) {
             pad_orient = faceAlong(pad_orient * glm::dvec3(1.0, 0.0, 0.0), pad_dir);
         }
         /* A def may tilt the airframe off the local vertical (ShipDef::attitude,

@@ -17,12 +17,21 @@
 # name would make this path ambiguous and --ui-click would refuse rather than pick
 # one at random. The combo only exists while the scenario is a pad scenario, so a
 # case that picks an orbit bed first would find no ##vabsite at all.
+#
+# The row reads "[runway] KSC runway" since #1282 tagged the dropdown rows, which is
+# what this case's click path had to grow -- an untagged path finds no such item and
+# the whole launch never happens, so the case goes red on EVERY check at once rather
+# than on a figure. That is the loud half of #1282's promise (a renamed row breaks a
+# case instead of clicking empty space), and it did fire here: this case was missed in
+# the pass that shipped the tags. The def is the gearless `racer`, so the strip also
+# stands it on its bell rather than laying it flat (#1318); the CHECKs below only ask
+# where it came down.
 NAME vab-launch-site-by-name
 CLAIM The VAB site dropdown launches on the named pad.
 KIND invariant
 ARGS --timeout 15 --info-log --orbit-interval 1
 ARGS --ui-click 8000,"VAB TopBar/##vabsite"
-ARGS --ui-click 8500,"##Combo_00/KSC runway"
+ARGS --ui-click 8500,"##Combo_00/[runway] KSC runway"
 ARGS --ui-click 9500,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
 # the 4 key.
