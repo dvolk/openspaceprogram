@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 529 |
+| `invariant` | a behaviour or a player route the game must keep | 531 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
 | `harness` | CLI/test-engine plumbing, not game spec | 18 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **627** |
+| | **total** | **629** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -556,7 +556,7 @@ judgement. Select by number, name or path, e.g.
 | `ui/1249-a-the-target-combo-can-clear-back-to-no-target.txt` | invariant | Clicking the none row in the Target combo clears the selection, and the transfer solves stop. |
 | `ui/1282-a-the-target-combo-says-which-rows-are-runways.txt` | invariant | Ground rows in the Target combo read [runway] or [pad]; the plain name still selects. |
 
-## render (100)
+## render (102)
 
 | case | kind | pins |
 |---|---|---|
@@ -656,6 +656,8 @@ judgement. Select by number, name or path, e.g.
 | `render/1146-a-approach-ladder-points-out-of-the-targeted-port.txt` | invariant | A targeted docking port shows a ladder of 2 m squares normal out of the face it presents to the armed hull, sized and spaced by one set of constants, and it stops when the dock consumes the intent. |
 | `render/1146-b-approach-ladder-counts-rungs-up-to-its-reach-and-then-says-nothing.txt` | invariant | Out along the bore the ladder highlights the rung at the port's own face gap and, past its 20 m of rungs, stops claiming a rung at all rather than sticking at the last one. |
 | `render/1146-c-approach-ladder-stays-dark-while-the-gate-refuses-the-pair.txt` | invariant | Warp puts the targeted station on the rails, the capture gate refuses the pair for that named reason, and the ladder draws nothing rather than holding up a 20 m guide for a mate that cannot happen. |
+| `render/1283-a-the-map-arrow-points-along-the-ground-track.txt` | invariant | The Surface Map arrow's east/north/hs/hdg are the hull's GROUND track: the clamp law sets its length, and the vector minus the body's wind is the air the aero law bills, pointed at the nose -- while the track itself runs 13 deg off that nose. |
+| `render/1283-b-a-parked-hull-gets-no-arrow-not-a-jitter-stub.txt` | invariant | A landed hull's Surface Map rows report a ground speed under the deadband, an arrow length of zero, and a dashed bearing -- while the window is demonstrably open and marking its sites. |
 | `render/1284-a-surfmap-marks-a-strip-differently-from-a-pad.txt` | golden | Every Surface Map mark says which kind of ground it is: six runways, five pads. |
 | `render/1301-a-title-backdrop-stands-over-the-equator.txt` | golden | A title backdrop must frame the body pole-up and let the surface creep past. |
 | `render/1301-b-a-backdrop-drag-stays-in-the-equatorial-band.txt` | golden | A drag on the backdrop tilts about 20 deg either way and never to the poles. |

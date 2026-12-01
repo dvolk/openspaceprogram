@@ -904,6 +904,89 @@ static void windLayers() {
     }
 }
 
+/* #1283: the ground-track arrow the Surface Map draws off the ship dot. The window draws it and
+   an e2e case can read the six figures it was built from ([surfv]), but neither can see the two
+   things this pins: the image's Y axis points DOWN, so a north-going hull must get a NEGATIVE dy,
+   and the clamps must keep pointing where the hull goes rather than turning into a stub along some
+   default bearing. A wrong sign here is invisible to a CHECK on east/north/hs, which never mention
+   pixels at all. */
+static void groundTrackArrow() {
+    const double px = 0.35, dead = 1.0, lo = 6.0, hi = 46.0;   // what gameui.cpp passes
+    /* A parked hull has no arrow at all -- and the deadband, not `== 0`, is what makes that
+       true. Measured on the KSC pad, a stationary hull's rotating-frame ground speed is
+       ~8e-4 m/s, and the minPx floor drew it as a 6 px stub whose bearing wandered from 16 deg
+       to 122 deg between seconds. That is the bug this guard exists to refuse. */
+    {
+        check(surfTrackArrow(0.0, 0.0, px, dead, lo, hi).len == 0.0,
+              "a hull with no ground speed draws no arrow");
+        const SurfArrow j = surfTrackArrow(7.5e-4, -2.7e-4, px, dead, lo, hi);
+        check(j.len == 0.0 && j.dx == 0.0 && j.dy == 0.0,
+              "and neither does the physics jitter under a hull parked on the deck");
+    }
+    // Due east and due north, at a length inside the clamps: +x is east, -y is north.
+    {
+        const SurfArrow e = surfTrackArrow(20.0, 0.0, px, dead, lo, hi);
+        check(near_d(e.len, 20.0 * px, 1e-12) && near_d(e.dx, 20.0 * px, 1e-12)
+                  && near_d(e.dy, 0.0, 1e-12),
+              "east goes right along the map");
+        const SurfArrow n = surfTrackArrow(0.0, 20.0, px, dead, lo, hi);
+        check(near_d(n.len, 20.0 * px, 1e-12) && near_d(n.dx, 0.0, 1e-12)
+                  && near_d(n.dy, -20.0 * px, 1e-12),
+              "north goes UP the map, which is -y");
+        const SurfArrow s = surfTrackArrow(0.0, -20.0, px, dead, lo, hi);
+        check(near_d(s.dy, 20.0 * px, 1e-12), "and south goes down");
+    }
+    /* The floor: a 4 m/s hull at this scale would draw 1.4 px, which is a smudge rather than a
+       direction. It gets the minimum -- and it keeps its bearing, which is the part a player
+       reads. The deadband is below this, so a floored arrow is always a REAL motion's. */
+    {
+        const SurfArrow a = surfTrackArrow(2.8, 2.8, px, dead, lo, hi);
+        check(near_d(a.len, lo, 1e-12), "a slow hull's arrow is the floor, not a smudge");
+        check(a.dx > 0.0 && a.dy < 0.0, "and the floored arrow still points north-east");
+        check(near_d(std::hypot(a.dx, a.dy), lo, 1e-9), "floor len == floor |dx,dy|");
+    }
+    // The ceiling: an orbital hull is 800 m/s, which at this scale is 280 px of shaft -- longer
+    // than the window. Capped, and still the right way along the track.
+    {
+        const SurfArrow a = surfTrackArrow(-600.0, 520.0, px, dead, lo, hi);
+        check(near_d(a.len, hi, 1e-12), "a fast hull's arrow is the ceiling");
+        check(a.dx < 0.0 && a.dy < 0.0, "and the capped arrow still points north-west");
+        check(near_d(a.dx / a.dy, 600.0 / 520.0, 1e-9),
+              "capping scales the shaft, it does not rotate it");
+    }
+    /* The scale is a constant the window passes, not sm_scale, and this is where that shows: the
+       length is linear in the speed and in the scale, so whatever the zoom, the same ground speed
+       is the same arrow. e2e ui/1283 can only compare rows at one zoom; the law lives here. */
+    {
+        check(near_d(surfTrackArrow(40.0, 0.0, 2.0 * px, dead, lo, hi).len,
+                     2.0 * surfTrackArrow(40.0, 0.0, px, dead, lo, hi).len, 1e-12),
+              "twice the pixels-per-m/s is twice the arrow");
+        check(near_d(surfTrackArrow(2.0 * 30.0, 0.0, px, dead, lo, hi).len,
+                     2.0 * surfTrackArrow(30.0, 0.0, px, dead, lo, hi).len, 1e-12),
+              "twice the ground speed is twice the arrow, inside the clamps");
+    }
+    /* Guards, not scenarios: a zero scale (a map with no width) answers "no arrow" rather than
+       dividing by zero and painting NaN into a vertex buffer. And a deadband of zero -- the
+       spelling this function shipped with for ten minutes -- is pinned as WRONG behaviour by the
+       jitter check above, so it is not reachable by accident here. */
+    {
+        check(surfTrackArrow(30.0, 10.0, 0.0, dead, lo, hi).len == 0.0,
+              "no scale means no arrow, not a division by zero");
+        const SurfArrow a = surfTrackArrow(-15.0, -15.0, px, dead, 0.0, 0.0);
+        check(near_d(a.len, std::hypot(-15.0, -15.0) * px, 1e-12),
+              "clamps of zero are no clamps");
+        check(std::isfinite(a.dx) && std::isfinite(a.dy), "and no NaN reaches the vertex buffer");
+    }
+    // The deadband is a speed, not a length: raising it past the hull's speed removes the arrow
+    // whatever the pixel clamps say.
+    {
+        check(surfTrackArrow(3.0, 4.0, px, 5.0, lo, hi).len == 0.0,
+              "a hull under the deadband gets nothing even with clamps that would draw");
+        check(surfTrackArrow(3.0, 4.0, px, 4.9, lo, hi).len > 0.0,
+              "and one over it gets the arrow");
+    }
+}
+
 int main() {
     const int w = 16, h = 8;
 
@@ -1370,6 +1453,7 @@ int main() {
     groundRelief();
     groundLag();
     windLayers();
+    groundTrackArrow();
 
     if(g_failures == 0) {
         std::printf("test_surfmap: all checks passed\n");

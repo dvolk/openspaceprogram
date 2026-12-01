@@ -2527,6 +2527,39 @@ void drawUIReadouts(Game &g) {
                 double lon, lat;
                 equirectLonLat(sp / sl, lon, lat);
                 const ImVec2 p = map_px(lon, lat);
+                /* #1283: which way the hull is going OVER THE GROUND, drawn from the dot.
+                   view.surf_vel is the COM's velocity in THIS body's rotating frame
+                   (render.cpp:comStateIn), so a parked hull reads ~0 and the arrow falls
+                   inside surfTrackArrow's deadband -- the same reason the dot stands still on
+                   its own body. The length scale is a fixed pixels-per-m/s and deliberately
+                   not sm_scale: the arrow answers "how fast over the ground", and zooming in
+                   must not make the hull faster. surfTrackArrow (equirect.h) does the
+                   ENU -> image mapping and its clamps; a case pins those figures rather than
+                   the pixels. */
+                const glm::dvec3 up = sp / sl;
+                const glm::dvec3 east = equirectEast(up);
+                const glm::dvec3 north = equirectNorth(up, east);
+                const double vE = glm::dot(view.surf_vel, east);
+                const double vN = glm::dot(view.surf_vel, north);
+                const SurfArrow ar = surfTrackArrow(vE, vN, 0.35, 1.0, 6.0, 46.0);
+                auto trackAt = [&](const ImVec2 &q) {
+                    if(ar.len <= 0.0) { return; }
+                    const ImVec2 tip(q.x + (float)ar.dx, q.y + (float)ar.dy);
+                    dl->AddLine(q, tip, sm_ship, 2.0f);
+                    /* A head, two strokes off the tip at +-25 deg. Fixed length rather than
+                       a share of the shaft: at 4 m/s the shaft is the 6 px floor, and a head
+                       that scales with it would be a dot. */
+                    constexpr double kHeadRad = 25.0 * std::numbers::pi / 180.0;
+                    const float hl = (float)std::min(9.0, std::max(4.0, ar.len * 0.3));
+                    const double ux = ar.dx / ar.len, uy = ar.dy / ar.len;
+                    const double ca = std::cos(kHeadRad), sa = std::sin(kHeadRad);
+                    for(const double sgn : {-1.0, 1.0}) {
+                        dl->AddLine(tip,
+                                    ImVec2(tip.x + (float)(hl * (-ux * ca - sgn * uy * sa)),
+                                           tip.y + (float)(hl * (-uy * ca + sgn * ux * sa))),
+                                    sm_ship, 2.0f);
+                    }
+                };
                 // Crossing the antimeridian gets a twin on the other side; clip so neither spills.
                 // The seam is at the zoomed image's left/right edges (sm_img_min/max).
                 const bool near_left  = (p.x - sm_img_min.x) < 8.0f;
@@ -2534,12 +2567,36 @@ void drawUIReadouts(Game &g) {
                 dl->PushClipRect(sm_p0, sm_vp_max, true);
                 dl->AddCircleFilled(p, 5.0f, sm_ink);
                 dl->AddCircle(p, 8.0f, sm_ship, 0, 1.5f);
+                trackAt(p);
                 if(near_left || near_right) {
                     const ImVec2 p2(near_left ? p.x + sm_img_w * sm_scale
                                              : p.x - sm_img_w * sm_scale,
                                     p.y);
                     dl->AddCircleFilled(p2, 5.0f, sm_ink);
                     dl->AddCircle(p2, 8.0f, sm_ship, 0, 1.5f);
+                    trackAt(p2);
+                }
+                /* Published on the same gate as the site marks (#1284's kind= did the same
+                   trick): the figures the arrow is built from, so a case can hold the wiring
+                   -- rotating-frame velocity, the east/north basis, the clamps -- still.
+                   hdg= is dashed when the arrow is not drawn, because the bearing of physics
+                   jitter is not a heading (#1283: a hull parked on the pad wandered 16 deg ->
+                   122 deg before the deadband), and [surfinfo]'s dash-for-absence is the
+                   spelling this log already shares. */
+                if(sm_pub_due) {
+                    char hdg_s[16];
+                    if(ar.len > 0.0) {
+                        double hdg = std::atan2(vE, vN) * 180.0 / std::numbers::pi;
+                        if(hdg < 0.0) { hdg += 360.0; }
+                        snprintf(hdg_s, sizeof hdg_s, "%.1f", hdg);
+                    } else {
+                        snprintf(hdg_s, sizeof hdg_s, "-");
+                    }
+                    printf("[surfv] t=%.1fs body=\"%s\" east=%.2f m/s north=%.2f m/s "
+                           "hs=%.2f m/s hdg=%s deg arrow=%.1f px\n",
+                           g.time, sm_body->name.c_str(), vE, vN,
+                           std::hypot(vE, vN), hdg_s, ar.len);
+                    fflush(stdout);
                 }
                 dl->PopClipRect();
             }

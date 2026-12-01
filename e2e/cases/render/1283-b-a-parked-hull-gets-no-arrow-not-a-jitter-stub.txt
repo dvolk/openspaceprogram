@@ -1,0 +1,47 @@
+# #1283, the other half: a hull standing still on the ground shows NO arrow. That sounds trivial
+# until you measure "standing still". A hull parked on the KSC pad is not at zero velocity in any
+# useful sense: in the body's inertial frame it rides the planet's spin, and even in the rotating
+# frame the physics leaves it creeping at ~8e-4 m/s. The first version of this feature tested
+# `speed == 0` and drew the minPx floor anyway -- a 6 px arrowhead on a stationary hull, pointing
+# wherever the jitter leaned that second (the printed bearing wandered from 16 deg to 122 deg
+# across one run, tmp/night14/1283_parked.log). A player reads that as "we are taxiing, that way".
+#
+# So the rule is a SPEED DEADBAND, not a zero test (surfTrackArrow in src/equirect.h): under 1 m/s
+# of ground speed there is no arrow, and hdg= prints a dash rather than the bearing of noise --
+# #726's rule that an absence gets its own spelling. The deadband and the pixel floor are separate
+# knobs: 4 m/s is above the deadband and still under the floor, so a crawling hull keeps a short
+# readable stub that points the right way; 8e-4 m/s keeps nothing.
+#
+# The unit pins for that split live in tests/test_surfmap.cpp:groundTrackArrow (the pixel floor
+# keeping its bearing, the ceiling not rotating the shaft, and the jitter case at 7.5e-4 m/s).
+# This case's job is the wiring end to end: a shipped pad spawn, window open, arrow absent.
+NAME a-parked-hull-gets-no-arrow-not-a-jitter-stub
+CLAIM A landed hull's Surface Map rows report a ground speed under the deadband, an arrow length of zero, and a dashed bearing -- while the window is demonstrably open and marking its sites.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --time-accel 1 --timeout 8 --surfmap-log --surfmap-n 128 --info-log
+ARGS --ui-click 2000,"Windows/Surface Map"
+EXPECT [surfv]
+# The window is open, so what follows is a decision about the arrow rather than a window that
+# never drew. #1284's marks ride the same gate.
+EXPECT [surfmark]
+CHECK len(surfv) >= 4
+CHECK last(surfmark)["marks"] == 11
+# A parked hull is not AT zero: it creeps. Pin the size of the creep so the deadband cannot be
+# slid down under it by someone "tightening" the threshold.
+CHECK all(0.0 <= r["hs"] < 0.01 for r in surfv)
+CHECK all(r["arrow"] == 0.0 for r in surfv)
+CHECK all(r["hdg"] is None for r in surfv)
+# The other readout agrees that this hull is standing on the ground: [surfinfo]'s own Hs, the same
+# rotating-frame quantity, reads under 0.01 m/s too. Two printers, one fact.
+CHECK all(s["hs"] < 0.01 for s in surf)
+FORBID error:
+FORBID FAILED
+# MUTATIONS (both measured). (1) Drop the deadband back to the original `speed == 0` test and a
+# stationary hull prints arrow=6.0 px with a bearing that wanders -- 16 deg at t=2.4, 122 deg at
+# t=4.4 (tmp/night14/1283_parked.log) -- reddening the arrow and hdg CHECKs above. (2) Draw the
+# arrow from view.air_vel and this hull reads hs=5.82, arrow=6.0 px, hdg=270.0 -- a parked hull
+# apparently sailing due west, because that is the deck wind it is standing in
+# (tmp/night14/1283_parked_mutation.log). Both go red on the same three CHECKs, and #1283-a goes
+# red with them, which is why the pair ships together. What neither can see is the screen: no
+# pixel readback here, so "the arrow is absent" is a claim about the code path, not the picture.

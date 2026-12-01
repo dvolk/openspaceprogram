@@ -121,6 +121,34 @@ inline glm::dvec3 equirectNorth(const glm::dvec3 &up, const glm::dvec3 &east) {
     return glm::cross(up, east);
 }
 
+/* THE SURFACE MAP'S VELOCITY ARROW (#1283). A ground-relative horizontal velocity --
+   east and north in m/s, the basis above -- becomes an offset in IMAGE space, where the
+   equirectangular picture puts east at +x and north at -y (row 0 is the north pole, per the
+   header). That is the same distortion the map itself paints, which is the point: the arrow
+   points along the track THIS map would draw, at every latitude.
+   The scale is a fixed pixels-per-m/s, deliberately NOT the window's zoom: the arrow says
+   how fast the hull is going over the ground, and panning in must not make it faster. A
+   moving hull is never shorter than minPx (a crawling one still shows which way) and never
+   longer than maxPx (a 7.8 km/s deorbit would otherwise cover the map).
+   BELOW deadMps there is no arrow at all, and that is not the same rule as minPx. A hull
+   parked on the surface is not at exactly zero: measured on the pad, the rotating-frame
+   ground speed sits at ~8e-4 m/s, which minPx would draw as a 6 px stub pointing wherever
+   the physics jitter happened to lean that second (the printed bearing wandered from 16 deg
+   to 122 deg across a stationary hull). A deadband refuses that reading instead of
+   amplifying it; a hull really crawling at 1 m/s is already moving the dot less than a pixel
+   a minute on a whole-body map. */
+struct SurfArrow { double dx, dy, len; };
+inline SurfArrow surfTrackArrow(double vEast, double vNorth, double pxPerMps,
+                                double deadMps, double minPx, double maxPx) {
+    const double speed = std::hypot(vEast, vNorth);
+    if(speed <= deadMps || pxPerMps <= 0.0) { return {0.0, 0.0, 0.0}; }
+    double len = speed * pxPerMps;
+    if(minPx > 0.0 && len < minPx) { len = minPx; }
+    if(maxPx > 0.0 && len > maxPx) { len = maxPx; }
+    const double s = len / speed;
+    return {vEast * s, -vNorth * s, len};
+}
+
 inline void equirectLonLat(const glm::vec3 &d, float &lon, float &lat) {
     lat = std::asin(glm::clamp(d.y, -1.0f, 1.0f));
     lon = std::atan2(-d.z, d.x);

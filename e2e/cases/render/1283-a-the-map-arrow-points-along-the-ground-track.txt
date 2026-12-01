@@ -1,0 +1,60 @@
+# #1283: "Show an arrow with player surface velocity on map." The Surface Map's ship dot now
+# carries a ground-track arrow (src/gameui.cpp, surfTrackArrow in src/equirect.h): the COM's
+# velocity in the body's ROTATING frame, projected on the local east/north basis the equirect
+# picture is drawn from, at a fixed pixels-per-m/s.
+#
+# WHY THIS CASE IS ABOUT VECTORS AND NOT PIXELS. There is no pixel readback here, so the shaft,
+# the head and the antimeridian twin need eyes. What IS pinned is the six figures the draw call
+# builds them from, printed on the same 1 s gate as #1284's kind= rows. The interesting question
+# is not whether an arrow appears -- any vector of the right length looks plausible on a map --
+# but WHICH velocity it is. Three candidates pass within arm's reach of each other: the inertial
+# velocity (which on a rotating body carries the planet's spin under a parked hull), the
+# air-relative velocity (which is what the navball and the aero law bill), and the ground track
+# (what a map means by "where this hull is going"). This hull separates them by itself: the
+# flying-cruise bed flies 51 m/s through air that Kerbin authors moving 31.5 m/s due east, so
+# the ground track runs 13.5 deg off the nose heading, and the two frames differ by more than the
+# rounding of any column.
+#
+# The identities below come out of one run at tolerances measured in tmp/night14/analyze_1283.py:
+# worst residual 0.03 px on the arrow's clamp law, 0.02 deg on the bearing, 0.34 m/s on the speed
+# (the two logs publish on different gates, 0.2 s apart on a hull accelerating ~1.5 m/s2).
+NAME the-map-arrow-points-along-the-ground-track
+CLAIM The Surface Map arrow's east/north/hs/hdg are the hull's GROUND track: the clamp law sets its length, and the vector minus the body's wind is the air the aero law bills, pointed at the nose -- while the track itself runs 13 deg off that nose.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --time-accel 1 --timeout 8 --surfmap-log --surfmap-n 128 --info-log
+ARGS --ui-click 2000,"Windows/Surface Map"
+EXPECT [surfv]
+# The window was open and the hull was moving: rows exist, and none of them is near zero. An
+# empty list would make every all(...) below true, which is the near miss ROW_PARSERS warns of.
+CHECK len(surfv) >= 4
+CHECK all(r["hs"] > 50.0 and r["arrow"] > 20.0 for r in surfv)
+# The length law the player sees: 0.35 px per m/s, floored at 6 px and capped at 46. The shipped
+# hull sits mid-range, so a change to any of the three moves these rows.
+CHECK all(abs(r["arrow"] - min(46.0, max(6.0, 0.35 * r["hs"]))) <= 0.05 for r in surfv)
+# The printed east/north ARE the arrow's vector: orthonormal basis, no scale baked into them.
+CHECK all(abs((r["east"] ** 2 + r["north"] ** 2) ** 0.5 - r["hs"]) <= 0.02 for r in surfv)
+# Quadrant agreement between the two spellings of direction. The bed heads south-east over the
+# ground, so east > 0, north < 0 and the compass bearing sits between 90 and 180. Swapping the
+# basis, or atan2's arguments, breaks this without touching a magnitude.
+CHECK all(r["east"] > 0.0 and r["north"] < 0.0 and 90.0 < r["hdg"] < 180.0 for r in surfv)
+# THE FRAME. Take the nearest [surfinfo] row (the SURFACE window, a separate printer) and subtract
+# the body's authored wind from the arrow's vector: what is left, with [surfinfo]'s own vertical
+# speed added back, is tas -- |airRelativeVel|, the speed the drag law bills (worst 0.34 m/s,
+# which is the 0.2 s between the two gates on a hull gaining ~1.5 m/s each second). So the arrow
+# carries ground velocity, and the east/north basis is the same local ENU basis Hdg is measured
+# on. An air-relative or inertial arrow fails this by tens of m/s.
+CHECK all(abs(((r["east"] - n["wind_east"]) ** 2 + (r["north"] - n["wind_north"]) ** 2 + n["vs"] ** 2) ** 0.5 - n["tas"]) < 0.5 for r in surfv for n in [min(surf, key=lambda s: abs(s["t"] - r["t"]))])
+# ...and the two directions really are different quantities on this hull: the track bears 112 deg
+# while the nose holds 125.6 (Beta ~ 0, so the AIR vector points at the nose and the wind pushes
+# the ground track 13.5 deg off it). A case that only ever flew a windless hull could not tell an
+# air-vector arrow from a ground one; this one can.
+CHECK all(abs(r["hdg"] - min(surf, key=lambda s: abs(s["t"] - r["t"]))["hdg"]) > 5.0 for r in surfv)
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, tmp/night14/1283_mutation.log): point the arrow at view.air_vel instead of
+# view.surf_vel and the rows print hs ~= 50.8, arrow ~= 17.8 px, hdg = 125.6 -- the nose bearing,
+# since the hull flies at Beta ~ 0. The clamp law and the quadrant CHECKs still pass (a wrong
+# vector has a length and a quadrant); the frame CHECK and the track-vs-nose CHECK go red, and so
+# does the row-magnitude CHECK. That pair is what holds the frame -- length alone does not. What
+# no CHECK here sees is the drawing itself: shaft width, the head strokes, the antimeridian twin.

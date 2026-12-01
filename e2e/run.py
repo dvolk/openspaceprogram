@@ -393,6 +393,21 @@ SURFMARK_RE = re.compile(
     r"\[surfmark\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+marks=(\d+)"
     r"(?:\s+id=\"([^\"]*)\"\s+kind=\"([^\"]*)\"\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
 )
+# --surfmap-log's THIRD tag: the ground-track arrow #1283 draws off the ship dot, printed
+# from the same six numbers the draw call uses (src/gameui.cpp). east/north are the COM's
+# velocity in the body's ROTATING frame projected on the local ENU basis at the SUB-SATELLITE
+# point -- NOT the inertial velocity the orbit lines use, which is why a hull parked on the
+# deck prints hs=0.00 rather than the ~465 m/s the planet's spin carries. hdg is compass
+# bearing (0 = north, 90 = east) of that same vector, dashed when no arrow was drawn -- the
+# bearing of a parked hull's physics jitter is not a heading, and #726's rule is that an
+# absence gets its own spelling rather than a number. arrow= is the pixel length the arrow
+# actually drew after surfTrackArrow's clamps (equirect.h), so the floor and ceiling the
+# player sees are testable without reading pixels. Same 1 s gate as [surfmark], and only
+# while the window is open over the hull's own body.
+SURFV_RE = re.compile(
+    r"\[surfv\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+east=([-\d.]+) m/s\s+"
+    r"north=([-\d.]+) m/s\s+hs=([-\d.]+) m/s\s+hdg=([-\d.]+|-) deg\s+arrow=([-\d.]+) px"
+)
 # --solar-log (src/cli.cpp's flag, printed by the kGateSolar block in tick.cpp): the
 # star as the world states it, and the ground under the hull as the world states it.
 # A dashed albedo or bb_T is NOT a zero -- it means that body authors no bond albedo,
@@ -1046,7 +1061,7 @@ ROW_PARSERS = [
     ("plane", PLANE_RE, "world"), ("xfer", XFER_RE, "world"),
     ("relvel", RELVEL_RE, "world"), ("tgtmark", TGTMARK_RE, "world"),
     ("porkchop", PORKCHOP_RE, "world"), ("surfmap", SURFMAP_RE, "world"),
-    ("surfmark", SURFMARK_RE, "world"),
+    ("surfmark", SURFMARK_RE, "world"), ("surfv", SURFV_RE, "world"),
     ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
@@ -1913,6 +1928,20 @@ def parse_surfmark(out):
             "kind": kind,
             "lon": None if lon is None else float(lon),
             "lat": None if lat is None else float(lat),
+        })
+    return rows
+
+
+def parse_surfv(out):
+    # The ground-track arrow #1283 draws off the ship dot in the Surface Map window. See
+    # SURFV_RE for what each column is and why a hull parked on the deck reads hs=0.00.
+    rows = []
+    for m in SURFV_RE.finditer(out):
+        (t, body, east, north, hs, hdg, arrow) = m.groups()
+        rows.append({
+            "t": float(t), "body": body, "east": float(east), "north": float(north),
+            "hs": float(hs), "hdg": None if hdg == "-" else float(hdg),
+            "arrow": float(arrow),
         })
     return rows
 
@@ -3165,6 +3194,7 @@ def run_case(case):
     porkchop = parse_scoped(world, parse_porkchop)
     surfmap = parse_scoped(world, parse_surfmap)
     surfmark = parse_scoped(world, parse_surfmark)
+    surfv = parse_scoped(world, parse_surfv)
     solar = parse_scoped(world, parse_solar)
     att = parse_scoped(world, parse_att)
     ascent = parse_scoped(world, parse_ascent)
@@ -3215,7 +3245,7 @@ def run_case(case):
     rec_all, rec_any = recording_aggregates(vacuous)
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
-        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog, "grndlog": grndlog,
+        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "gear": gear,
