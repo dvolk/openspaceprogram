@@ -96,17 +96,45 @@ static nlohmann::json read_json(const char *path) {
    measures it (src/buildings.h:63); the lo..hi range is invariant in it to
    ~1e-7 m for the metre-scale heights an author writes, so a screen at height 0
    and a grading at the authored height decide the same sites. Pass nullptr for
-   whatever a caller does not need. */
-static void footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
+   whatever a caller does not need.
+   `veto` (#1314) is the survey's cheap way out of a hopeless placement. Both
+   figures it watches are RUNNING EXTREMES, so they can only get worse as samples
+   are added: the lowest ground in the plot (against the sea floor) and the
+   clearance spread (against the strip budget). Once one is past its line the
+   placement cannot be authored no matter what the remaining samples say, so the
+   scan stops there -- on a body that is mostly ocean or mostly mountains that is
+   most of the ~455 noise evaluations a 900 x 30 m plot asks for. A vetoed scan
+   leaves partial stats behind on purpose: the caller's answer is already false.
+   Passing nullptr -- every building check does -- keeps the full scan, because
+   those callers REPORT these numbers rather than gating on them. Returns false
+   only when a veto fired. */
+/* What a sweep paid, counted while it runs (#1314): an author pricing a bigger
+   --near radius needs samples-per-placement, and the only honest figure for a
+   sweep with the veto armed is the one it actually spent. */
+struct SurveyCost {
+    long samples = 0;   // terrainHeight() calls
+    long vetoes = 0;    // plots the veto stopped early
+};
+
+struct ScanVeto {
+    double seaGroundMax = 0.0;   // reject once any ground sits at or under this ASL
+    double spreadMax = 0.0;      // reject once (hi - lo) exceeds this
+    SurveyCost *cost = nullptr;  // optional tally of what the sweep paid (#1314)
+};
+
+static bool footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
                            double height_m, const glm::dmat3 &orient,
                            double halfX, double yMin, double yMax, double step,
-                           double *gmin, double *gmax, double *lo, double *hi) {
+                           double *gmin, double *gmax, double *lo, double *hi,
+                           const ScanVeto *veto = nullptr) {
     const double g0 = (double)hb->GetTerrainHeight(glm::vec3(up));
     const glm::dvec3 org = up * (height_m + g0);
     if(gmin) { *gmin = 1e30; }
     if(gmax) { *gmax = -1e30; }
     if(lo) { *lo = 1e30; }
     if(hi) { *hi = -1e30; }
+    const bool vetoSea = veto != nullptr && hb->surface.has_sea;
+    const bool vetoSpread = veto != nullptr && hi != nullptr && lo != nullptr;
     for(double u = -halfX; u <= halfX + 1e-9; u += step) {
         for(double v = yMin; v <= yMax + 1e-9; v += step) {
             // A point on the deck plane: its radius IS the deck height there,
@@ -115,12 +143,22 @@ static void footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
             const double g = (double)hb->GetTerrainHeight(
                                  glm::vec3(glm::normalize(q)));
             const double clear = glm::length(q) - g;
+            if(veto && veto->cost) { veto->cost->samples++; }
             if(gmin && g < *gmin) { *gmin = g; }
             if(gmax && g > *gmax) { *gmax = g; }
             if(lo && clear < *lo) { *lo = clear; }
             if(hi && clear > *hi) { *hi = clear; }
+            if(vetoSea && g - (double)hb->seaLevelRadius() <= veto->seaGroundMax) {
+                if(veto->cost) { veto->cost->vetoes++; }
+                return false;
+            }
+            if(vetoSpread && *hi - *lo > veto->spreadMax) {
+                if(veto->cost) { veto->cost->vetoes++; }
+                return false;
+            }
         }
     }
+    return true;
 }
 
 /* How much of a deck's clearance spread is the flat slab rather than the ground.
@@ -194,6 +232,12 @@ static double deckGapM(const WorldBuilding &a, const WorldBuilding &b,
    way: its 26 m footprint has no long edge for a wheel to run off, so the budget
    is only the strip rule and the slab band stays the pad rule. */
 static constexpr double kStripStepBudget = 1.0;
+
+/* A strip is not laid on water: the lowest ground under the plot has to stand
+   this clear of sea level (#1275's sites all sit on dry ground). Named because
+   the survey's veto (ScanVeto) and this gate have to agree -- a veto set to a
+   different number than the gate would drop placements the gate would take. */
+static constexpr double kStripMinAsl = 5.0;
 
 /* A pad deck is a flat tangent-plane slab; the ground under it is not. That
    is why the building is buried at all: height_m lifts the deck clear of the
@@ -388,15 +432,26 @@ static double azimuthFromEast(const glm::dvec3 &up, double heading_deg) {
 // grade, under water, or not a finite measurement.
 static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
                        double lat, double lon, double heading, SurveySite &s,
-                       double step) {
+                       double step, SurveyCost *cost = nullptr) {
     const glm::dvec3 up = equirectDir(glm::radians(lon), glm::radians(lat));
     const glm::dmat3 orient =
         buildingOrient(up, heading * std::numbers::pi / 180.0);
     const double g0 = (double)hb->GetTerrainHeight(glm::vec3(up));
     const double hx = o.len / 2.0, hw = o.wid / 2.0;
     double gmin = 1e30, gmax = -1e30, lo = 1e30, hi = -1e30;
-    footprintStats(hb, up, 0.0, orient, hx, -hw, hw, step,
-                   &gmin, &gmax, &lo, &hi);
+    /* #1314: most of a whole-body sweep is ground nothing can be built on, and
+       the two gates that catch it -- the sea floor and the step budget -- are
+       decided by running extremes. Both are armed here rather than in
+       footprintStats so the veto and the gates below stay one argument. */
+    const double floor_m = deckSagFloor(hb, hx, hw);
+    ScanVeto veto;
+    veto.seaGroundMax = kStripMinAsl;
+    veto.spreadMax = o.budget + floor_m;
+    veto.cost = cost;
+    if(!footprintStats(hb, up, 0.0, orient, hx, -hw, hw, step,
+                       &gmin, &gmax, &lo, &hi, &veto)) {
+        return false;
+    }
     /* Least-squares grade along the centreline, then the worst departure from
        it. A strip may run at a constant grade uphill and a wheel rolling it
        never knows; what this bounds is the wiggle on top of that grade. It says
@@ -424,7 +479,7 @@ static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
     }
     s.lat = lat; s.lon = lon; s.heading = heading;
     s.step = hi - lo;
-    s.floor_m = deckSagFloor(hb, hx, hw);
+    s.floor_m = floor_m;
     // The floor estimates the deck's share of the step, so on ground that is
     // flat to within the estimate the subtraction can come out a hair under
     // zero. A strip cannot be flatter than flat.
@@ -441,7 +496,7 @@ static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
         return false;
     }
     return s.uneven <= o.budget && dev <= o.grade
-           && (!hb->surface.has_sea || s.min_asl > 5.0);
+           && (!hb->surface.has_sea || s.min_asl > kStripMinAsl);
 }
 
 /* Several shipped files can define the same body with the same terrain -- Earth
@@ -543,6 +598,7 @@ static long runSurvey(const System &sys, const std::string &logical,
     }
 
     std::vector<SurveySite> found;
+    SurveyCost cost;
     long tried = 0;
     /* A whole-body sweep stops 5 deg short of the poles: at a pole the row/lon
        box degenerates and a strip there is a polar-orbit question, not a runway
@@ -564,6 +620,31 @@ static long runSurvey(const System &sys, const std::string &logical,
                                 : -85.0;
     const double lathi = o.near ? std::min(85.0, alat + o.arad_km / degKm)
                                 : 85.0;
+    /* Price it BEFORE it runs (#1314). An author waiting two minutes to learn a
+       sweep was pointless has no way to narrow --near, so the sweep says what it
+       is about to spend: the lattice is rows x columns x azimuths, and each plot
+       asks a screen grid plus the centreline fit. For --near the columns are an
+       upper bound at the anchor's own latitude (rows nearer the pole span more
+       degrees, and the radius test drops grid points that miss the circle
+       without ever measuring them). */
+    const long plotX = (long)(o.len / kScreenStep) + 1;
+    const long plotY = (long)(o.wid / kScreenStep) + 1;
+    const long perPlot = plotX * plotY + plotX;   // screen grid + centreline fit
+    {
+        const double pclat = std::max(0.02, std::cos(alat * std::numbers::pi / 180.0));
+        const double lonspan = o.near ? o.arad_km / degKm / pclat : 180.0;
+        const long rows = (long)((lathi - latlo) / step) + 1;
+        const long cols = (long)(2.0 * lonspan / step) + 1;
+        const long azs = (long)std::ceil(180.0 / azstep);
+        const double whole = (double)rows * (double)cols * (double)azs;
+        printf("[survey] at most %ld x %ld x %ld = %.4g placements, %ld ground "
+               "samples each: %.3g noise evaluations, ~%.0f s on one core if "
+               "nothing were ever rejected. A rejected plot stops at the sample "
+               "that decides it, so what it really spent prints with the "
+               "results.\n",
+               rows, cols, azs, whole, perPlot, whole * (double)perPlot,
+               whole * (double)perPlot * 1.3e-6);
+    }
     for(double latp = latlo; latp <= lathi + 1e-9; latp += step) {
         const double lat = snapDeg4(latp);
         // A row's longitude span for the radius, from that row's own cos(lat):
@@ -584,7 +665,7 @@ static long runSurvey(const System &sys, const std::string &logical,
             for(double az = 0; az < 180.0; az += azstep) {
                 SurveySite s;
                 tried++;
-                if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep)) {
+                if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep, &cost)) {
                     s.dist_km = dist;
                     found.push_back(s);
                 }
@@ -617,7 +698,7 @@ static long runSurvey(const System &sys, const std::string &logical,
     long exact_pass = 0, exact_rej = 0, too_close = 0;
     for(const SurveySite &c : found) {
         SurveySite s = c;
-        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, 2.0)) {
+        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, 2.0, &cost)) {
             exact_rej++;
             continue;
         }
@@ -637,6 +718,15 @@ static long runSurvey(const System &sys, const std::string &logical,
            "that lattice, %zu sit within %.0f km of a site already taken; "
            "printing %zu\n", tried, found.size(), kScreenStep, exact_pass,
            exact_rej, too_close, spacing, picks.size());
+    /* What the sweep actually spent (#1314), next to the price printed before it
+       started: the gap between the two is the veto working, and samples-per-plot
+       is the figure that prices the next sweep without running it. */
+    printf("[survey] cost: %ld ground samples, %.1f per plot measured (a full "
+           "lattice asks %ld); %ld of %ld plots stopped at a sample that decided "
+           "them, so ~%.3g evaluations never ran\n",
+           cost.samples, tried ? (double)cost.samples / (double)tried : 0.0,
+           tried * perPlot, cost.vetoes, tried,
+           (double)(tried * perPlot - cost.samples));
     for(size_t k = 0; k < picks.size(); k++) {
         const SurveySite &s = picks[k];
         const glm::dvec3 up = equirectDir(glm::radians(s.lon), glm::radians(s.lat));
