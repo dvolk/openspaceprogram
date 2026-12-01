@@ -1267,7 +1267,7 @@ static void drawDockLadder(Game &g) {
         g.lineshader->setUniform_vec4(1, (i == nearRung)
             ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the rung you are level with
             : glm::vec4(0.25f, 0.9f, 1.0f, 0.45f));  // cyan, like the plane overlay
-        g.dock_rung_sq->Draw(GL_LINE_LOOP);
+        g.ladder_sq->Draw(GL_LINE_LOOP);
     }
     if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
     glLineWidth(1.0f);   // global state: the next GL_LINES drawer inherits it
@@ -1335,7 +1335,7 @@ static void drawApproachGates(Game &g) {
            orbital building, standing on the deck). */
         if(logDue) {
             StaticBuilding *site = g.hsiSite();
-            printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=0 along=%s drawn=0\n",
+            printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=0 along=%s laid=0 drawn=0\n",
                    g.time, site ? site->display_name.c_str() : "",
                    hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
                    alongText(a.read).c_str());
@@ -1362,6 +1362,7 @@ static void drawApproachGates(Game &g) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     const glm::dvec3 base = off + O * L.base;
     const glm::dvec3 du = O * L.ru, dv = O * L.rv, dd = O * L.dir;
+    int laid = 0;
     for(int n = 1; n <= L.count; n++) {
         /* The same 1 m square the docking ladder draws, scaled to the gate rather than to a
            rung: wide by tall, since an airframe is wider than it is tall. The count, not the
@@ -1373,7 +1374,8 @@ static void drawApproachGates(Game &g) {
         g.lineshader->setUniform_vec4(1, (n == L.nearGate)
             ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the gate you are level with
             : glm::vec4(0.45f, 0.85f, 0.55f, 0.4f)); // green, so it reads as ground equipment
-        g.dock_rung_sq->Draw(GL_LINE_LOOP);
+        g.ladder_sq->Draw(GL_LINE_LOOP);
+        laid++;
     }
     if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
     glLineWidth(1.0f);   // global state: the next GL_LINES drawer inherits it
@@ -1386,17 +1388,22 @@ static void drawApproachGates(Game &g) {
            and not a camera range. gates= is how many were LAID, which is the rung's ten cut
            short wherever the plane stopped answering; near=0 means "level with no gate",
            inside half a step of the threshold or past that cut.
+           laid= counts the Draw calls this function actually made. That is not redundant
+           with gates=: it is the one way stdout can see the LOOP bound, so a painter that
+           walked the rung's ten instead of the cut count reddens a CHECK instead of logging
+           four and drawing ten (verified by mutation -- without this column that mutant walks
+           all three e2e cases green).
            drawn= is this function's decision, not a GPU receipt: the closest stdout gets to
            the pixels is [perf]'s draws= column. Paint pass only, like --dockhud-log. */
         StaticBuilding *site = g.hsiSite();
         const double out = glm::dot(a.hullPos - L.base, L.dir);
         printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=%d along=%s step=%.1f m "
                "wide=%.1f m tall=%.1f m base=[%.3f %.3f %.3f] m dir=[%.4f %.4f %.4f] "
-               "out=%.1f m near=%d drawn=1\n",
+               "out=%.1f m near=%d laid=%d drawn=1\n",
                g.time, site ? site->display_name.c_str() : "",
                hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
                L.count, alongText(a.read).c_str(), L.step, L.wide, L.tall,
-               base.x, base.y, base.z, dd.x, dd.y, dd.z, out, L.nearGate);
+               base.x, base.y, base.z, dd.x, dd.y, dd.z, out, L.nearGate, laid);
         fflush(stdout);
     }
 }

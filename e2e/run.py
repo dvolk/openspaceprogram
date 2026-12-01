@@ -1061,17 +1061,19 @@ HSI_RE = re.compile(
 # tables, not a second vocabulary), gates= is how many squares got laid -- the rung's ten cut
 # short wherever the funnel stopped answering -- and the rest is the placement in the render
 # frame. A refused row carries no placement at all: step/wide/tall/base/dir/out are None and
-# near reads None, so "refused" cannot be confused with "laid at zero". gates= and along= are
-# on BOTH arms: gates=0 makes a refusal a number rather than an absence, and along= (the HSI
-# card's own distance along the deck, dashed when nothing was measured) lets a case pin WHERE
-# the ladder switches on instead of only that it did.
+# near reads None, so "refused" cannot be confused with "laid at zero". gates=, laid= and
+# along= are on BOTH arms: gates=0 makes a refusal a number rather than an omission, laid= is
+# the count of Draw calls the painter actually made (so gates= cannot quietly disagree with
+# the loop that drew them), and along= (the HSI card's own distance along the deck, dashed
+# when nothing was measured) lets a case pin WHERE the ladder switches on instead of only that
+# it did.
 GATEHUD_RE = re.compile(
     r"\[gatehud\]\s+t=([\d.]+)s\s+site=\"([^\"]*)\"\s+why=([a-z]+)\s+funnel=([a-z]+)"
     r"\s+gates=(\d+)\s+along=(?:([-\d.e+]+) m|-)\s+"
     r"(?:step=([-\d.e+]+) m wide=([-\d.e+]+) m tall=([-\d.e+]+)"
     r" m base=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] m"
     r" dir=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] out=([-\d.e+]+) m near=(\d+)\s+)?"
-    r"drawn=([01])"
+    r"laid=(\d+)\s+drawn=([01])"
 )
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
 # needed it: prg/rtg are now the ONLY place the CONIC's prograde angle prints -- the
@@ -2614,14 +2616,15 @@ def parse_hsi(out):
 
 
 def parse_gatehud(out):
-    """One row per paint tick of the approach-gate ladder (#1345): the squares laid along a
-    runway's 3 deg funnel, ten of them at a step that grows with the range. A drawn=0 row says
-    the ladder refused -- and why= / funnel= carry the HSI card's own words for that refusal,
-    because the two are the same instrument and refuse together (hsi::planeReaches)."""
+    """One row per instrument tick (--orbit-interval) of the approach-gate ladder (#1345): the
+    squares laid along a runway's 3 deg funnel, ten of them at a step that grows with the
+    range. A drawn=0 row says the ladder refused -- and why= / funnel= carry the HSI card's own
+    words for that refusal, because the two are the same instrument and refuse together
+    (hsi::planeReaches)."""
     rows = []
     for m in GATEHUD_RE.finditer(out):
         (t, site, why, funnel, gates, along, step, wide, tall, bx, by, bz,
-         dx, dy, dz, out_m, near, drawn) = m.groups()
+         dx, dy, dz, out_m, near, laid, drawn) = m.groups()
         rows.append({
             "t": float(t), "site": site, "why": why, "funnel": funnel,
             "gates": int(gates),
@@ -2637,6 +2640,10 @@ def parse_gatehud(out):
             # out is the hull's distance DOWN the funnel measured on the ladder -- not the
             # card's along= (measured along the deck) and not a camera range.
             "out": num(out_m), "near": int(near) if near is not None else None,
+            # How many Draw calls the painter made. gates= is the law's answer; laid= is the
+            # loop's, and a case holding them equal is the only witness that the loop bound is
+            # the cut count rather than the rung's ten.
+            "laid": int(laid),
             "drawn": int(drawn),
         })
     return rows

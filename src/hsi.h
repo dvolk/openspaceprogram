@@ -393,8 +393,13 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
    step is not a constant: the same ten gates that are 100 m apart on short final are 1 km
    apart for a hull 10 km out. The step comes off a short decimal ladder so it changes in
    visible jumps rather than sliding every frame, and the gates are sized off it -- 1/5 across
-   by 1/10 tall, wider than tall because an airframe is -- so the ladder reads as one object
-   at any range rather than as ten dots.
+   by 1/10 tall, wider than tall because an airframe is. What that buys is self-similarity in
+   the RATIO, not in angular size: gateStep() leaves the hull level with a gate from the 4th to
+   the 10th of its own ladder at every range (pinned in tests/test_hsi.cpp), so the pattern --
+   a gate at your position, ten of them, the last one at the covering range -- is the same
+   object from 1 km out to the reach. It is emphatically NOT a constant subtense: the gate you
+   are level with is the one you fly through, and crossing a rung visibly rescales the whole
+   ladder by 2-2.5x. That is the honest cost of a ruler whose units are metres.
    Placed by the funnel: the deck's tangent plane rising at kGlideDeg from the threshold the
    ruler is already standing on. So a gate cannot describe a path other than the one
    measure() reports a glidescope error against, and the two markings of "the path" -- the
@@ -429,12 +434,18 @@ struct GateLadder {
        space-port pad -- a rocket comes down a curve, #1341's argument), a hull over the
        deck's own length, where there is no extension line yet (#1246, kMeasureFloorM), or a
        hull further out than the plane reaches -- the same refusal that strikes out the
-       glidescope bar (#1341), asked of planeReaches() so the two cannot diverge. */
+       glidescope bar (#1341), asked of planeReaches() so the two cannot diverge.
+       Laid whenever the strip authors a funnel and the hull is measurable against it -- even
+       when the card is shouting that the hull is nowhere ON it. Measured: a hull 23 km out
+       and 70 km up has its glidescope bar pinned at the bottom of its box with four
+       off-scale chevrons, and the ladder still lays four gates. That is the split of labour,
+       not an oversight: the gates say where the 3 deg path is, the bar says how far off it
+       you are, and a hull nowhere near the path is when seeing it is worth most. What the
+       ladder will NOT do is lay gates on ground the card refuses to describe. */
     bool valid = false;
     double step = 0.0;      // m between gate centres, measured along the path
     double wide = 0.0;      // m, horizontal
     double tall = 0.0;      // m, vertical; deliberately smaller than wide
-    double reach = 0.0;     // m of the path the ten gates span: kGateCount * step
     /* How many of them the painter lays out, 0..kGateCount. A gate is drawn while the
        funnel reaches it, not merely while it is within the rung: the rung covers the hull,
        so when the range crosses one of its jumps the far gates stand OUT beyond the hull,
@@ -450,10 +461,12 @@ struct GateLadder {
     glm::dvec3 dir = glm::dvec3(0.0);    // up the funnel: unit, kGlideDeg above the deck
     glm::dvec3 ru = glm::dvec3(0.0);     // across the strip, horizontal: the wide axis
     glm::dvec3 rv = glm::dvec3(0.0);     // up, tilted back by the funnel: the tall axis
-    /* Which gate this hull is level with, 1..kGateCount, or 0 when it is level with none --
-       which happens only inside half a step of the threshold, because the rung is chosen to
-       reach past the hull. The painter lights that one and leaves the rest faint, the docking
-       ladder's convention (#1146). */
+    /* Which gate this hull is level with, 1..kGateCount, or 0 when it is level with none:
+       inside half a step of the threshold (the rung is chosen to reach past the hull, so the
+       first gate is ahead of it), OR beyond the cut -- a hull whose own gate stands on
+       refused ground, where the rung asks for a gate that gateLadder() declined to lay. The
+       painter lights that one and leaves the rest faint, the docking ladder's convention
+       (#1146). */
     int nearGate = 0;
 };
 
@@ -484,7 +497,6 @@ inline GateLadder gateLadder(const Runway &rw, const glm::dvec3 &hullPos) {
     L.step = step;
     L.wide = step * 0.2;
     L.tall = step * 0.1;
-    L.reach = kGateCount * step;
     L.base = ref;
     L.dir = path;
     L.ru = across;
@@ -494,9 +506,13 @@ inline GateLadder gateLadder(const Runway &rw, const glm::dvec3 &hullPos) {
        hull, so the gates beyond the hull are there to be counted past, and past the reach
        (#1341) the 3 deg line is no longer a thing to fly -- the card strikes the bar out
        there, so a square standing on ground the instrument beside it refuses is the illusion
-       rather than the aid. Judged gate by gate rather than off the hull because a gate further
-       in sits LOWER on the line and runs out of reach sooner than the hull does: a hull
-       6 km up answers for itself at 20.9 km while the gate at 25 km, 1.3 km up, does not. */
+       rather than the aid. Judged gate by gate rather than off the hull because the reach is a
+       limit on the point's OWN `along` -- 2(R+h)tan(kGlideCdiDeg) -- and a gate beyond the
+       hull has a larger one than the hull does. A gate's own height barely moves that
+       inequality (probed at 18 km of along: sag 269.9 m at deck level, 269.5 m 1 km up,
+       263.4 m 15 km up -- the same verdict throughout), so the cut is about range along the
+       deck, not about the line slanting down towards it. A hull 6 km up answers for itself at
+       20.9 km while the gate at 25 km does not. */
     for(int gate = 1; gate <= kGateCount; gate++) {
         const glm::dvec3 gp = ref + path * (step * gate);
         if(!planeReaches(ref, gp, glm::dot(gp - ref, axis), glm::dot(gp - ref, up))) break;
@@ -631,11 +647,13 @@ inline const char *funnelToken(const Read &r) {
     /* A row that refused for proximity (AtDeck) never asked the reach question, so it keeps
        the site's own verdict -- a hull standing on a strip is not told the strip is out of
        reach. The same is true of a hull the ruler has no span left for: planeReaches() puts
-       kMeasureFloorM at its near end too, and a skiff 2 m above the threshold is inside that
-       floor while still being Measured (its distance to the deck point clears the floor).
-       "Out of reach" describes the FAR end of that guard -- a hull the tangent plane cannot
-       answer for. Saying it at the near end tells a pilot on the ground that the strip they
-       are parked on has gone away. */
+       kMeasureFloorM at its near end too, so a skiff 2 m above the threshold, or a hull
+       hovering 20 km straight up over the deck's middle, is Measured with along=0 and fails
+       that floor. "Out of reach" describes the FAR end of the guard -- a hull the tangent
+       plane cannot answer for. Saying it at the near end tells a pilot on the ground that the
+       strip they are parked on has gone away, and the card beside it is not claiming that:
+       it still draws the glidescope error (20 km high, at the top of its box), which is a
+       true sentence about a hull over its own airfield. */
     if(r.why == Read::Measured && r.along > kMeasureFloorM && !r.glideOk) return "outofreach";
     return "authored";
 }

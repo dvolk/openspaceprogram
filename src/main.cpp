@@ -1543,9 +1543,11 @@ int main(int argc, char **argv)
     }
 
     /* #1146: a 1 m square in its own XY plane, drawn GL_LINE_LOOP. The docking approach
-       ladder is this mesh scaled to the rung edge and placed by the port's own basis, so
-       ten rungs cost no per-rung buffers -- the same shape as the gizmo segment above. */
-    Mesh *dock_rung_sq = new Mesh;
+       ladder is this mesh scaled to the rung edge and placed by the port's own basis, and
+       #1345's runway approach gates are the same mesh scaled wide and tall by the gate step.
+       Ten squares either way cost no per-square buffers -- the same shape as the gizmo
+       segment above. */
+    Mesh *ladder_sq = new Mesh;
     {
         PosInterface sq;
         const float h = 0.5f;
@@ -1553,7 +1555,7 @@ int main(int argc, char **argv)
         sq.positions.push_back(glm::vec3(h, -h, 0.0f));
         sq.positions.push_back(glm::vec3(h, h, 0.0f));
         sq.positions.push_back(glm::vec3(-h, h, 0.0f));
-        dock_rung_sq->InitMesh(sq);
+        ladder_sq->InitMesh(sq);
     }
 
     game.skyboxshader = skyboxshader;
@@ -1566,7 +1568,7 @@ int main(int argc, char **argv)
     game.ref_node_an = ref_node_an;
     game.ref_node_dn = ref_node_dn;
     game.cam_gizmo_seg = cam_gizmo_seg;
-    game.dock_rung_sq = dock_rung_sq;
+    game.ladder_sq = ladder_sq;
     game.front_indicator = front_indicator;
     game.prograde_indicator = prograde_indicator;
     game.retrograde_indicator = retrograde_indicator;

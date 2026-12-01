@@ -825,7 +825,22 @@ int main() {
                    "wider than taller, because an airframe is (the ticket's note)");
         CHECK_NEAR(gateLadder(ks, onPath(999.0)).wide, 20.0, 1e-9,
                    "on short final that is a 20 m square, the ticket's 10m/20m");
-        CHECK_NEAR(L.reach, kGateCount * L.step, 1e-9, "reach is the ladder it lays out");
+        /* Not "reach == 10 * step" (that was an assignment, not a law): the rung is CHOSEN
+           to cover the hull, and that covering is what makes n <= kGateCount true below. */
+        CHECK_TRUE(kGateCount * L.step >= 3000.0, "the rung covers the hull it was sized for");
+
+        printf("-- the hull is always mid-ladder, never at its tail --\n");
+        /* The one self-similarity the ladder really has: because gateStep() takes the
+           SMALLEST rung that covers, the rung below would have fallen short, so out/step is
+           always in (4, 10] -- the hull is level with a gate from the 4th to the 10th of its
+           own ten, at 1 km out or at the reach. Angular size is NOT invariant (the near gate
+           is around you, the far one is a mark); this ratio is. */
+        for(const double hull_s : {1001.0, 1999.0, 5001.0, 9999.0, 19999.0}) {
+            const GateLadder M = gateLadder(ks, onPath(hull_s));
+            CHECK_TRUE(M.valid && M.count == kGateCount, "a full ladder at this range");
+            CHECK_TRUE(M.nearGate >= 4 && M.nearGate <= kGateCount,
+                       "the rung keeps the hull between its 4th and 10th gate");
+        }
 
         printf("-- every gate lies on the path the card reports --\n");
         for(const double hull_s : {3000.0, 19999.0}) {

@@ -7,7 +7,7 @@
 
 #include "buildingair.h"  // the balloon platform's pose + drift velocity, pure f(t)
 #include "frame.h"
-#include "terrain.h"      // StaticBuilding, TerrainBody::rot_frame
+#include "terrain.h"      // StaticBuilding, StaticBuilding::poseFrame
 #include "vehicle.h"
 
 namespace hsi {
@@ -52,12 +52,15 @@ Approach approach(Vehicle *hull, const StaticBuilding *pad, double time) {
        relative figure: a hull parked on a pad reads 0 rather than the 175 m/s Kerbin
        carries under it. */
     glm::dvec3 hp, hv;
-    hull->comStateIn(pad->parent->rot_frame, hp, hv);
+    hull->comStateIn(pad->poseFrame(), hp, hv);
     /* Written out, not kept local, so the gate ladder hangs off the SAME position and
        the same spin frame the figures were measured in (#1345) -- and so a painter can
-       lift both into the render frame without guessing which frame they came from. */
+       lift both into the render frame without guessing which frame they came from.
+       poseFrame(), not parent->rot_frame: it is the accessor the collider writer, the map
+       and the hover readout use, and it already says "a surface pose lives in the spin
+       frame" -- and an orbital building returned above, so it cannot answer differently. */
     a.hullPos = hp;
-    a.frame = pad->parent->rot_frame;
+    a.frame = pad->poseFrame();
     a.read = measure(rw, hp, hv);
     a.gates = gateLadder(rw, hp);
     return a;

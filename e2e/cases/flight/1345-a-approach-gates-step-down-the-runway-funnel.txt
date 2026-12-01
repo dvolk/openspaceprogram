@@ -21,10 +21,13 @@ KIND invariant
 # one rung, ten gates, and a lit gate that walks from 10 to 8. A rung change mid-flight is
 # pinned in 1345-b, where the far bed crosses into the 2000 m rung as soon as the funnel
 # answers at all.
-#   --orbit-interval 0.5 doubles the rows for the same 12 s, because the interesting part of
+#   --orbit-interval 0.5 doubles the rows for the same flight, because the interesting part of
 # this is a sequence -- out shrinking, near counting down -- and at the 2 s default a whole
-# rung could be traversed between two samples.
-ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265 --transfer-target "KSC runway"
+# rung could be traversed between two samples. --timeout 10 rather than 12 is margin, not
+# impatience: the 200 m rung edge sits at out=4000 and this bed closes ~64 m/s, so at 10 s the
+# last row reads out~4310 (310 m of headroom under `set(step) == {500.0}`) where 12 s leaves
+# 185 m. The rung change itself is pinned in 1345-b, where it happens on purpose.
+ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265 --transfer-target "KSC runway"
 # The ladder asked, and answered, in the first paint tick.
 EXPECT [gatehud] t=
 CHECK len(gatehud) >= 16
@@ -43,6 +46,10 @@ CHECK all(r["step"] == (100.0 if r["out"] <= 1000.0 else 200.0 if r["out"] <= 20
 # read as a ruler, which is the reason the step is a ladder at all.
 CHECK set(r["step"] for r in gatehud) == {500.0}
 CHECK all(r["gates"] * r["step"] >= r["out"] for r in gatehud)
+# gates= is the law's count; laid= counts the Draw calls the loop made. Equal here (ten every
+# time), and the CHECK that kills the painter mutant that walks the rung rather than the cut.
+CHECK all(r["gates"] == r["laid"] for r in gatehud)
+CHECK all(r["laid"] == 10 for r in gatehud)
 # Wider than tall, sized off the rung: 100 m by 50 m here. The ticket's "planes tend to be
 # wider than taller"; 0.05 m of tolerance is the two %.1f roundings.
 CHECK all(abs(r["wide"] - 0.2 * r["step"]) < 0.05 and abs(r["tall"] - 0.1 * r["step"]) < 0.05 for r in gatehud)

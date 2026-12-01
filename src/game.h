@@ -1176,9 +1176,10 @@ struct Game {
     // Unit segment 0 -> +X. --cam-gizmo draws it once per axis with the axis
     // and its length composed into the MVP (#876).
     Mesh *cam_gizmo_seg = nullptr;
-    // 1 m square in its own XY plane (GL_LINE_LOOP). The #1146 docking approach ladder
-    // is this mesh placed by a targeted port's basis, one draw per rung.
-    Mesh *dock_rung_sq = nullptr;
+    // 1 m square in its own XY plane (GL_LINE_LOOP). Two ladders share it: the #1146 docking
+    // approach ladder, placed by a targeted port's basis, and #1345's runway approach gates,
+    // scaled wide and tall. One draw call per square either way.
+    Mesh *ladder_sq = nullptr;
     Billboard *front_indicator = nullptr;
     Billboard *prograde_indicator = nullptr;
     Billboard *retrograde_indicator = nullptr;

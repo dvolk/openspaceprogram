@@ -8,8 +8,11 @@ KIND invariant
 # squares regardless would put them where the card beside them prints a struck-out bar -- the
 # illusion this project has had to un-draw several times now. The law itself (the reach
 # inequality, and the fact that the ladder is cut at the first GATE that falls outside it, not
-# merely at the hull) is pinned to the metre in tests/test_hsi.cpp: on Kerbin a hull flown
-# along the funnel is answered to 20.5 km and its ten gates all survive to 20.4 km.
+# merely at the hull) is pinned to the metre in tests/test_hsi.cpp -- 20073 m of `along` for a
+# hull 600 m up flown on-axis over a 900 m deck. What the probe (tmp/night14/probe_reach.cpp)
+# adds is the body scaling: a hull flown ALONG the funnel is answered to 20.5 km on a 600 km
+# body and 222.7 km on Earth, and note that figure is distance down the funnel, not the along=
+# these rows print -- the two differ by the tilt and by the hull's height.
 #   What THIS case owns is the switch, in the field, at the strip's own numbers: the same
 # TARGET row, the same hull state, gates=0 for the first half of the flight and a full ladder
 # for the second, with funnel=outofreach on the refused rows and funnel=authored after, and
@@ -46,11 +49,14 @@ CHECK all(r["gates"] == 0 and r["step"] is None and r["wide"] is None and r["tal
 # out of reach -- and it is dashed, not zero, when there is no strip measured at all
 # (render/1345-c pins that arm).
 CHECK all(r["along"] is not None for r in gatehud)
-# WHERE it switches. A hull flown along this strip's funnel is answered to 20.5 km on Kerbin
-# (tests/test_hsi.cpp, hand-computed against the body's 600 km radius), and this one -- 6 km up
-# on a circular bed, so its height above the deck plane falls away with range -- crosses a
-# little inside that. Refused rows are beyond the band, laid rows inside it: a painter with its
-# own fixed limit cannot satisfy both lines.
+# WHERE it switches, in the two figures this row prints. The rows either side of it are
+# along=20153.1 refused and along=20101.2 laid, so the switch is inside ~52 m of the
+# boundary tests/test_hsi.cpp pins at 20073 m for a hull 600 m up (this hull is 6 km up on a
+# circular bed, whose height above the deck plane falls away with range). Refused rows sit
+# beyond the band, laid rows inside it: a painter with a limit of its own -- 2 km, 50 km, none
+# -- cannot satisfy both lines. 199 m of room at the tight end (`along < 20300` against a
+# first laid row at 20101.2), which is deliberate: the crossing IS the claim, so an aero change
+# that moves it by 200 m should redden this case rather than slide under it.
 CHECK all(r["along"] > 19500.0 for r in gatehud if r["drawn"] == 0)
 CHECK all(r["along"] < 20300.0 for r in gatehud if r["drawn"] == 1)
 # And it comes on at the rung the range asks for -- and the rung CHANGES mid-flight, which is
@@ -67,6 +73,12 @@ CHECK all(r["wide"] > r["tall"] for r in gatehud if r["drawn"] == 1)
 # beside it says outofreach, which is the false statement #1341 was written to stop.
 CHECK sum(1 for r in gatehud if r["drawn"] == 1 and r["gates"] < 10) >= 2
 CHECK all(r["gates"] < 10 and r["gates"] * r["step"] < r["out"] for r in gatehud if r["drawn"] == 1 and r["gates"] < 10)
+# gates= is the law's count; laid= counts the Draw calls the painter's loop actually made.
+# Holding them equal is the only way this battery can see the LOOP bound: before laid= existed,
+# a painter that walked the rung's ten instead of the cut -- drawing squares on refused ground,
+# which is the exact bug the paragraph above is about -- passed all three 1345 cases green.
+CHECK all(r["gates"] == r["laid"] for r in gatehud)
+CHECK sum(1 for r in gatehud if r["laid"] == 4) >= 2
 # A full ladder always covers the hull; a cut one falls short by design, and the hull is level
 # with its LAST gate -- so near= names the far end of what was actually laid, not the rung.
 CHECK all(10 * r["step"] >= r["out"] for r in gatehud if r["drawn"] == 1 and r["gates"] == 10)
