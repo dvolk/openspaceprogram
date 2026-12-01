@@ -736,7 +736,7 @@ enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
                kGateSpin, kGateMass, kGateFuel, kGateDrain, kGatePower,
                kGateSteer, kGateSlew, kGateAscent, kGateRec, kGateSolar,
                kGateBldg, kGateRelVel, kGateSurfMark, kGateTgtMark, kGateLeg,
-               kGateDockHud, kGateFleet,
+               kGateDockHud, kGateGateHud, kGateFleet,
                kGateCount };
 
 /* A headless test hook (cli.h --atlas-dump / --map-dump): fires act() once,
@@ -782,6 +782,17 @@ struct Game {
 
     // A member so the clock hook can invalidate its state.
     TransferPlanner xferPlanner;
+
+    /* The strip this hull is flying at (#1243): the TARGET window's GROUND row, which is
+       where every other target is picked -- the planner carries a building that stands on the
+       body as a row, and this is the one question that row answers. ONE selector, because the
+       HSI card (gameui.cpp) and the approach gates laid in the world (render.cpp, #1345) have
+       to be about the same airfield; two answers to "what am I aiming at" are free to
+       disagree, and a gate ladder at the wrong strip is a confident lie. */
+    StaticBuilding *hsiSite() const {
+        const TransferPlanner::XferTarget *xt = xferPlanner.target();
+        return (xt != nullptr && xt->kind() == TargetKind::ground) ? xt->site : nullptr;
+    }
 
     // A silent no-op without a device (audio.h).
     Audio audio;

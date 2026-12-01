@@ -1,0 +1,62 @@
+NAME a-parked-skiff-lays-no-gates-for-either-strip-it-might-be-pointed-at
+CLAIM A skiff parked on the KSC runway lays no gate squares whichever ground row the TARGET window picks: with nothing picked the row dashes the distance and says none for the funnel, pointed at its own runway it says authored but the ruler has run out of span, and pointed at the launch pad a real distance away it has a real reading and still no gates, because a pad authors no funnel.
+KIND invariant
+# The near end of #1345's ladder, and the two independent reasons a ladder can refuse.
+#   PARKED ON ITS OWN STRIP. A skiff on gear is ~2 m of centre of mass above the deck, so
+# measure() does NOT call it AtDeck (that is a kMeasureFloorM distance test) and deckRuler()
+# puts the reference point under it, which leaves along=0. gateLadder() refuses -- ten 100 m
+# squares laid along a deck the hull is sitting on are not an approach aid. funnel= says
+# AUTHORED there, not outofreach: "out of reach" is the FAR end of that same guard, and telling
+# a pilot on the ground that the strip they are parked on has gone away is a lie about the
+# strip. hsi::funnelToken's near/far split is pinned to the metre in tests/test_hsi.cpp; this
+# case owns the row the game actually prints.
+#   A STRIP WITH NO FUNNEL. The launch pad is a landing site like the runway is -- the TARGET
+# window offers it in the same combo, the map marks it, a hull can be recovered to it -- but it
+# carries no RUNWAY flag, so it authors no 3 deg glidescope. The gates hang off that flag, not
+# off "the player pointed at something landable": the hull is 2.7 km from the pad, which is a
+# perfectly good distance and a perfectly good rung, and laying ten squares there would be
+# inventing an approach path for a patch of tarmac.
+#   The three states also cover both arms of the row's along= field in one run: dashed before
+# anything was picked, a real 0.0 m over the deck, a real ~2700 m against the pad. The dash is
+# not decorative -- num() reads it as None precisely so a CHECK cannot be satisfied by a
+# placeholder that used to look like a measurement, and a printer that swapped the dash for 0.0
+# would make every along= CHECK elsewhere agree with a hull that has no distance to a deck.
+#   Nothing else about a parked skiff is pinned here -- no gear, no ground contact, no wind.
+# Those are #850, #1305 and friends.
+ARGS --gatehud-log --time-accel 1 --timeout 10 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --ui-click 2000,"Windows/Target"
+# "Target/Target" IS the combo: its popup window is ##Combo_00, so a second pick has to open
+# it again -- the first pick closes it. Clicking "##Combo_00" itself is not found, which is how
+# this was discovered rather than assumed.
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3400,"##Combo_00/[runway] KSC runway"
+ARGS --ui-click 5000,"Target/Target"
+ARGS --ui-click 6400,"##Combo_00/[pad] Main space port"
+# Refusal is an answer: rows exist in all three states, and none of them draws anything.
+EXPECT [gatehud] t=
+CHECK len(gatehud) >= 6
+# State 1: no target at all. No strip named, no funnel to author, distance dashed.
+CHECK sum(1 for r in gatehud if r["why"] == "notarget") >= 2
+CHECK all(r["site"] == "" and r["funnel"] == "none" and r["along"] is None for r in gatehud if r["why"] == "notarget")
+# State 2: its own runway, under it. Named, measured, funnel authored, along 0 -- and no span
+# to lay gates IN. This is the near end of #1341's guard, not the far end.
+CHECK sum(1 for r in gatehud if r["site"] == "KSC runway") >= 1
+CHECK all(r["why"] == "measured" and r["funnel"] == "authored" for r in gatehud if r["site"] == "KSC runway")
+CHECK all(abs(r["along"]) < 1.0 for r in gatehud if r["site"] == "KSC runway")
+# State 3: the pad, a real distance off. A real hull-to-site measurement, and STILL nothing
+# laid, because the site authors no funnel. A ladder keyed on "a landing site is selected"
+# rather than on the flag grows gates here. Measured from the PAD's own reference point, which
+# is its centre -- a pad authors no length_m, so its ruler has no half-span to start inside --
+# and along the pad's own axis, which is not the line between the two sites: this reads 600 m,
+# not the ~2.7 km between the pad and the runway.
+CHECK sum(1 for r in gatehud if r["site"] == "Main space port") >= 2
+CHECK all(r["why"] == "measured" and r["funnel"] == "none" for r in gatehud if r["site"] == "Main space port")
+CHECK all(r["along"] is not None and r["along"] > 100.0 for r in gatehud if r["site"] == "Main space port")
+# All three states, one sentence: no gates, nothing drawn, and no placement to report. gates=0
+# is a number rather than an omission, so the refusal is readable without a regex that models
+# absence.
+CHECK all(r["gates"] == 0 and r["drawn"] == 0 for r in gatehud)
+CHECK all(r["step"] is None and r["wide"] is None and r["tall"] is None and r["base"] is None and r["dir"] is None and r["out"] is None and r["near"] is None for r in gatehud)
+# The ladder follows the TARGET window's pick and nothing else: the row's site= column is the
+# only airfield it knows about.
+CHECK all(r["why"] == "notarget" or r["site"] == "KSC runway" or r["site"] == "Main space port" for r in gatehud)

@@ -12,17 +12,17 @@
 
 namespace hsi {
 
-Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
-    Read r;
-    if(hull == nullptr || pad == nullptr) { r.why = Read::NoTarget; return r; }
+Approach approach(Vehicle *hull, const StaticBuilding *pad, double time) {
+    Approach a;
+    if(hull == nullptr || pad == nullptr) { a.read.why = Read::NoTarget; return a; }
     /* An orbital building (a space dock) has a pose law but no local horizon: its
        approach is two conics and a capture gate, which is Vehicle::dockSituation's
        question, not this one. Saying so beats drawing a runway frame out of a body
        it is not standing on. */
-    if(pad->orbital) { r.why = Read::Orbital; return r; }
-    if(hull->m_parent != pad->parent) { r.why = Read::OtherBody; return r; }
+    if(pad->orbital) { a.read.why = Read::Orbital; return a; }
+    if(hull->m_parent != pad->parent) { a.read.why = Read::OtherBody; return a; }
 
-    Runway rw;
+    Runway &rw = a.rw;
     rw.funnel = pad->isRunway();
     /* The site says how far its deck runs; a strip's origin is its middle, so half of
        that is how far the threshold sits from where height_m stands (#1246). */
@@ -53,7 +53,18 @@ Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
        carries under it. */
     glm::dvec3 hp, hv;
     hull->comStateIn(pad->parent->rot_frame, hp, hv);
-    return measure(rw, hp, hv);
+    /* Written out, not kept local, so the gate ladder hangs off the SAME position and
+       the same spin frame the figures were measured in (#1345) -- and so a painter can
+       lift both into the render frame without guessing which frame they came from. */
+    a.hullPos = hp;
+    a.frame = pad->parent->rot_frame;
+    a.read = measure(rw, hp, hv);
+    a.gates = gateLadder(rw, hp);
+    return a;
+}
+
+Read situation(Vehicle *hull, const StaticBuilding *pad, double time) {
+    return approach(hull, pad, time).read;
 }
 
 }  // namespace hsi

@@ -6922,16 +6922,6 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     }
 }
 
-/* The strip this hull is flying at. The strip is picked where every other target is
-   picked -- the TARGET window's dropdown (#1243) -- because two selectors answering
-   "what am I aiming at" can only ever disagree with each other. The planner carries a
-   building that stands on the body as a GROUND row; this is the one question that row
-   answers, and since #1253 exactly one window asks it. */
-static StaticBuilding *hsiSite(const Game &g) {
-    const TransferPlanner::XferTarget *xt = g.xferPlanner.target();
-    return (xt != nullptr && xt->kind() == TargetKind::ground) ? xt->site : nullptr;
-}
-
 /* A point on the card. `relDeg` is a compass bearing -- 0 = north, 90 = east, equirect.h's
    basis, the one both the HUD's Hdg row and hsi::Read's landHdgDeg are written in --
    already turned by the card's own rotation, so every caller passes `bearing - heading`
@@ -7480,16 +7470,15 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            with a 3 deg funnel, and this hull inside its reach), "outofreach" (a funnel that
            exists and a tangent plane that stopped meaning anything further back -- #1341, edge
            at hsi::kGlideCdiDeg's one-full-scale line) and "none" (a site that authors no
-           funnel). A row that refused the reading altogether never reaches the reach rule, so
-           it keeps the strip's own verdict; why= is what says there is no reading. glide=
-           follows the BAR rather than the flag: the metres-above-the-plane figure is a
-           measurement that stays computed in the Read either way, and this prints only the
-           rows where a bar actually went up -- the same gate as glidy=, so the figure and the
-           pixel it came from cannot disagree about whether the axis was answered. */
-        snprintf(funnels, sizeof funnels, "%s",
-                 !h.funnel ? "none"
-                           : (h.why == hsi::Read::Measured && !h.glideOk) ? "outofreach"
-                                                                          : "authored");
+           funnel). The words are hsi::funnelToken's, shared with the approach gates' [gatehud]
+           row (#1345) so the two cannot say different things about the same strip. A row that
+           refused the reading altogether never reaches the reach rule, so it keeps the strip's
+           own verdict; why= is what says there is no reading. glide= follows the BAR rather
+           than the flag: the metres-above-the-plane figure is a measurement that stays
+           computed in the Read either way, and this prints only the rows where a bar actually
+           went up -- the same gate as glidy=, so the figure and the pixel it came from cannot
+           disagree about whether the axis was answered. */
+        snprintf(funnels, sizeof funnels, "%s", hsi::funnelToken(h));
         if(drawn.glide) { snprintf(glides, sizeof glides, "%+.1f", h.glideErr); }
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
@@ -7542,7 +7531,7 @@ void drawUIHsi(Game &g) {
            readout windows take (#790): a hull switched under this window would otherwise
            draw last frame's heading on top of this frame's strip. */
         syncShipView(g);
-        drawHsiBlock(g, a, hsiSite(g));
+        drawHsiBlock(g, a, g.hsiSite());
     });
 }
 

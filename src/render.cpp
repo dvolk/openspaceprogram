@@ -1296,6 +1296,111 @@ static void drawDockLadder(Game &g) {
     }
 }
 
+/* The card's distance along the deck, as [gatehud] says it. Dashed when the row never got a
+   measurement (no target, another world) rather than reading 0 and looking like a hull sat on
+   the threshold. Printed on BOTH arms of the row so a case can pin where the ladder switches
+   on: the refusal says "out of reach" without saying how far out, and the reach is a property
+   of the strip (its authored deck height) as much as of the hull. */
+static std::string alongText(const hsi::Read &r) {
+    if(r.why != hsi::Read::Measured) return "-";
+    char buf[32];
+    snprintf(buf, sizeof buf, "%.1f m", r.along);
+    return buf;
+}
+
+/* #1345: approach gates. The docking ladder's ten squares at the scale an aircraft covers in
+   seconds, laid along a runway's 3 deg funnel so the line to fly is somewhere in the world
+   rather than only a needle on the HSI card.
+     As with the docking ladder, the ladder is ASKED, not re-derived: hsi::approach() is the
+   one call that turns the TARGET window's ground row into a Runway, the hull's state in the
+   strip's own spin frame, and the verdict the card prints. A painter that rebuilt any of
+   those -- picking the deck's end, an air platform's wind drift, the hull's frame -- would
+   lay gates at a different airfield from the one the card is reading, and both would look
+   equally sure. So the gates refuse exactly when the glidescope bar does: past the tangent
+   plane's reach (#1341) there is no 3 deg line to lay anything along, and drawing one beside
+   a struck-out bar is the illusion this file keeps having to un-draw.
+     The step grows with the range (hsi::gateStep) because ten squares that are 20 m across on
+   short final are 400 m across for a hull 10 km out; the ladder changes rung in visible jumps
+   rather than resizing every frame, which is what makes it readable as a ruler at all. */
+static void drawApproachGates(Game &g) {
+    const hsi::Approach a = hsi::approach(g.ship, g.hsiSite(), g.time);
+    const bool logDue = g.args.gatehud_log
+                     && g.logDue(kGateGateHud, g.logClockMs(), g.orbit_log_interval_ms);
+    if(!a.gates.valid) {
+        /* #873's lesson: say why nothing is drawn, in the words the card already uses, rather
+           than letting "stopped" look like "never ran". funnel= is the card's own column
+           (hsi::funnelToken), so this row and an [hsi] row describe the same strip the same
+           way: "none" is a pad that authors no funnel, "outofreach" is #1341's refusal, and
+           why= says the pairing never got as far as the ruler (no target, another world, an
+           orbital building, standing on the deck). */
+        if(logDue) {
+            StaticBuilding *site = g.hsiSite();
+            printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=0 along=%s drawn=0\n",
+                   g.time, site ? site->display_name.c_str() : "",
+                   hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
+                   alongText(a.read).c_str());
+            fflush(stdout);
+        }
+        return;
+    }
+    const hsi::GateLadder &L = a.gates;
+    Camera *camera = g.camera;
+    /* The lift. The Runway, the hull state and therefore the gates are all in the body's
+       SPIN frame -- where a surface strip stands still and where measure() did its work --
+       and the paint pass works in the render frame, whose origin is the ship's COM. The same
+       two lines StaticBuilding::Draw uses for a building's own pose (terrain.cpp), and for
+       the same reason: subtracting the render origin before the float32 cast keeps a 600 km
+       body-centred number out of a float matrix. */
+    const glm::dmat3 O = a.frame->GetOrientRelTo(g.ship->frame);
+    const glm::dvec3 off = a.frame->GetPositionRelTo(g.ship->frame)
+                         - camera->GetRenderOrigin();
+    glLineWidth(2.0f);
+    g.lineshader->Bind();
+    const glm::dmat4 VP = glm::dmat4(camera->GetProjection()) * camera->GetView();
+    const GLboolean hadBlend = glIsEnabled(GL_BLEND);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    const glm::dvec3 base = off + O * L.base;
+    const glm::dvec3 du = O * L.ru, dv = O * L.rv, dd = O * L.dir;
+    for(int n = 1; n <= L.count; n++) {
+        /* The same 1 m square the docking ladder draws, scaled to the gate rather than to a
+           rung: wide by tall, since an airframe is wider than it is tall. The count, not the
+           rung's ten: gateLadder() stops the ladder where the plane stops answering, so the
+           squares never stand on ground the card beside them refuses (#1341). */
+        const glm::dvec3 c = base + dd * (L.step * n);
+        g.lineshader->setUniform_mat4(0,
+            VP * glm::translate(c) * glm::dmat4(glm::dmat3(du * L.wide, dv * L.tall, dd)));
+        g.lineshader->setUniform_vec4(1, (n == L.nearGate)
+            ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the gate you are level with
+            : glm::vec4(0.45f, 0.85f, 0.55f, 0.4f)); // green, so it reads as ground equipment
+        g.dock_rung_sq->Draw(GL_LINE_LOOP);
+    }
+    if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
+    glLineWidth(1.0f);   // global state: the next GL_LINES drawer inherits it
+    if(logDue) {
+        /* What the gates were PLACED by. base/dir are in the RENDER frame (ship-relative,
+           like [dockhud]'s face=), because that is the frame the draw call was handed; ru/rv
+           are unit and folded into the model matrix instead of printed. out is the hull's
+           distance down the funnel measured ON the ladder -- the figure the step and the lit
+           gate come from -- which is not the card's along= (that is measured along the deck)
+           and not a camera range. gates= is how many were LAID, which is the rung's ten cut
+           short wherever the plane stopped answering; near=0 means "level with no gate",
+           inside half a step of the threshold or past that cut.
+           drawn= is this function's decision, not a GPU receipt: the closest stdout gets to
+           the pixels is [perf]'s draws= column. Paint pass only, like --dockhud-log. */
+        StaticBuilding *site = g.hsiSite();
+        const double out = glm::dot(a.hullPos - L.base, L.dir);
+        printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=%d along=%s step=%.1f m "
+               "wide=%.1f m tall=%.1f m base=[%.3f %.3f %.3f] m dir=[%.4f %.4f %.4f] "
+               "out=%.1f m near=%d drawn=1\n",
+               g.time, site ? site->display_name.c_str() : "",
+               hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
+               L.count, alongText(a.read).c_str(), L.step, L.wide, L.tall,
+               base.x, base.y, base.z, dd.x, dd.y, dd.z, out, L.nearGate);
+        fflush(stdout);
+    }
+}
+
 /* Paint half of the 3D pass (#212). The postfx Begin/End pair lives in main.cpp
    around the clear and this call: no path leaves an FBO bound with no blit. */
 void paintWorld(Game &g) {
@@ -1568,8 +1673,10 @@ void paintWorld(Game &g) {
 
     /* #1146: the docking approach ladder, called HERE because this is where depth is still
        on -- the block below turns it off for the billboards, and a ladder painted through
-       the target's own hull would read as a hatch, not as a ladder. */
-    if(ship) { drawDockLadder(g); }
+       the target's own hull would read as a hatch, not as a ladder.
+       #1345's approach gates go beside it for the same reason: a runway gate seen through a
+       hill should be hidden by the hill. */
+    if(ship) { drawDockLadder(g); drawApproachGates(g); }
 
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);

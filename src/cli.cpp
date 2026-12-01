@@ -743,6 +743,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "reason when it did not). Ten line loops leave no other face -- this "
                  "records the placement, not the pixels");
 
+    app.add_flag("--gatehud-log", args.gatehud_log,
+                 "Periodically print what the approach-gate ladder (#1345) was placed "
+                 "by: the landing site picked in the TARGET window, what the card says "
+                 "about that strip's funnel, the step the gates are spaced at and the "
+                 "size that implies, the threshold and funnel direction they were laid "
+                 "from in the render frame, how far out along the funnel the hull stands "
+                 "and which gate that lights, and whether the gates drew (with the reason "
+                 "when they did not). Ten line loops leave no other face -- this records "
+                 "the placement, not the pixels");
+
     app.add_option("--transfer-target", args.transfer_target,
                    "Transfer planner target: a child body of the ship's "
                    "current body, another ship in the same body, or an "

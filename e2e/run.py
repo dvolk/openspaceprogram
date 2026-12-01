@@ -1055,6 +1055,24 @@ HSI_RE = re.compile(
     # that predates it still parses -- it then reads None, which is none of the three words.
     r"(?:\s+funnel=([a-z]+))?"
 )
+# --gatehud-log (render.cpp): what the approach-gate ladder was PLACED by (#1345). Ten line
+# loops leave no face a case can reach, so this is the whole witness: site is the landing site
+# the TARGET window picked, why= and funnel= are the HSI card's own verdict words (hsi.h's
+# tables, not a second vocabulary), gates= is how many squares got laid -- the rung's ten cut
+# short wherever the funnel stopped answering -- and the rest is the placement in the render
+# frame. A refused row carries no placement at all: step/wide/tall/base/dir/out are None and
+# near reads None, so "refused" cannot be confused with "laid at zero". gates= and along= are
+# on BOTH arms: gates=0 makes a refusal a number rather than an absence, and along= (the HSI
+# card's own distance along the deck, dashed when nothing was measured) lets a case pin WHERE
+# the ladder switches on instead of only that it did.
+GATEHUD_RE = re.compile(
+    r"\[gatehud\]\s+t=([\d.]+)s\s+site=\"([^\"]*)\"\s+why=([a-z]+)\s+funnel=([a-z]+)"
+    r"\s+gates=(\d+)\s+along=(?:([-\d.e+]+) m|-)\s+"
+    r"(?:step=([-\d.e+]+) m wide=([-\d.e+]+) m tall=([-\d.e+]+)"
+    r" m base=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] m"
+    r" dir=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] out=([-\d.e+]+) m near=(\d+)\s+)?"
+    r"drawn=([01])"
+)
 # [orbinfo] is the ORBITAL window's own numbers. Nothing parsed it until #498
 # needed it: prg/rtg are now the ONLY place the CONIC's prograde angle prints -- the
 # window dropped its own Prg/Rtg rows on 2026_11_06, leaving the HUD marker and these
@@ -1131,7 +1149,7 @@ ROW_PARSERS = [
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
-    ("hsi", HSI_RE, "world"),
+    ("hsi", HSI_RE, "world"), ("gatehud", GATEHUD_RE, "world"),
     ("scene", SCENE_RE, "out"), ("fuel", FUEL_RE, "world"),
 ]
 
@@ -2595,6 +2613,35 @@ def parse_hsi(out):
     return rows
 
 
+def parse_gatehud(out):
+    """One row per paint tick of the approach-gate ladder (#1345): the squares laid along a
+    runway's 3 deg funnel, ten of them at a step that grows with the range. A drawn=0 row says
+    the ladder refused -- and why= / funnel= carry the HSI card's own words for that refusal,
+    because the two are the same instrument and refuse together (hsi::planeReaches)."""
+    rows = []
+    for m in GATEHUD_RE.finditer(out):
+        (t, site, why, funnel, gates, along, step, wide, tall, bx, by, bz,
+         dx, dy, dz, out_m, near, drawn) = m.groups()
+        rows.append({
+            "t": float(t), "site": site, "why": why, "funnel": funnel,
+            "gates": int(gates),
+            # The HSI card's distance along the deck, printed on both arms so a case can pin
+            # WHERE the ladder switches on. None when the row dashed it (no strip measured)
+            # rather than reading 0 and looking like a hull on the threshold.
+            "along": num(along),
+            # None on a row that laid nothing: there is no placement to report. gates=0 is the
+            # count, and it is printed on both arms so a case never reads a stale number.
+            "step": num(step), "wide": num(wide), "tall": num(tall),
+            "base": (float(bx), float(by), float(bz)) if bx is not None else None,
+            "dir": (float(dx), float(dy), float(dz)) if dx is not None else None,
+            # out is the hull's distance DOWN the funnel measured on the ladder -- not the
+            # card's along= (measured along the deck) and not a camera range.
+            "out": num(out_m), "near": int(near) if near is not None else None,
+            "drawn": int(drawn),
+        })
+    return rows
+
+
 def parse_orbinfo(out):
     """One row per --info-log ORBITAL-window dump (#498). apo_* / lan / lpe / prg /
     rtg print "-" and become None; the peri_* pair and period print whatever the
@@ -3521,6 +3568,7 @@ def run_case(case):
     orbinfo = parse_scoped(world, parse_orbinfo)
     dockwin = parse_scoped(world, parse_dockwin)
     hsi = parse_scoped(world, parse_hsi)
+    gatehud = parse_scoped(world, parse_gatehud)
     scene = parse_scene(out)
     mapb = parse_scoped(world, parse_mapb)
     mapbldg = parse_scoped(world, parse_mapbldg)
@@ -3559,6 +3607,7 @@ def run_case(case):
         "cam": cam,
         "terrain": terrain,
         "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
+        "gatehud": gatehud,
         "mapb": mapb, "mapbldg": mapbldg,
         "plane": plane, "slew": slew, "relvel": relvel, "tgtmark": tgtmark,
         # The handoffs themselves: [{"verb": switch/removed/unchanged/none, "name": ...}].

@@ -49,6 +49,7 @@
 
 class Vehicle;
 class StaticBuilding;
+struct Frame;   // frame.h: only named as the frame Approach reports (approach(), hsi.cpp)
 
 namespace hsi {
 
@@ -240,6 +241,44 @@ struct Read {
     glm::dvec3 course = glm::dvec3(0.0);
 };
 
+/* Which end of the deck this hull stands off, and where its ruler starts. One function
+   because two callers need the SAME answer: measure(), and the approach ladder's gates
+   (#1345), which must hang off the threshold the instrument is already measuring to rather
+   than pick an end for themselves. `axis` goes in as the deck's long axis and comes out as
+   the direction from the deck out toward the hull (Read::course). */
+inline void deckRuler(const Runway &rw, const glm::dvec3 &rel,
+                      glm::dvec3 &axis, glm::dvec3 &ref) {
+    double out = glm::dot(rel, axis);
+    if(out < 0.0) { axis = -axis; out = -out; }
+    /* The ruler starts at the deck, not at the origin a strip is centred on: ksc_runway's
+       middle sits 450 m inside its own deck, so measuring to the origin tells a hull 500 m
+       from the threshold that it is 950 m out (#1246). Inside the deck's length the
+       reference point walks with the hull instead, which keeps dist and along from going
+       negative and the angles from folding past abeam. */
+    ref = rw.origin + axis * std::min(out, rw.half);
+}
+
+/* #1341's reach test, in ONE spelling: does the deck's tangent plane still answer for a
+   hull this far out? `above` is the hull's height above the plane through `ref`, `along`
+   its distance down the strip's length axis. The plane stands rho(1 - cos theta) ABOVE the
+   ground this hull is over, and one full scale of the glidescope bar at this range is
+   along * tan(kGlideCdiDeg); once the plane's stand-off exceeds that, the bar would be
+   wrong by more than it can show. It is a RATIO, not a distance: the same hull that is
+   inside a full scale dead ahead is outside one 12 km abeam.
+   The floor on along is not decoration: at along 0 the criterion degenerates into "is this
+   hull's curvature residual <= 0", which answers a hull hovering 5 km straight above the
+   threshold as if it were on a 3 deg path. pathDeg is 90 deg there -- there is no extension
+   line to be off the path of, so the rule declines rather than comparing a curvature
+   remainder against zero.
+   The card's bar and the gate ladder (#1345) either both exist or neither does, so both ask
+   this instead of each keeping its own copy of the inequality. */
+inline bool planeReaches(const glm::dvec3 &ref, const glm::dvec3 &hullPos,
+                         double along, double above) {
+    if(!(along > kMeasureFloorM)) return false;
+    const double sag = (glm::length(hullPos) - glm::length(ref)) - above;
+    return sag <= along * std::tan(kGlideCdiDeg * (std::numbers::pi / 180.0));
+}
+
 /* One answer for one hull and one strip, all in the body's rotating frame. */
 inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec3 &hullVel) {
     constexpr double r2d = 180.0 / std::numbers::pi;
@@ -261,18 +300,9 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     assert(std::fabs(glm::dot(axis, up)) < 1e-9);
 
     const glm::dvec3 rel = hullPos - rw.origin;
-
-    /* Which end: the one this hull is standing off, as an approach picks the threshold
-       nearest it. After this, `course` points from the deck out toward the hull. */
-    double out = glm::dot(rel, axis);
-    if(out < 0.0) { axis = -axis; out = -out; }
+    glm::dvec3 ref;
+    deckRuler(rw, rel, axis, ref);
     r.course = axis;
-    /* The ruler starts at the deck, not at the origin a strip is centred on:
-       ksc_runway's middle sits 450 m inside its own deck, so measuring to the origin
-       tells a hull 500 m from the threshold that it is 950 m out (#1246). Inside the
-       deck's length the reference point walks with the hull instead, which keeps dist
-       and along from going negative and the angles below from folding past abeam. */
-    const glm::dvec3 ref = rw.origin + axis * std::min(out, rw.half);
     const glm::dvec3 relRef = hullPos - ref;
     r.dist = glm::length(relRef);
     if(!(r.dist > kMeasureFloorM)) {
@@ -318,20 +348,10 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     r.pathDeg = std::atan2(r.above, r.along) * r2d;
     if(rw.funnel) {
         r.glideErr = r.above - r.along * std::tan(kGlideDeg * d2r);
-        /* How far the deck's tangent plane stands ABOVE the surface this hull is over.
-           Written as radial height minus deck-plane height rather than rho(1 - cos theta):
-           no angle to take, and it measures from the same reference `along` is measured
-           from, which matters for a strip -- the ruler starts at its threshold, not its
-           middle (#1246). The floor on along is not decoration: at along 0 the criterion
-           degenerates into "is this hull's curvature residual <= 0", which answers a hull
-           hovering 5 km straight above the middle of the strip as if it were on a 3 deg
-           path. pathDeg is 90 deg there -- there is no extension line to be off the path of,
-           so the rule declines rather than comparing a curvature remainder against zero.
-           Otherwise: one full scale of the bar at this distance is along * tan(kGlideCdiDeg),
-           and past that the bar would be wrong by more than it can show (#1341). */
-        const double sag = (glm::length(hullPos) - glm::length(ref)) - r.above;
-        r.glideOk = r.along > kMeasureFloorM
-                 && sag <= r.along * std::tan(kGlideCdiDeg * d2r);
+        /* The raw figure above is printed either way; this is the verdict on whether it
+           means anything at this range, and it lives in planeReaches() because the gate
+           ladder (#1345) has to refuse on exactly the same grounds. */
+        r.glideOk = planeReaches(ref, hullPos, r.along, r.above);
     }
 
     const glm::dvec3 east = equirectEast(up);
@@ -364,6 +384,133 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     }
     r.why = Read::Measured;
     return r;
+}
+
+/* ---- The approach ladder (#1345) -------------------------------------------------
+   Squares laid along the funnel so the line to fly is somewhere in the world rather than
+   only a needle on the card. The docking ladder (#1146) does this for a port 20 m away; an
+   airfield needs the same shape at the scale an aircraft covers in seconds, which is why the
+   step is not a constant: the same ten gates that are 100 m apart on short final are 1 km
+   apart for a hull 10 km out. The step comes off a short decimal ladder so it changes in
+   visible jumps rather than sliding every frame, and the gates are sized off it -- 1/5 across
+   by 1/10 tall, wider than tall because an airframe is -- so the ladder reads as one object
+   at any range rather than as ten dots.
+   Placed by the funnel: the deck's tangent plane rising at kGlideDeg from the threshold the
+   ruler is already standing on. So a gate cannot describe a path other than the one
+   measure() reports a glidescope error against, and the two markings of "the path" -- the
+   bar on the card and the gates in the world -- come from one law. That includes refusing
+   together: past the plane's reach (#1341) the 3 deg line is not a thing to fly, so there
+   is nothing to lay gates along, and a ladder drawn there would contradict the card.
+   Nothing here is physics. No landing rule reads these numbers, exactly as no docking rule
+   reads the rungs; they are an aid, named here so the painter and a test cannot disagree
+   about what a gate is. */
+inline constexpr int kGateCount = 10;
+/* The finest step, metres: the spacing the ticket asked for on short final. The ladder goes
+   up from there by 1/2/5 -- 100, 200, 500, 1 km, 2 km, 5 km, ... -- and is derived rather
+   than written out, because how far it has to go is a property of the BODY: the funnel stops
+   answering at 2(R+h)tan(kGlideCdiDeg), which is 21 km at Kerbin's 600 km and 222 km on
+   Earth's 6371 km. A fixed table would have to know the largest planet in the system, and
+   would lay a 2 km ladder across a 200 km funnel. */
+inline constexpr double kGateMinStep = 100.0;
+
+/* The smallest 1/2/5 step whose kGateCount gates reach `out` metres down the funnel. The
+   multipliers walk 2, 2.5, 2 so the rungs are exactly 1, 2, 5, 10, 20, 50 times the floor --
+   exact in binary, and there is no log() to be off by an ulp at a boundary the player will
+   never sit on. */
+inline double gateStep(double out) {
+    static constexpr double kMul[] = {2.0, 2.5, 2.0};
+    double step = kGateMinStep;
+    for(int rung = 0; kGateCount * step < out; rung++) step *= kMul[rung % 3];
+    return step;
+}
+
+struct GateLadder {
+    /* False when there is no path to lay gates on: a site that authors no funnel (a
+       space-port pad -- a rocket comes down a curve, #1341's argument), a hull over the
+       deck's own length, where there is no extension line yet (#1246, kMeasureFloorM), or a
+       hull further out than the plane reaches -- the same refusal that strikes out the
+       glidescope bar (#1341), asked of planeReaches() so the two cannot diverge. */
+    bool valid = false;
+    double step = 0.0;      // m between gate centres, measured along the path
+    double wide = 0.0;      // m, horizontal
+    double tall = 0.0;      // m, vertical; deliberately smaller than wide
+    double reach = 0.0;     // m of the path the ten gates span: kGateCount * step
+    /* How many of them the painter lays out, 0..kGateCount. A gate is drawn while the
+       funnel reaches it, not merely while it is within the rung: the rung covers the hull,
+       so when the range crosses one of its jumps the far gates stand OUT beyond the hull,
+       and there the tangent plane has already stopped answering (#1341). Cutting the ladder
+       there keeps it the same instrument as the bar -- ten squares of which the last four
+       describe a path the card beside them denies is a path is not the aid the ticket asked
+       for. */
+    int count = 0;
+    /* All in the body's rotating frame, like everything else in this header. Gate n sits at
+       base + dir * (step * n) for n = 1..kGateCount -- the first one a step out from the
+       threshold, so no gate lies inside the strip's own geometry. */
+    glm::dvec3 base = glm::dvec3(0.0);   // the threshold the ladder hangs off
+    glm::dvec3 dir = glm::dvec3(0.0);    // up the funnel: unit, kGlideDeg above the deck
+    glm::dvec3 ru = glm::dvec3(0.0);     // across the strip, horizontal: the wide axis
+    glm::dvec3 rv = glm::dvec3(0.0);     // up, tilted back by the funnel: the tall axis
+    /* Which gate this hull is level with, 1..kGateCount, or 0 when it is level with none --
+       which happens only inside half a step of the threshold, because the rung is chosen to
+       reach past the hull. The painter lights that one and leaves the rest faint, the docking
+       ladder's convention (#1146). */
+    int nearGate = 0;
+};
+
+inline GateLadder gateLadder(const Runway &rw, const glm::dvec3 &hullPos) {
+    GateLadder L;
+    if(!rw.funnel) return L;
+    const glm::dvec3 up = glm::normalize(rw.up);
+    glm::dvec3 axis = glm::normalize(rw.axis);
+    glm::dvec3 ref;
+    deckRuler(rw, hullPos - rw.origin, axis, ref);   // axis comes back pointing out toward the hull
+    /* `along` and `above` the same way measure() computes them, so the ladder's step and
+       the card's figures are measured off the same threshold. */
+    const double along = glm::dot(hullPos - ref, axis);
+    const double above = glm::dot(hullPos - ref, up);
+    if(!planeReaches(ref, hullPos, along, above)) return L;
+
+    /* The funnel's own direction, and the hull's distance ALONG IT rather than the
+       instrument's `along`. Gates lie on the slanted line, so the rung the hull is out to is
+       counted on that line: a hull 5 km up and 1 km out is along 1000, which would put it at
+       gate 10 of a 100 m ladder, while its distance down the funnel is 1260 m and it is
+       gate 6 of a 200 m one. Both spellings draw; only one agrees with the gates. */
+    const double t = std::tan(kGlideDeg * (std::numbers::pi / 180.0));
+    const glm::dvec3 path = glm::normalize(axis + up * t);
+    const double out = glm::dot(hullPos - ref, path);
+    const double step = gateStep(out);
+    const glm::dvec3 across = glm::normalize(glm::cross(up, axis));
+    L.valid = true;
+    L.step = step;
+    L.wide = step * 0.2;
+    L.tall = step * 0.1;
+    L.reach = kGateCount * step;
+    L.base = ref;
+    L.dir = path;
+    L.ru = across;
+    L.rv = glm::normalize(glm::cross(path, across));
+
+    /* Lay the gates out only as far as the plane answers for THEMSELVES. The rung covers the
+       hull, so the gates beyond the hull are there to be counted past, and past the reach
+       (#1341) the 3 deg line is no longer a thing to fly -- the card strikes the bar out
+       there, so a square standing on ground the instrument beside it refuses is the illusion
+       rather than the aid. Judged gate by gate rather than off the hull because a gate further
+       in sits LOWER on the line and runs out of reach sooner than the hull does: a hull
+       6 km up answers for itself at 20.9 km while the gate at 25 km, 1.3 km up, does not. */
+    for(int gate = 1; gate <= kGateCount; gate++) {
+        const glm::dvec3 gp = ref + path * (step * gate);
+        if(!planeReaches(ref, gp, glm::dot(gp - ref, axis), glm::dot(gp - ref, up))) break;
+        L.count = gate;
+    }
+    const int n = (int)std::lround(out / step);
+    /* n cannot exceed kGateCount: gateStep() picks the rung that covers `out`, so the far
+       gate is at or beyond it. Assert rather than clamp -- a clamp would turn a rung-selection
+       bug into a gate that simply never lights. The lower half is ordinary: inside half a step
+       of the threshold the hull is level with none of them, and `<= L.count` for the same
+       reason the painter is told how many to draw -- nothing lights a square that is absent. */
+    assert(n <= kGateCount);
+    L.nearGate = (n >= 1 && n <= L.count) ? n : 0;
+    return L;
 }
 
 /* The card's two needles (#1253): each deviation as a fraction of its box's half-width,
@@ -457,6 +604,41 @@ struct OffScale {
    all. Defined in hsi.cpp, where StaticBuilding and Vehicle are complete; everything
    above stays free of both so the unit test links nothing but itself. */
 Read situation(Vehicle *hull, const StaticBuilding *pad, double time);
+
+/* The same call for a caller that needs the STRIP, not only the verdict. The approach-gate
+   ladder (#1345) is laid from a Runway and the hull's position, and a painter that rebuilt
+   either -- the deck's end, an air platform's drift, the hull's state in the spin frame --
+   would be drawing a different airfield from the one the card is reading. One call, so the
+   gates and the bar are about the same site by construction. */
+struct Approach {
+    Runway rw;
+    Read read;
+    GateLadder gates;
+    /* The frame rw.origin and hullPos are written in -- the body's spin frame (hsi.cpp). A
+       painter works in the render frame and lifts through this rather than picking a frame of
+       its own, which is the one way this file's answers can be quietly in the wrong place. */
+    Frame *frame = nullptr;
+    glm::dvec3 hullPos = glm::dvec3(0.0);
+};
+Approach approach(Vehicle *hull, const StaticBuilding *pad, double time);
+
+/* The three-way answer to "is there a glidescope here", said once for the card's funnel=
+   column and the gate ladder's (#1341). It is not part of whyToken(): a strip can be a real
+   strip that the hull is simply too far out for, which is not one of Read::Why's verdicts
+   about how the hull and the site are paired. */
+inline const char *funnelToken(const Read &r) {
+    if(!r.funnel) return "none";
+    /* A row that refused for proximity (AtDeck) never asked the reach question, so it keeps
+       the site's own verdict -- a hull standing on a strip is not told the strip is out of
+       reach. The same is true of a hull the ruler has no span left for: planeReaches() puts
+       kMeasureFloorM at its near end too, and a skiff 2 m above the threshold is inside that
+       floor while still being Measured (its distance to the deck point clears the floor).
+       "Out of reach" describes the FAR end of that guard -- a hull the tangent plane cannot
+       answer for. Saying it at the near end tells a pilot on the ground that the strip they
+       are parked on has gone away. */
+    if(r.why == Read::Measured && r.along > kMeasureFloorM && !r.glideOk) return "outofreach";
+    return "authored";
+}
 
 /* How a verdict is SAID, one table for the token a test greps and the sentence a pilot
    reads (the kDockWhy pattern in vehicle.cpp: two spellings of one refusal is how a

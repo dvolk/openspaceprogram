@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 552 |
+| `invariant` | a behaviour or a player route the game must keep | 555 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **656** |
+| | **total** | **659** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (253)
+## flight (255)
 
 | case | kind | pins |
 |---|---|---|
@@ -289,6 +289,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1333-a-vacuum-burn-bills-every-kilogram.txt` | invariant | --record's flow/veff/fpd columns reproduce --drain-log's rate and newtons, account for the mass the hull lost, and stop the instant the burn does. |
 | `flight/1333-b-jet-cruise-prices-push-and-costs-per-metre.txt` | invariant | --record's flow/veff/fpd columns hold up in air: they match --drain-log, fpd divides by airspeed and not ground speed, and the two ratios dash before the engine is lit. |
 | `flight/1337-a-a-warped-trace-says-which-seconds-it-covers.txt` | golden | Every trace row carries the mission clock beside the run clock, so a warped file still says how many seconds of flight its columns are per. |
+| `flight/1345-a-approach-gates-step-down-the-runway-funnel.txt` | invariant | Flying in toward the chosen strip, the world carries ten gate squares along that strip's 3 deg funnel at a step that is a rung of 100/200/500 m rather than a slide, they are wider than they are tall, they stay on one funnel all the way in, and the gate the hull is level with counts down as the hull closes. |
+| `flight/1345-b-too-far-out-the-approach-gates-refuse-with-the-cards-own-word.txt` | invariant | Flying in from 21 km, the approach-gate ladder refuses until the HSI card can answer for the strip, then comes on at that strip's own reach -- first on the 5 km rung with only four of its ten gates standing on answered ground, then on the 2 km rung with all ten -- and never draws a square the card has refused. |
 
 ## crew (43)
 
@@ -592,7 +594,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1334-b-atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest.txt` | invariant | --atlas-hide hides a row class from the dump exactly as from the window, and hides only that class: sites go while stations and moons stay, the body list is untouched, and a body row keeps its true stations=/sites= counts. |
 | `ui/1334-c-a-typo-in-atlas-hide-refuses-the-boot.txt` | harness | --atlas-hide refuses an unknown word (or an empty one) with a non-zero exit instead of silently hiding nothing, and refuses before the atlas prints anything. |
 
-## render (107)
+## render (108)
 
 | case | kind | pins |
 |---|---|---|
@@ -703,6 +705,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1319-c-three-airfields-in-one-glyph-count-all-three.txt` | invariant | The hover line counts every site standing in one glyph and names the nearest of them, and a mark pinned against the map's edge says which face its name really landed on. |
 | `render/1321-a-parked-hull-shows-its-nose-on-the-surface-map.txt` | invariant | A hull standing still on the surface gets a heading tick on the Surface Map, and the figure behind it is the same heading the pilot reads rather than a bearing off ground speed. |
 | `render/1324-a-seam-site-answers-the-cursor-on-both-copies.txt` | invariant | A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site. |
+| `render/1345-c-a-parked-skiff-lays-no-gates-for-either-strip.txt` | invariant | A skiff parked on the KSC runway lays no gate squares whichever ground row the TARGET window picks: with nothing picked the row dashes the distance and says none for the funnel, pointed at its own runway it says authored but the ruler has run out of span, and pointed at the launch pad a real distance away it has a real reading and still no gates, because a pad authors no funnel. |
 
 ## harness (19)
 

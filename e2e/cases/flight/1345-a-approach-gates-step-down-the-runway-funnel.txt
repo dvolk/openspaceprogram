@@ -1,0 +1,75 @@
+NAME approach-gates-step-down-the-runway-funnel
+CLAIM Flying in toward the chosen strip, the world carries ten gate squares along that strip's 3 deg funnel at a step that is a rung of 100/200/500 m rather than a slide, they are wider than they are tall, they stay on one funnel all the way in, and the gate the hull is level with counts down as the hull closes.
+KIND invariant
+# #1345 asked for the docking ladder's idea at the scale an aircraft covers in seconds: ten
+# squares, further out than the orbital rungs' 1 km, not square because an airframe is wider
+# than it is tall, and varying with range. All of that is hsi::gateStep()/gateLadder() in
+# src/hsi.h, which tests/test_hsi.cpp pins against hand-computed geometry -- including the
+# exact rung boundaries, which a 12 s flight only crosses if it happens to cross them.
+#   What THIS case owns is the ladder standing in the world: the placement the draw calls were
+# handed (base/dir in the render frame, i.e. ship-relative, exactly as [dockhud]'s face= is),
+# that the ten squares belong to the strip the TARGET window picked rather than to some
+# airfield the painter invented, and that the squares are laid along the same funnel the HSI
+# card's glidescope bar is measuring -- hsi::approach() is the one call that produces both, so
+# a divergence is a compile-time impossibility and a shared mistake is what a case can still
+# catch. The rungs' 10 m / 5 m sizes at this range are pinned numerically because they are a
+# multiple of the step, and the multiple is the ticket's "planes tend to be wider than taller".
+#   The bed is 1243-b's: 5 km out along the EXTENDED CENTRELINE of the KSC runway, 6000 m up,
+# 90 m/s, flown at heading 265 -- the strip's authored heading_deg 5 puts its axis at azimuth
+# 085/265. That puts the hull inside the deck plane's reach (#1341) from the first tick, so
+# every row answers, and at ~4.9 km out the ladder sits on the 500 m rung for the whole 12 s:
+# one rung, ten gates, and a lit gate that walks from 10 to 8. A rung change mid-flight is
+# pinned in 1345-b, where the far bed crosses into the 2000 m rung as soon as the funnel
+# answers at all.
+#   --orbit-interval 0.5 doubles the rows for the same 12 s, because the interesting part of
+# this is a sequence -- out shrinking, near counting down -- and at the 2 s default a whole
+# rung could be traversed between two samples.
+ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265 --transfer-target "KSC runway"
+# The ladder asked, and answered, in the first paint tick.
+EXPECT [gatehud] t=
+CHECK len(gatehud) >= 16
+# The strip the TARGET window was told to pick, named on every row. A site that stops
+# resolving to a landing site turns these into the why=notarget arm, which fails below.
+CHECK all(r["site"] == "KSC runway" for r in gatehud)
+CHECK all(r["why"] == "measured" and r["funnel"] == "authored" for r in gatehud)
+CHECK all(r["drawn"] == 1 for r in gatehud)
+# Ten of them, the ticket's count, on a rung that is one of 100/200/500/1 km ... -- never a
+# number that moves every frame. The rung is asked for from the hull's distance down the
+# funnel, so it can be recomputed from out= and must agree exactly; the rungs are 1,2,5,10,20,
+# 50 x 100 m, which is why the table below has no 250 or 400 in it.
+CHECK all(r["gates"] == 10 for r in gatehud)
+CHECK all(r["step"] == (100.0 if r["out"] <= 1000.0 else 200.0 if r["out"] <= 2000.0 else 500.0 if r["out"] <= 5000.0 else 1000.0 if r["out"] <= 10000.0 else 2000.0) for r in gatehud)
+# And on this bed the flight never leaves a rung: a ruler that resized continuously would not
+# read as a ruler, which is the reason the step is a ladder at all.
+CHECK set(r["step"] for r in gatehud) == {500.0}
+CHECK all(r["gates"] * r["step"] >= r["out"] for r in gatehud)
+# Wider than tall, sized off the rung: 100 m by 50 m here. The ticket's "planes tend to be
+# wider than taller"; 0.05 m of tolerance is the two %.1f roundings.
+CHECK all(abs(r["wide"] - 0.2 * r["step"]) < 0.05 and abs(r["tall"] - 0.1 * r["step"]) < 0.05 for r in gatehud)
+CHECK all(r["wide"] > r["tall"] for r in gatehud)
+# The squares stand on ONE funnel. dir= is the unit vector the model matrix was handed; it is
+# axis tilted up kGlideDeg, so it must not wobble as the hull moves -- a ladder that re-aimed
+# at the hull every frame would be a line to the runway instead of a path to fly.
+CHECK all(abs(r["dir"][0] * r["dir"][0] + r["dir"][1] * r["dir"][1] + r["dir"][2] * r["dir"][2] - 1.0) < 1e-3 for r in gatehud)
+CHECK all(abs(r["dir"][0] - gatehud[0]["dir"][0]) < 1e-3 and abs(r["dir"][1] - gatehud[0]["dir"][1]) < 1e-3 and abs(r["dir"][2] - gatehud[0]["dir"][2]) < 1e-3 for r in gatehud)
+# base= is the near end of the ladder -- the threshold of the approached end, not the deck's
+# middle (#1253's ruler). It is ship-relative, so the only thing a case can read from it is
+# that it comes nearer as the hull does, and by the same amount the card's dist= does.
+CHECK all(a["base"][0] * a["base"][0] + a["base"][1] * a["base"][1] + a["base"][2] * a["base"][2] > b["base"][0] * b["base"][0] + b["base"][1] * b["base"][1] + b["base"][2] * b["base"][2] for a, b in zip(gatehud, gatehud[1:]))
+# The gate the hull is level with is the one the painter lights, and it is within half a step
+# of the hull's own distance down the funnel -- that is what "level with" means. near=0 means
+# "none", which happens inside half a step of the threshold or past a cut; neither is true
+# here, where the hull is 9..10 gates out on a 500 m rung.
+CHECK all(1 <= r["near"] <= r["gates"] for r in gatehud)
+CHECK all(abs(r["near"] * r["step"] - r["out"]) <= 0.5 * r["step"] + 0.05 for r in gatehud)
+# Closing, both ways: the distance down the funnel falls every tick, and the lit gate counts
+# down with it. This is the whole use of the thing -- the gate you are passing tells you how
+# far the deck still is without reading a number off a card.
+CHECK all(a["out"] > b["out"] for a, b in zip(gatehud, gatehud[1:]))
+CHECK all(a["near"] >= b["near"] for a, b in zip(gatehud, gatehud[1:]))
+CHECK gatehud[0]["near"] > gatehud[-1]["near"]
+# The card's along= rides on the row too (see 1345-b), and out= is not the same figure: out is
+# measured ON the funnel, along along the deck, so the two differ by the tilt and by the
+# hull's height above the deck plane. Pinning that they differ keeps a future edit from
+# quietly printing one as the other.
+CHECK all(r["along"] is not None and abs(r["along"] - r["out"]) > 50.0 for r in gatehud)

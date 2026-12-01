@@ -756,6 +756,179 @@ int main() {
               "the raw figure stays in the Read, huge, because it measures a plane");
     }
 
+    printf("== the approach ladder hangs off the funnel (#1345) ==\n");
+    {
+        /* Ten squares laid along the funnel, the docking ladder's shape at the scale an
+           aircraft covers in seconds. What this section pins is that they are a MEASUREMENT
+           rather than a decoration: each gate sits on the same 3 deg line the card draws a
+           glidescope error against, each is inside the reach #1341 put on that line, and the
+           step comes off a short decimal ladder so it jumps rather than sliding every frame.
+           The placement never asks gateLadder() what it thinks -- the gates are checked
+           against measure(), which is the instrument's own law. */
+        const Runway ks = strip(P, 95.0);
+        Runway deck = ks; deck.half = 450.0;   // like the shipped ksc_runway
+        const double tg = std::tan(kGlideDeg * d2r);
+        auto onPath = [&](double s) {
+            return ks.origin + glm::normalize(ks.axis + ks.up * tg) * s;
+        };
+
+        printf("-- what refuses --\n");
+        Runway pad = ks; pad.funnel = false;
+        CHECK_TRUE(not gateLadder(pad, at(pad, 3000.0, 300.0)).valid,
+                   "a space-port pad authors no funnel: a rocket comes down a curve");
+        CHECK_TRUE(not gateLadder(deck, at(deck, 200.0, 300.0)).valid,
+                   "over the deck's own length there is no extension line to lay gates on");
+        CHECK_TRUE(not gateLadder(ks, at(ks, 0.0, 300.0, 3000.0)).valid,
+                   "3 km abeam, the ruler has nothing to measure out along");
+        /* The bar and the gates ask ONE question (planeReaches), so a hull the card strikes
+           out cannot get a ladder. Diverging here would put a physical path in the world that
+           the instrument in the same frame calls a fiction. */
+        const glm::dvec3 far = at(ks, 24000.0, 600.0);
+        CHECK_TRUE(not measure(ks, far, glm::dvec3(0.0)).glideOk
+                && not gateLadder(ks, far).valid,
+                   "24 km out: no bar and no gates, from the same refusal");
+        /* The boundary itself, at the metre the deck fixture flips on: 20073 m out from
+           ksc_runway's threshold is the crossing of a 1 deg scale with a tangent plane that
+           stands 349 m off the ground there. */
+        CHECK_TRUE(gateLadder(deck, at(deck, 20073.0 + deck.half, 600.0)).valid,
+                   "20073 m out the ladder is still laid");
+        CHECK_TRUE(not gateLadder(deck, at(deck, 20074.0 + deck.half, 600.0)).valid,
+                   "one metre further it is not, at the same boundary the bar strikes out");
+
+        printf("-- the step is a ladder, not a slide --\n");
+        /* Straddled by a metre rather than landed on the boundary: which way an exact
+           multiple goes is decided by the last bit of the dot product, and in the field a
+           hull is never exactly on a rung. What is pinned is the rung either side of it. */
+        CHECK_NEAR(gateLadder(ks, onPath(999.0)).step, 100.0, 1e-9,
+                   "1 km out: ten 100 m gates, the spacing the ticket asked for");
+        CHECK_NEAR(gateLadder(ks, onPath(1001.0)).step, 200.0, 1e-9,
+                   "one metre further jumps the whole step");
+        CHECK_NEAR(gateLadder(ks, onPath(1999.0)).step, 200.0, 1e-9, "2 km: 200 m");
+        CHECK_NEAR(gateLadder(ks, onPath(2001.0)).step, 500.0, 1e-9, "and past it, 500 m");
+        CHECK_NEAR(gateLadder(ks, onPath(4999.0)).step, 500.0, 1e-9, "5 km: 500 m");
+        CHECK_NEAR(gateLadder(ks, onPath(5001.0)).step, 1000.0, 1e-9, "and past it, 1 km");
+        CHECK_NEAR(gateLadder(ks, onPath(9999.0)).step, 1000.0, 1e-9, "10 km: 1 km");
+        CHECK_NEAR(gateLadder(ks, onPath(10001.0)).step, 2000.0, 1e-9, "and past it, 2 km");
+        CHECK_NEAR(gateLadder(ks, onPath(19999.0)).step, 2000.0, 1e-9,
+                   "the top of the ladder, which is also about as far as the funnel answers");
+        /* Halfway between two rungs the ladder holds still, which is the whole reason for
+           kGateSteps: a step that tracked the range would resize ten squares every frame. */
+        CHECK_NEAR(gateLadder(ks, onPath(600.0)).step,
+                   gateLadder(ks, onPath(999.0)).step, 0.0,
+                   "and it does not slide between the jumps");
+
+        printf("-- sized off the step, wider than tall --\n");
+        const GateLadder L = gateLadder(ks, onPath(3000.0));
+        CHECK_NEAR(L.wide, L.step * 0.2, 1e-9, "1/5 of the step across");
+        CHECK_NEAR(L.tall, L.step * 0.1, 1e-9, "1/10 of the step tall");
+        CHECK_TRUE(L.wide > L.tall,
+                   "wider than taller, because an airframe is (the ticket's note)");
+        CHECK_NEAR(gateLadder(ks, onPath(999.0)).wide, 20.0, 1e-9,
+                   "on short final that is a 20 m square, the ticket's 10m/20m");
+        CHECK_NEAR(L.reach, kGateCount * L.step, 1e-9, "reach is the ladder it lays out");
+
+        printf("-- every gate lies on the path the card reports --\n");
+        for(const double hull_s : {3000.0, 19999.0}) {
+            const GateLadder G = gateLadder(ks, onPath(hull_s));
+            CHECK_TRUE(G.valid, "a hull on the ladder gets one");
+            CHECK_TRUE(G.count == kGateCount, "and at these ranges all ten of them");
+            for(int n = 1; n <= G.count; n++) {
+                const Read g = measure(ks, G.base + G.dir * (G.step * n), glm::dvec3(0.0));
+                CHECK(g.why == Read::Measured, "a gate is not over the deck");
+                CHECK_NEAR(g.glideErr, 0.0, 1e-6, "gate n sits ON the 3 deg line");
+                CHECK_NEAR(g.across, 0.0, 1e-6, "and on the centreline");
+                CHECK_TRUE(g.glideOk, "and on ground the card still agrees about");
+                CHECK_NEAR(g.dist, G.step * n, 1e-6, "gate n is n steps from the threshold");
+            }
+        }
+        /* Where the rung jumps, the ladder is cut short instead of marching past the reach.
+           A hull 20.9 km out and 600 m up is still inside a Kerbin funnel's last metre, and
+           the rung that covers it is 5 km -- whose FIFTH gate would sit 25 km out, 1.3 km up,
+           where the plane has long stopped answering. Ten squares of which six describe no
+           path is the same lie as drawing the bar. */
+        const GateLadder cut = gateLadder(ks, at(ks, 20900.0, 600.0));
+        CHECK_TRUE(cut.valid && cut.step == 5000.0, "the rung at the end of the funnel");
+        CHECK_TRUE(cut.count == 4, "and only four of its ten gates get laid");
+        CHECK_TRUE(cut.nearGate == 4, "with the hull level with the last one that is");
+        CHECK_TRUE(not measure(ks, cut.base + cut.dir * (cut.step * (cut.count + 1)),
+                               glm::dvec3(0.0)).glideOk,
+                   "and the gate it left out is one the card refuses");
+        CHECK_TRUE(measure(ks, cut.base + cut.dir * (cut.step * cut.count),
+                           glm::dvec3(0.0)).glideOk,
+                   "while the last one it kept is not");
+        /* The clamp's teeth, in the one state that needs them. A hull 70 km up and 23 km out
+           is INSIDE the reach this funnel offers -- 2(R+h)tan(kGlideCdiDeg) grows with the
+           hull's own height -- while the fifth gate, sitting 1.3 km up on the line, is far
+           outside the reach its own height buys. The rung says "level with gate 5"; gate 5 was
+           cut; so the card lights nothing rather than lighting a square that is absent. */
+        const GateLadder high = gateLadder(ks, at(ks, 23000.0, 70000.0));
+        CHECK_TRUE(high.valid && high.step == 5000.0 && high.count == 4,
+                   "high and far: a ladder, but a short one");
+        CHECK_TRUE(high.nearGate == 0,
+                   "and it lights nothing, because the hull's own gate is beyond the cut");
+
+        printf("-- the ladder hangs off the threshold, either end --\n");
+        CHECK_NEAR(glm::length(gateLadder(ks, at(ks, 3000.0, 300.0)).base - ks.origin),
+                   0.0, 1e-9, "a point pad's ladder starts at the pad");
+        const GateLadder Ld = gateLadder(deck, at(deck, 3450.0, 300.0));
+        CHECK_NEAR(glm::length(Ld.base - deck.origin), 450.0, 1e-6,
+                   "a strip's starts at the THRESHOLD, not the middle it is centred on (#1246)");
+        const GateLadder Ln = gateLadder(deck, at(deck, -3450.0, 300.0));
+        CHECK_NEAR(glm::length(Ln.base - deck.origin), 450.0, 1e-6,
+                   "and off the other end, the other threshold");
+        CHECK_TRUE(glm::dot(Ln.dir, deck.axis) < 0.0,
+                   "with the gates running out toward the hull, not down the strip's name");
+
+        printf("-- the basis the painter draws with --\n");
+        CHECK_NEAR(glm::length(L.dir), 1.0, 1e-12, "dir is a direction, not a distance");
+        CHECK_NEAR(glm::dot(L.dir, L.ru), 0.0, 1e-12, "dir and ru square");
+        CHECK_NEAR(glm::dot(L.dir, L.rv), 0.0, 1e-12, "dir and rv square");
+        CHECK_NEAR(glm::dot(L.ru, L.rv), 0.0, 1e-12, "ru and rv square");
+        CHECK_NEAR(glm::dot(L.ru, ks.up), 0.0, 1e-12, "ru stays horizontal: the wide axis");
+        /* A square does not care which way its wide axis points, so this is the one basis
+           direction the draw cannot show wrong. It is pinned anyway: the sign is the same
+           right-hand rule the card's cross-track uses, and a painter that later puts
+           something asymmetric on the gate -- a number, a barb -- inherits it. */
+        CHECK_TRUE(glm::dot(L.ru, glm::cross(ks.up, ks.axis)) > 0.0,
+                   "ru points right for a pilot flying IN to land, as Read::across does");
+        CHECK_NEAR(glm::dot(L.dir, ks.up), std::sin(kGlideDeg * d2r), 1e-12,
+                   "and the ladder rises at the funnel's 3 deg, not one the painter picked");
+
+        printf("-- which gate the hull is level with --\n");
+        CHECK_TRUE(gateLadder(ks, onPath(20.0)).nearGate == 0,
+                   "20 m out: the first gate is a whole step from the threshold");
+        CHECK_TRUE(gateLadder(ks, onPath(540.0)).nearGate == 5, "540 m out: gate 5");
+        CHECK_TRUE(gateLadder(ks, onPath(999.0)).nearGate == 10, "the far gate at its own range");
+        CHECK_TRUE(gateLadder(ks, onPath(19999.0)).nearGate == 10,
+                   "and at the top of the ladder the hull is still level with gate 10");
+        /* Measured DOWN THE LADDER, not by the instrument's `along`. A hull 5 km up and 1 km
+           out is along 1000, which would put it at gate 10 of a 100 m ladder; its distance
+           along the slanted line is 1260 m, so it is level with gate 6 of a 200 m one. Both
+           figures are pinned here because the wrong spelling is invisible in a draw call. */
+        const GateLadder hi = gateLadder(ks, at(ks, 1000.0, 5000.0));
+        CHECK_NEAR(hi.step, 200.0, 1e-9, "a hull 5 km up is out to 1260 m of ladder, not 1000 m");
+        CHECK_TRUE(hi.nearGate == 6, "and level with gate 6, not gate 10");
+
+        /* And the ladder scales with the BODY, not with a constant someone typed. A table
+           topped at 2 km covers Kerbin's 21 km of funnel and then lays that same 2 km grid
+           across Earth's 222 km, where it is a stub. */
+        constexpr double RE = 6371000.0;
+        const glm::dvec3 upE = equirectDir(8.57 * d2r, 50.03 * d2r);   // Frankfurt
+        Runway em;
+        em.origin = upE * RE;
+        em.up = upE;
+        em.axis = equirectEast(upE);
+        em.funnel = true;
+        const GateLadder Le = gateLadder(em, em.origin + glm::normalize(em.axis + em.up * tg) * 30000.0);
+        CHECK_TRUE(Le.valid, "30 km out on Earth is inside that planet's funnel");
+        CHECK_NEAR(Le.step, 5000.0, 1e-9, "so it gets a 5 km ladder, not Kerbin's 2 km top");
+        CHECK_TRUE(Le.nearGate == 6, "with the hull level with gate 6 of it");
+        CHECK_TRUE(Le.count == kGateCount, "and all ten of them stand inside that funnel");
+        for(int n = 1; n <= Le.count; n++)
+            CHECK_TRUE(measure(em, Le.base + Le.dir * (Le.step * n), glm::dvec3(0.0)).glideOk,
+                       "and every gate of that ladder is ground the card answers for");
+    }
+
     printf("== the designation habit wraps ==\n");
     {
         const Runway ns = strip(P, 90.0);   // due east-west
@@ -781,6 +954,37 @@ int main() {
                    "a refusal a pilot can read");
         CHECK(kGlideDeg > 0.0 and kCourseDeg > 0.0 and kTrackFloorMps > 0.0,
               "the ruler constants are usable");
+        /* funnel= is one table too: the card's row and the approach gates' [gatehud] row
+           (#1345) say the same three words about the same strip. */
+        const Runway ks2 = strip(P, 95.0);
+        Runway pad2 = ks2; pad2.funnel = false;
+        Runway deck2 = ks2; deck2.half = 450.0;
+        CHECK_TRUE(std::strcmp(funnelToken(measure(pad2, at(pad2, 3000.0, 300.0),
+                                                   glm::dvec3(0.0))), "none") == 0,
+                   "a site that authors no funnel");
+        CHECK_TRUE(std::strcmp(funnelToken(measure(ks2, at(ks2, 3000.0, 300.0),
+                                                   glm::dvec3(0.0))), "authored") == 0,
+                   "a funnel this hull lies inside the reach of");
+        CHECK_TRUE(std::strcmp(funnelToken(measure(ks2, at(ks2, 24000.0, 600.0),
+                                                   glm::dvec3(0.0))), "outofreach") == 0,
+                   "a funnel whose plane stopped answering");
+        const Read onDeck = measure(deck2, deck2.origin + deck2.axis * 100.0
+                                          + deck2.up * 0.5, glm::dvec3(0.0));
+        CHECK_TRUE(onDeck.why == Read::AtDeck, "a hull standing on the deck");
+        CHECK_TRUE(std::strcmp(funnelToken(onDeck), "authored") == 0,
+                   "is not told its own strip is out of reach");
+        /* The state the game actually prints for a parked skiff: its centre of mass is a
+           couple of metres above the deck, so its distance to the deck clears
+           kMeasureFloorM and it IS measured -- but deckRuler() put the reference point under
+           it, so along is 0 and planeReaches()'s floor fires. That is the NEAR end of the
+           same guard, and the word for it is not "outofreach": the strip has not gone away,
+           the ruler has simply run out of span. (e2e render/1345-c watches this row live.) */
+        const Read overDeck = measure(deck2, deck2.origin + deck2.up * 2.0, glm::dvec3(0.0));
+        CHECK_TRUE(overDeck.why == Read::Measured, "a hull 2 m over its own strip");
+        CHECK_TRUE(overDeck.along <= kMeasureFloorM, "with no span left along the deck");
+        CHECK_TRUE(!overDeck.glideOk, "and so no glidescope answer to draw");
+        CHECK_TRUE(std::strcmp(funnelToken(overDeck), "authored") == 0,
+                   "still says the strip has a funnel");
     }
 
     printf("test_hsi: %d checks, %d failures\n", g_checks, g_failures);

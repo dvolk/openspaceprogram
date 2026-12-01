@@ -172,6 +172,11 @@ struct GameArgs {
        how far up it the mating hull stands, and whether the ladder was drawn at all. Ten
        line loops leave no other face. */
     bool dockhud_log = false;
+    /* The approach-gate ladder (#1345): the strip its gates were laid at, whether that
+       strip's funnel still reaches this hull, the rung of the step ladder it picked, the
+       threshold and funnel direction they were placed from, and which gate the hull stands
+       level with. Ten line loops leave no other face. */
+    bool gatehud_log = false;
     bool porkchop_log = false;   // the launch-window grid min
     int porkchop_n = 256;
     std::vector<int> porkchop_bench; // sweep these sizes off one snapshot
