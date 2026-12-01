@@ -25,6 +25,7 @@
 #include "display.h"  // Renderer
 #include "flightlog.h"
 #include "guidance.h" // AscentLaw (the ascent autopilot)
+#include "hsi.h"      // OffScale: the HSI card's latched off-scale marks (#1272)
 #include "job.h"      // JobRunner
 #include "orbit.h"    // OrbitElements, RefPlane, PlaneAngles
 #include "postfx.h"   // PostFX
@@ -306,6 +307,17 @@ struct HudState {
        can both be open in the same frame: one stamp would let whichever draws first
        starve the other to silence. */
     double hsi_next_read = 0.0;
+    /* #1272: the HSI card's off-scale marks, latched. A mark comes out past one full
+       scale and lets go a tenth back inside it (hsi.h::kOffScaleReleaseFrac), because a
+       pilot hand-flying the localizer sits ON that edge -- KSC's full scale is 2 deg of
+       course error -- and an unbanded mark blinks at the control loop's period, which
+       drags the eye to the card edge every cycle while saying nothing new.
+       The state lives here rather than in a drawHsiUI static because a static is one
+       latch for the whole program: a card pointed at another strip, or the same strip
+       picked up again after a landing, must not open already claiming it is off scale.
+       hsi_off_nav is which target the held answers belong to. */
+    hsi::OffScale hsi_off_lat, hsi_off_glide;
+    StaticBuilding *hsi_off_nav = nullptr;
 };
 
 /* VAB editor SESSION state (Game::vab), not save state: the build tree round-trips

@@ -251,6 +251,72 @@ int main() {
         CHECK(needleGlide(atPath(-10.0)) < 0.0, "and the mark follows the bar, not the sign of the angle");
     }
 
+    printf("== the mark holds still (#1272) ==\n");
+    {
+        /* chevronCount above answers "past the edge?" from one reading, which is exactly
+           why a card driven by it blinks: a pilot hand-flying the localizer sits ON the
+           edge -- KSC's full scale is 2 deg of course error, and holding a line that
+           well is what the instrument is FOR -- so the mark appears and vanishes at the
+           control loop's period. OffScale is the card's memory of the law: out past one
+           full scale, released a tenth back inside, and in between it holds.
+           The band lives in its own struct rather than inside chevronCount so that the
+           raw law keeps being testable as asked above -- "the line is full scale, not a
+           band" is still true of chevronCount, and a latched version could not say it. */
+        const auto atOff = [](double offDeg) { Read r; r.offCourseDeg = offDeg; return r; };
+        const auto atPath = [](double pathDeg) { Read r; r.pathDeg = pathDeg; return r; };
+        auto defl = [&](double offDeg) { return deflectLat(atOff(offDeg)); };
+
+        OffScale lat;
+        CHECK(lat.mark(defl(kCourseDeg)) == 0, "at the line: nothing has come out");
+        CHECK(lat.mark(defl(kCourseDeg + 0.001)) == 1, "past it: one chevron");
+        /* The fix, in one line: back ON the line -- where the old card would drop the mark
+           -- and the held answer keeps it. The count floors at one, not at the previous
+           four, because the mark's claim is "past the edge" and one is the smallest
+           honest version of that claim at a needle sitting on the line. */
+        CHECK(lat.mark(defl(kCourseDeg)) == 1, "held: the band keeps the mark out");
+        CHECK(lat.mark(defl(kCourseDeg * 0.95)) == 1, "0.95 scales: still held");
+        CHECK(lat.out, "and the latch knows it is out");
+        CHECK(lat.mark(defl(kCourseDeg * 0.9 - 0.001)) == 0, "a tenth inside: let go");
+        CHECK(!lat.out, "released");
+        /* The band has to be a band, not a stuck mark: a big error counts in full, and
+           an approach that really comes home turns the mark off in the frames it does. */
+        lat.reset();
+        CHECK(lat.mark(defl(63.0)) == 4, "31.5 scales of error: four, latch or no latch");
+        CHECK(lat.mark(defl(10.0)) == 3, "and the count keeps following the error");
+        CHECK(lat.mark(defl(2.0)) == 1, "back at full scale: held at one");
+        CHECK(lat.mark(defl(0.4)) == 0, "inside the band: off, and it stays off");
+        CHECK(lat.mark(defl(0.4)) == 0, "no mark on a frame that never went past");
+        /* Dither across the edge, which is what a hand-flown line actually does. Unguarded,
+           that sequence shows the mark on every other frame; the band shows it on all of
+           them, and the release at 0.9 is what stops it latching forever. */
+        lat.reset();
+        int shown = 0, absent = 0;
+        for(int i = 0; i < 40; i++) {
+            const double deg = (i & 1) ? kCourseDeg - 0.02 : kCourseDeg + 0.02;
+            if(lat.mark(defl(deg)) > 0) { shown++; } else { absent++; }
+        }
+        /* Without the band this is 20 shown / 20 absent -- a mark blinking at the frame
+           rate beside the card edge. With it, the one mark that came out stays out. */
+        CHECK(shown == 40 && absent == 0, "dithering on the edge: one steady mark");
+        lat.reset();
+        shown = absent = 0;
+        for(int i = 0; i < 40; i++) {
+            const double deg = (i & 1) ? kCourseDeg * 1.2 : kCourseDeg * 0.5;
+            if(lat.mark(defl(deg)) > 0) { shown++; } else { absent++; }
+        }
+        CHECK(shown == 20 && absent == 20,
+              "a real swing across the band still moves the mark -- this is not a filter");
+        /* The other axis obeys the same law on its own scale: the band is a fraction of
+           full scale, so 0.1 deg on a 1 deg glidescope, not a copy of the localizer's. */
+        OffScale glide;
+        CHECK(glide.mark(deflectGlide(atPath(kGlideDeg + kGlideCdiDeg + 0.001))) == 1,
+              "glidescope: out past its own scale");
+        CHECK(glide.mark(deflectGlide(atPath(kGlideDeg + kGlideCdiDeg * 0.95))) == 1, "held");
+        CHECK(glide.mark(deflectGlide(atPath(kGlideDeg + kGlideCdiDeg * 0.9 - 0.001))) == 0,
+              "released, on the glidescope's scale rather than the localizer's");
+        CHECK(!glide.out, "and the two axes latch independently");
+    }
+
     printf("== a deck is a segment, not a point ==\n");
     {
         /* The site's origin stands at the MIDDLE of a long strip (height_m is the

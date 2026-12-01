@@ -7246,7 +7246,11 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const float pitch = 2.0f * ca;
     const int room = 1 + (int)((R * kLetterFrac - std::max(nsz.x, nsz.y) * 0.5f - 1.0f
                                 - CB - cg) / pitch);
-    const int latN = std::min(hsi::chevronCount(hsi::deflectLat(h)), room);
+    /* The counts come from the game's latched OffScale (#1272) rather than from
+       hsi::chevronCount directly: past full scale the mark comes out and lets go a
+       tenth back inside it, so a pilot hand-flying the line gets a steady mark instead
+       of one that blinks at the control loop's period. `room` still caps what fits. */
+    const int latN = std::min(g.hud.hsi_off_lat.mark(hsi::deflectLat(h)), room);
     if(latN > 0) {
         const float s = needleLat >= 0.0 ? 1.0f : -1.0f;
         for(int i = 0; i < latN; i++) {
@@ -7259,7 +7263,7 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
         drawn.latOffN = latN;
     }
     const int glideN = drawn.glide
-                     ? std::min(hsi::chevronCount(hsi::deflectGlide(h)), room) : 0;
+                     ? std::min(g.hud.hsi_off_glide.mark(hsi::deflectGlide(h)), room) : 0;
     if(glideN > 0) {
         const float s = needleGlide >= 0.0 ? 1.0f : -1.0f;
         for(int i = 0; i < glideN; i++) {
@@ -7339,6 +7343,16 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
        kGlideCdiDeg could go back to being kGlideDeg and no test would notice. */
     const double needleLat = hsi::needleLat(h);
     const double needleGlide = hsi::needleGlide(h);
+    /* #1272: the off-scale marks hold their answer across frames (hsi.h::OffScale), and
+       a held answer only means something about the thing it was measuring. So the latch
+       belongs to this nav target: point the card at another strip -- or lose the reading
+       and pick the same strip back up -- and the previous approach's "off scale" is not
+       this one's news, so the marks start clean and earn their way out again. */
+    if(g.hud.hsi_off_nav != nav || h.why != hsi::Read::Measured) {
+        g.hud.hsi_off_nav = nav;
+        g.hud.hsi_off_lat.reset();
+        g.hud.hsi_off_glide.reset();
+    }
     HsiDrawn drawn;
     if(h.why != hsi::Read::Measured) {
         /* A refusal in words, because an empty panel reads as a broken panel and a card
@@ -7387,7 +7401,11 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            deviation box -- cdil= reads +-1 for an honest full-scale deflection as well, so
            these two are the only way to tell "on the edge" from "past the edge", and the
            only way to catch a mark that drifted back inside it. Chevron COUNT is a glance,
-           so a case pins it rather than the raw geometry. A pilot reads a picture; a
+           so a case pins it rather than the raw geometry. Since #1272 the count is the
+           latched one, i.e. what a pilot actually sees over a second of hand-flying rather
+           than what this one frame's angle would have said; a row that reports no mark has
+           been inside the release band for as long as the card has been looking at it.
+           A pilot reads a picture; a
            case reads a line, and this is the only bridge between them.
            Every one of them dashes when the mark was not drawn: no card, no heading for the
            rose half, no ground track for the crab dot, no authored funnel for the glidescope

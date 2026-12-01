@@ -342,6 +342,40 @@ inline int chevronCount(double deflection) {
     return std::min(4, 1 + (int)std::floor(std::log2(d)));
 }
 
+/* #1272: where the off-scale mark lets go. Entering stays exactly chevronCount's own
+   edge (past one full scale); leaving happens a tenth back inside it. The band is a
+   fraction of the scale, not an angle, so one law serves both axes: 0.2 deg of course
+   error on a 2 deg localizer, 0.1 deg on a 1 deg glidescope. That is also the width of
+   what a pilot actually does -- hand-flying the line means sitting ON the edge, and
+   without a band the mark appears and vanishes at whatever the control loop's period
+   is, which is the worst case: a mark that blinks pulls the eye to the card edge
+   every cycle while telling the pilot nothing new. */
+inline constexpr double kOffScaleReleaseFrac = 0.9;
+
+/* #1272: the mark's memory. The state lives HERE, in a struct the card owns, rather
+   than inside chevronCount, because chevronCount answers a different question -- "how
+   off scale is THIS reading" -- and has to keep answering it frame by frame (the tests
+   pin that a reading at the line is not off scale, and a latched law could not). The
+   instrument is what remembers. It is deliberately not a filter: a reading that really
+   leaves the band changes the mark on the frame it arrives, and the count keeps
+   following deflection, so the mark cannot freeze at four chevrons while the needle
+   comes home. */
+struct OffScale {
+    bool out = false;
+    void reset() { out = false; }
+    /* Chevrons to draw for one deflection. While latched but no longer past the line,
+       the count floors at one: the mark's whole claim is "past the edge", and one is
+       the smallest honest version of that claim. Holding the previous count instead
+       would shout four scales of error at a needle sitting on the line. */
+    int mark(double defl) {
+        const double d = std::fabs(defl);
+        if(!out) { out = d > 1.0; }
+        else if(d <= kOffScaleReleaseFrac) { out = false; }
+        if(!out) { return 0; }
+        return std::max(1, chevronCount(defl));
+    }
+};
+
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
    state into the frame measure() wants, and answer the two questions only the world
    can -- is the strip on the body this hull is on, and is it standing on the ground at
