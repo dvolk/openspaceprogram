@@ -153,6 +153,25 @@ CHECK_FAIL_PREFIXES = ("CHECK failed: ", "CHECK raised: ")
 # `KNOWN-RED #1216`: an issue number, so `tea.py show 1216` and the case file
 # name each other (#1330).
 KNOWN_RED_RE = re.compile(r"#\d+")
+# RUNS: how many spawns a case may ask for. Each one is a whole game boot, so the
+# ceiling is a wall-clock one as much as a policy one -- above this a case is a
+# survey, and the suite already has a whole-battery mode for that (#1326).
+RUNS_MAX = 4
+# Lines that legitimately differ between two runs of one command, so the RUNS
+# comparison skips them rather than making every case argue about them. Measured
+# on the #1326 rig (two boots of one parked-hull command, --terrain-sync): out of
+# 156 lines these were the ONLY ones that differed -- `Clouds (Kerbin): 2048x1024
+# bake_ms=172.6` vs `177.6`, `Main loop starting: startup took 0.197 s` vs
+# `0.198 s`, and the same shape for --perf and the wall accounting. They say how
+# the PROCESS ran, not what the world did. Everything else -- every row, in order
+# -- must match, which is the whole point of the keyword.
+RUNS_SKIP_RE = re.compile(r"^\[perf\]|startup took |bake_ms=|\bin [\d.]+ s of wall\b")
+# How many differing line PAIRS one diagnostic prints. The count travels with
+# them, because the count is the size of the problem and a pair is the shape of it.
+RUNS_DIFF_MAX = 3
+# A [grndlog] row runs past 300 characters; enough of each to find it in the log
+# is what the reader wants, not the whole row twice.
+RUNS_ECHO_CHARS = 160
 
 ORBIT_RE = re.compile(
     r"\[orbitlog\]\s+t=([\d.]+)s\s+frame=\"([^\"]*)\"\s+r=([-\d.e+]+) m\s+"
@@ -1415,6 +1434,12 @@ def parse_cases(path):
     # KNOWN-RED: the issue this case witnesses by failing (#1330). "" means the
     # case is meant to pass, which is every case but the witnesses.
     known_red = ""
+    # RUNS: spawn the same ARGS this many times, independently (#1326). One case
+    # file is one spawn today, so no case in the suite can ask "does this command
+    # give the same answer twice?" -- the question #1262 is actually about, and
+    # which every determinism claim so far answers by a human running a rig three
+    # times and comparing numbers in a text file.
+    runs = 1
     with open(path) as f:
         for raw in f:
             line = raw.strip()
@@ -1462,6 +1487,23 @@ def parse_cases(path):
                                      "witnesses, e.g. `KNOWN-RED #1216` (#1330)"
                                      % os.path.basename(path))
                 known_red = rest
+            elif key == "RUNS":
+                # #1326: one spawn cannot answer "does this command give the same
+                # answer twice?", which is the question #1262 is really about.
+                if runs != 1:
+                    raise ValueError("%s: RUNS given twice (%d, %r)"
+                                     % (os.path.basename(path), runs, rest))
+                try:
+                    want_runs = int(rest)
+                except ValueError:
+                    raise ValueError("%s: RUNS wants a count, e.g. `RUNS 2`, not %r"
+                                     % (os.path.basename(path), rest))
+                if want_runs < 2 or want_runs > RUNS_MAX:
+                    raise ValueError("%s: RUNS must be 2..%d -- 1 is what every "
+                                     "other case does, and more than %d is a "
+                                     "survey, not a case"
+                                     % (os.path.basename(path), RUNS_MAX, RUNS_MAX))
+                runs = want_runs
             elif key == "WRITE":
                 wpath, _, wcontent = rest.partition(" ")
                 writes.append((wpath.strip(), wcontent.strip()))
@@ -1551,6 +1593,7 @@ def parse_cases(path):
         "limit": limit,
         "exit": want_exit,
         "known_red": known_red,
+        "runs": runs,
     }
 
 
@@ -3210,6 +3253,31 @@ def check_verdict(expr, check_globals):
     return None
 
 
+def compare_runs(out1, out2):
+    """(#1326) Compare two runs of one command: (lines compared, [(index, line1,
+    line2), ...]). Everything is compared, in order, except the run's own timing
+    (RUNS_SKIP_RE) -- --perf's per-frame costs and the --timeout accounting line
+    say how the PROCESS ran, not what the world did, so two honest runs may differ
+    there and no case should have to argue about it.
+
+    A missing or extra tail is reported as a difference against "" so it lands in
+    the same list: a run that died early is exactly the kind of disagreement this
+    asks about, and it usually differs in its last rows rather than its first."""
+    keep = lambda ln: not RUNS_SKIP_RE.search(ln)
+    a = [ln for ln in out1.splitlines() if keep(ln)]
+    b = [ln for ln in out2.splitlines() if keep(ln)]
+    diffs = [(i, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    if len(a) != len(b):
+        # A run that died early is exactly the disagreement this asks about, and it
+        # usually differs in its last rows rather than its first -- so the shortfall
+        # is a difference like any other, with the line that is missing spelled out.
+        n = min(len(a), len(b))
+        diffs.append((n,
+                      a[n] if n < len(a) else "<run 1 has no line %d>" % (n + 1),
+                      b[n] if n < len(b) else "<run 2 has no line %d>" % (n + 1)))
+    return max(len(a), len(b)), diffs
+
+
 def run_case(case):
     """Run one case. Returns (passed, diagnostics-lines, out, duration_s)."""
     game = GAME or os.path.join(REPO_ROOT, "osp")
@@ -3231,37 +3299,44 @@ def run_case(case):
     # the player's ships there, so a FILE ships/... assertion would be satisfied
     # by the previous run of the very case making it.
     data_dir = os.path.join(REPO_ROOT, "tmp", "e2e", "data", case["name"])
-    os.makedirs(data_dir, exist_ok=True)
-    try:
-        os.remove(os.path.join(data_dir, "settings.json"))
-    except FileNotFoundError:
-        pass
-    shutil.rmtree(os.path.join(data_dir, "saves"), ignore_errors=True)
-    shutil.rmtree(os.path.join(data_dir, "ships"), ignore_errors=True)
-    # The flight recorder writes traces here (#662), so the same rule as the save
-    # slots: an old case's trace would answer this case's assertions.
-    shutil.rmtree(os.path.join(data_dir, "flights"), ignore_errors=True)
 
-    # WRITE staging (after cleanup so a fixture is live for exactly this
-    # case). settings.json goes in the scratch data dir (datadir.h).
-    for wpath, wcontent in case.get("writes", []):
-        target = (os.path.join(data_dir, "settings.json")
-                  if wpath == "settings.json"
-                  else os.path.join(REPO_ROOT, wpath))
-        with open(target, "w") as wf:
-            wf.write(wcontent)
+    def prep():
+        """Sweep the scratch dir and stage this case's WRITE/SEED fixtures.
+        A RUNS case calls this before every spawn, so run 2 starts in the world
+        the case asked for rather than in the world run 1 left behind (#1326)."""
+        os.makedirs(data_dir, exist_ok=True)
+        try:
+            os.remove(os.path.join(data_dir, "settings.json"))
+        except FileNotFoundError:
+            pass
+        shutil.rmtree(os.path.join(data_dir, "saves"), ignore_errors=True)
+        shutil.rmtree(os.path.join(data_dir, "ships"), ignore_errors=True)
+        # The flight recorder writes traces here (#662), so the same rule as the save
+        # slots: an old case's trace would answer this case's assertions.
+        shutil.rmtree(os.path.join(data_dir, "flights"), ignore_errors=True)
 
-    # SEED staging: an existing save tree under the scratch data dir, so a
-    # case can boot straight into "there is a save to resume".
-    for src, dst, age_days in case.get("seeds", []):
-        shutil.copytree(os.path.join(REPO_ROOT, src),
-                        os.path.join(data_dir, dst))
-        if age_days is not None:
-            # copytree preserves the fixture's mtime, and every fixture shares
-            # one (the checkout time), so an age has to be stamped explicitly.
-            meta = os.path.join(data_dir, dst, "save.json")
-            t = time.time() - age_days * 86400.0
-            os.utime(meta, (t, t))
+        # WRITE staging (after cleanup so a fixture is live for exactly this
+        # case). settings.json goes in the scratch data dir (datadir.h).
+        for wpath, wcontent in case.get("writes", []):
+            target = (os.path.join(data_dir, "settings.json")
+                      if wpath == "settings.json"
+                      else os.path.join(REPO_ROOT, wpath))
+            with open(target, "w") as wf:
+                wf.write(wcontent)
+
+        # SEED staging: an existing save tree under the scratch data dir, so a
+        # case can boot straight into "there is a save to resume".
+        for src, dst, age_days in case.get("seeds", []):
+            shutil.copytree(os.path.join(REPO_ROOT, src),
+                            os.path.join(data_dir, dst))
+            if age_days is not None:
+                # copytree preserves the fixture's mtime, and every fixture shares
+                # one (the checkout time), so an age has to be stamped explicitly.
+                meta = os.path.join(data_dir, dst, "save.json")
+                t = time.time() - age_days * 86400.0
+                os.utime(meta, (t, t))
+
+    prep()
 
     # GL_ is the suite's GL-error tripwire: the game prints "GL_<ENUM> -
     # file:line" from its glGetError drains, and those drains are off by
@@ -3289,34 +3364,79 @@ def run_case(case):
                                                 for kv in sorted(extra.items()))),
                       flush=True)
     diag = []
-    timed_out = False
-    exit_code = None
-    out = ""
-    # Own process group so a timeout can kill wine + the game PE + Xvfb.
-    t0 = time.monotonic()
     limit = LIMIT if LIMIT is not None else case["limit"]
-    proc = subprocess.Popen(
-        cmd, cwd=REPO_ROOT, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, env=env, start_new_session=True,
-    )
-    try:
-        out_bytes, _ = proc.communicate(timeout=limit)
-        out = out_bytes.decode("utf-8", "replace")
-        exit_code = proc.returncode
-    except subprocess.TimeoutExpired as e:
-        timed_out = True
-        out = (e.output or b"").decode("utf-8", "replace")
-    finally:
-        if proc.poll() is None:
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-    duration = time.monotonic() - t0
+
+    def spawn():
+        """One boot of the game with this case's ARGS: (out, exit_code,
+        timed_out, duration_s)."""
+        # Own process group so a timeout can kill wine + the game PE + Xvfb.
+        t0 = time.monotonic()
+        timed_out = False
+        exit_code = None
+        out = ""
+        proc = subprocess.Popen(
+            cmd, cwd=REPO_ROOT, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, env=env, start_new_session=True,
+        )
+        try:
+            out_bytes, _ = proc.communicate(timeout=limit)
+            out = out_bytes.decode("utf-8", "replace")
+            exit_code = proc.returncode
+        except subprocess.TimeoutExpired as e:
+            timed_out = True
+            out = (e.output or b"").decode("utf-8", "replace")
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
+        return out, exit_code, timed_out, time.monotonic() - t0
+
+    # RUNS (#1326): the same command again, from a swept scratch dir. The CHECKs
+    # below read run 1, and that is the right thing -- if the world answers the
+    # same way twice, run 1's verdict IS the case's verdict. What the extra runs
+    # add is the comparison a case file cannot make for itself: every line of run
+    # 2 against run 1 except the run's own timing. A twitch that lands on a random
+    # tick, a job arriving in another order, a container iterated by address -- all
+    # of them arrive here as the pair of lines that differ, which is the shape
+    # #1262 asked CI to catch.
+    out, exit_code, timed_out, duration = spawn()
+    compared = 0
+    differed = False
+    for run_no in range(2, case["runs"] + 1):
+        prep()
+        out2, exit2, timed2, dur2 = spawn()
+        duration += dur2
+        if timed2 or exit2 != exit_code:
+            diag.append("run %d of %d did not finish like run 1 (exit %s, timed out %s; "
+                        "run 1 exited %s, timed out %s)"
+                        % (run_no, case["runs"], exit2, timed2, exit_code, timed_out))
+            differed = True
+            continue
+        compared, diffs = compare_runs(out, out2)
+        for i, l1, l2 in diffs[:RUNS_DIFF_MAX]:
+            diag.append("run %d of %d differs from run 1 at line %d: %r vs %r"
+                        % (run_no, case["runs"], i + 1,
+                           l1[:RUNS_ECHO_CHARS], l2[:RUNS_ECHO_CHARS]))
+        # The count always travels with the pairs: one differing line out of 157 and
+        # 43 out of 157 are different bugs, and a reader should not have to count
+        # the pairs to find out which they are looking at.
+        if diffs:
+            diag.append("run %d of %d differs from run 1 in %d of %d compared line(s)%s"
+                        % (run_no, case["runs"], len(diffs), compared,
+                           " (first %d shown)" % RUNS_DIFF_MAX
+                           if len(diffs) > RUNS_DIFF_MAX else ""))
+            differed = True
+    if case["runs"] > 1 and not differed:
+        # A pin nobody can see is a pin nobody trusts: say what the comparison
+        # actually covered, on the green path too.
+        diag.append(NOTE_PREFIX + "RUNS %d: %d line(s) per run compared against run 1, "
+                                  "identical (#1326)" % (case["runs"], compared))
 
     # 1) exit code
     if timed_out:
@@ -3430,6 +3550,14 @@ def run_case(case):
         "toast": toast,
         # None unless the run printed its --timeout accounting (#402).
         "simreport": simreport,
+        # RUNS (#1326): how many spawns the case asked for, and how many lines of
+        # run 2..N were compared against run 1. A case needs both because the
+        # comparison is the harness's verdict, not a CHECK -- and a comparison
+        # that silently compared nothing (a skip regex that swallowed the run, a
+        # keyword that stopped reaching the loop) would be a green pin nobody can
+        # see. `run_lines` is 0 for the ordinary single-spawn case.
+        "runs": case["runs"],
+        "run_lines": compared,
         "first": first, "last": last, "any": rec_any, "all": rec_all,
         **CHECK_BUILTINS,
     }
@@ -3925,6 +4053,51 @@ def self_test():
             fails.append("KNOWN-RED did not reach the parsed case")
     except ValueError as e:
         fails.append("refused a well-formed KNOWN-RED: %s" % e)
+    # #1326: RUNS N, which spawns one case's ARGS N times from a swept scratch dir and
+    # compares the prints. The refusals and the comparison's rules are pinned here
+    # because the one case that exercises the red path (flight/1326-a, whose ARGS drop
+    # --terrain-sync) is green by design and cannot show what it would have caught.
+    for bad, why in ((["RUNS 1", "CHECK 1 == 1"], "one run, which is the default"),
+                     (["RUNS 0", "CHECK 1 == 1"], "no runs"),
+                     (["RUNS 5", "CHECK 1 == 1"], "over the cap"),
+                     (["RUNS x", "CHECK 1 == 1"], "not a number"),
+                     (["RUNS 2", "RUNS 3", "CHECK 1 == 1"], "given twice")):
+        try:
+            parse_with(bad)
+            fails.append("accepted RUNS %s: %r" % (why, bad))
+        except ValueError as e:
+            if "RUNS" not in str(e):
+                fails.append("RUNS %s refused for the wrong reason: %s" % (why, e))
+    try:
+        if parse_with(["RUNS 2", "CHECK 1 == 1"])["runs"] != 2:
+            fails.append("RUNS 2 did not reach the parsed case")
+        if parse_with(["CHECK 1 == 1"])["runs"] != 1:
+            fails.append("an ordinary case does not default to one run")
+    except ValueError as e:
+        fails.append("refused a well-formed RUNS: %s" % e)
+    # What compare_runs() calls a disagreement. The skipped shapes are the process's own
+    # timing -- measured on tmp/night14/run1326b_sync_{1,2}.log as the ONLY lines that
+    # differ between two honest boots of a deterministic rig -- and the world's rows must
+    # never be skipped, because a world row is the whole point.
+    real1 = ('[terrain] t=1.0s body="Kerbin" patches=30 deepest=4 collision=0\n'
+             '[drag] t=1.0s |F|=130.70 N')
+    real2 = ('[terrain] t=1.0s body="Kerbin" patches=34 deepest=4 collision=0\n'
+             '[drag] t=1.0s |F|=130.73 N')
+    timing = ("Clouds (Kerbin): 2048x1024 bake_ms=172.6\n"
+              "Main loop starting: startup took 0.197 s\n"
+              "[perf] t=1.0s frame=17.0 ms\n"
+              "Sim: advanced 25.0 s in 5.0 s of wall\n")
+    n, diffs = compare_runs(timing + real1, timing.replace("172.6", "999.9")
+                            .replace("0.197", "0.301") + real1)
+    if n != 2 or diffs:
+        fails.append("two runs that agree on the world were reported different: "
+                     "%d lines, %r" % (n, diffs))
+    n, diffs = compare_runs(real1.splitlines()[0], real2.splitlines()[0])
+    if n != 1 or diffs != [(0, real1.splitlines()[0], real2.splitlines()[0])]:
+        fails.append("a [terrain] patches= disagreement was not named: %r" % (diffs,))
+    n, diffs = compare_runs(real1, real1.splitlines()[0])
+    if n != 2 or len(diffs) != 1 or "<run 2 has no line 2>" not in diffs[0][1] + diffs[0][2]:
+        fails.append("a run that came back short is not a difference: %r" % (diffs,))
     # An expected red: the case's own failure lines stay visible, marked with the
     # issue, and the diag becomes note-only so notes_only() -- the one expression
     # that decides what a failure is -- keeps telling the truth.
@@ -4505,8 +4678,11 @@ def self_test():
           "and an expected red reported as its own bucket that cannot redden the "
           "exit code, while a witness that went green does; a batch selector that "
           "matches no case named and the run refused "
-          "rather than a count quietly lowered; the CHECK allowlist carries "
-          "sorted/tuple/range and still refuses "
+          "rather than a count quietly lowered; RUNS refused at one run, over the "
+          "cap, twice, and as a word, and reaching the case otherwise, while "
+          "compare_runs() ignores only the process's own timing and names both a "
+          "world-row disagreement and a run that came back short; the CHECK "
+          "allowlist carries sorted/tuple/range and still refuses "
           "open/exec/__import__")
     return 0
 

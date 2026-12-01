@@ -1,0 +1,69 @@
+# WHY THIS CASE EXISTS. #1262 asks for a pin that two runs of one command agree --
+# "run one scenario twice in a test and compare a hash of its [surfinfo] and [grndlog]
+# rows, so a future order-dependent change is caught by CI rather than by a human
+# noticing a number moved" -- and no case file in this suite could ask it, because one
+# case was one spawn. Every determinism claim in the suite has therefore been a human
+# running a rig three times and comparing numbers in a text file: #1322's notes, #1262's
+# three figures, flight/560's "at most 4 rows a hundredth". #1326 adds the keyword.
+#
+# WHAT RUNS 2 DOES. Same ARGS, spawned twice, from a scratch --data-dir swept and
+# re-staged between the spawns so run 2 starts in the world the case asked for rather
+# than in the world run 1 left behind. The CHECKs read run 1 -- if the world answers the
+# same way twice, run 1's verdict IS the case's verdict -- and the harness compares every
+# line of run 2 against run 1, in order, naming the first differing PAIR plus the count.
+# Only the run's own timing is skipped, and that skip is measured rather than assumed: on
+# this rig and on the longer #1262 rig, the only lines that ever differ between honest
+# boots are `Clouds (Kerbin): 2048x1024 bake_ms=172.6` vs `177.6`, `Main loop starting:
+# startup took 0.197 s` vs `0.198 s`, and the same two shapes again under --perf and in
+# the wall accounting (tmp/night14/run1326b_sync_{1,2}.log, run1326_sync_{1,2}.log).
+#
+# WHY THIS RIG. It is where the flakiness lives: a hull parked on a pad while the terrain
+# LOD drills the column under it (#1322, #1262). With --terrain-sync the two boots answer
+# line for line. Without it the SAME COMMAND answers differently, and the disagreement is
+# not even the same disagreement twice: a by-hand pair differs in 36 lines starting at
+# `[terrain] t=1.0s patches=30` vs `patches=34` (tmp/night14/run1326b_plain_{1,2}.log),
+# the harness's own pair below in 43 starting at `patches=34` vs `patches=38`, and the
+# spread runs through the [drag] forces (|F|=130.70 vs 130.73 N) and the [surface] angles
+# a second later, because the collision world changed underneath a resting hull. That
+# variance is the point: an async ground cannot be measured twice and agreed about, which
+# is what this keyword exists to turn into a red line in a table.
+NAME two-runs-of-one-command-answer-the-same-rows
+CLAIM RUNS 2 spawns the same ARGS twice from a swept scratch dir and demands line-for-line agreement apart from the run's own timing -- here all 157 compared lines identical -- which is the pin #1262 asked for and no single-spawn case can make; the same rig on the shipped async ground disagrees with itself instead (43 of 157 lines, measured).
+KIND harness
+RUNS 2
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad
+ARGS --drag-log --terrain-log --terrain-sync
+ARGS --sim-steps 1500
+LIMIT 90
+EXPECT [terrain]
+EXPECT [drag]
+FORBID FAILED
+# The comparison is the harness's verdict rather than a CHECK, so the case pins the
+# comparison's own evidence: that two spawns really happened, and that the comparison had
+# a hundred-plus lines to work on. Without this, a keyword that stopped reaching the loop
+# or a skip rule that swallowed the run would be a green pin nobody can see -- #653's
+# vacuity, in harness form.
+CHECK runs == 2 and 150 < run_lines and run_lines < 200
+# And what the two runs agreed ABOUT, so the witness is a world rather than a counter: the
+# ground under the parked hull is finished before the first logged second and never
+# changes while the run is in it (#1322), which is what makes this rig able to witness
+# determinism at all.
+CHECK len(terrain) >= 10 and all(t["collision"] == terrain[0]["collision"] and t["deepest"] == terrain[0]["deepest"] for t in terrain)
+CHECK all(d["v"] == 0.0 for d in drag[5:])
+# MUTATION, run -- and it needs no rebuild, because it changes the rig rather than the
+# game: drop `--terrain-sync` from ARGS and the comparison itself is what reddens. The
+# runner's verdict (tmp/night14/mut1326_nosync_run.log):
+#   run 2 of 2 differs from run 1 at line 84: '[terrain] t=1.0s body="Kerbin" patches=34
+#   deepest=4 max_depth=12 collision=0 ...' vs '... patches=38 ...'
+#   run 2 of 2 differs from run 1 at line 87: patches=46 vs 50; at line 90: 58 vs 62
+#   run 2 of 2 differs from run 1 in 43 of 157 compared line(s) (first 3 shown)
+#   CHECK failed: len(terrain) >= 10 and all(...)   <- #1322's tree pin, independently
+# Note which pin did NOT go red in that particular mutated run: the exact-zero [drag]
+# tail. Same finding as #1322's own mutation note -- whether the hull twitches depends on
+# which tick a worker lands on, so the tree and the line-for-line comparison carry this
+# case, not the hull's speed.
+# On the green path the run says what it covered instead:
+#   #note RUNS 2: 157 line(s) per run compared against run 1, identical (#1326)
+# (157 rather than the ~156 a by-hand diff sees because the harness gives both spawns the
+# SAME --data-dir, so the "Data directory:" line is compared and matches instead of
+# differing -- and that is right: two runs of one command must name the same world.)

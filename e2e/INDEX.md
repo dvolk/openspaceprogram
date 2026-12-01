@@ -8,9 +8,9 @@ kind says how much weight the assertions carry.
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 545 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
-| `harness` | CLI/test-engine plumbing, not game spec | 18 |
+| `harness` | CLI/test-engine plumbing, not game spec | 19 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **643** |
+| | **total** | **644** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -31,7 +31,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 
-## flight (243)
+## flight (244)
 
 | case | kind | pins |
 |---|---|---|
@@ -278,6 +278,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1305-d-stowing-gear-in-vacuum-holds-its-attitude.txt` | golden | Stowing the gear in vacuum leaves the hull's rotation alone: gravity pulls each folded kilogram from the seat the body carries it in, so tidal torque and \|w\| stay at their pre-press level. |
 | `flight/1318-a-runway-never-lays-down-a-hull-with-no-wheels.txt` | invariant | A def with no gear part spawned at a RUNWAY site keeps the vertical pad pose: nose 90 deg up, height unchanged, still "landed". |
 | `flight/1322-a-the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick.txt` | invariant | With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s. |
+| `flight/1326-a-two-runs-of-one-command-answer-the-same-rows.txt` | harness | RUNS 2 spawns the same ARGS twice from a swept scratch dir and demands line-for-line agreement apart from the run's own timing -- here all 157 compared lines identical -- which is the pin #1262 asked for and no single-spawn case can make; the same rig on the shipped async ground disagrees with itself instead (43 of 157 lines, measured). |
 
 ## crew (43)
 
