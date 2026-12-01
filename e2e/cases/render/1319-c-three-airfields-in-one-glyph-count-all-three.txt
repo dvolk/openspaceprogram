@@ -1,4 +1,4 @@
-# #1319's crowded half, on a world that actually has one. Earth ships 34 marks -- 21 airfields
+# #1319's crowded half, on a world that actually has one. Earth ships 34 sites -- 21 airfields
 # among them -- and the whole-planet picture is 504 px across, so one degree of longitude is 1.4
 # px. Schiphol (52.2932/4.7536), Charles de Gaulle (49.0548/2.612) and Frankfurt (50.0184/8.5406)
 # sit 4.4 px and 6.2 px apart, which is inside one glyph of one another. The hover line is what
@@ -17,10 +17,22 @@
 # The second thing this pins is the seam. Heathrow sits at lon -0.4375, which unwraps to 359.5625,
 # putting its glyph against the map's right edge; a name written to its right would run off the
 # picture, so it takes its glyph's LEFT and the log says side="left" rather than claiming the
-# convention it preferred. What the map still cannot do is name the CLONE of that mark -- the
-# antimeridian twin is drawn (src/gameui.cpp), but the declutter board and the hover scan only
-# know the one pixel, so a site a player is actually looking at near lon 0 has a glyph and no name.
-# No shipped Kerbin site is near the seam, so that half is filed rather than fixed here.
+# convention it preferred.
+#
+# This paragraph used to end "what the map cannot do is name the CLONE of that mark": the
+# antimeridian copy was painted inline and the declutter board and the hover scan only knew the
+# one pixel. #1324 made the copy a mark of its own, so the numbers here moved and moving them is
+# what says the fix landed: 34 sites draw 36 marks (Heathrow and Charles de Gaulle each straddle
+# an edge), and the blob at x=716 gained a fourth -- Heathrow's copy lands 7 px from Schiphol, so
+# the line reads "(+3 here:" where it used to read "(+2 here:". That is not a miscount: four
+# glyphs really do overlap there now, one of them a sliver of an airfield whose home pixel is on
+# the far side of the world. The one-copy-per-site rule still holds underneath, because [surfmark]
+# says twin=0/twin=1 (render/1324-a pins the doubled ids and hovers the copy itself).
+#
+# Names at the seam cost one another, which the counts below record: 22 draw, 14 hide. Charles de
+# Gaulle has no name on EITHER copy at this view -- its home pixel is 3.7 px inside the left edge,
+# its copy 3.7 px outside the right one, and the ground beside each is taken. The hover line is
+# how that airfield is still findable, which is #1319's argument for keeping the count honest.
 NAME three-airfields-in-one-glyph-count-all-three
 CLAIM The hover line counts every site standing in one glyph and names the nearest of them, and a mark pinned against the map's edge says which face its name really landed on.
 KIND invariant
@@ -30,22 +42,24 @@ ARGS --ui-click 2000,"Windows/Surface Map"
 ARGS --sim-mouse 3000,0,716,503,0
 ARGS --ui-list 4200
 EXPECT [surfmark]
-CHECK last(surfmark)["marks"] == 34
+CHECK last(surfmark)["marks"] == 36
 # The cluster. The cursor sits on Schiphol (716,503 -- the pixel this window layout puts it at,
 # the same absolute-pixel dependence every --sim-mouse case carries) and the readout is a --ui-list
-# row, so this is text rather than a pixel readback. TWO others, and it names both of them: the
-# tightened-radius scan printed one and named whichever came first in the file.
-CHECK (lambda ls: len(ls) >= 1 and all("(+2 here:" in r["label"] and "Schiphol" in r["label"] and "Charles de Gaulle" in r["label"] and "Frankfurt" in r["label"] for r in ls))([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
+# row, so this is text rather than a pixel readback. THREE others, and it names the two nearest of
+# them: the tightened-radius scan printed one and named whichever came first in the file.
+CHECK (lambda ls: len(ls) >= 1 and all("(+3 here:" in r["label"] and "Schiphol" in r["label"] and "Charles de Gaulle" in r["label"] and "Frankfurt" in r["label"] for r in ls))([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
 # And the number the line prints is the number of names it lists plus the ones it had to leave
 # out, not an iteration artifact: read the count back out of the row itself.
-CHECK (lambda ns: len(ns) == 1 and ns[0] == 2)([int(re.search(r"\(\+(\d+) here", r["label"]).group(1)) for r in uilist if "site:" in r["label"]])
-# THE SEAM. Heathrow's glyph is at lon 359.5625, against the right edge, so its name took the
-# left-hand patch; a column that reported the preferred side instead of the taken one says
-# "right" here and is describing a name painted the other way.
-CHECK (lambda g: [m for m in g if m["id"] == "heathrow"][0]["label"] == "drawn" and [m for m in g if m["id"] == "heathrow"][0]["side"] == "left")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
-# Crowding is arithmetic at this zoom, not a bug: 34 marks, 23 names on the picture, 11 with
+CHECK (lambda ns: len(ns) == 1 and ns[0] == 3)([int(re.search(r"\(\+(\d+) here", r["label"]).group(1)) for r in uilist if "site:" in r["label"]])
+# THE SEAM, home copy. Heathrow's glyph is at lon 359.5625, against the right edge, so its name
+# took the left-hand patch; a column that reported the preferred side instead of the taken one
+# says "right" here and is describing a name painted the other way. twin=0 picks the copy at the
+# site's own pixel -- since #1324 the id appears twice in a frame, so an unfiltered [0] would be
+# a coin flip about which copy a pin is talking to.
+CHECK (lambda g: (lambda h: h["label"] == "drawn" and h["side"] == "left")(first([m for m in g if m["id"] == "heathrow" and m["twin"] == 0])))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# Crowding is arithmetic at this zoom, not a bug: 36 drawn copies, 22 names on the picture, 14 with
 # nowhere clean to go. The marks count says none of them vanished (#1133's complaint).
-CHECK (lambda g: len([m for m in g if m["label"] == "drawn"]) >= 20 and len([m for m in g if m["label"] == "hidden"]) >= 5)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+CHECK (lambda g: len([m for m in g if m["label"] == "drawn"]) >= 20 and len([m for m in g if m["label"] == "hidden"]) >= 10)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, tmp/night14/e2e_1319_mut_earth.log): put the scan back to tightening its own

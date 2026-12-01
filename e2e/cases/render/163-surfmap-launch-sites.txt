@@ -30,9 +30,16 @@ EXPECT [surfmap]
 CHECK len(surfmap) >= 2
 CHECK last(surfmap)["body"] == "Earth"
 CHECK last(surfmap)["sites"] == 34
-# The same count from the other half of the window: [surfmark] is what src/gameui.cpp
+# The same sites from the other half of the window: [surfmark] is what src/gameui.cpp
 # marks each frame (one row per mark on a 1 s gate, each carrying the frame's count), so a
 # bake that counts thirty-four and a window that marks none cannot both be true.
-CHECK last(surfmark)["marks"] == 34
+#
+# The two numbers are NOT equal, and that is the point of writing them down together. The
+# bake counts SITES (34); the window counts DRAWN COPIES, and a site whose glyph straddles
+# the map's seam is drawn twice (#1324) -- Earth has two such rows, Heathrow at lon 359.5625
+# and Charles de Gaulle at 2.612, each within 5 px of an edge. So 34 and 36 are both right;
+# a [surfmark] pin that quietly became 34 would mean a seam copy stopped being a mark, and
+# the pair of numbers is what says which half moved.
+CHECK last(surfmark)["marks"] == 36
 FORBID error:
 FORBID FAILED

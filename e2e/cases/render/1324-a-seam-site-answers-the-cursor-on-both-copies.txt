@@ -1,0 +1,84 @@
+# #1324: the Surface Map's left edge and right edge are the SAME meridian, so a site whose
+# glyph touches one is half clipped and the other half belongs at the far edge. src/gameui.cpp
+# used to paint that far-half copy inline -- a bare `tri()` a few lines under the first one --
+# and nothing else in the window knew it existed. The declutter board keyed off the site's one
+# pixel, the hover scan keyed off the same one pixel, and [surfmark] printed one row per site.
+# So the copy a player had in front of them had no name, claimed no ground, and answered no
+# cursor: the readout fell back to `cursor: lat ... elev ...` with no `site:` at all, or named a
+# NEIGHBOUR and left the player to think that neighbour was the mark they were pointing at.
+#
+# The fix is to stop special-casing the draw and make the wrapped copy a SiteMark: same id, same
+# degrees, px shifted by one wrapped image width. The name board, the hover scan and the log then
+# cover both copies for free, because there is only one list. `twin=1` marks the copy, which is
+# what keeps "34 sites" and "36 drawn marks" from looking like a site appeared out of nowhere
+# (#1133's rule: one row per thing the window draws, and a wrapped map draws two).
+#
+# Measured at the whole-planet view of Earth (504 px picture, lon 1 deg = 1.4 px). Two sites
+# straddle: Heathrow at lon 359.5625 -- its home pixel 1211.4, i.e. 0.6 px inside the RIGHT edge,
+# so the copy sits at 707.4, half past the left one -- and Charles de Gaulle at lon 2.612, the
+# mirror of that. The cursor lands on the copy at (708,503): the first pixel the window will
+# report, because the copy's own centre is outside the widget. The line reads
+#
+#   cursor: lat +51.4  lon 0.0  elev 25.0 m  site: [runway] Heathrow (+3 here: ...)
+#
+# which is the whole ticket: a mark at the border, identified. It also says "+3", and the fourth
+# glyph in that blob is this copy -- Heathrow's sliver overlaps Schiphol by 7 px. Honest counting
+# is what 1319-c pins, and the count moved when the copy became a mark.
+#
+# Names at the seam are a contest, and the rule that decides it: home copies claim first, then
+# the seam copies, both in reverse draw order (#1319's rule unchanged). A twin is a courtesy --
+# its glyph is the sliver that hangs off the other side -- so it must not take name ground from a
+# mark that is wholly on the map. Measured without that ordering (tmp/night14/1324_earth.log):
+# Charles de Gaulle's copy, 3.7 px OUTSIDE the right edge, claimed the strip beside Heathrow, and
+# Heathrow -- the mark the player can actually see -- was pushed to its right, where its name sat
+# 100 px past the picture under the clip. With the ordering, Heathrow keeps side="left" and both
+# of Charles de Gaulle's copies report hidden; the hover line is how that airfield stays
+# findable, which is the same trade #1319 accepted for crowded inland marks.
+NAME seam-site-answers-the-cursor-on-both-copies
+CLAIM A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site.
+KIND invariant
+ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad
+ARGS --timeout 8 --surfmap-log --surfmap-n 128
+ARGS --ui-click 2000,"Windows/Surface Map"
+ARGS --sim-mouse 3000,0,708,503,0
+ARGS --ui-list 4200
+EXPECT [surfmark]
+CHECK last(surfmark)["marks"] == 36
+# One row per DRAWN copy: 34 at home, 2 wrapped. Both halves are pinned because they fail
+# differently -- a window that stopped wrapping says 34, a window that wrapped without saying so
+# (no twin= column) would pass the total and lose the identity of who is who.
+CHECK (lambda g: len([m for m in g if m["twin"] == 0]) == 34 and len([m for m in g if m["twin"] == 1]) == 2)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# Every site has exactly one home row, and the doubled ids are the two straddlers -- not a
+# site that happened to be listed twice, and not a mark that lost its home copy.
+CHECK (lambda g: len(set(m["id"] for m in g if m["twin"] == 0)) == 34 and sorted(set(m["id"] for m in g if m["twin"] == 1)) == ["charles_de_gaulle", "heathrow"])((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# A twin is the same PLACE, not a second airport: same degrees as its home row. px is the
+# player's pan, so the wrapped offset cannot be pinned; the degrees can, and they are what the
+# hover and the board key off.
+CHECK (lambda g: all(m["lon"] == first([h for h in g if h["id"] == m["id"] and h["twin"] == 0])["lon"] and m["lat"] == first([h for h in g if h["id"] == m["id"] and h["twin"] == 0])["lat"] for m in g if m["twin"] == 1))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# THE CURSOR, on the copy. Before #1324 this pixel knew about Charles de Gaulle and Schiphol and
+# nothing about Heathrow, because the thing under the cursor was not in the list.
+CHECK (lambda ls: len(ls) == 1 and "site: [runway] Heathrow" in ls[0]["label"])([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
+# Said once: the "+N here" scan walks other MARKS, and a site is not another mark next to its own
+# copy. Without the same-id skip the line reads "Heathrow (+1 here: Heathrow)" -- a sentence about
+# one airfield, which is exactly the confusion the rest of the suffix exists to prevent.
+CHECK (lambda ls: len(ls) == 1 and ls[0]["label"].count("Heathrow") == 1)([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
+# And the visible copy keeps its name: drawn, on the LEFT (its right is off the picture). This is
+# the two-pass ordering's witness -- with one pass the far-edge copy wins this strip and Heathrow
+# reports a side whose ink the player never sees.
+CHECK (lambda g: (lambda h: h["label"] == "drawn" and h["side"] == "left")(first([m for m in g if m["id"] == "heathrow" and m["twin"] == 0])))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, tmp/night14/1324_mut_singlepass.log): claim in ONE reverse pass instead of
+# home-then-copy and the seam rows swap stories -- Charles de Gaulle's copy, whose glyph sits 3.7
+# px OFF the picture, comes out label="drawn" side="left", while Heathrow's home row -- the mark
+# the player is looking at -- goes label="hidden". Six of the seven CHECKs stay green through
+# that; only the visible copy's name notices, which is why it is pinned here rather than left to
+# eyes. (An earlier build of the same single-pass code caught the other face of it at a different
+# frame: Heathrow drawn with side="right", a name 100 px past the edge under the clip, CDG's copy
+# holding the strip beside it -- tmp/night14/1324_earth.log.)
+#
+# The other door is the mechanism itself: drop the wrapped SiteMark from the build (the inline
+# triangle is gone, so the copy stops existing) and marks= falls back to 34, both twin CHECKs go
+# red, the degrees CHECK turns into a #653 vacuity note (all() over no twins), and the cursor at
+# (708,503) names Charles de Gaulle -- the neighbour -- instead. A case that only pinned the mark
+# count would call that a day. tmp/night14/1324_mut_notwin.log.

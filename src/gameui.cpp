@@ -2236,6 +2236,7 @@ void drawUIReadouts(Game &g) {
         const ImVec2 sm_img_min = ImVec2(sm_p0.x + sm_pan.x, sm_p0.y + sm_pan.y);
         const ImVec2 sm_img_max = ImVec2(sm_img_min.x + sm_img_w * sm_scale,
                                         sm_img_min.y + sm_img_h * sm_scale);
+        const float sm_img_w_s = sm_img_w * sm_scale;   // zoomed width: one seam wrap
 
         ImDrawList *dl = ImGui::GetWindowDrawList();
         dl->PushClipRect(sm_p0, sm_vp_max, true);
@@ -2407,14 +2408,19 @@ void drawUIReadouts(Game &g) {
         /* StaticBuilding::dir is a unit up in the body's ROTATING frame -- the very frame
            the map's pixels are baked in (equirect.h) -- so a site's pixel is equirectLonLat
            straight, no transform. */
+        /* The glyph's radius, needed before the marks exist: the seam test below asks
+           whether a glyph touches an edge, so the size is a property of the mark list,
+           not of the paint loop. */
+        const float sr = 5.0f;
         struct SiteMark { ImVec2 px; const std::string *name; const std::string *id;
-                          double lon, lat; bool runway; };
+                          double lon, lat; bool runway; bool twin; };
         // Reused: one entry per VAB pad on the mapped body, rebuilt every frame
         // the window is open. The name pointers are into the body's pads, which
-        // outlive the frame.
+        // outlive the frame. One entry per thing the window DRAWS (#1133's rule), so a
+        // site that straddles the seam occupies two entries -- see the wrap below.
         static std::vector<SiteMark> site_marks;
         site_marks.clear();
-        site_marks.reserve(sm_body->pads.size());
+        site_marks.reserve(sm_body->pads.size() * 2);
         for(const StaticBuilding *p : sm_body->pads) {
             if(!p->hasFlag("VAB_LAUNCH_PAD")) { continue; }
             // Driven sites have no FIXED surface lat/lon: an orbital pin would
@@ -2425,8 +2431,27 @@ void drawUIReadouts(Game &g) {
             if(p->driven()) { continue; }
             double lon, lat;
             equirectLonLat(p->dir, lon, lat);
-            site_marks.push_back({ map_px(lon, lat), &p->display_name, &p->id, lon, lat,
-                                   p->isRunway() });
+            const ImVec2 px = map_px(lon, lat);
+            site_marks.push_back({ px, &p->display_name, &p->id, lon, lat,
+                                   p->isRunway(), false });
+            /* The map's left and right edges are the SAME meridian, so a glyph that
+               touches one is half clipped and the other half belongs at the far edge.
+               That used to be a bare triangle painted inline in the loop below, which
+               the name board, the hover scan and [surfmark] never saw (#1324): pan to
+               the other side and the player gets a mark with no name anywhere near it
+               and a cursor line with no `site:` at all -- Earth's Heathrow (lon
+               359.5625) is 0.6 px off the right edge at the whole-planet view. Making
+               it a mark is what fixes all three at once, and it also makes two authored
+               sites straddling lon 0 clash on the board like any other pair instead of
+               hiding 504 px apart in image space. */
+            if(px.x - sm_img_min.x < sr || sm_img_max.x - px.x < sr) {
+                const bool off_left = px.x - sm_img_min.x < sr;
+                site_marks.push_back({ ImVec2(off_left ? px.x + sm_img_w_s
+                                                       : px.x - sm_img_w_s,
+                                              px.y),
+                                       &p->display_name, &p->id, lon, lat,
+                                       p->isRunway(), true });
+            }
         }
         /* The MARKS, published by the code that draws them. --surfmap-log's sites=
            counts the flag filter inside the BAKE (src/surfmap.cpp), which is a different
@@ -2462,8 +2487,6 @@ void drawUIReadouts(Game &g) {
                 ImGui::GetColorU32(ImVec4(1.0f, 0.92f, 0.65f, 1.0f));
             const ImU32 strip_text =
                 ImGui::GetColorU32(ImVec4(0.78f, 0.93f, 1.0f, 1.0f));
-            const float sr = 5.0f;
-            const float sm_img_w_s = sm_img_w * sm_scale;
             auto tri = [&](const ImVec2 &p, bool apex_down, ImU32 fill) {
                 const float ay = apex_down ? sr : -sr;
                 const float by = apex_down ? -sr * 0.8f : sr * 0.8f;
@@ -2502,17 +2525,41 @@ void drawUIReadouts(Game &g) {
             // zero and the rows print label="off" side="-" rather than describing a name that the
             // player asked not to see.
             if(g.surfmap.site_labels) {
+              /* Two passes, both backwards: every site at home first, then the seam
+                 copies (#1324). A twin is a courtesy -- its glyph is the sliver of a
+                 site hanging off the OTHER edge of a wrapped map -- so it must not take
+                 name ground from a mark that is wholly on the map. Measured on Earth at
+                 the whole-planet view: Charles de Gaulle sits 3.7 px inside the left
+                 edge, so its copy hangs 3.7 px outside the right one, and claiming in
+                 one pass gave THAT copy the strip Heathrow needs, then drew Heathrow's
+                 name to its right -- off the picture, under the clip. */
+              for(int pass = 0; pass < 2; ++pass) {
                 for(size_t i = site_marks.size(); i-- > 0;) {
                     const SiteMark &m = site_marks[i];
+                    if((m.twin ? 1 : 0) != pass) { continue; }
                     const ImVec2 ts = ImGui::CalcTextSize(m.name->c_str());
                     const float ty = m.px.y - ts.y * 0.5f;
                     const SurfLabelRect right{ m.px.x + sr + 3.0f, ty,
                                                m.px.x + sr + 3.0f + ts.x, ty + ts.y };
                     const SurfLabelRect left{ m.px.x - sr - 3.0f - ts.x, ty,
                                               m.px.x - sr - 3.0f, ty + ts.y };
-                    const bool right_first = right.x1 <= sm_img_max.x;
-                    const bool took = right_first ? sm_board.place(right, left, sm_want[i])
-                                                  : sm_board.place(left, right, sm_want[i]);
+                    /* A name has to be ON the picture at all. The rule used to be only a
+                       preference -- prefer the left when the right runs past the image,
+                       but use the right anyway if the left is taken -- and the "anyway"
+                       painted a name whose every glyph sat past the edge, under the clip
+                       (#1324: Heathrow is 0.6 px inside the right edge, so its name on
+                       the right is 100 px of ink the player never sees). Overlap, not
+                       containment: a name nicked by a few pixels at the border is still
+                       a readable name, and Kerbin's `antipodal_airstrip` has been drawn
+                       7 px over the left edge since #1319 -- requiring containment there
+                       drops a perfectly legible label (measured: 9 drawn becomes 7). */
+                    const bool right_in = right.x0 < sm_img_max.x
+                                       && right.x1 > sm_img_min.x;
+                    const bool left_in = left.x0 < sm_img_max.x
+                                      && left.x1 > sm_img_min.x;
+                    bool took = false;
+                    if(right_in && sm_board.claim(right)) { sm_want[i] = right; took = true; }
+                    else if(left_in && sm_board.claim(left)) { sm_want[i] = left; took = true; }
                     if(took) {
                         // Which face the name REALLY landed on, not which one was preferred: a
                         // site by the map's edge prefers its left, and the column that says
@@ -2520,24 +2567,21 @@ void drawUIReadouts(Game &g) {
                         // differ by more than 2*(sr + 3), so the compare is exact, not tolerant.
                         sm_named[i] = (sm_want[i].x0 == right.x0) ? 1 : 2;
                     } else {
-                        sm_want[i] = right_first ? right : left;
+                        // A hidden name still reports where it wanted to go, so the
+                        // row describes the attempt rather than nothing.
+                        sm_want[i] = right_in ? right : left;
                     }
                 }
+              }
             }
             dl->PushClipRect(sm_p0, sm_vp_max, true);
             for(size_t i = 0; i < site_marks.size(); ++i) {
                 const SiteMark &m = site_marks[i];
                 const ImU32 fill = m.runway ? strip_fill : site_fill;
+                // No seam special case here: the wrapped copy arrived as its own
+                // SiteMark (see the build above), so it paints, claims name ground
+                // and answers the cursor exactly like the copy at home (#1324).
                 tri(m.px, m.runway, fill);
-                /* A site within a glyph of an edge is half clipped, and the map's edges are the
-                   SAME meridian, so the other half belongs on the far side. The seam is at the
-                   zoomed image's left/right edges (sm_img_min/max). */
-                if(m.px.x - sm_img_min.x < sr || sm_img_max.x - m.px.x < sr) {
-                    const ImVec2 q(m.px.x < sm_img_min.x + sm_img_w_s * 0.5f
-                                       ? m.px.x + sm_img_w_s : m.px.x - sm_img_w_s,
-                                   m.px.y);
-                    tri(q, m.runway, fill);
-                }
                 const char *nm = m.name->c_str();
                 const SurfLabelRect &want = sm_want[i];
                 const bool draw_label = sm_named[i] != 0;
@@ -2548,10 +2592,16 @@ void drawUIReadouts(Game &g) {
                 // side= differing is what says they are two readable names rather than one smear.
                 const char *side_s = sm_named[i] == 1 ? "right" : (sm_named[i] == 2 ? "left" : "-");
                 if(sm_pub_due) {
+                    /* marks= counts DRAWN copies, so a site that straddles the seam is
+                       counted twice and twin= says which row is which. Without the
+                       column the count looks like a site appeared out of nowhere; with
+                       it a case can still pin "every id once" over the untwinned rows. */
                     printf("[surfmark] t=%.1fs body=\"%s\" marks=%d id=\"%s\" "
-                           "kind=\"%s\" label=\"%s\" side=\"%s\" lon=%.4f deg lat=%.4f deg\n",
+                           "kind=\"%s\" label=\"%s\" side=\"%s\" twin=%d "
+                           "lon=%.4f deg lat=%.4f deg\n",
                            g.time, sm_body->name.c_str(), (int)site_marks.size(),
                            m.id->c_str(), m.runway ? "runway" : "pad", label_s, side_s,
+                           m.twin ? 1 : 0,
                            m.lon * 180.0 / std::numbers::pi,
                            m.lat * 180.0 / std::numbers::pi);
                 }
@@ -2708,7 +2758,10 @@ void drawUIReadouts(Game &g) {
             int under_n = 0;
             if(near != nullptr) {
                 for(const SiteMark &m : site_marks) {
-                    if(&m == near) { continue; }
+                    /* By id, not by entry: a seam twin is the SAME site painted twice
+                       (#1324), and "site: Heathrow (+1 here: Heathrow)" would be a
+                       nonsense sentence about one airfield. */
+                    if(m.id == near->id) { continue; }
                     const float dx = m.px.x - near->px.x;
                     const float dy = m.px.y - near->px.y;
                     const float d2 = dx * dx + dy * dy;

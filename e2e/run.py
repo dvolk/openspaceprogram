@@ -400,7 +400,7 @@ SURFMAP_RE = re.compile(
 SURFMARK_RE = re.compile(
     r"\[surfmark\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+marks=(\d+)"
     r"(?:\s+id=\"([^\"]*)\"\s+kind=\"([^\"]*)\"\s+label=\"([^\"]*)\"\s+side=\"([^\"]*)\""
-    r"\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
+    r"\s+twin=(\d)\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
 )
 # --surfmap-log's THIRD tag: the ground-track arrow #1283 draws off the ship dot, printed
 # from the same six numbers the draw call uses (src/gameui.cpp). east/north are the COM's
@@ -1930,13 +1930,17 @@ def parse_surfmark(out):
     # marks=0 row, which is a body with nothing to mark -- an absence the case can see.
     rows = []
     for m in SURFMARK_RE.finditer(out):
-        (t, body, marks, mid, kind, label, side, lon, lat) = m.groups()
+        (t, body, marks, mid, kind, label, side, twin, lon, lat) = m.groups()
         rows.append({
             "t": float(t), "body": body, "marks": int(marks),
             "id": mid,
             "kind": kind,
             "label": label,
             "side": side,
+            # 1 for the copy of a site painted across the map's seam (#1324). marks=
+            # counts drawn copies, so a straddling site raises the count AND appears
+            # twice under one id; twin= is what keeps those two claims apart.
+            "twin": None if twin is None else int(twin),
             "lon": None if lon is None else float(lon),
             "lat": None if lat is None else float(lat),
         })
