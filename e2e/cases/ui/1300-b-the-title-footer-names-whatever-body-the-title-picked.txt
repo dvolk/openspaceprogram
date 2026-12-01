@@ -1,0 +1,26 @@
+# #1300's second half: the footer has to follow the PICK, not the author's favourite world. The
+# title backdrop body is chosen at random from every non-star body in the system
+# (Game::pickTitleBody, game.cpp:817 -- eighteen candidates on ksp_system.json), which is why the
+# name was never printed: nobody knew what it would be. Now the label is the same string the boot
+# line prints when the camera is parked, so whatever turns up, the two agree.
+#
+# This is the case that a hardcoded "(Kerbin)" would pass case 1300-a with and fail here. It also
+# pins the shape -- one parenthesised row in the title column, no more -- because a footer that
+# grows a second name is a different design decision than the one the ticket asked for.
+NAME the-title-footer-names-whatever-body-the-title-picked
+CLAIM With no --title-body, the parenthesised line on the title menu names the body the backdrop camera was parked on, whatever the random pick turned out to be.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --timeout 5 --ui-list 1500
+EXPECT [title] backdrop:
+# The pick is a body of THIS system, not the star the system hangs on.
+CHECK re.search(r"\[title\] backdrop: (?!Kerbol)\S+", out)
+# Exactly one parenthesised row in the title column.
+CHECK (lambda br: len(br) == 1)([r for r in uilist if r["window"] == "Title Menu" and r["label"].startswith("(") and r["label"].endswith(")")])
+# And it is the picked body, verbatim, in brackets. The boot line puts the distance after a comma
+# and a "(pinned)" tag when --title-body named it; neither belongs in the compare.
+CHECK (lambda m: m is not None and any(r["label"] == "(%s)" % m.group(1).replace(" (pinned)", "") for r in uilist if r["window"] == "Title Menu"))(re.search(r"\[title\] backdrop: ([^,]+),", out))
+FORBID error:
+FORBID FAILED
+# MUTATION (measured, tmp/night14/e2e_1300_mut.log): print a literal "(Kerbin)" instead of
+# backdrop->name and this case goes red on the third CHECK while 1300-a -- which pins Kerbin by
+# flag -- stays green. That is the whole reason for running with no --title-body.

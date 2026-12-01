@@ -1,0 +1,48 @@
+# #1300: "Display which body is being shown on the title menu." The title screen is not a black
+# card -- the camera is parked over a body (Game::pickTitleBody, game.cpp:817), and it picks one at
+# random from every non-star body in the system. On `ksp_system.json` that is eighteen candidates,
+# so a player can sit on the title looking at Shay or Dres and have no way to ask what they are
+# looking at. The ask: name it, under the version string, in parentheses.
+#
+# The same footer now sits under the hub menu too -- the ticket's "maybe also on space center scene"
+# -- where the body is not a mystery but the answer is still worth having: the hub frames home
+# (spaceCenterEnter, scene.cpp:71), and the line is the same fact stated once in the same place.
+#
+# Both menus share one shell (drawMenuWindow, gameui.cpp), so the name is handed in per scene rather
+# than guessed by the shell: the title hands over g.titleBody, the hub hands over g.home. The label
+# is a button like every other row in these menus, which is what makes it a row a --ui-list dump can
+# read -- plain ImGui::Text would be invisible to the harness (#601's rule).
+#
+# What this pins, and what it deliberately does NOT: that the name is present, that it is the ONE
+# body the picture is standing on, and that it is in the footer column just under the version. It
+# does not pin the pick -- that is 1300-b, which runs with no --title-body and checks the label
+# against whatever the pick turned out to be.
+NAME title-and-hub-name-the-world-behind-them
+CLAIM The title menu and the Space Center menu each print the body their backdrop camera stands over, in a gray line under the version string.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --title-body Kerbin
+ARGS --timeout 8 --ui-list 1500 --ui-list 7000
+ARGS --ui-click 3000,"Title Menu/New Game"
+ARGS --ui-click 4200,"New Game/Start"
+EXPECT [spacecenter] entered
+EXPECT window="Title Menu" label="(Kerbin)"
+# Title first, then the hub after the scripted New Game -> Start. Dumps are tagged with their loop
+# time, so "the same line in both menus" is a CHECK and not an adjective.
+CHECK any(r["window"] == "Title Menu" and r["label"] == "(Kerbin)" and r["t"] < 3.0 for r in uilist)
+CHECK any(r["window"] == "Game Menu" and r["label"] == "(Kerbin)" and r["t"] > 6.0 for r in uilist)
+# IN THE FOOTER, not just anywhere: the same column as the version row and directly below it. Two
+# rows that share x0 and sit 4 px apart vertically are one footer; the same string in the middle of
+# the menu would be a different design and should fail this.
+CHECK (lambda vs, bs: len(vs) >= 1 and len(bs) >= 1 and all(b["rect"][0] == v["rect"][0] and b["rect"][2] == v["rect"][2] and 0 < b["rect"][1] - v["rect"][3] <= 8 for v in vs for b in bs))([r for r in uilist if r["window"] == "Title Menu" and r["label"].startswith("v0.")], [r for r in uilist if r["window"] == "Title Menu" and r["label"] == "(Kerbin)" and r["t"] < 3.0])
+# And the name is the backdrop's, not a string the menu invented: the boot line that says which body
+# the camera was parked on must agree with the label. That line carries a trailing "(pinned)" when
+# --title-body named it, so the pin word comes off before the compare.
+CHECK (lambda m: m is not None and any(r["label"] == "(%s)" % m.group(1).replace(" (pinned)", "") for r in uilist if r["window"] == "Title Menu"))(re.search(r"\[title\] backdrop: ([^,]+),", out))
+FORBID error:
+FORBID FAILED
+# WHAT THIS CASE CANNOT SEE, and the case that can: pin the footer to a literal "(Kerbin)" instead
+# of `backdrop->name` and everything here stays green -- this run asks for Kerbin by flag, so the
+# lie is the truth. That mutation is measured in tmp/night14/e2e_1300_mut.log: 1300-b, which runs
+# with NO --title-body and compares the label against whatever the pick turned out to be (Bop that
+# run), goes red. Delete the line instead and both EXPECTs here go red at once, which is why the
+# wording is pinned by EXPECT and only the position by CHECK.

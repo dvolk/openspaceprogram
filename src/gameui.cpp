@@ -7830,7 +7830,8 @@ void drawForceOverlay(Game &g) {
    SetOpen must not leave a scene with no UI. */
 static void drawMenuWindow(Game &g, Win win, bool isRoot, const char *heading,
                            void (*nav)(Game &, float),
-                           void (*navBottom)(Game &, float) = nullptr) {
+                           void (*navBottom)(Game &, float) = nullptr,
+                           TerrainBody *backdrop = nullptr) {
     if(isRoot) { setWinOpen(win, true); }
     drawWin(g, win, [&] {
         bool &running = g.running;
@@ -7881,6 +7882,20 @@ static void drawMenuWindow(Game &g, Win win, bool isRoot, const char *heading,
         // The build's git version (src/version.h, `make version`), grayed as a footer.
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.55f, 0.55f, 1.0f));
         text_button(VERSION);
+        /* #1300: WHICH world the picture behind this menu is standing on. The title pick is a
+           random non-star body (Game::pickTitleBody) and the hub frames the home body, so on a
+           system with eighteen candidates a player can spend a session looking at a planet they
+           have never seen and have no way to ask the name of. One gray line, under the version.
+           Not a readout of the camera's live angle: the name of the BODY, which is what the
+           backdrop is a picture OF. */
+        if(backdrop != nullptr) {
+            char where[128];
+            const int wn = snprintf(where, sizeof where, "(%s)", backdrop->name.c_str());
+            // A cut name would print a body that is not in the system at all. Names are short
+            // today; a system file is player-authored, so the bound is asserted, not assumed.
+            assert(wn > 0 && wn < (int)sizeof where);
+            text_button(where);
+        }
         ImGui::PopStyleColor();
     });
 }
@@ -7978,14 +7993,16 @@ static void navSpaceCenterExit(Game &g, float bw) {
     }
 }
 
-// The two menus: one shell, one heading + nav block each, both Root.
+// The two menus: one shell, one heading + nav block each, both Root. Each hands the shell the
+// body its scene frames as a backdrop (#1300): the title picks one per system, the hub stands
+// over home.
 void drawTitleMenu(Game &g) {
-    drawMenuWindow(g, W_TitleMenu, true, "Open Space Program", navTitle);
+    drawMenuWindow(g, W_TitleMenu, true, "Open Space Program", navTitle, nullptr, g.titleBody);
 }
 
 void drawSpaceCenterMenu(Game &g) {
     drawMenuWindow(g, W_SpaceCenterMenu, true, "Space Center", navSpaceCenter,
-                   navSpaceCenterExit);
+                   navSpaceCenterExit, g.home);
 }
 
 /* The hub's top bar: home calendar clock, science recovered, vessels out (free
