@@ -1,0 +1,106 @@
+NAME hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart
+CLAIM A hull flying toward Frankfurt from Heathrow gets an HSI card whose place mark rides the top index while its course line sits 96 deg away 653 km out, and whose ground track is read in the hull's own plane, so the dot sits beside the mark rather than degrees off it.
+KIND invariant
+# #1291, and the ticket is right on both counts. Four comments in this tree (src/hsi.h,
+# gameui.cpp twice) quote the same headline pair -- the approached end flown at **196.6** with
+# the field lying at **99.9**, 97 deg apart on the Heathrow -> Frankfurt leg -- and until this
+# case NOTHING in the test tree produced either number. Every HSI bed was Kerbin at KSC's lat
+# 0.34, where sin(lat) is 0.006 and the two frames a bearing can be taken in sit 0.002 deg
+# apart. A mark rebuilt from the deck's plane, or a designation taken in the wrong frame, kept
+# all of them green.
+#
+# THE BED, and one correction to the ticket's own repro: its combo path is stale. The site
+# rows carry #1282's prefixes, so the click is `##Combo_00/[runway] Frankfurt`, and no
+# --ui-scroll is needed -- the combo opens tall enough that Frankfurt is at its own rect
+# (758,754-1017,772 in the --ui-list dump). Pasting the ticket's `##Combo_00/Frankfurt` gives
+# thirteen rows of `why=notarget`, which is how I know: that is what the first attempt printed.
+# The EXPECT on the window label below is what stops this failing quietly again -- a combo path
+# that lands on nothing still produces a perfectly shaped log full of refusals.
+#
+# So: a hull in the air at 8000 m over Heathrow (lat 51.47, lon -0.4668), nose at 100,
+# Frankfurt picked. 653 km of England, France and Germany in between, at the latitude where
+# meridian convergence is real rather than a rounding. Why 8000 m: Earth's relief under this
+# bed is 6531 m, and the loader says so rather than letting a `flying-low` bed fly through the
+# mountains -- `error: alt 3000 m is under Earth's relief (6531 m above the datum)`. And the
+# system has to be named: the default is ksp_system, whose 18 bodies do not include Earth, so
+# forget --system and the run dies at `unknown body 'Earth'` and every CHECK below walks an
+# empty hsi list.
+#
+# WHAT THE CARD SAYS ON EVERY MEASURED TICK, which is the point of the whole thing. The strip's
+# LINE is at 196.6 (runway 20, the end that hull would land on), the place mark is at 100.7 --
+# and the hull is flying at 100, so the lozenge sits under the index, at the top of the card,
+# where the pilot is already looking. Two marks, 96 deg apart, one of them answering "which way
+# is the airport" and the other "which way would a landing be flown". On Kerbin no bed can show
+# both at once: flight/1243-b is straight in, so its two answers ARE the same number, and
+# flight/1286-a is 5.2 km to the side.
+#
+# THE VERTICAL HALF IS NOT PINNED, on purpose. The same rows read `above=-25609`,
+# `glide=-26294`, `path=-62.94`, `cdig=-1.00`, `osgn=4` -- a hull at 8000 m, 25.6 km below the
+# runway's tangent plane, glidescope bar pegged, four chevrons of emphasis. That is the deck's
+# tangent plane doing what a tangent plane does at 653 km, and it is #1341, filed alongside
+# this case; pinning those figures here would freeze that bug into a witness. Every horizontal
+# answer on the row is right, and this case pins those.
+#
+# Not pinned here either, because tests/test_hsi.cpp reaches it better: that bearDeg is the
+# great circle's initial bearing, and the hull/deck frame gap in degrees. What this case buys
+# is that the gap is absent from a FIGURE THE GAME PRINTS -- see the trk pin, whose bound is
+# inside the ~7 deg the deck's plane would have added.
+ARGS --system res/systems/solar_system.json --hsi-log --time-accel 1 --timeout 8 --startship racer,res/ships/racer.json,Earth,flying-low,lat=51.47,lon=-0.4668,alt=8000,speed=90,heading=100
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1700,"Target/HSI"
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/[runway] Frankfurt"
+ARGS --ui-list 4500
+EXPECT [uilist] window="HSI" label="racer -> Frankfurt"
+EXPECT [uilist] window="Target" label="HSI"
+CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
+CHECK all(r["pad"] == "Frankfurt" for r in hsi if r["why"] == "measured")
+# Range pins, not tick pins: the sim is not tick-reproducible at 2 Hz, and the hull is covering
+# ~113 m of the 653 km every second (clos= prints +116.7 falling to +112.8). Measured 653318.8
+# m at the first measured row and 652794.4 at the last.
+CHECK all(650000.0 < r["dist"] < 656000.0 for r in hsi if r["why"] == "measured")
+# The strip: its own heading, the approached end, the designation. 196.6 and RWY 20 on every
+# tick, because a runway's heading is a property of the runway (#1289 kept it in the deck's
+# plane for exactly this reason). This is the figure the four quoted comments call 196.6.
+CHECK all(abs(r["hdg"] - 196.6) < 0.1 for r in hsi if r["why"] == "measured")
+CHECK all(r["rwy"] == 20 for r in hsi if r["why"] == "measured")
+# The place. 100.7 with the hull 1.5 km east of the named spot; 99.9 for a hull parked at the
+# Heathrow spawn the ticket quoted, which is why this is a band rather than a figure. The band
+# is 1.5 deg wide and the two marks are 96 apart, so it cannot hide the claim.
+CHECK all(100.0 < r["bear"] < 101.5 for r in hsi if r["bear"] is not None)
+CHECK all(abs((r["bear"] - r["hdg"] + 180.0) % 360.0 - 180.0) > 90.0 for r in hsi if r["bear"] is not None)
+# The lozenge's pixels (#1253's rule: a case is blind to a mark it cannot read a pixel for).
+# On the ring at 0.86 of the card radius, and at the TOP: measured place=+2,-175 at rad=204, so
+# the mark sits 0.010 radii right of the vertical axis and 0.858 radii above the centre. rel =
+# bear - viewhdg = +0.6 deg, because the bed's heading was chosen to point at the field, and a
+# pilot flying at an airport 653 km away sees the airport mark under the index -- the one mark
+# on this card that answers the question a cross-country pilot is actually asking.
+CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
+CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
+CHECK all(abs(r["place"][0]) < 0.06 * r["rad"] and r["place"][1] < -0.80 * r["rad"] for r in hsi if r["place"] is not None)
+# The ground track, and the one pin here that has #1289 behind it. The bed asks heading 100 and
+# Earth's wind puts the hull's track at 97.3-97.4, so trk sits 2.7-2.8 deg off viewhdg and the
+# bound is 4.0. Read in the DECK's plane -- which is where this figure lived until #1289 -- it
+# lands ~7 deg round the other way, outside that bound: convergence on 653 km at lat 51, the
+# same ~7 deg tests/test_hsi.cpp pins in degrees. So this is the in-game half of that pin: a
+# regression that puts the dot back in the airport's frame goes red here, at the range where it
+# matters, on the figure the card actually plots its drift dot from.
+CHECK all(r["trk"] is not None and abs(r["trk"] - r["viewhdg"]) < 4.0 for r in hsi if r["why"] == "measured")
+# And the two marks agree with each other where they should: a hull flying AT the field has its
+# drift dot beside the field's mark. Measured trk 97.3 against bear 100.7 -- 3.4 deg, which is
+# the wind's doing, not the frame's. The pixels say the same thing from the other direction:
+# place=+2,-175 against crab=-8,-159, 19 px apart on a 204 px rose.
+CHECK all(abs(r["trk"] - r["bear"]) < 5.0 for r in hsi if r["trk"] is not None and r["bear"] is not None)
+CHECK all((r["place"][0] - r["crab"][0]) ** 2 + (r["place"][1] - r["crab"][1]) ** 2 < (0.15 * r["rad"]) ** 2 for r in hsi if r["place"] is not None and r["crab"] is not None)
+# The localizer is still the localizer, and at this range it is blunt rather than subtle: 652.7
+# km ACROSS the extension line and 13.1 km along it is 88.85 deg of course error, 44 full
+# scales of it, so the bar is pinned at its edge with four chevrons outside the box. Nothing
+# here is broken -- it is the correct answer to "would I be landing on this runway right now",
+# asked from England of a runway in Germany. Printed because the strip's half of the card is
+# what a reader might otherwise assume the place mark replaced.
+CHECK all(r["off"] > 85.0 and r["off"] < 92.0 for r in hsi if r["why"] == "measured")
+CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
+CHECK all(r["latx"] < 0.0 for r in hsi if r["why"] == "measured")
+CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
+FORBID error:
+FORBID FAILED

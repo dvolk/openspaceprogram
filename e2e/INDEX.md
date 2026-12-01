@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 551 |
+| `invariant` | a behaviour or a player route the game must keep | 552 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **655** |
+| | **total** | **656** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (252)
+## flight (253)
 
 | case | kind | pins |
 |---|---|---|
@@ -273,6 +273,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1286-a-hsi-card-marks-the-place-as-well-as-the-heading.txt` | invariant | A hull sitting off to the side of its strip gets an HSI card that marks the way to the deck as well as the way a landing at the approached end is flown: the lozenge rides the rose ring at the bearing to the deck, some 87 deg from the course line, and the two figures cannot be mistaken for one another. |
 | `flight/1290-a-drag-row-says-which-way-across-the-hull-the-air-pushes.txt` | invariant | The [drag] row resolves the whole aero force on the hull's own axes (Fright=/Fup=/Fnose=), those three close against \|F\| on every billed row, and on a hull stood broadside to an authored wind the across-hull push is positive (pilot's right) and rises with airspeed. |
 | `flight/1290-b-a-hull-pointed-into-the-wind-gets-no-side-push.txt` | invariant | With the hull stood along Earth's authored surface wind (O'Hare, spawn hdg 91.4), the [drag] row's across-hull force stays under a tenth of the total aero force that row bills at every airspeed the run reaches (tas 5.5 to 105 m/s) -- the mirror of the JFK rows, which sit over half -- and Beta stays inside 2 deg. |
+| `flight/1291-a-hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart.txt` | invariant | A hull flying toward Frankfurt from Heathrow gets an HSI card whose place mark rides the top index while its course line sits 96 deg away 653 km out, and whose ground track is read in the hull's own plane, so the dot sits beside the mark rather than degrees off it. |
 | `flight/1301-d-a-pushed-flights-pitch-stops-ride-the-snapshot.txt` | invariant | Resume Flight must keep the pitch a flight parked at its deck stop, even after an excursion with a narrower band. |
 | `flight/1302-a-a-drawn-strut-wears-its-sleeve.txt` | golden | A painted geared hull draws an oleo sleeve spanning exactly the air its struts slide. |
 | `flight/1305-a-gear-latch-refuses-while-bearing.txt` | golden | A hull that is bearing on its gear cannot stow it -- parked or rolling -- and the springs keep carrying it. |

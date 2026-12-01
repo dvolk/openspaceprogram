@@ -132,9 +132,12 @@ struct Read {
        the question the course needle does NOT. The needle says which way a landing at the
        approached end is FLOWN, and a pilot who reads that as "where the airport is" is far
        out: on Heathrow -> Frankfurt the card prints a needle of 196.6 with the field lying
-       at 99.9, 97 deg apart. A real HSI carries both needles; this one carried only the
-       first, and its one mark that did point at the place was a world-space billboard off
-       the instrument (#1157).
+       at 100.7, 96 deg apart -- both figures printed on every measured tick of
+       flight/1291-a, which flies that leg at 8 km rather than quoting it. (A hull parked at
+       the Heathrow spawn 1.5 km back along the leg lies at 99.9; the field's bearing moves
+       with the hull, which is the point.) A real HSI carries both needles; this one carried
+       only the first, and its one mark that did point at the place was a world-space
+       billboard off the instrument (#1157).
        MEASURED AT THE HULL, not at the deck. Rotating-frame positions are body-centred
        (frame.h), and two ground points' verticals are not parallel: over the 650 km of
        Heathrow -> Frankfurt the two horizontal planes differ by ~7 deg of meridian

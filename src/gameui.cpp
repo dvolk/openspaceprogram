@@ -7018,9 +7018,10 @@ struct HsiDrawn {
    place   an open lozenge -- a square set on its points -- ON the rose ring at bearDeg -
            heading, in the target billboard's green: the direction the strip LIES, which is
            not the direction a landing is flown. On a cross-country leg the two are near a
-           right angle -- Heathrow -> Frankfurt, the field lying at 99.9 with the approached
-           end flown at 196.6 -- and the card answered only the second while the player was
-           asking it the first (#1286). An Earth leg, and the only place that gap shows: at
+           right angle -- Heathrow -> Frankfurt, the field lying at 100.7 with the approached
+           end flown at 196.6, both printed every tick by flight/1291-a -- and the card
+           answered only the second while the player was asking it the first (#1286). An
+           Earth leg, and the only place that gap shows: at
            KSC's lat 0.34 the two frames a bearing can be taken in sit 0.002 deg apart. Same green as the square out the window, so the two
            read as one target. Like the course line it is a fixed bearing, so it holds still
            while the hull turns and the rose comes round under it; what it never follows is
