@@ -21,15 +21,15 @@
 # suspension gets to answer back.
 #
 # Measured, five rows over 5 s (--timeout 5 --info-log --orbit-interval 1, no
-# --sim-steps): sit="landed" every row at alt_agl 2.183 m and alt_asl 84.371 m, lat
-# -30.99998 / lon 90.28661. roll stays inside a degree the whole run (-0.24 at t=1,
-# settling to -0.71) -- that is faceAlong keeping the wings level on the strip's long
-# axis, and it is the figure the racer's walk used to hide, so it is now a CHECK.
-# pitch arrives at 4.40 deg and settles to 4.06 nose-up, which is NOT the site: the
-# spawn puts the airframe level on the deck and the gear stance decides the rest
-# (#1293 is the sizing question behind that tilt). The deck itself is close to flat --
-# test_buildings measures 0.26 m across antipodal_airstrip's whole footprint, the
-# flattest of the five new strips.
+# --sim-steps): sit="landed" every row, alt_agl 2.18469 falling to 2.18341 m and alt_asl
+# 84.3722 to 84.3709 m, lat -30.999974 / lon 90.286613. roll stays inside a degree the whole
+# run (-0.247 at the first row, settling to -0.703) -- that is faceAlong keeping the wings
+# level on the strip's long axis, and it is the figure the racer's walk used to hide, so it is
+# now a CHECK. pitch reads 4.346 at the first row (t=0.9, mid-settle: the true peak is earlier
+# than the first sample) and settles to 4.061 nose-up, which is NOT the site: the spawn puts
+# the airframe level on the deck and the gear stance decides the rest (#1293 is the sizing
+# question behind that tilt). The deck itself is close to flat -- test_buildings measures
+# 0.26 m across antipodal_airstrip's whole footprint, the flattest of the five new strips.
 #
 # hdg= carries the heading lesson the site table's note warns about. heading_deg
 # spins the mesh's long axis about local up, and faceAlong picks which world axis
@@ -39,9 +39,13 @@
 # 15: the axis pick put local +X along WEST here). Both are the ship and the mesh
 # agreeing, because the spawn reads the building basis rather than the number. Pinning
 # the figure here is what keeps that flip from becoming a surprise. It is a BAND, not
-# a point, for two reasons: a hull on wheels turns slowly on its tyres (hdg creeps
-# +0.25 deg/s here, the same weathervane #1321 measured on north_airstrip), and the
-# first row is sampled a second after the spawn, mid-settle.
+# a point, for two reasons: a hull on wheels turns slowly on its tyres, and the first row is
+# sampled a second after the spawn, mid-settle. Measured creep: hdg 255.019 at t=0.9 rising to
+# 256.013 at t=4.9, so +0.247 deg/s -- the same weathervane #1321 measured on north_airstrip.
+# That puts the tight end of the band at the BOTTOM: the lower bound 254.7 sits 0.32 deg from
+# the first sample while the upper 257.5 keeps 1.5 deg even after four seconds of drift. A
+# spawn that noses a third of a degree left on the way down is a red case here, not a physics
+# change.
 NAME far-strip-spawns-nose-along-its-deck
 CLAIM A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1563 km from home, nose along the strip.
 KIND invariant

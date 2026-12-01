@@ -1060,9 +1060,9 @@ static void labelDeclutter() {
     {
         SurfLabelBoard board;
         SurfLabelRect took{};
-        check(board.place(pad, pad_l, took), "the top glyph's name takes its right");
+        check(board.place(pad, pad_l, -1e9f, 1e9f, took), "the top glyph's name takes its right");
         check(took.x0 == pad.x0 && took.x1 == pad.x1, "the preferred side, when it is free");
-        check(board.place(strip, strip_l, took), "the name under it still draws");
+        check(board.place(strip, strip_l, -1e9f, 1e9f, took), "the name under it still draws");
         check(took.x0 == strip_l.x0 && took.x1 == strip_l.x1,
               "on its glyph's other side, which is where the clean map is");
         check(board.claimed.size() == 2, "two names, two patches, no overlap");
@@ -1072,9 +1072,49 @@ static void labelDeclutter() {
         SurfLabelRect took{};
         check(board.claim(pad), "one name takes the ground to the right");
         check(board.claim(pad_l), "and another takes the ground to the left");
-        check(!board.place(strip, strip_l, took),
+        check(!board.place(strip, strip_l, -1e9f, 1e9f, took),
               "a name with neither side free is the one that drops");
         check(board.claimed.size() == 2, "and it claims nothing for itself");
+    }
+    /* The tiers, against a viewport. One glyph at x 300, names 100 px wide starting 8 px clear,
+       on a screen drawn 0..400. "Fits" outranks "is on the screen" (a name near an edge must not
+       take the overflowing side just because that is the convention), and "overlaps" outranks
+       "hidden" (Kerbin's `antipodal_airstrip` hangs 7 px over the border and reads fine). */
+    const SurfLabelRect rgt{ 308.0f, 0.0f, 408.0f, 14.0f };
+    const SurfLabelRect lft{ 192.0f, 0.0f, 292.0f, 14.0f };
+    {
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(board.place(rgt, lft, 0.0f, 1000.0f, took), "with room everywhere, the right");
+        check(took.x0 == rgt.x0, "because the right is the convention");
+    }
+    {
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(board.place(rgt, lft, 0.0f, 400.0f, took),
+              "a right that would hang 8 px off the edge takes the left");
+        check(took.x0 == lft.x0, "the side that fits beats the convention");
+    }
+    {
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(board.place(rgt, lft, 250.0f, 380.0f, took),
+              "a screen narrower than either name still gets a name");
+        check(took.x0 == rgt.x0, "clipped a little on the conventional side, not hidden");
+    }
+    {
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(board.claim({ 300.0f, 0.0f, 360.0f, 14.0f }), "a neighbour owns the conventional side");
+        check(board.place(rgt, lft, 250.0f, 320.0f, took), "so this name takes the left overlap");
+        check(took.x0 == lft.x0, "and says so in `took`");
+    }
+    {
+        // The mark is off the part of a zoomed map the player can see.
+        SurfLabelBoard board;
+        SurfLabelRect took{};
+        check(!board.place(rgt, lft, 0.0f, 150.0f, took), "a mark wholly off the view is hidden");
+        check(board.claimed.empty(), "and claims no ground for ink the clip throws away");
     }
 }
 

@@ -639,10 +639,33 @@ struct SurfLabelBoard {
         claimed.push_back(r);
         return true;
     }
-    // Take the preferred patch of map, else the back-up patch, else nothing. `took` says where.
-    bool place(const SurfLabelRect &want, const SurfLabelRect &alt, SurfLabelRect &took) {
-        if(claim(want)) { took = want; return true; }
-        if(claim(alt)) { took = alt; return true; }
+    /* Where a name may go, in the order it tries them, and `took` says which it got.
+       Four tiers rather than two, because "the right is the convention" and "the name has
+       to be on the screen" are different strengths of reason (#1324):
+         1. right, when it FITS inside [min_x, max_x];
+         2. left, when it fits;
+         3. right, when it at least OVERLAPS the screen;
+         4. left, when it at least overlaps;
+         5. nothing -- hidden, which the log spells out.
+       The old rule was only a preference (prefer the side that fits, then take the other
+       ANYWAY), so a name whose every glyph sat past the edge was claimed and drew clipped
+       ink -- 100 px of "Heathrow" past the picture. And requiring a FIT instead of an
+       overlap is too strict: Kerbin's `antipodal_airstrip` label hangs 7 px over the left
+       border and reads perfectly well (measured: containment drops it and one more, 9 drawn
+       becomes 7). min_x/max_x are the window's viewport, not the baked image: at zoom > 1
+       the image is up to 8x wider than what the player can see, and a name out there is
+       ink the clip throws away. */
+    bool place(const SurfLabelRect &right, const SurfLabelRect &left,
+               float min_x, float max_x, SurfLabelRect &took) {
+        const SurfLabelRect *order[4] = {
+            (right.x0 >= min_x && right.x1 <= max_x) ? &right : nullptr,
+            (left.x0 >= min_x && left.x1 <= max_x) ? &left : nullptr,
+            (right.x0 < max_x && right.x1 > min_x) ? &right : nullptr,
+            (left.x0 < max_x && left.x1 > min_x) ? &left : nullptr,
+        };
+        for(const SurfLabelRect *r : order) {
+            if(r != nullptr && claim(*r)) { took = *r; return true; }
+        }
         return false;
     }
     std::vector<SurfLabelRect> claimed;

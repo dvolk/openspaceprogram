@@ -2446,11 +2446,18 @@ void drawUIReadouts(Game &g) {
                hiding 504 px apart in image space. */
             if(px.x - sm_img_min.x < sr || sm_img_max.x - px.x < sr) {
                 const bool off_left = px.x - sm_img_min.x < sr;
-                site_marks.push_back({ ImVec2(off_left ? px.x + sm_img_w_s
-                                                       : px.x - sm_img_w_s,
-                                              px.y),
-                                       &p->display_name, &p->id, lon, lat,
-                                       p->isRunway(), true });
+                const ImVec2 q(off_left ? px.x + sm_img_w_s
+                                        : px.x - sm_img_w_s, px.y);
+                /* ... but only when that copy is somewhere the player can see. The map
+                   does not tile when zoomed (sm_scale runs to 8), so past scale 1 the
+                   wrapped pixel is a thousand px away, off screen: a mark out there
+                   claims name ground nobody looks at and publishes a row for ink the
+                   clip throws away. At scale 1 -- the whole-planet view where this
+                   actually bites -- the copy is always inside the viewport. */
+                if(q.x > sm_p0.x - sr && q.x < sm_vp_max.x + sr) {
+                    site_marks.push_back({ q, &p->display_name, &p->id, lon, lat,
+                                           p->isRunway(), true });
+                }
             }
         }
         /* The MARKS, published by the code that draws them. --surfmap-log's sites=
@@ -2526,13 +2533,15 @@ void drawUIReadouts(Game &g) {
             // player asked not to see.
             if(g.surfmap.site_labels) {
               /* Two passes, both backwards: every site at home first, then the seam
-                 copies (#1324). A twin is a courtesy -- its glyph is the sliver of a
-                 site hanging off the OTHER edge of a wrapped map -- so it must not take
-                 name ground from a mark that is wholly on the map. Measured on Earth at
-                 the whole-planet view: Charles de Gaulle sits 3.7 px inside the left
-                 edge, so its copy hangs 3.7 px outside the right one, and claiming in
-                 one pass gave THAT copy the strip Heathrow needs, then drew Heathrow's
-                 name to its right -- off the picture, under the clip. */
+                 copies (#1324). The copy at the site's own pixel gets first say on name
+                 ground: it is the mark the player reached by panning to that site, and
+                 it always shows at least as much of its glyph as the wrapped copy does
+                 (Heathrow's home glyph is 0.6 px inside the right edge, so 5.6 of its
+                 10 px are on screen; the copy on the left shows 4.4. Charles de Gaulle's
+                 copy shows 1.3). Measured with a single claim pass, on Earth at the
+                 whole-planet view: CDG's copy -- 3.7 px outside the right edge, a sliver
+                 of a sliver -- took the strip beside Heathrow, and Heathrow's own row
+                 came back label="hidden". */
               for(int pass = 0; pass < 2; ++pass) {
                 for(size_t i = site_marks.size(); i-- > 0;) {
                     const SiteMark &m = site_marks[i];
@@ -2543,34 +2552,20 @@ void drawUIReadouts(Game &g) {
                                                m.px.x + sr + 3.0f + ts.x, ty + ts.y };
                     const SurfLabelRect left{ m.px.x - sr - 3.0f - ts.x, ty,
                                               m.px.x - sr - 3.0f, ty + ts.y };
-                    /* A name has to be ON the picture at all. The rule used to be only a
-                       preference -- prefer the left when the right runs past the image,
-                       but use the right anyway if the left is taken -- and the "anyway"
-                       painted a name whose every glyph sat past the edge, under the clip
-                       (#1324: Heathrow is 0.6 px inside the right edge, so its name on
-                       the right is 100 px of ink the player never sees). Overlap, not
-                       containment: a name nicked by a few pixels at the border is still
-                       a readable name, and Kerbin's `antipodal_airstrip` has been drawn
-                       7 px over the left edge since #1319 -- requiring containment there
-                       drops a perfectly legible label (measured: 9 drawn becomes 7). */
-                    const bool right_in = right.x0 < sm_img_max.x
-                                       && right.x1 > sm_img_min.x;
-                    const bool left_in = left.x0 < sm_img_max.x
-                                      && left.x1 > sm_img_min.x;
-                    bool took = false;
-                    if(right_in && sm_board.claim(right)) { sm_want[i] = right; took = true; }
-                    else if(left_in && sm_board.claim(left)) { sm_want[i] = left; took = true; }
+                    // Four tiers (fit right, fit left, overlap right, overlap left) and
+                    // the VIEWPORT as the bound, both decided in SurfLabelBoard::place --
+                    // #1324 and the unit pins in tests/test_surfmap.cpp.
+                    const bool took = sm_board.place(right, left, sm_p0.x, sm_vp_max.x,
+                                                     sm_want[i]);
                     if(took) {
                         // Which face the name REALLY landed on, not which one was preferred: a
                         // site by the map's edge prefers its left, and the column that says
                         // "right" for a name painted to its glyph's left is a lie. The two x0
                         // differ by more than 2*(sr + 3), so the compare is exact, not tolerant.
                         sm_named[i] = (sm_want[i].x0 == right.x0) ? 1 : 2;
-                    } else {
-                        // A hidden name still reports where it wanted to go, so the
-                        // row describes the attempt rather than nothing.
-                        sm_want[i] = right_in ? right : left;
                     }
+                    // No else: a dropped name draws nothing, so sm_want[i] is not read
+                    // again this frame. label="hidden" is the row's whole report.
                 }
               }
             }
@@ -2669,8 +2664,8 @@ void drawUIReadouts(Game &g) {
                 dl->AddCircle(p, 8.0f, sm_ship, 0, 1.5f);
                 trackAt(p);
                 if(near_left || near_right) {
-                    const ImVec2 p2(near_left ? p.x + sm_img_w * sm_scale
-                                             : p.x - sm_img_w * sm_scale,
+                    const ImVec2 p2(near_left ? p.x + sm_img_w_s
+                                             : p.x - sm_img_w_s,
                                     p.y);
                     dl->AddCircleFilled(p2, 5.0f, sm_ink);
                     dl->AddCircle(p2, 8.0f, sm_ship, 0, 1.5f);
@@ -2766,6 +2761,13 @@ void drawUIReadouts(Game &g) {
                     const float dy = m.px.y - near->px.y;
                     const float d2 = dx * dx + dy * dy;
                     if(d2 > kHereR2) { continue; }
+                    /* And skip a second copy of a site already counted here: the sentence
+                       is about SITES standing in one glyph, and a wrapped map draws one
+                       site twice -- counting both copies would inflate (+N) and could name
+                       the same airfield twice ("Charles de Gaulle, Charles de Gaulle",
+                       #1324). Sites that merely look alike are untouched: only an exact id
+                       match is dropped. */
+                    if(u0 != nullptr && m.id == u0->id) { continue; }
                     under_n++;
                     if(d2 < u0d) { u1 = u0; u1d = u0d; u0 = &m; u0d = d2; }
                     else if(d2 < u1d) { u1 = &m; u1d = d2; }
@@ -2897,10 +2899,17 @@ void drawUIReadouts(Game &g) {
                 // #726's kept-apart absences could silently merge again.
                 assert(wn > 0 && wn < (int)sizeof wind_s);
             }
+            /* Wrap at the window. The payload of a crowded readout is its TAIL: at the shipped
+               504 px map this row measured 920 px of text, so the "(+3 here: Charles de Gaulle,
+               Frankfurt)" names -- the only way to find a mark whose own name the declutter board
+               dropped, #1319 -- were drawn past the clip and never reached the player. The row
+               costs a second line only in the crowded case. */
+            ImGui::PushTextWrapPos(0.0f);
             uiTextDisabled("cursor: lat %+.1f  lon %.1f  elev %s%s%s%s",
                            glm::degrees(lat), glm::degrees(lon),
                            fmt_dist(sm_elev, elev_s, sizeof elev_s),
                            gt_s, wind_s, site_s);
+            ImGui::PopTextWrapPos();
         } else {
             uiTextDisabled("cursor: lat --  lon --  elev --");
         }

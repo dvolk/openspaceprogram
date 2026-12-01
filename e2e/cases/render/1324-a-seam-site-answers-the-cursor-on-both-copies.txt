@@ -15,15 +15,27 @@
 #
 # Measured at the whole-planet view of Earth (504 px picture, lon 1 deg = 1.4 px). Two sites
 # straddle: Heathrow at lon 359.5625 -- its home pixel 1211.4, i.e. 0.6 px inside the RIGHT edge,
-# so the copy sits at 707.4, half past the left one -- and Charles de Gaulle at lon 2.612, the
-# mirror of that. The cursor lands on the copy at (708,503): the first pixel the window will
-# report, because the copy's own centre is outside the widget. The line reads
+# so the copy sits at 707.4, half past the left one. The cursor probes that copy at (709,501),
+# which is the middle of the pixels that answer, measured by sweeping the probe and reading the
+# row back: x 708..710 at y 499..503 all report Heathrow; 711 names Schiphol and 505 names Charles
+# de Gaulle (the blob is 4 px across, so there is no probe with ten px of slack); x <= 707 is
+# outside the nav rect, whose left edge --ui-list publishes as 708, so it reports no `site:` at
+# all. Pick the middle and a layout shift of one pixel is still a passing case rather than a
+# mystery. The line reads
 #
-#   cursor: lat +51.4  lon 0.0  elev 25.0 m  site: [runway] Heathrow (+3 here: ...)
+#   cursor: lat +51.8  lon 0.7  elev 0.0 m  site: [runway] Heathrow (+3 here: ...)
 #
 # which is the whole ticket: a mark at the border, identified. It also says "+3", and the fourth
 # glyph in that blob is this copy -- Heathrow's sliver overlaps Schiphol by 7 px. Honest counting
 # is what 1319-c pins, and the count moved when the copy became a mark.
+#
+# And the tail of that line has to be ON THE SCREEN. It used not to be: the readout row measured
+# 920 px wide in a window 490 px across, one unwrapped line, so the "(+3 here: Charles de Gaulle,
+# Schiphol, ...)" names -- the only way to reach a mark whose own name the declutter board dropped
+# -- were drawn past the clip and never reached the player. The row now wraps at the window
+# (measured 486 px x 28 px, against the nav rect's 708..1198), costing a second line only when the
+# line is crowded, and the last two CHECKs below pin both halves of that: the row stays inside the
+# picture's width, and a crowded row is two lines tall.
 #
 # Names at the seam are a contest, and the rule that decides it: home copies claim first, then
 # the seam copies, both in reverse draw order (#1319's rule unchanged). A twin is a courtesy --
@@ -40,13 +52,16 @@ KIND invariant
 ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad
 ARGS --timeout 8 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"
-ARGS --sim-mouse 3000,0,708,503,0
+ARGS --sim-mouse 3000,0,709,501,0
 ARGS --ui-list 4200
 EXPECT [surfmark]
 CHECK last(surfmark)["marks"] == 36
 # One row per DRAWN copy: 34 at home, 2 wrapped. Both halves are pinned because they fail
 # differently -- a window that stopped wrapping says 34, a window that wrapped without saying so
-# (no twin= column) would pass the total and lose the identity of who is who.
+# (no twin= column) would pass the total and lose the identity of who is who. Which sites wrap
+# belongs to THIS window size: a glyph is a seam mark when it sits within 5 px of an edge, and the
+# picture is the content width (504 px here), so Charles de Gaulle (lon 2.612, i.e. 0.0073 of the
+# width in from the left) stops qualifying above ~689 px and the pair below becomes one.
 CHECK (lambda g: len([m for m in g if m["twin"] == 0]) == 34 and len([m for m in g if m["twin"] == 1]) == 2)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
 # Every site has exactly one home row, and the doubled ids are the two straddlers -- not a
 # site that happened to be listed twice, and not a mark that lost its home copy.
@@ -66,6 +81,14 @@ CHECK (lambda ls: len(ls) == 1 and ls[0]["label"].count("Heathrow") == 1)([r for
 # the two-pass ordering's witness -- with one pass the far-edge copy wins this strip and Heathrow
 # reports a side whose ink the player never sees.
 CHECK (lambda g: (lambda h: h["label"] == "drawn" and h["side"] == "left")(first([m for m in g if m["id"] == "heathrow" and m["twin"] == 0])))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# THE LINE FITS THE PICTURE. The nav rect is the map's own width, so a readout row that ends past
+# it is ink the clip throws away: before the wrap this row ran to x 1628 in a window whose map
+# ended at 1198, and the neighbour names -- the payload of the suffix -- were invisible.
+CHECK (lambda cs,nav: len(cs) == 1 and len(nav) == 1 and nav[0]["rect"][0] <= cs[0]["rect"][0] and cs[0]["rect"][2] <= nav[0]["rect"][2])([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]], [r for r in uilist if r["label"] == "##smnav"])
+# And it took the second line rather than being silently shortened: a crowded row is two rows of
+# text tall (28 px measured; one line is 14). A wrap that quietly became an ellipsis would keep
+# the row inside the window and still hide the same names.
+CHECK (lambda cs: len(cs) == 1 and cs[0]["rect"][3] - cs[0]["rect"][1] > 20)([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, tmp/night14/1324_mut_singlepass.log): claim in ONE reverse pass instead of
@@ -80,5 +103,5 @@ FORBID FAILED
 # The other door is the mechanism itself: drop the wrapped SiteMark from the build (the inline
 # triangle is gone, so the copy stops existing) and marks= falls back to 34, both twin CHECKs go
 # red, the degrees CHECK turns into a #653 vacuity note (all() over no twins), and the cursor at
-# (708,503) names Charles de Gaulle -- the neighbour -- instead. A case that only pinned the mark
+# (709,501) names Charles de Gaulle -- the neighbour -- instead. A case that only pinned the mark
 # count would call that a day. tmp/night14/1324_mut_notwin.log.

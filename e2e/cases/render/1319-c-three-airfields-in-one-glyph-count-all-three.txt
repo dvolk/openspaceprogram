@@ -1,4 +1,4 @@
-# #1319's crowded half, on a world that actually has one. Earth ships 34 sites -- 21 airfields
+# #1319's crowded half, on a world that actually has one. Earth ships 34 sites -- 20 airfields
 # among them -- and the whole-planet picture is 504 px across, so one degree of longitude is 1.4
 # px. Schiphol (52.2932/4.7536), Charles de Gaulle (49.0548/2.612) and Frankfurt (50.0184/8.5406)
 # sit 4.4 px and 6.2 px apart, which is inside one glyph of one another. The hover line is what
@@ -50,15 +50,29 @@ CHECK last(surfmark)["marks"] == 36
 CHECK (lambda ls: len(ls) >= 1 and all("(+3 here:" in r["label"] and "Schiphol" in r["label"] and "Charles de Gaulle" in r["label"] and "Frankfurt" in r["label"] for r in ls))([r for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
 # And the number the line prints is the number of names it lists plus the ones it had to leave
 # out, not an iteration artifact: read the count back out of the row itself.
-CHECK (lambda ns: len(ns) == 1 and ns[0] == 3)([int(re.search(r"\(\+(\d+) here", r["label"]).group(1)) for r in uilist if "site:" in r["label"]])
+CHECK (lambda ns: len(ns) == 1 and ns[0] == 3)([int(re.search(r"\(\+(\d+) here", r["label"]).group(1)) for r in uilist if "cursor:" in r["label"] and "site:" in r["label"]])
 # THE SEAM, home copy. Heathrow's glyph is at lon 359.5625, against the right edge, so its name
 # took the left-hand patch; a column that reported the preferred side instead of the taken one
 # says "right" here and is describing a name painted the other way. twin=0 picks the copy at the
 # site's own pixel -- since #1324 the id appears twice in a frame, so an unfiltered [0] would be
 # a coin flip about which copy a pin is talking to.
 CHECK (lambda g: (lambda h: h["label"] == "drawn" and h["side"] == "left")(first([m for m in g if m["id"] == "heathrow" and m["twin"] == 0])))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
+# FIT BEATS CONVENTION. `barreira_do_inferior` (lon 324.8) sits 49 px from the right edge of a 504
+# px picture, and its name is about 2.5x that wide (this font put a Kerbin strip's name at 124 px
+# in #1319's measurements), so the conventional side would hang
+# most of it off the picture; the left is clean, and that is the side it takes. The intermediate
+# #1324 cut dropped the fit tiers along with the containment gate it replaced and this row came
+# back side="right" -- a shipped name going from fully readable to a stub, with no CHECK anywhere
+# to notice (tmp/night14/1324_earth3.log has that row). The four tiers are pinned in
+# tests/test_surfmap.cpp; this is the shipped witness.
+CHECK (lambda g: (lambda h: h["label"] == "drawn" and h["side"] == "left")(first([m for m in g if m["id"] == "barreira_do_inferior" and m["twin"] == 0])))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
 # Crowding is arithmetic at this zoom, not a bug: 36 drawn copies, 22 names on the picture, 14 with
-# nowhere clean to go. The marks count says none of them vanished (#1133's complaint).
+# nowhere clean to go. The marks count says none of them vanished (#1133's complaint). Both numbers
+# belong to THIS window: the picture is the content width (504 px here), so a wider window moves
+# marks, names and how far a site sits from an edge. Pinning 36 rather than 34 sites is a bet that
+# exactly two Earth airfields straddle the seam at this size: a glyph is a seam mark when it is
+# within 5 px of an edge, so Charles de Gaulle -- whose glyph sits 0.0073 of the content width in
+# from the left edge -- stops touching it once the width passes ~689 px and marks= drops to 35.
 CHECK (lambda g: len([m for m in g if m["label"] == "drawn"]) >= 20 and len([m for m in g if m["label"] == "hidden"]) >= 10)((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
 FORBID error:
 FORBID FAILED

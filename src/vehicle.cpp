@@ -1283,7 +1283,11 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
            +X (the mesh is authored that way), and faceAlong rolls +Y up so the
            wings are level. It is the pitch-90 attitude below, forced by the
            SITE rather than authored per def -- a plane launches horizontal
-           without an "attitude" block. Def attitude is ignored on a runway.
+           without an "attitude" block. Def attitude is ignored on a runway for
+           a hull that has wheels; a gearless def falls through to the attitude
+           branch below, so the same site plus def means two poses depending on
+           what stands on (no shipped def authors attitude, and #1327 is the
+           open question about landing LEGS).
            An AIR platform does the same for a ship with LANDING GEAR: a
            tail-standing spaceplane is an unstable equilibrium -- it tips on
            the first physics step (the old deck carry propped it up; #851 is
