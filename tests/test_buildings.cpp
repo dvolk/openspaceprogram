@@ -122,6 +122,9 @@ static nlohmann::json read_json(const char *path) {
 struct SurveyCost {
     long samples = 0;   // terrainHeight() calls
     long vetoes = 0;    // plots the veto stopped early
+    SurveyCost &operator+=(const SurveyCost &b) {   // #1339 sums per-thread tallies
+        samples += b.samples; vetoes += b.vetoes; return *this;
+    }
 };
 
 /* Which gate a plot failed, and by how much (#1281). A sweep throws plots away
@@ -376,9 +379,12 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 //
 //   build/<arch>/tests/test_buildings --survey BODY
 //       [--size LEN,WID] [--near LAT,LON,RADIUS_KM] [--budget M] [--grade M]
-//       [--az-step DEG] [--limit N]
+//       [--az-step DEG] [--grid DEG] [--jobs N] [--limit N]
 //       or --at LAT,LON[,HEADING] (repeatable) to grade asked points instead
-//       of sweeping a lattice (#1281)
+//       of sweeping a lattice (#1281). --grid pins the lattice so widening --near
+//   searches more ground at the same phase instead of moving every point off the
+//   places already measured (#1340); --jobs splits the lattice rows over cores and
+//   costs nothing but cores, so it stays off unless asked for (#1339).
 //
 // Where a strip can go is the same question check_pad_grounding asks about a
 // shipped site: the deck must not step more than the strip budget from one end
@@ -391,11 +397,12 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 // Candidates are screened on a 10 m lattice, and a candidate only takes a
 // --limit slot once the 2 m lattice the shipped check uses has graded it through
 // the same call, so what is printed is what the check would measure. --near is
-// the mode that picks a site; without it the whole body is swept at 2 deg x 15
-// deg -- 187k placements (186,792, measured), at 96 s for Kerbin and several
-// times that for a mapped body. A body carried by several shipped files is a
-// separate world each time, but terrainSignature() skips the resweep when its
-// terrain is byte-identical to one already swept.
+// the mode that picks a site; without it the whole body is swept at 2 deg over
+// 85 rows -- 15300 lattice points, 183600 placements (az 15 deg), which a whole-
+// body Kerbin sweep measures in 1.87 s on one core and 0.28 s on 8 (#1339). The
+// 2 m re-grade that follows is 0.88 s of that and runs on one core. A body
+// carried by several shipped files is a separate world each time, but
+// terrainSignature() skips the resweep when its terrain is byte-identical.
 struct SurveyAsk {
     double lat = 0.0, lon = 0.0, heading = 0.0;
     bool fixedHeading = false;
@@ -417,6 +424,7 @@ struct SurveyOpts {
     /* #1339: threads for a lattice sweep. Default 1: this tool runs beside the
        desktop it was typed on, and taking every core of a 16-core box to save an
        author twenty seconds is a trade they did not agree to. */
+    double gridDeg = 0.0;   // 0 = let the radius pick the lattice (#1340)
     int jobs = 1;
 };
 
@@ -674,12 +682,37 @@ static long gridLast(double hi, double step) { return (long)std::floor(hi / step
    Integer counters rather than `latp += step`, because a 6000-column row drifts in
    the addition and the lattice IS the point. */
 struct SurveyGrid {
+    /* How many degrees of longitude one of this grid's rows spans. A row's span
+       comes from that row's own cos(lat): one span for the whole box either cuts
+       the polar rows (the floor that used to do it surveyed ~1/10 of a 60 km disk
+       near lat 88) or sweeps useless degrees of empty space at the equator. */
+    double lonSpan(double lat) const {
+        const double clat = std::max(0.02, std::cos(lat * std::numbers::pi / 180.0));
+        return std::min(180.0, near ? arad_km / degKm / clat : 180.0);
+    }
+
     bool near;
     double alat, alon, arad_km;   // what --near draws its circle around
     double bodyR, degKm;
     double step, latlo, lathi;
+    long mlo, mhi;                // the lattice rows walked: mhi - mlo + 1 == rows
     long rows, colsWidest;        // the price: rows x the widest row in the box
 };
+
+/* The columns of one row: the multiples of step within lonspan degrees of the
+   anchor, cut to exactly one turn when the span reaches a turn. The cut matters:
+   a whole-body row asks for alon +- 180, and when the anchor is itself a multiple
+   of the step that window holds 360/step + 1 columns, because -180 and +180 are
+   the same meridian. Mun's sweep walked 85 of its 15385 points twice and scored
+   them twice (15385 lattice points against 15300 distinct ones, #1340). A half-open
+   turn loses nothing: a column beyond +-180 was never a place on the map. */
+static void rowCols(const SurveyGrid &g, double lonspan, long &nFirst, long &nLast) {
+    nFirst = gridFirst(g.alon - lonspan, g.step);
+    nLast = gridLast(g.alon + lonspan, g.step);
+    if(lonspan >= 180.0 - 1e-9) {
+        nLast = nFirst + (long)std::llround(360.0 / g.step) - 1;
+    }
+}
 
 static SurveyGrid surveyGrid(bool near, double alat, double alon,
                              double arad_km, double bodyR) {
@@ -696,14 +729,35 @@ static SurveyGrid surveyGrid(bool near, double alat, double alon,
        anything like it. */
     g.latlo = near ? std::max(-85.0, alat - arad_km / g.degKm) : -85.0;
     g.lathi = near ? std::min(85.0, alat + arad_km / g.degKm) : 85.0;
-    g.rows = gridLast(g.lathi, g.step) - gridFirst(g.latlo, g.step) + 1;
-    // The widest row any row gets is the poleward edge of the box, and one turn is
-    // the ceiling: past that the columns re-visit places the same row swept.
-    const double clatEdge = std::min(std::max(0.02, std::cos(g.latlo * std::numbers::pi / 180.0)),
-                                     std::max(0.02, std::cos(g.lathi * std::numbers::pi / 180.0)));
-    const double lonspan = std::min(180.0, near ? arad_km / g.degKm / clatEdge : 180.0);
-    g.colsWidest = gridLast(alon + lonspan, g.step) - gridFirst(alon - lonspan, g.step) + 1;
+    // The row range is counted once, here, so the price quoted before a sweep and
+    // the rows the sweep walks cannot drift apart (#1339 derived them a second time
+    // inside runSweep and nothing anywhere said they were the same numbers).
+    g.mlo = gridFirst(g.latlo, g.step);
+    g.mhi = gridLast(g.lathi, g.step);
+    g.rows = g.mhi - g.mlo + 1;
+    // The widest row any row gets is the poleward edge of the box.
+    long nFirst = 0, nLast = -1;
+    rowCols(g, g.lonSpan(g.latlo), nFirst, nLast);
+    g.colsWidest = nLast - nFirst + 1;
     return g;
+}
+
+/* Same box, another step (#1340). The automatic step is derived from the radius,
+   so widening --near replaces the lattice instead of growing it: 300 km and 400 km
+   around KSC share 124 of their 1986 points, because 400/25 km is not a whole
+   number of 300/25 km. Asking for the same --grid twice is what makes "widen and
+   keep the places already searched" true. Row and column counts are recomputed for
+   the new step rather than carried over. */
+static SurveyGrid gridAtStep(const SurveyGrid &g, double step) {
+    SurveyGrid h = g;
+    h.step = step;
+    h.mlo = gridFirst(h.latlo, h.step);
+    h.mhi = gridLast(h.lathi, h.step);
+    h.rows = h.mhi - h.mlo + 1;
+    long nFirst = 0, nLast = -1;
+    rowCols(h, h.lonSpan(h.latlo), nFirst, nLast);
+    h.colsWidest = nLast - nFirst + 1;
+    return h;
 }
 
 /* Walk the grid. Each point is snapped to the 4 dp an author pastes (#1278) and
@@ -716,15 +770,9 @@ static long surveyWalk(const SurveyGrid &g, long mFrom, long mTo,
     long visited = 0;
     for(long m = mFrom; m <= mTo; m++) {
         const double lat = snapDeg4(m * g.step);
-        // A row's longitude span comes from that row's own cos(lat): one span for
-        // the whole box either cuts the polar rows (the floor that used to do it
-        // surveyed ~1/10 of a 60 km disk near lat 88) or sweeps useless degrees of
-        // empty space at the equator.
-        const double clat = std::max(0.02, std::cos(lat * std::numbers::pi / 180.0));
-        const double lonspan = std::min(180.0,
-                                        g.near ? g.arad_km / g.degKm / clat : 180.0);
-        for(long n = gridFirst(g.alon - lonspan, g.step);
-            n <= gridLast(g.alon + lonspan, g.step); n++) {
+        long nFirst = 0, nLast = -1;
+        rowCols(g, g.lonSpan(lat), nFirst, nLast);
+        for(long n = nFirst; n <= nLast; n++) {
             /* A whole-body sweep's lattice runs alon +- 180, so a candidate west of
                the anchor arrives past a turn (Kerbin's anchor 270.2865 once printed
                422.2865). Both spellings give the same dir() and the same ground;
@@ -762,7 +810,6 @@ static long surveyWalk(const SurveyGrid &g,
    is read through const GetTerrainHeight, which is pure noise over params() and
    writes nothing (#1339). */
 struct SweepResult {
-    long rowFrom = 0, rowTo = -1;   // the lattice rows this piece walked
     std::vector<SurveySite> found;
     long visited = 0;   // lattice points inside the requested circle
     long tried = 0;     // placements: points x azimuths
@@ -771,8 +818,9 @@ struct SweepResult {
 };
 
 static void walkRange(const TerrainBody *hb, const SurveyOpts &o,
-                      const SurveyGrid &g, double azstep, SweepResult &out) {
-    out.visited += surveyWalk(g, out.rowFrom, out.rowTo,
+                      const SurveyGrid &g, double azstep,
+                      long rowFrom, long rowTo, SweepResult &out) {
+    out.visited += surveyWalk(g, rowFrom, rowTo,
                               [&](double lat, double lon, double dist) {
         for(double az = 0; az < 180.0; az += azstep) {
             SurveySite s;
@@ -785,40 +833,120 @@ static void walkRange(const TerrainBody *hb, const SurveyOpts &o,
     });
 }
 
+/* The row ranges --jobs splits a lattice across: whole rows, no row in two ranges,
+   no row missed, in row order. On its own because the sweep and the pins have to
+   agree on one formula -- while this lived only inside runSweep, the pin that was
+   supposed to check the seam restated the arithmetic and stayed green against every
+   mutation of the code it covered. An ask too small to hold a lattice point
+   (rows <= 0, #1340) and jobs larger than the row count both come out sane rather
+   than out of range. */
+static std::vector<std::pair<long, long>> sweepRanges(const SurveyGrid &g, int jobs) {
+    std::vector<std::pair<long, long>> ranges;
+    const long rows = g.mhi - g.mlo + 1;
+    if(rows <= 0) { return ranges; }
+    long parts = std::min<long>(std::max(1, jobs), rows);
+    // More threads than cores buys context switching, not sweep time. Asking for
+    // 64 on this box is a way of saying "as fast as it goes" (#1339), so the count
+    // is clamped and the header says what will actually run.
+    const unsigned hw = std::thread::hardware_concurrency();
+    if(hw > 0) { parts = std::min<long>(parts, hw); }
+    ranges.reserve((size_t)parts);
+    for(long q = 0; q < parts; q++) {
+        const long r0 = g.mlo + rows * q / parts;
+        const long r1 = g.mlo + rows * (q + 1) / parts - 1;
+        if(r1 >= r0) { ranges.emplace_back(r0, r1); }
+    }
+    return ranges;
+}
+
 static SweepResult runSweep(const TerrainBody *hb, const SurveyOpts &o,
                             const SurveyGrid &g, double azstep) {
-    const long mlo = gridFirst(g.latlo, g.step);
-    const long mhi = gridLast(g.lathi, g.step);
-    const long rows = mhi - mlo + 1;
-    const long parts = std::min<long>(std::max(1, o.jobs), std::max<long>(1, rows));
+    assert(g.mhi - g.mlo + 1 == g.rows);   // one grid, not one price and another walk
+    const std::vector<std::pair<long, long>> ranges = sweepRanges(g, o.jobs);
     SweepResult all;
-    if(parts <= 1) {
-        all.rowFrom = mlo; all.rowTo = mhi;
-        walkRange(hb, o, g, azstep, all);
+    if(ranges.size() <= 1) {
+        walkRange(hb, o, g, azstep, g.mlo, g.mhi, all);
         return all;
     }
-    std::vector<SweepResult> piece((size_t)parts);
-    for(long q = 0; q < parts; q++) {
-        piece[(size_t)q].rowFrom = mlo + rows * q / parts;
-        piece[(size_t)q].rowTo = mlo + rows * (q + 1) / parts - 1;
+    std::vector<SweepResult> piece(ranges.size());
+    /* The braces are the join. A scope guard joins when its scope ends, so if the
+       pieces were declared outside it, the merge below would read them while the
+       threads were still writing -- which is what this did the first time: a
+       whole threaded sweep came back with 0 lattice points and the #1339 pin went
+       red on it. The guard is here because a vector of joinable std::threads
+       destroys into std::terminate, and that would throw the sweep away on the one
+       path where the box was already short on threads (#1339). */
+    {
+        std::vector<std::thread> th;
+        th.reserve(ranges.size());
+        struct Joiner { std::vector<std::thread> &th; ~Joiner() {
+            for(std::thread &t : th) { if(t.joinable()) { t.join(); } } } } joiner{th};
+        for(size_t q = 0; q < ranges.size(); q++) {
+            try {
+                th.emplace_back([&, q] {
+                    walkRange(hb, o, g, azstep, ranges[q].first, ranges[q].second,
+                              piece[q]);
+                });
+            } catch(const std::system_error &) {
+                for(size_t r = q; r < ranges.size(); r++) {
+                    // the rest, on this thread
+                    walkRange(hb, o, g, azstep, ranges[r].first, ranges[r].second,
+                              piece[r]);
+                }
+                break;
+            }
+        }
     }
-    std::vector<std::thread> th;
-    th.reserve((size_t)parts);
-    for(long q = 0; q < parts; q++) {
-        th.emplace_back([&, q] { walkRange(hb, o, g, azstep, piece[(size_t)q]); });
-    }
-    for(std::thread &t : th) { t.join(); }
     // Concatenated in row order, so a threaded sweep hands the sort below the
     // same list a single job hands it and the two cannot print different answers.
     for(SweepResult &q : piece) {
         all.found.insert(all.found.end(), q.found.begin(), q.found.end());
         all.visited += q.visited;
         all.tried += q.tried;
-        all.cost.samples += q.cost.samples;
-        all.cost.vetoes += q.cost.vetoes;
+        all.cost += q.cost;
     }
-    all.parts = (int)parts;
+    all.parts = (int)ranges.size();
     return all;
+}
+
+/* What a sweep's candidates did when the 2 m lattice re-graded them, counted apart
+   from the sweep (#1339 review). The re-grade samples about 1.3e5 times a plot
+   against the screen lattice's 2.2e3, so while it counted into the sweep's SurveyCost
+   the printed figure "samples per plot measured" was a blend of two rulers: a
+   whole-body Kerbin sweep quoted 27 per plot where the sweep itself spent 13, and
+   Duna quoted 354.6 while 96 per cent of its plots stopped at their first veto. The
+   veto is what that figure prices the next sweep with, so it is the sweep's own
+   figure or nothing. On its own also because the spacing filter that runs in the same
+   loop was then invisible to --jobs: on Eve and Duna that pass is bigger than the
+   half --jobs sped up. */
+struct ExactPass {
+    std::vector<SurveySite> picks;
+    long pass = 0, rejected = 0, tooClose = 0;
+    SurveyCost cost;   // the 2 m lattice's, not the sweep's
+};
+
+static ExactPass reGradeCandidates(const TerrainBody *hb, const SurveyOpts &o,
+                                   const std::vector<SurveySite> &found,
+                                   double spacing) {
+    ExactPass ex;
+    for(const SurveySite &c : found) {
+        SurveySite s = c;
+        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, kCheckStep, &ex.cost)) {
+            ex.rejected++;
+            continue;
+        }
+        ex.pass++;
+        bool far = true;
+        for(const SurveySite &p : ex.picks) {
+            if(groundKm(p.lat, p.lon, s.lat, s.lon, hb->radius) < spacing) {
+                far = false;
+                break;
+            }
+        }
+        if(!far) { ex.tooClose++; continue; }
+        if((int)ex.picks.size() < o.limit) { ex.picks.push_back(s); }
+    }
+    return ex;
 }
 
 static long runSurvey(const System &sys, const std::string &logical,
@@ -842,7 +970,13 @@ static long runSurvey(const System &sys, const std::string &logical,
     // The lattice this sweep samples: one step (25 across the asked radius) fixes
     // the parallels and meridians, and the price line and the walk below read both
     // from it, so a sweep cannot quote one grid and walk another (#1340).
-    const SurveyGrid grid = surveyGrid(o.near, alat, alon, o.arad_km, hb->radius);
+    SurveyGrid grid = surveyGrid(o.near, alat, alon, o.arad_km, hb->radius);
+    // --grid DEG pins the lattice instead of letting the radius pick it. The auto
+    // step is radius/25, so a 300 km sweep and a 400 km sweep around one anchor do
+    // NOT share their lattice (124 of 1986 points); the same --grid twice does,
+    // which is what lets an author widen a search without moving the ground under
+    // a site they already picked (#1340).
+    if(o.gridDeg > 0.0) { grid = gridAtStep(grid, o.gridDeg); }
     const double step = grid.step;
     const double azstep = o.azstep > 0.0 ? o.azstep : (o.near ? 10.0 : 15.0);
     // Sites closer together than this are the same plateau measured twice. Kept
@@ -883,12 +1017,7 @@ static long runSurvey(const System &sys, const std::string &logical,
         }
     }
 
-    /* A whole-body sweep stops 5 deg short of the poles: at a pole the row/lon
-       box degenerates and a strip there is a polar-orbit question, not a runway
-       one. Noted because polar_pad sits at 88.8 deg, so a sweep will never
-       propose anything like it.
-
-       Each lattice point is snapped to the 4 dp a row is authored and printed at
+    /* Each lattice point is snapped to the 4 dp a row is authored and printed at
        before anything measures it. The height both halves read is a float at the
        body's radius -- terrainHeight() answers `radius + relief` in float, and at
        6.371e6 m one float step IS 0.5 m -- so moving a site a few metres can jump
@@ -914,6 +1043,14 @@ static long runSurvey(const System &sys, const std::string &logical,
     const long perPlot = plotX * plotY + plotX;   // screen grid + centreline fit
     {
         const long azs = (long)std::ceil(180.0 / azstep);
+        if(o.jobs > 1) {
+            const long got = (long)sweepRanges(grid, o.jobs).size();
+            const long asked = std::min<long>(o.jobs, grid.rows);
+            printf("[survey] --jobs %d runs %ld: %s\n", o.jobs, got,
+                   got < asked ? "this box has this many cores"
+                   : o.jobs > grid.rows ? "the lattice has only this many rows to split"
+                                        : "one range of lattice rows each");
+        }
         const double whole = (double)grid.rows * (double)grid.colsWidest * (double)azs;
         printf("[survey] at most %ld x %ld x %ld = %.4g placements, %ld ground "
                "samples each: %.3g noise evaluations, ~%.0f s on one core if "
@@ -931,13 +1068,30 @@ static long runSurvey(const System &sys, const std::string &logical,
        back in row order, so the sort and the spacing filter below cannot tell how
        many threads ran the sweep (#1339). */
     const auto sweepStart = std::chrono::steady_clock::now();
-    const SweepResult sw = runSweep(hb, o, grid, azstep);
+    SweepResult sw = runSweep(hb, o, grid, azstep);
     const double sweepSec = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - sweepStart).count();
     std::vector<SurveySite> found = std::move(sw.found);
     const long visited = sw.visited;
     const long tried = sw.tried;
-    SurveyCost cost = sw.cost;   // not const: scoreStrip counts into it (#1281 ask path)
+    const SurveyCost cost = sw.cost;
+    /* A lattice box can hold points and the sweep still measure nothing: the step
+       is derived from the radius, so a ring narrower than about half a step has no
+       multiple of it inside the circle, and a box too narrow to hold one has none
+       inside the box either. Either way the author sees "0 lattice points, 0
+       placements: 0 clear" after a header that promised a few, with nothing telling
+       them the ask was smaller than the tool's ruler (#1340). */
+    if(visited == 0) {
+        printf("[survey] nothing to measure: the %g km ask is %.4f deg wide and the "
+               "lattice step is %.4f deg (%.3g km), so the %ld x %ld box around it "
+               "holds no point that is both a multiple of the step and inside the "
+               "radius. --grid %.4f for a lattice the ask does hold, or --at "
+               "LAT,LON for one place (#1281).\n",
+               o.arad_km, o.arad_km / grid.degKm, grid.step, grid.step * grid.degKm,
+               grid.rows, grid.colsWidest,
+               std::max(0.0005, o.arad_km / grid.degKm / 25.0));
+        return 0;
+    }
     if(sw.parts > 1) {
         printf("[survey] %d jobs: the lattice rows split %d ways and were "
                "concatenated back in row order, so the list below does not depend "
@@ -965,31 +1119,16 @@ static long runSurvey(const System &sys, const std::string &logical,
        that clears 10 m can fail 2 m. All three outcomes are counted: a candidate
        dropped for spacing was never measured, and folding it into "failed the
        lattice" would credit the lattice with rejections it did not make. */
-    std::vector<SurveySite> picks;
-    long exact_pass = 0, exact_rej = 0, too_close = 0;
-    for(const SurveySite &c : found) {
-        SurveySite s = c;
-        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, kCheckStep, &cost)) {
-            exact_rej++;
-            continue;
-        }
-        exact_pass++;
-        bool far = true;
-        for(const SurveySite &p : picks) {
-            if(groundKm(p.lat, p.lon, s.lat, s.lon, hb->radius) < spacing) {
-                far = false;
-                break;
-            }
-        }
-        if(!far) { too_close++; continue; }
-        if((int)picks.size() < o.limit) { picks.push_back(s); }
-    }
+    const auto exactStart = std::chrono::steady_clock::now();
+    const ExactPass ex = reGradeCandidates(hb, o, found, spacing);
+    const double exactSec = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - exactStart).count();
     printf("[survey] %ld lattice points, %ld placements: %zu clear the budget on "
            "the %g m screen; of "
            "those %zu also clear it on the 2 m lattice the check reads, %zu fail "
            "that lattice, %zu sit within %.0f km of a site already taken; "
-           "printing %zu\n", visited, tried, found.size(), kScreenStep, exact_pass,
-           exact_rej, too_close, spacing, picks.size());
+           "printing %zu\n", visited, tried, found.size(), kScreenStep, ex.pass,
+           ex.rejected, ex.tooClose, spacing, ex.picks.size());
     /* What the sweep actually spent (#1314), next to the price printed before it
        started: the gap between the two is the veto working, and samples-per-plot
        is the figure that prices the next sweep without running it. The seconds
@@ -1003,10 +1142,19 @@ static long runSurvey(const System &sys, const std::string &logical,
            cost.samples, tried ? (double)cost.samples / (double)tried : 0.0,
            tried * perPlot, cost.vetoes, tried,
            (double)(tried * perPlot - cost.samples));
-    for(size_t k = 0; k < picks.size(); k++) {
-        printSiteRow(picks[k], o, k, alat, alon, false);
+    if(ex.pass + ex.rejected > 0) {
+        printf("[survey] exact: %.2f s, %ld samples re-grading %zu candidates on "
+               "the %g m lattice, %.0f per candidate -- not counted above, where the "
+               "figures are the %g m sweep's alone (%zu of these %zu stopped at a "
+               "veto)\n",
+               exactSec, ex.cost.samples, found.size(), kCheckStep,
+               (double)ex.cost.samples / (double)(ex.pass + ex.rejected),
+               kScreenStep, cost.vetoes, tried);
     }
-    return exact_pass;
+    for(size_t k = 0; k < ex.picks.size(); k++) {
+        printSiteRow(ex.picks[k], o, k, alat, alon, false);
+    }
+    return ex.pass;
 }
 
 // Parsed once, from argv; empty body means the survey was not asked for.
@@ -1084,6 +1232,10 @@ static long runAsk(const System &sys, const std::string &logical,
            "<= %.2f m -- asked points, each graded on the %g m lattice the "
            "shipped check reads\n", logical.c_str(), o.body.c_str(), o.len,
            o.wid, o.budget, o.budget + sag, sag, o.grade, kCheckStep);
+    if(o.jobs != 1) {
+        printf("[survey] --jobs %d does nothing here: an ask grades the places you "
+               "named, there is no lattice to split (#1281).\n", o.jobs);
+    }
     long passes = 0;
     for(size_t k = 0; k < o.at.size(); k++) {
         const SurveyAsk &ask = o.at[k];
@@ -1206,7 +1358,7 @@ static bool parseSurveyArgs(int argc, char **argv) {
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
            && a != "--limit" && a != "--grade" && a != "--az-step"
-           && a != "--jobs") {
+           && a != "--grid" && a != "--jobs") {
             return false;
         }
         const std::vector<double> v = takeNums(argc, argv, i, want);
@@ -1222,6 +1374,12 @@ static bool parseSurveyArgs(int argc, char **argv) {
                 return false;
             }
             g_survey.limit = (int)v[0];
+        }
+        if(a == "--grid") {
+            /* Degrees, and bounded: below the 2 m check lattice or above a 20 deg
+               world the author meant something else (#1340). */
+            if(v[0] < 0.001 || v[0] > 20.0) { return false; }
+            g_survey.gridDeg = v[0];
         }
         if(a == "--jobs") {
             /* A thread count is a count, not a measurement: 1.5 jobs and 1e9 jobs
@@ -1244,7 +1402,7 @@ static bool parseSurveyArgs(int argc, char **argv) {
            && g_survey.budget > 0.0 && g_survey.grade >= 0.0
            && (g_survey.azstep == 0.0
                || (g_survey.azstep >= 0.5 && g_survey.azstep <= 90.0))
-           && g_survey.limit > 0 && g_survey.jobs >= 1 && g_survey.arad_km > 0.0
+           && g_survey.limit > 0 && g_survey.arad_km > 0.0   // jobs: checked inline
            && g_survey.arad_km <= 20000.0
            && std::fabs(g_survey.alon) <= 360.0;
 }
@@ -1254,8 +1412,8 @@ int main(int argc, char **argv) {
         if(std::string(argv[1]) != "--survey") {
             printf("usage: %s [--survey BODY [--size LEN,WID] "
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
-                   "[--budget M] [--grade M] [--az-step DEG] [--limit N] "
-                   "[--jobs N]]\n", argv[0]);
+                   "[--budget M] [--grade M] [--az-step DEG] [--grid DEG] "
+                   "[--jobs N] [--limit N]]\n", argv[0]);
             return 1;
         }
         if(argc < 3) {
@@ -1792,8 +1950,10 @@ int main(int argc, char **argv) {
         };
         std::set<long long> fineWide;
         long fineN = 0;
-        SurveyGrid wideBoxFine = g900;
-        wideBoxFine.step = g300.step;   // the 900 km box, sampled at the 300 km unit
+        // The 900 km box sampled at the 300 km unit. gridAtStep, not a step
+        // assignment: the row and column counts cached in the grid are its step's
+        // too, and a hand-edited one would price and walk two different lattices.
+        const SurveyGrid wideBoxFine = gridAtStep(g900, g300.step);
         surveyWalk(wideBoxFine, [&](double lat, double lon, double) {
             fineWide.insert(key(lat, lon)); fineN++;
         });
@@ -1826,7 +1986,14 @@ int main(int argc, char **argv) {
         CHECK(inside > 50, "the two sweeps share 222 points of ground");
         CHECK(onNarrow == inside, "and they are looking at the same places there");
         // The printed price is rows x the widest row x azimuths, so the ceiling
-        // has to be a ceiling over what the walk visits.
+        // has to be a ceiling over what the walk visits. Pinned on the numbers
+        // themselves: narrowN <= rows * colsWidest is true by construction here (the
+        // circle only removes points), so it said nothing about a price block that
+        // counted rows a different way from the walk (#1339 did exactly that).
+        CHECK(g300.rows == 50 && g300.colsWidest == 57,
+              "the price quotes 50 rows x 57 columns at lat 20 on Kerbin");
+        CHECK(g300.mhi - g300.mlo + 1 == g300.rows,
+              "and the rows it quotes are the rows the walk loops over");
         CHECK(narrowN <= g300.rows * g300.colsWidest, "the price line cannot under-quote the walk");
 
         // The same two grids walked the old way -- from each box's own edge,
@@ -1850,28 +2017,93 @@ int main(int argc, char **argv) {
         CHECK(oldNarrow.size() > 1000, "the old narrow box walked 2697 points");
         CHECK(oldShared == 0, "and not one of them (of 2697) was a point the old wide sweep walked");
 
+        // A whole-body row spans a whole turn, so the columns have to stop at one
+        // turn. They used to run alon +- 180, and when the anchor is itself a
+        // multiple of the step -- every body with no VAB_LAUNCH_PAD defaults to lat
+        // 0, lon 0, and 0 is a multiple of any step -- that window holds 360/step + 1
+        // columns. -180 and +180 are the same meridian, so Mun's sweep walked 85 of
+        // its points twice and scored them twice: the header said 85 x 181 and the
+        // results said 15385 lattice points against 15300 distinct ones (#1340).
+        {
+            const SurveyGrid wb = surveyGrid(false, 0.0, 0.0, 0.0, Rk);
+            CHECK(wb.step == 2.0 && wb.rows == 85, "whole-body: 2 deg rows to 84 deg");
+            CHECK(wb.colsWidest == 180, "and 180 columns, not 181");
+            std::set<long long> seenPt;
+            long walked = 0, twice = 0;
+            surveyWalk(wb, [&](double lat, double lon, double) {
+                walked++;
+                if(!seenPt.insert(key(lat, lon)).second) { twice++; }
+            });
+            CHECK(walked == 15300, "the whole-body lattice is 85 x 180 = 15300 points");
+            CHECK(twice == 0, "and no place on it is walked, let alone scored, twice");
+        }
+
+        // --grid: the flag that makes widening keep the places already searched.
+        // The automatic step is the radius / 25, so two nearby radii do NOT share a
+        // lattice -- 300 km and 400 km around KSC have 124 points in common out of
+        // 1986, which is the same complaint #1340 was about, one floor down. Ask for
+        // one step and the containment is exact.
+        {
+            const SurveyGrid g400 = surveyGrid(true, 0.34377, 270.2865, 400.0, Rk);
+            const SurveyGrid g400f = gridAtStep(g400, g300.step);
+            CHECK(g400.step != g300.step, "400 km picks its own unit: 1.528 vs 1.146");
+            long sharedAuto = 0;
+            std::set<long long> pts400;
+            surveyWalk(g400, [&](double lat, double lon, double) {
+                pts400.insert(key(lat, lon));
+            });
+            for(long long k : pts300) if(pts400.count(k)) sharedAuto++;
+            CHECK(sharedAuto == 124, "at their own steps, 124 of 1986 points agree");
+            long keptFixed = 0, fixedN = 0;
+            surveyWalk(g400f, [&](double lat, double lon, double) {
+                fixedN++;
+                if(pts300.count(key(lat, lon))) keptFixed++;
+            });
+            CHECK(keptFixed == narrowN, "at one --grid, every point of the 300 km sweep is in the 400 km sweep");
+            CHECK(fixedN == 3564 && fixedN > narrowN, "and it adds 1578 points of rim, not a new look at the middle");
+            CHECK(g400f.rows == 67 && g400f.colsWidest == 85,
+                  "at one step the box grows too: 50 x 57 becomes 67 x 85");
+        }
+
         // Row ranges, the seam --jobs splits on (#1339): a partition of the rows
         // has to cover the grid exactly -- no row walked twice, none skipped --
         // because the merged list's order is what the sort and the spacing filter
-        // downstream see.
-        const long mlo = gridFirst(g300.latlo, g300.step);
-        const long mhi = gridLast(g300.lathi, g300.step);
-        const long nrows = mhi - mlo + 1;
+        // downstream see. Pinned on sweepRanges itself now, the function the sweep
+        // actually calls: while the formula lived only inside runSweep this pin
+        // restated it and stayed green against every change to the partition.
+        {
+            const std::vector<std::pair<long, long>> r5 = sweepRanges(g300, 5);
+            CHECK(r5.size() == 5, "five jobs, five ranges");
+            CHECK(r5.front().first == g300.mlo && r5.back().second == g300.mhi,
+                  "the ranges start at the first row and end at the last");
+            bool seam = true;
+            for(size_t q = 1; q < r5.size(); q++) {
+                if(r5[q].first != r5[q - 1].second + 1) { seam = false; }
+            }
+            CHECK(seam, "each range begins where the one before it ended");
+            long rowsCovered = 0;
+            for(const std::pair<long, long> &rg : r5) { rowsCovered += rg.second - rg.first + 1; }
+            CHECK(rowsCovered == g300.rows, "and between them they cover all 50 rows once");
+            // jobs beyond the row count and a grid with no rows both have to come
+            // back sane rather than out of range.
+            CHECK(sweepRanges(g300, 100000).size() <= (size_t)g300.rows,
+                  "more jobs than rows asks for rows, not more");
+            const SurveyGrid tight = surveyGrid(true, 0.34377, 270.2865, 0.2, Rk);
+            CHECK(tight.rows > 0 && sweepRanges(tight, 4).size() >= 1,
+                  "a 200 m ask still partitions into ranges");
+            SurveyGrid none = g300; none.mhi = none.mlo - 1;   // no rows at all
+            CHECK(sweepRanges(none, 4).empty(), "a grid with no rows partitions into nothing");
+        }
         auto rangePoints = [&](long a, long b) {
             long n = 0;
             surveyWalk(g300, a, b, [&](double, double, double) { n++; });
             return n;
         };
-        const long whole = rangePoints(mlo, mhi);
+        const long whole = rangePoints(g300.mlo, g300.mhi);
         CHECK(whole == narrowN, "the row range is the whole walk the sweep does");
-        long split = 0;
-        for(long q = 0; q < 5; q++) {
-            split += rangePoints(mlo + nrows * q / 5, mlo + nrows * (q + 1) / 5 - 1);
-        }
-        CHECK(split == whole, "five ranges cover it exactly, no row twice or missed");
-        CHECK(rangePoints(mlo, mlo) + rangePoints(mlo + 1, mhi) == whole,
+        CHECK(rangePoints(g300.mlo, g300.mlo) + rangePoints(g300.mlo + 1, g300.mhi) == whole,
               "one row off the front, counted once");
-        CHECK(rangePoints(mhi + 1, mhi) == 0, "an empty range walks nothing");
+        CHECK(rangePoints(g300.mhi + 1, g300.mhi) == 0, "an empty range walks nothing");
     }
 
     // --- --jobs N (#1339) ---------------------------------------------
@@ -1905,6 +2137,24 @@ int main(int argc, char **argv) {
         CHECK(!parse({"--jobs", "nine"}));
         CHECK(!parse({"--jobs"}));              // nothing to take
         CHECK(parse({"--jobs", "64"}));         // the ceiling itself
+
+        /* --grid DEG, the other flag the same reasoning produced (#1340): the
+           automatic step is the radius / 25, so widening --near changes the ruler as
+           well as the ground, and the only way to ask two sweeps to agree about the
+           places they searched is to name the ruler. Bounded the same way -- a step
+           under the 2 m lattice the shipped check reads, or coarser than a 20 deg
+           world, is a typo rather than a lattice. */
+        const std::optional<SurveyOpts> gd = parse({"--grid", "0.2292"});
+        CHECK(gd && gd->gridDeg == 0.2292, "--grid 0.2292 is the 300 km unit on Kerbin");
+        CHECK(j1 && j1->gridDeg == 0.0, "by default the radius picks the lattice");
+        CHECK(!parse({"--grid", "0"}));         // "no lattice" is the default, not a step
+        CHECK(!parse({"--grid", "0.0001"}));    // finer than the check lattice measures
+        CHECK(!parse({"--grid", "25"}));        // coarser than a body
+        CHECK(!parse({"--grid", "wide"}));
+        CHECK(!parse({"--grid"}));
+        CHECK(parse({"--grid", "2"}));
+        CHECK(parse({"--near", "0.34377,270.2865,0.2", "--grid", "0.005"}),
+              "a 200 m ask becomes answerable once the lattice is named");
     }
 
     // --- --at LAT,LON[,HEADING] (#1281) --------------------------------
@@ -2027,6 +2277,10 @@ int main(int argc, char **argv) {
     std::map<std::string, std::string> surveySwept;   // terrain sig -> file
     bool surveyBodySeen = false;
     long surveySites = 0;
+    // The threading proof below needs a loaded Kerbin, so it lives inside the
+    // per-system loop. Counted here because a loop that stopped visiting that file
+    // would take the proof with it and leave the run green.
+    int latticeThreadPins = 0;
     for(const auto &entry : std::filesystem::directory_iterator("res/systems")) {
         if(entry.path().extension() != ".json") { continue; }
         const std::string path = entry.path().string();
@@ -2471,9 +2725,11 @@ int main(int argc, char **argv) {
                 const SweepResult one = runSweep(kb, t, tg, t.azstep);
                 t.jobs = 5;
                 const SweepResult five = runSweep(kb, t, tg, t.azstep);
+                latticeThreadPins++;
                 CHECK(one.parts == 1 && five.parts == 5, "the rows really did split");
                 CHECK(one.visited > 200 && one.visited == five.visited,
                       "same lattice points either way");
+                CHECK(one.found.size() > 8, "and the grid offered candidates to compare");
                 CHECK(one.tried == five.tried, "same placements");
                 CHECK(one.cost.samples == five.cost.samples
                       && one.cost.vetoes == five.cost.vetoes,
@@ -2487,6 +2743,23 @@ int main(int argc, char **argv) {
                         && x.dist_km == y.dist_km;
                 }
                 CHECK(same, "same candidates, same figures, same order");
+
+                /* The 2 m re-grade spends against its own tally (#1339 review).
+                   While it counted into the sweep's, the printed "samples per plot
+                   measured" blended two rulers: on a whole-body Kerbin sweep the
+                   sweep spent 1.28e6 samples and the line quoted 2.0e6 -- the 723633
+                   of the exact pass folded in -- so the figure an author prices the
+                   next sweep with was 57 per cent too high. */
+                const long sweepSamples = five.cost.samples;
+                const ExactPass ex = reGradeCandidates(kb, t, one.found, 5.0);
+                CHECK(five.cost.samples == sweepSamples,
+                      "re-grading cannot spend a sample against the sweep's tally");
+                CHECK(ex.cost.samples > 0, "and it has figures of its own to print");
+                CHECK(ex.pass + ex.rejected == (long)one.found.size(),
+                      "every candidate is re-graded exactly once");
+                CHECK((int)ex.picks.size() <= t.limit, "and no more than --limit are kept");
+                CHECK(reGradeCandidates(kb, t, one.found, 1e9).picks.size() == 1,
+                      "a spacing nothing clears leaves one site, not none");
             }
         }
         if(logical == "res/systems/ksp_system.json" && gradedStrips == 0) {
@@ -2627,6 +2900,10 @@ int main(int argc, char **argv) {
             g_failures++;
         }
     }
+
+    CHECK(latticeThreadPins == 1,
+          "the --jobs equality proof ran once, on the file that ships Kerbin -- at "
+          "zero, threading is unproven and the run still says OK");
 
     /* A survey that graded nothing is a tool that quietly stopped working. A
        renamed body, a terrain block the loader started ignoring, or a budget no

@@ -542,6 +542,37 @@ $(TESTDIR)/test_scenarios: $(TESTDIR)/obj/test_scenarios.o $(TESTDIR)/obj/system
 $(TESTDIR)/test_buildings: $(TESTDIR)/obj/test_buildings.o $(TESTDIR)/obj/system.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
 
+# A sanitized build of ONE test binary, in its own object dir. The rules above
+# compile with $(TCC), which carries no CONFIG flags, so `make CONFIG=tsan
+# $(TESTDIR)/test_buildings` reports "up to date" and hands back the unsanitized
+# binary -- which is how #1339 came to claim a clean ThreadSanitizer run of the
+# threaded survey that had never happened. Separate dir because a sanitizer .o
+# and a plain .o must not share $(TESTDIR)/obj. Exit code is TSan's: 0 clean,
+# 66 a race was reported (same contract as tsan-run).
+#   make tsan-test                          # the survey/lattice test
+#   make tsan-test TSANTEST=test_wheels     # another one
+#   make tsan-test TEST_ARGS="--survey Kerbin --jobs 8"
+TSANTEST ?= test_buildings
+TSANOBJ  := $(TESTDIR)/tsanobj
+TSFLAGS   = $(TCC) -g3 -fsanitize=thread,undefined -Wno-odr
+TS_OBJS   = $(subst /obj/,/tsanobj/,$(TCOMMON_OBJS))
+$(TSANOBJ)/tbase: $(TS_OBJS) $(TARCH)
+	@mkdir -p $(TSANOBJ)
+	$(CXX) $(TSFLAGS) -r -o $@ $(TS_OBJS) -Wl,--whole-archive $(TARCH) -Wl,--no-whole-archive
+$(TSANOBJ)/%.o: src/%.cpp
+	@mkdir -p $(TSANOBJ)
+	$(CXX) $(TSFLAGS) -MMD -MP $(TINC) -c $< -o $@
+$(TSANOBJ)/%.o: tests/%.cpp
+	@mkdir -p $(TSANOBJ)
+	$(CXX) $(TSFLAGS) -MMD -MP $(TINC) -c $< -o $@
+$(TSANOBJ)/$(TSANTEST)_tsan: $(TSANOBJ)/$(TSANTEST).o $(TSANOBJ)/system.o $(TSANOBJ)/tbase
+	$(CXX) $(TSFLAGS) -o $@ $^ $(TSYS)
+
+.PHONY: tsan-test
+TEST_ARGS ?=
+tsan-test: $(TSANOBJ)/$(TSANTEST)_tsan
+	@TSAN_OPTIONS="suppressions=$(CURDIR)/tsan.supp" ./$(TSANOBJ)/$(TSANTEST)_tsan $(TEST_ARGS)
+
 # Local TestCrew : Vehicle stands in for Kerbal (eva.cpp is too heavy).
 $(TESTDIR)/test_contain: $(TESTDIR)/obj/test_contain.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
