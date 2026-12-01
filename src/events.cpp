@@ -473,10 +473,9 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     /* Stow or drop the whole hull's landing gear (#1305). The wheel leaves the
        collision body, the drag silhouette and the ground law, so it is refused while
        the hull is standing on it: a plane parked on the runway must not be allowed to
-       sink onto its own fuselage. What happens to a hull that TOUCHES DOWN gear-up is
-       deliberately undesigned in v1 -- whatever is left of the hull takes the
-       landing -- which is why the refusal is only about the hull that is already
-       loaded. [gear] is the row e2e reads: the latch that landed, or why it did not.
+       sink onto its own fuselage. That is the ONLY refusal -- the latch asks what the
+       struts are doing, not where the hull is (#1309). [gear] is the row e2e reads:
+       the latch that landed, or why it did not.
        The isEva() door is load-bearing, not tidiness: EvaGrab is plain G as well and
        is handled in THIS function (not an EVA-only one), so a kerbal wearing no gear
        would answer every ladder grab with "carries no landing gear". */
@@ -487,10 +486,18 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         if(v->gearParts.empty() && v->legParts.empty()) {
             refused = "no_gear";
             g.toast("%s carries no landing gear", v->displayName().c_str());
-        } else if(v->isGrounded() || v->gearBearing()) {
-            /* Either the hull reads as landed, or its struts are carrying it this
-               instant. The second is the one that catches a rolling takeoff run,
-               which isGrounded() waves through above 3 m/s. */
+        } else if(v->gearBearing()) {
+            /* One test, and it is the honest one: is a strut carrying the hull this
+               instant? Folding those would drop the fuselage onto the runway (#1305).
+               The old gate also refused anything inside isGrounded()'s ground band,
+               which is 100 m of ALTITUDE and under 3 m/s of speed, so a hull hovering
+               20 m up could not stow its gear, and a hull resting on its skin with its
+               gear folded inside it -- the one that needs the latch most -- got the
+               toast "is standing on its gear" from a latch that had nothing to stand
+               on (#1309). Both are the same mistake: asking where the hull is instead
+               of what the suspension is doing. The suspension answers for a rolling
+               takeoff run (which isGrounded() waves through above 3 m/s) and for a
+               belly-resting hull alike. */
             refused = "bearing";
             g.toast("%s is standing on its gear", v->displayName().c_str());
         } else {
