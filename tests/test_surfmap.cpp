@@ -987,6 +987,70 @@ static void groundTrackArrow() {
     }
 }
 
+/* #1319: the Surface Map's label declutter. The window decides which names to write; what belongs
+   here is the rect arithmetic it decides with, because a wrong test is INVISIBLE in the log -- the
+   dropped label simply never appears, and every count stays right. The first cut of this test
+   shipped with `b.y1 < a.y1` in the overlap clause instead of `b.y0 < a.y1`, which still caught
+   two rects at slightly different latitudes and let through exactly the pair the ticket is about:
+   two names on the SAME latitude, where the y ranges are identical. Hence the pins below name the
+   shipped pair's shape rather than trusting "they overlap". */
+static void labelDeclutter() {
+    // The northern pair as the window really hands it over: same y range, the strip's longer
+    // name drawn first, the pad's shorter one starting 0.06 px further along.
+    const SurfLabelRect strip{ 1077.61f, 526.88f, 1201.61f, 540.88f };
+    const SurfLabelRect pad{ 1077.67f, 526.88f, 1164.67f, 540.88f };
+    {
+        SurfLabelBoard board;
+        check(board.claim(strip), "the first name draws");
+        check(!board.claim(pad), "and a shorter name on the same latitude is dropped");
+        check(board.claimed.size() == 1, "a dropped label does not claim ground of its own");
+    }
+    // Identical rects, the degenerate superposition: one draws.
+    {
+        SurfLabelBoard board;
+        check(board.claim(strip), "first of two identical rects draws");
+        check(!board.claim(strip), "second does not");
+    }
+    /* Touching along an edge is not a clash. Two names that meet exactly at a border are still
+       two readable names, and a test that used <= here would drop one of every pair of labels a
+       player can read side by side. */
+    {
+        SurfLabelBoard board;
+        check(board.claim({ 0.0f, 0.0f, 10.0f, 10.0f }), "a row of text claims its box");
+        check(board.claim({ 10.0f, 0.0f, 20.0f, 10.0f }),
+              "and the one that starts where that box ends still draws");
+        check(!board.claim({ 9.99f, 0.0f, 20.0f, 10.0f }),
+              "while one pixel of actual overlap does not");
+        // Same story vertically: the two share only a top/bottom edge.
+        check(board.claim({ 0.0f, 10.0f, 10.0f, 20.0f }),
+              "and a label directly below the first draws too");
+    }
+    // Disjoint in either axis draws: Kerbin's northern and southern strips are 80 px apart.
+    {
+        SurfLabelBoard board;
+        check(board.claim({ 1077.6f, 526.9f, 1201.6f, 540.9f }), "north draws");
+        check(board.claim({ 956.3f, 610.3f, 1080.3f, 624.3f }), "south draws");
+        check(board.claimed.size() == 2, "two rows apart, two names");
+    }
+    // Containment is a clash: a short name sitting inside a long one is the unreadable case.
+    {
+        check(surfLabelClash({ 0.0f, 0.0f, 100.0f, 10.0f }, { 40.0f, 2.0f, 60.0f, 8.0f }),
+              "a name inside another's box clashes");
+        check(!surfLabelClash({ 0.0f, 0.0f, 100.0f, 10.0f }, { 100.0f, 2.0f, 120.0f, 8.0f }),
+              "and one just past its end does not");
+    }
+    /* A dropped label does not shadow a third one behind it -- only the names actually written
+       own ground. Otherwise the strip's name could hide the pad's, and the pad's hide a name 200
+       px away that never touched either. */
+    {
+        SurfLabelBoard board;
+        check(board.claim({ 0.0f, 0.0f, 120.0f, 10.0f }), "the long name draws");
+        check(!board.claim({ 10.0f, 0.0f, 40.0f, 10.0f }), "the short one inside it does not");
+        check(board.claim({ 120.0f, 0.0f, 160.0f, 10.0f }),
+              "and a name past the long one still draws, dropped label or not");
+    }
+}
+
 int main() {
     const int w = 16, h = 8;
 
@@ -1454,6 +1518,7 @@ int main() {
     groundLag();
     windLayers();
     groundTrackArrow();
+    labelDeclutter();
 
     if(g_failures == 0) {
         std::printf("test_surfmap: all checks passed\n");

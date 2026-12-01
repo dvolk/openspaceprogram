@@ -1,0 +1,39 @@
+# #1319's other spelling: what "no name" means when the PLAYER asks for it. The Surface Map's
+# Site labels box has always suppressed the names, and until now the log could not tell that
+# apart from the declutter (#1319) having hidden them -- both looked like "no label here". They
+# are different decisions and the map now says which one it made: label="off" for the box,
+# label="hidden" for a neighbour's name already owning the ground, label="drawn" otherwise.
+#
+# The other thing this pins is that turning the names off is not a way to make a site disappear:
+# marks= stays 11 and every site still prints a row, because the glyph and the label were never
+# the same decision. #1284's two glyph shapes are what carries a site with the names off.
+#
+# The click is scripted through imgui's own hit-testing (--ui-click "Surface Map/Site labels"),
+# so a renamed or folded-away box fails the click rather than clicking empty space. Rows print on
+# the 1 s gate, so the untick lands between the t=5.3 group and the t=6.3 one.
+NAME unchecking-site-labels-says-off-not-hidden
+CLAIM Ticking Site labels off switches every Kerbin row's label column to "off" -- a different spelling from "hidden" -- and the eleven marks keep drawing.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --timeout 9 --surfmap-log --surfmap-n 128
+ARGS --ui-click 2000,"Windows/Surface Map"
+ARGS --ui-click 5500,"Surface Map/Site labels"
+EXPECT [surfmark]
+# The box was actually clicked, in imgui's own words.
+CHECK len([c for c in uiclick if c["label"] == "Site labels"]) == 1
+# Before: the declutter's two spellings and nothing else. After: "off" everywhere.
+CHECK all(m["label"] in ("drawn", "hidden") for m in surfmark if m["t"] < 6.0)
+CHECK all(m["label"] == "off" for m in surfmark if m["t"] >= 6.0)
+CHECK len([m for m in surfmark if m["t"] >= 6.0 and m["label"] == "hidden"]) == 0
+# And the marks: eleven before the click, eleven after, one row per site in both halves. Names off
+# is not a site count going down (#1133's complaint in a different costume).
+CHECK last(surfmark)["marks"] == 11
+CHECK (lambda s: len([m for m in surfmark if m["t"] == s["t"]]) == 11)(last(surfmark))
+CHECK len([m for m in surfmark if m["t"] < 6.0]) >= 22 and len([m for m in surfmark if m["t"] >= 6.0]) >= 11
+FORBID error:
+FORBID FAILED
+# MUTATION (measured): print "hidden" for the labels-off branch instead of "off" -- a one-word
+# change that keeps every count green -- and the third CHECK goes red while #1319-a cannot see it
+# at all. That is the point of the third spelling: the player's choice and the map's crowding are
+# different facts, and #726's rule is that they do not share a word. Dropping the checkbox click
+# instead makes the first CHECK report FAILED, which is how a renamed box shows up.

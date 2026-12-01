@@ -607,6 +607,35 @@ inline ArrowRowPlan surfmapArrowRows(const std::vector<WindLevel> &rows, int h, 
     return plan;
 }
 
+/* #1319: the Surface Map's LABEL declutter. Kerbin's northern pair stands 434 m apart --
+   0.017 px on a 128-wide bake, still under half a pixel at 2048 -- so "Northern airstrip" and
+   "Northern pad" used to be painted across each other into unreadable ink, and the map said
+   nothing about the pad at the end of the strip. A label claims the rect it draws into; a later
+   label that would land inside one already claimed is dropped. The GLYPHS all still draw, so no
+   site disappears -- it just stops shouting over its neighbour -- and the hover line names who
+   is hiding under it.
+   Claim order is the map's draw order, which is the bake's site order, so which of a colliding
+   pair keeps its name is deterministic across frames and runs. Rects that only meet along an
+   edge do NOT clash: two names touching at a shared border are still two readable names.
+   ImRect belongs to imgui_internal.h, so this stays four floats and its own test. */
+struct SurfLabelRect { float x0, y0, x1, y1; };
+
+inline bool surfLabelClash(const SurfLabelRect &a, const SurfLabelRect &b) {
+    return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
+struct SurfLabelBoard {
+    // True when this label drew, false when a name already owns the ground it would write on.
+    bool claim(const SurfLabelRect &r) {
+        for(const SurfLabelRect &c : claimed) {
+            if(surfLabelClash(c, r)) { return false; }
+        }
+        claimed.push_back(r);
+        return true;
+    }
+    std::vector<SurfLabelRect> claimed;
+};
+
 // Request the surface map: snapshot inputs on the main thread, post the
 // sweep to the background worker (g.jobs).
 struct Game;
