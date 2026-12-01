@@ -383,8 +383,9 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 //       or --at LAT,LON[,HEADING] (repeatable) to grade asked points instead
 //       of sweeping a lattice (#1281). --grid pins the lattice so widening --near
 //   searches more ground at the same phase instead of moving every point off the
-//   places already measured (#1340); --jobs splits the lattice rows over cores and
-//   costs nothing but cores, so it stays off unless asked for (#1339).
+//   places already measured (#1340); --jobs splits the lattice rows and then the
+//   candidate list over cores, and costs nothing but cores, so it stays off unless
+//   asked for (#1339, #1344).
 //
 // Where a strip can go is the same question check_pad_grounding asks about a
 // shipped site: the deck must not step more than the strip budget from one end
@@ -399,10 +400,12 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 // the same call, so what is printed is what the check would measure. --near is
 // the mode that picks a site; without it the whole body is swept at 2 deg over
 // 85 rows -- 15300 lattice points, 183600 placements (az 15 deg), which a whole-
-// body Kerbin sweep measures in 1.87 s on one core and 0.28 s on 8 (#1339). The
-// 2 m re-grade that follows is 0.88 s of that and runs on one core. A body
-// carried by several shipped files is a separate world each time, but
-// terrainSignature() skips the resweep when its terrain is byte-identical.
+// body Kerbin sweep measures in 1.87 s on one core and 0.28 s on 8 (#1339), and
+// the 2 m re-grade that follows it in another 1.10 s, 0.14 s on 8 (#1344). On a
+// mapped body the re-grade is the bigger half -- Duna whole-body is 16.7 s of
+// sweep and 70.3 s of re-grade on one core, 2.8 s and 10.5 s on 8. A body carried
+// by several shipped files is a separate world each time, but terrainSignature()
+// skips the resweep when its terrain is byte-identical.
 struct SurveyAsk {
     double lat = 0.0, lon = 0.0, heading = 0.0;
     bool fixedHeading = false;
@@ -833,6 +836,55 @@ static void walkRange(const TerrainBody *hb, const SurveyOpts &o,
     });
 }
 
+/* [first,last] ranges splitting `count` items from `from` across --jobs: none empty,
+   none overlapping, none missed, in order, never more parts than items nor than
+   this box has cores (asking for 64 threads on 16 is a way of saying "as fast as it
+   goes", not a demand for 64). Splitting the lattice's rows and splitting a
+   candidate list are the same problem, so #1339 and #1344 share this and its pins. */
+static std::vector<std::pair<long, long>> indexRanges(long from, long count, int jobs) {
+    std::vector<std::pair<long, long>> ranges;
+    if(count <= 0) { return ranges; }
+    long parts = std::min<long>(std::max(1, jobs), count);
+    const unsigned hw = std::thread::hardware_concurrency();
+    if(hw > 0) { parts = std::min<long>(parts, hw); }
+    ranges.reserve((size_t)parts);
+    for(long q = 0; q < parts; q++) {
+        const long r0 = from + count * q / parts;
+        const long r1 = from + count * (q + 1) / parts - 1;
+        if(r1 >= r0) { ranges.emplace_back(r0, r1); }
+    }
+    return ranges;
+}
+
+/* A scope guard joins when its scope ends, so the threads and the guard have to live
+   in a block that ends BEFORE anything reads what they wrote. #1339's first version
+   joined at function scope -- after the merge -- and a threaded sweep came back with
+   0 lattice points; the 1-job-vs-5-job equality pin went red on it. */
+struct JoinThreads {
+    std::vector<std::thread> &th;
+    ~JoinThreads() {
+        for(std::thread &t : th) { if(t.joinable()) { t.join(); } }
+    }
+};
+
+/* Do each of the n items, on as many threads as the caller's partition allowed, and
+   finish the rest on the calling thread if the box refuses to start another one. The
+   guard matters on that path: a vector of joinable std::threads destroys into
+   std::terminate, which would throw away the run (#1339). */
+static void runIndexed(size_t n, const std::function<void(size_t q)> &each) {
+    std::vector<std::thread> th;
+    th.reserve(n);
+    JoinThreads joiner{th};
+    for(size_t q = 0; q < n; q++) {
+        try {
+            th.emplace_back([&, q] { each(q); });
+        } catch(const std::system_error &) {
+            for(size_t r = q; r < n; r++) { each(r); }   // the rest, on this thread
+            break;
+        }
+    }
+}
+
 /* The row ranges --jobs splits a lattice across: whole rows, no row in two ranges,
    no row missed, in row order. On its own because the sweep and the pins have to
    agree on one formula -- while this lived only inside runSweep, the pin that was
@@ -841,22 +893,7 @@ static void walkRange(const TerrainBody *hb, const SurveyOpts &o,
    (rows <= 0, #1340) and jobs larger than the row count both come out sane rather
    than out of range. */
 static std::vector<std::pair<long, long>> sweepRanges(const SurveyGrid &g, int jobs) {
-    std::vector<std::pair<long, long>> ranges;
-    const long rows = g.mhi - g.mlo + 1;
-    if(rows <= 0) { return ranges; }
-    long parts = std::min<long>(std::max(1, jobs), rows);
-    // More threads than cores buys context switching, not sweep time. Asking for
-    // 64 on this box is a way of saying "as fast as it goes" (#1339), so the count
-    // is clamped and the header says what will actually run.
-    const unsigned hw = std::thread::hardware_concurrency();
-    if(hw > 0) { parts = std::min<long>(parts, hw); }
-    ranges.reserve((size_t)parts);
-    for(long q = 0; q < parts; q++) {
-        const long r0 = g.mlo + rows * q / parts;
-        const long r1 = g.mlo + rows * (q + 1) / parts - 1;
-        if(r1 >= r0) { ranges.emplace_back(r0, r1); }
-    }
-    return ranges;
+    return indexRanges(g.mlo, g.mhi - g.mlo + 1, jobs);
 }
 
 static SweepResult runSweep(const TerrainBody *hb, const SurveyOpts &o,
@@ -869,34 +906,9 @@ static SweepResult runSweep(const TerrainBody *hb, const SurveyOpts &o,
         return all;
     }
     std::vector<SweepResult> piece(ranges.size());
-    /* The braces are the join. A scope guard joins when its scope ends, so if the
-       pieces were declared outside it, the merge below would read them while the
-       threads were still writing -- which is what this did the first time: a
-       whole threaded sweep came back with 0 lattice points and the #1339 pin went
-       red on it. The guard is here because a vector of joinable std::threads
-       destroys into std::terminate, and that would throw the sweep away on the one
-       path where the box was already short on threads (#1339). */
-    {
-        std::vector<std::thread> th;
-        th.reserve(ranges.size());
-        struct Joiner { std::vector<std::thread> &th; ~Joiner() {
-            for(std::thread &t : th) { if(t.joinable()) { t.join(); } } } } joiner{th};
-        for(size_t q = 0; q < ranges.size(); q++) {
-            try {
-                th.emplace_back([&, q] {
-                    walkRange(hb, o, g, azstep, ranges[q].first, ranges[q].second,
-                              piece[q]);
-                });
-            } catch(const std::system_error &) {
-                for(size_t r = q; r < ranges.size(); r++) {
-                    // the rest, on this thread
-                    walkRange(hb, o, g, azstep, ranges[r].first, ranges[r].second,
-                              piece[r]);
-                }
-                break;
-            }
-        }
-    }
+    runIndexed(ranges.size(), [&](size_t q) {
+        walkRange(hb, o, g, azstep, ranges[q].first, ranges[q].second, piece[q]);
+    });
     // Concatenated in row order, so a threaded sweep hands the sort below the
     // same list a single job hands it and the two cannot print different answers.
     for(SweepResult &q : piece) {
@@ -923,28 +935,51 @@ struct ExactPass {
     std::vector<SurveySite> picks;
     long pass = 0, rejected = 0, tooClose = 0;
     SurveyCost cost;   // the 2 m lattice's, not the sweep's
+    int parts = 1;     // candidate ranges actually run
 };
 
+/* Grade every candidate, then apply the spacing filter to the graded list. The
+   filter has to see the sites already taken, so it stays one walk in sort order;
+   grading has no such dependency and is the expensive half of the tool: 7212
+   samples a candidate against the sweep's 455 a plot, which on Duna was 63.7 s of
+   one core sitting behind a 2.5 s sweep, and on Eve 27.3 s behind 1.6 s. Grading
+   splits the candidate list the way #1339 splits the lattice rows, on the same
+   partition helper and the same join guard; the counts, the picks and their order
+   are then identical whoever ran them, which is pinned rather than hoped (#1344). */
 static ExactPass reGradeCandidates(const TerrainBody *hb, const SurveyOpts &o,
                                    const std::vector<SurveySite> &found,
                                    double spacing) {
     ExactPass ex;
-    for(const SurveySite &c : found) {
-        SurveySite s = c;
-        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, kCheckStep, &ex.cost)) {
-            ex.rejected++;
-            continue;
+    const std::vector<std::pair<long, long>> ranges =
+        indexRanges(0, (long)found.size(), o.jobs);
+    std::vector<SurveySite> graded(found.size());
+    std::vector<unsigned char> ok(found.size(), 0);
+    std::vector<SurveyCost> cost(ranges.size());
+    runIndexed(ranges.size(), [&](size_t q) {
+        for(long i = ranges[q].first; i <= ranges[q].second; i++) {
+            const SurveySite &c = found[(size_t)i];
+            SurveySite s = c;
+            if(scoreStrip(hb, o, c.lat, c.lon, c.heading, s, kCheckStep,
+                          &cost[q])) {
+                graded[(size_t)i] = s;
+                ok[(size_t)i] = 1;
+            }
         }
+    });
+    for(const SurveyCost &c : cost) { ex.cost += c; }
+    ex.parts = ranges.empty() ? 1 : (int)ranges.size();
+    for(size_t i = 0; i < found.size(); i++) {
+        if(!ok[i]) { ex.rejected++; continue; }
         ex.pass++;
         bool far = true;
         for(const SurveySite &p : ex.picks) {
-            if(groundKm(p.lat, p.lon, s.lat, s.lon, hb->radius) < spacing) {
+            if(groundKm(p.lat, p.lon, graded[i].lat, graded[i].lon, hb->radius) < spacing) {
                 far = false;
                 break;
             }
         }
         if(!far) { ex.tooClose++; continue; }
-        if((int)ex.picks.size() < o.limit) { ex.picks.push_back(s); }
+        if((int)ex.picks.size() < o.limit) { ex.picks.push_back(graded[i]); }
     }
     return ex;
 }
@@ -1143,11 +1178,12 @@ static long runSurvey(const System &sys, const std::string &logical,
            tried * perPlot, cost.vetoes, tried,
            (double)(tried * perPlot - cost.samples));
     if(ex.pass + ex.rejected > 0) {
-        printf("[survey] exact: %.2f s, %ld samples re-grading %zu candidates on "
-               "the %g m lattice, %.0f per candidate -- not counted above, where the "
-               "figures are the %g m sweep's alone (%zu of these %zu stopped at a "
-               "veto)\n",
-               exactSec, ex.cost.samples, found.size(), kCheckStep,
+        printf("[survey] exact: %.2f s on %d job%s, %ld samples re-grading %zu "
+               "candidates on the %g m lattice, %.0f per candidate -- not counted "
+               "above, where the figures are the %g m sweep's alone (%zu of these "
+               "%zu stopped at a veto)\n",
+               exactSec, ex.parts, ex.parts == 1 ? "" : "s",
+               ex.cost.samples, found.size(), kCheckStep,
                (double)ex.cost.samples / (double)(ex.pass + ex.rejected),
                kScreenStep, cost.vetoes, tried);
     }
@@ -2093,6 +2129,21 @@ int main(int argc, char **argv) {
                   "a 200 m ask still partitions into ranges");
             SurveyGrid none = g300; none.mhi = none.mlo - 1;   // no rows at all
             CHECK(sweepRanges(none, 4).empty(), "a grid with no rows partitions into nothing");
+
+            // The same helper splits the candidate list for the 2 m pass (#1344), so
+            // it is pinned on items too: seven candidates over three jobs, an empty
+            // list, and asking for more jobs than there are candidates.
+            const std::vector<std::pair<long, long>> it3 = indexRanges(0, 7, 3);
+            CHECK(it3.size() == 3, "three jobs, three candidate ranges");
+            bool itSeam = it3.front().first == 0 && it3.back().second == 6;
+            long itCover = 0;
+            for(size_t q = 1; q < it3.size() && itSeam; q++) {
+                if(it3[q].first != it3[q - 1].second + 1) { itSeam = false; }
+            }
+            for(const std::pair<long, long> &rg : it3) { itCover += rg.second - rg.first + 1; }
+            CHECK(itSeam && itCover == 7, "all seven candidates, each exactly once");
+            CHECK(indexRanges(0, 0, 4).empty(), "no candidates, no ranges");
+            CHECK(indexRanges(0, 2, 9).size() == 2, "nine jobs over two candidates asks for two");
         }
         auto rangePoints = [&](long a, long b) {
             long n = 0;
@@ -2751,15 +2802,69 @@ int main(int argc, char **argv) {
                    of the exact pass folded in -- so the figure an author prices the
                    next sweep with was 57 per cent too high. */
                 const long sweepSamples = five.cost.samples;
-                const ExactPass ex = reGradeCandidates(kb, t, one.found, 5.0);
+                // jobs is still 5 from the sweep above, so say 1 here: comparing
+                // two threaded runs against each other proves nothing.
+                t.jobs = 1;
+                const ExactPass ex1 = reGradeCandidates(kb, t, one.found, 5.0);
                 CHECK(five.cost.samples == sweepSamples,
                       "re-grading cannot spend a sample against the sweep's tally");
-                CHECK(ex.cost.samples > 0, "and it has figures of its own to print");
-                CHECK(ex.pass + ex.rejected == (long)one.found.size(),
+                CHECK(ex1.cost.samples > 0, "and it has figures of its own to print");
+                CHECK(ex1.pass + ex1.rejected == (long)one.found.size(),
                       "every candidate is re-graded exactly once");
-                CHECK((int)ex.picks.size() <= t.limit, "and no more than --limit are kept");
+                CHECK((int)ex1.picks.size() <= t.limit, "and no more than --limit are kept");
                 CHECK(reGradeCandidates(kb, t, one.found, 1e9).picks.size() == 1,
                       "a spacing nothing clears leaves one site, not none");
+
+                /* #1344: the 2 m pass now splits the candidate list too, which is
+                   only free if it is invisible -- same counts, same tally, same picks
+                   with the same figures in the same order, against a ONE-job baseline,
+                   with both halves of the parts witness (one range when asked for one,
+                   five when asked for five). Summing only the first range's SurveyCost,
+                   which is the mistake a careless merge makes, shows up in the tally
+                   check and nowhere else. */
+                t.jobs = 5;
+                const ExactPass ex5 = reGradeCandidates(kb, t, one.found, 5.0);
+                t.jobs = 1;
+                CHECK(ex1.parts == 1 && ex5.parts == 5,
+                      "one job grades in one range, five jobs in five");
+                CHECK(ex1.pass == ex5.pass && ex1.rejected == ex5.rejected
+                      && ex1.tooClose == ex5.tooClose,
+                      "same three counts however the grading is split");
+                CHECK(ex1.cost.samples == ex5.cost.samples,
+                      "and the same 2 m tally, summed per range not shared");
+                bool picksSame = ex1.picks.size() == ex5.picks.size()
+                              && ex1.picks.size() > 4;
+                for(size_t q = 0; picksSame && q < ex1.picks.size(); q++) {
+                    const SurveySite &x = ex1.picks[q];
+                    const SurveySite &y = ex5.picks[q];
+                    picksSame = x.lat == y.lat && x.lon == y.lon
+                             && x.heading == y.heading && x.uneven == y.uneven
+                             && x.dist_km == y.dist_km;
+                }
+                CHECK(picksSame, "same sites, same figures, same order");
+
+                /* And the kept sites follow the sorted candidate list. The spacing
+                   filter is order-dependent -- each candidate is compared with the
+                   sites already taken -- so a filter that walked the list the other
+                   way picks DIFFERENT sites while going on to agree with itself at
+                   every job count. Self-equality cannot see that; the sort can. */
+                {
+                    long lastIdx = -1;
+                    bool inSortOrder = !ex1.picks.empty();
+                    for(const SurveySite &pk : ex1.picks) {
+                        long idx = -1;
+                        for(size_t q = 0; q < one.found.size(); q++) {
+                            const SurveySite &c = one.found[q];
+                            if(c.lat == pk.lat && c.lon == pk.lon
+                               && c.heading == pk.heading) { idx = (long)q; break; }
+                        }
+                        if(idx <= lastIdx) { inSortOrder = false; break; }
+                        lastIdx = idx;
+                    }
+                    CHECK(inSortOrder,
+                          "the kept sites come out in the sorted list's order, not "
+                          "re-picked walking the other way");
+                }
             }
         }
         if(logical == "res/systems/ksp_system.json" && gradedStrips == 0) {
