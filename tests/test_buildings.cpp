@@ -35,6 +35,10 @@
 // the same walk over the same loaded terrain (see the --survey block below):
 //
 //   build/<arch>/tests/test_buildings --survey Kerbin --near 0.29,270.29,250
+//   build/<arch>/tests/test_buildings --survey Earth --at 50.0333,8.5706,112
+//
+// The first asks "find me somewhere flat near here"; the second asks "does THIS
+// coordinate work, at THIS heading" (#1281) and grades that point alone.
 //
 // Run it without --survey and it is a plain test; with it, the survey runs from
 // inside the shipped-system loop, since that is where the loaded terrain is, and
@@ -51,6 +55,7 @@
 #include <functional>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -116,10 +121,21 @@ struct SurveyCost {
     long vetoes = 0;    // plots the veto stopped early
 };
 
+/* Which gate a plot failed, and by how much (#1281). A sweep throws plots away
+   and never asks; an author grading one coordinate by hand needs the number, or
+   the only way to find out is to loosen --budget until something passes. */
+struct GateReport {
+    const char *name = nullptr;   // "over budget", "off grade", "under water", ...
+    double got = 0.0;             // what this plot measured against it
+    double want = 0.0;            // the ceiling it crossed
+    bool readPlot = false;        // false when a veto stopped the scan early
+};
+
 struct ScanVeto {
     double seaGroundMax = 0.0;   // reject once any ground sits at or under this ASL
     double spreadMax = 0.0;      // reject once (hi - lo) exceeds this
     SurveyCost *cost = nullptr;  // optional tally of what the sweep paid (#1314)
+    GateReport *rep = nullptr;   // #1281: which gate decided it, and by how much
 };
 
 static bool footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
@@ -150,10 +166,20 @@ static bool footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
             if(hi && clear > *hi) { *hi = clear; }
             if(vetoSea && g - (double)hb->seaLevelRadius() <= veto->seaGroundMax) {
                 if(veto->cost) { veto->cost->vetoes++; }
+                if(veto->rep) {
+                    veto->rep->name = "under water";
+                    veto->rep->got = g - (double)hb->seaLevelRadius();
+                    veto->rep->want = veto->seaGroundMax;
+                }
                 return false;
             }
             if(vetoSpread && *hi - *lo > veto->spreadMax) {
                 if(veto->cost) { veto->cost->vetoes++; }
+                if(veto->rep) {
+                    veto->rep->name = "over budget";
+                    veto->rep->got = *hi - *lo;
+                    veto->rep->want = veto->spreadMax;
+                }
                 return false;
             }
         }
@@ -348,6 +374,8 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 //   build/<arch>/tests/test_buildings --survey BODY
 //       [--size LEN,WID] [--near LAT,LON,RADIUS_KM] [--budget M] [--grade M]
 //       [--az-step DEG] [--limit N]
+//       or --at LAT,LON[,HEADING] (repeatable) to grade asked points instead
+//       of sweeping a lattice (#1281)
 //
 // Where a strip can go is the same question check_pad_grounding asks about a
 // shipped site: the deck must not step more than the strip budget from one end
@@ -365,6 +393,11 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 // times that for a mapped body. A body carried by several shipped files is a
 // separate world each time, but terrainSignature() skips the resweep when its
 // terrain is byte-identical to one already swept.
+struct SurveyAsk {
+    double lat = 0.0, lon = 0.0, heading = 0.0;
+    bool fixedHeading = false;
+};
+
 struct SurveyOpts {
     std::string body;
     double len = 900.0, wid = 30.0;
@@ -374,11 +407,19 @@ struct SurveyOpts {
     int limit = 12;
     bool near = false;
     double alat = 0.0, alon = 0.0, arad_km = 250.0;
+    /* #1281: "--at" points, asked by the author instead of offered by the
+       lattice. heading is only honoured when fixedHeading is set -- otherwise the
+       azimuth search runs as it does for a sweep and the flattest answer wins. */
+    std::vector<SurveyAsk> at;
 };
 
 // The screen lattice. Below a footprint of about 3 x this, scoreStrip has too
 // few centreline samples to fit a grade at all, so the CLI refuses smaller.
 static constexpr double kScreenStep = 10.0;
+
+// The lattice check_pad_grounding reads, and the one every printed figure comes
+// from (#1277). Named because two call sites claim they are the same question.
+static constexpr double kCheckStep = 2.0;
 
 struct SurveySite {
     double lat = 0.0, lon = 0.0, heading = 0.0, height_m = 0.0;
@@ -432,7 +473,9 @@ static double azimuthFromEast(const glm::dvec3 &up, double heading_deg) {
 // grade, under water, or not a finite measurement.
 static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
                        double lat, double lon, double heading, SurveySite &s,
-                       double step, SurveyCost *cost = nullptr) {
+                       double step, SurveyCost *cost = nullptr,
+                       GateReport *rep = nullptr) {
+    if(rep) { *rep = GateReport(); }
     const glm::dvec3 up = equirectDir(glm::radians(lon), glm::radians(lat));
     const glm::dmat3 orient =
         buildingOrient(up, heading * std::numbers::pi / 180.0);
@@ -448,10 +491,14 @@ static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
     veto.seaGroundMax = kStripMinAsl;
     veto.spreadMax = o.budget + floor_m;
     veto.cost = cost;
+    veto.rep = rep;
     if(!footprintStats(hb, up, 0.0, orient, hx, -hw, hw, step,
                        &gmin, &gmax, &lo, &hi, &veto)) {
         return false;
     }
+    /* Past this point the plot was read end to end, so whatever gate rejects it
+       below has every figure to show; a veto stopped the scan early and does not. */
+    if(rep) { rep->readPlot = true; }
     /* Least-squares grade along the centreline, then the worst departure from
        it. A strip may run at a constant grade uphill and a wheel rolling it
        never knows; what this bounds is the wiggle on top of that grade. It says
@@ -493,10 +540,25 @@ static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
     // reads a NaN as a pass, which is how #604 put it for CHECKs here.
     if(!std::isfinite(s.uneven) || !std::isfinite(dev)
        || !std::isfinite(s.min_asl)) {
+        if(rep) { rep->name = "not a number"; }
         return false;
     }
-    return s.uneven <= o.budget && dev <= o.grade
-           && (!hb->surface.has_sea || s.min_asl > kStripMinAsl);
+    /* Named one at a time rather than folded into one expression: a sweep does
+       not care why a plot went away, but an author asking about a single
+       coordinate (#1281) needs which gate said no and by how much. */
+    if(s.uneven > o.budget) {
+        if(rep) { rep->name = "over budget"; rep->got = s.uneven; rep->want = o.budget; }
+        return false;
+    }
+    if(dev > o.grade) {
+        if(rep) { rep->name = "off grade"; rep->got = dev; rep->want = o.grade; }
+        return false;
+    }
+    if(hb->surface.has_sea && s.min_asl <= kStripMinAsl) {
+        if(rep) { rep->name = "under water"; rep->got = s.min_asl; rep->want = kStripMinAsl; }
+        return false;
+    }
+    return true;
 }
 
 /* Several shipped files can define the same body with the same terrain -- Earth
@@ -534,6 +596,53 @@ static double snapDeg4(double deg) {
     char b[32];
     std::snprintf(b, sizeof b, "%.4f", deg);
     return std::stod(b);
+}
+
+/* One site, in the form an author pastes and the form the shipped check measures
+   it in. Shared by the lattice sweep and --at (#1281) so the two can never grow
+   two different answers to print. `asked` marks a point the author named rather
+   than one the lattice offered, for which "how far from the anchor" is not a
+   question. */
+static void printSiteRow(const SurveySite &s, const SurveyOpts &o, size_t idx,
+                         double alat, double alon, bool asked) {
+    const glm::dvec3 up = equirectDir(glm::radians(s.lon), glm::radians(s.lat));
+    // Paste-ready except for the name: two pasted sites that both fall back
+    // to the catalog label "Runway" trip the label-uniqueness check below
+    // (#883), and a site called site_7 is not a place a player is told
+    // about. A pad-sized box gets a pad's line, because pasting a 56 m
+    // "runway" with a length_m the HSI would bill an approach against is a
+    // wrong object, not a short one.
+    const bool padBox = o.len <= 120.0 && o.wid <= 120.0;
+    if(padBox) {
+        printf("[survey] {\"id\": \"pad_%zu\", \"type\": \"space_port\", "
+               "\"body\": \"%s\", \"lat_deg\": %.4f, \"lon_deg\": %.4f, "
+               "\"height_m\": %.2f, \"heading_deg\": %.2f, "
+               "\"display_name\": \"Launch pad %zu\", \"flags\": "
+               "[\"VAB_LAUNCH_PAD\"]}\n", idx + 1, o.body.c_str(), s.lat,
+               s.lon, s.height_m, s.heading, idx + 1);
+    } else {
+        printf("[survey] {\"id\": \"site_%zu\", \"type\": \"runway\", \"body\": "
+               "\"%s\", \"lat_deg\": %.4f, \"lon_deg\": %.4f, \"height_m\": "
+               "%.2f, \"heading_deg\": %.2f, \"length_m\": %.0f, \"display_name\":"
+               " \"Runway site %zu\", \"flags\": [\"VAB_LAUNCH_PAD\", "
+               "\"RUNWAY\"]}\n", idx + 1, o.body.c_str(), s.lat, s.lon,
+               s.height_m, s.heading, o.len, idx + 1);
+    }
+    char from[80];
+    if(asked) {
+        std::snprintf(from, sizeof from, "asked for by hand");
+    } else {
+        std::snprintf(from, sizeof from, "%.1f km from %.4f/%.4f", s.dist_km,
+                      alat, alon);
+    }
+    printf("           %.2f m of ground for the budget (deck steps %.2f m, "
+           "of which %.2f m is its flat-deck floor; the ground's own range "
+           "is %.2f m)  grade dev %.2f m  lowest ground %.1f m ASL  deck "
+           "%.2f..%.2f m above the ground it was authored for  %s  heading "
+           "%.0f deg means %.0f deg from east\n",
+           s.uneven, s.step, s.floor_m, s.ground_span, s.dev, s.min_asl,
+           s.lo + s.height_m, s.lo + s.height_m + s.step, from,
+           s.heading, azimuthFromEast(up, s.heading));
 }
 
 static long runSurvey(const System &sys, const std::string &logical,
@@ -712,7 +821,7 @@ static long runSurvey(const System &sys, const std::string &logical,
     long exact_pass = 0, exact_rej = 0, too_close = 0;
     for(const SurveySite &c : found) {
         SurveySite s = c;
-        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, 2.0, &cost)) {
+        if(!scoreStrip(hb, o, c.lat, c.lon, c.heading, s, kCheckStep, &cost)) {
             exact_rej++;
             continue;
         }
@@ -742,43 +851,120 @@ static long runSurvey(const System &sys, const std::string &logical,
            tried * perPlot, cost.vetoes, tried,
            (double)(tried * perPlot - cost.samples));
     for(size_t k = 0; k < picks.size(); k++) {
-        const SurveySite &s = picks[k];
-        const glm::dvec3 up = equirectDir(glm::radians(s.lon), glm::radians(s.lat));
-        // Paste-ready except for the name: two pasted sites that both fall back
-        // to the catalog label "Runway" trip the label-uniqueness check below
-        // (#883), and a site called site_7 is not a place a player is told
-        // about. A pad-sized box gets a pad's line, because pasting a 56 m
-        // "runway" with a length_m the HSI would bill an approach against is a
-        // wrong object, not a short one.
-        const bool padBox = o.len <= 120.0 && o.wid <= 120.0;
-        if(padBox) {
-            printf("[survey] {\"id\": \"pad_%zu\", \"type\": \"space_port\", "
-                   "\"body\": \"%s\", \"lat_deg\": %.4f, \"lon_deg\": %.4f, "
-                   "\"height_m\": %.2f, \"heading_deg\": %.2f, "
-                   "\"display_name\": \"Launch pad %zu\", \"flags\": "
-                   "[\"VAB_LAUNCH_PAD\"]}\n", k + 1, o.body.c_str(), s.lat,
-                   s.lon, s.height_m, s.heading, k + 1);
-        } else {
-            printf("[survey] {\"id\": \"site_%zu\", \"type\": \"runway\", \"body\": "
-                   "\"%s\", \"lat_deg\": %.4f, \"lon_deg\": %.4f, \"height_m\": "
-                   "%.2f, \"heading_deg\": %.2f, \"length_m\": %.0f, \"display_name\":"
-                   " \"Runway site %zu\", \"flags\": [\"VAB_LAUNCH_PAD\", "
-                   "\"RUNWAY\"]}\n", k + 1, o.body.c_str(), s.lat, s.lon,
-                   s.height_m, s.heading, o.len, k + 1);
-        }
-        printf("           %.2f m of ground for the budget (deck steps %.2f m, "
-               "of which %.2f m is its flat-deck floor; the ground's own range "
-               "is %.2f m)  grade dev %.2f m  lowest ground %.1f m ASL  deck "
-               "%.2f..%.2f m above the ground it was authored for  %.1f km from "
-               "%.4f/%.4f  heading %.0f deg means %.0f deg from east\n",
-               s.uneven, s.step, s.floor_m, s.ground_span, s.dev, s.min_asl,
-               s.lo + s.height_m, s.lo + s.height_m + s.step, s.dist_km,
-               alat, alon, s.heading, azimuthFromEast(up, s.heading));
+        printSiteRow(picks[k], o, k, alat, alon, false);
     }
     return exact_pass;
 }
 
 // Parsed once, from argv; empty body means the survey was not asked for.
+/* #1281: "does THIS coordinate work?" A lattice sweep can only offer its own
+   points -- the nearest one to a real airfield is half a grid step away, and a
+   site picked off an atlas pin is on no lattice at all -- so an author could not
+   grade the coordinate they actually wanted, let alone the field's own runway
+   alignment (which is why every row in the airfields table carries the survey's
+   bearing instead). One point through the same scorer, on the lattice the shipped
+   check reads, and the GATE that said no: a sweep throws a plot away without
+   saying why, and for a single asked point a bare "no" is not an answer.
+
+   With no heading given, the azimuth search runs as it does in a sweep and the
+   flattest answer wins; with one, that heading is the only question. */
+struct AskResult {
+    bool ok = false;
+    SurveySite site;          // the best pass, else the best bearing that got measured
+    GateReport rep;           // why the best failure failed; rep.name is null on a pass
+    int bearings = 0;         // headings asked
+    int bearingsOk = 0;
+};
+
+static AskResult gradePoint(const TerrainBody *hb, const SurveyOpts &o,
+                            const SurveyAsk &ask) {
+    const double lat = snapDeg4(ask.lat);
+    const double lon = wrapLonDeg(snapDeg4(ask.lon));   // #1315: same meridian, one spelling
+    const double azstep = o.azstep > 0.0 ? o.azstep : 10.0;
+    std::vector<double> heads;
+    if(ask.fixedHeading) {
+        heads.push_back(ask.heading);
+    } else {
+        for(double h = 0.0; h < 180.0; h += azstep) { heads.push_back(h); }
+    }
+    AskResult r;
+    double bestKey = 0.0, worstKey = 0.0;
+    for(double h : heads) {
+        SurveySite s;
+        GateReport rep;
+        r.bearings++;
+        if(scoreStrip(hb, o, lat, lon, h, s, kCheckStep, nullptr, &rep)) {
+            r.bearingsOk++;
+            // Flattest ground, and among equals the straightest grade.
+            const double key = s.uneven + s.dev * 1e-3;
+            if(!r.ok || key < bestKey) {
+                r.ok = true;
+                bestKey = key;
+                r.site = s;
+                r.rep = rep;   // readPlot is set: a pass read the whole plot
+            }
+            continue;
+        }
+        if(r.ok) { continue; }   // one bearing answers the question; keep the pass
+        /* Keep the least bad bearing that ran its plot to the end, since that is
+           the closest the author got and it has every figure. A veto-only failure
+           has the gate and nothing else, so it only counts when nothing better
+           exists. */
+        if(rep.readPlot && (!r.rep.readPlot || s.uneven + s.dev * 1e-3 < worstKey)) {
+            worstKey = s.uneven + s.dev * 1e-3;
+            r.site = s;
+            r.rep = rep;
+        } else if(!r.rep.name) {
+            r.rep = rep;
+        }
+    }
+    return r;
+}
+
+static long runAsk(const System &sys, const std::string &logical,
+                   const SurveyOpts &o) {
+    TerrainBody *hb = sys.find(o.body);
+    assert(hb != nullptr);   // the caller checks, and lists bodies if not
+    const double sag = deckSagFloor(hb, o.len / 2.0, o.wid / 2.0);
+    printf("[survey] %s body %s strip %gx%g m budget %.2f m of ground (deck "
+           "steps up to %.2f m including its %.2f m flat-deck floor) grade dev "
+           "<= %.2f m -- asked points, each graded on the %g m lattice the "
+           "shipped check reads\n", logical.c_str(), o.body.c_str(), o.len,
+           o.wid, o.budget, o.budget + sag, sag, o.grade, kCheckStep);
+    long passes = 0;
+    for(size_t k = 0; k < o.at.size(); k++) {
+        const SurveyAsk &ask = o.at[k];
+        const AskResult r = gradePoint(hb, o, ask);
+        const double lat = snapDeg4(ask.lat), lon = wrapLonDeg(snapDeg4(ask.lon));
+        if(r.ok) {
+            passes++;
+            printf("[survey] --at %.4f/%.4f: yes -- %d of %d bearings clear%s\n",
+                   lat, lon, r.bearingsOk, r.bearings,
+                   ask.fixedHeading ? " (the asked heading is the only one asked)"
+                                    : ", flattest printed");
+            printSiteRow(r.site, o, k, lat, lon, true);
+            continue;
+        }
+        const char *g = r.rep.name ? r.rep.name : "rejected";
+        if(r.rep.readPlot) {
+            printf("[survey] --at %.4f/%.4f: no -- %s: %.2f m of ground for the "
+                   "%.2f m the strip may step (deck steps %.2f m, of which %.2f m "
+                   "is its flat-deck floor), grade dev %.2f m of %.2f m, lowest "
+                   "ground %.1f m ASL; %d of %d bearings clear\n",
+                   lat, lon, g, r.site.uneven, o.budget, r.site.step,
+                   r.site.floor_m, r.site.dev, o.grade, r.site.min_asl,
+                   r.bearingsOk, r.bearings);
+        } else {
+            // A veto decided this before the plot was read, so the only figures
+            // are the ones that tripped the gate.
+            printf("[survey] --at %.4f/%.4f: no -- %s: %.2f against a %.2f ceiling, "
+                   "and the scan stopped at that sample; %d of %d bearings clear\n",
+                   lat, lon, g, r.rep.got, r.rep.want, r.bearingsOk, r.bearings);
+        }
+    }
+    return passes;
+}
+
 static SurveyOpts g_survey;
 
 /* Reads `want` numbers from argv into v: one per argv entry, or several in one
@@ -815,9 +1001,55 @@ static std::vector<double> takeNums(int argc, char **argv, int &i, int want) {
     return v;
 }
 
+/* --at LAT,LON[,HEADING] (#1281). One argv entry, comma-split, 2 or 3 numbers --
+   not spread across entries the way takeNums allows, because the heading is
+   optional and "--at 50.03 8.57 112" cannot say which of 8.57 and 112 is the
+   longitude. Same strictness as takeNums about a token stod cannot read whole. */
+static bool parseAtSpec(const std::string &tok, SurveyAsk &ask) {
+    std::vector<double> v;
+    size_t pos = 0;
+    while(pos <= tok.size()) {
+        const size_t comma = tok.find(',', pos);
+        const std::string part = tok.substr(
+            pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        if(part.empty()) { return false; }
+        try {
+            size_t eaten = 0;
+            const double d = std::stod(part, &eaten);
+            if(eaten != part.size() || !std::isfinite(d)) { return false; }
+            v.push_back(d);
+        } catch(const std::exception &) {
+            return false;
+        }
+        if(comma == std::string::npos) { break; }
+        pos = comma + 1;
+    }
+    if(v.size() < 2 || v.size() > 3) { return false; }
+    ask.lat = v[0];
+    ask.lon = v[1];
+    if(v.size() == 3) { ask.heading = v[2]; ask.fixedHeading = true; }
+    /* A pole is not a place. Longitude gets two turns of slack rather than the
+       one the loader allows a pad (#1315): the survey printed unwrapped numbers
+       until that fix, so an author pasting a coordinate out of an old sweep is
+       asking a real question -- gradePoint wraps it and prints the canonical row.
+       Past two turns, no spelling is recoverable. */
+    return std::fabs(ask.lat) <= 90.0 && std::fabs(ask.lon) <= 720.0;
+}
+
 static bool parseSurveyArgs(int argc, char **argv) {
     for(int i = 3; i < argc; i++) {
         const std::string a = argv[i];
+        if(a == "--at") {
+            if(i + 1 >= argc) { return false; }
+            SurveyAsk ask;
+            if(!parseAtSpec(argv[++i], ask)) { return false; }
+            // Manners, not physics: each ask is a thousand terrain samples, and
+            // a shell loop that feeds one a million coordinates is a hang that
+            // prints nothing at all.
+            if(g_survey.at.size() >= 256) { return false; }
+            g_survey.at.push_back(ask);
+            continue;
+        }
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
            && a != "--limit" && a != "--grade" && a != "--az-step") {
@@ -861,8 +1093,9 @@ int main(int argc, char **argv) {
     if(argc > 1) {
         if(std::string(argv[1]) != "--survey") {
             printf("usage: %s [--survey BODY [--size LEN,WID] "
-                   "[--near LAT,LON,RADIUS_KM] [--budget M] [--grade M] "
-                   "[--az-step DEG] [--limit N]]\n", argv[0]);
+                   "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
+                   "[--budget M] [--grade M] [--az-step DEG] [--limit N]]\n",
+                   argv[0]);
             return 1;
         }
         if(argc < 3) {
@@ -1371,6 +1604,34 @@ int main(int argc, char **argv) {
                         - groundKm(-57.3, 270.2865, -57.3, 16.7, R)) < 1e-9);
     }
 
+    // --- --at LAT,LON[,HEADING] (#1281) --------------------------------
+    {
+        /* The ask form is the only way to grade a coordinate the lattice never
+           offered, so its arity is the whole contract: two numbers are a point,
+           three are a point and a bearing, and anything else is a typo that would
+           otherwise read as a different place. */
+        auto ask = [](const char *spec) {
+            SurveyAsk a;
+            return parseAtSpec(spec, a) ? std::optional<SurveyAsk>(a)
+                                        : std::optional<SurveyAsk>();
+        };
+        const std::optional<SurveyAsk> p = ask("50.0333,8.5706");
+        CHECK(p.has_value() && p->lat == 50.0333 && p->lon == 8.5706
+              && !p->fixedHeading);
+        const std::optional<SurveyAsk> h = ask("50.0333,8.5706,112");
+        CHECK(h.has_value() && h->fixedHeading && h->heading == 112.0);
+        const std::optional<SurveyAsk> w = ask("-0.4375,-44.4175");   // west, spelled negative
+        CHECK(w.has_value() && w->lat == -0.4375 && w->lon == -44.4175);
+        CHECK(ask("0,422.2865").has_value());   // an old sweep's number; printed as 62.2865
+        CHECK(!ask("0,721"));                   // no spelling recovers this
+        CHECK(!ask("50.0333"));                 // no longitude
+        CHECK(!ask("50.0333,8.5706,112,7"));    // a fourth number
+        CHECK(!ask("50.0333,,8.5706"));         // an empty field
+        CHECK(!ask("nope,8.5706"));
+        CHECK(!ask("50.0333,8.5706.5"));        // stod reads part of the token
+        CHECK(!ask("91,0"));                    // past a pole
+    }
+
     // --- buildingOrient --------------------------------------------------
     {
         const glm::dvec3 up = glm::normalize(glm::dvec3(0.0, 1.0, 0.0));
@@ -1677,7 +1938,7 @@ int main(int argc, char **argv) {
                         SurveyOpts so;   // 900 x 30: the runway box the check above uses
                         SurveySite ss;
                         scoreStrip(wb, so, w.lat_deg, w.lon_deg, w.heading_deg,
-                                   ss, 2.0);
+                                   ss, kCheckStep);
                         if(!std::isfinite(ss.step) ||
                            std::fabs(ss.step - deckStep) > 1e-6) {
                             printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
@@ -1685,6 +1946,33 @@ int main(int argc, char **argv) {
                                    "two questions (#1277)\n",
                                    logical.c_str(), w.id.c_str(), deckStep, ss.step);
                             g_failures++;
+                        }
+                        /* #1281: and the ask path has to land on the same figure.
+                           An author typing a shipped row's own coordinates and
+                           bearing gets that row's ground, not a lattice
+                           neighbour's -- which is the whole promise of --at. Only
+                           for rows already authored at 4 dp: the hand-authored
+                           predecessors carry a 5th decimal, and snapping it asks a
+                           point a metre away, which on a mapped body is a different
+                           sample. */
+                        if(snapDeg4(w.lat_deg) == w.lat_deg
+                           && snapDeg4(w.lon_deg) == w.lon_deg) {
+                            SurveyAsk ask;
+                            ask.lat = w.lat_deg;
+                            ask.lon = w.lon_deg;
+                            ask.heading = w.heading_deg;
+                            ask.fixedHeading = true;
+                            const AskResult ar = gradePoint(wb, so, ask);
+                            if(!ar.rep.readPlot || !std::isfinite(ar.site.step)
+                               || std::fabs(ar.site.step - deckStep) > 1e-6) {
+                                printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
+                                       "%s through --at -- the author's question and the "
+                                       "shipped answer are different questions (#1281)\n",
+                                       logical.c_str(), w.id.c_str(), deckStep,
+                                       ar.rep.readPlot ? (std::to_string(ar.site.step) + " m").c_str()
+                                                       : "nothing (a veto stopped the scan)");
+                                g_failures++;
+                            }
                         }
                         for(size_t k = 0; k < sizeof(kStripWant)
                                                    / sizeof(kStripWant[0]); k++) {
@@ -1697,6 +1985,47 @@ int main(int argc, char **argv) {
                                        "note (#1275)\n",
                                        logical.c_str(), w.id.c_str(), stripGround,
                                        kStripWant[k].ground);
+                                g_failures++;
+                            }
+                            /* And the survey has to agree that a strip the game
+                               ships is buildable: if --at says no to a row the
+                               shipped check accepts, the tool and the table are
+                               answering different questions, and an author
+                               following the tool would move a working strip (#1281). */
+                            SurveyAsk ask;
+                            ask.lat = w.lat_deg;
+                            ask.lon = w.lon_deg;
+                            ask.heading = w.heading_deg;
+                            ask.fixedHeading = true;
+                            const AskResult ar = gradePoint(wb, so, ask);
+                            if(!ar.ok) {
+                                printf("FAIL %s: --at refuses the shipped strip '%s' "
+                                       "(%.4f/%.4f heading %.2f): %s -- the tool would "
+                                       "send an author somewhere the game does not "
+                                       "have (#1281)\n",
+                                       logical.c_str(), w.id.c_str(), w.lat_deg,
+                                       w.lon_deg, w.heading_deg,
+                                       ar.rep.name ? ar.rep.name : "no gate named");
+                                g_failures++;
+                            }
+                            /* And an ask measures the point a row can carry, not
+                               the number typed: six decimals land on their 4 dp
+                               spelling, and a longitude one turn over lands on the
+                               meridian -- both for free from the snap and wrap the
+                               sweep already runs on its own lattice. */
+                            SurveyAsk spun;
+                            spun.lat = w.lat_deg + 1e-6;
+                            spun.lon = w.lon_deg + 360.0;
+                            spun.heading = w.heading_deg;
+                            spun.fixedHeading = true;
+                            const AskResult fr = gradePoint(wb, so, spun);
+                            if(fr.site.lat != snapDeg4(w.lat_deg + 1e-6)
+                               || fr.site.lon
+                                  != wrapLonDeg(snapDeg4(w.lon_deg + 360.0))) {
+                                printf("FAIL %s: --at on '%s' graded %.6f/%.6f rather "
+                                       "than the 4 dp row a file could carry (#1281)\n",
+                                       logical.c_str(), w.id.c_str(), fr.site.lat,
+                                       fr.site.lon);
                                 g_failures++;
                             }
                         }
@@ -1778,7 +2107,13 @@ int main(int argc, char **argv) {
                            seenIt->second.c_str());
                 } else {
                     surveySwept[sig] = logical;
-                    surveySites += runSurvey(sys, logical, g_survey);
+                    /* --at answers the coordinates an author named and sweeps
+                       nothing: "does this point work, and at this heading" is a
+                       different question from "find me somewhere flat", and
+                       answering the first with a 600 km sweep is not an answer. */
+                    surveySites += g_survey.at.empty()
+                                       ? runSurvey(sys, logical, g_survey)
+                                       : runAsk(sys, logical, g_survey);
                 }
             }
         }
