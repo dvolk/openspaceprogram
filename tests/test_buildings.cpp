@@ -57,7 +57,9 @@
 #include <numbers>
 #include <set>
 #include <optional>
+#include <chrono>
 #include <stdexcept>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -412,6 +414,10 @@ struct SurveyOpts {
        lattice. heading is only honoured when fixedHeading is set -- otherwise the
        azimuth search runs as it does for a sweep and the flattest answer wins. */
     std::vector<SurveyAsk> at;
+    /* #1339: threads for a lattice sweep. Default 1: this tool runs beside the
+       desktop it was typed on, and taking every core of a 16-core box to save an
+       author twenty seconds is a trade they did not agree to. */
+    int jobs = 1;
 };
 
 // The screen lattice. Below a footprint of about 3 x this, scoreStrip has too
@@ -704,11 +710,11 @@ static SurveyGrid surveyGrid(bool near, double alat, double alon,
    wrapped to one meridian (#1315), and --near means the circle rather than the box
    that holds it, so points outside the radius are never measured. `dist_km` is the
    distance to the anchor, which is what the circle test needs anyway. */
-static long surveyWalk(const SurveyGrid &g,
+static long surveyWalk(const SurveyGrid &g, long mFrom, long mTo,
                        const std::function<void(double lat, double lon,
                                                 double dist_km)> &visit) {
     long visited = 0;
-    for(long m = gridFirst(g.latlo, g.step); m <= gridLast(g.lathi, g.step); m++) {
+    for(long m = mFrom; m <= mTo; m++) {
         const double lat = snapDeg4(m * g.step);
         // A row's longitude span comes from that row's own cos(lat): one span for
         // the whole box either cuts the polar rows (the floor that used to do it
@@ -735,6 +741,84 @@ static long surveyWalk(const SurveyGrid &g,
         }
     }
     return visited;
+}
+
+// The whole grid, which is what a sweep asked for by name walks.
+static long surveyWalk(const SurveyGrid &g,
+                       const std::function<void(double lat, double lon,
+                                                double dist_km)> &visit) {
+    return surveyWalk(g, gridFirst(g.latlo, g.step), gridLast(g.lathi, g.step),
+                      visit);
+}
+
+/* What a lattice sweep measured, before anything is printed or filtered. A
+   lattice point is independent: scoreStrip reads the body's noise and writes only
+   its own SurveySite, so the ROW range splits across threads and the pieces
+   concatenate back in row order -- which is what keeps the sort and the spacing
+   filter that run after them asking the same question whoever ran them. Rows
+   rather than points, because a row's column count comes from its own cos(lat)
+   and a point split would have to know every row's span up front. The #1314
+   tally is a counter, not a measurement, so it is per thread and summed; the body
+   is read through const GetTerrainHeight, which is pure noise over params() and
+   writes nothing (#1339). */
+struct SweepResult {
+    long rowFrom = 0, rowTo = -1;   // the lattice rows this piece walked
+    std::vector<SurveySite> found;
+    long visited = 0;   // lattice points inside the requested circle
+    long tried = 0;     // placements: points x azimuths
+    SurveyCost cost;
+    int parts = 1;      // row ranges actually run
+};
+
+static void walkRange(const TerrainBody *hb, const SurveyOpts &o,
+                      const SurveyGrid &g, double azstep, SweepResult &out) {
+    out.visited += surveyWalk(g, out.rowFrom, out.rowTo,
+                              [&](double lat, double lon, double dist) {
+        for(double az = 0; az < 180.0; az += azstep) {
+            SurveySite s;
+            out.tried++;
+            if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep, &out.cost)) {
+                s.dist_km = dist;
+                out.found.push_back(s);
+            }
+        }
+    });
+}
+
+static SweepResult runSweep(const TerrainBody *hb, const SurveyOpts &o,
+                            const SurveyGrid &g, double azstep) {
+    const long mlo = gridFirst(g.latlo, g.step);
+    const long mhi = gridLast(g.lathi, g.step);
+    const long rows = mhi - mlo + 1;
+    const long parts = std::min<long>(std::max(1, o.jobs), std::max<long>(1, rows));
+    SweepResult all;
+    if(parts <= 1) {
+        all.rowFrom = mlo; all.rowTo = mhi;
+        walkRange(hb, o, g, azstep, all);
+        return all;
+    }
+    std::vector<SweepResult> piece((size_t)parts);
+    for(long q = 0; q < parts; q++) {
+        piece[(size_t)q].rowFrom = mlo + rows * q / parts;
+        piece[(size_t)q].rowTo = mlo + rows * (q + 1) / parts - 1;
+    }
+    std::vector<std::thread> th;
+    th.reserve((size_t)parts);
+    for(long q = 0; q < parts; q++) {
+        th.emplace_back([&, q] { walkRange(hb, o, g, azstep, piece[(size_t)q]); });
+    }
+    for(std::thread &t : th) { t.join(); }
+    // Concatenated in row order, so a threaded sweep hands the sort below the
+    // same list a single job hands it and the two cannot print different answers.
+    for(SweepResult &q : piece) {
+        all.found.insert(all.found.end(), q.found.begin(), q.found.end());
+        all.visited += q.visited;
+        all.tried += q.tried;
+        all.cost.samples += q.cost.samples;
+        all.cost.vetoes += q.cost.vetoes;
+    }
+    all.parts = (int)parts;
+    return all;
 }
 
 static long runSurvey(const System &sys, const std::string &logical,
@@ -799,9 +883,6 @@ static long runSurvey(const System &sys, const std::string &logical,
         }
     }
 
-    std::vector<SurveySite> found;
-    SurveyCost cost;
-    long tried = 0;
     /* A whole-body sweep stops 5 deg short of the poles: at a pole the row/lon
        box degenerates and a strip there is a polar-orbit question, not a runway
        one. Noted because polar_pad sits at 88.8 deg, so a sweep will never
@@ -842,21 +923,26 @@ static long runSurvey(const System &sys, const std::string &logical,
                grid.rows, grid.colsWidest, azs, whole, perPlot,
                whole * (double)perPlot, whole * (double)perPlot * 1.3e-6);
     }
-    /* The walk itself. A lattice point is a whole multiple of the step, which is
-       what makes two sweeps of one region at different radii sample the SAME
-       places -- see surveyGrid for why the walk used to start at the box edge
-       instead, and what that cost an author iterating on --near (#1340). */
-    const long visited = surveyWalk(grid, [&](double lat, double lon,
-                                              double dist) {
-        for(double az = 0; az < 180.0; az += azstep) {
-            SurveySite s;
-            tried++;
-            if(scoreStrip(hb, o, lat, lon, az, s, kScreenStep, &cost)) {
-                s.dist_km = dist;
-                found.push_back(s);
-            }
-        }
-    });
+    /* The walk itself, on the grid priced above. A lattice point is a whole
+       multiple of the step, which is what makes two sweeps of one region at
+       different radii sample the SAME places -- see surveyGrid for why the walk
+       used to start at the box edge instead, and what that cost an author
+       iterating on --near (#1340). --jobs splits the row range; the pieces come
+       back in row order, so the sort and the spacing filter below cannot tell how
+       many threads ran the sweep (#1339). */
+    const auto sweepStart = std::chrono::steady_clock::now();
+    const SweepResult sw = runSweep(hb, o, grid, azstep);
+    const double sweepSec = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - sweepStart).count();
+    std::vector<SurveySite> found = std::move(sw.found);
+    const long visited = sw.visited;
+    const long tried = sw.tried;
+    SurveyCost cost = sw.cost;   // not const: scoreStrip counts into it (#1281 ask path)
+    if(sw.parts > 1) {
+        printf("[survey] %d jobs: the lattice rows split %d ways and were "
+               "concatenated back in row order, so the list below does not depend "
+               "on how many threads ran it (#1339).\n", o.jobs, sw.parts);
+    }
     /* Flattest first, then nearest. Unevenness decides whether a strip can be
        authored at all, so it leads; within a quarter-metre band of it the player
        reaches the close one, so distance breaks the tie. A bare flatness sort
@@ -906,10 +992,14 @@ static long runSurvey(const System &sys, const std::string &logical,
            exact_rej, too_close, spacing, picks.size());
     /* What the sweep actually spent (#1314), next to the price printed before it
        started: the gap between the two is the veto working, and samples-per-plot
-       is the figure that prices the next sweep without running it. */
-    printf("[survey] cost: %ld ground samples, %.1f per plot measured (a full "
-           "lattice asks %ld); %ld of %ld plots stopped at a sample that decided "
-           "them, so ~%.3g evaluations never ran\n",
+       is the figure that prices the next sweep without running it. The seconds
+       are measured, so the "~N s if nothing were ever rejected" quote above can
+       be checked against what this sweep took, and --jobs' speed-up is a figure
+       on the screen rather than a hope (#1339). */
+    printf("[survey] cost: %.2f s on %d job%s, %ld ground samples, %.1f per plot "
+           "measured (a full lattice asks %ld); %ld of %ld plots stopped at a "
+           "sample that decided them, so ~%.3g evaluations never ran\n",
+           sweepSec, sw.parts, sw.parts == 1 ? "" : "s",
            cost.samples, tried ? (double)cost.samples / (double)tried : 0.0,
            tried * perPlot, cost.vetoes, tried,
            (double)(tried * perPlot - cost.samples));
@@ -1115,7 +1205,8 @@ static bool parseSurveyArgs(int argc, char **argv) {
         }
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
-           && a != "--limit" && a != "--grade" && a != "--az-step") {
+           && a != "--limit" && a != "--grade" && a != "--az-step"
+           && a != "--jobs") {
             return false;
         }
         const std::vector<double> v = takeNums(argc, argv, i, want);
@@ -1132,6 +1223,12 @@ static bool parseSurveyArgs(int argc, char **argv) {
             }
             g_survey.limit = (int)v[0];
         }
+        if(a == "--jobs") {
+            /* A thread count is a count, not a measurement: 1.5 jobs and 1e9 jobs
+               are both typos, and the ceiling is manners on a shared machine. */
+            if(v[0] != std::floor(v[0]) || v[0] < 1.0 || v[0] > 64.0) { return false; }
+            g_survey.jobs = (int)v[0];
+        }
         if(a == "--near") {
             g_survey.near = true;
             g_survey.alat = v[0]; g_survey.alon = v[1]; g_survey.arad_km = v[2];
@@ -1147,7 +1244,7 @@ static bool parseSurveyArgs(int argc, char **argv) {
            && g_survey.budget > 0.0 && g_survey.grade >= 0.0
            && (g_survey.azstep == 0.0
                || (g_survey.azstep >= 0.5 && g_survey.azstep <= 90.0))
-           && g_survey.limit > 0 && g_survey.arad_km > 0.0
+           && g_survey.limit > 0 && g_survey.jobs >= 1 && g_survey.arad_km > 0.0
            && g_survey.arad_km <= 20000.0
            && std::fabs(g_survey.alon) <= 360.0;
 }
@@ -1157,8 +1254,8 @@ int main(int argc, char **argv) {
         if(std::string(argv[1]) != "--survey") {
             printf("usage: %s [--survey BODY [--size LEN,WID] "
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
-                   "[--budget M] [--grade M] [--az-step DEG] [--limit N]]\n",
-                   argv[0]);
+                   "[--budget M] [--grade M] [--az-step DEG] [--limit N] "
+                   "[--jobs N]]\n", argv[0]);
             return 1;
         }
         if(argc < 3) {
@@ -1752,6 +1849,62 @@ int main(int argc, char **argv) {
         for(long long k : oldNarrow) if(oldWide.count(k)) oldShared++;
         CHECK(oldNarrow.size() > 1000, "the old narrow box walked 2697 points");
         CHECK(oldShared == 0, "and not one of them (of 2697) was a point the old wide sweep walked");
+
+        // Row ranges, the seam --jobs splits on (#1339): a partition of the rows
+        // has to cover the grid exactly -- no row walked twice, none skipped --
+        // because the merged list's order is what the sort and the spacing filter
+        // downstream see.
+        const long mlo = gridFirst(g300.latlo, g300.step);
+        const long mhi = gridLast(g300.lathi, g300.step);
+        const long nrows = mhi - mlo + 1;
+        auto rangePoints = [&](long a, long b) {
+            long n = 0;
+            surveyWalk(g300, a, b, [&](double, double, double) { n++; });
+            return n;
+        };
+        const long whole = rangePoints(mlo, mhi);
+        CHECK(whole == narrowN, "the row range is the whole walk the sweep does");
+        long split = 0;
+        for(long q = 0; q < 5; q++) {
+            split += rangePoints(mlo + nrows * q / 5, mlo + nrows * (q + 1) / 5 - 1);
+        }
+        CHECK(split == whole, "five ranges cover it exactly, no row twice or missed");
+        CHECK(rangePoints(mlo, mlo) + rangePoints(mlo + 1, mhi) == whole,
+              "one row off the front, counted once");
+        CHECK(rangePoints(mhi + 1, mhi) == 0, "an empty range walks nothing");
+    }
+
+    // --- --jobs N (#1339) ---------------------------------------------
+    {
+        /* Threads are an offer, not a demand: the count has to be a count, and
+           the tool runs beside the desktop that typed it, so the ceiling is
+           manners. parseSurveyArgs writes the global, so the sweep someone else
+           asked for is saved and put back around this. */
+        const SurveyOpts keep = g_survey;
+        auto parse = [&](std::initializer_list<const char *> words) {
+            std::vector<std::string> hold;
+            hold.emplace_back("test_buildings");
+            hold.emplace_back("--survey");
+            hold.emplace_back("Kerbin");
+            for(const char *w : words) { hold.emplace_back(w); }
+            std::vector<char *> argv;
+            for(auto &w : hold) { argv.push_back(&w[0]); }
+            g_survey = SurveyOpts();
+            const bool ok = parseSurveyArgs((int)argv.size(), argv.data());
+            const SurveyOpts got = g_survey;
+            g_survey = keep;
+            return ok ? std::optional<SurveyOpts>(got) : std::optional<SurveyOpts>();
+        };
+        const std::optional<SurveyOpts> j4 = parse({"--jobs", "4"});
+        CHECK(j4 && j4->jobs == 4);
+        const std::optional<SurveyOpts> j1 = parse({});
+        CHECK(j1 && j1->jobs == 1, "the default is one thread");
+        CHECK(!parse({"--jobs", "0"}));         // no jobs at all
+        CHECK(!parse({"--jobs", "1.5"}));       // half a thread
+        CHECK(!parse({"--jobs", "65"}));        // past the manners ceiling
+        CHECK(!parse({"--jobs", "nine"}));
+        CHECK(!parse({"--jobs"}));              // nothing to take
+        CHECK(parse({"--jobs", "64"}));         // the ceiling itself
     }
 
     // --- --at LAT,LON[,HEADING] (#1281) --------------------------------
@@ -2299,6 +2452,43 @@ int main(int argc, char **argv) {
            stops being a strip -- retyped to a pad, its flag dropped, moved onto
            a body with no terrain -- the budget grades nothing and the test still
            says OK, which is how #1133's pad stayed hidden for two weeks. */
+        /* #1339: threading the lattice is only safe if it is invisible. One grid,
+           Kerbin, walked one job and five: the same points, the same placements,
+           the same candidates with the same figures in the same order, and the
+           same #1314 tally -- so --jobs moves the wall clock and nothing else.
+           A row's column count comes from its own cos(lat), so the pieces are
+           uneven work; row order in the merge is what makes this true at all. */
+        if(logical == "res/systems/ksp_system.json") {
+            if(TerrainBody *kb = sys.find("Kerbin")) {
+                SurveyOpts t;
+                t.body = "Kerbin";
+                t.near = true;
+                t.alat = 0.34377; t.alon = 270.2865;   // KSC
+                t.arad_km = 60.0; t.azstep = 30.0;
+                const SurveyGrid tg = surveyGrid(true, t.alat, t.alon,
+                                                 t.arad_km, kb->radius);
+                t.jobs = 1;
+                const SweepResult one = runSweep(kb, t, tg, t.azstep);
+                t.jobs = 5;
+                const SweepResult five = runSweep(kb, t, tg, t.azstep);
+                CHECK(one.parts == 1 && five.parts == 5, "the rows really did split");
+                CHECK(one.visited > 200 && one.visited == five.visited,
+                      "same lattice points either way");
+                CHECK(one.tried == five.tried, "same placements");
+                CHECK(one.cost.samples == five.cost.samples
+                      && one.cost.vetoes == five.cost.vetoes,
+                      "the tally sums the same however it is split");
+                bool same = one.found.size() == five.found.size();
+                for(size_t q = 0; same && q < one.found.size(); q++) {
+                    const SurveySite &x = one.found[q];
+                    const SurveySite &y = five.found[q];
+                    same = x.lat == y.lat && x.lon == y.lon
+                        && x.heading == y.heading && x.uneven == y.uneven
+                        && x.dist_km == y.dist_km;
+                }
+                CHECK(same, "same candidates, same figures, same order");
+            }
+        }
         if(logical == "res/systems/ksp_system.json" && gradedStrips == 0) {
             printf("FAIL %s: nothing was graded as a strip, so the deck-step rule "
                    "is measuring no site here (#1277)\n", logical.c_str());
