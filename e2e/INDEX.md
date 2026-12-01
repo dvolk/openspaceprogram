@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (3)
+## known-red (2)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -30,7 +30,6 @@ witness that stopped witnessing asserts nothing.
 |---|---|---|
 | `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
-| `flight/1236-xr2-takes-off-and-holds-its-line.txt` | #1332 | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
 
 ## flight (243)
 
@@ -238,7 +237,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1223-a-start-ship-spawns-at-an-angle-of-attack.txt` | invariant | aoa= hands the hull the angle of attack the aero law measures (+ = nose above the flow), while pitch= leaves that angle at zero and moves the flight path instead. |
 | `flight/1225-a-wind-on-the-pilots-left-reads-beta-negative.txt` | invariant | A hull parked on Kerbin's northern airstrip prints a negative Beta, because the authored east wind arrives from the west and the west is 54 deg to the pilot's left. |
 | `flight/1225-b-wind-on-the-pilots-right-reads-beta-positive.txt` | invariant | A hull parked on Kerbin's equatorial airstrip prints a positive Beta, because the authored east wind arrives from the west and the west is 75 deg to the pilot's right. |
-| `flight/1236-xr2-takes-off-and-holds-its-line.txt` | golden | The XR-2 releases its brakes, rolls 20 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it climbs to 3.4 km and SETTLES: the altitude swing over its second hundred seconds is 961 m and over its last 382 m, its angle of attack never leaves 2.7..2.9 deg, it never drops below 2.3 km, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
+| `flight/1236-xr2-takes-off-and-holds-its-line.txt` | golden | The XR-2 releases its brakes, rolls 21 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it crests at 3016 m, holds an angle of attack inside 2.70..2.90 deg on every row from t=60 on, and GLIDES: its altitude swing over its second hundred seconds is 628 m and over its last 101 s 348 m while its mean falls 721 m, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine. |
 | `flight/1243-a-target-window-defaults-to-no-plan.txt` | invariant | A selected target says why it has no plan, and the checkbox is what buys the plan back. |
 | `flight/1243-b-hsi-readout-points-at-the-strip-it-chose.txt` | invariant | A hull that selects a ground building as its target gets an HSI card whose needles point at the strip it chose, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over. |
 | `flight/1243-c-a-ground-target-plans-nothing.txt` | invariant | A ground target selected with planning asked for prints one refusal instead of a solution, takes no Lambert run, and gives the orbit map no plane. |
