@@ -1,0 +1,27 @@
+# A filter flag with four words in it is a flag where a typo does nothing. `--atlas-hide
+# moon` (no s) is the obvious one, and the run would sail on showing every row while the
+# player believes they hid the moons -- which is #72's exact complaint about CLI flags
+# that fall back silently. So an unknown word, and an empty word ("moons,"), end the boot
+# with the four options named.
+#
+# This also pins that the refusal happens BEFORE any atlas work: the dump hook never
+# fires, so a case that reads [atlas] rows here would be reading a run that should not
+# have existed. (Measured both arms: 'moon' prints "is not a row class" and 'moons,'
+# prints "has an empty word"; both exit 1. tmp/night14/1334_bad.log)
+NAME a-typo-in-atlas-hide-refuses-the-boot
+CLAIM --atlas-hide refuses an unknown word (or an empty one) with a non-zero exit instead of silently hiding nothing, and refuses before the atlas prints anything.
+KIND harness
+ARGS --system res/systems/ksp_system.json
+ARGS --timeout 3 --atlas-dump 1000 --atlas-hide moon
+EXIT 1
+EXPECT error: --atlas-hide 'moon' is not a row class. Options:
+EXPECT moons  stations  runways  pads
+FORBID FAILED
+CHECK '[atlas]' not in out
+CHECK out.count('error: --atlas-hide') == 1
+# MUTATION (measured): keep the message but drop the `return 1` from the unknown-word
+# branch -- print the complaint and carry on. The case goes red twice: `exit code 0
+# (expected 1)`, and `'[atlas]' not in out` because the run then boots normally and prints
+# the whole atlas it was asked not to print (tmp/night14/1334_mutM5_run.log, 3.4 s). Both
+# the message EXPECTs still matched under that mutation, which is why the exit code and the
+# absence of any dump are CHECKed rather than left to the prose.

@@ -1,0 +1,40 @@
+# #1334's window half is four checkboxes; this is the flag half, and the reason it
+# exists: --atlas-dump is the face a case can read (the rows are plain imgui Text, which
+# --ui-list reaches only through uiText -- #601), so pinning the semantics here pins what
+# the checkboxes do, and ui/1334-a pins that the checkboxes reach the same state.
+#
+# The interesting part is what does NOT disappear. Earth is the worst case in either
+# shipped system -- 34 ground sites, 20 of them strips, and a "strips, worst across
+# first" section in its own dossier (#1329) -- so hiding runways and pads takes 34 rows
+# and 20 wind pairs, while the body list stays at its 78 rows, Earth still says sites=34,
+# and Venus's driven cloud platform (#886) stays because it is a station, not a site.
+NAME atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest
+CLAIM --atlas-hide hides a row class from the dump exactly as from the window, and hides only that class: sites go while stations and moons stay, the body list is untouched, and a body row keeps its true stations=/sites= counts.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --timeout 6 --atlas-dump 1500 --atlas-hide runways,pads
+EXPECT [atlas] hidden=runways,pads
+EXPECT [atlas] Earth weight=routine approach_dv=0 discovered=0% sites=34
+EXPECT [atlas]   station id=venus_cloud_platform kind=air name="Venus cloud platform"
+EXPECT [atlas] Moon weight=modest approach_dv=4000 discovered=0%
+FORBID [atlas]   site id=
+FORBID [strips, worst across first]
+FORBID FAILED
+# 34 sites and their 20 wind pairs gone; the 78 body rows and the one station row are not.
+CHECK len(re.findall(r'\[atlas\]   site id=', out)) == 0
+CHECK len(re.findall(r'^\[atlas\] \S+ weight=', out, re.M)) == 78
+CHECK len(re.findall(r'\[atlas\]   station id=', out)) == 1
+# One header line, spelled with the two words that were asked for -- a dump that quietly
+# hid a third class would read like an empty system instead of a filtered one.
+CHECK out.count('hidden=') == 1 and 'hidden=runways,pads' in out
+# The counts are the truth, not the visible rows: Earth owes 34 either way.
+CHECK (lambda b: re.search(r'sites=34', b))(re.search(r'\[atlas\] Earth weight=[^\n]*', out).group(0))
+# MUTATION (measured, one edit at a time; logs tmp/night14/1334_mut*_run.log).
+# - counts follow the filter (r.stations = subs.size(), r.sites = grounds.size()): the
+#   `sites=34` EXPECT and the Earth-block CHECK both fire, and nothing else does
+#   (1334_mutM1_run.log).
+# - the body's strip section ignores the filter: FORBID finds
+#   "[strips, worst across first]" and that is the ONLY failure -- the 34 site rows are
+#   still gone. A filter that hides rows but leaks their dossier has one witness (M3b).
+# - hide by depth instead of the authored class: this case stays GREEN, because it hides
+#   no moons. ui/1334-a is what fires (1334_mutM2_run.log) -- the two cases split the rule.

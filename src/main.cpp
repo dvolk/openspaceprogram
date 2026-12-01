@@ -1389,6 +1389,36 @@ int main(int argc, char **argv)
         game.surfmap.level = (int)kSurfMapTypes[mt].levels[0];
     }
 
+    /* --atlas-hide (#1334): the same four Show: checkboxes the Atlas window draws, set
+       from the command line, so a case can pin a filtered atlas without scripting five
+       clicks. An unknown word is a hard error naming what it took (#72's rule): a flag
+       that silently hid nothing would answer a different question than the one asked. */
+    if(!args.atlas_hide.empty()) {
+        std::string csv = args.atlas_hide;
+        size_t at = 0;
+        while(at <= csv.size()) {
+            size_t comma = csv.find(',', at);
+            std::string w = csv.substr(at, (comma == std::string::npos) ? comma
+                                                                       : comma - at);
+            if(w.empty()) {
+                printf("error: --atlas-hide '%s' has an empty word\n", csv.c_str());
+                return 1;
+            }
+            if(w == "moons") { game.atlasFilter.moons = false; }
+            else if(w == "stations") { game.atlasFilter.stations = false; }
+            else if(w == "runways") { game.atlasFilter.runways = false; }
+            else if(w == "pads") { game.atlasFilter.pads = false; }
+            else {
+                printf("error: --atlas-hide '%s' is not a row class. Options:\n",
+                       w.c_str());
+                printf("  moons  stations  runways  pads\n");
+                return 1;
+            }
+            if(comma == std::string::npos) { break; }
+            at = comma + 1;
+        }
+    }
+
     if(args.use_free_cam) {
         // Default free pose = the orbit camera's current view, per-axis
         // overridable by --free-cam-pos/-fwd/-up.

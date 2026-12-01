@@ -123,6 +123,11 @@ struct GameArgs {
     int hold_jobs_from_ms = -1;
     int hold_jobs_to_ms = -1;
     int atlas_dump_ms = -1;          // print the System Atlas rows + dossiers
+    /* #1334: comma-separated row classes to hide from the System Atlas -- moons,
+       stations, runways, pads. Words, not a mask, because the checkboxes in the
+       window are the same four things; an unknown word is a hard error at boot
+       rather than a flag that silently does nothing. */
+    std::string atlas_hide;
     int staff_dump_ms = -1;          // print the Staff Lounge roster + locations
     /* #1009: print the staging tree at this loop time in ms -- one [stagetree]
        line per part with its stage label and what a press DOES to it

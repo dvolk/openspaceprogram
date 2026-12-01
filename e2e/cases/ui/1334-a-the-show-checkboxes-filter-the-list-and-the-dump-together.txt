@@ -1,0 +1,99 @@
+# The System Atlas is a tree with no filter. Kerbin alone hangs 13 buildings under it
+# (2 stations + 11 strips and pads; Earth hangs 34), and they sit between the planets in
+# the order the frame tree walks, so the two stations #886 put here to be FOUND are
+# buried under a world's worth of tarmac. #1334 asks for one line of checkboxes in place
+# of the old "select a body, station or site:" label.
+#
+# The four words are the game's own row classes, not four new ideas: moons are the
+# authored class (system JSON "type": "moon"), stations are the driven buildings #886
+# lists, and runways/pads are the siteKindTag words the VAB picker and the Surface Map
+# already use (#1282). The checkboxes write Game::atlasFilter, which is the SAME state
+# --atlas-hide seeds and --atlas-dump reads, so the window and the terminal cannot hold
+# two different views -- and this case can prove a click worked by reading a dump instead
+# of pixels. buildAtlasRows() rebuilds when the filter moves, exactly as it already does
+# when the career log moves.
+#
+# Two choices worth pinning, because both are the kind that get "tidied" later:
+#   - hiding a class takes its DOSSIER rows too (a body's "strips, worst across first"
+#     section, #1329), since "don't show me strips" means the strip figures too; and
+#   - a body row's stations=/sites= counts stay the full truth with the rows hidden.
+#     Those numbers answer "how much is there", which is what the "(S)" marker is for;
+#     the checkboxes answer "what do I want to click through". Kerbin still reads
+#     sites=11 above a list holding seven.
+NAME show-checkboxes-filter-the-list-and-the-dump-together
+CLAIM The Atlas window's four Show: checkboxes filter the same row classes for the window and for --atlas-dump: hidden classes lose their rows, their body-dossier section and (for moons) their whole subtree, while body rows keep their honest stations=/sites= counts.
+KIND invariant
+ARGS --system res/systems/ksp_system.json
+ARGS --timeout 6
+# Reach the window the way a player does: New Game -> Start, Game Menu -> Research Lab.
+# The Atlas opens beside the lab on its own (#886).
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --ui-click 2200,"Game Menu/Research Lab"
+ARGS --ui-list 4000
+ARGS --ui-click 3000,"System Atlas/runways"
+ARGS --ui-click 3400,"System Atlas/moons"
+ARGS --atlas-dump 4200
+EXPECT path="System Atlas/runways"
+EXPECT path="System Atlas/moons"
+# The dump reports what the window was hiding -- one line, in fixed word order.
+EXPECT [atlas] hidden=moons,runways
+FORBID FAILED
+# Both clicks really landed on a widget and pressed it, not merely "a path was looked
+# for". The loop= figure stays out of the literals on purpose: it drifts by a frame
+# between boots, so pinning it makes a UI case a coin flip.
+CHECK (lambda m: len(m) == 2)(re.findall(r'\[uiclick\][^\n]*path="System Atlas/(?:runways|moons)"[^\n]* pressed', out))
+# Kerbin is a PLANET (it orbits the star), so hiding moons must not hide it, while its
+# two moons do go -- and they take their subtree with them, which is the recursion being
+# skipped rather than a second rule.
+CHECK '[atlas] Kerbin weight=' in out
+CHECK not re.search(r'\[atlas\] (Mun|Minmus) weight=', out)
+# The honest count, printed while the rows under it are hidden: 11 sites exist, seven are
+# shown, six runway rows are not. Flatten this to subs.size() and only this CHECK fires.
+CHECK '[atlas] Kerbin weight=routine approach_dv=0 discovered=0% stations=2 sites=11' in out
+CHECK len(re.findall(r'\[atlas\]   site id=\S+ kind=runway', out)) == 0
+CHECK len(re.findall(r'\[atlas\]   site id=\S+ kind=pad', out)) == 7
+# Untouched classes are untouched: both Kerbin stations survive an unchecked "runways".
+CHECK len(re.findall(r'\[atlas\]   station id=\S+ kind=orbit', out)) == 2
+# And hiding strips takes the body's wind section with it (#1329) -- Kerbin's six strips
+# print neither their section header, their site-row wind pairs, nor their bearings here.
+# The header is the load-bearing half of this CHECK: the section's rows spell their wind
+# as "0.3 across (right), 5.8 tailwind", not "wind across deck", so a body section that
+# ignored the filter would still leave this CHECK green without it.
+CHECK '[strips, worst across first]' not in out
+CHECK 'wind across deck' not in out and 'strip bearing' not in out
+# The ticket's literal ask is ONE line of checkboxes. --ui-list prints each widget's rect,
+# so this pins the four exist, share one row (one distinct top edge) and fit the window's
+# 545 px in one span -- measured 569..959 px, y 326 for all four. Widen a label until it
+# wraps and the distinct-y count goes to 2; drop one and the count goes to 3.
+CHECK (lambda m: len(m) == 4 and len({r[2] for r in m}) == 1 and (max(int(r[3]) for r in m) - min(int(r[1]) for r in m)) < 400)(re.findall(r'\[uilist\] window="System Atlas" label="(moons|space stations|runways|launch pads)" rect=(\d+),(\d+)-(\d+),\d+', out))
+# The WINDOW shrinks too, not just the dump: --ui-list prints the live tree rows, and the
+# moons (rows 20-21 of the visible clip) and Kerbin's airstrips (rows 11-16) are gone
+# from it after the clicks. Absence means something here because those rows sat inside
+# the clipped region that IS listed -- and the last CHECK keeps an empty list from
+# faking it.
+CHECK (lambda m: len(m) == 0)(re.findall(r'\[uilist\] window="System Atlas/##atlasList[^"]*" label=" *(?:Mun|Minmus|Ike)"', out))
+CHECK (lambda m: len(m) == 0)(re.findall(r'\[uilist\] window="System Atlas/##atlasList[^"]*" label="[^"]*(?:airstrip|KSC runway)"', out))
+CHECK (lambda m: len(m) > 12)(re.findall(r'\[uilist\] window="System Atlas/##atlasList[^"]*" label="', out))
+# MUTATION (measured, one edit at a time, one build each; logs tmp/night14/1334_mut*_run.log).
+# - gameui.cpp, let the body row's counts follow the filter (r.stations = subs.size(),
+#   r.sites = grounds.size()): exactly ONE CHECK fires here -- the Kerbin `sites=11` line.
+#   Row counts, the hidden= header and the wind absence all stay green, which is why the
+#   count needs its own CHECK rather than being inferred from the rows. ui/1334-b loses
+#   its sites=34 EXPECT and its count CHECK at the same time (1334_mutM1_run.log).
+# - gameui.cpp, hide by DEPTH instead of the authored class (`depth >= 0`): five CHECKs go
+#   red because Kerbin itself -- a planet, orbiting the star -- vanishes with its moons.
+#   ui/1334-b stays GREEN (it hides no moons), so this case is the only thing that owns
+#   the rule "moons is a type, not a position in the tree" (1334_mutM2_run.log).
+# - gameui.cpp, let the body's strip section ignore the filter (drop `|| !f.runways` from
+#   the strip loop): only the section-header CHECK fires. It exists because the first cut
+#   of this case was BLIND to this mutation -- the section spells its wind
+#   "0.3 across (right), 5.8 tailwind", not "wind across deck", so the wind/bearing CHECK
+#   stayed green while a body printed a strip table it had been told not to print. The
+#   literal header is what catches it (1334_mutM3_run.log, 1334_mutM3b_run.log,
+#   1334_mutM3c_caseA.log).
+# - gameui.cpp, drop the filter half of the window's rebuild condition (version only): the
+#   two atlasList absence CHECKs fire and every DUMP CHECK stays green, because dumpAtlas
+#   rebuilds by itself. That is the mutation separating "the flag works" from "the window
+#   is wired to the same state", and it is why this case clicks instead of trusting
+#   --atlas-hide alone (1334_mutM4_run.log).

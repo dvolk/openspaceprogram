@@ -11191,7 +11191,13 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
 // frame (rotating -- skipping it is what keeps this from recursing forever) and the
 // inertial frames of the bodies that ORBIT it.
 // `seen` guards a cyclic orbit pair in the data (#129).
+// `f` (#1334) decides which row CLASSES get built at all, so the window's list and
+// --atlas-dump share one answer. It does not decide what the game knows: the body
+// row's stations=/sites= counts are taken before the filter, and a hidden class takes
+// its dossier section with it (no strips shown anywhere in the view when "runways" is
+// off), which is what a player who hid them asked for.
 void atlasWalk(const System &sys, const TerrainBody *b, int depth,
+               const AtlasFilter &f,
                const std::map<std::string, std::set<AtlasSlot>> &covered,
                size_t total, std::vector<AtlasRow> &out,
                std::set<const TerrainBody *> &seen) {
@@ -11212,6 +11218,8 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
        that #886 leans on still compares the atlas's station rows to the map's marks. */
     std::vector<AtlasRow> subs;
     std::vector<AtlasRow> grounds;
+    int nStations = 0;   // the counts the body row prints, filter or no filter (#1334)
+    int nSites = 0;
     for(const StaticBuilding *sb : b->pads) {
         if(sb == nullptr) { continue; }
         const bool driven = sb->driven();
@@ -11231,10 +11239,16 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
                + sb->display_name;
         if(driven) { stationDossier(*sb, *b, s.facts); }
         else { siteDossier(*sb, *b, s.facts); }
-        (driven ? subs : grounds).push_back(std::move(s));
+        if(driven) { nStations++; } else { nSites++; }
+        /* #1334: the filter drops the ROW, not the fact above it. A ground row's kind
+           is the same tag the VAB picker and the map use (#1282), so "runways" and
+           "pads" here are those words and nothing else. */
+        const bool show = driven ? f.stations
+                                 : (s.stationKind == "runway" ? f.runways : f.pads);
+        if(show) { (driven ? subs : grounds).push_back(std::move(s)); }
     }
-    r.stations = (int)subs.size();
-    r.sites = (int)grounds.size();
+    r.stations = nStations;
+    r.sites = nSites;
     // The ticket's "(S)": a body worth flying to has something in its sky.
     if(r.stations > 0) { name += "  (S)"; }
     r.name = std::move(name);
@@ -11263,7 +11277,7 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     };
     std::vector<StripRow> strips;
     for(const StaticBuilding *sb : b->pads) {
-        if(sb == nullptr || sb->driven() || !sb->isRunway()) { continue; }
+        if(sb == nullptr || sb->driven() || !sb->isRunway() || !f.runways) { continue; }
         const StripWind sw = stripWind(*sb);
         char sv[96];
         if(!sw.wind_valid) {
@@ -11297,7 +11311,12 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     for(const Frame *child : b->frame->children) {
         if(child == nullptr || child->body == nullptr) { continue; }
         if(child->rotating) { continue; }   // b's own spin frame, not a moon
-        atlasWalk(sys, child->body, depth + 1, covered, total, out, seen);
+        /* #1334: "moons" is the authored class (system JSON "type"), not a guess from
+           depth -- Kerbin orbits the star and is not a moon, so hiding moons must not
+           hide the home planet. A hidden moon takes its own moons with it: skipping the
+           recursion is what makes that true rather than a second rule. */
+        if(!f.moons && child->body->type == BodyType::Moon) { continue; }
+        atlasWalk(sys, child->body, depth + 1, f, covered, total, out, seen);
     }
 }
 }   // namespace
@@ -11319,7 +11338,8 @@ static void buildAtlasRows(Game &g) {
     const size_t total = atlasTotalSlots();
 
     std::set<const TerrainBody *> seen;   // cycle guard (#129)
-    atlasWalk(sys, sys.root, 0, covered, total, g.atlasRows, seen);
+    atlasWalk(sys, sys.root, 0, g.atlasFilter, covered, total, g.atlasRows, seen);
+    g.atlasRowsFilter = g.atlasFilter;   // the cache belongs to this filter (#1334)
 }
 
 void drawResearchAtlas(Game &g) {
@@ -11329,8 +11349,12 @@ void drawResearchAtlas(Game &g) {
             ImGui::TextDisabled("No system loaded.");
             return;
         }
-        // Self-heal: rebuild if the career log changed since the rows were built.
-        if(g.atlasRowsVersion != g.science.version) {
+        /* Self-heal: rebuild if the career log changed since the rows were built, or if
+           the Show: filter moved (#1334). A click lands on the NEXT frame -- the list
+           below is drawn from the cache the frame started with -- while the checkbox
+           itself already shows the new tick, so nothing reads stale to a player. */
+        if(g.atlasRowsVersion != g.science.version ||
+           !(g.atlasRowsFilter == g.atlasFilter)) {
             buildAtlasRows(g);
         }
         if(g.atlasRows.empty()) {
@@ -11355,9 +11379,31 @@ void drawResearchAtlas(Game &g) {
                                          : g.atlasRows.front().rawName;
         }
 
-        // The Δ, × and — in the rows below render in the bundled
-        // DejaVuSansMono; a --font override lacking them would show tofu.
-        ImGui::TextDisabled("select a body, station or site:");
+        /* The Δ, × and — in the rows below render in the bundled
+           DejaVuSansMono; a --font override lacking them would show tofu.
+           #1334: the tree had no filter, and Earth's 34 ground rows bury the two
+           stations (#886) and every other planet. Four checkboxes take the old
+           "select a body, station or site:" line -- the list shows what it is once
+           you can see it. They write g.atlasFilter, the same state --atlas-hide seeds
+           and --atlas-dump reads, so a scripted click and a filtered dump are one
+           switch and not two. */
+        ImGui::TextUnformatted("Show:");
+        struct ShowToggle { const char *label; bool *on; const char *tip; };
+        const ShowToggle shows[] = {
+            {"moons", &g.atlasFilter.moons,
+             "bodies that orbit a planet (their own moons go with them)"},
+            {"space stations", &g.atlasFilter.stations,
+             "driven platforms -- orbit and air (#886)"},
+            {"runways", &g.atlasFilter.runways,
+             "strips, and a body's strip-wind rows with them (#1329)"},
+            {"launch pads", &g.atlasFilter.pads,
+             "sites that stand a hull up instead of laying it on a deck"},
+        };
+        for(const ShowToggle &t : shows) {
+            if(&t != &shows[0]) { ImGui::SameLine(); }
+            ImGui::Checkbox(t.label, t.on);
+            ImGui::SetItemTooltip("%s", t.tip);
+        }
         ImGui::Separator();
 
         // Tree list on the left (narrow 1/3), dossier on the right. Two side-by-side children
@@ -11444,6 +11490,25 @@ void drawResearchAtlas(Game &g) {
    draws. */
 void dumpAtlas(Game &g) {
     buildAtlasRows(g);
+    /* #1334: name what is NOT in this dump. Printed only when a class is hidden, so a
+       default dump stays byte-for-byte what the existing cases pin -- and a filtered one
+       can never be read as "this system has no strips". */
+    if(!g.atlasFilter.allShown()) {
+        const std::pair<const char *, bool> off[] = {
+            {"moons", !g.atlasFilter.moons},
+            {"stations", !g.atlasFilter.stations},
+            {"runways", !g.atlasFilter.runways},
+            {"pads", !g.atlasFilter.pads},
+        };
+        printf("[atlas] hidden=");
+        bool first = true;
+        for(const auto &[word, isOff] : off) {
+            if(!isOff) { continue; }
+            printf("%s%s", first ? "" : ",", word);
+            first = false;
+        }
+        printf("\n");
+    }
     for(const AtlasRow &r : g.atlasRows) {
         if(r.station) {
             /* One station per row (#886), indented under the body it hangs off, and id /

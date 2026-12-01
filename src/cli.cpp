@@ -574,6 +574,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "Research Lab's Atlas draws, so the terminal and the "
                    "window cannot disagree (test hook; -1 = never)");
 
+    app.add_option("--atlas-hide", args.atlas_hide,
+                   "Hide System Atlas row classes -- one comma-separated list "
+                   "out of moons, stations, runways, pads (e.g. "
+                   "\"runways,pads\"). It hides them from BOTH the Atlas "
+                   "window's list and --atlas-dump, because both read the one "
+                   "pre-built row list; a body row's stations=/sites= counts "
+                   "stay the full truth and the dump leads with hidden= for "
+                   "whatever is off. Same four things as the window's Show: "
+                   "checkboxes (#1334)");
+
     app.add_option("--staff-dump", args.staff_dump_ms,
                    "Print the Staff Lounge at this loop time in ms: one "
                    "[staff] line per staff member with their skills (P/S/E) "

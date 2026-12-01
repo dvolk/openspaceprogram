@@ -417,6 +417,25 @@ struct AtlasRow {
     std::vector<AtlasFact> facts;
 };
 
+// #1334: which row CLASSES the System Atlas list shows, and therefore which ones
+// --atlas-dump prints (both read the one pre-built list, so they cannot disagree).
+// Earth hangs 34 ground sites under one body, which buries the two stations #886 put
+// here to be found, and the tree had no other filter. All shown by default.
+// This chooses which ROWS are there, not what the game knows: a body row's
+// stations=/sites= counts stay the full truth with the rows hidden, and the dump
+// prints `hidden=` so a filtered view is never mistaken for an empty system.
+struct AtlasFilter {
+    bool moons = true;      // bodies authored "type": "moon" (their subtree goes too)
+    bool stations = true;   // driven buildings -- orbit and air platforms (#886)
+    bool runways = true;    // ground strips (#1294)
+    bool pads = true;       // ground sites that are not strips
+    bool allShown() const { return moons && stations && runways && pads; }
+};
+inline bool operator==(const AtlasFilter &a, const AtlasFilter &b) {
+    return a.moons == b.moons && a.stations == b.stations &&
+           a.runways == b.runways && a.pads == b.pads;
+}
+
 // One entry per bank. A 0 calendar degrades to name-only.
 inline std::vector<LabEntry> labEntries(const std::vector<Experiment> &recovered,
                                         const Calendar &cal) {

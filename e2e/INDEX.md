@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 547 |
+| `invariant` | a behaviour or a player route the game must keep | 549 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 76 |
-| `harness` | CLI/test-engine plumbing, not game spec | 19 |
+| `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **646** |
+| | **total** | **649** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -490,7 +490,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (87)
+## ui (90)
 
 | case | kind | pins |
 |---|---|---|
@@ -581,6 +581,9 @@ witness that stopped witnessing asserts nothing.
 | `ui/1300-b-the-title-footer-names-whatever-body-the-title-picked.txt` | invariant | With no --title-body, the parenthesised line on the title menu names the body the backdrop camera was parked on, whatever the random pick turned out to be. |
 | `ui/1329-a-the-body-dossier-ranks-its-strips-worst-across-first.txt` | invariant | The System Atlas body dossier lists every strip on that body ranked worst-across-the-deck first, and each row carries the same wind pair as that strip's own site row. |
 | `ui/1329-b-a-strip-on-a-world-with-no-air-dashes-its-wind.txt` | invariant | The System Atlas dashes a windless body's strip in both its dossier and the body's ranked strip list, while keeping the deck figures it does know, and prints no strip rows for a pad. |
+| `ui/1334-a-the-show-checkboxes-filter-the-list-and-the-dump-together.txt` | invariant | The Atlas window's four Show: checkboxes filter the same row classes for the window and for --atlas-dump: hidden classes lose their rows, their body-dossier section and (for moons) their whole subtree, while body rows keep their honest stations=/sites= counts. |
+| `ui/1334-b-atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest.txt` | invariant | --atlas-hide hides a row class from the dump exactly as from the window, and hides only that class: sites go while stations and moons stay, the body list is untouched, and a body row keeps its true stations=/sites= counts. |
+| `ui/1334-c-a-typo-in-atlas-hide-refuses-the-boot.txt` | harness | --atlas-hide refuses an unknown word (or an empty one) with a non-zero exit instead of silently hiding nothing, and refuses before the atlas prints anything. |
 
 ## render (107)
 

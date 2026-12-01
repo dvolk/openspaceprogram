@@ -1286,6 +1286,11 @@ struct Game {
     // Pre-built System Atlas rows (one per body, tree-ordered); same self-heal.
     std::vector<AtlasRow> atlasRows;
     std::size_t atlasRowsVersion = std::size_t(-1);
+    /* #1334: what the Atlas list shows. The window's checkboxes write this and the
+       rows rebuild on the next frame when it moves (atlasRowsFilter remembers the
+       filter the cached rows were built with); --atlas-hide seeds it at boot. */
+    AtlasFilter atlasFilter;
+    AtlasFilter atlasRowsFilter;
 
     // --- the active ship's per-frame state + the Telemetry window ---------
     HudState hud;
