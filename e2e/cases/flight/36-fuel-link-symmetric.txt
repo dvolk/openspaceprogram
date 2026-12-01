@@ -1,6 +1,12 @@
 NAME fuel-link-symmetric
 CLAIM A symmetric fuel link drains both tanks at the same rate.
 KIND golden
+# A witness, not a regression: every fuel CHECK below passes and the case is red on
+# the last CHECK -- the stack, parked on a pad and held at full throttle, leans from
+# t~31 s and is at |w| 0.54 rad/s by t=40. That is #1331, and this is how it was
+# found. The window (t < 38.0) and the 0.01 bound are NOT slack to be widened: they
+# are what caught it (#1330).
+KNOWN-RED #1331
 ARGS --time-accel 1 --startship heavy_two,res/ships/heavy_two.json,Kerbin,pad
 ARGS --fuel-log --att-log --timeout 55
 ARGS --sim-press 1000,40000,T

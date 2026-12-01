@@ -40,6 +40,7 @@ def collect():
             "name": case["name"],
             "kind": case["kind"],
             "claim": case["claim"],
+            "known_red": case["known_red"],
         })
     rows.sort(key=lambda r: (SUBJECTS.index(r["subject"])
                              if r["subject"] in SUBJECTS else 99,
@@ -63,6 +64,7 @@ def render(rows):
     ]
     for k in KIND_ORDER:
         out.append("| `%s` | %s | %d |" % (k, KIND_TEXT[k], kinds.get(k, 0)))
+    known = [r for r in rows if r["known_red"]]
     out += [
         "| | **total** | **%d** |" % len(rows),
         "",
@@ -73,6 +75,27 @@ def render(rows):
         "`python3 e2e/run.py save/172 262`.",
         "",
     ]
+    # A section rather than a fourth column on every row: two cases in 641 carry
+    # the keyword, and the page a triage reads wants them listed together, not
+    # scattered and blank everywhere else (#1330).
+    if known:
+        out += [
+            "## known-red (%d)" % len(known),
+            "",
+            "These cases assert by FAILING: each is the end of a curve its",
+            "ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of",
+            "`make e2e-all`'s failure count while the ticket stays open. One",
+            "going GREEN reddens the run with `KNOWN-RED STALE`, because a",
+            "witness that stopped witnessing asserts nothing.",
+            "",
+            "| case | witness for | pins |",
+            "|---|---|---|",
+        ]
+        for r in known:
+            out.append("| `%s` | %s | %s |"
+                       % (r["path"], r["known_red"],
+                          r["claim"].replace("|", "\\|")))
+        out.append("")
     for subject in SUBJECTS:
         group = [r for r in rows if r["subject"] == subject]
         if not group:

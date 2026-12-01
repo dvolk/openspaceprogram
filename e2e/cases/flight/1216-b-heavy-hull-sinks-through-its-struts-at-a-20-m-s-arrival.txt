@@ -1,11 +1,12 @@
 # THE FAILING END OF THE SAME CURVE (#1216, #1269). 1216-a is 12.5 m/s of sink and is caught
-# at the rate that case samples; this is 20.8 m/s and is NOT. RED AT HEAD: the check that fails
-# is the gap one, with one row reading -0.264 m. It is filed as a witness, the way 1158-c was
-# for #1257 until that closed green, so that nobody retunes a strut (or the bump-stop band,
-# #1254) and makes a hard arrival pass while this one gets worse. It is currently the only case
-# in the battery that declares itself red, and the runner has no expected-fail concept --
-# `make e2e-all` counts this FAIL alongside a real regression, so the difference has to live in
-# this file and in #1216.
+# at the rate that case samples; this is 20.8 m/s and is NOT. RED ON PURPOSE: the check that
+# fails is the gap one, with one row reading -0.264 m. It is filed as a witness, the way
+# 1158-c was for #1257 until that closed green, so that nobody retunes a strut (or the
+# bump-stop band, #1254) and makes a hard arrival pass while this one gets worse. The runner
+# knows it is red -- `KNOWN-RED #1216` below (#1330) -- so `make e2e-all` prints it in its own
+# column instead of counting it beside a real regression, and if this ever goes GREEN the run
+# reddens with KNOWN-RED STALE, because a witness that stopped witnessing asserts nothing.
+# Delete the keyword only when #1216 closes for real.
 #
 # The hold had to move when #1269 made the tick warp-independent (off rails one logic tick is
 # one 1/--physics-hz slice of sim at every rung, so warp buys ticks rather than coarseness and
@@ -59,6 +60,11 @@
 NAME heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival
 CLAIM A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground.
 KIND invariant
+# The case asserts by failing: this is the end of the curve #1216 is about, and it
+# has been red since the day it was written. The runner keeps that red out of the
+# failure count and out of the "N passed" number, and reddens the run if the case
+# ever goes green (#1330).
+KNOWN-RED #1216
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --info-log --mass-log --no-paint

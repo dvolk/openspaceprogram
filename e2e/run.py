@@ -13,14 +13,23 @@ every case's LIMIT (a slow box, or a case you want to drive by hand);
 --show-cmd prints the exact command + env so a failure re-runs under a
 debugger; --kind runs one kind of case (repeatable). Case keys: NAME CLAIM
 KIND NOGLCHECK ARGS EXPECT FORBID
-CHECK LIMIT WRITE SEED FILE NOFILE EXIT. CLAIM is one sentence: what the case
+CHECK LIMIT WRITE SEED FILE NOFILE EXIT KNOWN-RED. CLAIM is one sentence: what the case
 pins. A CHECK is ONE expression: a trailing comma makes it a tuple and a bare
 list/set/dict literal is truthy whatever it holds, so both are refused at parse
 time -- as is a CHECK that does not parse -- rather than passing quietly, which
 is how an assertion goes silently dead (#650). An `all()`/`any()` whose input was
 EMPTY prints a `#note` line beside the case -- `all([])` is true, so a filtered
 aggregate that matched no rows asserts nothing -- and does not redden it, because
-an empty filter can be exactly what the case means (#653). The other way a CHECK
+an empty filter can be exactly what the case means (#653). `KNOWN-RED #NNN` marks a
+case that fails ON PURPOSE -- the end of a curve the fix has not reached, the way
+1216-b is the 20 m/s end of the strut curve (#1216) -- so the battery says which reds
+are news: its CHECKs run normally, and when they fail the case prints
+`KNOWN-RED #NNN (n/m checks)` in its own column instead of counting as `failed`, which
+keeps a full-battery run green while the bug stays open; when they pass it reddens with
+`KNOWN-RED STALE`, because a witness that no longer witnesses asserts nothing either.
+A KNOWN-RED red that contains no CHECK verdict at all -- a crash, a missing EXPECT, a
+parser reading zero rows -- stays FAIL: the keyword witnesses its own assertions, not
+whatever else went wrong (#1330). The other way a CHECK
 goes silently dead is a row that never reached the list: a number that blew up
 prints "inf"/"-nan", this file's number fields stop at those letters, and the
 whole line is dropped. A case that names a row list now fails with the offending
@@ -135,6 +144,15 @@ DEFAULT_FORBID = [
     "Error linking shader program",
 ]
 KINDS = ("invariant", "golden", "harness", "canary")
+
+# The two lines check_verdict() prints for an assertion that did not hold. The
+# KNOWN-RED flip below counts them and refuses to treat a red that has neither
+# as the bug the keyword witnesses, so the shapes live here rather than in two
+# string literals that can drift apart.
+CHECK_FAIL_PREFIXES = ("CHECK failed: ", "CHECK raised: ")
+# `KNOWN-RED #1216`: an issue number, so `tea.py show 1216` and the case file
+# name each other (#1330).
+KNOWN_RED_RE = re.compile(r"#\d+")
 
 ORBIT_RE = re.compile(
     r"\[orbitlog\]\s+t=([\d.]+)s\s+frame=\"([^\"]*)\"\s+r=([-\d.e+]+) m\s+"
@@ -1394,6 +1412,9 @@ def parse_cases(path):
     # (a bad --vab def, an unknown --startship body) is a PASS only if the
     # process exits nonzero, which no case could ask for before this key.
     want_exit = 0
+    # KNOWN-RED: the issue this case witnesses by failing (#1330). "" means the
+    # case is meant to pass, which is every case but the witnesses.
+    known_red = ""
     with open(path) as f:
         for raw in f:
             line = raw.strip()
@@ -1430,6 +1451,17 @@ def parse_cases(path):
                 limit = float(rest)
             elif key == "EXIT":
                 want_exit = int(rest)
+            elif key == "KNOWN-RED":
+                # One witness per case: a case that names two issues is asking
+                # which one its red answers for (#1330).
+                if known_red:
+                    raise ValueError("%s: KNOWN-RED given twice (%r, %r)"
+                                     % (os.path.basename(path), known_red, rest))
+                if not rest:
+                    raise ValueError("%s: KNOWN-RED needs the issue it "
+                                     "witnesses, e.g. `KNOWN-RED #1216` (#1330)"
+                                     % os.path.basename(path))
+                known_red = rest
             elif key == "WRITE":
                 wpath, _, wcontent = rest.partition(" ")
                 writes.append((wpath.strip(), wcontent.strip()))
@@ -1485,6 +1517,18 @@ def parse_cases(path):
     check_fixture_paths(fixture_paths, path, missing_ok)
     check_check_shapes(check, path)
     check_literal_shapes(expect, forbid, path)
+    if known_red:
+        if not KNOWN_RED_RE.fullmatch(known_red):
+            raise ValueError("%s: KNOWN-RED must name the issue it witnesses "
+                             "(#1330), e.g. `KNOWN-RED #1216`, not %r"
+                             % (os.path.basename(path), known_red))
+        # A witness asserts through its CHECKs; a KNOWN-RED case without any is
+        # a case whose red proves nothing, which is the same dead assertion
+        # #653 files a note for. Refuse it at parse instead.
+        if not check:
+            raise ValueError("%s: KNOWN-RED %s with no CHECK -- the CHECK is "
+                             "the witness (#1330)"
+                             % (os.path.basename(path), known_red))
     if not claim:
         raise ValueError("%s: no CLAIM (one sentence: what does this pin?)"
                          % os.path.basename(path))
@@ -1506,6 +1550,7 @@ def parse_cases(path):
         "nofiles": nofiles,
         "limit": limit,
         "exit": want_exit,
+        "known_red": known_red,
     }
 
 
@@ -3062,6 +3107,83 @@ def notes_only(diag):
     return all(line.startswith(NOTE_PREFIX) for line in diag)
 
 
+KNOWN_RED_PREFIX = NOTE_PREFIX + "KNOWN-RED "
+
+
+def known_red_verdict(known, diag, n_checks):
+    """#1330: the verdict for a `KNOWN-RED #NNN` case, where the RED is the
+    assertion.
+
+    A witness case is the end of a curve the fix has not reached: 1216-b holds a
+    20.8 m/s arrival against the strut law and has failed since the day it was
+    written, on purpose. Reporting that as a plain FAIL costs every triage a
+    page of header prose -- #1201's pass was five reds, one of which was exactly
+    this -- so an expected red moves to its own column. Every failure line
+    becomes a note carrying the issue it witnesses, which keeps notes_only() --
+    the one expression that decides what a failure is -- telling the truth.
+
+    A witness that no longer witnesses asserts nothing, which is the same dead
+    assertion #653 files a note for, only here it is loud: the case reddens with
+    KNOWN-RED STALE until the keyword goes or the ticket closes.
+
+    A red with no CHECK verdict in it is NOT the witnessed bug -- a crash, a
+    missing EXPECT, a log tag renamed out from under the parser (the #408 shape)
+    -- so it stays a failure. The keyword witnesses its own assertions.
+    """
+    fails = [ln for ln in diag if not ln.startswith(NOTE_PREFIX)]
+    nchk = sum(1 for ln in fails if ln.startswith(CHECK_FAIL_PREFIXES))
+    if not nchk:
+        if not fails:
+            return False, diag + [
+                "KNOWN-RED STALE: %s now passes -- remove the keyword or close "
+                "the ticket (#1330)" % known]
+        return False, diag + [
+            "%s%s: the case is red, but not one CHECK among its %d failed, so "
+            "the keyword is not what this red answers for (#1330)"
+            % (KNOWN_RED_PREFIX, known, n_checks)]
+    marked = [ln if ln.startswith(NOTE_PREFIX)
+              else KNOWN_RED_PREFIX + known + " expected while it is open | " + ln
+              for ln in diag]
+    return True, (["%s%s (%d/%d checks): the case fails while %s is open, which "
+                   "is what it is for (#1330)"
+                   % (KNOWN_RED_PREFIX, known, nchk, n_checks, known)] + marked)
+
+
+def verdict_word(passed, known):
+    """The column a case prints in.
+
+    `passed` is what run_case returned, which for a KNOWN-RED case is the
+    FLIPPED verdict: known_red_verdict() turns an expected red into notes so
+    notes_only() stays the one expression that decides what a failure is, and a
+    witness that goes green is reddened instead. True therefore means "red as
+    designed" and False means "stale, or red for a reason the keyword does not
+    witness" (#1330). verdict_state() is the readable spelling of the same two
+    values -- prefer it anywhere the word is more than decoration."""
+    state = verdict_state(passed, known)
+    return {"pass": "PASS", "fail": "FAIL",
+            "known-red": "KNOWN-RED %s" % known,
+            "known-red-stale": "KNOWN-RED STALE"}[state]
+
+
+def verdict_state(passed, known):
+    """pass | fail | known-red | known-red-stale, from the same two values
+    verdict_word() reads. One spelling, so the table, the counts and summary.json
+    cannot disagree about which bucket a witness sits in (#1330)."""
+    if not known:
+        return "pass" if passed else "fail"
+    return "known-red" if passed else "known-red-stale"
+
+
+def verdict_counts(results):
+    """(green, red_as_designed, failed) for a batch. A stale witness counts as
+    failed, an expected red as neither, and every case lands in exactly one of
+    the three (#1330)."""
+    states = [verdict_state(r[2], r[6]) for r in results]
+    designed = states.count("known-red")
+    failed = states.count("fail") + states.count("known-red-stale")
+    return len(results) - failed - designed, designed, failed
+
+
 def check_verdict(expr, check_globals):
     """One CHECK: None when it passes, else the failure line to report. The
     tuple test is the #650 backstop for a tuple the case file does not spell
@@ -3082,9 +3204,9 @@ def check_verdict(expr, check_globals):
             return ("CHECK evaluated to a callable, which is always true -- "
                     "the lambda was written but never passed anything: %s" % expr)
         if not val:
-            return "CHECK failed: %s" % expr
+            return CHECK_FAIL_PREFIXES[0] + expr
     except Exception as e:
-        return "CHECK raised: %r (%s)" % (expr, e)
+        return "%s%r (%s)" % (CHECK_FAIL_PREFIXES[1], expr, e)
     return None
 
 
@@ -3420,6 +3542,11 @@ def run_case(case):
                                               for h in hits[:4])))
 
     passed = notes_only(diag)
+    # A KNOWN-RED case asserts by failing, so its verdict flips here and nowhere
+    # else (#1330); the reporting below only ever reads the flipped verdict.
+    if case["known_red"]:
+        passed, diag = known_red_verdict(case["known_red"], diag,
+                                         len(case["check"]))
     return passed, diag, out, duration
 
 
@@ -3492,18 +3619,22 @@ def print_no_match(asked, all_files):
 
 def run_one(path):
     """Parse and run one case. Never raises.
-    Returns (filebase, name, passed, diag, out, duration_s)."""
+    Returns (filebase, name, passed, diag, out, duration_s, known_red).
+
+    The last field is "" for a case that could not parse or could not run even
+    if the file carries KNOWN-RED: a run that never happened has no designed
+    red, and reporting one would hide the failure (#1330)."""
     filebase = os.path.splitext(os.path.basename(path))[0]
     try:
         case = parse_cases(path)
     except ValueError as e:
         return filebase, filebase, False, \
-            ["bad case file: %s" % e], "", 0.0
+            ["bad case file: %s" % e], "", 0.0, ""
     try:
         passed, diag, out, duration = run_case(case)
     except Exception as e:
-        return filebase, case["name"], False, ["runner error: %r" % e], "", 0.0
-    return filebase, case["name"], passed, diag, out, duration
+        return filebase, case["name"], False, ["runner error: %r" % e], "", 0.0, ""
+    return filebase, case["name"], passed, diag, out, duration, case["known_red"]
 
 
 def git_state():
@@ -3543,13 +3674,16 @@ def warn(msg):
 HISTORY_FIELDS = ["datetime_utc", "commit", "dirty", "renderer", "game",
                   "jobs", "cases", "n", "passed", "failed", "run_duration_s",
                   "run_dir"]
+# No known-red column: n - passed - failed is the count (#1330), and a 13th
+# field would misalign every row written before it -- history.csv is appended to
+# across runs, not rewritten.
 
 
 def print_progress(idx, total, res):
     """One line per case as it finishes. Flush: piped output is block-buffered."""
-    _, name, passed, diag, _, dur = res
+    _, name, passed, diag, _, dur, known = res
     print("[%d/%d] %s %s (%.1fs)" % (idx, total, name,
-                                     "PASS" if passed else "FAIL", dur),
+                                     verdict_word(passed, known), dur),
           flush=True)
     for line in diag:
         print("        %s" % line, flush=True)
@@ -3560,16 +3694,20 @@ def format_summary(results):
     if not results:
         return "0/0 passed"
     width = max(len(r[1]) for r in results)
+    vwidth = max(len(verdict_word(r[2], r[6])) for r in results)
     lines = []
-    for filebase, name, passed, diag, out, dur in results:
-        lines.append("%-*s  %6.1fs  %s" % (width, name, dur,
-                                          "PASS" if passed else "FAIL"))
+    for filebase, name, passed, diag, out, dur, known in results:
+        lines.append("%-*s  %6.1fs  %*s" % (width, name, dur, vwidth,
+                                            verdict_word(passed, known)))
         for line in diag:
             lines.append("        %s" % line)
-    total = len(results)
-    fails = sum(1 for r in results if not r[2])
-    lines.append("-" * (width + 14))
-    lines.append("%d/%d passed" % (total - fails, total))
+    green, designed, failed = verdict_counts(results)
+    lines.append("-" * (width + 14 + max(0, vwidth - 6)))
+    # Three buckets, so a witness never shares a word with a regression and
+    # never disappears from the count either (#1330).
+    lines.append("%d/%d passed%s"
+                 % (green, len(results),
+                    ", %d known-red" % designed if designed else ""))
     return "\n".join(lines)
 
 
@@ -3578,19 +3716,26 @@ def write_run_artifacts(results, meta):
     one history.csv row. Returns (run_dir, history_path)."""
     run_dir = new_run_dir()
     total = len(results)
-    fails = sum(1 for r in results if not r[2])
+    green, designed, fails = verdict_counts(results)
     cases = []
-    for filebase, name, passed, diag, out, dur in results:
+    for filebase, name, passed, diag, out, dur, known in results:
         with open(os.path.join(run_dir, filebase + ".log"), "w",
                   encoding="utf-8") as f:
             f.write(out)
-        cases.append({
+        entry = {
             "file": filebase + ".txt",
             "name": name,
+            "verdict": verdict_state(passed, known),
             "passed": passed,
             "duration_s": round(dur, 3),
             "diag": diag,
-        })
+        }
+        if known:
+            # `passed` here is already the flipped verdict, so summary.json also
+            # spells the state out: "passed: true" beside a witness is how a red
+            # gets misread as green (#1330).
+            entry["known_red"] = known
+        cases.append(entry)
 
     summary = {
         "started": meta["started"].strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -3602,8 +3747,9 @@ def write_run_artifacts(results, meta):
         "game": meta["game"],
         "jobs": meta["jobs"],
         "selectors": meta["selectors"],
-        "passed": total - fails,
+        "passed": green,
         "failed": fails,
+        "red_as_designed": designed,
         "cases": cases,
     }
     with open(os.path.join(run_dir, "summary.json"), "w",
@@ -3649,7 +3795,7 @@ def write_run_artifacts(results, meta):
             summary["jobs"],
             "all" if not summary["selectors"] else ";".join(summary["selectors"]),
             total,
-            total - fails,
+            green,
             fails,
             "%.1f" % summary["duration_s"],
             os.path.relpath(run_dir, REPO_ROOT),
@@ -3758,6 +3904,82 @@ def self_test():
         fails.append("notes_only() let a real failure through")
     if notes_only([]) is not True:
         fails.append("notes_only([]) must pass -- a case with nothing to say is green")
+    # #1330: KNOWN-RED, the keyword for a case that asserts by FAILING. Pinned
+    # here rather than in a case because the only witness that would exercise it
+    # is a red run, which is the thing the keyword exists to keep out of a
+    # battery. Parse refusals, then the three shapes a witness comes back in.
+    for bad, why in ((["KNOWN-RED", "CHECK 1 == 1"], "with no issue named"),
+                     (["KNOWN-RED 1216", "CHECK 1 == 1"], "without the #"),
+                     (["KNOWN-RED #1216 #1217", "CHECK 1 == 1"], "two issues"),
+                     (["KNOWN-RED #1216", "KNOWN-RED #1217"], "given twice"),
+                     (["KNOWN-RED #1216"], "with no CHECK at all")):
+        try:
+            parse_with(bad)
+            fails.append("accepted KNOWN-RED %s: %r" % (why, bad))
+        except ValueError as e:
+            if "KNOWN-RED" not in str(e):
+                fails.append("KNOWN-RED %s refused for the wrong reason: %s"
+                             % (why, e))
+    try:
+        if parse_with(["KNOWN-RED #1216", "CHECK 1 == 2"])["known_red"] != "#1216":
+            fails.append("KNOWN-RED did not reach the parsed case")
+    except ValueError as e:
+        fails.append("refused a well-formed KNOWN-RED: %s" % e)
+    # An expected red: the case's own failure lines stay visible, marked with the
+    # issue, and the diag becomes note-only so notes_only() -- the one expression
+    # that decides what a failure is -- keeps telling the truth.
+    ok, marked = known_red_verdict("#1216", ["EXPECT missing: [x] hull settled",
+                                            "CHECK failed: 1 == 2"], 3)
+    if ok is not True or not notes_only(marked):
+        fails.append("an expected red did not become a note-only diag")
+    if not any(ln.startswith(KNOWN_RED_PREFIX) and "(1/3 checks)" in ln
+               for ln in marked):
+        fails.append("the expected-red tally line is missing: %r" % (marked[:1],))
+    if not any("1 == 2" in ln for ln in marked):
+        fails.append("the expected-red report hid which CHECK failed")
+    # A witness that passes is dead code and reddens the run.
+    ok, stale = known_red_verdict("#1216", ["#note a vacuous all()"], 1)
+    if ok is not False or notes_only(stale):
+        fails.append("a stale witness did not redden the run: %r" % (stale,))
+    if not any("STALE" in ln and not ln.startswith(NOTE_PREFIX) for ln in stale):
+        fails.append("the stale-witness line is missing: %r" % (stale[-1:],))
+    # And the red the keyword does NOT witness: no CHECK verdict among the
+    # failures means a crash, a missing EXPECT or a renamed log tag (#408), which
+    # is news whoever the case was written for.
+    ok, keep = known_red_verdict("#1216", ["EXPECT missing: [x] hull settled"], 2)
+    if ok is not False or notes_only(keep):
+        fails.append("a red with no CHECK verdict was excused as designed: %r"
+                     % (keep,))
+    # The columns and the count, so the table, summary.json and the exit code all
+    # agree about which bucket a witness sits in.
+    def _row(passed, known):
+        return ("f", "n", passed, [], "", 0.0, known)
+    if verdict_state(True, "#1216") != "known-red":
+        fails.append("an expected red is not its own state")
+    if verdict_state(False, "#1216") != "known-red-stale":
+        fails.append("a stale witness is not its own state")
+    if verdict_word(True, "#1216") != "KNOWN-RED #1216":
+        fails.append("an expected red does not print in its own column")
+    if verdict_word(False, "#1216") != "KNOWN-RED STALE":
+        fails.append("a stale witness does not print as stale")
+    if verdict_word(True, "") != "PASS" or verdict_word(False, "") != "FAIL":
+        fails.append("KNOWN-RED changed what an ordinary case prints")
+    if verdict_counts([_row(True, ""), _row(False, ""), _row(True, "#1216"),
+                       _row(False, "#1216")]) != (1, 1, 2):
+        fails.append("verdict_counts() miscounted the three buckets")
+    table = format_summary([_row(True, ""), _row(False, ""),
+                            _row(True, "#1216")])
+    if not re.search(r"^1/3 passed, 1 known-red$", table, re.M):
+        fails.append("the summary line does not separate a witness from a "
+                     "regression: %r" % (table.splitlines()[-1],))
+    if "KNOWN-RED #1216" not in table or "  FAIL" not in table:
+        fails.append("the summary table does not name the witness column")
+    # A batch of nothing but witnesses is green, and says so (#1201's triage is
+    # what this count is for).
+    if verdict_counts([_row(True, "#1216")]) != (0, 1, 0):
+        fails.append("a witness-only batch is not counted green")
+    if "known-red" in format_summary([_row(True, ""), _row(False, "")]):
+        fails.append("an ordinary batch grew a known-red column it has none of")
     # Builtin semantics survive: a falsy head answers False and the rest of the
     # generator is never pulled. Forcing the iterable to a list -- the obvious way
     # to count rows -- would evaluate rows a passing CHECK never needed, and turn a
@@ -4279,7 +4501,10 @@ def self_test():
           "splits it; regex-shaped EXPECT/FORBID refused at parse while literal text "
           "containing brackets stays legal; re.search, walrus, comprehension and "
           "immediately-called lambda CHECKs accepted; CHECK failed/raised wording "
-          "intact; a batch selector that matches no case named and the run refused "
+          "intact; KNOWN-RED refused without an issue, without a CHECK, and twice, "
+          "and an expected red reported as its own bucket that cannot redden the "
+          "exit code, while a witness that went green does; a batch selector that "
+          "matches no case named and the run refused "
           "rather than a count quietly lowered; the CHECK allowlist carries "
           "sorted/tuple/range and still refuses "
           "open/exec/__import__")
@@ -4415,7 +4640,10 @@ def main():
     if run_dir is not None:
         print("logs:    %s" % run_dir)
         print("history: %s" % history)
-    return 1 if any(not r[2] for r in results) else 0
+    # verdict_counts(), not r[2]: a KNOWN-RED case's r[2] is True because its
+    # CHECKs went red as designed, and a stale witness's is False because they
+    # went green (#1330). Only `failed` is the exit code's business.
+    return 1 if verdict_counts(results)[2] else 0
 
 
 if __name__ == "__main__":

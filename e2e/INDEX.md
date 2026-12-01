@@ -18,6 +18,19 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
+## known-red (2)
+
+These cases assert by FAILING: each is the end of a curve its
+ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
+`make e2e-all`'s failure count while the ticket stays open. One
+going GREEN reddens the run with `KNOWN-RED STALE`, because a
+witness that stopped witnessing asserts nothing.
+
+| case | witness for | pins |
+|---|---|---|
+| `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
+| `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
+
 ## flight (243)
 
 | case | kind | pins |
