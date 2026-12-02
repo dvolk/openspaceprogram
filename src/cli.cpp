@@ -697,8 +697,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_flag("--hsi-log", args.hsi_log,
                  "Periodically print the HSI card's numbers to stdout: the "
-                 "strip's figures (dist, along, across, above, off course, "
-                 "path, glide error, closing, sink), the two needles as "
+                 "strip's figures (dist, arc, along, across, above, off course, "
+                 "path, glide error, closing, ground closing, sink), the two "
+                 "needles as "
                  "fractions of the deviation box, and the PIXELS the card drew "
                  "its marks at (the bars, the bank pointer, the crab dot, the "
                  "off-scale chevrons) with the card's centre and radius. The "

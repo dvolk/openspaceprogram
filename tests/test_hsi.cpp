@@ -1077,14 +1077,109 @@ int main() {
         CHECK_TRUE(std::strcmp(endToken(outside), "chosen") == 0, "and its opposite");
     }
 
+    printf("== the range has two spellings, and only one of them is flyable ==\n");
+    {
+        /* #1285. dist is the straight line, which on a sphere goes through the ground; the
+           card prints arcM, which is the distance a hull travelling over the surface has to
+           cover. They are the same figure to a nanometre at approach scale and 37 % apart at
+           153 deg of central angle, so this pins both ends of that range rather than one and
+           a hand-wave. R is strip()'s own radius: rw.origin sits at 600 km from the centre. */
+        constexpr double R = 600000.0;
+        const double nearAng = std::atan(20.0 / R);          // 20 m along the strip
+        const Read shortR = measure(rw, at(rw, 20.0), rw.axis * -5.0);
+        CHECK_NEAR(shortR.dist, 20.0, 1e-9, "the chord, 20 m out");
+        /* atan2 rather than acos, and this is where that shows: the angle is 3.3e-5 rad, the
+           arc falls 7.4e-9 m short of the chord, and acos would not have been good to the
+           whole of its own last digit at this size. */
+        CHECK_NEAR(shortR.arcM, R * nearAng, 1e-9, "the arc, 7 nm short of the chord");
+        CHECK_TRUE(std::fabs(shortR.arcM - shortR.dist) < 1e-6,
+                   "at approach scale the two ARE the same instrument reading");
+        CHECK_NEAR(shownRangeM(shortR), shortR.dist, 1e-12, "and the card shows the line");
+
+        /* 153 deg of central angle -- the Heathrow -> Sydney case from #1285, on this file's
+           600 km sphere so the numbers fit a double without an Earth dependency. Placed on the
+           sphere itself, along the strip's great circle, rather than by the local frame's
+           at(), which is a tangent construction and would not stay on the surface. */
+        const double ang = 153.0 * d2r;
+        const glm::dvec3 farPos = std::cos(ang) * rw.origin + std::sin(ang) * rw.axis * R;
+        const Read farR = measure(rw, farPos, glm::dvec3(0.0));
+        CHECK_NEAR(farR.dist, 2.0 * R * std::sin(ang / 2.0), 1e-6,
+                   "the chord runs under the surface: 1.167 Mm of it");
+        CHECK_NEAR(farR.arcM, R * ang, 1e-6, "and the surface path is 1.602 Mm");
+        CHECK_TRUE(farR.arcM > farR.dist * 1.37 && farR.arcM < farR.dist * 1.38,
+                   "37 % apart, which is the whole complaint in one number");
+        /* The arc rides on the DECK's sphere, not the hull's: 6.6 km up and 100 km out, the
+           two spheres say 98.03 km and 100.45 km, 2.4 % apart, and a distance that grew
+           because the pilot climbed is a distance that answers a question nobody asked. The
+           eta does not care, because groundClosing below carries the same ratio and cancels. */
+        const glm::dvec3 high = rw.up * (R + 6600.0) + rw.axis * 100000.0;
+        const Read highR = measure(rw, high, glm::dvec3(0.0));
+        const double highAng = std::atan2(100000.0, R + 6600.0);
+        CHECK_NEAR(highR.arcM, R * highAng, 1e-6, "98.03 km of ground under the hull's track");
+        CHECK_NEAR(glm::length(high) * highAng - highR.arcM, 2416.02, 0.05,
+                   "the hull's own sphere would say 100.45 km, by decision");
+
+        /* groundClosing: the rate along that path, which is NOT closing. A hull flying the
+           great circle in at 230 m/s has all of it along the ground and only 230 cos(ang/2)
+           of it shortening the chord. */
+        const glm::dvec3 inToDeck = std::sin(ang) * rw.up - std::cos(ang) * rw.axis;
+        const Read runIn = measure(rw, farPos, inToDeck * 230.0);
+        CHECK_NEAR(runIn.groundClosing, 230.0, 1e-9, "all 230 m/s along the ground path");
+        CHECK_NEAR(runIn.closing, 230.0 * std::cos(ang / 2.0), 1e-9,
+                   "of which the chord notices 53.7 m/s");
+        CHECK_NEAR(etaSeconds(runIn), R * ang / 230.0, 1e-6,
+                   "1.602 Mm at 230 m/s: 6966 s, where dist/closing said 21,714 s");
+        const Read runOut = measure(rw, farPos, -inToDeck * 230.0);
+        CHECK_TRUE(runOut.groundClosing < 0.0, "out again, and the arc grows");
+        /* Straight down: the ground distance does not move at all, and the ETA still answers
+           -- because at this range the card shows the LINE, and the line closes. The velocity
+           is along the LOCAL vertical (the hull's own up), not the deck's: 1 km off the deck
+           those two are 0.1 deg apart, and a hull "dropping straight down" along the deck's
+           vertical is actually scraping sideways across this one's ground. */
+        const glm::dvec3 hDown = rw.up * (R + 2000.0) + rw.axis * 1000.0;
+        const Read down = measure(rw, hDown, -(hDown / glm::length(hDown)) * 20.0);
+        CHECK_TRUE(down.closing > 17.0, "the slant range shrinks nearly 18 of its 20 m/s");
+        CHECK_NEAR(down.groundClosing, 0.0, 1e-9, "the ground distance does not move at all");
+        CHECK_TRUE(!arcLonger(down), "and 2.2 km out the line is still the longer range");
+        CHECK_NEAR(shownRangeM(down), down.dist, 1e-12, "so the card shows the line here");
+        CHECK_NEAR(etaSeconds(down), down.dist / down.closing, 1e-9,
+                   "and its ETA runs on the line, descent and all");
+        /* The same hull put 153 deg out instead, descending along its own vertical: there the
+           arc is the shown range, its ground rate is 0, and the ETA refuses -- which is the
+           honest answer for a hull that is not travelling the path that figure measures. */
+        const glm::dvec3 farUp = std::cos(ang) * (rw.origin + rw.up * 2000.0)
+                               + std::sin(ang) * rw.axis * R;
+        const Read farDown = measure(rw, farUp, -(farUp / glm::length(farUp)) * 20.0);
+        CHECK_TRUE(arcLonger(farDown), "1.17 Mm out, the ground is the shown range");
+        CHECK_NEAR(farDown.groundClosing, 0.0, 1e-9, "and this hull covers none of it");
+        CHECK_TRUE(etaSeconds(farDown) < 0.0, "so there is no arrival time to print");
+        /* No bearing means no path to be closing along: a hull on the deck's vertical covers
+           ground at 50 m/s and the azimuth to the deck has no direction to resolve it onto
+           (placeOk), so the ground rate refuses with it rather than guessing a heading. */
+        const Read over = measure(rw, rw.up * (R + 500.0), rw.axis * 50.0);
+        CHECK_TRUE(over.why == Read::Measured && !over.placeOk,
+                   "measured, and still no direction out to the deck");
+        CHECK_NEAR(over.groundClosing, 0.0, 1e-12, "and so is the rate along it");
+        CHECK_TRUE(etaSeconds(over) < 0.0, "no ETA from a hull flying over the threshold");
+    }
+
     printf("== the ETA is a trend, and it refuses when there is no trend ==\n");
     {
-        /* The corner figure #1347 asks for: this distance over this rate of closing, and
-           nothing else. 3 km out coming in at 100 m/s is 30 s -- stated as a number, not
-           as dist/closing, so the two cannot trade places and stay green. */
+        /* The corner figure #1347 asks for: the range the card shows over the rate THAT range
+           is shrinking, and nothing else. 3 km out coming in at 100 m/s is 30 s -- stated as
+           a number, not as a quotient of two fields, so the fields cannot trade places and
+           stay green. #1285 does not move this row: 2999.975 m of ground against 3000.0 m of
+           line means the line is the shown range, and the corner is dist over closing exactly
+           as it was. What moves is the 153 deg row above, where the ground is longer by 37 %
+           and the old pair divided a 6,966 s leg into a 21,714 s estimate. */
         const Read in = measure(rw, at(rw, 3000.0), -rw.axis * 100.0);
-        CHECK_NEAR(in.dist, 3000.0, 1e-9, "3 km out");
-        CHECK_NEAR(in.closing, 100.0, 1e-9, "coming in at 100");
+        CHECK_NEAR(in.dist, 3000.0, 1e-9, "3 km out, straight line");
+        CHECK_NEAR(in.closing, 100.0, 1e-9, "coming in at 100 on that line");
+        CHECK_NEAR(in.arcM, 600000.0 * std::atan(0.005), 1e-9,
+                   "2999.975 m of ground, from the sphere rather than measure()");
+        CHECK_NEAR(in.groundClosing, 100.0 * std::cos(std::atan(0.005)) * (600000.0 / std::sqrt(600000.0 * 600000.0 + 9.0e6)), 1e-9,
+                   "99.9975 m/s of it along that ground");
+        CHECK_TRUE(!arcLonger(in), "and 3 km in, the line is what the corner shows");
         CHECK_NEAR(etaSeconds(in), 30.0, 1e-9, "so 30 s to go");
 
         /* A trend needs a rate. A hull crossing at 90 m/s with the deck abeam is the
@@ -1092,30 +1187,57 @@ int main() {
            card would be dividing by the reading's own noise. */
         const Read past = measure(rw, at(rw, 3000.0), glm::cross(up, rw.axis) * 90.0);
         CHECK_NEAR(past.closing, 0.0, 1e-9, "90 m/s, none of it toward the deck");
+        CHECK_NEAR(past.groundClosing, 0.0, 1e-12, "and none of it along the path to the deck");
         CHECK_TRUE(etaSeconds(past) < 0.0, "no closing, no ETA");
 
         const Read away = measure(rw, at(rw, 3000.0), rw.axis * 100.0);
+        CHECK_NEAR(away.groundClosing, -in.groundClosing, 1e-12, "opening the path at 100 m/s");
         CHECK_TRUE(etaSeconds(away) < 0.0, "flying away is not an arrival time");
 
         /* kTrackFloorMps is the floor again: under it the card would print a forty-hour
-           ETA out of jitter, which is a precision the estimate never had. */
+           ETA out of jitter, which is a precision the estimate never had. It is the floor of
+           whichever rate the corner is dividing, so both regimes get pinned: the line's here,
+           where a hull coming down the axis at exactly the floor answers on the nose, and the
+           ground's on a Read built by hand, since no hull sits exactly on either floor. */
         const Read crawl = measure(rw, at(rw, 3000.0), -rw.axis * (kTrackFloorMps - 0.1));
         CHECK_NEAR(crawl.closing, kTrackFloorMps - 0.1, 1e-9, "0.9 m/s of closing");
         CHECK_TRUE(etaSeconds(crawl) < 0.0, "under the floor: refused");
         const Read onFloor = measure(rw, at(rw, 3000.0), -rw.axis * kTrackFloorMps);
         CHECK_NEAR(onFloor.closing, kTrackFloorMps, 1e-9, "exactly on the floor");
         CHECK_NEAR(etaSeconds(onFloor), 3000.0, 1e-6, "on the floor: 3000 s");
+        Read atFloor, underFloor;
+        atFloor.why = Read::Measured;     atFloor.dist = 1000.0;   atFloor.arcM = 5000.0;
+        atFloor.groundClosing = kTrackFloorMps;      atFloor.closing = 1000.0;
+        underFloor.why = Read::Measured;  underFloor.dist = 1000.0;  underFloor.arcM = 5000.0;
+        underFloor.groundClosing = kTrackFloorMps - 0.001;  underFloor.closing = 1000.0;
+        CHECK_NEAR(etaSeconds(atFloor), 5000.0, 1e-9,
+                   "the ground regime divides the arc by the ground rate, floor and all");
+        CHECK_TRUE(etaSeconds(underFloor) < 0.0,
+                   "and the ground floor refuses, however fast the line is closing");
 
-        /* The range is the 3-D line the dist= corner prints, not the distance along the
-           deck: a hull aimed straight at the threshold from up and out arrives when that
-           line runs out. */
+        /* The range is the surface path, not the 3-D line: a hull aimed straight at the
+           threshold from up and out arrives when its line runs out -- 3354.1 m at 100 m/s,
+           33.54 s -- while the ground under it has 2992.5 m left and is being covered at
+           89.0 m/s, which says 33.63 s. The line answer is exact for a hull that could fly
+           it; the ground answer is the one that survives a planet in the way, and it is a
+           hair longer here because the descent is spending range that the ground cannot. */
         const double sl = 3000.0, sh = 1500.0;
         const glm::dvec3 hp = at(rw, sl, sh);
         const glm::dvec3 aim = (rw.origin - hp) / glm::length(rw.origin - hp);
+        /* The range is the larger of the two, and on a slant that is the line: a hull aimed
+           straight at the threshold from up and out arrives when its line runs out -- 3354.1 m
+           at 100 m/s, 33.54 s -- and the 2992.5 m of ground under that approach is the smaller
+           figure, so it is neither shown nor divided. The ground fields still carry their own
+           honest values, because the log prints both and a case cannot tell a live figure from
+           a stale one. */
         const Read slant = measure(rw, hp, aim * 100.0);
         CHECK_NEAR(slant.dist, std::sqrt(sl * sl + sh * sh), 1e-6, "the slant range");
+        CHECK_NEAR(slant.arcM, 600000.0 * std::atan2(3000.0, 601500.0), 1e-6,
+                   "2992.5 m of ground to the deck");
+        CHECK_NEAR(slant.groundClosing, 89.0, 0.1, "89 of the 100 m/s is along the ground");
+        CHECK_TRUE(!arcLonger(slant), "and the descent makes the line the longer range");
         CHECK_NEAR(etaSeconds(slant), std::sqrt(sl * sl + sh * sh) / 100.0, 1e-6,
-                   "and the time down that line");
+                   "so the corner is the time down that line");
 
         /* A strip this file refused to measure is not estimated either: the hull is on top
            of the deck, and 0 m over a sinking rate is not an arrival a pilot can use. */
@@ -1129,16 +1251,30 @@ int main() {
         Read unmeasured;
         unmeasured.why = Read::NoTarget;
         unmeasured.dist = 3000.0;
+        unmeasured.arcM = 3000.0;
         unmeasured.closing = 100.0;
+        unmeasured.groundClosing = 100.0;
         CHECK_TRUE(etaSeconds(unmeasured) < 0.0, "figures without a measurement are not an ETA");
-        /* A NaN closing is not "not closing", and a guard written as `closing < floor`
-           lets it through into a division. etaSeconds negates the comparison for exactly
-           this reason, and this row is what keeps it negated. */
-        Read bogus;
-        bogus.why = Read::Measured;
-        bogus.dist = 3000.0;
-        bogus.closing = std::nan("");
-        CHECK_TRUE(etaSeconds(bogus) < 0.0, "a NaN closing is refused, not divided by");
+        /* A NaN rate is not "not closing", and a guard written as `rate < floor` lets it
+           through into a division. etaSeconds negates the comparison for exactly this reason,
+           and these two rows keep it negated in BOTH regimes -- the line's rate and the
+           ground's -- since the guard now sits on whichever rate the corner divides. Each row
+           fills the other rate with a healthy number, so it fails for its NaN rather than for
+           a field it never set. */
+        Read bogusGround;
+        bogusGround.why = Read::Measured;
+        bogusGround.dist = 3000.0;
+        bogusGround.arcM = 9000.0;       // the ground is the shown range
+        bogusGround.closing = 100.0;
+        bogusGround.groundClosing = std::nan("");
+        CHECK_TRUE(etaSeconds(bogusGround) < 0.0, "a NaN ground rate is refused, not divided by");
+        Read bogusLine;
+        bogusLine.why = Read::Measured;
+        bogusLine.dist = 9000.0;         // and the line is the shown range here
+        bogusLine.arcM = 3000.0;
+        bogusLine.closing = std::nan("");
+        bogusLine.groundClosing = 100.0;
+        CHECK_TRUE(etaSeconds(bogusLine) < 0.0, "and the same for a NaN line rate");
     }
 
     printf("test_hsi: %d checks, %d failures\n", g_checks, g_failures);

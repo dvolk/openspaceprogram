@@ -1,5 +1,5 @@
 NAME the-eta-corner-counts-down-and-dashes-past-closest-approach
-CLAIM The HSI card's bottom-right corner counts an ETA down as the hull closes, is the same dist=/clos= the rest of the row reports, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing.
+CLAIM The HSI card's bottom-right corner counts an ETA down as the hull closes, is the range the card shows over that range's own rate, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing.
 KIND invariant
 # #1347 asked for an ETA next to the distance, "just based on current speed (toward target)
 # and distance, no need to be fancy". The estimate is hsi::etaSeconds() in src/hsi.h and the
@@ -33,23 +33,33 @@ EXPECT [hsi] ship="skiff" pad="KSC runway"
 EXPECT eta=
 EXPECT eta_at=
 CHECK len(hsi) >= 90
+# This bed is on the chord side of #1285's rule: a hull with 6 km of sky to fly has a longer
+# line to the strip than ground under it, so the card paints dist= and the ETA divides
+# clos=. flight/1285-a holds the other arm, where the arc is longer and gclo= is its rate.
+CHECK all(r["dist"] > r["arc"] for r in hsi if r["why"] == "measured")
+# The corner's painted TEXT follows that choice: disttxt= is the string the card drew, and it
+# is the line's figure. Parsing the unit back out is what makes this a law rather than a
+# string match -- the same expression holds on flight/1285-a, where it resolves the other way.
+CHECK all(abs(float(r["disttxt"].split()[0]) * (1e6 if "Mm" in r["disttxt"] else (1e3 if "km" in r["disttxt"] else 1.0)) - max(r["arc"], r["dist"])) <= 0.01 * max(r["arc"], r["dist"]) + 60.0 for r in hsi if r["disttxt"] is not None)
 # Before the strip is picked the card refuses in words and the corner refuses with it: both
 # fields dash rather than showing an arrival time for a target that does not exist.
 CHECK all(r["why"] == "notarget" and r["eta"] is None and r["eta_at"] is None for r in hsi[:3])
 CHECK hsi[3]["why"] == "measured" and hsi[3]["eta"] is not None
-# The estimate IS the row: dist= over clos=. The tolerance is the printed precision of the
-# three figures times each other (0.1 m of dist against a closing rate, 0.01 m/s of clos
-# against an eta), not slack about the law. A corner computed from some other velocity, or
-# from along= instead of dist=, cannot land inside this.
-CHECK all(r["eta"] is None or abs(r["eta"] * r["closing"] - r["dist"]) <= 0.1 * abs(r["closing"]) + 0.02 * r["eta"] + 0.5 for r in hsi)
-# ...and it exists exactly when the hull is closing at hsi::kTrackFloorMps or better, which is
-# the whole refusal rule stated as a biconditional: no closing, no ETA; closing under the
-# floor is the reading's jitter and does not get a number either. Rows within five printed
-# steps of the floor are skipped: clos= is printed to 0.01, and a hull crossing closest
+# The estimate IS the row: the range the card shows over the rate OF that range. On this bed
+# that is dist= over clos=, because a hull with 6 km of sky to fly has a longer line than
+# ground (#1285) -- flight/1285-a owns the other arm, where the arc is longer and gclo= is its
+# rate. The tolerance is the printed precision of the three figures times each other (0.1 m
+# against a rate, 0.01 m/s of rate against an eta), not slack about the law. A corner computed
+# from some other velocity, from the other pair, or from along= instead, cannot land inside it.
+CHECK all(r["eta"] is None or abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.02 * r["eta"] + 0.5 for r in hsi)
+# ...and it exists exactly when the shown range is closing at hsi::kTrackFloorMps or better,
+# which is the whole refusal rule stated as a biconditional: no closing, no ETA; closing under
+# the floor is the reading's jitter and does not get a number either. Rows within five printed
+# steps of the floor are skipped: the rate is printed to 0.01, and a hull crossing closest
 # approach passes through 1.0 m/s on its way negative, so on those rows the printed figure
 # cannot say which side of the floor the true one was on. The exact floor is pinned in
 # tests/test_hsi.cpp, where the numbers are not printed.
-CHECK all((r["eta"] is None) == (r["closing"] < 1.0) for r in hsi if r["why"] == "measured" and abs(r["closing"] - 1.0) > 0.05)
+CHECK all((r["eta"] is None) == (rt < 1.0) for r in hsi if r["why"] == "measured" and (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) is not None and abs(rt - 1.0) > 0.05)
 CHECK all(r["eta"] is None or r["eta"] > 0.0 for r in hsi)
 # eta_at= never shows a time that eta= has no estimate for. The reverse can happen (a week
 # out, or a card too small to fit both figures), and neither happens on this bed -- pinned by

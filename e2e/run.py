@@ -1034,9 +1034,13 @@ DOCKWIN_RE = re.compile(
 # which is what dashes viewhdg=.
 HSI_RE = re.compile(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
-    r"\s+dist=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
+    # Two spellings of the range and of the rate along it (#1285): dist is the straight line
+    # and clos its rate, arc the ground distance the card prints and gclo the rate along that
+    # ground -- the pair etaSeconds divides. Required, not optional: every binary from here on
+    # prints both, and a row missing one is a row this harness should fail loudly on.
+    r"\s+dist=([-\d.e+]+) arc=([-\d.e+]+) along=([-\d.e+]+) across=([-\d.e+]+) above=([-\d.e+]+)"
     r"\s+off=([-\d.e+]+) path=([-\d.e+]+) glide=([-\d.e+]+) hdg=([-\d.e+]+)"
-    r"\s+rwy=(\d+)\s+clos=([-\d.e+]+) sink=([-\d.e+]+)"
+    r"\s+rwy=(\d+)\s+clos=([-\d.e+]+) gclo=([-\d.e+]+) sink=([-\d.e+]+)"
     r"(?:\s+track=([-\d.e+]+)\s+trk=([-\d.e+]+))?"
     r"\s+viewhdg=([-\d.e+]+)\s+roll=([-\d.e+]+)\s+rollptr=([-\d.e+]+)"
     r"\s+cdil=([-\d.e+]+)\s+cdig=([-\d.e+]+)"
@@ -1058,6 +1062,12 @@ HSI_RE = re.compile(
     # thresholds are closer together than the card's own course hair. Optional so a log from a
     # binary that predates it parses -- it then reads None.
     r"(?:\s+end=([a-z]+))?"
+    # The distance corner's painted TEXT (#1285): exactly what the card said, "6.2 km" or
+    # "17.0 Mm". The row already carries dist= and arc= as numbers; this is the one figure the
+    # card shows -- the larger of the two -- so a case can hold the PAINTED string to the row
+    # rather than trusting the choice. Quoted because it carries a space. Optional, so a log
+    # from a binary that predates it parses; it then reads None.
+    r'(?:\s+disttxt="([^"]*)")?'
     # The ETA corner (#1347): the estimate in sim seconds, and the clock time the corner
     # actually showed ("07:21", or "07:21+1" a day out). Optional as a pair so a log from a
     # binary that predates it parses. eta_at= dashes on its own when an estimate exists but is
@@ -2582,21 +2592,26 @@ def parse_hsi(out):
     that exists and a tangent plane whose own error now exceeds one full scale of the bar) or
     "none" (the site authors no funnel at all). The two refusals draw the same struck-out axis,
     so the token is the only place they differ, and `glide`/`cdig`/`glidy`/`osgly`/`osgn` are
-    None on either one."""
+    None on either one.
+    Since #1285 the range is spelled twice, because on a sphere the two differ by more than
+    the instrument: `dist` is the straight line to the deck -- through the ground on a long leg
+    -- and `arc` the distance over the surface, which is the figure the card's corner prints.
+    `closing` is the line's rate and `gclo` the rate along the ground; `eta` is arc over gclo,
+    so the distance and the time to travel it belong to one path."""
     rows = []
     for m in HSI_RE.finditer(out):
-        (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
-         clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
+        (ship, pad, why, dist, arc, along, across, above, off, path, glide, hdg, rwy,
+         clos, gclo, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel, end,
+         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel, end, disttxt,
          eta, eta_at, t) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
-            "dist": num(dist), "along": num(along), "across": num(across),
+            "dist": num(dist), "arc": num(arc), "along": num(along), "across": num(across),
             "above": num(above), "off": num(off), "path": num(path),
             "glide": num(glide), "hdg": num(hdg),
             "rwy": int(rwy) if rwy else None,
-            "closing": num(clos), "sink": num(sink), "track": num(track),
+            "closing": num(clos), "gclo": num(gclo), "sink": num(sink), "track": num(track),
             "trk": num(trk), "viewhdg": num(viewhdg), "roll": num(roll),
             "rollptr": num(rollptr), "cdil": num(cdil), "cdig": num(cdig),
             "ctr": None if ctr == "-" else tuple(float(v) for v in ctr.split(",")),
@@ -2634,9 +2649,16 @@ def parse_hsi(out):
             # dash and no gates are laid. That is the difference between an instrument that
             # changed its mind mid-flight and one that declined to choose.
             "end": end,
-            # The ETA corner (#1347). `eta` is the estimate in sim seconds -- dist/closing,
-            # computed by hsi::etaSeconds -- and None when the hull is not closing or is closing
-            # under hsi::kTrackFloorMps. `eta_at` is the STRING the card's bottom-right corner
+            # The distance corner's painted text (#1285): what the card actually showed -- the
+            # larger of dist (the straight line to the deck) and arc (the same range over the
+            # surface) -- spelled as fmt_dist spells it, so "6.2 km" or "17.0 Mm". None on a
+            # card that refused, where no corner went up.
+            "disttxt": None if disttxt in (None, "-") else disttxt,
+            # The ETA corner (#1347). `eta` is the estimate in sim seconds -- the shown range
+            # over the rate of that range (#1285): dist over closing on an approach, arc over
+            # gclo on a leg long enough for the chord to run under the planet -- computed by
+            # hsi::etaSeconds, and None when the shown range is not closing or is closing under
+            # hsi::kTrackFloorMps. `eta_at` is the STRING the card's bottom-right corner
             # actually painted ("07:21", "07:21+1"), which is the only way a case sees the
             # calendar half of the feature; it also goes None when an estimate exists but sits
             # more than kEtaMaxClockDays of the clock ahead, so a case reading one field and not the

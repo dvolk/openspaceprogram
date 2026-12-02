@@ -6985,6 +6985,9 @@ struct HsiDrawn {
     bool eta = false;       // the ETA corner showed a clock time (#1347)
     double etaSec = -1.0;   // the estimate behind it, sim seconds; -1 = there was none, drawn or not
     char etaTxt[16] = "";   // exactly what the corner said ("07:21+1")
+    bool distOk = false;    // the distance corner went up (it goes up on every measured card)
+    char distTxt[32] = "";  // exactly what it said ("6.2 km", "17.0 Mm") -- #1285's shown range,
+                            // the larger of the line and the ground, spelled as the pilot reads it
 };
 
 /* The card (#1253): drawn, not printed. What goes in it, and why these marks:
@@ -7378,12 +7381,20 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
        given the window a scrollbar. Recorded as #1273 rather than fixed by a fudge.
        Drawn with a dark copy underneath, the same trick the map's site labels use: AddText
        has no outline. */
-    char dist[32];
-    fmt_dist(h.dist, dist, sizeof dist);
-    const ImVec2 ds = ImGui::CalcTextSize(dist);
+    /* The larger of the straight line and the ground distance (#1285): the chord on every
+       approach, which is what this corner has always printed, and the map's figure on a leg
+       long enough for the line to run under the planet -- Heathrow -> Sydney reads 17.0 Mm
+       here rather than the 12.4 Mm of chord under the Atlantic. The ETA below divides this
+       same figure by the rate along it.
+       The string goes into HsiDrawn and out on the [hsi] row, the way etaTxt does: this is
+       the corner's painted text, so a case can hold the PAINTED figure to the row's numbers
+       instead of only the arithmetic behind it. */
+    fmt_dist(hsi::shownRangeM(h), drawn.distTxt, sizeof drawn.distTxt);
+    drawn.distOk = true;
+    const ImVec2 ds = ImGui::CalcTextSize(drawn.distTxt);
     const ImVec2 dp(o.x + 2.0f, o.y + 2.0f * R - 2.0f - ds.y);
-    dl->AddText(ImVec2(dp.x + 1.0f, dp.y + 1.0f), shadowCol, dist);
-    dl->AddText(dp, barCol, dist);
+    dl->AddText(ImVec2(dp.x + 1.0f, dp.y + 1.0f), shadowCol, drawn.distTxt);
+    dl->AddText(dp, barCol, drawn.distTxt);
 
     /* The ETA, in the card's other free corner (#1347), asked exactly the way the ticket
        asks it: the distance the corner to its left already prints, over the rate that
@@ -7585,6 +7596,8 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         char crabs[32] = "-";
         char bears[16] = "-", places[32] = "-";
         char etas[24] = "-", etats[16] = "-";
+        char dists[32] = "-";
+        if(drawn.distOk) { snprintf(dists, sizeof dists, "%s", drawn.distTxt); }
         if(drawn.etaSec >= 0.0) { snprintf(etas, sizeof etas, "%.1f", drawn.etaSec); }
         if(drawn.eta) { snprintf(etats, sizeof etats, "%s", drawn.etaTxt); }
         if(h.placeOk) { snprintf(bears, sizeof bears, "%+.1f", h.bearDeg); }
@@ -7643,18 +7656,18 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                 snprintf(places, sizeof places, "%+.0f,%+.0f", drawn.placeX, drawn.placeY);
             }
         }
-        printf("[hsi] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f along=%.1f across=%+.1f"
+        printf("[hsi] ship=\"%s\" pad=\"%s\" why=%s dist=%.1f arc=%.1f along=%.1f across=%+.1f"
                " above=%+.1f off=%+.2f path=%+.2f glide=%s hdg=%+.1f rwy=%d"
-               " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
+               " clos=%+.2f gclo=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
                " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
                " at=%.0f,%.0f size=%.0f,%.0f oslax=%s osgly=%s osln=%s osgn=%s"
-               " bear=%s place=%s funnel=%s end=%s eta=%s eta_at=%s t=%.1fs\n",
+               " bear=%s place=%s funnel=%s end=%s disttxt=\"%s\" eta=%s eta_at=%s t=%.1fs\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
-               hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
+               hsi::whyToken(h.why), h.dist, h.arcM, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, glides, h.landHdgDeg, h.designation,
-               h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
+               h.closing, h.groundClosing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
                ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
-               oslaxs, osglys, oslns, osgns, bears, places, funnels, ends, etas, etats,
+               oslaxs, osglys, oslns, osgns, bears, places, funnels, ends, dists, etas, etats,
                g.time);
     }
 }

@@ -154,6 +154,24 @@ struct Read {
     Why why = NoTarget;
 
     double dist = 0.0;    // m, straight line to the deck (its nearest point)
+    /* m, the same range measured along the body's curved surface instead of through it. A
+       straight line on a sphere goes THROUGH the ground, and the two separate as the central
+       angle opens: Heathrow -> Sydney is 12.40 Mm of chord against 17.01 Mm of arc, 27 %
+       apart, because the fields stand 153 deg of central angle from each other (#1285) -- the
+       complaint that started this. `dist` stays the straight line for the arithmetic that
+       wants a line: the tangent-plane reach test (#1341), the wedge, the picker.
+       Neither figure is the distance to go everywhere: the chord is wrong on a long leg (it
+       runs under the Atlantic), the arc is wrong when the hull is above the field (measured:
+       2.36 km of ground under a hull with 6.17 km of sky to fly). shownRangeM() prints the
+       larger, which is the chord on every approach and the ground figure past where the
+       straight line stops being a route.
+       Taken on the DECK's sphere, so it is the ground figure a map would give: the hull's own
+       sphere would make the airfield 0.17 % farther away every time the pilot climbs 1 km,
+       which is a question nobody asked. groundClosing below carries the same radius ratio, so
+       the eta does not care which sphere a range is written on. At approach scale all three
+       spellings round alike: 2 km out on a 3 deg path reads 1999.7 m of ground, 2002.8 m of
+       slant, 2.00 km on the card. */
+    double arcM = 0.0;
     double along = 0.0;   // m out along the strip from the threshold being flown to;
                           // 0 once the hull is inside the deck's length. NOT the figure
                           // deckRuler()'s end test compares: that one is taken about the
@@ -201,6 +219,19 @@ struct Read {
     bool placeOk = false;
 
     double closing = 0.0; // m/s, + = the distance shrinking
+    /* m/s, + = the ARC above shrinking: the velocity's component along the great circle out
+       to the deck, carried onto the deck's radius because that is the sphere arcM is written
+       on. Deliberately not closing (#1285): a chord through a sphere closes more slowly than
+       the ship flies, so at 153 deg of central angle 230 m/s of airspeed closes the chord at ~70 m/s and dist/closing names
+       an arrival 49.8 h out for a leg that takes 20.5 h -- measured, not argued. Along the
+       ground it is the honest 20.5. At approach scale the pair agree to the descent angle
+       (0.14 % on a 3 deg path). It pairs with arcM rather than standing alone: etaSeconds
+       divides the range shownRangeM() picks by the rate OF that range, so the ground pair is
+       in play exactly when the arc is the longer of the two. A hull that covers no ground
+       toward the field -- parked, or abeam on a long leg -- has no ground rate at all; that
+       refusal reaches the card only in that regime, since a hull dropping in on a field it is
+       above shows the line, and the line closes. */
+    double groundClosing = 0.0;
     double sink = 0.0;    // m/s, + = descending toward the deck plane
 
     /* The localizer needle: the angle between the strip's extended centreline and the
@@ -355,6 +386,21 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
         return r;
     }
 
+    /* Read::arcM: the range along the surface, which is the one a hull can travel. atan2 of
+       cross over dot rather than acos(dot): acos throws away every significant digit as the
+       angle closes on 0, and this figure is read at 100 m as well as at 17 Mm.
+       The radius is the DECK's, so this is the map's figure -- the distance on the ground
+       from under the hull out to the threshold. Not the hull's own sphere: climbing 1 km
+       would otherwise make the airfield 0.17 % farther away, and a distance that answers a
+       question the pilot did not ask is worse than one that answers it approximately. The
+       eta does not care which radius is chosen, because groundClosing below carries the same
+       ratio and it cancels: what is being divided is an angle over an angular rate. */
+    const double hullR = glm::length(hullPos);
+    const glm::dvec3 nHull = hullPos / hullR;
+    const double deckR = glm::length(ref);
+    const glm::dvec3 nRef = ref / deckR;
+    r.arcM = std::atan2(glm::length(glm::cross(nHull, nRef)), glm::dot(nHull, nRef)) * deckR;
+
     /* A pilot flying -course has their right hand at cross(-course, up), which by
        anti-commutativity is cross(up, course). */
     const glm::dvec3 right = glm::cross(up, axis);
@@ -388,6 +434,16 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
        file has to keep drawing. */
     r.closing = -glm::dot(relVel, relRef / r.dist);
     r.sink = -glm::dot(relVel, up);
+    /* The rate along the ground, on the line the rose already points at. `toward` is the
+       great circle's initial bearing out to the deck -- the same vector bearDeg is taken
+       from, so the distance and its rate belong to one path rather than to two. Scaled from
+       the hull's angular rate onto the deck's radius, because that is the sphere arcM is
+       written on; the ratio is 0.999 at 6.6 km up on Earth, and it cancels inside
+       etaSeconds. Vertical motion is not part of it: a hull dropping straight in shrinks
+       its slant range and not its ground distance, and etaSeconds refuses it. */
+    const glm::dvec3 ground = relVel - glm::dot(relVel, upHere) * upHere;
+    r.groundClosing = r.placeOk
+        ? deckR * glm::dot(ground, toward / glm::length(toward)) / hullR : 0.0;
 
     r.offCourseDeg = std::atan2(r.across, r.along) * r2d;
     r.pathDeg = std::atan2(r.above, r.along) * r2d;
@@ -690,17 +746,41 @@ struct Approach {
 };
 Approach approach(Vehicle *hull, const StaticBuilding *pad, double time);
 
-/* ETA in sim seconds (#1347): the range divided by the rate the range is shrinking --
-   "if this keeps up", which is all a card that knows one speed and one distance can
-   honestly say. Refuses with < 0 when there is no such number: no reading, or a hull that
+/* Which of the two ranges the card shows (#1285). Each answers a different question, and
+   the smaller one always understates what the pilot has to do: the chord goes THROUGH the
+   planet once the leg is long enough (Heathrow -> Sydney, 12.40 Mm of it against 17.01 Mm
+   of ground), and the arc ignores the descent once the hull is above the field (measured on
+   flight/1347-a's dive: 2.36 km of ground under a hull with 6.17 km of sky to fly). So the
+   card prints the larger, which is the chord on every approach -- byte for byte what it
+   printed before #1285 -- and the ground figure past where the straight line stops being a
+   route. On Earth the two cross at 406 km of ground distance at 2 km up, 737 km at 6.6 km and
+   951 km at 11 km -- flight/1291-a's 650 km Heathrow -> Frankfurt leg is on the chord side of
+   that, 650.2 km of line against 650.0 km of ground -- and they cross EQUAL, so the corner has
+   no jump in it; the log carries both and a case can re-derive the choice. */
+inline bool arcLonger(const Read &r) { return r.arcM > r.dist; }
+inline double shownRangeM(const Read &r) { return arcLonger(r) ? r.arcM : r.dist; }
+
+/* ETA in sim seconds (#1347): the distance the card shows over the rate THAT distance is
+   shrinking -- "if this keeps up", which is all a card that knows one speed and one distance
+   can honestly say. Refuses with < 0 when there is no such number: no reading, or a hull that
    is not closing. The floor is kTrackFloorMps again because a closing under it is the
    reading's own jitter divided into a range, and the forty-hour ETA that prints out of it
-   is a precision the card has no business claiming. */
+   is a precision the card has no business claiming.
+   The pair follows shownRangeM rather than being chosen twice (#1285): on an approach that
+   is dist over closing, exactly as #1347 shipped it, and on a leg long enough for the chord
+   to run under the planet it is the ground distance over the rate along the ground. The two
+   rates agree to a few tenths of a percent AT the crossover, where the two ranges are equal
+   by definition, so the corner moves continuously from one to the other. What the old pair
+   did at 153 deg of central angle was divide 12.40 Mm of chord by the 70 m/s that chord
+   closes at and call the arrival 49.8 h out for a 20.5 h leg. */
 inline double etaSeconds(const Read &r) {
-    // Negated comparison on purpose: a NaN closing fails >= and refuses too, which is what
+    if(r.why != Read::Measured) { return -1.0; }
+    const bool ground = arcLonger(r);
+    const double rate = ground ? r.groundClosing : r.closing;
+    // Negated comparison on purpose: a NaN rate fails >= and refuses too, which is what
     // makes the comment above true rather than nearly true.
-    if(r.why != Read::Measured || !(r.closing >= kTrackFloorMps)) { return -1.0; }
-    return r.dist / r.closing;
+    if(!(rate >= kTrackFloorMps)) { return -1.0; }
+    return (ground ? r.arcM : r.dist) / rate;
 }
 
 /* The three-way answer to "is there a glidescope here", said once for the card's funnel=

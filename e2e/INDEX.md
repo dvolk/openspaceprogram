@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 559 |
+| `invariant` | a behaviour or a player route the game must keep | 560 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **663** |
+| | **total** | **664** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (259)
+## flight (260)
 
 | case | kind | pins |
 |---|---|---|
@@ -270,6 +270,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1276-a-the-runway-puts-the-burnt-fuel-back.txt` | invariant | A landed hull that has burnt jet fuel gets every tank back to the ceiling its PartDefs author when its capsule card's "Refuel ship" button is pressed. |
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |
 | `flight/1276-c-the-pad-tops-up-what-the-hull-spent.txt` | invariant | A parked hull at a runway that only spent battery comes back to full on EC, and the line that names the deck lists only that resource. |
+| `flight/1285-a-a-17-megametre-leg-is-measured-over-the-ground-not-through-the-planet.txt` | invariant | A leg long enough for the straight line to the field to run under the surface carries two ranges on one row, shows the ground one, and counts an ETA in the hours the flight takes rather than the hours the chord implies. |
 | `flight/1286-a-hsi-card-marks-the-place-as-well-as-the-heading.txt` | invariant | A hull sitting off to the side of its strip gets an HSI card that marks the way to the deck as well as the way a landing at the approached end is flown: the lozenge rides the rose ring at the bearing to the deck, some 87 deg from the course line, and the two figures cannot be mistaken for one another. |
 | `flight/1287-a-flown-past-the-abeam-line-the-card-dashes-an-end-instead-of-swapping-it.txt` | invariant | A hull flown across a strip's abeam line gets its runway designation, localizer bar and off-scale chevrons DASHED through the stretch where the two ends sit closer together than the card's own course hair, so the bar never jumps to the other edge of its box; it names an end on both sides of that stretch, and the two ends it names are different. |
 | `flight/1290-a-drag-row-says-which-way-across-the-hull-the-air-pushes.txt` | invariant | The [drag] row resolves the whole aero force on the hull's own axes (Fright=/Fup=/Fnose=), those three close against \|F\| on every billed row, and on a hull stood broadside to an authored wind the across-hull push is positive (pilot's right) and rises with airspeed. |
@@ -293,7 +294,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1345-a-approach-gates-step-down-the-runway-funnel.txt` | invariant | Flying in toward the chosen strip, the world carries ten gate squares along that strip's 3 deg funnel at a step that is a rung of 100/200/500 m rather than a slide, they are wider than they are tall, they stay on one funnel all the way in, and the gate the hull is level with counts down as the hull closes. |
 | `flight/1345-b-too-far-out-the-approach-gates-refuse-with-the-cards-own-word.txt` | invariant | Flying in from 21 km, the approach-gate ladder refuses until the HSI card can answer for the strip, then comes on at that strip's own reach -- first on the 5 km rung with only four of its ten gates standing on answered ground, then on the 2 km rung with all ten -- and never draws a square the card has refused. |
 | `flight/1346-a-earth-approach-gates-keep-their-vocabulary-at-145-km.txt` | invariant | A hull 145 km out from an Earth airfield, sitting on its 3 deg path, gets the full ten-gate ladder -- 20 km rungs, 4 x 2 km squares, the rung 13.8 % of its range, and its lit gate 2.6 half-widths away, which is the same picture (42 deg) a Kerbin hull sees at 2.6 half-widths -- so the ladder's self-similarity is in ratio, measured in flight rather than from a probe. |
-| `flight/1347-a-the-eta-corner-counts-down-and-dashes-past-closest-approach.txt` | invariant | The HSI card's bottom-right corner counts an ETA down as the hull closes, is the same dist=/clos= the rest of the row reports, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing. |
+| `flight/1347-a-the-eta-corner-counts-down-and-dashes-past-closest-approach.txt` | invariant | The HSI card's bottom-right corner counts an ETA down as the hull closes, is the range the card shows over that range's own rate, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing. |
 | `flight/1347-b-the-eta-corner-says-which-clock-day-a-leg-arrives-on.txt` | invariant | A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar. |
 
 ## crew (43)
