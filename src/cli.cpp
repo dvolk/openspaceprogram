@@ -356,9 +356,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "row's own |F| and tau= as dF= / dTau=, so 'do the parts close on "
                  "the ship?' is a number rather than a guess, and the non-air kinds "
                  "-- thrust, RCS, ground (wheel) -- are printed beside it as the "
-                 "forces the air cannot account for (#1328). Pairs with --drag-log, "
-                 "whose Fright=/tauR= columns are the same numbers summed -- the "
-                 "'where did that force come from?' instrument");
+                 "forces the air cannot account for (#1328). Gravity and pure "
+                 "torques (reaction wheels, the COM-shift corrections) are not in the "
+                 "list, so a parked hull's rows do not sum to zero. Columns follow "
+                 "their neighbour log, which means arm='s first term is the pilot's "
+                 "LEFT ([grndlog]'s arm=) while F='s is the pilot's RIGHT ([drag]'s "
+                 "Fright=). A hull on rails or one nobody is recording prints "
+                 "on-rails: / not-recorded: instead of a ledger, because an empty "
+                 "list there is an absence, not a zero force. Pairs with --drag-log "
+                 "-- the 'where did that force come from?' instrument");
 
     app.add_flag("--solar-log", args.solar_log,
                  "Log the star's light on the active ship per tick: distance to "

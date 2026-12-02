@@ -1867,54 +1867,94 @@ void tick(Game &g) {
            there is a bug in the record or in the sum, never in the reader, and the
            unit test that pins it is test_aerosweep's
            test_the_force_list_closes_on_the_aero_columns.
-           Axes are the [drag] row's own vocabulary so a column here and a column
-           there are the same number: force and arm components on (right, up, nose),
-           the triple Fright/Fup/Fnose uses, and moments labelled tauR/tauP/tauY the
-           same way that row labels them (roll about the nose, pitch about its port
-           axis, yaw about up). Arms are metres from the COM, which is where the
+           Axes: two vocabularies, one per neighbour, and the first column of each has
+           the OPPOSITE sign. Force components go on (right, up, nose) because that is
+           [drag]'s Fright=/Fup=/Fnose= triple, which is what the header's aeroSum is
+           quoted against. Arms go on (port, up, nose) because that is [grndlog]'s arm=
+           exactly (attitudeBasis() columns, vehicle.cpp:6166 -- whose own comment says
+           reading an arm the other way round "puts a roll-away on the wrong wheels").
+           So the pilot's starboard main is arm.x -0.78 here and in [grndlog]; its side
+           force is positive toward the pilot's right. Moments are labelled
+           tauR/tauP/tauY the way [drag] labels them: roll about the nose, pitch about
+           its port axis, yaw about up. Arms are metres from the COM, which is where the
            overlay plants its arrows.
            The non-air kinds -- thrust, RCS and ground (wheel) -- are printed but stay
            OUT of the aero sum, which is the point of printing them at all: they are
            the forces the air cannot account for, and #1328's answer lives in the
            difference between the two. No part name: ForceVec carries the angle the
            surface read rather than a part index, because a stage inside the same
-           frame invalidates the index (#1058). Match a row to a part by its arm
-           against [surfinfo] or the SURFACE window. */
+           frame invalidates the index (#1058). [grndlog] is the only other log that
+           prints an arm, and it prints a uid beside its own, so joining a ground row
+           here to a gear there means matching arms -- which is why the arm column above
+           is that log's, not a mirror of it.
+           Not every force on the hull, though the flag once claimed that: gravity never
+           enters the list -- it acts at the COM, so its arrow would be a constant
+           (vehicle.h) -- and neither do pure torques, the reaction wheel's ApplyTorque
+           or the dcom x F corrections. So the rows are a ledger of air and contact, not
+           a force balance: a parked hull's rows sum to about its weight, pointing up.
+           Two states where there is no ledger to print, spelled rather than zeroed
+           (#726's doctrine: an absence needs a spelling no real value collides with).
+           A railed hull never reaches the aero or ground passes at all (tick.cpp:587
+           continues past it), so its list is empty while lastAeroForce still holds the
+           value from the last stepped substep -- printing a sum there would report
+           "the parts are 548 N short of the ship" when the truth is "nothing was
+           billed this tick", which is the same trap #1361 is about. And a hull nobody
+           is recording (another ship, or a VAB/studio scene where the overlay gate is
+           closed) has an empty list for the same reason. Both dash instead. */
         if(g.ship && g.args.force_log) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateForce, now_ms, g.orbit_log_interval_ms)) {
-                const std::vector<Vehicle::ForceVec> &fvs = g.ship->lastForceVecs;
-                const glm::dmat3 b = g.ship->attitudeBasis();   // [port, up, nose]
-                const glm::dvec3 axR = -b[0], axU = b[1], axN = b[2];
-                glm::dvec3 sumF(0.0), sumT(0.0);
-                int aeroN = 0, otherN = 0;
-                for(const Vehicle::ForceVec &fv : fvs) {
-                    if(!Vehicle::forceKindIsAero(fv.kind)) { otherN++; continue; }
-                    sumF += fv.vec;
-                    sumT += glm::cross(fv.pos, fv.vec);
-                    aeroN++;
-                }
-                printf("[force] t=%.1fs hull=%s vecs=%zu aero=%d other=%d"
-                       " aeroSum F=[%+.1f %+.1f %+.1f] N tau(R/P/Y)=[%+.1f %+.1f %+.1f] Nm"
-                       " dF=%.3f N dTau=%.3f Nm\n",
-                       g.time, g.ship->name.c_str(), fvs.size(), aeroN, otherN,
-                       glm::dot(sumF, axR), glm::dot(sumF, axU), glm::dot(sumF, axN),
-                       glm::dot(sumT, b[2]), glm::dot(sumT, b[0]), glm::dot(sumT, b[1]),
-                       glm::length(sumF - g.ship->lastAeroForce),
-                       glm::length(sumT - g.ship->lastAeroTorque));
-                for(const Vehicle::ForceVec &fv : fvs) {
-                    const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
-                    printf("[force]   %-38s arm=[%+.2f %+.2f %+.2f] m"
-                           " F=[%+.1f %+.1f %+.1f] N |F|=%.1f"
-                           " tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
-                           Vehicle::forceKindName(fv.kind),
-                           glm::dot(fv.pos, axR), glm::dot(fv.pos, axU),
-                           glm::dot(fv.pos, axN),
-                           glm::dot(fv.vec, axR), glm::dot(fv.vec, axU),
-                           glm::dot(fv.vec, axN), glm::length(fv.vec),
-                           glm::dot(t, b[2]), glm::dot(t, b[0]), glm::dot(t, b[1]));
-                    if(fv.alphaValid) { printf(" alpha=%+.1f deg", fv.alphaDeg); }
-                    printf("\n");
+                if(g.ship->onRails) {
+                    printf("[force] t=%.1fs hull=\"%s\" on-rails: no force pass this tick;"
+                           " the last stepped substep's list and the [drag] row's |F|="
+                           " both predate this second\n",
+                           g.time, g.ship->displayName().c_str());
+                } else if(!g.ship->recordForceVecs) {
+                    printf("[force] t=%.1fs hull=\"%s\" not-recorded: the list is kept only"
+                           " for the active ship in a piloting scene (the gate F4's"
+                           " overlay uses)\n",
+                           g.time, g.ship->displayName().c_str());
+                } else {
+                    const std::vector<Vehicle::ForceVec> &fvs = g.ship->lastForceVecs;
+                    const glm::dmat3 b = g.ship->attitudeBasis();   // [port, up, nose]
+                    const glm::dvec3 axR = -b[0], axU = b[1], axN = b[2];
+                    glm::dvec3 sumF(0.0), sumT(0.0);
+                    int aeroN = 0, otherN = 0;
+                    for(const Vehicle::ForceVec &fv : fvs) {
+                        if(!Vehicle::forceKindIsAero(fv.kind)) { otherN++; continue; }
+                        sumF += fv.vec;
+                        sumT += glm::cross(fv.pos, fv.vec);
+                        aeroN++;
+                    }
+                    printf("[force] t=%.1fs hull=\"%s\" vecs=%zu aero=%d other=%d"
+                           " aeroSum F=[%+.1f %+.1f %+.1f] N"
+                           " tau(R/P/Y)=[%+.1f %+.1f %+.1f] Nm"
+                           " dF=%.3f N dTau=%.3f Nm\n",
+                           g.time, g.ship->displayName().c_str(), fvs.size(),
+                           aeroN, otherN,
+                           glm::dot(sumF, axR), glm::dot(sumF, axU), glm::dot(sumF, axN),
+                           glm::dot(sumT, b[2]), glm::dot(sumT, b[0]), glm::dot(sumT, b[1]),
+                           glm::length(sumF - g.ship->lastAeroForce),
+                           glm::length(sumT - g.ship->lastAeroTorque));
+                    for(const Vehicle::ForceVec &fv : fvs) {
+                        const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
+                        /* The second is repeated on every row so a reader -- or a checker --
+                           can group a hull's rows under its header and do the sum from the
+                           printed numbers, rather than trusting the dF= two lines above. */
+                        printf("[force] t=%.1fs   %-38s arm=[%+.2f %+.2f %+.2f] m"
+                               " F=[%+.1f %+.1f %+.1f] N |F|=%.1f"
+                               " tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
+                               g.time, Vehicle::forceKindName(fv.kind),
+                               // arm on (port, up, nose) == [grndlog]'s arm=, NOT the
+                               // (right, up, nose) the F= columns two fields later use.
+                               glm::dot(fv.pos, b[0]), glm::dot(fv.pos, axU),
+                               glm::dot(fv.pos, axN),
+                               glm::dot(fv.vec, axR), glm::dot(fv.vec, axU),
+                               glm::dot(fv.vec, axN), glm::length(fv.vec),
+                               glm::dot(t, b[2]), glm::dot(t, b[0]), glm::dot(t, b[1]));
+                        if(fv.alphaValid) { printf(" alpha=%+.1f deg", fv.alphaDeg); }
+                        printf("\n");
+                    }
                 }
             }
         }

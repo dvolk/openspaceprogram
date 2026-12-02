@@ -870,13 +870,32 @@ DRAG_RE = re.compile(
 # was pushed by", which is the one thing an arrow-only overlay cannot say (#1328 asks
 # whether a 3.5 kN wheel swap can be paid for by the air, and that question is only
 # answerable once the air's side of the ledger is known to be complete).
-# The per-vector rows underneath share the "[force]" prefix but carry two spaces and
-# no t=, so this pattern takes the header alone.
+# The header row prints every force's sum; the rows under it print the individual
+# forces. Both carry t= and hull="%s" (quoted, because a hull named with a space
+# would otherwise make `\S+` swallow the wrong word and the case read zero rows),
+# so the two patterns split on vecs= versus arm=.
 FORCELOG_RE = re.compile(
-    r"\[force\] t=([-\d.]+)s hull=(\S+) vecs=(\d+) aero=(\d+) other=(\d+)"
+    r"\[force\] t=([-\d.]+)s hull=\"([^\"]*)\" vecs=(\d+) aero=(\d+) other=(\d+)"
     r" aeroSum F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N"
     r" tau\(R/P/Y\)=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] Nm"
     r" dF=([-\d.]+) N dTau=([-\d.]+) Nm"
+)
+# One force of that ledger: the kind by name, the arm it was applied at, the force,
+# and the moment that arm buys. Kind names hold spaces, so the kind is everything
+# between the timestamp and arm=. A checker needs these because the header's dF= is
+# computed by the same code that computes the sum it is checked against: re-summing
+# the printed rows in Python is the only independent closure in the log.
+# One force of that ledger, printed under its header: the kind by name, the arm it
+# was applied at, the force, and the moment that arm buys. Kind names hold spaces, so
+# the kind is everything between the timestamp and arm=. A checker needs these because
+# the header's dF= is computed by the same code that computes the sum it is checked
+# against: re-summing the printed rows in Python is the only independent closure the
+# log offers.
+FSROW_RE = re.compile(
+    r"\[force\] t=([-\d.]+)s\s+(.+?)\s+arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
+    r" F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N \|F\|=([-\d.]+)"
+    r" tauR=([-+\d.]+) tauP=([-+\d.]+) tauY=([-+\d.]+) Nm"
+    r"(?: alpha=([-+\d.]+) deg)?"
 )
 # --drag-log's control surfaces (src/tick.cpp): one [ctrl] line under each [drag]
 # line, one "name[index](axis)=±deg" term per surface the aero pass scored. It
@@ -1206,6 +1225,7 @@ ROW_PARSERS = [
     # as printed. That is wanted: a header carrying inf is exactly the row a case would
     # otherwise walk past.
     ("forcelog", FORCELOG_RE, "world"),
+    ("forcelogrow", FSROW_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
     ("hsi", HSI_RE, "world"), ("gatehud", GATEHUD_RE, "world"),
@@ -2352,6 +2372,27 @@ def parse_forcelog(out):
             # closures: the list printed above is the list the ship was pushed by, or
             # it is not, and no arrow overlay can answer that.
             "dF": float(df), "dTau": float(dtau),
+        })
+    return rows
+
+
+def parse_forcelogrow(out):
+    rows = []
+    for m in FSROW_RE.finditer(out):
+        (t, kind, ax, ay, az, fx, fy, fz, mag, taur, taup, tauu,
+         alpha) = m.groups()
+        rows.append({
+            "t": float(t), "kind": kind,
+            # Arm in metres from the COM, on (port, up, nose) -- [grndlog]'s arm=, so
+            # the starboard main reads negative. Force components below are on
+            # (right, up, nose) instead, which is [drag]'s vocabulary; the two first
+            # terms have opposite signs on purpose and each matches its neighbour log.
+            "armx": float(ax), "army": float(ay), "armz": float(az),
+            "fr": float(fx), "fu": float(fy), "fn": float(fz), "mag": float(mag),
+            "taur": float(taur), "taup": float(taup), "tauu": float(tauu),
+            # The angle the surface read, when the row carried one: a gear or a tank
+            # has no angle of attack, so this is None rather than 0.
+            "alpha": None if alpha is None else float(alpha),
         })
     return rows
 
@@ -3689,6 +3730,7 @@ def run_case(case):
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
     forcelog = parse_scoped(world, parse_forcelog)
+    forcelogrow = parse_scoped(world, parse_forcelogrow)
     fuel = parse_scoped(world, parse_fuel)
     drainlog = parse_scoped(world, parse_drainlog)
     power = parse_scoped(world, parse_power)
@@ -3741,6 +3783,7 @@ def run_case(case):
         "spin": spin,
         "drag": drag, "shake": shake,
         "forcelog": forcelog,
+        "forcelogrow": forcelogrow,
         "rec": rec,
         "ctrl": ctrl,
         "surface": surface,

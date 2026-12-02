@@ -2248,24 +2248,45 @@ static void test_dyn_pressure_and_its_peak() {
    the sum; leaving them in would close on nothing at all. */
 static void test_the_force_list_closes_on_the_aero_columns() {
     printf("== the per-part force list closes on the ship's own aero columns ==\n");
-    /* A hull with something to bill: a lifting wing, a steering tab well aft of it and
-       the pod's own silhouette, flown at an angle AND a pitch rate so the list holds a
-       hull form bill, two profile bills, a lift, an induced bill and whatever the rate
-       law adds -- the case where a missing arm or a double count would show up. */
+    /* A hull that bills as many of the EIGHT aero kinds as this bench can reach: a
+       lifting wing, a steered tab well aft of it, the pod's own silhouette, a pod
+       authored as a lifting body, and a deployed canopy -- flown at an angle AND a
+       pitch rate so the list holds a hull form bill, profile bills, a lift, an induced
+       bill and whatever the rate law adds.
+       The rig matters more than it looks. An adversarial pass over the first version
+       (tmp/night14/forcelog-review.md) showed it billed only 5 kinds, and that deleting
+       kForceCtrl, kForceBodyLift or kForceChute from Vehicle::forceKindIsAero -- which
+       drops that force out of the sum the header prints -- kept every check green. A
+       closure over a subset of the kinds closes on nothing. kForceSide (the hidden-body
+       crossflow strips, #947) is the one kind this bench cannot produce; the e2e case
+       flight/1328-the-force-ledger-closes-on-the-force-the-ship-was-billed bills 16 of
+       them on the shipped spaceplane and asserts the same closure there. */
     Bench b = mkBench();
+    b.defs.front().body_lift = 0.6;      // the pod def, as test_body_lift author it
     Part *wing = mkPlate(b.defs, "wing", 20.0, 2.0, 0.05, 1.0);
     setSurface(b.defs.back(), 8.0, true);
     b.v->attachMode(wing, 0, AttachMode::Down);
     Part *elev = mkPlate(b.defs, "elevator", 5.0, 1.0, 0.05, 1.0);
     setSurface(b.defs.back(), 2.0, false);
     b.v->attachMode(elev, 0, AttachMode::Down, 0.0, 3.0);
+    Part *canopy = mkPlate(b.defs, "chute", 5.0, 0.3, 0.3, 0.3);
+    b.defs.back().chute_area = 6.0;
+    b.v->attachMode(canopy, 0, AttachMode::Down, 0.0, -2.5);
     launch(b);
+    canopy->chute = ChuteDeployed;
+    /* The only way a rig holds a plate off neutral: trim rides in the command
+       (vehicle.cpp:5810), and with the stick home cmd is 0 and the hinge never
+       bills at all (5817's early-out). It is a Part field, not a def -- the
+       pilot's setting, saved with the part. */
+    elev->trimDeg = 8.0;
     b.v->recordForceVecs = true;
     fly(b.v, 120.0, 8.0, 12.0, 0.4);
     double sumF[3] = {0.0, 0.0, 0.0};
     double sumT[3] = {0.0, 0.0, 0.0};
     int aeroN = 0, otherN = 0;
+    int kindSeen[Vehicle::kForceKindCount] = {};
     for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
+        kindSeen[fv.kind]++;
         if(!Vehicle::forceKindIsAero(fv.kind)) { otherN++; continue; }
         const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
         sumF[0] += fv.vec.x; sumF[1] += fv.vec.y; sumF[2] += fv.vec.z;
@@ -2282,6 +2303,33 @@ static void test_the_force_list_closes_on_the_aero_columns() {
            std::sqrt(sumT[0] * sumT[0] + sumT[1] * sumT[1] + sumT[2] * sumT[2]),
            glm::length(b.v->lastAeroTorque));
     CHECK_TRUE(aeroN >= 4, "the hull billed several distinct aero forces to add up");
+    /* And WHICH kinds it billed. A closure over a list that only reaches some of the
+       aero kinds does not pin the split for the rest, so name them: every kind the
+       aero pass can bill has to be on this hull's list, because the sum below is the
+       claim and a kind that never appears is a kind the claim says nothing about.
+       An adversarial pass over the first version of this rig
+       (tmp/night14/forcelog-review.md) showed it billed 5 of the 8 and that deleting
+       kForceCtrl, kForceBodyLift or kForceChute from Vehicle::forceKindIsAero -- which
+       drops that force out of the sum -- kept every check green. */
+    {
+        static const int reach[] = { Vehicle::kForceDrag, Vehicle::kForceLift,
+                                     Vehicle::kForceChute, Vehicle::kForceCtrl,
+                                     Vehicle::kForceInduced, Vehicle::kForceSurfDrag,
+                                     Vehicle::kForceSide, Vehicle::kForceBodyLift };
+        int reachN = 0;
+        for(int k : reach) {
+            if(kindSeen[k]) { reachN++; }
+            else { printf("[close]   NOT BILLED: %s\n", Vehicle::forceKindName(k)); }
+        }
+        CHECK_TRUE(reachN == (int)(sizeof(reach) / sizeof(reach[0])),
+                   "every aero kind the pass can bill actually reached this list, so the"
+                   " closure below is a closure over all of them and not a subset");
+        printf("[close] kinds billed:");
+        for(int k = 0; k < Vehicle::kForceKindCount; ++k) {
+            if(kindSeen[k]) { printf(" %s x%d", Vehicle::forceKindName(k), kindSeen[k]); }
+        }
+        printf("\n");
+    }
     const glm::dvec3 sumVec(sumF[0], sumF[1], sumF[2]);
     const glm::dvec3 sumTor(sumT[0], sumT[1], sumT[2]);
     CHECK_TRUE(glm::length(sumVec - b.v->lastAeroForce) < 1e-9,
