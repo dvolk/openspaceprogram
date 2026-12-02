@@ -221,16 +221,21 @@ struct Read {
     double closing = 0.0; // m/s, + = the distance shrinking
     /* m/s, + = the ARC above shrinking: the velocity's component along the great circle out
        to the deck, carried onto the deck's radius because that is the sphere arcM is written
-       on. Deliberately not closing (#1285): a chord through a sphere closes more slowly than
+       on (measure() derives both terms; a drifting deck's own motion rides unscaled).
+       Deliberately not closing (#1285): a chord through a sphere closes more slowly than
        the ship flies, so at 153 deg of central angle 230 m/s of airspeed closes the chord at ~70 m/s and dist/closing names
        an arrival 49.8 h out for a leg that takes 20.5 h -- measured, not argued. Along the
        ground it is the honest 20.5. At approach scale the pair agree to the descent angle
        (0.14 % on a 3 deg path). It pairs with arcM rather than standing alone: etaSeconds
        divides the range shownRangeM() picks by the rate OF that range, so the ground pair is
-       in play exactly when the arc is the longer of the two. A hull that covers no ground
-       toward the field -- parked, or abeam on a long leg -- has no ground rate at all; that
-       refusal reaches the card only in that regime, since a hull dropping in on a field it is
-       above shows the line, and the line closes. */
+       in play exactly when the arc is the longer of the two.
+       Two things zero it, and only one of them is about covering no ground: a hull that
+       covers none -- parked, or abeam on a long leg -- and, with placeOk, any hull inside
+       kBearFloorM of the deck's own vertical, where the bearing has no direction to resolve
+       a velocity onto. The second one bites over the last ten metres of an approach: the
+       corner dashes there (eta --) where a hull 11 m out reads 2.2 s, because at that range
+       arcM exceeds dist by a float's worth of dust and so the ground pair is the shown one.
+       #1287's call that the card has nothing to say standing on its own strip covers it. */
     double groundClosing = 0.0;
     double sink = 0.0;    // m/s, + = descending toward the deck plane
 
@@ -390,14 +395,22 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
        cross over dot rather than acos(dot): acos throws away every significant digit as the
        angle closes on 0, and this figure is read at 100 m as well as at 17 Mm.
        The radius is the DECK's, so this is the map's figure -- the distance on the ground
-       from under the hull out to the threshold. Not the hull's own sphere: climbing 1 km
-       would otherwise make the airfield 0.17 % farther away, and a distance that answers a
+       from under the hull out to the threshold. Not the hull's own sphere: on this file's
+       600 km test body a climb of 1 km would otherwise push the airfield 0.17 % farther
+       away (10.7x less on Earth, but the same fiction), and a distance that answers a
        question the pilot did not ask is worse than one that answers it approximately. The
-       eta does not care which radius is chosen, because groundClosing below carries the same
-       ratio and it cancels: what is being divided is an angle over an angular rate. */
+       eta does not care which radius is chosen, because groundClosing below is written on
+       the same sphere and the ratio cancels: what is being divided is an angle over an
+       angular rate. For an AIR platform the deck rides at its own altitude, so the figure is
+       the distance along that altitude's sphere -- 0.93 % longer than the ground under a
+       deck authored 56 km up -- which is the deck's own truth rather than the map's. */
     const double hullR = glm::length(hullPos);
-    const glm::dvec3 nHull = hullPos / hullR;
     const double deckR = glm::length(ref);
+    /* Both are radii of divisions below, and neither can be zero in any world the loader
+       builds: hullPos is a body-centred position and ref is a deck point. If this fires, a
+       caller handed over a pose from a frame this function does not speak. */
+    assert(hullR > 0.0 && deckR > 0.0);
+    const glm::dvec3 nHull = hullPos / hullR;
     const glm::dvec3 nRef = ref / deckR;
     r.arcM = std::atan2(glm::length(glm::cross(nHull, nRef)), glm::dot(nHull, nRef)) * deckR;
 
@@ -418,7 +431,8 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     const glm::dvec3 eastHere = equirectEast(upHere);
     const glm::dvec3 northHere = equirectNorth(upHere, eastHere);
     const glm::dvec3 toward = projectVecOntoPlane(ref - hullPos, upHere);
-    r.placeOk = glm::length(toward) > kBearFloorM;
+    const double towardLen = glm::length(toward);
+    r.placeOk = towardLen > kBearFloorM;
     if(r.placeOk) {
         r.bearDeg = wrapAngleToPositive(
             std::atan2(glm::dot(toward, eastHere), glm::dot(toward, northHere))) * r2d;
@@ -436,14 +450,35 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     r.sink = -glm::dot(relVel, up);
     /* The rate along the ground, on the line the rose already points at. `toward` is the
        great circle's initial bearing out to the deck -- the same vector bearDeg is taken
-       from, so the distance and its rate belong to one path rather than to two. Scaled from
-       the hull's angular rate onto the deck's radius, because that is the sphere arcM is
-       written on; the ratio is 0.999 at 6.6 km up on Earth, and it cancels inside
-       etaSeconds. Vertical motion is not part of it: a hull dropping straight in shrinks
-       its slant range and not its ground distance, and etaSeconds refuses it. */
-    const glm::dvec3 ground = relVel - glm::dot(relVel, upHere) * upHere;
-    r.groundClosing = r.placeOk
-        ? deckR * glm::dot(ground, toward / glm::length(toward)) / hullR : 0.0;
+       from, so the distance and its rate belong to one path rather than to two.
+       TWO terms, because two things move. Differentiating theta = angle(nHull, nRef): the
+       sin(theta) that falls out of d(dot)/dt cancels the one that falls out of
+       d(arccos)/dt, leaving d(arcM)/dt = -((deckR / hullR) * a + b), so the closing rate is
+       (deckR / hullR) * a + b. a is the hull's speed along the great circle AT THE HULL,
+       which needs the radius ratio because the arc is written on the deck's sphere; b is the
+       deck's own speed along it AT THE DECK, which needs no carrying because it already
+       lives there. A strip bolted to the ground authors rw.vel of 0 (hsi.cpp) and only a
+       runs, which is why this reads as one term on every Kerbin and Earth row. On a drifting
+       air platform (buildingair.h) the deck's direction is not the hull's, and reading the
+       drift through the hull's direction is wrong by an amount that grows with the angle: at
+       720 km of ground on this file's 600 km body a platform crossing at 86.29 m/s
+       contributes +30.9 m/s that way against +86.0 through its own, so the corner would trade
+       an 8,376 s leg for a 23,307 s one. test_hsi pins the rate by DIFFING the arc, and pins
+       the hovering state -- where the arc holds and the one-term version claims 11.1 m/s of
+       phantom opening -- at zero.
+       Vertical motion is not in a: `toward` is horizontal by construction, so a hull
+       dropping straight in shrinks its slant range and not its ground distance. */
+    double gclose = 0.0;
+    if(r.placeOk) {
+        gclose = deckR * glm::dot(hullVel, toward) / (towardLen * hullR);
+        /* The deck's term is taken in the DECK's horizontal plane, looking back along the
+           chord toward the hull -- the same construction toward uses at the hull, and the
+           same 10 m floor: inside it there is no direction to resolve a drift onto. */
+        const glm::dvec3 backToHull = projectVecOntoPlane(hullPos - ref, nRef);
+        const double backLen = glm::length(backToHull);
+        if(backLen > kBearFloorM) { gclose += glm::dot(rw.vel, backToHull) / backLen; }
+    }
+    r.groundClosing = gclose;
 
     r.offCourseDeg = std::atan2(r.across, r.along) * r2d;
     r.pathDeg = std::atan2(r.above, r.along) * r2d;
@@ -768,11 +803,16 @@ inline double shownRangeM(const Read &r) { return arcLonger(r) ? r.arcM : r.dist
    is a precision the card has no business claiming.
    The pair follows shownRangeM rather than being chosen twice (#1285): on an approach that
    is dist over closing, exactly as #1347 shipped it, and on a leg long enough for the chord
-   to run under the planet it is the ground distance over the rate along the ground. The two
-   rates agree to a few tenths of a percent AT the crossover, where the two ranges are equal
-   by definition, so the corner moves continuously from one to the other. What the old pair
+   to run under the planet it is the ground distance over the rate along the ground. What the old pair
    did at 153 deg of central angle was divide 12.40 Mm of chord by the 70 m/s that chord
-   closes at and call the arrival 49.8 h out for a 20.5 h leg. */
+   closes at and call the arrival 49.8 h out for a 20.5 h leg.
+   What does NOT hold: that the two RATES agree where the two ranges cross. They agree only to
+   first order in the PATH angle -- closing is the arc rate times cos(gamma), roughly -- so on
+   a shallow approach they match (0.23 % at 3 deg, measured on Earth at 6.6 km up where the
+   ranges cross at 737 km) and on a steep one the corner steps by 3.7 % at 30 deg, 11 % at 60
+   deg, 38 % at 80 deg, with nothing else on the card changing. The DISTANCE has no step (the
+   ranges cross equal, above); the estimate does, and it is a wart, not a measurement: at that
+   point the hull is neither following the ground nor flying the line. #1351 carries it. */
 inline double etaSeconds(const Read &r) {
     if(r.why != Read::Measured) { return -1.0; }
     const bool ground = arcLonger(r);

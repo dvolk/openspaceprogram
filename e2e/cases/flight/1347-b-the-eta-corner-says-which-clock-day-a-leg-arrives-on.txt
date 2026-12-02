@@ -38,7 +38,7 @@ CHECK all(re.fullmatch(r"\d\d:\d\d(\+\d+)?", r["eta_at"]) for r in hsi if r["eta
 # The corner is still the shown range over that range's rate (#1285 -- here dist=/clos=, since
 # this hull is 7 km up-range of a strip it is descending on), and still on the shipped clock:
 # the estimate is 1000x longer than 1347-a's and the arithmetic has to hold at both.
-CHECK all(r["eta"] is None or abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.02 * r["eta"] + 0.5 for r in hsi)
+CHECK all(r["eta"] is None or abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.006 * r["eta"] + 0.1 for r in hsi)
 CHECK all(abs((int(m[1]) * 60 + int(m[2])) * 60 - int((r["t"] + r["eta"]) * 4.0 + 0.5) % 86400) <= 60.0 for r in hsi if r["eta_at"] is not None and (m := re.fullmatch(r"(\d\d):(\d\d)(\+\d+)?", r["eta_at"])))
 # The suffix IS the count of clock days between the reading and the arrival, measured in the
 # 21600 s days the shipped calendar runs on. Reading it off 86400 instead -- the mistake this

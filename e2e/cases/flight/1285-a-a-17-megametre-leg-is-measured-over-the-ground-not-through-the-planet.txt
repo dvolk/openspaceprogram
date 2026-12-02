@@ -9,8 +9,8 @@ KIND invariant
 # Earth's 6,371 km radius the arc is 6371000 * 153.01 * pi/180 = 17,013.7 km while the chord
 # is about 2 * 6377600 * sin(76.505 deg) = 12,393 km -- the 12.4 Mm the player read, 27 %
 # short of the figure they expected. This bed puts a hull at the first field and points it at
-# the second, and the row now says both: dist=12396505.8 (the line, still what the wedge and
-# the tangent-plane reach test want) and arc=17013495.5 (the ground). What the corner PAINTS
+# the second, and the row now says both: dist=12396504.6 (the line, still what the wedge and
+# the tangent-plane reach test want) and arc=17013491.5 (the ground). What the corner PAINTS
 # is one of them, and the row carries that string too: disttxt="17.0 Mm" is what the card drew,
 # so the choice is witnessed rather than inferred -- the line would have drawn "12.4 Mm", the
 # number this ticket is about. The hand-computed figures land within 0.03 % of the row's --
@@ -18,17 +18,32 @@ KIND invariant
 # and the ratio 1.3724 is the same on all thirteen rows, which is geometry rather than
 # anything the flight can move.
 #   The ETA was the half nobody thought to check. #1347 shipped it as the distance over the
-# rate that distance shrinks, and at 153 deg that was 12.40 Mm over the 69.10 m/s the CHORD
-# closes at -- an arrival 179,399 s (49.8 h) out for a leg that at 230 m/s takes 20.5 h. The
-# chord closes at a third of the ship's speed because it dips under the planet, so the old
-# corner was wrong by the same 27 % as the distance and in the same direction. The fix pairs
-# each range with the rate OF that range: gclo=+238.05 is the ground rate -- nearly the
-# airspeed, as it must be, since the hull is covering ground at 230 m/s -- and the corner
-# printed eta=71470.9 s, 19.9 h, against the 20.5 h the leg takes at a constant 230 m/s. The
-# CHECKs hold that as a ratio (0.3 to 0.95 of the chord's answer) rather than as one number,
-# because the bed's hull crabbs off the great circle and its ground closure drifts from
-# +238.05 down to +205.98 m/s across the rows the bed prints (t=1.5 s to t=5.6 s), which makes
-# the corner rise 71,471 -> 82,592 s even as the hull covers ground at 230 m/s.
+# rate that distance shrinks, and at 153 deg that was 12.40 Mm over the 69.21 m/s the CHORD
+# closes at on the first row -- an arrival 179,114 s (49.8 h) out for a leg that at 230 m/s
+# takes 20.5 h. The chord closes at a third of the ship's speed because it dips under the
+# planet, so the old corner was wrong by the same 27 % as the distance and in the same
+# direction. The fix pairs each range with the rate OF that range: gclo=+237.90 is the ground
+# rate, and the corner printed eta=71516.4 s, 19.9 h, against the 20.5 h the leg takes at a
+# constant 230 m/s. gclo is not the airspeed and should not be read as one: speed= is through
+# the AIR, Earth authors east 5 m/s at the surface rising to 40 m/s at 11 km (26.0 at this
+# bed's 6.6 km), which puts the hull over the ground at 253.0 m/s -- and the closure along the
+# great circle sits under that because the bed holds the INITIAL bearing of 60.67 deg while the
+# bearing to Sydney keeps turning east as the hull advances. That is also why the corner drifts:
+# gclo falls +237.90 -> +192.60 m/s across the thirteen rows (t=1.5 s to t=7.6 s) and eta rises
+# 71,516 -> 88,328 s, i.e. 19:51 to 00:32+1 on the card's clock, while the chord's answer falls
+# 179,114 -> 115,086 s. The CHECKs therefore hold the new figure as a ratio (0.3 to 0.95 of the
+# chord's answer, measured 0.40 to 0.77) rather than as one number, and the day suffix on the
+# last two rows is 1347-b's law, not this case's.
+#   One thing this bed CANNOT see, stated so nobody assumes it covered: the arc's rate has two
+# terms in measure() -- the hull's, scaled by deckR/hullR, and the DECK's own motion, which
+# rides unscaled because it already lives on the sphere the arc is written on. Every bed in this
+# family targets a strip bolted to the ground, where hsi.cpp leaves Runway::vel at 0 and only
+# the hull's term runs. The deck's term is pinned in tests/test_hsi.cpp instead, against the
+# definition (diffing the arc the instrument reports): on a 600 km body with an 86.29 m/s
+# drifting deck that is +175.22 m/s flying in and +85.96 parked, where reading the drift through
+# the hull's direction -- the single-term version -- says +164.07 and +74.81, and a hull keeping
+# station over the platform reads exactly zero against the single-termer's phantom 11.1 m/s of
+# opening.
 #   What did NOT change is any approach, and that is deliberate: the arc is not the distance
 # to go when the hull is above the field (flight/1347-a's dive has 2.36 km of ground under it
 # and 6.17 km of sky to fly), so the card shows the LARGER of the two ranges -- the chord on
@@ -71,15 +86,18 @@ CHECK all(r["arc"] > r["dist"] for r in hsi if r["why"] == "measured")
 CHECK all(r["disttxt"] == "17.0 Mm" for r in hsi if r["why"] == "measured")
 CHECK all(abs(float(r["disttxt"].split()[0]) * (1e6 if "Mm" in r["disttxt"] else (1e3 if "km" in r["disttxt"] else 1.0)) - max(r["arc"], r["dist"])) <= 0.01 * max(r["arc"], r["dist"]) + 60.0 for r in hsi if r["disttxt"] is not None)
 # The estimate IS the shown range over the rate of that range -- the same law 1347-a holds,
-# at the other end of its range. The tolerance is the printed precision of the three figures
-# times each other (0.1 m against a rate, 0.005 m/s of rate against an eta of 82,600 s).
-CHECK all(abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.02 * r["eta"] + 0.5 for r in hsi if r["why"] == "measured" and r["eta"] is not None)
-# And it is NOT the chord's answer, which is the bug: the old corner printed dist/clos, 2.5x
-# this at the first row and still 1.6x at the last.
+# at the other end of its range. The bound is what the ROW's own printing costs: arc= to 0.1 m,
+# gclo= to 0.01 m/s, eta= to 0.1 s, which multiplies out to about 425 s at an eta of 88,300 s.
+# It used to be 0.02 * eta (1,786 s of slack, 4x that), which the review pass called out as a
+# tolerance looser than its justification; the worst row here now uses 79 % of what remains.
+CHECK all(abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.006 * r["eta"] + 0.1 for r in hsi if r["why"] == "measured" and r["eta"] is not None)
+# And it is NOT the chord's answer, which is the bug: the old corner printed dist/clos, 2.51x
+# this at the first row and still 1.30x at the last.
 CHECK all(0.3 * r["dist"] / r["closing"] < r["eta"] < 0.95 * r["dist"] / r["closing"] for r in hsi if r["why"] == "measured" and r["eta"] is not None and r["closing"] >= 1.0)
-# The leg's own hours: 17 Mm at the 206-238 m/s of ground closure the rows report is 71,471 to
-# 82,592 s. The chord's pair answered 179,399 s -- two days for a day-and-a-day flight.
-CHECK all(60000 < r["eta"] < 100000 for r in hsi if r["why"] == "measured" and r["eta"] is not None)
+# The leg's own hours: 17 Mm at the 192.6-237.9 m/s of ground closure the thirteen rows report
+# is 71,516 to 88,328 s. The chord's pair answered 179,114 s at the first row -- two days for a
+# day-and-a-day flight.
+CHECK all(60000 < r["eta"] < 110000 for r in hsi if r["why"] == "measured" and r["eta"] is not None)
 # The two rates, magnitudes: closing is what a radar down the chord would see, gclo is what
 # the ship's airspeed meter says it is spending, and out here those are very different sums.
 CHECK all(r["gclo"] > 150.0 and r["gclo"] < 260.0 for r in hsi if r["why"] == "measured")

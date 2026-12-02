@@ -1161,6 +1161,132 @@ int main() {
                    "measured, and still no direction out to the deck");
         CHECK_NEAR(over.groundClosing, 0.0, 1e-12, "and so is the rate along it");
         CHECK_TRUE(etaSeconds(over) < 0.0, "no ETA from a hull flying over the threshold");
+
+        /* A deck that MOVES (#1285 review). An air platform drifts through the spin frame and
+           drags the arc's far end with it, so the arc's rate has two terms and the deck's is
+           NOT scaled by the radii -- it already lives on that sphere. The oracle here is the
+           definition rather than the formula: advance hull and deck by dt and diff the arc they
+           report (closing is minus that derivative). Reading the drift through the HULL's
+           direction instead of the deck's -- which is what one term does -- bills +74.82 m/s
+           parked and +164.07 flying in at 300 km against these +85.96 and +175.22, and at
+           720 km of ground it is +30.89 where the arc's own rate is +85.96. */
+        {
+            Runway air = rw;
+            air.vel = P.east * 86.29;
+            const double th = 0.5;                       // 300 km of ground on a 600 km body
+            const glm::dvec3 nAt = std::cos(th) * rw.up + std::sin(th) * rw.axis;
+            const glm::dvec3 airPos = nAt * (R + 5000.0);
+            const glm::dvec3 inV = (std::sin(th) * rw.up - std::cos(th) * rw.axis) * 90.0;
+            const double dt = 0.01;
+            auto closingOf = [&](const glm::dvec3 &v) {
+                auto arcAt = [&](double shift) {
+                    Runway adv = air;
+                    adv.origin = air.origin + air.vel * shift;
+                    return measure(adv, airPos + v * shift, v).arcM;
+                };
+                return (arcAt(-dt) - arcAt(dt)) / (2 * dt);
+            };
+            const Read fly = measure(air, airPos, inV);
+            CHECK_NEAR(fly.groundClosing, closingOf(inV), 1e-4,
+                       "flying in over a drifting deck: the rate IS the arc's derivative");
+            CHECK_NEAR(fly.groundClosing, 175.2178, 1e-3, "and the value, stated once");
+            const Read parked = measure(air, airPos, glm::dvec3(0.0));
+            CHECK_NEAR(parked.groundClosing, closingOf(glm::dvec3(0.0)), 1e-4,
+                       "a hull standing still: the deck's own 86.29 m/s closes the arc");
+            CHECK_NEAR(parked.groundClosing, 85.9616, 1e-3, "which is nearly all of the drift");
+            /* And the state a pilot would call hovering: a hull that keeps station over the
+               platform shares its angular rate, so its LINEAR speed is 86.93 rather than the
+               deck's 86.29 (it rides 5 km higher), and the arc between them is fixed. The chord
+               says 0 (#1289) and the arc says 0 -- to 1e-9 of the 300 km between them. The
+               single-term version answers -11.15 m/s here: a hull sitting motionless above a
+               platform, told the ground distance to it is opening at 11 m/s, which is also a
+               refused ETA where 300 km / 86 m/s has an answer. */
+            const glm::dvec3 omega = glm::cross(rw.origin, air.vel) / (R * R);
+            const glm::dvec3 coRot = glm::cross(omega, airPos);
+            const Read with = measure(air, airPos, coRot);
+            CHECK_NEAR(with.closing, 0.0, 1e-9, "keeping station: the chord holds");
+            CHECK_NEAR(with.groundClosing, 0.0, 1e-9, "and so does the arc, unscaled-deck-term and all");
+        }
+
+        /* arcM rides on deckRuler()'s reference point, not on the origin a strip is centred on
+           -- the #1246 rule, which every other figure in this file is careful about and which
+           nothing here was pinning: a hull 50 m past a 900 m strip's threshold would read
+           "500 m" in the distance corner while along= says 50. */
+        {
+            Runway deck = rw;
+            deck.half = 450.0;
+            const Read lip = measure(deck, at(deck, 500.0, 2.0), -deck.axis * 5.0);
+            CHECK_NEAR(lip.dist, 50.0400, 1e-3, "50 m past the threshold, not 500 (#1246)");
+            CHECK_NEAR(lip.arcM, 49.9983176, 1e-5, "and the arc goes to the same point");
+            CHECK(lip.arcM < 60.0, "the deck's middle would say 500.0 m of ground");
+        }
+
+        /* Where the two ranges cross, on a body with an Earth radius -- the crossover sits at
+           737.10 km of ground there, which is the figure shownRangeM()'s comment quotes and the
+           flights are measured against; on strip()'s 600 km sphere it lands at 225.6 km, so the
+           same test on rw would pin a number nobody reads. 737.0 km of ground at 6.6 km up is
+           the line; 737.2 km is the ground; the printed figure moves 199.88 m for the 200 m of
+           travel, so there is no step in the corner. A dead band in arcLonger() (say
+           arcM > dist * 1.05, which survives flight/1285-a and 1347-a both because neither sits
+           near the crossover) fails here and fails the 60 deg row below. */
+        {
+            constexpr double RE = 6371000.0;
+            Runway earth;
+            earth.origin = P.up * RE;
+            earth.up = P.up;
+            earth.axis = azVec(P, 95.0);
+            earth.funnel = false;
+            const double gnd1 = 737000.0, gnd2 = 737200.0;
+            const auto inAt = [&](double gnd) {
+                const double a = gnd / RE;
+                return measure(earth, (std::cos(a) * P.up + std::sin(a) * earth.axis) * (RE + 6600.0),
+                               glm::dvec3(0.0));
+            };
+            const Read c1 = inAt(gnd1), c2 = inAt(gnd2);
+            CHECK_TRUE(!arcLonger(c1), "737.0 km of ground: the line is still longer");
+            CHECK_NEAR(c1.dist, 737000.1177, 1e-3, "by 0.12 m of a 737 km leg");
+            CHECK_TRUE(arcLonger(c2), "737.2 km: the ground has taken over");
+            CHECK_NEAR(c2.arcM, gnd2, 1e-6, "on the deck's sphere, to the millimetre");
+            CHECK_NEAR(shownRangeM(c2) - shownRangeM(c1), 200.0, 1.0,
+                       "and the corner does not step across the flip");
+            /* 60 deg of central angle: the ground is 4.7 % longer, well inside the 5 % a dead
+               band would swallow, and the ETA runs on the ground pair -- 6,672 km at 230 m/s. */
+            const double th60 = 60.0 * d2r;
+            const glm::dvec3 n60 = std::cos(th60) * P.up + std::sin(th60) * earth.axis;
+            const glm::dvec3 v60 = (std::sin(th60) * P.up - std::cos(th60) * earth.axis) * 230.0;
+            const Read far = measure(earth, n60 * (RE + 6600.0), v60);
+            CHECK_NEAR(far.dist, 6374302.5626, 1e-3, "the chord cuts 297 km out of the leg");
+            CHECK_NEAR(far.arcM, RE * th60, 1e-3, "1.047 rad of ground: 6,671.7 km");
+            CHECK_NEAR(far.arcM / far.dist, 1.046655, 1e-4, "4.7 % apart -- a dead band's prey");
+            CHECK_NEAR(far.groundClosing, 230.0 * RE / (RE + 6600.0), 1e-9,
+                       "along the ground, carried down off the hull's sphere: 229.76 of 230");
+            CHECK_NEAR(etaSeconds(far), th60 * (RE + 6600.0) / 230.0, 1e-6,
+                       "the angle over the hull's angular rate: 29,037 s, not arc over 230");
+        }
+
+        /* The bearing floor reaches the corner: inside kBearFloorM of the deck's vertical there
+           is no azimuth, so groundClosing zeroes and the ETA dashes -- over the last ten metres
+           of an approach, where the arc exceeds the chord by float dust (1e-10 m) and is
+           therefore the shown pair. Both hulls go ON the sphere here: at()'s flat construction
+           lifts a hull a hair off it, and at this size that is the whole question of which pair
+           the corner picks. Documented at the field; pinned here so it stays a decision. */
+        {
+            const auto onDeck = [&](double ground) {
+                const double a = ground / R;
+                return std::cos(a) * rw.origin + std::sin(a) * rw.axis * R;
+            };
+            const auto inAt = [&](double ground) {
+                const double a = ground / R;
+                return (std::sin(a) * rw.up - std::cos(a) * rw.axis) * 5.0;
+            };
+            const Read lip = measure(rw, onDeck(11.0), inAt(11.0));
+            CHECK_TRUE(lip.placeOk && arcLonger(lip), "11 m out, on the ground side of the pair");
+            CHECK_NEAR(etaSeconds(lip), 2.2, 1e-3, "and the corner says 2.2 s");
+            const Read on = measure(rw, onDeck(9.5), inAt(9.5));
+            CHECK_TRUE(!on.placeOk && on.groundClosing == 0.0 && on.closing > 4.9,
+                       "9.5 m out: still closing, still no direction to close ALONG");
+            CHECK_TRUE(etaSeconds(on) < 0.0, "so no arrival time, as on the deck itself");
+        }
     }
 
     printf("== the ETA is a trend, and it refuses when there is no trend ==\n");

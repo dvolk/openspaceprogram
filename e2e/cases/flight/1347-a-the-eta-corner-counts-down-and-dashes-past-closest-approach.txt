@@ -51,7 +51,7 @@ CHECK hsi[3]["why"] == "measured" and hsi[3]["eta"] is not None
 # rate. The tolerance is the printed precision of the three figures times each other (0.1 m
 # against a rate, 0.01 m/s of rate against an eta), not slack about the law. A corner computed
 # from some other velocity, from the other pair, or from along= instead, cannot land inside it.
-CHECK all(r["eta"] is None or abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.02 * r["eta"] + 0.5 for r in hsi)
+CHECK all(r["eta"] is None or abs(r["eta"] * (rt := (r["gclo"] if r["arc"] > r["dist"] else r["closing"])) - max(r["arc"], r["dist"])) <= 0.1 * abs(rt) + 0.006 * r["eta"] + 0.1 for r in hsi)
 # ...and it exists exactly when the shown range is closing at hsi::kTrackFloorMps or better,
 # which is the whole refusal rule stated as a biconditional: no closing, no ETA; closing under
 # the floor is the reading's jitter and does not get a number either. Rows within five printed
