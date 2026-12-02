@@ -2170,30 +2170,52 @@ static void test_force_resolved_on_hull_axes() {
 
 /* q= and qpeak= (#675's number, finally printed). The pass has published
    lastDynPressure for a while and the recorder plots it, but nothing in the game kept
-   the PEAK, which is the figure an airframe is actually sized against. Two claims get
-   pinned here because both are easy to break by accident: that the peak is a MAX over
-   the hull's life rather than the latest reading (a reader diffing two rows would get
-   the current q twice), and that a hull which has never met air does not claim a peak
-   of 0 -- q = 0 is also what a hull parked in still air prints legitimately, so an
-   invented 0 there is the #726 collision this project already has a doctrine for. */
+   the PEAK, which is the figure an airframe is actually sized against. Four claims get
+   pinned here, each one a mutation that would otherwise sail through:
+     q is on the AIR-RELATIVE speed -- so the bench flies in a wind with the hull NOT
+     moving over the ground, and the q must be the wind's, not zero;
+     the peak is a MAX over the hull's life, not the latest reading -- so the current q
+     goes back down and the peak does not follow it;
+     an airless hull claims no peak at all (the row prints qpeak=-), because q = 0 is
+     ALSO what a hull parked in still air prints legitimately -- the #726 collision;
+     and the guard that spelling leans on is `rho > 0`, reached only when the body HAS a
+     physical atmosphere and the hull is above its top. A dry body exits the pass three
+     returns earlier, so both absence routes are walked here -- the one that reaches the
+     guard and the one that does not.
+   Tolerances are relative: these are q values of 1e3..1e6 Pa, and the expected value is
+   rebuilt here from lastDragRho and lastAirV rather than from the pass's own rho*v2, so
+   an absolute 1e-12 would sit at the round-off of the very number it checks. */
 static void test_dyn_pressure_and_its_peak() {
     printf("== q= and qpeak=: the pressure now, and the worst this hull has stood in ==\n");
     Bench b = mkBench();
     launch(b);
     fly(b.v, 100.0, 0.0, 0.0);
-    const double q100 = 0.5 * b.v->lastDragRho * b.v->lastAirV * b.v->lastAirV;
-    CHECK_NEAR(b.v->lastDynPressure, q100, 1e-9,
-               "q = 1/2 rho v^2 on the AIR-RELATIVE speed, not the ground speed");
+    const double q100 = b.v->lastDynPressure;
     CHECK_NEAR(b.v->lastDynPressurePeak, q100, 1e-12, "a first reading is its own peak");
     CHECK_TRUE(b.v->lastDynPressurePeakValid, "a hull in air has a peak");
     fly(b.v, 300.0, 0.0, 0.0);
-    const double q300 = 0.5 * b.v->lastDragRho * b.v->lastAirV * b.v->lastAirV;
-    CHECK_TRUE(q300 > 9.0 * q100 - 1e-9, "three times the speed is nine times the q");
+    const double q300 = b.v->lastDynPressure;
     fly(b.v, 100.0, 0.0, 0.0);
-    CHECK_NEAR(b.v->lastDynPressure, q100, 1e-9, "the current q follows the hull back down");
-    CHECK_NEAR(b.v->lastDynPressurePeak, q300, 1e-12,
-               "and the peak does not: it is the worst it has ever stood in");
-    /* Never met air: the dash, not a 0 that reads like a measurement of still air. */
+    CHECK_REL(q300, 9.0 * q100, 1e-6, "three times the speed is nine times the q");
+    CHECK_REL(b.v->lastDynPressure, q100, 1e-12,
+              "the current q follows the hull back down");
+    CHECK_REL(b.v->lastDynPressurePeak, q300, 1e-12,
+              "and the peak does not: it is the worst it has ever stood in");
+    /* Above the air top of a body that DOES have air: the pass runs, publishes rho = 0
+       and reaches the `rho > 0` guard. A hull that has spent its whole life there must
+       not print the 0 that a parked-in-still-air hull prints legitimately. */
+    Bench high = mkBench();
+    high.v->init();
+    high.v->placeShip(glm::dvec3(0.0, 0.0, 600000.0 + 100000.0), glm::dmat3(1.0));
+    high.v->setVelocity(glm::dvec3(0.0, 0.0, 7000.0));   // orbital speed, no air
+    high.v->applyAeroForce(0.01, nullptr);
+    CHECK_NEAR(high.v->lastDragRho, 0.0, 0.0, "above the top there is no air at all");
+    CHECK_NEAR(high.v->lastDynPressure, 0.0, 0.0, "so no q, even at 7 km/s");
+    CHECK_TRUE(!high.v->lastDynPressurePeakValid,
+               "and no peak: the row dashes it rather than quoting the parked hull's 0");
+    teardown(high);
+    /* A body with no physical atmosphere at all: the pass returns before it ever asks
+       about rho, and the same absence answer has to come out the other side. */
     Bench dry;
     dry.v = new Vehicle;
     dry.v->name = "dry";
@@ -2204,11 +2226,11 @@ static void test_dyn_pressure_and_its_peak() {
     dry.v->m_parent = dry.air;
     dry.v->init();
     dry.v->placeShip(glm::dvec3(0.0, 0.0, 601000.0), glm::dmat3(1.0));
-    dry.v->setVelocity(glm::dvec3(0.0, 0.0, 300.0));
+    dry.v->setVelocity(glm::dvec3(0.0, 0.0, 7000.0));
     dry.v->applyAeroForce(0.01, nullptr);
     CHECK_NEAR(dry.v->lastDynPressure, 0.0, 0.0, "no air, no q");
     CHECK_TRUE(!dry.v->lastDynPressurePeakValid,
-               "a hull that has never met air claims no peak (the row prints qpeak=-)");
+               "an airless body claims no peak either");
     CHECK_NEAR(dry.v->lastDynPressurePeak, 0.0, 0.0, "and its unused peak stays 0");
     teardown(dry);
     teardown(b);

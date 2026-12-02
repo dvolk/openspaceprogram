@@ -1003,9 +1003,18 @@ public:
        zeroed when the air goes away: a peak is a fact about the hull, not a substep
        reading, and zeroing it would throw away the one number a rebuild decision
        needs. And because it makes no claim about the air right now, it is the only
-       field here that is still true while the hull is on rails -- where the fields
-       above go stale and lie about the air the ship left (#627). It resets when the
-       hull does: loading a save is a new hull. The same question per PART is #733.
+       field here that does not go stale while the hull is on rails -- where the
+       fields above keep a last-substep value that describes air the ship left (#627).
+       Does NOT mean it covers a railed leg: the aero pass is not stepped on rails at
+       all, and railAdvance tests for air only at the hop's endpoint, so a hull that
+       aerobrakes under rails warp wakes with a peak that starts at the wake, having
+       missed the descent. That is the known rails gap -- the same one the drag force
+       and losses.h's burn totals stand in -- and it is why this field says "the worst
+       q the pass has billed", not "the worst q the hull flew through".
+       It belongs to the hull object, so it starts over wherever a hull does: loading
+       a save, and a stage or undock that mints one (see the seam note in
+       extractSubtreeAsShip). Whether a split owes its parent's max at all is #49's
+       question, not this field's. The same question per PART is #733.
        lastDynPressurePeakValid is the #726 absence spelling: q = 0 is a real reading
        for a hull parked in still air, so a peak that never saw air must not print 0
        beside it. */

@@ -8159,7 +8159,13 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
        Not decided here, and not this ticket's question: the orders above are the ones a
        player sets and expects to find as left, whereas a throttle and an aim belong to a
        program that stopped running. (The journal side of "what a split owes a vessel's
-       history" is #49.) */
+       history" is #49.)
+       The same rule covers the aero readout block, including lastDynPressurePeak (#675):
+       a minted hull starts its own history, so a booster cut at max-Q prints qpeak=- for
+       the q it was standing in a substep ago. Deliberate for now -- the peak is a claim
+       about a COM this hull did not have until the cut, and inheriting the parent's would
+       bill the survivor and the leaving half with the same worst q. #49 is where that
+       question gets answered, not here. */
 
     /* Keep the original order (parent before child): the save format resolves parents
        by reference. Rebase the poses into S'. */

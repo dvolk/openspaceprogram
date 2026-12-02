@@ -1660,12 +1660,20 @@ void tick(Game &g) {
                    recorder records (vehicle.h), so a row here and a row there agree.
                    When rho= this q is 0.00 and that IS the reading -- there is no air --
                    while qpeak keeps the last real figure, because a peak is a fact about
-                   the hull rather than about this substep, and it survives a hop onto rails
-                   (#627: the fields above go stale there, this one stays true because it
-                   never claimed anything about the air right now). qpeak=- is the #726
-                   absence spelling: a hull that has never met air does not print the 0
-                   that a hull parked in still air prints legitimately. Appended last, like
-                   every other [drag] field, so existing parsers keep matching. */
+                   the hull rather than about this substep (vehicle.h: why this one field
+                   is not zeroed with the block). qpeak=- is the #726 absence spelling: a
+                   hull that has never met air does not print the 0 that a hull parked in
+                   still air prints legitimately.
+                   Two things a reader must not over-read. The peak is a MAX OVER SUBSTEPS
+                   while this row is a once-a-second sample, so qpeak can be larger than
+                   every q this log prints -- on the cruise bed it reads 3613.71 against a
+                   highest printed 3424.30, and an ellipse-peri's first row shows
+                   q=866960 beside qpeak=1534692 because the peak arrived between two rows.
+                   And it is the worst q the aero PASS has billed: on rails the pass does
+                   not run, so a hull that aerobrakes under warp wakes with a peak that
+                   starts at the wake. That is the known rails gap, the same one |F| and
+                   the --dv-log losses stand in. Appended last, like every other [drag]
+                   field, so existing parsers keep matching. */
                 printf(" q=%.2f Pa", g.ship->lastDynPressure);
                 if(g.ship->lastDynPressurePeakValid) {
                     printf(" qpeak=%.2f Pa", g.ship->lastDynPressurePeak);
