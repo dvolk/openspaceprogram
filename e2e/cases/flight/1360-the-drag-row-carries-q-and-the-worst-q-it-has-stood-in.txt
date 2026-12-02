@@ -32,6 +32,11 @@ ARGS --drag-log --sim-steps 700 --no-paint
 EXPECT [drag]
 FORBID error:
 CHECK len([d for d in drag if d.get("q") is not None]) >= 8
+# The peak column has to be PRESENT before the three checks below can mean anything:
+# a row that dashes qpeak everywhere would leave all() walking an empty input, which the
+# runner records as a note rather than a pass (#653) -- and measured under a mutation
+# that never set the peak, that is exactly what happened.
+CHECK len([d for d in drag if d.get("qpeak") is not None]) >= 8
 # 1. The row closes on itself.
 CHECK all(abs(d["q"] - 0.5 * d["rho"] * d["tas"] ** 2) < 0.01 * d["q"] for d in drag if d.get("q") is not None and d.get("tas") is not None and d["q"] > 1.0)
 # 2. And not on the speed over the ground, which is the number a reader would reach for.
