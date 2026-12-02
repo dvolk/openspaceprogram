@@ -1232,10 +1232,18 @@ static void test_one_frame_for_the_attitude_path() {
     const glm::dvec3 rootX = v->partAxis(root, 0);
     const glm::dvec3 rootUp = v->partAxis(root, 1);
     v->controller = wheel;
-    const glm::dmat3 disp = v->attitudeBasis();      // [right, up, nose]
+    const glm::dmat3 disp = v->attitudeBasis();      // [port, up, nose]
     CHECK_NEAR(glm::dot(disp[2], rootZ), 1.0, 1e-12, "the displayed nose is the stack axis");
     CHECK_NEAR(glm::dot(disp[1], rootUp), 1.0, 1e-12, "and the displayed up is the ship's");
-    CHECK_NEAR(glm::dot(disp[0], rootX), 1.0, 1e-12, "and its right");
+    CHECK_NEAR(glm::dot(disp[0], rootX), 1.0, 1e-12, "and its lateral, which is port");
+    /* The vocabulary, as far as a unit test can reach it: the first column IS
+       up x nose, which is what vehicle.cpp:6066 calls "the physical PORT side" and
+       what both [grndlog]'s and [force]'s arm= print positive-to-the-left. This
+       catches the basis turning into a reflection (a flipped column would put a
+       roll-away on the wrong wheels, #1328); it cannot catch a file merely CALLING
+       the column right, which is what #1365 is about. */
+    CHECK_NEAR(glm::dot(glm::cross(disp[1], disp[2]), disp[0]), 1.0, 1e-12,
+               "up x nose is the displayed first column, so that column is port");
     CHECK_NEAR(glm::dot(disp[2], v->partAxis(wheel, 2)), 0.0, 1e-12,
                "none of them is the seat's: that part is rolled 90 deg about the stack");
     CHECK_NEAR(glm::dot(disp[1], v->partAxis(wheel, 1)), 0.0, 1e-12,

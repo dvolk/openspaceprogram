@@ -128,10 +128,13 @@ inline double actuatorTorqueAbout(const Rows &rows,
 }
 
 /* The R/P/Y split of a torque or an actuator set, stated in a hull's attitude
-   basis (Vehicle::attitudeBasis(), whose columns are [right, up, nose]). Roll is
-   about the nose, pitch about the right wing, yaw about the up axis -- the order
-   the flight windows print and the order every readout's "R/P/Y" label promises,
-   so it lives here once rather than in each call site's dot products. */
+   basis (Vehicle::attitudeBasis(), whose columns are [port, up, nose] -- the first
+   one points the pilot's LEFT, vehicle.cpp:6166). Roll is about the nose, pitch
+   about the lateral axis (ax[0], the same column [grndlog]'s pitch= and [drag]'s
+   tauP= dot against), yaw about the up axis -- the order the flight
+   windows print and the order every readout's "R/P/Y" label promises, so it lives
+   here once rather than in each call site's dot products. Every term is fabs(): this
+   is "how hard on each axis", not which way round. */
 inline std::array<double, 3> torqueRpY(const glm::dvec3 &tau, const glm::dmat3 &ax) {
     return { std::fabs(glm::dot(tau, ax[2])), std::fabs(glm::dot(tau, ax[0])),
              std::fabs(glm::dot(tau, ax[1])) };

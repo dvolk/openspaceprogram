@@ -2303,9 +2303,12 @@ def parse_grndlog(out):
         rows.append({
             "t": float(t), "ship": ship, "kind": kind, "uid": int(uid),
             # The contact patch offset from the hull COM in the HULL's own axes
-            # (attitudeBasis columns [right, up, nose]), so a parked hull reads the
-            # same arm at any heading. Compare with leglog's gap/travel: leglog says
-            # where a wheel is, this says what it is pushing with.
+            # (attitudeBasis columns [port, up, nose]), so a parked hull reads the
+            # same arm at any heading -- and its first term is positive to the
+            # pilot's LEFT, so the starboard main is armx<0 (vehicle.cpp:6166; the
+            # JFK spaceplane's are -0.78 / +0.79 for uid 26 / 27). Compare with
+            # leglog's gap/travel: leglog says where a wheel is, this says what it
+            # is pushing with.
             "armx": float(ax), "army": float(ay), "armz": float(az),
             # The contact normal in WORLD axes -- the body's equatorial frame, where +y
             # is the spin axis. So local up there is NOT [0 0 1] except at the equator: a
@@ -2324,9 +2327,10 @@ def parse_grndlog(out):
             # contact path (hull-vs-ground) quietly drops to 1/3 of weight.
             "Fn": float(fn), "Ft": float(ft),
             # That contact's torque resolved on the hull's own axes, N m: roll about
-            # the NOSE, pitch about RIGHT, yaw about UP -- logGroundContact prints
-            # dot(tau,b[2]), dot(tau,b[0]), dot(tau,b[1]) off attitudeBasis()'s
-            # [right, up, nose] columns. (Until now this comment said roll about up and
+            # the NOSE, pitch about the LATERAL axis, yaw about UP -- logGroundContact
+            # prints dot(tau,b[2]), dot(tau,b[0]), dot(tau,b[1]) off attitudeBasis()'s
+            # [port, up, nose] columns, so pitch's axis points the pilot's left.
+            # (Until now this comment said roll about up and
             # yaw about nose, which are those two swapped; #1258's [drag] split cites this
             # row as its vocabulary, so the wrong labels were about to be copied.)
             # Sign, since it is not what the words suggest: attitudeBasis()[0] is
@@ -3201,7 +3205,8 @@ def parse_drag(out):
         # walks off a 30 m deck was invisible in this row because the pitch bill
         # (tau_pitch, 570..1340 N m here) swamped the yaw bill (tau_yaw, 200..245 N m on
         # the #1258 wind, ~0 with the wind authored out). Axes are the hull's own, in
-        # [grndlog]'s vocabulary: roll about the nose, pitch about right, yaw about up.
+        # [grndlog]'s vocabulary: roll about the nose, pitch about the lateral axis
+        # (attitudeBasis()'s first column, which points port), yaw about up.
         # Absent together on the same no-usable-flow gate as aoa/tas.
         if tuar is not None:
             row["tau_roll"] = float(tuar)

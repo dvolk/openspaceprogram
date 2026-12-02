@@ -114,9 +114,10 @@ static void test_capability_is_about_an_axis() {
 /* --- the R/P/Y split the readouts print ----------------------------------- */
 static void test_the_rpY_split() {
     printf("== R/P/Y: which column of the attitude basis is which ==\n");
-    /* attitudeBasis()'s columns are [right, up, nose], so roll is about the nose
-       (col 2), pitch about the right wing (col 0) and yaw about the up axis
-       (col 1). Pinned on the identity basis because every flight readout's
+    /* attitudeBasis()'s columns are [port, up, nose] (vehicle.cpp:6066), so roll is
+       about the nose (col 2), pitch about the lateral axis (col 0, which points the
+       pilot's LEFT) and yaw about the up axis (col 1). Pinned on the identity basis
+       because every flight readout's
        "R/P/Y" label promises this order (actuators.h), and the Systems rows and
        --steering-log both print through it. */
     const glm::dmat3 ax(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);

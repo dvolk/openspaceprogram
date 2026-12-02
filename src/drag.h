@@ -740,7 +740,8 @@ struct LiftSlopeSum {
 };
 
 /* One surface's OWN view of the flow (#453): its angle of attack and its own lift
-   direction, both out of the part's frame (columns = right, up, nose) instead of
+   direction, both out of the part's frame (columns = the part's own left, up, nose
+   -- +X is left, the same convention as the hull's, vehicle.cpp:6066) instead of
    the ship's. A wing mounted with incidence, dihedral, or upside down then lifts
    the way it is bolted rather than the way the pod is pointed -- the difference
    between an airframe that can be trimmed and one where the editor's wing angle
@@ -748,7 +749,7 @@ struct LiftSlopeSum {
    attachSurface keeps the child's +Z along the parent's, so a mount tilts and
    rolls a chord but cannot sweep it in plan view.
    Note what this does NOT do: a part turned 180 deg about its own nose flips up
-   AND right, so alpha flips sign and liftDir flips with it, and the force comes
+   AND its left, so alpha flips sign and liftDir flips with it, and the force comes
    out the SAME as the ship-wide frame's. That is why the shipped airframes --
    wing_1 at attach angle 0 and wing_2 at 180 on one parent, rudders at 90 and
    270 -- keep flying exactly as they do today once each part reads its own frame:

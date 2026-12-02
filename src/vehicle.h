@@ -2399,8 +2399,10 @@ public:
        On res/ships/sideways_wheel.json the wheel is surface-mounted at angle: 90, which
        rolls it 90 deg about the stack: --att-log shows holding S pitching the hull while
        a heading taken from the wheel's frame counts a yaw.
-       Columns are [right, up, nose], the same order as partAxis(ref, 0/1/2); the orbit
-       camera wants them as [back, right, up] and reorders them at the call.
+       Columns are [port, up, nose], the same order as partAxis(ref, 0/1/2) -- the first
+       column points the pilot's LEFT, which is why [grndlog]'s arm reads -0.78 for the
+       starboard main (vehicle.cpp:6166) and why [drag] negates it to get Fright=; the
+       orbit camera wants them as [back, right, up] and reorders them at the call.
        `controller` stays the SEAT: the first-person eye sits on that part's top face, the
        boot camera aims its initial focus there, and the Vessel window's home distance
        measures to it. Where you sit and which way the ship points are different questions. */

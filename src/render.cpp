@@ -207,7 +207,7 @@ void updateShipView(Game &g) {
        hull in (#573). `controller` is where the crew sits: read these in a
        surface-mounted wheel's frame and the numbers describe a rotation no key asked
        for (res/ships/sideways_wheel.json: --att-log pitches, the HUD yaws). */
-    const glm::dmat3 shipAxes = ship->attitudeBasis();   // [right, up, nose]
+    const glm::dmat3 shipAxes = ship->attitudeBasis();   // [port, up, nose]
     up = shipAxes[1];
     facing = shipAxes[2];
 
@@ -638,17 +638,24 @@ void refreshWorld(Game &g) {
                 // "surface frame" from "no framing ran".
                 cam_gf = 1.0;
             } else {
-            /* The orbit camera expects ref as [back, right, up]; the ship's
-               axes 0/1/2 are [right, up, nose]. Feed the columns in the
-               camera's order: nose-as-up swaps the pitch/yaw responses.
+            /* The orbit camera wants ref as [its azimuth-0 column, the column
+               90 deg CCW from it, up], and pos = focus + ref x-hat * distance at
+               yaw 0 (camera.h:41-53). What is fed below is (nose, port, up) --
+               attitudeBasis() columns are [port, up, nose], NOT [right, up, nose]
+               (vehicle.cpp:6066). So yaw 0 parks the camera in front of the hull
+               and a right-drag walks it toward the port side, which is not what
+               "back, right" was meant to give: #1365 measures it on
+               flying-cruise (fwd = -nose on every gf=0 row) and asks for eyes.
+               Nose-as-up is deliberate, though: swapping it for the up column
+               trades the pitch and yaw responses.
                Attitude is the right frame in the air, and wrong on the pad --
                this column is the ship's LATERAL axis 1, so the turntable's pole
                lands on the horizon. While the hull is grounded, lean toward the
                same north-up basis the EVA branch above builds; see
                groundFrameWeight (#876). */
             const glm::dmat3 sa = ship->attitudeBasis();
-            const glm::dmat3 attRef(sa[2],   // back = nose
-                                    sa[0],   // right
+            const glm::dmat3 attRef(sa[2],   // azimuth 0 = the nose (see above)
+                                    sa[0],   // 90 deg from it = port
                                     sa[1]);  // up
             const double w = groundFrameWeight(g, ship);
             glm::dvec3 lv;

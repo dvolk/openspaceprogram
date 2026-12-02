@@ -7037,9 +7037,14 @@ void Vehicle::slew_log(double time) {
 void Vehicle::att_log(double time) {
     if(hull == nullptr || parts.empty()) { return; }
     /* All three axes of the frame the controls speak (#571), not just the nose:
-       pitch is about right, yaw about up, and a row that quotes only the nose
-       cannot say which of the two a rate belongs to -- which is exactly what
-       flight/571 has to tell apart. One partRot, three columns, no re-solve. */
+       pitch is about the lateral axis, yaw about up, and a row that quotes only the
+       nose cannot say which of the two a rate belongs to -- which is exactly what
+       flight/571 has to tell apart. One partRot, three columns, no re-solve.
+       Read the column names carefully: the one printed as `right=` is axes[0],
+       which points the pilot's LEFT (vehicle.cpp:6066 -- "up x nose, the physical
+       PORT side"), so a rate resolved on it carries the opposite sign to the
+       pilot's sense of a roll. #1365 covers renaming it; until then a case that
+       needs the pilot's right has to negate this column. */
     Part *ref = attitudeRef();
     assert(ref != nullptr);   // rootPart() falls back to parts[0], so non-empty means non-null
     const glm::dmat3 axes = partRot(ref);

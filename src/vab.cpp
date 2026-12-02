@@ -1282,10 +1282,11 @@ void vabAimCamera(Game &g) {
 }
 
 /* The six views' build-frame directions and screen-up hints. The build frame IS
-   the flown hull's frame S, whose axes are [right, up, nose] on X/Y/Z -- the same
-   basis render.cpp hands the flight camera from ship->attitudeBasis() -- so the
-   six pictures run along the ship's own axes and mean the same thing whether the
-   hull stands in the editor or flies. The up hint is the natural one for each
+   the flown hull's frame S, whose axes are [port, up, nose] on X/Y/Z (the same
+   basis render.cpp hands the flight camera from ship->attitudeBasis(); which way
+   round the camera then uses it is #1365) -- so the six pictures run along the
+   ship's own axes and mean the same thing whether the hull stands in the editor
+   or flies. The up hint is the natural one for each
    picture -- ship-up for the ends and the sides, nose-up for the plan views --
    which also happens to lay the hull's long axis along the screen's long axis
    for four of the six, where a wide window can then spend its width on it. The
