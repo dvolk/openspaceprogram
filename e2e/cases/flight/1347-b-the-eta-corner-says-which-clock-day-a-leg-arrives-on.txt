@@ -1,14 +1,17 @@
 NAME the-eta-corner-says-which-clock-day-a-leg-arrives-on
 CLAIM A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar.
 KIND invariant
-# The day-suffix half of #1347 ("ETA: HH:MM+1 if it's next day") cannot happen on a bed that
-# starts at t = 0, because Kerbin's clock day is 21600 s and no Kerbin approach is that long:
-# the farthest place on a 600 km world is 1200 km off, which at any airspeed the game spawns
-# arrives inside a day. So the bed starts at --start-time 21500, which is 23:53 on Kerbin's
-# clock, and 1243-b's approach (5 km out, 90 m/s) is timed so its estimate straddles the
-# end of the day: eta ~ 97 s at t = 21505.4 puts the arrival at 21602.1 -- tomorrow -- while
-# eta ~ 92 s at t = 21505.9 puts it at 21598.3 -- today. The corner reads 00:00+1 and then
-# 23:59, which is the whole ticket in two rows.
+# The day-suffix half of #1347 ("ETA: HH:MM+1 if it's next day") needs an estimate that runs
+# past the end of the clock day. Kerbin's clock day is 21600 s and a runway approach is a
+# couple of minutes, so the way to get one is the clock, not the leg: the bed starts at
+# --start-time 21500, which is 23:53 on Kerbin's clock, and it is 1243-b's bed unchanged --
+# 7 km out at 90 m/s on heading 265, of which only ~70 m/s is toward the strip, which is why
+# the estimate is a minute and a half rather than a minute. It straddles the end of the day
+# mid-flight: eta 96.6 at t = 21505.4 puts the arrival at 21602.0 -- tomorrow -- while eta
+# 92.2 at t = 21505.9 puts it at 21598.1 -- today. The corner reads 00:00+1 and then 23:59,
+# which is the whole ticket in two rows. The suffix is pinned by the CHECKs below rather than
+# by an EXPECT: a bare "+" also matches clos=+11.97, so a substring assertion there would be
+# decoration that can never fail.
 #   The suffix law itself is fmt_cal_eta() in src/calendar.h and tests/test_calendar.cpp pins
 # it hard: "+1", "+2", the caller's day cap, a civil calendar crossing midnight inside an
 # hour, and a noon epoch counting days from the epoch INSTANT. What THIS case adds is that
@@ -17,9 +20,10 @@ KIND invariant
 # handed by a test. A day-length bug (the sidereal 21549 s instead of the solar 21600 s,
 # which #201 is about) moves which rows carry the suffix, and the exact t/eta arithmetic on
 # every row moves with it.
-#   The refusal above a week is NOT pinned here: this flight's estimate is a couple of
-# minutes, and a bed whose ETA exceeded 151200 s would have to be closing at centimetres per
-# second, which the game cannot spawn. test_calendar.cpp owns that one.
+#   The refusal above a week is NOT pinned here: this estimate is a couple of minutes. It
+# needs a hull more than kEtaMaxClockDays * kTrackFloorMps -- 151.2 km -- out at the slowest
+# closing the rule accepts, which is an orbital leg rather than an approach, and one of the
+# reasons #1285 matters. test_calendar.cpp owns that refusal.
 ARGS --hsi-log --time-accel 1 --timeout 12 --start-time 21500 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
@@ -27,7 +31,6 @@ ARGS --ui-click 2600,"Target/Target"
 ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
 EXPECT [hsi] ship="skiff" pad="KSC runway"
 EXPECT eta_at=
-EXPECT +1
 CHECK len(hsi) >= 18
 # Same refusal as 1347-a: no strip picked, no corner.
 CHECK all(r["why"] == "notarget" and r["eta"] is None and r["eta_at"] is None for r in hsi[:3])

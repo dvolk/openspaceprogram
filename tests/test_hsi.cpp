@@ -1001,11 +1001,13 @@ int main() {
         CHECK_TRUE(std::strcmp(funnelToken(overDeck), "authored") == 0,
                    "still says the strip has a funnel");
         /* The state that trades words with the parked one, and the reason the boundary is
-           the strip's SCALE rather than what `along` happens to say: 1286-a's bed sits 7.6 km
-           off with the deck abeam, which puts it just past the threshold's end (out 450.6 on
-           a half-length of 450), so along is 0.6 -- no span for the ruler, exactly as over
-           the deck. It IS out of reach: the plane through the threshold stands ~5.4 km off
-           the ground it is over. dist= over half= is the pair that tells these apart. */
+           the strip's SCALE rather than what `along` happens to say: 1286-a's bed sits with
+           the deck abeam -- 5.4 km off its centreline, 5.3 km up, just past the near end
+           (out 450.6 on a half-length of 450), which is why along is 0.6: the reference
+           point is the nearest deck point, and from there the ruler has no span left,
+           exactly as it has none over the deck. This one IS out of reach -- the glidescope
+           plane is centimetres tall where the hull is. dist= over half= is the pair that
+           tells these two apart. */
         const Read abeam = measure(deck2, at(deck2, 450.6, 5444.0, 5267.5), glm::dvec3(0.0));
         CHECK_NEAR(abeam.along, 0.6, 0.05, "abeam leaves no span along the deck either");
         CHECK_NEAR(abeam.dist, 7575.2, 0.5, "and it is 7.6 km from the strip");
@@ -1014,6 +1016,13 @@ int main() {
         CHECK_TRUE(std::strcmp(funnelToken(abeam), "outofreach") == 0,
                    "so this one IS out of reach");
         CHECK_NEAR(overDeck.half, 450.0, 1e-9, "the strip's scale rides in the Read");
+        /* The scale is what decides, so a deck that has none has nothing to be within.
+           measure() cannot build such a Runway from the shipped data; this says the rule
+           still refuses rather than defaulting to "authored". */
+        Read noScale = abeam;
+        noScale.half = 0.0;
+        CHECK_TRUE(std::strcmp(funnelToken(noScale), "outofreach") == 0,
+                   "no scale means nothing was reached, not everything");
     }
 
     printf("== the ETA is a trend, and it refuses when there is no trend ==\n");
@@ -1070,6 +1079,14 @@ int main() {
         unmeasured.dist = 3000.0;
         unmeasured.closing = 100.0;
         CHECK_TRUE(etaSeconds(unmeasured) < 0.0, "figures without a measurement are not an ETA");
+        /* A NaN closing is not "not closing", and a guard written as `closing < floor`
+           lets it through into a division. etaSeconds negates the comparison for exactly
+           this reason, and this row is what keeps it negated. */
+        Read bogus;
+        bogus.why = Read::Measured;
+        bogus.dist = 3000.0;
+        bogus.closing = std::nan("");
+        CHECK_TRUE(etaSeconds(bogus) < 0.0, "a NaN closing is refused, not divided by");
     }
 
     printf("test_hsi: %d checks, %d failures\n", g_checks, g_failures);

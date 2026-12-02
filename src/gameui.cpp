@@ -7045,11 +7045,8 @@ struct HsiDrawn {
    degrees, the metres above the deck, closing and sink -- left the window and stayed in the
    [hsi] line a case reads. A card with sentences in it is what this ticket asked to stop
    being. */
-/* How far ahead the card's ETA corner will still quote a clock time (#1347), in days of
-   the clock it is quoting. A week is the largest span whose "at 07:21" a pilot can place
-   against the date the clock shows; past it the hour is attached to a day the corner has
-   no room for, and a range-over-one-speed estimate never promised minutes anyway. */
-static constexpr int kEtaMaxDays = 7;
+// The ETA corner's day cap is calendar.h's kEtaMaxClockDays, named there so the tests
+// pin the same figure the card prints.
 
 static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
                             double needleGlide) {
@@ -7354,34 +7351,37 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
        When there is no estimate -- not closing, closing under hsi::kTrackFloorMps, or a
        leg too long for a clock time -- the corner says -- rather than going blank. Not
        closing is the state a pilot most looks here for, and a corner that appears and
-       vanishes shifts nothing but makes the pair read as unstable.
+       vanishes makes the pair read as unstable.
        The two strings share the card's bottom edge, so at a size where they would overlap
-       the ETA is the one that stays off -- the distance is the older figure and the card
-       is unreadable without it. [hsi] keeps those two states apart: eta= is the estimate,
-       eta_at= is what the corner actually said, so "no estimate" and "no room" both show
-       "--" to the pilot and read differently to a case.
+       the ETA is the one that stays off -- the distance is the older figure and the card is
+       unreadable without it. That is the one case where the corner is blank rather than "--",
+       and it happens only inside the band #1273 already records for the distance itself,
+       where instrumentRadius()'s floor has made the whole figure a smudge. [hsi] does not
+       name which refusal ran -- eta_at= dashes for all three -- but it separates them
+       halfway: eta= carries the estimate whenever there was one, so a dashed eta= is the
+       "not closing" case on its own.
        Home's calendar, like the HUD's clock row: the number has to agree with the clock
        the player is reading it against. */
     const double eta = hsi::etaSeconds(h);
     const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
     char etaTxt[16] = "";
     const bool etaOk = eta >= 0.0
-                    && fmt_cal_eta(cal, g.time, eta, kEtaMaxDays, etaTxt, sizeof etaTxt);
+                    && fmt_cal_eta(cal, g.time, eta, kEtaMaxClockDays, etaTxt,
+                                   sizeof etaTxt);
+    if(!etaOk) { snprintf(etaTxt, sizeof etaTxt, "--"); }
     if(eta >= 0.0) { drawn.etaSec = eta; }
-    if(etaOk) {
-        const ImVec2 es = ImGui::CalcTextSize(etaTxt);
-        if(es.x + ds.x + 8.0f <= 2.0f * R) {
-            const ImVec2 ep(o.x + 2.0f * R - 2.0f - es.x, o.y + 2.0f * R - 2.0f - es.y);
-            dl->AddText(ImVec2(ep.x + 1.0f, ep.y + 1.0f), shadowCol, etaTxt);
-            dl->AddText(ep, barCol, etaTxt);
+    const ImVec2 es = ImGui::CalcTextSize(etaTxt);
+    if(es.x + ds.x + 8.0f <= 2.0f * R) {
+        const ImVec2 ep(o.x + 2.0f * R - 2.0f - es.x, o.y + 2.0f * R - 2.0f - es.y);
+        /* A refusal is quieter than a figure: the corner has to say something for the pair to
+           stay put, but it must not read as a number at a glance. */
+        const ImU32 col = etaOk ? barCol : faintCol;
+        dl->AddText(ImVec2(ep.x + 1.0f, ep.y + 1.0f), shadowCol, etaTxt);
+        dl->AddText(ep, col, etaTxt);
+        if(etaOk) {
             drawn.eta = true;
             snprintf(drawn.etaTxt, sizeof drawn.etaTxt, "%s", etaTxt);
         }
-    } else {
-        const ImVec2 ns = ImGui::CalcTextSize("--");
-        const ImVec2 ep(o.x + 2.0f * R - 2.0f - ns.x, o.y + 2.0f * R - 2.0f - ns.y);
-        dl->AddText(ImVec2(ep.x + 1.0f, ep.y + 1.0f), shadowCol, "--");
-        dl->AddText(ep, faintCol, "--");
     }
     return drawn;
 }

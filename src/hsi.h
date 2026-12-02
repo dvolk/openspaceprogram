@@ -653,7 +653,9 @@ Approach approach(Vehicle *hull, const StaticBuilding *pad, double time);
    reading's own jitter divided into a range, and the forty-hour ETA that prints out of it
    is a precision the card has no business claiming. */
 inline double etaSeconds(const Read &r) {
-    if(r.why != Read::Measured || r.closing < kTrackFloorMps) { return -1.0; }
+    // Negated comparison on purpose: a NaN closing fails >= and refuses too, which is what
+    // makes the comment above true rather than nearly true.
+    if(r.why != Read::Measured || !(r.closing >= kTrackFloorMps)) { return -1.0; }
     return r.dist / r.closing;
 }
 
@@ -664,15 +666,24 @@ inline double etaSeconds(const Read &r) {
 inline const char *funnelToken(const Read &r) {
     if(!r.funnel) return "none";
     /* "Out of reach" is the FAR end of planeReaches(): a funnel this strip authored, and a
-       tangent plane whose own error now exceeds one full scale of the bar (#1341). The near
-       end of the same guard is not that sentence. planeReaches() asks along > kMeasureFloorM,
-       and along is 0 whenever the ruler has no span left -- which is true both of a skiff
-       parked 2 m over its own runway (render/1345-c) and of a hull 7.6 km away with the deck
-       abeam, where flight/1286-a's bed measures along=0.6. Both rows draw the same struck-out
-       bar, so this is a word for a log rather than a mark on the card; it is still the wrong
-       word for the first, because it tells a pilot parked on a strip that the strip has gone
-       away. The boundary is the strip's own scale rather than a metre: a hull closer to the
-       deck than the deck is long is ON it, and one 7 km away is not, whatever `along` says. */
+       tangent plane whose own error now exceeds one full scale of the bar (#1341). The NEAR
+       end of the same guard is not that sentence, and the two ends are not separable from
+       `along`: planeReaches() refuses at along <= kMeasureFloorM, and along sits at ~0 both
+       for a skiff parked 2 m over its own runway (render/1345-c) and for a hull 7.6 km away
+       with the deck abeam -- flight/1286-a's bed prints along=0.6 on the row where it crosses
+       the threshold's end. Both draw the same struck-out bar, so this is a word for a log
+       rather than a mark on the card, but it is the wrong word in opposite directions: "out of
+       reach" tells a pilot parked on a strip that the strip has gone away (1345-c caught that
+       first version), and "authored" tells a pilot 7 km out that the funnel is answering --
+       which flight/1286-a did catch, once: on that bed `along` reads 2.4 m in one run and
+       0.6 m in the next, so a word keyed off it goes red or green by where the flight happens
+       to end, against a floor of 1.0. That is the other reason `along` cannot be the
+       discriminator. What does separate them is distance to the deck against the strip's own
+       scale -- 7.6 km or 2 m, on any run. Note it
+       is the 3-D dist, so the boundary is a sphere of radius half around the near point rather
+       than a footprint of the deck: a hull 460 m straight above ksc_runway's threshold counts
+       as off it. That is deliberate -- past that height the bar is pegged for the same reason
+       a far hull's is -- but it is why the word is half a length and not a length. */
     if(r.why == Read::Measured && !r.glideOk && r.dist > r.half) return "outofreach";
     return "authored";
 }

@@ -16,11 +16,12 @@ KIND invariant
 # itself, which is exactly the way it cannot catch the shipped one being wired to a different
 # day length), and that the refusal reaches the corner rather than only the log: a hull that
 # has flown past the strip is not told it will arrive there eventually.
-#   The bed starts 3 km nearer than 1243-b's and runs 55 s, which is long enough to cross
-# closest approach at t~44. Before it, eta falls every tick; after it, clos= goes negative and
-# both fields dash on rows that are still why=measured with a card still drawn. That one bed
-# gives the countdown, the refusal, and the "a dash is not a missing card" distinction without
-# a second run.
+#   The bed is 1243-b's with its start moved 2 km nearer along the deck -- 6.2 km of slant
+# range instead of 7.2 -- and runs 55 s, which is long enough to cross closest approach at
+# t~44. Before it, eta falls every tick; after it, clos= goes negative and both fields dash
+# on rows that are still why=measured with a card still drawn. That one bed gives the
+# countdown, the refusal, and the "a dash is not a missing card" distinction without a second
+# run.
 #   --orbit-interval is NOT used: [hsi] ticks at the docking panel's own 2 Hz (kDockReadSec),
 # which is independent of the world-tick logs, and 0.5 s is already finer than the eta moves.
 ARGS --hsi-log --time-accel 1 --timeout 55 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.3227,alt=6000,speed=90,heading=265
@@ -43,8 +44,12 @@ CHECK hsi[3]["why"] == "measured" and hsi[3]["eta"] is not None
 CHECK all(r["eta"] is None or abs(r["eta"] * r["closing"] - r["dist"]) <= 0.1 * abs(r["closing"]) + 0.02 * r["eta"] + 0.5 for r in hsi)
 # ...and it exists exactly when the hull is closing at hsi::kTrackFloorMps or better, which is
 # the whole refusal rule stated as a biconditional: no closing, no ETA; closing under the
-# floor is the reading's jitter and does not get a number either.
-CHECK all((r["eta"] is None) == (r["closing"] < 1.0) for r in hsi if r["why"] == "measured")
+# floor is the reading's jitter and does not get a number either. Rows within five printed
+# steps of the floor are skipped: clos= is printed to 0.01, and a hull crossing closest
+# approach passes through 1.0 m/s on its way negative, so on those rows the printed figure
+# cannot say which side of the floor the true one was on. The exact floor is pinned in
+# tests/test_hsi.cpp, where the numbers are not printed.
+CHECK all((r["eta"] is None) == (r["closing"] < 1.0) for r in hsi if r["why"] == "measured" and abs(r["closing"] - 1.0) > 0.05)
 CHECK all(r["eta"] is None or r["eta"] > 0.0 for r in hsi)
 # eta_at= never shows a time that eta= has no estimate for. The reverse can happen (a week
 # out, or a card too small to fit both figures), and neither happens on this bed -- pinned by

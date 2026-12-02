@@ -266,6 +266,25 @@ int main() {
         CHECK(std::string(b) == "18:00");
         CHECK(fmt_cal_eta(noon, 0.0, 12.0 * 3600.0, 7, b, sizeof b));
         CHECK(std::string(b) == "00:00+1");
+
+        /* Inputs that should never reach the call refuse, rather than reading as the epoch
+           (a negative "now"), as always-today (a negative cap), or as a date (an arrival
+           that overflowed to infinity between two finite doubles). A cap of zero means
+           "today only", which the same-day answers above still satisfy. */
+        CHECK(!fmt_cal_eta(cal, -1.0, 100.0, 7, b, sizeof b));
+        CHECK(!fmt_cal_eta(cal, now, 100.0, -1, b, sizeof b));
+        CHECK(!fmt_cal_eta(cal, 1e308, 1e308, 7, b, sizeof b));
+        CHECK(fmt_cal_eta(cal, now, 15.0, 0, b, sizeof b));
+        CHECK(std::string(b) == "07:21");
+
+        /* at() shows an instant whose rounded seconds-of-day reaches 86400 as the NEXT
+           date's 23:59, so the day index has to roll there too -- otherwise an ETA ending
+           in that band carries a suffix the date row beside it contradicts. The derived
+           calendar has no such bump in at() (it clamps the dial and keeps its day), and its
+           index agrees by not having one either. */
+        CHECK(cal_day_index(g, 86400.0 - 0.4) == 1);
+        CHECK(g.at(86400.0 - 0.4).day == 2);
+        CHECK(cal_day_index(cal, D - 0.4) == 0);
     }
 
     if(g_failures == 0) {

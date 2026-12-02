@@ -275,29 +275,51 @@ inline char *fmt_cal_duration(const Calendar &cal, double dt, char *buf, size_t 
 /* Which clock-day an instant falls on, counted from the epoch in the clock's own days
    (#1347) -- the split Calendar::at() makes internally, exposed so a caller can ask "is it
    still today?" rather than compare two strings. Civil days run from the epoch INSTANT
-   (epoch_sod into that date), which is what keeps a non-midnight epoch_utc counting the
-   same days the clock shows. */
+   (epoch_sod into that date), which is what keeps a non-midnight epoch_utc counting the same
+   days the clock shows. The civil arm carries at()'s own rounding bump: an instant whose
+   rounded seconds-of-day reaches 86400 has already been shown as the NEXT date, so it counts
+   as the next day too -- without it, an ETA one second before such an instant would print a
+   day suffix the clock row beside it contradicts. (Three places in this header split an
+   instant into days -- at(), fmt_cal_duration(), and this -- and only these two lines are
+   shared by construction. Worth collapsing if a fourth ever appears.) */
 inline long cal_day_index(const Calendar &cal, double t) {
     if(!cal.valid() || t < 0.0) return 0;
-    if(cal.civil) return (long)std::floor((cal.epoch_sod + t) / 86400.0);
+    if(cal.civil) {
+        const double el = cal.epoch_sod + t;
+        const long day_count = (long)std::floor(el / 86400.0);
+        // at() clamps seconds-of-day at 86399 and rolls the date; agree with it.
+        return std::lround(el - (double)day_count * 86400.0) >= 86400
+                 ? day_count + 1 : day_count;
+    }
     return (long)std::floor(t / cal.day_seconds);
 }
+
+/* How many clock days ahead an ETA is still worth a time of day (#1347). Named here rather
+   than at the call site so the figure the card prints and tests/test_calendar.cpp pins cannot
+   disagree -- a week is the largest span whose "at 07:21" a pilot can place against the date
+   the clock shows; past it the hour is attached to a day the corner has no room for. */
+inline constexpr int kEtaMaxClockDays = 7;
 
 /* An arrival said as a clock time rather than a span (#1347): "07:21", "07:21+1" if it
    lands tomorrow, "+2" the day after. A pilot watching a clock in the corner of the screen
    reads "at 07:21" directly; "5h 23m" asks them to add it to that clock by hand, which is
    exactly the arithmetic the clock is for. fmt_cal_duration stays the right spelling when
    the question is how LONG rather than when.
-   False -- with buf emptied -- when there is no clock to read it off, or the arrival is
-   more than max_days of the clock away. Past that the time of day describes a date the
-   suffix cannot carry, and a figure printed to the minute claims a precision a linear
-   range-over-speed estimate never had. */
+   False -- with buf emptied -- when there is no clock to read it off, the estimate is not a
+   usable number, or the arrival is more than max_days of the clock away. Past that the time
+   of day describes a date the suffix cannot carry, and a figure printed to the minute claims
+   a precision a linear range-over-speed estimate never had. A negative max_days refuses
+   everything, which the day comparison does by itself: the index never runs backwards, so
+   days >= 0 > max_days. */
 inline bool fmt_cal_eta(const Calendar &cal, double now, double eta, int max_days,
                         char *buf, size_t n) {
     buf[0] = '\0';
-    if(!cal.valid() || now < 0.0 || eta < 0.0 || !std::isfinite(eta)) return false;
-    if(max_days < 0) return false;
+    if(!cal.valid() || now < 0.0 || eta < 0.0) return false;
     const double arrival = now + eta;
+    /* One finiteness check, on the arrival rather than the estimate: it covers a NaN eta and
+       a pair of finite doubles that overflowed past DBL_MAX alike, and (long) of either is
+       undefined rather than a date. */
+    if(!std::isfinite(arrival)) return false;
     const long days = cal_day_index(cal, arrival) - cal_day_index(cal, now);
     if(days > max_days) return false;
     const CalTime ct = cal.at(arrival);
