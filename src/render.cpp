@@ -1257,8 +1257,15 @@ static void drawDockLadder(Game &g) {
     g.lineshader->Bind();
     const glm::dmat4 VP = glm::dmat4(camera->GetProjection()) * camera->GetView();
     const GLboolean hadBlend = glIsEnabled(GL_BLEND);
+    GLboolean hadDepthWrite = GL_FALSE;
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &hadDepthWrite);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    /* Every other blended draw in this pass stops writing depth -- atmosphere, billboards,
+       the gizmo. Ten translucent rungs punching 1-2 px into the depth buffer is a trap for
+       whatever gets drawn after here, and the call site gives no hint of it (#1349). The
+       depth TEST stays on: a rung hidden behind the hull is a rung you are not level with. */
+    glDepthMask(GL_FALSE);
     const double s2 = Vehicle::kDockRungEdge;
     for(int i = 1; i <= Vehicle::kDockRungCount; i++) {
         const glm::dvec3 c = org + lad.axis * (Vehicle::kDockRungStep * i);
@@ -1270,6 +1277,7 @@ static void drawDockLadder(Game &g) {
         g.ladder_sq->Draw(GL_LINE_LOOP);
     }
     if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
+    glDepthMask(hadDepthWrite ? GL_TRUE : GL_FALSE);
     glLineWidth(1.0f);   // global state: the next GL_LINES drawer inherits it
     if(g.args.dockhud_log
        && g.logDue(kGateDockHud, g.logClockMs(), g.orbit_log_interval_ms)) {
@@ -1358,8 +1366,11 @@ static void drawApproachGates(Game &g) {
     g.lineshader->Bind();
     const glm::dmat4 VP = glm::dmat4(camera->GetProjection()) * camera->GetView();
     const GLboolean hadBlend = glIsEnabled(GL_BLEND);
+    GLboolean hadDepthWrite = GL_FALSE;
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &hadDepthWrite);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);   // as drawDockLadder above: test on, write off (#1349)
     const glm::dvec3 base = off + O * L.base;
     const glm::dvec3 du = O * L.ru, dv = O * L.rv, dd = O * L.dir;
     int laid = 0;
@@ -1378,6 +1389,7 @@ static void drawApproachGates(Game &g) {
         laid++;
     }
     if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
+    glDepthMask(hadDepthWrite ? GL_TRUE : GL_FALSE);
     glLineWidth(1.0f);   // global state: the next GL_LINES drawer inherits it
     if(logDue) {
         /* What the gates were PLACED by. base/dir are in the RENDER frame (ship-relative,
