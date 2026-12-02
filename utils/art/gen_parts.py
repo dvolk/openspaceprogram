@@ -312,7 +312,8 @@ DRAG_KEYS = ("drag", "drag_forward", "drag_side", "drag_backward")
 # one part's broadside on two scales -- 1.32 (measured) subsonic, 1.60 supersonic.
 #
 # physical comes from the Newtonian integral over the part's OWN shipped mesh
-# (tmp/n1099/faceprobe2, referenced to that mesh's own projected area, which is what
+# (utils/aero_faceprobe -- built by `make aero-faceprobe` -- referenced to that mesh's
+# own projected area, which is what
 # partCd bills on). Read the probe's output carefully: its columns are FLOW directions,
 # so its "axial(+z)" column is the game's BACKWARD (flow toward +Z puts the base upwind)
 # and its "base(-z)" column is the game's FORWARD. The order below is the game's:
@@ -392,7 +393,8 @@ DRAG_CD_SUP = {
 DRAG_CD_SUP_BY_NAME = {
     "capsule_cyl_r1h2": (2.000, 1.331, 2.000),
     "jet_r0.25h1":      (0.293, 1.299, 2.000),
-    # Measured over the shipped cone meshes with tmp/n1099/faceprobe2 on 2026-11-26.
+    # Measured over the shipped cone meshes with utils/aero_faceprobe on 2026-11-26
+    # (it sat in tmp/n1099/ then -- #1214 moved it under version control).
     # The axial column is Newtonian's `2 sin^2(theta)` on the base disc to three
     # digits -- h/r 2 -> 0.400, h/r 3 -> 0.200 -- which is the whole reason these
     # parts exist: the three shipped nose caps are all h/r 0.50 and read 1.597, a
@@ -1196,7 +1198,7 @@ def generate(name, ptype, mesh, texture):
         # family-wide row: each size has to be measured over its own mesh. Without
         # this, a new radius/height pair would silently bill the subsonic guess at
         # every Mach and the family's whole point would evaporate one row at a time.
-        assert name in DRAG_CD_SUP_BY_NAME, (name, "measure it with tmp/n1099/faceprobe2")
+        assert name in DRAG_CD_SUP_BY_NAME, (name, "measure it: make aero-faceprobe")
     if sup:
         # drag.h joins this set against the subsonic one across the band, so a
         # supersonic family whose subsonic anchors are missing joins against 0.

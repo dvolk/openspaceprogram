@@ -1,8 +1,9 @@
 # utils/
 
-Tooling, not shipped code -- nothing here compiles into the game. The one exception is
-`doc/`: its licence record and per-library notice texts are copied verbatim into every
-release artifact. The coupling points the other
+Tooling, not shipped code -- nothing here compiles into the game. The exceptions are
+`doc/`, whose licence record and per-library notice texts are copied verbatim into every
+release artifact, and `aero_faceprobe.cpp`, which compiles into a tool binary under `build/`
+(see "Measuring an aero anchor"). The coupling points the other
 way: comments in `src/` and `tests/` name these scripts as the second spelling of a number or a
 law (`atmo.h` / `atmo_units.py`, `groundtemp.h` / `ground_model.py`, `constants.h` /
 `check_atmo_band.py`) -- 48 such mentions in `src/` and `tests/` alone, 101 across the repo
@@ -28,6 +29,18 @@ outside `reports/`. Renaming or moving a script breaks seam documentation, not j
 (`.gitea/workflows/lint.yml`) runs exactly `make test-gen` -- so a gate that fails CI is a gate
 you can reproduce here. Packaging: `make appimage` / `make deb`, which build first and then call
 `make_appimage.sh`, `make_deb.sh` and `debian/`.
+
+## Measuring an aero anchor (#1214)
+
+`aero_faceprobe.cpp` is the Newtonian face integral over a shipped hull mesh: the
+measurement the `drag_*_sup` anchors in `res/data/parts.json` were authored from (#635), and
+therefore the source of a Cd figure that tests pin. It compiles into a tool, not into the
+game -- `make aero-faceprobe`, then run the path it prints, from the repo root. `--part
+<name>` resolves that part's mesh through parts.json and prints the probe's Cd beside the
+authored anchor and what the ship bills with it (x the global `drag_cd` 1.2), which is exactly
+the pair #635's authoring error confused: authoring the probe's 1.331 straight into
+`drag_side_sup` bills 1.597, 20% over its own source. The tool sat in gitignored `tmp/n1099/`
+while its numbers were pinned in tests, which is what #1214 is about.
 
 ## Regenerating an asset
 

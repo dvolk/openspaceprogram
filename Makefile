@@ -768,6 +768,19 @@ test-parts:
 		echo "test-parts: SKIP parts.json drift pin -- missing python module: trimesh" >&2; \
 	fi
 
+# The measurement behind the drag_*_sup anchors parts.json authors (#1099, #635, #1214):
+# a Newtonian face integral over a shipped hull mesh. Manual, not in `make test` -- it
+# answers an authoring question, and linking Bullet's GIMPLE archives costs a codegen
+# pass (see TARCH above). Run it from the repo root:
+#     make aero-faceprobe
+#     build/linux-v2-znver3/tools/aero_faceprobe --part capsule_r0.5h1.5
+.PHONY: aero-faceprobe
+aero-faceprobe: $(ARCHDIR)/tools/aero_faceprobe
+	@echo "run it from the repo root:  $(ARCHDIR)/tools/aero_faceprobe --part capsule_r0.5h1.5"
+$(ARCHDIR)/tools/aero_faceprobe: utils/aero_faceprobe.cpp $(BULLET3_OBJS)
+	@mkdir -p $(@D)
+	$(CXX) -O2 -std=c++20 -Wall -Wextra -Wpedantic -I./src -I./middleware/bullet3/src -I./middleware/ -o $@ $< $(BULLET3_OBJS)
+
 # The art gate (#1051, #1170): regenerate every generated mesh/texture, compare it
 # byte-for-byte with what ships, then weigh the topology and uv layout a painter needs.
 # Only the generators import trimesh -- the gate itself is stdlib -- so it belongs in
