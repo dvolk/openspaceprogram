@@ -159,6 +159,11 @@ struct GameArgs {
        Info, there is no text on screen this duplicates -- the card is drawn -- so the
        row exists to be read by a case, not by a pilot reading a console. */
     bool hsi_log = false;
+    /* The Docking window's [dockwin] row (#1274). Off by default, like --hsi-log: the panel
+       keeps words in the refused states, but in the MEASURED state it is a dial -- align
+       angles, push/drift, twist, range -- and those figures exist nowhere as text, so the row
+       witnesses drawn geometry rather than echoing what a pilot is already reading. */
+    bool dock_log = false;
     bool debug_accel = false;   // per-substep thrust/velocity dump
     bool xfer_log = false;
     /* The HUD's target relative-velocity markers (#873). Billboards, so this is

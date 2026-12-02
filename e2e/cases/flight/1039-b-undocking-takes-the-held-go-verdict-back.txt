@@ -24,7 +24,7 @@
 NAME undocking-takes-the-held-go-verdict-back
 CLAIM Pressing U after a mate stops the Docking window reporting a GO that is no longer true.
 KIND invariant
-ARGS --dock-test near --width 1280 --height 720 --timeout 2
+ARGS --dock-log --dock-test near --width 1280 --height 720 --timeout 2
 ARGS --ui-click 150,"Windows/Target"
 ARGS --ui-click 250,"Target/Docking"
 ARGS --sim-press 600,0,U

@@ -708,6 +708,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "pilot reads the instrument, not a console streaming it at "
                  "2 Hz.");
 
+    app.add_flag("--dock-log", args.dock_log,
+                 "Periodically print the Docking window's numbers to stdout: the "
+                 "two hulls it is judging, why the dock refuses or says go, the "
+                 "align angles, the turn/push/drift it is asking for, twist, "
+                 "range, face gap, capture range, relative speed and closing, "
+                 "and the window's own anchor. Off by default -- the panel "
+                 "keeps words in the refused states, but in the measured state "
+                 "it is a dial, so the row witnesses drawn geometry rather than "
+                 "echoing text. Same rule as --hsi-log (#1274).");
+
     app.add_flag("--debug-accel", args.debug_accel,
                  "Per-substep dump of every ship's thrust force + velocity "
                  "(diagnosing spurious forces on dropped ships)");

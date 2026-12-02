@@ -7723,8 +7723,14 @@ void drawUIDock(Game &g) {
            centres itself, and the only sign is a panel sitting in the middle of the view.
            The width gate is not decoration: before a window's anchor resolves, the rect it
            reports is a placeholder, so a line printed that frame would pin a position
-           nobody ever saw. */
-        if(ImGui::GetTime() >= g.hud.dock_next_read
+           nobody ever saw.
+           Behind --dock-log (#1274), the same rule as --hsi-log: opening a window is the
+           player choosing to look at it, not choosing to read a console at 2 Hz. In the
+           refused states the panel says the same thing in words, so an always-on row is at
+           worst a duplicate; in the MEASURED state the align/push/drift/twist/range figures
+           exist only as dial deflections, which is exactly the case for asking. */
+        if(g.args.dock_log
+           && ImGui::GetTime() >= g.hud.dock_next_read
            && ImGui::GetWindowSize().x > 64.0f) {
             g.hud.dock_next_read = ImGui::GetTime() + kDockReadSec;
             const ImVec2 wp = ImGui::GetWindowPos();

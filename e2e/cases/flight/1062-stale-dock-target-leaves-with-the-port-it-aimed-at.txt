@@ -49,7 +49,7 @@
 NAME stale-dock-target-leaves-with-the-port-it-aimed-at
 CLAIM Switching to the target hull and staging it drops both halves of the docking target and keeps the armed port.
 KIND invariant
-ARGS --dock-test stale-target --timeout 9
+ARGS --dock-log --dock-test stale-target --timeout 9
 ARGS --ui-click 200,"Windows/Ship List"
 ARGS --ui-click 400,"Windows/Target"
 ARGS --ui-click 500,"Target/Docking"

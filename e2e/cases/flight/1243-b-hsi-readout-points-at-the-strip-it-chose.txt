@@ -64,7 +64,7 @@ KIND invariant
 # being open: it carries figures the window no longer says in words (#1253 took the
 # sentences out), so it is a witness for a case rather than an echo for a pilot. Drop the
 # flag and this case has no rows at all, which is the loud way to notice.
-ARGS --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --dock-log --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1600,"Target/Docking"
 ARGS --ui-click 1700,"Target/HSI"
