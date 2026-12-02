@@ -2287,10 +2287,16 @@ def parse_grndlog(out):
             # same arm at any heading. Compare with leglog's gap/travel: leglog says
             # where a wheel is, this says what it is pushing with.
             "armx": float(ax), "army": float(ay), "armz": float(az),
-            # The contact normal in WORLD axes. On a flat deck it must be exactly
-            # local up -- and that is the column that names #1254's real cause: on a
-            # hull that has drifted off the 30 m runway deck, the deck's edge becomes
-            # a 0.56 m step and nz collapses from 1.0 to a sideways shove.
+            # The contact normal in WORLD axes -- the body's equatorial frame, where +y
+            # is the spin axis. So local up there is NOT [0 0 1] except at the equator: a
+            # spaceplane parked at JFK reads n=[0.212 0.651 0.729] on a deck as flat as
+            # this engine makes them, and n.y = 0.651 = sin(40.66 deg) is the site's
+            # latitude, not a 43 deg slope. (A reader who takes nz ~ 1 as the flat-deck
+            # test chases a phantom on every Earth airfield; #1328's write-up nearly did.)
+            # What the column is FOR is the surface's shape under the hull: on a hull that
+            # has drifted off the 30 m runway deck, the deck's edge becomes a 0.56 m step
+            # and n swings a wide angle off that site's own up (#1254's real cause).
+            # Compare n against the site's up, never against [0 0 1].
             "nx": float(nx), "ny": float(ny), "nz": float(nz),
             # Force along the normal and force in the ground plane. Summing Fn over
             # DISTINCT uid per substep gives what the ground carries, which on a

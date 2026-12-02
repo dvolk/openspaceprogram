@@ -40,8 +40,13 @@ CHECK len(set(r["uid"] for r in grndlog)) == 3
 # it at all: the geometry logs cannot tell a loaded wheel from an empty one.
 CHECK all(len(set(r["uid"] for r in grndlog if r["t"] == t)) == 3 for t in set(r["t"] for r in grndlog if r["t"] > 1.0))
 # THE NORMAL. The deck is flat and level, so the contact normal is local up to four decimals
-# (measured n=[0.001 0.006 1.000]). n= tracks the SURFACE, not the strut: the ray that finds
-# the ground is what this column reports, so a wheel whose strut is leaning still reads the
+# (measured n=[0.001 0.006 1.000]) -- which holds HERE only because ksc_runway sits on
+# Kerbin's equator. n= prints in the body's equatorial frame, so the same flat deck at a
+# mid-latitude site reads n.y = sin(latitude): parked at Earth's JFK the spaceplane reports
+# n=[0.212 0.651 0.729], and 0.651 is 40.66 deg of latitude, not a 43 deg slope (#1328).
+# Port this CHECK somewhere else and the bound moves with the site's own up.
+# n= tracks the SURFACE, not the strut: the ray that finds the ground is what this column
+# reports, so a wheel whose strut is leaning still reads the
 # deck's own normal, and a wheel that has run off the end of the deck reports whatever face
 # it hit instead. Measured on #1254's landing hull: the normals stay 1.0000 through the whole
 # tip-over, and the one row that is not is a main whose ray has come off the deck's edge and
