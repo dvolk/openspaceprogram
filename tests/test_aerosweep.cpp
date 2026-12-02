@@ -2168,6 +2168,52 @@ static void test_force_resolved_on_hull_axes() {
     teardown(b);
 }
 
+/* q= and qpeak= (#675's number, finally printed). The pass has published
+   lastDynPressure for a while and the recorder plots it, but nothing in the game kept
+   the PEAK, which is the figure an airframe is actually sized against. Two claims get
+   pinned here because both are easy to break by accident: that the peak is a MAX over
+   the hull's life rather than the latest reading (a reader diffing two rows would get
+   the current q twice), and that a hull which has never met air does not claim a peak
+   of 0 -- q = 0 is also what a hull parked in still air prints legitimately, so an
+   invented 0 there is the #726 collision this project already has a doctrine for. */
+static void test_dyn_pressure_and_its_peak() {
+    printf("== q= and qpeak=: the pressure now, and the worst this hull has stood in ==\n");
+    Bench b = mkBench();
+    launch(b);
+    fly(b.v, 100.0, 0.0, 0.0);
+    const double q100 = 0.5 * b.v->lastDragRho * b.v->lastAirV * b.v->lastAirV;
+    CHECK_NEAR(b.v->lastDynPressure, q100, 1e-9,
+               "q = 1/2 rho v^2 on the AIR-RELATIVE speed, not the ground speed");
+    CHECK_NEAR(b.v->lastDynPressurePeak, q100, 1e-12, "a first reading is its own peak");
+    CHECK_TRUE(b.v->lastDynPressurePeakValid, "a hull in air has a peak");
+    fly(b.v, 300.0, 0.0, 0.0);
+    const double q300 = 0.5 * b.v->lastDragRho * b.v->lastAirV * b.v->lastAirV;
+    CHECK_TRUE(q300 > 9.0 * q100 - 1e-9, "three times the speed is nine times the q");
+    fly(b.v, 100.0, 0.0, 0.0);
+    CHECK_NEAR(b.v->lastDynPressure, q100, 1e-9, "the current q follows the hull back down");
+    CHECK_NEAR(b.v->lastDynPressurePeak, q300, 1e-12,
+               "and the peak does not: it is the worst it has ever stood in");
+    /* Never met air: the dash, not a 0 that reads like a measurement of still air. */
+    Bench dry;
+    dry.v = new Vehicle;
+    dry.v->name = "dry";
+    dry.pod = mkPlate(dry.defs, "pod", 100.0, 0.5, 0.5, 1.0);
+    dry.v->setRoot(dry.pod);
+    dry.air = mkAirBall();
+    dry.air->surface.atmosphere.sea_level_density = 0.0f;   // no physical atmosphere
+    dry.v->m_parent = dry.air;
+    dry.v->init();
+    dry.v->placeShip(glm::dvec3(0.0, 0.0, 601000.0), glm::dmat3(1.0));
+    dry.v->setVelocity(glm::dvec3(0.0, 0.0, 300.0));
+    dry.v->applyAeroForce(0.01, nullptr);
+    CHECK_NEAR(dry.v->lastDynPressure, 0.0, 0.0, "no air, no q");
+    CHECK_TRUE(!dry.v->lastDynPressurePeakValid,
+               "a hull that has never met air claims no peak (the row prints qpeak=-)");
+    CHECK_NEAR(dry.v->lastDynPressurePeak, 0.0, 0.0, "and its unused peak stays 0");
+    teardown(dry);
+    teardown(b);
+}
+
 int main() {
     test_surface_sweep();
     test_lift_system_merge();
@@ -2185,6 +2231,7 @@ int main() {
     test_rate_column();
     test_neutral_fin_alpha_gate();
     test_force_resolved_on_hull_axes();
+    test_dyn_pressure_and_its_peak();
     test_hinge_travel();
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -995,6 +995,22 @@ public:
        per surface, and nobody stored the whole-ship figure. Zeroed with the pair
        above, so no air reads 0 rather than last substep's value. */
     double lastDynPressure = 0.0;
+    /* The largest q this hull has ever stood in, same units. Max-Q is the number an
+       airframe is actually designed against -- the peak, not the current reading --
+       and the game has never kept it: [ascent] prints q per row and the recorder
+       records it, so finding the peak meant eyeballing rows.
+       Two deliberate differences from every other field in this block. It is NOT
+       zeroed when the air goes away: a peak is a fact about the hull, not a substep
+       reading, and zeroing it would throw away the one number a rebuild decision
+       needs. And because it makes no claim about the air right now, it is the only
+       field here that is still true while the hull is on rails -- where the fields
+       above go stale and lie about the air the ship left (#627). It resets when the
+       hull does: loading a save is a new hull. The same question per PART is #733.
+       lastDynPressurePeakValid is the #726 absence spelling: q = 0 is a real reading
+       for a hull parked in still air, so a peak that never saw air must not print 0
+       beside it. */
+    double lastDynPressurePeak = 0.0;
+    bool lastDynPressurePeakValid = false;
     /* The air the pass stood in, last substep (#552 A2/A3): what the body's profile
        says at this hull's altitude -- the temperature [K], the pressure [Pa] and the
        sound speed [m/s] that a Mach number is a ratio to. On an exponential body

@@ -4603,6 +4603,16 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        exactly 0 at and above the air top, so "no air" reads 0 rather than a small
        number. */
     lastDynPressure = 0.5 * rho * v2;
+    /* The peak rides along, and it is deliberately NOT reset by the density floor
+       two lines down: thin air has a q, and the whole point of the field is the
+       worst q this hull has stood in. rho > 0 is the absence test (the same one the
+       line above uses), so a hull that has never met air dashes its peak rather than
+       printing the 0 that a parked hull in still air also legitimately prints
+       (#726). */
+    if(rho > 0.0) {
+        lastDynPressurePeakValid = true;
+        if(lastDynPressure > lastDynPressurePeak) { lastDynPressurePeak = lastDynPressure; }
+    }
     // Above the atmosphere top rho is 0; below kRhoFloor the force is unmeasurable.
     if(rho < kRhoFloor) { return lastAeroForce; }
     /* rho > 0 means the loader's air checks already passed (molar_mass, gamma and
