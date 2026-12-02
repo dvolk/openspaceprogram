@@ -1,0 +1,43 @@
+# The [drag] row carries its own q, and the worst q this hull has stood in (#1360).
+#
+# 1/2 rho v_air^2 at the COM has been published since #675 and recorded by the flight
+# recorder, but the row printed rho= and tas= and left a reader to multiply them, and
+# NOTHING in the game kept the peak -- so max-Q, the figure an airframe is actually sized
+# against, meant eyeballing [ascent] rows. q= and qpeak= are the two columns; this case
+# is what makes them trustworthy rather than decorative, and it is the only place the
+# AIR-relative half of the claim can be pinned at all: tests/test_aerosweep.cpp's bench
+# has no rot_frame, so airRelativeVel() answers with GetVel() there and ground speed and
+# air speed are one number by construction. Kerbin authors wind (#688), so on this bed
+# they are not -- the row's own |v| and tas sit ~27 m/s apart (case
+# 1221-drag-row-names-the-speed-it-billed pins that gap), and squaring the wrong one
+# moves q by a third.
+#
+# Four claims, no tuned bands:
+#   1. q IS the row's own arithmetic: 1/2 * rho * tas^2, on every billed row, to better
+#      than 1%. Tolerance is that loose only because both inputs are printed rounded
+#      (rho to 5 dp, tas to 2 dp against q in the thousands of Pa); the closure is exact
+#      by construction at vehicle.cpp:4605.
+#   2. q is NOT 1/2 * rho * |v|^2. The same rows, the wrong speed, and the difference is
+#      well over a tenth of q -- the #1221 trap, pinned as a fact rather than a warning.
+#   3. qpeak is a running MAX, not a second sample: never below the q beside it, and
+#      never falls down the log.
+#   4. It is a max over SUBSTEPS while a row is a 1 s sample, so at least one row shows a
+#      peak above its own current q. Without this, "peak" could be a copy of the reading
+#      and every check above would still pass.
+NAME drag-row-carries-q-and-the-worst-q-it-has-stood-in
+CLAIM Every billed [drag] row prints q= equal to its own rho and tas, on the air-relative speed rather than the ground speed, and qpeak= is a running maximum over the hull's life rather than a second reading of the same instant.
+KIND invariant
+ARGS --startship sp,res/ships/spaceplane.json,Kerbin,flying-cruise,speed=120
+ARGS --drag-log --sim-steps 700 --no-paint
+EXPECT [drag]
+FORBID error:
+CHECK len([d for d in drag if d.get("q") is not None]) >= 8
+# 1. The row closes on itself.
+CHECK all(abs(d["q"] - 0.5 * d["rho"] * d["tas"] ** 2) < 0.01 * d["q"] for d in drag if d.get("q") is not None and d.get("tas") is not None and d["q"] > 1.0)
+# 2. And not on the speed over the ground, which is the number a reader would reach for.
+CHECK all(abs(d["q"] - 0.5 * d["rho"] * d["v"] ** 2) > 0.1 * d["q"] for d in drag if d.get("q") is not None and d["q"] > 1.0 and abs(d["v"] - d["tas"]) > 10.0)
+# 3. qpeak is a running max: at least the q on its own row, and non-decreasing.
+CHECK all(d["qpeak"] >= d["q"] - 0.01 for d in drag if d.get("qpeak") is not None and d.get("q") is not None)
+CHECK all(b["qpeak"] >= a["qpeak"] - 0.01 for a, b in zip([d for d in drag if d.get("qpeak") is not None], [d for d in drag if d.get("qpeak") is not None][1:]))
+# 4. Over substeps, not over rows: the peak beats some printed q.
+CHECK max(d["qpeak"] - d["q"] for d in drag if d.get("qpeak") is not None and d.get("q") is not None) > 1.0

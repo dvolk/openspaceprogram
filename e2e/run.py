@@ -850,6 +850,18 @@ DRAG_RE = re.compile(
     # the row: sqrt(Fright^2 + Fup^2 + Fnose^2) IS |F|. Same gate, printed last.
     r"(?:\s+(?:Fright=([-+\d.]+) Fup=([-+\d.]+) Fnose=([-+\d.]+) N"
     r"|Fright=- Fup=- Fnose=-))?"
+    # q= / qpeak= -- the whole-hull dynamic pressure the row's forces were billed in,
+    # and the largest q this hull has ever stood in (max-Q: the figure an airframe is
+    # actually sized against). 1/2 rho v_air^2 at the COM has been published since #675
+    # and recorded by the flight recorder, but the row printed rho= and tas= and left a
+    # reader to multiply them, and nothing in the game kept the peak at all -- finding it
+    # meant eyeballing [ascent] rows.
+    # Two shapes, deliberately unlike every column above it. q= never dashes: rho= on the
+    # same row is already a number, and 0 is that column's own reading for "no air", so a
+    # dash would be a second way to say one thing. qpeak= dashes when the hull has never
+    # met air (#726's absence spelling), because q = 0 is ALSO what a hull parked in
+    # still air prints legitimately and a never-flown hull must not claim that reading.
+    r"(?:\s+q=([-\d.]+) Pa (?:qpeak=([-\d.]+) Pa|qpeak=-))?"
 )
 # --drag-log's control surfaces (src/tick.cpp): one [ctrl] line under each [drag]
 # line, one "name[index](axis)=±deg" term per surface the aero pass scored. It
@@ -2976,7 +2988,7 @@ def parse_drag(out):
         (t, alt, rho, v, F, L, lup, up, tau, cd, a, aoa, chute, ind,
          beta, cpl, cla, sm, profile, formcp, airT, airP, airA, mach, ld,
          sidecda, sidecp, bodycda, bodycp, jeta, tas, flowl, flowd,
-         tuar, taup, tauy, frig, fup, fnose) = m.groups()
+         tuar, taup, tauy, frig, fup, fnose, q, qpeak) = m.groups()
         row = {
             # alt_asl: metres above the body's sea-level DATUM, which is NOT the
             # ground and goes negative exactly where rho peaks (#245). Renamed from
@@ -3112,6 +3124,17 @@ def parse_drag(out):
             row["force_right"] = float(frig)
             row["force_up"] = float(fup)
             row["force_nose"] = float(fnose)
+        # q= / qpeak=: the dynamic pressure this row's forces were billed in, and the
+        # worst this hull has ever stood in. "q" is never dashed by the game -- rho= on
+        # the same row is already a number, and 0 is that column's own reading for "no
+        # air" -- so a missing "q" here means the row was printed before the column
+        # existed, NOT that the air was absent. "qpeak" being None is the opposite: it is
+        # the row's own #726 dash, "this hull has never met air", which is NOT the same
+        # reading as the 0 a hull parked in still air prints legitimately.
+        if q is not None:
+            row["q"] = float(q)
+        if qpeak is not None:
+            row["qpeak"] = float(qpeak)
         rows.append(row)
     return rows
 
