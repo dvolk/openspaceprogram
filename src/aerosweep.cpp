@@ -175,18 +175,20 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     v->placeShipAtCom(pos, rot);
     v->setVelocity(glm::dvec3(0.0));
 
-    /* A posed polar measures a NON-ROTATING hull. The law takes each part's own
-       motion through the air from the hull's spin (localFlow's `w`), so a hull that
-       arrives spinning has its port and starboard panels meeting different air at the
-       same asked angle: beta=+8 and beta=-8 are then not mirror images of one pose.
-       Take the spin out with the pitch and roll -- same decision, same reason -- and
-       print what was there rather than only complaining above some threshold: the
-       effect is not proportional. Measured on the xr2 at Mach 0.3, a spawn spin small
-       enough to print as 0.000 moved one row of a beta sweep by 0.1% while leaving the
-       other nine byte-identical (#1367), because aoa=/beta_ are COM quantities and
-       stay exact while the per-panel flow underneath them moves. */
+    /* A posed polar measures a NON-ROTATING hull. Each part's own motion through the
+       air carries the hull's angular velocity (localFlow's `w`), so a hull that arrives
+       spinning meets air at an angle its row does not report: aoa=/beta_ are COM
+       quantities and stay exact while the per-panel flow underneath them moves. Take the
+       spin out with the pitch and roll -- same decision, same reason. What a spin
+       corrupts is not the drag, it is the readings a symmetric pose holds at zero:
+       dockprobe at 4 deg/s about its own bore (--dock-test spin), Mach 0.3 at 2000 m,
+       reads L=-0.05 N and tauP=+0.17 Nm at beta=-3 and L=+0.05 / tauP=-0.17 at beta=+3
+       with the spin kept, and L=0.00 / tauP=-0.00 once it is cleared, while D moves
+       4e-9 relative -- nothing. So print what was there rather than only complaining
+       above a threshold, and assert the clear took: `spin=4->0` has to be a fact. */
     const double spawnSpinDeg = glm::degrees(glm::length(v->hullAngVel()));
     SetAngVelocity(v->hull, glm::dvec3(0.0));
+    assert(glm::length2(v->hullAngVel()) == 0.0);
 
     /* The altitude ask is absolute, not a delta against lastDragAlt: the hull moves
        along the body radial to seaLevelRadius()+ask, the same ruler the pass reads.
@@ -289,7 +291,7 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     if(csv) {
         csv << "# aero-sweep hull=" << v->displayName()
             << " body=" << v->m_parent->name << " alt_asl=" << v->lastDragAlt
-            << " posed=level spin=" << spawnSpinDeg << "->0"
+            << " posed=level spin=" << spawnSpinDeg << "->0 deg/s"
             << " plates=trim bill=exact\n"
             << "# POSED polar: the hull is not holding these angles and no stability is\n"
             << "# implied -- e2e/aoa_polar.py is the flown one, and tests/test_aerosweep.cpp\n"
@@ -303,6 +305,12 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# cached per flow direction at 5 deg nodes and blended between them, which is\n"
             << "# the right trade under thrust and a wrong one for a polar -- between nodes it\n"
             << "# reports its neighbours, not the angle the row is labelled with (#473, #1367).\n"
+            << "# bill=exact does not make a whole row mirror-symmetric: Induced= still breaks\n"
+            << "# beta -> -beta at some angles (xr2, alpha 0: 0.0808 at -3 against 0.1533 at +3)\n"
+            << "# with every silhouette column identical underneath it. That is #1367.\n"
+            << "# '-' means the pass refused to score the flow: aoa/beta/Cd/A/SideCdA/\n"
+            << "# BodyCdA/CpL dash there, while Profile/Induced/CLa/SM/FormCp -- bills the\n"
+            << "# parts paid outside that gate -- stay numbers.\n"
             << "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read,q,rho,airA,alt_asl,"
             << "F,D,L,Lflow,Ld,CdA,ClA,tauR,tauP,tauY,Cd,A,Profile,Induced,SideCdA,BodyCdA,"
             << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau\n";
@@ -348,17 +356,22 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                    over +-75, blended bilinearly between them (drag.h, #473 -- worst 8%
                    in-chart, because the union JUMPS where one part slides into another's
                    shadow and no interpolation follows a jump). For a hull under thrust
-                   that is the right trade. For a polar it is not: a grid point would
-                   read a blend of its neighbours, and -- worse -- WHICH neighbours were
-                   already filled changes the answer. Measured on the xr2 at Mach 0.3,
-                   alpha 0: beta=+4 read D=8493.05 in a -5..+5 grid and 8486.61 in a
-                   3,4 grid, while a grid of that point alone read 8486.61 (#1367). So
-                   invalidate the chart at every point and bill the exact projection, the
-                   same thing the [ship] audit forces for its own per-part columns. The
-                   polar then measures the hull rather than the cache, and a row does not
-                   depend on the rows around it. It costs a projection per point, which
-                   a one-shot tool can afford. The [ship] audit makes the same choice for
-                   the same reason (its `dumping` flag skips the lookup outright). */
+                   that is the right trade. For a polar it is wrong twice over: a point
+                   between nodes reports two OTHER angles, and which rows were visited
+                   first decides WHICH rows come out blended. Same hull, same pose, xr2
+                   Mach 0.3 alpha 0, chart path: beta=+4 bills SideCdA 1.82951175 against
+                   -4's 1.76082981, while +-3 mirror exactly there. Add the two rows that
+                   grid was missing and the picture moves again -- on a -5..+5 grid that
+                   also asks +-2, +3 reads 1.40272452 against -3's 1.29242201. So the fix
+                   is not "ask only at node angles", it is to project every point at its
+                   own angle: invalidate the chart per point, the choice the [ship] audit
+                   already makes with its `dumping` flag. The polar then measures the hull
+                   rather than the cache, and a row does not depend on the rows around it
+                   -- checked, the beta=-3 row is byte-identical at 9 digits across four
+                   grids, and 915 points run in 0.7 s. It costs a pass per point, plus one
+                   node the pass fills at this generation for the next point to discard;
+                   kSilFillNodes is where a no-fill knob would live if a 200-part hull
+                   ever wants one. */
                 v->aeroSil.invalidate();
                 v->beginForceRecordSubstep();
                 prime();
@@ -399,20 +412,28 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                 const bool betaOk = v->lastDragBetaValid;
                 const bool ldOk = D > 1e-9;
 
-                char bAoa[32], bBeta[32], bLd[32], bProf[32], bInd[32], bCLa[32],
-                     bSM[32], bCpL[32], bCdA[32], bClA[32], bCd[32], bArea[32];
-                /* Cd=/A= dash on the same test the pass gates the silhouette bill with
-                   (vehicle.cpp: `A_ship = lastDragAlphaValid ? bill.area : 0.0`). Their
-                   zeros mean "not measured", so printing 0.000 beside a real 0.502 is
-                   the #726 flattening every other dash here avoids. */
+                char bAoa[32], bBeta[32], bLd[32], bSM[32], bCpL[32], bCdA[32],
+                     bClA[32], bCd[32], bArea[32], bSide[32], bBody[32];
+                /* Which cells dash: the ones the PASS refuses, which is not the set of ones
+                   a hull refuses to bill. Measured on a Mach 1e-5 grid -- a flow the law
+                   will not score an angle in -- with these gates suppressed: lastDragCd and
+                   lastDragArea read 0.000/0.00, while lastSurfCdA reads 0.316 at alpha 0 and
+                   0.626 at alpha 6, lastInducedCdA 0.09/0.99, lastLiftSlope 129.60/128.89
+                   and lastStaticMargin +0.68 with its own valid flag set. Those are bills
+                   the parts paid at a flow that exists, so they print as numbers even on a
+                   row whose ANGLE is dashed. The union cp lever and the two columns computed
+                   inside the pass's `if(lastDragAlphaValid)` block -- the side bill and the
+                   body-lift bill (vehicle.cpp:5171) -- read 0 because that block never ran,
+                   so those dash: printing 0.000 beside a real 0.502 is the #726 flattening
+                   every other dash here avoids. Chute and FormCp sit outside that gate. */
                 printf("[asweep] mach=%.3f alpha=%+.1f deg beta=%+.1f deg "
                        "aoa=%s deg beta_=%s deg q=%.2f Pa airA=%.2f m/s "
                        "|v_air|=%.2f m/s "
                        "|F|=%.2f N D=%.2f N L=%.2f N Lflow=%.2f N Ld=%s "
                        "CdA=%s m2 ClA=%s m2 "
                        "|tau|=%.2f Nm tauR=%+.2f tauP=%+.2f tauY=%+.2f "
-                       "Cd=%s A=%s m2 Profile=%s Induced=%s SideCdA=%.3f "
-                       "BodyCdA=%.3f Chute=%.2f CLa=%s SM=%s CpL=%s FormCp=%+.2f "
+                       "Cd=%s A=%s m2 Profile=%.3f Induced=%.2f SideCdA=%s "
+                       "BodyCdA=%s Chute=%.2f CLa=%.2f SM=%s CpL=%s FormCp=%+.2f "
                        "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm\n",
                        mach, alpha, beta,
                        aoaOk ? deg(bAoa, sizeof bAoa, v->lastDragAlpha) : "-",
@@ -426,11 +447,11 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                        glm::length(tau), tauR, tauP, tauY,
                        aoaOk ? num(bCd, sizeof bCd, v->lastDragCd, 3) : "-",
                        aoaOk ? num(bArea, sizeof bArea, v->lastDragArea, 2) : "-",
-                       aoaOk ? num(bProf, sizeof bProf, v->lastSurfCdA, 3) : "-",
-                       aoaOk ? num(bInd, sizeof bInd, v->lastInducedCdA, 2) : "-",
-                       v->lastSideCdA, v->lastBodyCdA, v->lastChuteCdA,
-                       aoaOk ? num(bCLa, sizeof bCLa, v->lastLiftSlope, 2) : "-",
-                       (aoaOk && v->lastStaticValid)
+                       v->lastSurfCdA, v->lastInducedCdA,
+                       aoaOk ? num(bSide, sizeof bSide, v->lastSideCdA, 3) : "-",
+                       aoaOk ? num(bBody, sizeof bBody, v->lastBodyCdA, 3) : "-",
+                       v->lastChuteCdA, v->lastLiftSlope,
+                       v->lastStaticValid
                            ? signedNum(bSM, sizeof bSM, v->lastStaticMargin, 2) : "-",
                        aoaOk ? signedNum(bCpL, sizeof bCpL, v->lastCpLever, 2) : "-",
                        v->lastFormCpLever,
@@ -472,11 +493,16 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                     csv << tauR << "," << tauP << "," << tauY << ",";
                     cell(aoaOk, v->lastDragCd); csv << ",";
                     cell(aoaOk, v->lastDragArea); csv << ",";
-                    cell(aoaOk, v->lastSurfCdA);                    csv << ",";
-                    cell(aoaOk, v->lastInducedCdA);                 csv << ",";
-                    csv << v->lastSideCdA << "," << v->lastBodyCdA << "," << v->lastChuteCdA << ",";
-                    cell(aoaOk, v->lastLiftSlope);                  csv << ",";
-                    cell(aoaOk && v->lastStaticValid, v->lastStaticMargin); csv << ",";
+                    /* Profile and Induced are bills the per-part loop computes outside the
+                       alpha gate, so they are numbers even where the angle is dashed --
+                       see the printf's comment for the measurement. */
+                    csv << v->lastSurfCdA << ",";
+                    csv << v->lastInducedCdA << ",";
+                    cell(aoaOk, v->lastSideCdA); csv << ",";
+                    cell(aoaOk, v->lastBodyCdA); csv << ",";
+                    csv << v->lastChuteCdA << ",";
+                    csv << v->lastLiftSlope << ",";
+                    cell(v->lastStaticValid, v->lastStaticMargin); csv << ",";
                     cell(aoaOk, v->lastCpLever);                    csv << ",";
                     csv << v->lastFormCpLever << ",";
                     csv << aeroN << "," << vecsN << ",";

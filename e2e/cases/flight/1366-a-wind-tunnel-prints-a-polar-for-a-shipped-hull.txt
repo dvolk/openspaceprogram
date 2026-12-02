@@ -60,6 +60,7 @@ ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep
 ARGS --sweep-mach=0.3,0.9,1.5 --sweep-alpha=-6,0,4,8,12 --sweep-beta=-8,0,8 --sweep-out pin_polar.csv --no-paint
 EXPECT [asweep] hull="xr2" body=Kerbin
 EXPECT 45 points
+EXPECT posed=level spin=0->0 deg/s plates=trim bill=exact
 FILE sweeps/pin_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.3,-6,-8"
 CHECK len(asweep) == 45
 CHECK all(r["aoa_read"] is not None and abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)

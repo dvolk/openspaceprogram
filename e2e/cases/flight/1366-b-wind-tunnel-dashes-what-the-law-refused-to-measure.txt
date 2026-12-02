@@ -1,35 +1,46 @@
-# --aero-sweep writes "-" where the law refused to measure, never the 0 it never read (#1366, #726)
+# --aero-sweep dashes what the law refused to score and keeps what the parts billed (#1366, #726)
 #
 # The wind tunnel bills one aero pass per grid point, and the pass itself refuses some
-# readings. At Mach 1e-5 the flow is too slow for AeroFrame to score an angle, so
-# aoa_read/beta_read come back invalid; and because the pass gates the silhouette bill
-# on that same flag (vehicle.cpp: `A_ship = lastDragAlphaValid ? bill.area : 0.0`), the
-# Cd/A/Profile/Induced/CLa/SM/CpL readings are zeros that MEAN "not measured". A polar
-# file is exactly where flattening them matters: unlike stdout there is no row of
-# neighbours to notice against, and a `0` in ClA reads as "this airframe has no lift
-# slope" -- a claim about the hull -- where the truth is "I could not score the flow".
-# So every one of those cells writes "-", and parse_sweep_csv turns it into None rather
-# than 0.0. This case asks for a point where the refusal happens and pins the shape:
-# nine cells absent, and the cells the pass DID measure -- q, rho, airA, mach_read, the
-# forces, CdA, Ld -- still numbers, still positive where they should be.
+# readings. At Mach 1e-5 the flow exists -- 0.003 m/s of it, and the hull pays forces
+# through it -- but AeroFrame will not score an angle, so aoa_read/beta_read come back
+# invalid. Which other cells then dash is not a matter of taste. Two kinds of number live
+# in a row:
 #
-# The 15-point polar case (1366-a) contains no "-" at all, so without this case the
-# absence path in the tool and in the parser would both be untested.
+#   * ones the pass computes only inside its `if(lastDragAlphaValid)` block -- the union
+#     bill (`vehicle.cpp: A_ship = lastDragAlphaValid ? bill.area : 0.0`), its cp lever, the
+#     side bill and the body-lift bill. With the block skipped they are zeros that MEAN
+#     "not measured", and a `0` beside a real reading is the #726 flattening;
+#   * ones the per-part loop computes outside that gate regardless: the surface form bill,
+#     the induced bill, the lift slope, the static margin, the form cp lever, the chute bill.
+#
+# Measured with the sweep's own gates suppressed at Mach 1e-5: lastDragCd/lastDragArea read
+# 0.000/0.00 while lastSurfCdA reads 0.316 at alpha 0 and 0.626 at alpha 6, lastInducedCdA
+# 0.09/0.99, lastLiftSlope 129.60/128.89 and lastStaticMargin +0.68 with its own valid flag
+# set. So dashing Profile there hides a bill that exists -- and one that still moves with the
+# alpha the row was asked at, which is what the two comparison CHECKs below pin.
+#
+# A polar file is exactly where getting this wrong compounds: unlike stdout there is no row
+# of neighbours to notice against, and a `0` in ClA reads as "this airframe has no lift
+# slope" -- a claim about the hull -- where the truth is "I could not score the flow".
 NAME wind-tunnel-dashes-what-the-law-refused-to-measure
-CLAIM --aero-sweep at a flow the law cannot score still bills the hull and still writes the row, with the unmeasurable cells absent rather than zero: aoa/beta/Cd/A/Profile/Induced/CLa/SM/CpL dash while q, rho, airA, mach_read, the force columns, CdA and Ld stay numbers.
+CLAIM --aero-sweep at a flow the law cannot score writes "-" for exactly the cells the pass refused (aoa, beta, Cd, A, SideCdA, BodyCdA, CpL) and keeps numbers for the bills the parts paid outside that gate (Profile, Induced, CLa, SM, FormCp), which still move with the asked alpha.
 KIND invariant
 ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep --sweep-mach=1e-5 --sweep-alpha=0,6 --sweep-out tiny_polar.csv --no-paint
 EXPECT 2 points
-FILE sweeps/tiny_polar.csv "mach,alpha_ask,beta_ask" "CLa,SM,CpL,FormCp" "1e-05,0,0,1e-05,-,-"
+FILE sweeps/tiny_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" "-,-,0.31584,0.092362824,-,-"
 CHECK len(asweep) == 2
 CHECK all(r["aoa_read"] is None and r["beta_read"] is None for r in asweep)
 CHECK all(r["Cd"] is None and r["A"] is None for r in asweep)
-CHECK all(r["Profile"] is None and r["Induced"] is None for r in asweep)
-CHECK all(r["CLa"] is None and r["SM"] is None and r["CpL"] is None for r in asweep)
-CHECK all(r["q"] is not None and r["q"] > 0 for r in asweep)
-CHECK all(r["rho"] is not None and r["rho"] > 0 and r["airA"] is not None and r["mach_read"] is not None for r in asweep)
+CHECK all(r["SideCdA"] is None and r["BodyCdA"] is None and r["CpL"] is None for r in asweep)
+CHECK all(r["Profile"] is not None and r["Induced"] is not None for r in asweep)
+CHECK all(r["CLa"] is not None and r["SM"] is not None and r["FormCp"] is not None for r in asweep)
+CHECK all(r["Chute"] is not None for r in asweep)
+CHECK all(r["q"] is not None and r["q"] > 0 and r["rho"] is not None and r["rho"] > 0 for r in asweep)
+CHECK all(r["airA"] is not None and r["airA"] > 0 and r["mach_read"] is not None for r in asweep)
 CHECK all(r["F"] is not None and r["F"] > 0 and r["D"] is not None and r["D"] > 0 for r in asweep)
 CHECK all(r["CdA"] is not None and r["CdA"] > 0 and r["Ld"] is not None for r in asweep)
+CHECK asweep[1]["Profile"] > asweep[0]["Profile"]
+CHECK asweep[1]["Induced"] > asweep[0]["Induced"]
 CHECK all(r["alpha_ask"] == a for r, a in zip(asweep, (0.0, 6.0)))
 CHECK all(r["aero_vecs"] > 0 and r["aero_vecs"] == r["force_vecs"] for r in asweep)
 FORBID error:

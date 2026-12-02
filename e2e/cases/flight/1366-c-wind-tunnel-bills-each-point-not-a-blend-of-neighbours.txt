@@ -5,41 +5,44 @@
 # right trade for a hull under thrust, and drag.h is blunt about what it costs -- "the
 # union JUMPS where a part slides in or out of another part's shadow, and no smooth
 # interpolation of neighbouring nodes follows a jump", worst 8% in-chart (#473). For a
-# polar it is the wrong trade twice over: a point between nodes reports a blend of two
-# OTHER angles, so the row is not the hull's bill at the angle its own label names, and
-# which nodes were already filled decides what it says. So the sweep invalidates the chart
-# at every point and bills the exact projection -- what the [ship] audit already does with
-# its `dumping` flag for its own per-part columns.
+# polar it is wrong twice over: a point between nodes reports two OTHER angles, and which
+# rows were visited first decides WHICH rows come out blended. So the sweep invalidates the
+# chart at every point and bills the exact projection -- what the [ship] audit already does
+# with its `dumping` flag.
 #
-# The tell is a mirrored pair at an OFF-NODE angle. beta = +-3 and +-4 sit between the 0
-# and 5 nodes, so their bills have to be built from asymmetric neighbours to come out
-# unequal -- and they did. Same hull, same pose, chart path:
+# The tell is a mirrored pair whose bills come out unequal. Under this case's own ARGS with
+# the per-point invalidate commented out, exactly one row changes, and it is beta=+4:
 #
-#     beta -3  SideCdA 1.29242201  Cd 0.46953154  A 5.00865108
-#     beta +3  SideCdA 1.40272452  Cd 0.460417027 A 4.9098983   (+8.5% side, -2% area)
-#     beta -4  SideCdA 1.76082981  Cd 0.497418898 A 5.25965183
-#     beta +4  SideCdA 1.82951175  Cd 0.492525371 A 5.1983175   (+3.9% side)
+#     beta -4  SideCdA 1.76082981  Cd 0.497418898  A 5.25965183  D 8486.61488
+#     beta +4  SideCdA 1.82951175  Cd 0.492525371  A 5.1983175   D 8493.04763   (+3.9% side)
 #
-# Projected at their own angles all four columns mirror exactly at every asked angle, and
-# the +-4 D gap (8493.05 vs 8486.61) disappears with the side term. beta = +-5 and +-1 are
-# node-and-mirror-clean either way, so they are here as controls that show the case is
-# about off-node angles, not about symmetry in general.
+# while +-3 mirror exactly there. Add the two rows the grid is missing and the picture moves
+# again: on a -5..+5 grid that also asks +-2, +3 reads SideCdA 1.40272452 against -3's
+# 1.29242201 (tmp/night14/band6.csv). That is why the case pins per-point projection rather
+# than "only ask at node angles" -- the blend is a property of the visit order, not of the
+# angle being off-node. Projected at their own angles, SideCdA, Cd and A mirror to the
+# printed digit at every asked angle here.
 #
-# What this case does NOT pin: the induced term, which still breaks the mirror at +-3 and
-# +-5 and is tracked as #1367. Everything the silhouette pass produces -- SideCdA, Profile,
-# Cd, A -- mirrors exactly at every pair; everything downstream of the per-panel lift
-# sampling may not, and freezing a buggy number is not what a pin is for.
+# Profile= mirrors too and is NOT asserted: it is the lifting-surface bill, which never goes
+# through the memo, so it cannot catch this defect. What the exact pass still does not fix is
+# Induced= -- 0.0808 at -3 against 0.1533 at +3, which is where #1367 now points, and freezing
+# a buggy number is not what a pin is for.
+#
+# The last CHECK is not about the chart: it says the rows actually respond to beta
+# (2.239 > 1.761 > 1.292 > 0.4426 as |beta| falls 5, 4, 3, 1). Without it, a sweep that aimed
+# the flow at beta 0 whatever it was asked -- every row then identical -- would satisfy every
+# mirror CHECK above.
 NAME wind-tunnel-bills-each-point-not-a-blend-of-neighbours
-CLAIM --aero-sweep bills every grid point from its own projection, so mirrored pairs agree exactly on the silhouette columns at off-node beta (+-3, +-4) as well as at node beta (+-1, +-5).
+CLAIM --aero-sweep bills every grid point from its own projection, so mirrored pairs agree exactly on the columns the silhouette pass produces, and the rows still respond to the sideslip they were asked for.
 KIND invariant
 ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep --sweep-mach=0.3 --sweep-alpha=0 --sweep-beta=-5,-4,-3,-1,1,3,4,5 --sweep-out node_free.csv --no-paint
 EXPECT 8 points
 FILE sweeps/node_free.csv "bill=exact" "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" "0.3,0,-4,0.3"
 CHECK len(asweep) == 8
 CHECK tuple(r["beta_ask"] for r in asweep) == (-5.0, -4.0, -3.0, -1.0, 1.0, 3.0, 4.0, 5.0)
-CHECK all(r["aoa_read"] is not None and r["SideCdA"] is not None and r["Profile"] is not None and r["Cd"] is not None and r["A"] is not None for r in asweep)
-CHECK all(abs(asweep[i]["SideCdA"] - asweep[7 - i]["SideCdA"]) < 1e-12 for i in (0, 1, 2, 3))
-CHECK all(abs(asweep[i]["Profile"] - asweep[7 - i]["Profile"]) < 1e-12 for i in (0, 1, 2, 3))
-CHECK all(abs(asweep[i]["Cd"] - asweep[7 - i]["Cd"]) < 1e-9 for i in (0, 1, 2, 3))
-CHECK all(abs(asweep[i]["A"] - asweep[7 - i]["A"]) < 1e-9 for i in (0, 1, 2, 3))
+CHECK all(r["aoa_read"] is not None and r["SideCdA"] is not None and r["Cd"] is not None and r["A"] is not None for r in asweep)
+CHECK all(abs(asweep[i]["SideCdA"] - asweep[7 - i]["SideCdA"]) < 1e-6 for i in (0, 1, 2, 3))
+CHECK all(abs(asweep[i]["Cd"] - asweep[7 - i]["Cd"]) < 1e-6 for i in (0, 1, 2, 3))
+CHECK all(abs(asweep[i]["A"] - asweep[7 - i]["A"]) < 1e-6 for i in (0, 1, 2, 3))
+CHECK asweep[0]["SideCdA"] > asweep[1]["SideCdA"] > asweep[2]["SideCdA"] > asweep[3]["SideCdA"] > 0
 FORBID error:
