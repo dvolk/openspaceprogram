@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 557 |
+| `invariant` | a behaviour or a player route the game must keep | 558 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **661** |
+| | **total** | **662** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (257)
+## flight (258)
 
 | case | kind | pins |
 |---|---|---|
@@ -271,6 +271,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |
 | `flight/1276-c-the-pad-tops-up-what-the-hull-spent.txt` | invariant | A parked hull at a runway that only spent battery comes back to full on EC, and the line that names the deck lists only that resource. |
 | `flight/1286-a-hsi-card-marks-the-place-as-well-as-the-heading.txt` | invariant | A hull sitting off to the side of its strip gets an HSI card that marks the way to the deck as well as the way a landing at the approached end is flown: the lozenge rides the rose ring at the bearing to the deck, some 87 deg from the course line, and the two figures cannot be mistaken for one another. |
+| `flight/1287-a-flown-past-the-abeam-line-the-card-dashes-an-end-instead-of-swapping-it.txt` | invariant | A hull flown across a strip's abeam line gets its runway designation, localizer bar and off-scale chevrons DASHED through the stretch where the two ends sit closer together than the card's own course hair, so the bar never jumps to the other edge of its box; it names an end on both sides of that stretch, and the two ends it names are different. |
 | `flight/1290-a-drag-row-says-which-way-across-the-hull-the-air-pushes.txt` | invariant | The [drag] row resolves the whole aero force on the hull's own axes (Fright=/Fup=/Fnose=), those three close against \|F\| on every billed row, and on a hull stood broadside to an authored wind the across-hull push is positive (pilot's right) and rises with airspeed. |
 | `flight/1290-b-a-hull-pointed-into-the-wind-gets-no-side-push.txt` | invariant | With the hull stood along Earth's authored surface wind (O'Hare, spawn hdg 91.4), the [drag] row's across-hull force stays under a tenth of the total aero force that row bills at every airspeed the run reaches (tas 5.5 to 105 m/s) -- the mirror of the JFK rows, which sit over half -- and Beta stays inside 2 deg. |
 | `flight/1291-a-hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart.txt` | invariant | A hull flying toward Frankfurt from Heathrow gets an HSI card whose place mark rides the top index while its course line sits 96 deg away 653 km out, and whose ground track is read in the hull's own plane, so the dot sits beside the mark rather than degrees off it. |

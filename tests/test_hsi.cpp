@@ -1002,7 +1002,7 @@ int main() {
                    "still says the strip has a funnel");
         /* The state that trades words with the parked one, and the reason the boundary is
            the strip's SCALE rather than what `along` happens to say: 1286-a's bed sits with
-           the deck abeam -- 5.4 km off its centreline, 5.3 km up, just past the near end
+           the deck abeam -- 5.3 km off its centreline, 5.4 km up, just past the near end
            (out 450.6 on a half-length of 450), which is why along is 0.6: the reference
            point is the nearest deck point, and from there the ruler has no span left,
            exactly as it has none over the deck. This one IS out of reach -- the glidescope
@@ -1023,6 +1023,55 @@ int main() {
         noScale.half = 0.0;
         CHECK_TRUE(std::strcmp(funnelToken(noScale), "outofreach") == 0,
                    "no scale means nothing was reached, not everything");
+    }
+
+    printf("== an end exists only where the choice is measurable (#1287) ==\n");
+    {
+        /* Which end of the strip to measure from is picked by the sign of `out`, and on a
+           crossing-country leg that sign can hang on a fifth of a degree. Heathrow ->
+           Frankfurt (650 km) starts 0.2 deg off the deck's abeam line, so the card used to
+           name RWY 20 and then RWY 02, 45 km in, with the localizer bar teleporting to the
+           other edge of its box between. hsi::kEndChoiceDeg -- the same hair kCourseDeg gives
+           the localizer -- is where the instrument stops choosing. */
+        const Read ahead = measure(rw, at(rw, 3000.0), glm::dvec3(0.0));
+        CHECK_TRUE(ahead.endOk, "3 km dead ahead has an end to land on");
+        CHECK_TRUE(ahead.designation == 28, "and it is still the end this file always named");
+
+        const Read abreast = measure(rw, at(rw, 0.0, 0.0, 3000.0), glm::dvec3(0.0));
+        CHECK_TRUE(!abreast.endOk, "3 km abeam has no measurable end");
+        CHECK_TRUE(abreast.designation == 0, "so there is no runway number to print");
+        CHECK_TRUE(abreast.why == Read::Measured, "...while the range still measures");
+
+        /* Both sides of that crossing on a 650 km leg, at the ticket's own numbers (out =
+           -3163 m at Heathrow, +871 m 45 km along). These two rows used to name different
+           runways; now neither names one, which is the answer that cannot flip. */
+        const Read fromHeath = measure(rw, at(rw, -3163.0, 0.0, 650000.0), glm::dvec3(0.0));
+        const Read fortyFive = measure(rw, at(rw, 871.0, 0.0, 650000.0), glm::dvec3(0.0));
+        CHECK_TRUE(!fromHeath.endOk && !fortyFive.endOk,
+                   "neither side of the crossing is off the abeam line far enough to name");
+        CHECK_TRUE(fromHeath.designation == 0 && fortyFive.designation == 0,
+                   "and there is nothing left to flip");
+
+        /* The boundary itself: 19 m of `out` at 600 m across is inside the hair on this
+           fixture's 600 km body, 22 m is outside it (the edge is 20.9 m). */
+        const Read inside = measure(rw, at(rw, 19.0, 0.0, 600.0), glm::dvec3(0.0));
+        const Read outside = measure(rw, at(rw, 22.0, 0.0, 600.0), glm::dvec3(0.0));
+        CHECK_TRUE(!inside.endOk, "19 m of out at 600 m across is a coin flip");
+        CHECK_TRUE(outside.endOk, "22 m of out at the same crossing is a choice");
+        CHECK_TRUE(outside.designation == 28, "and it is named again");
+
+        /* The gate ladder asks the same question, and this refusal is NOT the reach rule
+           dressed up: planeReaches() says yes at that hull (0.30 m of sag against the 0.33 m
+           a 19 m along allows), so what stops ten squares being laid is the end. Laying them
+           off a threshold the card will not name is the pairing #1345 exists to prevent. */
+        CHECK_TRUE(planeReaches(rw.origin, at(rw, 19.0, 0.0, 600.0), 19.0, 0.0),
+                   "the plane reaches the hull whose end is unmeasurable");
+        CHECK_TRUE(!gateLadder(rw, at(rw, 19.0, 0.0, 600.0)).valid,
+                   "and the ladder refuses it anyway");
+        CHECK_TRUE(gateLadder(rw, at(rw, 22.0, 0.0, 600.0)).valid,
+                   "while the chosen end lays its gates");
+        CHECK_TRUE(std::strcmp(endToken(abreast), "abeam") == 0, "the word a case greps");
+        CHECK_TRUE(std::strcmp(endToken(outside), "chosen") == 0, "and its opposite");
     }
 
     printf("== the ETA is a trend, and it refuses when there is no trend ==\n");

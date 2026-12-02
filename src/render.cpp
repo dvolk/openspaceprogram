@@ -1340,12 +1340,15 @@ static void drawApproachGates(Game &g) {
            (hsi::funnelToken), so this row and an [hsi] row describe the same strip the same
            way: "none" is a pad that authors no funnel, "outofreach" is #1341's refusal, and
            why= says the pairing never got as far as the ruler (no target, another world, an
-           orbital building, standing on the deck). */
+           orbital building, standing on the deck). end= adds the fourth way the ruler itself
+           can stop: with no measurable end there is no threshold to lay gates off (#1287), and
+           the row reads why=measured end=abeam gates=0 rather than looking like it never ran. */
         if(logDue) {
             StaticBuilding *site = g.hsiSite();
-            printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=0 along=%s laid=0 drawn=0\n",
+            printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s end=%s gates=0 along=%s laid=0 drawn=0\n",
                    g.time, site ? site->display_name.c_str() : "",
                    hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
+                   hsi::endToken(a.read),
                    alongText(a.read).c_str());
             fflush(stdout);
         }
@@ -1409,11 +1412,12 @@ static void drawApproachGates(Game &g) {
            the pixels is [perf]'s draws= column. Paint pass only, like --dockhud-log. */
         StaticBuilding *site = g.hsiSite();
         const double out = glm::dot(a.hullPos - L.base, L.dir);
-        printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s gates=%d along=%s step=%.1f m "
+        printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s end=%s gates=%d along=%s step=%.1f m "
                "wide=%.1f m tall=%.1f m base=[%.3f %.3f %.3f] m dir=[%.4f %.4f %.4f] "
                "out=%.1f m near=%d laid=%d drawn=1\n",
                g.time, site ? site->display_name.c_str() : "",
                hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
+               hsi::endToken(a.read),   // "chosen" on every laid row: gateLadder() refuses else (#1287)
                L.count, alongText(a.read).c_str(), L.step, L.wide, L.tall,
                base.x, base.y, base.z, dd.x, dd.y, dd.z, out, L.nearGate, laid);
         fflush(stdout);

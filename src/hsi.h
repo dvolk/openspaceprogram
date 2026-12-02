@@ -80,6 +80,15 @@ struct Runway {
 inline constexpr double kGlideDeg = 3.0;
 /* Half-width of the on-course band, degrees. Same habit, same reason. */
 inline constexpr double kCourseDeg = 2.0;
+/* How far off the deck's abeam line a hull has to be before the instrument will say WHICH
+   end of the strip it is landing on (#1287). Tied to kCourseDeg on purpose: it is the same
+   "a hair" the localizer already declines to resolve. Inside it the sign of `out` decides the
+   runway number, which side of the centreline the bar sits on, and which threshold the gate
+   ladder hangs off -- and on a 650 km leg that hair is 22 km wide, so the coin flip is not a
+   rounding detail: Heathrow -> Frankfurt starts 0.2 deg from the line and used to change its
+   mind (RWY 20 -> 02, bar teleporting to the other edge of its box) 45 km in. Saying "I am
+   not landing on an end yet" is the answer that does not move. */
+inline constexpr double kEndChoiceDeg = kCourseDeg;
 /* What bends the glidescope needle to the edge of its box: degrees OF DEVIATION from the
    authored path, an instrument scale rather than another angle of the approach. It is NOT
    kGlideDeg. Reusing the path's own 3 deg as the full scale means the bar only reaches the
@@ -239,7 +248,14 @@ struct Read {
        two-digit habit on top of it -- the number that carries the direction so the panel
        does not have to imply it (#1243's runway/space-port complication). */
     double landHdgDeg = 0.0;
-    int designation = 0;   // 01..36; 0 when there is no strip to name
+    int designation = 0;   // 01..36; 0 when there is no strip to name, or no end to name (#1287)
+    /* Was the end above chosen on a measurable difference, or is this hull sitting within
+       hsi::kEndChoiceDeg of the deck's abeam line, where the two ends are closer together
+       than the card's own course hair (#1287)? The end still gets picked -- along, across
+       and the gates need one to be arithmetic about -- but nothing may be PRESENTED on it:
+       no runway number, no localizer side, no row of gates. On a 650 km leg the choice used
+       to flip 45 km in and teleport the bar; a refused answer is the one that does not move. */
+    bool endOk = true;
 
     /* Unit vector from the deck origin out toward this hull along the strip, i.e. the
        approach corridor. A hull flying IN to land travels -course. Everything above is
@@ -252,10 +268,19 @@ struct Read {
    because two callers need the SAME answer: measure(), and the approach ladder's gates
    (#1345), which must hang off the threshold the instrument is already measuring to rather
    than pick an end for themselves. `axis` goes in as the deck's long axis and comes out as
-   the direction from the deck out toward the hull (Read::course). */
-inline void deckRuler(const Runway &rw, const glm::dvec3 &rel,
+   the direction from the deck out toward the hull (Read::course).
+   It also answers "was there anything to choose?" (the return, and Read::endOk): an end is
+   picked either way, because the figures need one, but inside kEndChoiceDeg of the deck's
+   abeam line the pick is finer than the card's own hair and must not be shown (#1287). */
+inline bool deckRuler(const Runway &rw, const glm::dvec3 &rel,
                       glm::dvec3 &axis, glm::dvec3 &ref) {
-    double out = glm::dot(rel, axis);
+    const double along0 = glm::dot(rel, axis);
+    /* Compared against the range to the deck's MIDDLE rather than to the threshold, because
+       that is the figure the choice does not depend on: which end is nearer is the thing in
+       question, so the yardstick cannot be the answer to it. */
+    const bool endOk = std::fabs(along0)
+                    >= glm::length(rel) * std::sin(kEndChoiceDeg * (std::numbers::pi / 180.0));
+    double out = along0;
     if(out < 0.0) { axis = -axis; out = -out; }
     /* The ruler starts at the deck, not at the origin a strip is centred on: ksc_runway's
        middle sits 450 m inside its own deck, so measuring to the origin tells a hull 500 m
@@ -263,6 +288,7 @@ inline void deckRuler(const Runway &rw, const glm::dvec3 &rel,
        reference point walks with the hull instead, which keeps dist and along from going
        negative and the angles from folding past abeam. */
     ref = rw.origin + axis * std::min(out, rw.half);
+    return endOk;
 }
 
 /* #1341's reach test, in ONE spelling: does the deck's tangent plane still answer for a
@@ -309,7 +335,7 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
 
     const glm::dvec3 rel = hullPos - rw.origin;
     glm::dvec3 ref;
-    deckRuler(rw, rel, axis, ref);
+    r.endOk = deckRuler(rw, rel, axis, ref);
     r.course = axis;
     const glm::dvec3 relRef = hullPos - ref;
     r.dist = glm::length(relRef);
@@ -370,7 +396,9 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
     r.landHdgDeg = wrapAngleToPositive(
         std::atan2(-glm::dot(axis, east), -glm::dot(axis, north))) * r2d;
     const int num = (int)std::lround(r.landHdgDeg / 10.0);
-    r.designation = num == 0 ? 36 : num;
+    /* A runway's number names the END being landed on, so with no measurable end there is no
+       number -- 0 is already what this field means by "nothing to name" (#1287). */
+    r.designation = r.endOk ? (num == 0 ? 36 : num) : 0;
 
     /* The ground track goes in the HULL's plane, like bearDeg above, because that is where
        it is drawn: the rose turns by g.hud.view.heading, which render.cpp reads at the hull,
@@ -440,9 +468,11 @@ inline double gateStep(double out) {
 struct GateLadder {
     /* False when there is no path to lay gates on: a site that authors no funnel (a
        space-port pad -- a rocket comes down a curve, #1341's argument), a hull over the
-       deck's own length, where there is no extension line yet (#1246, kMeasureFloorM), or a
+       deck's own length, where there is no extension line yet (#1246, kMeasureFloorM), a
        hull further out than the plane reaches -- the same refusal that strikes out the
-       glidescope bar (#1341), asked of planeReaches() so the two cannot diverge.
+       glidescope bar (#1341), asked of planeReaches() so the two cannot diverge -- or a hull
+       for which the strip has no measurable end (#1287: the gates would hang off a threshold
+       the card refuses to name).
        Laid whenever the strip authors a funnel and the hull is measurable against it -- even
        when the card is shouting that the hull is nowhere ON it. Measured: a hull 23 km out
        and 70 km up has its glidescope bar pinned at the bottom of its box with four
@@ -484,7 +514,10 @@ inline GateLadder gateLadder(const Runway &rw, const glm::dvec3 &hullPos) {
     const glm::dvec3 up = glm::normalize(rw.up);
     glm::dvec3 axis = glm::normalize(rw.axis);
     glm::dvec3 ref;
-    deckRuler(rw, hullPos - rw.origin, axis, ref);   // axis comes back pointing out toward the hull
+    /* No measurable end to hang a funnel off (#1287). The gates would stand on a threshold
+       the card refuses to name, and #1345's whole rule is that the ladder and the bar either
+       both answer or neither does. */
+    if(!deckRuler(rw, hullPos - rw.origin, axis, ref)) return L;
     /* `along` and `above` the same way measure() computes them, so the ladder's step and
        the card's figures are measured off the same threshold. */
     const double along = glm::dot(hullPos - ref, axis);
@@ -679,7 +712,7 @@ inline const char *funnelToken(const Read &r) {
        0.6 m in the next, so a word keyed off it goes red or green by where the flight happens
        to end, against a floor of 1.0. That is the other reason `along` cannot be the
        discriminator. What does separate them is distance to the deck against the strip's own
-       scale -- 7.6 km or 2 m, on any run. Note it
+       scale -- 7.6 km or 2 m, on any run. Note that it
        is the 3-D dist, so the boundary is a sphere of radius half around the near point rather
        than a footprint of the deck: a hull 460 m straight above ksc_runway's threshold counts
        as off it. That is deliberate -- past that height the bar is pegged for the same reason
@@ -687,6 +720,13 @@ inline const char *funnelToken(const Read &r) {
     if(r.why == Read::Measured && !r.glideOk && r.dist > r.half) return "outofreach";
     return "authored";
 }
+
+/* Whether this row may claim an END at all (#1287), in the word the [hsi] and [gatehud] rows
+   share: "chosen" when one threshold is nearer by more than hsi::kEndChoiceDeg's hair,
+   "abeam" when it is not. `why=measured end=abeam` is an ordinary row: the range, the place
+   mark, the closing and the ETA all still answer -- it is the end-dependent figures (the
+   runway number, the side of the centreline, the gate ladder) that refuse. */
+inline const char *endToken(const Read &r) { return r.endOk ? "chosen" : "abeam"; }
 
 /* How a verdict is SAID, one table for the token a test greps and the sentence a pilot
    reads (the kDockWhy pattern in vehicle.cpp: two spellings of one refusal is how a

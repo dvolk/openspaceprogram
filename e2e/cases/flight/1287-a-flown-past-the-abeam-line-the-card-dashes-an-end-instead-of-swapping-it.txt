@@ -1,0 +1,86 @@
+NAME flown-past-the-abeam-line-the-card-dashes-an-end-instead-of-swapping-it
+CLAIM A hull flown across a strip's abeam line gets its runway designation, localizer bar and off-scale chevrons DASHED through the stretch where the two ends sit closer together than the card's own course hair, so the bar never jumps to the other edge of its box; it names an end on both sides of that stretch, and the two ends it names are different.
+KIND invariant
+# #1287, whose symptom is a mid-flight teleport. Walking the straight line Heathrow ->
+# Frankfurt, `out` (the along-distance about the deck's middle that decides which end is
+# nearer) runs -3163 m at Heathrow, 0 at 7 % of the route, +871 m at 10 %: the pick flips ~45 km
+# into a 650 km flight, and with it the designation (20 -> 02) and the localizer bar, pegged
+# hard LEFT then pegged hard RIGHT. The ticket's own words for why that is the worst thing this
+# instrument can do: "For a FLY TO THE NEEDLE instrument, having the needle teleport is the worst
+# possible thing -- the correction the card asked for a second ago was the opposite one."
+#
+# THE LAW, which this case watches being applied and then withdrawn. hsi::deckRuler() names an
+# end only when |out| >= range * sin(hsi::kEndChoiceDeg), with kEndChoiceDeg = kCourseDeg = 2 deg
+# -- the same hair the localizer bar already refuses to resolve. Read::endOk carries the verdict
+# to every painter. Inside the wedge the strip's LINE stays, and so do the range, the bearing,
+# the place lozenge, closing and the ETA; the END's marks go: rwy=0, the localizer bar struck out
+# with the same diagonal as a refused glidescope, its off-scale chevrons off, the approach-gate
+# ladder empty, and the strip's stroke drawn at one weight instead of leaning toward an end.
+#
+# WHY THIS BED RATHER THAN 1291-a's. flight/1291-a sits 653 km out on an Earth leg that starts
+# 0.2 deg off Frankfurt's abeam line, so EVERY row there is refused: that pins the steady state
+# and nothing else. It cannot tell a law that refuses at the right moment from one that refuses
+# always, and it never shows the transition the ticket is about. This bed crosses the wedge, so
+# it pins both edges -- that the card refuses inside, and that it answers again outside, on both
+# sides, with a different end on each side.
+#
+# THE BED. ksc_runway's deck stands at lat 0.34377, lon 270.03819, running east-west (axis
+# azimuth 085/265, authored half 450 m -- res/data/ksp_launch_sites.json). Kerbin's radius is
+# 600000 m, so a degree of latitude is 10472 m: 4 km south of the deck's middle is lat -0.0381,
+# and 500 m back along the strip is lon 269.9904. Heading 090 -- east, along the strip -- which
+# walks the hull through the abeam plane at right angles; 27 s of flight takes it ~1.3 km along,
+# from 650 m west of the plane to 690 m east. The row figures: across= reads +3997 in the west
+# group and -4093 in the east one, above= +5687 falling to +2530 (the bed starts at 6000 m and
+# the hull comes down), so dist= goes 6954 -> 4818 -- the range is the hypotenuse, which is why
+# the 4 km of side shows up as 7 km of range.
+#
+# THE WEDGE, in the figures the row prints. At the crossing the range is ~6.7 km, so the law's
+# edge sits at |out| = 6.7 km * sin 2 deg = 233 m of along, and the hull walks that at a few tens
+# of m per half-second tick: 17 ticks came out end=abeam, bounded by end=chosen on both sides.
+# Note the bed's speed=40 is what the loader is ASKED for, not what the hull keeps: it accelerates
+# and descends across the run (sink= +29 -> +171 m/s), and the tick count is what it is. The pins
+# below ask for 8 rather than 17 because the flight model is not tick-reproducible, and 8 is
+# enough that a wedge which failed to open cannot satisfy them.
+#
+# WHY THE PIXELS AND NOT THE ANGLE. Inside the wedge the raw signed figures still print, and two
+# of them change sign at the axis flip -- across= and off= both go from + to - because they are
+# resolved on the CHOSEN axis, which is the very mechanism that teleported the bar. They are the
+# strip's measurements and hsi.h keeps measuring; what stops is the drawing. So this case pins
+# latx=, the bar's drawn offset (#1253's rule: a case is blind to a mark it cannot read a pixel
+# for), and treats the end as the switch it is: biconditionals, so a bar with no named end is as
+# red as a named end with no bar.
+ARGS --hsi-log --time-accel 1 --timeout 30 --startship racer,res/ships/racer.json,Kerbin,flying-low,lat=-0.0381,lon=269.9904,alt=6000,speed=40,heading=90
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1700,"Target/HSI"
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
+ARGS --ui-list 5000
+EXPECT [uilist] window="HSI" label="racer -> KSC runway"
+CHECK sum(1 for r in hsi if r["why"] == "measured") >= 45
+# The three groups exist, in that order, and there is exactly one wedge: two changes of end
+# between consecutive measured ticks. Motion along the strip is monotone here, so a tick cannot
+# enter and leave the wedge twice.
+CHECK sum(1 for r in hsi if r["end"] == "abeam") >= 8
+CHECK sum(1 for a, b in zip(hsi, hsi[1:]) if a["why"] == "measured" and b["why"] == "measured" and a["end"] != b["end"]) == 2
+# What a refused end costs, tick by tick -- and the other direction too, because a row that names
+# an end and then draws no bar is the card hedging instead of answering.
+CHECK all((r["rwy"] == 0) == (r["end"] == "abeam") for r in hsi if r["why"] == "measured")
+CHECK all((r["latx"] is None) == (r["end"] == "abeam") for r in hsi if r["why"] == "measured")
+CHECK all((r["osln"] is None) == (r["end"] == "abeam") for r in hsi if r["why"] == "measured")
+# The teleport itself: two consecutive ticks that both name an end never put the bar on opposite
+# edges of the box. On the old code the crossing produced exactly that -- adjacent ticks, both
+# naming an end, latx=-61 then latx=+61. The biconditionals above stop this pin being satisfied
+# by refusing everything.
+CHECK all(a["latx"] * b["latx"] > 0.0 for a, b in zip(hsi, hsi[1:]) if a["end"] == "chosen" and b["end"] == "chosen")
+# And the wedge sits between two DIFFERENT ends -- 09 while the hull stands west of the plane, 27
+# once it is east -- so this is not a law refusing a distinction that was never there. Measured
+# 9 and 27, which is the ticket's 20 -> 02 with a refusal where the flip used to be silent.
+CHECK len(set(r["rwy"] for r in hsi if r["why"] == "measured" and r["rwy"] != 0)) == 2
+# What the refusal does NOT take away. The strip is still there at 4 km of side and 5 km of
+# height, its line still crosses the card, and the card still says where the deck lies.
+CHECK all(4700.0 < r["dist"] < 7100.0 for r in hsi if r["why"] == "measured")
+CHECK all(abs(r["hdg"] - 85.0) % 180.0 < 0.6 for r in hsi if r["why"] == "measured")
+CHECK sum(1 for r in hsi if r["place"] is not None) >= 45
+CHECK all(r["bear"] is not None and r["closing"] is not None for r in hsi if r["why"] == "measured")
+FORBID error:
+FORBID FAILED

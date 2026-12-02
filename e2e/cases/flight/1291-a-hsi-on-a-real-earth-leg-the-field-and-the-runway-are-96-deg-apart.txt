@@ -27,12 +27,14 @@ KIND invariant
 # empty hsi list.
 #
 # WHAT THE CARD SAYS ON EVERY MEASURED TICK, which is the point of the whole thing. The strip's
-# LINE is at 196.6 (runway 20, the end that hull would land on), the place mark is at 100.7 --
-# and the hull is flying at 100, so the lozenge sits under the index, at the top of the card,
-# where the pilot is already looking. Two marks, 96 deg apart, one of them answering "which way
-# is the airport" and the other "which way would a landing be flown". On Kerbin no bed can show
-# both at once: flight/1243-b is straight in, so its two answers ARE the same number, and
-# flight/1286-a is 5.2 km to the side.
+# LINE is at 196.6, the place mark is at 100.7 -- and the hull is flying at 100, so the lozenge
+# sits under the index, at the top of the card, where the pilot is already looking. Two marks,
+# 96 deg apart, one of them answering "which way is the airport" and the other "which way would
+# a landing be flown". On Kerbin no bed can show both at once: flight/1243-b is straight in, so
+# its two answers ARE the same number, and flight/1286-a is 5.2 km to the side. Note the word
+# LINE: the ticket's headline pair is a heading, and a heading is a property of the whole strip.
+# Which END of it this hull would land on is a separate question, and 653 km out it has no
+# answer -- that is #1287, pinned with the localizer's below.
 #
 # THE VERTICAL HALF IS PINNED AS REFUSED, which is what #1341 changed. These rows used to read
 # `glide=-26294`, `cdig=-1.00`, `osgn=4` -- a hull at 8000 m, 25.6 km BELOW a runway's tangent
@@ -66,11 +68,11 @@ CHECK all(r["pad"] == "Frankfurt" for r in hsi if r["why"] == "measured")
 # ~113 m of the 653 km every second (clos= prints +116.7 falling to +112.8). Measured 653318.8
 # m at the first measured row and 652794.4 at the last.
 CHECK all(650000.0 < r["dist"] < 656000.0 for r in hsi if r["why"] == "measured")
-# The strip: its own heading, the approached end, the designation. 196.6 and RWY 20 on every
-# tick, because a runway's heading is a property of the runway (#1289 kept it in the deck's
-# plane for exactly this reason). This is the figure the four quoted comments call 196.6.
+# The strip: its own heading. 196.6 on every tick, because a runway's heading is a property of
+# the runway (#1289 kept it in the deck's plane for exactly this reason). This is the figure the
+# four quoted comments call 196.6. Its DESIGNATION is a different matter -- it names an END, and
+# 653 km out there is no end to name; that law is pinned with the localizer's, below.
 CHECK all(abs(r["hdg"] - 196.6) < 0.1 for r in hsi if r["why"] == "measured")
-CHECK all(r["rwy"] == 20 for r in hsi if r["why"] == "measured")
 # The place. 100.7 with the hull 1.5 km east of the named spot; 99.9 for a hull parked at the
 # Heathrow spawn the ticket quoted, which is why this is a band rather than a figure. The band
 # is 1.5 deg wide and the two marks are 96 apart, so it cannot hide the claim.
@@ -99,16 +101,24 @@ CHECK all(r["trk"] is not None and abs(r["trk"] - r["viewhdg"]) < 4.0 for r in h
 # place=+2,-175 against crab=-8,-159, 19 px apart on a 204 px rose.
 CHECK all(abs(r["trk"] - r["bear"]) < 5.0 for r in hsi if r["trk"] is not None and r["bear"] is not None)
 CHECK all((r["place"][0] - r["crab"][0]) ** 2 + (r["place"][1] - r["crab"][1]) ** 2 < (0.15 * r["rad"]) ** 2 for r in hsi if r["place"] is not None and r["crab"] is not None)
-# The localizer is still the localizer, and at this range it is blunt rather than subtle: 652.7
-# km ACROSS the extension line and 13.1 km along it is 88.85 deg of course error, 44 full
-# scales of it, so the bar is pinned at its edge with four chevrons outside the box. Nothing
-# here is broken -- it is the correct answer to "would I be landing on this runway right now",
-# asked from England of a runway in Germany. Printed because the strip's half of the card is
-# what a reader might otherwise assume the place mark replaced.
+# The localizer, REFUSED -- and this bed is the shape #1287 was filed for. The hull sits 13.1 km
+# ALONG the extension of the end the arithmetic picked and 652.7 km ACROSS it: off=+88.85 deg of
+# course error, 44 full scales of it, which puts it ~1.15 deg the wrong side of the strip's abeam
+# line. hsi::kEndChoiceDeg is 2 deg -- the card's own course hair -- and 2 deg of a 653 km range
+# is ~23 km of along, so the card is being asked to name a threshold on a difference finer than
+# the angle it already refuses to resolve. The sign that names one (the sign of `along` taken
+# about the deck's middle) is exactly the thing #1287 caught walking over mid-flight. These rows
+# used to read `rwy=20`, `cdil=-1.00`, `latx=-61`, `osln=4`: a bar pegged to one edge with four
+# chevrons of emphasis, asking for the opposite correction the instant the sign flipped. Now the
+# bar, its latch and its chevrons all refuse, and the dash follows the DRAW rather than the flag
+# -- which is why latx= dashes alongside cdil=. What stays is the measurement the bar was built
+# out of: off=+88.85 is a true angle inside the deck's own plane, and it is the figure saying the
+# strip's ruler has not gone anywhere just because its END has.
 CHECK all(r["off"] > 85.0 and r["off"] < 92.0 for r in hsi if r["why"] == "measured")
-CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
-CHECK all(r["latx"] < 0.0 for r in hsi if r["why"] == "measured")
-CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
+CHECK all(r["end"] == "abeam" for r in hsi if r["why"] == "measured")
+CHECK all(r["rwy"] == 0 for r in hsi if r["why"] == "measured")
+CHECK all(r["cdil"] is None and r["latx"] is None for r in hsi if r["why"] == "measured")
+CHECK all(r["oslax"] is None and r["osln"] is None for r in hsi if r["why"] == "measured")
 # The vertical half, REFUSED rather than answered (#1341). Frankfurt authors a 3 deg funnel --
 # it is a RUNWAY, so funnel= is not "none" -- and the plane it authored stopped reaching this
 # hull a very long way back. Read as the ratio hsi.h uses: 13.1 km of along gives a full scale
@@ -120,12 +130,14 @@ CHECK all(r["osln"] == 4 for r in hsi if r["why"] == "measured")
 CHECK all(r["funnel"] == "outofreach" for r in hsi if r["why"] == "measured")
 CHECK all(r["glide"] is None and r["cdig"] is None and r["glidy"] is None for r in hsi if r["why"] == "measured")
 CHECK all(r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
-# The two axes, told apart rather than swept away together. The localizer's figure is an angle
-# inside the deck's own plane -- this hull really is 88.85 deg off the extended centreline of a
-# runway in Germany -- so it has no plane-against-sphere problem to run out of, and its stack
-# stays up. The glidescope's figure is a HEIGHT above a plane, and that is the one that has
-# left the ground behind. osln=4 above stands while osgn= dashes below; if a later change
-# dashes both, or answers neither, those two pins are what say so.
+# TWO REFUSALS THAT STAY TOLD APART. This bed now strikes both axes, and the row says which is
+# which in words rather than by the absence of a figure: funnel=outofreach for the vertical (a
+# plane that stopped reaching) and end=abeam for the horizontal (a strip with no nearer end). The
+# pair used to be one answered and one refused, and that combination is pinned where it still
+# happens -- flight/1286-a, 7.7 km out, where the localizer reads cdil=-1.00 / latx=-61 / osln=4
+# while cdig=/glidy=/osgn= dash under funnel=outofreach. If a later change sweeps both axes away
+# together, or answers an axis the card has struck, 1286-a goes red on the answer and this case
+# goes red on the refusal.
 # And the raw plane figures stay printed, because refusing the advice is not deleting the
 # measurement: measured above -25609.5 .. -25794.2 and path -62.94 .. -63.07 across the run's
 # 10 measured rows. A case reading those with funnel=outofreach knows what they are worth.

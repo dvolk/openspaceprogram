@@ -1054,6 +1054,10 @@ HSI_RE = re.compile(
     # The funnel verdict (#1341): authored / outofreach / none. Optional so a log from a binary
     # that predates it still parses -- it then reads None, which is none of the three words.
     r"(?:\s+funnel=([a-z]+))?"
+    # Which END the row is allowed to claim (#1287): "chosen", or "abeam" when the two
+    # thresholds are closer together than the card's own course hair. Optional so a log from a
+    # binary that predates it parses -- it then reads None.
+    r"(?:\s+end=([a-z]+))?"
     # The ETA corner (#1347): the estimate in sim seconds, and the clock time the corner
     # actually showed ("07:21", or "07:21+1" a day out). Optional as a pair so a log from a
     # binary that predates it parses. eta_at= dashes on its own when an estimate exists but is
@@ -1079,6 +1083,7 @@ HSI_RE = re.compile(
 # it did.
 GATEHUD_RE = re.compile(
     r"\[gatehud\]\s+t=([\d.]+)s\s+site=\"([^\"]*)\"\s+why=([a-z]+)\s+funnel=([a-z]+)"
+    r"(?:\s+end=([a-z]+))?"          # #1287: "abeam" is a laid-ladder refusal
     r"\s+gates=(\d+)\s+along=(?:([-\d.e+]+) m|-)\s+"
     r"(?:step=([-\d.e+]+) m wide=([-\d.e+]+) m tall=([-\d.e+]+)"
     r" m base=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] m"
@@ -2583,7 +2588,7 @@ def parse_hsi(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel,
+         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel, end,
          eta, eta_at, t) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
@@ -2622,12 +2627,19 @@ def parse_hsi(out):
             # the only field that separates a site with no funnel from a funnel whose tangent
             # plane stopped being a ruler at this distance.
             "funnel": funnel,
+            # Which end of the strip this row may claim (#1287): "chosen", or "abeam" when a
+            # hull sits within hsi::kEndChoiceDeg of the deck's abeam line and picking a
+            # threshold is finer than the card's own hair. The row is still `why=measured` --
+            # dist, the place mark, closing and the ETA answer -- but rwy reads 0, cdil/cdig
+            # dash and no gates are laid. That is the difference between an instrument that
+            # changed its mind mid-flight and one that declined to choose.
+            "end": end,
             # The ETA corner (#1347). `eta` is the estimate in sim seconds -- dist/closing,
             # computed by hsi::etaSeconds -- and None when the hull is not closing or is closing
             # under hsi::kTrackFloorMps. `eta_at` is the STRING the card's bottom-right corner
             # actually painted ("07:21", "07:21+1"), which is the only way a case sees the
             # calendar half of the feature; it also goes None when an estimate exists but sits
-            # more than kEtaMaxDays of the clock ahead, so a case reading one field and not the
+            # more than kEtaMaxClockDays of the clock ahead, so a case reading one field and not the
             # other is reading the estimate rather than the corner.
             "eta": num(eta),
             "eta_at": None if eta_at in (None, "-") else eta_at,
@@ -2646,10 +2658,10 @@ def parse_gatehud(out):
     (hsi::planeReaches)."""
     rows = []
     for m in GATEHUD_RE.finditer(out):
-        (t, site, why, funnel, gates, along, step, wide, tall, bx, by, bz,
+        (t, site, why, funnel, end, gates, along, step, wide, tall, bx, by, bz,
          dx, dy, dz, out_m, near, laid, drawn) = m.groups()
         rows.append({
-            "t": float(t), "site": site, "why": why, "funnel": funnel,
+            "t": float(t), "site": site, "why": why, "funnel": funnel, "end": end,
             "gates": int(gates),
             # The HSI card's distance along the deck, printed on both arms so a case can pin
             # WHERE the ladder switches on. None when the row dashed it (no strip measured)

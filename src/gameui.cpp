@@ -6966,6 +6966,8 @@ struct HsiDrawn {
     bool roll = false;      // the bank pointer
     double rollPtr = 0.0;   // its bearing right of the index, capped at kRollLimitDeg
     double rollX = 0.0;     // and where that landed, offset from the card's centre
+    bool lat = false;       // the localizer bar went up at all (false = struck out: the strip
+                            // has no measurable end -- #1287)
     double latX = 0.0;      // the localizer bar, offset from the centre
     bool latOff = false;    // ...and whether it is past the edge because it was CLAMPED (#1255)
     double latOffX = 0.0;   // the outermost off-scale chevron's apex, same origin as latX
@@ -7004,7 +7006,9 @@ struct HsiDrawn {
    course  the strip's LINE across the card at landHdgDeg - heading: which way a landing at
            the approached end is flown, and its reciprocal which way a landing at the other
            end is. The approached half is drawn at full weight and the other faint, since
-           which end measure() chose is the fact the designation carries. It is a line
+           which end measure() chose is the fact the designation carries -- and when
+           measure() says that choice is not measurable (#1287) both halves carry the same
+           weight, because the fact they were carrying is the one being refused. It is a line
            through the centre, headed at neither: the head this stroke used to wear got read
            as a place, and fairly -- a stroke with an arrowhead on one end, on a compass card,
            starting at the ship's own mark, is a place pointer to the eye whatever the painter
@@ -7144,8 +7148,20 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
            now it points 97 deg away from the airport. With the place marked for real, on the
            ring just below, a headed stroke is also no longer needed to say "a direction". */
         const double relCourse = h.landHdgDeg - hdg;
-        dl->AddLine(hsiAt(c, R, relCourse + 180.0, 0.80), c, courseFaint, lw);
-        dl->AddLine(c, hsiAt(c, R, relCourse, 0.80), courseCol, lw + 0.5f);
+        if(h.endOk) {
+            dl->AddLine(hsiAt(c, R, relCourse + 180.0, 0.80), c, courseFaint, lw);
+            dl->AddLine(c, hsiAt(c, R, relCourse, 0.80), courseCol, lw + 0.5f);
+        } else {
+            /* The LINE survives -- a strip's azimuth is measurable from 650 km -- but the
+               weight is the only mark left on this card that says which END measure() picked,
+               and #1287 refuses that pick. Left alone it swaps halves at the abeam crossing:
+               the same two pixels, one second apart, with the bright half on the far side,
+               which is the "the sim changed its mind about where the runway is" the ticket was
+               filed from. One stroke, both directions alike: a line headed at neither, which
+               is what #1286 removed the arrowhead to be. */
+            dl->AddLine(hsiAt(c, R, relCourse + 180.0, 0.80), hsiAt(c, R, relCourse, 0.80),
+                        courseCol, lw);
+        }
 
         if(h.placeOk) {
             /* The way to it: an open lozenge straddling the rose ring, at the bearing the
@@ -7201,21 +7217,51 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
        [hsi] line use that, so the log says where the bar is rather than where a formula
        about the card says it should be: latx=/glidy= are offsets from the centre, and a
        mirrored draw shows up as a sign change in them while every other number holds. */
-    const float latX = c.x + (float)needleLat * CB;
-    dl->AddLine(ImVec2(latX, c.y - CB), ImVec2(latX, c.y + CB), barCol, lw + 1.0f);
-    drawn.latX = (double)latX - c.x;
-    if(h.glideOk) {  // which already carries "a funnel is authored": hsi::Read's glideOk
+    if(h.endOk) {
+        const float latX = c.x + (float)needleLat * CB;
+        dl->AddLine(ImVec2(latX, c.y - CB), ImVec2(latX, c.y + CB), barCol, lw + 1.0f);
+        drawn.lat = true;
+        drawn.latX = (double)latX - c.x;
+    } else {
+        /* #1287: no measurable end, so no side. The centreline is a LINE out from the deck,
+           while the bar answers which way to move OFF it, which needs an end to be off the end
+           of: on a 650 km leg 0.2 deg from the strip's abeam line the two thresholds are
+           closer together than hsi::kEndChoiceDeg, and this bar used to teleport between the
+           box's edges 45 km into the flight -- asking for the opposite correction to the one it
+           asked a second ago. Slashed with the SAME diagonal as a refused glidescope below, so
+           two refused axes are one struck-out box rather than an X, and the latch goes with the
+           bar for the reason #1272's comment gives. */
+        g.hud.hsi_off_lat.reset();
+        dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
+    }
+    /* glideOk already carries "a funnel is authored": hsi::Read's glideOk. endOk joins it
+       because a funnel belongs to an END (#1287) -- abreast of the strip there is a 3 deg path
+       and no reason to call it THAT end's.
+       Honest about what the term is worth: no hull in the shipped corpus can reach it. Abreast
+       means |out| < range * sin(kEndChoiceDeg), and measure()'s `along` is |out| minus the
+       deck's own half, so planeReaches() sees an along of at most range * (sin 2 deg) - half;
+       its own edge is along * tan(kGlideCdiDeg) against the plane's stand-off, ~range^2 / 2(R+h),
+       which closes at range ~ 2(R+h) sin(kEndChoiceDeg) tan(kGlideCdiDeg) = 731 m on Kerbin --
+       at which range the deck would have to be under 25 m long to leave any along at all. Every
+       shipped runway deck is hundreds of metres, and the family's 27 abreast rows all read
+       funnel=outofreach, so the reach rule strikes this axis first and mutating endOk out of
+       this condition changes nothing a test can see. It stays because it states the rule --
+       the bar's sentence is "metres above THIS threshold's path" -- rather than resting on the
+       arithmetic coincidence, and #1285 is exactly the ticket that would move the reach edge. */
+    if(h.glideOk && h.endOk) {
         const float glideY = c.y + (float)needleGlide * CB;
         dl->AddLine(ImVec2(c.x - CB, glideY), ImVec2(c.x + CB, glideY), barCol, lw + 1.0f);
         drawn.glide = true;
         drawn.glideY = (double)glideY - c.y;
     } else {
-        /* This axis has no answer, for one of two reasons: the site authors no funnel at all
+        /* This axis has no answer, for one of three reasons: the site authors no funnel at all
            (a space-port pad -- a rocket comes down a curve, and "212 m below the 3 deg path"
-           would be advice nobody authored), or its funnel is a tangent plane that stopped
+           would be advice nobody authored), its funnel is a tangent plane that stopped
            reaching this hull a long way back (#1341: 653 km out over England that plane stands
            33.5 km ABOVE the ground it is over, so a hull at 8000 m read 25.6 km BELOW a
-           runway, this bar pegged and four chevrons on the end of it). hsi::kGlideCdiDeg's
+           runway, this bar pegged and four chevrons on the end of it), or the hull is abreast
+           of the strip, where there is an end picked but none to name (#1287).
+           hsi::kGlideCdiDeg's
            comment derives the edge -- where the plane's own error reaches one full scale of
            the bar, which on the centreline is 21 km on Kerbin and 222 km on Earth.
            Slashed corner to corner either way rather than left blank or parked mid-box: a line
@@ -7266,7 +7312,8 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
        hsi::chevronCount directly: past full scale the mark comes out and lets go a
        tenth back inside it, so a pilot hand-flying the line gets a steady mark instead
        of one that blinks at the control loop's period. `room` still caps what fits. */
-    const int latN = std::min(g.hud.hsi_off_lat.mark(hsi::deflectLat(h)), room);
+    const int latN = h.endOk
+                   ? std::min(g.hud.hsi_off_lat.mark(hsi::deflectLat(h)), room) : 0;
     if(latN > 0) {
         const float s = needleLat >= 0.0 ? 1.0f : -1.0f;
         for(int i = 0; i < latN; i++) {
@@ -7530,7 +7577,7 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         else { snprintf(rolls, sizeof rolls, "-"); }
         char cdils[16] = "-", cdigs[16] = "-", ctors[32] = "-", rads[16] = "-";
         char latxs[16] = "-", glidys[16] = "-", ptrs[16] = "-", rollxs[16] = "-";
-        char glides[16] = "-", funnels[16] = "none";
+        char glides[16] = "-", funnels[16] = "none", ends[16] = "-";
         char oslaxs[16] = "-", osglys[16] = "-", oslns[16] = "-", osgns[16] = "-";
         char crabs[32] = "-";
         char bears[16] = "-", places[32] = "-";
@@ -7551,12 +7598,25 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            went up -- the same gate as glidy=, so the figure and the pixel it came from cannot
            disagree about whether the axis was answered. */
         snprintf(funnels, sizeof funnels, "%s", hsi::funnelToken(h));
+        /* end= says whether this row may claim an END of the strip at all (#1287):
+           "chosen", or "abeam" -- within hsi::kEndChoiceDeg of the deck's abeam line, where
+           picking a threshold is finer than the card's own hair. The runway number is 0
+           there, and the two bars and the gate ladder refuse with it; dist, the place mark,
+           closing and the ETA still answer. */
+        if(h.why == hsi::Read::Measured) {
+            snprintf(ends, sizeof ends, "%s", hsi::endToken(h));
+        }
         if(drawn.glide) { snprintf(glides, sizeof glides, "%+.1f", h.glideErr); }
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
             snprintf(rads, sizeof rads, "%.0f", drawn.rad);
-            snprintf(latxs, sizeof latxs, "%+.0f", drawn.latX);
-            snprintf(cdils, sizeof cdils, "%+.2f", needleLat);
+            /* Both the pixel and the fraction follow the BAR, the way glide=/glidy=/cdig= do:
+               when the axis is struck out there is no needle to have a position, and a figure
+               for it would be the log claiming something the card refused to draw (#1287). */
+            if(drawn.lat) {
+                snprintf(latxs, sizeof latxs, "%+.0f", drawn.latX);
+                snprintf(cdils, sizeof cdils, "%+.2f", needleLat);
+            }
             if(drawn.glide) {
                 snprintf(glidys, sizeof glidys, "%+.0f", drawn.glideY);
                 snprintf(cdigs, sizeof cdigs, "%+.2f", needleGlide);
@@ -7585,13 +7645,13 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
                " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
                " at=%.0f,%.0f size=%.0f,%.0f oslax=%s osgly=%s osln=%s osgn=%s"
-               " bear=%s place=%s funnel=%s eta=%s eta_at=%s t=%.1fs\n",
+               " bear=%s place=%s funnel=%s end=%s eta=%s eta_at=%s t=%.1fs\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
                hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, glides, h.landHdgDeg, h.designation,
                h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
                ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
-               oslaxs, osglys, oslns, osgns, bears, places, funnels, etas, etats,
+               oslaxs, osglys, oslns, osgns, bears, places, funnels, ends, etas, etats,
                g.time);
     }
 }
