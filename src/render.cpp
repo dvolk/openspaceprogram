@@ -1407,7 +1407,7 @@ static void drawApproachGates(Game &g) {
            with gates=: it is the one way stdout can see the LOOP bound, so a painter that
            walked the rung's ten instead of the cut count reddens a CHECK instead of logging
            four and drawing ten (verified by mutation -- without this column that mutant walks
-           all three e2e cases green).
+           all four gate cases green: 1345-a/b/c, and 1346-a, which sits inside the reach).
            drawn= is this function's decision, not a GPU receipt: the closest stdout gets to
            the pixels is [perf]'s draws= column. Paint pass only, like --dockhud-log. */
         StaticBuilding *site = g.hsiSite();
