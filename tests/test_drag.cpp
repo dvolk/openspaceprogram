@@ -4153,9 +4153,15 @@ static void test_partCd() {
 static void test_surfaceFormCdA() {
     printf("== surfaceFormCdA: a plate's three ways to meet the flow (#559) ==\n");
 
-    // wing_r2h2 exactly: 8 m2 of planform, 0.1 x 2 m of edge, profile cd 0.03,
-    // blunt 1.0. These are the catalogue's numbers, so a drift in either shows up here.
-    const double S = 8.0, edge = 0.2, fwd = 0.03, side = 1.0, bwd = 0.03;
+    /* The shipped `wing` def (mesh wing_r2h2) -- 8 m2 of planform, a 0.1 x 2 m edge, a
+       0.01 profile cd, blunt 1.0 -- copied here, because this binary links only the code
+       it tests and cannot read res/data/parts.json. A copy is what goes stale: these sat
+       at profile cd 0.03, the value the catalogue carried until a18b0d96 moved every
+       shipped surface to 0.01, for six weeks while the comment above them claimed they
+       were the catalogue's own numbers. test_aerosweep's
+       test_the_shipped_wing_meets_the_flow_three_ways reads the real file, so a drift
+       reddens THERE and this fixture is the thing that has to catch up. */
+    const double S = 8.0, edge = 0.2, fwd = 0.01, side = 1.0, bwd = 0.01;
 
     // Chordwise: the profile cd on the planform, and no plate term at all.
     CHECK_REL(surfaceFormCdA(S, edge, fwd, side, bwd,  1.0, 0.0), S * fwd, 1e-12,
@@ -4546,8 +4552,8 @@ static void test_wind_profile() {
    bands, and the bands have to be a table the loader's own laws accept. */
 static void test_wind_generate() {
     const std::vector<WindLevel> col = { {0.0, 5.0, 0.0}, {11000.0, 40.0, 0.0} };
-    /* THREE REGIMES, typed once (#778). These are NOT the catalogue's numbers, and this test
-       cannot see the catalogue: test_drag links only the code it tests, so there is no
+    /* THREE REGIMES, typed once (#778). These are NOT the shipped worlds' figures, and this test
+       cannot see that catalog: test_drag links only the code it tests, so there is no
        load_system() here to read a body's spin from. What the three pick is the regime the law
        cares about -- rotation irrelevant (Ro ~ 11), rotation absolute (Ro ~ 0.0016), and the
        in-between where the Rhines scale asks for a belt count the 64-row budget can still hold

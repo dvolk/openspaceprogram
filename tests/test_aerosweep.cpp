@@ -1722,6 +1722,79 @@ static void test_the_lifting_body_pair_is_fitted() {
                             "measured something");
 }
 
+/* THE SHIPPED WING, MET THREE WAYS (#559, #1214). Both aero rigs in this file and
+   test_drag's surfaceFormCdA rig quote "the shipped wing" as a fixture, and a fixture
+   does not move when parts.json does -- test_drag's copy sat at a 0.03 profile cd for six
+   weeks after a18b0d96 moved every shipped surface to 0.01, under a comment claiming the
+   numbers were the catalogue's. So this one reads the file: take the anchors the loader
+   actually holds, run them through the same surfaceFormCdA call src/vehicle.cpp makes, and
+   pin what a wing is FOR -- cheap chordwise, dear face-on, nearly nothing along its span.
+   The values are invariants with a shape, not goldens: parts.json is already pinned
+   byte-for-byte against gen_parts.py by `make test-parts`, so what belongs here is the
+   relationship a hand-authored anchor could break. */
+static void test_the_shipped_wing_meets_the_flow_three_ways() {
+    printf("== #559 on the shipped wing: the catalog's own anchors ==\n");
+    PartsCatalog cat;
+    try {
+        cat = load_parts_catalog("res/data/parts.json");
+    } catch(const std::exception &e) {
+        printf("[wing] catalog load failed: %s\n", e.what());
+        CHECK_TRUE(false, "res/data/parts.json loads (run from the repo root)");
+        return;
+    }
+    const PartDef *w = cat.find("wing");
+    CHECK_TRUE(w != nullptr, "the 4 m wing ships");
+    if(w == nullptr) { return; }
+    const double S = w->lift_area, edge = w->meshEdgeArea();
+    const double fwd = w->drag_forward, side = w->drag_side, bwd = w->drag_backward;
+    printf("[wing] planform %.2f m2, mesh edge %.3f m2, cd %.3f chordwise / %.2f face-on,"
+           " t/c %.4f, mesh normal axis %d\n", S, edge, fwd, side,
+           w->meshThicknessToChord(), w->meshNormalAxis());
+    /* The planform and the edge the law charges come off different places -- an authored
+       number and the mesh box -- so pin both, or a re-lathed mesh silently changes what a
+       wing in sideslip costs and nothing here says so. */
+    CHECK_NEAR(S, 8.0, 1e-9, "the shipped wing's planform is 4 m x 2 m");
+    CHECK_NEAR(edge, 0.2, 1e-9, "and its spanwise silhouette is the 0.1 x 2 m of aluminium"
+               " the mesh actually throws that way");
+    /* The #559 ordering, on the shipped numbers rather than a fixture's. A surface that
+       authors a blunt cd chordwise (shipdef.h's own warning about 0.2) pays a plate's
+       worth of shape drag on top of the induced drag its lift bought; that is a design
+       error, and it is invisible in every other test because it only makes the numbers
+       bigger, never wrong-looking. */
+    CHECK_TRUE(fwd > 0.0 && fwd <= 0.05, "a shipped surface authors a PROFILE cd chordwise,"
+               " not a blunt plate cd");
+    CHECK_TRUE(fwd < 0.05 * side, "and it is 20x cheaper chordwise than face-on, which is"
+               " the whole reason a wing is a wing");
+    CHECK_REL(surfaceFormCdA(S, edge, fwd, side, bwd, 1.0, 0.0), S * fwd, 1e-12,
+              "chordwise: the profile cd on the planform");
+    CHECK_REL(surfaceFormCdA(S, edge, fwd, side, bwd, 0.0, 1.0), S * side, 1e-12,
+              "face-on: the same planform as a flat plate");
+    CHECK_REL(surfaceFormCdA(S, edge, fwd, side, bwd, 0.0, 0.0), edge * side, 1e-12,
+              "spanwise: the edge, which is what #559 fixed");
+    CHECK_TRUE(surfaceFormCdA(S, edge, fwd, side, bwd, 0.0, 0.0)
+                   < 0.05 * surfaceFormCdA(S, edge, fwd, side, bwd, 0.0, 1.0),
+               "turned spanwise it bills under 5% of what the same plate bills face-on");
+    /* Every shipped surface, not just this one: the same shape must hold for each, so a
+       fin or elevator authored like a hull reddens here. The count is printed, not pinned
+       -- a new wing size joining the palette is not a failure. */
+    int surfaces = 0, blunt = 0, fatEdge = 0;
+    for(const PartDef &d : cat.parts) {
+        const double ref = (d.lift_area > 0.0) ? d.lift_area : d.control_area;
+        if(!(ref > 0.0)) { continue; }
+        surfaces++;
+        const double e = d.meshEdgeArea();
+        if(!(d.drag_forward > 0.0 && d.drag_forward <= 0.05)) { blunt++; }
+        if(e > 0.25 * ref) { fatEdge++; }
+    }
+    printf("[wing] %d catalogued surfaces, %d authoring a chordwise cd outside"
+           " 0..0.05, %d with an edge over a quarter of their planform\n",
+           surfaces, blunt, fatEdge);
+    CHECK_TRUE(surfaces >= 10, "the lifting/steering families are all in this loop");
+    CHECK_TRUE(blunt == 0, "no shipped surface authors a blunt cd where a profile cd goes");
+    CHECK_TRUE(fatEdge == 0, "no shipped surface's spanwise silhouette approaches its"
+               " planform -- that would be a plate, not a wing");
+}
+
 /* EVERY JET IN THE CATALOGUE FILLS THE NOZZLE IT SHIPS WITH (#1206). One stream of
    air at one wake speed -- T = 1/2 rho A (w^2 - v^2), burn = T (v + w) / 2 Q -- and w
    is the smallest of four ceilings, each an authored number in its own currency:
@@ -2106,6 +2179,7 @@ int main() {
     test_hull_only_build_answers_the_pair();
     test_hull_lift_arm_is_the_projected_centroid();
     test_the_lifting_body_pair_is_fitted();
+    test_the_shipped_wing_meets_the_flow_three_ways();
     test_every_jet_affords_its_exhaust();
     test_rate_column();
     test_neutral_fin_alpha_gate();
