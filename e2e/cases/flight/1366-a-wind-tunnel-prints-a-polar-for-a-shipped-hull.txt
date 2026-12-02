@@ -1,50 +1,67 @@
 # --aero-sweep: a wind tunnel over a shipped hull, with no harness (#1366, roadmap R0 item 2)
 #
-# Every polar this project has printed came out of e2e/aoa_polar.py -- a harness that
-# trims an elevator, waits for the hull to settle, and reads [drag] rows. That answers
-# the FLOWN question (what angle does this airframe hold). The other question -- what
-# does the hull bill at an angle I chose -- needed no harness at all: pose the hull once
-# level, then move the air through it. One applyAeroForce() per (mach, beta, alpha)
-# point, 15 points, ~1.5 s, and the polar lands as a CSV.
+# The unit bench (tests/test_aerosweep.cpp, printing [sweep]) has always swept alpha,
+# beta and Mach -- through a hand-built hull in a made-up airmass. Every polar over a
+# SHIPPED hull came out of e2e/aoa_polar.py: a harness that trims an elevator, waits for
+# the hull to settle, and reads [drag] rows. That answers the FLOWN question (what angle
+# does this airframe hold). The other question -- what does the hull bill at an angle I
+# chose -- needs no harness at all: pose the hull once level, then move the air through
+# it. One applyAeroForce() per (mach, beta, alpha) point, 45 points, ~2 s, and the polar
+# lands as a CSV.
 #
 # A tool that prints a curve is only worth pinning if the curve cannot be wrong quietly,
 # so the instrument carries its own audit and this case reads all of it:
 #
-#   1. ASK AND READ. Each row prints the law's OWN aoa=/beta_ readback beside the asked
-#      angle. Not ceremony: on the first run it read aoa=+0.0 against alpha=+12.0 and
-#      exposed a rad->deg conversion written backwards in the printer. A sign error in
-#      how the sweep aims the flow would show the same way -- ask and read disagreeing --
-#      rather than as a plausible-looking mirror image.
-#   2. q == 1/2 rho v^2, per row, against that row's own rho, mach_read and airA. That
-#      is what says the asked Mach is an AIR-relative Mach: flying-low moves 2412 m/s
-#      over a spinning body while the air only ever feels 2112-2251, so a sweep aiming
-#      at the ground speed would bill q from the wrong number and still print a smooth
-#      curve. Holds to 6e-9, which is why the band is 1e-6 and not something roomier.
-#   3. THE LEDGER CLOSES: dF/dTau against the per-force list the pass recorded. The
-#      sweep first skipped the beginForceRecordSubstep() boundary the tick loop opens
-#      every substep, so the list accumulated across the grid -- dF read 38 kN on row 2
-#      and 2038 kN on row 15 -- caught before any of it was believed.
-#   4. aero_vecs == force_vecs and both > 0: the polar is billed through the same
-#      per-force record --force-log prints and F4 draws, not a private path.
-#   5. THE CURVE IS A CURVE. ClA strictly increases with alpha at every Mach, and L
-#      changes sign across the grid. lastFlowLift -- the --drag-log's L -- is a
-#      MAGNITUDE, and printed into a polar it folds the curve into a V at zero alpha,
-#      which is exactly how the first version read. L here is signed against the flow
-#      normal the sweep built, so it crosses zero at the airframe's zero-lift angle.
+#   1. ASK AND READ, AT ANY BETA. Each row prints the law's OWN aoa=/beta_ readback
+#      beside the asked angle. Not ceremony: on the first run it read aoa=+0.0 against
+#      alpha=+12.0 and exposed a rad->deg conversion written backwards in the printer.
+#      The sweep aims the flow with drag.h's flowDirection() -- the inverse of the two
+#      angles AeroFrame scores -- rather than a hand-built vector, and that only matters
+#      once beta is nonzero: a composition that yaws the nose by beta then tilts the flow
+#      by alpha read aoa=+23.0 for an asked 12 at beta 60, with every magnitude still
+#      plausible. beta_ask spans -8..+8 here and beta_read is signed, so #1225's trap --
+#      flip which lateral axis the law is handed and the whole polar mirrors while
+#      nothing looks wrong -- fails this check by name rather than by luck.
+#   2. THE ROW DESCRIBES AIR, NOT GROUND. q == 1/2 rho (mach_read x airA)^2 per row,
+#      against that row's own rho, mach_read and airA columns, which the file took from
+#      the pass rather than from what was asked. In those four numbers it is an identity,
+#      and that is the point: it can only fail if a column is mislabelled, so it pins the
+#      labels. The air-relativity itself is the mach_read ~= mach check -- flying-low
+#      moves 2412 m/s over a spinning Kerbin while the air only ever feels 2112-2251, so
+#      a sweep aiming at the ground speed would bill q from the wrong number and still
+#      print a smooth curve. Holds to 6e-9, which is why the band is 1e-6 and not
+#      something roomier.
+#   3. THE LEDGER CLOSES: dF/dTau against the per-force list the pass recorded, and
+#      aero_vecs == force_vecs with both > 0 -- the polar is billed through the same
+#      per-force record --force-log prints and F4 draws, not a private path. The sweep
+#      first skipped the beginForceRecordSubstep() boundary the tick loop opens every
+#      substep, so the list accumulated across the grid: dF read 38 kN on row 2 and
+#      2038 kN on row 15, caught before any of it was believed.
+#   4. THE CURVE IS A CURVE. ClA strictly rises with alpha inside every (mach, beta)
+#      slice -- 36 consecutive pairs, strict rather than merely sorted -- and L changes
+#      sign inside every slice. lastFlowLift -- the --drag-log's L -- is a MAGNITUDE, and
+#      printed into a polar it folds the curve into a V at zero alpha, which is exactly
+#      how the first version read. L here is signed along drag.h's liftDirection(), the
+#      same direction each surface's lift is billed against, so the curve crosses zero at
+#      the airframe's zero-lift angle instead of bouncing off it.
+#   5. BETA BITES. SideCdA is larger at beta -8 than at beta 0 for every (mach, alpha)
+#      -- the fin bill moves -- and the roll and yaw torques reverse sign between beta -8
+#      and beta +8. A sweep that aimed the flow wherever beta said without the hull's
+#      lateral axis would print a polar of exactly the right shape and fail here.
 #
 # POSED, not trimmed: the hull is not holding these angles and no row implies anything
 # about stability. The banner and the CSV header both say so, because the two kinds of
 # polar answer different questions and a reader who confuses them will fly something
 # that does not exist.
 NAME wind-tunnel-prints-a-polar-for-a-shipped-hull
-CLAIM --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement, every row closing on the force the pass billed, q equal to half rho v-squared at the asked Mach, and the lift curve crossing zero instead of bouncing off it.
+CLAIM --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement at any sideslip, every row closing on the force the pass billed, q equal to half rho v-squared at the asked air-relative Mach, the lift curve strictly rising with alpha in every slice and crossing zero in every slice, and sideslip loading the fin bill while the mirror torques reverse.
 KIND invariant
 ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep
-ARGS --sweep-mach=0.3,0.9,1.5 --sweep-alpha=-6,0,4,8,12 --sweep-out pin_polar.csv --no-paint
+ARGS --sweep-mach=0.3,0.9,1.5 --sweep-alpha=-6,0,4,8,12 --sweep-beta=-8,0,8 --sweep-out pin_polar.csv --no-paint
 EXPECT [asweep] hull="xr2" body=Kerbin
-EXPECT 15 points
-FILE sweeps/pin_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.3,-6,0"
-CHECK len(asweep) == 15
+EXPECT 45 points
+FILE sweeps/pin_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.3,-6,-8"
+CHECK len(asweep) == 45
 CHECK all(r["aoa_read"] is not None and abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)
 CHECK all(r["beta_read"] is not None and abs(r["beta_read"] - r["beta_ask"]) < 0.05 for r in asweep)
 CHECK all(r["mach_read"] is not None and abs(r["mach_read"] - r["mach"]) < 0.005 for r in asweep)
@@ -52,7 +69,11 @@ CHECK all(abs(r["q"] - 0.5 * r["rho"] * (r["mach_read"] * r["airA"]) ** 2) < 1e-
 CHECK all(r["aero_vecs"] > 0 and r["aero_vecs"] == r["force_vecs"] for r in asweep)
 CHECK all(r["dF"] < 0.01 and r["dTau"] < 0.01 for r in asweep)
 CHECK all(r["q"] > 0 and r["L"] is not None and r["CdA"] > 0 for r in asweep)
-CHECK all([r["ClA"] for r in asweep if r["mach"] == m] == sorted(r2["ClA"] for r2 in asweep if r2["mach"] == m) for m in (0.3, 0.9, 1.5))
-CHECK all(min(r["L"] for r in asweep if r["mach"] == m) < 0 < max(r["L"] for r in asweep if r["mach"] == m) for m in (0.3, 0.9, 1.5))
-CHECK len(set(r["alpha_ask"] for r in asweep)) == 5 and len(set(r["mach"] for r in asweep)) == 3
+CHECK all(a["ClA"] < b["ClA"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["beta_ask"] == b["beta_ask"])
+CHECK len([1 for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["beta_ask"] == b["beta_ask"]]) == 36
+CHECK all(min(r["L"] for r in asweep if r["mach"] == m and r["beta_ask"] == b) < 0 < max(r["L"] for r in asweep if r["mach"] == m and r["beta_ask"] == b) for m in (0.3, 0.9, 1.5) for b in (-8.0, 0.0, 8.0))
+CHECK all(a["SideCdA"] > b["SideCdA"] for a, b in zip(asweep, asweep[5:]) if a["beta_ask"] == -8.0 and b["beta_ask"] == 0.0)
+CHECK all(a["tauR"] * b["tauR"] < 0 and a["tauY"] * b["tauY"] < 0 for a, b in zip(asweep, asweep[10:]) if a["beta_ask"] == -8.0 and b["beta_ask"] == 8.0)
+CHECK len([1 for a, b in zip(asweep, asweep[5:]) if a["beta_ask"] == -8.0 and b["beta_ask"] == 0.0]) == 15
+CHECK len(set(r["alpha_ask"] for r in asweep)) == 5 and len(set(r["mach"] for r in asweep)) == 3 and len(set(r["beta_ask"] for r in asweep)) == 3
 FORBID error:

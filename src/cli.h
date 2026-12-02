@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>     // NAN, for --sweep-alt's "asked for nothing" sentinel
 #include <string>
 #include <vector>
 
@@ -113,7 +114,10 @@ struct GameArgs {
     std::string sweep_mach = "0.3";
     std::string sweep_alpha = "-6,0,4,8,12";
     std::string sweep_beta = "0";
-    double sweep_alt = -1.0;   // m above the body's sea-level datum; -1 = spawn altitude
+    /* NAN means "wherever the spawn put the hull", and it has to be NAN rather than a
+       sentinel number: --sweep-alt below the datum is a real ask (the model has dense
+       air under sea level, #245), so any finite stand-in would eat one of them. */
+    double sweep_alt = NAN;    // m above the body's sea-level datum
     std::string sweep_out;     // CSV path; empty prints [asweep] rows only
     /* #687: the star's light per tick -- distance, flux, elevation, and what the
        body underneath asserts (authored albedo / surface temperature, and the

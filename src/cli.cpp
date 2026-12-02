@@ -378,8 +378,11 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "the ground speed. Every row prints the law's own aoa=/beta_ "
                  "readback next to what was asked, and the same ledger closure "
                  "--force-log's header reports, so a curve off a hull whose record is "
-                 "broken says so. For a FLOWN polar (trim swept, each row "
-                 "moment-balanced) use e2e/aoa_polar.py");
+                 "broken says so. The unit bench (tests/test_aerosweep.cpp, printing "
+                 "[sweep]) already sweeps alpha, beta and Mach through a hand-built "
+                 "hull in a made-up airmass; what this adds is a SHIPPED hull file, the "
+                 "world's real air, and a file to leave behind. For a FLOWN polar (trim "
+                 "swept, each row moment-balanced) use e2e/aoa_polar.py");
     app.add_option("--sweep-mach", args.sweep_mach,
                    "--aero-sweep Mach grid, comma list (default 0.3). Above ~0.7 the "
                    "wave bill starts showing up in Profile= and in Cd; the bar itself "
@@ -395,9 +398,11 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "bill and SideCdA= are what moves");
     app.add_option("--sweep-alt", args.sweep_alt,
                    "--aero-sweep altitude in metres above the body's sea-level datum. "
-                   "Default: wherever the ship spawned. Shifted along the local "
-                   "vertical against the pass's own alt_asl, so the row and the "
-                   "atmosphere cannot disagree");
+                   "Default: wherever the ship spawned. Absolute, not a shift: the hull "
+                   "moves along the local vertical to that height, the same ruler the "
+                   "pass reads for alt_asl and rho, so the ask and the row are one "
+                   "number. Under the body's authored relief is still air the model "
+                   "bills (#245) -- the pass is terrain-blind, so it says so in a note");
     app.add_option("--sweep-out", args.sweep_out,
                    "--aero-sweep: also write the grid as CSV to this path (the "
                    "[asweep] rows go to stdout either way). A NAME with no slash "

@@ -12,7 +12,10 @@
 
 #include "cli.h"
 #include "datadir.h"
+#include "drag.h"
+#include "frame.h"
 #include "game.h"
+#include "terragen.h"
 #include "vehicle.h"
 
 /* A WIND TUNNEL, NOT A FLIGHT. The hull is posed once -- level, wings up, at the
@@ -106,9 +109,23 @@ int runAeroSweep(Game &g, const GameArgs &args) {
         return 1;
     }
     for(double m : machs) {
-        if(!(m > 0.0)) {
-            printf("error: --sweep-mach wants speeds above 0 -- a hull at rest in air "
-                   "bills nothing and the pass returns before touching a part\n");
+        if(!std::isfinite(m) || !(m > 0.0)) {
+            printf("error: --sweep-mach wants finite speeds above 0 (got %g) -- a hull "
+                   "at rest in air bills nothing and the pass returns before touching "
+                   "a part, while an infinity prints a row of nan that is neither a "
+                   "reading nor a dash\n", m);
+            return 1;
+        }
+    }
+    for(double a : alphas) {
+        if(!std::isfinite(a)) {
+            printf("error: --sweep-alpha wants finite degrees (got %g)\n", a);
+            return 1;
+        }
+    }
+    for(double b : betas) {
+        if(!std::isfinite(b)) {
+            printf("error: --sweep-beta wants finite degrees (got %g)\n", b);
             return 1;
         }
     }
@@ -117,13 +134,30 @@ int runAeroSweep(Game &g, const GameArgs &args) {
        its pitch and roll taken out. A hull parked nose-up on a pad would otherwise
        sweep alpha about a nose pointing at the sky, and the airframe's lateral
        axis -- the one CpL and SM are quoted along -- would tilt with it.
-       `up` is radial, which is the local vertical in a body-centred frame S. A
-       building-bubble frame's origin is NOT the body centre, and that is the one
-       case this pose gets wrong; nobody sweeps a hull parked inside a building, and
-       the readback rows would show the disagreement rather than hide it. */
+
+       The local vertical is the radial from the BODY CENTRE, and the body centre is
+       not the origin of every frame (#850: a building bubble's origin is the
+       building). So the radius and `up` both come from the body's rotating frame
+       through the same transform posInBodyRot() uses, mapped back with the
+       transpose -- not from |pos|, which on the Venus platform bed reads metres and
+       put the pose 54 km off. The pass measures its own altitude the same way
+       (vehicle.cpp's `com_rot`), which makes the alt ask and the printed alt_asl
+       one number rather than two that can drift. */
+    Frame *rotFrame = v->m_parent->rot_frame ? v->m_parent->rot_frame
+                                             : v->m_parent->frame;
+    const glm::dmat3 orient = v->frame->GetOrientRelTo(rotFrame);
+    const glm::dvec3 offset = v->frame->GetPositionRelTo(rotFrame);
     glm::dvec3 pos(0.0), vel(0.0);
     v->comStateIn(v->frame, pos, vel);
-    const glm::dvec3 up = glm::normalize(pos);
+    const glm::dmat3 toFrame = glm::transpose(orient);      // rot -> this frame
+    glm::dvec3 posRot = orient * pos + offset;              // this frame -> rot
+    if(glm::length2(posRot) <= 0.0) {
+        printf("error: --aero-sweep: the hull sits at %s's centre, where there is no "
+               "local vertical to pose against\n", v->m_parent->name.c_str());
+        return 1;
+    }
+    const glm::dvec3 radial = glm::normalize(posRot);
+    const glm::dvec3 up = toFrame * radial;
     glm::dvec3 nose = v->attitudeBasis()[2];
     nose -= up * glm::dot(nose, up);
     if(glm::length2(nose) < 1e-9) {
@@ -140,32 +174,62 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     v->placeShipAtCom(pos, rot);
     v->setVelocity(glm::dvec3(0.0));
 
-    /* Prime the pass so it resolves this point's air -- rho, temperature, and the
-       sound speed Mach divides by -- before anything asks for a speed. The altitude
-       ask comes next and needs the datum the pass itself uses: shift by the
-       difference against lastDragAlt (alt_asl) rather than against |pos| minus a
-       radius guessed here, or the sweep would sit somewhere other than where the
-       row says it does. */
-    /* Each grid point is its own substep, so each one opens with the boundary the
-       tick loop uses. Without it lastForceVecs accumulates across the sweep and the
-       closure row compares THIS point's total against every point's sum -- which is
-       exactly how the first run read (dF grew by the previous row's |F| each step). */
-    v->recordForceVecs = true;
-    auto prime = [&]() {
-        v->beginForceRecordSubstep();
-        v->applyAeroForce(1.0 / 60.0, g.sun);
-    };
-    prime();
-    if(args.sweep_alt >= 0.0) {
-        const double dAlt = args.sweep_alt - v->lastDragAlt;
-        pos += up * dAlt;
+    /* The altitude ask is absolute, not a delta against lastDragAlt: the hull moves
+       along the body radial to seaLevelRadius()+ask, the same ruler the pass reads.
+       As a delta it inherited whatever the priming pass had -- or had not: on an
+       airless body lastDragAlt is never written, so --sweep-alt=5000 teleported the
+       hull 5 km and then quoted the number it had teleported. */
+    if(!std::isnan(args.sweep_alt)) {
+        const double rAsk = v->m_parent->seaLevelRadius() + args.sweep_alt;
+        if(rAsk <= 0.0) {
+            printf("error: --sweep-alt %.1f m is inside %s (its datum sits %.1f m from "
+                   "the centre)\n", args.sweep_alt, v->m_parent->name.c_str(),
+                   v->m_parent->seaLevelRadius());
+            return 1;
+        }
+        posRot = radial * rAsk;
+        pos = toFrame * (posRot - offset);
         v->placeShipAtCom(pos, rot);
-        prime();
+        // Below the authored peaks is still air the model bills (#245), but the row
+        // cannot see the mountain around the hull, so name it rather than stay quiet.
+        const double peaks = v->m_parent->surface.authoredPeak();
+        if(args.sweep_alt < peaks) {
+            printf("[asweep] note: posed at %.1f m asl, under %s's authored relief of "
+                   "%.0f m -- the aero pass is terrain-blind, so this polar describes a "
+                   "hull inside the mountains\n",
+                   args.sweep_alt, v->m_parent->name.c_str(), peaks);
+        }
+    }
+
+    /* The tick loop re-assigns this every substep (tick.cpp: `s->drag_cd =
+       g.args.drag_cd`) and the sweep never enters that loop, so --drag-cd would
+       otherwise be accepted and silently ignored -- a run asking for no form drag
+       would print a full polar. The pass bills through the member, so set it here.
+       And at 0 there is nothing to sweep: the pass returns before it resolves the
+       air (vehicle.cpp: `if(drag_cd <= 0.0) return`), so lastAirA and rho would be
+       zero and the error below would blame the body for a dial the user turned. */
+    if(args.drag_cd <= 0.0) {
+        printf("error: --aero-sweep with --drag-cd %.1f bills nothing: the aero pass "
+               "returns before measuring the air, so there is no polar to print. Leave "
+               "the multiplier above 0 and sweep a hull whose parts do the billing\n",
+               args.drag_cd);
+        return 1;
+    }
+    v->drag_cd = args.drag_cd;
+
+    /* Prime the pass so it resolves this point's air -- rho, temperature, and the
+       sound speed Mach divides by -- before anything asks for a speed. */
+    auto prime = [&]() { v->applyAeroForce(1.0 / 60.0, g.sun); };
+    prime();
+    if(!v->m_parent->surface.atmosphere.physical()) {
+        printf("error: --aero-sweep: %s has no physical atmosphere, so there is no air "
+               "to blow through this hull\n", v->m_parent->name.c_str());
+        return 1;
     }
     const double rho0 = v->airDensityAtCom();
     if(!(rho0 > 0.0) || !(v->lastAirA > 0.0)) {
         printf("error: --aero-sweep: no air to bill at %.1f m asl on %s "
-               "(rho=%.4g kg/m3) -- spawn lower or pass --sweep-alt\n",
+               "(rho=%.4g kg/m3) -- a lower --sweep-alt, or a body with air\n",
                v->lastDragAlt, v->m_parent->name.c_str(), rho0);
         return 1;
     }
@@ -212,9 +276,12 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << " body=" << v->m_parent->name << " alt_asl=" << v->lastDragAlt
             << " posed=level plates=trim\n"
             << "# POSED polar: the hull is not holding these angles and no stability is\n"
-            << "# implied -- e2e/aoa_polar.py is the flown one. L is the signed lift on the\n"
-            << "# flow normal (positive on the hull's up side, so the curve crosses zero);\n"
-            << "# Lflow/Ld are the --drag-log's flow-plane split, where L is a magnitude.\n"
+            << "# implied -- e2e/aoa_polar.py is the flown one, and tests/test_aerosweep.cpp\n"
+            << "# is the unit bench's hand-built hull in a made-up airmass. L is the signed\n"
+            << "# lift along liftDirection() (the hull's up side with the flow component\n"
+            << "# removed, so the curve crosses zero at the zero-lift angle; inside +-90 of\n"
+            << "# alpha, where that direction has a side at all). Lflow/Ld are the\n"
+            << "# --drag-log's flow-plane split, where L is a magnitude.\n"
             << "# CdA=/ClA= are D/q and L/q in m2; divide by the hull's A= for a coefficient.\n"
             << "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read,q,rho,airA,alt_asl,"
             << "F,D,L,Lflow,Ld,CdA,ClA,tauR,tauP,tauY,Cd,A,Profile,Induced,SideCdA,BodyCdA,"
@@ -222,21 +289,41 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     }
 
     const double kRad = std::numbers::pi / 180.0;
-    const glm::dvec3 right = -rot[0];   // attitudeBasis()[0] is the PORT column
+    /* attitudeBasis()[0] is the PORT column, and the law measures its angles against
+       the pilot's RIGHT (drag.h), so the axis handed to flowDirection is -rot[0].
+       Get that sign wrong and every magnitude stays plausible while beta mirrors --
+       exactly #1225's trap, which is why the case sweeps beta and not just alpha. */
+    const glm::dvec3 right = -rot[0];
+    /* Each grid point is its own substep, so each one opens with the boundary the
+       tick loop uses. Without it lastForceVecs accumulates across the sweep and the
+       closure row compares THIS point's total against every point's sum -- which is
+       exactly how the first run read (dF grew by the previous row's |F| each step). */
+    v->recordForceVecs = true;
     int points = 0;
     for(double mach : machs) {
         for(double beta : betas) {
             for(double alpha : alphas) {
+                assert(v->lastAirA > 0.0);   // checked above; nothing here moves the hull
                 const double V = mach * v->lastAirA;
                 const double ar = alpha * kRad;
                 const double br = beta * kRad;
-                /* +alpha puts the FLOW below the nose, so the nose reads above the
-                   flow -- the sign Vehicle::lastDragAlpha uses. +beta swings the flow
-                   across toward the pilot's right. */
-                const glm::dvec3 vdir =
-                    std::cos(ar) * (std::cos(br) * nose + std::sin(br) * right)
-                    - std::sin(ar) * up;
+                /* The law's OWN inverse, not a hand-built spherical composition:
+                   aeroFrame reports alpha as atan2(-v.up, v.nose) and beta across, so
+                   a nose+beta-then-alpha vector only agrees at beta 0. Measured off
+                   the composition: asked alpha=12, beta=60 read aoa=+23.0, and every
+                   shipped hull at beta=8 read +6.1 for an asked 6. flowDirection() is
+                   drag.h's inverse of exactly those two angles, so the asked angle IS
+                   the billed angle at any beta -- the same reason the aero bench
+                   (tests/test_aerosweep.cpp) asks by name rather than by vector. */
+                const glm::dvec3 vdir = flowDirection(ar, br, right, up, nose);
+                if(glm::length2(vdir) < 1e-12) {
+                    printf("error: --sweep-alpha %.1f, --sweep-beta %.1f have no flow "
+                           "direction (the +-90 corner where both angles are tangent "
+                           "at once)\n", alpha, beta);
+                    return 1;
+                }
                 v->setVelocity(airVel + V * vdir);
+                v->beginForceRecordSubstep();
                 prime();
 
                 /* The ledger closure, the same arithmetic --force-log's header
@@ -258,16 +345,14 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                    magnitude of the perpendicular remainder (the --drag-log's L, and the
                    right thing there -- with sideslip a fin's side force sits in it too).
                    Printed as ClA that turns the lift curve into a V at alpha 0. So the
-                   lift here is signed against the flow normal the sweep itself built:
-                   wUp = cos(a) x up + sin(a) x (the asked flow bearing), which is
-                   perpendicular to the velocity it just set for any beta, lies on the
-                   hull's UP side, and is exactly `up` at alpha 0. That is what makes the
-                   curve cross zero at the airframe's zero-lift angle instead of bouncing
-                   off it. Lflow= keeps the log's split beside it, and Ld= stays the log's
-                   ratio (#694) so the two instruments still agree where they overlap. */
-                const glm::dvec3 horiz = std::cos(br) * nose + std::sin(br) * right;
-                const glm::dvec3 wUp = std::cos(ar) * up + std::sin(ar) * horiz;
-                const double L = glm::dot(v->lastAeroForce, wUp);
+                   lift here is projected on liftDirection(), the SAME direction the pass
+                   bills each surface's lift against (drag.h:780), which is the hull's up
+                   axis with its flow component removed -- the sign the hull itself is
+                   paying, not one invented here. It collapses to the flow normal at
+                   beta 0, and where it degenerates (flow straight along the hull's up
+                   axis) it returns zero rather than guessing a side. */
+                const glm::dvec3 liftDir = liftDirection(V * vdir, rot[0], rot[2]);
+                const double L = glm::dot(v->lastAeroForce, liftDir);
                 const glm::dmat3 b = v->attitudeBasis();
                 const glm::dvec3 tau = v->lastAeroTorque;
                 const double tauR = glm::dot(tau, b[2]);
@@ -277,29 +362,33 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                 const bool betaOk = v->lastDragBetaValid;
                 const bool ldOk = D > 1e-9;
 
-                char bAoa[16], bBeta[16], bLd[16], bProf[16], bInd[16], bCLa[16],
-                     bSM[16], bCpL[16], bQ[16], bCdA[16], bClA[16], bAirA[16];
+                char bAoa[32], bBeta[32], bLd[32], bProf[32], bInd[32], bCLa[32],
+                     bSM[32], bCpL[32], bCdA[32], bClA[32], bCd[32], bArea[32];
+                /* Cd=/A= dash on the same test the pass gates the silhouette bill with
+                   (vehicle.cpp: `A_ship = lastDragAlphaValid ? bill.area : 0.0`). Their
+                   zeros mean "not measured", so printing 0.000 beside a real 0.502 is
+                   the #726 flattening every other dash here avoids. */
                 printf("[asweep] mach=%.3f alpha=%+.1f deg beta=%+.1f deg "
-                       "aoa=%s deg beta_=%s deg q=%s Pa airA=%s m/s "
+                       "aoa=%s deg beta_=%s deg q=%.2f Pa airA=%.2f m/s "
                        "|v_air|=%.2f m/s "
                        "|F|=%.2f N D=%.2f N L=%.2f N Lflow=%.2f N Ld=%s "
                        "CdA=%s m2 ClA=%s m2 "
                        "|tau|=%.2f Nm tauR=%+.2f tauP=%+.2f tauY=%+.2f "
-                       "Cd=%.3f A=%.2f m2 Profile=%s Induced=%s SideCdA=%.3f "
+                       "Cd=%s A=%s m2 Profile=%s Induced=%s SideCdA=%.3f "
                        "BodyCdA=%.3f Chute=%.2f CLa=%s SM=%s CpL=%s FormCp=%+.2f "
-                       "vecs=%d aero=%d dF=%.3f N dTau=%.3f Nm\n",
+                       "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm\n",
                        mach, alpha, beta,
                        aoaOk ? deg(bAoa, sizeof bAoa, v->lastDragAlpha) : "-",
                        betaOk ? deg(bBeta, sizeof bBeta, v->lastDragBeta) : "-",
-                       num(bQ, sizeof bQ, q, 2),
-                       v->lastAirA > 0.0 ? num(bAirA, sizeof bAirA, v->lastAirA, 2) : "-",
+                       q, v->lastAirA,
                        v->lastAirV,
                        glm::length(v->lastAeroForce), D, L, Lflow,
                        ldOk ? num(bLd, sizeof bLd, Lflow / D, 3) : "-",
                        q > 1e-9 ? num(bCdA, sizeof bCdA, D / q, 4) : "-",
                        q > 1e-9 ? num(bClA, sizeof bClA, L / q, 4) : "-",
                        glm::length(tau), tauR, tauP, tauY,
-                       v->lastDragCd, v->lastDragArea,
+                       aoaOk ? num(bCd, sizeof bCd, v->lastDragCd, 3) : "-",
+                       aoaOk ? num(bArea, sizeof bArea, v->lastDragArea, 2) : "-",
                        aoaOk ? num(bProf, sizeof bProf, v->lastSurfCdA, 3) : "-",
                        aoaOk ? num(bInd, sizeof bInd, v->lastInducedCdA, 2) : "-",
                        v->lastSideCdA, v->lastBodyCdA, v->lastChuteCdA,
@@ -308,7 +397,7 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            ? signedNum(bSM, sizeof bSM, v->lastStaticMargin, 2) : "-",
                        aoaOk ? signedNum(bCpL, sizeof bCpL, v->lastCpLever, 2) : "-",
                        v->lastFormCpLever,
-                       vecsN, aeroN,
+                       aeroN, vecsN,
                        glm::length(sumF - v->lastAeroForce),
                        glm::length(sumT - v->lastAeroTorque));
 
@@ -323,46 +412,39 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                         if(!ok) { csv << "-"; return; }
                         csv << val;
                     };
-                    cell(true, mach);   csv << ",";
-                    cell(true, alpha);  csv << ",";
-                    cell(true, beta);   csv << ",";
-                    cell(v->lastAirA > 0.0, v->lastAirV / v->lastAirA); csv << ",";
+                    /* Same columns in the same order as the [asweep] row above; the
+                       file adds rho and alt_asl (the banner prints them once for
+                       stdout) and leaves out |v_air| and |tau|, which are lastAirV
+                       and the length of the tau triple already there. If a column
+                       lands in one rendering it belongs in the other. */
+                    csv << mach << "," << alpha << "," << beta << ",";
+                    csv << v->lastAirV / v->lastAirA << ",";   // mach_read: the law's |v_rel| / airA
                     cell(aoaOk, glm::degrees(v->lastDragAlpha));  csv << ",";
                     cell(betaOk, glm::degrees(v->lastDragBeta));  csv << ",";
-                    cell(true, q);        csv << ",";
-                    cell(true, v->lastDragRho); csv << ",";
+                    csv << q << "," << v->lastDragRho << ",";
                     /* The sound speed this row's Mach was divided by. Per row rather
                        than only in the banner: on a LAYERED body it is not constant
                        with altitude (Earth reads 340 m/s at the datum and 295 m/s at
-                       11 km), so a sweep that steps --sweep-alt across a tropopause
-                       would otherwise quote one number for all of it. */
-                    cell(v->lastAirA > 0.0, v->lastAirA); csv << ",";
-                    cell(true, v->lastDragAlt); csv << ",";
-                    cell(true, glm::length(v->lastAeroForce)); csv << ",";
-                    cell(true, D); csv << ",";
-                    cell(true, L); csv << ",";
-                    cell(true, Lflow); csv << ",";
+                       11 km), and the body's atmosphere can be asked not to exist at
+                       all, so the row that used it says what it used. */
+                    csv << v->lastAirA << "," << v->lastDragAlt << ",";
+                    csv << glm::length(v->lastAeroForce) << "," << D << "," << L << "," << Lflow << ",";
                     cell(ldOk, Lflow / D);                          csv << ",";
                     cell(q > 1e-9, D / q);                          csv << ",";
                     cell(q > 1e-9, L / q);                          csv << ",";
-                    cell(true, tauR); csv << ",";
-                    cell(true, tauP); csv << ",";
-                    cell(true, tauY); csv << ",";
-                    cell(true, v->lastDragCd); csv << ",";
-                    cell(true, v->lastDragArea); csv << ",";
+                    csv << tauR << "," << tauP << "," << tauY << ",";
+                    cell(aoaOk, v->lastDragCd); csv << ",";
+                    cell(aoaOk, v->lastDragArea); csv << ",";
                     cell(aoaOk, v->lastSurfCdA);                    csv << ",";
                     cell(aoaOk, v->lastInducedCdA);                 csv << ",";
-                    cell(true, v->lastSideCdA); csv << ",";
-                    cell(true, v->lastBodyCdA); csv << ",";
-                    cell(true, v->lastChuteCdA); csv << ",";
+                    csv << v->lastSideCdA << "," << v->lastBodyCdA << "," << v->lastChuteCdA << ",";
                     cell(aoaOk, v->lastLiftSlope);                  csv << ",";
                     cell(aoaOk && v->lastStaticValid, v->lastStaticMargin); csv << ",";
                     cell(aoaOk, v->lastCpLever);                    csv << ",";
-                    cell(true, v->lastFormCpLever); csv << ",";
-                    cell(true, aeroN); csv << ",";
-                    cell(true, vecsN); csv << ",";
-                    cell(true, glm::length(sumF - v->lastAeroForce)); csv << ",";
-                    cell(true, glm::length(sumT - v->lastAeroTorque));
+                    csv << v->lastFormCpLever << ",";
+                    csv << aeroN << "," << vecsN << ",";
+                    csv << glm::length(sumF - v->lastAeroForce) << ",";
+                    csv << glm::length(sumT - v->lastAeroTorque);
                     csv << "\n";
                 }
                 points++;

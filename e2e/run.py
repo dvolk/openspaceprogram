@@ -3586,8 +3586,13 @@ def run_case(case):
         shutil.rmtree(os.path.join(data_dir, "saves"), ignore_errors=True)
         shutil.rmtree(os.path.join(data_dir, "ships"), ignore_errors=True)
         # The flight recorder writes traces here (#662), so the same rule as the save
-        # slots: an old case's trace would answer this case's assertions.
+        # slots: an old case's trace would answer this case's assertions. Same for the
+        # --aero-sweep polars (#1366): the asweep list and any FILE sweep line read
+        # this directory, so a run that stops writing the CSV -- an ARGS edit, a
+        # refused --load, an early error: return -- would otherwise stay green off the
+        # previous case's file, every row and CHECK of it.
         shutil.rmtree(os.path.join(data_dir, "flights"), ignore_errors=True)
+        shutil.rmtree(os.path.join(data_dir, "sweeps"), ignore_errors=True)
 
         # WRITE staging (after cleanup so a fixture is live for exactly this
         # case). settings.json goes in the scratch data dir (datadir.h).

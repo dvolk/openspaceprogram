@@ -919,6 +919,16 @@ int main(int argc, char **argv)
     // Set before the boot --load so ensureSystemForSave sees it.
     game.systemPath = args.system_file;
 
+    /* --aero-sweep measures the hull the world build poses. Under --load that build
+       is skipped and the ships come back from the save, so "--load X --aero-sweep"
+       ran a normal game instead: no [asweep] line, exit 0, which reads like a polar
+       that failed to print. main.cpp notes this same shape for --ascent/--autopilot
+       further down; here the sweep IS the whole run, so refuse it by name. */
+    if(args.aero_sweep && !args.load_name.empty()) {
+        printf("error: --aero-sweep needs --startship: --load owns the ships, and the "
+               "wind tunnel has nothing to measure out of a save\n");
+        return 1;
+    }
     /* --fleet-report: is the shipped fleet actually flyable? Print the table and
        leave -- it asks about the DEF files, not about a running game, so it runs
        before any load, terrain pregen or start ship exists. */
