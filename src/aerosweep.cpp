@@ -15,6 +15,7 @@
 #include "drag.h"
 #include "frame.h"
 #include "game.h"
+#include "physics.h"   // SetAngVelocity: a posed polar measures a non-rotating hull
 #include "terragen.h"
 #include "vehicle.h"
 
@@ -174,6 +175,19 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     v->placeShipAtCom(pos, rot);
     v->setVelocity(glm::dvec3(0.0));
 
+    /* A posed polar measures a NON-ROTATING hull. The law takes each part's own
+       motion through the air from the hull's spin (localFlow's `w`), so a hull that
+       arrives spinning has its port and starboard panels meeting different air at the
+       same asked angle: beta=+8 and beta=-8 are then not mirror images of one pose.
+       Take the spin out with the pitch and roll -- same decision, same reason -- and
+       print what was there rather than only complaining above some threshold: the
+       effect is not proportional. Measured on the xr2 at Mach 0.3, a spawn spin small
+       enough to print as 0.000 moved one row of a beta sweep by 0.1% while leaving the
+       other nine byte-identical (#1367), because aoa=/beta_ are COM quantities and
+       stay exact while the per-panel flow underneath them moves. */
+    const double spawnSpinDeg = glm::degrees(glm::length(v->hullAngVel()));
+    SetAngVelocity(v->hull, glm::dvec3(0.0));
+
     /* The altitude ask is absolute, not a delta against lastDragAlt: the hull moves
        along the body radial to seaLevelRadius()+ask, the same ruler the pass reads.
        As a delta it inherited whatever the priming pass had -- or had not: on an
@@ -264,17 +278,19 @@ int runAeroSweep(Game &g, const GameArgs &args) {
         csv.precision(9);
     }
 
-    printf("[asweep] hull=\"%s\" body=%s alt_asl=%.1f m posed=level plates=trim "
-           "mach=[%s] alpha=[%s] beta=[%s] airA=%.2f m/s rho=%.5g kg/m3 "
+    printf("[asweep] hull=\"%s\" body=%s alt_asl=%.1f m posed=level spin=%g->0 deg/s "
+           "plates=trim bill=exact mach=[%s] alpha=[%s] beta=[%s] airA=%.2f m/s rho=%.5g kg/m3 "
            "air=[%+.2f %+.2f %+.2f] m/s\n",
            v->displayName().c_str(), v->m_parent->name.c_str(), v->lastDragAlt,
+           spawnSpinDeg,
            args.sweep_mach.c_str(), args.sweep_alpha.c_str(),
            args.sweep_beta.c_str(), v->lastAirA, rho0,
            airVel.x, airVel.y, airVel.z);
     if(csv) {
         csv << "# aero-sweep hull=" << v->displayName()
             << " body=" << v->m_parent->name << " alt_asl=" << v->lastDragAlt
-            << " posed=level plates=trim\n"
+            << " posed=level spin=" << spawnSpinDeg << "->0"
+            << " plates=trim bill=exact\n"
             << "# POSED polar: the hull is not holding these angles and no stability is\n"
             << "# implied -- e2e/aoa_polar.py is the flown one, and tests/test_aerosweep.cpp\n"
             << "# is the unit bench's hand-built hull in a made-up airmass. L is the signed\n"
@@ -283,6 +299,10 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# alpha, where that direction has a side at all). Lflow/Ld are the\n"
             << "# --drag-log's flow-plane split, where L is a magnitude.\n"
             << "# CdA=/ClA= are D/q and L/q in m2; divide by the hull's A= for a coefficient.\n"
+            << "# bill=exact: every row projects its own angle. In flight the same bill is\n"
+            << "# cached per flow direction at 5 deg nodes and blended between them, which is\n"
+            << "# the right trade under thrust and a wrong one for a polar -- between nodes it\n"
+            << "# reports its neighbours, not the angle the row is labelled with (#473, #1367).\n"
             << "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read,q,rho,airA,alt_asl,"
             << "F,D,L,Lflow,Ld,CdA,ClA,tauR,tauP,tauY,Cd,A,Profile,Induced,SideCdA,BodyCdA,"
             << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau\n";
@@ -323,6 +343,23 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                     return 1;
                 }
                 v->setVelocity(airVel + V * vdir);
+                /* BILL AT THIS ANGLE, not at the angle the chart happens to remember.
+                   In flight the silhouette bill comes from SilhouetteMemo: 5 deg nodes
+                   over +-75, blended bilinearly between them (drag.h, #473 -- worst 8%
+                   in-chart, because the union JUMPS where one part slides into another's
+                   shadow and no interpolation follows a jump). For a hull under thrust
+                   that is the right trade. For a polar it is not: a grid point would
+                   read a blend of its neighbours, and -- worse -- WHICH neighbours were
+                   already filled changes the answer. Measured on the xr2 at Mach 0.3,
+                   alpha 0: beta=+4 read D=8493.05 in a -5..+5 grid and 8486.61 in a
+                   3,4 grid, while a grid of that point alone read 8486.61 (#1367). So
+                   invalidate the chart at every point and bill the exact projection, the
+                   same thing the [ship] audit forces for its own per-part columns. The
+                   polar then measures the hull rather than the cache, and a row does not
+                   depend on the rows around it. It costs a projection per point, which
+                   a one-shot tool can afford. The [ship] audit makes the same choice for
+                   the same reason (its `dumping` flag skips the lookup outright). */
+                v->aeroSil.invalidate();
                 v->beginForceRecordSubstep();
                 prime();
 

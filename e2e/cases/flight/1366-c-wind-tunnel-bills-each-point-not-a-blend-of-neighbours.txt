@@ -1,0 +1,45 @@
+# --aero-sweep projects every grid point at its own angle instead of reading the sim's 5-degree direction chart (#1366, #1367, #473)
+#
+# In flight the silhouette bill is cached per flow DIRECTION: SilhouetteMemo keeps 5 deg
+# nodes over +-75 in both angles and blends bilinearly between them (drag.h). That is the
+# right trade for a hull under thrust, and drag.h is blunt about what it costs -- "the
+# union JUMPS where a part slides in or out of another part's shadow, and no smooth
+# interpolation of neighbouring nodes follows a jump", worst 8% in-chart (#473). For a
+# polar it is the wrong trade twice over: a point between nodes reports a blend of two
+# OTHER angles, so the row is not the hull's bill at the angle its own label names, and
+# which nodes were already filled decides what it says. So the sweep invalidates the chart
+# at every point and bills the exact projection -- what the [ship] audit already does with
+# its `dumping` flag for its own per-part columns.
+#
+# The tell is a mirrored pair at an OFF-NODE angle. beta = +-3 and +-4 sit between the 0
+# and 5 nodes, so their bills have to be built from asymmetric neighbours to come out
+# unequal -- and they did. Same hull, same pose, chart path:
+#
+#     beta -3  SideCdA 1.29242201  Cd 0.46953154  A 5.00865108
+#     beta +3  SideCdA 1.40272452  Cd 0.460417027 A 4.9098983   (+8.5% side, -2% area)
+#     beta -4  SideCdA 1.76082981  Cd 0.497418898 A 5.25965183
+#     beta +4  SideCdA 1.82951175  Cd 0.492525371 A 5.1983175   (+3.9% side)
+#
+# Projected at their own angles all four columns mirror exactly at every asked angle, and
+# the +-4 D gap (8493.05 vs 8486.61) disappears with the side term. beta = +-5 and +-1 are
+# node-and-mirror-clean either way, so they are here as controls that show the case is
+# about off-node angles, not about symmetry in general.
+#
+# What this case does NOT pin: the induced term, which still breaks the mirror at +-3 and
+# +-5 and is tracked as #1367. Everything the silhouette pass produces -- SideCdA, Profile,
+# Cd, A -- mirrors exactly at every pair; everything downstream of the per-panel lift
+# sampling may not, and freezing a buggy number is not what a pin is for.
+NAME wind-tunnel-bills-each-point-not-a-blend-of-neighbours
+CLAIM --aero-sweep bills every grid point from its own projection, so mirrored pairs agree exactly on the silhouette columns at off-node beta (+-3, +-4) as well as at node beta (+-1, +-5).
+KIND invariant
+ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep --sweep-mach=0.3 --sweep-alpha=0 --sweep-beta=-5,-4,-3,-1,1,3,4,5 --sweep-out node_free.csv --no-paint
+EXPECT 8 points
+FILE sweeps/node_free.csv "bill=exact" "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" "0.3,0,-4,0.3"
+CHECK len(asweep) == 8
+CHECK tuple(r["beta_ask"] for r in asweep) == (-5.0, -4.0, -3.0, -1.0, 1.0, 3.0, 4.0, 5.0)
+CHECK all(r["aoa_read"] is not None and r["SideCdA"] is not None and r["Profile"] is not None and r["Cd"] is not None and r["A"] is not None for r in asweep)
+CHECK all(abs(asweep[i]["SideCdA"] - asweep[7 - i]["SideCdA"]) < 1e-12 for i in (0, 1, 2, 3))
+CHECK all(abs(asweep[i]["Profile"] - asweep[7 - i]["Profile"]) < 1e-12 for i in (0, 1, 2, 3))
+CHECK all(abs(asweep[i]["Cd"] - asweep[7 - i]["Cd"]) < 1e-9 for i in (0, 1, 2, 3))
+CHECK all(abs(asweep[i]["A"] - asweep[7 - i]["A"]) < 1e-9 for i in (0, 1, 2, 3))
+FORBID error:

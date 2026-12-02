@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 564 |
+| `invariant` | a behaviour or a player route the game must keep | 565 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **668** |
+| | **total** | **669** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (264)
+## flight (265)
 
 | case | kind | pins |
 |---|---|---|
@@ -300,6 +300,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1360-the-drag-row-carries-q-and-the-worst-q-it-has-stood-in.txt` | invariant | Every billed [drag] row prints q= equal to its own rho and tas, on the air-relative speed rather than the ground speed, and qpeak= is a running maximum over the hull's life rather than a second reading of the same instant. |
 | `flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull.txt` | invariant | --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement at any sideslip, every row closing on the force the pass billed, q equal to half rho v-squared at the asked air-relative Mach, the lift curve strictly rising with alpha in every slice and crossing zero in every slice, and sideslip loading the fin bill while the mirror torques reverse. |
 | `flight/1366-b-wind-tunnel-dashes-what-the-law-refused-to-measure.txt` | invariant | --aero-sweep at a flow the law cannot score still bills the hull and still writes the row, with the unmeasurable cells absent rather than zero: aoa/beta/Cd/A/Profile/Induced/CLa/SM/CpL dash while q, rho, airA, mach_read, the force columns, CdA and Ld stay numbers. |
+| `flight/1366-c-wind-tunnel-bills-each-point-not-a-blend-of-neighbours.txt` | invariant | --aero-sweep bills every grid point from its own projection, so mirrored pairs agree exactly on the silhouette columns at off-node beta (+-3, +-4) as well as at node beta (+-1, +-5). |
 
 ## crew (43)
 
