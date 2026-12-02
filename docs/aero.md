@@ -1,152 +1,245 @@
-# Aero and air: the law this project holds to
+# The air, and what this model does with it
 
-Living guidance, not a snapshot — edit it when the law changes. It exists because until now
-these rules lived only in gitignored `tmp/aero/work_order.txt`, so a rule that decided an
-implementation was ungreppable, unreviewable, and gone after the next `tmp/` clean (#1354).
-The work order stays what it is: **the order of work**. This file is **the law**. Where the two
-disagree, the code and the tickets win, and this file is wrong until it is fixed.
+Reference, not a spec. Three kinds of statement live here, labelled because they carry different
+weight:
 
-Deliberate rule for this file: **no measured numbers without the tool that re-derives them.**
-Dated figures in prose rot and then get quoted. `res/ships/README.md` is the airframe ledger
-and owns design points; `reports/` owns snapshots; here belongs what a change must not break.
+1. **What the code does.** Spot-checked against the tree on 2026-12-02, each naming the file or
+   symbol that enforces it. This is the part that rots: if you change a law, change its sentence in
+   the same commit. A map that lies is worse than no map — it gets quoted.
+2. **Decisions, with the reason.** Dated, and revocable on purpose. They are here so the *reason*
+   survives, not so the answer is permanent. Re-open one by disagreeing with the reason, not by
+   ignoring the file.
+3. **Habits.** What verifying anything here looks like. Not aero-specific.
 
-## The force pipeline
+It exists because rules like these used to live only in gitignored `tmp/aero/`, ungreppable,
+unblameable, and gone after the next `tmp/` clean (#1354). The order of work is the tracker's job
+(`python3 utils/tea.py ls`); per-airframe design points belong to `res/ships/README.md`; the aero
+programme's staged plan is `reports/aerodynamics-roadmap2026_12_02/`. Older dated notes are under
+`reports/` as snapshots of how things were — `reports/aero_worklog_2026_11_09.txt` is the densest
+one, and it is a quarry rather than a rulebook: three weeks of work landed after it, and some of
+its rules are now false.
 
-- Lift is **per part, in the part's own mount frame**, feeling `airRelativeVel + ω × r` and its
-  own `q`. `drag.h::localFlow` is the ONE composition of that — nothing else may add the two.
-- Slope 6.0/rad, drooping from the stall angle, zero past `2 × stallAngle`; induced drag per
-  part on its own aspect ratio. A surface's drag bill has **two halves — form CdA and induced
-  CdA**; billing form alone under-reports a lifting airframe at cruise (#730).
-- Hull drag is the **union** projected silhouette × an area-weighted mean part cd, applied at
-  the silhouette's centre of pressure, feeling the flow *there*. The **arm** comes from each
-  part's projected centroid (#512) while the **weighting sums areas** — that gap is #514, and
-  it is why hull lift lands where the game's only damping is weakest.
-- One attitude frame: `attitudeRef()` (== `rootPart()`). Every law, the stick and every printed
-  heading ask it; nothing keeps its own copy of "which way am I pointing".
-- `applyAeroForce`'s `rho < constants.h:kRhoFloor` return is the ONLY "there is no air"
-  decision, and it sits ahead of the geometry refresh, the AeroFrame, both silhouette loops and
-  the surface bill.
-- A non-spinning body is bit-identical to the pre-#483 law. That is what makes a law change
-  testable by row-diff instead of by vibe — keep it true, or find a new oracle first.
+---
 
-## Mach and the regime join
+## 1 · What the code does
 
-- ONE `flowMach` read per surface per pass. `liftSlopeMach` feeds lift, authority and rate
-  damping, so compressibility is inherited rather than carried three times.
-- `waveCd` adds an **absolute cd to the two chordwise anchors only** — never to the broadside or
-  the spanwise edge share, because those are not a section meeting the flow chordwise.
-- The blunt body's cd reads no Mach: **decided exception** (#635). Do not "fix" it by blending.
-- `regimeMix` joins subsonic to supersonic across a band, and an authored `drag_*_sup` of 0
-  means **unauthored — inherit the subsonic anchor**, never "no drag at speed" (`shipdef.h`).
-- A lifting or steering part may NOT author `*_sup` keys; the loader refuses them, because a
-  parsed-and-stored number nothing reads is worse than an error.
+### The force pipeline
 
-## Control surfaces: DEFLECTION ONLY, and they pay
+- Lift is **per part, in the part's own mount frame**, feeling `airRelativeVel + ω × r` and its own
+  `q`. `drag.h::localFlow` is the one composition of those two — nothing else may add them.
+- Section slope 6.0/rad (`PartDef::cl`, which most shipped surfaces author), drooping from
+  `stall_angle`, zero past `2 × stall_angle`. `liftSlopeMach` folds compressibility into that one
+  number, so lift, control authority and rate damping inherit it rather than carrying it.
+- A surface's drag bill has **two halves — form CdA and induced CdA**, printed apart
+  (`lastSurfCdA`, `lastInducedCdA`). Billing form alone under-reports a lifting airframe at cruise
+  (#730).
+- Induced drag is billed **once per lifting system, at that system's aspect ratio**, then
+  distributed to each panel's mount by its own `q`: two co-planar panels are one AR-4 wing, not two
+  AR-2 wings (`drag.h::LiftingSystem`, #556).
+- One attitude frame: `attitudeRef()`. Every law, the stick and every printed heading ask it.
+- `applyAeroForce`'s `rho < constants.h:kRhoFloor` return sits ahead of the geometry refresh, the
+  AeroFrame, both silhouette loops and the surface bill, so inside the force path it is the one
+  "there is no air" decision. It is *not* the only place the game decides about air: the T/p/a/q
+  readouts are deliberately filled before it, both spawn doors reuse the same floor,
+  `Atmosphere::physical()` and `--drag-cd 0` sit further ahead, and rails and science decide by
+  altitude (`inAtmosphere`).
+- With `ω = 0` the per-surface sweep is exactly zero (`test_drag.cpp`, #487's pin). That pin covers
+  `localFlow` only — the whole-hull law has since grown wave cd, side strips, body lift and the
+  supersonic anchor mix, so a row-diff oracle for a hull change has to be named, not assumed.
 
-- There is **no alpha term and no surface pitching moment**. Therefore `ALPHA = 0` is the only
-  pitch equilibrium for a symmetric part, so a stable airframe needs an **aft download** — i.e.
-  tail incidence. On a surface mount, the shipdef/save `"roll"` IS incidence; a 180° twin needs
-  the opposite sign.
-- Trim = shipdef/save + the part's slider, always inside the part's own travel.
-- `load_parts_catalog` (`src/shipdef.cpp`) refuses `lift_area > 0 && control_area > 0`,
-  refuses `body_lift` on a surface, and refuses `control_area` without `max_deflection`. Read the loader's refusals before mutating a def to make a test move.
+### Mach, and the two anchor sets
 
-## Hull lift and the pair it must travel with
+- ONE `flowMach` read per surface per pass.
+- `waveCd` adds an **absolute cd to the two chordwise anchors only** — never to the broadside or the
+  spanwise edge share, because those are not a section meeting the flow chordwise.
+- A body's cd **does** read Mach: a second per-axis anchor set (`drag_forward_sup`, `drag_side_sup`,
+  `drag_backward_sup`) joined to the subsonic one by `regimeMix` over the same band in every law
+  (#635, 2026-11-26). 62 of the 85 catalogued parts author it. An anchor of 0 means **unauthored —
+  inherit the subsonic anchor**, never "no drag at speed".
+- What stays refused is an **invented multiplier** on the subsonic anchors, and a lifting or steering
+  part may not author `*_sup` at all (`load_parts_catalog`) — a parsed-and-stored number nothing
+  reads is worse than an error.
+- Know before designing on top of this: the join is a ramp, while a real blunt body **steps**
+  (#1210), and the band's shape is unfitted (#1212).
+
+### Hull drag: silhouette, weighting, bill
+
+- The silhouette is the **union** of part silhouettes, keyed on flow direction and filled one node
+  per substep, a miss falling back to the exact pass. Mach is deliberately not a cache key.
+- The cd is the mean over the area each part **contributes to that union** — an occlusion partition
+  (#945), so the credits sum to the ship's own figure: `SUM(part CdA) == cdNumShip`. (The pre-#945
+  state — arm from each part's projected centroid while the weighting summed areas — was #514, and
+  it is closed.)
+- The force is `drag_cd × cd × area`, and **`drag_cd` defaults to 1.2** (`cli.h`), applied on top of
+  what a part authors, while `Cd=` logs the raw product. That is why the generator divides its
+  physical cd table by 1.2, and why supersonic anchors are capped at `1.35 / 1.2`.
+- The force lands at the silhouette's centre of pressure, feeling the flow *there*. Hull crossflow
+  (`SideCdA`, #947) and hull lift (`BodyCdA`, #1097) are separate bills with separate levers, gated
+  on complementary fractions of the same silhouette polygon.
+
+### Control surfaces: deflection only, and they pay
+
+- There is **no alpha term and no surface pitching moment**. Therefore `ALPHA = 0` is the only pitch
+  equilibrium for a symmetric part, so a stable airframe needs an **aft download** — i.e. tail
+  incidence. On a surface mount the shipdef/save `"roll"` IS incidence; a 180° twin needs the
+  opposite sign.
+- Trim = shipdef/save + the part's slider, always inside the part's own travel. A hinge rate limit
+  is real travel, not a cosmetic delay: `drag.h::hingeSlew`, default **600 deg/s**
+  (`shipdef.h:kDefaultHingeRateDeg`), which no shipped part overrides.
+- A mis-rigged surface (zero rig lever) is asked for **no travel at all** and therefore bills no
+  force; the load-time check for it is still owed (#509).
+- `load_parts_catalog` refuses `lift_area > 0 && control_area > 0`, refuses `body_lift` on a
+  surface, and refuses `control_area` without `max_deflection`. Read the loader's refusals before
+  mutating a def to make a test move.
+
+### Hull lift and the pair it must travel with
 
 `body_lift` (`drag.h::bodyLiftCdA`) is a signed anchor billed ⊥ the FLOW at the part's projected
-silhouette centroid. Default 0: **no hull lifts until a family opts in WITH re-fitted drag
-anchors**, because `drag_side` already bills a crossflow pressure share (`partCd`'s
-`drag_side × (1 − c²)` weight) and opting in without re-fitting over-charges pressure. The pair
-test (`test_aerosweep.cpp`, `test_the_lifting_body_pair_is_fitted`) enforces both halves.
-Note what #1109 found: for a mount-centred part the lever term of the pitching moment is exactly
-zero, so the shipped hull slope says nothing about **static margin** — an opt-in that only
-re-fits drag has not established that the airframe still returns to trim.
+silhouette centroid. Default 0: a family opts in **WITH re-fitted drag anchors**, because `drag_side`
+already bills a crossflow pressure share (`partCd`'s `drag_side × (1 − c²)` weight) and opting in
+without re-fitting over-charges pressure. `test_aerosweep`'s `test_the_lifting_body_pair_is_fitted`
+enforces both halves. #1109's finding matters for anyone extending this: for a mount-centred part
+the lever term of the pitching moment is exactly zero, so the shipped hull slope says nothing about
+**static margin** — an opt-in that only re-fits drag has not established that the airframe still
+returns to trim.
 
-## Authority, wheels, RCS: how a control budget is spelled
+### Control budget: how authority is spelled
 
-- Wheels are **rows**, one per drum (its axis, its rated N·m). `wheelRatingSum()` is a BUILD
-  fact, never a budget (#648).
-- RCS bells are their own rows priced by ARM, solved **last** over rows **disjoint** from
-  wheels/plates/TVC, reaching the hull as force at the pod — never `ApplyTorque`.
+- Wheels are **rows**, one per drum (its axis, its rated N·m). `wheelRatingSum()` is a BUILD fact,
+  never a budget (#648).
+- RCS bells are their own rows, priced by their moment arm, solved **last** over rows **disjoint**
+  from wheels/plates/TVC, reaching the hull as force at the pod — never `ApplyTorque`.
 - Authority rows are `InlineVec` and rebuilt per substep: the law, not an optimisation target.
-  `actuators.h` takes them as container templates so they cannot re-enter the heap (#645 must
-  not undo that).
-- A surface at its travel stop has no room left for trim; a hinge rate limit is real travel, not
-  a cosmetic delay (`drag.h::hingeSlew`).
+  `actuators.h` takes them as container templates so they cannot re-enter the heap (#645 must not
+  undo that).
 
-## Air columns
+### Air columns
 
 - Two families: one exponential (`sea_level_pressure` + `scale_height` + `composition`), or a
-  `layers` table plus an authored `height`. A layer table **must** author `height` and **must
-  not** author `scale_height` — `src/system.cpp` refuses either way beside the layer-table resolution, and a
-  negative `scale_height` beside a table is a dead number, not "no scale height".
-- Unknown atmosphere keys **refuse** now (#721): the key list is `kAtmoKeys` (`src/system.cpp`)
-  and a typo names the body, the key path and the keys that ARE read.
-- THE TRIO LOCK: `p0 = rho0 · g · H`, `a = sqrt(gamma · g · H)`, `T0 = g · H · M / R` — a
-  property of the column, not of the spelling. The FILE authors `sea_level_pressure`; the loader
-  resolves `rho0` from it, and on an exponential the gas **cancels**. Direction matters: with
-  `rho0` authored instead, warming the datum *raises* sea-level pressure, i.e. invents weight.
+  `layers` table plus an authored `height`. A layer table **must** author `height` and **must not**
+  author `scale_height`; `src/system.cpp` refuses either way, and a negative `scale_height` beside a
+  table is a dead number, not "no scale height".
+- Unknown atmosphere keys **refuse** (#721): `kAtmoKeys` names what is read, and a typo is reported
+  with the body, the key path and the keys that ARE read.
+- THE TRIO LOCK: `p0 = rho0 · g · H`, `a = sqrt(gamma · g · H)`, `T0 = g · H · M / R` — a property of
+  the column, not of the spelling. The FILE authors `sea_level_pressure`; the loader resolves `rho0`
+  from it, and on an exponential the gas **cancels** (#739). Direction matters: with `rho0` authored
+  instead, warming the datum *raises* sea-level pressure, i.e. invents weight.
 - `H == Rs·T/g` may NEVER be an assertion, ours or a source's (#685) — the number silently
   sacrificed is always `T`. Inside a level, `H_rho = T / (g/Rs + lapse)` (#686), so a table buys
-  *shape*, never warm-and-thin. The column is weighed in geopotential depth
-  (`g·R²/(R+z)²`) at `seaLevelRadius`.
-- `rho/T/p/a` are FLAT at or below the datum and a hard ZERO at or above `height`.
-  `top()` = authored height else 10·H. Not just air: `shellEdge = max(kMinShell, 1.2 × top)`, so
-  a top moves the rot frame, the LowOrbit band, the HighOrbit cut, spawn beds and the atlas disc
-  together. A thin air is structurally free — the 100 km floor swallows it.
-- THE BAND (#682): a top is defensible only if a circular orbit just below it feels
-  10…1000 Pa of `q`. `utils/check_atmo_band.py` weighs every shipped column on `make test`;
-  waivers are bound to a value, so moving a ceiling refutes the waiver by name.
+  *shape*, never warm-and-thin. The column is weighed in geopotential depth (`g·R²/(R+z)²`) at
+  `seaLevelRadius`.
+- `rho/T/p/a` are FLAT at or below the datum and a hard ZERO at or above `height`. `top()` = authored
+  height else 10·H. Not just air: `shellEdge = max(kMinShell, 1.2 × top)`, so a top moves the rot
+  frame, the LowOrbit band, the HighOrbit cut, spawn beds and the atlas disc together — and a thin
+  air is structurally free, because the 100 km floor swallows it.
+- THE BAND (#682): a top is defensible only if a circular orbit just below it feels 10…1000 Pa of
+  `q`. `utils/check_atmo_band.py` runs on `make test`; waivers are bound to a value, so moving a
+  ceiling refutes the waiver by name. Caveat the gate does not print: its verdict is **inertial**
+  `q`, while the aero path charges **air-relative** `q`, and on a fast rotator those differ a lot.
 - Composition is authored by **mole** fraction; `molar_mass` and `gamma` are refused keys and
   resolved. The jet gate bills a **mass** fraction against the engine's rated intake, halves
-  combining by min.
+  combining by min, and the mouth is `jet_intake_area` × how much of its own shadow the flow
+  actually reaches (#1207).
+- `air_follow` (#724) is one authored knob: the air nearest the ground follows the ground's
+  temperature. Kerbin authors 0.35.
 
-## Wind
+### Wind
 
-`airRelativeVel = v_ship − (co-rotation + windAt)`, read in ONE call, in the equirect
-east/north basis. Rows are `{alt, east, north}` m/s **relative to the ground** (the spin carries
-the ground), alt off the datum, linear between rows, HELD past the last. The loader refuses
-unknown keys, non-rising alt, `|v| > 500`, more than 64 rows, and rows above `top()`. It is
-**subtracted**. Horizontal rows move Beta, never the spawn-line AoA canary.
+`airRelativeVel = v_ship − (co-rotation + windAt)`, read in ONE call, in the equirect east/north
+basis. A row is `{alt, east, north, up}`, m/s **relative to the ground** (the spin carries the
+ground), optionally scoped to a lat/lon band (#767); `wind_gen: "rhines"` can expand anchors into
+bands. Linear between rows, HELD past the last. It is **subtracted**.
 
-## Readouts
+The loader refuses: unknown keys; a band that does not rise on its own; bands that overlap at one
+altitude; bands that leave a place unanswered or tie on area; `wind_gen` given a non-column row;
+wind on a rim; `|east|` or `|north|` over 1000 m/s (raised from 500 because Neptune's own sheet says
+0–580, #766) and `|up|` over 100; more than 64 rows; rows above `top()`. A **horizontal** row moves
+Beta and never the spawn-line AoA canary; a row's `up` does move alpha. `Beta` itself is measured
+against the pilot's right, not the hull's mirrored +X (#1225).
 
-Off a **direction** → dash. Summed off **forces** or solved from the **body** → print. A
-**magnitude of the flow** → print. Absence means *no source* and reads as a dash, and an absence
-needs its own spelling no authored value can collide with (#726) — never a plausible 0. Cadence
-and readout state live on the object that OWNS the window, not in a static in the drawing loop,
-and a rails reset takes a readout's value, peak and gate together.
+### Readouts
 
-Two questions close every piece of this work: **can this readout ever be non-zero?** and **which
-mutation makes this test red?** If the answer to either is no, it is not a readout and not a
-test.
+Off a **direction** → dash. Summed off **forces** or solved from the **body** → print. A **magnitude
+of the flow** → print. Absence means *no source* and reads as a dash, and an absence needs its own
+spelling no authored value can collide with (#726) — never a plausible 0. Cadence and readout state
+live on the object that OWNS the window, not in a static in the drawing loop, and a rails reset
+takes a readout's value, peak and gate together.
 
-## Decisions not to relitigate
+---
 
-- Kerbin is Earth-like: 288.15 K dry air, `rho0` 1.225, seven US76 levels, top 85 km (#686/#690).
-  Shay and Laythe ride that answer.
-- **No VAB gating** for new airplane parts.
-- Authoring licence: this is not a replica and not a climate model. Inventing a value is fine
-  **when it is written down with its analogy and its consequence**. Reusing a published row that
-  contradicts our own light is not inventing — it is inheriting someone else's inconsistency.
-- Climate, humidity, rain, clouds-as-physics: disclaimed, out loud, forever.
-- **The game has no failure mechanic**: `PartDef` has no thermal or structural fields, and the
-  only part that ever leaves a ship is a decoupler the player pressed. So heat would be the
-  game's FIRST way to lose something, which is why readouts come before damage.
-- HEAT FAIRNESS LAW: heat may only end a mission at a moment the PLAYER authored — the interface
+## 2 · Decisions, with reasons (revocable)
+
+- **Kerbin is Earth-like** (#686/#690, 2026-11): `sea_level_pressure` 101325 Pa, datum 288.15 K, a
+  seven-level US76-shaped table ending near 80.5 km, `height` 85 km, N2/O2/Ar/CO2 by mole fraction;
+  `rho0` is a resolved consequence (≈1.225), not an authored number. Shay and Laythe ride the same
+  table. What the decision was really about is the *datum* — one anchor the whole atmosphere ladder
+  could be argued from — not the figures.
+- **The blunt body's regime is measured, not multiplied** (#635, 2026-11-26). The shape of the
+  transonic join is knowingly wrong (ramp, where a real body steps, #1210): a wrong shape that can
+  be measured beats an unfalsifiable one.
+- **No VAB gating for new airplane parts.** The player is not told what is aerodynamically wise.
+- **Rails refuse the air** (`Vehicle::canRail`, `game.cpp`): a rails ship is vacuum by construction,
+  so an aero load needs no fudge at warp. Rails do NOT refuse the ENGINE, so an engine's number has
+  to behave at warp. #340 (a rails tick stepping clean over an atmosphere at high warp) gates any
+  reentry work.
+- **The game has no failure mechanic** — `PartDef` has no thermal or structural fields, and the only
+  part that ever leaves a ship is a decoupler the player pressed. So heat would be the game's FIRST
+  way to lose something, which is why readouts come before damage (#553 stays open).
+- **Heat fairness**: heat may only end a mission at a moment the PLAYER authored — the interface
   aimed at, the throttle held, the parts mounted — never silently through a coast they did not
   choose. No hidden red bar.
-- RAILS REFUSE THE AIR (`constants.h`, `game.cpp`): a rails ship is vacuum by construction, so
-  an aero load needs no fudge at warp. Rails do NOT refuse the ENGINE, so an engine's number has
-  to behave at warp.
+- **Authoring licence**: not a replica, not a climate model. Inventing a value is fine **when it is
+  written down with its analogy and its consequence**. Reusing a published row that contradicts our
+  own light is not inventing — it is inheriting someone else's inconsistency.
+- **Climate, humidity, rain, clouds-as-physics**: disclaimed, out loud, forever. Our "climate" is an
+  authored surface field plus a steady diurnal/seasonal response, tuned to look right, and we say so.
 
-## Where the rest of it lives
+---
 
-- Order of work, and the dated measurements behind the figures above: `tmp/aero/work_order.txt`
-  (gitignored).
-- The aero programme's staged plan, regime by regime: `reports/aerodynamics-roadmap2026_12_02/`.
-- Per-airframe design points and their measured L/D: `res/ships/README.md`.
-- Re-derive rather than quote: `utils/atmo_profile.py`, `utils/check_atmo_band.py` (runs on
-  `make test`), `utils/make_solar_system.py --check`, `utils/gen_systems.py --check`,
-  `utils/art/gen_parts.py --check --strict`, `make aero-faceprobe`, and `./osp` with
-  `--info-log`, `--solar-log`, `--atlas-dump MS`, `--ascent-log`, `--drag-log`.
+## 3 · Habits that generalize
+
+Mined from the aero/atmosphere campaign. None of this is about air; it is what verifying anything
+here looks like.
+
+- **Can this readout ever be non-zero? Which mutation makes this test red?** If either answer is no,
+  it is not a readout and not a test. Delete it.
+- **Mutate one file at a time.** Two guards firing at once tells you nothing about either. A
+  mutation that trips a *different* guard proves nothing about the pin you meant: write the mutation
+  to remove the whole fact, not one field of it.
+- **Assert exactly, not "enough."** `len(rows) >= 8` over ten pages lets two stop parsing and moves
+  the median that converts nineteen values. Guard the count AND the type at the one place the value
+  is known for what it is.
+- **Never default an authored quantity.** An unpriced knob defaulting to 1.0 printed a plausible
+  number beside a dash. A dash is the honest column. Ask what the DEFAULT prints when no source
+  answered.
+- **An assert is not a guard when the data can reach it legally.** Compose the law in one function
+  that answers the safe value instead of trusting every caller to test first.
+- **A log column is measured or recomputed, never both** — and if recomputed, at the same instant the
+  model used. Printing a value the print step had already rounded turned a 0.05 K band into a 0.01 K
+  one.
+- **Prose that ties two numbers together is a claim a mutation test will never redden.** Verify it
+  arithmetically before writing it. (This file carried one for a day: a rule about the loader
+  silently defaulting atmosphere keys, true in 2026-11 and false today, copied in without checking.)
+- **Signs are settled by doctoring the data and watching several runs disagree**, never by reading the
+  code and nodding.
+- **Pin the shape of input the real caller hands over**, not the ideal one. Every test input was unit
+  length while production passed a raw offset, so deleting the normalisation passed 61 checks.
+- **A provenance string has to compose, not append.** Where a chain exists, every link has to ride or
+  the marker is decoration.
+- **A coverage push prices away your dash subjects.** Before filling the last hole in a data file,
+  find the cases that pin a dash and choose their replacements first.
+- **A CHECK line is python: count its parens before running the game.** A case that will not parse
+  fails in 0.0 s, which is easy to mistake for the harness.
+- **Copy a file aside to mutation-test it.** Restoring from git resets to HEAD and eats the
+  work-in-progress.
+
+---
+
+## 4 · Re-derive, do not quote
+
+`utils/atmo_profile.py`, `utils/check_atmo_band.py` (runs on `make test`),
+`utils/make_solar_system.py --check`, `utils/gen_systems.py --check`,
+`utils/art/gen_parts.py --check --strict`, `make aero-faceprobe`, and `./osp` with `--info-log`,
+`--solar-log`, `--atlas-dump MS`, `--ascent-log`, `--drag-log`. The rule this whole file exists to
+enforce: a number without the tool that re-derives it is a number waiting to be quoted wrong.
