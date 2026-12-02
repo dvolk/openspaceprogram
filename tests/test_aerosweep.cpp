@@ -1521,12 +1521,13 @@ static void test_the_lifting_body_pair_is_fitted() {
         CHECK_TRUE(cheaperSup == 0, "no part is cheaper at Mach 6 than at Mach 0.2");
         CHECK_TRUE(overCap == 0, "no supersonic anchor escapes the fitted rule's cap");
         /* #1211: THE SLENDER NOSE. The two `nose_cone_*` anchors are not fitted and not
-           guessed -- they are the cone integral over the shipped meshes (tmp/n1099/
-           faceprobe2): Newtonian `2 sin^2(theta)` on the base disc, 0.397 at h/r 2 and
-           0.198 at h/r 3. Pinned against the bill multiplier so the scale cannot drift,
-           and against the shipped caps, whose h/r 0.50 mesh measures 1.597 nose-on --
-           a wall with a dimple in it. A part is allowed to go blunt again; it is not
-           allowed to start claiming it is a nose. */
+           guessed -- they are the cone integral over the shipped meshes
+           (utils/aero_faceprobe, `make aero-faceprobe` -- it lived in gitignored
+           tmp/n1099/ until #1214 hoisted it): Newtonian `2 sin^2(theta)` on the base
+           disc, 0.397 at h/r 2 and 0.198 at h/r 3. Pinned against the bill multiplier
+           so the scale cannot drift, and against the shipped caps, whose h/r 0.50 mesh
+           measures 1.597 nose-on -- a wall with a dimple in it. A part is allowed to go
+           blunt again; it is not allowed to start claiming it is a nose. */
         const PartDef *cn2 = cat.find("nose_cone_r1h2");
         const PartDef *cn3 = cat.find("nose_cone_r1h3");
         const PartDef *cap = cat.find("nose_cap");
@@ -1540,6 +1541,20 @@ static void test_the_lifting_body_pair_is_fitted() {
             CHECK_TRUE(cdMul * cn3->dragForwardSup()
                            < 0.25 * cdMul * cap->dragForwardSup(),
                        "a slender cone is worth under a quarter of the shallow cap");
+            /* #1214: the same probe reads BROADSIDE, and only one of the two cones
+               carries it. r1h3's measured 1.199 is authored -- 0.999 x the bill
+               multiplier 1.2 lands on 1.199 to the digit. r1h2's measured 1.067 is
+               not: its drag_side_sup sits at the subsonic 0.9, so the part bills
+               1.080 where its own mesh says 1.067, 1.2% over. Pin the pair, so a
+               discarded measurement stays loud in the suite instead of in prose. */
+            CHECK_NEAR(cdMul * cn3->dragSideSup(), 1.199, 1e-3,
+                       "nose_cone_r1h3 bills the broadside cd measured over its mesh");
+            CHECK_NEAR(cn2->drag_side_sup, cn2->drag_side, 0.0,
+                       "nose_cone_r1h2 authors its SUBSONIC broadside above the band --"
+                       " the measured 1.067 is discarded, and this pin goes red the day"
+                       " someone carries it");
+            CHECK_NEAR(cdMul * cn2->dragSideSup(), 1.080, 1e-3,
+                       "what r1h2 bills instead is 1.2% over its own measurement");
         }
     }
     /* And the loader refuses them on a SURFACE: a lifting or steering part is out of
