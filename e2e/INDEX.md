@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 555 |
+| `invariant` | a behaviour or a player route the game must keep | 557 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **659** |
+| | **total** | **661** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (255)
+## flight (257)
 
 | case | kind | pins |
 |---|---|---|
@@ -291,6 +291,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1337-a-a-warped-trace-says-which-seconds-it-covers.txt` | golden | Every trace row carries the mission clock beside the run clock, so a warped file still says how many seconds of flight its columns are per. |
 | `flight/1345-a-approach-gates-step-down-the-runway-funnel.txt` | invariant | Flying in toward the chosen strip, the world carries ten gate squares along that strip's 3 deg funnel at a step that is a rung of 100/200/500 m rather than a slide, they are wider than they are tall, they stay on one funnel all the way in, and the gate the hull is level with counts down as the hull closes. |
 | `flight/1345-b-too-far-out-the-approach-gates-refuse-with-the-cards-own-word.txt` | invariant | Flying in from 21 km, the approach-gate ladder refuses until the HSI card can answer for the strip, then comes on at that strip's own reach -- first on the 5 km rung with only four of its ten gates standing on answered ground, then on the 2 km rung with all ten -- and never draws a square the card has refused. |
+| `flight/1347-a-the-eta-corner-counts-down-and-dashes-past-closest-approach.txt` | invariant | The HSI card's bottom-right corner counts an ETA down as the hull closes, is the same dist=/clos= the rest of the row reports, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing. |
+| `flight/1347-b-the-eta-corner-says-which-clock-day-a-leg-arrives-on.txt` | invariant | A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar. |
 
 ## crew (43)
 

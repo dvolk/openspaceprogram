@@ -6980,6 +6980,9 @@ struct HsiDrawn {
     double crabX = 0.0, crabY = 0.0;
     bool place = false;     // the place lozenge on the rose (#1286), absent near the deck
     double placeX = 0.0, placeY = 0.0;
+    bool eta = false;       // the ETA corner showed a clock time (#1347)
+    double etaSec = -1.0;   // the estimate behind it, sim seconds; -1 = there was none, drawn or not
+    char etaTxt[16] = "";   // exactly what the corner said ("07:21+1")
 };
 
 /* The card (#1253): drawn, not printed. What goes in it, and why these marks:
@@ -7042,6 +7045,12 @@ struct HsiDrawn {
    degrees, the metres above the deck, closing and sink -- left the window and stayed in the
    [hsi] line a case reads. A card with sentences in it is what this ticket asked to stop
    being. */
+/* How far ahead the card's ETA corner will still quote a clock time (#1347), in days of
+   the clock it is quoting. A week is the largest span whose "at 07:21" a pilot can place
+   against the date the clock shows; past it the hour is attached to a day the corner has
+   no room for, and a range-over-one-speed estimate never promised minutes anyway. */
+static constexpr int kEtaMaxDays = 7;
+
 static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
                             double needleGlide) {
     HsiDrawn drawn;
@@ -7328,6 +7337,52 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const ImVec2 dp(o.x + 2.0f, o.y + 2.0f * R - 2.0f - ds.y);
     dl->AddText(ImVec2(dp.x + 1.0f, dp.y + 1.0f), shadowCol, dist);
     dl->AddText(dp, barCol, dist);
+
+    /* The ETA, in the card's other free corner (#1347), asked exactly the way the ticket
+       asks it: the distance the corner to its left already prints, over the rate that
+       distance is shrinking. Nothing about the flight is predicted -- no descent profile,
+       no turn, no throttle -- because a card that knows one speed and one range can say
+       "if this keeps up" and nothing more honest than that.
+       The seat is the one the distance proved empty: outside the bezel, where no needle,
+       mark or turning cardinal letter ever goes. It is right-aligned on the distance's own
+       baseline so the two read as a line of figures rather than as two notes.
+       The clock time, not the span: the player already has a clock on screen, and "at
+       07:21" is read off it directly, while "5h 23m" is the same answer with the addition
+       left to do by hand. fmt_cal_duration remains the right spelling when the question
+       is how LONG. A week is as far ahead as that says anything (kEtaMaxDays): a time of
+       day landing next week is an hour attached to a date the corner cannot carry.
+       When there is no estimate -- not closing, closing under hsi::kTrackFloorMps, or a
+       leg too long for a clock time -- the corner says -- rather than going blank. Not
+       closing is the state a pilot most looks here for, and a corner that appears and
+       vanishes shifts nothing but makes the pair read as unstable.
+       The two strings share the card's bottom edge, so at a size where they would overlap
+       the ETA is the one that stays off -- the distance is the older figure and the card
+       is unreadable without it. [hsi] keeps those two states apart: eta= is the estimate,
+       eta_at= is what the corner actually said, so "no estimate" and "no room" both show
+       "--" to the pilot and read differently to a case.
+       Home's calendar, like the HUD's clock row: the number has to agree with the clock
+       the player is reading it against. */
+    const double eta = hsi::etaSeconds(h);
+    const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
+    char etaTxt[16] = "";
+    const bool etaOk = eta >= 0.0
+                    && fmt_cal_eta(cal, g.time, eta, kEtaMaxDays, etaTxt, sizeof etaTxt);
+    if(eta >= 0.0) { drawn.etaSec = eta; }
+    if(etaOk) {
+        const ImVec2 es = ImGui::CalcTextSize(etaTxt);
+        if(es.x + ds.x + 8.0f <= 2.0f * R) {
+            const ImVec2 ep(o.x + 2.0f * R - 2.0f - es.x, o.y + 2.0f * R - 2.0f - es.y);
+            dl->AddText(ImVec2(ep.x + 1.0f, ep.y + 1.0f), shadowCol, etaTxt);
+            dl->AddText(ep, barCol, etaTxt);
+            drawn.eta = true;
+            snprintf(drawn.etaTxt, sizeof drawn.etaTxt, "%s", etaTxt);
+        }
+    } else {
+        const ImVec2 ns = ImGui::CalcTextSize("--");
+        const ImVec2 ep(o.x + 2.0f * R - 2.0f - ns.x, o.y + 2.0f * R - 2.0f - ns.y);
+        dl->AddText(ImVec2(ep.x + 1.0f, ep.y + 1.0f), shadowCol, "--");
+        dl->AddText(ep, faintCol, "--");
+    }
     return drawn;
 }
 
@@ -7449,6 +7504,20 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
            case that wants the reach reads funnel= and hsi::kGlideCdiDeg rather than a figure
            here. Everything the row takes in the HULL's plane or the body's keeps answering at
            cross-country range: dist=, clos=, bear=, place=, trk=, and the strip's own hdg=/rwy=.
+           eta=/eta_at= are the corner in the card's bottom right (#1347). eta= is the estimate
+           in sim seconds -- dist/ clos, computed in hsi.h where tests/test_hsi.cpp can pin it,
+           and dashed when the hull is not closing or is closing under hsi::kTrackFloorMps.
+           eta_at= is what the corner ACTUALLY said, as a clock time ("07:21", "07:21+1" the
+           day after), and it dashes in two cases that look the same on screen: no estimate, and
+           an estimate more than a week of this world's clock ahead, where an hour attached to a
+           day the corner cannot hold says less than "--" does. So eta= can carry a number while
+           eta_at= dashes, which is also the state a card too small to fit both figures leaves
+           the corner blank-ish. The card itself only goes up on a measured row, so both dash
+           together with every other card figure on a refusal.
+           t= is the sim instant the row was painted at, and it arrives with the ETA because
+           that is a CLOCK answer: eta_at= is the time of day at t + eta, and a case cannot
+           hold the corner to the calendar without knowing when the reading was taken. It is
+           the same figure every other log line carries.
         */
         char trk[48] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
@@ -7465,6 +7534,9 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         char oslaxs[16] = "-", osglys[16] = "-", oslns[16] = "-", osgns[16] = "-";
         char crabs[32] = "-";
         char bears[16] = "-", places[32] = "-";
+        char etas[24] = "-", etats[16] = "-";
+        if(drawn.etaSec >= 0.0) { snprintf(etas, sizeof etas, "%.1f", drawn.etaSec); }
+        if(drawn.eta) { snprintf(etats, sizeof etats, "%s", drawn.etaTxt); }
         if(h.placeOk) { snprintf(bears, sizeof bears, "%+.1f", h.bearDeg); }
         /* funnel= says which kind of vertical answer this strip offers: "authored" (a RUNWAY
            with a 3 deg funnel, and this hull inside its reach), "outofreach" (a funnel that
@@ -7513,13 +7585,14 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                " clos=%+.2f sink=%+.2f%s viewhdg=%s roll=%s rollptr=%s cdil=%s cdig=%s"
                " ctr=%s rad=%s latx=%s glidy=%s rollx=%s crab=%s"
                " at=%.0f,%.0f size=%.0f,%.0f oslax=%s osgly=%s osln=%s osgn=%s"
-               " bear=%s place=%s funnel=%s\n",
+               " bear=%s place=%s funnel=%s eta=%s eta_at=%s t=%.1fs\n",
                a->displayName().c_str(), nav ? nav->display_name.c_str() : "",
                hsi::whyToken(h.why), h.dist, h.along, h.across, h.above,
                h.offCourseDeg, h.pathDeg, glides, h.landHdgDeg, h.designation,
                h.closing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
                ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
-               oslaxs, osglys, oslns, osgns, bears, places, funnels);
+               oslaxs, osglys, oslns, osgns, bears, places, funnels, etas, etats,
+               g.time);
     }
 }
 

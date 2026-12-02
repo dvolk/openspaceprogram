@@ -1,0 +1,50 @@
+NAME the-eta-corner-says-which-clock-day-a-leg-arrives-on
+CLAIM A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar.
+KIND invariant
+# The day-suffix half of #1347 ("ETA: HH:MM+1 if it's next day") cannot happen on a bed that
+# starts at t = 0, because Kerbin's clock day is 21600 s and no Kerbin approach is that long:
+# the farthest place on a 600 km world is 1200 km off, which at any airspeed the game spawns
+# arrives inside a day. So the bed starts at --start-time 21500, which is 23:53 on Kerbin's
+# clock, and 1243-b's approach (5 km out, 90 m/s) is timed so its estimate straddles the
+# end of the day: eta ~ 97 s at t = 21505.4 puts the arrival at 21602.1 -- tomorrow -- while
+# eta ~ 92 s at t = 21505.9 puts it at 21598.3 -- today. The corner reads 00:00+1 and then
+# 23:59, which is the whole ticket in two rows.
+#   The suffix law itself is fmt_cal_eta() in src/calendar.h and tests/test_calendar.cpp pins
+# it hard: "+1", "+2", the caller's day cap, a civil calendar crossing midnight inside an
+# hour, and a noon epoch counting days from the epoch INSTANT. What THIS case adds is that
+# the calendar the card reads is the one the shipped system carries -- day_seconds from
+# measureSolarDay, the epoch from the system JSON -- rather than a calendar the formatter was
+# handed by a test. A day-length bug (the sidereal 21549 s instead of the solar 21600 s,
+# which #201 is about) moves which rows carry the suffix, and the exact t/eta arithmetic on
+# every row moves with it.
+#   The refusal above a week is NOT pinned here: this flight's estimate is a couple of
+# minutes, and a bed whose ETA exceeded 151200 s would have to be closing at centimetres per
+# second, which the game cannot spawn. test_calendar.cpp owns that one.
+ARGS --hsi-log --time-accel 1 --timeout 12 --start-time 21500 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1700,"Target/HSI"
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
+EXPECT [hsi] ship="skiff" pad="KSC runway"
+EXPECT eta_at=
+EXPECT +1
+CHECK len(hsi) >= 18
+# Same refusal as 1347-a: no strip picked, no corner.
+CHECK all(r["why"] == "notarget" and r["eta"] is None and r["eta_at"] is None for r in hsi[:3])
+CHECK all(re.fullmatch(r"\d\d:\d\d(\+\d+)?", r["eta_at"]) for r in hsi if r["eta_at"] is not None)
+# The corner is still the row's dist=/clos=, and still on the shipped clock -- the estimate
+# is 1000x longer than 1347-a's and the arithmetic has to hold at both.
+CHECK all(r["eta"] is None or abs(r["eta"] * r["closing"] - r["dist"]) <= 0.1 * abs(r["closing"]) + 0.02 * r["eta"] + 0.5 for r in hsi)
+CHECK all(abs((int(m[1]) * 60 + int(m[2])) * 60 - int((r["t"] + r["eta"]) * 4.0 + 0.5) % 86400) <= 60.0 for r in hsi if r["eta_at"] is not None and (m := re.fullmatch(r"(\d\d):(\d\d)(\+\d+)?", r["eta_at"])))
+# The suffix IS the count of clock days between the reading and the arrival, measured in the
+# 21600 s days the shipped calendar runs on. Reading it off 86400 instead -- the mistake this
+# pin exists for -- answers 0 on every row here.
+CHECK all((int(m[3][1:]) if m[3] else 0) == int((r["t"] + r["eta"]) // 21600.0) - int(r["t"] // 21600.0) for r in hsi if r["eta_at"] is not None and (m := re.fullmatch(r"(\d\d):(\d\d)(\+\d+)?", r["eta_at"])))
+# It happens here, it is exactly one day out, and it goes one way: as the estimate tightens
+# the +1 falls off and does not come back. All-zeros would satisfy the ordering alone, so the
+# count below is what pins that the day-crossing was actually reached.
+CHECK sum(1 for r in hsi if r["eta_at"] is not None and "+" in r["eta_at"]) >= 5
+CHECK set(r["eta_at"].split("+")[1] for r in hsi if r["eta_at"] is not None and "+" in r["eta_at"]) == {"1"}
+CHECK [int("+" in r["eta_at"]) for r in hsi if r["why"] == "measured" and r["eta_at"] is not None] == sorted([int("+" in r["eta_at"]) for r in hsi if r["why"] == "measured" and r["eta_at"] is not None], reverse=True)
+# And the estimate itself is still a countdown underneath the calendar.
+CHECK all(a["eta"] > b["eta"] for a, b in zip(hsi[3:12], hsi[4:13]))

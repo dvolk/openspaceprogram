@@ -1000,6 +1000,76 @@ int main() {
         CHECK_TRUE(!overDeck.glideOk, "and so no glidescope answer to draw");
         CHECK_TRUE(std::strcmp(funnelToken(overDeck), "authored") == 0,
                    "still says the strip has a funnel");
+        /* The state that trades words with the parked one, and the reason the boundary is
+           the strip's SCALE rather than what `along` happens to say: 1286-a's bed sits 7.6 km
+           off with the deck abeam, which puts it just past the threshold's end (out 450.6 on
+           a half-length of 450), so along is 0.6 -- no span for the ruler, exactly as over
+           the deck. It IS out of reach: the plane through the threshold stands ~5.4 km off
+           the ground it is over. dist= over half= is the pair that tells these apart. */
+        const Read abeam = measure(deck2, at(deck2, 450.6, 5444.0, 5267.5), glm::dvec3(0.0));
+        CHECK_NEAR(abeam.along, 0.6, 0.05, "abeam leaves no span along the deck either");
+        CHECK_NEAR(abeam.dist, 7575.2, 0.5, "and it is 7.6 km from the strip");
+        CHECK_TRUE(abeam.dist > deck2.half, "far away, not standing on it");
+        CHECK_TRUE(!abeam.glideOk, "the plane does not answer here");
+        CHECK_TRUE(std::strcmp(funnelToken(abeam), "outofreach") == 0,
+                   "so this one IS out of reach");
+        CHECK_NEAR(overDeck.half, 450.0, 1e-9, "the strip's scale rides in the Read");
+    }
+
+    printf("== the ETA is a trend, and it refuses when there is no trend ==\n");
+    {
+        /* The corner figure #1347 asks for: this distance over this rate of closing, and
+           nothing else. 3 km out coming in at 100 m/s is 30 s -- stated as a number, not
+           as dist/closing, so the two cannot trade places and stay green. */
+        const Read in = measure(rw, at(rw, 3000.0), -rw.axis * 100.0);
+        CHECK_NEAR(in.dist, 3000.0, 1e-9, "3 km out");
+        CHECK_NEAR(in.closing, 100.0, 1e-9, "coming in at 100");
+        CHECK_NEAR(etaSeconds(in), 30.0, 1e-9, "so 30 s to go");
+
+        /* A trend needs a rate. A hull crossing at 90 m/s with the deck abeam is the
+           fastest thing in this file and has no ETA at all, because closing is 0 and the
+           card would be dividing by the reading's own noise. */
+        const Read past = measure(rw, at(rw, 3000.0), glm::cross(up, rw.axis) * 90.0);
+        CHECK_NEAR(past.closing, 0.0, 1e-9, "90 m/s, none of it toward the deck");
+        CHECK_TRUE(etaSeconds(past) < 0.0, "no closing, no ETA");
+
+        const Read away = measure(rw, at(rw, 3000.0), rw.axis * 100.0);
+        CHECK_TRUE(etaSeconds(away) < 0.0, "flying away is not an arrival time");
+
+        /* kTrackFloorMps is the floor again: under it the card would print a forty-hour
+           ETA out of jitter, which is a precision the estimate never had. */
+        const Read crawl = measure(rw, at(rw, 3000.0), -rw.axis * (kTrackFloorMps - 0.1));
+        CHECK_NEAR(crawl.closing, kTrackFloorMps - 0.1, 1e-9, "0.9 m/s of closing");
+        CHECK_TRUE(etaSeconds(crawl) < 0.0, "under the floor: refused");
+        const Read onFloor = measure(rw, at(rw, 3000.0), -rw.axis * kTrackFloorMps);
+        CHECK_NEAR(onFloor.closing, kTrackFloorMps, 1e-9, "exactly on the floor");
+        CHECK_NEAR(etaSeconds(onFloor), 3000.0, 1e-6, "on the floor: 3000 s");
+
+        /* The range is the 3-D line the dist= corner prints, not the distance along the
+           deck: a hull aimed straight at the threshold from up and out arrives when that
+           line runs out. */
+        const double sl = 3000.0, sh = 1500.0;
+        const glm::dvec3 hp = at(rw, sl, sh);
+        const glm::dvec3 aim = (rw.origin - hp) / glm::length(rw.origin - hp);
+        const Read slant = measure(rw, hp, aim * 100.0);
+        CHECK_NEAR(slant.dist, std::sqrt(sl * sl + sh * sh), 1e-6, "the slant range");
+        CHECK_NEAR(etaSeconds(slant), std::sqrt(sl * sl + sh * sh) / 100.0, 1e-6,
+                   "and the time down that line");
+
+        /* A strip this file refused to measure is not estimated either: the hull is on top
+           of the deck, and 0 m over a sinking rate is not an arrival a pilot can use. */
+        const Read deck = measure(rw, rw.origin + up * 0.5, -up * 10.0);
+        CHECK_TRUE(deck.why == Read::AtDeck, "standing on the deck");
+        CHECK_NEAR(deck.closing, 0.0, 1e-12, "a refusal never computes a closing rate");
+        CHECK_TRUE(etaSeconds(deck) < 0.0, "no ETA from a hull on top of it");
+        /* ...and the gate on the verdict is not decoration, it is a guard on a Read that
+           carries figures without having measured anything. measure() cannot produce one --
+           every refusal returns before closing is written -- so this states it directly. */
+        Read unmeasured;
+        unmeasured.why = Read::NoTarget;
+        unmeasured.dist = 3000.0;
+        unmeasured.closing = 100.0;
+        CHECK_TRUE(etaSeconds(unmeasured) < 0.0, "figures without a measurement are not an ETA");
     }
 
     printf("test_hsi: %d checks, %d failures\n", g_checks, g_failures);

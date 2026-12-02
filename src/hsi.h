@@ -149,6 +149,13 @@ struct Read {
                           // 0 once the hull is inside the deck's length
     double across = 0.0;  // m off that line; + = the RIGHT of a pilot flying in to land
     double above = 0.0;   // m above the deck plane
+    /* m, half the strip's authored length -- the site's own scale, carried through because
+       it is the only non-arbitrary answer to "is this hull ON the strip rather than far off
+       it?". kMeasureFloorM cannot serve: it is a metre, and a parked skiff 2 m over a 900 m
+       runway and a hull 7.6 km away with the deck abeam both lose the ruler's span (both
+       measure along ~ 0) while only the first is standing on the thing it is pointed at.
+       funnelToken() is where that distinction is made. */
+    double half = 0.0;
 
     /* The way to the deck (#1286): the bearing FROM THIS HULL to the very point `dist=`
        measures to, 0 = north, 90 = east, in equirect.h's basis like every other angle
@@ -292,6 +299,7 @@ inline Read measure(const Runway &rw, const glm::dvec3 &hullPos, const glm::dvec
        rule at the bottom of this function overwrites it for any hull it can place. */
     r.funnel = rw.funnel;
     r.glideOk = rw.funnel;
+    r.half = rw.half;
     const glm::dvec3 up = glm::normalize(rw.up);
     glm::dvec3 axis = glm::normalize(rw.axis);
     /* buildingOrient spins about up and buildingair builds from an ENU basis, so the
@@ -638,23 +646,34 @@ struct Approach {
 };
 Approach approach(Vehicle *hull, const StaticBuilding *pad, double time);
 
+/* ETA in sim seconds (#1347): the range divided by the rate the range is shrinking --
+   "if this keeps up", which is all a card that knows one speed and one distance can
+   honestly say. Refuses with < 0 when there is no such number: no reading, or a hull that
+   is not closing. The floor is kTrackFloorMps again because a closing under it is the
+   reading's own jitter divided into a range, and the forty-hour ETA that prints out of it
+   is a precision the card has no business claiming. */
+inline double etaSeconds(const Read &r) {
+    if(r.why != Read::Measured || r.closing < kTrackFloorMps) { return -1.0; }
+    return r.dist / r.closing;
+}
+
 /* The three-way answer to "is there a glidescope here", said once for the card's funnel=
    column and the gate ladder's (#1341). It is not part of whyToken(): a strip can be a real
    strip that the hull is simply too far out for, which is not one of Read::Why's verdicts
    about how the hull and the site are paired. */
 inline const char *funnelToken(const Read &r) {
     if(!r.funnel) return "none";
-    /* A row that refused for proximity (AtDeck) never asked the reach question, so it keeps
-       the site's own verdict -- a hull standing on a strip is not told the strip is out of
-       reach. The same is true of a hull the ruler has no span left for: planeReaches() puts
-       kMeasureFloorM at its near end too, so a skiff 2 m above the threshold, or a hull
-       hovering 20 km straight up over the deck's middle, is Measured with along=0 and fails
-       that floor. "Out of reach" describes the FAR end of the guard -- a hull the tangent
-       plane cannot answer for. Saying it at the near end tells a pilot on the ground that the
-       strip they are parked on has gone away, and the card beside it is not claiming that:
-       it still draws the glidescope error (20 km high, at the top of its box), which is a
-       true sentence about a hull over its own airfield. */
-    if(r.why == Read::Measured && r.along > kMeasureFloorM && !r.glideOk) return "outofreach";
+    /* "Out of reach" is the FAR end of planeReaches(): a funnel this strip authored, and a
+       tangent plane whose own error now exceeds one full scale of the bar (#1341). The near
+       end of the same guard is not that sentence. planeReaches() asks along > kMeasureFloorM,
+       and along is 0 whenever the ruler has no span left -- which is true both of a skiff
+       parked 2 m over its own runway (render/1345-c) and of a hull 7.6 km away with the deck
+       abeam, where flight/1286-a's bed measures along=0.6. Both rows draw the same struck-out
+       bar, so this is a word for a log rather than a mark on the card; it is still the wrong
+       word for the first, because it tells a pilot parked on a strip that the strip has gone
+       away. The boundary is the strip's own scale rather than a metre: a hull closer to the
+       deck than the deck is long is ON it, and one 7 km away is not, whatever `along` says. */
+    if(r.why == Read::Measured && !r.glideOk && r.dist > r.half) return "outofreach";
     return "authored";
 }
 

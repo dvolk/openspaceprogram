@@ -1054,6 +1054,16 @@ HSI_RE = re.compile(
     # The funnel verdict (#1341): authored / outofreach / none. Optional so a log from a binary
     # that predates it still parses -- it then reads None, which is none of the three words.
     r"(?:\s+funnel=([a-z]+))?"
+    # The ETA corner (#1347): the estimate in sim seconds, and the clock time the corner
+    # actually showed ("07:21", or "07:21+1" a day out). Optional as a pair so a log from a
+    # binary that predates it parses. eta_at= dashes on its own when an estimate exists but is
+    # over kEtaMaxDays of the clock away, so both arms take the dash and both read None.
+    r"(?:\s+eta=([-\d.e+]+)\s+eta_at=([-\d:+]+))?"
+    # The sim instant this tick was painted at (#1347). It comes in with the ETA because
+    # eta_at= is a CLOCK answer -- the time of day at t + eta -- and a case cannot hold the
+    # corner to the calendar without knowing when the reading was taken. Optional so a log
+    # from a binary that predates it parses.
+    r"(?:\s+t=([-\d.]+)s)?"
 )
 # --gatehud-log (render.cpp): what the approach-gate ladder was PLACED by (#1345). Ten line
 # loops leave no face a case can reach, so this is the whole witness: site is the landing site
@@ -2573,7 +2583,8 @@ def parse_hsi(out):
         (ship, pad, why, dist, along, across, above, off, path, glide, hdg, rwy,
          clos, sink, track, trk, viewhdg, roll, rollptr, cdil, cdig,
          ctr, rad, latx, glidy, rollx, crab,
-         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel) = m.groups()
+         atx, aty, szx, szy, oslax, osgly, osln, osgn, bear, place, funnel,
+         eta, eta_at, t) = m.groups()
         rows.append({
             "ship": ship, "pad": pad, "why": why,
             "dist": num(dist), "along": num(along), "across": num(across),
@@ -2611,6 +2622,18 @@ def parse_hsi(out):
             # the only field that separates a site with no funnel from a funnel whose tangent
             # plane stopped being a ruler at this distance.
             "funnel": funnel,
+            # The ETA corner (#1347). `eta` is the estimate in sim seconds -- dist/closing,
+            # computed by hsi::etaSeconds -- and None when the hull is not closing or is closing
+            # under hsi::kTrackFloorMps. `eta_at` is the STRING the card's bottom-right corner
+            # actually painted ("07:21", "07:21+1"), which is the only way a case sees the
+            # calendar half of the feature; it also goes None when an estimate exists but sits
+            # more than kEtaMaxDays of the clock ahead, so a case reading one field and not the
+            # other is reading the estimate rather than the corner.
+            "eta": num(eta),
+            "eta_at": None if eta_at in (None, "-") else eta_at,
+            # The sim instant of the tick, so a case can hold eta_at to the calendar at
+            # t + eta rather than trusting the string on its own (#1347).
+            "t": num(t),
         })
     return rows
 

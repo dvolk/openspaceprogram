@@ -211,6 +211,63 @@ int main() {
         CHECK(!cal.civil);
     }
 
+    // --- #1347: an arrival said as a clock time -----------------------------
+    {
+        char b[32];
+        // cal_day_index is the same day split Calendar::at() makes internally, exposed
+        // so a caller can ask "is it still today?" without comparing strings.
+        CHECK(cal_day_index(cal, 0.0) == 0);
+        CHECK(cal_day_index(cal, D - 1.0) == 0);
+        CHECK(cal_day_index(cal, D) == 1);
+        CHECK(cal_day_index(cal, 10.5 * D) == 10);
+
+        /* Kerbin's dial runs 86400 clock seconds over a 21600 s day, so a clock minute
+           is 15 sim seconds and 07:20 sits 6600 s into the day. Every expectation below
+           is written as the string the card paints, not as arithmetic over these numbers. */
+        const double now = 3.0 * D + 6600.0;
+        CHECK(fmt_cal_eta(cal, now, 15.0, 7, b, sizeof b));     // one clock minute
+        CHECK(std::string(b) == "07:21");
+        // Up to the last minute of the same clock day: no suffix.
+        CHECK(fmt_cal_eta(cal, now, D - 6604.0, 7, b, sizeof b));
+        CHECK(std::string(b) == "23:59");
+        // One whole clock day on is tomorrow at the same time -- and on a 6 h world a
+        // "+1" is 21600 s, which is the whole point of counting days off the clock
+        // rather than off 86400.
+        CHECK(fmt_cal_eta(cal, now, D, 7, b, sizeof b));
+        CHECK(std::string(b) == "07:20+1");
+        CHECK(fmt_cal_eta(cal, now, 2.0 * D + 900.0, 7, b, sizeof b));
+        CHECK(std::string(b) == "08:20+2");
+
+        // The cap the caller sets: 7 clock days still gets a time of day, 8 does not,
+        // and a refusal empties the buffer instead of leaving the last answer in it.
+        CHECK(fmt_cal_eta(cal, now, 7.0 * D, 7, b, sizeof b));
+        CHECK(std::string(b) == "07:20+7");
+        b[0] = 'x';
+        CHECK(!fmt_cal_eta(cal, now, 8.0 * D, 7, b, sizeof b));
+        CHECK(b[0] == '\0');
+
+        // No clock, no clock time; nor a negative one, nor one out of a NaN estimate.
+        Calendar nodial;                                     // day_seconds 0
+        CHECK(!fmt_cal_eta(nodial, now, 100.0, 7, b, sizeof b));
+        CHECK(!fmt_cal_eta(cal, now, -1.0, 7, b, sizeof b));
+        CHECK(!fmt_cal_eta(cal, now, std::nan(""), 7, b, sizeof b));
+
+        /* The day boundary belongs to the clock, not to the span: an hour that crosses
+           midnight is a +1 although the eta is nowhere near a day. */
+        Calendar g = Calendar::makeCivil(days_from_civil(2000, 1, 1), 0.0,
+                                         365.256 * 86400.0, 86400.101);
+        CHECK(fmt_cal_eta(g, 23.0 * 3600.0 + 50.0 * 60.0, 3600.0, 7, b, sizeof b));
+        CHECK(std::string(b) == "00:50+1");
+        // A non-midnight epoch counts days from the epoch INSTANT, exactly as at()
+        // splits them: 12:00 -> 18:00 is still today, 12:00 -> 00:00 is +1.
+        Calendar noon = Calendar::makeCivil(days_from_civil(2000, 1, 1),
+                                            12.0 * 3600.0, 0.0, 86400.0);
+        CHECK(fmt_cal_eta(noon, 0.0, 6.0 * 3600.0, 7, b, sizeof b));
+        CHECK(std::string(b) == "18:00");
+        CHECK(fmt_cal_eta(noon, 0.0, 12.0 * 3600.0, 7, b, sizeof b));
+        CHECK(std::string(b) == "00:00+1");
+    }
+
     if(g_failures == 0) {
         printf("test_calendar: all checks passed\n");
         return 0;

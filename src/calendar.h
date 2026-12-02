@@ -271,3 +271,37 @@ inline char *fmt_cal_duration(const Calendar &cal, double dt, char *buf, size_t 
     }
     return buf;
 }
+
+/* Which clock-day an instant falls on, counted from the epoch in the clock's own days
+   (#1347) -- the split Calendar::at() makes internally, exposed so a caller can ask "is it
+   still today?" rather than compare two strings. Civil days run from the epoch INSTANT
+   (epoch_sod into that date), which is what keeps a non-midnight epoch_utc counting the
+   same days the clock shows. */
+inline long cal_day_index(const Calendar &cal, double t) {
+    if(!cal.valid() || t < 0.0) return 0;
+    if(cal.civil) return (long)std::floor((cal.epoch_sod + t) / 86400.0);
+    return (long)std::floor(t / cal.day_seconds);
+}
+
+/* An arrival said as a clock time rather than a span (#1347): "07:21", "07:21+1" if it
+   lands tomorrow, "+2" the day after. A pilot watching a clock in the corner of the screen
+   reads "at 07:21" directly; "5h 23m" asks them to add it to that clock by hand, which is
+   exactly the arithmetic the clock is for. fmt_cal_duration stays the right spelling when
+   the question is how LONG rather than when.
+   False -- with buf emptied -- when there is no clock to read it off, or the arrival is
+   more than max_days of the clock away. Past that the time of day describes a date the
+   suffix cannot carry, and a figure printed to the minute claims a precision a linear
+   range-over-speed estimate never had. */
+inline bool fmt_cal_eta(const Calendar &cal, double now, double eta, int max_days,
+                        char *buf, size_t n) {
+    buf[0] = '\0';
+    if(!cal.valid() || now < 0.0 || eta < 0.0 || !std::isfinite(eta)) return false;
+    if(max_days < 0) return false;
+    const double arrival = now + eta;
+    const long days = cal_day_index(cal, arrival) - cal_day_index(cal, now);
+    if(days > max_days) return false;
+    const CalTime ct = cal.at(arrival);
+    if(days > 0) { snprintf(buf, n, "%02d:%02d+%ld", ct.hh, ct.mm, days); }
+    else { snprintf(buf, n, "%02d:%02d", ct.hh, ct.mm); }
+    return true;
+}

@@ -1,0 +1,74 @@
+NAME the-eta-corner-counts-down-and-dashes-past-closest-approach
+CLAIM The HSI card's bottom-right corner counts an ETA down as the hull closes, is the same dist=/clos= the rest of the row reports, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing.
+KIND invariant
+# #1347 asked for an ETA next to the distance, "just based on current speed (toward target)
+# and distance, no need to be fancy". The estimate is hsi::etaSeconds() in src/hsi.h and the
+# clock spelling is fmt_cal_eta() in src/calendar.h, and tests/test_hsi.cpp plus
+# tests/test_calendar.cpp pin both against hand-computed numbers -- including the +-1/+-2 day
+# suffixes, the week cap and the NaN and no-calendar refusals, none of which a two-minute
+# flight reaches.
+#   What THIS case owns is the corner standing in the world: that the figure the card painted
+# is the row's own dist= over its own clos= (a corner computed from a different velocity --
+# the conic's rather than the ground-relative one, say -- would agree with nothing else on the
+# page), that it is a real clock time on the SHIPPED Kerbin calendar rather than a formatted
+# guess (21600 s per day from measureSolarDay, 86400 dial seconds over it, so a clock minute
+# is 15 sim seconds -- test_calendar pins that arithmetic against a calendar it builds
+# itself, which is exactly the way it cannot catch the shipped one being wired to a different
+# day length), and that the refusal reaches the corner rather than only the log: a hull that
+# has flown past the strip is not told it will arrive there eventually.
+#   The bed starts 3 km nearer than 1243-b's and runs 55 s, which is long enough to cross
+# closest approach at t~44. Before it, eta falls every tick; after it, clos= goes negative and
+# both fields dash on rows that are still why=measured with a card still drawn. That one bed
+# gives the countdown, the refusal, and the "a dash is not a missing card" distinction without
+# a second run.
+#   --orbit-interval is NOT used: [hsi] ticks at the docking panel's own 2 Hz (kDockReadSec),
+# which is independent of the world-tick logs, and 0.5 s is already finer than the eta moves.
+ARGS --hsi-log --time-accel 1 --timeout 55 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.3227,alt=6000,speed=90,heading=265
+ARGS --ui-click 1500,"Windows/Target"
+ARGS --ui-click 1700,"Target/HSI"
+ARGS --ui-click 2600,"Target/Target"
+ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
+EXPECT [hsi] ship="skiff" pad="KSC runway"
+EXPECT eta=
+EXPECT eta_at=
+CHECK len(hsi) >= 90
+# Before the strip is picked the card refuses in words and the corner refuses with it: both
+# fields dash rather than showing an arrival time for a target that does not exist.
+CHECK all(r["why"] == "notarget" and r["eta"] is None and r["eta_at"] is None for r in hsi[:3])
+CHECK hsi[3]["why"] == "measured" and hsi[3]["eta"] is not None
+# The estimate IS the row: dist= over clos=. The tolerance is the printed precision of the
+# three figures times each other (0.1 m of dist against a closing rate, 0.01 m/s of clos
+# against an eta), not slack about the law. A corner computed from some other velocity, or
+# from along= instead of dist=, cannot land inside this.
+CHECK all(r["eta"] is None or abs(r["eta"] * r["closing"] - r["dist"]) <= 0.1 * abs(r["closing"]) + 0.02 * r["eta"] + 0.5 for r in hsi)
+# ...and it exists exactly when the hull is closing at hsi::kTrackFloorMps or better, which is
+# the whole refusal rule stated as a biconditional: no closing, no ETA; closing under the
+# floor is the reading's jitter and does not get a number either.
+CHECK all((r["eta"] is None) == (r["closing"] < 1.0) for r in hsi if r["why"] == "measured")
+CHECK all(r["eta"] is None or r["eta"] > 0.0 for r in hsi)
+# eta_at= never shows a time that eta= has no estimate for. The reverse can happen (a week
+# out, or a card too small to fit both figures), and neither happens on this bed -- pinned by
+# the next two lines holding on every row.
+CHECK all(r["eta_at"] is None or r["eta"] is not None for r in hsi)
+CHECK all(r["eta"] is None or r["eta_at"] is not None for r in hsi)
+# The shape first, so a malformed corner fails loudly instead of being skipped by the
+# arithmetic below: HH:MM with an optional +N day suffix.
+CHECK all(re.fullmatch(r"\d\d:\d\d(\+\d+)?", r["eta_at"]) for r in hsi if r["eta_at"] is not None)
+# The corner's minutes, re-expanded against the shipped clock (a 21600 s Kerbin day carrying
+# 86400 dial seconds, so dial seconds = sim seconds * 4), land within one clock minute of
+# t + eta. t= is on the row for exactly this comparison: eta_at= is the time of day at the
+# arrival instant, and without the instant of the reading there is nothing to hold it to.
+CHECK all(abs((int(m[1]) * 60 + int(m[2])) * 60 - int((r["t"] + r["eta"]) * 4.0 + 0.5) % 86400) <= 60.0 for r in hsi if r["eta_at"] is not None and (m := re.fullmatch(r"(\d\d):(\d\d)(\+\d+)?", r["eta_at"])))
+# And the suffix counts days of the CLOCK, not 86400 s: this flight never crosses one, so
+# every row here says zero days out -- which is what keeps a "+0" from being a formatting
+# artifact rather than a decision.
+CHECK all((int(m[3][1:]) if m[3] else 0) == int((r["t"] + r["eta"]) // 21600.0) - int(r["t"] // 21600.0) for r in hsi if r["eta_at"] is not None and (m := re.fullmatch(r"(\d\d):(\d\d)(\+\d+)?", r["eta_at"])))
+CHECK all("+" not in r["eta_at"] for r in hsi if r["eta_at"] is not None)
+# The countdown. Over the approaching half eta falls every single tick; this is the only
+# thing the corner is for, and it is a sequence rather than a number, so it is pinned as one.
+CHECK all(a["eta"] > b["eta"] for a, b in zip(hsi[3:21], hsi[4:22]))
+# Past closest approach the corner goes blank while the card keeps drawing: a pilot who has
+# flown the field out the back window is not shown an arrival time, and is not shown a broken
+# instrument either. rad= is the card's own radius, so these rows prove the card is up.
+CHECK any(r["why"] == "measured" and r["eta"] is None and r["eta_at"] is None and r["dist"] > 1000.0 and r["rad"] is not None for r in hsi[-20:])
+CHECK all(r["rad"] is not None for r in hsi[3:])
