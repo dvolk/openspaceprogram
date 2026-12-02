@@ -1429,7 +1429,11 @@ static void test_hull_lift_arm_is_the_projected_centroid() {
    share and body_lift -- and they have to be answered TOGETHER, because at mid alpha
    they push the same hull from two directions that are 90 deg apart. Three questions.
    The first two are ratios, so the fixture's area cancels; the third normalizes on
-   A(90), so the box's 0.50 m of thickness is part of the answer there.
+   A(90), so the box's 0.60 m of thickness is part of the answer there. The fixture IS a
+   box -- mkBoxBody on the part's mesh extents -- so at low alpha it shows 2.4 m2 of
+   thickness where the chined hull (#1231) would show 1.98. The anchors are area-free,
+   which is what these three questions ask; the silhouette difference is #1141's, not
+   this test's.
 
      BROADSIDE (alpha 90). The sin cos kernel is silent there (sin 90 = 1, cos 90 = 0),
        so the whole normal force is the axial blend: drag_cd x drag_side per unit q per
@@ -1444,10 +1448,10 @@ static void test_hull_lift_arm_is_the_projected_centroid() {
        half-elastic in cdF: moving that anchor re-solves cl, it does not leave it.
      THE NEWTONIAN HEADROOM. The pair's TOTAL force perpendicular to the part --
        D sin a + L cos a -- never exceeds a Newtonian plate's 2 qS on the part's own
-       broadside silhouette (measured peak 1.22 qS at 80 deg). That is a headroom
+       broadside silhouette (measured peak 1.21 qS at 80 deg). That is a headroom
        guard, NOT a per-alpha law: below ~15 deg the shipped part is ABOVE 2 sin^2 a
-       (0.076 against 0.060 qS at 10 deg) because bodyLiftCdA bills the silhouette the
-       part shows THIS instant, and this one shows 2 m2 of thickness edge-on. #1141 is
+       (0.070 against 0.060 qS at 10 deg) because bodyLiftCdA bills the silhouette the
+       part shows THIS instant, and this one shows 2.4 m2 of thickness edge-on. #1141 is
        open on which reference the kernel should use; the pin below freezes today's
        answer so a decision there cannot happen by accident.
 
@@ -1474,7 +1478,7 @@ static void test_the_lifting_body_pair_is_fitted() {
         return;
     }
     /* #635 shipped state: the catalogue authors the second anchor set for its body
-       parts -- 62 of 85, counted by the CHECK below rather than by this comment. The 23
+       parts -- 62 of 86, counted by the CHECK below rather than by this comment. The 24
        that do not are the lifting/steering surfaces (their
        regime cd is thickness-to-chord through waveCd), the chute (its own CdA term),
        gear, leg, ladder, the liftbody (its #1107 glide was solved as a PAIR against
@@ -1611,7 +1615,7 @@ static void test_the_lifting_body_pair_is_fitted() {
         CHECK_TRUE(broadside >= 1.17 && broadside <= 1.28,
                    "the broadside bill drag_cd x drag_side sits inside a real flat "
                    "plate's 1.17-1.28 normal-force range");
-        const double A90 = v->lastDragArea;   // 6.4 m2 for this mesh box
+        const double A90 = v->lastDragArea;   // 8.8 m2 for this mesh box
 
         /* The alpha sweep, 100 m/s: Mach 0.30, under the transonic band, so no wave
            term moves the blend the closed form below assumes. The grid brackets the
@@ -1675,8 +1679,8 @@ static void test_the_lifting_body_pair_is_fitted() {
                    "headroom, not a per-alpha law: the pair's total normal force "
                    "never beats a Newtonian plate's 2 qS on the part's own broadside "
                    "silhouette");
-        /* ... and at low alpha it is ABOVE 2 sin^2 a, measured 0.076 against 0.060
-           qS at 10 deg, because the part shows 2 m2 of thickness edge-on while a
+        /* ... and at low alpha it is ABOVE 2 sin^2 a, measured 0.070 against 0.060
+           qS at 10 deg, because the part shows 2.4 m2 of thickness edge-on while a
            mathematical plate would show nothing. Pinning the overshoot is deliberate
            (#1141 decides whether the kernel should bill the broadside silhouette
            instead): a law change there should redden something that says why. */

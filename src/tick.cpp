@@ -1550,12 +1550,17 @@ void tick(Game &g) {
                    silhouette pass caches for the ship-level CpL= (hit or miss,
                    never "only when we happened to project"). What no projection
                    can see is the along-flow part of the offset (#512's caveat).
-                   0.00 is the reading for
-                   every flight-pinned hull; the catalog's liftbody_4m is the
-                   first part a player can opt in with, its body_lift and drag
-                   anchors fitted as a PAIR (#1107): drag_cd x drag_side = 1.20
-                   at broadside, best glide 1.03 -- because partCd's drag_side
-                   share already prices some crossflow pressure. */
+                   0.00 is the arm for every
+                   winged hull and for anything whose parts leave body_lift
+                   unauthored; the catalog's liftbody sections are the parts a player
+                   can opt in with, their body_lift and drag anchors fitted as a PAIR
+                   (#1107): drag_cd x drag_side = 1.20 at broadside, best glide 1.03
+                   -- because partCd's drag_side share already prices some crossflow
+                   pressure. #1231 redrew that hull as a chined body instead of a
+                   plate, and a chined section is mirror-symmetric in SPAN only, so
+                   the arm is real and small: 0.00 on twelve of thirteen rows of
+                   flight/1097-a and +0.02 m on the thirteenth -- millimetres, and
+                   enough at kN forces to tumble an untrimmed one-part hull. */
                 if(g.ship->lastDragAlphaValid) {
                     printf(" SideCdA=%.2f m2 SideCp=%+.2f m",
                            g.ship->lastSideCdA, g.ship->lastSideCpLever);

@@ -2126,9 +2126,9 @@ inline double bodyLiftCdA(double cl, double cosA, double visible) {
    BodyCdA= column bills bcda x sinA and re-deriving either would be a second
    spelling. Production spelled the force inline as `ahat x (q x bcda)` before
    #1106; this groups the products differently, so a shipped hull's body-lift
-   force equals the pre-#1106 one to PRINT precision, not bit for bit (only
-   liftbody_4m ships a nonzero one, and its log pins are inequalities and 2-dp
-   zeros). */
+   force equals the pre-#1106 one to PRINT precision, not bit for bit (only the
+   liftbody family ships a nonzero one, and its log pins are inequalities, a sign
+   across broadside, and 2-dp bounds). */
 struct BodyLiftF {
     glm::dvec3 fperq = glm::dvec3(0.0);  // force per unit q, along â
     double bcda = 0.0;                   // drag_cd x bodyLiftCdA (the sin NOT in it)

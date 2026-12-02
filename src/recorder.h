@@ -116,8 +116,9 @@ struct RecSample {
     /* #1097: the BODY LIFT bill (signed m^2, sin folded in -- q x it is the
        summed force's size; negative reads as net downforce) and its lever, the
        reading --drag-log spells BodyCdA=/BodyCp=. Same aoa gate; 0.00 is what
-       every flight-pinned hull records -- liftbody_4m in the catalog is the
-       first part a player can opt in with. */
+       every winged hull records -- the catalog's liftbody sections are the parts a
+       player can opt in with, and since #1231 the hull there is a chined body, so
+       its arm reads millimetres rather than the plate's exact zero. */
     double blift = 0.0, blcp = 0.0;
     double chute = 0.0;    // always a number: a parked chute IS 0 m2
     double T = 0.0, p = 0.0, a = 0.0, mach = 0.0;

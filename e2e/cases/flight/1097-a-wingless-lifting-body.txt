@@ -3,9 +3,10 @@
 # force on only the fraction of its own shadow the union REFUSED. A fully exposed hull
 # at angle of attack paid nothing perpendicular -- so a wingless lifting body could not
 # fly and the Shuttle's belly trim did not exist. This case is the ticket's claim made
-# playable: a 4 m flat plate with an authored body_lift (liftbody_4m in res/data/parts.json
-# -- the first part in the catalog to opt in; every pre-existing def stays at 0), no wings,
-# no tails, no pilot, spawned prograde into 8.5 km air and left completely alone.
+# playable: one hull section with an authored body_lift (liftbody_4m in
+# res/data/parts.json -- the first part in the catalog to opt in; every pre-existing def
+# stays at 0), no wings, no tails, no pilot, spawned prograde into 8.5 km air and left
+# completely alone.
 #
 # THE ANCHORS ARE A PAIR (#1107). body_lift and the three drag anchors were re-fitted
 # against each other on 2026-11-23: cl 0.65, cdForward 0.1, cdSide 1.0 (was 0.9 / 0.1 /
@@ -16,32 +17,54 @@
 # the shipped def over alpha and pins those three claims; this file pins what the PAIR
 # does in a real flight, which is where the ratio is read, not assumed.
 #
-# The hull is deliberately ONE part: the force acts at the part's PROJECTED
-# CENTROID (#1106), and liftbody_4m's plate is point-symmetric, so that centroid
-# IS its mount -- the one bolt, which is the pivot: the arm is zero and there is
-# no pitch moment at all. Attitude stays exactly where the bed put it
-# and the angle of attack grows only as gravity bends the flight path under it. That
-# makes the run readable: AoA is 24.9 deg at the first logged row and climbs as gravity
-# steepens the path beneath the plate, and the whole story is the vertical force balance.
+# #1231 REDREW THE HULL and these numbers held, because the pair is dimensionless: cd is
+# per unit silhouette and body_lift is a cl over the part's own visible silhouette, so the
+# area cancels out of everything the pair claims. What moved is the silhouette itself, and
+# it moved unevenly -- which is what a chin IS. The plate was 4.0 x 1.6 x 0.5 m and showed
+# 2.00 m2 head-on and 6.4 m2 belly; the chined section is 4.0 span x 2.2 chord x 0.6 thick
+# and shows 1.98 m2 head-on (the chines reach out exactly as far as the plate's face did)
+# against 8.8 m2 belly. Mass went 128 -> 174.24 kg with the volume, so the belly ballistic
+# coefficient is the same part it was: 174.24 / (1.2 x 8.8) = 16.5 kg/m2 against the
+# plate's 128 / (1.2 x 6.4) = 16.7. The hull is deliberately ONE part.
 #
-# THE RUN'S SHAPE (measured, byte-identical over four concurrent copies -- a free hull
+# IT IS NO LONGER SYMMETRIC ENOUGH TO BE QUIET, and that is worth more than the old
+# pin it replaces. A flat plate is point-symmetric, so its projected centroid was its
+# mount for EVERY attitude: the aero arm was exactly zero and the case pinned
+# bodycp == 0.0 as an honest zero. A lifting body is mirror-symmetric in SPAN only --
+# flat bottom, chined shoulder -- so those are different faces and the force lands off
+# the bolt. The measured arms are millimetres (BodyCp reads 0.00 on twelve rows and +0.02
+# on one), but at kN forces 3 mm is 15 Nm, the hull's own inertia is ~300 kg m2, and the
+# game has no rate damping to settle any of it: |tau| climbs 3.68 -> 92.22 Nm across the
+# arc and the hull tumbles through broadside, AoA 15.9 deg at t=3.9 to 106.2 by t=16 and
+# -152.4 by t=43.9. Nothing here is wrong with the law -- the arm is real geometry and
+# the law bills it correctly -- but an untrimmed one-part hull with its cp off its bolt is
+# not a thing a player can hold. #1336 ranks "nothing constrains WHERE hull lift acts" as
+# the second gate on opting families in; the divergence itself is now #1369, with the
+# posed wind-tunnel numbers beside the flight ones. The two runaway pins near the bottom
+# were checked against the geometry that causes it: with the chines pulled onto the mount
+# plane -- same 1.98 m2 section, same 4.0 span, same 0.6 thickness, same mass, only the
+# flat-bottom/chined-shoulder difference removed -- the hull stops tumbling and this case
+# goes red on exactly those two CHECKs and nothing else. The bill and the arm are pinned
+# independently.
+#
+# THE RUN'S SHAPE (measured, byte-identical across repeat runs -- a free hull
 # has no contact solver to split on): 800 scripted ticks at time-accel 4 print 13 [drag]
-# rows 4 sim-seconds apart, t=4 s to t=52 s. At t=4 the hull flies 24.9 deg AoA with
-# SideCdA 0.00 / BodyCdA +1.35: the #947 law acts on this hull NOTHING (every part
-# exposed, refused floored to zero) while the #1097 law acts on everything it sees --
-# the exposed half of the two laws' split, in the shipped log (the middle and hidden
-# halves are pinned in test_aerosweep). |F| settles to ~1.2 kN and holds against the
-# 1.26 kN weight (128 kg) for the rest of the fall; Ld stays positive throughout
-# (0.96 -> 0.01 as the flow swings under the plate, BodyCdA -- a force meter now, q x
-# it is the summed lift's size -- peaking +2.36 at t=12 then decaying to +0.10 as
-# cos -> 0 at 88.9 deg), and the 48 s of flying lose 1.12 km of altitude where a
-# ballistic drop would have lost ~11 km. With one part there is no restoring moment, so
-# the plate never trims at a fixed AoA -- a hull that cruises level needs tails, and that
-# balance is a bed of its own, not this law's job. Since #1106 the same rows also print a
-# CLa=/SM= pair for a wingless hull (CLa>0 at first, SM +0.00 neutral here); the pair's
-# numbers are pinned by the hull-only benches in test_aerosweep, not re-pinned on this bed.
+# rows 4 sim-seconds apart, t=3.9 s to t=51.9 s. |BodyCdA| runs 0.20 .. 3.04 and its SIGN
+# follows cos(AoA) on every row: past broadside cos goes negative and the bill flips,
+# which is the kernel's own sign (#1097) surviving a 150 deg attitude excursion. Ld= is a
+# magnitude ratio and does NOT flip with it, so the column identity below is read in
+# magnitude and the sign is pinned on its own. SideCdA stays 0.00 and |L| stays 0.00:
+# one exposed part, so the axial union refuses it nothing (the #947 law keeps its hands
+# off) and there is no lifting SURFACE aboard (the perpendicular force shows up in Ld='s
+# split of the air's force, never in a wing's lift sum). The hull's own silhouette A=
+# runs 2.06 .. 8.99 m2 -- head-on to belly -- and the 48 s of flying lose 1801 m of
+# altitude where a ballistic drop from this bed loses ~11.3 km. With no restoring moment
+# the hull never trims at a fixed AoA; a hull that cruises level needs tails, and that
+# balance is a bed of its own, not this law's job. Since #1106 the same rows print a
+# CLa=/SM= pair for a wingless hull; those numbers are pinned by the hull-only benches in
+# test_aerosweep, not re-pinned here.
 NAME wingless-lifting-body
-CLAIM A flat plate with an authored body_lift and no lifting surfaces flies: BodyCdA > 0 on every row while SideCdA stays 0.00 (the exposed half of the #947/#1097 split) and the surface-lift column |L| stays 0, Ld > 0 and never better than a flat plate's, and the sink is bounded far short of ballistic.
+CLAIM A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- |BodyCdA| above rounding on every row, its sign following cos(AoA), while SideCdA stays 0.00 and the surface-lift column |L| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and the arm that eventually tumbles the hull is millimetres of real geometry rather than a fabricated metre.
 KIND golden
 ARGS --startship liftbody,res/ships/liftbody.json,Kerbin,flying-cruise
 ARGS --drag-log --time-accel 4 --sim-steps 800 --timeout 300 --no-paint
@@ -50,15 +73,22 @@ EXPECT [drag]
 FORBID error:
 CHECK len(drag) >= 10
 # THE BILL EXISTS, at a scale that is not rounding. BodyCdA folds the sin in (q x it
-# is the summed body-lift force's SIZE): the plate's silhouette on the row (A=) is
-# 4.5..6.7 m2 and body_lift 0.65 x drag_cd 1.2 x sin x cos puts it at +1.35 on the
-# first row, peaking +2.36 at t=12 and decaying to +0.10 at t=52, where the near-
-# vertical fall (AoA 88.9) drives cos -> 0. 2.0 on the peak keeps the mid-arc story
-# with 15% to spare; 0.05 on the tail is five print quanta (this column prints %.2f)
-# and half the measured +0.10, which is all a decaying column can honestly promise.
-# #1142 is open on printing the family at 3 dp so these floors stop being tight.
-CHECK all(d["bodycda"] >= 0.05 for d in drag if d.get("bodycda") is not None)
-CHECK max(d["bodycda"] for d in drag if d.get("bodycda") is not None) >= 2.0
+# is the summed body-lift force's SIZE): the hull's silhouette on the row (A=) is
+# 2.06..8.99 m2 and body_lift 0.65 x drag_cd 1.2 x sin x cos puts the bill at +0.89 on
+# the first row, |max| 3.04 at t=20 and |min| 0.20 at t=47.9. 2.0 on the peak keeps the
+# mid-arc story with a third to spare; 0.05 on the floor is five print quanta (this
+# column prints %.2f) and a quarter of the smallest measured |value|, which is all a
+# column that changes sign can honestly promise. #1142 is open on printing the family at
+# 3 dp so these floors stop being tight.
+CHECK all(abs(d["bodycda"]) >= 0.05 for d in drag if d.get("bodycda") is not None)
+CHECK max(abs(d["bodycda"]) for d in drag if d.get("bodycda") is not None) >= 2.0
+# THE KERNEL'S SIGN, through a tumbling arc: bodyLiftCdA is cl x cosA x visible, so the
+# bill changes sign exactly where the hull passes broadside. Cross-check it against the
+# log's own AoA column rather than trusting either: under 90 deg the bill is positive,
+# over 90 deg negative, on all 13 rows. The nearest row to that boundary is 6.3 deg away
+# (t=31.9, AoA -96.3), so the pin is not balanced on a print rounding. The old plate
+# never got past 88.9 deg, so this pin only became reachable once the hull had an arm.
+CHECK all((abs(d["aoa"]) < 90.0) == (d["bodycda"] > 0.0) for d in drag if d.get("aoa") is not None and d.get("bodycda") is not None)
 # THE PARTITION, ITS EXPOSED HALF: a fully exposed hull is refused NOTHING by the
 # axial union, so the crossflow law keeps its hands off while the body-lift law acts
 # on everything it sees. Pinned exactly on 0.00: this hull is one part, so "exposed"
@@ -71,41 +101,46 @@ CHECK all(d["sidecda"] == 0.0 for d in drag if d.get("sidecda") is not None)
 CHECK all(d["L"] == 0.0 for d in drag)
 # The force is perpendicular to the flow, so it reads as Ld>0 with no wings aboard
 # (the |L| column is SURFACE lift and stays 0 -- Ld= is the air's split of the total
-# force, which is exactly the point). Measured 0.96 at t=4, still >= 0.9 at t=8.
+# force, which is exactly the point). Measured 1.01 at t=3.9, still >= 0.9 there.
 CHECK all(d["ld"] > 0.0 for d in drag if d.get("ld") is not None)
 CHECK any(d["ld"] >= 0.9 for d in drag if d.get("ld") is not None and d["t"] <= 8.0)
 # THE PAIR'S CEILING, from the flight rather than the bench: the closed form
 # cl / (2 sqrt(cdSide x cdForward)) = 1.03 at 17.5 deg, and no row of a real arc beats
-# it (measured max 0.96). A hull that ever logged Ld above ~1.05 with no wing aboard
+# it (measured max 1.01). A hull that ever logged Ld above ~1.05 with no wing aboard
 # would be gliding better than a flat plate, which is the #1107 failure mode.
 CHECK max(d["ld"] for d in drag if d.get("ld") is not None) <= 1.05
-# THE COLUMNS AGREE, row by row: Ld x (drag_cd x Cd x A) == BodyCdA, with 1.2 the
+# THE COLUMNS AGREE, row by row: Ld x (drag_cd x Cd x A) == |BodyCdA|, with 1.2 the
 # default bill multiplier. This is bookkeeping, not a second law -- the pass computes
 # Ld as that quotient -- so what it catches is the FOLD moving: BodyCdA bills the sin
-# the axial bill does not, and #1106 nearly got that wrong. The filter is about digits:
-# Ld prints %.2f, so at Ld 0.01 the rounding alone is +-50%. Inside the filter the
-# worst measured gap is 1.0% and the print budget is under 3%; below it the identity
-# still holds, it just cannot be checked off print.
-CHECK all(abs(d["ld"] * 1.2 * d["cd"] * d["a"] - d["bodycda"]) <= 0.05 * d["bodycda"] for d in drag if d.get("ld") is not None and d["ld"] >= 0.2 and d.get("a") is not None)
-# THE BROADSIDE ANCHOR, read off the arc: the hull weathervanes toward broadside
-# (AoA 24.9 -> 88.9), so the axial Cd climbs to cdSide = 1.0 and cannot pass it --
-# the blend's max over alpha IS cdSide for this def. Under the old 1.1 the top row
-# printed 1.091, so the ceiling is the refit showing up in flight. Honest about its
-# resolution: Cd prints %.3f, the true blend at AoA 88.9 is 0.9997, and the top row
-# rounds to 1.000 -- these two pins put cdSide within a print step, not to five
-# nines. The floor is the one that can fail for a non-anchor reason: with body_lift
-# back at 0.9 the hull never swings all the way to broadside inside 52 s, so it never
-# bills cdSide at all. That is the arc moving, and it is worth a red -- a lifting
-# body that cannot reach broadside is a different flight from the one this case is.
+# the axial bill does not, and #1106 nearly got that wrong. Read in MAGNITUDE because
+# Ld= is a ratio of force magnitudes while BodyCdA keeps the cos sign the pin above is
+# about; pairing them by sign instead is what makes a tumbling hull look like a 200%
+# error. The filter is about digits: Ld prints %.2f, so at Ld 0.2 the rounding alone is
+# +-2.5%. Inside the filter the worst measured gap is 1.5% and the print budget is under
+# 4%; below it the identity still holds, it just cannot be checked off print.
+CHECK all(abs(d["ld"] * 1.2 * d["cd"] * d["a"] - abs(d["bodycda"])) <= 0.05 * abs(d["bodycda"]) for d in drag if d.get("ld") is not None and d["ld"] >= 0.2 and d.get("a") is not None and d.get("bodycda") is not None and d["bodycda"] != 0.0)
+# THE BROADSIDE ANCHOR, read off the arc: cdSide 1.0 is the blend's max over alpha for
+# this def, so no row may pass it. The old floor here (max cd >= 0.9995) asked the hull
+# to SIT at broadside, which the plate did for tens of seconds and this hull does not:
+# it is tumbling, and its closest row (t=31.9) prints 0.996 -- within a print step of
+# the anchor, still nowhere near passing it. The ceiling is the anchor showing up in
+# flight; the floor says the arc still brushes cdSide at all.
 CHECK all(d["cd"] <= 1.0005 for d in drag)
-CHECK max(d["cd"] for d in drag) >= 0.9995
-# ONE-PART HULL: the lift lands on the projected centroid, and this plate's
-# centroid IS the mount, and the mount IS the pivot -- the lever reads zero
-# honestly rather than hiding a fabricated arm (cf. #947's review, where a
-# noise ratio printed as a plausible +0.52 m arm). #1106 is what makes this pin
-# mean something: the arm is now real geometry that happens to be zero, not a
-# law that cannot see one.
-CHECK all(d["bodycp"] == 0.0 for d in drag if d.get("bodycp") is not None)
-# THE GLIDE, bounded: 48 s of flying lose 1.12 km (measured); a ballistic fall from the
-# same bed would lose ~11.3 km. The 3 km floor is that gap with room for the transient.
+CHECK max(d["cd"] for d in drag) >= 0.99
+# THE ARM IS GEOMETRY, NOT A METRE: the lift lands on the part's projected centroid
+# (#1106), and for a span-symmetric hull that centroid cannot leave the mount by more
+# than the section's own half-thickness (0.30 m). Measured |BodyCp| peaks at 0.02 m and
+# is under the print's resolution on twelve of thirteen rows. That is the honest version
+# of the plate's bodycp == 0.0: still not a fabricated arm (cf. #947's review, where a
+# noise ratio printed as a plausible +0.52 m), and still enough at kN forces to run away
+# -- which the next pin says out loud.
+CHECK all(abs(d["bodycp"]) <= 0.05 for d in drag if d.get("bodycp") is not None)
+# UNTRIMMED, AND SAYING SO: the hull passes broadside and keeps going, so a one-part
+# lifting body with its cp off its bolt is not attitude-holdable in this game (no -k x
+# omega law exists to settle it). |AoA| over 90 deg on 6 of 13 rows and |tau| reaching
+# 92 Nm is the measurement; #1369 is the ticket on it.
+CHECK max(abs(d["aoa"]) for d in drag if d.get("aoa") is not None) > 90.0
+CHECK max(d["tau"] for d in drag if d.get("tau") is not None) >= 40.0
+# THE GLIDE, bounded: 48 s of flying lose 1801 m (measured); a ballistic fall from the
+# same bed loses ~11.3 km. The 3 km floor is that gap with room for the transient.
 CHECK drag[-1]["alt_asl"] - drag[0]["alt_asl"] > -3000.0

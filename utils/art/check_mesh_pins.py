@@ -10,7 +10,7 @@ rewrote a shipped asset in passing (gen_gear.py has no argparse at all: `python3
 utils/art/gen_gear.py --help` just generated the gear).
 
 So: regenerate into a temp tree, byte-compare against the committed file, and report drift.
-Byte-exact, not "close enough" -- all 31 pinned assets reproduce byte-exactly today, so an
+Byte-exact, not "close enough" -- all 30 pinned assets reproduce byte-exactly today, so an
 exact comparison costs nothing and catches a formatter version bump, an axis typo, a float
 that stopped rounding the same way.
 
@@ -40,8 +40,9 @@ Byte-exactness catches a generator that drifted. It does not catch one that got 
 way the engine cannot see, so TOPO below also checks the regenerated text for the topology the
 hand-authored art uses -- wall quads and one ngon per end, one normal per face -- and for UVs a
 painter can work on: real uv area per face, inside the canvas, no patch laid over another. That
-is three rows now (the flat-topped capsule and the two nose cones); the lofted and engine
-families are shelved, so the checks run over whatever is pinned rather than over a family.
+is five rows now (the flat-topped capsule, the two nose cones and the two chined hull
+sections); the lofted and engine families are shelved, so the checks run over whatever
+is pinned rather than over a family.
 utils/art/inspect_mesh_blender.py prints the same properties for looking at.
 
 style_problems() and STYLE_OK below weigh the whole catalogue against the house rules the
@@ -77,7 +78,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))         # the repo root
 # Generators that name their own output inside the repo. They get --out <temp tree>, so the
 # gate never touches a shipped file; the others take a destination path as an argument.
 IN_PLACE = {"gen_gear.py", "gen_leg.py", "gen_ladder.py", "gen_kerbal.py",
-            "gen_platform.py", "gen_station.py"}
+            "gen_platform.py", "gen_station.py", "gen_hull.py"}
 
 # (script, argv, [paths under res/ that run writes]).
 PINS = [
@@ -154,6 +155,13 @@ PINS = [
                      "--thickness", "0.08"], ["meshes/wing_r3h1.8.obj"]),
     ("gen_wing.py", ["--planform", "rect", "--chord", "1.5", "--span", "8",
                      "--thickness", "0.08"], ["meshes/wing_r4h1.5.obj"]),
+    # The lifting-body hull family (#1231): one chined section, two sizes. The old
+    # liftbody_4m.obj was hand-authored and unclaimed -- a flat box whose six faces all
+    # addressed the same 0..1 corners, which is the #1173 defect -- so the coverage scan
+    # never saw it and nothing could say whether the shipped part still matched anything.
+    # gen_hull.py asserts the section's convexity and the solid's winding at the source;
+    # the byte pin below is what says the committed hull is that generator's output.
+    ("gen_hull.py", [], ["meshes/liftbody_4m.obj", "meshes/liftbody_2m.obj"]),
 ]
 
 # Assets that declare a generator but do not reproduce from it. Each needs a reason, and a
@@ -213,6 +221,13 @@ TOPO = {
     # are a closed tip, all 32 corners meeting the axis point, not a triangulated wall.
     "meshes/nose_cone_r1h2.obj": 33,
     "meshes/nose_cone_r1h3.obj": 33,
+    # The chined hulls (#1231): two end ngons plus one quad per section edge. The ngons
+    # are closed ends, so the triangle rule does not bite. gen_hull.py packs the islands
+    # two shelves deep at one scale, so the density is equal by construction; the
+    # thinnest island is a chin wall, 0.0240 of the canvas = 6294 texels, six times the
+    # floor below.
+    "meshes/liftbody_4m.obj": 8,
+    "meshes/liftbody_2m.obj": 8,
 }
 # How many texels one face gets to hold paint: its uv area times the texture size the
 # engine loads (CANVAS_PX), weighed per face rather than summed so a 624-panel mesh

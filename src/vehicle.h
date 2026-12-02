@@ -1192,8 +1192,8 @@ public:
        there, and negative reads honestly as net downforce -- but two parts with
        opposite cos(a) can cancel it to 0.00 while forces still act, the same
        cancellation the SideCp floor guards. It is 0 for every hull whose parts
-       leave body_lift unauthored -- every flight-pinned hull -- though the
-       catalog's liftbody_4m lets a VAB player opt in. lastBodyCpLever is the
+       leave body_lift unauthored -- every winged airframe in the e2e beds --
+       though the catalog's liftbody sections let a VAB player opt in. lastBodyCpLever is the
        force-weighted arm (+ ahead, like CpL/SideCp); beside a near-cancelled
        sum it means nothing. Since #1106 the force acts AT the arm: each part's
        lift lands on its PROJECTED CENTROID (aeroSilPartCp / aeroSilPartVis --
