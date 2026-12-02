@@ -1063,7 +1063,10 @@ int main() {
         /* The gate ladder asks the same question, and this refusal is NOT the reach rule
            dressed up: planeReaches() says yes at that hull (0.30 m of sag against the 0.33 m
            a 19 m along allows), so what stops ten squares being laid is the end. Laying them
-           off a threshold the card will not name is the pairing #1345 exists to prevent. */
+           off a threshold the card will not name is the pairing #1345 exists to prevent.
+           (The half=0 fixture is what makes the two separable -- a shipped 450 m half leaves
+           an abreast hull no along at all, which is why the #1345 block's "over the deck's own
+           length" case at :779 refuses through the reach floor and is NOT a pin for this.) */
         CHECK_TRUE(planeReaches(rw.origin, at(rw, 19.0, 0.0, 600.0), 19.0, 0.0),
                    "the plane reaches the hull whose end is unmeasurable");
         CHECK_TRUE(!gateLadder(rw, at(rw, 19.0, 0.0, 600.0)).valid,

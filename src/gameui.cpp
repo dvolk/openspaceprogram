@@ -7237,17 +7237,20 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     /* glideOk already carries "a funnel is authored": hsi::Read's glideOk. endOk joins it
        because a funnel belongs to an END (#1287) -- abreast of the strip there is a 3 deg path
        and no reason to call it THAT end's.
-       Honest about what the term is worth: no hull in the shipped corpus can reach it. Abreast
-       means |out| < range * sin(kEndChoiceDeg), and measure()'s `along` is |out| minus the
-       deck's own half, so planeReaches() sees an along of at most range * (sin 2 deg) - half;
-       its own edge is along * tan(kGlideCdiDeg) against the plane's stand-off, ~range^2 / 2(R+h),
-       which closes at range ~ 2(R+h) sin(kEndChoiceDeg) tan(kGlideCdiDeg) = 731 m on Kerbin --
-       at which range the deck would have to be under 25 m long to leave any along at all. Every
-       shipped runway deck is hundreds of metres, and the family's 27 abreast rows all read
-       funnel=outofreach, so the reach rule strikes this axis first and mutating endOk out of
-       this condition changes nothing a test can see. It stays because it states the rule --
-       the bar's sentence is "metres above THIS threshold's path" -- rather than resting on the
-       arithmetic coincidence, and #1285 is exactly the ticket that would move the reach edge. */
+       Honest about what the term is worth today: no hull in the shipped corpus can reach it.
+       Abreast means |out| < range * sin(kEndChoiceDeg), and measure()'s `along` is |out| less the
+       deck's own half, so planeReaches() is handed at most range * sin(kEndChoiceDeg) - half. Its
+       floor is along > kMeasureFloorM, and its own edge is one full scale of the bar, along *
+       tan(kGlideCdiDeg), against the tangent plane's stand-off of ~range^2 / 2(R+h). Those two
+       meet at range ~ 2(R+h) sin(kEndChoiceDeg) tan(kGlideCdiDeg) = 731 m on Kerbin: that is where
+       the reach floor and the wedge first touch, not a limit -- past it an abreast hull is left any
+       along at all only if the deck is under ~50 m long, and every shipped runway is 900 m (half
+       450, in res/data/ksp_launch_sites.json and earth_airfields.json). So the reach rule strikes
+       this axis abreast first and mutating endOk out of this condition changes nothing a test can
+       see: the family's 27 abreast rows all read funnel=outofreach. The term stays because it
+       states the rule -- the bar's sentence is "metres above THIS threshold's path" -- instead of
+       resting on an inequality between kGlideCdiDeg and kEndChoiceDeg, and #1285 is exactly the
+       ticket that would move that inequality. */
     if(h.glideOk && h.endOk) {
         const float glideY = c.y + (float)needleGlide * CB;
         dl->AddLine(ImVec2(c.x - CB, glideY), ImVec2(c.x + CB, glideY), barCol, lw + 1.0f);

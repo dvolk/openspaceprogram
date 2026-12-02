@@ -155,7 +155,11 @@ struct Read {
 
     double dist = 0.0;    // m, straight line to the deck (its nearest point)
     double along = 0.0;   // m out along the strip from the threshold being flown to;
-                          // 0 once the hull is inside the deck's length
+                          // 0 once the hull is inside the deck's length. NOT the figure
+                          // deckRuler()'s end test compares: that one is taken about the
+                          // deck's CENTRE and is this much plus up to `half` (450 m on every
+                          // shipped runway), so re-deriving the #1287 wedge from a logged
+                          // along= lands ~half a deck the wrong side of the edge.
     double across = 0.0;  // m off that line; + = the RIGHT of a pilot flying in to land
     double above = 0.0;   // m above the deck plane
     /* m, half the strip's authored length -- the site's own scale, carried through because
@@ -254,7 +258,14 @@ struct Read {
        than the card's own course hair (#1287)? The end still gets picked -- along, across
        and the gates need one to be arithmetic about -- but nothing may be PRESENTED on it:
        no runway number, no localizer side, no row of gates. On a 650 km leg the choice used
-       to flip 45 km in and teleport the bar; a refused answer is the one that does not move. */
+       to flip 45 km in and teleport the bar; a refused answer is the one that does not move.
+       What is still PRINTED, and what to make of it: landHdgDeg, across and offCourseDeg all
+       follow the picked end (across = dot(rel, cross(up, course))), so through the refused
+       stretch their signs walk with an end the card will not name -- measured on flight/
+       1287-a's crossing, across= goes +3997 to -4062 and off= +90.00 to -90.00 mid-wedge.
+       They are the strip's measurements and this file keeps measuring; what stops is the
+       DRAWING, and no shipped surface paints an angle off `course` while endOk is false. A
+       reader of [hsi] has end= to tell them which stretch they are in. */
     bool endOk = true;
 
     /* Unit vector from the deck origin out toward this hull along the strip, i.e. the

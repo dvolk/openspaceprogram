@@ -101,19 +101,22 @@ CHECK all(r["trk"] is not None and abs(r["trk"] - r["viewhdg"]) < 4.0 for r in h
 # place=+2,-175 against crab=-8,-159, 19 px apart on a 204 px rose.
 CHECK all(abs(r["trk"] - r["bear"]) < 5.0 for r in hsi if r["trk"] is not None and r["bear"] is not None)
 CHECK all((r["place"][0] - r["crab"][0]) ** 2 + (r["place"][1] - r["crab"][1]) ** 2 < (0.15 * r["rad"]) ** 2 for r in hsi if r["place"] is not None and r["crab"] is not None)
-# The localizer, REFUSED -- and this bed is the shape #1287 was filed for. The hull sits 13.1 km
-# ALONG the extension of the end the arithmetic picked and 652.7 km ACROSS it: off=+88.85 deg of
-# course error, 44 full scales of it, which puts it ~1.15 deg the wrong side of the strip's abeam
-# line. hsi::kEndChoiceDeg is 2 deg -- the card's own course hair -- and 2 deg of a 653 km range
-# is ~23 km of along, so the card is being asked to name a threshold on a difference finer than
-# the angle it already refuses to resolve. The sign that names one (the sign of `along` taken
-# about the deck's middle) is exactly the thing #1287 caught walking over mid-flight. These rows
-# used to read `rwy=20`, `cdil=-1.00`, `latx=-61`, `osln=4`: a bar pegged to one edge with four
-# chevrons of emphasis, asking for the opposite correction the instant the sign flipped. Now the
-# bar, its latch and its chevrons all refuse, and the dash follows the DRAW rather than the flag
-# -- which is why latx= dashes alongside cdil=. What stays is the measurement the bar was built
-# out of: off=+88.85 is a true angle inside the deck's own plane, and it is the figure saying the
-# strip's ruler has not gone anywhere just because its END has.
+# The localizer, REFUSED -- and this bed is the shape #1287 was filed for. The wedge is stated on
+# the law's own yardstick: `out`, the along-distance about the deck's CENTRE, is 13.5 km against a
+# range of 653.3 km -- 1.19 deg, and hsi::kEndChoiceDeg is 2 deg. (The row's own `along=` reads
+# 13.08 km because it is taken from the near threshold: 450 m shorter, Frankfurt's half-deck. That
+# gap is why hsi.h warns against re-deriving the wedge from a log figure -- I did, and got the edge
+# half a deck off.) So the card is being asked to name a threshold on a difference finer than the
+# hair it already refuses to resolve, and the sign that names one is exactly the thing #1287 caught
+# walking over mid-flight. These rows used to read `rwy=20`, `cdil=-1.00`, `latx=-61`, `osln=4`: a
+# bar pegged to one edge with four chevrons of emphasis, asking for the opposite correction the
+# instant the sign flipped. Now the bar, its latch and its chevrons all refuse, and the dash
+# follows the DRAW rather than the flag -- which is why latx= dashes alongside cdil=.
+# The off-course figure keeps printing at +88.85 on every tick, 44 full scales of it: that is what
+# the bar was built out of, and the row is not claiming the strip's ruler has gone anywhere, only
+# that its END has. Its SIGN is end-relative, exactly like across= -- that is the mechanism the
+# refusal exists for -- which is why this case pins latx=, the drawn pixel, and never the sign of
+# off=.
 CHECK all(r["off"] > 85.0 and r["off"] < 92.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["end"] == "abeam" for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 0 for r in hsi if r["why"] == "measured")

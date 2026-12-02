@@ -72,6 +72,12 @@ CHECK all((r["osln"] is None) == (r["end"] == "abeam") for r in hsi if r["why"] 
 # naming an end, latx=-61 then latx=+61. The biconditionals above stop this pin being satisfied
 # by refusing everything.
 CHECK all(a["latx"] * b["latx"] > 0.0 for a, b in zip(hsi, hsi[1:]) if a["end"] == "chosen" and b["end"] == "chosen")
+# And the bar whose sign is pinned is the PEGGED bar, at the box's own edge: CB = 0.30 of the
+# card radius (gameui.cpp), measured latx=-61 / +61 at rad=204. Without this the sign pin above
+# is a statement about two half-pixel strokes near the centre rather than about the whole-width
+# jump the ticket is about -- the off-scale stack (osln=4) says the error is 44 full scales, so a
+# bar anywhere but on the edge would be the drawing disagreeing with its own mark.
+CHECK all(abs(abs(r["latx"]) - 0.30 * r["rad"]) <= 1.5 for r in hsi if r["end"] == "chosen")
 # And the wedge sits between two DIFFERENT ends -- 09 while the hull stands west of the plane, 27
 # once it is east -- so this is not a law refusing a distinction that was never there. Measured
 # 9 and 27, which is the ticket's 20 -> 02 with a refusal where the flip used to be silent.
