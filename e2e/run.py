@@ -57,9 +57,10 @@ worked around inside the case. Every row of a world-scoped log carries `ship`: t
 was active when the game printed the line, read from the game's own "Active ship
 N of M: NAME" marker, or None while the run has never switched; `shipswitch`
 lists those handoffs themselves, so a CHECK can name its ship instead of mixing
-two vessels' rows (#447). `rec` is the exception to "parse stdout": the flight recorder's
-trace is a FILE, so the harness reads it from the case's scratch --data-dir
-(flights/*.log, #662). The row lists parse stdout from the LAST "Loaded game from"
+two vessels' rows (#447). `rec` and `asweep` are the exceptions to "parse stdout": the
+flight recorder's trace and --aero-sweep's polar are FILES, so the harness reads them
+from the case's scratch --data-dir (flights/*.log, #662; sweeps/*.csv, #1366). The row
+lists parse stdout from the LAST "Loaded game from"
 line: a successful load
 starts a new world, and rows the previous world printed are not evidence about
 the one under test (toast/scene stay whole-run -- they describe the run).
@@ -3260,6 +3261,33 @@ def parse_rec_file(path):
     return rows
 
 
+def parse_sweep_csv(path):
+    """--aero-sweep's polar (--sweep-out NAME, #1366): read from the FILE it writes
+    under the case's scratch data dir, like the recorder's trace. Columns come from
+    the file's own header line (the first that is not a '#'), so adding a column to
+    the polar needs no change here -- the same reason #662's trace carries its channel
+    list. A '-' column reads as None: the file keeps the #726 absence spelling exactly
+    as stdout does, and a CHECK that wants to treat it as a number should say so."""
+    rows = []
+    header = None
+    with open(path, "r", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if header is None:
+                header = [c.strip() for c in line.split(",")]
+                continue
+            vals = line.split(",")
+            if len(vals) != len(header):
+                continue          # a torn line: skip it, and let the count say so
+            row = {}
+            for k, val in zip(header, vals):
+                row[k] = None if val.strip() == "-" else float(val)
+            rows.append(row)
+    return rows
+
+
 def rec_header(path):
     """The trace's header line: the channel list it promises, or '' when the file
     has none (a recorder without a header is unreadable after it is gone)."""
@@ -3776,6 +3804,12 @@ def run_case(case):
     rec = []
     for trace in sorted(glob.glob(os.path.join(data_dir, "flights", "*.log"))):
         rec.extend(parse_rec_file(trace))
+    # --aero-sweep's polar is a FILE as well (#1366), read the same way. A FILE line
+    # can only ask whether a substring is in it, and the things worth asserting about
+    # a polar are arithmetic -- did the lift curve cross zero, does every row close.
+    asweep = []
+    for polar in sorted(glob.glob(os.path.join(data_dir, "sweeps", "*.csv"))):
+        asweep.extend(parse_sweep_csv(polar))
     # #653: the CHECK namespace's all/any count the times they saw no rows.
     vacuous = []
     rec_all, rec_any = recording_aggregates(vacuous)
@@ -3790,6 +3824,7 @@ def run_case(case):
         "forcelog": forcelog,
         "forcelogrow": forcelogrow,
         "rec": rec,
+        "asweep": asweep,
         "ctrl": ctrl,
         "surface": surface,
         "uilist": uilist,

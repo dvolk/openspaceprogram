@@ -102,6 +102,19 @@ struct GameArgs {
        the physics consumes it. It exists because the questions about forces are sums
        and arrows cannot be added up (#1328). */
     bool force_log = false;
+    /* --aero-sweep: a posed wind tunnel over the active ship instead of flying it
+       (roadmap R0 item 2, and the tool #1353's coverage questions need). The hull is
+       posed level once and the air is what moves: one applyAeroForce() per
+       (mach, beta, alpha) grid point, then exit. The grids are comma lists, and a
+       list that STARTS with '-' needs the --sweep-alpha=-6,0,... form -- CLI11 reads
+       a bare leading-dash token as another option, the same trap e2e/aoa_polar.py
+       documents for --trims. */
+    bool aero_sweep = false;
+    std::string sweep_mach = "0.3";
+    std::string sweep_alpha = "-6,0,4,8,12";
+    std::string sweep_beta = "0";
+    double sweep_alt = -1.0;   // m above the body's sea-level datum; -1 = spawn altitude
+    std::string sweep_out;     // CSV path; empty prints [asweep] rows only
     /* #687: the star's light per tick -- distance, flux, elevation, and what the
        body underneath asserts (authored albedo / surface temperature, and the
        black-body temperature the flux implies). Read-only: nothing in the physics

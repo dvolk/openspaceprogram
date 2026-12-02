@@ -366,6 +366,47 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "list there is an absence, not a zero force. Pairs with --drag-log "
                  "-- the 'where did that force come from?' instrument");
 
+    app.add_flag("--aero-sweep", args.aero_sweep,
+                 "Pose the active ship level and blow air at it instead of flying it: "
+                 "one aero pass per (mach, beta, alpha) point on the --sweep-* grids, "
+                 "printed as [asweep] rows (and as CSV with --sweep-out), then exit. "
+                 "POSED, not flown -- the hull is not holding these angles, nothing "
+                 "about stability is implied, and the control plates sit where a fresh "
+                 "ship leaves them (neutral plus any authored trim). Mach is "
+                 "air-relative: the air's own co-rotation and authored wind are "
+                 "subtracted before the speed is set, so 0.9 on Kerbin is not 0.9 of "
+                 "the ground speed. Every row prints the law's own aoa=/beta_ "
+                 "readback next to what was asked, and the same ledger closure "
+                 "--force-log's header reports, so a curve off a hull whose record is "
+                 "broken says so. For a FLOWN polar (trim swept, each row "
+                 "moment-balanced) use e2e/aoa_polar.py");
+    app.add_option("--sweep-mach", args.sweep_mach,
+                   "--aero-sweep Mach grid, comma list (default 0.3). Above ~0.7 the "
+                   "wave bill starts showing up in Profile= and in Cd; the bar itself "
+                   "is a shape effect, not a wall");
+    app.add_option("--sweep-alpha", args.sweep_alpha,
+                   "--aero-sweep angle-of-attack grid in degrees, comma list "
+                   "(default -6,0,4,8,12). + = nose above the flow, the same sign "
+                   "[drag]'s AoA= prints. Needs --sweep-alpha=-6,... whenever the list "
+                   "starts with a minus, or the shell-to-CLI11 step reads it as a flag");
+    app.add_option("--sweep-beta", args.sweep_beta,
+                   "--aero-sweep sideslip grid in degrees, comma list (default 0). "
+                   "+ = flow swung across toward the pilot's right; the hull's fin "
+                   "bill and SideCdA= are what moves");
+    app.add_option("--sweep-alt", args.sweep_alt,
+                   "--aero-sweep altitude in metres above the body's sea-level datum. "
+                   "Default: wherever the ship spawned. Shifted along the local "
+                   "vertical against the pass's own alt_asl, so the row and the "
+                   "atmosphere cannot disagree");
+    app.add_option("--sweep-out", args.sweep_out,
+                   "--aero-sweep: also write the grid as CSV to this path (the "
+                   "[asweep] rows go to stdout either way). A NAME with no slash "
+                   "lands under the data dir's sweeps/, because a run's own output "
+                   "does not belong in whoever's cwd happens to be the install tree; "
+                   "a path with a slash in it is used as written. Columns the pass "
+                   "refused to measure write \"-\", never the 0 a real reading also "
+                   "prints");
+
     app.add_flag("--solar-log", args.solar_log,
                  "Log the star's light on the active ship per tick: distance to "
                  "the star, the flux crossing a surface normal to the beam there "

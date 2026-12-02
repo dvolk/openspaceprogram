@@ -109,6 +109,11 @@ inline const std::string ships() { return dir() + "ships"; }
    every scripted run) put the trace, so the artifact has one obvious home
    either way. */
 inline const std::string flights() { return dir() + "flights"; }
+/* --aero-sweep polars (--sweep-out NAME). Its own home rather than flights/: a polar
+   is a measurement of a hull, not a trace of a run, and one directory holding both
+   would make either glob -- a FILE line pinning a sweep, a player finding their trace
+   -- have to guess which kind of file it is about to read. */
+inline const std::string sweeps() { return dir() + "sweeps"; }
 inline const std::string settings_file() { return dir() + "settings.json"; }
 
 }   // namespace datadir

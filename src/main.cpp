@@ -54,6 +54,7 @@
 #include "vehicle.h"
 #include "radialtest.h"
 #include "docktest.h"
+#include "aerosweep.h"
 #include "buildings.h"
 #include "game.h"
 #include "events.h"
@@ -1112,6 +1113,12 @@ int main(int argc, char **argv)
         if(first != nullptr) {
             printf("[dbg-dv] getMass=%.2f kg  getDeltaV=%.1f m/s\n",
                    first->getMass(), first->getDeltaV());
+        }
+        /* --aero-sweep takes the hull here rather than at the other one-shot exits
+           because it measures the ship the scenario built -- spawn, body and
+           scenario altitude all included -- and needs nothing the sim adds later. */
+        if(args.aero_sweep) {
+            return runAeroSweep(game, args);
         }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
            It engages through Command, the same door a click or Z/B uses, so it gets

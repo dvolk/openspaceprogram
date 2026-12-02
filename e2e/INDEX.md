@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 562 |
+| `invariant` | a behaviour or a player route the game must keep | 563 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **666** |
+| | **total** | **667** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (262)
+## flight (263)
 
 | case | kind | pins |
 |---|---|---|
@@ -298,6 +298,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1347-a-the-eta-corner-counts-down-and-dashes-past-closest-approach.txt` | invariant | The HSI card's bottom-right corner counts an ETA down as the hull closes, is the range the card shows over that range's own rate, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing. |
 | `flight/1347-b-the-eta-corner-says-which-clock-day-a-leg-arrives-on.txt` | invariant | A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar. |
 | `flight/1360-the-drag-row-carries-q-and-the-worst-q-it-has-stood-in.txt` | invariant | Every billed [drag] row prints q= equal to its own rho and tas, on the air-relative speed rather than the ground speed, and qpeak= is a running maximum over the hull's life rather than a second reading of the same instant. |
+| `flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull.txt` | invariant | --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement, every row closing on the force the pass billed, q equal to half rho v-squared at the asked Mach, and the lift curve crossing zero instead of bouncing off it. |
 
 ## crew (43)
 
