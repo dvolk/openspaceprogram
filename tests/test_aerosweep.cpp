@@ -1474,7 +1474,8 @@ static void test_the_lifting_body_pair_is_fitted() {
         return;
     }
     /* #635 shipped state: the catalogue authors the second anchor set for its body
-       parts -- 66 of 89. The 23 that do not are the lifting/steering surfaces (their
+       parts -- 62 of 85, counted by the CHECK below rather than by this comment. The 23
+       that do not are the lifting/steering surfaces (their
        regime cd is thickness-to-chord through waveCd), the chute (its own CdA term),
        gear, leg, ladder, the liftbody (its #1107 glide was solved as a PAIR against
        body_lift, which has no regime law), the barometer/thermometer sticks and the

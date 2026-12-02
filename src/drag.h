@@ -10,8 +10,11 @@
 // body's ROTATING frame, so there the ship's frame velocity IS the air-relative
 // velocity. In any other frame Vehicle::airRelativeVel subtracts the co-rotation term
 // (#60/#97), and it also subtracts the body's atmosphere.wind profile at the hull --
-// the air's own motion over the ground (#688). Venus authors a profile now; every
-// other shipped body still does not, so there the air remains at rest.
+// the air's own motion over the ground (#688). Fourteen shipped bodies author rows:
+// eight in the corpus file (Venus, Earth, Mars, four giants, Titan) and six in the KSP
+// one (Kerbin, Shay, Laythe, Eve, Duna, Jool) -- tests/test_scenarios.cpp's
+// kWindsAuthored names all fourteen, so this sentence cannot go stale quietly again.
+// The bodies outside that list still fly in still air.
 
 #include <algorithm>
 #include <array>
@@ -1409,8 +1412,10 @@ struct SilhouetteMemo {
        regime join is linear in the anchors and the strip credits are linear in the
        areas, so both bills blend bilinearly across nodes exactly as cdNum does today.
        A part with no authored supersonic anchors has cdSup == cd, so cdNumSup == cdNum
-       and the join is the identity -- which is the state of the whole shipped
-       catalogue until parts.json declares the anchors. */
+       and the join is the identity FOR THAT PART. It is no longer the state of the
+       shipped catalogue: most body parts declare the second set (#635), measured over
+       their own meshes by `make aero-faceprobe` (#1214), and tests/test_aerosweep.cpp
+       counts who does and who does not. */
     std::vector<double> cdNumSup;
     /* SUM visible_i * cpLocal_i, in the COMPOUND's own axes -- not the node's flow
        plane. Two neighbouring nodes build their plane bases from different reference
@@ -2028,9 +2033,9 @@ inline double partCd(double cdForward, double cdSide, double cdBackward,
    the anchors, which is what lets the silhouette cache keep two numbers per node (the
    same bill at each anchor set) and blend them here rather than re-projecting every
    time the airspeed changes -- the chart is keyed on flow DIRECTION, and Mach is not a
-   direction. A part with no authored supersonic anchors has both sets equal, so the
-   mix buys nothing and every shipped number stays exactly where it was until
-   parts.json declares otherwise.
+   direction. A part with no authored supersonic anchors has both sets equal, so the mix
+   buys nothing FOR THAT PART; the shipped catalogue is mostly the other case now (#635),
+   and test_aerosweep's pair test is where the split is counted.
 
    NO LIVE CALLER: the force path runs the 4-arg blend at each anchor set (vehicle.cpp
    projectSilhouette) and joins the resulting BILLS with mixAnchor below, because

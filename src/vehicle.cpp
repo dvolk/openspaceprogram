@@ -1098,11 +1098,14 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
        wind-crossed bed aimed at the ground velocity spawns in SIDESLIP and the aero law
        spends the first seconds fighting it. Measured with the #688 fixture's 10 m/s row
        turned to north: Beta reads -2.7 deg at t=0.9 s and +8.5 at t=1.9, with 1.3 kN m of
-       fin torque, while the launch AoA canary still prints +0.0 -- an authored wind is
-       horizontal (atmo.h:WindLevel is east/north only), so it moves Beta and can never
-       move AoA. With no authored wind -- Kerbin, Eve, Duna and the rest of the unwinded
-       bodies -- flow IS vel, so
-       those beds aim exactly as they always did. Venus inverts what "the track" means:
+       fin torque, while the launch AoA canary still prints +0.0 -- every AUTHORED row is
+       horizontal, so a wind moves Beta and not AoA. (WindLevel gained an `up` leg in #767;
+       no shipped body authors one yet, and the day one does, this sentence has to be
+       re-derived rather than trusted: a downdraft moves alpha, lift and the descent rate.)
+       Only a body with NO authored wind at all has flow == vel, so those beds aim exactly
+       as they always did -- and that is now the minority case: Kerbin, Shay, Laythe, Eve,
+       Duna and Jool all author rows, beside the eight in the corpus file.
+       Venus inverts what "the track" means:
        a prograde orbit over a body with 177 deg of obliquity moves WESTWARD over its
        ground, so the bed aims and flies west through the air while the authored air runs
        east at 25 m/s at 16 km -- faster than the 6 m/s that hull can make -- and the
@@ -1156,8 +1159,10 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            hull-only asks (#1220) touch it cross-coupled at most: a banked sideslip tips
            the flow into the pitch plane by sin(yaw) x sin(roll), while a lone yaw= moves
            Beta and leaves AoA at zero. A wind cannot move it
-           either way: the rows are horizontal (atmo.h:WindLevel is east/north only), so
-           a wind ACROSS the track shows up as Beta in --drag-log and never here, while a
+           either way, but only because every AUTHORED row is horizontal -- WindLevel has
+           an `up` leg (#767) and no shipped body uses it yet, so a downdraft would move
+           alpha and this canary with it. A wind ACROSS the track shows up as Beta in
+           --drag-log and never here, while a
            wind ALONG it moves |v_air| and leaves this at +0.0 (e2e
            flight/688-wind-bends-airspeed pins both halves). What decides whether a
            flight bed is trimmed is the airframe's incidence/trim (#569,
@@ -5029,8 +5034,10 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            the flow at cp, so on a spinning hull the Mach beside a card's CdA is not
            the Mach that set its mix. Same for SideCdA. Both are the right sample for
            the force at that point and the wrong one for this join.
-           Until parts.json declares the sup anchors the two sets are equal and this
-           join is the identity -- which is every shipped number staying where it was. */
+           For a part with no authored sup anchors the two sets are equal and this join
+           is the identity. That is NOT the catalogue's state any more: most body parts
+           declare the second set (#635), and the parts that do not are counted by name
+           in tests/test_aerosweep.cpp rather than here. */
         const double hullMix = regimeMix(lastAirV * invAirA);
         const double cdNumShip = mixAnchor(hullMix, bill.cdNum, bill.cdNumSup);
         lastDragCd = (A_ship > 0.0) ? (cdNumShip / A_ship) : 0.0;
