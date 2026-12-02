@@ -95,6 +95,13 @@ struct GameArgs {
                                 // induced drag that lift pays -- never the lift
                                 // itself (#502, #455). 0 = off
     bool drag_log = false;      // the active ship's drag per tick
+    /* --force-log: the same substep's force list the F4 overlay draws (Vehicle::
+       lastForceVecs), as text -- one row per force with its arm, its components on
+       the hull's own axes and the moment that arm buys, plus a header row that sums
+       the aero kinds against the [drag] row's |F| and tau=. Read-only; nothing in
+       the physics consumes it. It exists because the questions about forces are sums
+       and arrows cannot be added up (#1328). */
+    bool force_log = false;
     /* #687: the star's light per tick -- distance, flux, elevation, and what the
        body underneath asserts (authored albedo / surface temperature, and the
        black-body temperature the flux implies). Read-only: nothing in the physics

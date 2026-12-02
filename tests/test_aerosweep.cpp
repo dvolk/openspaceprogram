@@ -2236,6 +2236,62 @@ static void test_dyn_pressure_and_its_peak() {
     teardown(b);
 }
 
+/* The force overlay's list and the ship-level aero columns are two renderings of one
+   pass, and nothing pinned that they agree. #1328 is why that matters: a parked hull
+   whose wheel loads swing 3.5 kN under a 5 m/s wind that bills 546 N of air, where the
+   first question -- "does the sum of the per-part forces equal the force and torque the
+   row prints?" -- could not be asked from the log at all, only by adding arrows on
+   screen. Pin it here, where the answer is one subtraction:
+     sum over the AERO kinds of vec      == lastAeroForce
+     sum over the AERO kinds of r x vec == lastAeroTorque
+   The non-air kinds (thrust, RCS, ground) sit in the same list and must stay out of
+   the sum; leaving them in would close on nothing at all. */
+static void test_the_force_list_closes_on_the_aero_columns() {
+    printf("== the per-part force list closes on the ship's own aero columns ==\n");
+    /* A hull with something to bill: a lifting wing, a steering tab well aft of it and
+       the pod's own silhouette, flown at an angle AND a pitch rate so the list holds a
+       hull form bill, two profile bills, a lift, an induced bill and whatever the rate
+       law adds -- the case where a missing arm or a double count would show up. */
+    Bench b = mkBench();
+    Part *wing = mkPlate(b.defs, "wing", 20.0, 2.0, 0.05, 1.0);
+    setSurface(b.defs.back(), 8.0, true);
+    b.v->attachMode(wing, 0, AttachMode::Down);
+    Part *elev = mkPlate(b.defs, "elevator", 5.0, 1.0, 0.05, 1.0);
+    setSurface(b.defs.back(), 2.0, false);
+    b.v->attachMode(elev, 0, AttachMode::Down, 0.0, 3.0);
+    launch(b);
+    b.v->recordForceVecs = true;
+    fly(b.v, 120.0, 8.0, 12.0, 0.4);
+    double sumF[3] = {0.0, 0.0, 0.0};
+    double sumT[3] = {0.0, 0.0, 0.0};
+    int aeroN = 0, otherN = 0;
+    for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
+        if(!Vehicle::forceKindIsAero(fv.kind)) { otherN++; continue; }
+        const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
+        sumF[0] += fv.vec.x; sumF[1] += fv.vec.y; sumF[2] += fv.vec.z;
+        sumT[0] += t.x; sumT[1] += t.y; sumT[2] += t.z;
+        aeroN++;
+        printf("[close]   %-38s |F| %9.2f N  arm %6.2f m\n",
+               Vehicle::forceKindName(fv.kind), glm::length(fv.vec),
+               glm::length(fv.pos));
+    }
+    printf("[close] %d aero vectors, %d non-air; sum |F| %.2f N vs |lastAeroForce| %.2f N;"
+           " sum |tau| %.2f Nm vs |lastAeroTorque| %.2f Nm\n",
+           aeroN, otherN, std::sqrt(sumF[0] * sumF[0] + sumF[1] * sumF[1] + sumF[2] * sumF[2]),
+           glm::length(b.v->lastAeroForce),
+           std::sqrt(sumT[0] * sumT[0] + sumT[1] * sumT[1] + sumT[2] * sumT[2]),
+           glm::length(b.v->lastAeroTorque));
+    CHECK_TRUE(aeroN >= 4, "the hull billed several distinct aero forces to add up");
+    const glm::dvec3 sumVec(sumF[0], sumF[1], sumF[2]);
+    const glm::dvec3 sumTor(sumT[0], sumT[1], sumT[2]);
+    CHECK_TRUE(glm::length(sumVec - b.v->lastAeroForce) < 1e-9,
+               "the aero vectors ADD UP to the force the ship was billed");
+    CHECK_TRUE(glm::length(sumTor - b.v->lastAeroTorque) < 1e-6,
+               "and their moments about the COM add up to the torque it was billed");
+    b.v->recordForceVecs = false;
+    teardown(b);
+}
+
 int main() {
     test_surface_sweep();
     test_lift_system_merge();
@@ -2254,6 +2310,7 @@ int main() {
     test_neutral_fin_alpha_gate();
     test_force_resolved_on_hull_axes();
     test_dyn_pressure_and_its_peak();
+    test_the_force_list_closes_on_the_aero_columns();
     test_hinge_travel();
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

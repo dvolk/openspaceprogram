@@ -185,12 +185,16 @@ void tick(Game &g) {
         s->sas_policy = g.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
         // The F4 force overlay records on the active ship only (the only
         // one drawn), and only in a piloting scene (a VAB/studio ship's
-        // world coords through that scene's camera are meaningless). Off
-        // edge: clear, so a ship that stops being recorded cannot paint
+        // world coords through that scene's camera are meaningless).
+        // --force-log asks for the same records as text: the overlay and the
+        // log are two renderings of ONE list, so they cannot disagree about
+        // which forces the substep applied (and a bug that only shows up when
+        // the arrows are added up, #1328, becomes readable in a diff).
+        // Off edge: clear, so a ship that stops being recorded cannot paint
         // its weeks-old arrows when recording reaches it again (while
         // paused, where the per-substep clear never runs).
-        const bool wantRecord = g.show_force_overlay && s == g.ship
-                             && curScene(g).pilot;
+        const bool wantRecord = (g.show_force_overlay || g.args.force_log)
+                             && s == g.ship && curScene(g).pilot;
         if(!wantRecord && s->recordForceVecs) { s->lastForceVecs.clear(); }
         s->recordForceVecs = wantRecord;
         /* #485: the per-surface alpha/q readout is asked for by the overlay (it
@@ -1846,6 +1850,71 @@ void tick(Game &g) {
                         fprintf(g.rec.f, "[rec] %s\n", row);
                         g.rec.rows++;
                     }
+                }
+            }
+        }
+
+        /* --force-log: every force the last substep applied, one row each, with the
+           arm it was applied at and the moment that arm buys. The F4 overlay has
+           drawn this list since #485, but arrows cannot be added up, and #1328 is
+           exactly a question about a sum: a hull parked at JFK whose main-gear loads
+           swing 3.5 kN each way under a 5 m/s wind that bills 546 N of air, where the
+           first thing to ask is whether the parts add back to the ship-level force and
+           torque the [drag] row prints, or whether something outside the aero pass is
+           rolling it. The header row answers that on the page: `aeroSum` over the
+           kinds the pass billed (Vehicle::forceKindIsAero) and the gap against
+           lastAeroForce / lastAeroTorque -- the |F| and tau= of the row above. A gap
+           there is a bug in the record or in the sum, never in the reader, and the
+           unit test that pins it is test_aerosweep's
+           test_the_force_list_closes_on_the_aero_columns.
+           Axes are the [drag] row's own vocabulary so a column here and a column
+           there are the same number: force and arm components on (right, up, nose),
+           the triple Fright/Fup/Fnose uses, and moments labelled tauR/tauP/tauY the
+           same way that row labels them (roll about the nose, pitch about its port
+           axis, yaw about up). Arms are metres from the COM, which is where the
+           overlay plants its arrows.
+           The non-air kinds -- thrust, RCS and ground (wheel) -- are printed but stay
+           OUT of the aero sum, which is the point of printing them at all: they are
+           the forces the air cannot account for, and #1328's answer lives in the
+           difference between the two. No part name: ForceVec carries the angle the
+           surface read rather than a part index, because a stage inside the same
+           frame invalidates the index (#1058). Match a row to a part by its arm
+           against [surfinfo] or the SURFACE window. */
+        if(g.ship && g.args.force_log) {
+            const Uint32 now_ms = g.logClockMs();
+            if(g.logDue(kGateForce, now_ms, g.orbit_log_interval_ms)) {
+                const std::vector<Vehicle::ForceVec> &fvs = g.ship->lastForceVecs;
+                const glm::dmat3 b = g.ship->attitudeBasis();   // [port, up, nose]
+                const glm::dvec3 axR = -b[0], axU = b[1], axN = b[2];
+                glm::dvec3 sumF(0.0), sumT(0.0);
+                int aeroN = 0, otherN = 0;
+                for(const Vehicle::ForceVec &fv : fvs) {
+                    if(!Vehicle::forceKindIsAero(fv.kind)) { otherN++; continue; }
+                    sumF += fv.vec;
+                    sumT += glm::cross(fv.pos, fv.vec);
+                    aeroN++;
+                }
+                printf("[force] t=%.1fs hull=%s vecs=%zu aero=%d other=%d"
+                       " aeroSum F=[%+.1f %+.1f %+.1f] N tau(R/P/Y)=[%+.1f %+.1f %+.1f] Nm"
+                       " dF=%.3f N dTau=%.3f Nm\n",
+                       g.time, g.ship->name.c_str(), fvs.size(), aeroN, otherN,
+                       glm::dot(sumF, axR), glm::dot(sumF, axU), glm::dot(sumF, axN),
+                       glm::dot(sumT, b[2]), glm::dot(sumT, b[0]), glm::dot(sumT, b[1]),
+                       glm::length(sumF - g.ship->lastAeroForce),
+                       glm::length(sumT - g.ship->lastAeroTorque));
+                for(const Vehicle::ForceVec &fv : fvs) {
+                    const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
+                    printf("[force]   %-38s arm=[%+.2f %+.2f %+.2f] m"
+                           " F=[%+.1f %+.1f %+.1f] N |F|=%.1f"
+                           " tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
+                           Vehicle::forceKindName(fv.kind),
+                           glm::dot(fv.pos, axR), glm::dot(fv.pos, axU),
+                           glm::dot(fv.pos, axN),
+                           glm::dot(fv.vec, axR), glm::dot(fv.vec, axU),
+                           glm::dot(fv.vec, axN), glm::length(fv.vec),
+                           glm::dot(t, b[2]), glm::dot(t, b[0]), glm::dot(t, b[1]));
+                    if(fv.alphaValid) { printf(" alpha=%+.1f deg", fv.alphaDeg); }
+                    printf("\n");
                 }
             }
         }

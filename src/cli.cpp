@@ -345,6 +345,21 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "from it (#730)) -- the "
                  "'is drag acting?' instrument");
 
+    app.add_flag("--force-log", args.force_log,
+                 "Log EVERY force the active ship's last substep applied, one row "
+                 "each: the kind by name (the same words the F4 overlay's legend "
+                 "uses), its arm from the COM, the force on the hull's own "
+                 "right/up/nose axes, and the moment that arm buys as tauR/tauP/"
+                 "tauY. The overlay has drawn this list for years; arrows cannot be "
+                 "added up, and the questions are sums. The header row sums the "
+                 "kinds the AERO pass billed and prints the gap against the [drag] "
+                 "row's own |F| and tau= as dF= / dTau=, so 'do the parts close on "
+                 "the ship?' is a number rather than a guess, and the non-air kinds "
+                 "-- thrust, RCS, ground (wheel) -- are printed beside it as the "
+                 "forces the air cannot account for (#1328). Pairs with --drag-log, "
+                 "whose Fright=/tauR= columns are the same numbers summed -- the "
+                 "'where did that force come from?' instrument");
+
     app.add_flag("--solar-log", args.solar_log,
                  "Log the star's light on the active ship per tick: distance to "
                  "the star, the flux crossing a surface normal to the beam there "

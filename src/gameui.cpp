@@ -7997,22 +7997,9 @@ static ImU32 forceKindColor(int kind) {
             return IM_COL32(255, 255, 255, 230);
     }
 }
-static const char *forceKindName(int kind) {
-    switch(kind) {
-        case Vehicle::kForceRcs:   return "RCS";
-        case Vehicle::kForceDrag:  return "drag (at center of pressure)";
-        case Vehicle::kForceLift:  return "lift";
-        case Vehicle::kForceChute: return "chute";
-        case Vehicle::kForceCtrl:  return "control surface";
-        case Vehicle::kForceInduced: return "induced drag (at the surface)";
-        case Vehicle::kForceSurfDrag: return "surface form drag (at the surface)";
-        case Vehicle::kForceThrust: return "thrust";
-        case Vehicle::kForceGround: return "ground (wheel)";
-        case Vehicle::kForceSide: return "crossflow normal (at the hidden body)";
-        case Vehicle::kForceBodyLift: return "body lift (at the hull cp)";
-        default:                   return "?";
-    }
-}
+// The kind NAMES live on Vehicle (vehicle.h), because --force-log (tick.cpp) prints
+// the same list as text: a name kept twice is a name that drifts between the legend
+// a player reads and the log a bug gets filed from.
 void drawForceOverlay(Game &g) {
     // Screenshots DO include the arrows: unlike toasts, the overlay is
     // explicitly opted into, and photographing it is the point.
@@ -8122,8 +8109,8 @@ void drawForceOverlay(Game &g) {
         dl->AddLine(ImVec2(x, y + lineH * 0.5f), ImVec2(x + 18.0f, y + lineH * 0.5f),
                     col, 3.0f);
         dl->AddText(ImVec2(x + 25.0f, y + 1.0f), IM_COL32(0, 0, 0, 180),
-                    forceKindName(kind));
-        dl->AddText(ImVec2(x + 24.0f, y), col, forceKindName(kind));
+                    Vehicle::forceKindName(kind));
+        dl->AddText(ImVec2(x + 24.0f, y), col, Vehicle::forceKindName(kind));
         y -= lineH;
     }
 }

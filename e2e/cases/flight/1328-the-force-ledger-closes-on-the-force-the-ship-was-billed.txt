@@ -1,0 +1,44 @@
+# The force ledger closes on the force the ship was billed (#1328).
+#
+# F4 draws an arrow per force; arrows cannot be added up. --force-log prints the same list as
+# text with a header that sums the AIR half and names the mismatch against the force and
+# torque the ship actually got (dF=/dTau=), which is the only way #1328's question -- can the
+# air pay for a 3.5 kN wheel swap? -- can be answered at all. Answered here, on the shipped
+# hull the issue measured, and answered NO: the air's side of the ledger is complete.
+#
+# tests/test_aerosweep.cpp's test_the_force_list_closes_on_the_aero_columns pins the same
+# closure on a bench hull with a wing and a tab. It cannot pin the OTHER half: the aero pass
+# bills the hull through hidden-body strips (#947) that a bench hull has none of, and a sum
+# that closes on a hand-built hull would still close if the strip pass were dropped from the
+# record entirely. So this case asks the question on a real spaceplane at rest in real wind,
+# where 39 of 42 billed forces are air.
+#
+# Four claims, no tuned bands:
+#   1. The list is COMPLETE: aero + other == vecs on every row, and the air bills many
+#      forces (the hidden-body strips), not one merged hull vector.
+#   2. The air's vectors sum to the force the ship was billed, to 0.01 N -- five orders
+#      below the ~500 N the row is carrying, so a dropped or double-counted part (tens of
+#      N each) cannot hide inside it.
+#   3. Their moments sum to the torque the ship was billed, to 0.01 N m -- same argument
+#      against the ~70 N m of roll the issue quotes. This is the column #1328 asked for by
+#      name: "does sum(cross(r_i, F_i)) . right equal lastAeroTorque . right exactly?"
+#   4. The ground is in the same list (three tyres), which is what lets a reader compare
+#      the air's push against the tyres' answer instead of inferring it.
+NAME force-ledger-closes-on-the-force-the-ship-was-billed
+CLAIM --force-log bills every force the last substep applied, splits it into air and non-air, and its aero subset sums to exactly the force and torque the hull was billed, on a shipped hull whose aero includes the hidden-body strips the unit bench has none of.
+KIND invariant
+ARGS --system res/systems/solar_system.json --startship sp,res/ships/spaceplane.json,Earth,pad,site=jfk
+ARGS --force-log --timeout 6 --no-paint
+EXPECT [force]
+FORBID error:
+CHECK len([f for f in forcelog if f["vecs"] > 0]) >= 3
+# 1. Nothing is missing from the split.
+CHECK all(f["aero"] + f["other"] == f["vecs"] for f in forcelog)
+CHECK all(f["aero"] >= 20 for f in forcelog)
+# 2. The air's vectors add up to what the hull was pushed by.
+CHECK all(f["dF"] < 0.01 for f in forcelog)
+# 3. And their moments add up to what it was rolled by.
+CHECK all(f["dTau"] < 0.01 for f in forcelog)
+# 4. The tyres are on the same sheet, and the air is what is pushing them.
+CHECK all(f["other"] >= 3 for f in forcelog)
+CHECK all(abs(f["fr"]) > 100.0 for f in forcelog)

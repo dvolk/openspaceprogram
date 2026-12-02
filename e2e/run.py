@@ -863,6 +863,21 @@ DRAG_RE = re.compile(
     # still air prints legitimately and a never-flown hull must not claim that reading.
     r"(?:\s+q=([-\d.]+) Pa (?:qpeak=([-\d.]+) Pa|qpeak=-))?"
 )
+# --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the
+# per-force list it billed adds up to the force and torque the ship actually got.
+# dF=/dTau= are the closures, not measurements -- on a correct frame they are 0 -- so
+# a case that asserts them is asserting "the list I can inspect IS the list the ship
+# was pushed by", which is the one thing an arrow-only overlay cannot say (#1328 asks
+# whether a 3.5 kN wheel swap can be paid for by the air, and that question is only
+# answerable once the air's side of the ledger is known to be complete).
+# The per-vector rows underneath share the "[force]" prefix but carry two spaces and
+# no t=, so this pattern takes the header alone.
+FORCELOG_RE = re.compile(
+    r"\[force\] t=([-\d.]+)s hull=(\S+) vecs=(\d+) aero=(\d+) other=(\d+)"
+    r" aeroSum F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N"
+    r" tau\(R/P/Y\)=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] Nm"
+    r" dF=([-\d.]+) N dTau=([-\d.]+) Nm"
+)
 # --drag-log's control surfaces (src/tick.cpp): one [ctrl] line under each [drag]
 # line, one "name[index](axis)=±deg" term per surface the aero pass scored. It
 # carries no t= of its own -- it prints inside the same log gate -- so parse_ctrl
@@ -1186,6 +1201,11 @@ ROW_PARSERS = [
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
     ("gear", GEAR_RE, "world"), ("spin", SPIN_RE, "world"),
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
+    # The [force] tag also heads the per-vector rows this parser deliberately skips;
+    # line_tag still resolves it, so the printed-vs-read guard below counts those lines
+    # as printed. That is wanted: a header carrying inf is exactly the row a case would
+    # otherwise walk past.
+    ("forcelog", FORCELOG_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
     ("hsi", HSI_RE, "world"), ("gatehud", GATEHUD_RE, "world"),
@@ -2300,6 +2320,32 @@ def parse_grndlog(out):
             # Tangential speed at the patch, m/s. A tire scrubbing sideways is what
             # makes a rolling hull yaw; ~0 means the tires are not the culprit.
             "slip": float(slip),
+        })
+    return rows
+
+
+def parse_forcelog(out):
+    rows = []
+    for m in FORCELOG_RE.finditer(out):
+        (t, hull, vecs, aero, other, fr, fu, fnose, taur, taup, tauu,
+         df, dtau) = m.groups()
+        rows.append({
+            "t": float(t), "hull": hull,
+            # How many forces the frame applied, split into the eight the aero pass
+            # bills and the rest (thrust, RCS, ground). The split is the point: #1328's
+            # parked plane sees 42 vectors of which 39 are air, and the 3 that are not
+            # air are the tyres.
+            "vecs": int(vecs), "aero": int(aero), "other": int(other),
+            # The aero vectors summed and resolved on the hull's own axes -- the same
+            # (right, up, nose) triple [drag]'s Fright/Fup/Fnose prints.
+            "fr": float(fr), "fu": float(fu), "fn": float(fnose),
+            # And their moments about the COM, on [grndlog]'s axes: roll about the nose,
+            # pitch about the port axis, yaw about up.
+            "taur": float(taur), "taup": float(taup), "tauu": float(tauu),
+            # |sum - lastAeroForce| and |sum(r x F) - lastAeroTorque|. These are the
+            # closures: the list printed above is the list the ship was pushed by, or
+            # it is not, and no arrow overlay can answer that.
+            "dF": float(df), "dTau": float(dtau),
         })
     return rows
 
@@ -3636,6 +3682,7 @@ def run_case(case):
     eva = parse_scoped(world, parse_eva)
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
+    forcelog = parse_scoped(world, parse_forcelog)
     fuel = parse_scoped(world, parse_fuel)
     drainlog = parse_scoped(world, parse_drainlog)
     power = parse_scoped(world, parse_power)
@@ -3687,6 +3734,7 @@ def run_case(case):
         "gear": gear,
         "spin": spin,
         "drag": drag, "shake": shake,
+        "forcelog": forcelog,
         "rec": rec,
         "ctrl": ctrl,
         "surface": surface,

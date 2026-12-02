@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 560 |
+| `invariant` | a behaviour or a player route the game must keep | 562 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **664** |
+| | **total** | **666** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (260)
+## flight (262)
 
 | case | kind | pins |
 |---|---|---|
@@ -288,6 +288,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1322-a-the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick.txt` | invariant | With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s. |
 | `flight/1326-a-two-runs-of-one-command-answer-the-same-rows.txt` | harness | RUNS 2 spawns the same ARGS twice from a swept scratch dir and demands line-for-line agreement apart from the run's own timing -- here all 157 compared lines identical -- which is the pin #1262 asked for and no single-spawn case can make; the same rig on the shipped async ground disagrees with itself instead (43 of 157 lines, measured). |
 | `flight/1327-a-a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip.txt` | invariant | A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.922 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it. |
+| `flight/1328-the-force-ledger-closes-on-the-force-the-ship-was-billed.txt` | invariant | --force-log bills every force the last substep applied, splits it into air and non-air, and its aero subset sums to exactly the force and torque the hull was billed, on a shipped hull whose aero includes the hidden-body strips the unit bench has none of. |
 | `flight/1333-a-vacuum-burn-bills-every-kilogram.txt` | invariant | --record's flow/veff/fpd columns reproduce --drain-log's rate and newtons, account for the mass the hull lost, and stop the instant the burn does. |
 | `flight/1333-b-jet-cruise-prices-push-and-costs-per-metre.txt` | invariant | --record's flow/veff/fpd columns hold up in air: they match --drain-log, fpd divides by airspeed and not ground speed, and the two ratios dash before the engine is lit. |
 | `flight/1337-a-a-warped-trace-says-which-seconds-it-covers.txt` | golden | Every trace row carries the mission clock beside the run clock, so a warped file still says how many seconds of flight its columns are per. |
@@ -296,6 +297,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1346-a-earth-approach-gates-keep-their-vocabulary-at-145-km.txt` | invariant | A hull 145 km out from an Earth airfield, sitting on its 3 deg path, gets the full ten-gate ladder -- 20 km rungs, 4 x 2 km squares, the rung 13.8 % of its range, and its lit gate 2.6 half-widths away, which is the same picture (42 deg) a Kerbin hull sees at 2.6 half-widths -- so the ladder's self-similarity is in ratio, measured in flight rather than from a probe. |
 | `flight/1347-a-the-eta-corner-counts-down-and-dashes-past-closest-approach.txt` | invariant | The HSI card's bottom-right corner counts an ETA down as the hull closes, is the range the card shows over that range's own rate, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing. |
 | `flight/1347-b-the-eta-corner-says-which-clock-day-a-leg-arrives-on.txt` | invariant | A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar. |
+| `flight/1360-the-drag-row-carries-q-and-the-worst-q-it-has-stood-in.txt` | invariant | Every billed [drag] row prints q= equal to its own rho and tas, on the air-relative speed rather than the ground speed, and qpeak= is a running maximum over the hull's life rather than a second reading of the same instant. |
 
 ## crew (43)
 

@@ -2538,6 +2538,36 @@ public:
     // silently never drawn. The list and its count have drifted once (#947's
     // review caught it) -- this fires instead.
     static_assert(kForceBodyLift == kForceKindCount - 1, "kForceKindCount must cover every kForce* kind");
+    /* One name per kind. The F4 legend and --force-log both quote it, and a list
+       each reader keeps is a list that drifts -- the same reason the overlay's
+       colour switch and this one sit next to the kinds they name. */
+    static const char *forceKindName(int kind) {
+        switch(kind) {
+            case kForceRcs:   return "RCS";
+            case kForceDrag:  return "drag (at center of pressure)";
+            case kForceLift:  return "lift";
+            case kForceChute: return "chute";
+            case kForceCtrl:  return "control surface";
+            case kForceInduced: return "induced drag (at the surface)";
+            case kForceSurfDrag: return "surface form drag (at the surface)";
+            case kForceThrust: return "thrust";
+            case kForceGround: return "ground (wheel)";
+            case kForceSide: return "crossflow normal (at the hidden body)";
+            case kForceBodyLift: return "body lift (at the hull cp)";
+            default:          return "?";
+        }
+    }
+    /* The kinds the AERO PASS billed -- everything in lastAeroForce /
+       lastAeroTorque, and nothing else (thrust, RCS and the ground contact are not
+       air). --force-log sums these against those two fields so the row closes on
+       itself; if the two ever disagree, the log says so rather than leaving a
+       reader to add eleven arrows by hand (#1328 asks exactly that question). */
+    static bool forceKindIsAero(int kind) {
+        return kind == kForceDrag || kind == kForceLift || kind == kForceChute
+            || kind == kForceCtrl || kind == kForceInduced
+            || kind == kForceSurfDrag || kind == kForceSide
+            || kind == kForceBodyLift;
+    }
     std::vector<ForceVec> lastForceVecs;
     bool recordForceVecs = false;
     /* #485: record each surface's own alpha/q (Part::aeroAlphaDeg, aeroQ). The
