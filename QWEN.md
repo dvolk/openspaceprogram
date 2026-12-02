@@ -13,6 +13,7 @@
 - Source code in ./src/. build -> 'bear -- make', tests -> 'make test', e2e -> 'python3 e2e/run.py <selector> [<selector>...]', run game -> 'SDL_VIDEODRIVER=offscreen ./osp --timeout <s>'
 - Keep e2e use low - usually run 1-5 cases (not selectors) per feature/ticket. If you find yourself running the same cases a third time, choose a different debugging strat. Don't e2e for changes you *know* will pass.
 - Assets in ./res/{meshes,textures,shaders,audio,fonts,data}/; ships in ./res/ships/, systems in ./res/systems/
+- The aero/atmosphere LAW (what a change must not break) is tracked in ./docs/aero.md - read it before touching drag.h, the aero pass in vehicle.h, aero anchors in parts.json, or atmosphere/wind data. It is living guidance: edit it when the law moves.
 - Don't use memory: the projects moves quickly and it's usually faster to re-derive than to wrestle with outdated or incorrect notes.
 - Keep commit titles under 80 chars and use commit body to elaborate. Give yourself credit.
 - Run make test and run relevant e2e cases before committing.
