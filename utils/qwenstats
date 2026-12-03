@@ -3,10 +3,23 @@
 
 Sources:
   ~/.qwen/usage/token-usage-YYYY-MM.jsonl  one record per API request (model, tokens, latency)
-  ~/.qwen/usage_record.jsonl               one record per session segment (project, tools, line deltas)
+  ~/.qwen/usage_record.jsonl               one record per session segment (project, tools,
+                                           skills, line deltas)
 
 The token log has no project field, so project attribution comes from joining
 sessionId -> usage_record.
+
+usage_record segments are not all cumulative. A segment without `runScoped`
+re-emits the whole session's tools/files, so the newest one (ordered by
+`timestamp`, not `startTime`) is the session total; a `runScoped` segment covers
+only that run and adds on top. `skills` and `durationMs` are per-segment either
+way and are always summed. Treating a run slice as a session total silently
+drops every call made before it.
+
+Two gaps are upstream, not here: a run still in flight is undercounted until its
+next segment flush, and a tool name rejected inside a subagent never reaches
+usage_record at all (the refusal path bypasses the scheduler's tool telemetry).
+Registered subagent tool calls DO roll up into the parent session.
 
 Model names are folded onto one row each by ~/.qwen/model_groups.json (explicit
 rules) and then by stripping paths, .gguf and quant suffixes. Run
@@ -28,9 +41,9 @@ import sys
 try:
     from tabulate import tabulate
 except ModuleNotFoundError:
-    sys.exit("qstats needs tabulate. Run it with the venv interpreter "
-             "(~/.venvs/qstats/bin/python3), or make one: "
-             "python3 -m venv ~/.venvs/qstats && ~/.venvs/qstats/bin/pip install tabulate")
+    # Deferred to table() so --self-test runs under the same plain python3 as
+    # every other gate in `make test-gen`, which has no tabulate.
+    tabulate = None
 
 QWEN_DIR = os.path.expanduser(os.environ.get("QWEN_DIR", "~/.qwen"))
 GROUPS_FILE = "model_groups.json"
@@ -156,38 +169,87 @@ def parse_ts(value):
 
 
 class Session:
-    __slots__ = ("project", "duration_ms", "lines_add", "lines_del", "tools",
-                 "segments", "in_window", "snap_ts")
+    """One sessionId, folded from its usage_record segments.
+
+    Segments carry two different scopes, and mixing them up silently loses calls:
+      - cumulative (no `runScoped`): `tools` and `files` are the whole session so
+        far, re-emitted on every resume. The newest one IS the session total.
+      - `runScoped`: `tools` and `files` cover only that run, so they ADD on top.
+    `skills` is per-segment in both cases and is always summed.
+
+    Order by `timestamp` (when the segment was written), never `startTime`: a
+    resumed segment re-emits the session's original startTime, so sorting on it
+    puts a later, larger total before an earlier, smaller one.
+
+    Adding a run slice is only correct while it is DISJOINT from the cumulative
+    base, which holds because every run is flushed after the last cumulative
+    snapshot. Runs are therefore kept with their emission time and merged only
+    if they are not older than that snapshot: should a future version emit a
+    cumulative flush that already contains an earlier run, the run is dropped
+    rather than counted twice.
+    """
+
+    __slots__ = ("project", "duration_ms", "segments", "in_window", "snap_ts",
+                 "_cum_tools", "_cum_files", "_runs", "_skills")
 
     def __init__(self):
         self.project = "(unknown)"
         self.duration_ms = 0
-        self.lines_add = 0
-        self.lines_del = 0
-        self.tools = {}
         self.segments = 0
         self.in_window = False
         self.snap_ts = None
+        self._cum_tools = {}
+        self._cum_files = (0, 0)
+        self._runs = []
+        self._skills = {}
 
-    def take_snapshot(self, when, files, tool_map):
-        """Each resumed segment re-emits the whole session total, so the newest
-        snapshot IS the session total; summing segments double counts."""
-        if self.snap_ts is None or when >= self.snap_ts:
-            self.snap_ts = when
-            self.lines_add = files.get("linesAdded") or 0
-            self.lines_del = files.get("linesRemoved") or 0
-            self.tools = {name: [st.get("count") or 0, st.get("fail") or 0,
-                                 st.get("totalDurationMs") or 0]
-                          for name, st in tool_map.items()}
-        else:
-            # Out-of-order segment: only lift fields that actually increased.
-            self.lines_add = max(self.lines_add, files.get("linesAdded") or 0)
-            self.lines_del = max(self.lines_del, files.get("linesRemoved") or 0)
-            for name, st in tool_map.items():
-                slot = self.tools.setdefault(name, [0, 0, 0])
-                slot[0] = max(slot[0], st.get("count") or 0)
-                slot[1] = max(slot[1], st.get("fail") or 0)
-                slot[2] = max(slot[2], st.get("totalDurationMs") or 0)
+    @staticmethod
+    def _add(dst, name, triple):
+        slot = dst.setdefault(name, [0, 0, 0])
+        for i in range(3):
+            slot[i] += triple[i]
+
+    def _live_runs(self):
+        return [r for r in self._runs
+                if self.snap_ts is None or r[0] >= self.snap_ts]
+
+    # Computed merges, not storage: callers get a copy, so mutating it is local.
+    @property
+    def tools(self):
+        merged = {name: list(v) for name, v in self._cum_tools.items()}
+        for _emitted, tools, _files in self._live_runs():
+            for name, v in tools.items():
+                self._add(merged, name, v)
+        return merged
+
+    @property
+    def lines_add(self):
+        return self._cum_files[0] + sum(r[2][0] for r in self._live_runs())
+
+    @property
+    def lines_del(self):
+        return self._cum_files[1] + sum(r[2][1] for r in self._live_runs())
+
+    @property
+    def skills(self):
+        return {name: list(v) for name, v in self._skills.items()}
+
+    def take_snapshot(self, emitted, files, tool_map, skill_map, run_scoped):
+        tools = {name: [st.get("count") or 0, st.get("fail") or 0,
+                        st.get("totalDurationMs") or 0]
+                 for name, st in tool_map.items()}
+        added = files.get("linesAdded") or 0
+        removed = files.get("linesRemoved") or 0
+        if run_scoped:
+            self._runs.append((emitted, tools, (added, removed)))
+        elif self.snap_ts is None or emitted >= self.snap_ts:
+            self.snap_ts = emitted
+            self._cum_tools = tools
+            self._cum_files = (added, removed)
+        for name, st in skill_map.items():
+            slot = self._skills.setdefault(name, [0, 0])
+            slot[0] += st.get("count") or 0
+            slot[1] += st.get("fail") or 0
 
 
 def load_sessions(path, since, until):
@@ -213,6 +275,7 @@ def load_sessions(path, since, until):
                 continue
             try:
                 when = parse_ts(rec.get("startTime") or rec.get("timestamp"))
+                emitted = parse_ts(rec.get("timestamp") or rec.get("startTime"))
             except (TypeError, ValueError):
                 bad += 1
                 continue
@@ -223,10 +286,12 @@ def load_sessions(path, since, until):
                 continue
             s.segments += 1
             s.in_window = True
-            # durationMs is the only per-segment field; everything else is cumulative.
+            # durationMs and skills are per-segment; tools/files depend on the scope.
             s.duration_ms += rec.get("durationMs") or 0
-            s.take_snapshot(when, rec.get("files") or {},
-                            (rec.get("tools") or {}).get("byName") or {})
+            s.take_snapshot(emitted, rec.get("files") or {},
+                            (rec.get("tools") or {}).get("byName") or {},
+                            (rec.get("skills") or {}).get("byName") or {},
+                            bool(rec.get("runScoped")))
     return sessions, bad
 
 
@@ -319,6 +384,10 @@ def short_path(p, width=46):
 
 
 def table(rows, headers):
+    if tabulate is None:
+        sys.exit("qstats needs tabulate. Run it with the venv interpreter "
+                 "(~/.venvs/qstats/bin/python3), or make one: "
+                 "python3 -m venv ~/.venvs/qstats && ~/.venvs/qstats/bin/pip install tabulate")
     return tabulate(rows, headers=headers, tablefmt="rounded_outline",
                     disable_numparse=True, stralign="right")
 
@@ -509,7 +578,31 @@ def sec_tools(sessions, limit):
             for name, c in sorted(calls.items(), key=lambda kv: -kv[1][0])[:limit]]
     print(table(rows, ["tool", "calls", "share", "fails", "fail%", "time", "avg"]) if rows
           else "no tool records in range")
+    if rows:
+        print("note: a run still in flight is undercounted until its next segment flush, and\n"
+              "      tool names rejected inside a subagent never reach usage_record at all.")
 
+
+def skill_rows(sessions, limit):
+    """Split from sec_skills so --self-test can pin the aggregation without tabulate."""
+    agg = collections.defaultdict(lambda: [0, 0, 0])
+    for s in sessions.values():
+        for name, (n, fail) in s.skills.items():
+            if not n:
+                continue
+            a = agg[name]
+            a[0] += n
+            a[1] += fail
+            a[2] += 1
+    total = sum(a[0] for a in agg.values())
+    return [[name, a[0], pct(a[0], total), a[1], pct(a[1], a[0]), a[2]]
+            for name, a in sorted(agg.items(), key=lambda kv: -kv[1][0])[:limit]]
+
+
+def sec_skills(sessions, limit):
+    rows = skill_rows(sessions, limit)
+    print(table(rows, ["skill", "calls", "share", "fails", "fail%", "sessions"]) if rows
+          else "no skill records in range")
 
 
 def sec_sources(reqs):
@@ -605,26 +698,120 @@ def positive_int(s):
     return v
 
 
+def self_test():
+    """Pin the segment-scope folding, on synthetic usage_record fixtures.
+
+    Every case here is a shape found in real logs. The first is reduced from
+    session 59740687, which reported 13 edit_file calls for 103 real ones.
+    """
+    import tempfile
+
+    def seg(ts, start, tools=None, skills=None, run=False, add=0, rem=0, dur=0):
+        return {"sessionId": "s", "timestamp": ts, "startTime": start, "runScoped": run,
+                "durationMs": dur, "project": "/p",
+                "files": {"linesAdded": add, "linesRemoved": rem},
+                "tools": {"byName": {k: {"count": v[0], "fail": v[1], "totalDurationMs": v[2]}
+                                     for k, v in (tools or {}).items()}},
+                "skills": {"byName": {k: {"count": v[0], "fail": v[1]}
+                                      for k, v in (skills or {}).items()}}}
+
+    def fold(records):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "usage_record.jsonl")
+            with open(path, "w") as fh:
+                for r in records:
+                    fh.write(json.dumps(r) + "\n")
+            sessions, bad = load_sessions(path, None, None)
+        assert bad == 0, bad
+        return sessions["s"]
+
+    # Cumulative snapshots then run slices: the slices ADD, they do not replace.
+    s = fold([seg(1000, 1000, {"edit_file": (21, 21, 0), "edit": (1231, 10, 500)}, add=100, rem=10),
+              seg(2000, 1000, {"edit_file": (45, 45, 0), "edit": (2517, 20, 900)}, add=300, rem=30),
+              seg(3000, 3000, {"edit_file": (12, 12, 0), "edit": (549, 4, 100)}, run=True, add=50, rem=5),
+              seg(4000, 4000, {"edit_file": (32, 32, 0), "edit": (608, 6, 200)}, run=True, add=20, rem=2)])
+    assert s.tools["edit_file"] == [89, 89, 0], s.tools["edit_file"]
+    assert s.tools["edit"] == [3674, 30, 1200], s.tools["edit"]
+    assert (s.lines_add, s.lines_del) == (370, 37), (s.lines_add, s.lines_del)
+    # The bug this pins: newest-snapshot-wins reported the last run slice alone.
+    assert s.tools["edit_file"][0] != 32
+
+    # A resumed segment re-emits the session's ORIGINAL startTime, so it sorts
+    # before earlier segments on that field. Order on timestamp instead.
+    s = fold([seg(1000, 1000, {"read_file": (100, 0, 0)}),
+              seg(2000, 500, {"read_file": (200, 1, 0)})])
+    assert s.tools["read_file"] == [200, 1, 0], s.tools["read_file"]
+
+    # Segments arriving out of file order must still fold to the newest total.
+    s = fold([seg(3000, 3000, {"edit": (30, 0, 0)}),
+              seg(1000, 1000, {"edit": (10, 0, 0)}),
+              seg(2000, 2000, {"edit": (20, 0, 0)})])
+    assert s.tools["edit"] == [30, 0, 0], s.tools["edit"]
+
+    # skills is per-segment even when a later cumulative snapshot drops the name.
+    s = fold([seg(1000, 1000, skills={"review": (1, 0)}),
+              seg(2000, 1000, skills={}),
+              seg(3000, 3000, skills={"qc-helper": (2, 1)}, run=True)])
+    assert s.skills == {"review": [1, 0], "qc-helper": [2, 1]}, s.skills
+
+    # A session made only of run slices has no cumulative base at all.
+    s = fold([seg(1000, 1000, {"edit_file": (12, 12, 0)}, run=True, dur=5),
+              seg(2000, 2000, {"edit_file": (1, 1, 0)}, run=True, dur=7)])
+    assert s.tools["edit_file"] == [13, 13, 0], s.tools["edit_file"]
+    assert s.duration_ms == 12, s.duration_ms
+
+    # Equal timestamps: the later line wins, so a re-flush is not ignored.
+    s = fold([seg(1000, 1000, {"edit": (10, 0, 0)}),
+              seg(1000, 1000, {"edit": (11, 0, 0)})])
+    assert s.tools["edit"] == [11, 0, 0], s.tools["edit"]
+
+    # A run older than the cumulative base is already inside it: drop, not double.
+    s = fold([seg(1000, 1000, {"edit": (5, 0, 0)}, run=True, add=5),
+              seg(2000, 2000, {"edit": (50, 0, 0)}, add=50),
+              seg(3000, 3000, {"edit": (7, 0, 0)}, run=True, add=7)])
+    assert s.tools["edit"] == [57, 0, 0], s.tools["edit"]
+    assert s.lines_add == 57, s.lines_add
+
+    # The reporting layer, not just the fold: one row per skill, calls summed
+    # across sessions, and `sessions` counting sessions rather than segments.
+    a = fold([seg(1000, 1000, skills={"review": (1, 0)}),
+              seg(2000, 2000, skills={"review": (2, 1)})])
+    b = fold([seg(1000, 1000, skills={"review": (4, 0), "dataviz": (0, 0)})])
+    rows = skill_rows({"a": a, "b": b}, 15)
+    assert rows[0] == ["review", 7, "100.0%", 1, "14.3%", 2], rows
+    assert len(rows) == 1, rows          # a zero-call skill is not a row
+
+    print("qwenstats self-test ok: runScoped adds, timestamp orders, skills sum, "
+          "stale runs dropped, skill rows counted")
+
+
 def main():
     ap = argparse.ArgumentParser(prog="qstats", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--self-test", action="store_true",
+                    help="check the segment-scope folding, then exit")
     ap.add_argument("--by", choices=["overview", "model", "day", "week", "month", "project",
-                                     "tools", "sources", "heatmap", "unmapped", "suggest"],
+                                     "tools", "skills", "sources", "heatmap", "unmapped",
+                                     "suggest"],
                                      help="print only this section (default: overview, model, "
-                                          "week, heatmap, project, tools, sources)")
+                                          "week, heatmap, project, tools, skills, sources)")
     ap.add_argument("--since", type=parse_date, help="inclusive YYYY-MM-DD")
     ap.add_argument("--until", type=parse_date, help="inclusive YYYY-MM-DD")
     ap.add_argument("--project", help="substring filter on project path")
     ap.add_argument("--model", help="substring filter on raw or canonical model name")
     ap.add_argument("--source", choices=["main", "subagent", "all"], default="all")
     ap.add_argument("--limit", type=positive_int, default=15,
-                    help="rows for the model/project/tools tables (default 15); timeline, "
-                         "sources, heatmap and mapping sections always print in full")
+                    help="rows for the model/project/tools/skills tables (default 15); "
+                         "timeline, sources, heatmap and mapping sections always print in full")
     ap.add_argument("--raw", action="store_true", help="disable all model grouping")
     ap.add_argument("--no-members", action="store_true", help="hide the rolled-up alias legend")
     ap.add_argument("--groups", default=None, help="alias file (default <qwen-dir>/model_groups.json)")
     ap.add_argument("--qwen-dir", default=QWEN_DIR)
     args = ap.parse_args()
+
+    if args.self_test:
+        self_test()
+        return
 
     qwen = os.path.expanduser(args.qwen_dir)
     if not os.path.isdir(qwen):
@@ -662,9 +849,13 @@ def main():
     if args.since or args.until or scoped:
         print("note: session wall time, lines and tool counts are per-session totals for the\n"
               "sessions in view (usage_record has no per-model or per-source split), while\n"
-              "requests and tokens are counted per request.\n")
+              "requests and tokens are counted per request. Skills are summed over the\n"
+              "in-window segments only. Segments are selected by startTime, so --since on a\n"
+              "resumed session can drop its cumulative base and leave only the run slices:\n"
+              "a partial count, not that session's total.\n")
 
-    all_sections = ["overview", "model", "week", "heatmap", "project", "tools", "sources"]
+    all_sections = ["overview", "model", "week", "heatmap", "project", "tools", "skills",
+                    "sources"]
     wanted = [args.by] if args.by else all_sections
 
     if "overview" in wanted:
@@ -691,6 +882,10 @@ def main():
     if "tools" in wanted:
         print("## tools\n")
         sec_tools(sessions, args.limit)
+        print()
+    if "skills" in wanted:
+        print("## skills\n")
+        sec_skills(sessions, args.limit)
         print()
     if "sources" in wanted:
         print("## request sources\n")

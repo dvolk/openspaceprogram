@@ -926,6 +926,13 @@ test-gen: lint
 # rule worth pinning is that a CHECK spelled `cond, "note"` parses to a tuple
 # -- always true, so the assertion is dead rather than failing (#650).
 	python3 e2e/run.py --self-test
+# #1382: usage_record segments are not all cumulative, and the fold that assumed
+# they were reported 13 edit_file calls for a session that made 103. Nothing else
+# reads these logs, so a wrong fold is invisible until someone draws a conclusion
+# from it -- the self-test pins the three scopes on synthetic segments. QWEN_DIR is
+# forced at a path that does not exist so the gate proves it needs no real logs (CI
+# has no ~/.qwen), and it must stay runnable without tabulate, which CI also lacks.
+	QWEN_DIR=/nonexistent-qwen python3 utils/qwenstats --self-test
 
 # Which of the optional modules are MISSING (empty = all present).
 PY_MISSING = $(shell python3 -c "import importlib.util as u; print(' '.join(m for m in ('trimesh','numpy','PIL') if u.find_spec(m) is None))" 2>/dev/null)
