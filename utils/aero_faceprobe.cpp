@@ -256,7 +256,7 @@ static void printLift(const btConvexPolyhedron &p, const nlohmann::json &entry)
 // (#1383), because at subsonic speed the axial bill is mostly base suction, and how much
 // of it survives is a property of length, not of face. Printed beside the authored anchors
 // so a family can be argued with the same number its refusal names.
-struct Shape { double lr, ax, wide; };
+struct Shape { double lr, ax, wide, thin; };
 
 static Shape shapeOf(const btConvexPolyhedron &p)
 {
@@ -272,6 +272,7 @@ static Shape shapeOf(const btConvexPolyhedron &p)
    Shape s;
    s.ax = ext[2];
    s.wide = std::max(ext[0], ext[1]);
+   s.thin = std::min(ext[0], ext[1]);
    s.lr = s.wide > 0.0 ? s.ax / s.wide : 0.0;
    return s;
 }
@@ -325,8 +326,9 @@ int main(int argc, char **argv)
          hand-fitted (#1107) rather than derived from this column. */
       {
          const Shape shape = shapeOf(*h.p);
-         std::printf("  shape lr %.2f  (%.2f m along +Z over %.2f m across)\n",
-                     shape.lr, shape.ax, shape.wide);
+         std::printf("  shape lr %.2f  (ax %.2f x wide %.2f x thin %.2f m; wide/thin %.2f)\n",
+                     shape.lr, shape.ax, shape.wide, shape.thin,
+                     shape.thin > 0.0 ? shape.wide / shape.thin : 0.0);
       }
 
       if(!entry.is_null())

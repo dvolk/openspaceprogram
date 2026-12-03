@@ -43,16 +43,27 @@ for p in hull:
         continue
     out = subprocess.run([PROBE, "--part", p["name"]], capture_output=True,
                          text=True, cwd=".").stdout
-    lr = re.search(r"shape lr ([-\d.]+)", out)
+    lr = re.search(r"shape lr ([-\d.]+)  \(ax ([-\d.]+) x wide ([-\d.]+) x thin ([-\d.]+) m; wide/thin ([-\d.]+)\)", out)
     ncd = re.search(r"fwd  \(flow -> -Z\).*?Newtonian Cd ([-\d.]+)", out)
     m = re.search(r"cl = ([-+\d.]+) ([-+\d.]+) x alpha", out)
     if not (lr and ncd and m):
         print("%s: probe gave no shape/lift line" % p["name"], file=sys.stderr)
         continue
+    ax, wide, thin, wt = (float(lr.group(i)) for i in (2, 3, 4, 5))
     cds, cdf = p.get("drag_side", 0.0), p.get("drag_forward", 0.0)
+    # Two kinds of shape live in one `hull` bucket, and they are not the same question.
+    # A slab (wide >> thin, chord along the part's own +Z) lifts as a SECTION: its
+    # fineness is thickness/chord and its span is its aspect ratio -- that is what
+    # `liftbody` is (ax 2.2 chord, wide 4.0 span, thin 0.6 thick -> t/c 0.27, AR 1.82).
+    # Everything else is a BODY: its fineness is lr and its lift hinges on whether the
+    # front is a wall or a shoulder. One function of lr cannot price both, so the
+    # instrument labels which question each def is actually asking.
+    form = "section" if (wt >= 3.0 and thin > 0.0 and ax >= thin) else "body"
     rows.append(dict(name=p["name"], fam=p["type"],
-                     lr=float(lr.group(1)), ncd=float(ncd.group(1)),
-                     slope=float(m.group(2)),
+                     lr=float(lr.group(1)), ax=ax, wide=wide, thin=thin, wt=wt, form=form,
+                     tc=(thin / ax if ax > 0 and form == "section" else 0.0),
+                     ar=(wide / ax if ax > 0 and form == "section" else 0.0),
+                     ncd=float(ncd.group(1)), slope=float(m.group(2)),
                      bl=p.get("body_lift", 0.0), cds=cds, cdf=cdf,
                      ceil=1.05 * 2.0 * math.sqrt(cds * cdf) if cds and cdf else 0.0))
 
@@ -68,6 +79,8 @@ for r in sorted(rows, key=lambda r: (r["fam"], -r["lr"])):
         note = "GATE: ceiling %.3f < slope %.3f" % (r["ceil"], r["slope"])
     else:
         note = "theory: slender limit %.1f" % SLENDER_LIMIT
+    if r["form"] == "section":
+        note += "  [section t/c %.2f AR %.2f]" % (r["tc"], r["ar"])
     print("%-24s %-15s %5.2f %6.3f %+8.3f %9s %9.3f  %s" %
           (r["name"], r["fam"], r["lr"], r["ncd"], r["slope"],
            "%.2f" % r["bl"] if r["bl"] else "--", r["ceil"], note))
@@ -80,6 +93,16 @@ print("  pointed   (NcdF < 0.5):          %d" % n(lambda r: r["ncd"] < 0.5))
 print("  gate-bound (pointed, slope over ceiling): %d" %
       n(lambda r: r["slope"] > 0.0 and r["ceil"] < min(r["slope"], SLENDER_LIMIT)))
 print("  lr range: %.2f .. %.2f" % (min(r["lr"] for r in rows), max(r["lr"] for r in rows)))
+print("\n  shape KIND (wide/thin >= 3 and chord >= thin -> a section, else a body):")
+for form in ("section", "body"):
+    v = [r for r in rows if r["form"] == form]
+    if not v:
+        continue
+    print("    %-8s n=%2d  %s" % (form, len(v),
+          " ".join(sorted({r["fam"] for r in v}))))
+print("  -> a section's fineness is t/c with span as AR; a body's is lr. Two questions,")
+print("     one `hull` bucket. Any single lr law is silent about the sections and vice")
+print("     versa, which is what the shipped liftbody pair (#1107) hand-fits around.")
 
 # The per-family view, because a family is what gets opted in and what the generator's
 # BODY_LIFT_REFUSAL ledger refuses. lr spread inside a family is the whole argument for a

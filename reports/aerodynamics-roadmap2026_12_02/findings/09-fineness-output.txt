@@ -1,0 +1,117 @@
+def                      family             lr   NcdF   Nslope   auth bl   ceiling  what binds
+adapter_r1to1.5          adapter          0.25  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+adapter_r1to2.25         adapter          0.25  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+adapter_r1.5to1          adapter          0.25  1.228   -0.458        --     1.992  physics: the only integral says it does not lift
+adapter_r1.5to2.25       adapter          0.25  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+adapter_r2.25to1         adapter          0.25  1.278   -0.556        --     1.992  physics: the only integral says it does not lift
+adapter_r2.25to1.5       adapter          0.25  1.228   -0.458        --     1.992  physics: the only integral says it does not lift
+barometer                barometer        5.00  2.000   -0.354        --     2.089  physics: the only integral says it does not lift
+battery                  battery          0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+battery_r1.5h0.375       battery          0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+battery_r2.25h0.5625     battery          0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+capsule_r0.5h1.5         capsule          1.50  0.234   +1.505        --     1.111  GATE: ceiling 1.111 < slope 1.505
+capsule                  capsule          1.00  0.354   +1.268        --     1.111  GATE: ceiling 1.111 < slope 1.268
+capsule_r1.5h3           capsule          1.00  0.354   +1.268        --     1.111  GATE: ceiling 1.111 < slope 1.268
+capsule_r2.25h4.5        capsule          1.00  0.354   +1.268        --     1.111  GATE: ceiling 1.111 < slope 1.268
+capsule_cyl_r1h2         capsule          1.00  2.000   -1.508        --     1.992  physics: the only integral says it does not lift
+cargo                    cargo            1.00  2.000   -1.508        --     2.202  physics: the only integral says it does not lift
+chute                    chute            0.25  1.597   -1.185        --     1.543  physics: the only integral says it does not lift
+decoupler_radial         decoupler        5.00  2.000   -0.354        --     2.089  physics: the only integral says it does not lift
+decoupler_r1             decoupler        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+decoupler_r1.5           decoupler        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+decoupler_r2.25          decoupler        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+docking_port_r1          docking_port     0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+docking_port_r1.5        docking_port     0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+docking_port_r2.25       docking_port     0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+engine                   engine           1.00  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+engine_r1.5h3            engine           1.00  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+engine_r2.25h4.5         engine           1.00  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+tank_r1h5                fuel_tank        2.50  2.000   -0.983        --     2.202  physics: the only integral says it does not lift
+tank_r1.5h5              fuel_tank        1.67  2.000   -1.252        --     2.202  physics: the only integral says it does not lift
+tank_r1h3                fuel_tank        1.50  2.000   -1.312        --     2.202  physics: the only integral says it does not lift
+tank_r2.25h5             fuel_tank        1.11  2.000   -1.462        --     2.202  physics: the only integral says it does not lift
+fuel_tank                fuel_tank        1.00  2.000   -1.508        --     2.202  physics: the only integral says it does not lift
+tank_r1.5h3              fuel_tank        1.00  2.000   -1.508        --     2.202  physics: the only integral says it does not lift
+tank_r1.5h2              fuel_tank        0.67  2.000   -1.652        --     2.202  physics: the only integral says it does not lift
+tank_r2.25h3             fuel_tank        0.67  2.000   -1.652        --     2.202  physics: the only integral says it does not lift
+tank_r1h1                fuel_tank        0.50  2.000   -1.729        --     2.202  physics: the only integral says it does not lift
+tank_r1.5h1              fuel_tank        0.33  2.000   -1.809        --     2.202  physics: the only integral says it does not lift
+tank_r2.25h1             fuel_tank        0.22  2.000   -1.865        --     2.202  physics: the only integral says it does not lift
+gear                     gear             1.43  0.457   +1.712        --     1.782  theory: slender limit 2.0  [section t/c 0.22 AR 0.70]
+gear_nose                gear             1.43  0.457   +1.712        --     1.782  theory: slender limit 2.0  [section t/c 0.22 AR 0.70]
+jet_r0.25h1              jet              2.00  2.000   -1.982        --     0.813  physics: the only integral says it does not lift
+jet                      jet              1.00  2.000   -1.982        --     0.813  physics: the only integral says it does not lift
+jet_tank_r0.4h2          jet_tank         2.50  2.000   -0.983        --     2.202  physics: the only integral says it does not lift
+jet_tank_r1h5            jet_tank         2.50  2.000   -0.983        --     2.202  physics: the only integral says it does not lift
+jet_tank_r1h3            jet_tank         1.50  2.000   -1.312        --     2.202  physics: the only integral says it does not lift
+jet_tank_r1h1            jet_tank         0.50  2.000   -1.729        --     2.202  physics: the only integral says it does not lift
+kerbal                   kerbal           1.89  0.998   +0.186        --     1.409  theory: slender limit 2.0
+ladder                   ladder           5.00  2.000   -0.354        --     1.878  physics: the only integral says it does not lift  [section t/c 0.05 AR 0.20]
+ladder_1m                ladder           2.50  2.000   -0.989        --     1.878  physics: the only integral says it does not lift  [section t/c 0.10 AR 0.40]
+ladder_0.5m              ladder           1.25  2.000   -1.425        --     1.878  physics: the only integral says it does not lift  [section t/c 0.20 AR 0.80]
+leg                      leg              2.16  0.319   +0.680        --     1.782  theory: slender limit 2.0
+liftbody_4m              liftbody         0.55  2.000   -0.504      0.65     0.664  physics: the only integral says it does not lift  [section t/c 0.27 AR 1.82]
+liftbody_2m              liftbody         0.55  2.000   -0.504      0.65     0.664  physics: the only integral says it does not lift  [section t/c 0.27 AR 1.82]
+materials_pod            materials_pod    0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+mono_tank_r1             mono_tank        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+mono_tank_r1.5           mono_tank        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+mono_tank_r2.25          mono_tank        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+nose_cap                 nose_cap         0.25  1.597   -1.185        --     1.179  physics: the only integral says it does not lift
+nose_cap_r1.5h0.75       nose_cap         0.25  1.597   -1.185        --     1.179  physics: the only integral says it does not lift
+nose_cap_r2.25h1.125     nose_cap         0.25  1.597   -1.185        --     1.179  physics: the only integral says it does not lift
+nose_cone_r1h3           nose_cone        1.50  0.198   +1.576        --     0.772  GATE: ceiling 0.772 < slope 1.576
+nose_cone_r1h2           nose_cone        1.00  0.397   +1.184        --     0.772  GATE: ceiling 0.772 < slope 1.184
+nuclear_engine           nuclear_engine   1.50  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+orbital_engine           orbital_engine   0.50  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+orbital_engine_r1.5h1.5  orbital_engine   0.50  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+orbital_engine_r2.25h2.25 orbital_engine   0.50  2.000   -1.982        --     1.992  physics: the only integral says it does not lift
+rcs_box                  rcs              1.00  2.000   -1.525        --     2.310  physics: the only integral says it does not lift
+reaction_wheel           reaction_wheel   0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+reaction_wheel_r1.5h0.375 reaction_wheel   0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+reaction_wheel_r2.25h0.5625 reaction_wheel   0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+rtg                      rtg              0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+rtg_r1.5h0.375           rtg              0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+rtg_r2.25h0.5625         rtg              0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
+thermometer              thermometer      5.00  2.000   -0.354        --     2.089  physics: the only integral says it does not lift
+
+74 hull defs with a mesh
+  flat front (NcdF > 1.9):        57
+  pointed   (NcdF < 0.5):          9
+  gate-bound (pointed, slope over ceiling): 6
+  lr range: 0.12 .. 5.00
+
+  shape KIND (wide/thin >= 3 and chord >= thin -> a section, else a body):
+    section  n= 7  gear ladder liftbody
+    body     n=67  adapter barometer battery capsule cargo chute decoupler docking_port engine fuel_tank jet jet_tank kerbal leg materials_pod mono_tank nose_cap nose_cone nuclear_engine orbital_engine rcs reaction_wheel rtg thermometer
+  -> a section's fineness is t/c with span as AR; a body's is lr. Two questions,
+     one `hull` bucket. Any single lr law is silent about the sections and vice
+     versa, which is what the shipped liftbody pair (#1107) hand-fits around.
+
+per family: lr spread, bluntness spread, and today's authored cd pair
+  fuel_tank        n=11  lr  0.22..2.50   NcdF 2.000..2.000  cdF/cdS 1.00/1.10
+  adapter          n= 6  lr  0.25..0.25   NcdF 1.228..2.000  cdF/cdS 0.90/1.00
+  capsule          n= 5  lr  1.00..1.50   NcdF 0.234..2.000  cdF/cdS 0.35/0.80 1.00/0.90
+  jet_tank         n= 4  lr  0.50..2.50   NcdF 2.000..2.000  cdF/cdS 1.00/1.10
+  decoupler        n= 4  lr  0.12..5.00   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  reaction_wheel   n= 3  lr  0.12..0.12   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  battery          n= 3  lr  0.12..0.12   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  rtg              n= 3  lr  0.12..0.12   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  engine           n= 3  lr  1.00..1.00   NcdF 2.000..2.000  cdF/cdS 0.90/1.00
+  orbital_engine   n= 3  lr  0.50..0.50   NcdF 2.000..2.000  cdF/cdS 0.90/1.00
+  mono_tank        n= 3  lr  0.12..0.12   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  docking_port     n= 3  lr  0.12..0.12   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  nose_cap         n= 3  lr  0.25..0.25   NcdF 1.597..1.597  cdF/cdS 0.35/0.90
+  ladder           n= 3  lr  1.25..5.00   NcdF 2.000..2.000  cdF/cdS 0.80/1.00
+  jet              n= 2  lr  1.00..2.00   NcdF 2.000..2.000  cdF/cdS 0.15/1.00
+  nose_cone        n= 2  lr  1.00..1.50   NcdF 0.198..0.397  cdF/cdS 0.15/0.90
+  gear             n= 2  lr  1.43..1.43   NcdF 0.457..0.457  cdF/cdS 0.80/0.90
+  liftbody         n= 2  lr  0.55..0.55   NcdF 2.000..2.000  cdF/cdS 0.10/1.00
+  nuclear_engine   n= 1  lr  1.50..1.50   NcdF 2.000..2.000  cdF/cdS 0.90/1.00
+  rcs              n= 1  lr  1.00..1.00   NcdF 2.000..2.000  cdF/cdS 1.10/1.10
+  kerbal           n= 1  lr  1.89..1.89   NcdF 0.998..0.998  cdF/cdS 0.50/0.90
+  cargo            n= 1  lr  1.00..1.00   NcdF 2.000..2.000  cdF/cdS 1.00/1.10
+  materials_pod    n= 1  lr  0.12..0.12   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  barometer        n= 1  lr  5.00..5.00   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  thermometer      n= 1  lr  5.00..5.00   NcdF 2.000..2.000  cdF/cdS 1.10/0.90
+  chute            n= 1  lr  0.25..0.25   NcdF 1.597..1.597  cdF/cdS 0.60/0.90
+  leg              n= 1  lr  2.16..2.16   NcdF 0.319..0.319  cdF/cdS 0.80/0.90

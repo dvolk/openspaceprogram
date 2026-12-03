@@ -107,7 +107,12 @@ The kernel bills `visible`, the silhouette the part shows THIS instant, so a thi
 low-alpha hull lift goes like alpha, not alpha squared (#1141, decided 2026-12-03). The extra is
 the part's thickness, which a flat plate — `A(0) = 0` — cannot have, so `2 sin^2 a` is only a
 yardstick at the broadside peak, never per alpha. The fineness ratio is ONE
-number per def, and any per-family band has to be a function of it. The face probe prints both
+number per def, and any per-family band has to be a function of it (amended 2026-12-03, #1383:
+it is not even one number — 7 of the 74 meshed hull defs are SLABS, `wide/thin >= 3` with the
+chord along the part's own +Z, whose fineness is thickness/chord and whose span is an aspect
+ratio. `liftbody_4m` reads lr 0.55 while its section is t/c 0.27 at AR 1.82. `utils/aero_fineness.py`
+labels which question each def is asking; a law of lr is silent about the slabs and vice versa).
+The face probe prints both
 ends: `make aero-faceprobe`, then `build/linux-v2-znver3/tools/aero_faceprobe --part NAME` gives
 the `fwd` (flow → −Z, i.e. α 0) and `side` (flow → −X, α 90) `proj` silhouette columns. Across
 the 85 defs that carry a mesh `fwd/side` runs **0.050** (`ladder`: 0.04 m² head-on against 0.80
@@ -132,6 +137,47 @@ the bias off the slope when reading it — the liftbody's α=0 normal force (−
 couple, not lift. Re-derive the table with
 `python3 reports/aerodynamics-roadmap2026_12_02/findings/survey_lift_slope.py`; the refusal each
 family carries because of it is in `BODY_LIFT_REFUSAL` in `utils/art/gen_parts.py` (#1383).
+
+The same probe now prints the shape end as well (`shape lr`, as `ax × wide × thin` and `wide/thin`),
+and `utils/aero_fineness.py` puts it beside the two bounds the repo already owns — the pair ceiling
+`1.05 × 2√(cdS × cdF)` and slender-body theory's 2 per radian per maximum frontal area — and says
+which one binds. Its verdict is why #1383's plan is not the cheap one it looked like: of the 9 defs
+whose own mesh reads as lifting, **6 are GATE-bound** — the ceiling (`nose_cone` 0.772, `capsule`
+1.111) sits BELOW the slope their mesh proves (1.576 and 1.505/1.268), so a derived `body_lift`
+there would be set by the gate rather than by the derivation. The head-on `Newtonian Cd` column
+saturates at exactly 2.000 for all 57 flat-fronted defs whatever their length, so it cannot supply
+the drag half either; only its lift slope moves with fineness (the `fuel_tank` family runs
+−1.865 at lr 0.22 to −0.983 at lr 2.50).
+
+What was assumed rather than measured is the size of the prize, and `utils/aero_who_pays.py`
+measures it: hammer one family's authored `drag_*` at a time (×20), difference the sweep's `CdA`,
+and the share is `pct / 1900`. The hull rows sum to the `ALL hull defs` row exactly, which is the
+#945 union splitting the silhouette with no overlap — the instrument checks itself.
+
+```
+heavy_asp  a0    decoupler 78.8   adapter 19.4   capsule 1.9   tanks/engine/wheels/links 0.0
+heavy_asp  a+8   decoupler 53.9   fuel_tank 31.8  adapter 10.0
+xr2        a0    gear 33.6   nose_cone 28.4   rcs 20.6   tanks 0.0      (hull 83%, surfaces 16%)
+tanker     a0    fuel_tank 96.7   capsule 3.3
+```
+
+Two facts fall out of it, and they point against each other:
+
+- the families that own the head-on bill **do not span fineness** — `decoupler` 0.12, `adapter`
+  0.25, `gear` 1.43, `nose_cone` 1.50, `capsule` 1.0. One lr per family, so an lr law applied
+  there is only a way of re-picking a constant that is already picked;
+- the families that **do** span it (`fuel_tank` 0.22..2.50, `jet_tank` 0.50..2.50) own **0%** of the
+  head-on bill — the union shadows them behind the widest upwind ring — and 20–32% only out at
+  ±8°, where the bill is side-dominated and the silhouette area already grows with length.
+
+So a subsonic fineness law is a second-order correction on a shipped hull, not the missing
+instrument #1383 hoped for: the axial bill is a **bluff-body** question about the pucks and shallow
+cones that lead the silhouette (lr 0.12–0.25, where face-on cd is near the disc value and the
+authored 1.10/0.90 is already in that family), and the parts whose fineness actually varies are
+shadowed by design. Read plainly: the catalogue's per-type constants already *are* that law's
+output where it pays. The one genuinely un-authored family is `fuel_link` — no `drag_*` at all, so
+it bills 0.0 at every angle, which is right for an internal fitting and unarguable for anything
+else. Re-derive with `python3 utils/aero_who_pays.py [res/ships/X.json ...]`.
 
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution
