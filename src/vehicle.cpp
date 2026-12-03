@@ -8170,6 +8170,17 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
     nv->sas_turn_rate = sas_turn_rate;                 // #678's dial travels too
     nv->rcs_thrust_frac = rcs_thrust_frac;             // #1067's the same way
     nv->rcs_attitude_frac = rcs_attitude_frac;         // #1124's second dial too
+    /* The difficulty scalars travel with the hull too (#1378). tick.cpp re-syncs them
+       onto every ship once per tick, BEFORE its substep loop, while a stage press or an
+       undock creates this hull INSIDE that loop -- so without these lines the survivor
+       runs the constructor's defaults until the next tick, which off rails is one
+       substep but off-rails-catch-up can be several. For exhaust_scale and drag_cd that
+       was always a rounding error; a hull-lift scale of 0 is a qualitative switch, and a
+       decoupled lifting half briefly growing lift it was told not to have is the kind of
+       thing that reads as a physics bug. Cheap enough to just be right. */
+    nv->exhaust_scale = exhaust_scale;
+    nv->drag_cd = drag_cd;
+    nv->hull_lift_scale = hull_lift_scale;
     /* What still does NOT travel is the rest of the per-hull control state: brakesOn,
        throttle and the latched slew mode are per-hull and ARE saved (save.cpp), yet a
        hull that docks -- or stages -- comes back out resting, lever idle, SAS unlatched.

@@ -72,6 +72,14 @@ public:
     float spacing = 8.0f;               // gap used by left_of / right_of / below
     int max_wait = 8;                   // frames to wait for a late source
     int generation = 1;
+    /* Every initial_size in uiwins.cpp is authored in reference-DPI pixels while the
+       rows inside it scale with "Apply DPI", so frame and content drift apart: at
+       ui_scale 1.4 a 380 px sheet holds 1.4x the rows' height, and imgui simply
+       stops drawing what falls outside -- the New Game sheet's own Start button
+       among them, unreachable by a player or a scripted click. Game::apply_ui_style
+       sets this next to ScaleAllSizes, so a seed means what it was drawn to mean at
+       any DPI. 1.0 leaves every window exactly where it was. */
+    float seed_scale = 1.0f;
 
     // State for a window, created on first use (open = default_open).
     WinState& state(const char* name, const Options& o) {
@@ -261,7 +269,12 @@ bool Window(const char* name, const Options& o, Body&& body) {
         st.layout_frame = (int)ImGui::GetFrameCount();
 
         if (o.initial_size.x > 0.0f && o.initial_size.y > 0.0f) {
-            ImGui::SetNextWindowSize(o.initial_size, ImGuiCond_Always);
+            // The table authors pixels at reference DPI; the rows inside scale
+            // with "Apply DPI", so the frame has to scale with them or its own
+            // bottom rows stop being drawn (see Manager::seed_scale).
+            ImGui::SetNextWindowSize(ImVec2(o.initial_size.x * m.seed_scale,
+                                            o.initial_size.y * m.seed_scale),
+                                     ImGuiCond_Always);
         } else {
             // One-shot content fit: re-triggers AlwaysAutoResize so the
             // user can resize freely from frame two on.

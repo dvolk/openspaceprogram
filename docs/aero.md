@@ -113,12 +113,20 @@ prices both. Re-billing on the broadside was the other option and is the worse o
 3.3x of a slender part's hull lift onto the longest parts, which carry the longest lever.
 
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
-`def->body_lift` where the bill is struck, scaling the force and the `CLa`/`SM` contribution as
-one, so the pair above stays a pair under it. It never rewrites the def — the catalogue remains
-the fact and the scale is the save's opinion about it — and it is hull-only on purpose: a dial
-that also scaled the lifting surfaces could not answer how much of a craft's flight a hull is
-carrying, which is the question the pylon test asks. At 0 the hull lifts not at all and the static
-pair dashes rather than quoting a centre of pressure for a hull that bills nothing.
+`def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution
+it generates scale as the one law they are. It does NOT scale the drag anchors, so a part opted
+in under #1107's fit is deliberately un-fitted while the dial is off-centre — that is the point
+of a difficulty knob: `Ld` is allowed to change, the catalogue is not. Nor does it rewrite the
+def: the catalogue stays the fact and the scale is the save's opinion about it. It is hull-only
+because a dial that also scaled the lifting surfaces could not answer how much of a craft's
+flight a hull is carrying, which is the question the pylon test asks. Two consequences worth
+knowing before opting a family in: the hull's share of **rate damping** scales with it (the
+same force read on each part's own sweep through the air, #1377), and on a hull that also
+carries surfaces the **static margin moves** — one scalar on a subset of the slope terms shifts
+the centre those terms weight (measured −0.2316 → −0.2201 at 2x on hull+wing), while a hull
+whose only slope is its own keeps its margin exactly where it was. At 0 the hull lifts not at
+all and the static pair dashes rather than quoting a centre of pressure for a hull that bills
+nothing.
 
 ### Control budget: how authority is spelled
 

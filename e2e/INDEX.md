@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 570 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 82 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **674** |
+| | **total** | **676** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -305,7 +305,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1375-b-the-wind-tunnel-finds-the-xr2-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/xr2.json at 8500 m brackets the zero pitch moment inside +2.96..+2.98 deg at Mach 0.3 and +3.00..+3.02 deg at Mach 0.45 -- the angle flight/1211 holds in a flown polar -- and reads L/D 2.08, Cd 0.4426 on 4.787 m2, 0.395 m2 of profile, 0.472 m2 of induced, 2.54 m2 of hull form and static margin +0.678 at its design row; pairing the slices gives Prandtl-Glauert on the lift slope and PG-squared on induced drag to the last digit while the static margin, silhouette and form coefficient do not move at all. |
 | `flight/1375-c-a-stack-with-no-lifting-surface-bills-exactly-no-lift.txt` | invariant | --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid. |
 | `flight/1377-a-a-posed-polar-asked-to-turn-reads-its-own-damping.txt` | invariant | --aero-sweep with --sweep-rate over the unwinged heavy_asp stack brakes its own rotation at both zero and 45 deg angle of attack: dtauP/drate is negative at each angle and the two slopes agree within 2%, the pitch moment is exactly odd in the rate while the drag is exactly even and higher than the steady row, and a 0.2 rad/s spin wakes 39 ledger forces and 227 N of lift on a hull that books one force and zero lift flying straight. |
-| `flight/1378-a-a-hull-lift-dial-turns-the-hull-up-and-nothing-else-moves.txt` | invariant | --hull-lift-scale 2 reaches a real airframe through the CLI and doubles it to the last digit: BodyCdA and ClA are exactly twice their 1x values at both 6 and 12 deg angle of attack and CLa doubles with them, while the swept silhouette (CdA), the blended cd and the static margin stay bit-identical to the 1x run, so the dial is a difficulty opinion about the hull and not a re-author of it. |
+| `flight/1378-a-a-hull-lift-dial-turns-the-hull-up-and-nothing-else-moves.txt` | golden | --hull-lift-scale 2 reaches a real airframe through the CLI and doubles it to the last digit: BodyCdA and ClA are exactly twice their 1x values at both 6 and 12 deg angle of attack and CLa doubles with them, while the swept silhouette (CdA), the blended cd and the static margin stay bit-identical to the 1x run, so the dial is a difficulty opinion about the hull and not a re-author of it. |
 
 ## crew (43)
 
@@ -391,7 +391,7 @@ witness that stopped witnessing asserts nothing.
 | `science/830-the-dossier-carries-the-lag-beside-the-swing-it-modifies.txt` | invariant | A world the shipped catalogue gives a ground phase lag says so in the same block as the swing it bends -- the knob in radians of phase, how far past its sun its hottest ground can sit, and the measured solar day that converts the two -- while the swing itself stays the law's two ends, so the identity that ties those ends still closes, AND the block prints what the lag leaves: an equator-at-equinox pair strictly inside the law's ends and narrowing as the knob grows. |
 | `science/840-a-lagged-summit-prices-the-forcing-its-own-world-wears.txt` | invariant | On a world that authors both a phase lag and a height term, the atlas's summit row is the temperature pair that world's sea-level equator actually wears at that epoch, moved down by the lapse -- not the law's two ends moved down, which on AltoFrio read 97.2 to 319.9 K against a Surface Map painting 99.19 to 316.53: a summit colder than the coldest pixel and hotter than the hottest one. |
 
-## vab (51)
+## vab (52)
 
 | case | kind | pins |
 |---|---|---|
@@ -446,6 +446,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1151-d-a-port-armed-over-a-port-turns-itself-over.txt` | invariant | A click aimed at a stack node puts the armed part on that node, and a docking port armed over another port takes the other end on its own until Z says otherwise. |
 | `vab/1170-cylinder-capsule-root-place.txt` | invariant | The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass. |
 | `vab/1229-a-fitted-ortho-views.txt` | invariant | Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box. |
+| `vab/1378-b-newgame-hull-lift-clamp.txt` | golden | The New Game sheet clamps a seeded hull-lift scale into its 0-2 band and Start commits the clamped value. |
 
 ## save (62)
 
@@ -514,7 +515,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (90)
+## ui (91)
 
 | case | kind | pins |
 |---|---|---|
@@ -608,6 +609,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1334-a-the-show-checkboxes-filter-the-list-and-the-dump-together.txt` | invariant | The Atlas window's four Show: checkboxes filter the same row classes for the window and for --atlas-dump: hidden classes lose their rows, their body-dossier section and (for moons) their whole subtree, while body rows keep their honest stations=/sites= counts. |
 | `ui/1334-b-atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest.txt` | invariant | --atlas-hide hides a row class from the dump exactly as from the window, and hides only that class: sites go while stations and moons stay, the body list is untouched, and a body row keeps its true stations=/sites= counts. |
 | `ui/1334-c-a-typo-in-atlas-hide-refuses-the-boot.txt` | harness | --atlas-hide refuses an unknown word (or an empty one) with a non-zero exit instead of silently hiding nothing, and refuses before the atlas prints anything. |
+| `ui/1378-c-newgame-sheet-reaches-start-at-scaled-dpi.txt` | invariant | With ui_scale 1.4 from settings.json, the New Game sheet draws every row including Start, and clicking Start starts the game. |
 
 ## render (108)
 

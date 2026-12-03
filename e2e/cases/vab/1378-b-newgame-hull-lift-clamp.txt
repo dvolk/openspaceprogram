@@ -1,0 +1,20 @@
+# The New Game sheet's hull-lift row, and the band it clamps to (#1378)
+#
+# The sheet offers 0-2x hull lift while --hull-lift-scale and a hand-edited save accept
+# 0-3: the same shape as the exhaust row's 0.8-2 against the CLI's 0.5-5 (#192). The row
+# seeds its draft from the running args on open, so a 3.0 boot must arrive inside the
+# band -- and Start must commit the value the slider shows, not the one the boot asked
+# for. Without the reseed clamp the knob parks at 2.00 while Start ships the 3.00 it was
+# seeded with, and the sheet lies about the game it starts.
+#
+# The number also has to be READABLE somewhere, which it was not: `hull_lift_scale` was
+# printed nowhere in the running game (only in --aero-sweep banners), so every rule about
+# this row was unpinnable. It rides the new-game line beside exhaust now.
+NAME newgame-hull-lift-clamp
+CLAIM The New Game sheet clamps a seeded hull-lift scale into its 0-2 band and Start commits the clamped value.
+KIND golden
+ARGS --timeout 8 --hull-lift-scale 3 --ui-click 1500,"Title Menu/New Game" --ui-click 2500,"New Game/Start"
+EXPECT [game] new game 'game1' (exhaust 1.00x hull lift 2.00x)
+FORBID hull lift 3.00x
+FORBID FAILED
+LIMIT 30

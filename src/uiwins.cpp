@@ -350,10 +350,14 @@ const WinDef kWins[W_Count] = {
     [W_NewGame] = {
         .name = "New Game", .label = "New Game",
         // Docked right so the two do not stack.
-        // 280 -> 380 (#1378): the sheet gained a second difficulty row, and at 280 the
-        // Start button fell outside the frame -- a scripted or a real click both miss it.
+        // 280 -> 380 (#1378): the sheet gained a second difficulty row and at 280 its
+        // Start button fell outside the frame. The seed is DPI-scaled now
+        // (ui.h Manager::seed_scale), so 380 means 380 reference rows at every
+        // "Apply DPI", and capToWorkArea keeps a huge DPI on the screen with a
+        // scrollbar instead of below it.
         .opts = { .slot = ui::Slot::Center, .right_of = "Title Menu",
                   .initial_size = ImVec2(400.0f, 380.0f),
+                  .size_cb = &capToWorkArea,
                   .closable = true, .default_open = false },
         .role = WinRole::Transient, .inList = false,
     },

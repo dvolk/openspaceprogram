@@ -144,6 +144,11 @@ void Game::apply_ui_style() {
     style.Colors[ImGuiCol_PopupBg].w = 1.0f;
     style.ScaleAllSizes(ui_scale);
     style.FontScaleDpi = ui_scale;
+    /* The window table's initial_size values are pixels authored at reference DPI, so
+       they scale here too -- otherwise a sheet's frame stops growing while its rows
+       keep growing, and its last rows (Start, Save, Back) fall outside the frame and
+       stop being drawn at all. See ui.h Manager::seed_scale. */
+    ui::Manager::Get().seed_scale = ui_scale;
     style.WindowRounding = window_rounding;
     style.Alpha = ui_alpha;
     ImGui::GetStyle() = style;
@@ -1001,8 +1006,12 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     if(exhaustScale > 5.0f) { exhaustScale = 5.0f; }
     args.exhaust_scale = exhaustScale;
     // And the hull's own lift (roadmap 3.5): 0 = wings-only. Zero is the setting this
-    // knob exists to offer, so the low end is a real value here, not a floor to nudge up.
-    if(!(hullLiftScale >= 0.0f)) { hullLiftScale = 0.0f; }
+    // knob exists to offer, so the low end is a real value here, not a floor to nudge
+    // up. A value that is not a number at all falls back to 1.0 -- as authored -- the
+    // way the save loader does: handing over garbage must not switch the hull off.
+    if(!(hullLiftScale >= 0.0f)) {
+        hullLiftScale = (hullLiftScale < 0.0f) ? 0.0f : 1.0f;
+    }
     if(hullLiftScale > 3.0f) { hullLiftScale = 3.0f; }
     args.hull_lift_scale = hullLiftScale;
     // The game's identity is minted AFTER the switch, so a failed switch
@@ -1023,9 +1032,12 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     const std::string gdir = datadir::saves() + "/" + gameId;
     /* The difficulty rides in the line because it changes every engine's
        thrust for the whole game: a save whose burns look wrong is read
-       before the save file is opened. */
-    printf("[game] new game '%s' (exhaust %.2fx) -> %s\n", name.c_str(),
-           exhaustScale, gdir.c_str());
+       before the save file is opened. #1378's hull-lift scale joins it for the
+       same reason, and because the New Game sheet's band (0-2) is narrower than
+       what the CLI and a hand-edited save accept (0-3): this line is the only
+       place a run says which one it actually started with. */
+    printf("[game] new game '%s' (exhaust %.2fx hull lift %.2fx) -> %s\n",
+           name.c_str(), exhaustScale, hullLiftScale, gdir.c_str());
     fflush(stdout);
     newGame();
     return true;

@@ -3,11 +3,15 @@
 # 5.0 boot must clamp the draft into the band: without the clamp the knob parks
 # at 2.0 while Start still commits the 5 it was seeded with, so the sheet lies
 # about the game it starts.
+#
+# Re-pinned for #1378, which put the hull-lift scale on the same line: the row now reads
+# `(exhaust 2.00x hull lift 1.00x)`. That is the whole point of printing it -- a run says
+# which difficulty it started with, and an untouched hull dial says 1.00.
 NAME newgame-exhaust-clamp
 CLAIM The New Game sheet clamps a seeded exhaust scale into its band.
 KIND golden
 ARGS --timeout 8 --exhaust-scale 5 --ui-click 1500,"Title Menu/New Game" --ui-click 2500,"New Game/Start"
-EXPECT [game] new game 'game1' (exhaust 2.00x)
+EXPECT [game] new game 'game1' (exhaust 2.00x hull lift 1.00x)
 FORBID FAILED
 FORBID exhaust 5.00x
 LIMIT 30

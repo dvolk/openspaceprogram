@@ -1238,9 +1238,12 @@ int main() {
     /* The hull-lift scale clamps in the same shape with a DIFFERENT low end, and that
        difference is the knob: 0 here is the wings-only setting it exists to offer, so a
        hand-edited 0 survives instead of being nudged up (above, a 0 would silently
-       multiply every engine by nothing). The top is 3.0 -- the same bound shipdef.cpp
-       puts on a def's own body_lift, so the scale cannot reach past what the catalogue
-       would refuse to author. */
+       multiply every engine by nothing). The top is 3.0, the same bound shipdef.cpp puts
+       on a def's own body_lift -- which bounds the multiplier, not the product: 3.0 x a
+       3.0 anchor bills 9.0, further out than the catalogue would author. That is the
+       difficulty's reach, stated here so nobody reads the cap as a content guarantee.
+       And a value that is not a number at all falls back to 1.0, as authored: a
+       hand-edited NaN must not switch the hull's lift off. */
     nlohmann::json hullScale = nlohmann::json::object();
     hullScale["hull_lift_scale"] = -2.0;
     CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 0.0));
@@ -1248,6 +1251,8 @@ int main() {
     CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 3.0));
     hullScale["hull_lift_scale"] = 0.0;
     CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 0.0));
+    hullScale["hull_lift_scale"] = std::nanf("");
+    CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 1.0));
 
     // a hand-edited negative score degrades to the >=0 floor
     nlohmann::json negScore = nlohmann::json::object();

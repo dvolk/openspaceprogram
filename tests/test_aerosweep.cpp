@@ -1110,6 +1110,16 @@ static void test_body_lift() {
     const double side1 = b.v->lastSideCdA;
     const double area1 = b.v->lastDragArea;
     const double cd1 = b.v->lastDragCd;
+    const double slope1 = b.v->lastLiftSlope;
+    const double sm1 = b.v->lastStaticMargin;
+    /* What each def's authored anchor is at this instant -- the signed-anchor part of
+       this test has already flipped some of them, so the pin compares against what was
+       there, not against a literal. */
+    const std::vector<double> authoredLift = [&] {
+        std::vector<double> v;
+        for(const PartDef &d : b.defs) { v.push_back(d.body_lift); }
+        return v;
+    }();
     b.v->hull_lift_scale = 0.0;
     b.v->lastForceVecs.clear();
     fly(b.v, 800.0, 30.0, 0.0);
@@ -1138,6 +1148,29 @@ static void test_body_lift() {
     CHECK_REL(b.v->lastBodyCdA, 2.0 * bill1, 1e-9,
               "hull_lift_scale 2 doubles the bill: one scalar on the anchor, not a "
               "re-fit of anything");
+    /* THE PAIR ITSELF, at a scale where it is not zero. Without this line the only
+       slope pin in the block is the scale-0 one, and the `wantsLift` gate makes that
+       pin pass for ANY slope term -- at scale 0 nothing enters the slope sum at all,
+       so a mutant that leaves bodyLiftSlopePerQ on the unscaled anchor bills twice
+       the force while the log still quotes the 1x lift slope and static margin. That
+       mutant survives 444 checks; only the e2e polar sees it. This is the check that
+       belongs in the file whose comment claims the pair travels together. */
+    CHECK_REL(b.v->lastLiftSlope, 2.0 * slope1, 1e-9,
+              "and the slope doubles with the force -- the log cannot quote a lift "
+              "slope the hull is not flying");
+    CHECK_TRUE(b.v->lastStaticValid, "the static pair is back once the hull lifts");
+    CHECK_NEAR(b.v->lastStaticMargin, sm1, std::fabs(sm1) * 1e-9 + 1e-12,
+               "and it sits where it sat at 1x: this bench's only slope is the "
+               "hull's, so one scalar on every term leaves the centre weighted by "
+               "those terms alone. On a hull that ALSO carries surfaces the margin "
+               "moves -- measured -0.231556 -> -0.220115 at 2x on liftbody+wing -- "
+               "and that shift is the pylon test's question, not this bench's.");
+    for(size_t i = 0; i < b.defs.size(); i++) {
+        CHECK_NEAR(b.defs[i].body_lift, authoredLift[i], 0.0,
+                   "the authored anchor is untouched: the scale is a runtime opinion "
+                   "about the def, never a rewrite of it -- which is what lets a "
+                   "family opt-in be reverted without touching content");
+    }
     CHECK_NEAR(b.v->lastDragArea, area1, area1 * 1e-12,
                "still the same silhouette at 2x");
     b.v->hull_lift_scale = 1.0;

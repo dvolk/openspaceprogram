@@ -308,11 +308,13 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "margin that force contributes, which are the same law "
                    "differentiated. 0 turns hull lift off entirely -- wings and "
                    "control surfaces only -- and leaves drag, side force, profile, "
-                   "induced and the silhouette untouched; 1 bills exactly what the "
-                   "catalogue authors (0-3.0, default 1; set per game on the New "
-                   "Game sheet and stored in the save, like --exhaust-scale). It "
-                   "exists so a hull family opting into body_lift can be switched "
-                   "off without reverting its anchors")
+                   "induced and the silhouette untouched; it does scale the hull's "
+                   "share of aerodynamic rate damping, since that is the same force "
+                   "read on each part's own sweep through the air (--sweep-rate, "
+                   "#1377). 1 bills exactly what the catalogue authors (0-3.0, "
+                   "default 1; set per game on the New Game sheet and stored in the "
+                   "save, like --exhaust-scale). It exists so a hull family opting "
+                   "into body_lift can be switched off without reverting its anchors")
         ->check(CLI::Range(0.0f, 3.0f));
 
     app.add_option("--cam-shake", args.cam_shake,

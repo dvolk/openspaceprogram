@@ -1216,13 +1216,18 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
         if(m.exhaust_scale > 5.0f) { m.exhaust_scale = 5.0f; }
     }
     if(j.contains("hull_lift_scale") && j["hull_lift_scale"].is_number()) {
-        // The same clamp shape as exhaust_scale, but the low end is DIFFERENT on
-        // purpose: 0 here is the setting the knob exists to offer (wings-only), so a
-        // hand-edited 0 must survive rather than be nudged up. The high end is the
-        // +-3.0 the loader puts on a def's own body_lift (shipdef.cpp), so the scale
-        // cannot author a coefficient the catalogue would refuse.
+        // The same clamp shape as exhaust_scale, with two deliberate differences.
+        // 0 is the setting this knob exists to offer (wings-only), so a hand-edited 0
+        // survives instead of being nudged up. And a value that is not a finite number
+        // -- NaN, an infinity -- falls back to 1.0, as authored: garbage in a
+        // hand-edited file must not silently switch the hull's lift off. The top
+        // matches the +-3.0 the loader puts on a def's own anchor (shipdef.cpp); it
+        // bounds the MULTIPLIER, not the product, which can reach 9.0 -- a difficulty
+        // reach, not an authoring licence the catalogue would accept.
         m.hull_lift_scale = j["hull_lift_scale"].get<float>();
-        if(!(m.hull_lift_scale >= 0.0f)) { m.hull_lift_scale = 0.0f; }
+        if(!(m.hull_lift_scale >= 0.0f)) {
+            m.hull_lift_scale = (m.hull_lift_scale < 0.0f) ? 0.0f : 1.0f;
+        }
         if(m.hull_lift_scale > 3.0f) { m.hull_lift_scale = 3.0f; }
     }
     if(j.contains("science_score") && j["science_score"].is_number()) {

@@ -1,0 +1,22 @@
+# The New Game sheet must reach its own Start button at a scaled display (#1378)
+#
+# Every initial_size in the window table is pixels authored at reference DPI, while the
+# rows inside scale with "Apply DPI" -- so a frame sized for 1.0 clips its own bottom
+# rows at 1.2 and up, and imgui does not draw (or register) what falls outside. The
+# hull-lift row was the change that made this bite at 1.0, and the fix is not a taller
+# magic number: ui.h Manager::seed_scale now multiplies every seed by the same factor
+# ScaleAllSizes uses, and capToWorkArea keeps a huge DPI on the screen with a scrollbar.
+#
+# The pin is the route a player takes, at a DPI a saved settings.json can carry: open the
+# sheet, click Start. Before the fix that click reported "not found" at 1.2, 1.4 and 2.0
+# -- the sheet's Start/Cancel and the hull slider were never drawn.
+NAME newgame-sheet-reaches-start-at-scaled-dpi
+CLAIM With ui_scale 1.4 from settings.json, the New Game sheet draws every row including Start, and clicking Start starts the game.
+KIND invariant
+WRITE settings.json {"ui_scale": 1.4}
+ARGS --timeout 8 --ui-click 1500,"Title Menu/New Game" --ui-click 2500,"New Game/Start"
+EXPECT [game] new game 'game1'
+EXPECT hull lift 1.00x
+FORBID FAILED
+FORBID not found
+LIMIT 30

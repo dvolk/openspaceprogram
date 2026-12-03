@@ -297,7 +297,7 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     }
 
     printf("[asweep] hull=\"%s\" body=%s alt_asl=%.1f m posed=level spin=%g->0 deg/s "
-           "plates=trim bill=exact drag_cd=%.2f hull_lift=%.2f "
+           "plates=trim bill=exact drag_cd=%.2f hull_lift_scale=%.2f "
            "mach=[%s] alpha=[%s] beta=[%s] rate=[%s] "
            "airA=%.2f m/s rho=%.5g kg/m3 "
            "air=[%+.2f %+.2f %+.2f] m/s\n",
