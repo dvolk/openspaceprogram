@@ -136,6 +136,60 @@ The jet and the glider were deleted (2026_11_01): they were rockets with wings b
 on, and their envelope cases cost more to keep than they were worth. A new airframe
 should be built from this recipe and get its own row here.
 
+## Posed polars: each shipped airframe's design point, measured without flying it (#1375)
+
+`--aero-sweep` (#1366) poses one shipped hull and moves the air through it -- one
+`applyAeroForce()` per (Mach, beta, alpha) point, no harness, no phugoid wait, about two
+seconds:
+
+```
+osp --startship skiff_trim,res/ships/skiff_trim.json,Kerbin,flying-cruise \
+    --aero-sweep --sweep-alt=7000 --sweep-mach=0.129 \
+    --sweep-alpha=-4,0,2,4,4.8,6,8,10,14 --sweep-out skiff.csv
+```
+
+The design point of an airframe is where its own authored trim puts it: the angle at
+which the pitch moment is zero, which is the angle it holds with no stick. Measured on
+2026_12_03, posed level, plates at their authored trim:
+
+| airframe | posed at | zero-moment angle | L/D there | bill (hull + profile + induced) | SM |
+| --- | --- | --- | --- | --- | --- |
+| `skiff_trim` | 7000 m, 40.8 m/s (M 0.129) | **+4.78 deg** | **8.19** | 0.39 + 0.60 + 0.33 = 1.33 m2 | +0.552 |
+| `skiff` (no trim) | 7000 m, 40.8 m/s | +2.45 deg | 5.9 | 0.33 + 0.45 + 0.10 = 0.88 m2 | +0.553 |
+| `xr2` | 8500 m, 139.7 m/s (M 0.45) | **+3.08 deg** | **2.12** | 2.68 + 0.40 + 0.49 = 3.57 m2 | +0.678 |
+| `heavy_asp` | 8500 m, 93.1 m/s (M 0.3) | 0 (symmetric) | 0 (peak 0.76 at +20) | 70.61 + 0 + 0 m2 | none -- the column dashes |
+
+Four of those numbers reproduce what this file and the flight cases measured the hard
+way, and that agreement is why the posed pass is worth pinning:
+
+- the skiff rows above: the cruise row's held AoA 4.70..4.80, `Ld=` 8.07..8.13, bill
+  0.38 + 0.60 + 0.33 m2 and static margin +0.55 m all come out of a posed row at
+  +4.8 deg (angle from `tauP` crossing zero, not from flying);
+- `skiff.json` with no trim: this file says it flies the hull's zero-moment AoA of
+  +2.5 deg. The tunnel puts the zero-moment angle at +2.45 deg, and the L/D there is 5.9
+  -- against the 5.3 this row carried, which was measured in the pre-#686 air at
+  50..64 m/s, so the angle matches and the ratio is a different sky.
+- `xr2`: e2e `flight/1211-held-alpha-polar-of-the-xr2` flies it and reads AoA 3.1,
+  Cd 0.444 on A 4.79 m2, Profile 0.40, Induced 0.50, L/D 2.06..2.16, SM 0.68. The posed
+  row at 3.1 reads 3.08 / 0.4450 / 4.806 / 0.399 / 0.488 / 2.117 / 0.678.
+
+Posed is not flown. The flown rows come from a hull that is sinking, pitched by a phugoid
+#585 says has not damped, in air that changes with height; the tunnel poses one attitude
+in still air at one altitude. That four independent quantities land within about 1% at
+once is the evidence the pose is a fair stand-in, not a proof.
+
+Three e2e cases pin this: `flight/1375-a` (skiff_trim's design point, plus the curve --
+lift rising, drag minimum at +2, L/D turning over inside the grid at +6, a 9.0 ceiling
+that records the doc's "Target >= 10" as not-yet-met), `flight/1375-b` (xr2's design
+point at two Mach numbers -- the whole airframe's lift slope moves by exactly the
+Prandtl-Glauert factor 1.06820 from M 0.3 to 0.45 while its static margin does not move
+at all) and `flight/1375-c` (the negative control: `heavy_asp` declares no lifting or
+steering surface at all, so both surface bills and the lift slope must be exactly zero on
+every row, the static margin column must dash, lift at zero alpha must be exactly 0.0,
+the -6 and +6 rows must mirror each other to the last digit, and L/D must never reach 1).
+The last one is the check that keeps the other two honest -- the law must not invent lift
+where the hull declares none.
+
 ## The recipe for a new airframe (measured, so it is mechanical)
 
 1. **Body: a nose cone on a pod on a tank.** `nose_cone_r1h2`/`r1h3` in front (the

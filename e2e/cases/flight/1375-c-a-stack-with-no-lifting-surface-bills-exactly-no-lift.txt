@@ -1,0 +1,75 @@
+# One number per shipped airframe: the negative control (#1375, roadmap R0)
+#
+# The other two cases in this group pin an airframe that is meant to fly. This one pins
+# the airframe that is not, and it is the check that keeps the other two honest: the law
+# must not invent lift where the hull declares none.
+#
+# res/ships/heavy_asp.json is the asparagus ascent stack -- 51 parts, tanks and engines
+# and decouplers and reaction wheels, six virtual fuel links, and not ONE lifting or
+# steering surface: no wing, no fin, no control surface anywhere in the tree. So its
+# polar has to be a brick, and every row of it says so:
+#
+#   * the two surface bills are exactly zero on every row (Profile 0.0000, Induced
+#     0.0000) -- there is nothing to pay them with;
+#   * the lift slope is 0.00 and the static margin column DASHES ("-"). Not zero: the
+#     pass refuses the reading, because a neutral point needs a lifting system and this
+#     airframe has none. A `0` there would be a claim about the hull; the dash is the
+#     truth (#726's flattening trap, and the same reason 1366-b exists);
+#   * at zero alpha the lift is exactly 0.0 -- the CSV prints `0`, not 1e-9 -- and the
+#     pitch moment is -3.6e-06 N m, i.e. arithmetic dust. The whole 51-part stack
+#     collapses to ONE aero vector at that pose (aero_vecs 1), because every part's
+#     contribution is the same blunt-body force at the same flow;
+#   * the polar is exactly antisymmetric: the -6 and +6 rows are mirrors to the last
+#     digit (L -99434.6131 / +99434.6131, tauP -40329.3758 / +40329.3758, and the bills
+#     identical). No camber, no trim, no bias.
+#
+# And it is a BRICK: 70.61 m2 of bill head-on, Cd 1.016, and L/D never reaches 1.0
+# anywhere in the grid -- it peaks at 0.76 at +20 deg. This frame cannot glide, and
+# until this case nothing in the suite said that out loud.
+#
+# WHAT THIS CASE DELIBERATELY DOES NOT PIN. The stack makes 99.4 kN of lift at 6 deg --
+# 65% of the 153.7 kN of drag it pays head-on at the same dynamic pressure -- out of a
+# 74.8 m2 silhouette at Mach 0.3. Whether that is the right amount is #1141's open
+# question (a thick hull part bills body-shape lift on the silhouette it shows NOW, which
+# over-charges a bluff stack exactly like this one). Pinning the magnitude here would
+# freeze an answer nobody has defended. So the checks below pin the SHAPE -- zero at
+# zero, odd in alpha, no lifting system, no glide -- which stays true whatever #1141
+# decides, and the one magnitude pinned is the head-on bill, the number any shaping
+# change on this frame has to move.
+#
+# What reddens it: a body_lift anchor landing on any part of this stack (BodyCdA stops
+# being zero), a wing or fin appearing in the tree (Profile/Induced/CLa stop being zero
+# and SM stops dashing), a law that puts a bias in a symmetric body (the mirror rows stop
+# matching), or a law that lets the stack glide (L/D reaching 1).
+NAME a-stack-with-no-lifting-surface-bills-exactly-no-lift
+CLAIM --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and one aero vector at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid.
+KIND invariant
+ARGS --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-6,0,6,12,20 --sweep-out pin_asp_polar.csv --no-paint
+EXPECT [asweep] hull="heavy_asp" body=Kerbin
+EXPECT 5 points
+EXPECT posed=level spin=0->0 deg/s plates=trim bill=exact
+FILE sweeps/pin_asp_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.3,0,0"
+CHECK len(asweep) == 5
+CHECK all(abs(r["q"] - 0.5 * r["rho"] * (r["mach_read"] * r["airA"]) ** 2) < 1e-6 * r["q"] for r in asweep)
+# No lifting system: the bills it would pay, and the margin it would need, are absent.
+CHECK all(r["Profile"] == 0.0 and r["Induced"] == 0.0 and r["BodyCdA"] == 0.0 for r in asweep)
+CHECK all(r["CLa"] == 0.0 for r in asweep)
+CHECK all(r["SM"] is None for r in asweep)
+# At zero alpha a symmetric stack bills no lift at all, and the pass sees one force.
+CHECK first([r["L"] for r in asweep if r["alpha_ask"] == 0.0]) == 0.0
+CHECK first([r["Lflow"] for r in asweep if r["alpha_ask"] == 0.0]) < 1e-9
+CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == 0.0])) < 1e-4
+CHECK first([r["aero_vecs"] for r in asweep if r["alpha_ask"] == 0.0]) == 1
+CHECK all(r["aero_vecs"] >= 40 for r in asweep if r["alpha_ask"] != 0.0)
+# Exactly antisymmetric: no camber, no trim, no bias.
+CHECK abs(first([r["L"] for r in asweep if r["alpha_ask"] == -6.0]) + first([r["L"] for r in asweep if r["alpha_ask"] == 6.0])) < 1e-6
+CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == -6.0]) + first([r["tauP"] for r in asweep if r["alpha_ask"] == 6.0])) < 1e-3
+CHECK abs(first([r["CdA"] for r in asweep if r["alpha_ask"] == -6.0]) - first([r["CdA"] for r in asweep if r["alpha_ask"] == 6.0])) < 1e-6
+CHECK abs(first([r["SideCdA"] for r in asweep if r["alpha_ask"] == -6.0]) - first([r["SideCdA"] for r in asweep if r["alpha_ask"] == 6.0])) < 1e-6
+# A brick: the head-on bill, a Cd that barely moves with angle, and no glide anywhere.
+CHECK abs(first([r["CdA"] for r in asweep if r["alpha_ask"] == 0.0]) - 70.612) < 0.36
+CHECK max(r["Cd"] for r in asweep) - min(r["Cd"] for r in asweep) < 0.02
+CHECK all(abs(r["L"]) / r["D"] < 1.0 for r in asweep)
+CHECK all(a["L"] < b["L"] for a, b in zip(asweep, asweep[1:]))
+CHECK all(a["D"] < b["D"] for a, b in zip(asweep, asweep[1:]) if a["alpha_ask"] >= 0.0)
+FORBID error:

@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 565 |
+| `invariant` | a behaviour or a player route the game must keep | 568 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **669** |
+| | **total** | **672** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (265)
+## flight (268)
 
 | case | kind | pins |
 |---|---|---|
@@ -301,6 +301,9 @@ witness that stopped witnessing asserts nothing.
 | `flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull.txt` | invariant | --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement at any sideslip, every row closing on the force the pass billed, q equal to half rho v-squared at the asked air-relative Mach, the lift curve strictly rising with alpha in every slice and crossing zero in every slice, and sideslip loading the fin bill while the mirror torques reverse. |
 | `flight/1366-b-wind-tunnel-dashes-what-the-law-refused-to-measure.txt` | invariant | --aero-sweep at a flow the law cannot score writes "-" for exactly the cells the pass refused (aoa, beta, Cd, A, SideCdA, BodyCdA, CpL) and keeps numbers for the bills the parts paid outside that gate (Profile, Induced, CLa, SM, FormCp), which still move with the asked alpha. |
 | `flight/1366-c-wind-tunnel-bills-each-point-not-a-blend-of-neighbours.txt` | invariant | --aero-sweep bills every grid point from its own projection, so mirrored pairs agree exactly on the columns the silhouette pass produces, and the rows still respond to the sideslip they were asked for. |
+| `flight/1375-a-the-wind-tunnel-finds-the-skiff-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/skiff_trim.json at 7000 m and 40.8 m/s reproduces, with no flight harness, the four cruise numbers the design doc measured off a 400 s log -- zero pitch moment at +4.8 deg, L/D 8.19 there, a bill of 0.39 hull + 0.60 profile + 0.33 induced m2, static margin +0.55 m -- and the curve around that point rises, turns over inside the grid and stays under its ceiling. |
+| `flight/1375-b-the-wind-tunnel-finds-the-xr2-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/xr2.json at 8500 m reproduces the design numbers flight/1211 measures off a 1200-step flight -- zero pitch moment at +3.1 deg, L/D 2.117 at 139.7 m/s, Cd 0.445 on 4.81 m2 with 0.40 m2 of profile and 0.49 m2 of induced, static margin +0.678 -- and between Mach 0.3 and 0.45 the airframe's lift slope moves by exactly the Prandtl-Glauert factor while its static margin does not move at all. |
+| `flight/1375-c-a-stack-with-no-lifting-surface-bills-exactly-no-lift.txt` | invariant | --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and one aero vector at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid. |
 
 ## crew (43)
 

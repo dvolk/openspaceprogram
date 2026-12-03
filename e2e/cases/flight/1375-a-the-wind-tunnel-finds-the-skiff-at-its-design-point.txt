@@ -1,0 +1,89 @@
+# One number per shipped airframe: the skiff at its design point (#1375, roadmap R0)
+#
+# WHAT THIS CASE IS FOR. Aero law changes are judged by mechanism tests (test_drag.cpp,
+# and the aero bench flying a hand-built hull) and by one-flight e2e cases. None of them
+# records what a SHIPPED airframe's polar IS: a change that moved the skiff's cruise
+# L/D from 8.1 to 6.5 while every mechanism still behaved would have gone through green.
+# #1375 asks for the other thing -- one number per airframe at its design point, plus the
+# shape of the curve around it, not 70 ranged rows. --aero-sweep (#1366) makes that cheap:
+# pose the hull, move the air through it, read the CSV. No harness, no phugoid wait.
+#
+# WHY skiff_trim AND NOT skiff. res/ships/README.md's design rows are skiff_trim's --
+# skiff.json plus "trim": 12 on both elevators and nothing else. The doc carries four
+# numbers for that hull, measured off a 400 s log through e2e/aoa_polar.py on a sinking
+# bed, and this posed 2 s pass reproduces all four:
+#
+#   angle   doc: once the phugoid damps it HOLDS AoA 4.70..4.80, with no stick, because
+#                the authored trim is what sets the angle. tunnel: tauP is -637 N m at
+#                +4.0 and +32.5 N m at +4.8 -- the zero-moment angle is 4.78. That is the
+#                trim doing in a posed row exactly what it does in flight, and it is the
+#                load-bearing check here: it pins WHERE the airframe sits without flying it.
+#   ratio   doc: --drag-log's Ld= reads 8.07..8.13 in every settled window. tunnel: 8.192
+#                at +4.8. The band below (8.04..8.34) is drawn around the doc's, not the
+#                tunnel's, so moving the design point moves the pin.
+#   bill    doc: 0.38 m2 of body + 0.60 of wing profile + 0.33 induced. tunnel: 0.392 +
+#                0.605 + 0.331 = 1.328 m2 total. Three independent columns.
+#   margin  doc: +0.55 m. tunnel: +0.552.
+#
+# The four agree, so the design doc's rows are now checkable in CI without a flight. That
+# is the win, and it is also the risk this case's prose is here to name: a posed row is
+# not a flown one. The doc's numbers come from a hull that is sinking, pitching in a
+# phugoid that #585 says has not damped, at 6.4..7.7 km. The tunnel poses one attitude in
+# still air at exactly 7000 m. That they land within ~1% on four quantities at once is
+# the evidence that the pose is a fair stand-in for the settled flight -- not a proof,
+# and if a future change makes them disagree, #1375 wants to hear about it.
+#
+# That this pin keys on the AUTHORED TRIM rather than on the hull is measured, not
+# assumed: run res/ships/skiff.json -- the same 13 parts with no "trim" anywhere --
+# through the identical grid and three checks redden. tauP at +4.0 reads +1296.74 instead
+# of -637.24, so the moment bracket fails; L/D at +4.8 reads 9.7558 against the pinned
+# 8.192 +- 0.15; Induced reads 0.2639 against 0.3312. What does NOT move is SM: 0.5523 on
+# both hulls, which is right -- trim sets where the airframe sits, not where its neutral
+# point is. And the untrimmed hull's own zero moment lands at +2.45 deg (tauP -179.6 at
+# +2.24, +38.9 at +2.5), which is res/ships/README.md's flown "+2.5 deg" reached from the
+# other end.
+#
+# THE CURVE, because a pinned point can be right while the polar is broken. Lift rises
+# strictly across all nine rows. Drag has a MINIMUM at +2 -- below the trim angle, which
+# is where a polar's minimum belongs -- and rises for every row above it; delete the
+# induced term and that minimum moves with the lift curve, which is what the pin is for.
+# L/D turns over at +6, interior to the grid, under a 9.0 ceiling: the doc's own target
+# row says "Target >= 10", so this ceiling also records that we are not there, and the day
+# someone gets there the case reddens and the doc gets rewritten -- which is the correct
+# outcome, not a nuisance. The fin bill grows with angle. And BodyCdA is 0.000 on every
+# row: no part on this airframe declares hull lift, so the body-lift column has to stay
+# empty; if a body_lift anchor ever lands on the pod or the tank, this airframe's polar
+# changes and this is where it gets noticed.
+NAME the-wind-tunnel-finds-the-skiff-at-its-design-point
+CLAIM --aero-sweep over res/ships/skiff_trim.json at 7000 m and 40.8 m/s reproduces, with no flight harness, the four cruise numbers the design doc measured off a 400 s log -- zero pitch moment at +4.8 deg, L/D 8.19 there, a bill of 0.39 hull + 0.60 profile + 0.33 induced m2, static margin +0.55 m -- and the curve around that point rises, turns over inside the grid and stays under its ceiling.
+KIND invariant
+ARGS --startship skiff_trim,res/ships/skiff_trim.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=7000 --sweep-mach=0.129 --sweep-alpha=-4,0,2,4,4.8,6,8,10,14 --sweep-out pin_skiff_polar.csv --no-paint
+EXPECT [asweep] hull="skiff_trim" body=Kerbin
+EXPECT 9 points
+EXPECT posed=level spin=0->0 deg/s plates=trim bill=exact
+FILE sweeps/pin_skiff_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.129,4.8,0"
+CHECK len(asweep) == 9
+CHECK all(abs(r["q"] - 0.5 * r["rho"] * (r["mach_read"] * r["airA"]) ** 2) < 1e-6 * r["q"] for r in asweep)
+CHECK all(abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)
+# THE DESIGN POINT: the hull sits at +4.8 because that is where its moment is zero.
+CHECK first([r["tauP"] for r in asweep if r["alpha_ask"] == 4.0]) < 0.0 < first([r["tauP"] for r in asweep if r["alpha_ask"] == 4.8])
+CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == 4.8])) < 0.05 * abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == 6.0]))
+CHECK abs(first([r["L"] / r["D"] for r in asweep if r["alpha_ask"] == 4.8]) - 8.19) < 0.15
+CHECK abs(first([r["SM"] for r in asweep if r["alpha_ask"] == 4.8]) - 0.552) < 0.01
+CHECK abs(first([r["Cd"] for r in asweep if r["alpha_ask"] == 4.8]) - 0.383) < 0.005
+CHECK abs(first([r["A"] for r in asweep if r["alpha_ask"] == 4.8]) - 0.814) < 0.01
+# THE BILL SPLIT, three columns, against the doc's 0.38 + 0.60 + 0.33 m2.
+CHECK abs(first([r["CdA"] - r["Profile"] - r["Induced"] for r in asweep if r["alpha_ask"] == 4.8]) - 0.392) < 0.02
+CHECK abs(first([r["Profile"] for r in asweep if r["alpha_ask"] == 4.8]) - 0.605) < 0.02
+CHECK abs(first([r["Induced"] for r in asweep if r["alpha_ask"] == 4.8]) - 0.331) < 0.02
+CHECK all(r["BodyCdA"] == 0.0 for r in asweep)
+# THE CURVE. Lift rises strictly everywhere; drag has its minimum at +2 and rises above it.
+CHECK all(a["L"] < b["L"] for a, b in zip(asweep, asweep[1:]))
+CHECK all(a["D"] < b["D"] for a, b in zip(asweep[2:], asweep[3:]))
+CHECK first([r["D"] for r in asweep if r["alpha_ask"] == 2.0]) < min(r["D"] for r in asweep if r["alpha_ask"] in (0.0, -4.0))
+# L/D turns over inside the grid and stays under the ceiling the doc's target row implies.
+CHECK first([r["L"] / r["D"] for r in asweep if r["alpha_ask"] == 6.0]) > first([r["L"] / r["D"] for r in asweep if r["alpha_ask"] == 4.8])
+CHECK first([r["L"] / r["D"] for r in asweep if r["alpha_ask"] == 6.0]) > first([r["L"] / r["D"] for r in asweep if r["alpha_ask"] == 8.0])
+CHECK max(r["L"] / r["D"] for r in asweep) < 9.0
+CHECK all(a["SideCdA"] < b["SideCdA"] for a, b in zip(asweep, asweep[1:]) if a["alpha_ask"] >= 0.0)
+FORBID error:
