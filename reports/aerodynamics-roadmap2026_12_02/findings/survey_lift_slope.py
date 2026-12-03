@@ -21,19 +21,12 @@ cat = json.load(open(CAT))
 defs = cat["parts"] if isinstance(cat, dict) else cat
 hull = [p for p in defs if not (p.get("lift_area") or p.get("control_area"))]
 
-# Family by def name, not by any catalogue field -- there is no family key. Keys are
-# prefixes, longest first, so battery_r2.25 lands in `battery`.
-def family(name):
-    for k in sorted({re.match(r"([a-z_]+?)(?:_r|\d|$)", n).group(1) for n in
-                     (p["name"] for p in hull)}, key=len, reverse=True):
-        if name == k or name.startswith(k + "_") or name.startswith(k):
-            return k
-    return "?"
-
+# Slopes are grouped by the catalogue's own `type`, which is also the key gen_parts.py's
+# BODY_LIFT_REFUSAL ledger hangs a family's refusal on.
 rows = []
 for p in hull:
     if not p.get("mesh"):
-        rows.append((p["name"], family(p["name"]), None, None, None, 0.0, 0.0, 0.0))
+        rows.append((p["name"], p["type"], None, None, None, 0.0, 0.0, 0.0))
         continue
     out = subprocess.run([PROBE, "--part", p["name"]], capture_output=True,
                          text=True, cwd=".").stdout
@@ -44,17 +37,17 @@ for p in hull:
         continue
     bias, slope = float(m.group(1)), float(m.group(2))
     cds, cdf = p.get("drag_side", 0.0), p.get("drag_forward", 0.0)
-    rows.append((p["name"], family(p["name"]), float(cd.group(1)) if cd else None,
+    rows.append((p["name"], p["type"], float(cd.group(1)) if cd else None,
                  bias, slope, p.get("body_lift", 0.0), cds, cdf))
 
-print("%-22s %-16s %7s %7s %8s %9s %9s" %
-      ("def", "family", "NcdFwd", "bias", "slope", "authored", "ceiling"))
+print("%-26s %-16s %7s %7s %8s %9s %9s" %
+      ("def", "type", "NcdFwd", "bias", "slope", "authored", "ceiling"))
 for name, fam, ncd, bias, slope, bl, cds, cdf in rows:
     ceil = 1.05 * 2.0 * math.sqrt(cds * cdf) if cds and cdf else None
     if ncd is None:
-        print("%-22s %-16s  no mesh: nothing for the silhouette law to project" % (name, fam))
+        print("%-26s %-16s  no mesh: nothing for the silhouette law to project" % (name, fam))
         continue
-    print("%-22s %-16s %7.3f %+7.3f %+8.3f %9s %9s" %
+    print("%-26s %-16s %7.3f %+7.3f %+8.3f %9s %9s" %
           (name, fam, ncd, bias, slope,
            "%.2f" % bl if bl else "--", "%.3f" % ceil if ceil else "--"))
 
@@ -66,13 +59,19 @@ print("\n%d hull defs, %d with a mesh, %d slopes measured" %
 print("negative slope: %d   positive: %d   median slope: %+.3f" %
       (len(neg), len(pos), sl[len(sl) // 2]))
 
-# Per-family medians, so a family opt-in can be argued with one number.
+# Per-type medians. The type is the catalogue's own key, which is also the key
+# gen_parts.py's BODY_LIFT_REFUSAL ledger hangs refusals on -- so a family opt-in can be
+# argued with the same number the refusal names. The ceiling column is the pair rule
+# finding 05 derives (1.05 x 2 sqrt(cdSide x cdForward)), pinned in C++ by
+# test_the_lifting_body_pair_is_fitted: what a family MAY carry, against what its mesh says.
 fams = {}
 for r in rows:
     if r[4] is not None:
-        fams.setdefault(r[1], []).append(r[4])
-print("\nfamily medians (signed slope per rad):")
+        ceil = 1.05 * 2.0 * math.sqrt(r[6] * r[7]) if r[6] and r[7] else 0.0
+        fams.setdefault(r[1], []).append((r[4], ceil))
+print("\nper-type slope and pair ceiling (signed slope per rad):")
 for f, v in sorted(fams.items(), key=lambda kv: -len(kv[1])):
-    v.sort()
-    print("  %-20s n=%2d  median %+.3f  range [%+.3f, %+.3f]" %
-          (f, len(v), v[len(v) // 2], v[0], v[-1]))
+    sl = sorted(x[0] for x in v)
+    print("  %-16s n=%2d  median %+.3f  range [%+.3f, %+.3f]  ceiling %s" %
+          (f, len(v), sl[len(sl) // 2], sl[0], sl[-1],
+           " / ".join("%.3f" % c for c in sorted(set(round(x[1], 3) for x in v)))))

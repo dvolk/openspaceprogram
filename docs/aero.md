@@ -117,6 +117,22 @@ is the worse one: it would move each part's bill by `side/fwd`, which runs 0.16 
 **20 on a ladder** — the biggest lift bills would land on the thinnest parts, which carry the
 longest lever.
 
+The same probe prints a signed low-alpha **lift slope** (`cl = bias + slope × α` over 1-6°), and
+**it is a diagnostic, not a source for `body_lift`** — the trap is that it looks like a number to
+author. Its reference is the struck projected area at that angle (what the pass bills as
+`visible`) and its direction is `bodyLiftForce`'s own `ahat`, so it *is* in `body_lift`'s units;
+but Newtonian impact theory has no viscosity, no circulation and no leeward suction, so over a
+closed body at low alpha it gets the **sign** wrong. Measured 2026-12-03 over the 74 hull defs
+with a mesh: 64 slopes negative (median −1.525), and the sign tracks the front face — all 57
+flat-fronted defs negative, all 9 pointed ones positive (`nose_cone_r1h3` +1.576, capsules
++1.268, `gear` +1.712). A blunt cap's tilt is what the negative half measures, and the union
+already bills that face as `drag_forward`. `liftbody_4m` measures −0.504 against its authored
++0.65, which is not a contradiction: 0.65 was solved as a pair (#1107), never off a mesh. Keep
+the bias off the slope when reading it — the liftbody's α=0 normal force (−0.030) is #1369's
+couple, not lift. Re-derive the table with
+`python3 reports/aerodynamics-roadmap2026_12_02/findings/survey_lift_slope.py`; the refusal each
+family carries because of it is in `BODY_LIFT_REFUSAL` in `utils/art/gen_parts.py` (#1383).
+
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution
 it generates scale as the one law they are. It does NOT scale the drag anchors, so a part opted

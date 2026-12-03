@@ -136,4 +136,5 @@ re-fit needs the subsonic fineness-ratio law the probe does not contain.
   ceiling, not their slope, would set the number.
 - **A prerequisite moves ahead of the opt-ins:** a subsonic `cl_alpha` by fineness ratio
   (for lift) and the same fineness function on the drag pair (for step 5). One instrument
-  answers both halves of the pair, in the order §5 insists they land.
+  answers both halves of the pair, in the order §5 insists they land. **Ticketed as #1383**,
+  which is also the ticket a refusing family's reason string names.

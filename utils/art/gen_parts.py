@@ -418,6 +418,66 @@ DRAG_CD_SUP_BY_NAME = {
 
 DRAG_SUP_KEYS = ("drag_forward_sup", "drag_side_sup", "drag_backward_sup")
 
+# --- the body_lift ledger (#1141, #1383; roadmap R1's exit criterion) ---------
+# A hull part lifts only if it opts in with `body_lift`, and 73 of the 75 hull defs do
+# not. Silence and refusal look identical in parts.json, so the refusal lives here, one
+# row per family, naming the ticket that owes the number. The criterion is "every hull
+# def either authors body_lift or names the refusing ticket"; check_body_lift_ledger()
+# is what makes that a fact rather than a count someone re-derives by hand.
+#
+# The reasons are measurements, not tastes. utils/aero_faceprobe (findings/06 in the
+# 2026-12-02 aero roadmap) integrates the signed low-alpha lift slope over each shipped
+# mesh in the kernel's own units; 64 of 74 hull defs come out NEGATIVE, and the sign
+# tracks the front face. A blunt cap's tilt is what that integral measures, and the
+# union already bills the same face as drag_forward -- so there is no derived value to
+# take until #1383 supplies a subsonic fineness-ratio law.
+#
+# Every figure below is a row of that survey's per-type table, re-derivable with
+#   python3 reports/aerodynamics-roadmap2026_12_02/findings/survey_lift_slope.py
+# "ceiling" is the pair rule of finding 05 -- 1.05 x 2 sqrt(cdSide x cdForward), pinned in
+# C++ by test_the_lifting_body_pair_is_fitted -- i.e. how much body_lift the part MAY carry.
+BODY_LIFT_REFUSAL = {
+    # Round cylinders, last in R1's order and with the smallest values when they come:
+    # a bare circular cylinder has almost no circulation lift, and what lifts in a
+    # stacked row is the stack's chines, already billed per part by #945's silhouette
+    # credit. The measured slope is the cap, not the cylinder.
+    "fuel_tank":      "#1383 (no subsonic law); -1.865..-0.983/rad is a blunt cap the union already bills as drag_forward; #945 bills the stack's chines; ceiling 2.202",
+    "jet_tank":       "#1383; as fuel_tank: -1.729..-0.983/rad, ceiling 2.202",
+    "mono_tank":      "#1383; -1.915/rad (puck), ceiling 2.089",
+    "battery":        "#1383; -1.915/rad (puck). Its ceiling of 2.089 is the shape of the rule made visible: the blunter the part, the more lift the gate lets it claim",
+    "reaction_wheel": "#1383; -1.915/rad (puck), ceiling 2.089",
+    "rtg":            "#1383; -1.915/rad (puck), ceiling 2.089",
+    "materials_pod":  "#1383; -1.915/rad (puck), ceiling 2.089",
+    "docking_port":   "#1383; -1.915/rad (puck), ceiling 2.089",
+    "decoupler":      "#1383; -1.915/rad (the barrels) to -0.354 (the radial disc), ceiling 2.089",
+    "rcs":            "#1383; -1.525/rad, and the 2.310 ceiling is the proof the pair rule prices allowance rather than lift: a 0.3 m cube may claim 2.2 of body_lift and the gate is untroubled",
+    "cargo":          "#1383; -1.508/rad (blunt box), ceiling 2.202",
+    # Engines and the nacelle. The bell's mouth is measured (drag_forward_sup 0.421),
+    # so this family is not short of geometry -- it is short of a SUBSONIC law, and the
+    # jet owes its intake momentum defect to #1207 before any hull-lift number.
+    "engine":         "#1383; -1.982/rad, ceiling 1.992",
+    "orbital_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
+    "nuclear_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
+    "jet":            "#1383, and #1207 first: a nacelle's intake momentum defect is not in the aero bill at all; -1.982/rad, ceiling 0.813",
+    "adapter":        "#1383; -1.982/rad (flat-ended) to -0.458 (conical), ceiling 1.992",
+    "nose_cap":       "#1383; -1.185/rad -- h/r 0.50, a wall with a dimple (#1211); ceiling 1.179",
+    # THE ONES THAT WOULD OPT IN NEXT. These are the only hull families whose own mesh
+    # argues they lift: +1.184..+1.576/rad for the nose cones, +1.268..+1.505 for the
+    # pods. The number still comes from #1383, not from the mesh, because the pair
+    # ceiling sits BELOW the measured slope. This is R1 step 4's corrected order:
+    # noses, not boxes.
+    "nose_cone":      "#1383 -- but first to opt in when it lands: +1.184..+1.576/rad measured, capped by the pair at 0.772",
+    "capsule":        "#1383 -- second in line: the pods measure +1.268..+1.505/rad against a 1.111 ceiling, while capsule_cyl_r1h2 (flat-topped, +Z both ends) measures -1.508 against 1.992",
+    "gear":           "#1383; +1.712/rad is real deflection, but #1305 governs what a stowed leg presents and a strut is not worth a drag re-fit; ceiling 1.782",
+    "leg":            "#1383; +0.680/rad, as gear; ceiling 1.782",
+    "kerbal":         "#1383; +0.186/rad -- a passenger, not a lifting surface; ceiling 1.409",
+    "barometer":      "#1141: a 0.05 m stick, -0.354/rad; the same reason it is absent from DRAG_CD_SUP",
+    "thermometer":    "#1141: a 0.05 m stick, -0.354/rad",
+    "ladder":         "#1383; -1.425/rad (0.5 m) to -0.354 (2 m), and EVA furniture no one stacks for lift; ceiling 1.878",
+    "chute":          "#559: a deployed chute bills its own chute_area CdA, not hull lift; -1.185/rad folded flat",
+    "fuel_link":      "virtual: no mesh, so the silhouette law has nothing to project",
+}
+
 # --- the catalog: (name, type, mesh, texture). Add a part = add a line. ----
 # fuel_link is virtual (mesh/texture = None). Radial sizes 1.0 / 1.5 / 2.25 m.
 PARTS = [
@@ -1350,6 +1410,51 @@ def check_assets(parts):
                     "part %s names res/%s, which is not in the tree" % (p["name"], v)
 
 
+def body_lift_ledger(parts, verbose=False):
+    """R1's exit criterion, checked where the catalogue is authored (#1141, #1383).
+
+    A hull part -- anything with no lift_area and no control_area -- lifts only if it
+    opts in with `body_lift`. 2 of the 75 do. The other 73 have to be REFUSED on the
+    record: an unexplained zero and a decided zero read the same in parts.json, and the
+    next person cannot tell a family nobody looked at from a family the measurements
+    turned down. So every hull def is either opted in or covered by a BODY_LIFT_REFUSAL
+    family row naming the ticket that owes it a number.
+
+    Returns the problems; main() asserts the list is empty, because this is the
+    generator's own completeness rather than an asset a painter edits by hand."""
+    hull = [e for e in parts if not (e.get("lift_area") or e.get("control_area"))]
+    opted = [e for e in hull if e.get("body_lift")]
+    refused = [e for e in hull if not e.get("body_lift")]
+    problems = []
+    unexplained = sorted({e["type"] for e in refused} - set(BODY_LIFT_REFUSAL))
+    if unexplained:
+        problems.append("hull families with neither body_lift nor a refusal reason: %s"
+                        % ", ".join(unexplained))
+    # Same failure mode as the DRAG_CD dead-key guards: a family row whose type stopped
+    # matching a part is a reason that stopped being read.
+    dead = sorted(set(BODY_LIFT_REFUSAL) - {e["type"] for e in hull})
+    if dead:
+        problems.append("BODY_LIFT_REFUSAL names types that are not hull defs: %s" % ", ".join(dead))
+    opted_in = len(opted)
+    with_reason = len([e for e in refused if e["type"] in BODY_LIFT_REFUSAL])
+    bare = sorted({e["name"] for e in refused if e["type"] not in BODY_LIFT_REFUSAL})
+    line = ("body_lift ledger: %d/%d hull defs accounted -- %d opted in, %d refused with a"
+            " named reason" % (opted_in + with_reason, len(hull), opted_in, with_reason))
+    if bare:
+        line += ", %d with NO reason: %s" % (len(bare), ", ".join(bare))
+    print(line)
+    if verbose:
+        for t in sorted({e["type"] for e in opted}):
+            mine = [e for e in opted if e["type"] == t]
+            print("  opted in  %-16s %2d  body_lift %s -- fitted as a PAIR against the drag"
+                  " anchors (#1107), reproduced by test_aerosweep"
+                  % (t, len(mine), ", ".join(str(e["body_lift"]) for e in mine)))
+        for t in sorted({e["type"] for e in refused}):
+            n = len([e for e in refused if e["type"] == t])
+            print("  refuses   %-16s %2d  %s" % (t, n, BODY_LIFT_REFUSAL.get(t, "*** none ***")))
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "res", "data", "parts.json"),
@@ -1363,6 +1468,10 @@ def main():
                     help="with --check, exit non-zero on drift. Default is advisory "
                          "(WARN, exit 0): the numbers get hand-edited too, and this is a "
                          "two-person project, not a release pipeline.")
+    ap.add_argument("--body-lift-ledger", action="store_true",
+                    help="print the per-family body_lift ledger (which hull defs may "
+                         "lift, and the ticket that refuses the rest) instead of one "
+                         "summary line")
     a = ap.parse_args()
 
     parts = [generate(*p) for p in PARTS]
@@ -1388,6 +1497,11 @@ def main():
     for _tbl, _what in ((DRAG_CD, "DRAG_CD"), (DRAG_CD_SUP, "DRAG_CD_SUP")):
         dead = sorted(set(_tbl) - kind)
         assert not dead, "%s names part types that do not exist: %s" % (_what, dead)
+
+    # R1's exit criterion: the catalogue states WHICH hull parts may lift and who refused
+    # the rest, so "nobody looked at this family" cannot hide inside a zero.
+    ledger = body_lift_ledger(parts, verbose=a.body_lift_ledger)
+    assert not ledger, "; ".join(ledger)
 
     if a.check:
         ok = check(parts, a.out)

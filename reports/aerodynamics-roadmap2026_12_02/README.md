@@ -714,8 +714,8 @@ Order inside the stage:
    was solved as a pair (#1107). So: **noses, not boxes**, are the families whose meshes argue
    they lift, and the boxy family's refusal gets a named reason in the generator ledger rather
    than silence.
-5b. **The instrument step 4 lacks, now named.** The pair ceiling prices nothing — it scales
-   with `sqrt(cdSide × cdForward)`, so it is *widest* for the bluntest parts (2.310 for
+5b. **The instrument step 4 lacks, now named — #1383.** The pair ceiling prices nothing — it
+   scales with `sqrt(cdSide × cdForward)`, so it is *widest* for the bluntest parts (2.310 for
    `rcs_box`, 2.202 for `cargo` and `tank_r1.5h3`) and tightest for the pointed ones (0.772
    `nose_cone_r1h3`, 1.111 `capsule`); the gate asks only "does this glide better than a
    plate", and a brick has an enormous allowance. What is missing is one **subsonic
@@ -756,6 +756,15 @@ boring to review; say so and bound it rather than discovering it late.
 - A unit test asserts that for all **75** hull defs (74 when this was written) either
   `body_lift > 0` and `make test-parts` reproduces it, or the generator carries a reason string
   naming the refusing ticket. It prints `75/75`.
+  **Met 2026-12-03, on the second half:** `BODY_LIFT_REFUSAL` in `utils/art/gen_parts.py` is
+  the ledger — 27 family rows, each naming the ticket that owes that family a number, with the
+  measured slope and the pair ceiling in the string — and `make test-parts` prints
+  `body_lift ledger: 75/75 hull defs accounted -- 2 opted in, 73 refused with a named reason`.
+  `--body-lift-ledger` prints the rows. It goes red two ways: a hull family with neither a
+  value nor a reason (mutation: delete the `cargo` row → `74/75`, names `cargo`), and a family
+  row whose type stops matching a part (the same dead-key guard the drag tables carry). The
+  `75` is `parts.json`'s own count of defs with no `lift_area` and no `control_area`, so the
+  criterion's 74/75 drift is answered by counting instead of by a comment.
 - `./osp --startship xr2,… --sim-steps 1500 --drag-log` → `min|BodyCdA| ≥ 0.05 m²` and
   `max ≥ 0.15 m²` over all 25 rows, pinned in a named new `flight/` case.
 - `./osp --startship heavy_asp,… --sim-steps 400 --drag-log` → **`SM` non-dashed and ≥ 0 on
