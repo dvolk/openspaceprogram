@@ -1,0 +1,112 @@
+def                    family            NcdFwd    bias    slope  authored   ceiling
+capsule                capsule            0.354  +0.001   +1.268        --     1.111
+capsule_r0.5h1.5       capsule            0.234  +0.001   +1.505        --     1.111
+capsule_r1.5h3         capsule            0.354  +0.001   +1.268        --     1.111
+capsule_r2.25h4.5      capsule            0.354  +0.001   +1.268        --     1.111
+capsule_cyl_r1h2       capsule_cyl        2.000  -0.011   -1.508        --     1.992
+reaction_wheel         reaction_wheel     2.000  -0.002   -1.915        --     2.089
+reaction_wheel_r1.5h0.375 reaction_wheel     2.000  -0.002   -1.915        --     2.089
+reaction_wheel_r2.25h0.5625 reaction_wheel     2.000  -0.002   -1.915        --     2.089
+battery                battery            2.000  -0.002   -1.915        --     2.089
+battery_r1.5h0.375     battery            2.000  -0.002   -1.915        --     2.089
+battery_r2.25h0.5625   battery            2.000  -0.002   -1.915        --     2.089
+rtg                    rtg                2.000  -0.002   -1.915        --     2.089
+rtg_r1.5h0.375         rtg                2.000  -0.002   -1.915        --     2.089
+rtg_r2.25h0.5625       rtg                2.000  -0.002   -1.915        --     2.089
+engine                 engine             2.000  -0.001   -1.982        --     1.992
+engine_r1.5h3          engine             2.000  -0.001   -1.982        --     1.992
+engine_r2.25h4.5       engine             2.000  -0.001   -1.982        --     1.992
+orbital_engine         orbital_engine     2.000  -0.001   -1.982        --     1.992
+orbital_engine_r1.5h1.5 orbital_engine     2.000  -0.001   -1.982        --     1.992
+orbital_engine_r2.25h2.25 orbital_engine     2.000  -0.001   -1.982        --     1.992
+nuclear_engine         nuclear_engine     2.000  -0.001   -1.982        --     1.992
+jet                    jet                2.000  -0.001   -1.982        --     0.813
+jet_r0.25h1            jet                2.000  -0.001   -1.982        --     0.813
+jet_tank_r0.4h2        jet_tank           2.000  -0.021   -0.983        --     2.202
+jet_tank_r1h1          jet_tank           2.000  -0.006   -1.729        --     2.202
+jet_tank_r1h3          jet_tank           2.000  -0.015   -1.312        --     2.202
+jet_tank_r1h5          jet_tank           2.000  -0.021   -0.983        --     2.202
+fuel_tank              fuel_tank          2.000  -0.011   -1.508        --     2.202
+tank_r1h1              tank               2.000  -0.006   -1.729        --     2.202
+tank_r1h3              tank               2.000  -0.015   -1.312        --     2.202
+tank_r1h5              tank               2.000  -0.021   -0.983        --     2.202
+tank_r1.5h1            tank               2.000  -0.004   -1.809        --     2.202
+tank_r1.5h2            tank               2.000  -0.008   -1.652        --     2.202
+tank_r1.5h3            tank               2.000  -0.011   -1.508        --     2.202
+tank_r1.5h5            tank               2.000  -0.016   -1.252        --     2.202
+tank_r2.25h1           tank               2.000  -0.003   -1.865        --     2.202
+tank_r2.25h3           tank               2.000  -0.008   -1.652        --     2.202
+tank_r2.25h5           tank               2.000  -0.012   -1.462        --     2.202
+mono_tank_r1           mono_tank          2.000  -0.002   -1.915        --     2.089
+mono_tank_r1.5         mono_tank          2.000  -0.002   -1.915        --     2.089
+mono_tank_r2.25        mono_tank          2.000  -0.002   -1.915        --     2.089
+rcs_box                rcs_box            2.000  -0.010   -1.525        --     2.310
+adapter_r1to1.5        adapter            2.000  -0.001   -1.982        --     1.992
+adapter_r1to2.25       adapter            2.000  -0.001   -1.982        --     1.992
+adapter_r1.5to1        adapter            1.228  +0.000   -0.458        --     1.992
+adapter_r1.5to2.25     adapter            2.000  -0.001   -1.982        --     1.992
+adapter_r2.25to1       adapter            1.278  -0.000   -0.556        --     1.992
+adapter_r2.25to1.5     adapter            1.228  +0.000   -0.458        --     1.992
+decoupler_r1           decoupler          2.000  -0.002   -1.915        --     2.089
+decoupler_r1.5         decoupler          2.000  -0.002   -1.915        --     2.089
+decoupler_r2.25        decoupler          2.000  -0.002   -1.915        --     2.089
+decoupler_radial       decoupler          2.000  -0.033   -0.354        --     2.089
+docking_port_r1        docking_port       2.000  -0.002   -1.915        --     2.089
+docking_port_r1.5      docking_port       2.000  -0.002   -1.915        --     2.089
+docking_port_r2.25     docking_port       2.000  -0.002   -1.915        --     2.089
+nose_cap               nose_cap           1.597  -0.000   -1.185        --     1.179
+nose_cap_r1.5h0.75     nose_cap           1.597  -0.000   -1.185        --     1.179
+nose_cap_r2.25h1.125   nose_cap           1.597  -0.000   -1.185        --     1.179
+nose_cone_r1h2         nose_cone          0.397  +0.001   +1.184        --     0.772
+nose_cone_r1h3         nose_cone          0.198  +0.001   +1.576        --     0.772
+kerbal                 kerbal             0.998  -0.004   +0.186        --     1.409
+cargo                  cargo              2.000  -0.011   -1.508        --     2.202
+materials_pod          materials_pod      2.000  -0.002   -1.915        --     2.089
+barometer              barometer          2.000  -0.033   -0.354        --     2.089
+thermometer            thermometer        2.000  -0.033   -0.354        --     2.089
+chute                  chute              1.597  -0.000   -1.185        --     1.543
+gear                   gear               0.457  +0.001   +1.712        --     1.782
+gear_nose              gear_nose          0.457  +0.001   +1.712        --     1.782
+leg                    leg                0.319  -0.002   +0.680        --     1.782
+ladder                 ladder             2.000  -0.033   -0.354        --     1.878
+ladder_1m              ladder_            2.000  -0.021   -0.989        --     1.878
+ladder_0.5m            ladder_            2.000  -0.013   -1.425        --     1.878
+fuel_link              fuel_link         no mesh: nothing for the silhouette law to project
+liftbody_4m            liftbody_          2.000  -0.030   -0.504      0.65     0.664
+liftbody_2m            liftbody_          2.000  -0.030   -0.504      0.65     0.664
+
+75 hull defs, 74 with a mesh, 74 slopes measured
+negative slope: 64   positive: 10   median slope: -1.525
+
+family medians (signed slope per rad):
+  tank                 n=10  median -1.508  range [-1.865, -0.983]
+  adapter              n= 6  median -0.556  range [-1.982, -0.458]
+  capsule              n= 4  median +1.268  range [+1.268, +1.505]
+  jet_tank             n= 4  median -0.983  range [-1.729, -0.983]
+  decoupler            n= 4  median -1.915  range [-1.915, -0.354]
+  reaction_wheel       n= 3  median -1.915  range [-1.915, -1.915]
+  battery              n= 3  median -1.915  range [-1.915, -1.915]
+  rtg                  n= 3  median -1.915  range [-1.915, -1.915]
+  engine               n= 3  median -1.982  range [-1.982, -1.982]
+  orbital_engine       n= 3  median -1.982  range [-1.982, -1.982]
+  mono_tank            n= 3  median -1.915  range [-1.915, -1.915]
+  docking_port         n= 3  median -1.915  range [-1.915, -1.915]
+  nose_cap             n= 3  median -1.185  range [-1.185, -1.185]
+  jet                  n= 2  median -1.982  range [-1.982, -1.982]
+  nose_cone            n= 2  median +1.576  range [+1.184, +1.576]
+  ladder_              n= 2  median -0.989  range [-1.425, -0.989]
+  liftbody_            n= 2  median -0.504  range [-0.504, -0.504]
+  capsule_cyl          n= 1  median -1.508  range [-1.508, -1.508]
+  nuclear_engine       n= 1  median -1.982  range [-1.982, -1.982]
+  fuel_tank            n= 1  median -1.508  range [-1.508, -1.508]
+  rcs_box              n= 1  median -1.525  range [-1.525, -1.525]
+  kerbal               n= 1  median +0.186  range [+0.186, +0.186]
+  cargo                n= 1  median -1.508  range [-1.508, -1.508]
+  materials_pod        n= 1  median -1.915  range [-1.915, -1.915]
+  barometer            n= 1  median -0.354  range [-0.354, -0.354]
+  thermometer          n= 1  median -0.354  range [-0.354, -0.354]
+  chute                n= 1  median -1.185  range [-1.185, -1.185]
+  gear                 n= 1  median +1.712  range [+1.712, +1.712]
+  gear_nose            n= 1  median +1.712  range [+1.712, +1.712]
+  leg                  n= 1  median +0.680  range [+0.680, +0.680]
+  ladder               n= 1  median -0.354  range [-0.354, -0.354]

@@ -699,6 +699,30 @@ Order inside the stage:
    almost no circulation lift; what lifts in a stacked cylinder row is the *stack's* chines,
    and the silhouette credit already gives us that per part (`vis = aeroSilPartVis[i]`, the
    #945 union credit — a stack does not double-bill).
+
+   *Attempted 2026-12-03 and the ordering is wrong — findings/06.* "Derived values" has no
+   instrument behind it yet. The face probe gained a signed low-alpha lift slope (its own
+   `ahat`, over the pass's `visible`, bias kept off the slope so #1369's α=0 normal force is
+   not charged as lift), and over the 75 hull defs **64 slopes are negative** — median −1.525,
+   `engine`/`adapter`/`nuclear`/`jet` at −1.982, `battery`/`mono_tank`/`decoupler` at −1.915,
+   `rcs_box` −1.525, `cargo` −1.508. The sign tracks the *front face*: all 57 flat-fronted defs
+   (Newtonian Cd head-on > 1.9) are negative and all 9 pointed ones (Cd < 0.5) are positive
+   (+1.712 gear, +1.576 `nose_cone_r1h3`, +1.268 capsules). That is the tilt of the face the
+   union already bills as `drag_forward`; opt a blunt family in at its own fit and it pays for
+   its cap twice, once as drag and once as down-lift. Even the shipped `liftbody_4m` measures
+   −0.504 against its authored +0.65 — which is fine, because 0.65 was never mesh-derived; it
+   was solved as a pair (#1107). So: **noses, not boxes**, are the families whose meshes argue
+   they lift, and the boxy family's refusal gets a named reason in the generator ledger rather
+   than silence.
+5b. **The instrument step 4 lacks, now named.** The pair ceiling prices nothing — it scales
+   with `sqrt(cdSide × cdForward)`, so it is *widest* for the bluntest parts (2.310 for
+   `rcs_box`, 2.202 for `cargo` and `tank_r1.5h3`) and tightest for the pointed ones (0.772
+   `nose_cone_r1h3`, 1.111 `capsule`); the gate asks only "does this glide better than a
+   plate", and a brick has an enormous allowance. What is missing is one **subsonic
+   fineness-ratio law**: `cl_alpha` for the lift half here, and the same function for the drag
+   pair in step 5. The probe's integral is supersonic-only — it authored the 62 `*_sup` sets —
+   and the subsonic anchors beside them are hand-authored. One instrument answers both halves,
+   and §5's insistence that they land in one commit is exactly why it comes first.
 5. **Re-fit the drag pair in the same commit as the lift, never after.** The generator already
    has the machinery: the Newtonian face-integral probe that authored the 62 `drag_*_sup` sets.
    The band becomes a **fineness-ratio** function built from step 1's blend, not a widened
@@ -707,6 +731,14 @@ Order inside the stage:
    reverted — which is literally the "two corrections for one error" failure quoted from
    hull-drag §5. And say, in each commit, which product that family buys: at cruise the lift
    contribution is ~2% while the drag re-fit is the 50–500% one (§3.4).
+
+   *Amended 2026-12-03:* this step is where the family opt-ins were going to land, and the
+   measurement in step 4's amendment says it cannot start either — "the Newtonian
+   face-integral probe that authored the 62 `drag_*_sup` sets" is a **supersonic** instrument,
+   and the pair that prices a family's glide lives at subsonic cruise (`liftbody`'s 0.1 / 1.0
+   subsonic anchors are authored by hand, not measured). The fineness-ratio band this step
+   asks for is the same missing law step 4 asks for, seen from the drag side; findings/06
+   names it once instead of twice.
 6. **Land #1108/#1109 with the coverage, not after**: the VAB must price hull lift, and the
    hull slope fold must stop freezing shadow and centroid. Shipping hull lift that the build
    screen still reports as zero is the kind of unnamed simplification the project says it will
@@ -1064,9 +1096,24 @@ did not land is the gate. What is left, in order:
    section decides only whether the hull diverges, sits neutral, or rings; hands-off stability
    needs a second part, SAS, or the honesty that `res/ships/liftbody.json` is a law bed rather
    than an airframe.
-3. **R1's first family opt-in** — boxy/probe parts — with the drag re-fit in the same commit
-   (§5 R1 step 5), each family carrying its polar diff and its SM, L/D and `dtauP/drate` deltas
-   on `skiff_trim`/`xr2`/`heavy_asp`.
+3. **R1's first family opt-in — attempted 2026-12-03, and it refused.** Boxy/probe parts were
+   the family; the values were to be derived (§5 R1 step 4). They cannot be, with what the repo
+   owns, and the attempt left the instrument and the refusal behind instead: findings/06.
+   The face probe now prints a **signed** low-alpha lift slope in the kernel's own units
+   (`ahat`, over `visible`), and across the 75 hull defs **64 measure a negative slope**
+   (median −1.525) — a blunt front cap's tilt, which the union already bills as
+   `drag_forward`. Only 9 pointed defs are positive (+0.68 … +1.71: the noses, capsules, gear
+   legs), which inverts the family order: boxes are not the lifting sections, noses are.
+   Meanwhile the pair ceiling is loosest where lift is least credible — 2.310 for `rcs_box`,
+   which would happily carry `body_lift` 2.2 because the gate only asks whether a part glides
+   better than a plate — and tightest where it is most credible (0.772 for `nose_cone_r1h3`,
+   under its own measured +1.576). Swept, not argued: 11 boxy defs at 0.83 on `xr2` buys
+   `CLa` **+0.23%**, SM 0.6784 → 0.6717, L/D +0.2%, `dtauP/drate` −10718 → −10774 (still
+   damping). Nothing in that is worth a balance change with no derivation behind it.
+   **What R1 needs before any opt-in is one instrument, not two:** a subsonic fineness-ratio
+   law — `cl_alpha` for the lift half (§5 step 4) and the same function for the drag pair
+   (step 5, the 50–500% product). The probe's integral is supersonic-only; the subsonic
+   anchors beside it are hand-authored.
 4. **R0's one remaining straggler — landed 2026-12-03 (4871fdd4):** the per-part force dump
    naming the law or one of the exclusion reasons (the actionable half of #1353). `--force-log`
    rows now carry `part=<def>`, and under them the pass prints a row per part that got no bill
