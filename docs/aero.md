@@ -134,6 +134,19 @@ lifts not at
 all and the static pair dashes rather than quoting a centre of pressure for a hull that bills
 nothing.
 
+**Rate damping on a lifting arrangement is gated, and its pump band is measured but unentered.**
+`dtauP/drate` (the wind tunnel's `--sweep-rate` axis, #1377) stays negative on every attitude
+`res/ships/two_hulls.json` is swept at — −134.1 N·m per rad/s level, −27.2 broadside, weakening
+monotonically — which is what `e2e/cases/flight/1380-b-…` holds; dropping `glm::cross(w, r)` from
+`drag.h::localFlow` reddens five of its checks. The hull kernel's OWN share of that slope turns
+positive between 60° and 80° alpha (`sinα·cosα` inverts past its 45° peak and the law has no stall
+shape): with 70 of 86 defs opted in at 0.65 the share runs −5.65e4 at α 0, −2.3e3 at 60°, +1.14e4
+at 80°, against a net of −2.61e5 — damping by a factor of 23. The recipe for that catalogue is in
+the case file, because a pump band nobody can re-derive is a band nobody can enter on purpose. A
+lone hull books −0.0 at every attitude and every scale, so this brake — like the static margin
+(#1380) — belongs to the arrangement and not to the def.
+
+
 ### Control budget: how authority is spelled
 
 - Wheels are **rows**, one per drum (its axis, its rated N·m). `wheelRatingSum()` is a BUILD fact,

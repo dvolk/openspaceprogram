@@ -644,10 +644,24 @@ Order inside the stage:
      form-drag damping still wins there, so the net stays damping; the open question is whether
      the kernel should be pump-free by construction, and where. The surfaces' version of the same
      pump is already pinned in `tests/test_aerosweep.cpp::test_rate_column`.
+     *Restated 2026-12-03: that "+1.76e4 on the naive stack" sat in a scratch catalogue the
+     repo cannot rebuild, so it was a number waiting to be quoted wrong.* Re-derived with the
+     recipe now written into `e2e/cases/flight/1380-b-…` (70 of 86 defs at `body_lift` 0.65,
+     `heavy_asp`, `--hull-lift-scale` 0/1/2, differenced per unit of scale): the hull's share
+     of `dtauP/drate` is **−5.65e4 at α 0, −2.73e4 at 45°, −2.3e3 at 60°, +1.14e4 at 80°** —
+     so the pump is real, and it crosses **between 60° and 80°**, not at 60°. The net at 80°
+     is still damping (−2.61e5), by a factor of 23.
    And nothing quotes or gates **net** damping today: `SM` has a column and a band,
    `dtauP/drate` had neither until `--sweep-rate` landed. So the exit criterion below needs a
-   companion, not a new force. Nothing may be authored per-part to get there — #625's warning
-   about drive-by anchors still holds, and the geometry already answers it.
+   companion, not a new force. **Landed 2026-12-03 as
+   `e2e/cases/flight/1380-b-…`:** on the first lifting arrangement in the repo
+   (`res/ships/two_hulls.json`) `dtauP/drate` is negative at every attitude from 0° to 80°
+   (−134.1 level, −27.2 broadside) and weakens monotonically. Mutation-checked by dropping
+   `glm::cross(w, r)` from `localFlow`, which reddens five of its checks. On the same method
+   a lone hull contributes **nothing** (−0.0 at every attitude and every scale), so the brake
+   is the arrangement's second moment, like the margin is the arrangement's first. Nothing
+   may be authored per-part to get there — #625's warning about drive-by anchors still
+   holds, and the geometry already answers it.
 3. **`hull_lift_scale` (§3.5) before family #1.** The revert policy comes first, not last.
    **Landed as #1378** — `--hull-lift-scale 0..3`, save-scoped, New Game sheet, spent once at
    `vehicle.cpp`'s `blift` so the force and the `CLa`/`SM` contribution turn together. One
@@ -993,9 +1007,11 @@ did not land is the gate. What is left, in order:
    witness is on master (`flight/1380-a`, `KNOWN-RED`): `SM ≥ 0` at level flight on the
    two-hull stack, reading −0.183333 m. The per-family generator bound is deleted (§3.6's
    second amendment — a lone hull is arithmetically neutral, so it could only ever assert
-   nothing), and the VAB half belongs to #1108, not here. What is left of this ticket is
-   therefore the geometry decision, which is the next item: the witness exists precisely so
-   that decision has a number to move instead of a feeling.
+   nothing), and the VAB half belongs to #1108, not here. #1377's companion landed with it —
+   `flight/1380-b`, green and mutation-checked, net damping on every attitude a lifting stack
+   reaches. What is left of this ticket is therefore the geometry decision, which is the next
+   item: the witness exists precisely so that decision has a number to move instead of a
+   feeling.
 2. **#1369 — the hull the palette sells turns itself over in ~50 s.** Decide it against
    #1380's pinned `SM`: incidence/trim, a smaller anchor, or a section change.
    `flight/1097-a` pins the runaway today and `flight/1380-a` pins the stack's margin, so a
@@ -1047,6 +1063,12 @@ Still genuinely open:
    stall shape — and shipped form-drag damping currently outweighs it there. Do we bound the
    kernel, accept the pump and name its band, or wait for R3's camber/stall work to remove the
    cause?
+   *Measured 2026-12-03, so the question has a place in it now:* the crossover sits **between
+   60° and 80°** (hull share −2.3e3 at 60°, +1.14e4 at 80°, against a −2.61e5 net), on a
+   scratch catalogue whose recipe is written into `flight/1380-b`. **No shipped content
+   reaches it** — a lone hull books −0.0 at every attitude, and the two-hull stack is damping
+   from 0° to 80° — so the decision is owed before the coverage opt-ins, not now, and
+   `flight/1380-b` reddens if anyone takes it by accident instead of on purpose.
 
 ---
 
