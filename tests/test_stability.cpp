@@ -203,7 +203,42 @@ static void test_empty_build(const Fixture &f) {
    slope 1.30 and margin +0.6417 m -- the opposite sign from the -0.1833 m the flight pass
    prints for the same stack, because a hull's lift acts at its PROJECTED silhouette
    centroid (vehicle.cpp:5356) under a sin cos kernel, not at its bolt under a lifting-line
-   one. A readout built that way would be worse than the dash it replaced. */
+   one. A readout built that way would be worse than the dash it replaced.
+   The SECOND mutant, measured 2026-12-03 so the obvious fix is on the record too: feed
+   body_lift through the hull kernel this time -- drag.h::bodyLiftSlopePerQ, the same law
+   flight bills, posed at unit flow along the nose -- with the def's MESH BOX as `visible`
+   and the box centre as the lever. two_hulls then reads slope 2.3400 m2/rad and margin
+   +0.1467 m. Right law, wrong sign again, and the slope decomposes exactly:
+   drag_cd 1.2 x body_lift 0.65 x (2.40 + 0.60) box m2 = 2.3400. What is missing is
+   measurable on both halves:
+   - the area. The box head-on figures are 2.40 (liftbody_4m) and 0.60 (liftbody_2m); the
+     face probe's own per-def silhouettes are 1.9800 and 0.4950, which still sum to 2.4750
+     -- 25% over. Flight bills 1.97995309 m2, and the decisive reading is that the SINGLE
+     hull liftbody.json prints that same A= AND the same CLa 1.54436296 as two_hulls does:
+     two_hulls stacks the 2 m hull on the long axis at z = -1.65 (touching, 1.10 + 0.55),
+     so its silhouette lies entirely inside the 4 m hull's, its aeroSilPartVis is 0 and
+     its whole lift term is zero. Occlusion is #945's union, not a per-def number, so
+     no per-def table -- box, mesh or probe -- can be summed into a build readout.
+   - the lever. Flight's SM for two_hulls is -0.183333 m while the single hull reads
+     -9.8e-13 m, i.e. the entire divergence is mass, and it derives in one line: the aft
+     hull is exactly 1/9 of the 196.02 kg stack (21.78 kg) and sits 1.65 m down the long
+     axis, so the COM moves 1.65/9 = 0.183333 m -- which is the margin, with no lift of
+     its own to answer for it. (Confirmed from the other side at beta 90, where both hulls
+     are seen: A goes 1.32000008 for one hull to 1.65000009 for the stack, i.e. 1.32 + 0.33
+     with no overlap.) A pad that puts the lift at the wrong point gets that sign wrong
+     for a reason the player cannot see. The projected centroid of a chined hull is not
+     its box centre, and the face probe's "struck centroid" column is not that centroid
+     either -- it weights each face by its first vertex (a normal-orientation sanity
+     check), so it prints (-2.00,-0.05,+1.10) for liftbody_4m, a corner of the box.
+   So #1108's real cost is a build-time projection with the union partition, not a
+   coefficient. Every figure above re-derives from:
+     ./osp --startship two_hulls,res/ships/two_hulls.json,Kerbin,flying-cruise --aero-sweep \
+       --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-4,0,4 --sweep-out tmp/th.csv --no-paint
+     ./osp --startship liftbody,res/ships/liftbody.json,Kerbin,flying-cruise --aero-sweep \
+       --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-4,0,4 --sweep-out tmp/lb.csv --no-paint
+   (the pair of A=/CLa rows is the occlusion evidence) and
+     make aero-faceprobe
+     build/<arch>/tools/aero_faceprobe --part liftbody_4m     # proj, struck centroid */
 static void test_a_lifting_hull_is_outside_the_build_readout(const Fixture &f) {
     const BuildShip bs = f.build("res/ships/two_hulls.json");
     CHECK(bs.parts.size() == 2);

@@ -11,6 +11,8 @@ work order and it changes nothing. The evidence is beside it:
 | `findings/03-witness-coverage.md` | what the 66 unit tests and 664 e2e cases actually pin about the air | `findings/03-check.md` |
 | `findings/04-prior-direction.md` | the four plans this project already wrote, its stated philosophy, its do-not-do list | `findings/04-check.md` |
 | `findings/05-lift-coverage-math.md` | the lift/drag pair arithmetic over all 85 catalogue parts (86 today) | was `tmp/night14/coverage_math.py`, gitignored; the live form is `test_aerosweep`'s `test_the_lifting_body_pair_is_fitted` on `make test` |
+| `findings/06-hull-lift-derivation.md` | what a hull mesh can actually prove about low-alpha lift: 74 defs surveyed, **64 with a negative slope**, and why the pair ceiling is loosest exactly where lift is least credible | `findings/06-survey-output.txt` is that survey verbatim; re-derive with `python3 findings/survey_lift_slope.py` |
+| `findings/08-build-pad-cannot-price-hull-lift.md` | #1108's recipe, implemented and reverted: it reads `+0.1467 m` on the stack flight calls `-0.183333 m`, because the silhouette area is a property of the arrangement and not of any part | the case comment on `test_stability`'s `test_a_lifting_hull_is_outside_the_build_readout`, which carries both mutants and the commands |
 | `06-correctness-review.md` | 88 claims of this report checked: 65 confirmed, 18 wrong, 5 imprecise | corrections merged into this file |
 | `07-conceptual-review.md` | the plan reviewed for ordering, omissions and falsifiability, with live A/B probes | positions merged into this file |
 
@@ -743,6 +745,25 @@ Order inside the stage:
    hull slope fold must stop freezing shadow and centroid. Shipping hull lift that the build
    screen still reports as zero is the kind of unnamed simplification the project says it will
    not do.
+
+   *Attempted 2026-12-03, and this step does not cost a coefficient.* Its own recipe, taken
+   literally — `bodyLiftSlopePerQ` (flight's kernel), `visible` from `mesh_min/mesh_max` facing
+   unit-nose, lever `(mesh_min+mesh_max)/2`, `drag_cd` 1.2 — reads `two_hulls: slope 2.3400
+   m2/rad, margin +0.1467 m` where flight reads `CLa 1.54436296, SM -0.183333 m`. **Stable on
+   the pad, diverging in the air.** No coefficient fixes either half of the pad's geometry:
+   - `liftbody.json` and `two_hulls.json` print the **same** `A= 1.97995309` and the **same**
+     `CLa`, because the 2 m hull sits aft at touching distance — 1.10 + 0.55 = 1.65 m — and
+     lies entirely inside the 4 m hull's shadow, so its `aeroSilPartVis` is 0. The area is a
+     property of the arrangement, not of a def.
+   - the entire margin is then mass: 21.78 kg is exactly 1/9 of the 196.02 kg stack and sits
+     1.65 m down the axis, so the COM travels 1.65/9 = **0.183333 m** — which is the margin,
+     with no lift term behind it at all.
+   Per-def numbers cannot say either thing: the boxes sum to 3.00 m² (51% high) and the probe's
+   own per-def silhouettes to 2.4750 (25% high). The prerequisite is the pass's **union
+   partition evaluated at build time** — #945's machinery on a pose with no atmosphere — which
+   is the same missing term family as #1109's `d(visible)/dα`. #1108 is relabelled Size/L for
+   it, and `tests/test_stability.cpp`'s hull case carries both mutants plus the two sweeps and
+   the probe command that re-derive every figure here, so the attempt is not repeated blind.
 7. **Then #1140**: the pair check *and* the moment check run at load on any def, not only on
    the shipped catalogue, so a mod part can neither glide 4.7:1 with no wing nor be statically
    unstable.
