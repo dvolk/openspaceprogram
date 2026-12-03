@@ -238,10 +238,12 @@ themselves running 0.85..0.93, so that is an average and not a fitted ζ. The st
 Mutating the fuel_tank family's `drag_side` ×0.5 kills the crossflow peak, the >6 m² angle-coupling
 floor, the `partCd` blend band and the `F/q` level; ×2 kills the peak, the blend band and the level
 but not the floor, which is what a floor does — only the downward direction can test it. Doubling
-`drag_forward` leaves `SideCdA` at 24.35 while `F/q` climbs to 99.9 and the blended `Cd` to 1.32:
+`drag_forward` leaves `SideCdA` at 24.34 while `F/q` climbs to 99.9 and the blended `Cd` to 1.32:
 that invariance, not the blend band (which answers to both anchors), is what separates the two lines
 of action. And halving the side cd lifts the fall speed from 102.7 to 110.5 m/s — that is what one
-constant is worth on a hull that is not pointing anywhere.
+constant is worth on a hull that is not pointing anywhere. `utils/aero_mutate.py` runs this: it reads
+a case's ARGS and CHECK lines off the case file and evaluates them with the runner's own parser, so
+the table above is a command and not a claim.
 
 Two things I got wrong on the way there, both worth keeping as warnings. First, I wrote that
 "nothing in the suite yet witnesses the crossflow cd". False: `flight/947-a-hidden-body-normal-force`

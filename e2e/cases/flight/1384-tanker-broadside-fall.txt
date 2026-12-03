@@ -42,7 +42,7 @@ FORBID error:
 # through it. First row reads AoA 88.6 deg.
 #
 # WHAT EACH PIN WEIGHS (all numbers below are from these ARGS; three runs agreed to 0.1%):
-#   * SideCdA peak 22..27 m2 (measured 24.34/24.35) while the union silhouette A is 32.4 m2 at that angle.
+#   * SideCdA peak 22..27 m2 (measured 24.33..24.34) while the union silhouette A is 32.4 m2 at that angle.
 #     The law is `drag_cd x drag_side x sideStripCdA x refused` (vehicle.cpp:5427-5431), so the 24.3
 #     is 1.2 x 1.1 x (18.4 m2 of un-shadowed strip) -- NOT 75% of the silhouette: a strip and a
 #     silhouette are different numbers for the same box, and `refused` is the part of its own shadow
@@ -57,7 +57,7 @@ FORBID error:
 #   * Cd 1.00..1.12 on the rows still past 55 deg (measured 1.043..1.076). Different code path --
 #     partCd's blend over the union, which at cos ~ 0 sits near drag_side 1.1. It is NOT the pin that
 #     separates the two anchors (it answers to both); what separates them is that SideCdA stays at
-#     24.35 when drag_forward is doubled.
+#     24.34 when drag_forward is doubled.
 #   * F/q -- the whole aero force per unit dynamic pressure -- 65..78 m2 (measured 70.9..71.0),
 #     against the ~38 m2 head-on that flight/1384-hull-terminal-drop pins from 2W/(v^2 rho). Read it
 #     as a transient, not a settled level: at the peak F is 135 kN with W ~ 167 kN, and the run's
