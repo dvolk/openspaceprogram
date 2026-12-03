@@ -291,5 +291,17 @@ here looks like.
 `utils/atmo_profile.py`, `utils/check_atmo_band.py` (runs on `make test`),
 `utils/make_solar_system.py --check`, `utils/gen_systems.py --check`,
 `utils/art/gen_parts.py --check --strict`, `make aero-faceprobe`, and `./osp` with `--info-log`,
-`--solar-log`, `--atlas-dump MS`, `--ascent-log`, `--drag-log`. The rule this whole file exists to
-enforce: a number without the tool that re-derives it is a number waiting to be quoted wrong.
+`--solar-log`, `--atlas-dump MS`, `--ascent-log`, `--drag-log`, `--force-log`. The rule this whole
+file exists to enforce: a number without the tool that re-derives it is a number waiting to be
+quoted wrong.
+
+`--force-log` has two kinds of row and they are not interchangeable (#1353): a force row names
+the def that billed — or `(bodies_union)`, because the hull's axial force is billed once, at the
+cp, and never split — and a `no bill of its own` row names the route that left a part out, with
+its `cdA=` share of that unsplit union bill beside it. Reading only the first kind under-counts
+the front of any hull: `nose_cone_r1h3` carries **2.45 m²** on the shipped spaceplane and 0.5 m²
+on `xr2` with no row of its own, because the crossflow law charges a hull part only for the strip
+of its shadow the union HID (#947). Re-derive both with
+`./osp --startship xr2,res/ships/xr2.json,Kerbin,flying-cruise --force-log --timeout 6 --no-paint --sim-press 3000,0,G`,
+which also shows the latch case: 45 force rows + 1 no-row row geared, 42 + 4 with the gear
+stowed, and all 15 defs accounted for either way.

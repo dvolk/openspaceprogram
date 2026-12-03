@@ -599,7 +599,11 @@ part is not in the aero pass, the VAB Aero row and `[drag]` should say why. That
 - `./osp … --drag-log | grep '^\[drag\]'` → **every** row carries ship-level air-relative
   `q=`, and a final row carries `qpeak=`.
 - One flag prints one row per part per tick with `F`, `arm`, and the **law name** (or one of
-  the twelve exclusion reasons); the xr2 repro prints ≥27 such rows.
+  the twelve exclusion reasons); the xr2 repro prints ≥27 such rows. **Met 2026-12-03
+  (4871fdd4):** `--force-log` prints 45 named force rows plus 1 no-row row per tick geared, and
+  42 + 4 with the gear stowed — all 15 of `xr2`'s defs accounted for under every header, which
+  is what the ≥ in that criterion was reaching for (27 is the part count, not the row count).
+  `flight/1353-a` gates it.
 - A hull the owner can buy and fly exists in the palette (no longer `liftbody_4m`'s flat
   plate), and `make test-parts` reproduces its anchors.
 - `git grep -l "no VAB gating"` and `git grep -l "DEFLECTION ONLY"` both hit a **live guidance
@@ -1063,8 +1067,21 @@ did not land is the gate. What is left, in order:
 3. **R1's first family opt-in** — boxy/probe parts — with the drag re-fit in the same commit
    (§5 R1 step 5), each family carrying its polar diff and its SM, L/D and `dtauP/drate` deltas
    on `skiff_trim`/`xr2`/`heavy_asp`.
-4. **R0's one remaining straggler, whenever it is cheap:** the per-part force dump naming the
-   law or one of the twelve exclusion reasons (the actionable half of #1353). The other straggler
+4. **R0's one remaining straggler — landed 2026-12-03 (4871fdd4):** the per-part force dump
+   naming the law or one of the exclusion reasons (the actionable half of #1353). `--force-log`
+   rows now carry `part=<def>`, and under them the pass prints a row per part that got no bill
+   of its own — mount arm, `cdA=`, `refused=`, and which route left it out — gated on
+   `recordForceVecs` so the hot path pays nothing. Two things it said before any test was
+   written: on both `xr2` and the spaceplane the part with no row is `nose_cone_r1h3`, and it is
+   not free — **0.5 m²** and **2.45 m²** of CdA respectively, all of it inside the union's single
+   axial force at the cp, which is one row and wears no name; and stowing the gear turns three
+   force rows into three rows naming #1305, so the ledger stays closed across a latch that
+   changes which parts are projected. Gated by `flight/1353-a` (nine claims; naming one
+   crossflow site `nullptr` reddens the three naming claims, dropping the stowed-gear route
+   reddens the sentence claim alone). Three of the twelve routes stay unspellable on a part row —
+   the ship-wide `rho < kRhoFloor` / `v² ≤ 0` return, lateral occlusion (unmodeled), and fuel
+   links/contents not being `Part`s — and the row's wording does not claim otherwise.
+   The other straggler
    is gone — `coverage_math.py` was retired rather than promoted (its math lives in
    `test_aerosweep`), and #1354 and #1214 both closed on 2026-12-03, #1214's tool half landing
    as `utils/aero_faceprobe.cpp` / `make aero-faceprobe`.
