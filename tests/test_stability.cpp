@@ -182,6 +182,37 @@ static void test_empty_build(const Fixture &f) {
     CHECK(st.mass == 0.0);
 }
 
+/* A lifting HULL is invisible to this readout (#1380, #1108). The loop in
+   buildStability walks def->lift_area (src/shipdef.cpp:2584); body_lift is not in it, so
+   res/ships/two_hulls.json -- two hulls the palette sells, 196 kg -- quotes no stability
+   at all here, while the flight pass puts a number on the same stack: SM -0.183 m at
+   level flight, diverging, pinned by e2e flight/1380-a. So the answer the builder sees
+   while designing the craft and the answer the craft actually flies are not the same
+   answer, and the difference is not small, it is the whole reading.
+   This case asserts the ABSENCE on purpose: it is the witness that the airframe half of
+   #1380's gate cannot live here until buildStability grows hull lift, which needs a
+   silhouette at build time (the aero memo's mesh projection) and is #1108's work, not
+   this file's. When that lands, this reddens, and the right replacement is the real
+   assertion -- SM >= 0 on this stack, against the flight row.
+   And it must be grown, not shoehorned. Measured with a mutant that fed body_lift
+   through the SURFACE path here (lift_area := 1.0, cl := body_lift): two_hulls then reads
+   slope 1.30 and margin +0.6417 m -- the opposite sign from the -0.1833 m the flight pass
+   prints for the same stack, because a hull's lift acts at its PROJECTED silhouette
+   centroid (vehicle.cpp:5355) under a sin cos kernel, not at its bolt under a lifting-line
+   one. A readout built that way would be worse than the dash it replaced. */
+static void test_a_lifting_hull_is_outside_the_build_readout(const Fixture &f) {
+    const BuildShip bs = f.build("res/ships/two_hulls.json");
+    CHECK(bs.parts.size() == 2);
+    const BuildStability st = buildStability(bs, 0.0);
+    printf("   two_hulls buildStability: valid=%d slope=%.4f margin=%+.4f mass=%.2f kg\n",
+           (int)st.valid, st.slope, st.margin, st.mass);
+    CHECK(!st.valid);        // nothing on the tree has lift_area
+    CHECK(st.slope == 0.0);
+    CHECK(st.margin == 0.0); // never printed; the caller shows "-"
+    // The stack itself is real, so the dash is not "empty build".
+    CHECK(st.mass > 190.0 && st.mass < 200.0);
+}
+
 int main() {
     const Fixture f = load_all();
     if(!f.ok) { return 1; }
@@ -190,6 +221,7 @@ int main() {
     test_rig_flips_the_verdict(f);
     test_nothing_lifts_dashes(f);
     test_empty_build(f);
+    test_a_lifting_hull_is_outside_the_build_readout(f);
     if(g_failures) {
         printf("test_stability: %d failure(s)\n", g_failures);
         return 1;

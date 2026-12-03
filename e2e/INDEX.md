@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 570 |
+| `invariant` | a behaviour or a player route the game must keep | 571 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 82 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **676** |
+| | **total** | **677** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (3)
+## known-red (4)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -31,8 +31,9 @@ witness that stopped witnessing asserts nothing.
 | `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
+| `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (270)
+## flight (271)
 
 | case | kind | pins |
 |---|---|---|
@@ -306,6 +307,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1375-c-a-stack-with-no-lifting-surface-bills-exactly-no-lift.txt` | invariant | --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid. |
 | `flight/1377-a-a-posed-polar-asked-to-turn-reads-its-own-damping.txt` | invariant | --aero-sweep with --sweep-rate over the unwinged heavy_asp stack brakes its own rotation at both zero and 45 deg angle of attack: dtauP/drate is negative at each angle and the two slopes agree within 2%, the pitch moment is exactly odd in the rate while the drag is exactly even and higher than the steady row, and a 0.2 rad/s spin wakes 39 ledger forces and 227 N of lift on a hull that books one force and zero lift flying straight. |
 | `flight/1378-a-a-hull-lift-dial-turns-the-hull-up-and-nothing-else-moves.txt` | golden | --hull-lift-scale 2 reaches a real airframe through the CLI and doubles it to the last digit: BodyCdA and ClA are exactly twice their 1x values at both 6 and 12 deg angle of attack and CLa doubles with them, while the swept silhouette (CdA), the blended cd and the static margin stay bit-identical to the 1x run, so the dial is a difficulty opinion about the hull and not a re-author of it. |
+| `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | invariant | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
 ## crew (43)
 

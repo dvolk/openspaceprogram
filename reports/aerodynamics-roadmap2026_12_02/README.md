@@ -407,7 +407,8 @@ six-plus family commits and 27 band files.
 
 ### 3.6 The third gate: a moment ceiling, derived not authored
 
-**Status 2026-12-03: unbuilt, ticketed as #1380.** #1372 and #1369 are its evidence;
+**Status 2026-12-03: ticketed as #1380; the witness half has landed as a pinned red case,
+the guard itself has not.** #1372 and #1369 are its evidence;
 it is the gate R1 step 2 should have been (see the amendment at the head of this file). It is
 now the first commit of the stage, not a contingency.
 
@@ -433,6 +434,26 @@ Add to the pair test, and compute it in the generator from the def's own mesh an
 - **Per airframe:** an assertion in `test_stability` (which already loads
   `res/data/parts.json`, `skiff.json` and `racer.json`) that each family opt-in moves SM by
   less than a stated amount, and that every opted-in airframe keeps `SM ≥ 0`.
+
+**Amended again 2026-12-03, before a line of it was written: the per-family bullet is
+vacuous and the `test_stability` half is blocked.** A lone `liftbody` at level flight reads
+`SM = −9.8e-13` m — arithmetically neutral, not nearly stable — because the kernel applies
+a hull's lift at its *projected silhouette centroid* (`vehicle.cpp:5356`), which for a
+mount-centred hull is the lever-zero. The margin only exists when parts are arranged, so no
+per-def quantity can carry it, and the generator has nothing to be told. Writing that guard
+would have been verification theater; the bullet is deleted instead.
+
+What is left is one half, and it is now pinned red rather than unbuilt:
+`e2e/cases/flight/1380-a-…` (`KNOWN-RED #1380`) sweeps `res/ships/two_hulls.json` and
+requires `SM ≥ 0` at level flight, reading −0.183333 m today. The VAB half cannot live in
+`test_stability`: `buildStability` walks `def->lift_area` (`src/shipdef.cpp:2584`) and has
+no hull term at all, so the readout a builder watches quotes *nothing* for a stack the
+flight pass prices at −0.183 m. That is #1108's work — it needs a build-time silhouette —
+and `tests/test_stability.cpp::test_a_lifting_hull_is_outside_the_build_readout` pins the
+gap, reddening when it closes. Measured there, too: feeding `body_lift` through the surface
+law yields `+0.6417` m, the wrong sign, because a hull lifts under a `sinα·cosα` kernel at
+its projected centroid, not at its bolt under a lifting-line one. The readout has to be
+grown with `bodyLiftSlopePerQ`, or the dash is the lesser lie.
 
 The **airframe half is the binding one.** A per-def ceiling cannot see the case that actually
 hurts: `load_parts_catalog` (`src/shipdef.cpp:946`) refuses `body_lift` only *on the same def*
@@ -968,16 +989,17 @@ Amended 2026-12-03. Most of what this section listed a day ago is already on mas
 (#1375), `hull_lift_scale` shipped (#1378) and #1141's α-shape is decided. The one item that
 did not land is the gate. What is left, in order:
 
-1. **#1380 — the third gate.** Per-family bound on the def's `body_lift` first moment about
-   its mount in the generator; in `test_stability`, `SM ≥ 0` on every opted-in airframe plus
-   a bounded ΔSM per family; plus #1377's `dtauP/drate ≤ 0` companion. It is the only thing
-   in the plan that speaks to the static sign — and, per the §3.6 amendment, that is all it
-   speaks to: #1372's 2–4 kN·m is a form-drag couple this gate neither sees nor should
-   remove. Cheap while exactly two defs are opted in; a re-author campaign after eight
-   families.
-2. **#1369 — the hull the palette sells turns itself over in ~50 s.** Decide it with #1380's
-   number rather than by feel: incidence/trim, a smaller anchor, or a section change.
-   `flight/1097-a` pins the runaway today, so a real fix reddens it on purpose.
+1. **#1380 — the third gate: half landed, and the other half is #1369.** The airframe
+   witness is on master (`flight/1380-a`, `KNOWN-RED`): `SM ≥ 0` at level flight on the
+   two-hull stack, reading −0.183333 m. The per-family generator bound is deleted (§3.6's
+   second amendment — a lone hull is arithmetically neutral, so it could only ever assert
+   nothing), and the VAB half belongs to #1108, not here. What is left of this ticket is
+   therefore the geometry decision, which is the next item: the witness exists precisely so
+   that decision has a number to move instead of a feeling.
+2. **#1369 — the hull the palette sells turns itself over in ~50 s.** Decide it against
+   #1380's pinned `SM`: incidence/trim, a smaller anchor, or a section change.
+   `flight/1097-a` pins the runaway today and `flight/1380-a` pins the stack's margin, so a
+   real fix greens one on purpose and reddens the other to be updated.
 3. **R1's first family opt-in** — boxy/probe parts — with the drag re-fit in the same commit
    (§5 R1 step 5), each family carrying its polar diff and its SM, L/D and `dtauP/drate` deltas
    on `skiff_trim`/`xr2`/`heavy_asp`.
