@@ -38,7 +38,10 @@ nan, which the parser could not read (#408). KIND says what sort of
 evidence it is -- invariant (behaviour or a
 player route), golden (tuned numbers or content tables: update deliberately),
 harness (CLI/test plumbing, not game spec) or canary (proves it boots). Both
-are required; `python3 e2e/index.py` turns them into e2e/INDEX.md. Every
+are required; `python3 e2e/index.py` turns them into e2e/INDEX.md, and the
+runner says out loud when that file no longer matches the cases it just walked
+(#1386: `make e2e` and `make test` check it, the bare `python3 e2e/run.py` the
+workflow actually uses checks nothing). Every
 `e2e/...` or `res/...` path a case names -- in ARGS, SEED, or the text of an
 EXPECT/FORBID/CHECK -- must exist in the repo, so a fixture that moved fails
 with its own path named rather than as a missing assertion; a case that
@@ -4134,6 +4137,67 @@ def warn(msg):
     print(msg, file=sys.stderr, flush=True)
 
 
+def index_row_lines(text):
+    """INDEX.md body rows keyed by case path (#1386). A case can appear twice -- the
+    known-red table and its subject table -- so the value is the list of its lines.
+    The `.txt` test keeps the kind/meaning legend (whose rows also start "| `") out of
+    the map: when its counts move, the drift is a total, not a case.
+    Pure, and split from the file read, so --self-test can plant each stale shape."""
+    rows = {}
+    for line in text.splitlines():
+        if not line.startswith("| `"):
+            continue
+        end = line.find("`", 3)
+        if end < 0:
+            continue
+        path = line[3:end]
+        if not path.endswith(".txt"):
+            continue
+        rows.setdefault(path, []).append(line)
+    return rows
+
+
+def index_staleness(have, want):
+    """"stale" in words: what the committed index says that the cases do not, and
+    the other way round (#1386). Returns None when they agree."""
+    if have == want:
+        return None
+    a, b = index_row_lines(have), index_row_lines(want)
+    added = [p for p in sorted(b) if p not in a]
+    gone = [p for p in sorted(a) if p not in b]
+    changed = [p for p in sorted(b) if p in a and a[p] != b[p]]
+    parts = []
+    for what, paths in (("case not indexed", added), ("index row for a case that is gone", gone),
+                        ("claim/kind moved", changed)):
+        if paths:
+            parts.append("%s: %s%s" % (what, ", ".join(paths[:4]),
+                                       "" if len(paths) <= 4 else " (+%d more)" % (len(paths) - 4)))
+    # A row-for-row match with a different text means the counts or a heading moved.
+    detail = "; ".join(parts) if parts else "totals or headings moved"
+    return "e2e/INDEX.md is stale; run: python3 e2e/index.py -- %s" % detail
+
+
+def index_staleness_note():
+    """#1386: `make e2e`, `make e2e-all` and `make test` all run `index.py --check`,
+    but the habit in QWEN.md is the bare `python3 e2e/run.py '<name>'`, which runs
+    none of them. So a new case looks fine locally and reddens the push hours later,
+    several steps from the thing that caused it (that is exactly what happened to
+    5bb9a071: run 72's `no-compiler gates` job died on the stale index). The runner
+    already knows both sides, so it says so -- as a note, not a verdict: which cases
+    deserve a run stays the caller's business, and CI keeps the hard gate."""
+    try:
+        import index as e2e_index    # lazy: index.py imports run, so top level is circular
+        want = e2e_index.render(e2e_index.collect())
+    except Exception as exc:         # a missing note is never worth breaking a run
+        return "note: e2e/INDEX.md not checked (%s: %s)" % (type(exc).__name__, exc)
+    try:
+        have = open(os.path.join(REPO_ROOT, "e2e", "INDEX.md"), encoding="utf-8").read()
+    except OSError:
+        have = ""
+    stale = index_staleness(have, want)
+    return None if stale is None else "note: " + stale
+
+
 HISTORY_FIELDS = ["datetime_utc", "commit", "dirty", "renderer", "game",
                   "jobs", "cases", "n", "passed", "failed", "run_duration_s",
                   "run_dir"]
@@ -4990,6 +5054,32 @@ def self_test():
         _, missed_all = select_cases([real], [])
         if missed_all:
             fails.append("no selectors produced a missed list %r" % (missed_all,))
+
+    # #1386: a new case with no INDEX.md row reddens CI and nothing local. The runner
+    # walks the case files anyway, so it names the drift -- and the shapes it must
+    # name are planted here rather than trusted.
+    have = ("| case | kind | pins |\n|---|---|---|\n"
+            "| `flight/1-a.txt` | invariant | keeps working |\n"
+            "| `flight/2-b.txt` | golden | pins 3.0 |\n")
+    if index_staleness(have, have) is not None:
+        fails.append("a current index reported itself stale")
+    want = ("| case | kind | pins |\n|---|---|---|\n"
+            "| `flight/1-a.txt` | invariant | keeps working, now at 4 degrees |\n"
+            "| `flight/3-c.txt` | golden | pins 4.0 |\n")
+    note = index_staleness(have, want) or ""
+    for named in ("flight/3-c.txt", "flight/2-b.txt", "flight/1-a.txt"):
+        if named not in note:
+            fails.append("a stale index did not name %s: %r" % (named, note))
+    if "totals or headings moved" not in (index_staleness(
+            "| x |\n| `flight/1-a.txt` | golden | ok |\n",
+            "| y |\n| `flight/1-a.txt` | golden | ok |\n") or ""):
+        fails.append("a drift with every row intact went unnamed")
+    # The legend rows carry backticks too; a total changing must not read as a case
+    # appearing and vanishing.
+    if "totals or headings moved" not in (index_staleness(
+            "| `golden` | tuned numbers | 9 |\n", "| `golden` | tuned numbers | 10 |\n")
+            or ""):
+        fails.append("the kind legend read as case drift")
     if fails:
         for f in fails:
             print("SELF-TEST FAIL: %s" % f)
@@ -5018,7 +5108,9 @@ def self_test():
           "compare_runs() ignores only the process's own timing and names both a "
           "world-row disagreement and a run that came back short; the CHECK "
           "allowlist carries sorted/tuple/range and still refuses "
-          "open/exec/__import__")
+          "open/exec/__import__; a stale e2e/INDEX.md named by the runner that walked "
+          "the cases -- case added, case gone, claim moved, totals-only, and the kind "
+          "legend not mistakable for a case")
     return 0
 
 
@@ -5151,6 +5243,9 @@ def main():
     if run_dir is not None:
         print("logs:    %s" % run_dir)
         print("history: %s" % history)
+    stale = index_staleness_note()
+    if stale:
+        warn(stale)
     # verdict_counts(), not r[2]: a KNOWN-RED case's r[2] is True because its
     # CHECKs went red as designed, and a stale witness's is False because they
     # went green (#1330). Only `failed` is the exit code's business.
