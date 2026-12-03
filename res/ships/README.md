@@ -160,6 +160,7 @@ sign change. Measured 2026_12_03, posed level, plates at their authored trim:
 | `xr2` | 8500 m, 139.7 m/s (M 0.45) | **+3.02 deg** | **2.08** | 2.543 + 0.395 + 0.472 = 3.410 m2 | +0.678 |
 | `xr2` | 8500 m, 93.1 m/s (M 0.3) | +2.98 deg | 1.98 | 2.531 + 0.393 + 0.408 = 3.332 m2 | +0.678 |
 | `heavy_asp` | 8500 m, 93.1 m/s (M 0.3) | 0 (symmetric) | 0 (peak 0.76 at +20) | 70.612 + 0 + 0 = 70.612 m2 | none -- the column dashes |
+| `liftbody` | 8500 m, 93.1 m/s (M 0.3) | **none -- `tauP` > 0 at every asked α** | 1.02 at ±20 | 0.238 + 0 + 0 = 0.238 m2 (at α 0, on A 1.98) | ±0.0033 at ±20, flipping sign with α |
 
 The brackets, so the angles above are not assertions: `skiff_trim` reads tauP -0.98 N m
 at +4.76 and +32.48 N m at +4.80; `skiff` reads -3.09 at +2.45 and +38.92 at +2.50; the
@@ -169,6 +170,24 @@ this airframe's whole lift slope by 6.8% from M 0.3 to M 0.45 while the trim's l
 not follow it, so the same authored trim lands the hull a couple of hundredths later at
 the faster speed. Nothing in the fleet records said that until the tunnel had to bracket
 both.
+
+`liftbody` is in this table because it is shipped content (#1097, in two sizes since
+#1231) and this file is the design record, not the flyable list. Its row is #1369 in one
+line: there is no zero-moment angle to bracket, because `tauP` is positive at every asked
+α in −30..+50 and **even** in α (+32.76 N m at both −30 and +30, +1.83 at 0) -- a couple
+that does not change sign with attitude is not a spring, whatever its size. Its static
+margin is ±0.0033 m at ±20 deg and flips sign with α, so any positive α is already
+diverging; and `CpL` equals `FormCp` to the last digit on every row, so the column a
+player would read for the lifting centre is quoting the form-drag centre (#1373). Its best
+glide, L/D 1.02 at ±20 deg, is the #1107 pair's solved 1.03 arriving from an independent
+direction -- the fit is good, the trim is what is missing. Hands-off it turns itself over
+in ~50 s, which `flight/1097-a` pins as shipped behaviour.
+
+`res/ships/two_hulls.json` is NOT a design row and has no place in the table above: it is
+`testship`-hidden and exists so #1380 has an arrangement to ask -- `liftbody_4m` with
+`liftbody_2m` bolted below, 196 kg, SM −0.183333 m at level flight, held red by
+`flight/1380-a` and green-gated by `flight/1380-b` for net damping. If its numbers ever
+look like a design row, the mistake is in the geometry, not the file.
 
 The bill column is the three terms the law computes, and on three of these hulls they add
 up to the ship-wide `CdA=` exactly -- to below the printed precision on all 18 skiff rows

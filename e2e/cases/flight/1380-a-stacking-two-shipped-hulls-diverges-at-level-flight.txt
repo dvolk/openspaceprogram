@@ -19,11 +19,12 @@
 #          0         +1.83     -0.183333    0.0000     0.0000     0.2376   1.98
 #        +30      +2096.63     -0.003838    2.3362     0.6272     3.0112   6.92
 #
-# AT LEVEL FLIGHT THE STACK IS DIVERGING: SM -0.183 m, an order of magnitude worse than
-# the single hull it is built from, which reads -9.8e-13 there -- not "nearly stable",
-# arithmetically neutral, because a lone hull's lift acts at its own centroid, which IS
-# its lever-zero. That is the shape of this ticket: the margin is an ARRANGEMENT property,
-# so no per-def ceiling can police it, and the gate has to be asked of the airframe.
+# AT LEVEL FLIGHT THE STACK IS DIVERGING: SM -0.183 m against the -9.8e-13 of the single
+# hull it is built from -- eleven orders of magnitude, and the comparison is qualitative
+# rather than arithmetic: the lone hull is not "nearly stable", it is arithmetically
+# neutral, because its lift acts at its own centroid, which IS its lever-zero. That is the
+# shape of this ticket: the margin is an ARRANGEMENT property, so no per-def ceiling can
+# police it, and the gate has to be asked of the airframe.
 #
 # THE 2 kN m IS NOT THE HULL LIFTING, and that fact is why this case exists before any
 # guard does. --hull-lift-scale 0 (#1378) bills no hull lift at all; on this same stack it
@@ -36,9 +37,14 @@
 #
 # What hull lift owns is the sign of the margin, and the difficulty dial cannot wash it
 # out: at scale 0 CLa is 0 in every row and SM DASHES (the pair refuses to quote a centre
-# for a hull that bills nothing), and at 1x and 2x SM reads the SAME -0.183333, because the
-# dial multiplies every term of LiftSlopeSum by one k and leaves the weighted centre
-# exactly where it was. Geometry is the only lever. Couple as fuel, margin as ignition.
+# for a hull that bills nothing), and at 1x and 2x SM reads the SAME -0.183333. That
+# invariance is specific to this fixture: its ONLY slope terms are the hulls', so the dial
+# multiplies every term of LiftSlopeSum by one k and the weighted centre cannot move. On a
+# hull that also carries surfaces the dial does walk the margin -- it scales only the hull
+# subset -- which tests/test_aerosweep.cpp::test_hull_lift_dial_walks_the_margin_with_surfaces
+# pins (+1.666667 at 0x, +1.639477 at 1x, +1.613017 at 2x). Either way it is not an escape
+# hatch: it moves the number, it does not sign-flip a diverging stack. Geometry is the
+# lever. Couple as fuel, margin as ignition.
 #
 # WHAT THIS CASE PINS. The lift kernel's shape (no force at alpha 0, all the slope), the
 # couple's carrier (SideCdA/CdA up at broadside, and tauP near-antisymmetric -- a couple

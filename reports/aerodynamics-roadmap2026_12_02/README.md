@@ -121,8 +121,10 @@ was first written; `liftbody_2m` joined since).
 - **75** are hulls (tanks, adapters, engines, capsules, pods, cargo, probes, legs, RTGs).
   All but those two are pure drag bodies by authorship.
 
-Re-derive any of the five counts above with
-`python3 -c "import json;p=json.load(open('res/data/parts.json'))['parts'];print(len(p),sum(bool(x.get('lift_area') or x.get('control_area')) for x in p),sum(bool(x.get('body_lift')) for x in p),sum(bool(x.get('drag_forward_sup') or x.get('drag_side_sup') or x.get('drag_backward_sup')) for x in p))"`.
+Re-derive the five counts above — the command prints four numbers, and the 75-hull row is
+the first minus the second — with
+`python3 -c "import json;p=json.load(open('res/data/parts.json'))['parts'];print(len(p),sum(bool(x.get('lift_area') or x.get('control_area')) for x in p),sum(bool(x.get('body_lift')) for x in p),sum(bool(x.get('drag_forward_sup') or x.get('drag_side_sup') or x.get('drag_backward_sup')) for x in p))"`,
+which reads `86 11 2 62` today.
 
 And measured, today, on the ships we ship:
 
@@ -152,8 +154,12 @@ thing in the whole catalogue that does is a part the VAB palette admits is a fix
    the first draft took to mean the damping there is negligible, and **#1377 measured that
    wrong**: a hull at the centre of a 51-part stack still rides the other parts' `ω×r`, and the
    hull-lift kernel's own damping share is **−8.7e4 N·m per rad/s** at α 0 on `heavy_asp`,
-   lifting the total from −3.7e5 to −4.6e5 (`--sweep-rate`). Hull lift lands where the *first*
-   moment of the distribution cancels. That is a static-margin problem, not a damping one.
+   lifting the total from −3.7e5 to −4.6e5 (`--sweep-rate`). Those three figures are one scratch
+   catalogue: every hull def at `body_lift` **1.0**. The restatements below re-derive the same
+   thing at the shipped hulls' 0.65, where the share is −5.65e4 and the total −4.29e5 — the
+   sign and the lesson are the same, the numbers are not interchangeable. Hull lift lands where
+   the *first* moment of the distribution cancels. That is a static-margin problem, not a
+   damping one.
 2. **Coverage is mostly by authorship, not physics.** The law exists; the opt-in does not.
    That is the single biggest realism hole in the subsonic end and §3 quantifies it. One
    caveat worth carrying with the one-liner: for thick sections the *kernel* is also wrong
@@ -272,7 +278,9 @@ That gives two arithmetic tests, both already enforced by
 Those two numbers now run in the unit suite: `tests/test_aerosweep.cpp`'s
 `test_the_lifting_body_pair_is_fitted` reads `res/data/parts.json` and answers both halves per
 opted-in def on every `make test`. (`tmp/night14/coverage_math.py` produced the original table;
-it is gitignored, which is #1214's remaining half. The output and my reading are
+it stayed in gitignored `tmp/` and has since been retired — the live form is the test named above
+and #1214 closed on 2026-12-03 with its tool half promoted to `utils/aero_faceprobe.cpp`. The
+output and my reading are
 `findings/05-lift-coverage-math.md`.) The headlines:
 
 - Of 74 hull parts — the count as catalogued 2026-12-02, 75 now: **19 inside** the plate band (at 1.20: adapters, engines, ladders, jets,
@@ -535,7 +543,10 @@ lands and the numbers are still unrestated.
 (`--aero-sweep`, since extended with a `rate_ask` axis by #1377), the chined lifting body is a
 palette part in two sizes, and the shipped polars are pinned (#1375). Two of the folded items
 did not land: the per-part force dump that names the law **or** one of the twelve exclusion
-reasons, which rides #1353; and `coverage_math.py`, still gitignored. #1354 reads closable —
+reasons, which rides #1353; and `coverage_math.py`, which stayed in `tmp/` and has now been
+retired rather than promoted — its pair arithmetic is what
+`test_aerosweep::test_the_lifting_body_pair_is_fitted` answers per def on every `make test`, so
+promoting the script would have added a second place to be wrong. #1354 closed on 2026-12-03:
 the binding rules now live in `docs/aero.md`.
 
 The goal is not a new force. It is that a change to a force produces a diff someone reads and
@@ -618,10 +629,17 @@ Order inside the stage:
    **Decided 2026-12-03, and it is neither option offered here:** the kernel bills
    `visible` — the silhouette the part shows *this instant* — so a thick section's low-alpha
    hull lift goes like α, not α². The fineness variable the blend would have had to carry is
-   now a measured per-def number, `A(0)/A(90)`, and it runs 0.20 (`ladder`) to 4.87
-   (`nose_cap`) across the catalogue, which is why no single plate coefficient prices both.
-   Re-billing on the broadside was the other candidate and is the worse one: it moves up to
-   3.3× of a slender part's hull lift onto the parts carrying the longest lever.
+   now a measured per-def number, printed by `make aero-faceprobe` (`aero_faceprobe --part NAME`)
+   as the `fwd` (flow → −Z, α 0) and `side` (flow → −X, α 90) `proj` silhouette columns. Across
+   the 85 defs that carry a mesh `fwd/side` runs **0.050** (`ladder`: 0.04 m² head-on, 0.80
+   broadside) to **6.24** (the r1.5-and-up discs — `nose_cap`, `mono_tank_r1.5`,
+   `decoupler_r1.5`; the shipped `liftbody_4m` sits at 1.98 / 1.32 = 1.50), which is
+   why no single plate coefficient prices both. Re-billing on the broadside was the other
+   candidate and is the worse one: it would move each part's bill by `side/fwd`, from 0.16 on the
+   discs to **20 on a ladder** — the biggest lift bills would land on the thinnest parts, which
+   carry the longest lever.
+   *(Corrected 2026-12-03 after review: this paragraph read 0.20 → 4.87 with "3.3×", figures that
+   do not reproduce, and printed no command beside them — the failure mode §4.2 names.)*
    `docs/aero.md` carries the law; `test_aerosweep`'s pair test carries the enforcement. The
    issue stays open for its other half — the per-family anchor.
 2. **A bound on the moment, not a damping law — before family #1.** This step is what the
@@ -654,8 +672,10 @@ Order inside the stage:
    And nothing quotes or gates **net** damping today: `SM` has a column and a band,
    `dtauP/drate` had neither until `--sweep-rate` landed. So the exit criterion below needs a
    companion, not a new force. **Landed 2026-12-03 as
-   `e2e/cases/flight/1380-b-…`:** on the first lifting arrangement in the repo
-   (`res/ships/two_hulls.json`) `dtauP/drate` is negative at every attitude from 0° to 80°
+   `e2e/cases/flight/1380-b-…`:** on `res/ships/two_hulls.json` — the repo's first two-hull
+   stack, not its first lifting arrangement (`res/ships/liftbody.json` has been committed since
+   #1097; a lone hull's own hull terms sit at their lever-zero) — `dtauP/drate` is negative at
+   every attitude from 0° to 80°
    (−134.1 level, −27.2 broadside) and weakens monotonically. Mutation-checked by dropping
    `glm::cross(w, r)` from `localFlow`, which reddens five of its checks. On the same method
    a lone hull contributes **nothing** (−0.0 at every attitude and every scale), so the brake
@@ -1016,13 +1036,23 @@ did not land is the gate. What is left, in order:
    #1380's pinned `SM`: incidence/trim, a smaller anchor, or a section change.
    `flight/1097-a` pins the runaway today and `flight/1380-a` pins the stack's margin, so a
    real fix greens one on purpose and reddens the other to be updated.
+   *Amended 2026-12-03: the cause is measured, and it is none of the three options as framed.*
+   `--hull-lift-scale` leaves the single hull's `tauP` **bit-identical** at 0x, 1x and 2x, so the
+   couple is not hull lift and no anchor change touches it. The arm is the shipped section's own
+   area centroid, `y = −0.003535 m`, and `tauP / (q·CdA)` at α 0 is 3.53 mm — a 3.5 mm authoring
+   slip in `res/meshes/liftbody_4m.obj`. Putting the chin line on the mid-plane zeroes the couple
+   at every attitude while leaving `CdA`, `A` and `SideCdA` identical to shipped, so the #1107
+   pair holds. What it does **not** buy is hands-off stability: a wingless one-part hull's
+   restoring is zero by construction (`vehicle.cpp:5356`), so weathervane arm vs tail vs SAS is a
+   separate decision that should not be taken implicitly inside a bug fix.
 3. **R1's first family opt-in** — boxy/probe parts — with the drag re-fit in the same commit
    (§5 R1 step 5), each family carrying its polar diff and its SM, L/D and `dtauP/drate` deltas
    on `skiff_trim`/`xr2`/`heavy_asp`.
-4. **R0's two stragglers, whenever they are cheap:** the per-part force dump naming the law or
-   one of the twelve exclusion reasons (the actionable half of #1353), and `coverage_math.py`
-   out of gitignored `tmp/` — #1214's remaining half, since the pair math already lives in
-   `test_aerosweep`. Close #1354: the binding rules are in `docs/aero.md` now.
+4. **R0's one remaining straggler, whenever it is cheap:** the per-part force dump naming the
+   law or one of the twelve exclusion reasons (the actionable half of #1353). The other straggler
+   is gone — `coverage_math.py` was retired rather than promoted (its math lives in
+   `test_aerosweep`), and #1354 and #1214 both closed on 2026-12-03, #1214's tool half landing
+   as `utils/aero_faceprobe.cpp` / `make aero-faceprobe`.
 
 That ordering is this report's own doctrine — bounded and measurable before fidelity — applied
 to a stage that turned out to have a wrong prerequisite in it.

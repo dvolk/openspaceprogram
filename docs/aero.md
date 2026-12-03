@@ -106,11 +106,16 @@ returns to trim.
 The kernel bills `visible`, the silhouette the part shows THIS instant, so a thick section's
 low-alpha hull lift goes like alpha, not alpha squared (#1141, decided 2026-12-03). The extra is
 the part's thickness, which a flat plate — `A(0) = 0` — cannot have, so `2 sin^2 a` is only a
-yardstick at the broadside peak, never per alpha. `A(0)/A(90)`, thickness over planform, is ONE
-number per def and is the fineness variable any per-family band must be a function of: measured
-across the catalogue it runs 0.20 (`ladder`) to 4.87 (`nose_cap`), so no single plate coefficient
-prices both. Re-billing on the broadside was the other option and is the worse one — it moves up to
-3.3x of a slender part's hull lift onto the longest parts, which carry the longest lever.
+yardstick at the broadside peak, never per alpha. The fineness ratio is ONE
+number per def, and any per-family band has to be a function of it. The face probe prints both
+ends: `make aero-faceprobe`, then `build/linux-v2-znver3/tools/aero_faceprobe --part NAME` gives
+the `fwd` (flow → −Z, i.e. α 0) and `side` (flow → −X, α 90) `proj` silhouette columns. Across
+the 85 defs that carry a mesh `fwd/side` runs **0.050** (`ladder`: 0.04 m² head-on against 0.80
+broadside) to **6.24** (every r1.5-and-up disc — `nose_cap`, `mono_tank_r1.5`, `decoupler_r1.5`),
+so no single plate coefficient prices both. Re-billing on the broadside was the other option and
+is the worse one: it would move each part's bill by `side/fwd`, which runs 0.16 on the discs to
+**20 on a ladder** — the biggest lift bills would land on the thinnest parts, which carry the
+longest lever.
 
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution
@@ -138,14 +143,15 @@ nothing.
 `dtauP/drate` (the wind tunnel's `--sweep-rate` axis, #1377) stays negative on every attitude
 `res/ships/two_hulls.json` is swept at — −134.1 N·m per rad/s level, −27.2 broadside, weakening
 monotonically — which is what `e2e/cases/flight/1380-b-…` holds; dropping `glm::cross(w, r)` from
-`drag.h::localFlow` reddens five of its checks. The hull kernel's OWN share of that slope turns
+`drag.h::localFlow` reddens exactly five of its checks — the `tauP` ordering, both
+`dtauP/drate` bands, the monotonic-weakening check, and `SideCdA > 0` on the rate rows.
+The hull kernel's OWN share of that slope turns
 positive between 60° and 80° alpha (`sinα·cosα` inverts past its 45° peak and the law has no stall
 shape): with 70 of 86 defs opted in at 0.65 the share runs −5.65e4 at α 0, −2.3e3 at 60°, +1.14e4
 at 80°, against a net of −2.61e5 — damping by a factor of 23. The recipe for that catalogue is in
 the case file, because a pump band nobody can re-derive is a band nobody can enter on purpose. A
 lone hull books −0.0 at every attitude and every scale, so this brake — like the static margin
 (#1380) — belongs to the arrangement and not to the def.
-
 
 ### Control budget: how authority is spelled
 

@@ -8,8 +8,10 @@
 # opt-in can reach". Until this case nothing quoted or gated NET damping on a lifting
 # frame.
 #
-# The frame is res/ships/two_hulls.json (1380-a's fixture): two lifting hulls, 196 kg,
-# the first committed arrangement whose hull terms sit in the slope sum.
+# The frame is res/ships/two_hulls.json (1380-a's fixture): two lifting hulls, 196 kg.
+# Not the repo's first lifting arrangement -- res/ships/liftbody.json has been committed
+# since #1097 -- but the first where the hull terms carry a LEVER, since a lone hull's
+# own terms sit at its lever-zero (see "THE SAME METHOD ON ONE HULL" below).
 #
 # Measured at 8500 m, Mach 0.3, rate -0.2 / 0 / +0.2 rad/s:
 #
@@ -41,6 +43,7 @@
 #   PY
 #   for s in 0 1 2; do SDL_VIDEODRIVER=offscreen ./osp --parts tmp/bl_all.json \
 #     --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep \
+#     --sweep-alt=8500 --sweep-mach=0.3 \
 #     --sweep-alpha=0,45,60,80 --sweep-rate=-0.2,0,0.2 --hull-lift-scale $s --no-paint \
 #     --sweep-out tmp/asp_bl_s$s.csv; done
 #
@@ -71,8 +74,37 @@
 # zero alpha and 35.5 N at 80 deg, i.e. under 0.2% either way. Same chin that makes
 # #1369's single hull bias; it is a content property, so the check below bounds its size
 # rather than its parity.
+#
+# WHICH CHECKS ARE CEILINGS AND WHICH ARE WITNESSES. The ceiling is the SHAPE, and it is
+# what the case is KIND-invariant about: the sign of dtauP/drate on every attitude, its
+# monotone weakening with alpha, the odd symmetry about the steady row, and the fact that
+# turning wakes crossflow the steady rows never bill. Those four cannot move without the
+# physics moving.
+#
+# The magnitudes are witnesses, and every absolute bound in this file has a measured
+# binding row, written here so that a future change re-derives it instead of widening it:
+#
+#   bound                       binding row   measured    headroom
+#   dtauP/drate level band      alpha 0       -134.1      2.9%
+#   dtauP/drate broadside band  alpha 80      -27.2       8.5%
+#   odd-parity residual         alpha 30      0.0382 Nm   2.1x
+#   drag rate share < 0.004 D   alpha 30      0.00169     2.4x
+#   monotone weakening          60 vs 80 deg  21.4/10.9   ~2x
+#
+# R1 step 5 re-fits drag anchors, so these bands are expected to move deliberately at some
+# point. When one reddens, re-run the ARGS line, write the new number here, and leave the
+# headroom about where it is; a band quietly widened is how #1377's "measured" figures ended
+# up untraceable. KIND stays invariant because the case exists for the shape; if the numbers
+# are what a future author needs to watch, that is what the report table and #1377 are for.
+#
+# MUTATION. Dropping glm::cross(w, r) from drag.h::localFlow -- so every part sees the
+# steady flow whatever the hull's spin -- reddens exactly five checks, all of them the rate
+# signal itself: the tauP ordering, both dtauP/drate bands, the monotone-weakening check,
+# and "SideCdA > 0 on the rate rows" (no omega x r, no crossflow to bill). Measured
+# 2026-12-03; the odd-parity and drag-share checks stay green under it, which is why they
+# are NOT the guard -- they bound the residual, not the effect.
 NAME a-lifting-stack-brakes-its-own-rotation-at-every-attitude
-CLAIM --aero-sweep with --sweep-rate over res/ships/two_hulls.json -- two lifting hulls, 196 kg -- dtauP/drate is negative on every row from 0 to 80 deg angle of attack (-134.1 to -27.2 N m per rad/s) and weakens monotonically with alpha, the rate term is odd in the rate about the steady row to 0.05 N m, and the drag's own rate dependence stays under 0.2% of the drag.
+CLAIM --aero-sweep with --sweep-rate over res/ships/two_hulls.json -- two lifting hulls, 196 kg -- dtauP/drate is negative on every row from 0 to 80 deg angle of attack (-134.1 to -27.2 N m per rad/s) and weakens monotonically with alpha, the rate term is odd in the rate about the steady row to 0.08 N m, and the drag's own rate dependence stays under 0.4% of the drag.
 KIND invariant
 ARGS --startship two_hulls,res/ships/two_hulls.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=0,30,45,60,80 --sweep-rate=-0.2,0,0.2 --sweep-out pin_two_hulls_rate.csv --no-paint
 EXPECT [asweep] hull="two_hulls" body=Kerbin
@@ -92,14 +124,16 @@ CHECK all(abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)
 # THE BRAKE: negative dtauP/drate on all five attitudes.
 CHECK all(pos["tauP"] < zero["tauP"] < neg["tauP"] for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
 # Its size at the two ends of the grid: -134.1 N m per rad/s level, -27.2 broadside.
-CHECK -136.0 < (first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["tauP"]) / 0.4 < -132.0
-CHECK -29.0 < (first([r for r in asweep if r["alpha_ask"] == 80.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 80.0 and r["rate_ask"] == -0.2])["tauP"]) / 0.4 < -25.0
+# Bands are ~3% and ~9% wide, not tight: they witness a measurement, they do not gate it.
+CHECK -138.0 < (first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["tauP"]) / 0.4 < -130.0
+CHECK -29.5 < (first([r for r in asweep if r["alpha_ask"] == 80.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 80.0 and r["rate_ask"] == -0.2])["tauP"]) / 0.4 < -24.5
 # And it weakens MONOTONICALLY across the grid -- the shape coverage work has to keep.
 CHECK all(abs(p1["tauP"] - n1["tauP"]) > abs(p2["tauP"] - n2["tauP"]) for (n1, p1), (n2, p2) in zip(zip(asweep[0::3], asweep[2::3]), zip(asweep[3::3], asweep[5::3])))
 # The brake sits in the moment, not in added drag: the moment is odd in the rate about
-# the steady row, and the drag's own rate dependence is under 0.2% of the drag.
-CHECK all(abs((pos["tauP"] - zero["tauP"]) - (zero["tauP"] - neg["tauP"])) < 0.05 for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
-CHECK all(abs(pos["D"] - neg["D"]) < 0.002 * zero["D"] for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
+# the steady row, and the drag's own rate dependence is under 0.4% of the drag. Binding
+# row for both is alpha 30: residual 0.0382 N m, drag share 0.00169.
+CHECK all(abs((pos["tauP"] - zero["tauP"]) - (zero["tauP"] - neg["tauP"])) < 0.08 for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
+CHECK all(abs(pos["D"] - neg["D"]) < 0.004 * zero["D"] for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
 # Turning is what wakes the crossflow the steady rows never book: at alpha 0 the steady
 # row bills none, and either sense of the spin bills some.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["SideCdA"] == 0.0

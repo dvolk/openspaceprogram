@@ -192,13 +192,17 @@ static void test_empty_build(const Fixture &f) {
    This case asserts the ABSENCE on purpose: it is the witness that the airframe half of
    #1380's gate cannot live here until buildStability grows hull lift, which needs a
    silhouette at build time (the aero memo's mesh projection) and is #1108's work, not
-   this file's. When that lands, this reddens, and the right replacement is the real
-   assertion -- SM >= 0 on this stack, against the flight row.
+   this file's. Scope it precisely, though: what this pins is buildStability, not the Aero
+   card. If #1108 lands by computing a build-time silhouette somewhere else and feeding the
+   readout directly, this stays green while the readout improves -- so the readout boundary
+   needs its own witness at the e2e level when that work lands, and #1108 carries the note.
+   If instead the hull terms grow INSIDE this loop, this reddens, and the right replacement
+   is the real assertion -- SM >= 0 on this stack, against the flight row.
    And it must be grown, not shoehorned. Measured with a mutant that fed body_lift
    through the SURFACE path here (lift_area := 1.0, cl := body_lift): two_hulls then reads
    slope 1.30 and margin +0.6417 m -- the opposite sign from the -0.1833 m the flight pass
    prints for the same stack, because a hull's lift acts at its PROJECTED silhouette
-   centroid (vehicle.cpp:5355) under a sin cos kernel, not at its bolt under a lifting-line
+   centroid (vehicle.cpp:5356) under a sin cos kernel, not at its bolt under a lifting-line
    one. A readout built that way would be worse than the dash it replaced. */
 static void test_a_lifting_hull_is_outside_the_build_readout(const Fixture &f) {
     const BuildShip bs = f.build("res/ships/two_hulls.json");
