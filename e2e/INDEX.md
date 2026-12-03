@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 572 |
+| `invariant` | a behaviour or a player route the game must keep | 573 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 82 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **678** |
+| | **total** | **679** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (272)
+## flight (273)
 
 | case | kind | pins |
 |---|---|---|
@@ -298,6 +298,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1346-a-earth-approach-gates-keep-their-vocabulary-at-145-km.txt` | invariant | A hull 145 km out from an Earth airfield, sitting on its 3 deg path, gets the full ten-gate ladder -- 20 km rungs, 4 x 2 km squares, the rung 13.8 % of its range, and its lit gate 2.6 half-widths away, which is the same picture (42 deg) a Kerbin hull sees at 2.6 half-widths -- so the ladder's self-similarity is in ratio, measured in flight rather than from a probe. |
 | `flight/1347-a-the-eta-corner-counts-down-and-dashes-past-closest-approach.txt` | invariant | The HSI card's bottom-right corner counts an ETA down as the hull closes, is the range the card shows over that range's own rate, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing. |
 | `flight/1347-b-the-eta-corner-says-which-clock-day-a-leg-arrives-on.txt` | invariant | A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar. |
+| `flight/1353-a-the-force-ledger-names-who-paid-and-who-got-no-row.txt` | invariant | --force-log names the def behind every force row, and prints a row for every part that got no bill of its own naming the route that left it out -- so the ledger accounts for all 15 of xr2's defs across a gear latch, instead of only for the parts that happened to pay. |
 | `flight/1360-the-drag-row-carries-q-and-the-worst-q-it-has-stood-in.txt` | invariant | Every billed [drag] row prints q= equal to its own rho and tas, on the air-relative speed rather than the ground speed, and qpeak= is a running maximum over the hull's life rather than a second reading of the same instant. |
 | `flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull.txt` | invariant | --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement at any sideslip, every row closing on the force the pass billed, q equal to half rho v-squared at the asked air-relative Mach, the lift curve strictly rising with alpha in every slice and crossing zero in every slice, and sideslip loading the fin bill while the mirror torques reverse. |
 | `flight/1366-b-wind-tunnel-dashes-what-the-law-refused-to-measure.txt` | invariant | --aero-sweep at a flow the law cannot score writes "-" for exactly the cells the pass refused (aoa, beta, Cd, A, SideCdA, BodyCdA, CpL) and keeps numbers for the bills the parts paid outside that gate (Profile, Induced, CLa, SM, FormCp), which still move with the asked alpha. |

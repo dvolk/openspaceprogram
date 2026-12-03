@@ -2528,6 +2528,19 @@ public:
            other. */
         float alphaDeg = 0.0f;
         bool alphaValid = false;
+        /* WHO billed it (#1353). Carried as the def's own name rather than a part
+           index or a Part*: #1058 bans the index (a stage inside the same frame
+           reshuffles parts between recording and reading), and a Part* would outlive
+           the part it points at in exactly the same way. The catalogue's strings
+           outlive every substep of the session, so this is a snapshot by value in the
+           same sense as alphaDeg above -- it names the def that was billed, not a slot.
+           Null only where the law has no part to name: the hull's axial form drag
+           spells itself "(bodies_union)", because the silhouette partition splits that
+           force for the FormCp lever but never splits the force, and an induced-drag
+           sample that arrived without a lifting surface names nothing. Thrust, RCS and
+           ground rows do carry their part -- #1328's question lives in the difference
+           between those and the air rows. */
+        const char *part = nullptr;
     };
     /* kForceDrag is the hull's FORM drag at the center of pressure; the induced
        drag a lifting or steering surface pays for turning the flow (#462, #494)
@@ -2580,6 +2593,33 @@ public:
     }
     std::vector<ForceVec> lastForceVecs;
     bool recordForceVecs = false;
+    /* THE LEDGER'S OTHER HALF (#1353): a part that got no row of its own this substep,
+       with the route that left it without one. A force row answers "what pushed this
+       part"; this answers the question an author arrives with -- "I put a part on and
+       it never shows up, which law refused it?" Twelve routes can leave a part off the
+       ledger (reports/aerodynamics-roadmap2026_12_02 findings/01-force-pipeline.md S4
+       lists them against the code); the ones this row can name are the ones that are
+       properties of the part rather than of the whole ship's flow, and the sentence
+       comes from Vehicle::aeroSilenceWhy below. The common one is not a refusal at all:
+       an exposed part is priced, but inside the union's single axial force, which is
+       one row and wears no part name -- which is what cdA= beside it is for.
+       Named by def, like the force rows, and stamped with the MOUNT arm in the same
+       (port, up, nose) vocabulary -- that is what separates two parts sharing a def
+       without borrowing a part index, which #1058 bans. */
+    struct SilentVec {
+        glm::dvec3 pos;      // mount, rel COM at record time
+        const char *part;
+        const char *why;
+        float cdA;           // its share of the union's axial bill, m^2
+        float refused;       // [-] of this part's shadow the union hid (#1105)
+    };
+    std::vector<SilentVec> lastSilentVecs;
+    /* Which route, in the order the pass asks its own questions. Diagnosis only: it
+       reads no flow and changes no force, and the FACT it explains -- that the part
+       billed nothing -- comes from the pass's own per-part columns rather than from
+       here, so the two cannot disagree about what happened, only about which sentence
+       names it. */
+    const char *aeroSilenceWhy(const Part *p) const;
     /* #485: record each surface's own alpha/q (Part::aeroAlphaDeg, aeroQ). The
        LIFT loop already computes them, so recording there is free; the CONTROL
        loop's neutral early-out exists to NOT build the flow and mount frame for a
@@ -2591,7 +2631,7 @@ public:
     /* The per-substep boundary: the tick.cpp loop that runs the appliers
        opens every substep with this (named, so tests run the real thing). */
     void beginForceRecordSubstep() {
-        if(recordForceVecs) { lastForceVecs.clear(); }
+        if(recordForceVecs) { lastForceVecs.clear(); lastSilentVecs.clear(); }
     }
 
     /* Autopilot diagnostic (throttled; --slew-log). */

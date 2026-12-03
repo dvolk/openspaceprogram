@@ -879,24 +879,33 @@ FORCELOG_RE = re.compile(
     r"\[force\] t=([-\d.]+)s hull=\"([^\"]*)\" vecs=(\d+) aero=(\d+) other=(\d+)"
     r" aeroSum F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N"
     r" tau\(R/P/Y\)=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] Nm"
-    r" dF=([-\d.]+) N dTau=([-\d.]+) Nm"
+    r" dF=([-\d.]+) N dTau=([-\d.]+) Nm silent=(\d+)"
 )
-# One force of that ledger: the kind by name, the arm it was applied at, the force,
-# and the moment that arm buys. Kind names hold spaces, so the kind is everything
-# between the timestamp and arm=. A checker needs these because the header's dF= is
-# computed by the same code that computes the sum it is checked against: re-summing
-# the printed rows in Python is the only independent closure in the log.
-# One force of that ledger, printed under its header: the kind by name, the arm it
-# was applied at, the force, and the moment that arm buys. Kind names hold spaces, so
-# the kind is everything between the timestamp and arm=. A checker needs these because
-# the header's dF= is computed by the same code that computes the sum it is checked
-# against: re-summing the printed rows in Python is the only independent closure the
-# log offers.
+# One force of that ledger, printed under its header: the kind by name, WHO billed it,
+# the arm it was applied at, the force, and the moment that arm buys. Kind names hold
+# spaces, so the kind is everything between the timestamp and part=. The part field is
+# one token: a catalogue def name, "(bodies_union)" for the hull's axial form drag, or
+# "-" for a force that is not any one part's (#1353). A checker needs these because the
+# header's dF= is computed by the same code that computes the sum it is checked against:
+# re-summing the printed rows in Python is the only independent closure the log offers.
 FSROW_RE = re.compile(
-    r"\[force\] t=([-\d.]+)s\s+(.+?)\s+arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
+    r"\[force\] t=([-\d.]+)s\s+(.+?)\s+part=(\S+)\s+arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
     r" F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N \|F\|=([-\d.]+)"
     r" tauR=([-+\d.]+) tauP=([-+\d.]+) tauY=([-+\d.]+) Nm"
     r"(?: alpha=([-+\d.]+) deg)?"
+)
+# The rows behind the header that are not forces (#1353): a part that got no row of its
+# own, with the route that left it out. Same arm vocabulary as a force row -- the mount,
+# rel COM, on (port, up, nose) -- because that is what separates two parts sharing a def
+# name when a part index is banned (#1058). cdA= is its share of the union's axial bill
+# and refused= the fraction of its shadow the union hid; the why= text is the whole point
+# of the row, so it is captured rather than matched: a route's sentence may be reworded,
+# its being named at all may not. There is no $ here because these lines are matched
+# inside one big string, and without re.MULTILINE $ only means the end of THAT string.
+SILENT_RE = re.compile(
+    r"\[force\] t=([-\d.]+)s\s+no bill of its own\s+part=(\S+)\s+"
+    r"arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
+    r" cdA=([-\d.]+) refused=([-\d.]+) why=(.*)"
 )
 # --drag-log's control surfaces (src/tick.cpp): one [ctrl] line under each [drag]
 # line, one "name[index](axis)=±deg" term per surface the aero pass scored. It
@@ -1227,6 +1236,7 @@ ROW_PARSERS = [
     # otherwise walk past.
     ("forcelog", FORCELOG_RE, "world"),
     ("forcelogrow", FSROW_RE, "world"),
+    ("forcelogsilent", SILENT_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
     ("hsi", HSI_RE, "world"), ("gatehud", GATEHUD_RE, "world"),
@@ -2359,7 +2369,7 @@ def parse_forcelog(out):
     rows = []
     for m in FORCELOG_RE.finditer(out):
         (t, hull, vecs, aero, other, fr, fu, fnose, taur, taup, tauu,
-         df, dtau) = m.groups()
+         df, dtau, silent) = m.groups()
         rows.append({
             "t": float(t), "hull": hull,
             # How many forces the frame applied, split into the eight the aero pass
@@ -2377,6 +2387,10 @@ def parse_forcelog(out):
             # closures: the list printed above is the list the ship was pushed by, or
             # it is not, and no arrow overlay can answer that.
             "dF": float(df), "dTau": float(dtau),
+            # How many parts got no row of their own this tick (#1353). Counted with
+            # the forces, not against them: vecs + silent is how many of the hull's
+            # parts the ledger has a word for.
+            "silent": int(silent),
         })
     return rows
 
@@ -2384,10 +2398,14 @@ def parse_forcelog(out):
 def parse_forcelogrow(out):
     rows = []
     for m in FSROW_RE.finditer(out):
-        (t, kind, ax, ay, az, fx, fy, fz, mag, taur, taup, tauu,
+        (t, kind, part, ax, ay, az, fx, fy, fz, mag, taur, taup, tauu,
          alpha) = m.groups()
         rows.append({
             "t": float(t), "kind": kind,
+            # WHO billed this force (#1353): the catalogue def's name. Two gear_legs
+            # print the same name, so this identifies the type, not the instance --
+            # the arm is what separates instances.
+            "part": part,
             # Arm in metres from the COM, on (port, up, nose) -- [grndlog]'s arm=, so
             # the starboard main reads negative. Force components below are on
             # (right, up, nose) instead, which is [drag]'s vocabulary; the two first
@@ -2398,6 +2416,18 @@ def parse_forcelogrow(out):
             # The angle the surface read, when the row carried one: a gear or a tank
             # has no angle of attack, so this is None rather than 0.
             "alpha": None if alpha is None else float(alpha),
+        })
+    return rows
+
+
+def parse_forcesilent(out):
+    rows = []
+    for m in SILENT_RE.finditer(out):
+        (t, part, ax, ay, az, cda, refused, why) = m.groups()
+        rows.append({
+            "t": float(t), "part": part,
+            "armx": float(ax), "army": float(ay), "armz": float(az),
+            "cdA": float(cda), "refused": float(refused), "why": why,
         })
     return rows
 
@@ -3769,6 +3799,7 @@ def run_case(case):
     grndlog = parse_scoped(world, parse_grndlog)
     forcelog = parse_scoped(world, parse_forcelog)
     forcelogrow = parse_scoped(world, parse_forcelogrow)
+    forcelogsilent = parse_scoped(world, parse_forcesilent)
     fuel = parse_scoped(world, parse_fuel)
     drainlog = parse_scoped(world, parse_drainlog)
     power = parse_scoped(world, parse_power)
@@ -3828,6 +3859,7 @@ def run_case(case):
         "drag": drag, "shake": shake,
         "forcelog": forcelog,
         "forcelogrow": forcelogrow,
+        "forcelogsilent": forcelogsilent,
         "rec": rec,
         "asweep": asweep,
         "ctrl": ctrl,

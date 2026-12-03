@@ -1,0 +1,68 @@
+# The force ledger names who paid, and which route left the rest without a row (#1353)
+#
+# --force-log has printed one row per force since #1328 -- the law's name, the arm, the
+# force, the moment -- and never said WHO. That left the ledger useless for the question an
+# author actually arrives with: "I put a part on this ship and it shows up nowhere; which law
+# refused it?" #1353. The rows now carry `part=`, and under them the pass prints a row for
+# every part that got no bill of its own, naming the route that left it out.
+#
+# The name is the catalogue DEF, not a part index and not a Part*: #1058 bans the index -- a
+# stage inside the same frame reshuffles parts between recording and reading -- and a pointer
+# dangles the same way, while the catalogue's strings outlive the session. Two gear wheels
+# therefore print the same part= twice; the MOUNT arm separates them, which is why the silent
+# rows carry an arm in the same (port, up, nose) vocabulary as the force rows.
+#
+# Fixture: xr2 in flying-cruise, 27 parts / 15 defs, landing gear stowed with G at 3 s. One
+# tick each side of the latch:
+#
+#                                  geared (t 0.9-2.9)   stowed (t 3.9-5.9)
+#   force rows vecs=                     45                   42
+#   no-row rows silent=                    1                    4
+#   gear / gear_nose                      3 crossflow rows     3 rows naming #1305
+#   nose_cone_r1h3                    no row of its own    no row of its own (cdA 0.47-0.51)
+#
+# The stow is the interesting half: three force rows disappear and three no-row rows appear,
+# so the ledger keeps accounting for all 15 defs across a latch that changes which parts are
+# projected at all. And the nose cone shows what the row is mostly FOR: an exposed part is
+# priced -- cdA=0.5 m^2 of the union's axial bill -- but the union bills that once, at the
+# centre of pressure, so the part has no line of its own. The row says so instead of leaving
+# the reader to conclude the part is free.
+#
+# Nine claims, no tuned aero numbers. The counts (45/42/1/4) are the fixture's own bookkeeping:
+# they move only if a part is added to xr2 or a law starts/stops billing, and each CHECK names
+# which of those it is watching.
+#
+# MUTATION. Naming one bill site `nullptr` reddens 1 and 2 (a kind that stopped saying who
+# paid). Dropping the gearHidden route from aeroSilenceWhy reddens 7 (the stowed wheels name a
+# different sentence) while 6 keeps them out of the force rows -- which is why both halves are
+# asserted: the fact the bill left behind, and the sentence that names it.
+NAME force-ledger-names-who-paid-and-who-got-no-row
+CLAIM --force-log names the def behind every force row, and prints a row for every part that got no bill of its own naming the route that left it out -- so the ledger accounts for all 15 of xr2's defs across a gear latch, instead of only for the parts that happened to pay.
+KIND invariant
+ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-cruise
+ARGS --force-log --timeout 6 --no-paint --sim-press 3000,0,G
+EXPECT [force]
+FORBID error:
+CHECK len(forcelog) >= 5 and len(forcelogrow) > 0 and len(forcelogsilent) > 0
+# 1. No anonymous force row. The union's axial bill is the one row the law cannot name, and it
+#    spells itself rather than wearing a dash.
+CHECK all(r["part"] not in ("-", "?") for r in forcelogrow)
+CHECK all(sum(1 for r in forcelogrow if r["t"] == f["t"] and r["part"] == "(bodies_union)") == 1 for f in forcelog)
+# 2. Every def the hull is built from has a row under every header -- as a force, or as a
+#    refusal. This is the coverage half of #1353's exit criterion, and it is what the part
+#    column and the no-row rows are together for.
+CHECK all(all(any(r["part"] == d for r in forcelogrow if r["t"] == f["t"]) or any(s["part"] == d for s in forcelogsilent if s["t"] == f["t"]) for d in ("nose_cone_r1h3", "capsule_cyl_r1h2", "mono_tank_r1", "jet_tank_r1h5", "jet_tank_r1h1", "jet", "rcs_box", "wing", "wing_r0.7h1", "wing_r1h1", "aileron_r0.8h0.7", "elevator_r0.8h0.7", "rudder_r0.6h0.8", "gear", "gear_nose")) for f in forcelog)
+CHECK all(f["vecs"] + f["silent"] >= 27 for f in forcelog)
+# 3. The nose cone is the case the row exists for: priced inside the union (cdA is its share),
+#    nothing of its shadow hidden (refused 0), so the crossflow law -- the only one that
+#    charges a hull part on its own account -- has nothing to add. Facts, not the sentence.
+CHECK all(any(s["part"] == "nose_cone_r1h3" and s["cdA"] > 0.3 and s["refused"] < 0.01 for s in forcelogsilent if s["t"] == f["t"]) for f in forcelog)
+# 4. Geared: the three wheels bill crossflow, and nothing excuses them.
+CHECK all(sum(1 for r in forcelogrow if r["t"] == f["t"] and r["part"] in ("gear", "gear_nose") and r["kind"].startswith("crossflow")) == 3 for f in forcelog if f["t"] < 3.0)
+CHECK all(f["silent"] == 1 for f in forcelog if f["t"] < 3.0)
+# 5. Stowed (#1305): the same three parts leave the force rows AND arrive in the no-row rows
+#    naming the latch. The pair is the whole point -- a hull that quietly stopped billing a
+#    part without saying why is the bug this ticket is about.
+CHECK all(sum(1 for r in forcelogrow if r["t"] == f["t"] and r["part"] in ("gear", "gear_nose")) == 0 for f in forcelog if f["t"] > 3.0)
+CHECK all(sum(1 for s in forcelogsilent if s["t"] == f["t"] and s["part"] in ("gear", "gear_nose") and "1305" in s["why"] and s["cdA"] == 0.0) == 3 for f in forcelog if f["t"] > 3.0)
+CHECK all(f["silent"] == 4 for f in forcelog if f["t"] > 3.0)

@@ -2721,7 +2721,9 @@ void Vehicle::applyInducedDrag(Body *forceHull, double dragCd, glm::dvec3 &ftota
             s.part->aeroDragWatts += (float)(dragCd * s.q * s.area * cdi * vp);
         }
         if(record) {
-            lastForceVecs.push_back({ s.r, find, kForceInduced });
+            lastForceVecs.push_back({ s.r, find, kForceInduced, 0.0f, false,
+                                      (s.part != nullptr) ? s.part->def->name.c_str()
+                                                          : nullptr });
         }
     }
 }
@@ -4175,7 +4177,8 @@ void Vehicle::applyThrustForce(double h) {
         if(recordForceVecs) {
             // Same arm Bullet got; the drawer anchors it at the CURRENT COM
             // (see the ForceVec doc in vehicle.h).
-            lastForceVecs.push_back({ arm, ft, kForceThrust });
+            lastForceVecs.push_back({ arm, ft, kForceThrust,
+                                      0.0f, false, p->def->name.c_str() });
         }
     }
     lastThrustForce = ftotal;
@@ -5147,7 +5150,12 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             // The overlay sees drag AT THE CENTER OF PRESSURE: that offset
             // IS the weathervane story.
             if(recordForceVecs) {
-                lastForceVecs.push_back({ rcp, fdrag, kForceDrag });
+                /* The union's axial bill is not any one part's -- it is the shadow of
+                   all of them -- so it spells itself instead of wearing a part name
+                   the law does not have (#1353). One token, no space, so a reader can
+                   split the field the same way it splits a def name. */
+                lastForceVecs.push_back({ rcp, fdrag, kForceDrag,
+                                          0.0f, false, "(bodies_union)" });
             }
         }
         /* #1090: the partition onto the PARTS. Both columns are this substep's --
@@ -5375,7 +5383,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                             bodyArmCdA += bill * glm::dot(rCp, nose);
                             if(recordForceVecs) {
                                 lastForceVecs.push_back({ rCp, flift,
-                                                          kForceBodyLift });
+                                                          kForceBodyLift,
+                                                          0.0f, false,
+                                                          p->def->name.c_str() });
                             }
                         }
                         /* #1106: this part's d(force)/d(hull alpha) per unit q
@@ -5441,7 +5451,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                         lastSideCdA += cda;
                         sideArmCdA += cda * glm::dot(ri, nose);
                         if(recordForceVecs) {
-                            lastForceVecs.push_back({ ri, fside, kForceSide });
+                            lastForceVecs.push_back({ ri, fside, kForceSide,
+                                                      0.0f, false,
+                                                      p->def->name.c_str() });
                         }
                     }
                 }
@@ -5611,7 +5623,8 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             formCdA += cda;
             formCdArm += cda * glm::dot(ri, nose);
             if(recordForceVecs) {
-                lastForceVecs.push_back({ ri, fprof, kForceSurfDrag });
+                lastForceVecs.push_back({ ri, fprof, kForceSurfDrag,
+                                          0.0f, false, p->def->name.c_str() });
             }
         }
         /* + = the airframe's form drag sits AHEAD of the COM (an angle of attack
@@ -5654,7 +5667,8 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         moment += glm::cross(ri, fchute);
         ftotal += fchute;
         if(recordForceVecs) {
-            lastForceVecs.push_back({ ri, fchute, kForceChute });
+            lastForceVecs.push_back({ ri, fchute, kForceChute,
+                                      0.0f, false, p->def->name.c_str() });
         }
         lastChuteCdA += area;  // the EFFECTIVE (limited) area: the drag log
                                // then shows the limiter working.
@@ -5766,7 +5780,8 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         ftotal += flift;
         lift_total += flift;
         if(recordForceVecs) {
-            lastForceVecs.push_back({ ri, flift, kForceLift, p->aeroAlphaDeg, true });
+            lastForceVecs.push_back({ ri, flift, kForceLift, p->aeroAlphaDeg,
+                                      true, p->def->name.c_str() });
         }
         /* The price of that lift (#462) is billed per SYSTEM, after every surface
            has contributed (#556): the bill is CL_sys^2/(pi e AR_sys), and CL_sys
@@ -6004,7 +6019,8 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                steering. */
             attDel_.surfaces += glm::cross(ri, F);
             if(recordForceVecs) {
-                lastForceVecs.push_back({ ri, F, kForceCtrl, p->aeroAlphaDeg, pa.valid });
+                lastForceVecs.push_back({ ri, F, kForceCtrl, p->aeroAlphaDeg,
+                                          pa.valid, d->name.c_str() });
             }
             /* THE PRICE OF THAT DEFLECTION (#494), now billed per SYSTEM (#556). A
                steered surface turns the flow and pays induced drag for turning it,
@@ -6105,6 +6121,30 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     if(lastStaticValid) {
         lastStaticMargin = npSum.margin();
     }
+    /* THE PARTS WITH NO BILL OF THEIR OWN (#1353). The rows above name who paid and
+       under which law; these name who did not get a row, which is the half an author
+       arrives with: a part that shows up nowhere in the ledger looks unbilled, and
+       until now the only way to find out why was to read this pass.
+       The test is the pass's OWN per-part columns -- sideCdA (the crossflow bill, the
+       one law that charges a hull part on its own account) and the surface wattage
+       (the one column a surface's profile and induced bills both leave) -- each zeroed
+       at the head of every substep and rewritten on a silhouette chart HIT as well as
+       a MISS. Not formCdA: a part can hold a fat share of the axial bill and still
+       have no row, because the union's axial force is billed once, at the centre of
+       pressure, and never split. That is the common case this row exists for, and the
+       cdA= field beside it is what says so.
+       A deployed canopy counts as having its own row: it is not a collision shape, so
+       all three columns stay zero while the chute law bills it. */
+    if(recordForceVecs) {
+        for(Part *p : parts) {
+            if(p->sideCdA != 0.0f || p->aeroDragWatts != 0.0f) { continue; }
+            if(p->isChute() && p->chute == ChuteDeployed) { continue; }
+            lastSilentVecs.push_back({ partPosS(p) - com,
+                                       p->def != nullptr ? p->def->name.c_str() : "?",
+                                       aeroSilenceWhy(p),
+                                       p->formCdA, p->sideRefused });
+        }
+    }
     if(glm::length2(ftotal) <= 0.0) { return lastAeroForce; }
 
     // Same spurious-torque cancellation as applyThrustForce / applyGravity.
@@ -6113,6 +6153,49 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         ApplyTorque(hull, -glm::cross(dcom, ftotal));
     }
     return lastAeroForce;
+}
+
+/* Which route left this part unbilled (#1353), in the order the pass asks its own
+   questions: projectSilhouette's chain (no body, no convex hull, stowed gear, not a
+   body at all because it is a surface), then what the parts' own columns say about
+   shadow and authored coefficients, then the one route left. A part can match several;
+   the first match is the one the pass would have met first, and the rest sit behind it.
+   This EXPLAINS the chain rather than replacing it -- it reads no flow, allocates
+   nothing and cannot move a force -- but it is only as good as its keeping in step
+   with projectSilhouette above, which is what tests for this row watch. */
+const char *Vehicle::aeroSilenceWhy(const Part *p) const
+{
+    if(p->def == nullptr) {
+        return "no part definition: the pass has no coefficients to price it with";
+    }
+    if(p->body == nullptr) {
+        return "no collision body of its own: the silhouette law has nothing to project";
+    }
+    if(p->body->hullVerts.empty()) {
+        return "its collider is not a convex hull, so the silhouette law has no verts (#947)";
+    }
+    if(gearHidden(p)) {
+        return "stowed gear presents nothing to the air (#1305)";
+    }
+    if(isAeroSurface(p->def->lift_area, p->def->control_area)) {
+        return "a lifting or steering surface whose own bills came out zero: no flow at "
+               "its mount (#483), or authored with no drag anchors (#455)";
+    }
+    if(p->sideRefused > 0.999f) {
+        return "the union hides all of it at this flow: nothing is left visible to bill (#945)";
+    }
+    if(p->def->drag_forward == 0.0 && p->def->drag_side == 0.0
+       && p->def->drag_backward == 0.0 && p->def->body_lift == 0.0) {
+        return "authored with no drag anchors and no body_lift";
+    }
+    /* The ordinary case on a hull, and the reason this row exists: an exposed part IS
+       priced -- the cdA= beside this sentence is its share -- but it is priced inside
+       the union's single axial force at the centre of pressure, which is one row and
+       wears no part name. The crossflow law, the only one that charges a hull part on
+       its own account, bills what the union HID; a part with nothing hidden has
+       nothing for it to add (#945, #947). */
+    return "exposed: its share of the axial bill rides the union's row, and the crossflow "
+           "law has no hidden strip of it left to charge (#945, #947)";
 }
 
 /* The contact find the gear and leg loops share (vehicle.h). The ray hits the
@@ -6362,7 +6445,9 @@ void Vehicle::applyGroundForces(double h, double logAt) {
             logGroundContact(logAt, this, p, "gear", rel, n, F, compression, slipM,
                              gap, gap - wheel::visualSlide(T, compression, d.wheel_float));
         }
-        if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround }); }
+        if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround,
+                                                        0.0f, false,
+                                                        p->def->name.c_str() }); }
     }
 
     /* Landing legs: the same contact law with the brake HELD on -- a footpad
@@ -6429,7 +6514,9 @@ void Vehicle::applyGroundForces(double h, double logAt) {
             logGroundContact(logAt, this, p, "leg", rel, n, F, compression, slipM,
                              gap, gap - wheel::visualSlide(T, compression, d.leg_float));
         }
-        if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround }); }
+        if(recordForceVecs) { lastForceVecs.push_back({ rel, F, kForceGround,
+                                                        0.0f, false,
+                                                        p->def->name.c_str() }); }
     }
 }
 
@@ -6909,7 +6996,9 @@ void Vehicle::applyRcsForce(double h) {
         if(recordForceVecs) {
             // Same arm Bullet got; the drawer anchors it at the CURRENT COM
             // (see the ForceVec doc in vehicle.h).
-            lastForceVecs.push_back({ partPos(parts[pi]) - com, fpart[pi], kForceRcs });
+            lastForceVecs.push_back({ partPos(parts[pi]) - com, fpart[pi],
+                                      kForceRcs, 0.0f, false,
+                                      parts[pi]->def->name.c_str() });
         }
     }
     lastRcsAch = Fach;
@@ -10294,6 +10383,7 @@ bool Vehicle::goOnRails() {
     hflow = HullFlowPub{};
     lastRcsNozzles.clear();  // likewise the [rcs] log: no substeps, no nozzles
     lastForceVecs.clear();   // and the force overlay: no substeps, no arrows
+    lastSilentVecs.clear();  // #1353: nor the rows for the parts it did not bill
     /* And the #599 spend record: applyRotationForce, which clears it every substep,
        never runs on rails, so the Vessel window would keep quoting the last live
        hull-substep's steering for as long as the conic runs. The #648 bill rides along

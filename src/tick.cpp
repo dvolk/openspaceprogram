@@ -1890,12 +1890,18 @@ void tick(Game &g) {
            The non-air kinds -- thrust, RCS and ground (wheel) -- are printed but stay
            OUT of the aero sum, which is the point of printing them at all: they are
            the forces the air cannot account for, and #1328's answer lives in the
-           difference between the two. No part name: ForceVec carries the angle the
-           surface read rather than a part index, because a stage inside the same
-           frame invalidates the index (#1058). [grndlog] is the only other log that
-           prints an arm, and it prints a uid beside its own, so joining a ground row
-           here to a gear there means matching arms -- which is why the arm column above
-           is that log's, not a mirror of it.
+           difference between the two. Each row names WHO billed it (#1353), as the
+           catalogue def's own string rather than a part index or a Part*: #1058's ban
+           on indices still holds -- a stage inside the same frame reshuffles parts
+           between recording and reading -- and a pointer would dangle exactly the same
+           way, while the catalogue's strings outlive the session. A bill that is not
+           any one part's says part=-; the hull's axial form drag says
+           part=(bodies_union), because the silhouette partition splits that force for
+           the FormCp lever but never splits it as a force. The name printed is the
+           DEF, so four gear_legs give four identical part= fields -- [grndlog]'s uid
+           is the only thing that separates them, and a uid is no more valid across a
+           stage than an index is. A row here joins a gear there on name plus arm,
+           which is why the arm column above is that log's, not a mirror of it.
            Not every force on the hull, though the flag once claimed that: gravity never
            enters the list -- it acts at the COM, so its arrow would be a constant
            (vehicle.h) -- and neither do pure torques, the reaction wheel's ApplyTorque
@@ -1938,22 +1944,24 @@ void tick(Game &g) {
                     printf("[force] t=%.1fs hull=\"%s\" vecs=%zu aero=%d other=%d"
                            " aeroSum F=[%+.1f %+.1f %+.1f] N"
                            " tau(R/P/Y)=[%+.1f %+.1f %+.1f] Nm"
-                           " dF=%.3f N dTau=%.3f Nm\n",
+                           " dF=%.3f N dTau=%.3f Nm silent=%zu\n",
                            g.time, g.ship->displayName().c_str(), fvs.size(),
                            aeroN, otherN,
                            glm::dot(sumF, axR), glm::dot(sumF, axU), glm::dot(sumF, axN),
                            glm::dot(sumT, b[2]), glm::dot(sumT, b[0]), glm::dot(sumT, b[1]),
                            glm::length(sumF - g.ship->lastAeroForce),
-                           glm::length(sumT - g.ship->lastAeroTorque));
+                           glm::length(sumT - g.ship->lastAeroTorque),
+                           g.ship->lastSilentVecs.size());
                     for(const Vehicle::ForceVec &fv : fvs) {
                         const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
                         /* The second is repeated on every row so a reader -- or a checker --
                            can group a hull's rows under its header and do the sum from the
                            printed numbers, rather than trusting the dF= two lines above. */
-                        printf("[force] t=%.1fs   %-38s arm=[%+.2f %+.2f %+.2f] m"
+                        printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
                                " F=[%+.1f %+.1f %+.1f] N |F|=%.1f"
                                " tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
                                g.time, Vehicle::forceKindName(fv.kind),
+                               fv.part ? fv.part : "-",
                                // arm on (port, up, nose) == [grndlog]'s arm=, NOT the
                                // (right, up, nose) the F= columns two fields later use.
                                glm::dot(fv.pos, b[0]), glm::dot(fv.pos, axU),
@@ -1963,6 +1971,27 @@ void tick(Game &g) {
                                glm::dot(t, b[2]), glm::dot(t, b[0]), glm::dot(t, b[1]));
                         if(fv.alphaValid) { printf(" alpha=%+.1f deg", fv.alphaDeg); }
                         printf("\n");
+                    }
+                    /* THE OTHER HALF OF THE LEDGER (#1353): the parts that got no row of
+                       their own, each with the route that left it out. The rows above
+                       answer "what pushed this part"; these answer the question an author
+                       actually has when a part shows up nowhere -- which law said no. They
+                       ride the same arm vocabulary, and the mount is what separates two
+                       parts that share a def name, since printing a part index is what
+                       #1058 bans. cdA= is that part's share of the union's axial bill: on
+                       most hulls that is where an exposed part's money went, so the row
+                       does not claim the part is free, only that its charge has no line.
+                       A hull in vacuum or at rest in air prints neither kind: the pass
+                       returns before either the bills or this loop, so vecs= and silent=
+                       are both 0 and the [drag] row's rho=/q= is where the reason lives
+                       (route 11 of twelve, and the only ship-wide one). */
+                    for(const Vehicle::SilentVec &sv : g.ship->lastSilentVecs) {
+                        printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
+                               " cdA=%.3f refused=%.2f why=%s\n",
+                               g.time, "no bill of its own",
+                               sv.part ? sv.part : "?",
+                               glm::dot(sv.pos, b[0]), glm::dot(sv.pos, axU),
+                               glm::dot(sv.pos, axN), sv.cdA, sv.refused, sv.why);
                     }
                 }
             }
