@@ -8,11 +8,19 @@ Two measurements, both now in `utils/`, narrow what that law is worth.
 > **Corrected the same day (2026-12-03), after an adversarial pass over this finding.** The first
 > version concluded "a subsonic fineness law is a second-order correction", from four beds. That
 > conclusion was a sampling artifact and is withdrawn below: on `ranger`, `central_radial` and
-> `heavy_two` the fineness-spanning tank families own 53–92% of the head-on bill, and where they
-> are shadowed axially they own **58–77% of the crossflow bill** — a line of action the first
-> version never differenced. The lift half's gate-bound result stands unchanged. Also corrected
-> below: the depth-vs-width shadowing story, the "instrument checks itself" claim, the pre-multiplier
-> cd quoted as physical, and `fuel_link`, which has no mesh at all.
+> `heavy_two` the fineness-spanning tank families own 53–92% of the head-on bill, and they own
+> **43–75% of the crossflow bill** — a line of action the first version never differenced. The lift
+> half's gate-bound result stands unchanged. Also corrected below: the depth-vs-width shadowing story,
+> the "instrument checks itself" claim, the pre-multiplier cd quoted as physical, and `fuel_link`,
+> which has no mesh at all.
+>
+> **Second correction to the same table, also 2026-12-03, from a pass over my own numbers.** The
+> crossflow column below had been hand-typed from the axial column: `ranger 87.1` and
+> `central_radial 69.7` are those hulls' *axial* a+8 shares. Re-running the tool gives ranger 48.1
+> and central_radial 43.2, each beside a large `engine` share — 47.2 and 56.8 — and on
+> `central_radial` the engine leads the side bill outright. Hence 43–75% above. The verbatim file now
+> carries the `central_radial` block the table quotes; the rule that the numbers came from is the rule
+> that caught the error: read them out of the tool's output, never out of a summary of it.
 
 ## The shape end is now printed (`utils/aero_faceprobe.cpp`, `utils/aero_fineness.py`)
 
@@ -58,13 +66,13 @@ of that column is `pct / 1900`. Both lines of action are reported:
 
 ```
                  axial CdA a0                        | crossflow SideCdA a+8
-heavy_asp        decoupler 78.8  adapter 19.4        | fuel_tank 69.6   (decoupler 0.4)
-xr2              gear 33.6  nose_cone 28.4  rcs 20.6 | jet_tank 56.5    (gear 3.1)
-tanker           fuel_tank 96.7                      | fuel_tank owns it
-ranger           fuel_tank 92.0                      | fuel_tank 87.1
-heavy_two        fuel_tank 52.9  adapter 42.9        | fuel_tank 58.3
-central_radial   fuel_tank 64.2  capsule 35.4        | fuel_tank 69.7
-skiff_trim       capsule 28.5  wing 33.8 (surface)   | jet_tank 74.5
+heavy_asp        decoupler 78.8  adapter 19.4        | fuel_tank 69.6  engine 27.8
+xr2              gear 33.6  nose_cone 28.4  rcs 20.6 | jet_tank 54.7  jet 21.7  capsule 16.7
+tanker           fuel_tank 96.7                      | fuel_tank 54.2  engine 45.8
+ranger           fuel_tank 92.0                      | fuel_tank 48.1  engine 47.2
+heavy_two        fuel_tank 52.9  adapter 42.9        | fuel_tank 58.3  engine 35.4
+central_radial   fuel_tank 64.2  capsule 35.4        | engine 56.8  fuel_tank 43.2
+skiff_trim       capsule 28.5  wing 33.8 (surface)   | jet_tank 74.5  jet 25.5
 ```
 
 Verbatim: `findings/09-who-pays-output.txt` (`python3 utils/aero_who_pays.py`, posed sweep at
@@ -79,9 +87,10 @@ bill, and it is the one place in the shipped law where a part's length already e
   bill outright on tanker (96.7%), ranger (92.0%), central_radial (64.2%) and heavy_two (52.9%).
   They bill nothing head-on on `heavy_asp` (an equal-radius `decoupler` heads every stage, giving
   the tanks a full πr² shadow) and on `xr2` (they are inside the fuselage) — and even there they
-  own 70% and 57% of the crossflow force.
+  own 69.6% and 54.7% of the crossflow force. They never own it alone: the `engine` family carries
+  22–47% of that column on the stacked hulls and 56.8% of `central_radial`'s, where it leads.
 - **Where a puck does lead, an lr law buys almost nothing head-on.** `heavy_asp` head-on is
-  decoupler 78.8% + adapter 19.4%; those two families hold 0.4% and 1.0% of the same stack's
+  decoupler 78.8% + adapter 19.4%; those two families hold 0.4% and 1.2% of the same stack's
   crossflow bill. For that hull the axial question is a bluff-body question about face-on discs and
   shallow cones.
 - **Careful with "one lr per family".** `decoupler` spans lr 0.12..5.00 across the catalogue

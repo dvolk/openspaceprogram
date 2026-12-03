@@ -157,14 +157,26 @@ reports, and the share is `pct / 1900`. It reports **both lines of action** the 
 linearly) — because a family can be free on one and own the other.
 
 ```
-                 axial CdA a0                      | crossflow SideCdA a+8
-heavy_asp        decoupler 78.8  adapter 19.4      | fuel_tank 69.6   (decoupler 0.4)
-xr2              gear 33.6  nose_cone 28.4  rcs 20.6 | jet_tank 56.5  (gear 3.1)
-tanker           fuel_tank 96.7                    | fuel_tank owns it
-ranger           fuel_tank 92.0                    | fuel_tank 87.1
-heavy_two        fuel_tank 52.9  adapter 42.9      | fuel_tank 58.3
-central_radial   fuel_tank 64.2  capsule 35.4      | fuel_tank 69.7
+                 axial CdA a0                        | crossflow SideCdA a+8
+heavy_asp        decoupler 78.8  adapter 19.4        | fuel_tank 69.6  engine 27.8  (decoupler 0.4)
+xr2              gear 33.6  nose_cone 28.4  rcs 20.6 | jet_tank 54.7  jet 21.7  capsule 16.7
+tanker           fuel_tank 96.7                      | fuel_tank 54.2  engine 45.8
+ranger           fuel_tank 92.0                      | fuel_tank 48.1  engine 47.2
+heavy_two        fuel_tank 52.9  adapter 42.9        | fuel_tank 58.3  engine 35.4
+central_radial   fuel_tank 64.2  capsule 35.4        | engine 56.8  fuel_tank 43.2
+skiff_trim       capsule 28.5  wing 33.8 (surface)   | jet_tank 74.5  jet 25.5
 ```
+
+*Second correction to the same paragraph, also 2026-12-03.* The crossflow column above was
+mis-transcribed when this section was first written: `ranger 87.1` and `central_radial 69.7` are
+those hulls' **axial** a+8 figures pasted into the side column, and the tanker row said "owns it"
+instead of a number. Re-running `utils/aero_who_pays.py` on all seven beds (its verbatim output has
+been in `reports/aerodynamics-roadmap2026_12_02/findings/09-who-pays-output.txt` the whole time, and
+it was right) gives the numbers above. Two consequences, both of which the old table hid: the tank
+families carry **43–75%** of the crossflow bill, not the "58–77%" the prose said, and they never
+carry it alone — the `engine` family holds 22–47% of it on the stacked hulls and **owns**
+`central_radial`'s outright at 56.8%. A crossflow retune that touched only tank cd would leave
+more than a third of several hulls' side force where it was.
 
 *Corrected the same day (2026-12-03): the first version of this paragraph was a four-ship artifact.*
 What the measurement supports is that **who pays depends on which force is asked about and on the
@@ -172,9 +184,9 @@ arrangement**, not on the family:
 
 - the fineness-**spanning** families (`fuel_tank` lr 0.22..2.50, `jet_tank` 0.50..2.50) own the
   head-on bill outright on most shipped hulls — tanker 96.7%, ranger 92.0%, central_radial 64.2%,
-  heavy_two 52.9% — and 58–77% of the crossflow bill wherever they are not buried. They are shadowed
-  head-on only where an equal-radius `decoupler` heads each stage (`heavy_asp`) or they sit inside a
-  fuselage (`xr2`);
+  heavy_two 52.9% — and 43–75% of the crossflow bill, always sharing it with the `engine` family.
+  They are shadowed head-on only where an equal-radius `decoupler` heads each stage (`heavy_asp`) or
+  they sit inside a fuselage (`xr2`);
 - where they are shadowed, the pucks take over: `heavy_asp` head-on is decoupler 78.8% + adapter
   19.4%, and those pucks hold 0.4% of that stack's crossflow bill;
 - the credit rule is depth, not width: each strip goes to the part with the greatest
@@ -214,15 +226,22 @@ hull's non-tank share rather than a tolerance to widen.
 
 The angled half arrived the same day: `e2e/cases/flight/1384-tanker-broadside-fall` spawns the same
 `tanker` with `pitch=-90` and `aoa=90` — hull horizontal, flight path straight down — and free-falls
-it broadside. `SideCdA` peaks at **24.3 m²** against 32.5 m² of union silhouette, `F/q` reaches
-~71 m² where the head-on case pins ~38 m² (≈1.8×), and the hull weathervanes through its own flow
-and rings: ~7.2 s period, envelope 59.9° → 11.6° over 80 s, i.e. ~16% of the amplitude per cycle
-and a damping ratio near 0.03. Mutating the fuel_tank family's `drag_side` (×0.5 and ×2) kills the
-crossflow peak, the angle-coupling floor, the `partCd` blend band and the `F/q` level, while
-doubling `drag_forward` leaves `SideCdA` at 24.34 — the two lines of action answer only to their
-own anchors. The blend pin at 1.02..1.12 on rows past 55° is the one that catches an author who
-reaches for the wrong constant: at cos ≈ 0 the hull's blended `Cd` sits near `drag_side` 1.1, and
-it reads 0.66 / 1.32 under the two mutations that change each anchor.
+it broadside. `SideCdA` peaks at **24.3 m²** while the union silhouette there is 32.4 m², `F/q`
+reaches ~71 m² where the head-on case pins ~38 m², and the hull weathervanes through its own flow
+and rings: ~7.2 s period, and in an 80 s probe an envelope of 59.9° → 11.6° over 68 s — ~16% of the
+amplitude gone per cycle over ~9.5 cycles, a damping ratio near 0.027, with the per-cycle ratios
+themselves running 0.85..0.93, so that is an average and not a fitted ζ. The strip bill is
+24.3 = `drag_cd 1.2 × drag_side 1.1 × 18.4 m² of un-shadowed strip`: `refused` is in that product
+(vehicle.cpp:5427-5431), and a strip and a silhouette are different numbers for the same box, so
+"24.3 against 32.4" is not "75% of the silhouette is billed crossflow".
+
+Mutating the fuel_tank family's `drag_side` ×0.5 kills the crossflow peak, the >6 m² angle-coupling
+floor, the `partCd` blend band and the `F/q` level; ×2 kills the peak, the blend band and the level
+but not the floor, which is what a floor does — only the downward direction can test it. Doubling
+`drag_forward` leaves `SideCdA` at 24.35 while `F/q` climbs to 99.9 and the blended `Cd` to 1.32:
+that invariance, not the blend band (which answers to both anchors), is what separates the two lines
+of action. And halving the side cd lifts the fall speed from 102.7 to 110.5 m/s — that is what one
+constant is worth on a hull that is not pointing anywhere.
 
 Two things I got wrong on the way there, both worth keeping as warnings. First, I wrote that
 "nothing in the suite yet witnesses the crossflow cd". False: `flight/947-a-hidden-body-normal-force`
@@ -230,12 +249,18 @@ pins the column at scale and its sign (`SideCp < 0`) on a flown ascent,
 `flight/1211-held-alpha-polar-of-the-xr2` pins it in a ±3% band at a held +3.1°, and
 `flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull` pins it rising with sideslip. The gap
 was a **large-angle, tank-led** bed — 947-a never gets past ~7° off its flow and its magnitude floor
-sits at half its own peak, and 1211's 1.3 m² is a spaceplane at trim. Second, the first mutation
-pass came out entirely green because I edited the def named `fuel_tank`, and this tanker is five
-`tank_r1.5h3`: `utils/aero_who_pays.py` groups by a def's `type`, and every def in a family shares
-the family's anchors (verified 2026-12-03: 11 fuel_tank at 1.00/1.10/1.00, 4 decoupler at
-1.10/0.90/1.10, 6 adapter at 0.90/1.00/0.90, 2 nose_cone at 0.15/0.90/1.10). A hand-written
-`--parts` mutant aimed at the wrong def changes nothing and says so by silence.
+sits at half its own peak, and 1211's 1.3 m² is a spaceplane at trim. (The broadside case now pins
+`SideCp < 0` at large angle too — 15 rows, −0.93..−0.04 m — which 947-a only reached at ≤7°.)
+Second, the first mutation pass came out entirely green because I edited the def named `fuel_tank`,
+and this tanker is five `tank_r1.5h3`: `utils/aero_who_pays.py` groups by a def's `type`, so a
+hand-written `--parts` mutant aimed at the wrong def changes nothing and says so by silence. Do not
+read that as "a family always shares one set of anchors", though — the four families whose figures are
+quoted above do at the subsonic level (11 `fuel_tank` at 1.00/1.10/1.00, 4 `decoupler` at
+1.10/0.90/1.10, 6 `adapter` at 0.90/1.00/0.90, 2 `nose_cone` at 0.15/0.90/1.10), but catalogue-wide
+one family does not: `capsule` is 0.35/0.80/1.30 on four defs and `capsule_cyl_r1h2` is 1.00/0.90/1.00,
+and `capsule`, `jet` and `nose_cone` each diverge inside their own `*_sup` set. A "family" hammer
+therefore multiplies different numbers inside those three, and the share it prints is still labelled
+as one family's cd.
 
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution

@@ -12,10 +12,15 @@ time (x20) and watch what the sweep reports.
 selects by type, and that is not cosmetic: `res/ships/tanker.json` is five `tank_r1.5h3`, a
 capsule and an engine -- it contains no def called `fuel_tank` at all, though its bill is 96.7%
 fuel_tank-family. A hand-written `--parts` mutant that edits only the def named after the family
-changes nothing on that hull, and prints an unchanged column rather than an error. Every def in
-a family shares the family's anchors in the shipped catalogue (checked 2026-12-03: 11 fuel_tank
-defs at 1.00/1.10/1.00, 4 decoupler at 1.10/0.90/1.10, 6 adapter at 0.90/1.00/0.90, 2 nose_cone
-at 0.15/0.90/1.10), which is why a family label can carry a single pair of cd figures at all.
+changes nothing on that hull, and prints an unchanged column rather than an error.
+
+Do NOT read "family" as "one set of anchors", though. Four families are uniform at the subsonic
+level -- 11 fuel_tank at 1.00/1.10/1.00, 4 decoupler at 1.10/0.90/1.10, 6 adapter at
+0.90/1.00/0.90, 2 nose_cone at 0.15/0.90/1.10 (checked 2026-12-03, all 86 defs / 32 types) -- but
+`capsule` is not: four defs at 0.35/0.80/1.30 and `capsule_cyl_r1h2` at 1.00/0.90/1.00. Scanning the
+`*_sup` keys too, `capsule`, `jet` and `nose_cone` each split inside their own family. So a family
+hammer multiplies *different* numbers for those three, and the printed share is still labelled as
+one family's cd. Read a family row as "all defs of this type", not as "one constant".
 
 The bill has TWO lines of action and both are reported:
 
