@@ -26,6 +26,7 @@
 #include "btcommon.h"
 #include <BulletCollision/CollisionShapes/btConvexHullShape.h>
 #include <BulletCollision/CollisionShapes/btConvexPolyhedron.h>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -247,6 +248,34 @@ static void printLift(const btConvexPolyhedron &p, const nlohmann::json &entry)
    }
 }
 
+// The one shape number the pass does not already carry. The `proj` columns give a def's
+// silhouette AREA head-on and broadside, and the Newtonian Cd column is already the
+// bluntness tell the survey keys on (a flat cap reads ~2, a cone ~0.4), but neither says
+// how PROPORTIONED the body is. Fineness ratio -- extent along the part's own +Z over its
+// widest transverse extent -- is the variable a subsonic law has to be a function of
+// (#1383), because at subsonic speed the axial bill is mostly base suction, and how much
+// of it survives is a property of length, not of face. Printed beside the authored anchors
+// so a family can be argued with the same number its refusal names.
+struct Shape { double lr, ax, wide; };
+
+static Shape shapeOf(const btConvexPolyhedron &p)
+{
+   double lo[3] = { 1e30, 1e30, 1e30 }, hi[3] = { -1e30, -1e30, -1e30 };
+   for(int i = 0; i < (int)p.m_vertices.size(); ++i)
+      for(int k = 0; k < 3; ++k)
+      {
+         const double v = p.m_vertices[i][k];
+         if(v < lo[k]) lo[k] = v;
+         if(v > hi[k]) hi[k] = v;
+      }
+   const double ext[3] = { hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] };
+   Shape s;
+   s.ax = ext[2];
+   s.wide = std::max(ext[0], ext[1]);
+   s.lr = s.wide > 0.0 ? s.ax / s.wide : 0.0;
+   return s;
+}
+
 int main(int argc, char **argv)
 {
    if(argc < 2)
@@ -287,6 +316,18 @@ int main(int argc, char **argv)
       double areaAll = 0.0;
       for(int i = 0; i < (int)h.p->m_faces.size(); ++i) areaAll += faceArea(*h.p, h.p->m_faces[i]);
       std::printf("  %d faces, total hull area %.4f m2\n", (int)h.p->m_faces.size(), areaAll);
+      /* Fineness, and the caveat that comes with it. For a tank or a puck the part's +Z IS
+         the body's length, so lr says what it looks like. For `liftbody` it does not: the
+         shipped hull is 4.0 m of SPAN across a 2.2 m chord and 0.6 m of thickness, so lr
+         reads 0.55 while the section's own fineness is thickness/chord = 0.27 with an
+         aspect ratio of 1.8. Any law built on lr is a law about bodies of revolution and
+         prisms, not about lifting sections -- which is one reason the shipped pair stays
+         hand-fitted (#1107) rather than derived from this column. */
+      {
+         const Shape shape = shapeOf(*h.p);
+         std::printf("  shape lr %.2f  (%.2f m along +Z over %.2f m across)\n",
+                     shape.lr, shape.ax, shape.wide);
+      }
 
       if(!entry.is_null())
       {
