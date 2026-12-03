@@ -79,22 +79,21 @@ FORBID error:
 # / 24.34 -- but the PHASE is not, so nothing here asserts when a crossing happens or how many rows
 # land past an angle at some other warp. The crossings floor is ">= 2", not the measured 11-12.
 #
-# MUTATION, run rather than assumed. Hammer the whole fuel_tank FAMILY through a --parts catalogue
-# (11 defs at 1.00/1.10/1.00; this hull carries five of them as tank_r1.5h3) and evaluate these same
-# expressions with e2e/run.py's own parse_drag:
+# MUTATION, run rather than assumed -- and now re-derivable, not just asserted. `utils/aero_mutate.py`
+# reads this file's ARGS and CHECK lines, rebuilds res/data/parts.json with one anchor scaled, runs
+# the case against it, and evaluates THESE SAME EXPRESSIONS with e2e/run.py's own parse_drag:
 #
-#   build the catalogue:  python3 - <<'PY'
-#   import json; c=json.load(open("res/data/parts.json"))
-#   for p in c["parts"]:
-#       if p.get("type")=="fuel_tank": p["drag_side"]*=K   # or drag_forward
-#   json.dump(c,open("tmp/mut.json","w"),indent=1)
-#   PY
-#   then add  --parts tmp/mut.json  to the ARGS above.
+#   python3 utils/aero_mutate.py flight/1384-tanker-broadside-fall \
+#       --mutate type:fuel_tank:drag_side:0.5 \
+#       --mutate type:fuel_tank:drag_forward:2 \
+#       --mutate type:fuel_tank:drag_side:2
+#
+# (2026-12-03. maxSide / side past 30 min / max F over q / cd past 55, and which CHECKs die):
 #
 #                                  maxSide  side@>30 min   maxF/q   cd@>55   pins killed
-#   shipped                         24.35       8.05         70.87    1.07     --
+#   shipped                         24.34       8.05         70.87    1.07     --
 #   family drag_side x0.5           13.33       5.13         51.27    0.66     peak, coupling, Cd blend, F/q
-#   family drag_forward x2          24.35       7.54         99.92    1.32     Cd blend, F/q
+#   family drag_forward x2          24.34       7.54         99.92    1.32     Cd blend, F/q
 #   family drag_side x2             47.20      12.73        133.40    2.01     peak, Cd blend, F/q
 #
 # The crossflow pins die on the crossflow anchor in both directions; drag_forward x2 leaves SideCdA
@@ -107,7 +106,8 @@ FORBID error:
 # fuel_tank changes nothing on this hull -- tanker.json is five tank_r1.5h3, a capsule and an engine.
 # utils/aero_who_pays.py groups by a def's `type`, so the hammer has to select by type; the game
 # loads such a mutant happily and prints a bit-identical column when the edited def is not aboard,
-# with no warning anywhere.
+# with no warning anywhere. aero_mutate.py therefore prints how many defs each mutant selected and
+# moved, and refuses a mutant that moved none.
 #
 # WHAT IT DOES NOT PIN, and what the bed cannot see:
 #   * the swing's period (7.2 s in an 80 s probe at --timeout 40, where the envelope runs 59.9 ->
