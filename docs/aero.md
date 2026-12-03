@@ -103,6 +103,15 @@ the lever term of the pitching moment is exactly zero, so the shipped hull slope
 **static margin** — an opt-in that only re-fits drag has not established that the airframe still
 returns to trim.
 
+The kernel bills `visible`, the silhouette the part shows THIS instant, so a thick section's
+low-alpha hull lift goes like alpha, not alpha squared (#1141, decided 2026-12-03). The extra is
+the part's thickness, which a flat plate — `A(0) = 0` — cannot have, so `2 sin^2 a` is only a
+yardstick at the broadside peak, never per alpha. `A(0)/A(90)`, thickness over planform, is ONE
+number per def and is the fineness variable any per-family band must be a function of: measured
+across the catalogue it runs 0.20 (`ladder`) to 4.87 (`nose_cap`), so no single plate coefficient
+prices both. Re-billing on the broadside was the other option and is the worse one — it moves up to
+3.3x of a slender part's hull lift onto the longest parts, which carry the longest lever.
+
 ### Control budget: how authority is spelled
 
 - Wheels are **rows**, one per drum (its axis, its rated N·m). `wheelRatingSum()` is a BUILD fact,

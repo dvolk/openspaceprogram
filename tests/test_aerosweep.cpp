@@ -1452,9 +1452,13 @@ static void test_hull_lift_arm_is_the_projected_centroid() {
        broadside silhouette (measured peak 1.21 qS at 80 deg). That is a headroom
        guard, NOT a per-alpha law: below ~15 deg the shipped part is ABOVE 2 sin^2 a
        (0.070 against 0.060 qS at 10 deg) because bodyLiftCdA bills the silhouette the
-       part shows THIS instant, and this one shows 2.4 m2 of thickness edge-on. #1141 is
-       open on which reference the kernel should use; the pin below freezes today's
-       answer so a decision there cannot happen by accident.
+       part shows THIS instant, and this one shows 2.4 m2 of thickness edge-on. #1141
+       decided to keep that: a plate has A(0) = 0, so the low-alpha overshoot IS the
+       thickness the plate reference defines away, and sweeping the whole catalogue
+       (74 body defs) showed that billing on the broadside instead would move up to
+       3.3x of a slender part's hull lift -- onto the longest parts, which carry the
+       longest lever to the centre of mass. The pins below freeze the shape so it
+       cannot drift back through a well-meant "fix".
 
    liftbody_4m was authored 0.9 / 1.1 / 0.1 (cl / cdS / cdF): broadside 1.32, which is
    outside the plate band, and a 1.36 glide, a third over the plate ceiling -- the two
