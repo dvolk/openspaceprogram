@@ -411,6 +411,20 @@ six-plus family commits and 27 band files.
 it is the gate R1 step 2 should have been (see the amendment at the head of this file). It is
 now the first commit of the stage, not a contingency.
 
+**Amended 2026-12-03, later the same day: this is a static-margin ceiling, not a moment
+ceiling.** It used to say the two-hull stack's 2045–2097 N·m was the moment the gate would
+catch. Running `--hull-lift-scale 0` against scale 1 on the same airframe says otherwise:
+the moment barely moves (2023.75 → 2045.05 at α −30, 2061.18 → 2096.63 at α +30 — hull lift
+is **1.0–1.7%** of it), while `SideCdA`, `CdA`, `D`, `A` and `FormCp` come back
+**bit-identical**. That couple is form drag on the combined silhouette, it is ordinary
+physics for stacked bluff bodies, and no `body_lift` ceiling can see it. What hull lift does
+govern is the margin: at scale 0 `CLa` is 0 in every row and `SM` **dashes**, and at 1x and
+2x `SM` reads the same −0.183333, because the dial scales every term of `LiftSlopeSum` by
+one k and cannot move the weighted centre. So the gate's quantity is *where the hull's lift
+change sits*, read as SM — and the difficulty dial is explicitly not an escape hatch for a
+bad one. The couple stays as fuel; the negative margin is the ignition. Table and method in
+the 2026-12-03 comment on #1380.
+
 Add to the pair test, and compute it in the generator from the def's own mesh and mount:
 
 - **Per family:** the `body_lift × lever` contribution to the neutral point ≤ a stated
@@ -424,9 +438,10 @@ The **airframe half is the binding one.** A per-def ceiling cannot see the case 
 hurts: `load_parts_catalog` (`src/shipdef.cpp:946`) refuses `body_lift` only *on the same def*
 as `lift_area`/`control_area`, so any stack worth worrying about is by construction a
 multi-part arrangement the loader never looks at. Two hulls the palette sells today
-(`liftbody_4m` + `liftbody_2m`, 196 kg) pitch with **2045–2097 N·m** at ±30° and read
-`SM −0.18` at α 0 (#1372) — a hundred times the single hull's worst flight moment, policed by
-nothing.
+(`liftbody_4m` + `liftbody_2m`, 196 kg, now committed as `res/ships/two_hulls.json`) read
+`SM −0.183` at α 0 with every hull term on — where the single hull they are built from is
+−9.8e-13 there — and nothing polices it. Their 2045–2097 N·m at ±30° is real too, but per
+the amendment above it is a form-drag couple, not this gate's quantity.
 
 ---
 
@@ -953,11 +968,13 @@ Amended 2026-12-03. Most of what this section listed a day ago is already on mas
 (#1375), `hull_lift_scale` shipped (#1378) and #1141's α-shape is decided. The one item that
 did not land is the gate. What is left, in order:
 
-1. **#1380 — the third gate.** Per-family `body_lift × lever` bound in the generator; in
-   `test_stability`, `SM ≥ 0` on every opted-in airframe plus a bounded ΔSM per family; plus
-   #1377's `dtauP/drate ≤ 0` companion. It is the only thing in the plan that speaks to the
-   static sign, and the only thing standing between #1372's 2–4 kN·m stack and a player. Cheap
-   while exactly two defs are opted in; a re-author campaign after eight families.
+1. **#1380 — the third gate.** Per-family bound on the def's `body_lift` first moment about
+   its mount in the generator; in `test_stability`, `SM ≥ 0` on every opted-in airframe plus
+   a bounded ΔSM per family; plus #1377's `dtauP/drate ≤ 0` companion. It is the only thing
+   in the plan that speaks to the static sign — and, per the §3.6 amendment, that is all it
+   speaks to: #1372's 2–4 kN·m is a form-drag couple this gate neither sees nor should
+   remove. Cheap while exactly two defs are opted in; a re-author campaign after eight
+   families.
 2. **#1369 — the hull the palette sells turns itself over in ~50 s.** Decide it with #1380's
    number rather than by feel: incidence/trim, a smaller anchor, or a section change.
    `flight/1097-a` pins the runaway today, so a real fix reddens it on purpose.
