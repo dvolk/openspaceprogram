@@ -212,6 +212,31 @@ Doubling `fuel_tank`'s anchors kills the level band and nothing else: `v²·rho`
 to 4416..4558, a factor 0.517 where a pure drag doubling predicts 0.500, and that 3.4% gap is this
 hull's non-tank share rather than a tolerance to widen.
 
+The angled half arrived the same day: `e2e/cases/flight/1384-tanker-broadside-fall` spawns the same
+`tanker` with `pitch=-90` and `aoa=90` — hull horizontal, flight path straight down — and free-falls
+it broadside. `SideCdA` peaks at **24.3 m²** against 32.5 m² of union silhouette, `F/q` reaches
+~71 m² where the head-on case pins ~38 m² (≈1.8×), and the hull weathervanes through its own flow
+and rings: ~7.2 s period, envelope 59.9° → 11.6° over 80 s, i.e. ~16% of the amplitude per cycle
+and a damping ratio near 0.03. Mutating the fuel_tank family's `drag_side` (×0.5 and ×2) kills the
+crossflow peak, the angle-coupling floor, the `partCd` blend band and the `F/q` level, while
+doubling `drag_forward` leaves `SideCdA` at 24.34 — the two lines of action answer only to their
+own anchors. The blend pin at 1.02..1.12 on rows past 55° is the one that catches an author who
+reaches for the wrong constant: at cos ≈ 0 the hull's blended `Cd` sits near `drag_side` 1.1, and
+it reads 0.66 / 1.32 under the two mutations that change each anchor.
+
+Two things I got wrong on the way there, both worth keeping as warnings. First, I wrote that
+"nothing in the suite yet witnesses the crossflow cd". False: `flight/947-a-hidden-body-normal-force`
+pins the column at scale and its sign (`SideCp < 0`) on a flown ascent,
+`flight/1211-held-alpha-polar-of-the-xr2` pins it in a ±3% band at a held +3.1°, and
+`flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull` pins it rising with sideslip. The gap
+was a **large-angle, tank-led** bed — 947-a never gets past ~7° off its flow and its magnitude floor
+sits at half its own peak, and 1211's 1.3 m² is a spaceplane at trim. Second, the first mutation
+pass came out entirely green because I edited the def named `fuel_tank`, and this tanker is five
+`tank_r1.5h3`: `utils/aero_who_pays.py` groups by a def's `type`, and every def in a family shares
+the family's anchors (verified 2026-12-03: 11 fuel_tank at 1.00/1.10/1.00, 4 decoupler at
+1.10/0.90/1.10, 6 adapter at 0.90/1.00/0.90, 2 nose_cone at 0.15/0.90/1.10). A hand-written
+`--parts` mutant aimed at the wrong def changes nothing and says so by silence.
+
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution
 it generates scale as the one law they are. It does NOT scale the drag anchors, so a part opted

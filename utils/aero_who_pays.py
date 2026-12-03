@@ -8,6 +8,15 @@ whether a part bills depends on the ARRANGEMENT, not on its shape. This asks the
 differencing rather than by reading the code: hammer one part family's authored `drag_*` at a
 time (x20) and watch what the sweep reports.
 
+"FAMILY" means the def's `type`, not its name. The rows are labelled by type and the hammer
+selects by type, and that is not cosmetic: `res/ships/tanker.json` is five `tank_r1.5h3`, a
+capsule and an engine -- it contains no def called `fuel_tank` at all, though its bill is 96.7%
+fuel_tank-family. A hand-written `--parts` mutant that edits only the def named after the family
+changes nothing on that hull, and prints an unchanged column rather than an error. Every def in
+a family shares the family's anchors in the shipped catalogue (checked 2026-12-03: 11 fuel_tank
+defs at 1.00/1.10/1.00, 4 decoupler at 1.10/0.90/1.10, 6 adapter at 0.90/1.00/0.90, 2 nose_cone
+at 0.15/0.90/1.10), which is why a family label can carry a single pair of cd figures at all.
+
 The bill has TWO lines of action and both are reported:
 
   CdA      D/q, the along-flow force -- partCd's blend of drag_forward/side/backward
