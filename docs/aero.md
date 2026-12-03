@@ -150,34 +150,59 @@ the drag half either; only its lift slope moves with fineness (the `fuel_tank` f
 −1.865 at lr 0.22 to −0.983 at lr 2.50).
 
 What was assumed rather than measured is the size of the prize, and `utils/aero_who_pays.py`
-measures it: hammer one family's authored `drag_*` at a time (×20), difference the sweep's `CdA`,
-and the share is `pct / 1900`. The hull rows sum to the `ALL hull defs` row exactly, which is the
-#945 union splitting the silhouette with no overlap — the instrument checks itself.
+measures it: hammer one family's authored `drag_*` at a time (×20), difference what the sweep
+reports, and the share is `pct / 1900`. It reports **both lines of action** the pass keeps —
+`CdA` (the along-flow force) and `SideCdA` (the #947 crossflow normal force, `sideStripCdA =
+4 hz (hy|dx| + hx|dy|)`, the one term in the shipped law where a part's LENGTH already enters
+linearly) — because a family can be free on one and own the other.
 
 ```
-heavy_asp  a0    decoupler 78.8   adapter 19.4   capsule 1.9   tanks/engine/wheels/links 0.0
-heavy_asp  a+8   decoupler 53.9   fuel_tank 31.8  adapter 10.0
-xr2        a0    gear 33.6   nose_cone 28.4   rcs 20.6   tanks 0.0      (hull 83%, surfaces 16%)
-tanker     a0    fuel_tank 96.7   capsule 3.3
+                 axial CdA a0                      | crossflow SideCdA a+8
+heavy_asp        decoupler 78.8  adapter 19.4      | fuel_tank 69.6   (decoupler 0.4)
+xr2              gear 33.6  nose_cone 28.4  rcs 20.6 | jet_tank 56.5  (gear 3.1)
+tanker           fuel_tank 96.7                    | fuel_tank owns it
+ranger           fuel_tank 92.0                    | fuel_tank 87.1
+heavy_two        fuel_tank 52.9  adapter 42.9      | fuel_tank 58.3
+central_radial   fuel_tank 64.2  capsule 35.4      | fuel_tank 69.7
 ```
 
-Two facts fall out of it, and they point against each other:
+*Corrected the same day (2026-12-03): the first version of this paragraph was a four-ship artifact.*
+What the measurement supports is that **who pays depends on which force is asked about and on the
+arrangement**, not on the family:
 
-- the families that own the head-on bill **do not span fineness** — `decoupler` 0.12, `adapter`
-  0.25, `gear` 1.43, `nose_cone` 1.50, `capsule` 1.0. One lr per family, so an lr law applied
-  there is only a way of re-picking a constant that is already picked;
-- the families that **do** span it (`fuel_tank` 0.22..2.50, `jet_tank` 0.50..2.50) own **0%** of the
-  head-on bill — the union shadows them behind the widest upwind ring — and 20–32% only out at
-  ±8°, where the bill is side-dominated and the silhouette area already grows with length.
+- the fineness-**spanning** families (`fuel_tank` lr 0.22..2.50, `jet_tank` 0.50..2.50) own the
+  head-on bill outright on most shipped hulls — tanker 96.7%, ranger 92.0%, central_radial 64.2%,
+  heavy_two 52.9% — and 58–77% of the crossflow bill wherever they are not buried. They are shadowed
+  head-on only where an equal-radius `decoupler` heads each stage (`heavy_asp`) or they sit inside a
+  fuselage (`xr2`);
+- where they are shadowed, the pucks take over: `heavy_asp` head-on is decoupler 78.8% + adapter
+  19.4%, and those pucks hold 0.4% of that stack's crossflow bill;
+- the credit rule is depth, not width: each strip goes to the part with the greatest
+  `depth = mount + max extent along the flow` covering it (`drag.h`, #945). "Shadowed behind the
+  widest upwind ring" was a mechanism story the law does not tell.
 
-So a subsonic fineness law is a second-order correction on a shipped hull, not the missing
-instrument #1383 hoped for: the axial bill is a **bluff-body** question about the pucks and shallow
-cones that lead the silhouette (lr 0.12–0.25, where face-on cd is near the disc value and the
-authored 1.10/0.90 is already in that family), and the parts whose fineness actually varies are
-shadowed by design. Read plainly: the catalogue's per-type constants already *are* that law's
-output where it pays. The one genuinely un-authored family is `fuel_link` — no `drag_*` at all, so
-it bills 0.0 at every angle, which is right for an internal fitting and unarguable for anything
-else. Re-derive with `python3 utils/aero_who_pays.py [res/ships/X.json ...]`.
+So #1383's drag half is **not** second-order. On a tank-led hull most of the axial bill is one
+family whose fineness varies eleven-fold and whose cd is a single constant. What survives of the
+first reading is narrower: on a stack whose leading ring is a fixed-lr puck an lr law changes almost
+nothing head-on, and the crossflow term already bills length geometrically, so an lr law applied
+there must not charge the length twice. `decoupler` itself spans lr 0.12..5.00 across the catalogue
+(`decoupler_radial` 5.00 against the pucks' 0.12, all four defs sharing one 1.10/0.90 pair), which is
+why the tool now prints the hull's own lr range and the catalogue range side by side instead of a
+spans/flat tag.
+
+Three things the first version claimed that this measurement does not license:
+
+- "the instrument checks itself": the hull rows summing to the `ALL hull defs` row pins that the
+  axial bill is affine in the anchors (`partCd` blends convexly, the strip winner is geometric,
+  `waveCd` is surface-only and zero below M 0.75). The partition is disjoint by construction, so no
+  physics could ever trip that row;
+- `fuel_link` billing 0.0 is not an authoring gap — it is the only hull def in the catalogue with
+  **no mesh**, so the pass skips it (`hullVerts` empty) and no `drag_*` it was given could bill;
+- the anchors are pre-multiplier: `decoupler` authors 1.10 fwd and the ship bills
+  `1.10 × drag_cd 1.2 = 1.32`, which sits *above* the classic face-on disc figure — the #635 trap,
+  standing in my own sentence about avoiding it.
+
+Re-derive with `python3 utils/aero_who_pays.py [res/ships/X.json ...]`.
 
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution

@@ -1,52 +1,82 @@
 
 res/ships/heavy_asp.json  (51 parts, 7 types)
-  type                 n      lr     a-8    a-4    a+0    a+4    a+8   whose cd is the bill (share of shipped CdA)
-  H fuel_tank          22 0.50..1.11 spans   31.8   19.1    0.0   19.1   31.8
-  H engine              9 1.00..1.00 flat    2.2    0.7    0.0    0.7    2.2
-  H decoupler           8 0.12..0.12 flat   53.9   64.9   78.8   64.9   53.9
-  H fuel_link           6   --   flat    0.0    0.0    0.0    0.0    0.0
-  H reaction_wheel      3 0.12..0.12 flat    0.8    0.5    0.0    0.5    0.8
-  H adapter             2 0.25..0.25 flat   10.0   13.3   19.4   13.3   10.0
-  H capsule             1 1.00..1.00 flat    1.3    1.5    1.9    1.5    1.3
-  H ALL hull defs x20                          100.0  100.0  100.0  100.0  100.0
-  H sums to that row (the union splits the silhouette without overlap): a-8 100%/100%  a-4 100%/100%  a+0 100%/100%  a+4 100%/100%  a+8 100%/100%
-  surfaces on top of the hull bill: a-8 0%  a-4 0%  a+0 0%  a+4 0%  a+8 0%
+  kind type             lr this hull  lr catalogue  CdA (axial) share         | SideCdA (crossflow) share
+                                                       a-8    a-4    a+0    a+4    a+8 |    a-8    a-4    a+0    a+4    a+8
+  H fuel_tank          0.50..1.11     0.22..2.50     31.8   19.1    0.0   19.1   31.8  |   69.6   70.7      -   70.7   69.6
+  H engine             1.00..1.00     1.00..1.00      2.2    0.7    0.0    0.7    2.2  |   27.8   26.9      -   26.9   27.8
+  H decoupler          0.12..0.12     0.12..5.00     53.9   64.9   78.8   64.9   53.9  |    0.4    0.4      -    0.4    0.4
+  H fuel_link*             --            --         0.0    0.0    0.0    0.0    0.0  |    0.0    0.0      -    0.0    0.0  no mesh: not in the pass at all
+  H reaction_wheel     0.12..0.12     0.12..0.12      0.8    0.5    0.0    0.5    0.8  |    1.0    1.0      -    1.0    1.0
+  H adapter            0.25..0.25     0.25..0.25     10.0   13.3   19.4   13.3   10.0  |    1.2    1.0      -    1.0    1.2
+  H capsule            1.00..1.00     1.00..1.50      1.3    1.5    1.9    1.5    1.3  |    0.0    0.0      -    0.0    0.0
+  H ALL hull defs x20                              100.0  100.0  100.0  100.0  100.0  |  100.0  100.0      -  100.0  100.0
+  hull rows vs that row: a-8 100/100  a-4 100/100  a+0 100/100  a+4 100/100  a+8 100/100
+  not priceable by cd (base rows): induced 0.00  0.00  0.00  0.00  0.00   surfaces 0%  0%  0%  0%  0%
 
 res/ships/xr2.json  (27 parts, 11 types)
-  type                 n      lr     a-8    a-4    a+0    a+4    a+8   whose cd is the bill (share of shipped CdA)
-  S wing                7 0.50..0.71 flat   10.3    9.6   14.3   10.1   10.8
-  H rcs                 6 1.00..1.00 flat    6.9   12.4   20.6   10.1    6.5
-  H gear                3 1.43..1.43 flat   11.2   17.5   33.6   17.3   10.2
-  H jet_tank            2 0.50..2.50 spans   27.6   22.3    0.0   22.2   26.7
-  S aileron             2 0.44..0.44 flat    0.5    0.5    0.7    0.5    0.5
-  S elevator            2 0.44..0.44 flat    0.5    0.5    0.7    0.5    0.5
-  H nose_cone           1 1.50..1.50 flat    8.0   13.4   28.4   14.1    8.5
-  H capsule             1 1.00..1.00 flat    9.7    8.3    0.0    8.7    9.6
-  H mono_tank           1 0.12..0.12 flat    1.2    1.0    0.0    1.0    1.2
-  H jet                 1 1.00..1.00 flat    1.2    0.5    0.0    0.6    1.3
-  S rudder              1 0.67..0.67 flat    0.1    0.1    0.3    0.1    0.1
-  H ALL hull defs x20                           65.8   75.4   82.6   74.2   63.9
-  H sums to that row (the union splits the silhouette without overlap): a-8 66%/66%  a-4 75%/75%  a+0 83%/83%  a+4 74%/74%  a+8 64%/64%
-  surfaces on top of the hull bill: a-8 11%  a-4 11%  a+0 16%  a+4 11%  a+8 12%
+  kind type             lr this hull  lr catalogue  CdA (axial) share         | SideCdA (crossflow) share
+                                                       a-8    a-4    a+0    a+4    a+8 |    a-8    a-4    a+0    a+4    a+8
+  S wing               0.50..0.71     0.19..0.71     10.3    9.6   14.3   10.1   10.8  |    0.0    0.0      -    0.0    0.0
+  H rcs                1.00..1.00     1.00..1.00      6.9   12.4   20.6   10.1    6.5  |    1.0    0.8      -    1.4    1.4
+  H gear               1.43..1.43     1.43..1.43     11.2   17.5   33.6   17.3   10.2  |   14.6   11.5      -    3.8    3.1
+  H jet_tank           0.50..2.50     0.50..2.50     27.6   22.3    0.0   22.2   26.7  |   47.8   52.1      -   56.5   54.7
+  S aileron            0.44..0.44     0.44..1.00      0.5    0.5    0.7    0.5    0.5  |    0.0    0.0      -    0.0    0.0
+  S elevator           0.44..0.44     0.44..1.00      0.5    0.5    0.7    0.5    0.5  |    0.0    0.0      -    0.0    0.0
+  H nose_cone          1.50..1.50     1.00..1.50      8.0   13.4   28.4   14.1    8.5  |    0.0    0.0      -    0.0    0.0
+  H capsule            1.00..1.00     1.00..1.50      9.7    8.3    0.0    8.7    9.6  |   14.9   15.2      -   16.4   16.7
+  H mono_tank          0.12..0.12     0.12..0.12      1.2    1.0    0.0    1.0    1.2  |    2.2    2.0      -    2.2    2.4
+  H jet                1.00..1.00     1.00..2.00      1.2    0.5    0.0    0.6    1.3  |   19.5   18.4      -   19.8   21.7
+  S rudder             0.67..0.67     0.67..1.00      0.1    0.1    0.3    0.1    0.1  |    0.0    0.0      -    0.0    0.0
+  H ALL hull defs x20                               65.8   75.4   82.6   74.2   63.9  |  100.0  100.0      -  100.0  100.0
+  hull rows vs that row: a-8 66/66  a-4 75/75  a+0 83/83  a+4 74/74  a+8 64/64
+  not priceable by cd (base rows): induced 1.74  0.59  0.03  0.59  1.74   surfaces 11%  11%  16%  11%  12%
 
 res/ships/tanker.json  (7 parts, 3 types)
-  type                 n      lr     a-8    a-4    a+0    a+4    a+8   whose cd is the bill (share of shipped CdA)
-  H fuel_tank           5 1.00..1.00 flat   96.9   96.9   96.7   96.9   96.9
-  H capsule             1 1.00..1.00 flat    2.9    3.1    3.3    3.1    2.9
-  H engine              1 1.00..1.00 flat    0.2    0.1    0.0    0.1    0.2
-  H ALL hull defs x20                          100.0  100.0  100.0  100.0  100.0
-  H sums to that row (the union splits the silhouette without overlap): a-8 100%/100%  a-4 100%/100%  a+0 100%/100%  a+4 100%/100%  a+8 100%/100%
-  surfaces on top of the hull bill: a-8 0%  a-4 0%  a+0 0%  a+4 0%  a+8 0%
+  kind type             lr this hull  lr catalogue  CdA (axial) share         | SideCdA (crossflow) share
+                                                       a-8    a-4    a+0    a+4    a+8 |    a-8    a-4    a+0    a+4    a+8
+  H fuel_tank          1.00..1.00     0.22..2.50     96.9   96.9   96.7   96.9   96.9  |   54.2   52.4      -   52.4   54.2
+  H capsule            1.00..1.00     1.00..1.50      2.9    3.1    3.3    3.1    2.9  |    0.0    0.0      -    0.0    0.0
+  H engine             1.00..1.00     1.00..1.00      0.2    0.1    0.0    0.1    0.2  |   45.8   47.6      -   47.6   45.8
+  H ALL hull defs x20                              100.0  100.0  100.0  100.0  100.0  |  100.0  100.0      -  100.0  100.0
+  hull rows vs that row: a-8 100/100  a-4 100/100  a+0 100/100  a+4 100/100  a+8 100/100
+  not priceable by cd (base rows): induced 0.00  0.00  0.00  0.00  0.00   surfaces 0%  0%  0%  0%  0%
+
+res/ships/ranger.json  (11 parts, 5 types)
+  kind type             lr this hull  lr catalogue  CdA (axial) share         | SideCdA (crossflow) share
+                                                       a-8    a-4    a+0    a+4    a+8 |    a-8    a-4    a+0    a+4    a+8
+  H fuel_tank          0.50..1.00     0.22..2.50     87.1   89.7   92.0   89.7   87.1  |   48.1   48.5      -   48.5   48.1
+  H engine             1.00..1.00     1.00..1.00      1.0    0.3    0.0    0.3    1.0  |   47.2   46.6      -   46.6   47.2
+  H capsule            1.00..1.00     1.00..1.50      7.0    7.4    8.0    7.4    7.0  |    0.0    0.0      -    0.0    0.0
+  H reaction_wheel     0.12..0.12     0.12..0.12      0.5    0.3    0.0    0.3    0.5  |    2.6    2.6      -    2.6    2.6
+  H decoupler          0.12..0.12     0.12..5.00      4.4    2.3    0.0    2.3    4.4  |    2.1    2.4      -    2.4    2.1
+  H ALL hull defs x20                              100.0  100.0  100.0  100.0  100.0  |  100.0  100.0      -  100.0  100.0
+  hull rows vs that row: a-8 100/100  a-4 100/100  a+0 100/100  a+4 100/100  a+8 100/100
+  not priceable by cd (base rows): induced 0.00  0.00  0.00  0.00  0.00   surfaces 0%  0%  0%  0%  0%
+
+res/ships/heavy_two.json  (25 parts, 7 types)
+  kind type             lr this hull  lr catalogue  CdA (axial) share         | SideCdA (crossflow) share
+                                                       a-8    a-4    a+0    a+4    a+8 |    a-8    a-4    a+0    a+4    a+8
+  H fuel_tank          1.11..1.67     0.22..2.50     70.8   66.1   52.9   66.1   70.8  |   58.3   60.9      -   60.9   58.3
+  H engine             1.00..1.00     1.00..1.00      2.1    0.7    0.0    0.7    2.1  |   35.4   33.2      -   33.2   35.4
+  H decoupler          0.12..5.00     0.12..5.00      4.9    3.3    0.1    3.3    4.9  |    0.8    0.9      -    0.9    0.8
+  H reaction_wheel     0.12..0.12     0.12..0.12      1.5    1.0    0.0    1.0    1.5  |    2.5    2.4      -    2.4    2.5
+  H adapter            0.25..0.25     0.25..0.25     18.4   25.8   42.9   25.8   18.4  |    2.9    2.6      -    2.6    2.9
+  H fuel_link*             --            --         0.0    0.0    0.0    0.0    0.0  |    0.0    0.0      -    0.0    0.0  no mesh: not in the pass at all
+  H capsule            1.00..1.00     1.00..1.50      2.4    3.1    4.1    3.1    2.4  |    0.0    0.0      -    0.0    0.0
+  H ALL hull defs x20                              100.0  100.0  100.0  100.0  100.0  |  100.0  100.0      -  100.0  100.0
+  hull rows vs that row: a-8 100/100  a-4 100/100  a+0 100/100  a+4 100/100  a+8 100/100
+  not priceable by cd (base rows): induced 0.00  0.00  0.00  0.00  0.00   surfaces 0%  0%  0%  0%  0%
 
 res/ships/skiff_trim.json  (13 parts, 7 types)
-  type                 n      lr     a-8    a-4    a+0    a+4    a+8   whose cd is the bill (share of shipped CdA)
-  S wing                5 0.19..0.71 spans   28.0   29.0   33.8   40.8   36.0
-  S elevator            2 0.44..0.44 flat    1.0    1.0    1.2    1.6    1.5
-  S aileron             2 0.44..0.44 flat    1.0    1.0    1.2    1.6    1.5
-  H capsule             1 1.50..1.50 flat    8.1   15.7   28.5   27.2   13.0
-  H jet_tank            1 2.50..2.50 flat    4.4    1.5    0.0    2.6    7.1
-  H jet                 1 2.00..2.00 flat    0.3    0.1    0.0    0.2    0.5
-  S rudder              1 0.67..0.67 flat    0.2    0.3    0.5    0.5    0.3
-  H ALL hull defs x20                           12.9   17.4   28.5   30.1   20.6
-  H sums to that row (the union splits the silhouette without overlap): a-8 13%/13%  a-4 17%/17%  a+0 28%/28%  a+4 30%/30%  a+8 21%/21%
-  surfaces on top of the hull bill: a-8 30%  a-4 31%  a+0 37%  a+4 45%  a+8 39%
+  kind type             lr this hull  lr catalogue  CdA (axial) share         | SideCdA (crossflow) share
+                                                       a-8    a-4    a+0    a+4    a+8 |    a-8    a-4    a+0    a+4    a+8
+  S wing               0.19..0.71     0.19..0.71     28.0   29.0   33.8   40.8   36.0  |    0.0    0.0      -    0.0    0.0
+  S elevator           0.44..0.44     0.44..1.00      1.0    1.0    1.2    1.6    1.5  |    0.0    0.0      -    0.0    0.0
+  S aileron            0.44..0.44     0.44..1.00      1.0    1.0    1.2    1.6    1.5  |    0.0    0.0      -    0.0    0.0
+  H capsule            1.50..1.50     1.00..1.50      8.1   15.7   28.5   27.2   13.0  |    0.0    0.0      -    0.0    0.0
+  H jet_tank           2.50..2.50     0.50..2.50      4.4    1.5    0.0    2.6    7.1  |   74.5   77.3      -   77.3   74.5
+  H jet                2.00..2.00     1.00..2.00      0.3    0.1    0.0    0.2    0.5  |   25.5   22.7      -   22.7   25.5
+  S rudder             0.67..0.67     0.67..1.00      0.2    0.3    0.5    0.5    0.3  |    0.0    0.0      -    0.0    0.0
+  H ALL hull defs x20                               12.9   17.4   28.5   30.1   20.6  |  100.0  100.0      -  100.0  100.0
+  hull rows vs that row: a-8 13/13  a-4 17/17  a+0 28/28  a+4 30/30  a+8 21/21
+  not priceable by cd (base rows): induced 2.33  1.08  0.40  0.31  1.02   surfaces 30%  31%  37%  45%  39%

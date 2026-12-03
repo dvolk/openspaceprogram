@@ -37,8 +37,8 @@ tank_r2.25h3             fuel_tank        0.67  2.000   -1.652        --     2.2
 tank_r1h1                fuel_tank        0.50  2.000   -1.729        --     2.202  physics: the only integral says it does not lift
 tank_r1.5h1              fuel_tank        0.33  2.000   -1.809        --     2.202  physics: the only integral says it does not lift
 tank_r2.25h1             fuel_tank        0.22  2.000   -1.865        --     2.202  physics: the only integral says it does not lift
-gear                     gear             1.43  0.457   +1.712        --     1.782  theory: slender limit 2.0  [section t/c 0.22 AR 0.70]
-gear_nose                gear             1.43  0.457   +1.712        --     1.782  theory: slender limit 2.0  [section t/c 0.22 AR 0.70]
+gear                     gear             1.43  0.457   +1.712        --     1.782  theory: slender limit 2.0  [slab t/c 0.22 AR 0.70]
+gear_nose                gear             1.43  0.457   +1.712        --     1.782  theory: slender limit 2.0  [slab t/c 0.22 AR 0.70]
 jet_r0.25h1              jet              2.00  2.000   -1.982        --     0.813  physics: the only integral says it does not lift
 jet                      jet              1.00  2.000   -1.982        --     0.813  physics: the only integral says it does not lift
 jet_tank_r0.4h2          jet_tank         2.50  2.000   -0.983        --     2.202  physics: the only integral says it does not lift
@@ -46,12 +46,12 @@ jet_tank_r1h5            jet_tank         2.50  2.000   -0.983        --     2.2
 jet_tank_r1h3            jet_tank         1.50  2.000   -1.312        --     2.202  physics: the only integral says it does not lift
 jet_tank_r1h1            jet_tank         0.50  2.000   -1.729        --     2.202  physics: the only integral says it does not lift
 kerbal                   kerbal           1.89  0.998   +0.186        --     1.409  theory: slender limit 2.0
-ladder                   ladder           5.00  2.000   -0.354        --     1.878  physics: the only integral says it does not lift  [section t/c 0.05 AR 0.20]
-ladder_1m                ladder           2.50  2.000   -0.989        --     1.878  physics: the only integral says it does not lift  [section t/c 0.10 AR 0.40]
-ladder_0.5m              ladder           1.25  2.000   -1.425        --     1.878  physics: the only integral says it does not lift  [section t/c 0.20 AR 0.80]
+ladder                   ladder           5.00  2.000   -0.354        --     1.878  physics: the only integral says it does not lift  [slab t/c 0.05 AR 0.20]
+ladder_1m                ladder           2.50  2.000   -0.989        --     1.878  physics: the only integral says it does not lift  [slab t/c 0.10 AR 0.40]
+ladder_0.5m              ladder           1.25  2.000   -1.425        --     1.878  physics: the only integral says it does not lift  [slab t/c 0.20 AR 0.80]
 leg                      leg              2.16  0.319   +0.680        --     1.782  theory: slender limit 2.0
-liftbody_4m              liftbody         0.55  2.000   -0.504      0.65     0.664  physics: the only integral says it does not lift  [section t/c 0.27 AR 1.82]
-liftbody_2m              liftbody         0.55  2.000   -0.504      0.65     0.664  physics: the only integral says it does not lift  [section t/c 0.27 AR 1.82]
+liftbody_4m              liftbody         0.55  2.000   -0.504      0.65     0.664  physics: the only integral says it does not lift  [slab t/c 0.27 AR 1.82]
+liftbody_2m              liftbody         0.55  2.000   -0.504      0.65     0.664  physics: the only integral says it does not lift  [slab t/c 0.27 AR 1.82]
 materials_pod            materials_pod    0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
 mono_tank_r1             mono_tank        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
 mono_tank_r1.5           mono_tank        0.12  2.000   -1.915        --     2.089  physics: the only integral says it does not lift
@@ -80,11 +80,11 @@ thermometer              thermometer      5.00  2.000   -0.354        --     2.0
   gate-bound (pointed, slope over ceiling): 6
   lr range: 0.12 .. 5.00
 
-  shape KIND (wide/thin >= 3 and chord >= thin -> a section, else a body):
-    section  n= 7  gear ladder liftbody
+  shape KIND (wide/thin >= 3 and chord >= thin -> a slab-shaped bbox, else a body):
+    slab     n= 7  gear ladder liftbody
     body     n=67  adapter barometer battery capsule cargo chute decoupler docking_port engine fuel_tank jet jet_tank kerbal leg materials_pod mono_tank nose_cap nose_cone nuclear_engine orbital_engine rcs reaction_wheel rtg thermometer
-  -> a section's fineness is t/c with span as AR; a body's is lr. Two questions,
-     one `hull` bucket. Any single lr law is silent about the sections and vice
+  -> a slab's fineness is t/c with span as AR; a body's is lr. Two questions,
+     one `hull` bucket. Any single lr law is silent about the slabs and vice
      versa, which is what the shipped liftbody pair (#1107) hand-fits around.
 
 per family: lr spread, bluntness spread, and today's authored cd pair

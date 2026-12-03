@@ -23,9 +23,14 @@ nothing. Run from the repo root:
   make aero-faceprobe
   python3 utils/aero_fineness.py
 """
-import json, math, re, subprocess, sys
+import glob, json, math, re, subprocess, sys
 
-PROBE = "build/linux-v2-znver3/tools/aero_faceprobe"
+# ARCHDIR is build/<OS>-<march>-<tune> (Makefile), so a hardcoded linux-v2-znver3 is a
+# claim about this machine's flags, not about the repo.
+HITS = sorted(glob.glob("build/*/tools/aero_faceprobe"))
+if not HITS:
+    sys.exit("no aero_faceprobe under build/*/tools/ -- run `make aero-faceprobe` first")
+PROBE = HITS[0]
 CAT = "res/data/parts.json"
 SLENDER_LIMIT = 2.0   # per radian, per maximum frontal area: slender-body theory's closed
                       # pointed body. An upper end, not an authorable value.
@@ -33,9 +38,6 @@ SLENDER_LIMIT = 2.0   # per radian, per maximum frontal area: slender-body theor
 cat = json.load(open(CAT))
 defs = cat["parts"] if isinstance(cat, dict) else cat
 hull = [p for p in defs if not (p.get("lift_area") or p.get("control_area"))]
-
-if subprocess.run(["test", "-x", PROBE]).returncode:
-    sys.exit("no probe -- run `make aero-faceprobe` first")
 
 rows = []
 for p in hull:
@@ -52,17 +54,19 @@ for p in hull:
     ax, wide, thin, wt = (float(lr.group(i)) for i in (2, 3, 4, 5))
     cds, cdf = p.get("drag_side", 0.0), p.get("drag_forward", 0.0)
     # Two kinds of shape live in one `hull` bucket, and they are not the same question.
-    # A slab (wide >> thin, chord along the part's own +Z) lifts as a SECTION: its
-    # fineness is thickness/chord and its span is its aspect ratio -- that is what
-    # `liftbody` is (ax 2.2 chord, wide 4.0 span, thin 0.6 thick -> t/c 0.27, AR 1.82).
-    # Everything else is a BODY: its fineness is lr and its lift hinges on whether the
-    # front is a wall or a shoulder. One function of lr cannot price both, so the
-    # instrument labels which question each def is actually asking.
-    form = "section" if (wt >= 3.0 and thin > 0.0 and ax >= thin) else "body"
+    # A SLAB (wide >> thin, chord along the part's own +Z) has a fineness that is
+    # thickness/chord, with its span as an aspect ratio -- that is what `liftbody` is
+    # (ax 2.2 chord, wide 4.0 span, thin 0.6 thick -> t/c 0.27, AR 1.82). Everything else
+    # is a BODY: its fineness is lr and its lift hinges on whether the front is a wall or
+    # a shoulder. One function of lr cannot price both, so the instrument labels which
+    # question each def is asking. The label is a BOUNDING-BOX statement, not a claim that
+    # the part works as a lifting section: `gear`/`gear_nose` pass it as a slab (0.70 x
+    # 0.22) while behaving as a bluff disc, so count the label as "slab-shaped bbox".
+    form = "slab" if (wt >= 3.0 and thin > 0.0 and ax >= thin) else "body"
     rows.append(dict(name=p["name"], fam=p["type"],
                      lr=float(lr.group(1)), ax=ax, wide=wide, thin=thin, wt=wt, form=form,
-                     tc=(thin / ax if ax > 0 and form == "section" else 0.0),
-                     ar=(wide / ax if ax > 0 and form == "section" else 0.0),
+                     tc=(thin / ax if ax > 0 and form == "slab" else 0.0),
+                     ar=(wide / ax if ax > 0 and form == "slab" else 0.0),
                      ncd=float(ncd.group(1)), slope=float(m.group(2)),
                      bl=p.get("body_lift", 0.0), cds=cds, cdf=cdf,
                      ceil=1.05 * 2.0 * math.sqrt(cds * cdf) if cds and cdf else 0.0))
@@ -79,8 +83,8 @@ for r in sorted(rows, key=lambda r: (r["fam"], -r["lr"])):
         note = "GATE: ceiling %.3f < slope %.3f" % (r["ceil"], r["slope"])
     else:
         note = "theory: slender limit %.1f" % SLENDER_LIMIT
-    if r["form"] == "section":
-        note += "  [section t/c %.2f AR %.2f]" % (r["tc"], r["ar"])
+    if r["form"] == "slab":
+        note += "  [slab t/c %.2f AR %.2f]" % (r["tc"], r["ar"])
     print("%-24s %-15s %5.2f %6.3f %+8.3f %9s %9.3f  %s" %
           (r["name"], r["fam"], r["lr"], r["ncd"], r["slope"],
            "%.2f" % r["bl"] if r["bl"] else "--", r["ceil"], note))
@@ -93,15 +97,15 @@ print("  pointed   (NcdF < 0.5):          %d" % n(lambda r: r["ncd"] < 0.5))
 print("  gate-bound (pointed, slope over ceiling): %d" %
       n(lambda r: r["slope"] > 0.0 and r["ceil"] < min(r["slope"], SLENDER_LIMIT)))
 print("  lr range: %.2f .. %.2f" % (min(r["lr"] for r in rows), max(r["lr"] for r in rows)))
-print("\n  shape KIND (wide/thin >= 3 and chord >= thin -> a section, else a body):")
-for form in ("section", "body"):
+print("\n  shape KIND (wide/thin >= 3 and chord >= thin -> a slab-shaped bbox, else a body):")
+for form in ("slab", "body"):
     v = [r for r in rows if r["form"] == form]
     if not v:
         continue
     print("    %-8s n=%2d  %s" % (form, len(v),
           " ".join(sorted({r["fam"] for r in v}))))
-print("  -> a section's fineness is t/c with span as AR; a body's is lr. Two questions,")
-print("     one `hull` bucket. Any single lr law is silent about the sections and vice")
+print("  -> a slab's fineness is t/c with span as AR; a body's is lr. Two questions,")
+print("     one `hull` bucket. Any single lr law is silent about the slabs and vice")
 print("     versa, which is what the shipped liftbody pair (#1107) hand-fits around.")
 
 # The per-family view, because a family is what gets opted in and what the generator's

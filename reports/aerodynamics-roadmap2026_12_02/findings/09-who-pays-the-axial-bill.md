@@ -3,7 +3,16 @@
 #1383 asked for one instrument — a subsonic law of fineness `l/d` — on the theory that it
 answers both missing halves at once: the `body_lift` a family may opt in with, and the
 subsonic `drag_forward`/`drag_side` re-fit (roadmap §5 R1 steps 4 and 5, "worth 50–500%").
-Two measurements, both now in `utils/`, say the prize is somewhere else than the ticket assumed.
+Two measurements, both now in `utils/`, narrow what that law is worth.
+
+> **Corrected the same day (2026-12-03), after an adversarial pass over this finding.** The first
+> version concluded "a subsonic fineness law is a second-order correction", from four beds. That
+> conclusion was a sampling artifact and is withdrawn below: on `ranger`, `central_radial` and
+> `heavy_two` the fineness-spanning tank families own 53–92% of the head-on bill, and where they
+> are shadowed axially they own **58–77% of the crossflow bill** — a line of action the first
+> version never differenced. The lift half's gate-bound result stands unchanged. Also corrected
+> below: the depth-vs-width shadowing story, the "instrument checks itself" claim, the pre-multiplier
+> cd quoted as physical, and `fuel_link`, which has no mesh at all.
 
 ## The shape end is now printed (`utils/aero_faceprobe.cpp`, `utils/aero_fineness.py`)
 
@@ -19,7 +28,7 @@ per maximum frontal area.
   pointed   (NcdF < 0.5):          9
   gate-bound (pointed, slope over ceiling): 6
   lr range: 0.12 .. 5.00
-  shape KIND: section n=7 (gear, ladder, liftbody)  body n=67
+  shape KIND: slab-shaped bbox n=7 (gear, ladder, liftbody)  body n=67
 ```
 
 Verbatim: `findings/09-fineness-output.txt`. Three things follow.
@@ -34,77 +43,88 @@ Verbatim: `findings/09-fineness-output.txt`. Three things follow.
    Its *lift* slope does move with fineness (`fuel_tank` runs −1.865 at lr 0.22 to −0.983 at lr 2.50,
    monotone across all 11 defs), so the shape of an lr dependence is measurable in-tree; its subsonic
    magnitude and sign are not, because Newtonian impact theory has no base suction to get wrong.
-3. **One `lr` cannot price the bucket.** 7 of the 74 are slabs (`wide/thin ≥ 3`, chord along the
-   part's own +Z): `gear`, `ladder`, `liftbody`. `liftbody_4m` reads lr 0.55 while its section is
-   t/c 0.27 at AR 1.82. A law of lr is silent about those and vice versa.
+3. **One `lr` cannot price the bucket.** 7 of the 74 have a slab-shaped bounding box
+   (`wide/thin ≥ 3`, chord along the part's own +Z): `gear`, `ladder`, `liftbody`. `liftbody_4m`
+   reads lr 0.55 while its section is t/c 0.27 at AR 1.82. A law of lr is silent about those and
+   vice versa. The label is a bbox statement, not a claim of lifting-section behaviour: `gear` is a
+   wheel and passes it as a 0.70 × 0.22 slab.
 
 ## The prize was assumed, so it got measured (`utils/aero_who_pays.py`)
 
 The pass does not bill every hull part: #945's union credits each strip of the silhouette to the
-upwind-most part that reaches it. So hammer one family's authored `drag_*` at a time (×20),
-difference the sweep's `CdA`, and the family's share is `pct / (100 × 19)`. The hull rows sum to
-the `ALL hull defs` row exactly on all four beds — the instrument's own falsification, and the
-union splitting the silhouette with no overlap.
+part with the greatest `depth = mount + max extent along the flow` covering it. So hammer one
+family's authored `drag_*` at a time (×20) and difference what the sweep reports; the family's share
+of that column is `pct / 1900`. Both lines of action are reported:
 
 ```
-heavy_asp  (51 parts)     a-8    a-4    a+0    a+4    a+8
-  H decoupler      lr 0.12..0.12  flat   53.9   64.9   78.8   64.9   53.9
-  H fuel_tank      lr 0.50..1.11  spans  31.8   19.1    0.0   19.1   31.8
-  H adapter        lr 0.25..0.25  flat   10.0   13.3   19.4   13.3   10.0
-  H capsule        lr 1.00        flat    1.3    1.5    1.9    1.5    1.3
-  H engine / reaction_wheel / fuel_link  ..  2.2 .. 0.0 head-on (fuel_link has no drag_* at all)
-  ALL hull defs                       100.0  100.0  100.0  100.0  100.0
-
-xr2        (27 parts)     a-8    a-4    a+0    a+4    a+8
-  H gear           lr 1.43        flat   11.2   17.5   33.6   17.3   10.2
-  H nose_cone      lr 1.50        flat    8.0   13.4   28.4   14.1    8.5
-  H rcs            lr 1.00        flat    6.9   12.4   20.6   10.1    6.5
-  H jet_tank       lr 0.50..2.50  spans  27.6   22.3    0.0   22.2   26.7
-  H capsule / mono_tank / jet      ..    9.7 .. 0.0 head-on
-  ALL hull defs                        65.8   75.4   82.6   74.2   63.9   (surfaces add 11-16%)
-
-tanker     (7 parts)      fuel_tank 96.7 at a0, capsule 3.3   |  skiff_trim: hull 28%, surfaces 37%
+                 axial CdA a0                        | crossflow SideCdA a+8
+heavy_asp        decoupler 78.8  adapter 19.4        | fuel_tank 69.6   (decoupler 0.4)
+xr2              gear 33.6  nose_cone 28.4  rcs 20.6 | jet_tank 56.5    (gear 3.1)
+tanker           fuel_tank 96.7                      | fuel_tank owns it
+ranger           fuel_tank 92.0                      | fuel_tank 87.1
+heavy_two        fuel_tank 52.9  adapter 42.9        | fuel_tank 58.3
+central_radial   fuel_tank 64.2  capsule 35.4        | fuel_tank 69.7
+skiff_trim       capsule 28.5  wing 33.8 (surface)   | jet_tank 74.5
 ```
 
 Verbatim: `findings/09-who-pays-output.txt` (`python3 utils/aero_who_pays.py`, posed sweep at
-8500 m, Mach 0.3, α ∈ {−8,−4,0,4,8}).
+8500 m, Mach 0.3, α ∈ {−8,−4,0,4,8}). The `SideCdA` column is the #947 crossflow normal force,
+`sideStripCdA = 4 hz (hy|dx| + hx|dy|)` — on `heavy_asp` at α 8 it is 58% the size of the axial
+bill, and it is the one place in the shipped law where a part's length already enters linearly.
 
-## The two facts, against each other
+## What it supports
 
-- **The families that own the head-on bill do not span fineness.** On the stack the bill is
-  decouplers (78.8%) plus adapters (19.4%) plus the capsule (1.9%) — lr 0.12, 0.25, 1.0, one value
-  each. A law of lr applied there is only a way of re-picking a constant that is already picked,
-  and the picked constants (decoupler 1.10 fwd / 0.90 side on a thin disc) are already at the
-  face-on disc value the bluff-body literature would give.
-- **The families that DO span fineness own 0% of the head-on bill.** `fuel_tank` (lr 0.22..2.50)
-  and `jet_tank` (0.50..2.50) are shadowed behind the widest upwind ring; they come into the bill
-  only out at ±4–8° (19–32%), where the bill is side-dominated and the silhouette area already
-  grows with length — the geometric part of the fineness effect is #945's, and it is already billed.
+- **Who pays is a property of the arrangement and of the force asked about, not of the family.**
+  The fineness-spanning families (`fuel_tank` 0.22..2.50, `jet_tank` 0.50..2.50) own the head-on
+  bill outright on tanker (96.7%), ranger (92.0%), central_radial (64.2%) and heavy_two (52.9%).
+  They bill nothing head-on on `heavy_asp` (an equal-radius `decoupler` heads every stage, giving
+  the tanks a full πr² shadow) and on `xr2` (they are inside the fuselage) — and even there they
+  own 70% and 57% of the crossflow force.
+- **Where a puck does lead, an lr law buys almost nothing head-on.** `heavy_asp` head-on is
+  decoupler 78.8% + adapter 19.4%; those two families hold 0.4% and 1.0% of the same stack's
+  crossflow bill. For that hull the axial question is a bluff-body question about face-on discs and
+  shallow cones.
+- **Careful with "one lr per family".** `decoupler` spans lr 0.12..5.00 across the catalogue
+  (`decoupler_radial` at 5.00 against the pucks' 0.12), all four defs sharing one 1.10/0.90 pair.
+  The ship-scoped and catalogue-scoped ranges are different questions, so the tool now prints both
+  and drops the `spans`/`flat` tag — a ratio threshold called lr 0.50→0.74 "flat".
 
-So for a shipped hull, a subsonic fineness law is a **second-order correction**: single-digit
-percent of `CdA` at cruise α, up to a third of it at high α on tank-heavy stacks — and only if the
-law's own magnitude is large, which is exactly the part no in-tree tool can establish. The axial
-bill that dominates is a bluff-body/base-suction question about the pucks and shallow cones that
-lead the silhouette, and that is an authoring question with a witness (descent rate, terminal
-velocity), not a law to derive.
+So the drag half of #1383 is **not** second-order. It is second-order only for a hull whose leading
+ring is a fixed-lr puck; for a tank-led hull most of the bill is one family whose fineness varies
+eleven-fold and whose cd is a single constant, which is exactly the ticket's complaint. The honest
+caveat is on the other side: the crossflow law already bills that length geometrically, so a law of
+lr applied there must not charge length twice.
 
-The lift half is smaller still: the pair ceiling caps the six pointed defs that own real spaceplane
-drag (`nose_cone` 28.4% of xr2's hull bill head-on) at numbers below their own measured slope, and
-#1383 already carries the measured cost of opting boxy defs in at 0.83 — `CLa` +0.23%, SM 0.6784 →
-0.6717, L/D +0.2%.
+The lift half stays small: the pair ceiling caps the pointed defs that own real spaceplane drag
+(`nose_cone` 28.4% of xr2's hull bill head-on) below their own measured slope, and #1383 carries the
+measured cost of opting boxy defs in at 0.83 — `CLa` +0.23%, SM 0.6784 → 0.6717, L/D +0.2%.
 
-## What this changes about the roadmap
+## What this finding overclaimed the first time
 
-§5 R1 step 4 ("derived values first, then the family opt-ins") cannot start with a derived
-`body_lift` (gate-bound) and does not want a derived `cd` either (the families that pay do not
-vary; the families that vary do not pay head-on). The step that moves the game is the one the
-measurement points at instead: make the **leading ring's** cd right, family by family, with a
-witness on a stack — and that needs no new law, only a number the terminal-velocity readout can
-check.
+Recording these because each one is a trap the next reader will fall into:
 
-A ceiling A/B was run this session (opt the 9 pointed defs in at `1.05 × 2√(cdS × cdF)` and diff
-three beds); its script stayed in gitignored `tmp/`, so its figures are deliberately **not** quoted
-here. If that number is wanted on the record, the tool lands in `utils/` first.
+- **"the hull rows sum to the ALL row, which is the instrument's own falsification"** — no. It pins
+  that the axial bill is affine in the anchors (`partCd` blends convexly, `regimeMix` joins linearly,
+  the strip winner depends only on geometry, `waveCd` is surface-only and zero below
+  `kTransonicMach` 0.75). Verified to 3 decimals at K = 2 and K = 20 (78.754% both), and
+  superposition is exact. The partition is disjoint by construction — `drag.h` already says so — so
+  no physics could ever trip that row. It catches tool bugs and nothing else.
+- **Quoting the anchor as the physical cd.** `decoupler` authors 1.10 fwd; the ship bills
+  `1.10 × drag_cd 1.2 = 1.32`, which is above the classic face-on disc figure. That is the #635
+  error, and it appeared in a sentence arguing the constant was already right.
+- **`fuel_link` is not an un-authored family, it is an invisible one.** It is the only hull def in
+  the catalogue with no `mesh`, so `vehicle.cpp` skips it (`hullVerts` empty): it neither bills nor
+  shadows, and authoring `drag_*` for it would do nothing. The tool now prints why a family reads
+  0.0 — no mesh, no anchors, or shadowed — because those three facts look identical in a zero.
+- **The shares do not close on the whole bill.** Induced drag has no cd at all (on `skiff_trim` at
+  α 0, `CdA 1.15` with `Induced 0.40` — 35%), and above M 0.75 the `*_sup` anchors and the surface
+  `waveCd` join in. The tool prints the non-cd terms instead of leaving an unexplained remainder.
+- **Regime.** Everything here is Mach 0.3, subsonic. The hammer touches only the subsonic anchors,
+  so at transonic and above every share would read ~0 while the game bills those families.
+
+A ceiling A/B was also run (opt the 9 pointed defs in at `1.05 × 2√(cdS × cdF)`, diff three beds);
+its script stayed in gitignored `tmp/`, so its figures are deliberately **not** quoted here. If that
+number is wanted on the record, the tool lands in `utils/` first.
 
 ```
 re-derive:  make aero-faceprobe

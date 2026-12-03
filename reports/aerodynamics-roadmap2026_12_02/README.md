@@ -13,7 +13,7 @@ work order and it changes nothing. The evidence is beside it:
 | `findings/05-lift-coverage-math.md` | the lift/drag pair arithmetic over all 85 catalogue parts (86 today) | was `tmp/night14/coverage_math.py`, gitignored; the live form is `test_aerosweep`'s `test_the_lifting_body_pair_is_fitted` on `make test` |
 | `findings/06-hull-lift-derivation.md` | what a hull mesh can actually prove about low-alpha lift: 74 defs surveyed, **64 with a negative slope**, and why the pair ceiling is loosest exactly where lift is least credible | `findings/06-survey-output.txt` is that survey verbatim; re-derive with `python3 findings/survey_lift_slope.py` |
 | `findings/08-build-pad-cannot-price-hull-lift.md` | #1108's recipe, implemented and reverted: it reads `+0.1467 m` on the stack flight calls `-0.183333 m`, because the silhouette area is a property of the arrangement and not of any part | the case comment on `test_stability`'s `test_a_lifting_hull_is_outside_the_build_readout`, which carries both mutants and the commands |
-| `findings/09-who-pays-the-axial-bill.md` | #1383's instrument, measured before anyone authors a law: 6 of the 9 defs whose mesh reads as lifting are **gate-bound**, and the families that own a stack's head-on bill (decouplers 78.8%) do not span fineness while the families that do (tanks, lr 0.22–2.50) bill nothing head-on | `findings/09-who-pays-output.txt` and `findings/09-fineness-output.txt`; re-derive with `python3 utils/aero_who_pays.py` and `python3 utils/aero_fineness.py` |
+| `findings/09-who-pays-the-axial-bill.md` | #1383's instruments, measured before anyone authors a law: 6 of the 9 defs whose mesh reads as lifting are **gate-bound**, and who owns the bill turns out to depend on the arrangement and on which force is asked about — `fuel_tank` carries 53–97% of the axial bill on four shipped hulls and 58–77% of the crossflow bill, while on `heavy_asp` pucks take the head-on bill and hold 0.4% of the crossflow one | `09-who-pays-output.txt`, `09-fineness-output.txt`; re-derive with `python3 utils/aero_who_pays.py` and `python3 utils/aero_fineness.py`. Carries a dated correction of this finding's first conclusion |
 | `06-correctness-review.md` | 88 claims of this report checked: 65 confirmed, 18 wrong, 5 imprecise | corrections merged into this file |
 | `07-conceptual-review.md` | the plan reviewed for ordering, omissions and falsifiability, with live A/B probes | positions merged into this file |
 
@@ -727,24 +727,23 @@ Order inside the stage:
    and the subsonic anchors beside them are hand-authored. One instrument answers both halves,
    and §5's insistence that they land in one commit is exactly why it comes first.
 
-   *Measured the same day, and the premise did not survive — findings/09.* The instrument landed
-   in `utils/` (`aero_fineness.py`, `aero_who_pays.py`, plus a `shape lr` column on the face
-   probe) and **both** halves came out small. On the lift side, 6 of the 9 defs whose own mesh
-   reads as lifting are **gate-bound**: `nose_cone_r1h3` proves +1.576 per rad against a ceiling
-   of 0.772, the capsules +1.268 against 1.111 — a derived `body_lift` there is set by the gate,
-   not by the derivation. On the drag side, hammering one family's `drag_*` at a time (×20,
-   differenced on the sweep's `CdA`) says which parts the ship is actually paying: `heavy_asp`
-   head-on is decouplers **78.8%** + adapters 19.4% + capsule 1.9%, and all 22 tanks bill **0.0**
-   because the union shadows them behind the widest upwind ring (#945). The bill-owning families
-   do not span fineness — lr 0.12, 0.25, 1.0, one value each — and the families that *do* span it
-   (`fuel_tank` 0.22..2.50, `jet_tank` 0.50..2.50) come into the bill only at ±4–8° (19–32%),
-   where the silhouette area already carries the length. The hull rows sum to the `ALL hull defs`
-   row exactly at every angle, which is the union's credit with no overlap and the instrument's
-   own falsification. So an lr law is a second-order correction on a shipped hull — single-digit
-   percent of `CdA` at cruise — and the 50–500% product step 5 wants is instead a **bluff-body
-   constant for the leading ring**: authorable, and checkable on a descent-rate readout without
-   any new law. Also printed, because the ledger cannot argue about it: `fuel_link` has no
-   `drag_*` keys at all, so it bills 0.0 at every angle.
+   *Measured the same day, and the premise half-survives — findings/09 (corrected the same day).*
+   The instrument landed in `utils/` (`aero_fineness.py`, `aero_who_pays.py`, plus a `shape lr`
+   column on the face probe). On the lift side it does not deliver: 6 of the 9 defs whose own mesh
+   reads as lifting are **gate-bound** — `nose_cone_r1h3` proves +1.576 per rad against a ceiling
+   of 0.772, the capsules +1.268 against 1.111 — so a derived `body_lift` there is set by the gate,
+   not by the derivation. On the drag side my first read ("second-order: the families that own the
+   bill do not span fineness, the families that span it bill nothing") was a four-ship artifact and
+   is withdrawn: hammering one family's `drag_*` at a time (×20, differenced on `CdA` **and** on
+   `SideCdA`) gives `fuel_tank` 96.7% of tanker's head-on bill, 92.0% of ranger's, 64.2% of
+   central_radial's, 52.9% of heavy_two's — and where the union does shadow it (`heavy_asp`, where
+   an equal-radius decoupler heads each stage; `xr2`, inside the fuselage) it owns **58–77% of the
+   #947 crossflow force**, which at α 8 is 58% the size of the axial bill. What survives is the
+   narrow version: for a stack whose leading ring is a fixed-lr puck (decoupler 78.8% + adapter
+   19.4% head-on, 0.4% of crossflow) an lr law buys almost nothing head-on, and the crossflow term
+   already bills length geometrically — so an lr law must not charge length twice. `decoupler`
+   itself spans lr 0.12..5.00 catalogue-wide (`decoupler_radial` against the pucks, all four defs
+   sharing one 1.10/0.90 pair), so "one lr per family" was wrong as written too.
 5. **Re-fit the drag pair in the same commit as the lift, never after.** The generator already
    has the machinery: the Newtonian face-integral probe that authored the 62 `drag_*_sup` sets.
    The band becomes a **fineness-ratio** function built from step 1's blend, not a widened

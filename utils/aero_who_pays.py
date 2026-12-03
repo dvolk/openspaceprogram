@@ -2,38 +2,57 @@
 """#1383's second instrument: WHICH part's cd is the ship actually paying with?
 
 A drag law is worth the drag it can change, and the pass does not bill every hull part.
-The union partition (#945) credits each strip of the ship's silhouette to the upwind-most
-part that reaches it, so most hull parts bill nothing head-on at all -- they are behind
-something. This asks the question by differencing, not by reading the code: hammer one
-part family's authored `drag_*` at a time (x20) and watch the sweep's `CdA`. A family that
-does not move `CdA` is not in the bill at that angle, whatever its anchors say.
+The union partition (#945) credits each strip of the ship's silhouette to the part with the
+greatest `depth` (mount station plus its own extent along the flow) covering that strip, so
+whether a part bills depends on the ARRANGEMENT, not on its shape. This asks the question by
+differencing rather than by reading the code: hammer one part family's authored `drag_*` at a
+time (x20) and watch what the sweep reports.
 
-If a family's cd contributes a share `s` of the shipped bill, x20 adds 19 s, so
+The bill has TWO lines of action and both are reported:
+
+  CdA      D/q, the along-flow force -- partCd's blend of drag_forward/side/backward
+  SideCdA  the #947 crossflow normal force, `sideStripCdA` = 4 hz (hy|dx| + hx|dy|), which
+           is the one place in the shipped law where a part's LENGTH already enters linearly
+  BodyCdA  the hull's own normal force from body_lift (#1097), reported so a zero there is
+           visible rather than assumed
+
+If a family's cd contributes a share `s` of a column, x20 adds 19 s, so
 
     share = pct_change / (100 x (K - 1))        (K = 20 here, so pct / 1900)
 
-and the shares over all families must sum to 1 -- the "all hull defs" row is that check,
-and the tool says so out loud if they do not.
+That arithmetic is exact because the axial bill is affine in each def's three anchors --
+`partCd` is a convex blend, `regimeMix` joins linearly, the strip winner depends only on
+geometry, and `waveCd` is surface-only and zero below M 0.75. So the ALL-hull row matching
+the sum of the hull rows is a LINEARITY PIN, not evidence about overlap: the partition
+already holds by construction (drag.h says so), and the check can only fire on a tool bug.
+Terms with no cd at all -- induced drag, and above M 0.75 the wave and `*_sup` anchors --
+are outside what any cd hammer can move, so the tool prints the residual instead of
+pretending the shares close on the whole bill.
 
-Why it is beside the fineness ratio: `utils/aero_fineness.py` measures how far each
-family's fineness (l/d along the part's own axis) SPANS; this measures how much each
-family's cd is WORTH. A law of l/d only pays where both are large, and the catalogue turns
-out to put them in different families.
+Beside each share sits the fineness of the defs THIS hull actually uses for that family, and
+the family's span across the whole catalogue. They differ, and a law of lr cares which one is
+being asked about.
 
-  make aero-faceprobe            # only for the lr column; the sweeps need ./osp
+  make aero-faceprobe            # only for the lr columns; the sweeps need ./osp
   python3 utils/aero_who_pays.py [res/ships/x.json ...]
 
-Writes throwaway catalogues under tmp/ (gitignored). Posed sweep, so `CdA` is the bill at
-the asked angle -- see the sweep header, and e2e/aoa_polar.py for the flown one.
+Posed sweep: `CdA` is the bill at the ASKED angle, not a flown polar (the sweep header says
+the hull is not holding these angles; e2e/aoa_polar.py is the flown one).
 """
-import json, math, os, re, subprocess, sys
+import glob, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROBE = "build/linux-v2-znver3/tools/aero_faceprobe"
 HAMMER = 20.0
 ALPHAS = "-8,-4,0,4,8"
 CD_KEYS = ("drag_forward", "drag_side", "drag_backward")
-CDA, BODYCDA = 15, 25
+WANT_COLS = ("alpha_ask", "CdA", "SideCdA", "BodyCdA", "Induced")
+
+
+def probe_path():
+    """The face probe, wherever this machine's ARCHDIR put it (Makefile: BUILDROOT/OSTOK/
+    MARCH_TOK/MTUNE_TOK -- hardcoding linux-v2-znver3 breaks any other build)."""
+    hits = sorted(glob.glob(os.path.join(ROOT, "build", "*", "tools", "aero_faceprobe")))
+    return hits[0] if hits else None
 
 
 def catalogue():
@@ -45,37 +64,68 @@ def is_hull(p):
     return not (p.get("lift_area") or p.get("control_area"))
 
 
-def lr_of_def(name):
-    """Fineness from the face probe: ax along the part's +Z over its widest transverse
-    extent. Slow (it re-hulls the mesh), so only for the types in the ships asked about."""
-    out = subprocess.run([PROBE, "--part", name], capture_output=True, text=True,
+CAT = catalogue()
+BYNAME = {p["name"]: p for p in CAT}
+
+# lr per catalogue def, cached; the per-type spans are computed where they are printed.
+LR_CACHE = {}
+
+
+def lr_of_def(name, probe):
+    if name in LR_CACHE:
+        return LR_CACHE[name]
+    out = subprocess.run([probe, "--part", name], capture_output=True, text=True,
                          cwd=ROOT).stdout
     m = re.search(r"shape lr ([-\d.]+)", out)
-    return float(m.group(1)) if m else None
+    LR_CACHE[name] = float(m.group(1)) if m else None
+    return LR_CACHE[name]
 
 
 def sweep(ship, parts_path, tag):
-    out = os.path.join(ROOT, "tmp/whopays_%s.csv" % tag)
+    """One posed sweep. The CSV is removed first and the return code is checked: a stale
+    file from another ship's run reads as a plausible number, which is the one failure
+    mode that would put wrong figures on the record."""
+    out = os.path.join(ROOT, "tmp", "whopays_%s.csv" % tag)
+    if os.path.exists(out):
+        os.remove(out)
     cmd = ["./osp", "--startship", "%s,%s,Kerbin,flying-cruise" % (tag, ship),
            "--aero-sweep", "--sweep-alt=8500", "--sweep-mach=0.3",
            "--sweep-alpha=" + ALPHAS, "--sweep-out", out, "--no-paint"]
     if parts_path:
         cmd += ["--parts", parts_path]
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=600,
-                       env=dict(os.environ, SDL_VIDEODRIVER="offscreen"))
+    try:
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=600,
+                           env=dict(os.environ, SDL_VIDEODRIVER="offscreen"))
+    except subprocess.TimeoutExpired:
+        sys.exit("%s: osp timed out" % tag)
     if not os.path.exists(out):
-        sys.exit("%s: sweep produced nothing: %s" % (tag, r.stderr.decode()[-300:]))
-    grid = {}
+        sys.exit("%s: sweep wrote nothing (rc %d): %s"
+                 % (tag, r.returncode, r.stderr.decode()[-300:]))
+    idx, grid = None, {}
     for line in open(out):
         if line.startswith("#"):
             continue
         t = line.rstrip().split(",")
-        if len(t) <= CDA or t[1] == "alpha_ask":
+        if t[0] == "mach":
+            idx = {name: i for i, name in enumerate(t)}
+            missing = [c for c in WANT_COLS if c not in idx]
+            if missing:
+                sys.exit("%s: sweep CSV has no column(s) %s -- the writer reordered"
+                         % (tag, missing))
+            continue
+        if idx is None:
             continue
         try:
-            grid[float(t[1])] = float(t[CDA])
+            a = float(t[idx["alpha_ask"]])
         except ValueError:
             continue
+        row = {}
+        for c in ("CdA", "SideCdA", "BodyCdA", "Induced"):
+            try:
+                row[c] = float(t[idx[c]])
+            except ValueError:
+                row[c] = None          # the writer's own dash: not usable, not zero
+        grid[a] = row
     return grid
 
 
@@ -88,7 +138,7 @@ def hammered_cat(pred, out):
             continue
         for k in CD_KEYS:
             if p.get(k) is not None:
-                p[k] = round(p[k] * HAMMER, 4)
+                p[k] = p[k] * HAMMER
         hit += 1
     json.dump(cat, open(out, "w"), indent=1)
     return hit
@@ -97,80 +147,105 @@ def hammered_cat(pred, out):
 def ship_types(ship_path):
     names = [pt.get("part") or pt.get("name") for pt in
              json.load(open(os.path.join(ROOT, ship_path)))["parts"]]
-    byname = {p["name"]: p for p in catalogue()}
     types = {}
     for n in names:
-        d = byname.get(n)
+        d = BYNAME.get(n)
         if d is None:
             continue
         types.setdefault(d.get("type", "?"), []).append(n)
     return types
 
 
+def share(base, hammered, col, a):
+    b, h = base.get(a), hammered.get(a)
+    if not b or b[col] is None or b[col] == 0.0 or not h or h[col] is None:
+        return None
+    return 100.0 * (h[col] - b[col]) / b[col] / (HAMMER - 1.0)
+
+
+def fmt(v):
+    return "%6.1f" % v if v is not None else "     -"
+
+
+probe = probe_path()
 ships = [a for a in sys.argv[1:]] or ["res/ships/heavy_asp.json", "res/ships/xr2.json",
-                                      "res/ships/tanker.json", "res/ships/skiff_trim.json"]
+                                      "res/ships/tanker.json", "res/ships/ranger.json",
+                                      "res/ships/heavy_two.json", "res/ships/skiff_trim.json"]
 alphas = [float(a) for a in ALPHAS.split(",")]
-BYNAME = {p["name"]: p for p in catalogue()}
 
 for ship in ships:
-    path = ship if ship.startswith("res/") else "res/ships/%s.json" % ship
-    types = ship_types(path)
-    base = sweep(path, None, "base")
-    print("\n%s  (%d parts, %d types)" % (path, sum(len(v) for v in types.values()),
+    if not os.path.exists(ship):
+        sys.exit("no such ship: %s (paths are repo-relative)" % ship)
+    slug = os.path.basename(ship).replace(".json", "")
+    types = ship_types(ship)
+    base = sweep(ship, None, "%s_base" % slug)
+    print("\n%s  (%d parts, %d types)" % (ship, sum(len(v) for v in types.values()),
                                           len(types)))
-    head = "  %-16s %5s %7s  " % ("type", "n", "lr")
-    head += " ".join("%6s" % ("a%+d" % a) for a in alphas)
-    print(head + "   whose cd is the bill (share of shipped CdA)")
-    lrs = {}
+    cols = " ".join("%6s" % ("a%+d" % a) for a in alphas)
+    print("  %-4s %-16s %-13s %-13s %-25s | %s" %
+          ("kind", "type", "lr this hull", "lr catalogue", "CdA (axial) share",
+           "SideCdA (crossflow) share"))
+    print("  %-4s %-16s %-13s %-13s %-25s | %s" % ("", "", "", "", cols, cols))
     hull_acc = {a: 0.0 for a in alphas}
     surf_acc = {a: 0.0 for a in alphas}
     mixed = []
     for t, members in sorted(types.items(), key=lambda kv: -len(kv[1])):
-        out = os.path.join(ROOT, "tmp/whopays_cat_%s.json" % t)
-        n = hammered_cat(lambda p: p.get("type") == t, out)
-        g = sweep(path, out, t)
-        share = {}
-        for a in alphas:
-            if a in base and a in g and base[a] > 0.0:
-                share[a] = 100.0 * (g[a] - base[a]) / base[a] / (HAMMER - 1.0)
-            else:
-                share[a] = float("nan")
-        # A lifting or steering surface bills its own profile/induced row, so its share is
-        # real but is not part of the union's hull bill the ALL row accounts for. A type can
-        # mix the two (rcs is both a box and a control puck), so the kind is per type.
+        out = os.path.join(ROOT, "tmp", "whopays_cat_%s_%s.json" % (slug, t))
+        hammered_cat(lambda p: p.get("type") == t, out)
+        g = sweep(ship, out, "%s_%s" % (slug, t))
+        # H = all hull defs of the type, S = all lifting/steering surfaces, M = mixed. A
+        # surface bills its own profile/induced row, so its share is real but not part of
+        # the union's hull bill the ALL row accounts for.
         hulls = sum(1 for m in members if is_hull(BYNAME.get(m, {})))
-        surf = hulls == 0
-        kind = "S" if surf else ("H" if hulls == len(members) else "M")
+        kind = "S" if hulls == 0 else ("H" if hulls == len(members) else "M")
         if kind == "M":
             mixed.append(t)
-        for a in alphas:
-            if kind == "H":
-                hull_acc[a] += share[a]
-            elif kind == "S":
-                surf_acc[a] += share[a]
-        if t not in lrs:
-            vals = [lr_of_def(m) for m in members]
+        else:
+            for a in alphas:
+                s = share(base, g, "CdA", a)
+                if s is not None:
+                    (surf_acc if kind == "S" else hull_acc)[a] += s
+        # Fineness: what THIS hull uses, and what the family spans catalogue-wide. No
+        # spans/flat tag: a ratio threshold is not a physics statement, and lr 0.50->0.74
+        # (50% longer relative to width) printed as "flat" would be a lie either way.
+        def rng(names):
+            vals = [lr_of_def(n, probe) for n in sorted(set(names))] if probe else []
             vals = [v for v in vals if v is not None]
-            lrs[t] = (min(vals), max(vals)) if vals else (float("nan"),) * 2
-        lo, hi = lrs[t]
-        span = "spans" if hi > lo * 1.5 else "flat"
-        print("  %s %-15s %5d %s %s " % (kind, t, len(members),
-                                         ("%4.2f..%-4.2f" % (lo, hi)) if lo == lo else "  --  ",
-                                         span) +
-              " ".join("%6.1f" % share[a] for a in alphas))
-    # The check: every hull def at once must account for the whole bill, because the
-    # axial term is linear in cd and the union splits the silhouette without overlap.
-    allh = os.path.join(ROOT, "tmp/whopays_cat_ALL.json")
+            if not vals:
+                return "      --     "
+            return "%6.2f..%-6.2f" % (min(vals), max(vals))
+        # A family with no mesh is skipped by the pass entirely (vehicle.cpp: hullVerts
+        # empty), so its 0.0 share means "never in the bill", which is a different fact
+        # from "in the bill and credited nothing by the union".
+        nomesh = all(not BYNAME.get(m, {}).get("mesh") for m in members)
+        anchorless = all(all(BYNAME.get(m, {}).get(k) is None for k in CD_KEYS)
+                         for m in members)
+        note = "  no mesh: not in the pass at all" if nomesh else (
+               "  no drag_* anchors" if anchorless else "")
+        print("  %s %-16s %-13s %-13s " % (kind, t + ("*" if nomesh else ""),
+                                           rng(members), rng([p["name"] for p in CAT
+                                                              if p.get("type") == t])) +
+              " ".join(fmt(share(base, g, "CdA", a)) for a in alphas) +
+              "  | " + " ".join(fmt(share(base, g, "SideCdA", a)) for a in alphas) + note)
+
+    # Every hull def at once. This pins the linearity of the axial bill; it cannot detect
+    # an overlap, because the partition is disjoint by construction (drag.h, #945).
+    allh = os.path.join(ROOT, "tmp", "whopays_cat_%s_ALL.json" % slug)
     hammered_cat(is_hull, allh)
-    g = sweep(path, allh, "ALL")
-    tot = {}
-    for a in alphas:
-        tot[a] = 100.0 * (g[a] - base[a]) / base[a] / (HAMMER - 1.0) if base[a] else 0.0
-    print("  %s %-15s %5s %11s %5s " % ("H", "ALL hull defs x20", "", "", "") +
-          " ".join("%6.1f" % tot[a] for a in alphas))
-    print("  H sums to that row (the union splits the silhouette without overlap): " +
-          "  ".join("a%+d %.0f%%/%.0f%%" % (a, hull_acc[a], tot[a]) for a in alphas))
-    print("  surfaces on top of the hull bill: " +
-          "  ".join("a%+d %.0f%%" % (a, surf_acc[a]) for a in alphas) +
-          ("  <- in neither sum: %s mixes hull and surface defs" % ", ".join(mixed)
-           if mixed else ""))
+    g = sweep(ship, allh, "%s_ALL" % slug)
+    print("  %s %-16s %-13s %-13s " % ("H", "ALL hull defs x20", "", "") +
+          " ".join(fmt(share(base, g, "CdA", a)) for a in alphas) +
+          "  | " + " ".join(fmt(share(base, g, "SideCdA", a)) for a in alphas))
+    print("  hull rows vs that row: " +
+          "  ".join("a%+d %.0f/%.0f" % (a, hull_acc[a], share(base, g, "CdA", a) or 0.0)
+                    for a in alphas))
+    # What no cd hammer can reach, named rather than left as an unexplained remainder.
+    print("  not priceable by cd (base rows): induced " +
+          "  ".join("%.2f" % (base[a]["Induced"] if base.get(a) and
+                              base[a]["Induced"] is not None else 0.0) for a in alphas) +
+          "   surfaces " + "  ".join("%.0f%%" % surf_acc[a] for a in alphas) +
+          ("   (in neither sum: %s)" % ", ".join(mixed) if mixed else ""))
+
+if not probe:
+    print("\nno aero_faceprobe found under build/*/tools/ -- the lr columns are blank;"
+          " run `make aero-faceprobe`")
