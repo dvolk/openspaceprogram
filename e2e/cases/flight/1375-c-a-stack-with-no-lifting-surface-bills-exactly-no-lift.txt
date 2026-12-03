@@ -16,9 +16,14 @@
 #     airframe has none. A `0` there would be a claim about the hull; the dash is the
 #     truth (#726's flattening trap, and the same reason 1366-b exists);
 #   * at zero alpha the lift is exactly 0.0 -- the CSV prints `0`, not 1e-9 -- and the
-#     pitch moment is -3.6e-06 N m, i.e. arithmetic dust. The whole 51-part stack
-#     collapses to ONE aero vector at that pose (aero_vecs 1), because every part's
-#     contribution is the same blunt-body force at the same flow;
+#     pitch moment is -3.6e-06 N m, i.e. arithmetic dust. The force ledger holds ONE aero
+#     entry at that pose (aero_vecs 1): the ship-wide union drag resultant, applied at the
+#     center of pressure (vehicle.cpp:5136-5150 -- #463's union silhouette gives the whole
+#     ship one projection plane, hence one drag vector rather than one per part). The ~43
+#     entries every other row carries are not more drag; they are per-part crossflow
+#     side-force records (vehicle.cpp:5436), and at zero alpha a symmetric stack has no
+#     crossflow to itemise. So aero_vecs 1 reads "nothing to break the resultant apart",
+#     which is what a brick looks like in this ledger;
 #   * the polar is exactly antisymmetric: the -6 and +6 rows are mirrors to the last
 #     digit (L -99434.6131 / +99434.6131, tauP -40329.3758 / +40329.3758, and the bills
 #     identical). No camber, no trim, no bias.
@@ -42,7 +47,7 @@
 # and SM stops dashing), a law that puts a bias in a symmetric body (the mirror rows stop
 # matching), or a law that lets the stack glide (L/D reaching 1).
 NAME a-stack-with-no-lifting-surface-bills-exactly-no-lift
-CLAIM --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and one aero vector at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid.
+CLAIM --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid.
 KIND invariant
 ARGS --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-6,0,6,12,20 --sweep-out pin_asp_polar.csv --no-paint
 EXPECT [asweep] hull="heavy_asp" body=Kerbin
@@ -55,7 +60,8 @@ CHECK all(abs(r["q"] - 0.5 * r["rho"] * (r["mach_read"] * r["airA"]) ** 2) < 1e-
 CHECK all(r["Profile"] == 0.0 and r["Induced"] == 0.0 and r["BodyCdA"] == 0.0 for r in asweep)
 CHECK all(r["CLa"] == 0.0 for r in asweep)
 CHECK all(r["SM"] is None for r in asweep)
-# At zero alpha a symmetric stack bills no lift at all, and the pass sees one force.
+# At zero alpha a symmetric stack bills no lift at all, and its ledger holds only the
+# one union drag resultant -- there is no crossflow to itemise into per-part entries.
 CHECK first([r["L"] for r in asweep if r["alpha_ask"] == 0.0]) == 0.0
 CHECK first([r["Lflow"] for r in asweep if r["alpha_ask"] == 0.0]) < 1e-9
 CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == 0.0])) < 1e-4

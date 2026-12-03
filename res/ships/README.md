@@ -145,33 +145,58 @@ seconds:
 ```
 osp --startship skiff_trim,res/ships/skiff_trim.json,Kerbin,flying-cruise \
     --aero-sweep --sweep-alt=7000 --sweep-mach=0.129 \
-    --sweep-alpha=-4,0,2,4,4.8,6,8,10,14 --sweep-out skiff.csv
+    --sweep-alpha=-4,0,2,4,4.76,4.8,6,8,10,14 --sweep-out skiff.csv
 ```
 
 The design point of an airframe is where its own authored trim puts it: the angle at
-which the pitch moment is zero, which is the angle it holds with no stick. Measured on
-2026_12_03, posed level, plates at their authored trim:
+which the pitch moment (`tauP`) is zero, which is the angle it holds with no stick. That
+angle is a bracket, not a reading -- the grid carries the two rows that straddle the
+sign change. Measured 2026_12_03, posed level, plates at their authored trim:
 
-| airframe | posed at | zero-moment angle | L/D there | bill (hull + profile + induced) | SM |
+| airframe | posed at | zero-moment angle | L/D there | bill: hull form + profile + induced | SM |
 | --- | --- | --- | --- | --- | --- |
-| `skiff_trim` | 7000 m, 40.8 m/s (M 0.129) | **+4.78 deg** | **8.19** | 0.39 + 0.60 + 0.33 = 1.33 m2 | +0.552 |
-| `skiff` (no trim) | 7000 m, 40.8 m/s | +2.45 deg | 5.9 | 0.33 + 0.45 + 0.10 = 0.88 m2 | +0.553 |
-| `xr2` | 8500 m, 139.7 m/s (M 0.45) | **+3.08 deg** | **2.12** | 2.68 + 0.40 + 0.49 = 3.57 m2 | +0.678 |
-| `heavy_asp` | 8500 m, 93.1 m/s (M 0.3) | 0 (symmetric) | 0 (peak 0.76 at +20) | 70.61 + 0 + 0 m2 | none -- the column dashes |
+| `skiff_trim` | 7000 m, 40.8 m/s (M 0.129) | **+4.76 deg** | **8.15** | 0.373 + 0.601 + 0.328 = 1.320 m2 | +0.552 |
+| `skiff` (no trim) | 7000 m, 40.8 m/s | +2.45 deg | 5.96 | 0.328 + 0.452 + 0.096 = 0.876 m2 | +0.553 |
+| `xr2` | 8500 m, 139.7 m/s (M 0.45) | **+3.02 deg** | **2.08** | 2.543 + 0.395 + 0.472 = 3.410 m2 | +0.678 |
+| `xr2` | 8500 m, 93.1 m/s (M 0.3) | +2.98 deg | 1.98 | 2.531 + 0.393 + 0.408 = 3.332 m2 | +0.678 |
+| `heavy_asp` | 8500 m, 93.1 m/s (M 0.3) | 0 (symmetric) | 0 (peak 0.76 at +20) | 70.612 + 0 + 0 = 70.612 m2 | none -- the column dashes |
+
+The brackets, so the angles above are not assertions: `skiff_trim` reads tauP -0.98 N m
+at +4.76 and +32.48 N m at +4.80; `skiff` reads -3.09 at +2.45 and +38.92 at +2.50; the
+XR-2 reads -181.6 at +3.00 and +20.6 at +3.02 in the fast slice, -75.6 at +2.96 and +9.3
+at +2.98 in the slow one. **The design angle moves with speed**: compressibility raises
+this airframe's whole lift slope by 6.8% from M 0.3 to M 0.45 while the trim's lever does
+not follow it, so the same authored trim lands the hull a couple of hundredths later at
+the faster speed. Nothing in the fleet records said that until the tunnel had to bracket
+both.
+
+The bill column is the three terms the law computes, and on three of these hulls they add
+up to the ship-wide `CdA=` exactly -- to below the printed precision on all 18 skiff rows
+and all 5 asparagus rows. On the XR-2 they do not: 0.044 m2, 1.3% of its bill (4.6% at
+-4 deg), has no column, which is #1376. Its `CdA=` at the design row is 3.523 m2 rather
+than the 3.410 the terms sum to. So "the hull is `CdA` minus the surface bills" is not a
+hull figure on every airframe -- on the XR-2 it reads 2.656 m2, 4.4% above the hull-form
+term -- and that is why this table and the cases quote the term.
 
 Four of those numbers reproduce what this file and the flight cases measured the hard
 way, and that agreement is why the posed pass is worth pinning:
 
 - the skiff rows above: the cruise row's held AoA 4.70..4.80, `Ld=` 8.07..8.13, bill
   0.38 + 0.60 + 0.33 m2 and static margin +0.55 m all come out of a posed row at
-  +4.8 deg (angle from `tauP` crossing zero, not from flying);
+  +4.76 deg (angle from `tauP` crossing zero, not from flying);
 - `skiff.json` with no trim: this file says it flies the hull's zero-moment AoA of
-  +2.5 deg. The tunnel puts the zero-moment angle at +2.45 deg, and the L/D there is 5.9
-  -- against the 5.3 this row carried, which was measured in the pre-#686 air at
-  50..64 m/s, so the angle matches and the ratio is a different sky.
+  +2.5 deg. The tunnel brackets it at +2.45 deg, and the L/D there is 5.96 -- against the
+  5.3 this row carried, which was measured in the pre-#686 air at 50..64 m/s, so the
+  angle matches and the ratio is a different sky.
 - `xr2`: e2e `flight/1211-held-alpha-polar-of-the-xr2` flies it and reads AoA 3.1,
   Cd 0.444 on A 4.79 m2, Profile 0.40, Induced 0.50, L/D 2.06..2.16, SM 0.68. The posed
-  row at 3.1 reads 3.08 / 0.4450 / 4.806 / 0.399 / 0.488 / 2.117 / 0.678.
+  design row reads 3.02 / 0.4426 / 4.787 / 0.3947 / 0.4725 / 2.0796 / 0.6779.
+
+What the authored trim costs, measured on the same 13 parts at the same pose: the bare
+hull's best glide in this grid is L/D 10.03 at +6 deg, which meets this file's
+"Target >= 10"; with `"trim": 12` on both elevators the best in the same grid is 8.60 at
++6 deg. Trim buys hands-off cruise at +4.76 deg and spends 14% of the ratio to do it.
+Whether that is the right trade is a design question; the number is now in one place.
 
 Posed is not flown. The flown rows come from a hull that is sinking, pitched by a phugoid
 #585 says has not damped, in air that changes with height; the tunnel poses one attitude
@@ -180,13 +205,15 @@ once is the evidence the pose is a fair stand-in, not a proof.
 
 Three e2e cases pin this: `flight/1375-a` (skiff_trim's design point, plus the curve --
 lift rising, drag minimum at +2, L/D turning over inside the grid at +6, a 9.0 ceiling
-that records the doc's "Target >= 10" as not-yet-met), `flight/1375-b` (xr2's design
-point at two Mach numbers -- the whole airframe's lift slope moves by exactly the
-Prandtl-Glauert factor 1.06820 from M 0.3 to 0.45 while its static margin does not move
-at all) and `flight/1375-c` (the negative control: `heavy_asp` declares no lifting or
-steering surface at all, so both surface bills and the lift slope must be exactly zero on
-every row, the static margin column must dash, lift at zero alpha must be exactly 0.0,
-the -6 and +6 rows must mirror each other to the last digit, and L/D must never reach 1).
+that records the doc's "Target >= 10" as not-yet-met for the trimmed hull),
+`flight/1375-b` (xr2 at two Mach numbers: the crossing bracketed in each slice, the design
+row's Cd / A / Profile / Induced / hull-form / SM pinned against flight/1211, and the
+slices paired against each other -- `CLa` by exactly the Prandtl-Glauert factor
+1.06820683, `Induced` by its square, `SM`, `A` and `Cd` not moving at all) and
+`flight/1375-c` (the negative control: `heavy_asp` declares no lifting or steering surface
+at all, so both surface bills and the lift slope must be exactly zero on every row, the
+static margin column must dash, lift at zero alpha must be exactly 0.0, the -6 and +6 rows
+must mirror each other to the last digit, and L/D must never reach 1).
 The last one is the check that keeps the other two honest -- the law must not invent lift
 where the hull declares none.
 

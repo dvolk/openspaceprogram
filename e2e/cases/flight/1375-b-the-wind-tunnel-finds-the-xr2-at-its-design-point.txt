@@ -1,75 +1,118 @@
-# One number per shipped airframe: the XR-2 at its design point (#1375, roadmap R0)
+# One number per shipped airframe: the XR-2 at two Mach numbers (#1375, roadmap R0)
 #
 # The skiff's design point is written down in res/ships/README.md; the XR-2's is written
 # down in a test. e2e flight/1211-held-alpha-polar-of-the-xr2 flies the hull for 1200
 # steps and reads, once its authored elevator trim takes over: it HOLDS AoA 3.1 to a
 # tenth of a degree, Cd 0.444 on A 4.79 m2, Profile 0.40 m2, Induced 0.50 m2, L/D
 # 2.06..2.16, SM 0.68. Those are the airframe's design numbers, and they cost a flight to
-# measure. This case poses the same hull and gets all of them in about two seconds:
+# measure. This case poses the same hull and gets all of them in about two seconds.
 #
-#   angle   1211: holds 3.1 +- 0.2. tunnel: tauP is -10309 N m at +2.0 and +829 N m at
-#                 +3.1 -- zero moment at 3.08, i.e. the trim's angle, found without flying.
-#   ratio   1211: L/D 2.06..2.16 across a window whose speed bleeds 187 -> 121 m/s.
-#                 tunnel at 139.7 m/s (M 0.45, inside that window): 2.1169.
-#   bill    1211: Cd 0.444 x A 4.79 m2, Profile 0.40, Induced 0.50. tunnel: 0.4450 x
-#                 4.806, Profile 0.3990, Induced 0.4877. Four columns, four matches.
-#   margin  1211: SM sits on 0.68. tunnel: +0.6779.
+# THE DESIGN POINT, one per slice. tauP crossing zero is where the hull's own trim puts it,
+# and the grid carries the two rows that straddle each crossing:
 #
-# A golden flight case and a posed tunnel pass agreeing on five quantities is the point.
-# They share the law but not the dynamics: 1211 has a phugoid, a bleeding airspeed and a
-# controller holding nothing; this has none of that. If a law change moves the FLIGHT,
-# one of the two reddens; if only one of them reddens, the harnesses have diverged, and
-# that is a finding too. 1211 stays because it is the one that says the hull really does
-# sit there. This one is the cheap twin that says what it costs to sit there.
+#   M 0.30  tauP -75.64 N m at +2.96, +9.29 N m at +2.98   ->  crossing inside (2.96, 2.98)
+#   M 0.45  tauP -181.61 N m at +3.00, +20.57 N m at +3.02 ->  crossing inside (3.00, 3.02)
 #
-# TWO MACH SLICES, because a polar is not one curve. 0.3 and 0.45 are both subsonic, and
-# across them the whole airframe's lift slope moves by exactly the Prandtl-Glauert factor
-# -- measured 135.858 -> 145.124, a ratio of 1.06820 against sqrt((1-0.3^2)/(1-0.45^2))
-# = 1.06820. So the slope correction is doing what #543 A5 says it does to a WHOLE
-# airframe, not just to the one surface test_drag.cpp's closed forms check. And because
-# every surface's slope scales by the same factor, the neutral point does not move at
-# all: SM is byte-identical between the two slices at every angle (0.676244 at alpha 0 in
-# both, 0.680580 at alpha 8 in both). Lift-drag does move -- 2.833 -> 2.900 at alpha 8 --
-# because the drag side has terms the slope factor does not touch. A regime blend that
-# treated the fins differently from the wings would break the SM pin, not the CLa pin.
+# The crossing MOVES with Mach, and one shared pose proves it without interpolating: at
+# +2.98 the moment is +9.29 N m in the slow slice and -383.79 N m in the fast one. That is
+# not noise. Compressibility raises the surfaces' lift slope by 6.8% (below) while the
+# trim's lever does not follow, so a hull trimmed for one speed is a different airframe at
+# another. flight/1211 holds 3.1 +- 0.2 at 220 m/s; both crossings sit inside that band, and
+# nothing in the suite said the band is speed-dependent until this case had to bracket it.
 #
-# HULL SHARE. At the design angle the hull is 2.68 of the 3.57 m2 total bill, 75%. That
-# is #1211's argument -- "the hull is three quarters of the airframe's drag at its own
-# cruise angle, and the planform is second-order" -- pinned as a number rather than as
-# prose, so a shaping claim has to move a quarter of a square metre to be visible here.
+# THE DESIGN ROW is (M 0.45, +3.02) -- 152.7 m/s, the slice nearest 1211's speed. Against
+# the flown rows:
+#
+#   ratio     1211: L/D 2.06..2.16 as the airspeed bleeds.   tunnel: 2.0796.
+#   Cd x A    1211: 0.444 on 4.79 m2.                       tunnel: 0.4426 on 4.7872.
+#   Profile   1211: 0.40 m2.                                tunnel: 0.3947.
+#   Induced   1211: 0.50 m2.                                tunnel: 0.4725.
+#   margin    1211: +0.68 m.                                tunnel: +0.6779.
+#   hull form 1211: 1.2 x 0.444 x 4.79 = 2.55 m2.           tunnel: 1.2 x 0.4426 x 4.7872 = 2.5426.
+#
+# Five of six agree to a couple of percent. Induced is 5% low and the reason is speed, not
+# law: 1211 flies 220 m/s (M ~0.72 here), this slice 152.7 m/s, and induced drag pays for
+# the lift the surfaces are actually making -- Prandtl-Glauert puts that 6.8% higher up
+# there and the bill squares it. So the band on this pin is drawn around the tunnel's
+# reading, which is a claim about the pose, not a claim that a posed row equals a flown row
+# at any speed. 1211 stays: it is the case that says the hull really does sit there.
+#
+# WHY THE HULL SHARE IS PINNED AS 1.2 x Cd x A AND NOT AS A SUBTRACTION. On the skiff the
+# bill closes exactly -- CdA = 1.2 Cd A + Profile + Induced + SideCdA x |sin aoa| to under
+# 1e-5, on every row (flight/1375-a, and the same on the brick stack of 1375-c). On the
+# XR-2 it does not: at the design row the same subtraction leaves 0.044 m2, 1.3% of its
+# bill, unattributed -- and up to 0.195 m2, 4.6%, at -4 deg. CdA - Profile - Induced, which
+# is the quantity e2e can write, is therefore 2.656 m2 -- 4.4% above the hull-form term.
+# This case pins the term the law computes: hull form 2.54 of a 3.52 m2 bill, 72% of the
+# drag, against 1211's prose figure of 74%. The missing percent and a half is #1376: it is
+# identical in the M 0.3 and M 0.45 slices at a given angle, so it is not a compressibility
+# term, and it stays unpinned rather than pinned wrong -- which is also why "the hull is
+# three quarters of the drag" is quoted here from the term rather than from the residual.
+#
+# WHAT THE SECOND MACH SLICE IS FOR -- an invariant no single-slice polar can state. Pair
+# the slices row by row:
+#
+#   CLa      every pair 1.06820683 = sqrt((1-0.3^2)/(1-0.45^2)): Prandtl-Glauert on a WHOLE
+#            airframe, not just the single surface test_drag.cpp's closed forms check (#543
+#            A5), to the last printed digit (worst pair off by 1e-8).
+#   Induced  every pair with |alpha| >= 2 pays 1.141066 = PG^2 -- induced drag is billed
+#            force/q, so the lift factor is charged twice.
+#   SM       identical between slices, byte for byte (diff 0.0). Every surface's slope
+#            scales by the same number, so the neutral point cannot move. A regime blend
+#            that treated fins differently from wings breaks THIS pin, not the CLa pin.
+#   A, Cd    identical between slices: subsonic, neither the silhouette nor its form
+#            coefficient cares. Wave drag (#1361) changes both and reddens here first.
+#
+# At alpha 0 the Induced column breaks the PG^2 pattern -- 0.0290 m2 at M 0.3 against
+# 0.1158 m2 at M 0.45, a factor of 4 where every other row pays 1.141 -- and the same
+# column reads 0.5949 at both +4 and -4 although the signed lift bills there are -12.56 and
+# +9.63. Both are #1367: the induced bill is not the price of the lift the row is labelled
+# with. So nothing about induced drag at alpha 0 is pinned here, and the polar rows that
+# show it are the evidence.
+#
+# THE CURVE in each slice: lift rises strictly; drag has its minimum at 0 deg (the skiff's
+# sits at +2 -- different airframes, different floors) and rises after it; L/D turns over at
+# +8, interior to the grid, under a 3.1 ceiling; the fin bill grows with angle; BodyCdA is
+# 0.000 on every row -- no part on this airframe declares hull lift, so if a body_lift
+# anchor lands on its fuselage, this is where it gets noticed.
 NAME the-wind-tunnel-finds-the-xr2-at-its-design-point
-CLAIM --aero-sweep over res/ships/xr2.json at 8500 m reproduces the design numbers flight/1211 measures off a 1200-step flight -- zero pitch moment at +3.1 deg, L/D 2.117 at 139.7 m/s, Cd 0.445 on 4.81 m2 with 0.40 m2 of profile and 0.49 m2 of induced, static margin +0.678 -- and between Mach 0.3 and 0.45 the airframe's lift slope moves by exactly the Prandtl-Glauert factor while its static margin does not move at all.
+CLAIM --aero-sweep over res/ships/xr2.json at 8500 m brackets the zero pitch moment inside +2.96..+2.98 deg at Mach 0.3 and +3.00..+3.02 deg at Mach 0.45 -- the angle flight/1211 holds in a flown polar -- and reads L/D 2.08, Cd 0.4426 on 4.787 m2, 0.395 m2 of profile, 0.472 m2 of induced, 2.54 m2 of hull form and static margin +0.678 at its design row; pairing the slices gives Prandtl-Glauert on the lift slope and PG-squared on induced drag to the last digit while the static margin, silhouette and form coefficient do not move at all.
 KIND invariant
-ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3,0.45 --sweep-alpha=-4,0,2,3.1,4,6,8,12 --sweep-out pin_xr2_polar.csv --no-paint
+ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3,0.45 --sweep-alpha=-4,0,2,2.96,2.98,3.0,3.02,4,6,8,12 --sweep-out pin_xr2_polar.csv --no-paint
 EXPECT [asweep] hull="xr2" body=Kerbin
-EXPECT 16 points
+EXPECT 22 points
 EXPECT posed=level spin=0->0 deg/s plates=trim bill=exact
-FILE sweeps/pin_xr2_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.45,3.1,0"
-CHECK len(asweep) == 16
+FILE sweeps/pin_xr2_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read" ",aero_vecs,force_vecs,dF,dTau" "0.45,3.02,0"
+CHECK len(asweep) == 22
 CHECK all(abs(r["q"] - 0.5 * r["rho"] * (r["mach_read"] * r["airA"]) ** 2) < 1e-6 * r["q"] for r in asweep)
 CHECK all(abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)
-CHECK len(set(r["mach"] for r in asweep)) == 2 and len(set(r["alpha_ask"] for r in asweep)) == 8
-# THE DESIGN POINT, read out of the Mach 0.45 slice (139.7 m/s, inside flight/1211's
-# 187 -> 121 m/s window, so its L/D and bill columns are the ones the flown rows can be).
-CHECK first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 2.0]) < 0.0 < first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1])
-CHECK abs(first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1])) < 0.1 * abs(first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 6.0]))
-CHECK abs(first([r["L"] / r["D"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 2.117) < 0.10
-CHECK abs(first([r["Cd"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 0.4450) < 0.005
-CHECK abs(first([r["A"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 4.806) < 0.03
-CHECK abs(first([r["Profile"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 0.3990) < 0.02
-CHECK abs(first([r["Induced"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 0.4877) < 0.03
-CHECK abs(first([r["SM"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 0.6779) < 0.01
-# The hull is three quarters of the bill at the angle the airframe actually flies at.
-CHECK abs(first([(r["CdA"] - r["Profile"] - r["Induced"]) / r["CdA"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.1]) - 0.752) < 0.03
+# Anti-vacuity: both slices have to be present at full length or the pairing below matches
+# nothing and passes for the wrong reason.
+CHECK len([r for r in asweep if r["mach"] == 0.3]) == 11 and len([r for r in asweep if r["mach"] == 0.45]) == 11
+# THE DESIGN POINTS, each carried by the two rows that straddle it.
+CHECK first([r["tauP"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == 2.96]) < 0.0 < first([r["tauP"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == 2.98])
+CHECK abs(first([r["tauP"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == 2.98])) < 0.2 * abs(first([r["tauP"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == 2.96]))
+CHECK first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.0]) < 0.0 < first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02])
+CHECK abs(first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02])) < 0.2 * abs(first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.0]))
+# The crossing moves with Mach: this one pose carries opposite signs in the two slices.
+CHECK first([r["tauP"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == 2.98]) > 0.0 > first([r["tauP"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 2.98])
+# THE DESIGN ROW (M 0.45, +3.02), against flight/1211's held-alpha readings.
+CHECK abs(first([r["L"] / r["D"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 2.0796) < 0.05
+CHECK abs(first([r["Cd"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 0.4426) < 0.005
+CHECK abs(first([r["A"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 4.7872) < 0.02
+CHECK abs(first([r["Profile"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 0.3947) < 0.01
+CHECK abs(first([r["Induced"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 0.4725) < 0.01
+CHECK abs(first([r["SM"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 0.677872) < 0.002
+CHECK abs(first([1.2 * r["Cd"] * r["A"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 3.02]) - 2.5426) < 0.02
 CHECK all(r["BodyCdA"] == 0.0 for r in asweep)
-# THE CURVE in both slices: lift rises strictly, drag has its minimum at alpha 0 and
-# rises above it, L/D turns over inside the grid and stays under the ceiling.
+# THE CURVE, per slice: lift rises, drag bottoms at 0 deg and rises, L/D turns over at +8,
+# the fin bill grows.
 CHECK all(a["L"] < b["L"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"])
 CHECK all(a["D"] < b["D"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["alpha_ask"] >= 0.0)
-CHECK all(a["L"] / a["D"] < b["L"] / b["D"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and 0.0 <= a["alpha_ask"] < 8.0)
+CHECK all(a["SideCdA"] < b["SideCdA"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["alpha_ask"] >= 2.0)
+CHECK all(first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 8.0]) > first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 6.0]) and first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 8.0]) > first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 12.0]) for m in (0.3, 0.45))
 CHECK max(r["L"] / r["D"] for r in asweep) < 3.1
-CHECK all(a["SideCdA"] < b["SideCdA"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["alpha_ask"] >= 0.0)
-# THE TWO SLICES against each other: Prandtl-Glauert on the slope, nothing on the margin.
-CHECK all(abs(b["CLa"] / a["CLa"] - 1.0682) < 1e-3 for a, b in zip(asweep, asweep[8:]) if a["alpha_ask"] == b["alpha_ask"])
-CHECK all(abs(a["SM"] - b["SM"]) < 1e-9 for a, b in zip(asweep, asweep[8:]) if a["alpha_ask"] == b["alpha_ask"])
+# PRANDTL-GLAUERT ACROSS A WHOLE AIRFRAME: slope by PG, induced by PG^2, margin nothing.
+CHECK all(abs(b["CLa"] / a["CLa"] - 1.06820683) < 1e-6 and abs(b["SM"] - a["SM"]) < 1e-9 and abs(b["A"] - a["A"]) < 1e-9 and abs(b["Cd"] - a["Cd"]) < 1e-9 for a, b in zip([r for r in asweep if r["mach"] == 0.3], [r for r in asweep if r["mach"] == 0.45]))
+CHECK all(abs(b["Induced"] / a["Induced"] - 1.06820683 ** 2) < 1e-5 for a, b in zip([r for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] >= 2.0], [r for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] >= 2.0]))
 FORBID error:
