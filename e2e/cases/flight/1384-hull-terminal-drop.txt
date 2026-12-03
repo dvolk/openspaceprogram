@@ -1,0 +1,68 @@
+NAME hull-terminal-drop
+CLAIM A coasting hull falls at its own terminal velocity: the aero force settles to the weight while rho rises and speed falls.
+KIND golden
+ARGS --startship drop,res/ships/tanker.json,Kerbin,flying-low,alt=9000,speed=40,pitch=-90
+ARGS --timeout 40 --time-accel 2 --drag-log --no-paint
+EXPECT [drag] t=
+CHECK len(drag) >= 20
+CHECK all(d.get("chute", 0.0) == 0.0 for d in drag)
+CHECK len([d for d in drag if d["t"] > 50]) >= 10
+CHECK (lambda s: (max(x["F"] for x in s) - min(x["F"] for x in s)) / min(x["F"] for x in s) < 0.015)([d for d in drag if d["t"] > 50])
+CHECK [d["v"] for d in drag if d["t"] > 50] == sorted([d["v"] for d in drag if d["t"] > 50], reverse=True)
+CHECK [d["rho"] for d in drag if d["t"] > 50] == sorted([d["rho"] for d in drag if d["t"] > 50])
+CHECK all(8300.0 < d["v"] * d["v"] * d["rho"] < 9000.0 for d in drag if d["t"] > 50)
+CHECK (lambda s: max(x["v"] * x["v"] * x["rho"] for x in s) - min(x["v"] * x["v"] * x["rho"] for x in s) < 320.0)([d for d in drag if d["t"] > 50])
+FORBID error:
+
+# #1384's missing readout, in the one form that needs no new physics to defend it.
+#
+# The suite's only terminal-velocity case is flight/151-chute-terminal, and that is a CANOPY
+# witness: the canopy area dwarfs the hull, so nothing there would notice a hull cd moving.
+# This is the hull's own terminal velocity -- no canopy anywhere in the run -- and it is the
+# number every drag retune in #1384 has to answer to.
+#
+# `tanker` was picked by measurement, not by taste: `python3 utils/aero_who_pays.py
+# res/ships/tanker.json` says `fuel_tank` carries 96.7% of this hull's head-on bill, so the
+# case points straight at one family's anchors -- the family that spans fineness lr 0.22..2.50
+# while carrying a single cd constant.
+#
+# The pose: `flying-low` at alt=9000, speed=40, pitched -90 -- nose straight down with the
+# flight path. `speed=0` is refused on purpose ("leaves the hull no flow to aim at"), so the
+# spawn is slow-but-not-stalled and the run settles DOWN onto terminal from above, which is
+# the direction that cannot be mistaken for free fall.
+#
+# Three kinds of pin, and only one of them is a cd opinion:
+#
+#   1. |F| settles and stays: spread under 1.5% across the settled rows (measured 0.87% from
+#      t=50 s to the ground). At terminal the aero force IS the weight -- the last row's
+#      F/9.81 implies 16,988 kg for this hull with its tanks full, which is the anchor to
+#      reach for if a mass change ever moves the level below.
+#   2. v FALLS while rho RISES, per adjacent row pair. A body in vacuum does the opposite and
+#      a body still accelerating has F climbing. Both are asserted pairwise, not endpoint to
+#      endpoint, so one lucky row cannot carry the case.
+#   3. v^2 x rho is flat, and that flat value sits in 8300..9000. The FLATNESS is true for any
+#      cd at all: F = q x CdA = W means v^2 x rho = 2W/CdA, fixed by the weight and the area.
+#      Only the LEVEL knows anything about cd -- and CdA is what #1384 is arguing about, which
+#      is why this case is KIND golden rather than KIND invariant.
+#
+# Mutation, run rather than assumed. `fuel_tank`'s three drag anchors doubled, through
+# `--parts tmp/parts_ft2.json` (scratch; the command is the one the tool prints):
+#
+#   shipped        v 88.6..102.9 m/s   F 166657..168113 N   v^2 rho 8538..8801
+#   fuel_tank x2   v 69.8..78.8  m/s   F 162970..163415 N   v^2 rho 4416..4558
+#
+# The level check dies (4416 against an 8300 floor) while pins 1-3 stay green -- the right
+# division of labour: the physics does not care what cd is, the level is where the argument
+# lives. The product halves to 0.517 where a pure drag doubling predicts 0.500, because the
+# other families still pay a share and `cd` is q-blended rather than constant; that 3.4% is
+# this hull's non-tank contribution, a fact about the catalogue, not a tolerance to widen.
+#
+# What this does NOT pin: any angular behaviour (|AoA| stays under 0.5 deg, so the weathervane
+# question stays with #151 and test_drag), the crossflow term (SideCdA reads 0.00..0.08 m2
+# because the flow is on the axis -- an angled bed is the other witness #1384 asks for), and
+# whether 93.1-ish is the RIGHT level, only that the shipped catalogue implies it.
+# Mutations run against this case, so the pins' teeth are on the record: doubling
+# `fuel_tank` cd through ARGS kills exactly one check -- pin 3's level band -- and leaves the
+# physics checks green. Pins 1 and 2 were NOT mutated: nothing in the catalogue makes a coasting
+# hull stop conserving its own terminal product, and the way they fail in practice is a run that
+# never settles, which trips the row-count floor first.

@@ -204,6 +204,14 @@ Three things the first version claimed that this measurement does not license:
 
 Re-derive with `python3 utils/aero_who_pays.py [res/ships/X.json ...]`.
 
+And the witness #1384 needs to argue about any of it now exists: `e2e/cases/flight/1384-hull-terminal-drop`
+drops `tanker` nose-down with no canopy and pins the hull's own terminal velocity. Its division of
+labour is deliberate — `|F|` settling to the weight, `v` falling while `rho` rises and `v²·rho` being
+flat are true for any cd, while the LEVEL of `v²·rho` (8300..9000) is the catalogue's opinion.
+Doubling `fuel_tank`'s anchors kills the level band and nothing else: `v²·rho` falls from 8538..8801
+to 4416..4558, a factor 0.517 where a pure drag doubling predicts 0.500, and that 3.4% gap is this
+hull's non-tank share rather than a tolerance to widen.
+
 `--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
 `def->body_lift` where the bill is struck, so the normal force and the `CLa`/`SM` contribution
 it generates scale as the one law they are. It does NOT scale the drag anchors, so a part opted
