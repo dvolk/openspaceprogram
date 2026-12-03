@@ -1039,12 +1039,27 @@ did not land is the gate. What is left, in order:
    *Amended 2026-12-03: the cause is measured, and it is none of the three options as framed.*
    `--hull-lift-scale` leaves the single hull's `tauP` **bit-identical** at 0x, 1x and 2x, so the
    couple is not hull lift and no anchor change touches it. The arm is the shipped section's own
-   area centroid, `y = −0.003535 m`, and `tauP / (q·CdA)` at α 0 is 3.53 mm — a 3.5 mm authoring
-   slip in `res/meshes/liftbody_4m.obj`. Putting the chin line on the mid-plane zeroes the couple
-   at every attitude while leaving `CdA`, `A` and `SideCdA` identical to shipped, so the #1107
-   pair holds. What it does **not** buy is hands-off stability: a wingless one-part hull's
-   restoring is zero by construction (`vehicle.cpp:5356`), so weathervane arm vs tail vs SAS is a
-   separate decision that should not be taken implicitly inside a bug fix.
+   area centroid, `y = −0.003535 m`, and `tauP / (q·CdA)` at α 0 is the same 3.53 mm. That is
+   **not an authoring slip** — `utils/art/gen_hull.py` puts the chines "just below the midplane"
+   on purpose, and its docstring says the top-to-bottom asymmetry is what makes the part a
+   lifting body rather than a plate. So every section change here is a design decision, and the
+   four worth deciding between are measured (8500 m, M 0.3, posed):
+
+   | section | `tauP` at 0 / +20 / +30 deg | shape in α | what it costs |
+   |---|---|---|---|
+   | shipped, chine at `y = −0.05` | +1.83 / +16.58 / +32.76 | **even** — a bias, not a spring | — |
+   | chine on the mid-plane | 0 / 0 / 0 | none | nothing: `CdA`, `A`, `SideCdA` identical to shipped |
+   | same shape, reference moved onto its section centroid | −0.0003 / +7.91 / +16.86 | still even, half size | nothing (shape untouched) |
+   | boat tail, half-thickness 0.45 m fore → 0.15 aft | 0 / −318 / −576 | **odd** — a real spring | frontal area 1.98 → 2.97 m² |
+
+   The spring is the interesting one and it does not fly. `dtauP/drate` for a lone hull is −0.0
+   to −1.9 N·m per rad/s at any attitude, so against that stiffness (~−911 N·m/rad) the damping
+   ratio is ~0.001: flown, the boat-tailed hull swings −131°, +36°, −100°, +91° with no decay in
+   52 s. Damping is the distribution's **second** moment and one part has no lever to buy it
+   with — the two-hull stack of #1380 reads −134 N·m per rad/s, ~70x the lone hull's. So the
+   section decides only whether the hull diverges, sits neutral, or rings; hands-off stability
+   needs a second part, SAS, or the honesty that `res/ships/liftbody.json` is a law bed rather
+   than an airframe.
 3. **R1's first family opt-in** — boxy/probe parts — with the drag re-fit in the same commit
    (§5 R1 step 5), each family carrying its polar diff and its SM, L/D and `dtauP/drate` deltas
    on `skiff_trim`/`xr2`/`heavy_asp`.

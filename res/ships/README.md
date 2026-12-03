@@ -181,7 +181,12 @@ diverging; and `CpL` equals `FormCp` to the last digit on every row, so the colu
 player would read for the lifting centre is quoting the form-drag centre (#1373). Its best
 glide, L/D 1.02 at ±20 deg, is the #1107 pair's solved 1.03 arriving from an independent
 direction -- the fit is good, the trim is what is missing. Hands-off it turns itself over
-in ~50 s, which `flight/1097-a` pins as shipped behaviour.
+in ~50 s, which `flight/1097-a` pins as shipped behaviour. Four candidate sections (chine on
+the mid-plane, the reference moved onto the section's own centroid, a boat tail) are measured
+on #1369 with their meshes written out: centring the chines zeroes the couple for free but
+leaves the hull neutral, and the one section that gets a real spring has nothing to damp it
+with (ζ ≈ 0.001, flown through ±130 deg). This row is not a fix proposal -- it is the reason
+#1369 is a mechanism question and not a shape question.
 
 `res/ships/two_hulls.json` is NOT a design row and has no place in the table above: it is
 `testship`-hidden and exists so #1380 has an arrangement to ask -- `liftbody_4m` with
