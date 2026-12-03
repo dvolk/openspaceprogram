@@ -93,19 +93,20 @@ int runAeroSweep(Game &g, const GameArgs &args) {
         return 1;
     }
 
-    std::vector<double> alphas, betas, machs;
+    std::vector<double> alphas, betas, machs, rates;
     try {
         alphas = parseList(args.sweep_alpha);
         betas = parseList(args.sweep_beta);
         machs = parseList(args.sweep_mach);
+        rates = parseList(args.sweep_rate);
     } catch(const std::exception &) {
-        printf("error: --sweep-mach/--sweep-alpha/--sweep-beta want comma lists of "
-               "numbers (got mach=\"%s\" alpha=\"%s\" beta=\"%s\")\n",
+        printf("error: --sweep-mach/--sweep-alpha/--sweep-beta/--sweep-rate want comma "
+               "lists of numbers (got mach=\"%s\" alpha=\"%s\" beta=\"%s\" rate=\"%s\")\n",
                args.sweep_mach.c_str(), args.sweep_alpha.c_str(),
-               args.sweep_beta.c_str());
+               args.sweep_beta.c_str(), args.sweep_rate.c_str());
         return 1;
     }
-    if(machs.empty() || alphas.empty() || betas.empty()) {
+    if(machs.empty() || alphas.empty() || betas.empty() || rates.empty()) {
         printf("error: --aero-sweep grids are empty; a grid needs at least one value\n");
         return 1;
     }
@@ -127,6 +128,12 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     for(double b : betas) {
         if(!std::isfinite(b)) {
             printf("error: --sweep-beta wants finite degrees (got %g)\n", b);
+            return 1;
+        }
+    }
+    for(double r : rates) {
+        if(!std::isfinite(r)) {
+            printf("error: --sweep-rate wants finite rad/s (got %g)\n", r);
             return 1;
         }
     }
@@ -185,7 +192,11 @@ int runAeroSweep(Game &g, const GameArgs &args) {
        reads L=-0.05 N and tauP=+0.17 Nm at beta=-3 and L=+0.05 / tauP=-0.17 at beta=+3
        with the spin kept, and L=0.00 / tauP=-0.00 once it is cleared, while D moves
        4e-9 relative -- nothing. So print what was there rather than only complaining
-       above a threshold, and assert the clear took: `spin=4->0` has to be a fact. */
+       above a threshold, and assert the clear took: `spin=4->0` has to be a fact.
+       A row can now ASK for a spin (--sweep-rate): that is the only way a posed polar
+       can see the rate term of the force laws at all, since every part's flow is built
+       from vrel + w x r. Clearing the arrival spin first is what makes the rate a row
+       reports be the rate it was asked for and not the one the spawn handed it. */
     const double spawnSpinDeg = glm::degrees(glm::length(v->hullAngVel()));
     SetAngVelocity(v->hull, glm::dvec3(0.0));
     assert(glm::length2(v->hullAngVel()) == 0.0);
@@ -281,12 +292,13 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     }
 
     printf("[asweep] hull=\"%s\" body=%s alt_asl=%.1f m posed=level spin=%g->0 deg/s "
-           "plates=trim bill=exact mach=[%s] alpha=[%s] beta=[%s] airA=%.2f m/s rho=%.5g kg/m3 "
+           "plates=trim bill=exact mach=[%s] alpha=[%s] beta=[%s] rate=[%s] "
+           "airA=%.2f m/s rho=%.5g kg/m3 "
            "air=[%+.2f %+.2f %+.2f] m/s\n",
            v->displayName().c_str(), v->m_parent->name.c_str(), v->lastDragAlt,
            spawnSpinDeg,
            args.sweep_mach.c_str(), args.sweep_alpha.c_str(),
-           args.sweep_beta.c_str(), v->lastAirA, rho0,
+           args.sweep_beta.c_str(), args.sweep_rate.c_str(), v->lastAirA, rho0,
            airVel.x, airVel.y, airVel.z);
     if(csv) {
         csv << "# aero-sweep hull=" << v->displayName()
@@ -311,9 +323,16 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# '-' means the pass refused to score the flow: aoa/beta/Cd/A/SideCdA/\n"
             << "# BodyCdA/CpL dash there, while Profile/Induced/CLa/SM/FormCp -- bills the\n"
             << "# parts paid outside that gate -- stay numbers.\n"
+            << "# rate_ask [rad/s] is the pitch rate the row was posed at. Every part's flow\n"
+            << "# is built from the COM flow plus that part's own sweep, w x r (drag.h's\n"
+            << "# localFlow, #483), so a rate row is the only way a POSED polar can see the\n"
+            << "# aerodynamic rate damping that a flown hull shows merely as a decaying\n"
+            << "# oscillation: take tauP between two rows differing only in rate_ask -- a\n"
+            << "# slope opposite in sign to the rate opposes the spin, which is damping.\n"
+            << "# rate_ask 0 leaves every other column exactly as this tool always wrote it.\n"
             << "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read,q,rho,airA,alt_asl,"
             << "F,D,L,Lflow,Ld,CdA,ClA,tauR,tauP,tauY,Cd,A,Profile,Induced,SideCdA,BodyCdA,"
-            << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau\n";
+            << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau,rate_ask\n";
     }
 
     const double kRad = std::numbers::pi / 180.0;
@@ -322,6 +341,11 @@ int runAeroSweep(Game &g, const GameArgs &args) {
        Get that sign wrong and every magnitude stays plausible while beta mirrors --
        exactly #1225's trap, which is why the case sweeps beta and not just alpha. */
     const glm::dvec3 right = -rot[0];
+    /* The rate axis and the tauP= axis are deliberately the SAME vector: tauP= is the
+       torque projected on attitudeBasis()[0], which is rot[0], so two rows that differ
+       only in rate_ask give a pitch damping derivative with no frame conversion and no
+       sign convention of their own between them. */
+    const glm::dvec3 pitchAxis = rot[0];
     /* Each grid point is its own substep, so each one opens with the boundary the
        tick loop uses. Without it lastForceVecs accumulates across the sweep and the
        closure row compares THIS point's total against every point's sum -- which is
@@ -331,186 +355,204 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     for(double mach : machs) {
         for(double beta : betas) {
             for(double alpha : alphas) {
-                assert(v->lastAirA > 0.0);   // checked above; nothing here moves the hull
-                const double V = mach * v->lastAirA;
-                const double ar = alpha * kRad;
-                const double br = beta * kRad;
-                /* The law's OWN inverse, not a hand-built spherical composition:
-                   aeroFrame reports alpha as atan2(-v.up, v.nose) and beta across, so
-                   a nose+beta-then-alpha vector only agrees at beta 0. Measured off
-                   the composition: asked alpha=12, beta=60 read aoa=+23.0, and every
-                   shipped hull at beta=8 read +6.1 for an asked 6. flowDirection() is
-                   drag.h's inverse of exactly those two angles, so the asked angle IS
-                   the billed angle at any beta -- the same reason the aero bench
-                   (tests/test_aerosweep.cpp) asks by name rather than by vector. */
-                const glm::dvec3 vdir = flowDirection(ar, br, right, up, nose);
-                if(glm::length2(vdir) < 1e-12) {
-                    printf("error: --sweep-alpha %.1f, --sweep-beta %.1f have no flow "
-                           "direction (the +-90 corner where both angles are tangent "
-                           "at once)\n", alpha, beta);
-                    return 1;
-                }
-                v->setVelocity(airVel + V * vdir);
-                /* BILL AT THIS ANGLE, not at the angle the chart happens to remember.
-                   In flight the silhouette bill comes from SilhouetteMemo: 5 deg nodes
-                   over +-75, blended bilinearly between them (drag.h, #473 -- worst 8%
-                   in-chart, because the union JUMPS where one part slides into another's
-                   shadow and no interpolation follows a jump). For a hull under thrust
-                   that is the right trade. For a polar it is wrong twice over: a point
-                   between nodes reports two OTHER angles, and which rows were visited
-                   first decides WHICH rows come out blended. Same hull, same pose, xr2
-                   Mach 0.3 alpha 0, chart path: beta=+4 bills SideCdA 1.82951175 against
-                   -4's 1.76082981, while +-3 mirror exactly there. Add the two rows that
-                   grid was missing and the picture moves again -- on a -5..+5 grid that
-                   also asks +-2, +3 reads 1.40272452 against -3's 1.29242201. So the fix
-                   is not "ask only at node angles", it is to project every point at its
-                   own angle: invalidate the chart per point, the choice the [ship] audit
-                   already makes with its `dumping` flag. The polar then measures the hull
-                   rather than the cache, and a row does not depend on the rows around it
-                   -- checked, the beta=-3 row is byte-identical at 9 digits across four
-                   grids, and 915 points run in 0.7 s. It costs a pass per point, plus one
-                   node the pass fills at this generation for the next point to discard;
-                   kSilFillNodes is where a no-fill knob would live if a 200-part hull
-                   ever wants one. */
-                v->aeroSil.invalidate();
-                v->beginForceRecordSubstep();
-                prime();
+                for(double rate : rates) {
+                    assert(v->lastAirA > 0.0);   // checked above; nothing here moves the hull
+                    const double V = mach * v->lastAirA;
+                    const double ar = alpha * kRad;
+                    const double br = beta * kRad;
+                    /* The law's OWN inverse, not a hand-built spherical composition:
+                       aeroFrame reports alpha as atan2(-v.up, v.nose) and beta across, so
+                       a nose+beta-then-alpha vector only agrees at beta 0. Measured off
+                       the composition: asked alpha=12, beta=60 read aoa=+23.0, and every
+                       shipped hull at beta=8 read +6.1 for an asked 6. flowDirection() is
+                       drag.h's inverse of exactly those two angles, so the asked angle IS
+                       the billed angle at any beta -- the same reason the aero bench
+                       (tests/test_aerosweep.cpp) asks by name rather than by vector. */
+                    const glm::dvec3 vdir = flowDirection(ar, br, right, up, nose);
+                    if(glm::length2(vdir) < 1e-12) {
+                        printf("error: --sweep-alpha %.1f, --sweep-beta %.1f have no flow "
+                               "direction (the +-90 corner where both angles are tangent "
+                               "at once)\n", alpha, beta);
+                        return 1;
+                    }
+                    v->setVelocity(airVel + V * vdir);
+                    /* THE RATE THIS ROW IS POSED AT. The pose does not move -- aoa=/beta_
+                       are COM quantities -- but the flow at every part does: a turning hull
+                       carries each part through the air at w x r, tilting the flow one way
+                       ahead of the pivot and the other way behind it. That sweep is where
+                       the game's aerodynamic pitch damping lives (nothing authors a -k.w
+                       term; #483 put w x r into the force laws and the damping has been
+                       falling out of them ever since), and until a row could ask for a
+                       rate, no polar in the project could see it. */
+                    SetAngVelocity(v->hull, rate * pitchAxis);
+                    /* BILL AT THIS ANGLE, not at the angle the chart happens to remember.
+                       In flight the silhouette bill comes from SilhouetteMemo: 5 deg nodes
+                       over +-75, blended bilinearly between them (drag.h, #473 -- worst 8%
+                       in-chart, because the union JUMPS where one part slides into another's
+                       shadow and no interpolation follows a jump). For a hull under thrust
+                       that is the right trade. For a polar it is wrong twice over: a point
+                       between nodes reports two OTHER angles, and which rows were visited
+                       first decides WHICH rows come out blended. Same hull, same pose, xr2
+                       Mach 0.3 alpha 0, chart path: beta=+4 bills SideCdA 1.82951175 against
+                       -4's 1.76082981, while +-3 mirror exactly there. Add the two rows that
+                       grid was missing and the picture moves again -- on a -5..+5 grid that
+                       also asks +-2, +3 reads 1.40272452 against -3's 1.29242201. So the fix
+                       is not "ask only at node angles", it is to project every point at its
+                       own angle: invalidate the chart per point, the choice the [ship] audit
+                       already makes with its `dumping` flag. The polar then measures the hull
+                       rather than the cache, and a row does not depend on the rows around it
+                       -- checked, the beta=-3 row is byte-identical at 9 digits across four
+                       grids, and 915 points run in 0.7 s. It costs a pass per point, plus one
+                       node the pass fills at this generation for the next point to discard;
+                       kSilFillNodes is where a no-fill knob would live if a 200-part hull
+                       ever wants one. */
+                    v->aeroSil.invalidate();
+                    v->beginForceRecordSubstep();
+                    prime();
 
-                /* The ledger closure, the same arithmetic --force-log's header
-                   reports: the per-force list the record keeps, against the
-                   ship-level pair the pass published. */
-                glm::dvec3 sumF(0.0), sumT(0.0);
-                int aeroN = 0, vecsN = 0;
-                for(const Vehicle::ForceVec &fv : v->lastForceVecs) {
-                    vecsN++;
-                    if(!Vehicle::forceKindIsAero(fv.kind)) { continue; }
-                    sumF += fv.vec;
-                    sumT += glm::cross(fv.pos, fv.vec);
-                    aeroN++;
-                }
-                const double q = v->lastDynPressure;
-                const double D = v->lastFlowDrag;
-                const double Lflow = v->lastFlowLift;
-                /* A POLAR NEEDS A SIGNED LIFT, and lastFlowLift is not one: it is the
-                   magnitude of the perpendicular remainder (the --drag-log's L, and the
-                   right thing there -- with sideslip a fin's side force sits in it too).
-                   Printed as ClA that turns the lift curve into a V at alpha 0. So the
-                   lift here is projected on liftDirection(), the SAME direction the pass
-                   bills each surface's lift against (drag.h:780), which is the hull's up
-                   axis with its flow component removed -- the sign the hull itself is
-                   paying, not one invented here. It collapses to the flow normal at
-                   beta 0, and where it degenerates (flow straight along the hull's up
-                   axis) it returns zero rather than guessing a side. */
-                const glm::dvec3 liftDir = liftDirection(V * vdir, rot[0], rot[2]);
-                const double L = glm::dot(v->lastAeroForce, liftDir);
-                const glm::dmat3 b = v->attitudeBasis();
-                const glm::dvec3 tau = v->lastAeroTorque;
-                const double tauR = glm::dot(tau, b[2]);
-                const double tauP = glm::dot(tau, b[0]);
-                const double tauY = glm::dot(tau, b[1]);
-                const bool aoaOk = v->lastDragAlphaValid;
-                const bool betaOk = v->lastDragBetaValid;
-                const bool ldOk = D > 1e-9;
+                    /* The ledger closure, the same arithmetic --force-log's header
+                       reports: the per-force list the record keeps, against the
+                       ship-level pair the pass published. */
+                    glm::dvec3 sumF(0.0), sumT(0.0);
+                    int aeroN = 0, vecsN = 0;
+                    for(const Vehicle::ForceVec &fv : v->lastForceVecs) {
+                        vecsN++;
+                        if(!Vehicle::forceKindIsAero(fv.kind)) { continue; }
+                        sumF += fv.vec;
+                        sumT += glm::cross(fv.pos, fv.vec);
+                        aeroN++;
+                    }
+                    const double q = v->lastDynPressure;
+                    const double D = v->lastFlowDrag;
+                    const double Lflow = v->lastFlowLift;
+                    /* A POLAR NEEDS A SIGNED LIFT, and lastFlowLift is not one: it is the
+                       magnitude of the perpendicular remainder (the --drag-log's L, and the
+                       right thing there -- with sideslip a fin's side force sits in it too).
+                       Printed as ClA that turns the lift curve into a V at alpha 0. So the
+                       lift here is projected on liftDirection(), the SAME direction the pass
+                       bills each surface's lift against (drag.h:780), which is the hull's up
+                       axis with its flow component removed -- the sign the hull itself is
+                       paying, not one invented here. It collapses to the flow normal at
+                       beta 0, and where it degenerates (flow straight along the hull's up
+                       axis) it returns zero rather than guessing a side. */
+                    const glm::dvec3 liftDir = liftDirection(V * vdir, rot[0], rot[2]);
+                    const double L = glm::dot(v->lastAeroForce, liftDir);
+                    const glm::dmat3 b = v->attitudeBasis();
+                    const glm::dvec3 tau = v->lastAeroTorque;
+                    const double tauR = glm::dot(tau, b[2]);
+                    const double tauP = glm::dot(tau, b[0]);
+                    const double tauY = glm::dot(tau, b[1]);
+                    const bool aoaOk = v->lastDragAlphaValid;
+                    const bool betaOk = v->lastDragBetaValid;
+                    const bool ldOk = D > 1e-9;
 
-                char bAoa[32], bBeta[32], bLd[32], bSM[32], bCpL[32], bCdA[32],
-                     bClA[32], bCd[32], bArea[32], bSide[32], bBody[32];
-                /* Which cells dash: the ones the PASS refuses, which is not the set of ones
-                   a hull refuses to bill. Measured on a Mach 1e-5 grid -- a flow the law
-                   will not score an angle in -- with these gates suppressed: lastDragCd and
-                   lastDragArea read 0.000/0.00, while lastSurfCdA reads 0.316 at alpha 0 and
-                   0.626 at alpha 6, lastInducedCdA 0.09/0.99, lastLiftSlope 129.60/128.89
-                   and lastStaticMargin +0.68 with its own valid flag set. Those are bills
-                   the parts paid at a flow that exists, so they print as numbers even on a
-                   row whose ANGLE is dashed. The union cp lever and the two columns computed
-                   inside the pass's `if(lastDragAlphaValid)` block -- the side bill and the
-                   body-lift bill (vehicle.cpp:5171) -- read 0 because that block never ran,
-                   so those dash: printing 0.000 beside a real 0.502 is the #726 flattening
-                   every other dash here avoids. Chute and FormCp sit outside that gate. */
-                printf("[asweep] mach=%.3f alpha=%+.1f deg beta=%+.1f deg "
-                       "aoa=%s deg beta_=%s deg q=%.2f Pa airA=%.2f m/s "
-                       "|v_air|=%.2f m/s "
-                       "|F|=%.2f N D=%.2f N L=%.2f N Lflow=%.2f N Ld=%s "
-                       "CdA=%s m2 ClA=%s m2 "
-                       "|tau|=%.2f Nm tauR=%+.2f tauP=%+.2f tauY=%+.2f "
-                       "Cd=%s A=%s m2 Profile=%.3f Induced=%.2f SideCdA=%s "
-                       "BodyCdA=%s Chute=%.2f CLa=%.2f SM=%s CpL=%s FormCp=%+.2f "
-                       "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm\n",
-                       mach, alpha, beta,
-                       aoaOk ? deg(bAoa, sizeof bAoa, v->lastDragAlpha) : "-",
-                       betaOk ? deg(bBeta, sizeof bBeta, v->lastDragBeta) : "-",
-                       q, v->lastAirA,
-                       v->lastAirV,
-                       glm::length(v->lastAeroForce), D, L, Lflow,
-                       ldOk ? num(bLd, sizeof bLd, Lflow / D, 3) : "-",
-                       q > 1e-9 ? num(bCdA, sizeof bCdA, D / q, 4) : "-",
-                       q > 1e-9 ? num(bClA, sizeof bClA, L / q, 4) : "-",
-                       glm::length(tau), tauR, tauP, tauY,
-                       aoaOk ? num(bCd, sizeof bCd, v->lastDragCd, 3) : "-",
-                       aoaOk ? num(bArea, sizeof bArea, v->lastDragArea, 2) : "-",
-                       v->lastSurfCdA, v->lastInducedCdA,
-                       aoaOk ? num(bSide, sizeof bSide, v->lastSideCdA, 3) : "-",
-                       aoaOk ? num(bBody, sizeof bBody, v->lastBodyCdA, 3) : "-",
-                       v->lastChuteCdA, v->lastLiftSlope,
-                       v->lastStaticValid
-                           ? signedNum(bSM, sizeof bSM, v->lastStaticMargin, 2) : "-",
-                       aoaOk ? signedNum(bCpL, sizeof bCpL, v->lastCpLever, 2) : "-",
-                       v->lastFormCpLever,
-                       aeroN, vecsN,
-                       glm::length(sumF - v->lastAeroForce),
-                       glm::length(sumT - v->lastAeroTorque));
+                    char bAoa[32], bBeta[32], bLd[32], bSM[32], bCpL[32], bCdA[32],
+                         bClA[32], bCd[32], bArea[32], bSide[32], bBody[32];
+                    /* Which cells dash: the ones the PASS refuses, which is not the set of ones
+                       a hull refuses to bill. Measured on a Mach 1e-5 grid -- a flow the law
+                       will not score an angle in -- with these gates suppressed: lastDragCd and
+                       lastDragArea read 0.000/0.00, while lastSurfCdA reads 0.316 at alpha 0 and
+                       0.626 at alpha 6, lastInducedCdA 0.09/0.99, lastLiftSlope 129.60/128.89
+                       and lastStaticMargin +0.68 with its own valid flag set. Those are bills
+                       the parts paid at a flow that exists, so they print as numbers even on a
+                       row whose ANGLE is dashed. The union cp lever and the two columns computed
+                       inside the pass's `if(lastDragAlphaValid)` block -- the side bill and the
+                       body-lift bill (vehicle.cpp:5171) -- read 0 because that block never ran,
+                       so those dash: printing 0.000 beside a real 0.502 is the #726 flattening
+                       every other dash here avoids. Chute and FormCp sit outside that gate. */
+                    printf("[asweep] mach=%.3f alpha=%+.1f deg beta=%+.1f deg "
+                           "rate=%+.3f rad/s "
+                           "aoa=%s deg beta_=%s deg q=%.2f Pa airA=%.2f m/s "
+                           "|v_air|=%.2f m/s "
+                           "|F|=%.2f N D=%.2f N L=%.2f N Lflow=%.2f N Ld=%s "
+                           "CdA=%s m2 ClA=%s m2 "
+                           "|tau|=%.2f Nm tauR=%+.2f tauP=%+.2f tauY=%+.2f "
+                           "Cd=%s A=%s m2 Profile=%.3f Induced=%.2f SideCdA=%s "
+                           "BodyCdA=%s Chute=%.2f CLa=%.2f SM=%s CpL=%s FormCp=%+.2f "
+                           "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm\n",
+                           mach, alpha, beta, rate,
+                           aoaOk ? deg(bAoa, sizeof bAoa, v->lastDragAlpha) : "-",
+                           betaOk ? deg(bBeta, sizeof bBeta, v->lastDragBeta) : "-",
+                           q, v->lastAirA,
+                           v->lastAirV,
+                           glm::length(v->lastAeroForce), D, L, Lflow,
+                           ldOk ? num(bLd, sizeof bLd, Lflow / D, 3) : "-",
+                           q > 1e-9 ? num(bCdA, sizeof bCdA, D / q, 4) : "-",
+                           q > 1e-9 ? num(bClA, sizeof bClA, L / q, 4) : "-",
+                           glm::length(tau), tauR, tauP, tauY,
+                           aoaOk ? num(bCd, sizeof bCd, v->lastDragCd, 3) : "-",
+                           aoaOk ? num(bArea, sizeof bArea, v->lastDragArea, 2) : "-",
+                           v->lastSurfCdA, v->lastInducedCdA,
+                           aoaOk ? num(bSide, sizeof bSide, v->lastSideCdA, 3) : "-",
+                           aoaOk ? num(bBody, sizeof bBody, v->lastBodyCdA, 3) : "-",
+                           v->lastChuteCdA, v->lastLiftSlope,
+                           v->lastStaticValid
+                               ? signedNum(bSM, sizeof bSM, v->lastStaticMargin, 2) : "-",
+                           aoaOk ? signedNum(bCpL, sizeof bCpL, v->lastCpLever, 2) : "-",
+                           v->lastFormCpLever,
+                           aeroN, vecsN,
+                           glm::length(sumF - v->lastAeroForce),
+                           glm::length(sumT - v->lastAeroTorque));
 
-                if(csv) {
-                    /* One absence policy for the whole file: a value the pass itself
-                       refuses to measure writes "-", never the 0 a real reading also
-                       writes (#726). Flattening "no flow to score" to 0.0 is how a
-                       polar file ends up with a curve nobody can tell apart from a
-                       hull that genuinely bills nothing, and unlike stdout the file
-                       has no dash beside it to say which happened. */
-                    auto cell = [&csv](bool ok, double val) {
-                        if(!ok) { csv << "-"; return; }
-                        csv << val;
-                    };
-                    /* Same columns in the same order as the [asweep] row above; the
-                       file adds rho and alt_asl (the banner prints them once for
-                       stdout) and leaves out |v_air| and |tau|, which are lastAirV
-                       and the length of the tau triple already there. If a column
-                       lands in one rendering it belongs in the other. */
-                    csv << mach << "," << alpha << "," << beta << ",";
-                    csv << v->lastAirV / v->lastAirA << ",";   // mach_read: the law's |v_rel| / airA
-                    cell(aoaOk, glm::degrees(v->lastDragAlpha));  csv << ",";
-                    cell(betaOk, glm::degrees(v->lastDragBeta));  csv << ",";
-                    csv << q << "," << v->lastDragRho << ",";
-                    /* The sound speed this row's Mach was divided by. Per row rather
-                       than only in the banner: on a LAYERED body it is not constant
-                       with altitude (Earth reads 340 m/s at the datum and 295 m/s at
-                       11 km), and the body's atmosphere can be asked not to exist at
-                       all, so the row that used it says what it used. */
-                    csv << v->lastAirA << "," << v->lastDragAlt << ",";
-                    csv << glm::length(v->lastAeroForce) << "," << D << "," << L << "," << Lflow << ",";
-                    cell(ldOk, Lflow / D);                          csv << ",";
-                    cell(q > 1e-9, D / q);                          csv << ",";
-                    cell(q > 1e-9, L / q);                          csv << ",";
-                    csv << tauR << "," << tauP << "," << tauY << ",";
-                    cell(aoaOk, v->lastDragCd); csv << ",";
-                    cell(aoaOk, v->lastDragArea); csv << ",";
-                    /* Profile and Induced are bills the per-part loop computes outside the
-                       alpha gate, so they are numbers even where the angle is dashed --
-                       see the printf's comment for the measurement. */
-                    csv << v->lastSurfCdA << ",";
-                    csv << v->lastInducedCdA << ",";
-                    cell(aoaOk, v->lastSideCdA); csv << ",";
-                    cell(aoaOk, v->lastBodyCdA); csv << ",";
-                    csv << v->lastChuteCdA << ",";
-                    csv << v->lastLiftSlope << ",";
-                    cell(v->lastStaticValid, v->lastStaticMargin); csv << ",";
-                    cell(aoaOk, v->lastCpLever);                    csv << ",";
-                    csv << v->lastFormCpLever << ",";
-                    csv << aeroN << "," << vecsN << ",";
-                    csv << glm::length(sumF - v->lastAeroForce) << ",";
-                    csv << glm::length(sumT - v->lastAeroTorque);
-                    csv << "\n";
+                    if(csv) {
+                        /* One absence policy for the whole file: a value the pass itself
+                           refuses to measure writes "-", never the 0 a real reading also
+                           writes (#726). Flattening "no flow to score" to 0.0 is how a
+                           polar file ends up with a curve nobody can tell apart from a
+                           hull that genuinely bills nothing, and unlike stdout the file
+                           has no dash beside it to say which happened. */
+                        auto cell = [&csv](bool ok, double val) {
+                            if(!ok) { csv << "-"; return; }
+                            csv << val;
+                        };
+                        /* Same columns in the same order as the [asweep] row above; the
+                           file adds rho and alt_asl (the banner prints them once for
+                           stdout) and leaves out |v_air| and |tau|, which are lastAirV
+                           and the length of the tau triple already there. If a column
+                           lands in one rendering it belongs in the other. rate_ask is
+                           the one exception: stdout prints it beside the other ASKED
+                           angles, the file appends it at the end, so a reader written
+                           against the header this tool had before still finds every
+                           column it knew -- and #726's absence policy does not apply
+                           to it, because a row that asked for no rate says 0. */
+                        csv << mach << "," << alpha << "," << beta << ",";
+                        csv << v->lastAirV / v->lastAirA << ",";   // mach_read: the law's |v_rel| / airA
+                        cell(aoaOk, glm::degrees(v->lastDragAlpha));  csv << ",";
+                        cell(betaOk, glm::degrees(v->lastDragBeta));  csv << ",";
+                        csv << q << "," << v->lastDragRho << ",";
+                        /* The sound speed this row's Mach was divided by. Per row rather
+                           than only in the banner: on a LAYERED body it is not constant
+                           with altitude (Earth reads 340 m/s at the datum and 295 m/s at
+                           11 km), and the body's atmosphere can be asked not to exist at
+                           all, so the row that used it says what it used. */
+                        csv << v->lastAirA << "," << v->lastDragAlt << ",";
+                        csv << glm::length(v->lastAeroForce) << "," << D << "," << L << "," << Lflow << ",";
+                        cell(ldOk, Lflow / D);                          csv << ",";
+                        cell(q > 1e-9, D / q);                          csv << ",";
+                        cell(q > 1e-9, L / q);                          csv << ",";
+                        csv << tauR << "," << tauP << "," << tauY << ",";
+                        cell(aoaOk, v->lastDragCd); csv << ",";
+                        cell(aoaOk, v->lastDragArea); csv << ",";
+                        /* Profile and Induced are bills the per-part loop computes outside the
+                           alpha gate, so they are numbers even where the angle is dashed --
+                           see the printf's comment for the measurement. */
+                        csv << v->lastSurfCdA << ",";
+                        csv << v->lastInducedCdA << ",";
+                        cell(aoaOk, v->lastSideCdA); csv << ",";
+                        cell(aoaOk, v->lastBodyCdA); csv << ",";
+                        csv << v->lastChuteCdA << ",";
+                        csv << v->lastLiftSlope << ",";
+                        cell(v->lastStaticValid, v->lastStaticMargin); csv << ",";
+                        cell(aoaOk, v->lastCpLever);                    csv << ",";
+                        csv << v->lastFormCpLever << ",";
+                        csv << aeroN << "," << vecsN << ",";
+                        csv << glm::length(sumF - v->lastAeroForce) << ",";
+                        csv << glm::length(sumT - v->lastAeroTorque) << ",";
+                        csv << rate;
+                        csv << "\n";
+                    }
+                    points++;
                 }
-                points++;
             }
         }
     }

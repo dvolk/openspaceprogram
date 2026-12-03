@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 568 |
+| `invariant` | a behaviour or a player route the game must keep | 569 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 80 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **672** |
+| | **total** | **673** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -32,7 +32,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 
-## flight (268)
+## flight (269)
 
 | case | kind | pins |
 |---|---|---|
@@ -304,6 +304,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1375-a-the-wind-tunnel-finds-the-skiff-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/skiff_trim.json at 7000 m and 40.8 m/s brackets the zero pitch moment inside +4.76..+4.80 deg -- the angle the design doc says the hull holds -- and reads L/D 8.15, a bill of 0.39 + 0.60 + 0.33 m2 and static margin +0.552 there, matching the four numbers the doc measured off a 400 s log; the curve around that point rises, turns over inside the grid and stays under its ceiling. |
 | `flight/1375-b-the-wind-tunnel-finds-the-xr2-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/xr2.json at 8500 m brackets the zero pitch moment inside +2.96..+2.98 deg at Mach 0.3 and +3.00..+3.02 deg at Mach 0.45 -- the angle flight/1211 holds in a flown polar -- and reads L/D 2.08, Cd 0.4426 on 4.787 m2, 0.395 m2 of profile, 0.472 m2 of induced, 2.54 m2 of hull form and static margin +0.678 at its design row; pairing the slices gives Prandtl-Glauert on the lift slope and PG-squared on induced drag to the last digit while the static margin, silhouette and form coefficient do not move at all. |
 | `flight/1375-c-a-stack-with-no-lifting-surface-bills-exactly-no-lift.txt` | invariant | --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid. |
+| `flight/1377-a-a-posed-polar-asked-to-turn-reads-its-own-damping.txt` | invariant | --aero-sweep with --sweep-rate over the unwinged heavy_asp stack brakes its own rotation at both zero and 45 deg angle of attack: dtauP/drate is negative at each angle and the two slopes agree within 2%, the pitch moment is exactly odd in the rate while the drag is exactly even and higher than the steady row, and a 0.2 rad/s spin wakes 39 ledger forces and 227 N of lift on a hull that books one force and zero lift flying straight. |
 
 ## crew (43)
 

@@ -114,6 +114,12 @@ struct GameArgs {
     std::string sweep_mach = "0.3";
     std::string sweep_alpha = "-6,0,4,8,12";
     std::string sweep_beta = "0";
+    /* Pitch rate grid [rad/s] about the hull's pitch axis. Default "0" is the
+       non-rotating polar this tool always wrote; a rate is what makes the w x r sweep
+       that every part's flow already carries (drag.h's localFlow, #483) visible to a
+       posed row, which is where the game's aerodynamic rate damping lives -- R1 needs
+       it measurable before any hull family opts in. */
+    std::string sweep_rate = "0";
     /* NAN means "wherever the spawn put the hull", and it has to be NAN rather than a
        sentinel number: --sweep-alt below the datum is a real ask (the model has dense
        air under sea level, #245), so any finite stand-in would eat one of them. */

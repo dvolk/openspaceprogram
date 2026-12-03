@@ -400,6 +400,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "--aero-sweep sideslip grid in degrees, comma list (default 0). "
                    "+ = flow swung across toward the pilot's right; the hull's fin "
                    "bill and SideCdA= are what moves");
+    app.add_option("--sweep-rate", args.sweep_rate,
+                   "--aero-sweep pitch-rate grid in rad/s, comma list (default 0). "
+                   "+ = nose-up about the hull's pitch axis -- the same axis tauP= is "
+                   "quoted on, so the tauP difference between two rows that differ only "
+                   "here is that hull's pitch damping derivative: the torque each part's "
+                   "own sweep through the air (w x r, localFlow, #483) bills against the "
+                   "spin. A posed polar used to clear the spin and could not see this "
+                   "term at all. Needs --sweep-rate=-0.1,... whenever the list starts "
+                   "with a minus, or CLI11 reads it as another flag");
     app.add_option("--sweep-alt", args.sweep_alt,
                    "--aero-sweep altitude in metres above the body's sea-level datum. "
                    "Default: wherever the ship spawned. Absolute, not a shift: the hull "
