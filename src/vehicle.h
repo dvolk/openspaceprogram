@@ -888,6 +888,14 @@ public:
 
     double exhaust_scale = 1.0;  // --exhaust-scale: scales ve and all jet
                                  // thrust; synced per tick
+    /* --hull-lift-scale: multiplies every part's authored `body_lift` at the moment the
+       force is billed, and the CLa/SM slope with it -- force and slope are the same law
+       differentiated, so a knob that scaled one and not the other would print a static
+       margin the hull is not flying. 0 = wings-only. NOT a re-author: def->body_lift stays
+       the fact the catalogue (and the #1107 pair test, and the generator's band files)
+       quoted, which is what lets R1's family opt-ins be switched off without touching any
+       of them (roadmap 3.5). Synced per tick like the two scalars either side of it. */
+    double hull_lift_scale = 1.0;
     double drag_cd = 1.2;        // --drag-cd: the drag BILL multiplier (drag.h).
                                  // Scales the hull silhouette's Cd*A, every
                                  // lifting/steering surface's own shape bill

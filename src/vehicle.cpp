@@ -5288,7 +5288,15 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                     && (aeroSilPartProj[i] - aeroSilPartVis[i]
                         > 1e-12 * aeroSilPartProj[i]);   // relative floor: exposed
                                                          // parts cancel to ~1e-16
-                const bool wantsLift = (p->def->body_lift != 0.0)
+                /* The difficulty scale spent ONCE, at the foot of this part's lift bill,
+                   so the force below and the slope beside it read the same number: they
+                   are one law differentiated (#1106's pair), and a knob that scaled one
+                   would leave the log quoting a static margin the hull is not flying.
+                   def->body_lift itself stays the authored fact -- the pair test and the
+                   generator's band files read that, which is the point of the knob being
+                   a runtime scale rather than a re-author. */
+                const double blift = p->def->body_lift * hull_lift_scale;
+                const bool wantsLift = (blift != 0.0)
                                        && (aeroSilPartVis[i] > 1e-9);   // m2, same
                                                                        // floor as
                                                                        // the proj
@@ -5350,7 +5358,7 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                     if(lfL.vp2 > 0.0) {
                         const glm::dvec3 uhat = lfL.vp / std::sqrt(lfL.vp2);
                         const BodyLiftF bl =
-                            bodyLiftForce(p->def->body_lift, vis, drag_cd,
+                            bodyLiftForce(blift, vis, drag_cd,
                                           axisW, uhat);
                         assert(std::isfinite(bl.bcda));
                         if(bl.bcda != 0.0) {
@@ -5381,7 +5389,7 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                            honest reach (#1090) -- both filed. Accumulated beside the
                            zero-force test, like the surfaces do: a hull at a=0
                            makes no force and has all the slope in the world. */
-                        hullSlope.add(bodyLiftSlopePerQ(p->def->body_lift, vis,
+                        hullSlope.add(bodyLiftSlopePerQ(blift, vis,
                                                         drag_cd, axisW, uhat,
                                                         right),
                                       rCp, up, right);

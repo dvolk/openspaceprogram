@@ -112,6 +112,14 @@ across the catalogue it runs 0.20 (`ladder`) to 4.87 (`nose_cap`), so no single 
 prices both. Re-billing on the broadside was the other option and is the worse one — it moves up to
 3.3x of a slender part's hull lift onto the longest parts, which carry the longest lever.
 
+`--hull-lift-scale <0..3>` (#1378) is the difficulty opinion about that anchor: it multiplies
+`def->body_lift` where the bill is struck, scaling the force and the `CLa`/`SM` contribution as
+one, so the pair above stays a pair under it. It never rewrites the def — the catalogue remains
+the fact and the scale is the save's opinion about it — and it is hull-only on purpose: a dial
+that also scaled the lifting surfaces could not answer how much of a craft's flight a hull is
+carrying, which is the question the pylon test asks. At 0 the hull lifts not at all and the static
+pair dashes rather than quoting a centre of pressure for a hull that bills nothing.
+
 ### Control budget: how authority is spelled
 
 - Wheels are **rows**, one per drum (its axis, its rated N·m). `wheelRatingSum()` is a BUILD fact,

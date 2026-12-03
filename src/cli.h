@@ -26,6 +26,7 @@ struct GameArgs {
         bool fov = false;
         bool terrain_px = false;
         bool exhaust_scale = false;
+    bool hull_lift_scale = false;
         bool start_time = false;   // an explicit epoch: a new game keeps it
         bool cam_shake = false;
         bool time_accel = false;     // overrides a paused load
@@ -90,6 +91,14 @@ struct GameArgs {
        step identically and the clocks the run reads switch to sim time (#472). */
     long long sim_steps = -1;
     float exhaust_scale = 1.0f;  // difficulty: scales ve (thrust + delta-v)
+    /* --hull-lift-scale: the multiplier on every part's authored `body_lift`, i.e. on the
+       hull's own normal force (#1097) and on the CLa/SM slope it contributes (#1106).
+       0 = wings-only, 1 = exactly what the catalogue authors. R1 opts hull families into
+       body_lift one family at a time, and that is the most balance-changing change in the
+       game, so the revert policy has to exist BEFORE the first family lands: this one
+       scalar turns all of it off without reverting anchors, band files or airframes
+       (roadmap 3.5). Save-scoped and synced per tick, like exhaust_scale. */
+    float hull_lift_scale = 1.0f;
     float cam_shake = 1.0f;   // camera shake at high accel (0 = off)
     double drag_cd = 1.2;       // the drag BILL multiplier: the hull's form drag,
                                 // the surfaces' own shape drag (Profile=) and the

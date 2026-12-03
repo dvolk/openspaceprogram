@@ -354,6 +354,10 @@ struct SaveMeta {
     /* Engine-performance difficulty: multiplies every engine's exhaust
        velocity. A save is not portable across scales. */
     float exhaust_scale = 1.0f;
+    /* Hull-lift difficulty (roadmap 3.5's revert policy): multiplies every part's
+       authored `body_lift`. 0 is a real setting -- wings-only -- so unlike exhaust_scale
+       the clamp admits zero. A save is not portable across scales, same as exhaust. */
+    float hull_lift_scale = 1.0f;
     /* The career score + the append-only log of every bank (0/empty for a save
        that predates science). */
     int science_score = 0;
@@ -1105,6 +1109,7 @@ inline nlohmann::json saveMetaToJson(const SaveMeta &m) {
        would lose the distinction this build can produce. */
     j["active_ship"] = m.active_ship;
     j["exhaust_scale"] = m.exhaust_scale;
+    j["hull_lift_scale"] = m.hull_lift_scale;
     if(m.science_score != 0) { j["science_score"] = m.science_score; }
     if(!m.recovered.empty()) { j["recovered"] = recoveredListToJson(m.recovered); }
     /* The ask, in three states -- and the writer is what keeps the first two
@@ -1209,6 +1214,16 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
         m.exhaust_scale = j["exhaust_scale"].get<float>();
         if(m.exhaust_scale < 0.5f) { m.exhaust_scale = 0.5f; }
         if(m.exhaust_scale > 5.0f) { m.exhaust_scale = 5.0f; }
+    }
+    if(j.contains("hull_lift_scale") && j["hull_lift_scale"].is_number()) {
+        // The same clamp shape as exhaust_scale, but the low end is DIFFERENT on
+        // purpose: 0 here is the setting the knob exists to offer (wings-only), so a
+        // hand-edited 0 must survive rather than be nudged up. The high end is the
+        // +-3.0 the loader puts on a def's own body_lift (shipdef.cpp), so the scale
+        // cannot author a coefficient the catalogue would refuse.
+        m.hull_lift_scale = j["hull_lift_scale"].get<float>();
+        if(!(m.hull_lift_scale >= 0.0f)) { m.hull_lift_scale = 0.0f; }
+        if(m.hull_lift_scale > 3.0f) { m.hull_lift_scale = 3.0f; }
     }
     if(j.contains("science_score") && j["science_score"].is_number()) {
         m.science_score = j["science_score"].get<int>();

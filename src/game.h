@@ -1382,7 +1382,7 @@ struct Game {
     void newGame();
     /* False if a game is running or the system switch failed (world untouched). */
     bool startNewGame(const std::string &name, const std::string &sysPath,
-                      float exhaustScale);
+                      float exhaustScale, float hullLiftScale);
     std::string ensureGameDir();    // "" on a mint failure (a toast already fired)
     /* Claim a fresh saves/<stamp>-<gameName>/ NAME unconditionally: this STARTS a
        game, so it is not gated on one already being in charge the way

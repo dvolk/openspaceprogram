@@ -302,6 +302,19 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "in the save)")
         ->check(CLI::Range(0.5f, 5.0f));
 
+    app.add_option("--hull-lift-scale", args.hull_lift_scale,
+                   "Scale every part's authored body_lift: the hull's own normal "
+                   "force (the [drag] row's BodyCdA=) and the lift slope and static "
+                   "margin that force contributes, which are the same law "
+                   "differentiated. 0 turns hull lift off entirely -- wings and "
+                   "control surfaces only -- and leaves drag, side force, profile, "
+                   "induced and the silhouette untouched; 1 bills exactly what the "
+                   "catalogue authors (0-3.0, default 1; set per game on the New "
+                   "Game sheet and stored in the save, like --exhaust-scale). It "
+                   "exists so a hull family opting into body_lift can be switched "
+                   "off without reverting its anchors")
+        ->check(CLI::Range(0.0f, 3.0f));
+
     app.add_option("--cam-shake", args.cam_shake,
                    "Camera shake at high acceleration (the chase cam "
                    "rumbles with the crew's felt g's): 0 disables it, "
@@ -1479,6 +1492,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
             {"--start-time", args.start_time},
             {"--timeout", args.timeout_seconds},
             {"--exhaust-scale", args.exhaust_scale},
+            {"--hull-lift-scale", args.hull_lift_scale},
             {"--cam-shake", args.cam_shake},
             {"--drag-cd", args.drag_cd},
             {"--orbit-interval", args.orbit_interval},
@@ -1984,6 +1998,8 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     args.cli_given.terrain_px = app.get_option("--terrain-px")->count() > 0;
     args.cli_given.exhaust_scale =
         app.get_option("--exhaust-scale")->count() > 0;
+    args.cli_given.hull_lift_scale =
+        app.get_option("--hull-lift-scale")->count() > 0;
     args.cli_given.start_time =
         app.get_option("--start-time")->count() > 0;
     args.cli_given.cam_shake =

@@ -969,7 +969,7 @@ static std::string systemHomeName(const std::string &path) {
 }
 
 bool Game::startNewGame(const std::string &name, const std::string &sysPath,
-                        float exhaustScale) {
+                        float exhaustScale, float hullLiftScale) {
     /* THE guard, and the only one that can fire: the New Game sheet is drawn
        only by the Title scene (kTitleWins / titleDrawUi), so a player is never
        anywhere else. Checked BEFORE the switch -- switchSystem tears the running
@@ -1000,6 +1000,11 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     if(exhaustScale < 0.5f) { exhaustScale = 0.5f; }
     if(exhaustScale > 5.0f) { exhaustScale = 5.0f; }
     args.exhaust_scale = exhaustScale;
+    // And the hull's own lift (roadmap 3.5): 0 = wings-only. Zero is the setting this
+    // knob exists to offer, so the low end is a real value here, not a floor to nudge up.
+    if(!(hullLiftScale >= 0.0f)) { hullLiftScale = 0.0f; }
+    if(hullLiftScale > 3.0f) { hullLiftScale = 3.0f; }
+    args.hull_lift_scale = hullLiftScale;
     // The game's identity is minted AFTER the switch, so a failed switch
     // costs nothing. gameName first: mintGameDir names the game after it.
     // The same-second bump in newGameDir checks fs::exists, and no dir exists

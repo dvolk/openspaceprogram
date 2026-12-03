@@ -1407,6 +1407,7 @@ void save_game(Game &g, const std::string &dir) {
     meta.time = g.time;
     meta.time_accel = g.time_accel;
     meta.exhaust_scale = g.args.exhaust_scale;
+    meta.hull_lift_scale = g.args.hull_lift_scale;
     meta.science_score = g.science.score;
     meta.recovered = g.science.recovered;
     meta.ascent_ask = g.ascent_ask;   // the Guidance window's fields, not a mission (#612 stage 2)
@@ -1791,6 +1792,13 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     // Settings -- unless --exhaust-scale was given (cli_given beats files).
     if(!g.args.cli_given.exhaust_scale) {
         g.args.exhaust_scale = meta.exhaust_scale;
+    }
+    // Same rule for the hull-lift scale, and the same reason: R1's family opt-ins are
+    // balance, and balance belongs to the save that was playing, not to whoever last
+    // typed a flag. An old save has no key and restores the 1.0 default, i.e. exactly
+    // what the catalogue authors.
+    if(!g.args.cli_given.hull_lift_scale) {
+        g.args.hull_lift_scale = meta.hull_lift_scale;
     }
 
     StaticBuilding *homePad = homeCrewPad(g.sys);

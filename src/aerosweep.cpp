@@ -243,6 +243,11 @@ int runAeroSweep(Game &g, const GameArgs &args) {
         return 1;
     }
     v->drag_cd = args.drag_cd;
+    /* The same trap one knob over: --hull-lift-scale is synced onto ships by the tick
+       loop, which the sweep never enters, so asking for it here and not setting it would
+       print a polar that quietly ignores the flag. Unlike --drag-cd, 0 is a value worth
+       sweeping -- that is the wings-only half of the A/B this tool is for. */
+    v->hull_lift_scale = args.hull_lift_scale;
 
     /* Prime the pass so it resolves this point's air -- rho, temperature, and the
        sound speed Mach divides by -- before anything asks for a speed. */
@@ -292,11 +297,12 @@ int runAeroSweep(Game &g, const GameArgs &args) {
     }
 
     printf("[asweep] hull=\"%s\" body=%s alt_asl=%.1f m posed=level spin=%g->0 deg/s "
-           "plates=trim bill=exact mach=[%s] alpha=[%s] beta=[%s] rate=[%s] "
+           "plates=trim bill=exact drag_cd=%.2f hull_lift=%.2f "
+           "mach=[%s] alpha=[%s] beta=[%s] rate=[%s] "
            "airA=%.2f m/s rho=%.5g kg/m3 "
            "air=[%+.2f %+.2f %+.2f] m/s\n",
            v->displayName().c_str(), v->m_parent->name.c_str(), v->lastDragAlt,
-           spawnSpinDeg,
+           spawnSpinDeg, args.drag_cd, args.hull_lift_scale,
            args.sweep_mach.c_str(), args.sweep_alpha.c_str(),
            args.sweep_beta.c_str(), args.sweep_rate.c_str(), v->lastAirA, rho0,
            airVel.x, airVel.y, airVel.z);
@@ -304,7 +310,9 @@ int runAeroSweep(Game &g, const GameArgs &args) {
         csv << "# aero-sweep hull=" << v->displayName()
             << " body=" << v->m_parent->name << " alt_asl=" << v->lastDragAlt
             << " posed=level spin=" << spawnSpinDeg << "->0 deg/s"
-            << " plates=trim bill=exact\n"
+            << " plates=trim bill=exact"
+            << " drag_cd=" << v->drag_cd << " hull_lift_scale=" << v->hull_lift_scale
+            << "\n"
             << "# POSED polar: the hull is not holding these angles and no stability is\n"
             << "# implied -- e2e/aoa_polar.py is the flown one, and tests/test_aerosweep.cpp\n"
             << "# is the unit bench's hand-built hull in a made-up airmass. L is the signed\n"

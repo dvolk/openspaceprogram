@@ -1097,6 +1097,50 @@ static void test_body_lift() {
     CHECK_NEAR(glm::length(flipSum + liftSum), 0.0,
                q * std::fabs(b.v->lastBodyCdA) * 1e-6,
                "and the force negates: the same ahat, the opposite side");
+    /* THE DIFFICULTY KNOB (roadmap 3.5's revert policy, --hull-lift-scale). It multiplies
+       the authored anchor where the bill is struck, so it must behave as a switch and not
+       as a second law: at 0 the hull lifts not at all while EVERY OTHER column keeps the
+       number it had, and at 2 the same law bills exactly twice. Both halves are pinned
+       because the knob's whole claim is that it changes nothing else -- R1 opts hull
+       families into body_lift one family at a time, and this scalar is how any of them can
+       be turned off without reverting the anchors, the band files or the airframes. The
+       force and the CLa/SM slope are scaled by the same number at the same place
+       (vehicle.cpp's `blift`), which is why the pair pinned above stays a pair under it. */
+    const double bill1 = b.v->lastBodyCdA;       // the negated-anchor bill
+    const double side1 = b.v->lastSideCdA;
+    const double area1 = b.v->lastDragArea;
+    const double cd1 = b.v->lastDragCd;
+    b.v->hull_lift_scale = 0.0;
+    b.v->lastForceVecs.clear();
+    fly(b.v, 800.0, 30.0, 0.0);
+    CHECK_NEAR(b.v->lastBodyCdA, 0.0, 0.0,
+               "hull_lift_scale 0: the hull bills no normal force at all, to the bit");
+    int hullVecs = 0;
+    for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
+        if(fv.kind == Vehicle::kForceBodyLift) { hullVecs++; }
+    }
+    CHECK_TRUE(hullVecs == 0,
+               "and the force ledger holds no hull-lift entry, not a zero-sized one");
+    CHECK_NEAR(b.v->lastSideCdA, side1, side1 * 1e-12,
+               "the crossflow bill is untouched by it");
+    CHECK_NEAR(b.v->lastDragArea, area1, area1 * 1e-12,
+               "...and so is the silhouette the hull stops");
+    CHECK_NEAR(b.v->lastDragCd, cd1, cd1 * 1e-12,
+               "...and the cd blended over it, so the [drag] row reads the same hull");
+    CHECK_NEAR(b.v->lastLiftSlope, 0.0, 0.0,
+               "the SLOPE goes with the force: this bench has no lifting surface, so its "
+               "whole CLa is the hull's -- a knob that left it standing would have the log "
+               "quote a lift slope and a static margin for a hull that bills nothing");
+    CHECK_TRUE(!b.v->lastStaticValid,
+               "and with no slope left anywhere the margin dashes rather than lying");
+    b.v->hull_lift_scale = 2.0;
+    fly(b.v, 800.0, 30.0, 0.0);
+    CHECK_REL(b.v->lastBodyCdA, 2.0 * bill1, 1e-9,
+              "hull_lift_scale 2 doubles the bill: one scalar on the anchor, not a "
+              "re-fit of anything");
+    CHECK_NEAR(b.v->lastDragArea, area1, area1 * 1e-12,
+               "still the same silhouette at 2x");
+    b.v->hull_lift_scale = 1.0;
     /* THE SWEEP, not the law, is what empties these columns (#1105 review). Every early
        return in applyAeroForce -- drag_cd 0, no atmosphere, r <= 0 -- happens AFTER the
        pass-start sweep, so a substep that bills nothing must still show 0.00 / 0.00 on

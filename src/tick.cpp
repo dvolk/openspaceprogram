@@ -181,6 +181,7 @@ void tick(Game &g) {
         s->m_thrust = 0.0;
         s->exhaust_scale = g.args.exhaust_scale;
         s->drag_cd = g.args.drag_cd;
+        s->hull_lift_scale = g.args.hull_lift_scale;   // the hull's own lift, off or on
         s->dv_log_enabled = g.args.dv_log;
         s->sas_policy = g.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
         // The F4 force overlay records on the active ship only (the only

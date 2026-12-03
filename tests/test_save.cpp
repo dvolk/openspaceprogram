@@ -952,6 +952,9 @@ int main() {
     meta.time_accel = 1;
     meta.active_ship = "v0";   // a SAVE SLUG, not a display name (#266)
     meta.exhaust_scale = 2.5f;
+    /* 0 on purpose: the hull-lift scale's low end is a real setting (wings-only), so the
+       round trip has to prove zero survives the write instead of reading back as 1. */
+    meta.hull_lift_scale = 0.0f;
     meta.science_score = 7;
     // A touched Guidance ask: non-default in every field, so it must be written.
     meta.ascent_ask = AscentAsk{ 80e3, 150e3, true, 28.0 };
@@ -979,6 +982,7 @@ int main() {
     CHECK(metaOut.active_ship == meta.active_ship);
     CHECK(metaOut.active_ship_recorded == true);   // this build always records
     CHECK(near(metaOut.exhaust_scale, meta.exhaust_scale));
+    CHECK(metaOut.hull_lift_scale == 0.0f);   // 0 is a setting, not a missing value
     CHECK(metaOut.science_score == 7);
     /* The ask is four fields, and the defaulted == is how the save decides whether
        to write them, so == is also the honest round-trip claim (#612 stage 2). */
@@ -1062,6 +1066,7 @@ int main() {
     CHECK(emptyMeta.ships.empty());
     CHECK(emptyMeta.active_ship.empty());
     CHECK(near(emptyMeta.exhaust_scale, 1.0));  // missing -> the 1.0 default
+    CHECK(near(emptyMeta.hull_lift_scale, 1.0));  // a pre-opt-in save lifts as authored
     CHECK(emptyMeta.science_score == 0);
     CHECK(emptyMeta.recovered.empty());
     // a save that predates the Guidance window loads the default ask
@@ -1229,6 +1234,20 @@ int main() {
     CHECK(near(saveMetaFromJson(wild).exhaust_scale, 5.0));
     wild["exhaust_scale"] = 0.0;
     CHECK(near(saveMetaFromJson(wild).exhaust_scale, 0.5));
+
+    /* The hull-lift scale clamps in the same shape with a DIFFERENT low end, and that
+       difference is the knob: 0 here is the wings-only setting it exists to offer, so a
+       hand-edited 0 survives instead of being nudged up (above, a 0 would silently
+       multiply every engine by nothing). The top is 3.0 -- the same bound shipdef.cpp
+       puts on a def's own body_lift, so the scale cannot reach past what the catalogue
+       would refuse to author. */
+    nlohmann::json hullScale = nlohmann::json::object();
+    hullScale["hull_lift_scale"] = -2.0;
+    CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 0.0));
+    hullScale["hull_lift_scale"] = 9.0;
+    CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 3.0));
+    hullScale["hull_lift_scale"] = 0.0;
+    CHECK(near(saveMetaFromJson(hullScale).hull_lift_scale, 0.0));
 
     // a hand-edited negative score degrades to the >=0 floor
     nlohmann::json negScore = nlohmann::json::object();

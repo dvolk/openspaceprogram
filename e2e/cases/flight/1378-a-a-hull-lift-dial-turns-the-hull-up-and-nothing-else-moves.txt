@@ -1,0 +1,47 @@
+# A difficulty dial for how much the HULL itself lifts (#1378, roadmap 3.5)
+#
+# R1 opts hull families into `body_lift` one at a time. The moment it does, someone has to be
+# able to say "that is too much" without reverting the anchor, the band file and the airframe.
+# Roadmap 3.5 asks for a global multiplier; this is a HULL-ONLY one (`Vehicle::hull_lift_scale`,
+# `--hull-lift-scale 0..3`, on the New Game sheet, saved in SaveMeta), and the reason it is
+# hull-only is that a knob scaling the surfaces too cannot answer the question the pylon test
+# (3.3) will ask, which is how much of a craft's flight a hull is carrying.
+#
+# The hazard this case exists for is the one --drag-cd already documents in aerosweep.cpp: the
+# tick loop syncs the difficulty scalars onto every ship every substep, and the wind tunnel
+# never enters that loop, so a flag can be accepted, printed in the banner, and silently
+# ignored by the pass. So the pin is on a real airframe through the real CLI:
+#
+#   liftbody, 8500 m, Mach 0.3, one part with an authored body_lift
+#     alpha   scale 1            scale 2            unchanged at both
+#        6    BodyCdA 0.234253   BodyCdA 0.468505   CdA 0.380765  SM -0.000558
+#       12    BodyCdA 0.597439   BodyCdA 1.194879   CdA 0.627789  SM -0.001418
+#     CLa     2.167583 -> 4.335167 (6 deg), 2.500880 -> 5.001761 (12 deg)
+#
+# The hull's bill doubles to the last digit and the silhouette it stops, the blended cd, and
+# the STATIC margin all stay where they were -- the dial moves the normal force and its slope
+# and nothing else. The static margin staying put is not obvious: scaling every hull anchor by
+# one number leaves the CL-weighted centre alone, so a hull that is neutrally stable at 1x is
+# neutrally stable at 2x, only more so in absolute terms. That is the knob being a difficulty
+# opinion rather than a re-author.
+#
+# WHAT THIS CASE DELIBERATELY DOES NOT PIN. The other half of the knob -- scale 0, where the
+# hull leaves the lift business entirely and the static pair DASHES instead of quoting a centre
+# of pressure for a hull that bills nothing -- is pinned where it is cheaper to state exactly,
+# in tests/test_aerosweep.cpp's test_body_lift. Save round-trip and the clamp (0 admitted as a
+# real setting, unlike exhaust_scale's 0, and 3.0 as the top because shipdef.cpp refuses a
+# def's own body_lift past it) are in tests/test_save.cpp. And the absolute numbers here belong
+# to liftbody's single part: re-authoring that def should move them, and no other hull family's
+# play should.
+NAME a-hull-lift-dial-turns-the-hull-up-and-nothing-else-moves
+CLAIM --hull-lift-scale 2 reaches a real airframe through the CLI and doubles it to the last digit: BodyCdA and ClA are exactly twice their 1x values at both 6 and 12 deg angle of attack and CLa doubles with them, while the swept silhouette (CdA), the blended cd and the static margin stay bit-identical to the 1x run, so the dial is a difficulty opinion about the hull and not a re-author of it.
+KIND invariant
+ARGS --startship liftbody,res/ships/liftbody.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=6,12 --hull-lift-scale=2 --sweep-out pin_hullscale_x2.csv --no-paint
+EXPECT hull_lift=2.00
+EXPECT BodyCdA=0.469
+CHECK len(asweep) == 2
+CHECK all(abs(r['BodyCdA'] - 2 * (0.234252711 if r['alpha_ask'] == 6.0 else 0.597439438)) < 1e-6 for r in asweep)
+CHECK all(abs(r['ClA'] - r['BodyCdA']) < 1e-12 for r in asweep)
+CHECK all(abs(r['CdA'] - (0.380765413 if r['alpha_ask'] == 6.0 else 0.627788969)) < 1e-9 for r in asweep)
+CHECK all(abs(r['CLa'] - 2 * (2.16758347 if r['alpha_ask'] == 6.0 else 2.50088036)) < 1e-6 for r in asweep)
+CHECK all(abs(r['SM'] - (-0.000558278629 if r['alpha_ask'] == 6.0 else -0.00141766086)) < 1e-9 for r in asweep)

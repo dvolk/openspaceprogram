@@ -8342,6 +8342,11 @@ static bool safeSlotName(const std::string &n) {
    the CLI + hand-edited saves stay the door to the extremes. */
 static constexpr float kExhaustUiMin = 0.8f;
 static constexpr float kExhaustUiMax = 2.0f;
+/* The hull-lift band, wider by design than the exhaust one: its low end IS the point
+   (0 = wings-only, the switch R1's family opt-ins ship with), and 2x is where the hull
+   stops being a hull and the CLI stays the door past that. */
+static constexpr float kHullLiftUiMin = 0.0f;
+static constexpr float kHullLiftUiMax = 2.0f;
 
 /* The New Game setup sheet: the game's name, which star system to load, and the
    exhaust-velocity scale (difficulty). The system list is a directory scan of
@@ -8358,6 +8363,8 @@ void drawNewGame(Game &g) {
     // The slider's draft value, committed to args.exhaust_scale only by Start: bound live,
     // it would survive Cancel / X and leak into settings.json via "Save settings".
     static float exhaustSel = 1.0f;
+    // Same draft rule for the hull-lift scale: draft until Start.
+    static float hullLiftSel = 1.0f;
     {
         std::error_code ec;
         const auto mtime = std::filesystem::last_write_time(
@@ -8400,10 +8407,12 @@ void drawNewGame(Game &g) {
         // otherwise park the knob at 2.0 while Start committed 5.
         if(ImGui::IsWindowAppearing()) {
             exhaustSel = std::clamp(g.args.exhaust_scale, kExhaustUiMin, kExhaustUiMax);
+            hullLiftSel = std::clamp(g.args.hull_lift_scale,
+                                     kHullLiftUiMin, kHullLiftUiMax);
         }
         ImGui::TextWrapped(
-            "Name the game, choose a star system and engine performance, "
-            "then start.");
+            "Name the game, choose a star system, engine performance and how much "
+            "the hull itself lifts, then start.");
         ImGui::Spacing();
 
         ImGui::Text("Game name");
@@ -8438,6 +8447,19 @@ void drawNewGame(Game &g) {
         ImGui::TextDisabled("Stored in the save file.");
 
         ImGui::Spacing();
+        ImGui::Text("Hull lift scale (difficulty)");
+        /* The hull's own normal force -- what a wingless hull flies on, and what every
+           hull pays whether or not it has wings. Draft until Start like the row above.
+           0x is not "off because it is broken": it is the wings-only world the game had
+           before hull families opted into body_lift, and the reason an opt-in can be
+           switched off without reverting the anchors that came with it. */
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderFloat("##newgame_hulllift", &hullLiftSel,
+                           kHullLiftUiMin, kHullLiftUiMax, "%.2fx");
+        ImGui::TextDisabled("0x wings only  ·  1x as authored  ·  2x hull-borne");
+        ImGui::TextDisabled("Stored in the save file.");
+
+        ImGui::Spacing();
         if(ImGui::Button("Start", ImVec2(120.0f, 0.0f))) {
             if(systems.empty()) {
                 g.toast("No systems in res/systems");
@@ -8453,8 +8475,9 @@ void drawNewGame(Game &g) {
                    which is why the name and the scale are copied out. */
                 const std::string gameName = nameBuf;
                 const float exhaust = exhaustSel;   // static: copy, do not capture
-                g.requestWorldOp([&g, gameName, path, exhaust] {
-                    if(g.startNewGame(gameName, path, exhaust)) {
+                const float hullLift = hullLiftSel; // ... same reason, same window
+                g.requestWorldOp([&g, gameName, path, exhaust, hullLift] {
+                    if(g.startNewGame(gameName, path, exhaust, hullLift)) {
                         setWinOpen(W_NewGame, false);
                     }
                 });
