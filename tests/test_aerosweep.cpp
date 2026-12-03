@@ -967,17 +967,28 @@ static void test_body_lift() {
     CHECK_NEAR(b.v->lastBodyCpLever, -1.2 * visShel / (visPod + visShel), 1e-5,
                "BodyCp = force-weighted arm of the two lifting mounts; the hidden "
                "tail bills no lift and cannot pull the lever");
+    /* #1373: SideArm, on a rig whose one crossflow vector sits ON the axis. A
+       crossflow force is perpendicular to that axis, so its lever IS the station
+       SideCp prints and the two columns agree -- the case where the new column adds
+       nothing, pinned as such. It goes off when the flow runs along the offset
+       instead (see test_hull_only_build_answers_the_pair, and the [drag] rows of
+       flight/1384-tanker-broadside-fall, where SideCp -0.17 rides SideArm 1.35). */
+    CHECK_NEAR(b.v->lastSideArm, std::fabs(b.v->lastSideCpLever), 1e-9,
+               "on-axis rig: the only crossflow vector sits at the tail's mount and "
+               "a crossflow force is perpendicular to that axis, so |Cp| and Arm are "
+               "one number");
 
     /* The kind-count partition, at the mounts: TWO body-lift vectors (pod, shelter),
        ZERO at tail; ONE side vector and it is the aftmost. */
     int nlift = 0, nside = 0;
     double liftRz[2] = { 0.0, 0.0 };
-    glm::dvec3 liftSum(0.0);
+    glm::dvec3 liftSum(0.0), liftTau(0.0);
     for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
         if(fv.kind == Vehicle::kForceBodyLift) {
             nlift++;
             if(nlift <= 2) { liftRz[nlift - 1] = fv.pos.z; }
             liftSum += fv.vec;
+            liftTau += glm::cross(fv.pos, fv.vec);
         } else if(fv.kind == Vehicle::kForceSide) {
             nside++;
             CHECK_NEAR(fv.pos.z, -2.9, 1e-5,
@@ -991,6 +1002,23 @@ static void test_body_lift() {
                            "below for both laws on one part)");
     CHECK_NEAR(liftRz[0], 0.0, 1e-5, "pod mount arm (the hull origin)");
     CHECK_NEAR(liftRz[1], -1.2, 1e-5, "shelter mount arm");
+
+    /* #1373: the same family's LEVER, as its torque over its own force. Both vectors
+       share one direction here, so it reduces to |rbar x Lhat| with rbar the station
+       BodyCp prints: 1.0764 m of nose station against 0.9322 m of turning arm, the
+       0.866 factor being sin of the angle between the nose and the lift direction at
+       THIS rig's alpha. A column that prints only the nose component is short by a
+       factor that moves with attitude -- #1373's complaint, on a bench with nothing
+       off-axis at all. Recomputed from the recorded vectors, so it is the definition
+       being checked rather than a second estimate of it. */
+    CHECK_NEAR(b.v->lastBodyArm, glm::length(liftTau) / glm::length(liftSum), 1e-9,
+               "BodyArm = |this family's torque| / |this family's force|, over the "
+               "vectors the pass recorded for it");
+    CHECK_NEAR(b.v->lastBodyArm,
+               std::fabs(b.v->lastBodyCpLever) * glm::length(glm::cross(
+                   glm::dvec3(0.0, 0.0, 1.0), liftSum / glm::length(liftSum))), 1e-5,
+               "and on this axis-bound rig that is the Cp station times the sine of "
+               "the angle the lift makes with the nose");
 
     /* Direction and magnitude in one: the two vectors share one ahat (parallel
        axes, same local flow at a non-rotating bench), so their sum must be the
@@ -1458,9 +1486,15 @@ static void test_hull_only_build_answers_the_pair() {
     b.v->recordForceVecs = true;
     fly(b.v, 300.0, -60.0, 0.0);
     glm::dvec3 fpos(0.0);
+    glm::dvec3 liftF(0.0), liftTau(0.0);
     int at = 0;
     for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
-        if(fv.kind == Vehicle::kForceBodyLift) { fpos = fv.pos; at++; }
+        if(fv.kind == Vehicle::kForceBodyLift) {
+            fpos = fv.pos;
+            liftF += fv.vec;
+            liftTau += glm::cross(fv.pos, fv.vec);
+            at++;
+        }
     }
     CHECK_TRUE(at == 1, "exactly one body-lift vector");
     CHECK_NEAR(fpos.x, 0.0, 1e-9, "the fixture is in the pitch plane");
@@ -1468,6 +1502,27 @@ static void test_hull_only_build_answers_the_pair() {
     CHECK_NEAR(fpos.z, -1.0, 1e-9, "attach z minus the compound COM's z: cp == mount");
     CHECK_NEAR(b.v->lastBodyCpLever, fpos.z, 1e-12,
                "single lifting part: the BodyCp column IS this vector's arm");
+    /* #1373: how long that lever IS. This fixture sits 0.8 m ABOVE the COM as well as
+       1.0 m aft of it, and the signed column quotes -1.00 -- the 0.80 is invisible to
+       dot(r, nose) however the hull is pointed. The shipped chined lifting body is the
+       same shape of story (liftbody_4m: 0.0225 m of nose component against 0.0437 m in
+       the flow plane, so flight/1097-a prints BodyCp=+0.00 on twelve of thirteen rows
+       while their torque is not zero), and #1369/#1380 cannot be closed from a column
+       that cannot express the thing that happens. BodyArm is the family's torque over
+       its own force, so recomputing it from the vectors the pass recorded is the pin:
+       one vector here, hence |r x Fhat|. The two columns then DISAGREE by construction,
+       and the size of the disagreement is this rig's geometry, not a second reading. */
+    CHECK_TRUE(glm::length(liftF) > 0.0, "the fixture's body-lift force is nonzero");
+    CHECK_NEAR(b.v->lastBodyArm, glm::length(liftTau) / glm::length(liftF), 1e-9,
+               "BodyArm = |this family's torque| / |this family's force|, over the "
+               "vectors the pass recorded for it");
+    const double offMag = glm::length(fpos);
+    printf("[1373] BodyCp %+.4f  BodyArm %.4f  |r| %.4f  r %+.2f %+.2f %+.2f\n",
+           b.v->lastBodyCpLever, b.v->lastBodyArm, offMag, fpos.x, fpos.y, fpos.z);
+    CHECK_TRUE(b.v->lastBodyArm <= offMag + 1e-9,
+               "the turning arm is a projection of the offset, never longer than the "
+               "offset itself (which is what the bill-weighted-magnitude version this "
+               "replaced got wrong: it counted the along-force part)");
     const double marginWant = (fpos.y * szp - fpos.z * syn) / syn;
     CHECK_REL(b.v->lastStaticMargin, marginWant, 2e-6,
               "SM carries the full slope VECTOR (the z-term tilts the lever too), "

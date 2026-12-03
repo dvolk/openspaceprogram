@@ -866,6 +866,16 @@ DRAG_RE = re.compile(
     # met air (#726's absence spelling), because q = 0 is ALSO what a hull parked in
     # still air prints legitimately and a never-flown hull must not claim that reading.
     r"(?:\s+q=([-\d.]+) Pa (?:qpeak=([-\d.]+) Pa|qpeak=-))?"
+    # #1373: SideArm=/BodyArm= -- how long each aero family's lever IS, as that family's
+    # torque over its own force (src/vehicle.cpp). SideCp=/BodyCp= are dot(r, nose): a
+    # signed station AHEAD of the COM, which is the only thing a stacked rocket cares
+    # about and is NOT the length a torque was bought with (liftbody_4m sweeps 0.0437 m
+    # in the flow plane against 0.0225 m along the nose). Neither column brackets the
+    # other: they agree when the offset lies across the family's force and separate with
+    # attitude. One group like the Side/Body pairs, dashed together off the same
+    # lastDragAlphaValid gate; both carry a trailing " m", so the wide [-\d.]+ class
+    # cannot eat a bare dash. Appended last, like every other [drag] field.
+    r"(?:\s+(?:SideArm=([-\d.]+) m BodyArm=([-\d.]+) m|SideArm=- BodyArm=-))?"
 )
 # --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the
 # per-force list it billed adds up to the force and torque the ship actually got.
@@ -3119,7 +3129,7 @@ def parse_drag(out):
         (t, alt, rho, v, F, L, lup, up, tau, cd, a, aoa, chute, ind,
          beta, cpl, cla, sm, profile, formcp, airT, airP, airA, mach, ld,
          sidecda, sidecp, bodycda, bodycp, jeta, tas, flowl, flowd,
-         tuar, taup, tauy, frig, fup, fnose, q, qpeak) = m.groups()
+         tuar, taup, tauy, frig, fup, fnose, q, qpeak, siarm, boarm) = m.groups()
         row = {
             # alt_asl: metres above the body's sea-level DATUM, which is NOT the
             # ground and goes negative exactly where rho peaks (#245). Renamed from
@@ -3267,6 +3277,14 @@ def parse_drag(out):
             row["q"] = float(q)
         if qpeak is not None:
             row["qpeak"] = float(qpeak)
+        # #1373: "sidearm"/"bodyarm" -- the length each family's torque was bought with,
+        # that family's torque over its own force. Not a second Cp: see DRAG_RE. Absent
+        # either when the row predates the column or on the row's own dash, which the
+        # game prints with the Cp pair off the lastDragAlphaValid gate.
+        if siarm is not None:
+            row["sidearm"] = float(siarm)
+        if boarm is not None:
+            row["bodyarm"] = float(boarm)
         rows.append(row)
     return rows
 

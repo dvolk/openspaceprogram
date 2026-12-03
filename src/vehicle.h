@@ -1190,6 +1190,28 @@ public:
        reconstruct a torque. */
     double lastSideCdA = 0.0;
     double lastSideCpLever = 0.0;
+    /* #1373: HOW LONG THE LEVER IS, beside the signed component. CpL=/SideCp=/BodyCp=
+       print dot(r, nose): the component ALONG the nose. A chined hull's lift lever
+       points mostly elsewhere (liftbody_4m sweeps 0.0437 m in the flow plane against
+       0.0225 m along the nose), which is why flight/1097-a prints BodyCp=+0.00 rows
+       whose torque is not zero, and why #1369/#1380 cannot be closed from a column that
+       cannot express the thing that happens. These are |the family's torque| / |the
+       family's force| over the same loop, both per unit q, so Arm x q x (the family's
+       force column) is that family's share of the row's |tau| whenever its parts push
+       the same way -- which they do on every shipped bed measured (tanker t=1.7: 0.04 m
+       x 662.92 Pa x 23.98 m2 = 663 Nm inside the row's 2.19 kNm total).
+       NOT |sum(bill x r)| / sum bill: that counts an offset lying ALONG the flow, which
+       turns nothing, and reads 1.48 m on that same tanker row where the torque says
+       0.04 m. No |Cp| <= Arm identity either -- Cp answers "how far ahead", Arm answers
+       "how hard it turns", and their agreement on the shipped hulls (947-a -1.49/1.49,
+       tanker -0.04/0.04) is a fact about pitch-plane geometry, not a relation: the
+       one-hull fixture in tests/test_aerosweep.cpp, at alpha -60, prints BodyCp -1.00
+       against BodyArm 0.19.
+       Two floors, both in m2 of NET force: the bills' 1e-9, and one on the net force
+       itself, since a pure couple has torque with no line of action to arm about. 0.00
+       there means "nothing to divide by", as it already does for the signed pair. */
+    double lastSideArm = 0.0;
+    double lastBodyArm = 0.0;
     /* #1097: the hull's BODY LIFT -- the perpendicular force body parts make on
        their own EXPOSED silhouette (drag.h::bodyLiftCdA; the law and its sin cos
        kernel live there; the #947 split is a complementary GATE -- this law acts

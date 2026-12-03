@@ -48,17 +48,20 @@
 # hull lift acts" as the second gate on opting families in; the divergence itself is now
 # #1369, with the posed wind-tunnel rows beside the flight ones.
 #
-# THE ARM IS THE WHOLE STORY, and the mutation says it exactly. With the chines pulled
-# onto the mount plane -- same 1.98 m2 section, same 4.0 span, same 0.6 thickness, same
-# 174.24 kg, only the flat-bottom / chined-shoulder difference removed -- the swept arm
-# is 0.0000 m and all 13 flight rows print tauR= tauP= tauY= 0.0 Nm. That hull does what
-# #1369 says a hull should do: AoA climbs monotonically 25.5 -> 88.9 deg and ASYMPTOTES
-# at broadside, drag-aligned, because nothing is pushing it over. Every other CHECK here
-# still passes on that hull -- the bill and its floor, its sign, the SideCdA/|L|
-# partition, the glide ceiling, the column identity, the broadside anchor, the altitude
-# bound -- and only the four divergence pins go red: |AoA| > 90 and the tau_pitch,
-# tau_roll and tau_yaw floors. The law and the arm are therefore pinned separately; a
-# redraw cannot quietly move the divergence claim into the bill claim.
+# THE ARM IS THE WHOLE STORY, and the mutation says it exactly. Move ONE vertex of the
+# section -- the aft chine from just below the midplane, (-2.0, -0.05), to just above it,
+# (-2.0, +0.05) -- and the section becomes point-symmetric: same 1.98 m2, same 4.0 span,
+# same 0.6 thickness, same 2.2 chord, same 174.24 kg and the same anchors (both mass and
+# anchors live on the def, not the mesh). The swept arm is 0.0000 m and all 13 flight rows
+# print tauR= tauP= tauY= 0.0 Nm and BodyArm= 0.00, while the bill carries on: BodyCdA
+# 0.13 .. 3.04, |F| 1450 .. 1692 N. That hull does what #1369 says a hull should do: AoA
+# climbs monotonically 25.5 -> 88.9 deg and ASYMPTOTES at broadside, drag-aligned, because
+# nothing is pushing it over. Every other CHECK here still passes on that hull -- the bill
+# and its floor, its sign, the SideCdA/|L| partition, the glide ceiling, the column
+# identity, the broadside anchor, the altitude bound -- and only five pins go red:
+# |AoA| > 90 (the arc stops at 88.9), the tau_pitch, tau_roll and tau_yaw floors, and the
+# arm floor below. The law and the arm are therefore pinned separately; a redraw cannot
+# quietly move the divergence claim into the bill claim.
 #
 # THE RUN'S SHAPE (measured, byte-identical across repeat runs -- a free hull
 # has no contact solver to split on): 800 scripted ticks at time-accel 4 print 13 [drag]
@@ -157,8 +160,37 @@ CHECK max(d["cd"] for d in drag) >= 0.99
 # catching a fold that read the arm off the wrong axis (the in-plane arm reaches 0.04) or
 # one invented at half a metre -- cf. #947's review, where a noise ratio printed as a
 # plausible +0.52 m. Measured: +0.02 at t=27.9, and under the 2 dp print on twelve of
-# thirteen rows, which is why the torque pins below carry the weight of this claim.
+# thirteen rows -- which used to mean the torque pins below had to carry the weight of
+# this claim alone.
 CHECK all(abs(d["bodycp"]) <= 0.03 for d in drag if d.get("bodycp") is not None)
+# #1373: AND THE ARM ITSELF IS NOW PRINTED, so the claim above stops leaning on a
+# component that cannot express it. BodyArm= is that family's torque over its own force
+# (src/vehicle.cpp) -- the length the torque was bought with, rather than dot(r, nose).
+# The ceiling is the same swept 0.0437 m with a print step spare, and it now binds the
+# quantity it always described: an arm read off the bolt instead of the projected
+# centroid (#1106's fix) prints 0.00 and fails the FLOOR, while one invented at half a
+# metre fails the ceiling. Measured over 13 rows: 0.00 x5, 0.01 x4, 0.02, 0.03 x3, peak
+# 0.03 at t=27.9, 31.9 and 51.9. The 0.02 floor leaves half a print step, and it is the
+# chines doing it: the point-symmetric hull of the mutation note above (one vertex moved,
+# everything else the same) prints BodyArm= 0.00 on all 13 rows there as it prints
+# tauR= tauP= tauY= 0.0, while still billing BodyCdA 0.13 .. 3.04 and |F| 1450 .. 1692 N.
+# The zero is the arm, not the force.
+CHECK max(d["bodyarm"] for d in drag if d.get("bodyarm") is not None) <= 0.045
+CHECK max(d["bodyarm"] for d in drag if d.get("bodyarm") is not None) >= 0.02
+# THE TWO COLUMNS ARE NOT ONE NUMBER, and on this hull that is the point: on the rows
+# where the lift is biggest, the printed component is smaller than the arm it stands for.
+# Measured gaps at the peak arm: t=31.9 (BodyCp +0.00, BodyArm 0.03, BodyCdA -0.45) and
+# t=51.9 (+0.00 / 0.03 / 2.16); the smallest gap that clears this pin is 0.015 m, half a
+# print step, and the widest measured is 0.03. This is not |Cp| <= Arm -- the two do not
+# bracket each other anywhere (the one-hull fixture in tests/test_aerosweep.cpp poses
+# alpha -60 at BodyCp -1.00 against BodyArm 0.19). It says a reader holding only Cp
+# cannot reconstruct the turning arm for this hull at this attitude.
+CHECK any(d["bodyarm"] >= abs(d["bodycp"]) + 0.015 for d in drag if d.get("bodyarm") is not None and d.get("bodycp") is not None)
+# And no crossflow lever without a crossflow bill: SideCdA stays 0.00 on this one-part
+# hull (pinned above), so SideArm has nothing to be the arm OF. Pinned at 0.00 rather
+# than dashed because the pass does print it -- an absent column and a zero column are
+# different claims (#560, #726).
+CHECK all(d["sidearm"] == 0.0 for d in drag if d.get("sidearm") is not None)
 # UNTRIMMED, AND SAYING SO ON THE RIGHT AXIS: the hull passes broadside and keeps going,
 # so a one-part lifting body with its cp off its bolt is not attitude-holdable in this
 # game (no -k x omega law exists to settle it). |AoA| over 90 deg on 6 of 13 rows, and the

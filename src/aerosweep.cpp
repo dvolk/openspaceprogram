@@ -329,8 +329,20 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# beta -> -beta at some angles (xr2, alpha 0: 0.0808 at -3 against 0.1533 at +3)\n"
             << "# with every silhouette column identical underneath it. That is #1367.\n"
             << "# '-' means the pass refused to score the flow: aoa/beta/Cd/A/SideCdA/\n"
-            << "# BodyCdA/CpL dash there, while Profile/Induced/CLa/SM/FormCp -- bills the\n"
-            << "# parts paid outside that gate -- stay numbers.\n"
+            << "# BodyCdA/CpL/SideCp/SideArm/BodyCp/BodyArm dash there, while Profile/\n"
+            << "# Induced/CLa/SM/FormCp -- bills the parts paid outside that gate -- stay\n"
+            << "# numbers.\n"
+            << "# SideCp=/BodyCp= are metres along the NOSE from the COM (+ ahead); the Arm\n"
+            << "# columns are each family's torque over its own force -- the length that\n"
+            << "# torque was bought with (#1373). A chined hull's lift lever points mostly\n"
+            << "# off the nose (liftbody_4m: 0.0225 m along it against 0.0437 m in the flow\n"
+            << "# plane), so a small Cp is not an arm reading zero. The two columns do not\n"
+            << "# bracket each other: they agree when the offset lies across that family's\n"
+            << "# force and separate with attitude (the one-hull fixture in\n"
+            << "# tests/test_aerosweep.cpp, alpha -60: BodyCp -1.00 against BodyArm 0.19).\n"
+            << "# Arm x q x BodyCdA is the family's\n"
+            << "# family's torque whenever its parts push the same way; tauP over |F| mixes\n"
+            << "# drag, surface lift and hull normal force into one number.\n"
             << "# rate_ask [rad/s] is the pitch rate the row was posed at. Every part's flow\n"
             << "# is built from the COM flow plus that part's own sweep, w x r (drag.h's\n"
             << "# localFlow, #483), so a rate row is the only way a POSED polar can see the\n"
@@ -340,7 +352,8 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# rate_ask 0 leaves every other column exactly as this tool always wrote it.\n"
             << "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read,q,rho,airA,alt_asl,"
             << "F,D,L,Lflow,Ld,CdA,ClA,tauR,tauP,tauY,Cd,A,Profile,Induced,SideCdA,BodyCdA,"
-            << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau,rate_ask\n";
+            << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau,rate_ask,"
+            << "SideCp,SideArm,BodyCp,BodyArm\n";
     }
 
     const double kRad = std::numbers::pi / 180.0;
@@ -455,7 +468,8 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                     const bool ldOk = D > 1e-9;
 
                     char bAoa[32], bBeta[32], bLd[32], bSM[32], bCpL[32], bCdA[32],
-                         bClA[32], bCd[32], bArea[32], bSide[32], bBody[32];
+                         bClA[32], bCd[32], bArea[32], bSide[32], bBody[32],
+                         bSideCp[32], bSideArm[32], bBodyCp[32], bBodyArm[32];
                     /* Which cells dash: the ones the PASS refuses, which is not the set of ones
                        a hull refuses to bill. Measured on a Mach 1e-5 grid -- a flow the law
                        will not score an angle in -- with these gates suppressed: lastDragCd and
@@ -477,7 +491,8 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            "|tau|=%.2f Nm tauR=%+.2f tauP=%+.2f tauY=%+.2f "
                            "Cd=%s A=%s m2 Profile=%.3f Induced=%.2f SideCdA=%s "
                            "BodyCdA=%s Chute=%.2f CLa=%.2f SM=%s CpL=%s FormCp=%+.2f "
-                           "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm\n",
+                           "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm "
+                           "SideCp=%s SideArm=%s BodyCp=%s BodyArm=%s\n",
                            mach, alpha, beta, rate,
                            aoaOk ? deg(bAoa, sizeof bAoa, v->lastDragAlpha) : "-",
                            betaOk ? deg(bBeta, sizeof bBeta, v->lastDragBeta) : "-",
@@ -500,7 +515,28 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            v->lastFormCpLever,
                            aeroN, vecsN,
                            glm::length(sumF - v->lastAeroForce),
-                           glm::length(sumT - v->lastAeroTorque));
+                           glm::length(sumT - v->lastAeroTorque),
+                           /* #1373: the arm columns the [drag] row already prints, and the
+                              signed stations beside them. Until now a posed row could say
+                              tauP= but not what arm bought it: dividing tauP by |F| mixes
+                              the drag, the surface lift and the hull's own normal force
+                              into one number, which is how every arm claim about a posed
+                              hull has been inferred. These dash with aoa, like SideCdA/
+                              BodyCdA/CpL above, because the pass computes them inside the
+                              same alpha gate -- a row whose angle is refused has no lever
+                              either. Cp is signed along the nose (+ ahead); Arm is that
+                              family's torque over its own force, so Arm x q x the family's
+                              CdA column is the share of tauP it paid for -- whenever its
+                              parts push the same way. The two are not two views of one
+                              offset and do not bracket each other. */
+                           aoaOk ? signedNum(bSideCp, sizeof bSideCp,
+                                             v->lastSideCpLever, 2) : "-",
+                           aoaOk ? num(bSideArm, sizeof bSideArm,
+                                       v->lastSideArm, 2) : "-",
+                           aoaOk ? signedNum(bBodyCp, sizeof bBodyCp,
+                                             v->lastBodyCpLever, 2) : "-",
+                           aoaOk ? num(bBodyArm, sizeof bBodyArm,
+                                       v->lastBodyArm, 2) : "-");
 
                     if(csv) {
                         /* One absence policy for the whole file: a value the pass itself
@@ -556,7 +592,16 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                         csv << aeroN << "," << vecsN << ",";
                         csv << glm::length(sumF - v->lastAeroForce) << ",";
                         csv << glm::length(sumT - v->lastAeroTorque) << ",";
-                        csv << rate;
+                        csv << rate << ",";
+                        /* #1373's four, appended last for the same reason rate_ask was: a
+                           reader written against the old header still finds every column it
+                           knew, in the place it knew them. They dash with aoa, like the
+                           stdout row does -- the pass computes them inside the alpha gate,
+                           so a refused angle has no lever to report either. */
+                        cell(aoaOk, v->lastSideCpLever); csv << ",";
+                        cell(aoaOk, v->lastSideArm);     csv << ",";
+                        cell(aoaOk, v->lastBodyCpLever); csv << ",";
+                        cell(aoaOk, v->lastBodyArm);
                         csv << "\n";
                     }
                     points++;

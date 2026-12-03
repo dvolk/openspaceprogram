@@ -1693,6 +1693,32 @@ void tick(Game &g) {
                 } else {
                     printf(" qpeak=-");
                 }
+                /* #1373: SideArm=/BodyArm= -- how long the lever IS, appended last like
+                   every other [drag] field. SideCp=/BodyCp= answer "how far AHEAD of the
+                   COM", which is the only thing a stacked rocket cares about; a chined
+                   hull's lift lever points mostly elsewhere (liftbody_4m sweeps 0.0437 m
+                   in the flow plane against 0.0225 m along the nose), so flight/1097-a
+                   prints BodyCp=+0.02 at t=27.9 beside an arm twice that, and +0.00 on
+                   most of its rows. Arm is |the family's torque| / |the family's force|
+                   (vehicle.cpp), both per unit q, so Arm x q x SideCdA -- or x |BodyCdA|
+                   -- is that family's share of the row's |tau| whenever its parts push
+                   the same way: tanker t=1.7, 0.04 m x 662.92 Pa x 23.98 m2 = 663 Nm
+                   inside the 2.19 kNm that row prints. It is NOT a length of the offsets;
+                   that version, bill-weighting the mount vectors and taking |sum|, prints
+                   1.48 m on that same row, because the spread lies along a flow it cannot
+                   turn. So Cp and Arm need not bracket each other at all: they agree on
+                   the shipped beds by pitch-plane geometry and separate with attitude --
+                   the one-hull fixture in tests/test_aerosweep.cpp, at alpha -60, prints
+                   BodyCp -1.00 against Arm 0.19.
+                   Read Arm only beside a nonzero bill: like Cp it is a ratio over a sum
+                   that can cancel, and a pure couple has no line of action to arm about.
+                   Dashed with no usable flow, like the Cp pair. */
+                if(g.ship->lastDragAlphaValid) {
+                    printf(" SideArm=%.2f m BodyArm=%.2f m",
+                           g.ship->lastSideArm, g.ship->lastBodyArm);
+                } else {
+                    printf(" SideArm=- BodyArm=-");
+                }
                 printf("\n");
                 // Control surfaces' applied deflections.
                 if(!g.ship->lastControlDeflections.empty()) {

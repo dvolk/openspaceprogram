@@ -76,6 +76,17 @@ its rules are now false.
 - The force lands at the silhouette's centre of pressure, feeling the flow *there*. Hull crossflow
   (`SideCdA`, #947) and hull lift (`BodyCdA`, #1097) are separate bills with separate levers, gated
   on complementary fractions of the same silhouette polygon.
+- Each of those levers is printed twice (`SideCp`/`BodyCp` and, since 2026-12-03 and #1373,
+  `SideArm`/`BodyArm`). The Cp pair is the signed station along the NOSE (+ ahead), which is what a
+  stability argument adds; the Arm pair is that family's torque over its own force, which is what a
+  torque was bought with. The Arm is deliberately **not** the magnitude of the bill-weighted
+  offsets: that reads 1.48 m on the tanker broadside bed's first row, where the same family's
+  663 N m off a 15.9 kN net force says 0.04 m, because most of that offset lies along a flow it
+  cannot turn. Neither column brackets the other — they agree where the offset lies across the
+  family's force (947-a head-on: −1.49 / 1.49) and separate with attitude (a posed −60° hull:
+  −1.00 / 0.19). `flight/1097-a` now pins the arm itself against the swept 0.0437 m ceiling, with
+  a floor the point-symmetric hull (one vertex, chines on the midplane) fails at 0.00 while still
+  billing `BodyCdA` 0.13..3.04.
 
 ### Control surfaces: deflection only, and they pay
 

@@ -4399,8 +4399,10 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     lastSurfCdA = 0.0;
     lastSideCdA = 0.0;
     lastSideCpLever = 0.0;
+    lastSideArm = 0.0;
     lastBodyCdA = 0.0;
     lastBodyCpLever = 0.0;
+    lastBodyArm = 0.0;
     aeroLiftSamples.clear();  // #556: last substep's lift must not be re-billed
     lastControlDeflections.clear();  // a no-air substep reports no steering
     // Fins swing back to neutral whenever this substep produces no steering
@@ -5194,6 +5196,25 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             lastFormMach = flowMach(lfCp, invAirA);
             double sideArmCdA = 0.0;
             double bodyArmCdA = 0.0;
+            /* #1373: SideCp=/BodyCp= print dot(r, nose): how far AHEAD of the COM,
+               the only axis a stacked rocket cares about. The lever that TURNS a hull
+               is not that component, and on a chined lifting body it points mostly
+               elsewhere -- liftbody_4m sweeps 0.0437 m in the flow plane against 0.0225
+               m along the nose, which is why flight/1097-a prints BodyCp=+0.00 rows
+               whose torque is not zero. The obvious repair -- bill-weight the offsets
+               and print |sum(bill x r)| / sum bill -- is wrong, and the tanker broadside
+               bed measures how wrong: 1.48 m at t=1.7, most of it lying ALONG the flow,
+               and a force pushed along a lever turns nothing. That row's family torque
+               is q x 1.000 m^3 = 663 Nm off a net 23.98 m^2 of force, so the lever the
+               torque was bought with is 0.042 m -- 35x shorter than the offset. So these
+               accumulate each family's force and torque per unit q (m2 and m3, not N and
+               Nm), which keeps the floors below in area units and the quotient free of
+               the air's density, and the printed Arm is |torque| / |force| -- by
+               definition the length the printed torque was bought with. */
+            glm::dvec3 sideForce{0.0, 0.0, 0.0};
+            glm::dvec3 sideTorque{0.0, 0.0, 0.0};
+            glm::dvec3 bodyForce{0.0, 0.0, 0.0};
+            glm::dvec3 bodyTorque{0.0, 0.0, 0.0};
             double jetCapture = 0.0;   // [m2] of intake the flow actually reaches (#1207)
             /* #1105: THE AUDIT ROWS PRINT AFTER THE LOOP, straight from the Part columns
                the loop just wrote -- the same floats the part window prints, so the dump
@@ -5381,6 +5402,12 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                             const double bill = bl.bcda * bl.sinA;
                             lastBodyCdA += bill;
                             bodyArmCdA += bill * glm::dot(rCp, nose);
+                            // #1373: the family's own line of action, per unit q.
+                            // fperq is flift with the q divided out, so this pair is
+                            // the same force the hull just took -- direction included,
+                            // which the scalar column above throws away -- at one q.
+                            bodyForce += bl.fperq;
+                            bodyTorque += glm::cross(rCp, bl.fperq);
                             if(recordForceVecs) {
                                 lastForceVecs.push_back({ rCp, flift,
                                                           kForceBodyLift,
@@ -5444,12 +5471,19 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                            MEASUREMENT: it prints even where nothing was billed, which is
                            the whole point of the hides column. */
                         p->sideCdA = (float)cda;
-                        const glm::dvec3 fside = perp * (-lf.q * cda / std::sqrt(perp2));
+                        // #1373: the same force split at the q, so the Arm pair below
+                        // can carry the direction (which per part follows this part's
+                        // own axis, NOT one shared crossflow direction) without
+                        // inheriting the air density.
+                        const glm::dvec3 fsidePerQ = perp * (-cda / std::sqrt(perp2));
+                        const glm::dvec3 fside = fsidePerQ * lf.q;
                         ApplyForce(hull, ri, fside);
                         moment += glm::cross(ri, fside);
                         ftotal += fside;
                         lastSideCdA += cda;
                         sideArmCdA += cda * glm::dot(ri, nose);
+                        sideForce += fsidePerQ;
+                        sideTorque += glm::cross(ri, fsidePerQ);
                         if(recordForceVecs) {
                             lastForceVecs.push_back({ ri, fside, kForceSide,
                                                       0.0f, false,
@@ -5466,6 +5500,36 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             // pair would print an arm at random (same reason as the SideCp floor).
             lastBodyCpLever = (std::fabs(lastBodyCdA) > 1e-9)
                 ? (bodyArmCdA / lastBodyCdA) : 0.0;
+            /* #1373: how long the lever IS, per family. SideCp=/BodyCp= above are
+               dot(r, nose): a signed station AHEAD of the COM, which is what a stability
+               argument adds but is not the length a torque was bought with. These print
+               |family torque| / |family force| over the same loop, so multiplying back by
+               q gives that family's contribution to the row's |tau| -- and where the
+               family's parts all push the same way its net force IS the SideCdA/BodyCdA
+               column, so the product is checkable straight off the row (tanker t=1.7:
+               0.04 m x 662.92 Pa x 23.98 m2 = 663 Nm inside a 2.19 kNm total).
+               It is NOT a magnitude of the offsets. Bill-weighting the mount vectors and
+               taking |sum| counts the part of the offset that lies ALONG the flow, which
+               turns nothing: on that same row it reads 1.48 m where the torque says
+               0.04 m, because the tanker's tanks sit spread along an axis the flow is
+               nearly parallel to. And no |Cp| <= Arm identity either -- the columns
+               answer different questions and on the shipped beds they agree by geometry
+               (947-a head-on -1.49 / 1.49, tanker -0.04 / 0.04, both hulls' offsets and
+               forces lying in the pitch plane), while attitude alone separates them: the
+               one-hull fixture in tests/test_aerosweep.cpp, at alpha -60, prints BodyCp
+               -1.00 against BodyArm 0.19.
+               Two floors, both in m2 of NET force: the bills' own 1e-9 (#947's reason --
+               arm/sum of two residues prints one part's mount arm as a fabricated lever),
+               and one on the net force itself, since two equal and opposite parts make a
+               pure couple: torque with no line of action to have an arm about. Reading
+               0.00 there is the same honest "nothing to divide by" the signed column
+               already prints, not a claim that the hull is unturned. */
+            const double sideNetF = glm::length(sideForce);
+            const double bodyNetF = glm::length(bodyForce);
+            lastSideArm = (lastSideCdA > 1e-9 && sideNetF > 1e-9)
+                ? (glm::length(sideTorque) / sideNetF) : 0.0;
+            lastBodyArm = (std::fabs(lastBodyCdA) > 1e-9 && bodyNetF > 1e-9)
+                ? (glm::length(bodyTorque) / bodyNetF) : 0.0;
             /* #1207: m2 of air-breathing intake the flow actually reaches on this hull
                this pass -- each engine's authored mouth times its own exposure above.
                A shipped XR-2 quotes its full 0.35 m2 to the thrust law no matter that
