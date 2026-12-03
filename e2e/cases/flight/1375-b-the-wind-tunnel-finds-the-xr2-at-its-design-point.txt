@@ -109,10 +109,14 @@ CHECK all(r["BodyCdA"] == 0.0 for r in asweep)
 # the fin bill grows.
 CHECK all(a["L"] < b["L"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"])
 CHECK all(a["D"] < b["D"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["alpha_ask"] >= 0.0)
+# ... and that minimum really is at 0 deg rather than somewhere off the left edge: -4 deg is
+# the far side of the grid and costs more drag in both slices.
+CHECK first([r["D"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == 0.0]) < first([r["D"] for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] == -4.0])
+CHECK first([r["D"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == 0.0]) < first([r["D"] for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] == -4.0])
 CHECK all(a["SideCdA"] < b["SideCdA"] for a, b in zip(asweep, asweep[1:]) if a["mach"] == b["mach"] and a["alpha_ask"] >= 2.0)
 CHECK all(first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 8.0]) > first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 6.0]) and first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 8.0]) > first([r["L"] / r["D"] for r in asweep if r["mach"] == m and r["alpha_ask"] == 12.0]) for m in (0.3, 0.45))
 CHECK max(r["L"] / r["D"] for r in asweep) < 3.1
 # PRANDTL-GLAUERT ACROSS A WHOLE AIRFRAME: slope by PG, induced by PG^2, margin nothing.
-CHECK all(abs(b["CLa"] / a["CLa"] - 1.06820683) < 1e-6 and abs(b["SM"] - a["SM"]) < 1e-9 and abs(b["A"] - a["A"]) < 1e-9 and abs(b["Cd"] - a["Cd"]) < 1e-9 for a, b in zip([r for r in asweep if r["mach"] == 0.3], [r for r in asweep if r["mach"] == 0.45]))
+CHECK all(abs(b["CLa"] / a["CLa"] - 1.06820683) < 1e-7 and abs(b["SM"] - a["SM"]) < 1e-9 and abs(b["A"] - a["A"]) < 1e-9 and abs(b["Cd"] - a["Cd"]) < 1e-9 for a, b in zip([r for r in asweep if r["mach"] == 0.3], [r for r in asweep if r["mach"] == 0.45]))
 CHECK all(abs(b["Induced"] / a["Induced"] - 1.06820683 ** 2) < 1e-5 for a, b in zip([r for r in asweep if r["mach"] == 0.3 and r["alpha_ask"] >= 2.0], [r for r in asweep if r["mach"] == 0.45 and r["alpha_ask"] >= 2.0]))
 FORBID error:

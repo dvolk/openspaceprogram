@@ -58,10 +58,14 @@
 # strictly across all ten rows. Drag has its MINIMUM at +2 -- below the trim angle, which
 # is where a polar's minimum belongs -- and rises for every row above it; delete the
 # induced term and that minimum moves with the lift curve, which is what the pin is for.
-# L/D turns over at +6, interior to the grid, under a 9.0 ceiling: the doc's own target
-# row says "Target >= 10", so this ceiling also records that we are not there, and the day
-# someone gets there the case reddens and the doc gets rewritten -- the correct outcome,
-# not a nuisance. The fin bill grows with angle. And BodyCdA is 0.000 on every row: no part
+# L/D turns over at +6, interior to the grid (8.6047 there, 8.1923 at +4.80, 8.2505 at +8),
+# and the whole grid stays under 9.0. That ceiling sits deliberately between the measured
+# peak and the doc's "Target >= 10" row, so it carries two statements: this trimmed
+# airframe is not there yet, and the day it is, this case reddens and the doc gets
+# rewritten -- the correct outcome, not a nuisance. The hull on its own could do better:
+# the same 13 parts with no "trim" anywhere peak at 10.0275 at +6 deg, which is why the
+# ceiling belongs to skiff_trim rather than to the hull. The fin bill grows with angle. And
+# BodyCdA is 0.000 on every row: no part
 # on this airframe declares hull lift, so the body-lift column has to stay empty; if a
 # body_lift anchor ever lands on the pod or the tank, this airframe's polar changes and
 # this is where it gets noticed.

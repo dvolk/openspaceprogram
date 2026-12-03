@@ -66,7 +66,10 @@ CHECK first([r["L"] for r in asweep if r["alpha_ask"] == 0.0]) == 0.0
 CHECK first([r["Lflow"] for r in asweep if r["alpha_ask"] == 0.0]) < 1e-9
 CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == 0.0])) < 1e-4
 CHECK first([r["aero_vecs"] for r in asweep if r["alpha_ask"] == 0.0]) == 1
-CHECK all(r["aero_vecs"] >= 40 for r in asweep if r["alpha_ask"] != 0.0)
+# Crossflow records appear exactly where the row has crossflow. The count itself (43 at
+# every nonzero row here) is a property of this file's part list rather than of the law, so
+# it is not pinned -- adding a tank to heavy_asp.json should not redden a polar case.
+CHECK all((r["SideCdA"] > 0.0) == (r["aero_vecs"] > 1) for r in asweep)
 # Exactly antisymmetric: no camber, no trim, no bias.
 CHECK abs(first([r["L"] for r in asweep if r["alpha_ask"] == -6.0]) + first([r["L"] for r in asweep if r["alpha_ask"] == 6.0])) < 1e-6
 CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == -6.0]) + first([r["tauP"] for r in asweep if r["alpha_ask"] == 6.0])) < 1e-3
