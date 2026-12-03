@@ -25,10 +25,12 @@
 # WHAT THE STATIC MARGIN STAYING PUT DOES AND DOES NOT MEAN. It holds here because this
 # hull's only slope IS the hull's: one scalar on every term of the slope sum leaves the
 # centre those terms weight exactly where it was. On a hull that ALSO carries surfaces it
-# does not hold -- measured on liftbody plus one wing, SM walks -0.231556 (1x) ->
-# -0.220115 (2x) -> -0.237640 (0.5x) while CLa goes 52.210 -> 54.377 -> 51.126. That walk
-# is a balance fact R1 has to look at when it opts a winged hull in, not a bug. What is
-# pinned here is narrower and exact: the hull's own terms scale together.
+# does not hold -- the merge is affine in the dial, so scaling a SUBSET of the slope terms
+# walks the weighted centre, and that walk is pinned (and printed every make test) by
+# tests/test_aerosweep.cpp::test_hull_lift_dial_walks_the_margin_with_surfaces. Which way
+# it walks is the airframe's business, not the dial's. That walk is a balance fact R1 has
+# to look at when it opts a winged hull in, not a bug. What is pinned here is narrower and
+# exact: the hull's own terms scale together.
 #
 # WHAT THIS CASE DELIBERATELY DOES NOT PIN. The other half of the knob -- scale 0, where
 # the hull leaves the lift business entirely and the static pair DASHES instead of quoting

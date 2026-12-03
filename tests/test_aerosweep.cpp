@@ -1163,8 +1163,9 @@ static void test_body_lift() {
                "and it sits where it sat at 1x: this bench's only slope is the "
                "hull's, so one scalar on every term leaves the centre weighted by "
                "those terms alone. On a hull that ALSO carries surfaces the margin "
-               "moves -- measured -0.231556 -> -0.220115 at 2x on liftbody+wing -- "
-               "and that shift is the pylon test's question, not this bench's.");
+               "moves -- test_hull_lift_dial_walks_the_margin_with_surfaces pins the "
+               "walk and prints it -- and that shift is the pylon test's question, "
+               "not this bench's.");
     for(size_t i = 0; i < b.defs.size(); i++) {
         CHECK_NEAR(b.defs[i].body_lift, authoredLift[i], 0.0,
                    "the authored anchor is untouched: the scale is a runtime opinion "
@@ -1337,6 +1338,76 @@ static void test_body_lift_stays_out_of_the_surface_systems() {
     CHECK_TRUE(std::fabs(b.v->lastFormQ - comq) > 0.004 * comq,
                "under rotation the bill's flow leaves the COM's: lfCp, not a COM "
                "stamp (the sweep term, #486)");
+    teardown(b);
+}
+
+/* #1378, the other half of the dial -- the half the hull-only bench in
+   test_body_lift cannot see. There, one scalar on every slope term leaves the centre
+   those terms weight exactly where it was, and a reader could take that for a property
+   of the dial. It is not: on a hull that ALSO carries surfaces the dial scales a
+   SUBSET of the sum, so the weighted average moves. That is not a bug (it is the
+   pylon test's question, roadmap 3.3), but it is also the one consequence of the knob
+   that R1 has to weigh when it opts a winged hull family into body_lift -- so it is
+   pinned here, in the one bench that has both kinds of slope, rather than left to
+   prose that no mutation reddens.
+   The merge is affine in the scale, which is what makes the walk PREDICTABLE rather
+   than merely visible: LiftSlopeSum::add(const LiftSlopeSum &) folds the hull's
+   dl/dm (vehicle.cpp hullSlope) into the surfaces' after the fact, so
+       dl(k) = dlSurf + k x hullDl        dm(k) = dmSurf + k x hullDm
+   and SM(k) = dm(k)/dl(k) follows from two shots at any two scales. The scale-0 shot
+   is what separates the shares: the hull leaves the sum entirely (wantsLift gates it),
+   so what stands is the wing's slope alone, billing still -- which a mutant that
+   scaled the WHOLE sum would have to break.
+   Fixture: the 100 kg pod opts in with body_lift 0.6 and an 8 m2 wing hangs aft of it,
+   both lifting, at 300 m/s and 10 deg. */
+static void test_hull_lift_dial_walks_the_margin_with_surfaces() {
+    printf("== #1378: on a hull with surfaces, the dial walks the margin it shares ==\n");
+    Bench b = mkBench();
+    Part *wing = mkPlate(b.defs, "wing", 20.0, 2.0, 0.05, 1.0);
+    setSurface(b.defs.back(), 8.0, true);
+    b.defs.front().body_lift = 0.6;    // the pod def
+    b.v->attachMode(wing, 0, AttachMode::Down);
+    launch(b);
+    fly(b.v, 300.0, 10.0, 0.0);
+    CHECK_TRUE(b.v->lastStaticValid, "hull and wing answer the pair together");
+    const double dl1 = b.v->lastLiftSlope, sm1 = b.v->lastStaticMargin;
+    const double ind1 = b.v->lastInducedCdA;
+    CHECK_TRUE(dl1 > 0.0 && sm1 > 0.0, "and this fixture is restoring, so the walk has a sign");
+
+    /* The share the dial cannot touch. With the hull off the wing still bills, and
+       bills the SAME: induced is out of the slope sum either way, and no surface
+       joins the silhouette. */
+    b.v->hull_lift_scale = 0.0;
+    fly(b.v, 300.0, 10.0, 0.0);
+    CHECK_TRUE(b.v->lastStaticValid,
+               "the pair still answers with the hull off -- the wing's slope is enough");
+    CHECK_NEAR(b.v->lastInducedCdA, ind1, ind1 * 1e-12,
+               "the dial turns no induced bill: surfaces never enter the hull's scale");
+    const double dlSurf = b.v->lastLiftSlope, smSurf = b.v->lastStaticMargin;
+    const double hullDl = dl1 - dlSurf;
+    CHECK_TRUE(hullDl > 0.0, "the hull carries a slope share this bench can separate");
+
+    b.v->hull_lift_scale = 2.0;
+    fly(b.v, 300.0, 10.0, 0.0);
+    CHECK_REL(b.v->lastLiftSlope, dlSurf + 2.0 * hullDl, 1e-9,
+              "at 2x only the hull's share doubles -- the wing's stays put to the bit");
+    CHECK_NEAR(b.v->lastInducedCdA, ind1, ind1 * 1e-12, "...and its induced bill rides along");
+    const double dmSurf = smSurf * dlSurf;
+    const double dmHull = sm1 * dl1 - dmSurf;
+    const double want = (dmSurf + 2.0 * dmHull) / (dlSurf + 2.0 * hullDl);
+    CHECK_NEAR(b.v->lastStaticMargin, want, std::fabs(want) * 1e-9,
+               "the walk is the affine merge, exactly: dm/dl with each share doubled "
+               "only where the hull is a share");
+    CHECK_TRUE(std::fabs(b.v->lastStaticMargin - sm1) > 1e-3,
+               "and the margin MOVES here, where the hull-only bench's does not -- "
+               "scale every slope term by one number and the centre holds; scale a "
+               "subset of them and it walks");
+    /* Quoted by docs/aero.md and the 1378-a case header: the figures those files
+       print are these lines, not a hand-wave. */
+    printf("   hull_lift_scale walk: SM %+.6f (0x) -> %+.6f (1x) -> %+.6f (2x)  |  "
+           "CLa %.4f -> %.4f -> %.4f  |  hull share %.4f m2/rad\n",
+           smSurf, sm1, b.v->lastStaticMargin, dlSurf, dl1,
+           b.v->lastLiftSlope, hullDl);
     teardown(b);
 }
 
@@ -2437,6 +2508,7 @@ int main() {
     test_body_lift();
     test_body_lift_mount_flip_invariance();
     test_body_lift_stays_out_of_the_surface_systems();
+    test_hull_lift_dial_walks_the_margin_with_surfaces();
     test_hull_only_build_answers_the_pair();
     test_hull_lift_arm_is_the_projected_centroid();
     test_the_lifting_body_pair_is_fitted();

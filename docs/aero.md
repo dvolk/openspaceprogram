@@ -123,8 +123,14 @@ flight a hull is carrying, which is the question the pylon test asks. Two conseq
 knowing before opting a family in: the hull's share of **rate damping** scales with it (the
 same force read on each part's own sweep through the air, #1377), and on a hull that also
 carries surfaces the **static margin moves** — one scalar on a subset of the slope terms shifts
-the centre those terms weight (measured −0.2316 → −0.2201 at 2x on hull+wing), while a hull
-whose only slope is its own keeps its margin exactly where it was. At 0 the hull lifts not at
+the centre those terms weight, while a hull whose only slope is its own keeps its margin exactly
+where it was. The merge is affine in the dial (`LiftSlopeSum::add`, and the scale is spent once at
+`vehicle.cpp`'s `blift`), so the walk is predictable rather than a surprise, and the bench prints it
+on every `make test`: `tests/test_aerosweep.cpp::test_hull_lift_dial_walks_the_margin_with_surfaces`
+gives SM +1.666667 (0x) → +1.639477 (1x) → +1.613017 (2x) while CLa runs 62.334 → 63.193 → 64.052,
+a hull share of 0.859 m²/rad. Its direction is the airframe's, not the dial's — that fixture's hull
+lifts forward of the surfaces' centre, so turning the hull up pulls the margin down. At 0 the hull
+lifts not at
 all and the static pair dashes rather than quoting a centre of pressure for a hull that bills
 nothing.
 
