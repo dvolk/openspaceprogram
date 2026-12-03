@@ -5326,7 +5326,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                        the projection cannot recover is the ALONG-FLOW component --
                        the centroid lives in the flow plane on the mount's station
                        (#512's caveat: ~0.1% of the sweep term for shipped hulls,
-                       ~10% for a 4 m plate at 1 rad/s). #947's side force keeps
+                       ~10% for a 4 m plate at 1 rad/s -- that figure was measured on
+                       the pre-#1231 flat plate, 4.0 x 1.6 x 0.5 m; the chined hull
+                       that replaced it spans the same 4.0 m and is 2.2 x 0.6 the
+                       other way, so the same order holds, and nobody has re-measured
+                       it). #947's side force keeps
                        its mount; moving that arm too is #513's family decision,
                        not this block's.
                        The slope of this same vector law folds into CLa/SM below

@@ -222,10 +222,12 @@ TOPO = {
     "meshes/nose_cone_r1h2.obj": 33,
     "meshes/nose_cone_r1h3.obj": 33,
     # The chined hulls (#1231): two end ngons plus one quad per section edge. The ngons
-    # are closed ends, so the triangle rule does not bite. gen_hull.py packs the islands
-    # two shelves deep at one scale, so the density is equal by construction; the
-    # thinnest island is a chin wall, 0.0240 of the canvas = 6294 texels, six times the
-    # floor below.
+    # are closed ends, so the triangle rule does not bite. gen_hull.py shelf-packs the
+    # islands at one scale, bisected so the bands fill the canvas (they use 0.705 of it),
+    # so the density is equal by construction; the thinnest island is a chin wall,
+    # 0.0521 of the canvas = 13668 texels, thirteen times the floor below. Both hulls
+    # get the identical footprint because the scale is normalised by their own chord --
+    # the 2 m part is not given fewer texels per panel.
     "meshes/liftbody_4m.obj": 8,
     "meshes/liftbody_2m.obj": 8,
 }

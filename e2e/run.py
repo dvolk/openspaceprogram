@@ -3177,8 +3177,8 @@ def parse_drag(out):
         # summed body-lift force's SIZE (the column folds in the sin of the angle
         # between the part's axis and its own local flow), and the force is
         # perpendicular to that FLOW. 0.00 for every hull whose parts leave
-        # body_lift unauthored -- every flight-pinned hull, though the catalog's
-        # liftbody_4m is opt-in from the VAB.
+        # body_lift unauthored -- every hull the flight beds pinned until #1231 put
+        # the liftbody sections in the palette, which flight/1097-a now flies.
         if bodycda is not None:
             row["bodycda"] = float(bodycda)
             row["bodycp"] = float(bodycp)

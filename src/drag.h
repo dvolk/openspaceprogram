@@ -1018,7 +1018,9 @@ inline void polygonCentroid2(const std::vector<glm::dvec2> &poly, glm::dvec2 &c,
    exactly inert while the force runs along vrel, but #486 charges the hull at the
    LOCAL flow, which the ship's rotation tilts by w x (cp - com), so a moment
    error of order |w| lambda / |v| slips in -- about 0.1% for the shipped hulls
-   (lambda under 0.4 m at a few rad/s) and about 10% for the 4 m plate at 1 rad/s.
+   (lambda under 0.4 m at a few rad/s) and about 10% for the 4 m plate at 1 rad/s
+   -- a figure measured on the flat plate #1231 has since replaced with a chined
+   section of the same 4.0 m span, so the order still holds; nobody has re-run it).
    Nothing recovers that coordinate from a silhouette, so it stays with the mount
    and the size of the lie is written down. */
 /* Joining that offset to a point: off2 lives in pl's 2-D basis, which is a
@@ -1472,8 +1474,9 @@ struct SilhouetteMemo {
        bilinear preserves it -- which is what lets a HIT hand the parts loop a
        per-part cp whose weighted sum IS the cpNum the axial force already acted
        at on that same HIT. The along-flow component is unrecoverable by a
-       projection (#512's caveat, ~0.1% shipped / ~10% for a 4 m plate at
-       1 rad/s): this is the centroid in the flow plane, placed on the mount. */
+       projection (#512's caveat, ~0.1% shipped / ~10% for the 4 m plate #1231 has
+       since replaced, at 1 rad/s): this is the centroid in the flow plane, placed
+       on the mount. */
     std::array<std::vector<std::vector<double>>, 3> partCp;
     std::vector<std::vector<double>> partProj;
 

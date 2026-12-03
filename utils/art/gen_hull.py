@@ -47,8 +47,43 @@ def bbox(poly):
     return max(us) - min(us), max(vs) - min(vs)
 
 
+def newell(idx, verts):
+    """Unit normal of a planar face, from its vertex order (Newell's method), so it
+    can be checked against the normal the generator claims for it."""
+    nx = ny = nz = 0.0
+    n = len(idx)
+    for k in range(n):
+        ax, ay, az = verts[idx[k] - 1]
+        bx, by, bz = verts[idx[(k + 1) % n] - 1]
+        nx += (ay - by) * (az + bz)
+        ny += (az - bz) * (ax + bx)
+        nz += (ax - bx) * (ay + by)
+    m = math.sqrt(nx * nx + ny * ny + nz * nz)
+    return (nx / m, ny / m, nz / m)
+
+
+def signed_area(sec):
+    """Shoelace WITH its sign: positive when the ring runs CCW in x-y."""
+    s = 0.0
+    for i, (x, y) in enumerate(sec):
+        nx, ny = sec[(i + 1) % len(sec)]
+        s += x * ny - nx * y
+    return s / 2.0
+
+
+def same_points(a, b, tol=1e-9):
+    """Two point sets equal, tolerantly. Only meaningful on strictly convex rings,
+    whose vertex set IS the polygon."""
+    if len(a) != len(b):
+        return False
+    sa, sb = sorted(a), sorted(b)
+    return all(abs(p[0] - q[0]) <= tol and abs(p[1] - q[1]) <= tol
+               for p, q in zip(sa, sb))
+
+
 def check_section(sec, name):
-    """Convex and mirror-symmetric in span, or the pins below are about another hull.
+    """Strictly convex, span-symmetric, and NOT thickness-symmetric, or the pins
+    elsewhere are about another hull.
 
     Convexity matters because the air and the physics both see the CONVEX HULL of the
     mesh's vertices (physics.cpp BuildHull, vehicle.cpp projectSilhouette): a concave
@@ -59,24 +94,38 @@ def check_section(sec, name):
     shoulder are the same hull seen from above and below, and they are not the same
     face. That is the point of a lifting body, and it is why the flight pin reads
     `bodycp` as a signed band rather than the 0 the old plate gave for free.
+    flight/1097-a's two runaway pins ride on that line: symmetrise the section (same
+    1.98 m2 area, same mass) and the hull stops tumbling while every other CHECK in
+    that case stays green.
     """
     n = len(sec)
-    signs = set()
+    # The traversal direction is a checked input, not a convention: emit() gives the
+    # far cap the ring as drawn, so a CW section would close an inside-out shell.
+    assert signed_area(sec) > 0.0, \
+        "%s: the section must run CCW in x-y (signed area %.6f)" % (name, signed_area(sec))
+    # Strictly convex: every vertex lies strictly to the LEFT of every edge. The usual
+    # "all consecutive triples turn the same way" test is not enough -- a pentagram
+    # turns the same way at all five points, crosses itself, and its shoelace is
+    # neither the drawn region nor the hull the air bills (a unit pentagram reports
+    # 1.4695 m2 against a 2.3776 m2 hull), so the mass would be minted from a region
+    # that does not exist while every topology rule stays green. Collinear vertices
+    # fail here too, which is what stops a redundant point from faking asymmetry below.
     for i in range(n):
         ax, ay = sec[i]
         bx, by = sec[(i + 1) % n]
-        cx, cy = sec[(i + 2) % n]
-        cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
-        if cross != 0.0:
-            signs.add(cross > 0)
-    assert len(signs) == 1, "%s: section is not convex, so the convex hull the air " \
-                            "sees is not the section drawn" % name
-    mirror = sorted((-x, y) for x, y in sec)
-    assert mirror == sorted(sec), "%s: section is not mirror-symmetric in span" % name
-    # flight/1097-a's two runaway pins ride on this line: symmetrise the section (same
-    # 1.98 m2 area, same mass) and the hull stops tumbling while every other CHECK in
-    # that case stays green.
-    assert sorted(y for _, y in sec) != sorted(-y for _, y in sec), \
+        for k in range(n):
+            if k in (i, (i + 1) % n):
+                continue
+            px, py = sec[k]
+            assert (bx - ax) * (py - ay) - (by - ay) * (px - ax) > 1e-12, \
+                "%s: vertex %d is not left of edge %d, so the convex hull the air " \
+                "sees is not the section drawn" % (name, k, i)
+    pts = [(x, y) for x, y in sec]
+    assert same_points(pts, [(-x, y) for x, y in sec]), \
+        "%s: section is not mirror-symmetric in span" % name
+    # Tolerant, unlike an == on floats: a rounded shoulder will be authored with trig,
+    # and math.sin(math.pi) is 1.22e-16, not 0.
+    assert not same_points(pts, [(x, -y) for x, y in sec]), \
         "%s: expected a flat-bottom section, asymmetric in thickness" % name
 
 
@@ -90,11 +139,10 @@ def emit(path, name, sec, chord, header):
     """
     z0, z1 = -chord / 2.0, chord / 2.0
     lo = len(sec)
+    verts = [(x, y, z0) for x, y in sec] + [(x, y, z1) for x, y in sec]
     lines = [header, "o " + name]
-    for x, y in sec:
-        lines.append("v %.3f %.3f %.3f" % (x, y, z0))
-    for x, y in sec:
-        lines.append("v %.3f %.3f %.3f" % (x, y, z1))
+    for x, y, z in verts:
+        lines.append("v %.3f %.3f %.3f" % (x, y, z))
     # (face vertex indices, 2D metres for its own island, outward normal, kind). The 2D
     # frame is the face unrolled: a cap keeps its section outline, a wall keeps edge
     # length against chord, so the island says what the panel is. The section runs CCW
@@ -125,26 +173,76 @@ def emit(path, name, sec, chord, header):
         "%s: an edge runs the same way in both faces, so one face is inside out" % name
     assert len(seen) == 3 * lo, "%s: not a closed solid (%d edges, expected %d)" \
                                 % (name, len(seen), 3 * lo)
+    # The edge test above is invariant under flipping the WHOLE solid -- every pair
+    # flips together -- so it cannot tell an outward shell from an inside-out one.
+    # Signed volume from each face's own winding (divergence theorem over a fan) can:
+    # a reversed traversal still closes a watertight, correctly sized, 8-face hull that
+    # every size rule in the art gate reads as perfect, and the only symptom is that
+    # the render shades the inside.
+    vol3 = 0.0
+    for vi, _poly, _n, _k in faces:
+        for k in range(1, len(vi) - 1):
+            ax, ay, az = verts[vi[0] - 1]
+            bx, by, bz = verts[vi[k] - 1]
+            cx, cy, cz = verts[vi[k + 1] - 1]
+            vol3 += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz)
+                     + az * (bx * cy - by * cx)) / 6.0
+    assert vol3 > 0.0, "%s: the shell is inside out (signed volume %.4f m3)" \
+                       % (name, vol3)
+    # And the declared normals must agree with the winding they sit on, rather than
+    # being a second source of truth that can drift (the caps' are hardcoded).
+    for vi, _poly, (nx, ny, nz), _k in faces:
+        w = newell(vi, verts)
+        assert w[0] * nx + w[1] * ny + w[2] * nz > 0.9999, \
+            "%s: a face normal disagrees with its winding" % name
     # UV islands: one per face, congruent to the face, all at ONE scale (#1176 -- the
     # lofted family's lesson: at one shared scale the density is equal by construction
     # rather than an operator's approximation of it). An extruded prism packs without
     # searching, because its faces come in two heights: the walls are all chord tall and
-    # the caps are all as tall as the section. Two shelves, walls then caps, and the
-    # scale is the largest that keeps the widest shelf and the stack inside the canvas.
-    # The old plate had every face addressing the same 0..1 corners, which is #1173:
-    # paint one panel and all of them change.
-    wallW = sum(bbox(p)[0] for _vi, p, _n, k in faces if k == "wall")
-    capW = sum(bbox(p)[0] for _vi, p, _n, k in faces if k == "cap")
+    # the caps are all as tall as the section, so each kind runs as a band of
+    # equal-height shelves and the scale is the largest one whose bands fit the canvas
+    # height. Bisection, because "fits" is monotone in the scale. (Two shelves with the
+    # scale that guarantees is what this did first: correct, and it left v at 0.34 of the
+    # canvas -- two thirds of the texture thrown away at zero cost to fix.) The old plate
+    # had every face addressing the same 0..1 corners, which is #1173: paint one panel
+    # and all of them change.
     capH = max(bbox(p)[1] for _vi, p, _n, k in faces if k == "cap")
-    s = min(1.0 / max(wallW, capW), 1.0 / (chord + capH))
-    assert max(wallW, capW) * s <= 1.0 + 1e-12 and (chord + capH) * s <= 1.0 + 1e-12, \
-        "%s: the two shelves do not fit the canvas" % name
-    slots = []
-    cur = {"wall": 0.0, "cap": 0.0}
-    for _vi, p, _n, kind in faces:
-        v0 = 0.0 if kind == "wall" else chord * s
-        slots.append((cur[kind], v0))
-        cur[kind] += bbox(p)[0] * s
+    bandH = {"wall": chord, "cap": capH}
+
+    def pack(s):
+        """Greedy shelf layout, walls in one band then caps in the next. Returns the
+        islands' (u0, v0) and the canvas extents they actually occupy."""
+        at = [None] * len(faces)
+        vBase, right, top = 0.0, 0.0, 0.0
+        for kind in ("wall", "cap"):
+            u, rowTop = 0.0, vBase
+            for i, (_vi, p, _n, kk) in enumerate(faces):
+                if kk != kind:
+                    continue
+                w, h = bbox(p)
+                if u + w * s > 1.0 + 1e-12:   # this band's shelves are all one height
+                    u, rowTop = 0.0, rowTop + bandH[kind] * s
+                at[i] = (u, rowTop)
+                right = max(right, u + w * s)
+                top = max(top, rowTop + h * s)
+                u += w * s
+            vBase = rowTop + bandH[kind] * s
+        return at, right, top
+
+    # The scale's ceiling is the widest single island (it can never wrap), not the
+    # widest band: bounding by the band is what left 66% of the canvas unused, because
+    # "the whole wall band fits one shelf" is a stricter rule than the canvas has.
+    lo_s, hi_s = 0.0, 1.0 / max(bbox(p)[0] for _vi, p, _n, _k in faces)
+    for _ in range(60):
+        mid = (lo_s + hi_s) / 2.0
+        if pack(mid)[2] <= 1.0:
+            lo_s = mid
+        else:
+            hi_s = mid
+    s = lo_s
+    slots, right, top = pack(s)
+    assert right <= 1.0 + 1e-12 and top <= 1.0 + 1e-12, \
+        "%s: the islands leave the canvas (u to %.6f, v to %.6f)" % (name, right, top)
     for (vi, poly, _n, _k), (u0, v0) in zip(faces, slots):
         bx = min(p[0] for p in poly)
         by = min(p[1] for p in poly)
@@ -162,7 +260,7 @@ def emit(path, name, sec, chord, header):
         nextVt += len(vi)
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")
-    return area(sec) * chord
+    return area(sec) * chord, s, top
 
 
 SPECS = [
@@ -192,7 +290,8 @@ def main():
     for name, sec, chord, notes in SPECS:
         check_section(sec, name)
         path = gen_out.ship(args.out, "meshes", name + ".obj", force=args.force)
-        vol = emit(path, name, sec, chord, header_for(name, sec, chord, notes))
+        vol, uvS, uvTop = emit(path, name, sec, chord,
+                               header_for(name, sec, chord, notes))
         xs = max(abs(x) for x, _ in sec)
         ys = max(abs(y) for _, y in sec)
         # The areas the aero law reads, printed so the anchors in gen_parts.py can be
@@ -202,6 +301,7 @@ def main():
         # = the flat bottom, which is what Newtonian lift is made of.
         print("%s -> %s" % (name, path))
         print("    section %.3f m2  volume %.3f m3" % (area(sec), vol))
+        print("    uv scale %.4f  islands reach v %.3f of the canvas" % (uvS, uvTop))
         print("    span %.2f  thickness %.2f  chord %.2f" % (2 * xs, 2 * ys, chord))
         print("    head-on %.3f m2  broadside %.3f m2  bottom planform %.3f m2"
               % (area(sec), 2 * xs * chord, bottom_width(sec) * chord))

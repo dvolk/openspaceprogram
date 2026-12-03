@@ -886,8 +886,9 @@ static void test_body_lift() {
     launch(b);
     fly(b.v, 800.0, 30.0, 0.0);
     CHECK_NEAR(b.v->lastBodyCdA, 0.0, 0.0,
-               "a hull with no body_lift authored lifts nothing (every flight-pinned "
-               "hull; liftbody_4m is the catalog's opt-in)");
+               "a hull with no body_lift authored lifts nothing (every hull the "
+               "flight beds pinned before #1231 put liftbody sections in the palette; "
+               "flight/1097-a now flies one of them)");
     CHECK_NEAR(b.v->lastBodyCpLever, 0.0, 0.0,
                "...and quotes no lever either");
 
@@ -1615,7 +1616,9 @@ static void test_the_lifting_body_pair_is_fitted() {
         CHECK_TRUE(broadside >= 1.17 && broadside <= 1.28,
                    "the broadside bill drag_cd x drag_side sits inside a real flat "
                    "plate's 1.17-1.28 normal-force range");
-        const double A90 = v->lastDragArea;   // 8.8 m2 for this mesh box
+        const double A90 = v->lastDragArea;   /* the broadside silhouette, and this
+           loop runs both opt-ins: 8.8 m2 for the 4.0 x 2.2 m box, 2.2 m2 for the
+           2.0 x 1.1 m one. */
 
         /* The alpha sweep, 100 m/s: Mach 0.30, under the transonic band, so no wave
            term moves the blend the closed form below assumes. The grid brackets the

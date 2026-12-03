@@ -1559,8 +1559,11 @@ void tick(Game &g) {
                    pressure. #1231 redrew that hull as a chined body instead of a
                    plate, and a chined section is mirror-symmetric in SPAN only, so
                    the arm is real and small: 0.00 on twelve of thirteen rows of
-                   flight/1097-a and +0.02 m on the thirteenth -- millimetres, and
-                   enough at kN forces to tumble an untrimmed one-part hull. */
+                   flight/1097-a and +0.02 m at t=27.9. Millimetres, and the air
+                   bills this hull up to 5.2 kN AT that centroid, so the row still
+                   prints tauP=+15.0 Nm at t=12.0 -- zero the arm and every tau
+                   column reads 0.0 -- and an untrimmed one-part hull tumbles
+                   through broadside on all three axes (#1369). */
                 if(g.ship->lastDragAlphaValid) {
                     printf(" SideCdA=%.2f m2 SideCp=%+.2f m",
                            g.ship->lastSideCdA, g.ship->lastSideCpLever);
