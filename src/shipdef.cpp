@@ -321,8 +321,14 @@ void scanMeshGeom(MeshGeom &g) {
                     const float f = (float) val[k] + 0.0f;
                     fnv::mix(vh, (uint64_t) std::bit_cast<uint32_t>(f));
                 }
-                corners.insert(vh);
+                const bool fresh = corners.insert(vh).second;
                 const glm::dvec3 v(val[0], val[1], val[2]);
+                if(fresh) {
+                    // The set's twin, in scan order: the fingerprint's corner COUNT
+                    // and the vertices a build-time silhouette projects are the same
+                    // set, so they dedupe the same way (#1108).
+                    g.verts.push_back(v);
+                }
                 if(!g.hasExtents) {
                     g.lo = g.hi = v;
                     g.hasExtents = true;
@@ -1133,6 +1139,7 @@ PartsCatalog load_parts_catalog(const char *path) {
             d.mesh_min = mg.lo;
             d.mesh_max = mg.hi;
             d.has_mesh_extents = true;
+            d.mesh_verts = mg.verts;   // #1108: what a build-time silhouette projects
         }
 
         /* THE SLEEVE'S CONTRACT (#1302). Vehicle::Draw hangs the sleeve on the part's
@@ -2537,7 +2544,8 @@ double partLoadMass(const PartDef &def) {
     return m;
 }
 
-BuildStability buildStability(const BuildShip &bs, double occupantMass) {
+BuildStability buildStability(const BuildShip &bs, double occupantMass,
+                              double dragCd, double hullLiftScale) {
     BuildStability out;
     if(bs.parts.empty()) { return out; }
 
@@ -2588,6 +2596,79 @@ BuildStability buildStability(const BuildShip &bs, double occupantMass) {
         sum.add(liftSlopePerQ(pa, mount, nose, bp.def->lift_area, bp.def->cl,
                               bp.def->stall_angle, right),
                 bp.localPos - out.com, up, right);
+    }
+
+    /* HULL LIFT ON THE BUILD'S OWN SILHOUETTE (#1108). A hull part that opted in
+       with body_lift used to be counted and left unpriced here, so the pad printed
+       a pair the flight pass did not owe (#1106's bridge row). It now runs the
+       SAME chain the flight pass runs -- flowPlane, projectPartHull,
+       silhouetteBill, bodyLiftSlopePerQ -- on the solved poses, at the same posed
+       flow the surfaces above are asked about. Nothing is re-derived and nothing
+       is approximated per def: #945's partition is what decides how much of the
+       silhouette each hull shows, and that is not a fact about any part. Measured
+       on res/ships/two_hulls.json: the 2 m hull sits aft at touching distance
+       (1.10 + 0.55 = 1.65 m) and lies entirely inside the 4 m hull's shadow, so
+       its share is 0 and its lift term is zero -- while its 21.78 kg (exactly 1/9
+       of the stack) still moves the COM 0.183333 m, which is the whole margin the
+       air reads. A per-def area table cannot say that: mesh boxes sum to 3.00 m2
+       and per-def projections to 2.4750, against the 1.97995309 the union bills.
+       Two things the pad still cannot see, both named rather than smoothed over:
+       it projects the parts on the pad, so a seated suit -- a Part in flight, and
+       one #945 can credit a strip to -- is missing here; and a stowed leg or
+       wheel is projected in the VAB, where flight hides it (gearHidden).
+       The pass is skipped entirely when no part opts in: with nothing lifting, the
+       partition cannot change the answer, and the VAB runs this every frame. */
+    int hullCount = 0;
+    for(const BuildPart &bp : bs.parts) {
+        if(bp.def != nullptr && bp.def->body_lift != 0.0) { hullCount++; }
+    }
+    out.hullParts = hullCount;
+    if(hullCount > 0) {
+        const FlowPlane pl = flowPlane(nose);
+        if(pl.valid) {
+            std::vector<std::vector<glm::dvec2>> polys;
+            std::vector<SilhouettePart> atts;
+            std::vector<const BuildPart *> projected;
+            for(const BuildPart &bp : bs.parts) {
+                if(bp.def == nullptr || !bp.def->has_mesh_extents) { continue; }
+                if(isAeroSurface(bp.def->lift_area, bp.def->control_area)) { continue; }
+                polys.emplace_back();
+                atts.push_back(SilhouettePart());
+                projectPartHull(bp.def->mesh_verts, bp.localRot, bp.localPos, pl,
+                                polys.back());
+                /* The support of the hull along the flow, exactly as the flight pass
+                   builds it (#945): mount plus the furthest corner, never "the larger
+                   of the two", which picked the longest part instead of the nearest. */
+                const glm::dvec3 dirPart = glm::transpose(bp.localRot) * nose;
+                const double mountD = glm::dot(bp.localPos, nose);
+                double depth = mountD;
+                for(const glm::dvec3 &v : bp.def->mesh_verts) {
+                    const double d = mountD + glm::dot(v, dirPart);
+                    if(d > depth) { depth = d; }
+                }
+                const glm::dvec2 mount2{glm::dot(bp.localPos, pl.u),
+                                        glm::dot(bp.localPos, pl.w)};
+                const glm::dvec2 cpOff2 = silhouetteCpOffset2(polys.back(), mount2);
+                atts.back().depth = depth;
+                atts.back().cp = bp.localPos + cpOff2.x * pl.u + cpOff2.y * pl.w;
+                projected.push_back(&bp);
+            }
+            std::vector<double> visible(polys.size(), 0.0);
+            silhouetteBill(polys, atts, &visible);
+            LiftSlopeSum hullSum;   // merged below, exactly as the flight pass merges
+            for(size_t i = 0; i < projected.size(); i++) {
+                const PartDef *d = projected[i]->def;
+                const double blift = d->body_lift * hullLiftScale;
+                const double vis = visible[i];
+                if(blift == 0.0 || !(vis > 0.0)) { continue; }
+                out.hullSeen++;   // the partition showed this one something to lift on
+                const glm::dmat3 mount = projected[i]->localRot;
+                hullSum.add(bodyLiftSlopePerQ(blift, vis, dragCd, mount[2], nose, right),
+                            atts[i].cp - out.com, up, right);
+            }
+            out.hullSlope = hullSum.slope();
+            sum.add(hullSum);
+        }
     }
     out.slope = sum.slope();
     out.valid = sum.usable();

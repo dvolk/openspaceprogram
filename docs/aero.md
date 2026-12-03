@@ -155,6 +155,29 @@ lifts not at
 all and the static pair dashes rather than quoting a centre of pressure for a hull that bills
 nothing.
 
+**The build pad prices hull lift with the flight pass's own chain** (#1108, landed 2026-12-03).
+`buildStability` no longer walks `lift_area` alone: when any part opts in it runs `flowPlane`,
+`projectPartHull`, `silhouetteBill`, `bodyLiftSlopePerQ` on the solved poses, with `--drag-cd` and
+`--hull-lift-scale` passed in as parameters rather than assumed. Agreement is measured, not
+asserted (`tests/test_stability.cpp::test_the_pad_prices_a_lifting_hull_like_flight`): on
+`res/ships/two_hulls.json` at 8500 m, M 0.3 the pad answers CLa 1.544399550 / SM −0.183333333 and
+the posed wind tunnel answers 1.54436296 / −0.183333333. The margin matches to nine digits; the
+2.4e-5 slope gap is the **vertex source**, not a second law — the pad projects the corners the `.obj`
+lists (the set `partGeomFingerprint` hashes) while flight projects Bullet's hull of assimp's float
+copy, 1.9800001 against `A= 1.97995309` m². Two rules that pin came out of, both #945's:
+**the union, never per-def areas** (mesh boxes sum to 3.00 m² and per-def projections to 2.4750
+against the 1.97995309 the air bills, and both mutants read a *stable* airframe where the air says
+−0.183 m), and **support along the flow is mount plus furthest corner**, never the mount station —
+slide the 4 m hull 2 m aft and its mount falls behind the 2 m hull's while its nose still stands
+forward, which is the difference between SM +0.038889 and −0.048611. The readout now says
+`Aero: hulls 1 of 2 lift, CLa 1.5` because the split is a fact a builder cannot guess; the pad is
+still blind to a seated suit (a Part in flight, one the partition can credit a strip to) and to
+stowed gear (hidden in flight by `gearHidden`, projected here), and the rotation term of `depth`
+has no pad witness — see the comment on `test_a_hull_reaching_upwind_keeps_the_strip`. Cost of the
+machinery: 74 hull defs carry 5,374 distinct corners, ~126 KB resident. One number that is not a
+bug but an argument for #1383's family gate: a hull turned 90° broadside with `body_lift` opted in
+reads **CLa −6.864 m²/rad** — the model saying out loud that a sideways hull should not have opted in.
+
 **Rate damping on a lifting arrangement is gated, and its pump band is measured but unentered.**
 `dtauP/drate` (the wind tunnel's `--sweep-rate` axis, #1377) stays negative on every attitude
 `res/ships/two_hulls.json` is swept at — −134.1 N·m per rad/s level, −27.2 broadside, weakening

@@ -1,0 +1,68 @@
+# #1108 landed the missing half of the VAB's aero pair: a hull that opted into `body_lift`
+# used to be COUNTED here and left unpriced, so the pad printed a CLa/SM the flight pass did
+# not owe. It now runs the flight pass's own silhouette chain -- flowPlane, projectPartHull,
+# silhouetteBill, bodyLiftSlopePerQ -- on the solved poses. tests/test_stability.cpp pins the
+# arithmetic against the posed wind tunnel (pad CLa 1.544399550 / SM -0.183333333 for
+# res/ships/two_hulls.json, flight 1.54436296 / -0.183333333, flight/1380-a holding the flight
+# side). What no C++ test can pin is the READOUT: that the split reaches the screen, because
+# the split is the one fact a builder cannot guess from the parts list.
+#
+# "1 of 2" is the whole claim. two_hulls stacks a 4 m and a 2 m hull, both opted in at 0.65,
+# touching along the long axis at 1.65 m (1.10 + 0.55); the small hull's silhouette lies
+# entirely inside the big one's, so #945's partition leaves it nothing to lift on. Its whole
+# effect on the margin is its 21.78 kg of mass -- exactly 1/9 of the 196.02 kg stack at 1.65 m,
+# which is where SM -0.183333 comes from. A builder looking at two opted-in hulls and a
+# diverging margin needs to know the divergence is not about lift at all.
+#
+# Why the number is not readable from the row above it: for this airframe the hulls ARE the
+# only lift, so the two rows must agree -- which is the CHECK below, asked of the screen rather
+# than asserted in code. Had the pad booked both hulls per-def (findings/08's first attempt:
+# 3.00 m2 of mesh boxes, or 2.4750 of per-def projections, against the 1.97995309 the air
+# bills), the stack would have read a STABLE airframe, +0.6417 m and +0.1467 m, and this row
+# would have had to say "2 of 2".
+#
+# The route is the one 1133-a established: Title Menu -> New Game -> Start, the 4 key for the
+# editor, F1 -> "Dev vehicles in the VAB picker" (two_hulls is a testship, so it is not in the
+# roster until that is on), filter to one row, row + Load. --ui-list then dumps the live
+# registry, and --ui-click resolving through imgui means a renamed or un-drawn row fails with
+# "not found" instead of clicking empty space.
+NAME vab-hull-lift-row-says-what-the-air-sees
+CLAIM The VAB loads two_hulls and prints "hulls 1 of 2 lift" -- one opted-in hull priced, the other shadowed -- with the hull CLa equal to the airframe's, and the pair diverging.
+KIND invariant
+ARGS --timeout 12
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --sim-press 3100,0,F1
+ARGS --ui-click 3600,"Game Debug/Dev vehicles in the VAB picker"
+ARGS --sim-press 4100,0,F1
+ARGS --ui-type 4600,"VAB TopBar/##vehfilter",two_hulls
+ARGS --ui-click 5100,"VAB TopBar/##vabload"
+ARGS --ui-click 5700,"two_hulls"
+ARGS --ui-click 6300,"VAB TopBar/Load"
+ARGS --ui-list 7000
+EXPECT [vab] loaded two_hulls (2 parts)
+EXPECT [uilist] window="VAB" label="Aero: hulls 1 of 2 lift, CLa 1.5"
+EXPECT [uilist] window="VAB" label="Aero: CLa 1.5 m2/rad  SM -0.18m diverging"
+# One law, two rows. The hulls are this airframe's only lift, so the hull term IS the airframe
+# term; both print at one decimal, so 0.05 is the rounding band, not a tolerance on the model.
+CHECK abs(float(re.search(r"Aero: CLa ([-\d.]+) m2/rad", out).group(1)) - float(re.search(r"hulls \d+ of \d+ lift, CLa ([-\d.]+)", out).group(1))) < 0.05
+# The split is 1 of 2, never 2 of 2 and never 0 of 2: the row's own pair, read back out of the
+# label so a fold that stops asking the partition cannot pass by printing a plausible CLa.
+CHECK re.search(r"hulls (\d+) of (\d+) lift", out).group(1) == "1"
+CHECK re.search(r"hulls (\d+) of (\d+) lift", out).group(2) == "2"
+FORBID error:
+FORBID FAILED
+# MUTATION (measured through this case, both rows read off the live registry):
+# - credit each hull its own projected area instead of the partition's (polygonArea2 per poly
+#   where silhouetteBill is called): the pad prints "hulls 2 of 2 lift, CLa 1.9" and
+#   "Aero: CLa 1.9 m2/rad  SM +0.15m restoring" -- a STABLE airframe where the air says
+#   -0.183 m and diverging. Both EXPECT rows go red, and so does the split CHECK.
+# - project the mesh's BOX corners instead of the mesh itself: the pad prints
+#   "hulls 1 of 2 lift, CLa 1.9" and "SM -0.18m diverging". The split CHECK survives this one
+#   (the box shadow still swallows the small hull) -- the pinned CLa figure is what catches it.
+# So the split and the figure are two different witnesses, and neither is redundant. The
+# equality CHECK is not one of them: both rows come out of the same fold, so it stays green
+# under any fold that is merely wrong. It is there to catch a row that starts quoting a
+# DIFFERENT quantity, which is what #1106's bridge row was -- and tests/test_stability.cpp
+# carries the same pair of mutants at unit precision.

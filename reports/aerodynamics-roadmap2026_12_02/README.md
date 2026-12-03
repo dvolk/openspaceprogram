@@ -764,6 +764,22 @@ Order inside the stage:
    is the same missing term family as #1109's `d(visible)/dα`. #1108 is relabelled Size/L for
    it, and `tests/test_stability.cpp`'s hull case carries both mutants plus the two sweeps and
    the probe command that re-derive every figure here, so the attempt is not repeated blind.
+
+   *Landed the same day, and the diagnosis was the expensive part.* The pad now runs the flight
+   pass's own chain on the solved poses — `flowPlane`, `projectPartHull`, `silhouetteBill`,
+   `bodyLiftSlopePerQ` — and answers `two_hulls: CLa 1.544399550, SM -0.183333333` against
+   flight's `1.54436296 / -0.183333333`; the margin agrees to nine digits and the 2.4e-5 slope
+   gap is the vertex source (`.obj` corners vs Bullet's hull of assimp's float copy), not a
+   second law. What made it cheap was noticing that `projectHull` convex-hulls the **projected**
+   points, so the pad needs only the def's corner list, which `scanMeshGeom` already walks:
+   74 defs, 5,374 distinct corners, ~126 KB. Three rules the mutants proved, all worth keeping
+   in front of anyone who touches this again — the union and never per-def areas (a per-def fold
+   reads SM **+0.1467 restoring** where the air says −0.183333 diverging), support along the
+   flow is mount **plus furthest corner** (mount station alone flips the same margin to
+   −0.048611), and the lift leans on the silhouette centroid, not the bolt (a bolt lever answers
+   SM exactly 0.000000 for a hull mounted at incidence, where the centroid lever reads
+   +0.001044). Pins: `tests/test_stability.cpp` (five cases, four mutants killed),
+   `e2e/cases/vab/1108-a-…` for the readout, `docs/aero.md` for the law.
 7. **Then #1140**: the pair check *and* the moment check run at load on any def, not only on
    the shipped catalogue, so a mod part can neither glide 4.7:1 with no wing nor be statically
    unstable.

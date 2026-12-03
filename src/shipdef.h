@@ -222,6 +222,18 @@ struct PartDef {
     glm::dvec3 mesh_max = glm::dvec3(0.0);
     bool has_mesh_extents = false;
 
+    /* The DISTINCT corners themselves, in the same part-local frame and the same
+       scan order, as `mesh.cpp` hands them to Bullet to convex-hull (#1108). The
+       box above cannot be projected: it is the same lie the VAB's hull-lift
+       estimate paid, booking 3.00 m2 for the two-hull stack where the air bills
+       1.97995309 (reports/aerodynamics-roadmap2026_12_02 findings/08). drag.h's
+       projectHull hulls the PROJECTED points, so a vertex SET is all a build-time
+       silhouette needs -- no 3-D hull, and no dependence on which corners Bullet
+       kept. Measured 2026-12-03 over the shipped catalogue: 74 hull defs carry a
+       mesh, 5,374 distinct corners between them (132 repeat lines dropped), which
+       is ~126 KB held for the life of the catalog. */
+    std::vector<glm::dvec3> mesh_verts;
+
     /* Half-extent of the mesh across the stack axis, per side. A surface attach
        puts its contact on the ELLIPSE these two bound: identical to the authored
        cylinder when the parent is round, and honest at a plate's tip AND its
@@ -1069,6 +1081,14 @@ bool save_ship_def(const BuildShip &bs, const char *path);
 struct BuildStability {
     bool valid = false;
     double slope = 0.0;     // m^2/rad: what one radian of AoA buys
+    double hullSlope = 0.0; // m^2/rad of that which came from HULL parts (#1108)
+    /* How many hull parts opted in, and how many of them the BUILD's silhouette
+       actually shows anything of (#945's partition, #1108). A stacked pair can be
+       2 in, 1 seen -- the aft hull of res/ships/two_hulls.json lies entirely inside
+       the forward one and bills no lift at all -- and a row that says only "2 hull
+       parts" would let a builder design against lift that is not there. */
+    int hullParts = 0;
+    int hullSeen = 0;
     double margin = 0.0;    // m BEHIND the COM; + = restoring, - = diverging
     double mass = 0.0;      // kg, the launch-convention COM mass
     glm::dvec3 com = glm::dvec3(0.0);   // ship-local (root frame)
@@ -1076,8 +1096,14 @@ struct BuildStability {
 
 /* `occupantMass` = what one seated kerbal weighs (the suit def's part mass plus
    its non-EC capacity: 97.05 kg as shipped). It is a parameter rather than a
-   constant because the answer belongs to the loaded catalog, not to this header. */
-BuildStability buildStability(const BuildShip &bs, double occupantMass = 0.0);
+   constant because the answer belongs to the loaded catalog, not to this header.
+   `dragCd` and `hullLiftScale` are the two flow knobs the hull half of the pair
+   rides -- flight bills hull lift at `--drag-cd` x `--hull-lift-scale` x
+   body_lift -- and they carry no defaults: every caller has to say which run's
+   values it is asking about, because a pad that guessed them prints a pair the
+   flight pass does not owe. */
+BuildStability buildStability(const BuildShip &bs, double occupantMass,
+                              double dragCd, double hullLiftScale);
 
 /* WHAT THIS ASSEMBLY COSTS THE POOL (#644) -- the electrical counterpart of
    buildStability(): the same four terms the flight balance prints (the Systems window's
@@ -1251,6 +1277,10 @@ struct MeshGeom {
     std::string bytes;         // exact contents; the scan reads them, the fingerprint does not
     size_t cornerCount = 0;    // DISTINCT corners, as JoinIdenticalVertices leaves them
     uint64_t vertDigest = 0;   // a hash of that corner set: per-corner hashes, summed
+    /* The distinct corner COORDINATES, in scan order (#1108). The digest cannot be
+       projected and `lo`/`hi` must not be, so a build-time silhouette needs these;
+       they cost one push per corner in a scan that already hashes each one. */
+    std::vector<glm::dvec3> verts;
 };
 MeshGeom readMeshGeom(const std::string &meshSubpath);
 

@@ -1,4 +1,13 @@
-# 07 — Why the VAB cannot price hull lift, measured
+# 08 — Why the VAB cannot price hull lift, measured
+
+> **Resolved the same day (2026-12-03).** Everything below stayed true — it is what made the
+> step expensive to *diagnose* — but the step landed: `buildStability` now runs the flight
+> pass's own `flowPlane`/`projectPartHull`/`silhouetteBill`/`bodyLiftSlopePerQ` chain on the
+> solved poses and answers `CLa 1.544399550, SM -0.183333333` for `two_hulls` against flight's
+> `1.54436296 / -0.183333333`. So "cannot price hull lift" is true of the **box recipe**, not
+> of the pad; and the last repro line below (`make test_stability` printing `valid=0`) is now
+> four hull cases printing the agreement. See §5 step 6 of the README for what the mutants
+> settled. The rest of this file is left as written.
 
 Measured 2026-12-03. This is the #1108 attempt: the roadmap's §5 R1 step 6 says the VAB must
 price hull lift alongside the family coverage, and #1108's body gives a recipe for it. The

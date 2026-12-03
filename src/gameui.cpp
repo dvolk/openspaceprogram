@@ -9472,7 +9472,9 @@ void drawVabUI(Game &g) {
                          ? pad->crew.front() : nullptr;
         const double occupant = (suit != nullptr && suit->def != nullptr)
                               ? partLoadMass(*suit->def) : 0.0;
-        const BuildStability stab = buildStability(g.vab.build, occupant);
+        const BuildStability stab = buildStability(g.vab.build, occupant,
+                                                   g.args.drag_cd,
+                                                   g.args.hull_lift_scale);
         if(stab.valid) {
             /* Same +-0.005 verdict as the flight window's SM row (#1106 review):
                %+.2f prints +0.00 either way, and one law must not call the same
@@ -9492,21 +9494,22 @@ void drawVabUI(Game &g) {
                of the pair printed is the fact a case can then pin. */
             uiTextDisabled("Aero: CLa %.1f m2/rad  SM -", stab.slope);
         }
-        /* #1106: this row walks SURFACES -- a hull part's slope needs its projected
-           silhouette, which the pad has no geometry for. A build that opts parts
-           in with body_lift therefore reads a CLa/SM here that its FLIGHT pair
-           need not match: the hull's own d(force)/d(alpha) joins the flight pair,
-           in EITHER direction -- the kernel's slope is negative past 35.3 deg AoA
-           -- and an all-hull build flies on the flight pair alone. The count says
-           whose lift is missing from the estimate without pretending to price it;
-           pricing it at build time is a filed follow-up to #1106. */
-        int hullLifts = 0;
-        for(const BuildPart &bp : g.vab.build.parts) {
-            if(bp.def != nullptr && bp.def->body_lift != 0.0) { hullLifts++; }
-        }
-        if(hullLifts > 0) {
-            uiText("Aero: %d hull lift part%s -- flight adds slope",
-                   hullLifts, hullLifts == 1 ? "" : "s");
+        /* #1108 (was #1106's bridge row): hull lift is no longer counted and left
+           unpriced. The pad runs the flight pass's own silhouette chain on the
+           solved poses, so this pair and the flight pair answer with one law. The
+           row stays because the split is the fact a builder cannot guess: a hull
+           that is entirely behind another shows the air nothing, so two opted-in
+           hulls can price as ONE -- res/ships/two_hulls.json does exactly that, the
+           2 m hull touching aft at 1.65 m inside the 4 m hull's shadow, and its
+           whole effect on the margin is its 21.78 kg of mass. Saying "1 of 2" is
+           what stops that reading as a bug in the number above it.
+           The pad still poses alpha 0 with no rotation and no wind, and it projects
+           the parts on the pad rather than the parts in flight: a seated suit is a
+           Part to #945 and is not one here, and a stowed leg is hidden in flight
+           but projected here. */
+        if(stab.hullParts > 0) {
+            uiText("Aero: hulls %d of %d lift, CLa %.1f",
+                   stab.hullSeen, stab.hullParts, stab.hullSlope);
         }
     }
     /* #644: the electrical counterpart of the Aero row above -- the terms the flight
