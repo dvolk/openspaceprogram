@@ -1728,10 +1728,12 @@ void tick(Game &g) {
                        CpL=/FormCp= above are stations along the nose, and this family's
                        force points ALONG the flow, so the station is mostly the offset
                        that turns nothing: the xr2's posed polar pairs CpL +4.72 with
-                       CpLArm 0.18, and the tanker's pairs CpL +0.0370 with FormArm
-                       0.243918378 at alpha 60 -- 0.04 and 0.24 as this row prints them --
-                       where that family buys 72% of the row's 28 048 N m of pitch off
-                       0.24 m of lever against 83 kN of force.
+                       CpLArm 0.18, and the tanker's pairs CpL +0.0370 with CpLArm
+                       0.243918378 at alpha 60 -- 0.04 and 0.24 as this row prints them
+                       (FormArm prints the same number here: this hull is the whole shape,
+                       so it bills one axial family -- flight/1387-b pins that) -- where
+                       that family buys 72% of the row's 28 048 N m of pitch off 0.24 m of
+                       lever against 83 kN of force.
                        The gate note: the hull's axial force is not applied at all when the
                        pass refuses the angle -- A_ship is zeroed with it (vehicle.cpp) -- so
                        lastCpLArmValid is already false on such a row. The surfaces' planform

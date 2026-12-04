@@ -25,8 +25,11 @@
 # force charges drag_cd x them (src/vehicle.h:899; e2e/aoa_polar.py spells the same number
 # as DRAG_CD) -- is the whole ship's axial torque, with no second family to add. It closes
 # to 43..84% of tauP on the rate-0 rows from alpha 15 up, off a lever of 0.045..0.244 m
-# against 60..86 kN of axial force. On the XR-2's rows the same product buys 5..48%; here
-# the hull is the whole airframe, so the family is the pitch.
+# against 60..86 kN of axial force. On the XR-2's polar (flight/1387-a) the same product
+# buys 5.0% head-on and 9.5% at alpha 10 -- rate-0 rows only; its rotating rows run
+# 0.0094..0.6047, and those are estimates, since a rate row divides each part by the q at
+# its own mount while the CSV prints one COM q. Here the hull is the whole airframe, so the
+# family is the pitch.
 #
 # THE RATE ROWS, on a hull that has nothing but a hull. At alpha 0 the tanker is symmetric
 # in the flow: tauP reads 0.00 and the axial lever reads 4.25e-11 -- a printed number, not

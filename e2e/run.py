@@ -741,23 +741,7 @@ GEAR_RE = re.compile(
     r"(?:\s+refused=(\w+))?"
 )
 DRAG_RE = re.compile(
-    r"\[drag\]"
-    # A dash in this row means "there is no reading", never "the reading is 0" (#560,
-    # #726), and the two-arm groups that spell it are only safe while the NUMERIC arm
-    # cannot match a dash by accident -- the fields with a trailing unit get that for free,
-    # which is why T=/p=/a=/Mach=/Ld= below need digit-anchored classes instead. The hole
-    # on the other side is worse and is what #1387's Arm tail ran into: a token that is
-    # NEITHER form ("SideArm=-nan m", or a "+0.05" the class was never taught) makes the
-    # optional group stop participating, and since every tail group is optional that
-    # swallows BodyArm, CpLArm and FormArm behind it -- one bad field quietly deleting
-    # three columns a CHECK is reading. So refuse the LINE when any metre column is
-    # misspelled: the row then drops, and #408's dropped-row guard names it and quotes it
-    # rather than a CHECK walking a list that lost four figures. Each lookahead's number
-    # class is its own field's capture class, so nothing can pass the guard and still fail
-    # to capture.
-    r"(?![^\n]*(?:CpL|FormCp|SM|SideCp|BodyCp)=(?![-\d.e+]+ m(?!\S)|-(?!\S)))"
-    r"(?![^\n]*(?:SideArm|BodyArm|CpLArm|FormArm)=(?![-\d.]+ m(?!\S)|-(?!\S)))"
-    r"\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
+    r"\[drag\]\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
     r"\|v\|=([-\d.]+) m/s\s+\|F\|=([-\d.]+) N"
     r"(?:\s+\|L\|=([-\d.]+) N)?(?:\s+L_up=([-\d.]+) N)?(?:\s+Up=([-\d.]+))?"
     r"(?:\s+\|tau\|=([-\d.]+) Nm)?"
@@ -905,7 +889,25 @@ DRAG_RE = re.compile(
     # the pair above: lastDragAlphaValid dashes both, and each dashes alone off its own
     # lastCpLArmValid / lastFormArmValid when the family has no line of action. Printed
     # last, so every parser written before it keeps matching.
-    r"(?:\s+(?:CpLArm=([-\d.]+) m|CpLArm=-)\s+(?:FormArm=([-\d.]+) m|FormArm=-))?"
+    r"(?:\s+(?:CpLArm=([-\d.]+) m|CpLArm=-)\s+(?:FormArm=([-\d.]+) m|FormArm=-(?![^\n])))?"
+    # Every column above is optional, so a group that fails does not fail the LINE -- it
+    # stops participating and the match ends early, leaving the rest of the row unread.
+    # That is how a malformed value hides: "SideArm=-nan m" (#1387's Arm tail is what
+    # found it) matches neither the number nor the dash, so SideArm reads as an absence
+    # AND the columns behind it vanish -- while #408's dropped-row guard stays silent,
+    # because the line did match. Planted on every column of a real row this machine
+    # printed (36 columns x {nan, -nan, -inf, +0.05, 1.2e+05, "near"}): 116 of those 162
+    # parsed as a row with a hole in it. So require the match to reach the end of the row
+    # -- no Key= may be left behind -- and give the LAST dash column a dash arm that
+    # refuses a value prefix (`FormArm=-(?![^\n])`, since nothing follows it to be
+    # swallowed and `[-\d.]+` would happily eat the '-' of "-nan"). Same plants now: 151
+    # rows refused, 11 parsed with the bad token captured as a number (a column whose own
+    # class is [-\d.e+]+ takes "+0.05" and "1.2e+05"; an absurd value is the physics'
+    # business, not the parser's), 0 parsed with a hole. A row whose fields this file has
+    # not been extended for now drops entirely, and "printed N lines, the drag parser
+    # read 0" says so out loud. 20 748 unique real rows scraped out of tmp/e2e still
+    # parse, all of them to the same fields as before.
+    r"(?![^\n]*[A-Za-z][A-Za-z0-9_]*=)"
 )
 # --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the
 # per-force list it billed adds up to the force and torque the ship actually got.
@@ -4794,31 +4796,48 @@ def self_test():
     # nan is still a broken instrument, and #408's note is what names it.
     if PLANE_RE.match(good_plane_row.replace("prg=(-0.500000", "prg=(-nan")) is not None:
         fails.append("PLANE_RE matched a [planelog] row carrying prg=-nan")
-    # #1387: the same hole on the [drag] row's Arm tail, where it is worse than one bad
-    # field. Every tail group is optional, so a token that is neither "number m" nor a
-    # bare dash matched the NUMERIC arm of nothing, let the group skip, and stopped
-    # consuming there -- "SideArm=-nan m" read as "no line of action" and took BodyArm,
-    # CpLArm and FormArm down with it. A case pinning `d.get("sidearm") is None` (and
-    # 1097-a does exactly that) is then green over a blow-up it was written to refuse.
-    # DRAG_RE now refuses the whole line when any metre column is misspelled, which is the
-    # shape #408's dropped-row guard names out loud.
+    # #1387 found the hole on the [drag] row's Arm tail, and the hole was not the Arm
+    # tail's. Every group in this row is optional, so a value that is neither "number
+    # <unit>" nor a bare dash fails its group, the group stops participating, and the
+    # match ends early: "SideArm=-nan m" read as "no line of action" AND took BodyArm,
+    # CpLArm and FormArm down with it, while #408's dropped-row guard stayed silent
+    # because the line had matched. Planted across all 36 columns of a real row, 116 of
+    # 162 bad tokens parsed as a row with a hole. DRAG_RE now has to reach the end of the
+    # row, so the row drops and "printed N lines, the drag parser read 0" names it.
     good_drag_row = ("[drag] t=1.00s alt_asl=70000.0 m rho=1.2 kg/m3 |v|=241.0 m/s "
-                     "|F|=1169932.0 N Cd=0.88 CpL=4.40 m CLa=+0.05 m2/rad SM=+0.68 m "
-                     "SideArm=0.86 m BodyArm=- CpLArm=0.09 m FormArm=0.05 m")
+                     "|F|=1169932.0 N |tau|=100.0 Nm Cd=0.88 A=19.0 m2 AoA=2.0 deg "
+                     "Chute=0.00 m2 Induced=0.10 m2 Beta=1.0 deg CpL=4.40 m "
+                     "CLa=+0.05 m2/rad SM=+0.68 m Profile=0.30 m2 FormCp=+3.40 m "
+                     "T=220.0 p=1000.0 a=300.0 Mach=0.80 Ld=7.5 SideCdA=1.20 m2 "
+                     "SideCp=-0.80 m BodyCdA=0.10 m2 BodyCp=+0.02 m JetA=0.5 m2 "
+                     "tas=250.0 m/s FlowL=1000.0 N FlowD=900.0 N tauR=-1.0 tauP=+120.0 "
+                     "tauY=-2.0 Nm Fright=+10.0 Fup=+1000.0 Fnose=-1100.0 N "
+                     "q=4945.38 Pa qpeak=10110.04 Pa SideArm=0.86 m BodyArm=- "
+                     "CpLArm=0.09 m FormArm=0.05 m")
     if DRAG_RE.match(good_drag_row) is None:
         fails.append("the #1387 pin's clean [drag] line stopped matching DRAG_RE")
     drow = parse_drag(good_drag_row)
     if len(drow) != 1 or drow[0].get("sidearm") != 0.86 or drow[0].get("cplarm") != 0.09 \
-            or drow[0].get("formarm") != 0.05 or drow[0].get("bodyarm") is not None:
-        fails.append("parse_drag lost the Arm tail (%r)" % (drow,))
-    for miss in ("SideArm=-nan m", "CpLArm=+0.05 m", "FormArm=nan m", "BodyArm=-inf",
-                 "CpL=near m", "SideArm=1.2e+05 m"):
-        was = ("SideArm=0.86 m" if miss.startswith("SideArm") else
-               "CpLArm=0.09 m" if miss.startswith("CpLArm") else
-               "FormArm=0.05 m" if miss.startswith("FormArm") else
-               "BodyArm=-" if miss.startswith("BodyArm") else "CpL=4.40 m")
-        if DRAG_RE.match(good_drag_row.replace(was, miss)) is not None:
+            or drow[0].get("formarm") != 0.05 or drow[0].get("bodyarm") is not None \
+            or drow[0].get("tas") != 250.0 or drow[0].get("formcp") != 3.40:
+        fails.append("parse_drag lost a column of the full [drag] row (%r)" % (drow,))
+    # A bad token anywhere: in the metre columns, in the m2/Pa/(m/s) columns behind them,
+    # and in the LAST column, where nothing follows to be swallowed so the dash arm alone
+    # would have eaten the '-' of "-nan".
+    for was, miss in (("SideArm=0.86 m", "SideArm=-nan m"), ("BodyArm=-", "BodyArm=-inf"),
+                      ("CpLArm=0.09 m", "CpLArm=+0.05 m"),
+                      ("FormArm=0.05 m", "FormArm=-nan m"),
+                      ("CpL=4.40 m", "CpL=near m"), ("JetA=0.5 m2", "JetA=-nan m2"),
+                      ("tas=250.0 m/s", "tas=-nan m/s"), ("q=4945.38 Pa", "q=nan Pa"),
+                      ("Induced=0.10 m2", "Induced=-inf m2"), ("Profile=0.30 m2", "Profile=abc m2")):
+        if DRAG_RE.match(good_drag_row.replace(was, miss, 1)) is not None:
             fails.append("DRAG_RE matched a [drag] row carrying %s" % miss)
+    # The other half of the same invariant: a field this file has not been extended for
+    # must not parse into a row that quietly lacks it. Appending one is what every new
+    # [drag] column eventually does, and the failure is meant to be a dropped row the
+    # runner names, not a hole.
+    if DRAG_RE.match(good_drag_row + " NewestColumn=1.0") is not None:
+        fails.append("DRAG_RE read a [drag] row carrying a column it does not know")
     dash_orb = good_orb.replace("prg=8.48935 deg rtg=171.511 deg", "prg=- rtg=-")
     orow = parse_orbinfo(dash_orb)
     if len(orow) != 1 or orow[0]["prg"] is not None or orow[0]["rtg"] is not None:
@@ -5191,9 +5210,10 @@ def self_test():
           "compare_runs() ignores only the process's own timing and names both a "
           "world-row disagreement and a run that came back short; the CHECK "
           "allowlist carries sorted/tuple/range and still refuses "
-          "open/exec/__import__; a [drag] row whose Arm tail spells a number as nan, "
-          "inf, +0.05 or 1.2e+05 is refused outright rather than read as a dash that "
-          "also drops the three columns behind it; "
+          "open/exec/__import__; a [drag] row that misspells any of its 36 columns "
+          "(nan, -nan, -inf, +0.05, a word, a column this file does not know) is refused "
+          "whole rather than parsed with a hole where that column and everything after "
+          "it used to be; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
           "legend not mistakable for a case")

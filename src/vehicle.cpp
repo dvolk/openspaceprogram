@@ -4761,7 +4761,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     double axialHullBill = 0.0, axialFormBill = 0.0;
     glm::dvec3 axialHullF(0.0), axialHullTau(0.0);
     glm::dvec3 axialFormF(0.0), axialFormTau(0.0);
-    /* The floors, in one place, because five sites read them (#1373).
+    /* The floors, in one place, because three sites read them (#1373): the armed()
+       lambda below, which all four Arm quotients go through, and the two Cp averages
+       further down.
        kAeroBillResidue: a family's bill summed over its parts, in m2. Below this the bill
        is sum-order residue rather than a force, and any quotient taken through it is
        arithmetic over dust -- shipped content, not a fixture: the two-hull polar of
@@ -5775,8 +5777,10 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                formCdA two lines up adds, which is what the family-membership assert at the
                quotient weighs. (This guard is narrower than that add: a surface with
                lf.q == 0 joins FormCp but not FormArm. Unreachable here -- the loop has
-               already required vpl > 0, which implies q > 0 -- and if a future law ever
-               makes a surface bill at zero q, the assert is the thing that says so.) Each
+               already required vpl > 0, which implies q > 0. If a future law does bill a
+               surface at zero q, nothing asserts it: the quotient's assert only refuses the
+               other direction, so the two columns would describe sets differing by that one
+               part, and only the ledger pins in flight/1387-a would show the gap.) Each
                surface is divided by its OWN q (#483), which is why "Arm x q x the bill
                column = that family's share of tauP" only closes when one q covers it. */
             if(lf.q > 0.0) {
@@ -5817,12 +5821,27 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         assert(axialFormNetF <= axialFormBill + 1e-9);
         /* The two above are the triangle inequality over the same terms, so they only
            bite on a NaN or an overflow -- kept because that is what an assert is for here.
-           This one has teeth: FormArm must be the lever of the SAME family FormCp= weights
-           (hull union plus every surface's planform bill), so its force sum can never
-           exceed that ledger. A member added to one and not the other -- a chute pulled
-           into the axial family, or a surface gated out of only one of them -- aborts here
-           instead of quietly printing two columns about two different families. */
+           These two have teeth, in one direction each.
+
+           axialFormBill <= formCdA: FormArm must be the lever of the SAME family FormCp=
+           weights (hull union plus every surface's planform bill), so its per-q force sum
+           can never exceed that ledger. A member pulled into the axial family that FormCp=
+           did not bill -- a chute, a new force kind -- aborts here.
+
+           axialHullBill <= axialFormBill: CpLArm's family (the hull union alone) is a
+           subset of FormArm's, one accumulator site at a time. Dropping the hull's vector
+           out of the Form set -- leaving two columns that are secretly the same family
+           printed as two -- aborts here.
+
+           What neither can refuse is a member dropped from the axial family while its bill
+           stays: formCdA += is unconditional and this ledger needs q > 0, so a parked hull
+           legitimately has axialFormBill = 0 against a nonzero formCdA (flight/560's
+           parked-hull bed), and an equality assert would abort on it. That direction is
+           pinned where it is observable instead: the "these are not one column" pins in
+           flight/1387-a and the mixed-ship recompute in tests/test_aerosweep.cpp both go
+           red when the planform term is dropped from the Form set. */
         assert(axialFormBill <= formCdA + 1e-9);
+        assert(axialHullBill <= axialFormBill + 1e-9);
         lastCpLArmValid = armed(axialHullBill, axialHullNetF);
         lastFormArmValid = armed(axialFormBill, axialFormNetF);
         lastCpLArm = lastCpLArmValid

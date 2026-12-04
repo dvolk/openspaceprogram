@@ -2725,9 +2725,19 @@ static void test_the_force_list_closes_on_the_aero_columns() {
     CHECK_NEAR(glm::length(axialF), magAxial, 1e-9 * std::max(1.0, magAxial),
                "the union axial family sums the same with sign as without: no line of "
                "action to cancel, so the relative floor has nothing to do here");
-    CHECK_NEAR(glm::length(unionF), magHull, 1e-9 * std::max(1.0, magHull),
-               "and the same for the hull's own vector -- CpLArm's family is one force "
-               "at rate 0, so its floor is the absolute residue alone");
+    /* The same sentence about CpLArm's family would be |v| == |v| -- nUnion is one, so
+       there is no second vector to disagree with, and a pin there cannot fail. Dropped
+       rather than kept. What the mixed rig CAN say, and what the body-lift rig above
+       cannot (all its parts are BODY parts), is that the planform vectors are not
+       numerically decorative: they carry 39% of the family's force here (2 769 N of
+       7 069 N), which is why FormArm and CpLArm are quotients over differently-sized
+       sets at all. If the axial pass stopped charging wings for their planform, that
+       share collapses and this rig stops telling the two columns apart -- so pin the
+       share, not the tautology. */
+    CHECK_TRUE(magAxial - magHull > 0.2 * magAxial,
+               "the surfaces' planform drag is a fifth or more of the axial family "
+               "(measured 2 769 N of 7 069 N), so the two axial columns really are "
+               "quotients over different-sized families on this rig");
     /* The mixed ship is where the two stations and the two levers part company outright:
        CpL +0.7964 against a 0.1967 m lever, and FormCp -0.3763 against 0.0929 m. A
        static-margin argument built out of the station columns is off by four here while

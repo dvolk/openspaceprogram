@@ -23,8 +23,11 @@
 # contact solver, no wall-clock print gate -- unlike a flown --drag-log bed), and the rate
 # column is the only way a posed row sees the damping law that #1369/#1380 need. The xr2
 # also splits the two axial columns from each other: its wings pay planform drag
-# (Profile= 0.316..1.173 m2), so FormArm's family is bigger than CpLArm's, by 0.065 m on
-# the alpha 0 / rate 0 row. A hull with no lifting or steering surface bills them as one --
+# (Profile= 0.316..1.173 m2), so FormArm's FAMILY is the bigger one -- more vectors over
+# which to take the quotient -- while its lever comes out SMALLER: CpLArm 0.177828095 m
+# against FormArm 0.113493257 m on the alpha 0 / rate 0 row, a 0.064 m gap. Bigger family,
+# shorter lever; neither column bounds the other.
+# A hull with no lifting or steering surface bills them as one --
 # the shipped tanker's polar prints 0.243918378 in both columns at alpha 60 -- and
 # tests/test_aerosweep.cpp pins both halves of that on benches.
 #
@@ -135,5 +138,6 @@ CHECK all(abs(r["CpLArm"] * r["q"] * 1.2 * r["Cd"] * r["A"] / r["tauP"]) > 0.35 
 # bounded quantity across the rate axis -- at 8, 16 and 32 rad/s this same pose reads 1.632,
 # 2.891 and 3.994 m, converging on the 4.719 m station as the w x r flow at cp swamps the free
 # stream -- so an unscoped ceiling is a statement about how far the sweep probe was pushed, not
-# about the law, and 0.005 m under the bar at rate 32 is a pin waiting to twitch.
+# about the law, and a margin of 0.0013 m (FormArm 3.99869543 at rate 32, with CpLArm
+# 3.99446196 0.0055 m under the same bar) is a pin waiting to twitch.
 CHECK all(r["CpLArm"] <= 4.0 and r["FormArm"] <= 4.0 for r in asweep if r["rate_ask"] <= 4.0)
