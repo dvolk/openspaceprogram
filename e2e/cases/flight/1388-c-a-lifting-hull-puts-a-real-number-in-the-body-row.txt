@@ -1,57 +1,41 @@
-# #1388, the half flight/1388-a cannot see. On the skiff the Body row prints
-# BodyCdA 0.00 / BodyCp +0.00 / BodyArm -, so two wrong widgets look right:
-# swapping ship->lastBodyCdA for lastBodyCpLever leaves the printed row byte-identical,
-# and armCell prints a dash whenever the VALIDITY flag is false, so the value it was
-# handed is unobservable -- feed it lastSideArm and the row still reads "BodyArm: -".
-#
-# The lifting hull is the one shipped build where that row carries real numbers, so it
-# pins the first of those two. Measured over the run ([drag] rows and the panel at the
-# three dumps):
-#   bodycda 0.03..1.62 m2   bodycp -0.00..+0.00 m   bodyarm 0.00 m (VALID -- present,
-#                                                          not a dash)
-#   sidecda 0.00 m2         sidearm -               formarm 0.00..0.01 m
-# So BodyCdA is the only figure on that row with size, and the Arm is a real measurement
-# of a hull whose line of action sits essentially on the pivot. Both facts matter: a
-# 1.62 m2 bill next to a 0.00 m lever is exactly the pair #1373 exists to separate, and a
-# valid-but-zero Arm is the case #560's dash rule must NOT swallow -- the skiff's dash and
-# this hull's 0.00 are different statements and the panel has to print them differently.
-# Plant it: make armCell print a dash when a valid lever rounds to 0.00 and the CHECK
-# below that counts "BodyArm: -" rows reddens this bed (and 1388-a) while nothing else
-# moves.
-#
-# THE THIRD HOLE STAYS OPEN, AND THIS BED IS NOT THE TOOL FOR IT. Feeding the Body Arm
-# cell ship->lastSideArm instead of lastBodyArm stays GREEN here: on this hull the
-# crossflow family bills nothing, so the number hiding behind that flag is 0.00 -- the
-# same digits the real BodyArm prints. No shipped hull flies with two DIFFERENT levers
-# both valid, so "which number is an Arm cell holding behind a valid flag" is not
-# pinable from the panel. The log side of those columns is pinned on the sweep by
-# 1373/1097, where bodyarm really does run 0.02..0.045 m; the panel side waits on
-# #1388's recorder half.
-#
-# WHY THE TOLERANCE IS 0.25 AND NOT 0.005 like 1388-a. This hull oscillates: its
-# bodycda runs 0.34 -> 0.03 -> 2.63 across the run, so the per-frame panel and the 1 Hz
-# [drag] row legitimately differ -- measured worst gap 0.13 m2 here. That is still four
-# times smaller than the swap this bed is for: put lastBodyCpLever in the CdA cell and
-# the panel prints 0.00 where the log prints 1.49. The lever columns, which do not
-# oscillate, keep the 0.005 (same-rounded-digits) tolerance.
+# The half flight/1388-a cannot see: on the skiff the Body row is 0.00 / +0.00 / -, so two
+# wrong widgets look right -- swap lastBodyCdA for lastBodyCpLever and the printed row is
+# byte-identical, and armCell dashes whenever the VALIDITY flag is false, so the value behind a
+# false flag is unobservable. The lifting hull is the one shipped build where the row carries
+# real numbers: bodycda 0.03..1.62 m2 against bodycp ~0.00 m and a bodyarm that is VALID and
+# 0.00 (present, not dashed).
+# Both facts matter. A 1.62 m2 bill beside a 0.00 m lever is exactly the pair #1373 separates,
+# and a valid-but-zero Arm is what #560's dash rule must NOT swallow -- the skiff's dash and
+# this hull's 0.00 are different statements and must print differently. Plant: make armCell
+# dash a valid lever that rounds to 0.00 and the "BodyArm: -" count below reddens this bed and
+# 1388-a while nothing else moves.
+# TOLERANCE 0.25 on BodyCdA, not 0.005 like 1388-a: this hull oscillates (bodycda 0.34 -> 0.03
+# -> 2.63 across the run), so a per-frame panel and a 1 Hz [drag] row legitimately differ --
+# measured worst gap 0.13 m2. Still four times tighter than the swap this bed is for (the panel
+# would print 0.00 where the log prints 1.49). The non-oscillating lever columns keep 0.005.
+# STILL OPEN, AND THIS BED IS NOT THE TOOL: feed the Body Arm cell ship->lastSideArm and every
+# bed stays green -- no shipped hull flies with two DIFFERENT levers both valid, so the digits
+# behind a valid flag are invisible from the panel. Those columns are pinned on the sweep by
+# 1373/1097, where bodyarm really runs 0.02..0.045 m; the panel side waits on #1388's recorder
+# half.
 NAME lifting hull body row columns
-CLAIM On a hull that actually lifts, the Telemetry Body row prints the log's BodyCdA beside a VALID (not dashed) BodyArm, and swapping the CdA and Cp cells or turning a real 0.00 into a dash reddens it.
+CLAIM On a hull that actually lifts, the Game Debug Body row prints the log's BodyCdA beside a VALID (not dashed) BodyArm, and swapping the CdA and Cp cells or turning a real 0.00 into a dash reddens it.
 KIND invariant
 ARGS --startship liftbody,res/ships/liftbody.json,Kerbin,flying-cruise
 ARGS --drag-log --time-accel 1 --timeout 12
-ARGS --sim-press 1000,0,F2
+ARGS --sim-press 1000,0,F1
 ARGS --ui-list 4000
 ARGS --ui-list 7000
 ARGS --ui-list 10000
 EXPECT [drag]
 EXPECT [uilist]
-CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:")]) == 3
-CHECK all(abs(float(re.search(r"BodyCdA: ([-+\d.]+) m2", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodycda"]) < 0.25 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:"))
-CHECK all(abs(float(re.search(r"BodyCp: ([-+\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodycp"]) < 0.005 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:"))
-CHECK all(abs(float(re.search(r"BodyArm: ([-\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodyarm"]) < 0.005 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:"))
-CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:") and "BodyArm: -" in p["label"]]) == 0
-CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:") and float(re.search(r"BodyCdA: ([-+\d.]+) m2", p["label"]).group(1)) > 0.5]) >= 2
-CHECK all(("SideArm: -" in p["label"]) == ("sidearm" not in min(drag, key=lambda d: abs(d["t"] - p["t"]))) for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("SideCdA:"))
-CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("SideCdA:") and p["label"].endswith("SideArm: -")]) == 3
-CHECK all(abs(float(re.search(r"FormArm: ([-\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["formarm"]) < 0.005 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("FormCp:"))
+CHECK len([p for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:")]) == 3
+CHECK all(abs(float(re.search(r"BodyCdA: ([-+\d.]+) m2", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodycda"]) < 0.25 for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:"))
+CHECK all(abs(float(re.search(r"BodyCp: ([-+\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodycp"]) < 0.005 for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:"))
+CHECK all(abs(float(re.search(r"BodyArm: ([-\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodyarm"]) < 0.005 for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:"))
+CHECK len([p for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:") and "BodyArm: -" in p["label"]]) == 0
+CHECK len([p for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:") and float(re.search(r"BodyCdA: ([-+\d.]+) m2", p["label"]).group(1)) > 0.5]) >= 2
+CHECK all(("SideArm: -" in p["label"]) == ("sidearm" not in min(drag, key=lambda d: abs(d["t"] - p["t"]))) for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("SideCdA:"))
+CHECK len([p for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("SideCdA:") and p["label"].endswith("SideArm: -")]) == 3
+CHECK all(abs(float(re.search(r"FormArm: ([-\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["formarm"]) < 0.005 for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("FormCp:"))
 FORBID error:

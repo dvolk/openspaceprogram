@@ -1,0 +1,50 @@
+# The aero readout's home is Game Debug (F1) since 2026-12-04; Telemetry is four plots again
+# (#1388). Two facts, both measured at the harness default 1920x1080:
+#   - the eleven aero rows register inside Game Debug and none is clipped. The block runs
+#     y=653..847, 194 px at an 18 px pitch, in a window of 520x760 reference px.
+#   - nothing aero-ish registers in Telemetry, so the block cannot creep back to the window
+#     whose SetCursorPos plot grid ate its client area. Ten of its eleven lines went unpainted
+#     there for a season -- #450's Beta, #499's CLa/SM, #1106's normal-force pairs and the rest
+#     all landed behind that grid with no witness, because nothing could read a text row until
+#     #601 put one in --ui-list.
+# REDDENS WHEN: a row stops drawing through uiText (it drops out of the registry, so the count
+# sees it); an aero row is drawn in Telemetry again (placement pin -- and F2 is pressed above
+# only because a closed window registers nothing: the first plant of this stayed green, which
+# was the pin's own bug); the block scatters down the window (span pin, written as 16
+# row-heights because a pixel bound measures the monitor's DPI -- the old "< 260 px" bound
+# reddened a healthy window at ui_scale 1.4, where the block spans 270 px).
+# BLIND TO: what happens below the window's fold at a short viewport. flight/1388-d owns that,
+# and the window-sizing law behind both is in docs/aero.md (Readouts) rather than repeated here.
+NAME aero readout painted in game debug
+CLAIM The eleven aero rows register inside Game Debug, none is clipped, the window stays inside the viewport, and none of them sits in the Telemetry plot window.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --time-accel 1 --timeout 12
+ARGS --sim-press 1000,0,F1
+ARGS --sim-press 1000,0,F2
+ARGS --ui-list 4000
+ARGS --ui-list 7000
+EXPECT [uilist]
+# 11 rows x 2 dumps. The window registers 17 text rows per dump (measured: Time, Clock,
+# Solar, the three steering rows and the 11 aero ones) plus three buttons, so this filter
+# is the aero block only -- an unrelated Game Debug row coming or going is not this case's
+# business. A row that stops drawing through uiText drops out of the registry outright; a
+# row that falls behind the window's fold stays registered and reads "clipped" instead, which
+# is why this count is paired with the pin below rather than standing in for it.
+CHECK len([p for p in uilist if p["window"] == "Game Debug" and p["label"].startswith(("Beta:", "Srf:", "CLa:", "SM:", "Arm =", "SideCdA:", "BodyCdA:", "FormCp:", "Ld:", "L:", "Acc:"))]) == 22
+CHECK len([l for l in out.split("\n") if 'window="Game Debug"' in l and " clipped" in l]) == 0
+# Placement, the other direction: the block used to be Telemetry's and must not creep back.
+# F2 is pressed above so this has teeth -- a window that is never open registers nothing, and
+# the first plant of it left this case green for exactly that reason.
+CHECK len([l for l in out.split("\n") if 'window="Telemetry"' in l and ('CdA:' in l or 'Cp:' in l or 'Arm =' in l or 'Beta:' in l or 'Acc:' in l)]) == 0
+# The last row of a window that has outgrown the viewport is the one that goes, so the
+# bottom of the content is the number to watch (work area at 1080 is 1072).
+CHECK max(p["rect"][3] for p in uilist if p["window"] == "Game Debug") < 1080
+# And the top: a capped window keeps its title bar reachable, so its first row is near the
+# top of the screen. The aero block itself sits at the BOTTOM of this window by design.
+CHECK min(p["rect"][1] for p in uilist if p["window"] == "Game Debug") < 300
+CHECK len([l for l in out.split("\n") if 'window="Game Debug"' in l and 'label="Acc:' in l and " clipped" not in l]) == 2
+# Contiguous block: 11 rows in an 18 px pitch span 194 px at ui_scale 1.0 and 270 px at
+# 1.4, so the bound is 16 row-heights -- pixel thresholds here measure the monitor's DPI.
+CHECK (lambda a: max(p["rect"][3] for p in a) - min(p["rect"][1] for p in a) < 16 * max(p["rect"][3] - p["rect"][1] for p in a))([p for p in uilist if p["window"] == "Game Debug" and p["label"].startswith(("Beta:", "Srf:", "CLa:", "SM:", "Arm =", "SideCdA:", "BodyCdA:", "FormCp:", "Ld:", "L:", "Acc:"))])
+FORBID error:

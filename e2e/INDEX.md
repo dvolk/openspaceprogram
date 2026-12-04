@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 580 |
+| `invariant` | a behaviour or a player route the game must keep | 581 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **688** |
+| | **total** | **689** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (281)
+## flight (282)
 
 | case | kind | pins |
 |---|---|---|
@@ -315,9 +315,10 @@ witness that stopped witnessing asserts nothing.
 | `flight/1384-tanker-broadside-fall.txt` | golden | A hull dropped broadside to its own fall pays for its flanks through the #947 crossflow term (SideCdA peaks at 24.3 m2, every row past 30 deg bills more than 6 m2, every row inside 10 deg bills under 3, and that normal force always lands aft of the COM), swings back through its own flow and damps down, and its total aero force per q reaches 71 m2 against the ~38 m2 the same hull presents head-on. |
 | `flight/1387-a-an-axial-nose-station-is-not-an-axial-lever.txt` | invariant | CpL= and FormCp= are stations along the nose and the axial force points along the flow, so a posed polar prints CpL +4.72 m beside a 0.178 m lever (26x), CpL is the same 4.7189026 m at rate 0, 1, 2 and 4 rad/s while the lever runs 0.18..0.77 m and buys 5% then 48% of the row's pitch, and the wings' planform bill splits FormArm 0.113 from CpLArm 0.178 -- none of which the station columns can say. |
 | `flight/1387-b-a-hull-that-is-the-whole-shape-bills-one-axial-family.txt` | invariant | On a posed polar of a hull with no lifting or steering surface, CpL==FormCp and CpLArm==FormArm on every row (Profile 0.000, so there is no planform family to split them); head-on the axial lever is nil (4.25e-11 m) against a +0.2076 m station and a 0.00 tauP, while the same alpha posed at 2 rad/s buys -1251.6 N m; off the head-on corner the lever outruns the station (0.244 m against 0.037 m at alpha 60); and dead broadside the two are the same length to nine digits, which is the corner the first cut of this feature wrongly cited as the diverging one. |
-| `flight/1388-a-the-panel-that-quotes-a-station-also-quotes-its-lever.txt` | invariant | The Telemetry window's SideCdA and FormCp rows carry the same numbers the [drag] row prints for each family, to the panel's two decimals, and its Body row dashes exactly where the log dashes. |
-| `flight/1388-b-the-telemetry-window-paints-every-aero-row-it-registers.txt` | invariant | Every aero row the Telemetry window registers is painted rather than clipped, and the readout starts at the top of the window instead of inheriting the plot grid's cursor. |
-| `flight/1388-c-a-lifting-hull-puts-a-real-number-in-the-body-row.txt` | invariant | On a hull that actually lifts, the Telemetry Body row prints the log's BodyCdA beside a VALID (not dashed) BodyArm, and swapping the CdA and Cp cells or turning a real 0.00 into a dash reddens it. |
+| `flight/1388-a-the-panel-that-quotes-a-station-also-quotes-its-lever.txt` | invariant | The Game Debug aero rows' SideCdA and FormCp lines carry the same numbers the [drag] row prints for each family, to the panel's two decimals, and its Body row dashes exactly where the log dashes. |
+| `flight/1388-b-the-aero-readout-paints-in-game-debug.txt` | invariant | The eleven aero rows register inside Game Debug, none is clipped, the window stays inside the viewport, and none of them sits in the Telemetry plot window. |
+| `flight/1388-c-a-lifting-hull-puts-a-real-number-in-the-body-row.txt` | invariant | On a hull that actually lifts, the Game Debug Body row prints the log's BodyCdA beside a VALID (not dashed) BodyArm, and swapping the CdA and Cp cells or turning a real 0.00 into a dash reddens it. |
+| `flight/1388-d-game-debug-folds-the-aero-block-and-the-wheel-brings-it-back.txt` | invariant | At a short viewport Game Debug's lower aero rows start clipped and the wheel brings them into the client area painted, with none of them lost. |
 
 ## crew (43)
 

@@ -3172,81 +3172,16 @@ void drawUIReadouts(Game &g) {
                no air or no flow with a direction: the same kAoAFlowFloor rule as AoA
                (Beta's test is stricter still -- a flow can have a heading and no yaw,
                #787), because a parked hull's ~1e-4 m/s of jitter has no heading. */
-            if(view.air_dir_valid) {
-                uiText("Prg (air): %.2f", glm::degrees(glm::angle(facing_dir, view.air_dir)));
-                uiText("Rtg (air): %.2f", glm::degrees(glm::angle(facing_dir, -view.air_dir)));
-            } else {
-                uiText("Prg (air): -");
-            }
         }
-    });
 
-    // Labels abbreviated to <= 3 chars and right-padded so values line up.
-    drawWin(g, W_Orbital, [&] {
-        char dist_s[32];   // one buffer, reused line by line
-        ImGui::Text("Bod: %s (%c)", ship->m_parent->name.c_str(),
-                    ship->frame->building ? 'B'
-                        : (ship->frame->isRotFrame() ? 'R' : 'I'));
-        ImGui::Text("Vel: %.1fm/s", speed);
-        /* Two datums in one window, on purpose: R and SMa are RADII from the
-           focus (orbital elements), while ApA/PeA are HEIGHTS above the parent's
-           mean sea level, because "a 100 km orbit" is what the player means. PeA
-           reads negative while the periapsis is under the ground, which is the
-           honest way to say "this arc comes back down". #404 is why the two never
-           share a word, and #405 is why these stopped printing radii behind a
-           label that says "A".
-           A ship actually resting on the ground is NOT covered here: its
-           elements are near-radial fiction (orbit.h, #404), so PeA reads deep
-           underground and the countdowns run anyway. */
-        ImGui::Text("  R: %s", fmt_dist(distance, dist_s, sizeof dist_s));
-        /* Every line below is always present; "-" = the quantity does not exist for
-           this orbit class. */
-        const double sea_r = ship->m_parent->seaLevelRadius();
-        const bool circular = o.traj == TrajectoryClass::Elliptic
-                            && (o.apoapsis_r - o.periapsis_r) < 10e3;
-        if(o.traj == TrajectoryClass::Elliptic) { ImGui::Text("ApA: %s", fmt_dist(apoapsisAsl(o, sea_r), dist_s, sizeof dist_s)); }
-        else { ImGui::Text("ApA: -"); }
-        if(o.traj == TrajectoryClass::Elliptic && !circular) { ImGui::Text("ApT: %.1fs", o.time_to_apo); }
-        else { ImGui::Text("ApT: -"); }
-        ImGui::Text("PeA: %s", fmt_dist(periapsisAsl(o, sea_r), dist_s, sizeof dist_s));
-        if(!circular && o.time_to_peri >= 0.0) { ImGui::Text("PeT: %.1fs", o.time_to_peri); }
-        else { ImGui::Text("PeT: -"); }
-        if(o.period > 0.0) { ImGui::Text("  T: %.1fs", o.period); }
-        else { ImGui::Text("  T: -"); }
-        /* Plane angles, measured in the plane the orbit map is showing -- the label names it,
-           because the number is meaningless without it (#171). In the Orbital view the plane
-           IS the orbit: Inc reads 0 by construction, and LAN/LPe dash (no node, no chosen
-           zero longitude). */
-        ImGui::Text("Inc: %.2f (%s)", glm::degrees(view.plane.inc),
-                    refPlaneName(view.ref_plane.mode));
-        ImGui::Text("Ecc: %f", o.ecc);
-        ImGui::Text("SMa: %s", fmt_dist(o.semi_major, dist_s, sizeof dist_s));
-        // LAN needs both a node line and a chosen zero longitude: the Target-orbit
-        // slot has the former and not the latter.
-        if(view.plane.node_ok && view.plane.lon_ok) { ImGui::Text("LAN: %.2f", glm::degrees(view.plane.lan)); }
-        else { ImGui::Text("LAN: -"); }
-        if(view.plane.lpe_ok) { ImGui::Text("LPe: %.2f", glm::degrees(view.plane.lpe)); }
-        else { ImGui::Text("LPe: -"); }
-        /* Prg/Rtg used to end this window. The CONIC pair is gone as of the
-           2026_11_06 trim: the same direction is already projected into the scene as
-           a billboard (render.cpp:809-816) and prints as [orbinfo]'s prg=, so a
-           degree off a text row decides nothing the marker does not already show.
-           The AIR-relative pair of #498 stays, in the Game Debug window. */
-    });
-
-    // Initial size comes from o_telemetry.initial_size: content-fit would clip a 2x2 grid.
-    drawWin(g, W_Telemetry, [&] {
-        /* The aero readout is laid out BEFORE the plots, on purpose (#1388). The
-           grid below positions its cells with SetCursorPos and leaves the cursor
-           under its last cell, so the readout that used to follow it started below
-           the plots: y=846 at 880x620, running to y=1040 -- past the bottom of the
-           window, so 10 of its 11 lines were registered and never painted
-           (--ui-list reads them all and marks every one of those clipped). Drawing
-           the text first gives the grid exactly the height the text needs, with no
-           line-count constant to keep honest as rows are added. */
-        /* Aero diagnostics: moved out of the SURFACE window, which had
-           grown to a pilot readout plus a physics readout. The fields stay in the
-           same struct and the same [surfinfo] log -- only the WINDOW changed. */
+        ImGui::Separator();
+        ImGui::Text("Aero");
+        /* The airframe's physics readout, under its own heading. It sits with the steering rows
+           above because they answer the same question -- what each force is worth and where it
+           acted -- and because --drag-log / --steering-log print these same figures with no
+           window open. Every row is uiText so a case can read it off the screen (#601) and pin
+           it against [drag] (flight/1388-a/c). Twice moved, SURFACE -> Telemetry -> here; the
+           fields never moved: same struct, same [surfinfo] log. */
         if(ship) {
             /* #450: Beta, the yaw-plane half of the same pair. AeroFrame has computed
                it every substep since it was written, and until now nothing in the game
@@ -3424,10 +3359,71 @@ void drawUIReadouts(Game &g) {
                    ship->lastLiftVert);
             uiText("Acc: %.1fm/s2", ship->feltAccel());
         }
+    });
 
+    // Labels abbreviated to <= 3 chars and right-padded so values line up.
+    drawWin(g, W_Orbital, [&] {
+        char dist_s[32];   // one buffer, reused line by line
+        ImGui::Text("Bod: %s (%c)", ship->m_parent->name.c_str(),
+                    ship->frame->building ? 'B'
+                        : (ship->frame->isRotFrame() ? 'R' : 'I'));
+        ImGui::Text("Vel: %.1fm/s", speed);
+        /* Two datums in one window, on purpose: R and SMa are RADII from the
+           focus (orbital elements), while ApA/PeA are HEIGHTS above the parent's
+           mean sea level, because "a 100 km orbit" is what the player means. PeA
+           reads negative while the periapsis is under the ground, which is the
+           honest way to say "this arc comes back down". #404 is why the two never
+           share a word, and #405 is why these stopped printing radii behind a
+           label that says "A".
+           A ship actually resting on the ground is NOT covered here: its
+           elements are near-radial fiction (orbit.h, #404), so PeA reads deep
+           underground and the countdowns run anyway. */
+        ImGui::Text("  R: %s", fmt_dist(distance, dist_s, sizeof dist_s));
+        /* Every line below is always present; "-" = the quantity does not exist for
+           this orbit class. */
+        const double sea_r = ship->m_parent->seaLevelRadius();
+        const bool circular = o.traj == TrajectoryClass::Elliptic
+                            && (o.apoapsis_r - o.periapsis_r) < 10e3;
+        if(o.traj == TrajectoryClass::Elliptic) { ImGui::Text("ApA: %s", fmt_dist(apoapsisAsl(o, sea_r), dist_s, sizeof dist_s)); }
+        else { ImGui::Text("ApA: -"); }
+        if(o.traj == TrajectoryClass::Elliptic && !circular) { ImGui::Text("ApT: %.1fs", o.time_to_apo); }
+        else { ImGui::Text("ApT: -"); }
+        ImGui::Text("PeA: %s", fmt_dist(periapsisAsl(o, sea_r), dist_s, sizeof dist_s));
+        if(!circular && o.time_to_peri >= 0.0) { ImGui::Text("PeT: %.1fs", o.time_to_peri); }
+        else { ImGui::Text("PeT: -"); }
+        if(o.period > 0.0) { ImGui::Text("  T: %.1fs", o.period); }
+        else { ImGui::Text("  T: -"); }
+        /* Plane angles, measured in the plane the orbit map is showing -- the label names it,
+           because the number is meaningless without it (#171). In the Orbital view the plane
+           IS the orbit: Inc reads 0 by construction, and LAN/LPe dash (no node, no chosen
+           zero longitude). */
+        ImGui::Text("Inc: %.2f (%s)", glm::degrees(view.plane.inc),
+                    refPlaneName(view.ref_plane.mode));
+        ImGui::Text("Ecc: %f", o.ecc);
+        ImGui::Text("SMa: %s", fmt_dist(o.semi_major, dist_s, sizeof dist_s));
+        // LAN needs both a node line and a chosen zero longitude: the Target-orbit
+        // slot has the former and not the latter.
+        if(view.plane.node_ok && view.plane.lon_ok) { ImGui::Text("LAN: %.2f", glm::degrees(view.plane.lan)); }
+        else { ImGui::Text("LAN: -"); }
+        if(view.plane.lpe_ok) { ImGui::Text("LPe: %.2f", glm::degrees(view.plane.lpe)); }
+        else { ImGui::Text("LPe: -"); }
+        /* Prg/Rtg used to end this window. The CONIC pair is gone as of the
+           2026_11_06 trim: the same direction is already projected into the scene as
+           a billboard (render.cpp:809-816) and prints as [orbinfo]'s prg=, so a
+           degree off a text row decides nothing the marker does not already show.
+           The AIR-relative pair of #498 stays, in the Game Debug window. */
+    });
+
+    // Initial size comes from o_telemetry.initial_size: content-fit would clip a 2x2 grid.
+    drawWin(g, W_Telemetry, [&] {
+        /* Four plots and nothing else (#1388). The aero readout that used to hang under this
+           grid is in Game Debug now: a window sized for the grid cannot host text appended
+           after a grid that positions its cells with SetCursorPos -- it starts below the client
+           area, and ten of the block's eleven lines were never painted. AoA stays in Surface
+           Info, the forces stay as F4 arrows, and the anatomy that answers "why" sits behind F1
+           with the other "why" rows (#646/#649's line, not a new one). */
         // Cells positioned explicitly (SetCursorPos) so the grid stays a clean 2x2.
-        // GetContentRegionAvail is read AFTER the readout above, so the plots get
-        // what is left rather than the whole window and the text falls off it.
+        // GetContentRegionAvail is the whole client area here.
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         const float gap = ImGui::GetStyle().ItemSpacing.x;
         const float cw = (avail.x - gap) * 0.5f;
@@ -6077,9 +6073,10 @@ void drawUIMap(Game &g) {
 
 /* --- the flight recorder's window (#972) ---------------------------------
    Step 1 built the sampler and the ring; this is the window that reads the ring.
-   Telemetry stays the debug half of #966 (F2, off the Windows panel, physics
-   counters). This is the player's half: the flight they just flew, read as a
-   profile rather than as a stream of numbers.
+   Telemetry stays the debug half of #966 (F2, off the Windows panel, four
+   free-running plots; its text readouts moved to Game Debug in #1388). This is the
+   player's half: the flight they just flew, read as a profile rather than as a stream
+   of numbers.
    Its own entry point, called after drawUIMap, because the layout anchors on the
    map: BottomLeft is taken, so the graph runs to its right along the bottom. */
 

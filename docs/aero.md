@@ -488,16 +488,19 @@ spelling no authored value can collide with (#726) — never a plausible 0. Cade
 live on the object that OWNS the window, not in a static in the drawing loop, and a rails reset
 takes a readout's value, peak and gate together.
 
-The pilot-facing aero block lives in **Telemetry** (F2) and now shows both halves of every family it
-carries a row for: the signed **station** (`SideCp`/`BodyCp`/`FormCp`, metres ahead of the COM) and
+The physics readout lives in **Game Debug** (F1), under its own `Aero` heading, since 2026-12-04; it
+used to be the text under Telemetry's plot grid, and Telemetry is four plots again. The move follows
+the line that window already drew for steering (#646, #649): the pilot-facing verdict stays in the
+player windows — AoA in Surface Info, the forces as F4 arrows — and the per-channel anatomy that
+answers "why" sits behind F1 beside `--drag-log`'s own figures. It shows both halves of every family
+it carries a row for: the signed **station** (`SideCp`/`BodyCp`/`FormCp`, metres ahead of the COM) and
 that family's **lever** (`SideArm`/`BodyArm`/`FormArm`, |torque| over its own force) — the pair
 `--drag-log` has printed since #1373/#1387, which the panel quoted only half of until #1388. The
-hull's axial pair (`CpL`/`CpLArm`) has no row on the panel at all, and that omission is deliberate:
-the panel's rows are the families a pilot can trim, and the axial hull bill is one you read off the
-log. The block draws through
-`uiText`, not `ImGui::Text`, so `--ui-list` reads exactly what the pilot reads (#601's channel) and
-`flight/1388-a` can pin panel against row. That is also how #1388 found that 10 of the block's 11
-rows were being laid out below the window's plot grid and never painted at all.
+hull's axial pair (`CpL`/`CpLArm`) has no row there at all, and that omission is deliberate: the rows
+are the families a pilot can trim, and the axial hull bill is one you read off the log. The block
+draws through `uiText`, not `ImGui::Text`, so `--ui-list` reads exactly what the pilot reads (#601's
+channel) and `flight/1388-a` can pin panel against row. That is also how #1388 found that 10 of the
+block's 11 rows were being laid out below the window's plot grid and never painted at all.
 
 ---
 
@@ -542,6 +545,12 @@ here looks like.
   through `uiText`. The Telemetry aero block spent a season ten of eleven rows deep in that state:
   its 2x2 plot grid positions cells with `SetCursorPos`, and everything drawn after the grid inherited
   that cursor and fell off the window (#1388, `flight/1388-b`).
+  Two axes matter once a row is audited, and both are measured rather than assumed. **Viewport:** a
+  content-fit window is taller than the screen once its content is, and imgui then has no scroll
+  range, so the rows are gone for good — the block moved into a window that had never needed
+  `initial_size` + `capToWorkArea` and immediately clipped 5 rows at a 600-high viewport (#1391).
+  **DPI:** every geometry pin in a case has to be a multiple of the row height, not pixels; a
+  `< 260px` span pin reddened a healthy window at `ui_scale 1.4`.
 - **Mutate one file at a time.** Two guards firing at once tells you nothing about either. A
   mutation that trips a *different* guard proves nothing about the pin you meant: write the mutation
   to remove the whole fact, not one field of it.

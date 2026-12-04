@@ -90,7 +90,15 @@ const WinDef kWins[W_Count] = {
     },
     [W_Debug] = {
         .name = "Game Debug", .label = "Game Debug",
-        .opts = { .slot = ui::Slot::TopCenter, .closable = true,
+        /* Was content-fit until the aero readout moved in from Telemetry (#1388) and put the
+           content past one screen. A content-fit window has no height of its own, so imgui
+           skips the size-constraint pass for it and, further out, the scroll range too
+           (#116's one-way door) -- hence the Settings/Controls pairing. Content is ~700px at
+           reference DPI, so 760 fits it at ui_scale 1.0; measured at rest, 0 clipped at 1080/
+           800/700, 6 folded at 600 (ScrollMaxY 111), 11 at 500, all reachable on the wheel
+           (flight/1388-d). */
+        .opts = { .slot = ui::Slot::TopCenter, .initial_size = ImVec2(520.0f, 760.0f),
+                  .size_cb = &capToWorkArea, .closable = true,
                   .default_open = false },
         // F1: the diagnostics overlay AND the dev-only options (save.h roots).
         // In every scene set: the options it holds (load a fixture save) are
@@ -99,22 +107,13 @@ const WinDef kWins[W_Count] = {
     },
     [W_Telemetry] = {
         .name = "Telemetry", .label = "Telemetry",
-        // 2x2 grid of plots: each cell is ~half this width.
-        // 620 -> 720 (#1388): the aero readout used to fall off the bottom of this
-        // window (10 of its 11 lines were never painted). Fixing the order gives it
-        // room, and the grid would silently absorb the whole cost -- ~200 px, half a
-        // plot row. This buys most of it back.
-        // capToWorkArea goes with the bigger number: measured down the viewport
-        // ladder, 720 starts losing readout rows ~100 px sooner than 620 did
-        // (clipped at a 600-high viewport, 4 of them, and the window hangs off the
-        // top with its title bar unreachable). Capped, the readout paints whole at
-        // 1080/800/700/600/500 and only the plot cells shrink.
-        // The slot is a fallback, not where this lands: closed-by-default, unfixed
-        // and with no left_of/below anchor, ui.h:259-263 re-slots it to Center, so
-        // in flight it measures x=528 rather than the MiddleLeft column at x=16. At
-        // that place the 720-tall window overlaps nothing in the default flight set
-        // (Orbital Map 16..480, Vessel Info 1730+, Windows 1793+).
-        .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 720.0f),
+        // 2x2 grid of plots: each cell is ~half this width. Sized for the grid and nothing
+        // else (#1388): the aero text that used to hang under it is in Game Debug now. The cap
+        // is not optional -- 620 uncapped puts the title bar off a short viewport, and a window
+        // you cannot reach the title bar of cannot be moved or closed.
+        // MiddleLeft is a fallback, not where this lands: closed-by-default, unfixed and
+        // unanchored, ui.h:259-263 re-slots it to Center (measured x=528, overlapping nothing).
+        .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 620.0f),
                   .size_cb = &capToWorkArea,
                   .closable = true, .default_open = false },
         // F2: flight overlay.

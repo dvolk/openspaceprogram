@@ -1,0 +1,38 @@
+# The aero block is ~200 px of content in a window that used to be content-fit, and a
+# content-fit window has no height of its own, so imgui runs no size-constraint pass for it and
+# -- far enough out -- no scroll range at all: the rows stop being bringable-back, and
+# --ui-click answers "not found" for a widget no player can see either (#116's one-way door,
+# which Settings and Controls already guard against). W_Debug now declares initial_size 520x760
+# + capToWorkArea. What matters to a pilot at a short viewport is that the rows sit behind a
+# FOLD rather than a WALL, and that is what this pins.
+# MEASURED at 600 high (window rect 520x584, cap binding against a 584 work area, imgui
+# ScrollMaxY 111 -- six rows at 18 px): at rest 6 aero rows clip, y=591..695 against a client
+# bottom of 592; after 6 wheel notches 0 clip, Acc at y=570..584, and five of the window's OWN
+# top rows clip instead. That exchange is what scrolling is.
+# REDDENS WHEN the scroll range goes away. Run: W_Debug .fixed = true -- a fixed window takes
+# AlwaysAutoResize plus a per-frame SetNextWindowScroll(0,0) that erases the wheel before the
+# frame renders (src/ui.h:286-292), and NoMove/NoResize stop the player dragging out of it.
+# Then 6 aero rows clip before AND after, and the recovery pin goes red.
+# DOES NOT redden when the cap is simply removed: at an overflow this small imgui's own position
+# clamp covers for it (measured 5 clip before, 0 after). So this bed proves reachability, not
+# boundedness -- boundedness across the other windows is #1391.
+NAME aero rows below the game debug fold
+CLAIM At a short viewport Game Debug's lower aero rows start clipped and the wheel brings them into the client area painted, with none of them lost.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --height 600
+ARGS --time-accel 1 --timeout 12
+ARGS --sim-press 1000,0,F1
+ARGS --ui-list 3000
+ARGS --ui-scroll 4000,"Game Debug",-6
+ARGS --ui-list 7000
+EXPECT [uilist]
+EXPECT [uiscroll]
+# The fold, before the wheel: the bottom six aero rows are out of the client area.
+CHECK len([l for l in out.split("[uiscroll]")[0].split("\n") if 'window="Game Debug"' in l and any(l.split('label="')[1].startswith(a) for a in ("SideCdA:", "BodyCdA:", "FormCp:", "Ld:", "L:", "Acc:")) and ' clipped' in l]) >= 1
+# After it: none of the eleven aero rows is clipped...
+CHECK len([l for l in out.split("[uiscroll]")[-1].split("\n") if 'window="Game Debug"' in l and any(l.split('label="')[1].startswith(a) for a in ("SideCdA:", "BodyCdA:", "FormCp:", "Beta:", "Srf:", "CLa:", "SM:", "Arm =", "Ld:", "L:", "Acc:")) and ' clipped' in l]) == 0
+# ...and all eleven still exist, so the wheel moved content rather than dropping it.
+CHECK len([l for l in out.split("[uiscroll]")[-1].split("\n") if 'window="Game Debug"' in l and any(l.split('label="')[1].startswith(a) for a in ("SideCdA:", "BodyCdA:", "FormCp:", "Beta:", "Srf:", "CLa:", "SM:", "Arm =", "Ld:", "L:", "Acc:"))]) == 11
+FORBID error:
+FORBID FAILED
