@@ -9,6 +9,8 @@
 # ScrollMaxY 111 -- six rows at 18 px): at rest 6 aero rows clip, y=591..695 against a client
 # bottom of 592; after 6 wheel notches 0 clip, Acc at y=570..584, and five of the window's OWN
 # top rows clip instead. That exchange is what scrolling is.
+# Counts here are flight-state: dashed, the block merges to 9 rows, so the 11 below is as
+# much a statement about the hull being in air for 12 s as about the window.
 # REDDENS WHEN the scroll range goes away. Run: W_Debug .fixed = true -- a fixed window takes
 # AlwaysAutoResize plus a per-frame SetNextWindowScroll(0,0) that erases the wheel before the
 # frame renders (src/ui.h:286-292), and NoMove/NoResize stop the player dragging out of it.

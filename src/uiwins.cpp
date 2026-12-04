@@ -96,8 +96,11 @@ const WinDef kWins[W_Count] = {
            (#116's one-way door) -- hence the Settings/Controls pairing. Content is ~700px at
            reference DPI, so 760 fits it at ui_scale 1.0; measured at rest, 0 clipped at 1080/
            800/700, 6 folded at 600 (ScrollMaxY 111), 11 at 500, all reachable on the wheel
-           (flight/1388-d). */
-        .opts = { .slot = ui::Slot::TopCenter, .initial_size = ImVec2(520.0f, 760.0f),
+           (flight/1388-d). Width is not free either: a bounded frame cuts text a content-fit
+           window had room for, and --ui-list does NOT flag that cut -- the row's rect runs past
+           the frame with no `clipped` tag (#1391). The widest measured row is the gimbal torque
+           line (heavy_asp: right edge x=1295 from content x0=708, ~590px), hence 620. */
+        .opts = { .slot = ui::Slot::TopCenter, .initial_size = ImVec2(620.0f, 760.0f),
                   .size_cb = &capToWorkArea, .closable = true,
                   .default_open = false },
         // F1: the diagnostics overlay AND the dev-only options (save.h roots).
@@ -108,9 +111,12 @@ const WinDef kWins[W_Count] = {
     [W_Telemetry] = {
         .name = "Telemetry", .label = "Telemetry",
         // 2x2 grid of plots: each cell is ~half this width. Sized for the grid and nothing
-        // else (#1388): the aero text that used to hang under it is in Game Debug now. The cap
-        // is not optional -- 620 uncapped puts the title bar off a short viewport, and a window
-        // you cannot reach the title bar of cannot be moved or closed.
+        // else (#1388): the aero text that used to hang under it is in Game Debug now.
+        // capToWorkArea earns its keep on #116's door, not on the title bar: at a 500-high
+        // viewport an uncapped 620 leaves the series combos clipped AND the window has no
+        // scroll range to bring them back, while capped they sit inside a scrollable frame.
+        // (imgui clamps an over-tall window's position itself, so the title bar is not the
+        // failure mode -- it slid up 18px at 600 rather than off the top.)
         // MiddleLeft is a fallback, not where this lands: closed-by-default, unfixed and
         // unanchored, ui.h:259-263 re-slots it to Center (measured x=528, overlapping nothing).
         .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 620.0f),

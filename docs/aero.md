@@ -545,12 +545,14 @@ here looks like.
   through `uiText`. The Telemetry aero block spent a season ten of eleven rows deep in that state:
   its 2x2 plot grid positions cells with `SetCursorPos`, and everything drawn after the grid inherited
   that cursor and fell off the window (#1388, `flight/1388-b`).
-  Two axes matter once a row is audited, and both are measured rather than assumed. **Viewport:** a
-  content-fit window is taller than the screen once its content is, and imgui then has no scroll
-  range, so the rows are gone for good — the block moved into a window that had never needed
-  `initial_size` + `capToWorkArea` and immediately clipped 5 rows at a 600-high viewport (#1391).
-  **DPI:** every geometry pin in a case has to be a multiple of the row height, not pixels; a
-  `< 260px` span pin reddened a healthy window at `ui_scale 1.4`.
+  Two axes get measured, not assumed. **Viewport:** a content-fit window has no height of its
+  own, so where its rows fall is left to imgui's position clamp, and once the content is well past
+  the viewport there is no scroll range at all and the overflow is gone for good (#116's one-way
+  door). For a *small* overflow content-fit still scrolls — measured 5 aero rows clipped before the
+  wheel and 0 after at 600 — so a fold bed witnesses reachability, not boundedness (#1391).
+  **DPI:** a geometry pin has to be a multiple of the row height, not pixels; a `< 260px` span
+  bound reddened a healthy window at `ui_scale 1.4`. And a third, still open: a row **wider** than
+  its frame is drawn cut off with no `clipped` tag at all, so the audit reads it as fine.
 - **Mutate one file at a time.** Two guards firing at once tells you nothing about either. A
   mutation that trips a *different* guard proves nothing about the pin you meant: write the mutation
   to remove the whole fact, not one field of it.

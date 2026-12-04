@@ -3172,6 +3172,12 @@ void drawUIReadouts(Game &g) {
                no air or no flow with a direction: the same kAoAFlowFloor rule as AoA
                (Beta's test is stricter still -- a flow can have a heading and no yaw,
                #787), because a parked hull's ~1e-4 m/s of jitter has no heading. */
+            if(view.air_dir_valid) {
+                uiText("Prg (air): %.2f", glm::degrees(glm::angle(facing_dir, view.air_dir)));
+                uiText("Rtg (air): %.2f", glm::degrees(glm::angle(facing_dir, -view.air_dir)));
+            } else {
+                uiText("Prg (air): -");
+            }
         }
 
         ImGui::Separator();
