@@ -488,10 +488,13 @@ spelling no authored value can collide with (#726) — never a plausible 0. Cade
 live on the object that OWNS the window, not in a static in the drawing loop, and a rails reset
 takes a readout's value, peak and gate together.
 
-The pilot-facing aero block lives in **Telemetry** (F2) and now shows both halves of every family:
-the signed **station** (`SideCp`/`BodyCp`/`FormCp`, metres ahead of the COM) and that family's
-**lever** (`SideArm`/`BodyArm`/`FormArm`, |torque| over its own force) — the pair `--drag-log` has
-printed since #1373/#1387, which the panel quoted only half of until #1388. The block draws through
+The pilot-facing aero block lives in **Telemetry** (F2) and now shows both halves of every family it
+carries a row for: the signed **station** (`SideCp`/`BodyCp`/`FormCp`, metres ahead of the COM) and
+that family's **lever** (`SideArm`/`BodyArm`/`FormArm`, |torque| over its own force) — the pair
+`--drag-log` has printed since #1373/#1387, which the panel quoted only half of until #1388. The
+hull's axial pair (`CpL`/`CpLArm`) has no row on the panel at all, and that omission is deliberate:
+the panel's rows are the families a pilot can trim, and the axial hull bill is one you read off the
+log. The block draws through
 `uiText`, not `ImGui::Text`, so `--ui-list` reads exactly what the pilot reads (#601's channel) and
 `flight/1388-a` can pin panel against row. That is also how #1388 found that 10 of the block's 11
 rows were being laid out below the window's plot grid and never painted at all.

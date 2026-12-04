@@ -3237,13 +3237,13 @@ void drawUIReadouts(Game &g) {
     // Initial size comes from o_telemetry.initial_size: content-fit would clip a 2x2 grid.
     drawWin(g, W_Telemetry, [&] {
         /* The aero readout is laid out BEFORE the plots, on purpose (#1388). The
-           grid below positions its cells with SetCursorPos, and whatever text
-           follows inherits that cursor: at 880x620 the readout began one cell right
-           and one cell down -- halfway across the window and at its bottom edge --
-           so 10 of its 11 lines were never painted (--ui-list reads them all and
-           marks every one of those clipped). Drawing the text first gives the grid
-           exactly the height the text needs, with no line-count constant to keep
-           honest as rows are added, and gives the readout its full width back. */
+           grid below positions its cells with SetCursorPos and leaves the cursor
+           under its last cell, so the readout that used to follow it started below
+           the plots: y=846 at 880x620, running to y=1040 -- past the bottom of the
+           window, so 10 of its 11 lines were registered and never painted
+           (--ui-list reads them all and marks every one of those clipped). Drawing
+           the text first gives the grid exactly the height the text needs, with no
+           line-count constant to keep honest as rows are added. */
         /* Aero diagnostics: moved out of the SURFACE window, which had
            grown to a pilot readout plus a physics readout. The fields stay in the
            same struct and the same [surfinfo] log -- only the WINDOW changed. */
@@ -3347,13 +3347,13 @@ void drawUIReadouts(Game &g) {
                AoA lifts nothing YET -- both read 0.00 rather than hiding the row. */
             /* One spelling for "this family has a lever, or it refused to measure one",
                shared by the three Arm cells below so they cannot drift apart (#560's rule
-               that an absence is a dash, not a zero). */
-            auto armCell = [](bool valid, double m) {
-                char buf[24];
-                if(valid) { snprintf(buf, sizeof buf, "%.2f m", m); }
-                else { snprintf(buf, sizeof buf, "-"); }
-                return std::string(buf);
+               that an absence is a dash, not a zero). Caller-owned buffers rather than a
+               returned string: these run every frame the window is open. */
+            auto armCell = [](char *dst, size_t n, bool valid, double m) {
+                if(valid) { snprintf(dst, n, "%.2f m", m); }
+                else { snprintf(dst, n, "-"); }
             };
+            uiText("Arm = length the torque was bought with; - = none to measure");
             if(ship->lastDragAlphaValid) {
                 /* #1388: the third number on each of these rows is that family's LEVER,
                    |torque| over its own force (both per unit q), while SideCp/BodyCp are
@@ -3366,13 +3366,13 @@ void drawUIReadouts(Game &g) {
                    whether there was a line of action to be quiet about. uiText, not
                    ImGui::Text, so --ui-list reads the row with the value the pilot reads
                    (#601's channel) and a case can pin this pair against [drag]'s. */
-                uiText("Arm = length the torque was bought with; - = none to measure");
+                char sideArm[16], bodyArm[16];
+                armCell(sideArm, sizeof sideArm, ship->lastSideArmValid, ship->lastSideArm);
+                armCell(bodyArm, sizeof bodyArm, ship->lastBodyArmValid, ship->lastBodyArm);
                 uiText("SideCdA: %.2f m2   SideCp: %+.2f m   SideArm: %s",
-                       ship->lastSideCdA, ship->lastSideCpLever,
-                       armCell(ship->lastSideArmValid, ship->lastSideArm).c_str());
+                       ship->lastSideCdA, ship->lastSideCpLever, sideArm);
                 uiText("BodyCdA: %+.2f m2   BodyCp: %+.2f m   BodyArm: %s",
-                       ship->lastBodyCdA, ship->lastBodyCpLever,
-                       armCell(ship->lastBodyArmValid, ship->lastBodyArm).c_str());
+                       ship->lastBodyCdA, ship->lastBodyCpLever, bodyArm);
             } else {
                 uiText("SideCdA: -   BodyCdA: -");
             }
@@ -3392,10 +3392,12 @@ void drawUIReadouts(Game &g) {
                    worth in torque -- on the xr2's polar the form station is +3.77 m while
                    the lever that bought the torque is 0.113 m, and a stability argument
                    built from the station alone is off by 33x. */
+                char formArm[16];
+                armCell(formArm, sizeof formArm, ship->lastFormArmValid, ship->lastFormArm);
                 uiText("FormCp: %+.2f m %s   FormArm: %s", ship->lastFormCpLever,
                        ship->lastFormCpLever < 0.0 ? "(restoring)"
                        : (ship->lastFormCpLever > 0.0 ? "(diverging)" : "(nothing charged)"),
-                       armCell(ship->lastFormArmValid, ship->lastFormArm).c_str());
+                       formArm);
             } else {
                 uiText("FormCp: -");
             }

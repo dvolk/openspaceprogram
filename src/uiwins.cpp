@@ -103,9 +103,19 @@ const WinDef kWins[W_Count] = {
         // 620 -> 720 (#1388): the aero readout used to fall off the bottom of this
         // window (10 of its 11 lines were never painted). Fixing the order gives it
         // room, and the grid would silently absorb the whole cost -- ~200 px, half a
-        // plot row. This buys most of it back; the window is still comfortably inside
-        // a 1080-high viewport at its slot, and it is user-resizable either way.
+        // plot row. This buys most of it back.
+        // capToWorkArea goes with the bigger number: measured down the viewport
+        // ladder, 720 starts losing readout rows ~100 px sooner than 620 did
+        // (clipped at a 600-high viewport, 4 of them, and the window hangs off the
+        // top with its title bar unreachable). Capped, the readout paints whole at
+        // 1080/800/700/600/500 and only the plot cells shrink.
+        // The slot is a fallback, not where this lands: closed-by-default, unfixed
+        // and with no left_of/below anchor, ui.h:259-263 re-slots it to Center, so
+        // in flight it measures x=528 rather than the MiddleLeft column at x=16. At
+        // that place the 720-tall window overlaps nothing in the default flight set
+        // (Orbital Map 16..480, Vessel Info 1730+, Windows 1793+).
         .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 720.0f),
+                  .size_cb = &capToWorkArea,
                   .closable = true, .default_open = false },
         // F2: flight overlay.
         .role = WinRole::Persistent, .inList = false,

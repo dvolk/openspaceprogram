@@ -3,9 +3,10 @@
 # (Beta, Srf, CLa, SM, the two normal-force rows, FormCp, Ld, L, Acc) reported "clipped"
 # -- registered, and never painted. A pilot opening Telemetry in flight read ONE aero
 # line. The cause is the window's own layout: the 2x2 plot grid positions its cells with
-# SetCursorPos, and the readout after it inherits that cursor -- one cell right and one
-# cell down, so it began at the bottom edge of the client area (y=846 at the default
-# 880x620) and ran to y=1040, off the window.
+# SetCursorPos and leaves the cursor under its last cell, so the readout that followed
+# started below the plots -- y=846 at the default 880x620, running to y=1040, past the
+# bottom of the window. (The x was always the content-left edge, 528; it is only the row
+# advance that was inherited.)
 #
 # So this is older than the Arm columns: #450's Beta, #485's spread, #499's CLa/SM,
 # #1106's normal-force pairs, #455's FormCp, #694's Ld and #699's lift sum all landed in
@@ -17,9 +18,13 @@
 # grid's GetContentRegionAvail() sees what is left (no line-count constant to keep
 # honest), and take the height from 620 to 720 so the grid does not silently pay for the
 # readout with half a row of plots (~200 px). Measured at the harness default 1920x1080:
-# the readout now starts at y=258 -- the top of the window, above the plots -- spans 198 px
-# for its 11 rows at an 18 px pitch, and carries no "clipped" tag. At --height 800 the
-# same run still clips nothing, which is why this case does not pin a viewport.
+# the readout starts at y=208 -- the top of the window, above the plots -- and spans 194 px
+# for its 11 rows (14 px tall at an 18 px pitch), with no "clipped" tag anywhere in the
+# window. The 720 number needs capToWorkArea with it: uncapped, 720 starts losing readout
+# rows ~100 px sooner than 620 did (at a 600-high viewport 4 of them clip and the title bar
+# hangs off the top of the screen). Capped, the same run clips nothing from 1080 down to
+# 500 -- at 700 and 500 the window is capped to the work area and the readout starts at
+# y=36 -- which is why this case does not pin a viewport.
 NAME telemetry readout painted
 CLAIM Every aero row the Telemetry window registers is painted rather than clipped, and the readout starts at the top of the window instead of inheriting the plot grid's cursor.
 KIND invariant
@@ -33,5 +38,5 @@ CHECK len([l for l in out.split("\n") if 'window="Telemetry"' in l and l.endswit
 CHECK len([l for l in out.split("\n") if 'window="Telemetry"' in l and " clipped" in l]) == 0
 CHECK len([l for l in out.split("\n") if 'window="Telemetry"' in l and 'label="Acc:' in l and " clipped" not in l]) == 2
 CHECK min(p["rect"][1] for p in uilist if p["window"] == "Telemetry" and p["text"]) < 300
-CHECK max(p["rect"][3] for p in uilist if p["window"] == "Telemetry" and p["text"]) - min(p["rect"][1] for p in uilist if p["window"] == "Telemetry" and p["text"]) < 260
+CHECK max(p["rect"][3] for p in uilist if p["window"] == "Telemetry" and p["text"]) - min(p["rect"][1] for p in uilist if p["window"] == "Telemetry" and p["text"]) < 16 * max(p["rect"][3] - p["rect"][1] for p in uilist if p["window"] == "Telemetry" and p["text"])
 FORBID error:
