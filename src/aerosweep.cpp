@@ -336,13 +336,19 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# columns are each family's torque over its own force -- the length that\n"
             << "# torque was bought with (#1373). A chined hull's lift lever points mostly\n"
             << "# off the nose (liftbody_4m: 0.0225 m along it against 0.0437 m in the flow\n"
-            << "# plane), so a small Cp is not an arm reading zero. The two columns do not\n"
-            << "# bracket each other: they agree when the offset lies across that family's\n"
-            << "# force and separate with attitude (the one-hull fixture in\n"
-            << "# tests/test_aerosweep.cpp, alpha -60: BodyCp -1.00 against BodyArm 0.19).\n"
-            << "# Arm x q x BodyCdA is the family's\n"
-            << "# family's torque whenever its parts push the same way; tauP over |F| mixes\n"
-            << "# drag, surface lift and hull normal force into one number.\n"
+            << "# plane), so a small Cp is not an arm reading zero. The two do not bracket\n"
+            << "# each other: they agree when the offset lies across that family's force and\n"
+            << "# separate with attitude (the one-hull fixture in tests/test_aerosweep.cpp,\n"
+            << "# alpha -60: BodyCp -1.00 against BodyArm 0.19). Arm x q x the family's CdA\n"
+            << "# column is that family's share of tauP whenever its parts push the same way\n"
+            << "# AND one q covers them -- a rate_ask row gives each part its own sweep flow\n"
+            << "# (#483), which is the other way the product can miss. Arm reads 0.00 where\n"
+            << "# less than half the family's bill survives as a net force: a pose with no\n"
+            << "# single line of action, where any arm is arithmetic on a near-zero\n"
+            << "# denominator (xr2 at alpha 0 / beta 0 / rate +1: 0.595 m2 billed against\n"
+            << "# 0.262 m2 net, and the quotient would read 8.39 m beside SideCp -1.91).\n"
+            << "# tauP over |F| mixes drag, surface lift and hull normal force into one\n"
+            << "# number, which is what these columns replace.\n"
             << "# rate_ask [rad/s] is the pitch rate the row was posed at. Every part's flow\n"
             << "# is built from the COM flow plus that part's own sweep, w x r (drag.h's\n"
             << "# localFlow, #483), so a rate row is the only way a POSED polar can see the\n"
@@ -516,19 +522,16 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            aeroN, vecsN,
                            glm::length(sumF - v->lastAeroForce),
                            glm::length(sumT - v->lastAeroTorque),
-                           /* #1373: the arm columns the [drag] row already prints, and the
-                              signed stations beside them. Until now a posed row could say
-                              tauP= but not what arm bought it: dividing tauP by |F| mixes
-                              the drag, the surface lift and the hull's own normal force
-                              into one number, which is how every arm claim about a posed
-                              hull has been inferred. These dash with aoa, like SideCdA/
-                              BodyCdA/CpL above, because the pass computes them inside the
-                              same alpha gate -- a row whose angle is refused has no lever
-                              either. Cp is signed along the nose (+ ahead); Arm is that
-                              family's torque over its own force, so Arm x q x the family's
-                              CdA column is the share of tauP it paid for -- whenever its
-                              parts push the same way. The two are not two views of one
-                              offset and do not bracket each other. */
+                           /* #1373: the arm columns the [drag] row already prints, beside
+                              the signed stations. Until now a posed row could say tauP= but
+                              not what arm bought it: dividing tauP by |F| mixes the drag,
+                              the surface lift and the hull's own normal force into one
+                              number, which is how every arm claim about a posed hull has
+                              been inferred. These dash with aoa, like SideCdA/BodyCdA/CpL
+                              above, because the pass computes them inside the same alpha
+                              gate -- a row whose angle is refused has no lever either. The
+                              legend at the head of the CSV says what Cp and Arm each mean
+                              and where their product with q stops being tauP's ledger. */
                            aoaOk ? signedNum(bSideCp, sizeof bSideCp,
                                              v->lastSideCpLever, 2) : "-",
                            aoaOk ? num(bSideArm, sizeof bSideArm,

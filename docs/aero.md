@@ -79,14 +79,28 @@ its rules are now false.
 - Each of those levers is printed twice (`SideCp`/`BodyCp` and, since 2026-12-03 and #1373,
   `SideArm`/`BodyArm`). The Cp pair is the signed station along the NOSE (+ ahead), which is what a
   stability argument adds; the Arm pair is that family's torque over its own force, which is what a
-  torque was bought with. The Arm is deliberately **not** the magnitude of the bill-weighted
-  offsets: that reads 1.48 m on the tanker broadside bed's first row, where the same family's
-  663 N m off a 15.9 kN net force says 0.04 m, because most of that offset lies along a flow it
-  cannot turn. Neither column brackets the other — they agree where the offset lies across the
-  family's force (947-a head-on: −1.49 / 1.49) and separate with attitude (a posed −60° hull:
-  −1.00 / 0.19). `flight/1097-a` now pins the arm itself against the swept 0.0437 m ceiling, with
-  a floor the point-symmetric hull (one vertex, chines on the midplane) fails at 0.00 while still
-  billing `BodyCdA` 0.13..3.04.
+  torque was bought with — per unit q, so the air's density cancels out of it. The Arm is
+  deliberately **not** the magnitude of the bill-weighted offsets: on the tanker broadside bed's
+  first row that reads **1.48 m**, where the same family's `q × 1.000 m^3` over a `23.98 m²` net
+  force says **0.042 m**, because most of that offset lies along a flow it cannot turn.
+- The two columns bracket nothing. On `flight/947-a` 20 of its 25 numeric rows print the same number
+  to 2 dp and five part company — worst `t=39.8` (`Cp −0.19`, `Arm 0.66`) and `t=59.8`
+  (`−1.82 / 2.30`); a posed −60° hull prints `BodyCp −1.00` against `BodyArm 0.19`. So `Arm` is
+  not `|Cp|` with the missing half added back; it is a different question.
+- `Arm` reads 0.00 when the family has **no single line of action**: the floor is relative, half the
+  family's bill surviving as a net force, and the one measured case below it is the xr2 polar at
+  alpha 0 / beta 0 / **rate** +1 rad/s — 0.595 m² billed, 0.262 m² net, and the quotient would
+  read 8.39 m of "lever" beside `SideCp −1.91`; its rate siblings at alpha 4 and 8 keep their
+  0.26 m and 0.50 m. `flight/1373-a` pins that row, its four siblings and the 4 m ceiling,
+  and was mutation-tested by lowering the floor to 1/20 of the bill (8.39225056 comes back,
+  and only those two pins go red). Rate rows are also where "Arm × q × the family's
+  CdA column equals that family's share of `tauP`" stops holding, because each part is struck in its
+  own `w × r` sweep flow (#483) rather than one q.
+- `flight/1097-a` now pins the arm itself: `<= 0.045` against the section's swept 0.0437 m and
+  `>= 0.02`, measured 0.00 ×6, 0.01 ×3, 0.02 ×1, 0.03 ×3 over its 13 rows. The floor answers to
+  geometry, not to a coefficient: making the section point-symmetric (one vertex — the aft chine
+  from `(-2.0,-0.05)` to `(-2.0,+0.05)`) prints `BodyArm 0.00` on every row and zeroes all three
+  torque columns while still billing `BodyCdA` 0.13..3.04.
 
 ### Control surfaces: deflection only, and they pay
 

@@ -81,7 +81,7 @@
 # CLa=/SM= pair for a wingless hull; those numbers are pinned by the hull-only benches in
 # test_aerosweep, not re-pinned here.
 NAME wingless-lifting-body
-CLAIM A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- |BodyCdA| above rounding on every row, its sign following cos(AoA), while SideCdA stays 0.00 and the surface-lift column |L| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and the arm that eventually tumbles the hull is millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes.
+CLAIM A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- |BodyCdA| above rounding on every row, its sign following cos(AoA), while SideCdA and SideArm stay 0.00 and the surface-lift column |L| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and both prints of the arm that eventually tumbles the hull (BodyCp= its component along the nose, BodyArm= its own length) stay millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes.
 KIND golden
 ARGS --startship liftbody,res/ships/liftbody.json,Kerbin,flying-cruise
 ARGS --drag-log --time-accel 4 --sim-steps 800 --timeout 300 --no-paint
@@ -166,11 +166,13 @@ CHECK all(abs(d["bodycp"]) <= 0.03 for d in drag if d.get("bodycp") is not None)
 # #1373: AND THE ARM ITSELF IS NOW PRINTED, so the claim above stops leaning on a
 # component that cannot express it. BodyArm= is that family's torque over its own force
 # (src/vehicle.cpp) -- the length the torque was bought with, rather than dot(r, nose).
-# The ceiling is the same swept 0.0437 m with a print step spare, and it now binds the
+# The ceiling is the same swept 0.0437 m plus a thousandth -- an eighth of a print step,
+# so the geometry binds rather than a guessed margin -- and it now binds the
 # quantity it always described: an arm read off the bolt instead of the projected
 # centroid (#1106's fix) prints 0.00 and fails the FLOOR, while one invented at half a
-# metre fails the ceiling. Measured over 13 rows: 0.00 x5, 0.01 x4, 0.02, 0.03 x3, peak
-# 0.03 at t=27.9, 31.9 and 51.9. The 0.02 floor leaves half a print step, and it is the
+# metre fails the ceiling. Measured over 13 rows: 0.00 x6, 0.01 x3, 0.02 x1, 0.03 x3, peak
+# 0.03 at t=27.9, 31.9 and 51.9. The 0.02 floor sits one print step under that peak and
+# two above the mutant's zero, and it is the
 # chines doing it: the point-symmetric hull of the mutation note above (one vertex moved,
 # everything else the same) prints BodyArm= 0.00 on all 13 rows there as it prints
 # tauR= tauP= tauY= 0.0, while still billing BodyCdA 0.13 .. 3.04 and |F| 1450 .. 1692 N.
@@ -189,7 +191,10 @@ CHECK any(d["bodyarm"] >= abs(d["bodycp"]) + 0.015 for d in drag if d.get("bodya
 # And no crossflow lever without a crossflow bill: SideCdA stays 0.00 on this one-part
 # hull (pinned above), so SideArm has nothing to be the arm OF. Pinned at 0.00 rather
 # than dashed because the pass does print it -- an absent column and a zero column are
-# different claims (#560, #726).
+# different claims (#560, #726). The first line says the column reached the parser at all;
+# without it the second is vacuously true on a log where the field never matched, which is
+# how a print change could delete this pin silently.
+CHECK any(d.get("sidearm") is not None for d in drag)
 CHECK all(d["sidearm"] == 0.0 for d in drag if d.get("sidearm") is not None)
 # UNTRIMMED, AND SAYING SO ON THE RIGHT AXIS: the hull passes broadside and keeps going,
 # so a one-part lifting body with its cp off its bolt is not attitude-holdable in this

@@ -970,9 +970,12 @@ static void test_body_lift() {
     /* #1373: SideArm, on a rig whose one crossflow vector sits ON the axis. A
        crossflow force is perpendicular to that axis, so its lever IS the station
        SideCp prints and the two columns agree -- the case where the new column adds
-       nothing, pinned as such. It goes off when the flow runs along the offset
-       instead (see test_hull_only_build_answers_the_pair, and the [drag] rows of
-       flight/1384-tanker-broadside-fall, where SideCp -0.17 rides SideArm 1.35). */
+       nothing, pinned as such. The tanker broadside bed agrees the same way on all 24
+       of its rows (SideArm == |SideCp|, max 1.31 m); what separates there is the
+       shipped Arm (0.04 m at t=1.7) from the offset-magnitude formula this replaced
+       (1.48 m). The pair parts company once the family's offsets run partly ALONG its
+       force: test_hull_only_build_answers_the_pair below, and the flight/947-a rows
+       where SideCp -0.19 rides SideArm 0.66 (t=39.8) and -1.82 rides 2.30 (t=59.8). */
     CHECK_NEAR(b.v->lastSideArm, std::fabs(b.v->lastSideCpLever), 1e-9,
                "on-axis rig: the only crossflow vector sits at the tail's mount and "
                "a crossflow force is perpendicular to that axis, so |Cp| and Arm are "
@@ -1521,8 +1524,10 @@ static void test_hull_only_build_answers_the_pair() {
            b.v->lastBodyCpLever, b.v->lastBodyArm, offMag, fpos.x, fpos.y, fpos.z);
     CHECK_TRUE(b.v->lastBodyArm <= offMag + 1e-9,
                "the turning arm is a projection of the offset, never longer than the "
-               "offset itself (which is what the bill-weighted-magnitude version this "
-               "replaced got wrong: it counted the along-force part)");
+               "offset itself. This bound is the sanity check, not the discriminator: "
+               "on a one-part rig the bill-weighted-magnitude formula this replaced "
+               "returns exactly |r| = 1.2806, so it clears this bound and the equality "
+               "pin above (0.1928 = |r x Fhat|) is what refuses it");
     const double marginWant = (fpos.y * szp - fpos.z * syn) / syn;
     CHECK_REL(b.v->lastStaticMargin, marginWant, 2e-6,
               "SM carries the full slope VECTOR (the z-term tilts the lever too), "

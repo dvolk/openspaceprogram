@@ -1,0 +1,78 @@
+# #1373: an Arm is a quotient, and a quotient over a cancelling family is not a lever.
+#
+# SideArm= and BodyArm= (--drag-log and --aero-sweep) are each aero family's |torque| over
+# its own |force|, both accumulated per unit q so the air's density cancels and the floors
+# stay in area units. The signed columns beside them -- SideCp=, BodyCp= -- print
+# dot(r, nose), the station that family's force lands AHEAD of the COM. docs/aero.md
+# carries the full definition, the reason it is torque-over-force rather than the magnitude
+# of the bill-weighted offsets (on the tanker broadside bed those are 0.04 m and 1.48 m at
+# the same instant), and the fact that the two columns do not bracket each other. This case
+# is about the one thing that definition CANNOT do on its own: divide by a force that is
+# nearly gone.
+#
+# WHY A POSED RATE ROW IS WHERE IT HAPPENS. At alpha 0 / beta 0 a hull in a straight
+# stream bills no crossflow at all -- SideCdA reads 0.000 on row 1 below -- so there is no
+# side family and no arm to print. Ask the tunnel for a pitch rate and each part is struck
+# in its OWN sweep flow, the w x r term of drag.h's localFlow (#483): the fore parts see
+# the air coming from one side, the aft parts from the other. The bill is real -- 0.595 m2
+# out of nothing -- and so is the torque, 2.197 m3 per unit q. But the forces cancel: only
+# 0.262 m2 survives as a NET force, and 2.197 / 0.262 = 8.39 m of "lever" printed beside a
+# SideCp of -1.91. That 8.39 is not a measurement of anything. A family whose parts push
+# against each other has no single line of action, so it has no arm, and printing a number
+# there is the same lie as printing the offset of a force that is not there (#560, #726).
+# The floor in src/vehicle.cpp therefore asks the family how much of its own bill survived:
+# under half, the Arm reads 0.00. Measured over the shipped beds and this polar, every row
+# with one line of action puts 0.95..0.995 of its bill into the net force; this row sits at
+# 0.44, so the line has room on both sides.
+#
+# MEASURED (machine-identical across repeat runs -- a posed sweep has no contact solver and
+# no wall-clock gate to split on, unlike a flown --drag-log bed):
+#   alpha  rate   SideCdA   SideCp   SideArm
+#     0     0      0.000     +0.00     0.00     no crossflow, no family, no arm
+#     0     1      0.595     -1.91     0.00     the floored row
+#     4     0      1.691     -0.98     1.09
+#     4     1      1.430     +0.34     0.26     rate moved the net force AHEAD of the COM
+#     8     0      3.080     -1.12     1.15
+#     8     1      2.825     -0.48     0.50
+# BodyCdA is 0.000 and BodyArm 0.00 on every row: the XR-2 is pods, wings and a tank, with
+# no hull part to lift.
+#
+# MUTATION, run rather than imagined: with the floor lowered from half the bill to a
+# twentieth of it, the alpha 0 / rate 1 row prints SideArm 8.39225056 in the CSV (8.39 in
+# the log's 2 dp) and exactly two pins go red -- the row's == 0.0 pin and the 4 m absurdity
+# ceiling -- while the other four rows are unchanged to the last digit. Raising the floor is
+# not pinned here because the neighbours' survival ratios (0.95..0.995) were measured by
+# hand, not by a CHECK; the ceiling pin is what keeps a raised floor from being invisible:
+# a floor that zeroed everything would leave only 0.00 to assert.
+NAME rate-row-without-a-line-of-action-prints-no-arm
+CLAIM On a posed --aero-sweep polar of a shipped hull, a pitch rate bills crossflow the straight stream does not (SideCdA 0.595 at alpha 0 / rate +1 against 0.000 at rate 0) while those parts push against each other, so that row prints SideArm 0.00 instead of the 8.39 m its torque-over-net-force quotient would print, and its rate siblings at alpha 4 and 8 keep their 0.26 m and 0.50 m arms.
+KIND invariant
+ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep
+ARGS --sweep-mach=0.3 --sweep-alpha=0,4,8 --sweep-beta=0 --sweep-rate=0,1 --sweep-out arm_floor.csv --no-paint
+EXPECT [asweep] hull="xr2" body=Kerbin
+EXPECT 6 points
+EXPECT rate=[0,1]
+FILE sweeps/arm_floor.csv "alpha_ask,beta_ask" "rate_ask,SideCp,SideArm,BodyCp,BodyArm" "0.3,0,0"
+FORBID error:
+CHECK len(asweep) == 6
+# THE RATE, NOT THE POSE, BILLS IT: at rate 0 the alpha 0 row has no crossflow family at
+# all, so the floored row's 0.595 m2 comes out of the sweep term alone. Without this the
+# "no line of action" story could be a story about a badly-posed hull.
+CHECK all(r["SideCdA"] == 0.0 for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0)
+CHECK all(r["SideCdA"] > 0.4 for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 1.0)
+# THE FLOORED ROW: no arm, but the signed column still answers. SideCp=-1.91 with
+# SideArm=0.00 is the pair that says "there is a bill and a station, and there is no single
+# line of action to quote a length for". Pinning the Cp too is what stops a fix that simply
+# silenced the whole side family from passing here.
+CHECK all(r["SideArm"] == 0.0 and r["SideCp"] < -1.5 for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 1.0)
+# THE NEIGHBOURS SURVIVE: every row at a nonzero alpha keeps a real arm, so the floor is
+# about this row's cancellation and not about rate rows in general. Measured 1.09 / 0.26 /
+# 1.15 / 0.50; 0.15 leaves the smallest one its own print step and a quarter again.
+CHECK all(r["SideArm"] > 0.15 for r in asweep if r["alpha_ask"] > 0.0)
+# THE ABSURDITY CEILING: no row of a shipped hull's polar arms further out than the hull is
+# long (the XR-2 is a few metres), and the row that started this ticket reached 8.39 m.
+# This is the pin a removed floor trips even if the row-specific one is edited away.
+CHECK all(r["SideArm"] <= 4.0 for r in asweep)
+# AND NOTHING IS INVENTED WHERE THERE IS NO FAMILY: no hull part aboard, so the body
+# family bills nothing and its arm is 0.00 rather than a quotient of two zeros.
+CHECK all(r["BodyCdA"] == 0.0 and r["BodyArm"] == 0.0 for r in asweep)

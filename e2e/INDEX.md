@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 574 |
+| `invariant` | a behaviour or a player route the game must keep | 575 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **682** |
+| | **total** | **683** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (275)
+## flight (276)
 
 | case | kind | pins |
 |---|---|---|
@@ -210,7 +210,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1069-a-flight-fov-scroll.txt` | invariant | In flight the wheel nudges the frustum where it has no other job (plain in free/first cam, ALT in orbit cam) while the orbit distance zoom survives; the value is this flight only -- the hub renders the configured FOV and Resume Flight restores the scrolled one. |
 | `flight/1072-lander-legs-stand.txt` | invariant | A legged rocket spawns standing on its feet, stays there, and survives a quicksave/quickload. |
 | `flight/1079-a-g-is-no-camera-key.txt` | invariant | Pressing G while piloting a ship changes nothing about the camera: same target, same distance, no camera toasts. |
-| `flight/1097-a-wingless-lifting-body.txt` | golden | A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- \|BodyCdA\| above rounding on every row, its sign following cos(AoA), while SideCdA stays 0.00 and the surface-lift column \|L\| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and the arm that eventually tumbles the hull is millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes. |
+| `flight/1097-a-wingless-lifting-body.txt` | golden | A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- \|BodyCdA\| above rounding on every row, its sign following cos(AoA), while SideCdA and SideArm stay 0.00 and the surface-lift column \|L\| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and both prints of the arm that eventually tumbles the hull (BodyCp= its component along the nose, BodyArm= its own length) stay millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes. |
 | `flight/1119-a-rcs-ask-counts-bells.txt` | invariant | The RCS translation ask is the newtons the ring can bring to bear along the direction asked, not a sum of per-part ratings (#1119). |
 | `flight/1119-b-rcs-bell-scarce-axis.txt` | invariant | Where the ring has only one bell that can push an axis, the ask drops to that bell instead of printing a shortfall the hull could never serve (#1119). |
 | `flight/1124-a-pointing-dial-dims-the-rows-not-the-ring.txt` | invariant | A hull's RCS attitude dial caps how much of its ring may steer without re-rating a single nozzle: the live authority falls, the hardware figure does not (#1124). |
@@ -303,6 +303,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1366-a-wind-tunnel-prints-a-polar-for-a-shipped-hull.txt` | invariant | --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement at any sideslip, every row closing on the force the pass billed, q equal to half rho v-squared at the asked air-relative Mach, the lift curve strictly rising with alpha in every slice and crossing zero in every slice, and sideslip loading the fin bill while the mirror torques reverse. |
 | `flight/1366-b-wind-tunnel-dashes-what-the-law-refused-to-measure.txt` | invariant | --aero-sweep at a flow the law cannot score writes "-" for exactly the cells the pass refused (aoa, beta, Cd, A, SideCdA, BodyCdA, CpL) and keeps numbers for the bills the parts paid outside that gate (Profile, Induced, CLa, SM, FormCp), which still move with the asked alpha. |
 | `flight/1366-c-wind-tunnel-bills-each-point-not-a-blend-of-neighbours.txt` | invariant | --aero-sweep bills every grid point from its own projection, so mirrored pairs agree exactly on the columns the silhouette pass produces, and the rows still respond to the sideslip they were asked for. |
+| `flight/1373-a-rate-row-with-no-line-of-action-prints-no-arm.txt` | invariant | On a posed --aero-sweep polar of a shipped hull, a pitch rate bills crossflow the straight stream does not (SideCdA 0.595 at alpha 0 / rate +1 against 0.000 at rate 0) while those parts push against each other, so that row prints SideArm 0.00 instead of the 8.39 m its torque-over-net-force quotient would print, and its rate siblings at alpha 4 and 8 keep their 0.26 m and 0.50 m arms. |
 | `flight/1375-a-the-wind-tunnel-finds-the-skiff-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/skiff_trim.json at 7000 m and 40.8 m/s brackets the zero pitch moment inside +4.76..+4.80 deg -- the angle the design doc says the hull holds -- and reads L/D 8.15, a bill of 0.39 + 0.60 + 0.33 m2 and static margin +0.552 there, matching the four numbers the doc measured off a 400 s log; the curve around that point rises, turns over inside the grid and stays under its ceiling. |
 | `flight/1375-b-the-wind-tunnel-finds-the-xr2-at-its-design-point.txt` | invariant | --aero-sweep over res/ships/xr2.json at 8500 m brackets the zero pitch moment inside +2.96..+2.98 deg at Mach 0.3 and +3.00..+3.02 deg at Mach 0.45 -- the angle flight/1211 holds in a flown polar -- and reads L/D 2.08, Cd 0.4426 on 4.787 m2, 0.395 m2 of profile, 0.472 m2 of induced, 2.54 m2 of hull form and static margin +0.678 at its design row; pairing the slices gives Prandtl-Glauert on the lift slope and PG-squared on induced drag to the last digit while the static margin, silhouette and form coefficient do not move at all. |
 | `flight/1375-c-a-stack-with-no-lifting-surface-bills-exactly-no-lift.txt` | invariant | --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid. |
