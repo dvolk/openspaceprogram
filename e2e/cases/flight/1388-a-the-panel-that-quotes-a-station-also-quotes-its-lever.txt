@@ -1,0 +1,55 @@
+# #1388: the pilot's aero panel quoted each family's STATION and never its LEVER.
+# SideCp/BodyCp/FormCp are dot(r, nose) -- metres AHEAD of the COM, signed. SideArm/
+# BodyArm/FormArm (#1373 for the crossflow and hull families, #1387 for the two axial
+# ones) are that family's |torque| over its own |force|, both accumulated per unit q so
+# the air's density cancels. They are not two spellings of one length and neither bounds
+# the other: #1387-a shows the xr2's polar at CpL +4.72 m against CpLArm 0.178 m, a 26x
+# gap. Before this bed, nothing in the game tested that the panel and the [drag] row even
+# read from the same fields -- the row printed all six numbers and the window printed
+# three of them, with no witness tying the two halves together.
+#
+# WHAT THIS BED PINS. Every number on the three panel rows, against the [drag] row nearest
+# that dump: the CdA columns, the Cp columns, and the three Arm columns the window used to
+# leave out. Plus the dash rule (#560): the skiff's hull refuses to name a hull-lift line
+# of action, so [drag] prints BodyArm=- and the window prints "BodyArm: -" -- not 0.00,
+# which would read as "my hull lifts at the pivot".
+#
+# WHY THE SKIFF, AND WHERE THE BED IS BLIND. The panel refreshes every frame and [drag]
+# prints once a second, so the panel's number equals a log row's only to the precision
+# this flight moves in under a second. The trimmed, hands-off skiff is flat enough that
+# the two agree to the digit -- across the run
+#   sidecda 0.11 m2   sidearm 1.20 m (1.21 from t=6.9)   bodycda 0.00   bodyarm -
+#   formcp -0.05..-0.06 m    formarm 0.00 m
+# and each dump prints the digits of the [drag] row it sits beside -- 0.01 apart at worst,
+# which is what a 1 Hz log and a per-frame panel owe each other. On a hull that actually
+# manoeuvres the comparison
+# is hopeless: the xr2 in the same cruise start swings sidearm 0.23..2.96 m between rows,
+# so the panel can be a tenth of a second right and still miss the nearest row by metres.
+# That is the other half of #1388 -- a panel row the recorder can dump per frame -- and
+# until it exists, a sub-second staleness on this panel is NOT what this bed catches.
+NAME telemetry arm columns
+CLAIM The Telemetry window's SideCdA / BodyCdA / FormCp rows carry the same Arm numbers the [drag] row prints for each family, to the panel's two decimals, and dash exactly where the log dashes.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --drag-log --time-accel 1 --timeout 12
+ARGS --sim-press 1000,0,F2
+ARGS --ui-list 4000
+ARGS --ui-list 7000
+EXPECT [drag]
+EXPECT [uilist]
+CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("SideCdA:")]) == 2
+CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:")]) == 2
+CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("FormCp:")]) == 2
+CHECK all(abs(float(re.search(r"SideCdA: ([-\d.]+) m2", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["sidecda"]) < 0.015 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("SideCdA:"))
+CHECK all(abs(float(re.search(r"SideArm: ([-\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["sidearm"]) < 0.015 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("SideCdA:"))
+CHECK all(("BodyArm: -" in p["label"]) == ("bodyarm" not in min(drag, key=lambda d: abs(d["t"] - p["t"]))) for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:"))
+CHECK len([p for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("BodyCdA:") and p["label"].endswith("BodyArm: -")]) == 2
+CHECK all(abs(float(re.search(r"FormCp: ([-+\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["formcp"]) < 0.02 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("FormCp:"))
+CHECK all(abs(float(re.search(r"FormArm: ([-\d.]+) m", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["formarm"]) < 0.015 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("FormCp:"))
+CHECK all(("(restoring)" in p["label"]) == (min(drag, key=lambda d: abs(d["t"] - p["t"]))["formcp"] < 0) for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("FormCp:"))
+# Station and lever, side by side, with the sign that says they are different quantities:
+# this hull's crossflow bill sits 1.20 m BEHIND the pivot and bought its torque over a
+# 1.20 m lever. Same size, opposite meaning -- a panel that reprinted the station into the
+# Arm cell could not pass both halves of this.
+CHECK all(float(re.search(r"SideCp: ([-\d.]+) m", p["label"]).group(1)) < -1.1 and float(re.search(r"SideArm: ([-\d.]+) m", p["label"]).group(1)) > 1.1 for p in uilist if p["window"] == "Telemetry" and p["label"].startswith("SideCdA:"))
+FORBID error:

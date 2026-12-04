@@ -100,7 +100,12 @@ const WinDef kWins[W_Count] = {
     [W_Telemetry] = {
         .name = "Telemetry", .label = "Telemetry",
         // 2x2 grid of plots: each cell is ~half this width.
-        .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 620.0f),
+        // 620 -> 720 (#1388): the aero readout used to fall off the bottom of this
+        // window (10 of its 11 lines were never painted). Fixing the order gives it
+        // room, and the grid would silently absorb the whole cost -- ~200 px, half a
+        // plot row. This buys most of it back; the window is still comfortably inside
+        // a 1080-high viewport at its slot, and it is user-resizable either way.
+        .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 720.0f),
                   .closable = true, .default_open = false },
         // F2: flight overlay.
         .role = WinRole::Persistent, .inList = false,

@@ -3236,24 +3236,14 @@ void drawUIReadouts(Game &g) {
 
     // Initial size comes from o_telemetry.initial_size: content-fit would clip a 2x2 grid.
     drawWin(g, W_Telemetry, [&] {
-        // Cells positioned explicitly (SetCursorPos) so the grid stays a clean 2x2.
-        const ImVec2 avail = ImGui::GetContentRegionAvail();
-        const float gap = ImGui::GetStyle().ItemSpacing.x;
-        const float cw = (avail.x - gap) * 0.5f;
-        const float ch = (avail.y - gap) * 0.5f;
-        const ImVec2 origin = ImGui::GetCursorPos();
-        for(int r = 0; r < 2; r++) {
-            for(int c = 0; c < 2; c++) {
-                const int idx = r * 2 + c;
-                ImGui::SetCursorPos(ImVec2(origin.x + c * (cw + gap),
-                                            origin.y + r * (ch + gap)));
-                char id[16];
-                snprintf(id, sizeof(id), "##tc%d", idx);
-                ImGui::BeginChild(id, ImVec2(cw, ch));
-                draw_telemetry_cell(g, idx);
-                ImGui::EndChild();
-            }
-        }
+        /* The aero readout is laid out BEFORE the plots, on purpose (#1388). The
+           grid below positions its cells with SetCursorPos, and whatever text
+           follows inherits that cursor: at 880x620 the readout began one cell right
+           and one cell down -- halfway across the window and at its bottom edge --
+           so 10 of its 11 lines were never painted (--ui-list reads them all and
+           marks every one of those clipped). Drawing the text first gives the grid
+           exactly the height the text needs, with no line-count constant to keep
+           honest as rows are added, and gives the readout its full width back. */
         /* Aero diagnostics: moved out of the SURFACE window, which had
            grown to a pilot readout plus a physics readout. The fields stay in the
            same struct and the same [surfinfo] log -- only the WINDOW changed. */
@@ -3272,9 +3262,9 @@ void drawUIReadouts(Game &g) {
                airframe into a 100 deg sideslip) is what this row exists to make
                visible. */
             if(ship->lastDragBetaValid) {
-                ImGui::Text("Beta: %.2f", glm::degrees(ship->lastDragBeta));
+                uiText("Beta: %.2f", glm::degrees(ship->lastDragBeta));
             } else {
-                ImGui::Text("Beta: -");
+                uiText("Beta: -");
             }
             /* #485: that AoA is ONE attitude number for the whole ship. What the law
                actually acts on is a set of angles -- each surface's own, from its own
@@ -3306,9 +3296,9 @@ void drawUIReadouts(Game &g) {
                 ++nsurf;
             }
             if(nsurf > 0) {
-                ImGui::Text("Srf: %+.1f..%+.1f x%d", amin, amax, nsurf);
+                uiText("Srf: %+.1f..%+.1f x%d", amin, amax, nsurf);
             } else {
-                ImGui::Text("Srf: -");
+                uiText("Srf: -");
             }
             /* #499: the two numbers that answer "will this airframe push its nose back
                into the flow", in the window a pilot is already looking at instead of in
@@ -3327,22 +3317,22 @@ void drawUIReadouts(Game &g) {
                -- but only for SURFACES: it is defs-only and never reads body_lift, so
                an all-hull build dashes on the pad and flies on this pair alone. */
             if(ship->lastDragRho > 0.0) {
-                ImGui::Text("CLa: %.1f m2/rad", ship->lastLiftSlope);
+                uiText("CLa: %.1f m2/rad", ship->lastLiftSlope);
                 if(ship->lastStaticValid) {
                     /* The word matches what the number DISPLAYS: at half a centimetre
                        the margin prints +0.00, and "(restoring)" beside +0.00 tells a
                        trimming pilot nothing. Near zero is neutral -- a symmetric
                        lifting hull with its cp at the pivot, exactly. */
-                    ImGui::Text("SM:  %+.2f m %s", ship->lastStaticMargin,
-                                ship->lastStaticMargin > 0.005
-                                    ? "(restoring)"
-                                    : (ship->lastStaticMargin < -0.005
-                                           ? "(diverging)" : "(neutral)"));
+                    uiText("SM:  %+.2f m %s", ship->lastStaticMargin,
+                           ship->lastStaticMargin > 0.005
+                               ? "(restoring)"
+                               : (ship->lastStaticMargin < -0.005
+                                      ? "(diverging)" : "(neutral)"));
                 } else {
-                    ImGui::Text("SM:  -  (slopes disagree)");
+                    uiText("SM:  -  (slopes disagree)");
                 }
             } else {
-                ImGui::Text("CLa: -   SM: -");
+                uiText("CLa: -   SM: -");
             }
             /* #1106 (fields from #947 and #1097): the two normal-force pairs, until now
                visible only in --drag-log rows and the force overlay. SideCdA is #947's
@@ -3355,13 +3345,36 @@ void drawUIReadouts(Game &g) {
                what the pilot sees is where the force really leans the nose. Zeros are
                honest zeros: an exposed hull refuses nothing, and a hull parked at zero
                AoA lifts nothing YET -- both read 0.00 rather than hiding the row. */
+            /* One spelling for "this family has a lever, or it refused to measure one",
+               shared by the three Arm cells below so they cannot drift apart (#560's rule
+               that an absence is a dash, not a zero). */
+            auto armCell = [](bool valid, double m) {
+                char buf[24];
+                if(valid) { snprintf(buf, sizeof buf, "%.2f m", m); }
+                else { snprintf(buf, sizeof buf, "-"); }
+                return std::string(buf);
+            };
             if(ship->lastDragAlphaValid) {
-                ImGui::Text("SideCdA: %.2f m2   SideCp: %+.2f m",
-                            ship->lastSideCdA, ship->lastSideCpLever);
-                ImGui::Text("BodyCdA: %+.2f m2   BodyCp: %+.2f m",
-                            ship->lastBodyCdA, ship->lastBodyCpLever);
+                /* #1388: the third number on each of these rows is that family's LEVER,
+                   |torque| over its own force (both per unit q), while SideCp/BodyCp are
+                   the signed STATION -- dot(r, nose), where along the nose the bill sits.
+                   They are not two spellings of one length and neither bounds the other
+                   (#1373, #1387): a symmetric hull prints SideCp +0.00 -- a station that
+                   happens to land on the pivot -- while its family has no single line of
+                   action at all, and the Arm column DASHES rather than agreeing with the
+                   zero. A pilot reading only the Cp pair hears "quiet hull"; the Arm says
+                   whether there was a line of action to be quiet about. uiText, not
+                   ImGui::Text, so --ui-list reads the row with the value the pilot reads
+                   (#601's channel) and a case can pin this pair against [drag]'s. */
+                uiText("Arm = length the torque was bought with; - = none to measure");
+                uiText("SideCdA: %.2f m2   SideCp: %+.2f m   SideArm: %s",
+                       ship->lastSideCdA, ship->lastSideCpLever,
+                       armCell(ship->lastSideArmValid, ship->lastSideArm).c_str());
+                uiText("BodyCdA: %+.2f m2   BodyCp: %+.2f m   BodyArm: %s",
+                       ship->lastBodyCdA, ship->lastBodyCpLever,
+                       armCell(ship->lastBodyArmValid, ship->lastBodyArm).c_str());
             } else {
-                ImGui::Text("SideCdA: -   BodyCdA: -");
+                uiText("SideCdA: -   BodyCdA: -");
             }
             /* #455: where the airframe's FORM drag pushes -- the hull's silhouette plus
                every wing and fin's own planform bill, weighted by the CdA each pays.
@@ -3374,11 +3387,17 @@ void drawUIReadouts(Game &g) {
                 /* Exactly 0 is not a neutral verdict: it is what the pass leaves when
                    nothing charged form drag at all, so the lever has no weight to sit
                    on either side of. Say that rather than call it diverging. */
-                ImGui::Text("FormCp: %+.2f m %s", ship->lastFormCpLever,
-                            ship->lastFormCpLever < 0.0 ? "(restoring)"
-                            : (ship->lastFormCpLever > 0.0 ? "(diverging)" : "(nothing charged)"));
+                /* #1388: FormArm is the same family's lever (#1387), so the row that says
+                   "the form drag lands 3.8 m ahead of the COM" also says what that was
+                   worth in torque -- on the xr2's polar the form station is +3.77 m while
+                   the lever that bought the torque is 0.113 m, and a stability argument
+                   built from the station alone is off by 33x. */
+                uiText("FormCp: %+.2f m %s   FormArm: %s", ship->lastFormCpLever,
+                       ship->lastFormCpLever < 0.0 ? "(restoring)"
+                       : (ship->lastFormCpLever > 0.0 ? "(diverging)" : "(nothing charged)"),
+                       armCell(ship->lastFormArmValid, ship->lastFormArm).c_str());
             } else {
-                ImGui::Text("FormCp: -");
+                uiText("FormCp: -");
             }
             /* #694: how well this hull flies, in the one sense a glide ratio answers --
                the air's force SPLIT ABOUT THE FLOW, its component perpendicular to the
@@ -3392,18 +3411,38 @@ void drawUIReadouts(Game &g) {
                Gate shared with --drag-log's Ld= so the two cannot drift. */
             double ld = 0.0;
             if(ship->flowLd(ld)) {
-                ImGui::Text("Ld:  %.2f", ld);
+                uiText("Ld:  %.2f", ld);
             } else {
-                ImGui::Text("Ld:  -  (no flow to score)");
+                uiText("Ld:  -  (no flow to score)");
             }
             /* #699: what the air is holding the hull up with, wings and control surfaces
                together -- so comparing this against what the hull weighs is comparing the
                right sum. The --drag-log's |L| and L_up are these same two numbers. */
-            ImGui::Text("L:   %.0f N (%.0f N up)", glm::length(ship->lastLiftForce),
-                        ship->lastLiftVert);
-            ImGui::Text("Acc: %.1fm/s2", ship->feltAccel());
+            uiText("L:   %.0f N (%.0f N up)", glm::length(ship->lastLiftForce),
+                   ship->lastLiftVert);
+            uiText("Acc: %.1fm/s2", ship->feltAccel());
         }
 
+        // Cells positioned explicitly (SetCursorPos) so the grid stays a clean 2x2.
+        // GetContentRegionAvail is read AFTER the readout above, so the plots get
+        // what is left rather than the whole window and the text falls off it.
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float cw = (avail.x - gap) * 0.5f;
+        const float ch = (avail.y - gap) * 0.5f;
+        const ImVec2 origin = ImGui::GetCursorPos();
+        for(int r = 0; r < 2; r++) {
+            for(int c = 0; c < 2; c++) {
+                const int idx = r * 2 + c;
+                ImGui::SetCursorPos(ImVec2(origin.x + c * (cw + gap),
+                                            origin.y + r * (ch + gap)));
+                char id[16];
+                snprintf(id, sizeof(id), "##tc%d", idx);
+                ImGui::BeginChild(id, ImVec2(cw, ch));
+                draw_telemetry_cell(g, idx);
+                ImGui::EndChild();
+            }
+        }
     });
 
     // Labels right-padded to 3 chars, same as ORBITAL.

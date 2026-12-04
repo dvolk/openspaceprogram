@@ -488,6 +488,14 @@ spelling no authored value can collide with (#726) — never a plausible 0. Cade
 live on the object that OWNS the window, not in a static in the drawing loop, and a rails reset
 takes a readout's value, peak and gate together.
 
+The pilot-facing aero block lives in **Telemetry** (F2) and now shows both halves of every family:
+the signed **station** (`SideCp`/`BodyCp`/`FormCp`, metres ahead of the COM) and that family's
+**lever** (`SideArm`/`BodyArm`/`FormArm`, |torque| over its own force) — the pair `--drag-log` has
+printed since #1373/#1387, which the panel quoted only half of until #1388. The block draws through
+`uiText`, not `ImGui::Text`, so `--ui-list` reads exactly what the pilot reads (#601's channel) and
+`flight/1388-a` can pin panel against row. That is also how #1388 found that 10 of the block's 11
+rows were being laid out below the window's plot grid and never painted at all.
+
 ---
 
 ## 2 · Decisions, with reasons (revocable)
@@ -526,6 +534,11 @@ here looks like.
 
 - **Can this readout ever be non-zero? Which mutation makes this test red?** If either answer is no,
   it is not a readout and not a test. Delete it.
+- **A readout also has to be PAINTED, not merely drawn.** A registered row that lands outside its
+  window's client rect is invisible, and `--ui-list` says so with `clipped` — but only for rows drawn
+  through `uiText`. The Telemetry aero block spent a season ten of eleven rows deep in that state:
+  its 2x2 plot grid positions cells with `SetCursorPos`, and everything drawn after the grid inherited
+  that cursor and fell off the window (#1388, `flight/1388-b`).
 - **Mutate one file at a time.** Two guards firing at once tells you nothing about either. A
   mutation that trips a *different* guard proves nothing about the pin you meant: write the mutation
   to remove the whole fact, not one field of it.
