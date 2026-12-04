@@ -259,24 +259,15 @@ static Frame *resolve_frame_by_soi(Frame *root, glm::dvec3 worldPos) {
 }
 
 /* Starting scenarios (see ScenarioDef in vehicle.h). Named members (#715): a
-   misspelled one is a compile error, where a positional row handed a value to the wrong
-   slot and still built -- and every flight golden in e2e/cases/flight/ was tuned off one
-   of these rows, so a silent slot shift is expensive to notice. Members left out keep the
-   default member initializer they show in vehicle.h, which is what static storage used to
-   give them, so a row reads as its differences from a plain circular bed. name, dev_only
-   and ell_phase have NO default and are written on every row: ell_phase because its zero
-   means periapsis rather than circular, dev_only because an omitted one hands a dev bed to
-   the player. That is the only -Wmissing-field-initializers this table can still emit, where
-   it used to emit 266 and nobody read any of them (#991). It is a narrow arm: it blames this
-   closing brace rather than the row, and not at all under `make test`, which compiles src
-   without -Wall. So the table's real guards are the ones that run -- check_vab_gate() and
-   check_ellipse_beds() in test_scenarios, and spawn_vehicle()'s assert on the apsides, which
-   an ellipse row cannot get wrong by omission now that peri_alt/apo_alt default to 0. Note
-   that 0 is a LEGAL periapsis (exactly at the mean-sea datum), so an apsis can never read as
-   "unused". Members must also stay in STRUCT ORDER: writing .alt_frac after .ell_phase is
-   "designator order ... does not match declaration order", which is worth knowing before a
-   row looks mis-sorted. Only "pad" -- dev_only written false -- shows in the VAB dropdown
-   without --dev-scenarios. */
+   misspelled one is a compile error, where a positional row handed a value to the
+   wrong slot and still built. name, dev_only and ell_phase have NO default and are
+   written on every row (ell_phase because its zero means periapsis, dev_only
+   because an omitted one hands a dev bed to the player); that is the only
+   -Wmissing-field-initializers this table can emit, and it blames this closing
+   brace, not the row -- so the table's real guards are the ones that run:
+   check_vab_gate() and check_ellipse_beds(), and spawn_vehicle()'s assert on the
+   apsides. Members must stay in STRUCT ORDER (designator order is checked).
+   Only "pad" shows in the VAB dropdown without --dev-scenarios. */
 static const ScenarioDef kScenarios[] = {
     {.name = "pad", .dev_only = false, .on_pad = true, .ell_phase = -1},
     {.name = "rot-orbit", .dev_only = true, .alt_frac = 0.85, .ell_phase = -1},
@@ -296,84 +287,34 @@ static const ScenarioDef kScenarios[] = {
      .atmo_frac = true},
     {.name = "flying-high", .dev_only = true, .alt_frac = 0.5, .ell_phase = -1,
      .atmo_frac = true},
-    /* flying-low's altitude, but SUBORBITAL: its circular speed (2.4 km/s inertial,
-       2.2 km/s of AIR on Kerbin) puts ~700 g of drag on the shipped jet at the
-       instant it spawns, which is a chute-entry rig, not an airframe test. 0.08 of
-       the air-relative circular speed starts level at 180 m/s on Kerbin -- 3.0x the
-       59 m/s stall speed of a 3 t two-wing hull at this bed's 8.5 km. That multiple
-       went UP when the air changed: the bed sits at 0.1 of the air top, so #682's
-       85 km sky lifted it from 7 km, and #686's warmer column put 1.9x the air there
-       that used to be there (0.502 kg/m3 where the 5500 m exponential left 0.267);
-       a stall speed goes as 1/sqrt(rho), so the 71 m/s of the old 7 km air is 59 m/s
-       here.
-       74.6 m/s on Duna and 267 m/s on Eve (3.4x stall in thick air: a hard start)
-       (#451). Duna is the body this cut both ways on: the bed's airspeed is a
-       fraction of circular speed, so it barely moved when #700 lifted the top 50 ->
-       65 km (spawn line: 74.6 m/s of air at 6499 m), but the AIR at it went from
-       0.035 to 0.0094 kg/m3 and a stall goes as 1/sqrt(rho). That hull's 122 m/s of
-       Duna stall is ~235 m/s now, so this bed spawns it at 0.32x stall instead of
-       0.61x -- a born drop rather than a glide -- while the skiff's own stall at that
-       density, ~78 m/s by the README's arithmetic, is essentially the bed's speed.
-       Shay and Laythe went the other way when #700 warmed them: their beds moved out
-       to 9.5 and 10.5 km and their airspeeds barely moved with them (163.4 and
-       152.0 m/s of air), because 0.08 of circular speed does not read the column.
-       What moved under them is the SOUND speed at the bed -- 302.5 and 298.4 m/s
-       where 275.0 and 246.0 used to be -- so those two beds open at Mach 0.54 and
-       0.51 instead of 0.60 and 0.62: no born drop, but the flow regime changed
-       anyway, and no test was watching.
-       #451's per-body multiples want re-measuring; #693 is the fix that stops them
-       mattering, by keying a bed to the airframe's trimmed glide rather than to the
-       body's column. What the bed does not fix is what it
-       exposes: at these speeds the shipped hulls drag as ~31 m^2 of bluff body at
-       Cd 0.76, so the jet bleeds 180 -> 103 m/s and sinks ~65 m/s while the aero
-       torque weathervanes it back to zero AoA, which zeroes its lift (#454/#399;
-       those two are pre-#686 measurements in 7 km air, so the denser column should
-       shorten both). */
+    /* flying-low's altitude, but SUBORBITAL: at circular speed the spawn is a
+       chute-entry rig, not an airframe test. 0.08 of the air-relative circular
+       speed starts level, but the stall multiple it buys varies by body and by the
+       air (#451's per-body numbers want re-measuring; #693's flying-trim below is
+       the fix that stops them mattering). What the bed does not fix is what it
+       exposes: at these speeds the hulls drag as bluff bodies and the aero torque
+       weathervanes them to zero AoA, which zeroes their lift (#454/#399). */
     {.name = "flying-slow", .dev_only = true, .alt_frac = 0.1, .ell_phase = -1,
      .atmo_frac = true, .speed_frac = 0.08},
     /* The same altitude band at an airspeed an airframe CRUISES at rather than
-       2.5x it. 0.08 of the air-relative circular speed (flying-slow) suits hulls
-       that fly at several hundred m/s; a light wing trims near 70-90 m/s, so that
-       bed spends the first 40 s of every run trading the excess for height and
-       coming back through a phugoid (the shipped skiff, 6 s samples: 110 -> 13 m/s
-       and back, 1.0 km of altitude).
-       This one starts near the trim point instead: 80 m/s of air on Kerbin, ~33 m/s
-       on Duna, ~120 m/s on Eve. Speed alone is not a trim: aimed along the air the
-       shipped skiff settles at its zero-moment AoA of 2.5 deg, which was 50..64 m/s
-       of flight against a 10..12 m/s sink and 5.6 kN of weight. The trimmed template
-       (skiff_trim, 12 deg of elevator) held 4.9 deg and glided at 47..50 m/s once its
-       phugoid damps -- the design
-       point (#568 re-measured both on the pod-on-tank hull; the one-piece spindle
-       this replaces sat at 1.6 deg hands off and dove to 130 m/s). The bed gives the
-       airspeed; the airframe brings the angle of attack, and the launch AoA prints on
-       the Spawn line so a bed that is not trimmed is visible without a --drag-log
-       (#569).
-       CAVEAT, since #686: the 47..50 m/s glide was measured in 7 km air at rho 0.346.
-       This bed now spawns in 8.5 km air at rho 0.502, where skiff_trim settles at
-       ~43 m/s (q 487 Pa) and the untrimmed skiff at ~60 m/s (q 1021 Pa) -- e2e 490's
-       40.7 m/s is the BOTTOM of skiff's phugoid arc at t=19 s, not a settle, so do not
-       read a trim speed off it. Either way the 0.0356 factor that was chosen to BE the
-       trim point is now ~1.9x it and every flying-cruise run opens with a deeper
-       zoom-climb than the one those numbers describe (#693). The factor is gravity-keyed,
-       not air-keyed -- which is what #693 is about, and what flying-trim below fixes. */
+       2.5x it (flying-slow's fraction spends the first 40 s of every run trading
+       the excess for height through a phugoid). This one starts near the trim point
+       (~80 m/s of air on Kerbin): the bed gives the airspeed, the airframe brings
+       the angle of attack, and the launch AoA prints on the Spawn line so an
+       untrimmed bed is visible without a --drag-log (#569). CAVEAT: the 0.0356
+       factor was chosen to BE the trim point in the 7 km air of its day; in today's
+       denser air it is ~1.9x that, so runs open with a deeper zoom-climb -- it is
+       gravity-keyed, not air-keyed, which is what flying-trim below fixes (#693). */
     {.name = "flying-cruise", .dev_only = true, .alt_frac = 0.1, .ell_phase = -1,
      .atmo_frac = true, .speed_frac = 0.0356},
     /* The same height band keyed to the AIRFRAME instead of to gravity (#693). The
-       authored number is a LOAD, q/g = 50.9 kg/m^2, so the bed bills that load in whatever
-       field the body actually pulls with at the bed: dynamic pressure = load x g(alt),
-       speed = sqrt(2 q / rho(alt)). Measured, not derived -- skiff_trim settles at
-       43.0 m/s in 0.527 kg/m^3 at 8.07 km, which is q 487 Pa in the 9.56 m/s^2 Kerbin
-       pulls with there, hence 50.9. One load, each body's own air and gravity: ~44 m/s on
-       Kerbin, ~59 on Eve (g 16.3), ~175 on Duna (g 2.83 in 9.4e-3 kg/m^3, Mach 0.77).
-       Authoring a q instead -- the tempting reading, and the one first written here -- is
-       off by exactly the body's gravity, because trim q = W/(S CL) carries the planet's
-       g: measured on this bed it leaves the hull 2x UNDER the lift it needs on Eve and
-       1.8x OVER on Duna, i.e. the very "a drop wearing a cruise bed's name" complaint
-       #693 makes about flying-cruise, relocated from heights to bodies.
-       Trim is still the hull's business: 50.9 is skiff_trim's load, and the untrimmed
-       skiff's is 2.1x that, so skiff, racer and jet all start off-trim here by
-       construction -- exactly as flying-cruise is off-trim for the skiff. Deriving the
-       load from the hull needs a trim AoA, and no code has one yet (#569). */
+       authored number is a LOAD, q/g = 50.9 kg/m^2 (skiff_trim's settled glide), so
+       the bed bills it in whatever field the body pulls with at the bed: q = load x
+       g(alt), speed = sqrt(2 q / rho(alt)). Authoring a q instead would be off by
+       exactly the body's gravity -- trim q = W/(S CL) carries the planet's g.
+       Trim is still the hull's business: 50.9 is skiff_trim's load, so the untrimmed
+       hulls start off-trim by construction; deriving it from the hull needs a trim
+       AoA, and no code has one yet (#569). */
     {.name = "flying-trim", .dev_only = true, .alt_frac = 0.1, .ell_phase = -1,
      .atmo_frac = true, .speed_load = 50.9},
     {.name = "ellipse-peri", .dev_only = true, .ell_phase = 0, .peri_alt = 10e3,
@@ -497,19 +438,16 @@ glm::dvec3 bedNoseDir(const glm::dvec3 &up, const glm::dvec3 &east,
                           + up * std::sin(p));
 }
 
-/* The attitude of an aimed bed: nose along `nose`, roll named by the local up -- with the
-   vertical case folded in rather than branched. The reference is up*cos(p) - ahead*sin(p),
-   where sin(p) = dot(nose, up) and `ahead` is the horizon bearing the azimuth aimed: for
-   any aim short of vertical that is parallel to up itself (up - (up.nose)nose = cos(p) x
-   this), so faceAlong picks the same hull it always did, and at vertical -- where up is
-   parallel to the nose and faceAlong's own pick degenerates into whichever coordinate
-   plane is nearest, the 90 deg twist #451 removed -- it is the continuous limit instead.
-   The sign of the sin(p) term is the whole content at vertical: nose UP leaves the hull's
-   top TRAILING at -ahead, nose DOWN leaves it LEADING at +ahead. Both signs are load
-   bearing: a descending vertical aim given the up-nose limit arrives 180 deg rolled, and
-   an asked aoa= then rides the reversed +X -- moving the nose the wrong way in the world
-   while the aero law goes on reporting AoA +4.0, so the ship's own readout cannot see it.
-   tests/test_scenarios.cpp pins the two sides meeting. */
+/* The attitude of an aimed bed: nose along `nose`, roll named by the local up -- with
+   the vertical case folded in rather than branched. The reference is
+   up*cos(p) - ahead*sin(p), where sin(p) = dot(nose, up) and `ahead` is the horizon
+   bearing the azimuth aimed: for any aim short of vertical that is parallel to up
+   itself, so faceAlong picks the hull it always did; at vertical it is the continuous
+   limit instead. The sign of the sin(p) term is the whole content at vertical: nose UP
+   leaves the hull's top TRAILING at -ahead, nose DOWN LEADING at +ahead. Both signs
+   are load bearing: a descending vertical aim given the up-nose limit arrives 180 deg
+   rolled, and an asked aoa= then rides the reversed +X while the aero law keeps
+   reporting the old AoA. tests/test_scenarios.cpp pins the two sides meeting. */
 glm::dmat3 bedAttitude(const glm::dvec3 &nose, const glm::dvec3 &up,
                        const glm::dvec3 &east, const glm::dvec3 &north,
                        double heading_deg) {
@@ -522,33 +460,26 @@ glm::dmat3 bedAttitude(const glm::dvec3 &nose, const glm::dvec3 &up,
 
 /* Then the three turns the FLIGHT PATH does not take: roll about the hull's +Z, yaw
    about its +Y and incidence about its +X, post-multiplied so they read as body-frame
-   turns. faceAlong(dir, up) builds the hull as (left, up, nose) -- x = cross(y, z), so
-   +X is the pilot's LEFT -- and the signs below are chosen for the reading a player
-   types, not for the axes:
-     roll +  tips the top toward -X, i.e. the RIGHT wing down (bank right);
-     yaw +   sends the nose toward the pilot's right, so it needs Ry(-yaw), since the
-             right-hand rule about +Y would send it toward +X = left;
-     aoa +   sends the nose ABOVE the flow, so it needs Rx(-aoa), since the right-hand
-             rule about +X sends +Z down toward -Y. That sign is drag.h's alpha and the
-             SURFACE AoA readout's, so `aoa=4` and the row's `AoA=+4.0` are one angle.
-   That is the same sense as heading above (clockwise seen from above) and the opposite
-   of the hull axes, which is worth knowing when reading a --drag-log Beta row back into
-   a spawn line. tests/test_scenarios.cpp pins all three against the basis. */
+   turns. faceAlong(dir, up) builds the hull as (left, up, nose) -- +X is the pilot's
+   LEFT -- and the signs are chosen for the reading a PLAYER types, not for the axes:
+   roll + tips the RIGHT wing down; yaw + sends the nose to the pilot's right, so it
+   needs Ry(-yaw); aoa + puts the nose ABOVE the flow, so it needs Rx(-aoa) -- that
+   sign is drag.h's alpha and the SURFACE AoA readout's, so `aoa=4` and the row's
+   `AoA=+4.0` are one angle. tests/test_scenarios.cpp pins all three against the
+   basis. */
 glm::dmat3 bedHullTurns(const glm::dmat3 &att, double roll_deg, double yaw_deg,
                         double aoa_deg) {
     /* Applied yaw, then bank, then incidence -- att * Ryaw * Rbank * Ralpha -- because
        post-multiplying makes each turn happen about the axes the previous ones left:
-         yaw about the aimed-but-still-upright +Y, so a sideslip stays a sideslip (bank
-         first and yaw=3 at roll=90 is a spin about the nose instead);
-         bank about the nose that yaw left, so `roll=` never moves the nose;
-         incidence LAST, about the wing span in its FINAL attitude -- the axis drag.h
-         measures alpha about. Incidence before the bank (which is how this first
-         shipped) leaves a banked hull's asked incidence short of the row's AoA: aoa=4
-         with roll=90 read AoA +0.0 and Beta -4.2, the incidence silently converted into
-         sideslip, which is the #459 trap in the ask rather than the readout.
-       No order makes all three exact at once -- with a yaw AND a bank asked together the
-       row's alpha carries a cross term -- so the pairs are pinned in test_scenarios and
-       the triple's residual is stated there rather than here, where it would go stale. */
+       yaw about the aimed-but-still-upright +Y (bank first and yaw=3 at roll=90 is a
+       spin about the nose instead); bank about the nose that yaw left, so `roll=`
+       never moves the nose; incidence LAST, about the wing span in its FINAL attitude
+       -- the axis drag.h measures alpha about. Incidence before the bank leaves a
+       banked hull's asked incidence short of the row's AoA: the incidence silently
+       converts into sideslip (#459's trap, in the ask rather than the readout).
+       No order makes all three exact at once -- with a yaw AND a bank asked together
+       the row's alpha carries a cross term; test_scenarios pins the pairs and states
+       the triple's residual there rather than here. */
     glm::dmat3 out = att;
     if(yaw_deg != 0.0) {
         const double r = glm::radians(-yaw_deg);
@@ -663,14 +594,14 @@ static glm::dvec3 windVelRot(const TerrainBody &b, const std::vector<WindLevel> 
 }
 
 /* The radius (m, from the home frame's origin) a CIRCULAR bed stands at -- the three
-   sources spawn_vehicle uses, spelled once: an asked altitude (alt= / "alt_m", SpawnPlace;
-   NaN = not asked) replaces everything, otherwise abs_r > 0 pins an absolute radius (the
-   neptune/oort ladder), otherwise alt_frac scales the ALTITUDE ABOVE SEA LEVEL -- against
-   the atmosphere top for flying beds, against the near-body shell for the orbit beds.
-   A function rather than four lines inside the bed because the door in
-   build_start_vehicles has to ask the same question about an asked OFFSET (#1251): an up=
-   deeper than this bed is high would stand the hull under the datum, and answering that
-   needs the radius, not a guess. */
+   sources spawn_vehicle uses, spelled once: an asked altitude (alt= / "alt_m",
+   SpawnPlace; NaN = not asked) replaces everything, otherwise abs_r > 0 pins an
+   absolute radius (the neptune/oort ladder), otherwise alt_frac scales the ALTITUDE
+   ABOVE SEA LEVEL -- against the atmosphere top for flying beds, the near-body shell
+   for the orbit beds. A function rather than four lines inside the bed because the
+   door in build_start_vehicles has to ask the same question about an asked OFFSET
+   (#1251): an up= deeper than this bed is high would stand the hull under the datum,
+   and answering that needs the radius, not a guess. */
 static double circularBedRadius(const ScenarioDef &sc, const TerrainBody &home,
                                 double asked_alt_m)
 {
@@ -744,9 +675,7 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            ra == rp gives e = 0 and a spawn exactly ON the mean-sea datum -- under the
            ground wherever there is relief -- and rp <= 0 puts periapsis at the centre,
            where h/rp is 0/0. A row now gets 0 for a left-out apsis by default (#991),
-           so this is what says so instead of the old warning wall: no NDEBUG in any
-           config, so it fires in release too. check_ellipse_beds asks the same
-           question off the table, since it needs no launch to answer it. */
+           so these asserts are what says so. */
         assert(rp > 0.0);
         assert(ra > rp);
         const double p = 2.0 * rp * ra / (rp + ra); // semi-latus rectum a(1-e^2)
@@ -769,15 +698,13 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
         // altitude, else an authored absolute radius, else alt_frac of the air top or
         // the shell).
         /* An asked altitude (alt= / "alt_m", SpawnPlace) replaces the height this bed
-           authors, whichever source that height came from -- a fraction of the air top, a
-           fraction of the shell, or a pinned radius -- because the height IS what the
-           caller is changing. Nothing downstream changes: the speed follows from r as it
-           always did, and a load-keyed bed's airspeed follows from the air AT r, so an ask
-           above a body's air top is refused by that block ("needs air") rather than by a
-           new rule here. build_start_vehicles has already kept the ask inside the region
-           this body places beds in -- inside the shell for a bed that reads the air, inside
-           the SOI for one that only orbits (#818) -- so resolve_frame_by_soi below lands
-           the bed on this body's frame, rotating or inertial as the height says. */
+           authors, whichever source that height came from -- because the height IS what
+           the caller is changing. Nothing downstream changes: the speed follows from r
+           as it always did, and a load-keyed bed's airspeed follows from the air AT r,
+           so an ask above the air top is refused there rather than by a new rule here.
+           build_start_vehicles has already kept the ask inside the region this body
+           places beds in (#818), so resolve_frame_by_soi below lands the bed on this
+           body's frame, rotating or inertial as the height says. */
         const bool alt_asked = place != nullptr && place->altAsked();
         const double r = circularBedRadius(sc, *home, alt_asked ? place->alt_m : kNoCoord);
         /* Which plane the bed's orbit sits in, in the home frame's axes. A polar bed
@@ -814,13 +741,9 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
            heading rule, and turns so its circle passes over the asked-for map point:
            the plane tilts the least it can, then the bed turns within it. The point is
            read at THIS instant through the rotating frame, so it means the place the
-           player sees on the map, whatever the body's spin phase or tilt is -- and the
-           air co-rotates with it, so a flying bed on a body with no authored wind
-           still starts with the air still ahead of it (#682's frame is the same one
-           the band verdict is billed in; a body that DOES author wind spawns a bed
-           whose airspeed is not its speed_frac, which is the bed question #693 is
-           about rather than a placement one).
-           bedTurnTo's own asserts prove the bed lands on the point. */
+           player sees on the map whatever the spin phase or tilt; the air co-rotates
+           with it, so a flying bed on a windless body still starts with the air still
+           ahead of it. bedTurnTo's own asserts prove the bed lands on the point. */
         if(place != nullptr && place->asked()) {
             assert(!std::isnan(place->lon_deg));   // both or neither (the parsers check)
             const double lat = place->lat_deg * std::numbers::pi / 180.0;
@@ -851,27 +774,21 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
         const glm::dvec3 vhat = glm::normalize(velWorld);
         /* For a placed bed this is the one thing that is NOT over the point: the
            spread runs along the (tilted) binormal, so a second ship on the same bed
-           sits ORBIT_SLOT_SPACING out of the plane the placement chose -- 20 m off a
-           600 km circle, 0.002 deg of the map. Same shape-preserving rule as every
-           other bed, deliberately not a second one for placed ships. */
+           sits ORBIT_SLOT_SPACING out of the plane the placement chose. Same
+           shape-preserving rule as every other bed, deliberately not a second one
+           for placed ships. */
         shipWorldPos += glm::normalize(glm::cross(rhat, vhat)) * slot_offset;
     }
 
     if(place != nullptr && place->offsetAsked()) {
         /* Where to STAND the bed (#1251), so two hulls can start next to each other
-           without one spawning, flying over and spawning again. Metres along the bed's
-           own axes -- ahead is along the velocity the bed carries, up is its radial, side
-           is the binormal -- which is the same triad the slot spread above uses, so
-           `side +20` on an orbit bed lands where slot 1 would have stood, and ahead/up
-           give the two directions slots never do (the issue's "forward and back could
-           collide with the space dock" is exactly why ahead is a number the caller types
-           rather than a spread the bed picks).
-           Orthogonal by construction on a circular bed (vhat is cross(plane normal, rhat)),
-           so the three asks add without dragging each other. The STATE is left alone: the
-           hull keeps the bed's velocity, which is what the bed computed its speed for, and
-           an offset hull is 10 m off a 700 km circle rather than in a different orbit.
-           After the slot spread on purpose: the bed's own de-confliction goes first, then
-           the caller's ask adds to it. */
+           without one spawning, flying over and spawning again. Metres along the
+           bed's own axes -- ahead is along the velocity the bed carries, up is its
+           radial, side is the binormal -- the same triad the slot spread above uses.
+           Orthogonal by construction on a circular bed, so the three asks add without
+           dragging each other. The STATE is left alone: the hull keeps the bed's
+           velocity, so an offset hull is 10 m off a 700 km circle rather than in a
+           different orbit. Applied AFTER the slot spread on purpose. */
         assert(glm::length2(velWorld) > 0.0);   // a bed with no velocity has no ahead axis
         assert(glm::length2(shipWorldPos - center) > 0.0);   // ... and no up axis
         const glm::dvec3 rhat = glm::normalize(shipWorldPos - center);
@@ -918,26 +835,20 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
                    - frame->GetStasisVelocity(target);
 
     /* A speed_frac bed is slow RELATIVE TO THE AIR, which means relative to the
-       frame: the atmosphere co-rotates, so in the body's rotational frame this
-       velocity IS the air-relative one (Vehicle::airRelativeVel) -- ON A BODY WITH
-       NO AUTHORED WIND, which is every shipped body except Venus. Where a body does
-       author wind (#688) this number is the speed over the GROUND, and the air reads
-       it plus or minus the wind at that height -- which is why a bed that wants an
-       AIRspeed authors speed_load instead (#693). Scaling the
-       inertial circular speed instead leaves Kerbin's flying-slow bed with 16 m/s
-       of air -- the ground and its air already move 177 m/s prograde -- i.e. a
-       drop from the pad, not a start in flight (#451). */
-    /* The air's own motion at the bed (#688), in the axes the bed is being built in.
-       Zero on every shipped body except Venus, whose rows the generator authors. Used
-       twice: to compose the
-       velocity of a bed that authors an AIRspeed, and to aim the nose along the air
-       rather than along the ground track below. */
+       frame: the atmosphere co-rotates, so on a body with NO authored wind this
+       velocity IS the air-relative one. Where a body DOES author wind (#688) this
+       number is the speed over the GROUND. Scaling the inertial circular speed
+       instead would leave a "flying" bed dropped from the pad, not started in
+       flight (#451). */
+    /* The air's own motion at the bed (#688), in the axes the bed is being built
+       in. Zero on every shipped body except Venus. Used twice: to compose the
+       velocity of a bed that authors an AIRspeed, and to aim the nose along the
+       air rather than the ground track below. */
     glm::dvec3 wind_rot(0.0);
     if(sc.atmo_frac && home->surface.atmosphere.has_wind()) {
         /* A flying bed is always inside the body's ROT frame: the loader puts the rot
            SOI at sea_r + shellEdge(top) >= sea_r + 1.1 top (system.cpp), and
-           validateBodyLimits refuses a top reaching that band (bodylimits.h), so
-           r = sea_r + alt_frac x top cannot get outside. It matters beyond the
+           validateBodyLimits refuses a top reaching that band. It matters beyond the
            co-rotation shortcut: windVelRot builds its east/north basis off the SPIN
            frame, so a non-rot `target` would silently point the wind the wrong way. */
         assert(frame->isRotFrame());
@@ -949,17 +860,12 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
         vel *= sc.speed_frac;
     }
 
-    /* A load-keyed bed (#693): the air-relative speed that puts the airframe's authored
-       lift-area load (q/g, kg/m^2) into the field THIS body pulls with at THIS height --
-       instead of a fraction of what gravity would need for an orbit here. Authored as an
-       AIR-relative speed, so the frame velocity is that plus the air's own motion: with
-       no authored wind (Kerbin, Eve, Duna and every other unwinded body -- the
-       roster is tests/test_scenarios.cpp:kWindsAuthored) the second term is zero and this
-       is just the frame speed; on a windy body the hull still starts at its authored
-       airspeed rather
-       than at that number plus or minus the wind.
-       The co-rotation is NOT added: `vel` is already the velocity in the frame the ground
-       -- and, absent a wind, the air -- sits still in. */
+    /* A load-keyed bed (#693): the AIR-relative speed that puts the airframe's
+       authored lift-area load (q/g, kg/m^2) into the field THIS body pulls with at
+       THIS height. The frame velocity is that plus the air's own motion; with no
+       authored wind the second term is zero. The co-rotation is NOT added: `vel`
+       is already the velocity in the frame the ground -- and, absent a wind, the
+       air -- sits still in. */
     if(sc.speed_load > 0.0) {
         assert(sc.ell_phase < 0 && !(sc.speed_frac > 0.0) && sc.esc_frac == 0.0);
         const double alt = glm::length(target) - home->seaLevelRadius();
@@ -977,34 +883,27 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
         vel += wind_rot;
     }
 
-    /* An asked STATE (#1220): speed=/heading=/pitch=/roll=/yaw=/aoa= on --startship (and
-       the same six in --startships JSON). The door has already refused them on a pad bed
-       and on an ellipse bed, so what is left is a circular bed: a radius, a direction and
-       a speed. The speed replaces the one the radius implied; (heading, pitch) replaces
-       the direction the bed's own orbit had; (roll, yaw, aoa) turn the hull about its own
-       axes after both -- which for a 3 deg yaw puts the hull 3 deg OFF its flow IN THE YAW
-       PLANE (the Beta the --drag-log prints), and for a 4 deg aoa puts it 4 deg off IN
-       THE PITCH PLANE, which is the angle of attack the aero law measures. pitch= cannot
-       do the latter: it moves nose and path together (#1223).
-       `speed_mps` is AIR-relative on a bed that reads air -- the same reference the
-       speed_load block above uses, so a windy body still starts the hull at the asked
-       airspeed -- and frame-relative on a circular bed that reads none. Nothing re-solves
-       the orbit: ask for 9 km/s on a 700 km circle and the bed gives you that state, on
-       whatever conic gravity then makes of it. That is the point of the knob -- a
-       measurement wants a state, not an equilibrium. */
+    /* An asked STATE (#1220): speed=/heading=/pitch=/roll=/yaw=/aoa= on --startship.
+       Pad and ellipse beds already refused these, so only a circular bed reaches
+       here. The speed replaces the one the radius implied; (heading, pitch)
+       replaces the direction the bed's own orbit had; (roll, yaw, aoa) turn the
+       hull about its own axes after both -- yaw puts the hull off its flow IN THE
+       YAW PLANE (the Beta the --drag-log prints), aoa IN THE PITCH PLANE, which
+       is the angle of attack the aero law measures; pitch= moves nose and path
+       together (#1223). speed_mps is AIR-relative on a bed that reads air,
+       frame-relative on one that reads none. Nothing re-solves the orbit: ask
+       for 9 km/s on a 700 km circle and the bed gives you that state, on whatever
+       conic gravity then makes of it -- a measurement wants a state, not an equilibrium. */
     Frame *rotFrame = home->frame->getRotFrame();
-    /* The one carry this block needs, spelled once: rot-frame axes -> the resolved
-       frame's axes. Frame::GetOrientRelTo is what the rest of this file uses, and its
-       own comment warns against doing the two halves by hand. */
+    // rot-frame axes -> the resolved frame's axes; never do the two halves by hand.
     const glm::dmat3 rotTof = rotFrame->GetOrientRelTo(frame);
     glm::dvec3 upRot(0.0), eastRot(0.0), northRot(0.0), noseRot(0.0);
     double askedHdg = 0.0;    // the azimuth actually aimed, asked or inherited
     bool aimed = false;
     if(place && place->pathAsked()) {
-        /* The local horizon is the body's SPIN frame's, because that is the basis
-           equirect.h owns. A flying bed is already in it (asserted above); an inertial
-           bed resolves elsewhere, so the basis is built in rot axes and carried into
-           `frame` where it is used, rather than assumed to be the same frame. */
+        /* The local horizon is the body's SPIN frame's -- the basis equirect.h
+           owns. A flying bed is already in it; an inertial bed resolves elsewhere,
+           so the basis is built in rot axes and carried into `frame` where used. */
         const glm::dvec3 posRot = glm::transpose(rotFrame->root_orient)
                                 * (shipWorldPos - rotFrame->root_pos);
         const double rl = glm::length(posRot);
@@ -1042,24 +941,19 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
                 dir = glm::length2(air) > 0.0 ? glm::normalize(air) : glm::normalize(vel);
             }
             vel = dir * sp + wind_rot;
-            /* velWorld has to move with it. The Spawn line prints its length, and a bed
-               that does not read air aims its nose along it -- so leaving it at the orbit
-               the radius implied puts the UN-asked figure on the very line that names the
-               asked one, which is the one-field-two-meanings trap (#459) this feature was
-               written to close. This inverts the transform above. */
+            /* velWorld has to move with it: the Spawn line prints its length and a
+               bed that does not read air aims its nose along it, so leaving the
+               radius-implied orbit there puts the un-asked figure on the very line
+               that names the asked one (#459). Inverts the transform above. */
             velWorld = frame->root_orient * (vel + frame->GetStasisVelocity(target))
                      + frame->root_vel - home->frame->root_vel;
         }
-        /* Echo the ASKS, not the result -- and echo every one of them, including a roll,
-           yaw or aoa that moved no velocity at all. The line already carries |v|; what a
-           reader
-           needs is whether that figure came from the bed or from them, and which aim the
-           hull is sitting in. "air"/"frame" is the reference the speed was read in
-           (#459's lesson: one field, two meanings, one debugging session each time), and
-           "(kept)" says the number was inherited rather than asked -- an aim alone still
-           moves the FRAME speed on a windy body, because what it holds is the airspeed.
-           No fixed buffer: the longest state echo overflows one, and a clipped number
-           is worth exactly nothing to the reader who needed it. */
+        /* Echo the ASKS, not the result -- every one of them, including a roll, yaw
+           or aoa that moved no velocity. "air"/"frame" is the reference the speed
+           was read in (#459: one field, two meanings), "(kept)" that the number was
+           inherited rather than asked -- an aim alone still moves the FRAME speed on
+           a windy body, because what it holds is the airspeed. No fixed buffer: a
+           clipped number is worth nothing to the reader who needed it. */
         std::string asks;
         {
             const bool airRef = sc.atmo_frac || sc.speed_load > 0.0;
@@ -1272,10 +1166,9 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
         pad_orient = buildingOrient(pad_dir, site->heading_deg * std::numbers::pi / 180.0);
         if(site->air) {
             /* An air platform's pose comes from the pure law at g.time, not the
-               stored pose: a load spawns before the first tick (the orbital
-               branch's discipline). The basis is the continuous ENU one --
-               buildingOrient's discrete faceAlong pick would snap as the
-               platform drifts (buildingair.h). The deck top is the pose origin. */
+               stored pose: a load spawns before the first tick. The basis is the
+               continuous ENU one; buildingOrient's discrete faceAlong pick would
+               snap as the platform drifts (buildingair.h). Deck top is the pose origin. */
             const buildingair::Pose ap = buildingair::poseAt(
                 site->airR, site->airLat, site->airLon0, site->airDriftRate,
                 site->airHeading, g.time);
@@ -1283,35 +1176,15 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
             pad_orient = ap.orient;
             air_base = ap.pos;
         }
-        /* A RUNWAY site stands the hull nose-along-the-deck, wings level,
-           whatever the def says: the deck's long axis is the building's local
-           +X (the mesh is authored that way), and faceAlong rolls +Y up so the
-           wings are level. It is the pitch-90 attitude below, forced by the
-           SITE rather than authored per def -- a plane launches horizontal
-           without an "attitude" block. Def attitude is ignored on a runway for
-           a hull that has wheels; a gearless def falls through to the attitude
-           branch below, so the same site plus def means two poses depending on
-           what stands on (no shipped def authors attitude, and #1327 is the
-           open question about landing LEGS).
-           An AIR platform does the same for a ship with LANDING GEAR: a
-           tail-standing spaceplane is an unstable equilibrium -- it tips on
-           the first physics step (the old deck carry propped it up; #851 is
-           the general heuristic). On its gear it is stable. Gearless hulls
-           (rockets) keep the vertical pad pose, stable on their bells.
-           The RUNWAY branch needs the SAME gate (#1318): with no wheels under
-           it the flat pose rests a hull on its own fuselage, and a rounded one
-           turns on its skin -- the shipped gearless `racer` walked roll 0.17 ->
-           14.2 deg in four seconds at ksc_runway and -0.08 -> -16.9 deg at
-           antipodal_airstrip, at an alt_agl that never moved. A site may yaw a
-           hull; it cannot stand a pose the def has nothing to stand on. Landing
-           LEGS do not count as gear here either, and #1327 measured why not:
-           laid flat at ksc_runway the shipped `racer_legs` hangs all four legs
-           0.751..4.575 m above the deck (comp=0.000 in every row), sits 2.11 m
-           lower, tips through 53 deg and creeps along at 0.78 m/s, while
-           standing it compresses 0.086..0.098 m of each leg's 0.150 m travel
-           and holds still to 4e-5 m/s. Stack legs reach the ground in the pad
-           pose, not in the deck's. Pinned by e2e flight/1318-a (nothing under
-           it) and flight/1327-a (something under it that does not reach). */
+        /* A RUNWAY site stands the hull nose-along-the-deck, wings level, whatever
+           the def says: the deck's long axis is the building's local +X and
+           faceAlong rolls +Y up. GEARLESS hulls fall through to the attitude/pad
+           branch below, so the same site means two poses depending on what stands
+           on it. An AIR platform does the same for a ship with LANDING GEAR: a
+           tail-standing spaceplane is an unstable equilibrium (#851); on its gear
+           it is stable, gearless hulls keep the vertical pad pose. Landing LEGS do
+           not count as gear -- a flat hull on legs hangs above the deck and tips
+           (#1318, #1327). */
         bool has_gear = false;
         for(const auto &sp : def.parts) {
             if(sp.def != nullptr && sp.def->type == "gear") { has_gear = true; break; }
@@ -1320,14 +1193,11 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
             pad_orient = faceAlong(pad_orient * glm::dvec3(1.0, 0.0, 0.0), pad_dir);
         }
         /* A def may tilt the airframe off the local vertical (ShipDef::attitude,
-           #461): the site only ever adds a yaw, so every hull -- wings included --
-           stands on its tail and the wings lift sideways up the whole climb.
-           The tilt also settles the roll: once the nose is off the vertical, the
-           vertical can serve as faceAlong's up reference instead of its
-           three-axis pick, so the airframe starts wings level whatever the site
-           heading is (#460). Pitch 0 keeps the pad pose exactly as it was,
-           including that pick -- with the nose ON the vertical there is no roll
-           left to solve for. */
+           #461): the site only ever adds a yaw, so without this every hull stands
+           on its tail. The tilt also settles the roll: once the nose is off the
+           vertical the vertical serves as faceAlong's up reference, so the
+           airframe starts wings level whatever the site heading (#460). Pitch 0
+           keeps the pad pose exactly as it was. */
         else if(def.has_attitude) {
             const double pitch = glm::radians(def.attitude_pitch);
             const glm::dmat3 site_basis = buildingOrient(
@@ -1343,17 +1213,13 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
 
     /* Root part type "kerbal" builds the EVA subclass (eva.h); anything else
        builds a plain ship. A kerbal's name comes from the roster, not the
-       caller: --startship kerbal,... places a NAMED person, and the roster is
-       what a save makes durable. Ship names take the roster's names as already
-       taken (dedupVehicleName), so a ship and a kerbal can never share one --
-       the two are different rows everywhere the player reads a name. */
+       caller; ship names take roster names as already taken, so a ship and a
+       kerbal can never share one. */
     const bool is_kerbal = !def.parts.empty()
         && def.parts[0].def->type == "kerbal";
-    /* Refuse the def, do not half-build it. A Kerbal minted from a multi-part
+    /* Refuse the def, do not half-build it: a Kerbal minted from a multi-part
        def is a vehicle whose extra parts the save writer never sees (it reads a
-       walker's part 0), so the game would write a save its own loader refuses
-       -- and Game::kerbalBoard asserts one part the moment anyone boards. The
-       --startship path catches this and reports it; vabLaunch guards first. */
+       walker's part 0), so the game would write a save its own loader refuses. */
     if(is_kerbal && !kerbalDefConsistent(def)) {
         throw std::runtime_error("ship def '"
                                  + (defPath.empty() ? def.name : defPath)
@@ -1373,10 +1239,9 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
     v->sun = g.sun;
     v->frame = hb->rot_frame;
     /* Pad ships take the site pose verbatim: no per-slot offset (deliberate --
-       whether an occupied pad is a problem is a gameplay decision, not
-       placement arithmetic). Non-pad scenarios only need a staging pose. For an
-       ORBITAL site this base is only a staging point (origin() reads terrain at a
-       default dir); the orbital branch below re-places the ship in orbit. */
+       whether an occupied pad is a problem is a gameplay decision, not placement
+       arithmetic). For an ORBITAL site this base is only a staging point; the
+       orbital branch below re-places the ship in orbit. */
     const glm::dvec3 base = (sc->on_pad && site != nullptr)
         ? (site->air ? air_base : site->origin())
         : pad_dir * ((double)hb->GetTerrainHeight(glm::vec3(pad_dir)) + 5.0);
@@ -1563,14 +1428,11 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                                          + " a flying-* bed)");
             }
         }
-        /* An asked ALTITUDE belongs to a bed that has one, and the same two beds are
-           refused as the map point is: a pad bed's height is the ground under its site,
-           and an ellipse bed's height is two apsides, so one number cannot place it.
-           Then the height itself, between the relief it would fly through and the
-           boundary of the region this body places beds in -- which is two boundaries, and
-           both print their number, because the player's next question is "how high/low can
-           I ask". Metres are formatted as doubles: parseNumber takes any finite value, and
-           casting one to long long to print it is UB and reads as a negative height. */
+        /* An asked ALTITUDE belongs to a bed that has one: a pad bed's height is the
+           ground under its site and an ellipse bed's is two apsides, so both are
+           refused. The height itself is bounded by the relief it would fly through
+           and the region boundary, and both print their number -- metres are
+           formatted as doubles because a cast to long long is UB. */
         if(!std::isnan(fe.alt_m)) {
             if(sc->on_pad) {
                 throw std::runtime_error("start ships: entry " + std::to_string(i)
@@ -1596,18 +1458,13 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                                          + " so a circular bed there flies through the"
                                          + " mountains -- ask above the peaks");
             }
-            /* Two ceilings, because past the shell a bed asks two different questions.
-               One that READS THE AIR -- its height comes from the air top, or its speed
-               from the air's density -- has to stay inside the near-body shell: outside it
-               the bed is not in the body's ROTATING frame, and a wind term builds its
-               east/north basis off the spin frame (spawn_vehicle's isRotFrame).
-               One that only ORBITS owes one thing: the circle must be about THIS body,
-               which holds up to the body's own SOI. inertial-orbit and high-orbit already
-               sit between the shell and it; a player who asks for a height out there is
-               doing the same thing on purpose (#818), and the engine has a working answer
-               -- resolve_frame_by_soi takes the bed to the inertial frame and the speed
-               follows from r as it always did. Past the SOI the circle belongs to another
-               body and the spawn speed would come from the wrong mu, so it is refused. */
+            /* Two ceilings. One that READS THE AIR (height from the air top, speed
+               from its density) has to stay inside the near-body shell: outside it
+               the bed is not in the body's ROTATING frame and the wind basis would be
+               built off the wrong axes (spawn_vehicle's isRotFrame). One that only
+               ORBITS owes that the circle is about THIS body, up to the SOI -- the
+               SOI is where #818's deliberate beds sit; past it the spawn speed would
+               come from the wrong mu. */
             const double shell = hb->rot_frame->soi - hb->seaLevelRadius();
             const double soi = hb->frame->soi - hb->seaLevelRadius();
             const bool reads_air = sc->atmo_frac || sc->speed_load > 0.0;
@@ -1628,12 +1485,9 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
             }
         }
         /* An asked STATE (#1220) rides the same two refusals as an asked height: a pad
-           bed stands on a site with its own velocity (zero) and attitude, and an ellipse
-           bed's state IS its apsides -- speed and direction there are what make periapsis
-           and apoapsis the numbers the scenario names. Beyond the bed, the two ranges
-           that have no sensible answer: a negative speed is a direction wearing a
-           magnitude's clothes (use heading/pitch), and |pitch| over 90 is a heading
-           spelled in the wrong field. */
+           bed's state is the ground's, and an ellipse bed's state IS its apsides.
+           Beyond the bed: a negative speed is a direction wearing a magnitude's
+           clothes, and |pitch| over 90 is a heading in the wrong field. */
         const bool stateAsked = !std::isnan(fe.speed_mps) || !std::isnan(fe.heading_deg)
                               || !std::isnan(fe.pitch_deg) || !std::isnan(fe.roll_deg)
                               || !std::isnan(fe.yaw_deg) || !std::isnan(fe.aoa_deg);
@@ -1659,10 +1513,9 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                                          + " (or yaw=) instead");
             }
             if(!std::isnan(fe.speed_mps) && fe.speed_mps == 0.0) {
-                /* Not a free "park the hull in mid-air": the aim block resolves the nose
-                   along the velocity, and faceAlong asserts on a zero-length reference.
-                   The bed's own speed is what a asked heading/pitch/roll/yaw is relative
-                   to, so asking 0 with an aim is asking for an angle to nothing. */
+                /* Not a free "park the hull in mid-air": the aim block resolves the
+                   nose along the velocity and faceAlong asserts on a zero-length
+                   reference, so asking 0 with an aim asks for an angle to nothing. */
                 throw std::runtime_error("start ships: entry " + std::to_string(i)
                                          + ": speed=0 leaves the hull no flow to aim at"
                                          + " -- leave the ask out to spawn at the bed's"
@@ -1674,13 +1527,10 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                                          + " local horizon -- past that a heading is what"
                                          + " describes the direction");
             }
-            /* aoa= has the same ceiling for the same reason: past 90 deg the nose is
-               behind the flow, and a heading describes that far better than an incidence.
-               It is NOT refused for want of air, unlike the issue's first sketch: on a
-               bed that reads none the angle is still well defined against the velocity the
-               bed carries -- pointing a retrorocket 5 deg off prograde is a real ask --
-               and the Spawn line already says `AoA = -` where the aero law has nothing to
-               measure, so the row tells the reader which case they are in. */
+            /* aoa= has the same ceiling for the same reason. It is NOT refused for
+               want of air: on a bed that reads none the angle is still defined against
+               the velocity the bed carries, and the Spawn line says `AoA = -` where
+               the aero law has nothing to measure. */
             if(!std::isnan(fe.aoa_deg) && std::fabs(fe.aoa_deg) > 90.0) {
                 throw std::runtime_error("start ships: entry " + std::to_string(i)
                                          + ": aoa must be in [-90, 90] deg off the flow"
@@ -1706,16 +1556,12 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                 }
             }
         }
-        /* Where to STAND the bed (#1251) rides the same two bed refusals as an asked
-           height or state: an ellipse bed's apsides ARE the bed -- shifting it sideways
-           leaves an ellipse whose Pe/Ap no longer describe it. A pad bed's place is its
-           site's, so it refuses too -- EXCEPT a pad bed standing on an ORBITAL site (a
-           space dock), which is the other case the issue names: every ship on one dock
-           lands at the SAME pose (50 m along the dock's local -Z), because pads get no slot
-           spread, so two of them spawn inside each other. There the asks move the hull
-           within the dock's bubble. A surface pad or an air platform still refuses: its
-           hull rests ON a deck, and moving it off the deck is a grounding question -- which
-           edge, does it still sit -- rather than a spawn one. */
+        /* Where to STAND the bed (#1251) rides the same two bed refusals: an ellipse
+           bed's apsides ARE the bed, and a pad bed's place is its site's -- EXCEPT a
+           pad on an ORBITAL site (space dock), where every ship lands at the SAME
+           pose and two of them spawn inside each other. A surface pad or an air
+           platform still refuses: moving a hull off its deck is a grounding question,
+           not a spawn one. */
         const StaticBuilding *dock = nullptr;
         if(fe.offsetAsked()) {
             if(sc->ell_phase >= 0) {
@@ -1740,26 +1586,11 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                 }
                 dock = ps;
             }
-            /* The bed's own HEIGHT rules still bound a stood-off hull, so ask them about
-               the radius the offset lands on, not the radius the bed authors. The triad is
-               orthogonal on a circular bed, so this is the exact radius rather than a bound:
-               ahead/side add in quadrature and only up= moves the hull in or out. Without
-               it an offset walks a bed past every boundary alt= refuses, and all four end in
-               an abort or a nonsense spawn rather than a printed error, because
-               apply_scenarios runs outside main's try (bed_refusal's "needs air" answer is
-               in the same two places for the same reason):
-                 - under the datum, which is the one direction a body cannot give (the
-                   message names the least up= that bed takes, so the next try is obvious);
-                 - under the relief, i.e. a bed now flying through the mountains;
-                 - out of the near-body shell (for a bed that READS the air -- its height
-                   from the air top or its speed from its density), which is where
-                   spawn_vehicle's wind basis asserts on a non-rotating frame;
-                 - out of the body's SOI, where the circle belongs to another body and the
-                   spawn speed would come from the wrong mu (this is the silent one: the hull
-                   just lands in Kerbol's frame wearing Kerbin's local circular speed);
-                 - out of the air a load-keyed bed needs, which is also where its speed_load
-                   is re-billed, so a stood-off flying bed opens at the speed ITS new height
-                   implies. */
+            /* The bed's own HEIGHT rules still bound a stood-off hull, asked about the
+               radius the offset lands on, not the radius the bed authors: the triad is
+               orthogonal on a circular bed, so this is the exact radius. Without it an
+               offset walks past every boundary alt= refuses and ends in an abort or a
+               nonsense spawn (apply_scenarios runs outside main's try). */
             if(!sc->on_pad) {
                 const double sea = hb->seaLevelRadius();
                 const double r_bed = circularBedRadius(*sc, *hb, fe.alt_m);
@@ -1835,8 +1666,7 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
             }
         }
         Vehicle *v = place_vehicle(g, fe.ship, fe.name, hb, sc, site);
-        /* The asks ride on the hull to spawn_vehicle, whose caller is
-           apply_scenarios -- see SpawnPlace. */
+        /* The asks ride on the hull to spawn_vehicle -- see SpawnPlace. */
         v->place.lat_deg = fe.lat_deg;
         v->place.lon_deg = fe.lon_deg;
         v->place.alt_m = fe.alt_m;
@@ -1850,19 +1680,13 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
         v->place.off_side_m = fe.off_side_m;
         v->place.off_up_m = fe.off_up_m;
         if(dock != nullptr) {
-            /* A pad bed on an ORBITAL site is parked bubble-local (place_vehicle_def: 50 m
-               along the dock's local -Z, identity pose, at rest in the bubble), so the asks
-               move it within those axes. For a body-fixed dock -- every shipped one -- the
-               bubble axes are the LVLH axes of buildingorbit.h: +Z toward the body, +Y the
-               orbit normal, +X completing the right hand, which makes +X RETROGRADE. So the
-               three asks land as (-X, +Y, -Z): ahead is prograde, side is the orbit normal,
-               up is away from the body -- the same right-handed triple the bed path uses
-               (cross(up, ahead)), and the parked pose is itself an `up` of 50 m. A sky-fixed
-               dock hangs them on its parent's axes instead, which is what sky-fixed means:
-               the two hulls still start the asked distance apart, just not along the track.
-               The velocity is NOT touched -- a hull at rest in the bubble is at rest
-               wherever in the bubble it stands (#855's drift is the relative dynamics, not
-               the pose). */
+            /* A pad bed on an ORBITAL site is parked bubble-local, so the asks move
+               it within those axes. For a body-fixed dock the bubble axes are the
+               LVLH axes of buildingorbit.h (+Z toward the body, +Y orbit normal),
+               so the asks land as (-X, +Y, -Z): ahead prograde, side the orbit
+               normal, up away from the body. The velocity is NOT touched -- a hull
+               at rest in the bubble is at rest wherever it stands (#855's drift is
+               the relative dynamics, not the pose). */
             const double ahead = std::isnan(fe.off_ahead_m) ? 0.0 : fe.off_ahead_m;
             const double side = std::isnan(fe.off_side_m) ? 0.0 : fe.off_side_m;
             const double up = std::isnan(fe.off_up_m) ? 0.0 : fe.off_up_m;
@@ -2013,19 +1837,12 @@ void spawn_crew(Vehicle *ship, System &sys) {
 }
 
 /* --spin-log: the ship's rotational state, plus the tidal torque that is left to
-   spin it.
-   `mass` is the analytic part sum -- the same basis --mass-log calls `mass` --
-   rather than hull->mass: a ship's mass is a property of its parts, and the
-   compound is a physics-world quantity that --mass-log already reports
-   separately as hullmass. The KINEMATICS are the hull's, so they print only
-   while the hull is in the world. goOnRails() does RemoveBody(hull) and the
-   hull keeps its last in-world velocity, so printing them for a railed ship
-   reads as a live state for a body nothing is accelerating -- the trap
-   --mass-log deliberately refuses. railed= makes the omission a stated fact
-   instead of a gap a reader guesses at, and one printf keeps the optional
-   fragment from tearing. The COM and the tidal torque are frame-analytic
-   (partWorldPose goes through frameS, not the hull), so they stay honest on
-   the rails. */
+   spin it. `mass` is the analytic part sum, not hull->mass -- the compound is
+   a physics-world quantity that --mass-log reports separately. The KINEMATICS
+   print only while the hull is in the world: a railed hull keeps its last
+   in-world velocity and would read as a live state for a body nothing is
+   accelerating; railed= says so. The COM and tidal torque are frame-analytic,
+   so they stay honest on the rails. */
 void spin_log(Vehicle *ship, double time) {
     if(ship->hull == nullptr) { return; }
 
@@ -2060,15 +1877,11 @@ void spin_log(Vehicle *ship, double time) {
 }
 
 /* --mass-log: the two mass bases for every vehicle, not just the active one.
-   `mass` is the analytic part sum (getMass, what the HUD and the fuel book
-   claim); `hullmass` is the compound Bullet accelerates, which only re-makes
-   once the two drift past kMassRebuildFrac apart -- so they differ by design,
-   and a case pins whichever pair it is actually claiming about. One printf, not
-   several: a torn line would let the optional hullmass read as absent (dv_log
-   prints whole lines for the same reason). A hull out of the world prints no
-   hullmass -- that number would be the last one it had in physics, not anything
-   being accelerated now -- and railed= says so rather than leaving the gap for
-   a parser to guess at. */
+   `mass` is the analytic part sum; `hullmass` is the compound Bullet
+   accelerates, which only re-makes once the two drift past kMassRebuildFrac
+   apart -- they differ by design. One printf, not several: a torn line would
+   let the optional hullmass read as absent. A hull out of the world prints no
+   hullmass; railed= says so. */
 void mass_log(Vehicle *ship, double time) {
     char hull[48] = "";
     if(ship->hullInWorld()) {
@@ -2228,9 +2041,7 @@ void Vehicle::rebuildCompound() {
 
     /* The children are the parts that keep a collision hull. A stowed gear or leg
        brings none (#1305), so from here on `compoundParts` -- not `parts` -- is what
-       maps a child index back to a Part (pick.cpp), and geomMasses is positional to
-       IT. The reserved capacity is still the full part count: nothing stops a hull
-       whose gear is deployed. */
+       maps a child index back to a Part, and geomMasses is positional to IT. */
     geomS = new btCompoundShape(false, (int)parts.size());
     for(Part *p : parts) {
         if(compoundHost(p) != p) { continue; }
@@ -2238,11 +2049,9 @@ void Vehicle::rebuildCompound() {
         compoundParts.push_back(p);
     }
     /* The masses, one per child above. A hidden part's kilograms fold into its
-       host's entry (vehicle.h), so `total` stays the analytic part sum and
-       calculatePrincipalAxisTransform solves the ship as built -- which is the
-       invariant checkCompoundInvariants holds against the same rule. The host scan
-       is O(gear x parts): single-digit gear counts, and noise beside the AABB tree
-       this call re-mints. */
+       host's entry (vehicle.h), so `total` stays the analytic part sum and the
+       solve gets the ship as built -- the invariant checkCompoundInvariants
+       holds against. */
     geomMasses.assign(compoundParts.size(), 0);
     btScalar total = 0;
     for(Part *p : parts) {
@@ -2256,40 +2065,25 @@ void Vehicle::rebuildCompound() {
                && "a part's mass has no entry to ride on in the compound");
         geomMasses[slot] += m;
         total += m;
-        /* Bullet's calculatePrincipalAxisTransform btAsserts every child mass
-           > 0, but btAssert compiles out unless BT_DEBUG is defined (btScalar.h)
-           and we never define it, so that guard is not live in ANY config we
-           build (#389). The invariant is ours: a zero-mass child would keep its
-           collision hull and its drag silhouette while weighing nothing, and
-           --mass-log would still report mass and hullmass agreeing.
-           make_part asserts the def's mass and the save loader refuses negative
-           contents, so a zero here means a Part was minted some other way. */
+        /* Bullet's own btAssert for child mass > 0 compiles out (BT_DEBUG is
+           never defined, #389), so the invariant is ours: a zero-mass child keeps
+           its collision hull and drag silhouette while weighing nothing. */
         assert(geomMasses[slot] > 0 && "a part in the compound weighs nothing");
     }
     /* A ship is ONE Body, so it is the SUM that has to fit: an infinite total makes
-       calculatePrincipalAxisTransform answer with a NaN inertia tensor and a NaN
-       centre of mass (#547) -- an unrotatable ship rather than a refusal. Both
-       loaders refuse such a ship (shipDefFromJson, validateShipParts), so landing
-       here means a Part was minted past those doors -- by a debug command, or a def
-       that skipped a gate. The one place in play the total ADDS two ships is the
-       dock, and absorbShip refuses before it merges (#583). Costs nothing in a
-       release. */
+       the solve answer NaN (#547) -- an unrotatable ship rather than a refusal.
+       Both loaders refuse such a ship; landing here means a Part was minted past
+       those doors. absorbShip refuses before it merges (#583). */
     assert(std::isfinite((double)total)
            && "the ship's total mass overflows what the game can store");
 
     btVector3 inertiaDiag(0, 0, 0);
     geomS->calculatePrincipalAxisTransform(&geomMasses[0], principal, inertiaDiag);
 
-    /* The solve's OTHER input (#582). Mass is finite per part and in total, and it
-       is still not the only quantity this forms: btCompoundShape.cpp:213 multiplies
-       each child pose by its mass for the centre, and :244 weighs a SQUARED offset
-       for the tensor. A finite mass at an absurd distance overflows either --
-       1e307 kg spaced 1e10 m apart is 1e327 of tensor -- and diagonalize() answers
-       +inf with a NaN basis and a NaN centre, i.e. a hull that cannot be turned.
-       validateShipParts refuses such a pose at load (SavedPoseSum), so landing here
-       means a part moved past that door -- which is what absorbShip's own door
-       (#583) exists to prevent in play. Costs nothing in a release, and
-       refreshMassProps re-solves these SAME child poses, so it needs no copy. */
+    /* The solve's OTHER input (#582): mass is finite, but the tensor weighs a
+       SQUARED offset, so a finite mass at an absurd distance still overflows and
+       diagonalize() answers NaN -- a hull that cannot be turned. validateShipParts
+       refuses such a pose at load; absorbShip's door (#583) prevents it in play. */
     {
         const btVector3 &po = principal.getOrigin();
         assert((std::isfinite((double)po.x()) && std::isfinite((double)po.y())
@@ -2301,18 +2095,11 @@ void Vehicle::rebuildCompound() {
     }
 
     /* Re-base the children into the COM/principal frame: left in S, the body's origin
-       sits at the root part while its inertia is diagonal about the principal axes --
-       inconsistent under off-axis torque.
-       geomS gets no dbvt AABB tree (it never enters a world and nothing walks its
-       children the way Bullet does); the live compound keeps its tree, because
-       btCollisionWorld::rayTest/convexSweepTest (btCollisionWorld.cpp:572/908) and
-       btCompoundCollisionAlgorithm (btCompoundCollisionAlgorithm.cpp:58/252) cull
-       children through getDynamicAabbTree(). Re-minting that tree was most of
-       rebuildCompound's cost -- 13.4k allocations per 20s of throttle -- so the
-       point of keeping it is that refreshMassProps() no longer rebuilds. An
-       A/B (tmp/heap_pass_c_tree.sh, tree on vs off, orbit-burn and pad-launch
-       captures) measured the same allocation count both ways: 41.2k vs 41.1k
-       per 20s flying, 26.2k both ways on the pad. */
+       sits at the root part while its inertia is diagonal about the principal axes.
+       geomS gets no AABB tree (it never enters a world); the live compound keeps
+       its tree, because ray/sweep culling walks getDynamicAabbTree() -- re-minting
+       it was most of rebuildCompound's cost, and skipping it here is what lets
+       refreshMassProps() avoid a rebuild. */
     btCompoundShape *nc = new btCompoundShape(true, geomS->getNumChildShapes());
     const btTransform toBody = principal.inverse();
     for(int i = 0; i < geomS->getNumChildShapes(); i++) {
@@ -2357,13 +2144,11 @@ void Vehicle::rebuildCompound() {
     assert(checkPartInvariants() && "containment invariant broken (see [part] above)");
 }
 
-/* Fuel burn: the MASSES move, the geometry does not, so the ship does not need
-   a new compound or a new rigid body. This re-solves the principal frame
-   against `geomS` -- the same shapes, poses and order the live compound was
-   built from -- re-bases that compound's children into the new frame, and
-   re-sets the body's mass props, pose and COM velocity. It stands in for the
-   rebuildCompound() this call would otherwise pay, so it must land on the same
-   numbers: same solve, same child poses, same pose/velocity carry. */
+/* Fuel burn: the MASSES move, the geometry does not, so no new compound or body
+   is needed. Re-solves the principal frame against `geomS` (the same shapes,
+   poses and order the live compound was built from), re-bases the children,
+   and re-sets the body's mass props, pose and COM velocity. It stands in for
+   rebuildCompound(), so it must land on the same numbers. */
 bool Vehicle::refreshMassProps() {
     if(hull == nullptr || hull->btBody == nullptr) { return false; }
     btCompoundShape *nc = compoundShape();
@@ -2432,11 +2217,7 @@ bool Vehicle::refreshMassProps() {
 /* The silhouette inputs: the part set, each part's collision body, its mount, and
    the def fields that decide what that part contributes -- its drag anchors and
    whether its planform makes it a surface rather than body. Anything that changes
-   what the ship presents to the air changes this fingerprint; fuel burn (mass, and
-   the COM shift that makes refreshCompound rebuild) does not. The def fields only
-   started mattering with #945, which caches each part's cd and its share of the
-   silhouette per flow direction: a def edited in place would otherwise keep
-   matching the old key and keep answering with a bill its parts no longer earn.
+   what the ship presents to the air changes this fingerprint; fuel burn does not.
    splitmix64 mixing; doubles enter as exact bits, so a collision means the
    geometry was bit-identical anyway (modulo 2^64 bad luck). */
 static uint64_t aeroGeomFingerprint(const std::vector<Part *> &parts) {
@@ -2573,27 +2354,22 @@ void Vehicle::setGearStowed(bool stowed) {
        with a bill for wheels that are no longer in the airflow. Bump the generation;
        the next substep that needs a direction refills it. */
     aeroSil.invalidate();
-    /* The compound holds the shapes and the folded masses, so it is the change.
-       rebuildCompound re-keys the geometry cache and re-checks its own invariants,
-       and it is the same call staging and docking pay -- once per press, not per
-       substep. A hull that was never built (a save still being assembled) takes the
-       flag now and gets its compound from finalize(). */
+    /* The compound holds the shapes and the folded masses, so it is the change:
+       rebuildCompound re-keys the geometry cache and re-checks its invariants. A
+       hull never built (a save still being assembled) takes the flag now and gets
+       its compound from finalize(). */
     if(hull != nullptr) { rebuildCompound(); }
 }
 
-/* #556: which panels are one wing. The law is drag.h::classifyLiftingSystems; this
-   is the Part/PartDef plumbing, and it runs on a geometry rebuild (the same
-   fingerprint the silhouette cache rides) rather than per substep. A part with
+/* #556: which panels are one wing. The law is drag.h::classifyLiftingSystems;
+   this is the Part/PartDef plumbing, run on a geometry rebuild (the same
+   fingerprint the silhouette cache rides), not per substep. A part with
    neither a lift nor a control area is hull, not a surface, and never groups --
-   isAeroSurface is the one predicate for that, as it is for the drag split (#455).
-
-   The pane's area is the planform the part declares: lift_area if it lifts, else
-   control_area. A part that declares both contributes its lift_area, because that
-   is the planform the plate IS; the control_area is a fraction of it by convention
-   (#478). Its span is the mesh's wider across-axis extent (meshSpanHalf, #457) and
-   its chord the along-axis one (#559's edge), both read where the part is bolted:
-   localRot[meshSpanAxis()] and localRot[2] are the part-frame axes carried into
-   ship frame by the mount. */
+   isAeroSurface is the one predicate for that (#455).
+   A pane's area is its declared planform: lift_area if it lifts, else
+   control_area (a part declaring both contributes lift_area; control_area is a
+   fraction of it by convention, #478). Span/chord are the mesh's across/along
+   extents read where the part is bolted (#457, #559). */
 void Vehicle::groupLiftingSystems() {
     std::vector<LiftingPane> panes;
     std::vector<Part *> owners;
@@ -2603,12 +2379,10 @@ void Vehicle::groupLiftingSystems() {
         const PartDef *d = p->def;
         p->aeroSystem = -1;
         if(!isAeroSurface(d->lift_area, d->control_area)) {
-            /* A BODY part (hull, tank, stack, engine): its width across the airframe
-               is where a wing can continue through structure this model does not
-               lift. The shipped jets mount their wings on the hull's sides with their
-               roots 2 m apart -- one wing, carried by the fuselage -- and this is how
-               the grouping learns it without a new authored number. Project the mesh
-               box's two across-axes onto the lateral axis. */
+            /* A BODY part's width across the airframe is where a wing can continue
+               through structure this model does not lift (wings mounted on the hull
+               with their roots apart are one wing, carried by the fuselage). Project
+               the mesh box's two across-axes onto the lateral axis. */
             double hx, hy;
             d->meshHalfSpan(hx, hy);
             const double half = std::fabs(p->localRot[0].x) * hx
@@ -2864,9 +2638,9 @@ void Vehicle::refreshCompound() {
     }
     /* A burn is what usually trips that gate, and burning changes only the
        masses: while the parts still fingerprint as the geometry the compound
-       and `geomS` were built from, update the SAME body in place. Staging,
-       docking and part damage change the fingerprint and pay the full rebuild;
-       so does anything that leaves the mirrors inconsistent. */
+       was built from, update the SAME body in place via refreshMassProps().
+       Staging, docking and part damage change the fingerprint and pay the full
+       rebuild; so does anything that leaves the mirrors inconsistent. */
     if(!(aeroGeomValid && aeroGeomFingerprint(parts) == aeroGeomKey)
        || !refreshMassProps()) {
         rebuildCompound();
@@ -2878,14 +2652,11 @@ void Vehicle::checkCompoundInvariants() const {
     if(cs == nullptr) { return; }
 
     /* What each CHILD weighs, folded exactly as rebuildCompound folds it (#1305).
-       Recomputed here rather than read back from geomMasses: the point of this
-       function is that an independent recomposition of the assembly lands on what
-       Bullet answers, and the mass bookkeeping is part of what could go wrong.
-       Independent only up to the fold RULE: this walks the same compoundHost() that
-       built compoundParts, so it can catch mass lost, doubled or left on a stowed
-       child -- it cannot catch mass folded onto the WRONG host, because both sides
-       agree on the host by construction. tests/test_inertia.cpp's hand-written
-       per-host figures are what pin the host choice. */
+       Recomputed here rather than read back: the point is that an independent
+       recomposition lands on what Bullet answers. Independent only up to the
+       fold RULE -- it walks the same compoundHost() that built compoundParts, so
+       it can catch mass lost, doubled or left on a stowed child, but not mass
+       folded onto the WRONG host. */
     std::vector<double> entryMass(compoundParts.size(), 0.0);
     double total = 0.0, extent = 0.0;
     for(Part *p : parts) {
@@ -2913,13 +2684,9 @@ void Vehicle::checkCompoundInvariants() const {
     com /= total;
 
     /* The analytic tensor about the authored COM, in S axes, ONE CHILD AT A TIME.
-       The shape's inertia is scaled from body mass up to what that child weighs
-       (linear for a fixed shape), as is the parallel-axis term -- and a stowed
-       gear's kilograms land inside its host's child, which is exactly how Bullet
-       weighs them: btCompoundShape.cpp:226 calls
-       childShape->calculateLocalInertia(masses[k]), so the host's hull carries
-       them, not as a detached point mass. A part that left the compound brings no
-       shape of its own at all. */
+       The shape's inertia is scaled from body mass up to what that child weighs,
+       as is the parallel-axis term -- and a stowed gear's kilograms land inside
+       its host's child, which is how Bullet weighs them. */
     glm::dmat3 want(0.0);
     for(size_t i = 0; i < compoundParts.size(); i++) {
         const Part *p = compoundParts[i];
@@ -3243,31 +3010,20 @@ void Vehicle::init() {
 
 void Vehicle::finalize() {
     if(parts.empty()) {
-        /* An empty hull has an empty fuel cache (#984). The rest of this function reads
-           parts[0], so it does still return early -- but the cache goes through the same
-           builder rather than a hand-written clear, so an empty hull's cache has the exact
-           shape buildFuelGroups() gives one (memberStart_ = {0}, nothing indexed, no layer
-           slots). Left alone, its indices point into a `parts` list that is empty now, and
-           groupSlice() would walk them as if they were members. */
+        /* An empty hull has an empty fuel cache (#984). It goes through the same
+           builder rather than a hand-written clear, so the cache has the exact shape
+           buildFuelGroups() gives one -- left alone, its indices point into an empty
+           `parts` list and groupSlice() would walk them as if they were members. */
         buildFuelGroups();
         return;
     }
     if(controller == nullptr) { controller = parts[0]; }
     /* totalStages_ = highest stage, minStage_ = lowest; activeStage_ starts at the
-       HIGHEST, so stage 1 fires last. Both ends seed from parts[0] and the scan covers
-       every part: seeding the high end at 1 (#519) skipped the ROOT part's own label --
-       the one part every ship has -- so a ship whose root carries the top label never
-       had that label counted. The part staged itself live from the first frame
-       (producedThrust only skips `stage < as`, and the counter only falls), its decoupler and
-       chute never fired (both test `stage == stage`), the HUD's `Stage: x / y` under-read
-       the part popup's own number, and minStage_ could end up above activeStage_. No
-       clamp to 1 is needed: every writer either BOUNDS the number (the ship loader,
-       the save's refuseSavedStage, the VAB's stage box) or leaves the default 1
-       (Part::stage's default, and the EVA suit mints copy the part they came from).
-       Cited by symbol, not line: this function moves and the numbers drift. Where the
-       shape does NOT come from is the stage box -- it is not drawn for the root part at
-       all (gameui's selected-part panel refuses index 0), so a root's own label arrives
-       from a ship FILE that authored one, which the loader accepts, or from a save. */
+       HIGHEST, so stage 1 fires last. Both ends seed from parts[0] and the scan
+       covers every part: seeding the high end at 1 (#519) skipped the ROOT part's
+       own label, so a ship whose root carries the top label never had it counted.
+       No clamp to 1 is needed: every writer either BOUNDS the number or leaves
+       the default 1. */
     totalStages_ = parts[0]->stage;
     int lowest = parts[0]->stage;
     for(size_t i = 1; i < parts.size(); i++) {
@@ -3295,10 +3051,8 @@ void Vehicle::buildFuelGroups() {
     /* The one partition (shipdef.h, #292): index the parts so the tree can be
        handed over as parent indices, exactly like the staging snapshot and the
        VAB's loop check do. A parent outside this ship would be a torn tree --
-       setRoot / attach / absorbShip keep the tree inside `parts`, and
-       extractSubtreeAsShip re-roots the part it moves out (vehicle.cpp:2135), so
-       neither side is left pointing across. Group numbering follows `parts`
-       order in every caller. */
+       setRoot / attach / absorbShip keep the tree inside `parts`. Group numbering
+       follows `parts` order in every caller. */
     std::map<Part *, size_t> index;
     for(size_t i = 0; i < parts.size(); i++) { index[parts[i]] = i; }
     std::vector<int> parent(parts.size(), -1);
@@ -3535,25 +3289,19 @@ double Vehicle::getDeltaV() {
     return ve * exhaust_scale * log(mass / (mass - remaining_fuel));
 }
 
-/* BuildShip view of a live Vehicle, for the staging model (#948): the same tree with
-   the same stage labels, and ids synthesized from the part's index -- computeStaging
-   resolves fuel links through ids, so any scheme that is internally consistent works.
-   Poses stay empty: the burn model reads def, parent, stage and the link endpoints,
-   nothing else. `order` comes back as a copy of `ship.parts`, because that is what the
-   caller's cache compares index-wise, so this assumes parts are parent-before-child.
-   They are: every mutation of Vehicle::parts appends or filters, a separation re-roots
-   a moved subtree at its own root (an ancestor of everything it moves), and the save
-   loader asserts the parent is already mapped (save.cpp). A parent that is not aboard
-   becomes a root, which is what a half-fixed-up tree means; a parent that comes LATER
-   still resolves -- the walk builds its own child table -- but it breaks the index
-   equality this snapshot is cached by, so it is asserted rather than papered over. */
+/* BuildShip view of a live Vehicle, for the staging model (#948): the same tree
+   with the same stage labels, ids synthesized from the part's index --
+   computeStaging resolves fuel links through ids, so any internally consistent
+   scheme works. Poses stay empty: the burn model reads def, parent, stage and
+   the link endpoints only. `order` comes back as a copy of `ship.parts`, which
+   the caller's cache compares index-wise -- so parts must be parent-before-child.
+   A parent that is not aboard becomes a root; a parent that comes LATER breaks
+   the index equality, so it is asserted rather than papered over. */
 static void stageSnapshot(const Vehicle &ship, std::vector<Part *> &order,
                           BuildShip &out) {
     const size_t n = ship.parts.size();
-    /* Cleared by the callee, not the caller: a stale entry surviving a separation is a
-       part that no longer exists inside the snapshot, and the plan then describes a
-       ship that is not aboard. Measured while writing this: 106521 kg of rows billed
-       on a 35678 kg hull. */
+    /* Cleared by the callee, not the caller: a stale entry surviving a separation
+       is a part that no longer exists inside the snapshot. */
     order.clear();
     out.parts.clear();
     out.fuelLinks.clear();
@@ -3645,16 +3393,12 @@ const std::vector<StageRow> &Vehicle::stagedRows() {
         massTot += em;
     }
 
-    /* A burn ticks the fuel every substep, and re-running a burn simulation per frame
-       is what the VAB's own cache note bills at 84us (one group) to 473us (240 groups)
-       -- with Vessel Info open by default in flight. Recompute once the fuel or mass
-       total has moved past this fraction of the figures the cached rows were built on,
-       or once the ship's own scalars moved (g feeds the rows' TWR, exhaust_scale feeds
-       thrust; neither is in the VAB's cache key by accident, and this one has no
-       signature to inherit it from). The fraction is deliberately COARSER than the
-       printed resolution: while a burn runs the figure lags by up to ve x 0.2%, about
-       9 m/s at ve 4400 and 18 m/s at the catalog's 9000, so a pilot watching the plan
-       drain sees a staircase rather than a needle. */
+    /* A burn ticks the fuel every substep, and re-running a burn simulation per
+       frame is what the VAB's own cache note bills at 84us to 473us. Recompute
+       once the fuel or mass total has moved past this fraction of the cached
+       figures, or once the ship's own scalars moved (g feeds the rows' TWR,
+       exhaust_scale feeds thrust). The fraction is deliberately COARSER than the
+       printed resolution, so a burning pilot sees a staircase, not a needle. */
     constexpr double kStagedRefreshFrac = 0.002;
     const bool moved = std::fabs(fuelTot - stagedFuel_) > kStagedRefreshFrac * std::max(fuelTot, 1.0)
                     || std::fabs(massTot - stagedMass_) > kStagedRefreshFrac * std::max(massTot, 1.0)
@@ -3662,11 +3406,9 @@ const std::vector<StageRow> &Vehicle::stagedRows() {
     if(moved) {
         stagedRebuilds_++;
         stagedRows_ = computeStaging(stagedSnap_, m_parent->g, exhaust_scale, stagedSeed_);
-        /* The seeded pair has to add up to the hull the model is billed on: the first
-           row's ignition mass IS the ship's mass. That is the invariant the seed
-           exists for, and it is the one that goes missing if a part drops out of the
-           snapshot or a part's def goes away (computeStaging seeds nothing for a
-           null-def part, so its mass would vanish from the rows only). */
+        /* The seeded pair has to add up to the hull the model is billed on: the
+           first row's ignition mass IS the ship's mass. That invariant goes
+           missing if a part drops out of the snapshot or a def goes away. */
         assert(stagedRows_.empty()
                || std::fabs(stagedRows_.front().massStart - massTot) <= 1e-6 * massTot);
         stagedFuel_ = fuelTot;
@@ -3776,15 +3518,10 @@ void Vehicle::powerTick(double h) {
     }
     powered_ = hasEC ? (genCovers || (ecCharge > 0.0 && not wheels_brown_out_)) : true;
     /* The wheels draw only while actually working: gated by the verdict, by a live
-       command, and by there being a control pass to work them -- a hull coasting on
-       rails has none, so it pays for breathing and generation but not for drums it is
-       not turning (#647). The Systems window and --power-log's
-       active= column quote the same predicate (#575, and ui/601 reads it off the
-       screen).
-       What it pays is the DELIVERED figure, not `cost`: the last actuated substep's
-       scaled package sum, which is what wheelDrawWatts() reads (#648). `cost` stays on
-       the gate above and nowhere near the balance -- paying the rating is how a hull
-       that asked 4 N m of a 4500 N m drum ate the pool at 2250 W. */
+       command, and by there being a control pass to work them -- a hull coasting
+       on rails has none (#647). What it pays is the DELIVERED figure, the last
+       actuated substep's scaled package sum (#648), not `cost`: paying the rating
+       is how a hull that asked 4 N m of a 4500 N m drum ate the pool. */
     const double activeDraw = wheelDrawWatts();
     /* Record the rate the bill was taken at, not just the Wh: the Systems window and
        --power-log print netPowerW() from here rather than re-adding the terms, so the
@@ -3793,16 +3530,11 @@ void Vehicle::powerTick(double h) {
     const double netWh = net_power_w_ * h / 3600.0;
     if(netWh < 0.0) { drainEC(-netWh); }
     else if(netWh > 0.0) { chargeEC(netWh); }
-    /* #652: the CROSSING, not the state. `ecCharge` is the pool as this call found it and
-       `netWh` is the whole step's balance, which drainEC clamps at zero, so "<= 0" here
-       means this substep -- or this warp hop, which is how a hull runs dry at 100000x --
-       is the one that finished the pool. A hull already sitting at empty gets no notice;
-       one that refills and dries again does, because the toast consumes the flag. The
-       `cost > 0.0` term keeps the notice honest: what the toast has to say is that the
-       drums are cut, so a hull with none (or with them switched off) has nothing to
-       report. No `hasEC` term: the charge is the sum of the parts' EC resources
-       (getPower), so a hull without a store reads 0 here and cannot cross anything --
-       it starts empty. */
+    /* #652: the CROSSING, not the state. `ecCharge` is the pool as this call found
+       it and `netWh` is the whole step's balance, so "<= 0" here means this
+       substep (or this warp hop) is the one that finished the pool. A hull already
+       at empty gets no notice; the `cost > 0.0` term keeps the notice honest: the
+       toast says the drums are cut, so a hull with none has nothing to report. */
     if(cost > 0.0 && ecCharge > 0.0 && ecCharge + netWh <= 0.0) {
         ec_dry_notice_ = true;
     }
@@ -3883,34 +3615,15 @@ void Vehicle::power_log(double time) {
 void Vehicle::steering_log(double time) {
     /* R/P/Y in the attitude basis, from actuators.h's split so this row and the
        flight windows cannot disagree about which column is which.
-       wheels/wheels_hw is the pair the Systems switch rows print: the live rating
-       (a dead battery or a shut switch answers 0) beside the hardware rating (the
-       enable switches ignored), which is the only way a switch can say what flipping
-       it gives up. surfaces carries the same distinction (#658: a trimmed plate
-       still flying the hull is what the live column hides).
-       rcs/rcs_hw carries it a third time since #595, and the live column is the one
-       that tells a diagnosis apart: rcs_hw says what the fitted ring could lever,
-       rcs= says what it can lever NOW -- 0 with the switch shut, 0 with the tank dry,
-       reduced while the translation keys are spending the same bells, and reduced
-       again by the hull's own attitude dial, which att_lim= names (the priority and the
-       dial are both stored in the row's limit, so they show here rather than hiding in
-       the mixer).
-       TVC carries it a fourth time since #768, in three spellings because the nozzles
-       have one more state than the other three channels: tvc_rating is what the last
-       ApplyThrust ARMED, tvc_rating_full is what the ignited stage could lever at full
-       throttle with the switch as it stands (so it is the one that drops to 0 when the
-       door shuts -- "_full" means throttle, not hardware), and tvc_hw is the fitting
-       whatever the switch decides, which is the figure the Systems row quotes beside the
-       checkbox. Without tvc_hw the log had no switch-immune TVC column at all: a reader
-       comparing 129710 on the window against 0 in the log could not tell "the player
-       shut the door" from "the stage went out".
-       asked/spent_all are the last actuated substep's record (#599). spent_all is
-       the VECTOR SUM of the four channels before it is split, so a per-axis zero
-       can be two channels cancelling rather than nothing spent -- the windows print
-       each channel on its own row and do not have this ambiguity; the column is
-       named _all to say so. The flags carry the rest of the diagnosis: a 0/0/0 with
-       wheels_on=1 and powered=1 is a hull with no drum on that line (#576), and one
-       with fins_fitted=0 has no fins to blame at all. */
+       The live/hardware pairs (wheels, surfaces, rcs, tvc) each answer the two
+       questions: what the fitting could lever, and what it can lever NOW.
+       tvc has three spellings (#768): tvc_rating is what the last ApplyThrust
+       ARMED, tvc_rating_full is what the ignited stage could lever at full
+       throttle with the switch as it stands, tvc_hw is the fitting whatever the
+       switch decides. asked/spent_all are the last actuated substep's record
+       (#599); spent_all is the VECTOR SUM before splitting, so a per-axis zero
+       can be two channels cancelling. The flags carry the rest: 0/0/0 with
+       wheels_on=1 and powered=1 is a hull with no drum on that line (#576). */
     const AttitudeAuthority live = attitudeAuthority();
     const AttitudeAuthority hw = attitudeAuthorityHardware();
     const glm::dmat3 ax = attitudeBasis();
@@ -3923,14 +3636,10 @@ void Vehicle::steering_log(double time) {
     const std::array<double, 3> spent = torqueRpY(del.wheels + del.tvc + del.surfaces + del.rcs, ax);
     const std::array<double, 3> r = actuatorRpY(live.rcs, ax);
     const std::array<double, 3> rh = actuatorRpY(hw.rcs, ax);
-    /* #1124: say what the hull's attitude dial ALLOWS, the way the [rcs] row prints
-       lim=NN% for the keys. Only when it is off the default, so a clean line means a
-       clean dial. rcs_hw= beside it stays undimmed on purpose -- that column is the
-       promise, this one is the permission.
-       The value is only ever printed as a percent when it IS one: std::lround(NaN) is
-       UB and would hand the column something like -2147483648. Both doors refuse a bad
-       dial (refuseSavedRcsAttFrac at the CLI and in the loader), so this is the belt --
-       att_lim=?% says "a field is wrong here" instead of inventing a plausible one. */
+    /* #1124: say what the hull's attitude dial ALLOWS, only when it is off the
+       default, so a clean line means a clean dial. rcs_hw= beside it stays
+       undimmed: that column is the promise, this one is the permission.
+       Printed as a percent only when it IS one -- std::lround(NaN) is UB. */
     std::string attLim;
     if(rcs_attitude_frac != 1.0) {
         attLim = " att_lim="
@@ -4113,25 +3822,17 @@ void Vehicle::applyThrustForce(double h) {
     assert(h > 0.0 && "thrust force needs the substep it is applied over");
     const glm::dvec3 com = comPos();
     glm::dvec3 ftotal(0.0);
-    /* TVC aims every nozzle at ONE lateral direction in the root part's
-       frame (the frame rcsWorldDir uses): a ring of surface-mounted engines
-       then ADDS pitch authority instead of coupling stick pitch into a roll
-       couple around the ring. Where that direction comes from is no longer
-       this mixer's business: actuateAttitude() split ONE demanded torque
-       between the drums and the gimbals earlier in this same substep, so the
-       stick and the autopilot come through the same door (#425 step D), and the
-       clamp below bounds the TVC half at each engine's own stop -- which is what
-       #420 (SAS budgeting TVC as if the stick were not sitting on it) reduces to.
-       The drums' half is bounded elsewhere, per line, by actuators.h actuatorSolve.
-       No EC/wheel gate: a
-       mechanical gimbal works when the power is dead. No stick recenters, so a
-       coasting ship settles.
-       Sign per engine: a deflection of shared lateral L levers an engine at
-       height h (along the stack axis) by torque ~ -h * (shipZ x L), so engines
-       on the far side of the COM (reversed engines in a docked pair, upper
-       stages above COM mid-burn) must deflect OPPOSITE for their torques
-       to add instead of fight. Ring symmetry is untouched: same-height
-       engines share the sign. */
+    /* TVC aims every nozzle at ONE lateral direction in the root part's frame
+       (the frame rcsWorldDir uses): a ring of surface-mounted engines then ADDS
+       pitch authority instead of coupling into a roll couple. The direction comes
+       from actuateAttitude(), which split ONE demanded torque between drums and
+       gimbals earlier in this substep (#425 step D); the clamp below bounds the
+       TVC half at each engine's stop. No EC/wheel gate: a mechanical gimbal
+       works when the power is dead.
+       Sign per engine: a shared lateral L levers an engine at height h by
+       torque ~ -h * (shipZ x L), so engines on the far side of the COM must
+       deflect OPPOSITE for their torques to add. Same-height engines share the
+       sign. */
     const Part *tvcRef = attitudeRef();
     const glm::dvec3 shipZ = (tvcRef != nullptr) ? partAxis(tvcRef, 2) : glm::dvec3(0.0);
     for(Part *p : parts) {
@@ -4166,12 +3867,10 @@ void Vehicle::applyThrustForce(double h) {
         ftotal += ft;
         if(p->def->gimbal_max > 0.0) {
             /* #599: the N m this nozzle actually turned the hull with, off the same
-               force Bullet just got. An engine that is not armed, has not finished
-               swinging on its gimbal RATE, or is levershort of the budget shows up
-               here short, which is the point: the split's share would have read the
-               rating instead. Ungimballed engines are left out -- their thrust is not
-               steering however much it torques. See AttitudeAuthority's neighbour
-               AttitudeDelivery in vehicle.h. */
+               force Bullet just got. An engine not armed, still swinging on its
+               gimbal rate, or levershort of the budget shows up here short -- the
+               point is that the split's share would have read the rating instead.
+               Ungimballed engines are left out: their thrust is not steering. */
             attDel_.tvc += glm::cross(arm, ft);
         }
         if(recordForceVecs) {
@@ -4311,24 +4010,15 @@ bool Vehicle::airReadingAt(const Part *p, AirReading &out) {
 /* windVelRot -- the profile -> rot-frame helper -- lives up beside spawn_vehicle,
    which is the other place the air's velocity has to be composed by hand (#693). */
 
-/* THE one place the air's velocity enters the flow (#688). Every aero read, Mach, the
-   jet gate and #498's air-relative prograde marker take their flow from this call, so
-   the wind is authored as a velocity here and NEVER as a force term -- a fake force
-   would fly the hull as if the air stood still while its anemometer lied.
-   The answer is always v_ship - v_air, and the air's velocity has two terms that do not
-   both live in every frame:
-     co-rotation -- the ground dragging the air around with it. Zero by definition in
-       the rotating frame, so that half early-outs;
-     the WIND -- authored RELATIVE TO THE GROUND (atmo.h:WindLevel), so it is just as
-       live in the rotating frame. A hull parked on a wind-blowing world reads a
-       non-zero airspeed standing still, and is pushed DOWNWIND: subtracting is what
-       makes that true, since a wind blowing east makes an eastbound hull's airspeed
-       SMALLER (a tailwind) and a westbound one's larger (a headwind). Adding it swaps
-       headwind and tailwind and drags a parked hull upwind -- the mutation e2e
-       flight/688-wind-bends-airspeed is built to catch.
-   Above the air's top the profile HOLDS its last row rather than calming down, exactly
-   like the co-rotation term, which has never cut off at top() either; the density cuts
-   there, so nothing with a force behind it can tell. */
+/* THE one place the air's velocity enters the flow (#688). Every aero read, Mach,
+   the jet gate and the air-relative prograde marker take their flow from this
+   call, so the wind is authored as a velocity here and NEVER as a force term.
+   The answer is v_ship - v_air; the air's velocity is co-rotation (zero in the
+   rotating frame, so that half early-outs) plus the WIND, authored RELATIVE TO
+   THE GROUND (atmo.h:WindLevel) so it is just as live in the rotating frame.
+   Subtracting is what makes a parked hull on a wind-blowing world read a non-zero
+   airspeed and get pushed DOWNWIND. Above the air's top the profile HOLDS its last
+   row rather than calming down, like the co-rotation term. */
 glm::dvec3 Vehicle::airRelativeVel(const glm::dvec3 &com) {
     if(frame == nullptr || m_parent == nullptr
        || m_parent->rot_frame == nullptr) {
@@ -4342,13 +4032,11 @@ glm::dvec3 Vehicle::airRelativeVel(const glm::dvec3 &com) {
                                                 m_parent->surface.atmosphere.wind, com)
                         : GetVel();
     }
-    /* General case (#850): ship inertial velocity minus air inertial velocity,
-       in the ship's axes. The air co-rotates with the body and carries the
-       authored wind, both read at the ship's position in the ROT frame. This
-       covers the body's inertial frame AND a building bubble frame, whose
-       origin is not the body centre -- the shared-origin assert that used to
-       live here is exactly what a bubble breaks. For a body frame the two
-       root_vels cancel and this reduces to the old v - o*(omega x p + wind). */
+    /* General case (#850): ship inertial velocity minus air inertial velocity, in
+       the ship's axes. The air co-rotates with the body and carries the authored
+       wind, both read at the ship's position in the ROT frame. This covers the
+       body's inertial frame AND a building bubble frame, whose origin is not the
+       body centre. */
     const glm::dvec3 com_rot = frame->GetOrientRelTo(R) * com
                              + frame->GetPositionRelTo(R);
     glm::dvec3 v_air_rot = glm::cross(R->omega(), com_rot);
@@ -4646,41 +4334,24 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         return sPos + sRot * p->localPos;
     };
     /* The body's spin, relative to frame S -- GetAngVelocity is already S-frame
-       and frame-relative (see the frame-change law, which subtracts the new
-       frame's omega), so vrel + w x r is the air-relative velocity of a point at
-       offset r. Same convention the chute harness uses below.
-       The exact sweep would be (w - THE AIR'S own rotation, expressed in S) x r,
-       because the atmosphere co-rotates with the body. There is nothing to drop in
-       the case that matters: aero runs inside the body's ROTATING frame for the
-       whole atmosphere shell (soiTarget puts the ship in rot_frame), where w is
-       already measured against the air and the correction is identically zero. It
-       is only non-zero if aero runs in the non-rotating SOI frame, and there
-       Kerbin's 2.9e-4 rad/s is at most 1.5e-3 m/s of sweep at r = 5 m. A wind
-       PROFILE shears the same way and harder: the #688 fixture's 20 m/s over 17 km
-       is 1.2e-3 s^-1, i.e. 6e-3 m/s across that same hull -- 0.015 % of q at
-       80 m/s, so the per-surface flow still treats the air as uniform, and a gust
-       model would be the thing that changes that, not this.
+       and frame-relative, so vrel + w x r is the air-relative velocity of a point
+       at offset r. The exact sweep would subtract the air's own rotation, but
+       aero runs inside the body's ROTATING frame for the whole atmosphere shell,
+       where w is already measured against the air and the correction is zero.
        Do NOT subtract the body's omega from w -- it is not in there. */
     const glm::dvec3 w = GetAngVelocity(hull);
-    /* A non-finite rate must not reach the law: it is silent if it does. Every
-       surface would read a NaN flow, partAero calls a NaN flow VALID (it only
-       tests length <= 0), and the airframe keeps simulating with NaN forces.
-       Nothing normal produces one, and nothing validates it either: save.cpp has
-       no isfinite anywhere, while a save carrying NaN cannot even be read (the
-       JSON parser refuses the literal). The realistic route is arithmetic that has
-       already diverged -- the #340 high-warp regime -- and the assert is there so
-       it announces itself here instead of a NaN ship drifting into a frame change. */
+    /* A non-finite rate must not reach the law: it is silent if it does -- every
+       surface reads a NaN flow and the airframe keeps simulating with NaN forces.
+       Nothing normal produces one and nothing validates it either; the realistic
+       route is arithmetic that has already diverged (#340 high-warp regime), so
+       the assert is there to make it announce itself. */
     assert(std::isfinite(w.x) && std::isfinite(w.y) && std::isfinite(w.z));
 
     /* One flow frame for every part (one rigid body). This is THE SHIP'S FRAME,
        asked the way every other consumer asks it (#571): attitudeRef()'s axes.
-       partRot(p) is exactly sRot * p->localRot, and sRot is already in hand, so
-       asking costs nothing that the old hand-rolled rootPart() version did not.
-       Ship-local axes: nose +Z, up +Y, and +X = up x nose, which faceAlong builds
-       on the PILOT'S LEFT (see the faceAlong comment above, and the bed turns that
-       are negated because of it). So the axis the aero ANGLES are measured against
-       is -X: `aeroRight` below. Getting this backwards is #1225 -- alpha stays
-       correct either way, so nothing but a sideslip readout ever says so. */
+       Ship-local axes: nose +Z, up +Y, and +X = up x nose is what faceAlong
+       builds on the PILOT'S LEFT. So the axis the aero ANGLES are measured
+       against is -X: `aeroRight` below. Getting this backwards is #1225. */
     const Part *ref = attitudeRef();
     const glm::dmat3 shipRot = (ref != nullptr) ? sRot * ref->localRot
                                                 : glm::dmat3(1.0);
@@ -4688,11 +4359,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     const glm::dvec3 right = shipRot[0];
     const glm::dvec3 up    = shipRot[1];
     const glm::dvec3 aeroRight = -right;
-    /* The same axes in the reference part's own local frame. The readout's build-fact questions (#485)
-       are asked here, once per pass, in these vectors rather than in the world ones, so
-       their answers are fixed at load. In world vectors the arithmetic is mathematically
-       the same but recomputed from sRot every substep, and a mount near the 45-deg tie
-       changes its mind with the ship's attitude -- see drag.h::surfaceReadoutFrame. */
+    /* The same axes in the reference part's own local frame: the readout's
+       build-fact questions (#485) are asked here once per pass in these vectors,
+       so their answers are fixed at load rather than recomputed from sRot every
+       substep -- a mount near the 45-deg tie would change its mind with the
+       ship's attitude (drag.h::surfaceReadoutFrame). */
     const glm::dvec3 shipLocalUp    = (ref != nullptr) ? ref->localRot[1] : glm::dvec3(0.0, 1.0, 0.0);
     const glm::dvec3 shipLocalRight = (ref != nullptr) ? ref->localRot[0] : glm::dvec3(1.0, 0.0, 0.0);
     lastUpVert = glm::dot(up, com / r);  // upright? (see lastUpVert)
@@ -4709,15 +4380,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                       && std::isfinite(fr.alpha) && std::isfinite(fr.beta)
                       && fr.v >= kAoAFlowFloor;
     /* Beta's own floor is not this one (#787). A hull parked nose-up in a wind has
-       plenty of flow -- several m/s, so the speed floor is nowhere near binding --
-       and that flow lies in the pitch plane, broadside to the nose, where the flow's
-       projection onto the nose-right plane collapses and atan2(right, nose) is left
-       resolving the integrator's 1e-5 m/s of jitter: -93, -160, +86 deg in three
-       samples, next to an AoA that never moved. Every READOUT that prints beta asks
-       this question; nothing that bills a force does, because the forces take their
-       angle from the flow vector itself rather than from this pair. The OSP_SHIP_DUMP
-       frame dump below is the one exception, and it prints the raw frame on purpose --
-       it is the dump you read to see what the flag was hiding. */
+       plenty of flow, and that flow lies in the pitch plane broadside to the nose,
+       where the projection onto the nose-right plane collapses and atan2 is left
+       resolving jitter. Every READOUT that prints beta asks this question; nothing
+       that bills a force does. The OSP_SHIP_DUMP frame dump is the one exception
+       and prints the raw frame on purpose. */
     lastDragBetaValid = lastDragAlphaValid && fr.betaValid;
     const glm::dvec3 vhat    = vrel / std::sqrt(v2);
     // The flow in S: area and dots are rotation-invariant, so rotate the flow, not the verts.
@@ -4739,77 +4406,49 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        airframe straight. */
     double formCdA = 0.0;
     double formCdArm = 0.0;
-    /* #1387: the same two bills as TORQUE over FORCE, per unit q, the way #1373 does for
-       the crossflow and hull-lift families. CpL=/FormCp= above are dot(r, nose): the
-       station the axial bill pushes at, which is what a static-margin argument adds but
-       is not the length that torque was bought with. For the axial family the gap is the
-       worst in the row, because this force points ALONG the flow: dot(r, nose) is then
-       mostly the component of the offset that turns nothing. Measured on the xr2's posed
-       polar (alpha 0, beta 0, rate 0): CpL +4.72 m against CpLArm 0.178 m, FormCp 3.77
-       against FormArm 0.113 -- a 26x and a 33x gap. The station is also blind to the
-       rotation it exists to explain: hold alpha at 0 and CpL is the same 4.7189026 m at
-       rate 0, 1, 2 and 4 rad/s while the real arm runs 0.178, 0.062, 0.301, 0.770 m and
-       tauP runs -12 758 -> -56 651 N m (#486's hull damping, visible in the lever and nowhere in
-       the station). They agree where the cp offset lies ACROSS the flow -- the tanker's posed
-       polar at alpha 90 reads CpL -0.0454 against CpLArm 0.045417072, and that is the corner
-       an earlier draft of this feature cited as the diverging one (flight/1387-b pins the
-       equality now) -- and they diverge head-on, where a static-margin argument is usually
-       made: the same hull at alpha 0 prints CpL +0.2076 beside a CpLArm of 4.24992781e-11,
-       a family that levers literally nothing. Two accumulators because two
-       columns print: the hull union's bill alone (beside CpL=) and that bill plus every
-       surface's own planform bill (beside FormCp=). */
+    /* #1387: the same two bills as TORQUE over FORCE, per unit q, the way #1373 does
+       for the crossflow and hull-lift families. CpL=/FormCp= above are dot(r, nose):
+       the station the axial bill pushes at, which is what a static-margin argument
+       adds but is not the length that torque was bought with. For the axial family
+       the gap is worst because this force points ALONG the flow: dot(r, nose) is
+       then mostly the component of the offset that turns nothing, and the station
+       is blind to the rotation it exists to explain. Two accumulators because two
+       columns print: the hull union's bill alone and that bill plus every surface's
+       own planform bill. */
     double axialHullBill = 0.0, axialFormBill = 0.0;
     glm::dvec3 axialHullF(0.0), axialHullTau(0.0);
     glm::dvec3 axialFormF(0.0), axialFormTau(0.0);
     /* The floors, in one place, because three sites read them (#1373): the armed()
-       lambda below, which all four Arm quotients go through, and the two Cp averages
-       further down.
-       kAeroBillResidue: a family's bill summed over its parts, in m2. Below this the bill
-       is sum-order residue rather than a force, and any quotient taken through it is
-       arithmetic over dust -- shipped content, not a fixture: the two-hull polar of
-       flight/1380-b bills BodyCdA 1.7e-16 at alpha 0 and its Arm quotient comes out a
-       plausible 0.15 m. A RELATIVE floor alone cannot catch that, because a dust bill
-       scales its own threshold down.
-       kAeroLineOfActionShare: how much of that summed bill has to survive as a NET force
-       before the family has one line of action to lever about. The measured bands sit by
-       the side/body quotient below. */
+       lambda below, and the two Cp averages further down.
+       kAeroBillResidue: a family's bill summed over its parts, in m2. Below this
+       the bill is sum-order residue rather than a force; a RELATIVE floor alone
+       cannot catch it because a dust bill scales its own threshold down.
+       kAeroLineOfActionShare: how much of that summed bill has to survive as a NET
+       force before the family has one line of action to lever about. */
     static constexpr double kAeroBillResidue = 1e-9;
     static constexpr double kAeroLineOfActionShare = 0.5;
-    /* "Armed" is one test, used by all four lever columns: the family's force sum passes
-       the residue floor AND more than kAeroLineOfActionShare of it survives as a NET
-       force. Under that the family has no single line of action to quote a length for,
-       and its Arm column dashes rather than printing arithmetic over a cancelling
-       denominator (#1373).
-       The first argument is SUM OF |force per unit q| over the family's own vectors -- not
-       "the family's printed bill column", which for hull lift is a SIGNED sum that can
-       cancel to nothing while real forces stand behind it (that is why that family passes
-       bodyBillAbs, accumulated separately, and not lastBodyCdA). Side and axial happen to
-       coincide with their printed columns. For the axial pair the second condition can
-       only ever bite through the sweep: at one flow every axial force is PARALLEL to every
-       other (their mutual offset is exactly what turns), so the net force is the force sum
-       -- ratio 1 -- and only w x r (#483, #486) can point two of them apart. */
+    /* "Armed" is one test, used by all four lever columns: the family's force sum
+       passes the residue floor AND more than kAeroLineOfActionShare of it survives
+       as a NET force. Under that the family has no single line of action to quote
+       a length for (#1373). The first argument is SUM OF |force per unit q| over
+       the family's own vectors -- not the family's printed bill column, which for
+       hull lift is a SIGNED sum that can cancel to nothing while real forces stand
+       behind it. For the axial pair the second condition can only bite through the
+       sweep: at one flow every axial force is parallel to the others, so only
+       w x r (#483, #486) can point two of them apart. */
     auto armed = [](double forceSumPerQ, double netF) {
         return forceSumPerQ > kAeroBillResidue
             && netF > kAeroLineOfActionShare * forceSumPerQ;
     };
 
     /* One projection for the whole ship, into ONE shared flow plane (#463): the
-       polygons can only be unioned if they share a 2-D basis, so the PLANE rotates
-       into each part rather than each part picking its own. Along with the polygons
-       this fills what each one brings to the bill (#945):
-        - cd, as it faces THIS flow direction (localRot[2] is the part's nose and
-          sRot preserves dots, so the compound-local direction is the right one);
-        - depth, how far upwind the part's hull reaches along the flow -- the larger
-          it is, the sooner the air meets it, which is how a strip of the silhouette
-          decides which part it belongs to;
-        - cp, where that part's silhouette pushes, in the COMPOUND's axes (#512's
-          arm: the centroid of the projected polygon, not the bolt that holds it).
-       Returns the number of polygons written. The vectors keep their capacity, like
-       the polygons themselves: a fresh slot would free the hull buffer projectHull
-       swapped into it (heaptrack 2026_11_06: +10,836 allocations per 20 s of
-       atmospheric flight). `rows`, when given, collects the per-part numbers the
-       OSP_SHIP_DUMP audit prints -- which cannot be laid out until the visible
-       areas exist, so the printing happens after the bill. */
+       polygons can only be unioned if they share a 2-D basis. Along with the
+       polygons this fills what each one brings to the bill (#945): cd as it faces
+       THIS flow direction, depth (how far upwind the part's hull reaches along the
+       flow), and cp (where that part's silhouette pushes, in the COMPOUND's axes).
+       Returns the number of polygons written. The vectors keep their capacity,
+       like the polygons themselves: a fresh slot would free the hull buffer
+       projectHull swapped into it. */
     struct SilDumpRow {
         const char *name;
         double mass, fwd, right, up, projA, cd, liftA, ctrlA, noseDot, depth;
@@ -4823,20 +4462,16 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         const double dl = glm::length(dirLocal);
         const glm::dvec3 dhat = dl > 0.0 ? dirLocal / dl : glm::dvec3(0.0);
         size_t n = 0;
-        /* The pointer twin is per PASS, not per slot (#1090). polys and atts
-           reuse their buffers -- that reuse is the whole point -- but after a
-           stage or undock SHRINKS `parts`, a reused slot can name a part this
-           ship no longer owns, and the copy below would credit the wrong Part
-           (or write into a retired one). Rebuilding the twin costs one pointer
-           push per body part, dwarfed by the projection beside it. */
+        /* The pointer twin is per PASS, not per slot (#1090): after a stage or
+           undock SHRINKS `parts`, a reused slot can name a part this ship no
+           longer owns. Rebuilding the twin costs one pointer push per body part. */
         aeroSilPartPtr.clear();
         for(Part *p : parts) {
             if(p->body == nullptr || p->body->hullVerts.empty()) { continue; }
             /* Stowed gear presents nothing to the air (#1305). The chart this pass
                caches is keyed to the flow direction and bumped by a generation in
-               setGearStowed, because the geometry fingerprint cannot see a latch
-               that changes which parts are projected rather than which parts there
-               are. */
+               setGearStowed -- the geometry fingerprint cannot see a latch that
+               changes which parts are projected. */
             if(gearHidden(p)) { continue; }
             /* #455: a lifting or steering part is not body. The chart's cells are
                the union this law charges, so the exclusion has to apply here too --
@@ -4871,11 +4506,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             const glm::dvec2 cpOff2 = silhouetteCpOffset2(poly, mount2);
             at.cp = p->localPos + cpOff2.x * pl.u + cpOff2.y * pl.w;
             /* The support of the part's hull along the flow: the forward-most
-               material, which is what the air reaches first. Mount plus extent --
-               taking the larger of the two instead is a real trap, and it picked the
-               longest part in every column rather than the nearest one. Cheap (the
-               verts are already hot from the projection) and better than the mount
-               alone, which says nothing about a cone's tip. */
+               material, which is what the air reaches first -- mount plus extent,
+               not the larger of the two (that picks the longest part, not the
+               nearest). Cheap: the verts are already hot from the projection. */
             const glm::dvec3 dirPart = glm::transpose(p->localRot) * dhat;
             const double mountD = glm::dot(p->localPos, dhat);
             double depth = mountD + glm::dot(p->body->hullVerts[0], dirPart);
@@ -4903,18 +4536,15 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         atts.resize(n);
         return n;
     };
-    // Node fill (#463, #945, #1090, #947): the whole bill at one flow direction, and
-    // the partition that accounts it by part, projected through that direction's own
-    // plane. The columns ride into the cache beside the scalars, which is what makes a
-    // chart HIT able to answer per part as well as per ship. The third column is each
-    // part's own shadow at that node (#947) -- the crossflow law's exposure discount.
-    // The fourth is the credit x the part's projected centroid (#1106): the product,
-    // not the centroid, so the blend stays linear and the parts' weighted sum IS the
-    // node's cpNum. Free: the centroid is already on the attachment and the credit
-    // already came out of the strip loop. The fifth (#635) is the same credit billed
-    // at the part's SUPERSONIC anchors; the node keeps both sets because the chart
-    // keys on direction and Mach is not a direction, and the caller mixes them once
-    // per substep -- linearly, so the partition sums stay the bill's own numbers.
+    // Node fill (#463, #945, #1090, #947): the whole bill at one flow direction,
+    // and the partition that accounts it by part, projected through that direction's
+    // own plane. The columns ride into the cache beside the scalars so a chart HIT
+    // can answer per part as well as per ship. Third column: each part's own shadow
+    // at that node (#947), the crossflow law's exposure discount. Fourth: the credit
+    // x the part's projected centroid (#1106) -- the product, so the parts' weighted
+    // sum IS the node's cpNum. Fifth (#635): the same credit billed at the part's
+    // SUPERSONIC anchors; the node keeps both sets because the chart keys on
+    // direction and Mach is not a direction.
     auto billAtS = [&](const glm::dvec3 &dirLocal, std::vector<double> &pv,
                        std::vector<double> &pcd, std::vector<double> &ppj,
                        std::vector<glm::dvec3> &pcp, std::vector<double> &pcdsup) {
@@ -4935,27 +4565,18 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         return nb;
     };
     /* How many silhouette nodes one substep may compute. A node is a whole
-       project-and-union pass -- 0.009 ms on a 13-part hull, but the union's
-       overlap prune is pair-wise, so it grows quadratically (0.58 ms at 200
-       parts) -- so filling all four corners of a fresh cell in one substep would
-       spike the frame the first time a ship bows into a new corner of its own
-       envelope; one per substep spreads it, and a 5 deg cell is still fully
-       filled within four substeps of arriving in it. Measured on the shipped jet
-       (13 parts, 336 hull verts): 6 s of level flight fills 9 nodes and hits
-       about 99% of its queries; a deliberate 14 s tumble that sweeps the chart
-       fills 88 and still answers about 10% of its queries with the exact union. */
+       project-and-union pass that grows quadratically with part count, so filling
+       all four corners of a fresh cell in one substep would spike the frame; one
+       per substep spreads it, and a 5 deg cell is fully filled within four substeps
+       of arriving in it. */
     static constexpr int kSilFillNodes = 1;
 
-    /* #1106: hull parts that OPT IN with body_lift also answer the CLa/SM pair,
-       not just the force. Their slope terms accumulate in the Form section below
-       -- beside the silhouette pass that supplies their `visible` and cp-product
-       columns -- and merge into the surfaces' npSum where the pair is published.
-       Declared here (function scope) because the accumulation and the merge sit in
-       different blocks; LiftSlopeSum::add keeps dlabs honest, so a hull whose
-       slope disagrees with the wings dashes the pair instead of averaging it
-       away. Induced= stays surfaces-only: a hull has no span to price (#556), and
-       the fold touches derivatives, never the force path or the #730 part
-       stamps. */
+    /* #1106: hull parts that OPT IN with body_lift also answer the CLa/SM pair, not
+       just the force. Their slope terms accumulate in the Form section below and
+       merge into the surfaces' npSum where the pair is published. LiftSlopeSum::add
+       keeps dlabs honest, so a hull whose slope disagrees with the wings dashes the
+       pair instead of averaging it away. Induced= stays surfaces-only: a hull has
+       no span to price (#556). */
     LiftSlopeSum hullSlope;
 
     // DRAG: AREA = the UNION of the parts' silhouettes facing the flow;
@@ -4965,22 +4586,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     // weathervanes into the flow AND the same term damps the swing (#486).
     {
         /* OSP_SHIP_DUMP: one design-audit dump of the whole ship as this pass sees
-           it (per-part arm, projected area, cd as it faces the flow), plus the cp
-           this pass computed. Throwaway instrumentation like AUDIO_DEBUG/PRECDBG: ONE
-           shot per process, for whichever Vehicle reaches the drag pass first, at
-           whatever attitude that happens to be -- not a per-ship readout. Columns are
-           mixed accountings on purpose and labelled: a part's mass is effectiveMass()
-           while the header is the compound body's, and SUM projA is the parts' areas
-           ADDED while the force below pays on unionA (their union), which on an
-           overlapping ship can be half of it. #945 adds `visA`: the part of that
-           projection the air still sees, which is the weight it now votes with. */
-        /* OSP_SHIP_DUMP_BETA moves the dump off the first substep (which is usually
-           a straight-and-level attitude where every hull projects symmetrically and
-           the cp question is invisible) to the first pass at AT LEAST that much
-           sideslip. It is a floor, not a target: a ship that never holds a steady
-           sideslip fires wherever it happens to cross it, which on the shipped beds
-           is a post-stall tumble (beta near 90). Read the alpha/beta header line
-           before trusting any column. */
+           it, plus the cp this pass computed. Throwaway instrumentation: ONE shot
+           per process, for whichever Vehicle reaches the drag pass first. Columns
+           are mixed accountings on purpose and labelled. #945 adds `visA`: the part
+           of that projection the air still sees. */
+        /* OSP_SHIP_DUMP_BETA moves the dump off the first substep to the first pass
+           at AT LEAST that much sideslip. It is a floor, not a target: a ship that
+           never holds a steady sideslip fires wherever it happens to cross it. Read
+           the alpha/beta header line before trusting any column. */
         static int aeroDump = getenv("OSP_SHIP_DUMP") != nullptr ? 1 : 0;   // 1 now, 2 pending, 0 done
         static const double dumpBeta = getenv("OSP_SHIP_DUMP_BETA")
             ? atof(getenv("OSP_SHIP_DUMP_BETA")) : 0.0;   // static: not a getenv+atof per substep
@@ -4991,35 +4604,23 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         if(aeroDump == 2 && std::fabs(fr.beta * rad2deg) >= dumpBeta) { aeroDump = 1; }
         else if(aeroDump == 1 && dumpBeta > 0.0
                 && std::fabs(fr.beta * rad2deg) < dumpBeta) { aeroDump = 2; }
-        /* The audit projects a silhouette, so it needs a flow to project ALONG. On a
-           substep with no usable direction the per-part rows would sum to a real
-           visA beside a unionA of 0.00 and a cp of the COM -- the same disagreement
-           #560 caught between a row's columns, one printf earlier -- so the audit
-           waits, exactly as the beta gate above waits for a real sideslip. */
+        /* The audit projects a silhouette, so it needs a flow to project ALONG. On
+           a substep with no usable direction the per-part rows would sum to a real
+           visA beside a unionA of 0.00 -- so the audit waits, exactly as the beta
+           gate above waits for a real sideslip. */
         const bool dumping = aeroDump == 1 && lastDragAlphaValid;
-        /* #1105: the crossflow half of this same audit prints from inside the pass below,
-           where its numbers are BUILT -- see the "[ship] side" block. Same latching flag
-           (aeroDump goes 1 -> 2 -> 1 as the beta gate opens and closes), same substep, so
+        /* #1105: the crossflow half of this same audit prints from inside the pass
+           below, where its numbers are BUILT. Same latching flag, same substep, so
            the two audits describe one attitude. */
         /* The ship's silhouette BILL: the area the air is stopped by, the cd mean
-           over that same area, and where it pushes -- all three from one place, all
-           three cached per flow DIRECTION (speed and density multiply the force,
-           they do not change its shape).
-           A HIT projects nothing. A MISS falls back to the exact bill over the
-           polygons this substep projects for itself, so a MISS cannot be wrong -- a
-           HIT is only as right as the key that found it, and a mis-keyed cell that
-           was already filled is invisible from here (#504: mutating the fold in
-           drag.h leaves every flight case green; only tests/test_drag.cpp dies).
-           The fallback is not free either -- a filling substep pays that exact pass
-           plus up to kSilFillNodes node passes, and the budget only decides how
-           quickly the cache stops being needed.
+           over that same area, and where it pushes -- all three from one place,
+           cached per flow DIRECTION (speed and density multiply the force, they do
+           not change its shape). A HIT projects nothing. A MISS falls back to the
+           exact bill over the polygons this substep projects for itself, so a MISS
+           cannot be wrong -- a HIT is only as right as the key that found it, and a
+           mis-keyed cell that was already filled is invisible from here (#504).
            A substep with no meaningful flow direction does not consult the chart at
-           all -- the same test the AoA readout uses (lastDragAlphaValid).
-           aeroFrame::valid only refuses v == 0, so a parked ship's jitter passes it,
-           and warming the table with those angles spends fills on a direction this
-           ship is not flying; the log then prints a concrete area for a row whose
-           angle it has just dashed. The audit forces the exact pass either way,
-           because its per-part columns do not exist on a HIT. */
+           all -- the same test the AoA readout uses (lastDragAlphaValid). */
         SilhouetteBill bill;
         std::vector<SilDumpRow> rows;
         bool fromChart = false;
@@ -5053,12 +4654,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                                    });
             }
             /* #1090: the exact pass bills WITH its partition columns out, not only
-               under the audit -- a MISS and a HIT now hand the same two columns to
-               the parts below, one computed and one blended. (The audit's per-row
-               visA reads the same array it always did.) #947 adds the third: each
-               part's OWN projected shadow, so the crossflow discount below means
-               the same thing on a HIT as on a MISS -- and cancels exactly on an
-               exposed part, since credits and shadow come from one polygon. */
+               under the audit -- a MISS and a HIT hand the same columns to the parts
+               below. #947 adds the third: each part's OWN projected shadow, so the
+               crossflow discount means the same thing on a HIT as on a MISS. */
             aeroSilPartVis.assign(aeroSilParts.size(), 0.0);
             aeroSilPartCdA.assign(aeroSilParts.size(), 0.0);
             aeroSilPartCdSupA.assign(aeroSilParts.size(), 0.0);
@@ -5081,37 +4679,19 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         lastDragArea = A_ship;
         /* #945: the coefficient and the centre of pressure are weighted by the area
            each part contributes to the UNION, not by each part's own projected area.
-           They used to be measured against different areas on purpose -- the force
-           paying on the union while the cd mean leaned on whichever part presented
-           the most material, hidden behind its neighbours or not. On
-           mars_explorer_mk1 that vote was 366.7 m^2 wide against a 79.0 m^2
-           silhouette, so the mean was mostly tanks arguing a cd the air cannot see.
            Crediting every strip of the silhouette to the upwind-most part that covers
            it makes the credits a partition of the area, so the denominator here IS
-           the area the force is billed on and the two halves cannot drift apart.
-           #635: WHICH anchors that air is actually paying for. The chart kept one
-           bill per anchor SET per node -- cdNum at the subsonic anchors, cdNumSup at
-           the supersonic ones -- because it is keyed on flow DIRECTION and Mach is not
-           a direction. This is where the two become the one number the force bills,
+           the area the force is billed on.
+           #635: WHICH anchor set that air is actually paying for. The chart keeps two
+           bills per node -- cdNum at the subsonic anchors, cdNumSup at the
+           supersonic ones -- because it is keyed on flow DIRECTION and Mach is not a
+           direction. This is where the two become the one number the force bills,
            over the same 0.75..1.25 band the slope law (#543 A5) and the surface wave
-           law (A5b) already own, so none of the three can disagree about where the
-           regime starts. The join is LINEAR, and the per-part columns below take this
-           same mix rather than their own, which is what keeps
-           SUM(part CdA) == cdNumShip at any airspeed.
-           The Mach is the free-stream one at the COM -- the same lastAirV / lastAirA
-           the --drag-log row prints as Mach= beside Cd=, so that row closes by hand:
-           take the printed Mach, read a part's two anchor sets, get the printed Cd.
-           Deliberately not the cp's LOCAL Mach (which the #486 sweep can move): the
-           hull bill is one number for one body, so its regime mix has to be one
-           number too, and a mix that varied per part would break the identity above.
-           The part card does NOT close the same way: it stamps lastFormMach, which is
-           the flow at cp, so on a spinning hull the Mach beside a card's CdA is not
-           the Mach that set its mix. Same for SideCdA. Both are the right sample for
-           the force at that point and the wrong one for this join.
-           For a part with no authored sup anchors the two sets are equal and this join
-           is the identity. That is NOT the catalogue's state any more: most body parts
-           declare the second set (#635), and the parts that do not are counted by name
-           in tests/test_aerosweep.cpp rather than here. */
+           law (A5b) already own. The join is LINEAR, and the per-part columns below
+           take this same mix, which keeps SUM(part CdA) == cdNumShip at any
+           airspeed. The Mach is the free-stream one at the COM, NOT the cp's LOCAL
+           Mach (which #486's sweep can move): the hull bill is one number for one
+           body. */
         const double hullMix = regimeMix(lastAirV * invAirA);
         const double cdNumShip = mixAnchor(hullMix, bill.cdNum, bill.cdNumSup);
         lastDragCd = (A_ship > 0.0) ? (cdNumShip / A_ship) : 0.0;
@@ -5144,15 +4724,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                 cpOffsetSum += rw.projA * offS;
                 cpOffsetMagSum += rw.projA * glm::length(offS);
                 /* #512: cpOff is how far this part's AREA sits from the bolt that
-                   holds it -- the cp's arm per part. Zero means the hull is centred
-                   on its mount and the mount says something; a third of a metre or
-                   more means the mount is not where the drag pushes.
-                   #635 caveat, before anyone reconciles this column with Cd=: the
-                   per-row `cd` is the SUBSONIC anchor blend (SilDumpRow carries one
-                   cd, taken at projection time), while the ship summary below prints
-                   the regime-MIXED lastDragCd -- and its "(was ...)" pair is the
-                   legacy own-area vote, a second axis of difference. Two ships' worth
-                   of meaning in one delta; read the regime off the --drag-log Mach
+                   holds it -- the cp's arm per part. #635 caveat: the per-row `cd`
+                   is the SUBSONIC anchor blend, while the ship summary prints the
+                   regime-MIXED lastDragCd -- read the regime off the --drag-log Mach
                    before blaming the partition. */
                 printf("[ship] %-16s m %7.1f fwd %6.2f right %6.2f up %6.2f"
                        " projA %5.2f visA %5.2f dep %7.2f cd %.2f liftA %.2f ctrlA %.2f"
@@ -5234,23 +4808,15 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             }
         }
         /* #1090: the partition onto the PARTS. Both columns are this substep's --
-           exact from the pass above on a MISS, blended from the chart's nodes on a
-           HIT -- and this is the hook the part window's Form row reads and what a
-           heating or stress law (#553's energy hook, exact per surface and zero
-           for a body) is meant to grow into. The watt share splits the hull's own
-           bill by credit: q x |vp| at the cp -- the very flow fdrag was built
-           from -- times the global cd multiplier times this part's visible x cd,
-           so the body parts' watts SUM to the hull's ALONG-FLOW drag power and an
-           occluded part quotes 0 exactly the way it votes 0. Since #947 the hull
-           also dissipates its crossflow normal force (q x sideCdA x |vp_perp| at
-           each part), which is NOT in this trio -- these columns answer "what did
-           the air pay pushing against this part's shadow", not total aero watts;
-           a heating law that wants every watt has to add the side bill (#1104)
-           and, since #1097, the body-lift bill (zero work against the part's own
-           flow by construction, nonzero against the ground when wind moves the
-           air underneath it).
-           Only a billed substep writes; the pass-start sweep zeroes when there
-           is no usable flow. */
+           exact on a MISS, blended from the chart's nodes on a HIT. The watt share
+           splits the hull's own bill by credit: q x |vp| at the cp times the global
+           cd multiplier times this part's visible x cd, so the body parts' watts SUM
+           to the hull's ALONG-FLOW drag power and an occluded part quotes 0 exactly
+           the way it votes 0. Since #947 the hull also dissipates its crossflow
+           normal force, which is NOT in this trio; a heating law that wants every
+           watt has to add the side bill (#1104) and the body-lift bill (#1097).
+           Only a billed substep writes; the pass-start sweep zeroes when there is
+           no usable flow. */
         if(lastDragAlphaValid) {
             assert(aeroSilPartPtr.size() == aeroSilPartVis.size()
                    && aeroSilPartVis.size() == aeroSilPartCdA.size()
@@ -5269,14 +4835,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             lastFormMach = flowMach(lfCp, invAirA);
             double sideArmCdA = 0.0;
             double bodyArmCdA = 0.0;
-            /* #1373: the two aero families' force and torque, per unit q (m2 and m3, not
-               N and Nm), so the floors below stay in area units and the air's density
-               cannot move the quotient. The printed Arm is |torque| / |force|: the length
-               the row's torque was bought with, where the signed Cp columns above print
-               only dot(r, nose). NOT |sum(bill x r)| / sum bill, which is the obvious
-               repair and the wrong one -- on the tanker broadside bed that reads 1.48 m
-               where the torque says 0.042 m, because the spread lies along a flow it
-               cannot turn. docs/aero.md carries the definition and the figures. */
+            /* #1373: the two aero families' force and torque, per unit q (m2 and m3,
+               not N and Nm), so the floors below stay in area units and the air's
+               density cannot move the quotient. The printed Arm is |torque| / |force|
+               -- NOT |sum(bill x r)| / sum bill, which is wrong because the spread can
+               lie along a flow it cannot turn. docs/aero.md carries the definition. */
             glm::dvec3 sideForce{0.0, 0.0, 0.0};
             glm::dvec3 sideTorque{0.0, 0.0, 0.0};
             glm::dvec3 bodyForce{0.0, 0.0, 0.0};
@@ -5284,17 +4847,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             double bodyBillAbs = 0.0;  // sum of |body bill|, the body Arm's floor
             double jetCapture = 0.0;   // [m2] of intake the flow actually reaches (#1207)
             /* #1105: THE AUDIT ROWS PRINT AFTER THE LOOP, straight from the Part columns
-               the loop just wrote -- the same floats the part window prints, so the dump
-               and the card cannot disagree. What the ship columns never gave: `refused`
-               is the fraction of the part's own shadow the union hid (the discount that
-               keeps the axial and crossflow bills from charging one flank twice),
-               `sideCdA` what that leaves it to lever sideways, `arm` the station SideCp=
-               weights it by -- so "is my engine adding weathervane or stealing it?" is a
-               sign and a multiplication, not a diff between two flights. A row at
-               refused 0.00 / sideCdA 0.00 is one of #947's three declines: exposed (the
-               axial bill already paid that flank), edge-on enough that its own
-               projection collapsed -- refused then measures nothing -- or no authored
-               drag_side. */
+               the loop just wrote, so the dump and the part card cannot disagree.
+               `refused` is the fraction of the part's own shadow the union hid;
+               `sideCdA` what that leaves it to lever sideways; `arm` the station
+               SideCp= weights it by. A row at refused 0.00 / sideCdA 0.00 is one of
+               #947's three declines: exposed, edge-on, or no authored drag_side. */
             for(size_t i = 0; i < aeroSilPartPtr.size(); i++) {
                 Part *p = aeroSilPartPtr[i];
                 assert(p->owner == this);   // the twin was rebuilt THIS pass; a
@@ -5326,71 +4883,36 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                 }
                 /* #947: THE CROSSFLOW NORMAL FORCE. The union bill charges a part
                    only where the air MEETS it; a body hidden behind another along
-                   the flow was billed nothing at all -- not for its frontal disc
-                   (correct, the air never reaches it) nor for the length of flank
-                   the air slides along (wrong: a cylinder in crossflow makes a
-                   normal force proportional to L x D, and a stacked rocket has
-                   nothing aft pushing back, so the hull lever pointed the nose
-                   further into the flow: CpL +3.7 m on the ascending
-                   mars_explorer_mk1). This pays the missing half, per part, at the
-                   part's own mount:
+                   the flow was billed nothing for the flank the air slides along
+                   (a cylinder in crossflow makes a normal force ~ L x D). This pays
+                   that missing half per part at the part's mount:
                      F = cn x q x (side strip) x (fraction of its shadow refused)
-                   -- strip from the mesh box (drag.h::sideStripCdA; 2 L D
-                   sin(alpha) for a round body, so the sin kernel is in the
-                   geometry and not multiplied twice), discounted by visible/ownProj
-                   from this pass's columns. The discount is the anti-double-count:
-                   an exposed part already paid its flank in the axial bill (its
-                   shadow, at the cdSide share of partCd), so it nets nothing here
-                   -- both columns come from the same polygons and blend with the
-                   same weights, so the cancellation survives a chart HIT too. It
-                   cancels to WITHIN the sum order, not bit-exactly: ownProj is a
-                   shoelace of the part polygon while visible is the union's strip
-                   sum of it, and the two can disagree by ~1e-16 of area. The
-                   refused-fraction floor (ownProj - visible > 1e-12 x ownProj)
-                   is what turns that residue into nothing
-                   rather than a noise-sized bill whose lever (a ratio of two
-                   noises) would print as a plausible arm in the log.
-                   cn reuses the authored drag_side (a broadside cylinder's drag
-                   coefficient IS its normal-force coefficient); the direction is
-                   the flow-perpendicular component of the part's own axis,
-                   opposing how the part slides sideways through the air. Like the
-                   surfaces (#483), this answers the flow AT THE PART -- pitch and
-                   yaw rotation sweep each flank through the air, and a distributed
-                   normal force finally damps that swing the way fins do. Since #635
-                   it reads that anchor MIXED across the regime band, like every body
-                   CD this pass bills -- not like #1097's body_lift, which has no
-                   regime law yet, so the #1107 lift/drag pair (BodyCdA against
-                   SideCdA) stays quoted at the SUBSONIC anchors even here: if a family
-                   authors *_sup, that pairing arithmetic has to be re-solved at the
-                   regime being quoted rather than left behind. A broadside cylinder's
-                   normal-force coefficient is precisely where Newtonian theory is most
-                   trustworthy
-                   above the sound bar (1.17-1.33 PHYSICAL measured over the shipped
-                   meshes; the authored 0.8-1.1 subsonic is 0.96-1.32 once drag_cd
-                   bills it, so the two halves of that comparison meet on one scale).
-                   It is NOT merged into
-                   CpL/FormCp: two perpendicular lines of action cannot
-                   share one CdA-weighted lever, so the log gets its own
-                   SideCdA=/SideCp= pair. Lateral occlusion (flanks shielded SIDE
-                   ways, asparagus bundles) is knowingly unmodeled -- a second
-                   projection pass, filed in the ticket as a follow-up. One honest
-                   asymmetry: the block rides the hull's lastDragAlphaValid gate,
-                   which reads the flow at the COM, because the same cached columns
-                   need a valid AeroFrame to exist; a hull tumbling fast in nearly
-                   still air damps through its surfaces (#483 asks only lf.vp2 > 0)
-                   but bills no hull normal force. */
+                   -- strip from the mesh box (drag.h::sideStripCdA), discounted by
+                   visible/ownProj from this pass's columns. The discount is the
+                   anti-double-count: an exposed part already paid its flank in the
+                   axial bill, so it nets nothing here (the cancellation survives a
+                   chart HIT because both columns come from the same polygons). The
+                   refused-fraction floor turns the ~1e-16 residue into nothing
+                   rather than a noise-sized bill. cn reuses the authored drag_side;
+                   the direction is the flow-perpendicular component of the part's own
+                   axis. Since #635 it reads that anchor MIXED across the regime band;
+                   the #1107 lift/drag pair stays quoted at the SUBSONIC anchors. It
+                   is NOT merged into CpL/FormCp: two perpendicular lines of action
+                   cannot share one CdA-weighted lever. Lateral occlusion is knowingly
+                   unmodeled. The block rides the hull's lastDragAlphaValid gate,
+                   which reads the flow at the COM, because the law needs a valid
+                   AeroFrame to exist; a hull tumbling fast in nearly still air damps
+                   through its surfaces but bills no hull normal force. */
                 if(p->def == nullptr) { continue; }
                 const bool wantsSide = (aeroSilPartProj[i] > 1e-9)
                     && (aeroSilPartProj[i] - aeroSilPartVis[i]
                         > 1e-12 * aeroSilPartProj[i]);   // relative floor: exposed
                                                          // parts cancel to ~1e-16
                 /* The difficulty scale spent ONCE, at the foot of this part's lift bill,
-                   so the force below and the slope beside it read the same number: they
-                   are one law differentiated (#1106's pair), and a knob that scaled one
-                   would leave the log quoting a static margin the hull is not flying.
-                   def->body_lift itself stays the authored fact -- the pair test and the
-                   generator's band files read that, which is the point of the knob being
-                   a runtime scale rather than a re-author. */
+                   so the force below and the slope beside it read the same number:
+                   they are one law differentiated (#1106's pair). def->body_lift
+                   itself stays the authored fact; the knob is a runtime scale, not a
+                   re-author. */
                 const double blift = p->def->body_lift * hull_lift_scale;
                 const bool wantsLift = (blift != 0.0)
                                        && (aeroSilPartVis[i] > 1e-9);   // m2, same
@@ -5402,52 +4924,29 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                 if(wantsLift) {
                     /* #1097: THE HULL'S OWN NORMAL FORCE -- the Shuttle's reentry
                        trim, the only lift a wingless hull can ever make. The law is
-                       drag.h::bodyLiftForce: bodyLiftCdA (cl x visible x cos a)
-                       times (axisW - uhat cos a); magnitude q cl visible sin a
-                       cos a, zero axial, zero broadside, the authored SIGN picking
-                       the side against the part's +z. The direction is
-                       perpendicular to the FLOW -- deliberately NOT #947's perp,
-                       which is perpendicular to the AXIS -- and it gates on the
-                       VISIBLE fraction where the law below gates on the REFUSED
-                       fraction: complementary gates on one polygon, NOT one shared
-                       area measure (a strip and a silhouette are different numbers
-                       for the same box), so a half-shielded opted-in part takes
-                       BOTH bills at once and that sum is a decision, pinned in the
-                       bench, not an accident. The kernel runs LIVE off the cached
-                       visible column because on a chart HIT projectSilhouette does
-                       not run.
+                       drag.h::bodyLiftForce: magnitude q cl visible sin a cos a,
+                       zero axial, zero broadside, the authored SIGN picking the side
+                       against the part's +z. The direction is perpendicular to the
+                       FLOW -- deliberately NOT #947's perp, which is perpendicular
+                       to the AXIS -- and it gates on the VISIBLE fraction where the
+                       crossflow law gates on the REFUSED fraction: complementary
+                       gates, so a half-shielded opted-in part takes BOTH bills and
+                       that sum is a decision, not an accident. The kernel runs LIVE
+                       off the cached visible column because on a chart HIT
+                       projectSilhouette does not run.
                        #1106: it acts at the part's PROJECTED CENTROID, not the
-                       bolt -- aeroSilPartCp / aeroSilPartVis is the per-part cp,
-                       blended on a HIT exactly as the ship-level cpNum is, and the
-                       weighted sum of the parts' copies IS that cpNum. The flow
-                       sample moves with the force (#486's doctrine: force, lever
-                       and flow answer one point; sampling at the bolt and pushing
-                       at the centroid is the same class of error #486 fixed) --
-                       and so does the vp2 gate: a spinning hull whose sweep
-                       cancels the COM flow AT the bolt can now lift (or stop
-                       lifting) where #1097 said the opposite. That is the
-                       one-point consequence, not a regression. What
-                       the projection cannot recover is the ALONG-FLOW component --
-                       the centroid lives in the flow plane on the mount's station
-                       (#512's caveat: ~0.1% of the sweep term for shipped hulls,
-                       ~10% for a 4 m plate at 1 rad/s -- that figure was measured on
-                       the pre-#1231 flat plate, 4.0 x 1.6 x 0.5 m; the chined hull
-                       that replaced it spans the same 4.0 m and is 2.2 x 0.6 the
-                       other way, so the same order holds, and nobody has re-measured
-                       it). #947's side force keeps
-                       its mount; moving that arm too is #513's family decision,
-                       not this block's.
-                       The slope of this same vector law folds into CLa/SM below
-                       (hullSlope); Induced= and the #730 part stamps stay out --
-                       body parts never join the SURFACE lift systems. */
+                       bolt, and the flow sample moves with the force (#486's
+                       doctrine). The projection cannot recover the ALONG-FLOW
+                       component; #947's side force keeps its mount. The slope of
+                       this same vector law folds into CLa/SM below (hullSlope);
+                       Induced= and the #730 part stamps stay out -- body parts never
+                       join the SURFACE lift systems. */
                     const double vis = aeroSilPartVis[i];
                     const glm::dvec3 axisW = sRot * p->localRot[2];
                     /* wantsLift floors vis at 1e-9 m2, but it is the BLEND that
-                       bounds the quotient, not the floor: the numerator is a
-                       different column than the denominator, and only the
-                       weights' non-negativity and unit sum keep
-                       |sum w x vis x cp| <= max|cp| x vis. An auditor changing
-                       the kernel needs that property, not the floor. */
+                       bounds the quotient, not the floor: only the weights'
+                       non-negativity and unit sum keep |sum w x vis x cp| <= max|cp|
+                       x vis. An auditor changing the kernel needs that property. */
                     const glm::dvec3 rCp =
                         (sPos + sRot * (aeroSilPartCp[i] / vis)) - com;
                     const LocalFlow lfL = localFlow(vrel, w, rCp, rho);
@@ -5529,15 +5028,13 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                     const glm::dvec3 perp = uhat - axisW * glm::dot(axisW, uhat);
                     const double perp2 = glm::length2(perp);
                     if(perp2 > 1e-12) {   // sliding axis-first: no crossflow
-                        /* #1105: written INSIDE both gates, beside the += it mirrors, so
-                           sum(sideCdA) == lastSideCdA holds by construction and not by
-                           luck of the fixture. A part 1e-6 rad off its own axis still has
-                           strip area and refused shadow, so a write out by the other
-                           #1105 line would publish a CdA for a force perp2 has just
-                           rejected -- small, invisible at %.2f, and exactly the sort of
-                           column that quietly stops adding up. refused, by contrast, is a
-                           MEASUREMENT: it prints even where nothing was billed, which is
-                           the whole point of the hides column. */
+                        /* #1105: written INSIDE both gates, beside the += it mirrors,
+                           so sum(sideCdA) == lastSideCdA holds by construction. A
+                           part 1e-6 rad off its own axis still has strip area and
+                           refused shadow, so a write out by the other #1105 line
+                           would publish a CdA for a force perp2 has just rejected.
+                           refused, by contrast, is a MEASUREMENT: it prints even
+                           where nothing was billed. */
                         p->sideCdA = (float)cda;
                         // #1373: the same force split at the q, so the Arm pair below
                         // can carry the direction (which per part follows this part's
@@ -5572,44 +5069,25 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             /* #1373: how long the lever IS, per family, beside the signed stations above.
                Cp is dot(r, nose): a station AHEAD of the COM, which is what a stability
                argument adds but is not the length a torque was bought with. Arm is this
-               family's torque over its own force, so multiplying back by q gives that
-               family's share of the row's |tau| -- when q is uniform across the family and
-               its parts push the same way, both of which the per-part localFlow sweep
-               (#483) and a couple-dominated pose can break. It is NOT a magnitude of the
-               offsets: that counts the part of an offset lying ALONG the flow, which turns
-               nothing, and on the tanker broadside bed reads 1.48 m where the torque says
-               0.042 m. And no |Cp| <= Arm identity: the pair mostly agrees and separates
-               with attitude (the one-hull fixture in tests/test_aerosweep.cpp at alpha -60
-               prints BodyCp -1.00 against BodyArm 0.19). docs/aero.md carries the full
-               definition and the measured figures; this is the accumulator's half. */
+               family's torque over its own force. It is NOT a magnitude of the offsets:
+               that counts the part of an offset lying ALONG the flow, which turns
+               nothing. docs/aero.md carries the full definition; this is the
+               accumulator's half. */
             const double sideNetF = glm::length(sideForce);
             const double bodyNetF = glm::length(bodyForce);
             assert(sideNetF <= lastSideCdA + 1e-9);
             assert(bodyNetF <= bodyBillAbs + 1e-9);
             /* The floors, and why the Arm dashes rather than reading 0.00 when they bite.
-               (a) The same 1e-9 m2 RESIDUE floor the two Cp columns above use. A bill of
-                   sum-order dust arms a quotient of dust: the two-hull polar of
-                   e2e/cases/flight/1380-b bills BodyCdA 1.7e-16 at alpha 0 and that
-                   quotient is 0.15 m -- a lever out of nothing. A RELATIVE floor alone
-                   does not catch this, because a dust bill scales its own threshold down.
+               (a) The same 1e-9 m2 RESIDUE floor the two Cp columns above use: a bill of
+                   sum-order dust arms a quotient of dust, and a RELATIVE floor alone
+                   does not catch it because a dust bill scales its own threshold down.
                (b) A RELATIVE floor on top of it: the quotient is over the NET force, and
-                   it is a lever only while the family has one line of action. On the xr2
-                   polar at alpha 0 / beta 0 / rate +1 rad/s the crossflow bills 0.595 m2
-                   and only 0.262 m2 (44%) survives as a net force, so 2.197 m3 over that
-                   prints 8.39 m of "lever" beside SideCp -1.91. Half the bill is the line,
-                   and the line is a judgement rather than a gap in the data. Measured over
-                   EVERY aero pass of three beds, net force over bill: 947-a's 96 214 passes
-                   split 95 151 at 0.95 or better (max 1.0000) / 990 in between / 73 under
-                   half (min 0.041); the tanker broadside bed's 8667 split 8602 / 37 / 28
-                   (min 0.097); that xr2 polar's four unfloored rows sit 0.956..0.970 against
-                   the floored row's 0.440. Substeps fill the continuum and most of them are
-                   never printed, which is exactly why the answer is a DASH and not a number:
-                   0.00 stays reserved for what it means -- this family's torque is nil
-                   against its own force. Same precedent as lastStaticValid: surfaces that
-                   cancel each other have no margin to quote and the log dashes it.
-               lastSideCdA is the side family's sum of magnitudes (every term is
-               non-negative), which the assert above pins; the body bill is SIGNED and can
-               cancel, so its denominator is the separate sum of |bill|. */
+                   it is a lever only while the family has one line of action. The answer
+                   is a DASH rather than a number because substeps fill the continuum and
+                   most are never printed; 0.00 stays reserved for "this family's torque
+                   is nil against its own force". Same precedent as lastStaticValid.
+               lastSideCdA is the side family's sum of magnitudes; the body bill is
+               SIGNED and can cancel, so its denominator is the separate sum of |bill|. */
             lastSideArmValid = armed(lastSideCdA, sideNetF);
             lastBodyArmValid = armed(bodyBillAbs, bodyNetF);
             lastSideArm = lastSideArmValid
@@ -5618,27 +5096,16 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                 ? (glm::length(bodyTorque) / bodyNetF) : 0.0;
             /* #1207: m2 of air-breathing intake the flow actually reaches on this hull
                this pass -- each engine's authored mouth times its own exposure above.
-               A shipped XR-2 quotes its full 0.35 m2 to the thrust law no matter that
-               its nacelle sits behind pod and tank; this column is the same mouth asked
-               where the air is, and it is what [drag] JetA= prints. Nothing bills on it
-               yet: the exposure LAW is the half of #1207 that waits on #1236, because a
-               rule that can take a flagship's engine away should not land on an
-               airframe that is already flying in a 4.8 km limit cycle. */
+               Nothing bills on it yet: the exposure LAW is the half of #1207 that
+               waits on #1236. */
             lastJetCaptureArea = jetCapture;
             if(dumping) {
                 /* The rows the ship columns cannot give, read back off the Part columns
-                   the loop above wrote -- the same floats the part window prints, so the
-                   dump and the card cannot disagree. It prints HERE and not as two more
-                   columns on the silhouette rows above because those rows run BEFORE this
-                   pass, and the pass-start sweep has already zeroed these columns:
-                   appended there, every one would print 0.00.
-                   `arm` is metres ahead of the COM (+) along the nose, the same
-                   weighting SideCp= uses; the force itself points with the part's
-                   sideways slide, so the weathervane verdict is this row's sign times
-                   that direction -- which is why no word is printed here claiming one.
-                   The SUM line is the audit checking itself: the parts' sideCdA add to
-                   the SideCdA= a --drag-log row prints for this same substep, so a part
-                   the loop skipped shows up as a disagreement rather than a quiet zero. */
+                   the loop above wrote, so the dump and the card cannot disagree. It
+                   prints HERE and not on the silhouette rows above because those run
+                   BEFORE this pass and the pass-start sweep has already zeroed these
+                   columns. The SUM line checks itself: the parts' sideCdA add to the
+                   SideCdA= a --drag-log row prints for this same substep. */
                 printf("[ship] side audit, this substep: refused = fraction of the part's"
                        " own shadow the union hid; sideCdA = what that left it to lever"
                        " sideways (drag_side x strip x refused, and only where the part"
@@ -5667,21 +5134,12 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        mesh happens to throw at the flow, and AT ITSELF rather than at the hull's
        center of pressure. Three things change and they are one change:
         - the AREA is the planform (lift_area / control_area), the same number the
-          lift law below is paid on. A wing edge-on is 0.4 m2 of mesh and 8 m2 of
-          wing; the 8 is the one that means something, and charging the projection
-          instead was the double bill this issue is about.
-        - the COEFFICIENT is the plate's own shape drag (drag.h::surfaceFormCdA) read
-          at the flow the surface itself stands in (#483): chordwise that is the
-          authored profile cd, out of its plane the surface pays its planform as the
-          plate it is, and spanwise it pays its edge (thickness x chord off the mesh
-          box), which is #559 fixing #455's one-axis blend. There is deliberately no
-          alpha-linear plate term here on top of the induced term below -- turning the
-          flow downward is charged once, as inducedCd.
-        - the PLACE is the mount, answering to w x r there. A surface the airframe
-          rotates through the air therefore damps the rotation on its own; the hull
-          term cannot do that for a surface, because it answers at one cp for the
-          whole ship (#486). On the jet that is the difference between 15 m2 of
-          stalled wing pushing on nothing and pushing 3 m off the roll axis. */
+          lift law below is paid on; charging the projection was the double bill.
+        - the COEFFICIENT is the plate's own shape drag (drag.h::surfaceFormCdA)
+          read at the flow the surface itself stands in (#483). There is deliberately
+          no alpha-linear plate term on top of the induced term below.
+        - the PLACE is the mount, answering to w x r there, so a surface the airframe
+          rotates through the air damps the rotation on its own (#486). */
     {
         for(Part *p : parts) {
             if(p->def == nullptr) { continue; }
@@ -5698,23 +5156,17 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             const LocalFlow lf = localFlow(vrel, w, ri, rho);
             if(!(lf.vp2 > 0.0)) { continue; }
             const double vpl = std::sqrt(lf.vp2);
-            /* cd at the surface's OWN incidence, not the COM's: the sweep that
-               makes this law damp a rotation also tilts the flow this part sees.
-               The rotation matters twice over here. lf.vp is an S-frame vector and
-               the plate's axes are as their author declared them, which are
-               SHIP-LOCAL -- so the flow comes to them, not the other way round (the
-               hull loop above does the same with vhatS = transpose(sRot) * vhat, and
-               getting this backwards reads a ship's cd off its attitude relative to
-               the world rather than relative to its own air: measured 0.633 against
-               a true 1.000 on a jet flying dead straight down its own nose). */
+            /* cd at the surface's OWN incidence, not the COM's: the sweep that makes
+               this law damp a rotation also tilts the flow this part sees. lf.vp is
+               an S-frame vector and the plate's axes are SHIP-LOCAL, so the flow comes
+               to them -- getting this backwards reads a ship's cd off its attitude
+               relative to the world rather than its own air. */
             const glm::dvec3 flowLocal = glm::transpose(sRot) * (lf.vp / vpl);
             /* A plate has three ways to meet the flow and they are three different
                areas (#559): chordwise it pays its profile cd on the planform, out of
                its plane it pays the planform as a flat plate, and along its SPAN it
-               pays the thickness x chord its mesh actually throws that way. Which of
-               X or Y is the normal comes off the mesh box, so a wing (normal up) and a
-               fin (normal sideways) both read honestly and a builder who authors the
-               planform the other way round still gets the right shape drag. */
+               pays the thickness x chord its mesh throws that way. Which of X or Y is
+               the normal comes off the mesh box. */
             const glm::dvec3 plateNormal = (d->meshNormalAxis() == 0) ? p->localRot[0]
                                                                      : p->localRot[1];
             /* #543 A5b: the same one-read-per-surface rule A5 used for the slope. This
@@ -5741,29 +5193,17 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             /* The watts that bill is taking from THIS surface (#730): q x CdA x the
                flow speed at the mount -- |fprof| x vpl, so it cannot disagree with the
                force two lines up. This is the one aero number the [drag] row cannot
-               answer: a 16 m span puts its two tips metres apart in q (measured on the
-               shipped skiff: 35 Pa vs 750 Pa), and the hull's silhouette is one
-               ship-wide figure with no part to charge. Most of these watts end up in
-               the wake rather than in the material, which is precisely why this row is
-               a power and not a temperature -- an authored share is what a heat budget
-               would need before it could spend them (#728). The induced half of the same
-               bill joins per sample in applyInducedDrag, and the peak folds once both
-               are in. */
+               answer: the hull's silhouette is one ship-wide figure with no part to
+               charge. Most of these watts end up in the wake rather than in the
+               material, which is why this row is a power and not a temperature (#728).
+               The induced half joins per sample in applyInducedDrag. */
             p->aeroDragWatts = (float)(lf.q * cda * vpl);
             /* #732: the row gate is the BILL, not the lift frame. A plate broadside to
-               the flow has no usable lift frame -- partAero() refuses it, so the lift
-               loop below never runs for this part -- while this block is charging its
-               planform as a flat plate, which is the widest bill a surface ever pays.
-               Quoting no row there left a hole in the claim the row exists to support
-               (flight/730: add the parts back up and you get Profile= plus Induced=),
-               and a part window on such a fin read "drag power -" at the moment it was
-               spending the most. q and Mach need the flow, not the frame, so they come
-               along; the ANGLE does not, because flow along a plate normal has no
-               incidence rather than zero incidence, so this block simply never raises
-               the angle flag. The later passes still call surfaceAlphaDegForReadout()
-               for an unusable frame and get a bare 0.0 back; what discards it is
-               stamping the flag from pa.valid beside it (drag.h calls quoting that 0.0
-               "a lie", and it cannot tell the two apart on the number alone). */
+               the flow has no usable lift frame -- partAero() refuses it -- while this
+               block is still charging its planform as a flat plate. q and Mach need
+               the flow, not the frame, so they come along; the ANGLE does not, because
+               flow along a plate normal has no incidence, so this block never raises
+               the angle flag. */
             p->aeroQ = (float)lf.q;
             p->aeroMach = (float)mach;
             p->aeroValid = true;
@@ -5772,17 +5212,10 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                anywhere near it. */
             formCdA += cda;
             formCdArm += cda * glm::dot(ri, nose);
-            /* #1387: the same bill per unit q for the FormArm column. fprof is
-               -vhat_local x (lf.q x cda), so |fprof / lf.q| IS cda -- the same number
-               formCdA two lines up adds, which is what the family-membership assert at the
-               quotient weighs. (This guard is narrower than that add: a surface with
-               lf.q == 0 joins FormCp but not FormArm. Unreachable here -- the loop has
-               already required vpl > 0, which implies q > 0. If a future law does bill a
-               surface at zero q, nothing asserts it: the quotient's assert only refuses the
-               other direction, so the two columns would describe sets differing by that one
-               part, and only the ledger pins in flight/1387-a would show the gap.) Each
-               surface is divided by its OWN q (#483), which is why "Arm x q x the bill
-               column = that family's share of tauP" only closes when one q covers it. */
+            /* #1387: the same bill per unit q for the FormArm column. |fprof / lf.q|
+               IS cda -- the same number formCdA two lines up adds. Each surface is
+               divided by its OWN q (#483), which is why "Arm x q x the bill column =
+               that family's share of tauP" only closes when one q covers it. */
             if(lf.q > 0.0) {
                 const glm::dvec3 profFperQ = fprof / lf.q;
                 axialFormBill += cda;
@@ -5799,48 +5232,24 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            Hull and surfaces weighted by what each one pays, so a tail fin counts at
            its own arm instead of being averaged into a hull silhouette (#455). */
         lastFormCpLever = (formCdA > 0.0) ? (formCdArm / formCdA) : 0.0;
-        /* #1387: how long those two axial levers ARE, the same quotient #1373 uses for
-           the crossflow and hull-lift families. CpL=/FormCp= above are dot(r, nose), and
-           this family's force points along the flow, so the station is mostly the offset
-           that turns nothing -- see the accumulators above for the measured gaps (xr2
-           polar: CpL +4.72 m against CpLArm 0.178 m). The other thing a station cannot
-           say is whether a big pitch bill came from a long lever or a big force. On the
-           tanker's posed polar (--sweep-mach=0.25 --sweep-alpha=0,15,30,45,60,75,90
-           --sweep-beta=0), on its rate-0 rows from alpha 15 up, the axial family buys
-           43..84% of tauP -- 20 238 of the alpha 60 row's 28 048 N m -- off a lever of
-           0.045..0.244 m, because its force is 60..86 kN. And at alpha 0 that polar prints
-           CpL +0.2076 m beside a CpLArm of
-           4.25e-11 (0.00 at the row's 2 dp) and tauP 2.5e-06: the bill is real, its pitch
-           moment is nil, and the printed 0 says exactly that (#1373's dash-versus-zero
-           rule, now on the axial column). Two columns because two
-           stations print: the union bill alone (CpLArm=, the family that acts at cp) and
-           that bill plus every surface's own planform bill (FormArm=, the family FormCp=
-           describes -- 0.178 against 0.113 on the xr2, because its wings pay). */
+        /* #1387: how long those two axial levers ARE, the same quotient #1373 uses
+           for the crossflow and hull-lift families. CpL=/FormCp= above are dot(r, nose),
+           and this family's force points along the flow, so the station is mostly the
+           offset that turns nothing. Two columns because two stations print: the union
+           bill alone (CpLArm=) and that bill plus every surface's own planform bill
+           (FormArm=). */
         const double axialHullNetF = glm::length(axialHullF);
         const double axialFormNetF = glm::length(axialFormF);
         assert(axialHullNetF <= axialHullBill + 1e-9);
         assert(axialFormNetF <= axialFormBill + 1e-9);
         /* The two above are the triangle inequality over the same terms, so they only
-           bite on a NaN or an overflow -- kept because that is what an assert is for here.
-           These two have teeth, in one direction each.
-
-           axialFormBill <= formCdA: FormArm must be the lever of the SAME family FormCp=
-           weights (hull union plus every surface's planform bill), so its per-q force sum
-           can never exceed that ledger. A member pulled into the axial family that FormCp=
-           did not bill -- a chute, a new force kind -- aborts here.
-
-           axialHullBill <= axialFormBill: CpLArm's family (the hull union alone) is a
-           subset of FormArm's, one accumulator site at a time. Dropping the hull's vector
-           out of the Form set -- leaving two columns that are secretly the same family
-           printed as two -- aborts here.
-
-           What neither can refuse is a member dropped from the axial family while its bill
-           stays: formCdA += is unconditional and this ledger needs q > 0, so a parked hull
-           legitimately has axialFormBill = 0 against a nonzero formCdA (flight/560's
-           parked-hull bed), and an equality assert would abort on it. That direction is
-           pinned where it is observable instead: the "these are not one column" pins in
-           flight/1387-a and the mixed-ship recompute in tests/test_aerosweep.cpp both go
-           red when the planform term is dropped from the Form set. */
+           bite on a NaN or an overflow. These two have teeth, in one direction each:
+           axialFormBill <= formCdA (FormArm's family is the same ledger FormCp=
+           weights), and axialHullBill <= axialFormBill (CpLArm's family -- the hull
+           union alone -- is a subset of FormArm's). What neither can refuse is a
+           member dropped from the axial family while its bill stays, which a parked
+           hull legitimately does; that direction is pinned in the flight/1387-a pins
+           and tests/test_aerosweep.cpp instead. */
         assert(axialFormBill <= formCdA + 1e-9);
         assert(axialHullBill <= axialFormBill + 1e-9);
         lastCpLArmValid = armed(axialHullBill, axialHullNetF);
@@ -5908,50 +5317,20 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                                                 // for a surface that lifts
         const glm::dvec3 ri = partPosS(p) - com;  // surface's offset from the COM
         /* The rotation sweep, w x r, is the whole difference: a body turning at w
-           carries this surface through the air, so its angle of attack tilts by
-           atan(|w x r| / along-flow) and its twin's tilts the other way. The chute
-           harness above has always done this and said outright that the sweep IS its
-           damping; this is that term on the lifting law.
-           What it does here is NOT one behaviour but three, all measured in situ on
-           both shipped airframes (every aero substep: the moment this term ADDS over
-           the old COM-flow law, dotted with w -- negative opposes the spin, positive
-           feeds it):
-             Below the stall the slope is positive, so the surface the rotation drives
-             toward the stall peak gains lift and the one it pulls away loses it, in
-             the direction that OPPOSES w. Damping. Jet: dM.w from -1 to -3885 W, peak
-             at |w| = 2.64 rad/s flying 3.6 deg off the flow. Glider: down to -513 kW.
-             (Both ships those figures were taken on were deleted in 725bc870, so
-             every "the jet / the glider" in this comment is history rather than a
-             repro -- tests/test_aerosweep.cpp is the harness that can be re-run.)
-             Inside the deep-stall droop -- alpha past stallAngle, under 2x it -- the
-             slope is NEGATIVE, so the surface the rotation pulls back toward the
-             stall peak gains lift instead of losing it and the moment ALIGNS with w:
-             the airframe feeds its own swing back in. Both ships pump there (jet
-             dM.w up to +3080 W, glider up to +413 kW, and the pumping samples sit at
-             |AoA| 27-41 deg, i.e. inside 20.1-40.1). Whether a shipped part should
-             droop at all is a question, not a fact to pin; it is filed as #487.
-             Past 2x stallAngle the curve is identically zero, so there is nothing to
-             damp: every sample with |AoA| > 70 on either ship measures dM.w = 0.0.
-             What recovers a ship from broadside is the hull's form drag (#486), not
-             this term.
-           Sizes, and they are small on the jet: at |w| up to 2.65 rad/s its lifting
-           surfaces see at most 1.46 m/s of sweep (they sit about 0.55 m fore/aft of
-           the pitch pivot, 3 m out along the span), while its rudders and elevators
-           see up to 6.39 m/s -- and those make no lift at all, so their sweep moves
-           their q, not their force. The glider, tumbling at |w| up to 5.28, sees
-           16.2 m/s at its lifting surfaces.
-           A body that is not spinning is bit-identical to the old law: w x r is
-           exactly zero, so vp and qp come out of the same arithmetic as the vrel and
-           v2 this loop used. */
+           carries this surface through the air, so its angle of attack tilts and its
+           twin's tilts the other way. What it does is NOT one behaviour but three:
+           below the stall the slope is positive, so the moment OPPOSES w (damping);
+           inside the deep-stall droop the slope is NEGATIVE, so the moment ALIGNS with
+           w (the airframe feeds its own swing back in, #487); past 2x stallAngle the
+           curve is identically zero. A body that is not spinning is bit-identical to
+           the old law: w x r is exactly zero. */
         const LocalFlow lf = localFlow(vrel, w, ri, rho);
         const glm::dvec3 vp = lf.vp;
         const double qp = lf.q;                        // this surface's own q
         /* The mount in S: localRot is part-local, sRot carries it into the same
            frame the flow and the hull live in. One mat3 multiply plus two atan2
            per LIFTING part per substep -- not per part, which is why the
-           lift_area test above comes first. The neutral point below pays two more
-           tilted samples of the same thing per lifting part (drag.h::liftSlopePerQ
-           takes this `pa` instead of sampling it a third time). */
+           lift_area test above comes first. */
         const glm::dmat3 mount = sRot * p->localRot;
         const PartAero pa = partAero(mount, vp);
         if(!pa.valid) { continue; }   // a mount with no usable axis lifts nothing
@@ -5959,8 +5338,7 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            SURFACE window and the [surface] log. Recorded after the valid gate (an
            edge-on or axis-less mount quotes nothing rather than a stale angle) and
            before the zero-force test below -- a surface at alpha 0 is measured, it
-           just is not pushing. Free: the angle and q are already in hand here, and
-           Mach is one sqrt on a square the flow already computed. */
+           just is not pushing. */
         p->aeroAlphaDeg = (float)surfaceAlphaDegForReadout(
             pa, surfaceReadoutFrame(p->localRot[1], shipLocalUp, shipLocalRight),
             up, right);
@@ -5973,19 +5351,16 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            slope, once. Everything downstream -- the neutral-point slope below, the
            lift force, and (in the control loop) the hinge force and #487's rate
            damping -- spends this number rather than the authored d->cl, so the
-           regimes cannot disagree with each other the way three separate Mach
-           constants would. drag.h::liftSlopeMach owns the shape and the band edges. */
+           regimes cannot disagree with each other. drag.h::liftSlopeMach owns the
+           shape and the band edges. */
         const double clq = liftSlopeMach(d->cl, mach);
         /* #454: this surface's contribution to where an alpha change puts the change
            in lift -- see drag.h::liftSlopePerQ for why the derivative is taken by
            tilting the flow rather than by weighting liftDir. Accumulated BEFORE the
-           zero-force test below, on purpose: a surface at alpha 0 makes no force yet
-           but has all the slope in the world, and the neutral point of a build is
-           exactly the sum of those. A surface inside the stall droop contributes
-           negatively, so the readout turns against the airframe at the same angle the
-           airframe does (#487's band) rather than lying about it -- and where the
-           surfaces stop agreeing with each other the pair dashes rather than quoting
-           the average of a cancelled sum (drag.h::LiftSlopeSum::usable). */
+           zero-force test below on purpose: a surface at alpha 0 makes no force yet
+           but has all the slope in the world. A surface inside the stall droop
+           contributes negatively, so the readout turns against the airframe at the
+           same angle the airframe does (#487). */
         npSum.add(liftSlopePerQ(pa, mount, vp, d->lift_area, clq, d->stall_angle,
                                 right),
                   ri, up, right);
@@ -6028,24 +5403,13 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                wiring straight to a surface: three keys become one demanded torque
                (#425 D), actuateAttitude splits it over drums AND surfaces in one
                actuatorSolve call, and what comes back for this part is radians of
-               COMMAND -- already in the authored sense, because the row it came from was
-               built with controlDeflectionSign (#495), so it joins the trim and goes
-               through controlDeflection below exactly as the stick used to. Two things
-               this buys and one it costs, all deliberate:
-               - any demand can reach any surface whose rig levers part of it, which is
-                 the mix (#426). control_axis stays the label for WHICH KEY asks and
-                 which axis decides the rig sign, not a wall on what the plate is for.
-               - the same solve bounds what the plates can promise, so a law and a key
-                 can no longer both ask a surface for its full travel (#420's shape).
-               - and the plates answer nothing when the solver has no rows: no air, or
-                 no q, or a rig the solver was right to skip. A hull sitting on the pad
-                 used to throw its surfaces at nothing. "No air, no throw" is the
-                 honest answer; if a builder wants a rig check, that is a display
-                 feature, not a second physics wire.
+               COMMAND -- already in the authored sense, so it joins the trim and goes
+               through controlDeflection below exactly as the stick used to. Any demand
+               can reach any surface whose rig levers part of it (the mix, #426); the
+               same solve bounds what the plates can promise; and the plates answer
+               nothing when the solver has no rows ("no air, no throw").
             TRIM (#492) still joins the COMMAND, in the same units (fractions of this
-            part's travel), which is what makes a mirrored pair and a canard take the
-            same trim number and still torque the same way -- see drag.h::
-            controlCommandFrac. */
+            part's travel) -- see drag.h::controlCommandFrac. */
             double ask = 0.0;
             for(const std::pair<const Part *, double> &sl : surfaceLat_) {
                 if(sl.first == p) { ask = sl.second / d->max_deflection; break; }
@@ -6060,22 +5424,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                angle it is actually standing in. */
             if(cmd == 0.0 && p->controlHinge == 0.0) {
                 /* No command, no travel left to do, no force: controlForce is a
-                   deflection law, so a surface nobody touched contributes exactly
-                   nothing however the airframe is swinging. Skipped BEFORE the offset, the flow and the
-                   mount frame, which is most of this loop's cost and, at shipped part
-                   counts, mostly paid for surfaces sitting neutral. The surface index
-                   still advances so a held pair keeps its numbering (flight/453 filters
-                   on it), and controlDefl stays where its per-frame reset left it.
-                   The test is against the COMMAND, not the stick: a trimmed surface is
-                   commanded even with nothing held, and skipping it there would make
-                   trim do nothing -- which is also why there is no dead band. Since
-                   #426 `cmd` comes out of actuatorSolve rather than a key, and the
-                   solve's answer for a surface it did not touch is exactly 0.0 (its
-                   setpoint vector starts at zero and only a non-zero line share moves
-                   it), so an exact compare stays safe. A dead band would swallow the
-                   small trims that make an airframe fly level -- and now it would also
-                   swallow a solver's small corrections, which is what a law near
-                   attitude relies on. */
+                   deflection law, so a surface nobody touched contributes nothing
+                   however the airframe is swinging. Skipped BEFORE the offset, the flow
+                   and the mount frame, which is most of this loop's cost. The surface
+                   index still advances so a held pair keeps its numbering (flight/453
+                   filters on it). The test is against the COMMAND, not the stick: a
+                   trimmed surface is commanded even with nothing held. Since #426
+                   `cmd` comes out of actuatorSolve, whose answer for a surface it did
+                   not touch is exactly 0.0, so an exact compare stays safe. */
                 if(recordSurfaceAero) {
                     /* #485: a NEUTRAL surface's own angle is exactly what #454's
                        alpha term and #487's pump band want to see, so when a readout
@@ -6102,35 +5458,19 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                 continue;
             }
             /* The force leaves along the SURFACE's own normal out of the flow (#453),
-               not along a ship-wide direction. A v-tail's fin then pushes a pitch/yaw
-               mix, and a fin mounted upside down pushes the way it is bolted rather
-               than the way the pod points. The COMMAND axis below stays the ship's:
-               the stick promises a ship torque, and the sign picks the deflection
-               that delivers it whichever way the surface faces. On the old jet and
-               glider at ZERO spin the total control force and moment are unchanged
-               by that (pinned as geometry in test_drag.cpp's
-               test_control_pair_frames -- the two ships themselves were deleted in
-               725bc870): a fin and its twin, mounted 180 deg apart on the stack,
-               flip their normals and their deflections together. */
+               not along a ship-wide direction: a fin mounted upside down pushes the
+               way it is bolted. The COMMAND axis below stays the ship's: the stick
+               promises a ship torque, and the sign picks the deflection that delivers
+               it whichever way the surface faces. */
             /* The flow AT THE SURFACE (#483), for the same reason the lift loop pays
-               it: a body turning at w drags its surfaces through the air. On this jet
-               the rudders and elevators see up to 6.39 m/s of sweep (a 3.65 m lever,
-               against |w| up to 2.65 rad/s mid-swing). It changes three things here,
-               and the magnitude is one of them: an actuated surface's q ranges 0.93
-               to 1.07 of the COM's on the jet (0.85 to 1.11 on the tumbling glider)
-               and, because a twin pair stands either side of the rotation axis, it
-               moves UNEQUALLY -- so the pair's sideways forces no longer cancel, which
-               is part of why this ship's max |Beta| over the 458 rows went 0.3 deg
-               before #483 to 2.5 after. It also tilts the force DIRECTION (liftDir)
-               and with it the sign of the leverage. The angle of attack DOES enter this
-               law now (#454's other half, forty lines below), but the force is still
-               gated on a non-zero command -- the `cmd == 0.0` early-out above -- so a
-               surface nobody has touched makes nothing however it is swinging, and the
-               alpha half only appears on a substep the solver asked for travel
-               (tests/test_aerosweep.cpp::test_neutral_fin_alpha_gate pins that step:
-               92 kN of side force for a command of 1e-12 rad). Note when the sweep is
-               biggest: at the top of a 77 deg excursion the rate is near zero (a turning
-               point), so the sweep is largest mid-swing, not where the angle looks worst. */
+               it: a body turning at w drags its surfaces through the air. It changes
+               three things -- the magnitude (an actuated surface's q ranges either side
+               of the COM's and, because a twin pair stands either side of the rotation
+               axis, moves UNEQUALLY so the pair's sideways forces no longer cancel),
+               the force DIRECTION, and with it the sign of the leverage. The angle of
+               attack DOES enter this law now (#454's other half), but the force is still
+               gated on a non-zero command, so a surface nobody has touched makes
+               nothing however it is swinging. */
             const glm::dvec3 ri = partPosS(p) - com;
             const LocalFlow lf = localFlow(vrel, w, ri, rho);
             const double qp = lf.q;
@@ -6150,29 +5490,21 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             const glm::dvec3 about =
                 (ax.aboutAxis == 0) ? right : (ax.aboutAxis == 1) ? up : nose;
             /* THE RIGGING IS THE MOUNT'S, NOT THE WIND'S (#495): which way a positive
-               command swings this surface, and whether it swings it at all, is decided by
-               mount[1] -- the direction a plate pushes at zero angle of attack, the same
-               axis partAero measures alpha against and controlSurfaceVisualRot hinges
-               about. Why the mount rather than partAero's live liftDir, and the two
-               corners where that matters (a sign that flips mid-flight on an off-centreline
-               mount; a rig whose push line runs through its pivot, now asked for NO travel
-               rather than full travel with a sign the rig cannot decide), is carried by
-               drag.h::controlDeflection -- which is where the measurements and the #508 and
-               #509 pointers live. The call below is the whole implementation. */
+               command swings this surface, and whether it swings it at all, is decided
+               by mount[1] -- the direction a plate pushes at zero angle of attack.
+               Why the mount rather than partAero's live liftDir, and the two corners
+               where that matters, is carried by drag.h::controlDeflection -- which is
+               where the #508 and #509 pointers live. The call below is the whole
+               implementation. */
             const double want = controlDeflection(pa, ri, mount, about,
                                                   ax.targetSign, cmd,
                                                   d->max_deflection);
             /* #1219: THE HINGE TRAVELS. `want` is where the law would put the plate if
                the hinge were infinitely fast; controlHinge is where its actuator can be
-               this substep -- rate x h, never past the target. Before this the two were
-               the same number, so a plate reached its stop in one substep: 18.01 deg in
-               one 7.5 ms step on the spaceplane at cruise, ~2400 deg/s (#1219's probe).
-               Both the force and the mesh read the slewed angle -- a plate cannot bill a
-               force at an angle it is not standing in -- which is also why the return
-               path above bills: the surface is deflected whatever the solver now wants.
-               controlHingeRateMax is the witness, max |step| / h in deg/s, which
-               --drag-log prints on the [ctrl] row and then clears: a 1 s row cannot
-               otherwise see a 0.033 s slew at all. */
+               this substep -- rate x h, never past the target. Both the force and the
+               mesh read the slewed angle. controlHingeRateMax is the witness, max
+               |step| / h in deg/s, which --drag-log prints on the [ctrl] row and then
+               clears. */
             const double before = p->controlHinge;
             p->controlHinge = hingeSlew(before, want, d->hinge_rate, h);
             const double stepRate = (h > 0.0)
@@ -6190,19 +5522,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             /* The surface's own stall_angle, the same droop a wing gets (#494's first
                half): a rudder turned 20 deg into the flow has separated, and the
                loader will not let a steering part ship without the number.
-
-               #454's other half: a control surface answers its OWN angle of attack
-               as well as the hinge. For a VERTICAL fin pa.alpha IS the sideslip
-               (partAero measures about the plate normal, and a fin's normal is
-               lateral), so a fin now weathervanes -- side force grows with beta and
-               the tail swings back into the flow. That is what every player-built
-               aircraft was missing: the fins only answered the pedal.
-
-               A FLAP is different: it sits in a system that already carries a lifting
-               planform (a wing), whose lift is billed from the same angle on that
-               area. Adding the flap's own incidence there would count the trailing
-               edge twice, so the term is gated on the system's liftArea (#556's
-               grouping is what makes "is this a freestanding fin?" answerable). */
+               #454's other half: a control surface answers its OWN angle of attack as
+               well as the hinge. For a VERTICAL fin pa.alpha IS the sideslip, so a fin
+               now weathervanes. A FLAP is different: it sits in a system that already
+               carries a lifting planform, so its own incidence is gated on the system's
+               liftArea (#556's grouping makes "is this a freestanding fin?" answerable). */
             const bool systemLifts =
                 p->aeroSystem >= 0 && (size_t)p->aeroSystem < aeroSystems.size()
                 && aeroSystems[(size_t)p->aeroSystem].liftArea > 0.0;
@@ -6217,14 +5541,7 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                flow, charged on a control_area, and #494 below already bills it induced
                drag as if that were true -- so leaving it out of lift_total made the
                [drag] row's |L| a lift LAW's sum rather than the lift the air applies.
-               (That bill adds the force's MAGNITUDE into a scalar system sum, which is
-               its own inconsistency about a tab pulling against its wing -- #562. The
-               vector sum here is the stricter of the two accountings.)
-               Measured on a settled engines-off skiff glide: |L| 6042 N against 5350 N
-               actually perpendicular to the flow, and the missing 691 N (12.9 %) is the
-               12 deg elevator tab pulling DOWN -- the very thing trimming this hull.
-               Every L/D read off |L| was that much high on exactly the rows where the
-               airframe was flying well, and worse the more trim it needed. */
+               The vector sum here is the stricter of the two accountings (#562). */
             lift_total += F;
             moment += glm::cross(ri, F);
             /* #599: the plate's ACTUAL say, from the same force Bullet just got, so
@@ -6241,34 +5558,15 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             }
             /* THE PRICE OF THAT DEFLECTION (#494), now billed per SYSTEM (#556). A
                steered surface turns the flow and pays induced drag for turning it,
-               exactly as a wing pays for turning it up. Nothing billed it: until #492
-               a deflection was a transient a player held for a second, but a trimmed
-               airframe runs a standing 12-20 deg forever, and on skiff_trim the
-               elevator pair downloads ~1.5 kN at cruise for a bill of exactly 0 N
-               (both figures are the pre-#568 spindle hull's, whose tail stood half as
-               far behind the CG; the shipped stack's Induced= totals 0.33 m2 once its
-               phugoid damps).
-               CL comes from the force the law JUST made, not from (alpha + deflection):
-               the angle half of a tail's true angle of attack is already generated, and
-               already billed, by the tailplane PART hanging next to the flap (the
-               skiff's wing_r1h1, lift_area 2), so a cl*(alpha+delta)^2 bill would
-               charge the same angle twice -- and would read zero bill at
-               delta = -alpha, where the surface is pushing as hard as it ever will.
-               Recovering it from F keeps the bill glued to the force: it vanishes with
-               the command, is continuous through zero, and follows for free if the
-               control law ever grows a hinge-effectiveness term (which would change F
-               and thus this).
-               #494 had to fold the tab's own downwash in alone, and recorded the cost
-               of NOT folding it into the tail: the same skiff_trim state bills 0.24
-               instead of 0.185 m2, ~35% more. With #556's grouping that fold-in is
-               what happens -- geometry decides, not an authored linkage -- so an
-               elevator whose chord touches its tailplane's now bills the tailplane's
-               AR. Substitute controlForce's own F and the AREA cancels out of the
-               charge:
+               exactly as a wing pays for turning it up. CL comes from the force the
+               law JUST made, not from (alpha + deflection): the angle half of a tail's
+               true angle of attack is already generated and billed by the tailplane
+               PART hanging next to the flap, so a cl*(alpha+delta)^2 bill would charge
+               the same angle twice. Recovering it from F keeps the bill glued to the
+               force. Substitute controlForce's own F and the AREA cancels out:
                  bill = |F|^2 / (qp * pi * oswald * span_sys^2)
                so the only geometric knob is the SYSTEM's span, and the bill is
-               QUADRATIC in the authority the surface has -- double a tab's cl_control
-               and its price quadruples. */
+               QUADRATIC in the authority the surface has. */
             aeroLiftSamples.push_back(
                 { p, ri, lf.vp, qp, d->control_area, glm::length(F), p->aeroSystem });
         }
@@ -6319,13 +5617,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     /* #1106: the hull parts that opted in answer the pair too (see hullSlope in
        the Form section -- the same vector law, finite-differenced, visible
        frozen). LiftSlopeSum::add is the merge; dlabs keeps a hull that leans
-       forward of its surfaces from cancelling a tail's slope into looking neutral
-       (the dash rule, not the number). The hull terms ride whatever the Form
-       section computed, chart HIT or MISS -- the miss path fills the same cp
-       columns, and the hull-only bench reads the pair on a first flight
-       because of it. They are absent only when the silhouette pass did not run
-       at all (invalid alpha, no air); the pair is then the surfaces' alone,
-       honestly. */
+       forward of its surfaces from cancelling a tail's slope into looking neutral.
+       The hull terms ride whatever the Form section computed, chart HIT or MISS;
+       they are absent only when the silhouette pass did not run at all. */
     npSum.add(hullSlope);
     /* #454: reported before the zero-force return below, because a ship flying at
        alpha 0 has no lift right now and still has a slope and a margin -- that is the
@@ -6340,18 +5634,12 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     }
     /* THE PARTS WITH NO BILL OF THEIR OWN (#1353). The rows above name who paid and
        under which law; these name who did not get a row, which is the half an author
-       arrives with: a part that shows up nowhere in the ledger looks unbilled, and
-       until now the only way to find out why was to read this pass.
-       The test is the pass's OWN per-part columns -- sideCdA (the crossflow bill, the
-       one law that charges a hull part on its own account) and the surface wattage
-       (the one column a surface's profile and induced bills both leave) -- each zeroed
-       at the head of every substep and rewritten on a silhouette chart HIT as well as
-       a MISS. Not formCdA: a part can hold a fat share of the axial bill and still
-       have no row, because the union's axial force is billed once, at the centre of
-       pressure, and never split. That is the common case this row exists for, and the
-       cdA= field beside it is what says so.
-       A deployed canopy counts as having its own row: it is not a collision shape, so
-       all three columns stay zero while the chute law bills it. */
+       arrives with: a part that shows up nowhere in the ledger looks unbilled.
+       The test is the pass's OWN per-part columns -- sideCdA (the crossflow bill)
+       and the surface wattage -- each zeroed at the head of every substep and
+       rewritten on a silhouette chart HIT as well as a MISS. Not formCdA: a part can
+       hold a fat share of the axial bill and still have no row. A deployed canopy
+       counts as having its own row: the chute law bills it, not this pass. */
     if(recordForceVecs) {
         for(Part *p : parts) {
             if(p->sideCdA != 0.0f || p->aeroDragWatts != 0.0f) { continue; }
@@ -6373,13 +5661,10 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
 }
 
 /* Which route left this part unbilled (#1353), in the order the pass asks its own
-   questions: projectSilhouette's chain (no body, no convex hull, stowed gear, not a
-   body at all because it is a surface), then what the parts' own columns say about
-   shadow and authored coefficients, then the one route left. A part can match several;
-   the first match is the one the pass would have met first, and the rest sit behind it.
-   This EXPLAINS the chain rather than replacing it -- it reads no flow, allocates
-   nothing and cannot move a force -- but it is only as good as its keeping in step
-   with projectSilhouette above, which is what tests for this row watch. */
+   questions. A part can match several; the first match is the one the pass would
+   have met first. This EXPLAINS the chain rather than replacing it -- it reads no
+   flow, allocates nothing and cannot move a force -- but it is only as good as its
+   keeping in step with projectSilhouette above. */
 const char *Vehicle::aeroSilenceWhy(const Part *p) const
 {
     if(p->def == nullptr) {
@@ -6408,9 +5693,8 @@ const char *Vehicle::aeroSilenceWhy(const Part *p) const
     /* The ordinary case on a hull, and the reason this row exists: an exposed part IS
        priced -- the cdA= beside this sentence is its share -- but it is priced inside
        the union's single axial force at the centre of pressure, which is one row and
-       wears no part name. The crossflow law, the only one that charges a hull part on
-       its own account, bills what the union HID; a part with nothing hidden has
-       nothing for it to add (#945, #947). */
+       wears no part name. The crossflow law bills what the union HID; a part with
+       nothing hidden has nothing for it to add (#945, #947). */
     return "exposed: its share of the axial bill rides the union's row, and the crossflow "
            "law has no hidden strip of it left to charge (#945, #947)";
 }
@@ -6426,14 +5710,11 @@ bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
         return true;
     }
     if(m_parent != nullptr && frame->building == nullptr) {
-        // Collision meshes only exist at max-LOD leaves; the analytic ground
-        // is the fall-through for the gaps, offset by the terrain margin so it
-        // agrees with the height a ray hits the collision mesh at. The margin
-        // defaults to 0 (#1152), so raw terrain is a working surface for the
-        // shipped suspension; raising OSP_TERRAIN_MARGIN past the wheel travel
-        // makes the hulls ride as bump stops instead, which is how it behaved
-        // at the old 0.5 m. Both knobs are read live, so this term and the
-        // contacts they agree with move together.
+        // Collision meshes only exist at max-LOD leaves; the analytic ground is the
+        // fall-through for the gaps, offset by the terrain margin so it agrees with
+        // the height a ray hits the collision mesh at. The margin defaults to 0
+        // (#1152); raising OSP_TERRAIN_MARGIN past the wheel travel makes the hulls
+        // ride as bump stops instead. Both knobs are read live.
         const glm::dvec3 radial = glm::normalize(from);
         dist = glm::length(from)
              - ((double)m_parent->GetTerrainHeight(glm::vec3(radial)) + terrainMargin());
@@ -6450,13 +5731,10 @@ bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
 /* The multiplier one hull's whole strut group needs to stand at the designed ride
    (#1215, src/wheel.h::sizingFactor -- why the GROUP and not each strut is argued
    there). Weight is point-mass gravity at the hull COM as applyGravity computes it;
-   the frame's centrifugal term is left out, 0.5% at Kerbin's equator, and the rule
-   is a load floor, not a trim. Both ground loops AND --leg-log call this, so a log
-   row can never drift from what the ground pass applied. The group is every strut
-   the hull has, touching or not: a hull perched on one of four wheels is therefore
-   sized for a quarter more than that one is carrying, which is the safe direction
-   (the factor only ever raises a rate, never lowers it) and cheaper than finding
-   out which struts are carrying by running their contact rays twice a substep. */
+   the frame's centrifugal term is left out and the rule is a load floor, not a trim.
+   The group is every strut the hull has, touching or not: a hull perched on one of
+   four wheels is sized for a quarter more than that one is carrying, which is the
+   safe direction (the factor only ever raises a rate). */
 double Vehicle::strutGain() {
     assert(m_parent != nullptr && frame != nullptr);   // hullInWorld()'s own precondition
     double sumK = 0.0, shortest = -1.0;
@@ -6475,43 +5753,20 @@ double Vehicle::strutGain() {
 
 /* --ground-log (#1260): one row per contact per SUBSTEP, printed from inside the loops
    that compute the force. --leg-log answers where a wheel is; this answers what it is
-   pushing with, which is the question every ground-handling bug asks first ("is it the
-   strut, the tire, or the air?"). arm= is the patch offset from the hull COM in
-   attitudeBasis()'s columns (so it reads the same whatever the heading) -- and its first
-   term is along the hull's +X, the pilot's LEFT, exactly as tick.cpp's tauR/tauP/tauY
-   have to translate. So arm=[-0.78 ...] is the STARBOARD main, not the port one; reading
-   it the other way round puts a roll-away on the wrong wheels.
-   Fn=/Ft= split the force along the contact normal and the ground plane.
-   One row per contact per substep is a lot of text on purpose: a ride that pins a wheel
-   for two substeps is the interesting case, and the flag is meant to be grepped, not
-   read. t= is the SUBSTEP's clock (tick.cpp tSub), not the frame's, so consecutive
-   substeps are h seconds apart; stamping them with g.time would print four rows at one
-   instant, which is the one thing the flag exists to separate.
-   roll=/pitch=/yaw= resolve that contact's torque on the hull's OWN axes using the same
-   vocabulary the [attlog] rate already uses (#571): roll about nose, pitch about right,
-   yaw about up. Matching spellings matter, because a ground-handling argument gets tested
-   by putting these moments next to the attitude rate -- two vocabularies would make a
-   rolling hull read as a yawing one.
-   slip= is |contactVel| in the ground plane: the speed of the HULL at the patch, which is
-   what the tire law is asked to arrest, not a skid meter. A wheel rolling freely reads its
-   full ground speed there (23 m/s down the runway) and a parked one reads 0; only the
-   force the slip produces says whether the tire is gripping or sliding.
-   gap=/drawgap= are [leglog]'s two faces measured on the SAME ray the force law used, and
-   gap= is RAW while comp= is not: compression arrives here already clamped to
-   kStopMax x travel, so once a strut is solid on its stop comp= cannot say how much FURTHER
-   it went -- and that is exactly the regime where the drawn wheel can sink below the deck
-   (#1268). gap= is travel minus the unclamped stroke, so it keeps counting past solid;
-   drawgap= is what the player sees under the wheel, and it is the column that turns "the
-   plane clips into the runway" (#1216) from an impression into a number per substep. Its
-   slide uses the CLAMPED compression on purpose, because that is what Vehicle::Draw offsets
-   the mesh by (p->strutComp): past solid, the drawn face stops descending while gap= does
-   not, and the difference between them is the depth of the clip.
-   Two caveats, both inherited from [leglog]. These run ALONG the strut -- the ray follows
-   the part's +Z -- so on a splayed mount neither is a vertical clearance. And the bottom
-   here is the AUTHORED wheel_radius/leg_foot that the ray was aimed with, where [leglog]
-   measures from the collision hull's lowest vertex; the shipped gear (0.35) and leg (0.05)
-   parts agree exactly, so the two logs are comparable today, and a part authored otherwise
-   would make them differ by exactly that much. */
+   pushing with. arm= is the patch offset from the hull COM in attitudeBasis()'s
+   columns -- its first term is along the hull's +X, the pilot's LEFT, so
+   arm=[-0.78 ...] is the STARBOARD main, not the port one. Fn=/Ft= split the force
+   along the contact normal and the ground plane. t= is the SUBSTEP's clock (tick.cpp
+   tSub), not the frame's. roll=/pitch=/yaw= resolve that contact's torque on the
+   hull's OWN axes using the same vocabulary the [attlog] rate already uses (#571).
+   slip= is |contactVel| in the ground plane: the speed of the HULL at the patch, not
+   a skid meter. gap=/drawgap= are [leglog]'s two faces measured on the SAME ray the
+   force law used; gap= is RAW while comp= is not, so gap= keeps counting past solid
+   and drawgap= is what the player sees under the wheel (#1216). Two caveats, both
+   inherited from [leglog]: these run ALONG the strut -- the ray follows the part's
+   +Z -- so on a splayed mount neither is a vertical clearance, and the bottom here
+   is the AUTHORED wheel_radius/leg_foot the ray was aimed with, where [leglog]
+   measures from the collision hull's lowest vertex. */
 static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
                              const glm::dvec3 &rel, const glm::dvec3 &n,
                              const glm::dvec3 &F, double compression, double slipM,
@@ -6560,23 +5815,17 @@ void Vehicle::applyGroundForces(double h, double logAt) {
        call and integrates after it, so Bullet's accumulator is exactly that
        list. Read ONCE, here: both loops below ApplyForce into that same
        accumulator, so a read inside either one would have the ground cancel its
-       own hold.
-       Split across every contact the hull COULD hold with, not the ones that
-       touched -- the same part-count habit the #770 clamps below use, though
-       those divide gear and legs by separate denominators. A hull standing on
-       three of four legs therefore holds 3/4 of the load and the rest keeps
-       creeping; soft is the safe direction (over-holding moves a hull nothing
-       pushed), but it is 1/n of the load, not a rounding error (#1194). */
+       own hold. Split across every contact the hull COULD hold with, not the ones
+       that touched -- a hull standing on three of four legs holds 3/4 of the load
+       and the rest keeps creeping; soft is the safe direction (#1194). */
     const size_t holders = gearParts.size() + legParts.size();
     assert(holders > 0);   // the early return above is what makes this true
     const glm::dvec3 holdShare = GetAccumulatedForce(hull) / (double)holders;
     /* A hull stands on its springs rather than on Bullet collision, which is where
        the ground law stops working (#1215): a spring can only ever push
-       spring*travel, and past that the hull rests on the terrain instead -- 4.1 t of
-       spaceplane reading to the player as a plane glued to the runway. So the GROUP
-       rates itself to the weight. It is one multiplier for both loops because the
-       hull is rigid and every strut compresses with it; at or under the designed ride
-       it is exactly 1.0 and no shipped hull notices. */
+       spring*travel, and past that the hull rests on the terrain instead. So the
+       GROUP rates itself to the weight. It is one multiplier for both loops because
+       the hull is rigid and every strut compresses with it. */
     const double gain = strutGain();
     for(Part *p : gearParts) {
         const PartDef &d = *p->def;
@@ -6638,11 +5887,9 @@ void Vehicle::applyGroundForces(double h, double logAt) {
            (wheel.h, #770). Measured at THIS patch -- a tangential push here also
            buys pitch, so the linear mass alone is too generous -- and divided
            across the gear the hull has, because the hull's momentum is one pot
-           that every wheel would otherwise spend in full. The denominator is
+           every wheel would otherwise spend in full. The denominator is
            gearParts.size(), NOT this substep's contact count: gearParts is the
-           larger of the two, so it is the softer clamp. Counting contacts gives
-           the exact deadbeat budget, but only a second pass over the cached
-           contacts knows how many there are, and the raycast would run twice. */
+           larger of the two, so it is the softer clamp. */
         const glm::dvec3 slip = in.contactVel - n * glm::dot(in.contactVel, n);
         const double slipM = glm::length(slip);
         const glm::dvec3 slipDir = slipM > 1e-9 ? slip / slipM : f;
@@ -6668,14 +5915,10 @@ void Vehicle::applyGroundForces(double h, double logAt) {
     }
 
     /* Landing legs: the same contact law with the brake HELD on -- a footpad
-       grips in every tangential direction (the friction circle caps the pair
-       at mu*N either way). The part origin is the footpad centre; on a vertical
-       parent at roll 0 the mating keeps the part's +Z vertical, so the ray runs
-       straight down from the foot (a rolled or tilted mount rays down the leg
-       instead, the gear's strut behaviour). No steer: a pad has no rolling
-       direction. Like the gear, the contact face rides (travel - compression)
-       above the ray hit -- a spring-only ride height, clear of the deck's
-       collision margin, so the feet float by that much (#1072 ride height). */
+       grips in every tangential direction (the friction circle caps the pair at
+       mu*N either way). No steer: a pad has no rolling direction. Like the gear,
+       the contact face rides (travel - compression) above the ray hit -- a
+       spring-only ride height, clear of the deck's collision margin (#1072). */
     for(Part *p : legParts) {
         const PartDef &d = *p->def;
         glm::dvec3 foot; glm::dmat3 pRot;
@@ -6889,19 +6132,13 @@ void Vehicle::applyRotationForce(double h) {
 
     /* The pilot's demand. The stick is INTENT, not wiring (#425 step D): three keys
        become ONE demanded torque vector and actuateAttitude() is the only thing that
-       decides who answers -- wheels, TVC, or both. It used to be two wires: this
-       block drove the drums directly and applyThrustForce mixed the stick into the
-       gimbals by hand, so the two actuators each took the stick at full rate and only
-       a per-engine clamp sorted out the excess (#420). A wheel mounted on a tank's
-       side is ROLLED 90 deg about the stack, so reading the stick in THAT part's frame
-       swapped pitch and yaw: W yaws, A pitches.
-       Each key is scaled by what the hull can actually bring to bear ABOUT its own
-       axis, so a held key asks for full authority and no more. A multi-key hold is
-       NOT normalized: it can over-subscribe a line, which is what #577 left alone on
-       purpose -- the allocator, not the stick, is the physical bound.
-       The power gate lives in those rows now: no EC, no wheel rows (#418) -- and no
-       rows when the player has switched the drums off (#425 D-2), which is what makes
-       a wheels-off hull route the same keys to the gimbals instead of going mute. */
+       decides who answers -- wheels, TVC, or both. Each key is scaled by what the
+       hull can actually bring to bear ABOUT its own axis, so a held key asks for
+       full authority and no more. A multi-key hold is NOT normalized: it can
+       over-subscribe a line, which is what #577 left alone on purpose. The power
+       gate lives in those rows now: no EC, no wheel rows (#418) -- and no rows when
+       the player has switched the drums off (#425 D-2), which is what makes a
+       wheels-off hull route the same keys to the gimbals instead of going mute. */
     glm::dvec3 stickDemand(0.0);
     if(stickLive) {
         for(int k = 0; k < 3; k++) {
@@ -6914,14 +6151,11 @@ void Vehicle::applyRotationForce(double h) {
        (#421) decides per axis who gets it -- once they are one vector that question
        cannot be asked any more.
        Autopilot: one authority-bounded step of the slew/kill-rot law. It runs on ANY
-       attitude authority -- wheels and/or TVC -- so a wheel-less ship (rcs_test,
-       tvc_test) or an unpowered one still flies on its gimballed engines while they
-       burn, and a ship with neither gets silence, not fake slewing (the #401 lesson:
-       never promise a maneuver the hardware cannot deliver).
-       The law STATES a demand rather than taking its own trip through the allocator:
-       two trips double-bill the drums, because each call only hands the wheels its own
-       share of what it was shown, so a latched kill-rot plus a held key on a 200 N m
-       triad pushed -400 N m through drums rated 200 (#420). */
+       attitude authority -- wheels and/or TVC -- so a wheel-less ship or an unpowered
+       one still flies on its gimballed engines while they burn, and a ship with
+       neither gets silence, not fake slewing (the #401 lesson). The law STATES a
+       demand rather than taking its own trip through the allocator: two trips
+       double-bill the drums (#420). */
     glm::dvec3 lawDemand(0.0);
     if(slew == SlewKillRot) {
         lawDemand = killRotDemand(h, auth);
@@ -6933,21 +6167,13 @@ void Vehicle::applyRotationForce(double h) {
         /* A held key owns its axis: take the law's component along that key axis away
            from it (the key axes are unit, so at full deflection this removes the
            component exactly). The law keeps the axes nobody is steering, so a prograde
-           hold still corrects pitch while the pilot rolls. The reverse case -- a law
-           whose error lies ALONG the steered axis -- is paused until the key comes up,
-           which is what "the stick owns the axis" means. SasKeepsAsk skips this and
-           lets the two sum, the pre-policy behaviour, pinned as the alternate end.
-           The share is |stick| rather than all-or-nothing, so a key an inch off
-           centre fades the law out by an inch instead of silencing a kN m ask with a
-           touch. Keys only ever send +-1 today (tick.cpp), so nothing changes until
-           analog input arrives; #598 asks the same question about how the stick mixes
-           at partial deflection, and #421 still owes whether a linear crossfade is the
-           right shape at all.
-           One honesty note: this projects the law's TORQUE demand (I * dW / h), not
-           its rate error, so on a hull whose inertia tensor is not diagonal in the key
-           frame the leftover is not exactly "no ask about the unsteered axes". The
-           leak is cross-axis and small; no shipped hull is asymmetric enough to show
-           it, and #421 is where it gets settled if it ever matters. */
+           hold still corrects pitch while the pilot rolls. SasKeepsAsk skips this and
+           lets the two sum. The share is |stick| rather than all-or-nothing, so a key
+           an inch off centre fades the law out by an inch instead of silencing a kN m
+           ask with a touch. One honesty note: this projects the law's TORQUE demand
+           (I * dW / h), not its rate error, so on a hull whose inertia tensor is not
+           diagonal in the key frame the leftover is not exactly "no ask about the
+           unsteered axes". */
         for(int k = 0; k < 3; k++) {
             if(stick[k] == 0.0f) { continue; }
             lawDemand -= (double)std::fabs(stick[k]) * glm::dot(lawDemand, key[k]) * key[k];
@@ -6962,16 +6188,10 @@ void Vehicle::applyRotationForce(double h) {
 
 /* The tick's release: no demand and no claim of having burned. The REQUEST goes
    with it, or a key released last tick keeps asking through this one.
-   #1164's precision dim is released HERE as well, and the honest reason is the
-   handover rather than the tick: the pilot block re-arms the dim from the key state
-   EVERY tick, so for the hull the player owns a released Alt is already a full-authority
-   tick with or without this line (measured -- deleting it leaves flight/1164-a green,
-   which is why its release pin belongs to this comment and not to a claim that the line
-   is what brings 120 N back). clearRcs is what covers the hulls the pilot block does NOT
-   run for: releaseControl()'s handover -- #580's lesson that applyRcsForce runs for every
-   live hull off the rails, not only the piloted one -- and the suit's disarm (eva.cpp).
-   Without it, a hull that stopped being the active one would keep a third on its rings
-   until something re-armed them. */
+   #1164's precision dim is released HERE as well: the pilot block re-arms the dim
+   from the key state EVERY tick for the hull the player owns, but clearRcs is what
+   covers the hulls the pilot block does NOT run for -- releaseControl()'s handover
+   (#580) and the suit's disarm (eva.cpp). */
 void Vehicle::clearRcs() {
     rcsDir = glm::dvec3(0.0);
     rcsRequest = glm::dvec3(0.0);
@@ -7066,26 +6286,14 @@ void Vehicle::rcsPlan() {
     if(glm::length2(rcsDir) < 1e-12) { rcsScratch.c.assign(N, 0.0); return; }
     const glm::dvec3 dirW = rcsWorldDir();
     /* #1067: the Systems dial rides HERE, on the demand -- never on the nozzle
-       ratings below. Scale a rating and the attitude rows are priced with the
-       same shrunken newtons (#595's first run learned that the hard way: 11x
-       over-priced authority), while capping Fdem hands the LEFTOVER bell room to
-       pointing and the fuel draw follows the firing sum pro rata.
-       #1119: what it caps is now rcsReachableAlong(), the newtons this ring can
-       deliver ALONG dirW, not a sum of per-pod ratings. The bells below are
-       bounded one at a time, so crediting a pod once per box let one pod spend
-       more than the ceiling allowed while |Fdem| stayed put (rcs_box_pair on two
-       keys: cmd 120 N, box_r 102 N of 60 N bells). The ask is therefore
-       direction-shaped now -- a diagonal reaches more than a cardinal on the same
-       hull, and an axis the ring is thin on asks less than it used to. Bells and
-       dirW rotate together, so a held key's ask does not jitter as the hull turns.
-       The floor catches two different nothings: frac == 0 (the dial is off) and
-       a direction outside every bell's cone, which the dot products leave at
-       ~1e-14 rather than 0 -- without a floor that hull "burns" 1e-14 N, sets
-       rcsFiring, and logs. Keeping it one Fmax test is what makes the dial's own
-       zero-path (flight/1067-b) stay green whatever the geometry says.
-       What the cap does NOT promise is DELIVERY along dirW: the solve fits the
-       off-axis force rows and the torque rows as well, so a ring whose bells sit
-       oblique to the asked direction lands short of its capped ask (see
+       ratings below. #1119: what it caps is now rcsReachableAlong(), the newtons
+       this ring can deliver ALONG dirW, not a sum of per-pod ratings. The ask is
+       therefore direction-shaped -- a diagonal reaches more than a cardinal on the
+       same hull. The floor catches two different nothings: frac == 0 (the dial is
+       off) and a direction outside every bell's cone, which the dot products leave
+       at ~1e-14 rather than 0. What the cap does NOT promise is DELIVERY along
+       dirW: the solve fits the off-axis force rows and the torque rows as well, so
+       a ring whose bells sit oblique to the asked direction lands short (see
        rcsReachableAlong, rcs.h). */
     const double Fcap = rcsReachableAlong(rcsNoz, dirW);
     /* #1164: precision_frac rides HERE, beside the dial, so Alt dims the same
@@ -7093,23 +6301,17 @@ void Vehicle::rcsPlan() {
        below stays a Fcap test, so a dimmed hull still plans (the #1067 zero-path
        reasoning holds for the same reason). */
     const double Fmax = Fcap * rcs_thrust_frac * precision_frac;
-    /* #1147: and the asked direction has to be one this ring can SERVE, not merely touch.
-       A bell a hair off the axis projects a hair: the four radial bells of rcs_test's boxes
-       reach ~1e-14 N along an authored axis, and a box mounted at 1e-7 rad -- a VAB rotate,
-       a docking offset -- reaches 1e-5. The absolute 1e-9 N in the same test below lets that
-       through, and the solve then has to price a 100 N bell against 1e-5 N of ask: on a ring
-       whose only claim to the axis IS that hair it answers "no column is worth tolX", which
-       is an empty active set. Cut it here instead, RELATIVE at 0.1% of this ring's own best
-       bell, because hulls run from a 0.5 m pod to a station -- the same shape #679 chose for
-       the torque rows, and pinned from both sides in test_the_hair_axis_cut_is_relative.
-       It rides on Fcap (geometry) and never on rcs_thrust_frac, so the dial can throttle a
-       real ask as far as it likes and still plan (flight/1067-b).
-       What the shape is NOT is axis-aware: the bar is the ring's biggest bell, so a bell
-       under 0.1% of its strongest sibling is silent along an axis only IT serves (measured
-       on a two-box hull: a 0.07 N pod bell plans and delivers, 0.059 N does neither).
-       Nothing shipped can hit that -- res/data/parts.json carries one RCS part at one rating
-       (rcs_box, 60 N), so the floor is 0.06 N and a served axis is 1000x above it
-       (flight/1119-b). Revisit the normalizer when the catalog grows a rating spread. */
+    /* #1147: and the asked direction has to be one this ring can SERVE, not merely
+       touch. A bell a hair off the axis projects a hair, and the solve then has to
+       price a 100 N bell against 1e-5 N of ask: an empty active set. Cut it here
+       instead, RELATIVE at 0.1% of this ring's own best bell, because hulls run from
+       a 0.5 m pod to a station (the same shape #679 chose for the torque rows).
+       It rides on Fcap (geometry) and never on rcs_thrust_frac, so the dial can
+       throttle a real ask as far as it likes and still plan (flight/1067-b).
+       What the shape is NOT is axis-aware: the bar is the ring's biggest bell, so a
+       bell under 0.1% of its strongest sibling is silent along an axis only IT
+       serves. Nothing shipped can hit that -- res/data/parts.json carries one RCS
+       part at one rating (rcs_box, 60 N). */
     double bestBell = 0.0;
     for(const RcsNozzle &nz : rcsNoz) { bestBell = std::max(bestBell, nz.thrust); }
     if(Fcap < 1e-3 * bestBell || !(Fmax > 1e-9) || glm::length2(dirW) < 1e-12) {
@@ -7232,36 +6434,29 @@ void Vehicle::applyRcsForce(double h) {
 void Vehicle::slew_log(double time) {
     /* THE STICK'S WINDOW (#1130). A held attitude key is a demand on the same four
        channels a latched law uses, but until now the trace went silent while only the
-       stick was live, so the part of a turn a player causes with their own hand was the
-       part nobody could measure -- #1130's "the dial weakened my tap" had to be inferred
-       from the rate still standing when kill-rot latched three seconds later, and a
-       wall-clock press schedule (#138, #871) moves that residue by more than the effect
-       being looked for. The row says 0/0 when the ring cannot spend: what it records is
-       that the stick reached the allocator, not that it moved the hull. */
+       stick was live, so the part of a turn a player causes with their own hand was
+       the part nobody could measure. The row says 0/0 when the ring cannot spend: what
+       it records is that the stick reached the allocator, not that it moved the hull. */
     const bool stickOnly = (slew == SlewNone);
     if(stickOnly && stick[0] == 0.0f && stick[1] == 0.0f && stick[2] == 0.0f) { return; }
     /* THE SPEND (#599), read the same way for every mode this row prints. The demand
        and the channels come from the last ACTUATED substep -- applyRotationForce clears
        the record every substep, so a law that asked for nothing reads 0/0 rather than
-       the last substep that did. tau_ask well above tau_spent is the hardware refusing: a
-       demand about a line no drum covers, a saturated actuator, #577's over-subscribed
-       multi-key hold. tau_spent above tau_ask is the other way round and normal -- a
-       gimbal keeps its aim between substeps (AttitudeDelivery in vehicle.h). Both columns
-       are the whole vector's length, so they do not decompose: a channel that levers
-       pitch and one that levers yaw sum into one magnitude. */
+       the last substep that did. tau_ask well above tau_spent is the hardware refusing;
+       tau_spent above tau_ask is normal -- a gimbal keeps its aim between substeps
+       (AttitudeDelivery in vehicle.h). Both columns are the whole vector's length, so
+       they do not decompose. */
     const AttitudeDelivery del = attitudeDelivery();
     const double tau_ask = glm::length(del.asked);
     /* Four channels now, since #595 grew the ring an attitude row: a law pointing a
        coasting pod on thrusters spends hydrazine and shows up here as tau_spent with
-       tau_ask behind it. Before it, the same hull read as spending nothing forever. */
+       tau_ask behind it. */
     const double tau_spent = glm::length(del.wheels + del.tvc + del.surfaces + del.rcs);
-    /* WHO ELSE IS ASKING (#1137). The triple is the pilot's own stick, roll / pitch / yaw,
-       -1..1, and it rides every row rather than only the stick-only one. Under a latched
-       law the hand has not stopped being an asker -- SasStickOwnsAxis hands over whatever
-       axis is being held, so tau_ask on a latched row is largely the pilot's while the row
-       names only the law. 421's "who wins the axis" could only be answered from where the
-       hull ended up: out-voted and ignored looked identical. stick=[+0.00 +0.00 +0.00] is
-       the answer to "was anyone holding a key?", and it is cheap because these are members. */
+    /* WHO ELSE IS ASKING (#1137). The triple is the pilot's own stick, roll / pitch /
+       yaw, -1..1, and it rides every row rather than only the stick-only one. Under a
+       latched law the hand has not stopped being an asker -- SasStickOwnsAxis hands
+       over whatever axis is being held, so tau_ask on a latched row is largely the
+       pilot's while the row names only the law. */
     char stickc[48];
     snprintf(stickc, sizeof stickc, "stick=[%+.2f %+.2f %+.2f]",
              (double)stick[0], (double)stick[1], (double)stick[2]);
@@ -7277,12 +6472,9 @@ void Vehicle::slew_log(double time) {
     glm::dvec3 target = slewTargetDir();
     const char *mode = slewModeName(slew);
     /* One answer with the law (#400), the target test included -- they used to be two
-       copies, and the log's was looser: at 0.5 it dropped a target the law was busy
-       steering toward, and normalizing what was left (a zero vector) made E and axis
-       NaN, so the row read alpha=0.000 next to a ship actually slewing on its engines.
-       The authority comes from ONE build here: the row quotes two of its numbers, and
-       asking for the second one separately would rebuild the budget again for one row
-       (#594). */
+       copies, and the log's was looser. The authority comes from ONE build here: the
+       row quotes two of its numbers, and asking for the second one separately would
+       rebuild the budget again for one row (#594). */
     const AttitudeAuthority auth = attitudeAuthority();
     const Pointing p = pointingTo(target, auth);
     if(!p.valid) {
@@ -7301,25 +6493,20 @@ void Vehicle::slew_log(double time) {
        the last ApplyThrust armed, so a TVC-only hull reads alpha=0 while it coasts and
        reads a fraction of itself while its law trims the lever. alpha_full is the same
        axis at full throttle (#608). The pair is what tells "this hull cannot turn"
-       apart from "this hull is not burning" -- which the 96 case's engine-off drift
-       has always depended on, and which a reader could not see before. */
+       apart from "this hull is not burning". */
     const double alpha_full = (Ieff > 0.0) ? availableTurnTorque(auth, axis) / Ieff : 0.0;
     /* alpha and alpha_full are RATINGS; the tau_ columns at the end of the row are what
-       the last actuated substep cost, and tau_ask 0 next to a nonzero E is the story
-       flight/96 used to have to tell through its drift alone: a law that has been handed
-       no authority asks nothing, so the hull coasts with SAS lit and nothing spent. */
+       the last actuated substep cost: a law that has been handed no authority asks
+       nothing, so the hull coasts with SAS lit and nothing spent. */
     target = glm::normalize(target);   // the printed direction is a unit vector
     /* The frame this rate decomposition belongs to (#421): nose, the axis the slew
        law actually drives, and the third that completes it. A hull-level |w| cannot
        say how much of itself is the ask and how much is an uncommanded roll.
        alpha is quoted ABOUT THAT AXIS, which is the tripwire this row has always
        been: a stack-axis error reads no TVC budget, exactly as tvcSplit hands that
-       component to the wheels (#576) -- if the law and the mixer ever come apart
-       again, this row shows it. alpha and alpha_full stay BUDGETS: under
+       component to the wheels (#576). alpha and alpha_full stay BUDGETS: under
        SasStickOwnsAxis an axis the pilot is holding shows its full authority even
-       while the law gives it nothing (#421). The tau_ columns are the delivery --
-       about no particular axis, since a channel that levers pitch and one that
-       levers yaw sum into one magnitude. */
+       while the law gives it nothing (#421). */
     const glm::dvec3 rollAxis  = p.facing;
     const glm::dvec3 thirdAxis = glm::cross(axis, rollAxis);
     const glm::dvec3 w = hullAngVel();
@@ -7330,10 +6517,8 @@ void Vehicle::slew_log(double time) {
     const double w_des = (sas_turn_rate > 0.0 && w_uncapped > sas_turn_rate)
                        ? sas_turn_rate : w_uncapped;
     /* The ceiling gets its own column rather than hiding inside w_des, because the pair
-       is the story: w_des pinned at w_cap with w_uncapped above it is the coast, and a
-       reader who sees only the capped number cannot tell a dialled hull from a saturated
-       one. Unlimited prints `-`, not 0 -- a 0 in a log gets read as a measurement (#235),
-       and here it would read as a law forbidden to move at all. */
+       is the story: w_des pinned at w_cap with w_uncapped above it is the coast.
+       Unlimited prints `-`, not 0 -- a 0 in a log gets read as a measurement (#235). */
     char w_cap[24];
     if(sas_turn_rate > 0.0) { snprintf(w_cap, sizeof w_cap, "%+.4f", sas_turn_rate); }
     else { snprintf(w_cap, sizeof w_cap, "-"); }
@@ -7584,23 +6769,11 @@ void Vehicle::drain_log(double time) {
    burn it equals dv_del, and the shortfall is what the pointing threw away.
    Both are read off losses_ rather than summed again here (#933): dv_del is
    losses_.dv and dv_along is losses_.dv - losses_.steer, the identity losses.h
-   states and tests/test_losses.cpp pins. Two owners of one integral is how [dv],
-   [ascent] and [rec] would price one flight differently. One behavioural seam
-   comes with it: below kConicSpeedFloor there is no velocity line to score
-   against, so such a substep charges its impulse to dv_del and nothing to
-   dv_along -- whereas the deleted member left dv_along untouched, which at
-   orbital speeds (the only speeds these cases fly) is the same line.
-   dv_left is the HUD's number, so the readout is pinned against the flight.
-   Two masses, deliberately: `mass` is the analytic ship (getMass, what the fuel
-   bookkeeping and the HUD use), `hullmass` is the compound Bullet actually
-   accelerates, which rebuildCompound() only re-makes once the two drift past
-   kMassRebuildFrac apart. `ve` is the LAST rocket in part order, so on a
-   mixed-Isp ship the line reads coherently but that number is not a ship
-   property.
+   states. Below kConicSpeedFloor there is no velocity line to score against, so
+   such a substep charges its impulse to dv_del and nothing to dv_along.
    `dv_left` is getDeltaV(), the coarse single-burn figure (#41); `dv_staged` is
    the ship's own staged plan -- what the Vessel Info window shows and the number
-   that does not jump when a stage separates (#948). The pair is the pair a player
-   sees if they compare the flight readout with the VAB table. */
+   that does not jump when a stage separates (#948). */
 void Vehicle::dv_log(double time) {
     if(hull == nullptr) { return; }
     printf("[dv] t=%.3fs ship=\"%s\" mass=%.2f kg hullmass=%.2f kg "
@@ -7615,15 +6788,11 @@ void Vehicle::dv_log(double time) {
 
 void Vehicle::clearThrust() {
     for(Part *p : parts) { p->armedThrust = 0.0f; }
-    /* #1333: the drain's per-tick figures ride the same clear as the armed thrust they
-       sit next to, because ApplyThrust itself does NOT run on a coasting tick -- it runs
-       while the Thrust key is held or the throttle is latched (vehicle.h:2060). Left at
-       that, the trace's flow= would hold the last burn's rate through the whole coast: a
-       step that never comes back down, on a channel whose point is WHEN the burn stopped
-       (measured: a Moho ascent whose cutoff shut the throttle still printed flow=11.360
-       and veff=4400.0 eleven rows later). The part card keeps its jetArmed* figures from
-       the last armed tick on purpose (part.h:253 -- a pilot reads them beside the lever);
-       a 0.25 s trace does not get to. */
+    /* #1333: the drain's per-tick figures ride the same clear as the armed thrust
+       they sit next to, because ApplyThrust itself does NOT run on a coasting tick.
+       Left at that, the trace's flow= would hold the last burn's rate through the
+       whole coast: a step that never comes back down, on a channel whose point is
+       WHEN the burn stopped. */
     lastPropFlow = 0.0;
     lastPropThrust = 0.0;
     /* Same per-tick intent as the armed thrust it sits next to (#400 F3): a tick
@@ -7731,27 +6900,20 @@ std::vector<Part *> Vehicle::droppedPartsAtStage(int stage) {
     return out;
 }
 
-/* The decouplers of one stage, in the order their split ships get made (#540). Two
-   facts make the tie matter. droppedPartsAtStage hands its drops back sorted by
-   part ADDRESS, so that order changes between runs of the same save; and
-   decouplers that share a stage AND a depth are shipped, not hypothetical --
-   measured over res/ships, 4 of 29 have them: heavy_one stage 4 is a 4-ring,
-   mars_explorer_mk1 stage 4 has four at depth 12, and heavy_two has one 2-way tie
-   while heavy_asp has three (stages 4, 5 and 6). Sorting on depth alone leaves the
-   tied ones in address order, and that order decides which split ship keeps the
-   bare name (dedupVehicleName gives the rest " #2", " #3") and which one the "next
-   ship" handoff picks. std::stable_sort would not fix it: the input order is
-   already the coin flip, and stability just preserves it. Build order -- index in
-   `parts` -- breaks the tie because it is what a player reasons about. Depth still
-   outranks build order: an outer decoupler has to separate before an inner one is
-   reachable, and the inner one then extracts as no longer aboard.
+/* The decouplers of one stage, in the order their split ships get made (#540).
+   droppedPartsAtStage hands its drops back sorted by part ADDRESS, so that order
+   changes between runs of the same save; and decouplers that share a stage AND a
+   depth are shipped, not hypothetical. Sorting on depth alone leaves the tied ones
+   in address order, and that order decides which split ship keeps the bare name.
+   Build order -- index in `parts` -- breaks the tie because it is what a player
+   reasons about. Depth still outranks build order: an outer decoupler has to
+   separate before an inner one is reachable.
    Only the stage's OWN decouplers, which are the walk's seeds. The walk also hands
    back decouplers of OTHER stages that merely ride along in a dropped subtree, and
    those are not split roots for this press: they stay aboard the ship that just
-   split off and separate on their own label. Offering them is what makes a press
-   fire stages it was not asked to fire when a root split is refused (#541).
-   Re-walks the stage rather than taking the caller's `dropped`: a stage press is a
-   rare event, and passing the vector in would be a second way for the two to drift. */
+   split off and separate on their own label. Re-walks the stage rather than taking
+   the caller's `dropped`: a stage press is a rare event, and passing the vector in
+   would be a second way for the two to drift. */
 std::vector<Part *> Vehicle::stagedDecouplers(int stage) {
     std::vector<Part *> decs;
     for(Part *p : droppedPartsAtStage(stage)) {
@@ -7760,9 +6922,8 @@ std::vector<Part *> Vehicle::stagedDecouplers(int stage) {
     auto depth = [this](Part *p) {
         int d = 0;
         /* droppedPartsAtStage's walk is cycle-safe because it marks visited; this one
-           follows a chain, so a malformed parent edge would spin here. It runs before
-           any assert could fire, so bound the chain: a part can only have as many
-           ancestors as the ship has parts. */
+           follows a chain, so a malformed parent edge would spin here. Bound the
+           chain: a part can only have as many ancestors as the ship has parts. */
         while(p->parent != nullptr) {
             d++; p = p->parent;
             assert(d <= (int)parts.size());
@@ -7772,10 +6933,9 @@ std::vector<Part *> Vehicle::stagedDecouplers(int stage) {
     auto buildIndex = [this](Part *p) {
         /* Every element came from `parts` through the walk above. A miss would
            return parts.size(), make every tie compare equivalent, and leave this
-           function answering in the address order it exists to remove.
-           "Build order" is a property of `parts`, not of this line: the vector stays in
-           build order because every mutation appends or filters (see vehicle.h), which is
-           what makes an index here mean what a player built. #544. */
+           function answering in the address order it exists to remove. "Build
+           order" is a property of `parts`, not of this line: the vector stays in
+           build order because every mutation appends or filters (#544). */
         auto it = std::find(parts.begin(), parts.end(), p);
         assert(it != parts.end());
         return (int)(it - parts.begin());
@@ -7795,19 +6955,12 @@ std::vector<Part *> Vehicle::stagedDecouplers(int stage) {
    station reads the gap between two port faces, not the distance between two hull
    centres. */
 /* The pair's capture distance (#1152): a fraction of the shallower port's own depth,
-   floored clear of the collision standoff.
-
-   The fraction is the whole point -- two 25 cm parts meet inside 10 cm, and the 4.5 m
-   port's 56 cm body gets 22.5 cm -- so the gate asks for a distance that belongs to the
+   floored clear of the collision standoff. The fraction is the whole point -- two
+   25 cm parts meet inside 10 cm, so the gate asks for a distance that belongs to the
    hardware rather than one the ports happen to be smaller than.
-
-   The floor is what makes the gate reachable. Each part's collision hull is inflated by
-   its effective margin, so two facing parts stop with their FACES about marginA + marginB
-   apart; a capture distance under that can never be met, and the gate would just sit at
-   TooWide forever. The nearest child shapes at capture are the two ports, so their
-   margins are the pair to ask. At the shipped 0 m margin the floor is 0 and the fraction
-   decides; with OSP_HULL_MARGIN raised it takes over, with 25% of the standoff left as
-   clearance. tests/test_dock.cpp pins both halves. */
+   The floor is what makes the gate reachable: each part's collision hull is inflated
+   by its effective margin, so two facing parts stop with their FACES about
+   marginA + marginB apart; a capture distance under that can never be met. */
 double Vehicle::dockStandoff(const Part *pa, const Part *pb) {
     assert(pa != nullptr && pb != nullptr && pa->body != nullptr && pb->body != nullptr);
     return effectiveHullMargin(pa->body) + effectiveHullMargin(pb->body);
@@ -7861,22 +7014,16 @@ double Vehicle::dockCaptureRange(const Part *pa, const Part *pb) {
 }
 
 /* #1151: a def can carry a DOCK. A stack edge between two docking ports is either a
-   through-stack (the child's mating node points back at the parent's, so the pair reads
-   as one long adapter) or two ships that met nose to nose (the child's mating node
-   points the SAME way, so the solver turns the child end over end and the two funnels
-   meet face to face). The second is a dock that the def is carrying as a single hull,
-   and it has to survive as one: with no seam nothing can cut it, so the player builds
-   two vessels and gets one with no way back apart -- and no Docking window entry
-   either, because the window reads seams.
-
+   through-stack (the child's mating node points back at the parent's) or two ships
+   that met nose to nose (the child's mating node points the SAME way, so the solver
+   turns the child end over end and the two funnels meet face to face). The second is
+   a dock the def is carrying as a single hull, and it has to survive as one: with no
+   seam nothing can cut it.
    The test is the dock's OWN law, not the node names, because the built tree keeps no
-   node names: bores anti-parallel inside kDockAlign, and the faces the ports present to
-   each other (dockFace) within dockCaptureRange -- the same two gates a flight mate has
-   to pass, so an authored seam is exactly a pair the dock would have agreed to. A
-   through-stack reads +1 on the bore test and never becomes a seam; a nose-to-nose pair
-   the author gapped apart fails the distance test, and a seam there would promise a
-   split of something the dock would never have welded.
-
+   node names: bores anti-parallel inside kDockAlign, and the faces the ports present
+   to each other (dockFace) within dockCaptureRange -- the same two gates a flight mate
+   has to pass. A through-stack reads +1 on the bore test and never becomes a seam; a
+   nose-to-nose pair the author gapped apart fails the distance test.
    Construction order does the ordering: parents come before children, so the LAST seam
    is the OUTERMOST pair, which is what undock peels -- absorbShip's rule, kept.
    nameById comes from the def's "undock_as" (empty for a part that said nothing);
@@ -7900,8 +7047,8 @@ void Vehicle::noteAuthoredDockSeams(const std::map<std::string, std::string> &na
         }
         const double bore = glm::dot(q->localRot[2], p->localRot[2]);
         /* dockFace wants the NEIGHBOUR's position, not the delta between them: it
-           subtracts this part's own pose to get the direction, so a delta measures from
-           twice the part centre (measured: a true 0 m face gap read 0.250 m). */
+           subtracts this part's own pose to get the direction, so a delta measures
+           from twice the part centre. */
         const DockFace fa = dockFace(q, q->localPos, q->localRot, p->localPos);
         const DockFace fb = dockFace(p, p->localPos, p->localRot, q->localPos);
         const double gap = glm::length(fa.face - fb.face);
@@ -8004,16 +7151,12 @@ Vehicle::DockRead Vehicle::dockRead(const Part *pa, const Vehicle *b,
     const glm::dvec3 gap = faceB - faceA;
     r.along = glm::dot(gap, axisA);
     r.closing = glm::dot(rv, n);
-    /* The approach path is THEIR bore line: the joining line runs through both ports, so
-       by construction it has no offset to report. My port centre's perpendicular distance
-       off that line, negated into the way I must travel and resolved on the keys that push
-       there (RcsRight along keyR[0], RcsUp along keyR[1], per rcsWorldDir). That distance
-       IS range * sin(their axis error), so comparing it against range * sin(kDockAlign)
-       is exactly their half of shutAxis -- which is why the dial can draw that circle in
-       metres and it cannot disagree with the gate. What THIS pair holds is the distance's
-       PROJECTION onto the two push keys, so hypot(pushRight, pushUp) is smaller than the
-       distance whenever part of it lies along the nose; the dial takes its radius from the
-       true distance and only its bearing from these. */
+    /* The approach path is THEIR bore line: the joining line runs through both ports,
+       so by construction it has no offset to report. My port centre's perpendicular
+       distance off that line, negated into the way I must travel and resolved on the
+       keys that push there (RcsRight along keyR[0], RcsUp along keyR[1], per
+       rcsWorldDir). That distance IS range * sin(their axis error), so comparing it
+       against range * sin(kDockAlign) is exactly their half of shutAxis. */
     const glm::dvec3 rel = paP - pbP;
     const glm::dvec3 off = rel - axisB * glm::dot(rel, axisB);
     r.pushRight = -glm::dot(off, keyR[0]);
@@ -8025,21 +7168,20 @@ Vehicle::DockRead Vehicle::dockRead(const Part *pa, const Vehicle *b,
     r.driftRight = -glm::dot(lat, keyR[0]);
     r.driftUp = -glm::dot(lat, keyR[1]);
     /* The three gates, compared ONCE, each with the operator it actually uses: an axis
-       fails below the cosine, a gap at or above the limit, a speed strictly above it. The
-       Docking window takes its colours from these fields (shutSpeed for v_rel) or from the
-       same cosines the gate compared (the dial's two circles), never from a boundary the
-       UI invents, so the drawing cannot disagree with the verdict that refused the mate. */
+       fails below the cosine, a gap at or above the limit, a speed strictly above it.
+       The Docking window takes its colours from these fields, never from a boundary
+       the UI invents, so the drawing cannot disagree with the verdict. */
     r.shutAxis = r.axisCosA < kDockAlign || r.axisCosB < kDockAlign;
     r.shutGap = r.faceGap >= r.captureRange;
     r.shutSpeed = r.relSpeed > kDockMaxV;
     return r;
 }
 
-/* The situation of THIS ship's docking intent (#1026). Game::updateDocking() acts on the
-   answer and the Docking window reads it out, so a refusal that has neither sound nor
-   toast is at least nameable somewhere. The order is the gate's order and is not
-   arbitrary: a stale intent half gets DROPPED where a rails state is merely waited out,
-   and a window that asked in another order would promise a mate the gate never
+/* The situation of THIS ship's docking intent (#1026). Game::updateDocking() acts on
+   the answer and the Docking window reads it out, so a refusal that has neither sound
+   nor toast is at least nameable somewhere. The order is the gate's order and is not
+   arbitrary: a stale intent half gets DROPPED where a rails state is merely waited
+   out, and a window that asked in another order would promise a mate the gate never
    considered. */
 Vehicle::DockSit Vehicle::dockSituation() {
     DockSit s;
@@ -8119,14 +7261,10 @@ bool Vehicle::dockGuideWanted(DockSit::Why w) { return kDockWhy[(size_t)w].guide
 /* #583. getMass() is the same sum rebuildCompound() hands Bullet (effectiveMass over
    the parts, part.h), so the two totals here are exactly the two the merged Body is
    about to add. No ceiling beyond that: the game stores mass in a double, and this
-   refuses only a pair whose sum stops being one. Reaching it means two hulls at
-   ~1e308 kg each, i.e. hand-edited saves -- but the loaded-pair case is NOT covered
-   by the save doors, which each judge ONE ship, and this is the one place in play the
-   quantity changes. The merged POSE spread gets no door here: both hulls passed
-   validateShipParts, and docking needs the ports within the pair's captureRange
-   (vehicle.h) of each other, so a merged spread can only reach the bound if the
-   ships were already ~1e154 m across -- hulls broken in a hundred other ways long
-   before the dock. */
+   refuses only a pair whose sum stops being one. The merged POSE spread gets no door
+   here: both hulls passed validateShipParts, and docking needs the ports within the
+   pair's captureRange of each other, so a merged spread can only reach the bound if
+   the ships were already ~1e154 m across. */
 std::string Vehicle::refuseDockWith(Vehicle *B) {
     assert(B != nullptr && B != this);   // the dock gate ruled these out
     if(std::isfinite(getMass() + B->getMass())) { return ""; }
@@ -8142,12 +7280,9 @@ void Vehicle::absorbShip(Vehicle *B, Part *portA, Part *portB, DockSnap *snap) {
     if(portA == nullptr || !portA->isDockingPort()) { return; }
     /* THE ORDERS DO NOT CROSS A DOCK. The merged hull is flown from A, so A's enable
        switches (#425 D-2, #649) are the ones the laws consult; B stops being a hull and
-       nothing can address its switches again -- there is no window for a hull that is
-       parts of another one. What B had is therefore frozen ON THE SEAM (#657): not
-       applied to the merge, not thrown away, and handed back to the hull that leaves if
-       the pilot undocks it. Without that, dock a drums-off probe to a drums-on station,
-       undock, and the probe flies with its drums on again -- an order the player gave
-       lost across a merge, while a save and a stage split both keep it. */
+       nothing can address its switches again. What B had is therefore frozen ON THE
+       SEAM (#657): not applied to the merge, not thrown away, and handed back to the
+       hull that leaves if the pilot undocks it. */
     /* Before any part surgery: displayName() reads parts[0] for a kerbal. */
     const std::string bName = B->displayName();
 
@@ -8159,43 +7294,18 @@ void Vehicle::absorbShip(Vehicle *B, Part *portA, Part *portB, DockSnap *snap) {
     const glm::dmat3 T_rot = glm::transpose(RA) * RB;
     const glm::dvec3 T_pos = glm::transpose(RA) * (pB - pA);
     /* #1153: SNAP THE SEAM SHUT, then weld. A capture is a decision that this pair is
-       joined, so what the player should see afterwards is the bolt closed, not the moment
-       of contact frozen in. Until now the merge was a pure rebase, so the air and the tilt
-       that the capture tick happened to be reading became part of the hull: a play-path dock
-       of the shipped r1 pair welded at a 0.099 m face gap, and on a capture that arrives
-       4 deg off the line (#1163) that air came with the bores 3.75 deg off anti-parallel --
-       a kinked station is something no player can undo, because every part built on it
-       inherits the kink.
-       The correction is ONE rigid motion, applied to the donor only: A is the frame the
-       merge is expressed in and the hull the pilot flies, so it must not jump (pinned at
-       1e-12 in tests/test_dock.cpp). It puts the two PRESENTED faces (the same faces
-       Vehicle::dockRead measured the gates against, so this closes the pair the gate actually
-       opened) `dockStandoff()` apart -- zero with the shipped hull margins, so faces touch;
-       with OSP_HULL_MARGIN raised, it stops where the inflated hulls touch rather than
-       pushing one inside the other -- with their bore axes anti-parallel, pivoting on A's
-       face.
+       joined, so what the player should see afterwards is the bolt closed, not the
+       moment of contact frozen in. The correction is ONE rigid motion, applied to the
+       donor only: A is the frame the merge is expressed in and the hull the pilot
+       flies, so it must not jump. It puts the two PRESENTED faces `dockStandoff()`
+       apart -- zero with the shipped hull margins, so faces touch -- with their bore
+       axes anti-parallel, pivoting on A's face.
        NOT CORRECTED: the roll about the bore. A port is radially symmetric and nothing
-       downstream reads a docked pair's relative twist, so snapping roll would swing a whole
-       hull for nothing.
-       HOW BIG IT CAN GET, for a pair the gates accepted: the mated FACE slides at most
-       `captureRange` (0.10 m for two r1 ports) and the pair TURNS at most
-       2 * acos(kDockAlign) = 10 deg. That is not how far a HULL moves: a part d metres from
-       the seam swings d * sin(turn), so the 4 deg fixture moves its mated port 0.10 m and
-       the far end of its 3.6 m stack 0.23 m (measured: 1.45 m on a 16.6 m donor at the cone
-       edge). That far-end swing is the figure the ticket means by "visually disturbing", and
-       kDockAlign -- not anything here -- is what holds it down.
-       THE PAIR MUST BE ONE THE GATES WOULD MATE, and the assert below is that contract: the
-       bounds above are the gates' and nothing in this function re-measures them. Hand a
-       refused pair to absorbShip and the snap is an arbitrary rotation -- measured 90 deg
-       swallowed by the donor when its port was turned sideways on its own hull.
-       THE MOMENTUM SIDE, stated honestly: the merge's L bookkeeping below reads B as it was
-       MOVING, pre-snap, which is the pair's real state at capture; the snap then moves B's
-       mass without moving its momentum, so the weld carries an unmodelled impulse rather
-       than an r x m v bounded by captureRange. The shortfall scales with how far the donor
-       reaches from the seam: measured ~30 kg m^2/s for the 1+1-tank fixture pair, ~5.1e3 for
-       a 16.6 m donor at the cone edge -- 92% of that donor's own I*w term, and a merged spin
-       0.006 rad/s off against spins of 0.4-0.5. #1167 owns the question of whether to pay
-       for it; the harness and the table are in the issue.
+       downstream reads a docked pair's relative twist.
+       THE PAIR MUST BE ONE THE GATES WOULD MATE, and the assert below is that contract.
+       THE MOMENTUM SIDE, stated honestly: the merge's L bookkeeping below reads B as it
+       was MOVING, pre-snap; the snap then moves B's mass without moving its momentum,
+       so the weld carries an unmodelled impulse. #1167 owns whether to pay for it.
        `portB == nullptr` -- the unit fixtures, and any caller with no measured pair --
        keeps the old merge exactly: weld where they stood. */
     glm::dmat3 snapRot(1.0);
@@ -8359,16 +7469,10 @@ void Vehicle::absorbShip(Vehicle *B, Part *portA, Part *portB, DockSnap *snap) {
     SetVelocity(hull, vOut);
     /* #1053: and the spin comes from the pair's angular momentum about that same centre,
        not from A's alone. A rigid merge is entitled to lose each body's OWN spin -- the
-       weld is inelastic, which is why the linear half blends rather than bounces -- but it
-       is not entitled to lose angular momentum, and until now the absorbed hull's I*w
-       simply disappeared: dock a still probe nose-first into a station that turns for
-       artificial gravity and the station's rotation was deleted at contact, with no
-       torque and no toast. The orbital terms belong to the same law: an off-axis capture
-       carries r x m v about the shared centre. For the head-on approach the ports demand
-       they are ~0 (r and v lie along the same line), so they only bite on a glancing
-       capture -- which is exactly when the merged hull should start turning.
-       What this does NOT do is invent a rotation: the pair's L, over the merged hull's own
-       I, which rebuildCompound() above has just re-solved from the union. */
+       weld is inelastic -- but it is not entitled to lose angular momentum. The orbital
+       terms belong to the same law: an off-axis capture carries r x m v about the
+       shared centre. What this does NOT do is invent a rotation: the pair's L, over the
+       merged hull's own I, which rebuildCompound() above has just re-solved. */
     const glm::dvec3 com = (mA * cA + mB * cB) / (mA + mB);
     const glm::dvec3 L = iA * wA + iB * wB
                        + glm::cross(cA - com, mA * (vA - vOut))
@@ -8445,45 +7549,28 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
     // here would lose a subclass's setting).
     nv->hullFriction = hullFriction;
     /* ...and its ORDERS. The enable switches are the pilot's, not the stage's
-       (#425 D-2, #649): a hull that had its drums or its plates switched off keeps them
-       off across a staging event or an undock. Left out, the constructor's defaults
-       quietly re-open a door the player shut, and the readouts then quote authority the
-       pilot declined to spend. Latent since #425 D-2 because nothing could write either
-       mask until #649 put a handle on them.
-       By DEFAULT the orders that cross are the FLYING hull's: the subtree leaving is
-       part of this hull, and this hull's switches are the last anyone set for it. The
-       exception is a cut at a SEAM ROOT (#657) -- the edge being broken is a dock joint,
-       and the hull on the far side of it was a vessel in its own right, so the seam pass
-       below hands it the orders IT arrived with. An UNDOCK is that cut. So is a stage
-       press on a docked vessel whose own root part is the staged decoupler:
-       Game::stageVehicle (game.cpp) extracts at the decoupler itself, not at its child,
-       and since the VAB's root part is simply whatever was placed first, a player can
-       build that vessel. It gets the same answer, which is the right one -- it is the
-       same edge, and those are the same switches. */
+       (#425 D-2, #649): a hull that had its drums or its plates switched off keeps
+       them off across a staging event or an undock. By DEFAULT the orders that cross
+       are the FLYING hull's; the exception is a cut at a SEAM ROOT (#657) -- the
+       hull on the far side of the seam was a vessel in its own right, so the seam
+       pass below hands it the orders IT arrived with. An UNDOCK is that cut. */
     nv->wheels_enabled = wheels_enabled;
     nv->surfaces_enabled = surfaces_enabled;
     nv->rcs_attitude_enabled = rcs_attitude_enabled;   // #595's door travels too
     nv->tvc_enabled = tvc_enabled;                     // #768's door travels too
     /* A stow is a switch the player set and expects to find as left (#1305), so it
-       crosses a stage or undock the way the orders above do -- and it has to: a hull
-       separating at 20 km with its gear away must not be handed gear it never asked
-       for, and the half left behind must not suddenly grow some. Unlike brakesOn
-       below, there is no physics at the seam to decide: both sides simply keep the
-       latch they were flying with. A cut at a SEAM ROOT overrules that with the latch
-       the leaving hull ARRIVED with (DockSeam::gear_stowed), which is what makes an
-       undock return the switch rather than the survivor's. */
+       crosses a stage or undock the way the orders above do. Unlike brakesOn below,
+       there is no physics at the seam to decide: both sides simply keep the latch
+       they were flying with. A cut at a SEAM ROOT overrules that with the latch the
+       leaving hull ARRIVED with (DockSeam::gear_stowed). */
     nv->gearStowed = gearStowed;
     nv->sas_turn_rate = sas_turn_rate;                 // #678's dial travels too
     nv->rcs_thrust_frac = rcs_thrust_frac;             // #1067's the same way
     nv->rcs_attitude_frac = rcs_attitude_frac;         // #1124's second dial too
     /* The difficulty scalars travel with the hull too (#1378). tick.cpp re-syncs them
-       onto every ship once per tick, BEFORE its substep loop, while a stage press or an
-       undock creates this hull INSIDE that loop -- so without these lines the survivor
-       runs the constructor's defaults until the next tick, which off rails is one
-       substep but off-rails-catch-up can be several. For exhaust_scale and drag_cd that
-       was always a rounding error; a hull-lift scale of 0 is a qualitative switch, and a
-       decoupled lifting half briefly growing lift it was told not to have is the kind of
-       thing that reads as a physics bug. Cheap enough to just be right. */
+       onto every ship once per tick, BEFORE its substep loop, while a stage press or
+       an undock creates this hull INSIDE that loop -- so without these lines the
+       survivor runs the constructor's defaults until the next tick. */
     nv->exhaust_scale = exhaust_scale;
     nv->drag_cd = drag_cd;
     nv->hull_lift_scale = hull_lift_scale;
@@ -8492,14 +7579,9 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
        hull that docks -- or stages -- comes back out resting, lever idle, SAS unlatched.
        Not decided here, and not this ticket's question: the orders above are the ones a
        player sets and expects to find as left, whereas a throttle and an aim belong to a
-       program that stopped running. (The journal side of "what a split owes a vessel's
-       history" is #49.)
+       program that stopped running. (The journal side is #49.)
        The same rule covers the aero readout block, including lastDynPressurePeak (#675):
-       a minted hull starts its own history, so a booster cut at max-Q prints qpeak=- for
-       the q it was standing in a substep ago. Deliberate for now -- the peak is a claim
-       about a COM this hull did not have until the cut, and inheriting the parent's would
-       bill the survivor and the leaving half with the same worst q. #49 is where that
-       question gets answered, not here. */
+       a minted hull starts its own history. */
 
     /* Keep the original order (parent before child): the save format resolves parents
        by reference. Rebase the poses into S'. */
@@ -8708,18 +7790,14 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
 
         /* THE OLEO SLEEVE (#1302). The slide above moves the WHOLE mesh, and a gear's
            mesh top is authored flush with its surface node, so a strut with spare
-           stroke draws its upper end `slide` below the hull it is bolted to: the wheel
-           reads right (drawgap = wheel_float) while the strut becomes a detached stub.
-           A `sleeve` mesh is authored as a unit post spanning local z 0..1; hang it from
+           stroke draws its upper end `slide` below the hull it is bolted to. A
+           `sleeve` mesh is authored as a unit post spanning local z 0..1; hang it from
            the part's surface node and scale it to the slide, so it fills exactly the air
-           the slide opened and the strut meets the hull again at any compression. The
-           mount end never moves -- node, attach and collision hull keep the part's
-           nominal pose -- so picking and physics are untouched.
+           the slide opened. The mount end never moves -- node, attach and collision hull
+           keep the part's nominal pose -- so picking and physics are untouched.
            slide <= 0 draws no sleeve because the mesh top has already gone PAST the
-           mount: at comp = 1.25 x travel the post ends up ~0.12 m inside the hull,
-           which is #1216/#1268's bottoming-out regime, not something this fills.
-           load_parts_catalog refuses a sleeve whose node is off the strut axis or not
-           flush with the mesh top, so the geometry below cannot be nonsense. */
+           mount. load_parts_catalog refuses a sleeve whose node is off the strut axis
+           or not flush with the mesh top, so the geometry below cannot be nonsense. */
         if(slide > 0.0 && p->sleeve != nullptr) {
             const Node *srf = p->def->findSurfaceNode();
             assert(srf != nullptr);
@@ -8794,10 +7872,7 @@ void Vehicle::Command(ShipCmd cmd, bool simActive, double step) {
            NORMALIZED demand rather than a key flip (see ShipCmd). The consumers
            scale with it -- wheel torque and surface deflection (both through the one
            demanded torque in applyRotationForce, #426) and the TVC mixer -- so 0.5 is
-           half a demand and 0 arms nothing. Note the old spelling forced +-1 off the
-           SIGN of `amount`, so an amount of 0 meant full tilt; that reading is gone.
-           #425 spends this number across the actuators instead of giving each one the
-           full stick. */
+           half a demand and 0 arms nothing. */
         case Pitch:
             stick[1] = normCmd(cmd.amount);
             break;
@@ -8811,15 +7886,10 @@ void Vehicle::Command(ShipCmd cmd, bool simActive, double step) {
            thruster group is on or off. Each key writes one component of the tick's
            REQUEST and then hands the whole request to armRcs(), the named writer, so
            the armed field stays a UNIT demand rather than a corner of a cube.
-           rcsWorldDir() normalizes for a SHIP, so the unit invariant changes nothing
-           there; what it buys is one rule for both paths, since the suit's
-           rcsWorldDir (eva.h) returns the field exactly as it stands.
            The request is what makes three keys an even diagonal: normalizing the
            PREVIOUS answer instead used to rewrite one component to +-1 and rescale the
-           rest, so the last key armed kept the full share and earlier ones shrank --
-           N+I+L thrust along (.707,.5,.5), not (.577,.577,.577) (measured on
-           rcs_box_pair, tmp/aero/n580_rcs.log). Holding a key and its opposite is
-           still last-writer-wins, like a centered stick. */
+           rest, so the last key armed kept the full share. Holding a key and its
+           opposite is still last-writer-wins, like a centered stick. */
         case RcsNose:
             rcsRequest.z = (cmd.amount >= 0) ? +1.0 : -1.0;
             armRcs(rcsRequest);
@@ -8833,26 +7903,22 @@ void Vehicle::Command(ShipCmd cmd, bool simActive, double step) {
             armRcs(rcsRequest);
             break;
         /* The latched Autopilot mode (#424): mutually exclusive, held until
-           toggled again. That rule lives HERE rather than in the Autopilot
-           window, the Z/B key handler or --autopilot, so an autopilot that wants
-           to engage a mode asks for it the way the player does and gets the same
-           semantics. `slewRequest` is the REQUEST; tick.cpp copies it into `slew`
-           while it is non-none, which is also what leaves the rails.
-           `SlewNone` in the command is a construction bug, not a request to
-           disengage: ShipCmd's default would otherwise turn a forgotten `mode`
-           into a silent release. Releasing means sending the mode that is latched. */
+           toggled again. That rule lives HERE rather than in the Autopilot window,
+           the Z/B key handler or --autopilot, so an autopilot that wants to engage
+           a mode asks for it the way the player does and gets the same semantics.
+           `slewRequest` is the REQUEST; tick.cpp copies it into `slew` while it is
+           non-none, which is also what leaves the rails. `SlewNone` in the command
+           is a construction bug, not a request to disengage. */
         case Sas:
             assert(cmd.mode != SlewNone && "ShipCmd(Sas) must name a mode");
             slewRequest = (slewRequest == cmd.mode) ? SlewNone : cmd.mode;
             break;
         /* The aim a SlewFree law steers at (#606). A STATE write like ThrottleSet, NOT a
-           latch: it never engages a mode, so a law that never sends ShipCmd(Sas,
-           SlewFree) aims at nothing and can be debugged as such. Stored RAW on purpose:
-           pointingTo()'s door (#609) fails a zero or NaN ask closed and the [slew] trace
-           prints `mode=free no-target`, which is a better record than silently steering
-           at the last good direction -- and normalizing here would erase the one state a
-           law must be able to express, "I have no target this tick" (prograde of a ship
-           sitting still on the pad is not a direction). */
+           latch: it never engages a mode. Stored RAW on purpose: pointingTo()'s door
+           (#609) fails a zero or NaN ask closed and the [slew] trace prints
+           `mode=free no-target`, which is a better record than silently steering
+           at the last good direction -- and normalizing here would erase the one state
+           a law must be able to express, "I have no target this tick". */
         case Aim:
             slewFreeDir_ = cmd.dir;
             break;
@@ -8888,20 +7954,10 @@ void Vehicle::adjustThrottle(float delta) {
     if(thruster_util < 0) { thruster_util = 0; }
 }
 
-/* One ignited engine's FULL-THROTTLE push (N): rockets at their rated value, jets at the
-   speed where they actually peak. That is v = 0 for a jet under the one-stream law
-   (drag.h:jetEngine): thrust is 1/2 rho A (w^2 - v^2) with w capped by the authored v_e,
-   so it falls monotonically from the pad to nothing at v = v_e. The air has to be the
-   LOCAL density and not the authored sea level: a jet at 15 km cannot produce its
-   sea-level number, and since #400 this is the number a throttle law sizes a burn with,
-   so sea level here would make a high-altitude jet look several times stronger than it
-   is. The intake gate is absolute (constants.h:kAirSeaLevelDensity, #630) and the mix
-   caps the wake speed rather than gating the whole machine, so this ceiling is the
-   honest one on a thin or oxygen-poor world: for the shipped 2 m jet (0.45 m2, v_e 700)
-   it is EXACTLY 0 on Jool, Venus and Titan (share 0), 7.7 % of its rating at Kerbin's
-   20 km -- that is the intake gate, 0.0774, with the nozzle still binding -- and on Eve's
-   datum the sky caps the wake at 154 m/s on the pad, which is 18.9 kN however fast the
-   hull is going. */
+/* FULL-THROTTLE push (N): rockets rated, jets at their v=0 peak (drag.h:jetEngine).
+   LOCAL density, not sea level -- #400 sizes burns with this, so sea level overstates
+   high-altitude jets. The intake gate (#630) is absolute; the mix caps wake speed
+   rather than gating the machine, so thin/oxygen-poor air honestly lowers the ceiling. */
 static double partThrustCeiling(const Part *p, double rho, const DragAtmosphere &atm) {
     if(p->isJet()) {
         return jetThrust(0.0, rho, atm,
@@ -8915,10 +7971,8 @@ double Vehicle::ceilingSum(const glm::dvec3 *want) {
     const int as = activeStage();
     DragAtmosphere atm; double alt = 0.0;
     const double rho = airProfileAtCom(atm, alt) ? airDensity(atm, alt) : 0.0;
-    /* Frame S once. partAxis() re-solves it per part, and a law asks this every tick of
-       a 51-part hull; the rest of this file reads it once per substep for the same
-       reason (see "Frame S read once" in the aero pass). Only the directional caller
-       needs it at all. */
+    /* Frame S once: partAxis() would re-solve it per part. Only the directional caller
+       needs it. */
     glm::dvec3 sPos;
     glm::dmat3 sRot(1.0);
     if(want != nullptr) { frameS(sPos, sRot); }
@@ -8927,31 +7981,13 @@ double Vehicle::ceilingSum(const glm::dvec3 *want) {
         if(!p->isThruster() || p->stage < as) { continue; }
         double share = 1.0;
         if(want != nullptr) {
-            /* How much of this engine's ceiling can be brought to bear along the ask.
-               Measured from the MOUNT (localRot[2] = the authored +Z, rotated into
-               frame S: exactly partAxis(p, 2)), not from partThrustDir(): the nozzle
-               may swing anywhere inside its gimbal cone around that mount, while where
-               it points this tick is whatever the steering asked for. Reading the live
-               deflection would make a law size its burn with the player's stick and
-               would DENY a gimballed engine authority it plainly still has. (The two
-               rings together reach a little past the authored +/-gimbal_max stop --
-               test_gimbal pins the swing -- so this cone is the shared-lateral clamp
-               the gimbals are driven by, not a measured envelope.)
-               cos(angle - cone) is the share at the best aim inside the cone: 1
-               whenever the ask is reachable, negative past cone + 90 deg. Signed,
-               because a thruster that can only push the wrong way is a fact a law
-               should see rather than a floor at 0 -- and one lever (thruster_util)
-               arms every ignited engine, so the push along dir really is the signed
-               sum: an up-firing and a down-firing engine cancel for the rest of this
-               burn. What this does NOT price is that swinging every nozzle at the ask
-               spends the gimbal range the TVC steers with. #608 landed the other side
-               of that bill (AttitudeAuthority::tvcTorqueAvailable, and
-               availableTurnTorque about an axis), but the two reads are NOT additive:
-               an aim that spends the cone along `want` and a turn that budgets the full
-               sin(gimbal_max) double-count one lever. Nothing in the model adds them
-               today -- tvcSplit only rotates the vector, which does price the axial cost
-               of the deflection -- and pricing the CONE's availability is #419's work
-               (circulating the gimbals to roll a cluster), not a sum to bolt on here. */
+            /* Share of the ceiling the mount can bring along `want`. Measured from the
+               MOUNT (localRot[2] in frame S), not the live nozzle deflection: live aim
+               is the player's stick and would deny a gimballed engine authority it still
+               has. cos(off - cone) is the best aim in the cone, signed -- a thruster
+               that can only push the wrong way must not floor at 0. NOT additive with
+               AttitudeAuthority::tvcTorqueAvailable / availableTurnTorque: both budget
+               the same gimbal lever; pricing the cone is #419's work. */
             const double off = acosUnit(glm::dot(sRot * p->localRot[2], *want));
             /* #768: with the TVC door shut the nozzle cannot swing toward the ask, so
                the cone this credits collapses to the mount's own aim. A plan that sized
@@ -8970,24 +8006,14 @@ double Vehicle::availableThrust() {
 }
 
 double Vehicle::availableAccel() {
-    /* m/s^2 at full throttle at the CURRENT mass. A burn plan wants this and not the
-       thrust: what a stage can do to this hull HERE, so a throttle law can size a burn
-       without reading back the throttle it is writing (#400). Draining propellant makes
-       it a pessimistic bound -- getMaxTWR() is the optimistic end of that range. */
+    /* m/s^2 at full throttle at the CURRENT mass -- what a burn plan sizes against
+       (#400), not thrust. Pessimistic as propellant drains; getMaxTWR() is optimistic. */
     return availableThrust() / getMass();
 }
 
 double Vehicle::availableAccelAlong(const glm::dvec3 &dir) {
-    /* Fail CLOSED on a bad ask, because "bad" is worse than NaN here: glm's own
-       normalize of a zero vector is NaN, glm::clamp does not rescue a NaN, and
-       std::max(0.0, NaN) is 0.0 -- so the share would come out cos(0) = 1. A bad aim
-       would read as FULL authority along nothing, which for a throttle law is a
-       full-throttle burn in a direction nobody asked for. Delete this guard and the
-       bad-ask pins go red at 10.0, not at NaN. The length covers the whole family:
-       NaN for a NaN component, 0 for a subnormal ask whose length underflows, and inf
-       for an infinite or overflowingly large one (an inf component normalizes to NaN
-       and takes the same road to 1.0, so it must be stopped here too). The
-       clamp-then-max shape is not local to this function: #622. */
+    /* Fail CLOSED on a bad ask: glm normalize/clamp/max let a zero, NaN or inf component
+       ride through to share = 1, i.e. full authority along nothing. #622. */
     const double L = glm::length(dir);
     if(!(L > 0.0) || !std::isfinite(L)) { return 0.0; }
     const glm::dvec3 want = dir * (1.0 / L);   // unit; also skips a second length()
@@ -8995,15 +8021,11 @@ double Vehicle::availableAccelAlong(const glm::dvec3 &dir) {
 }
 
 bool Vehicle::canBurn() {
-    /* The same predicate ApplyThrust sizes each engine's draw with -- s = min over
-       propellants of (available / desired), and s <= 0 means no burn -- asked as a
-       yes/no rather than a fraction. A fraction would be the wrong shape for the ceiling
-       beside it: an engine sizes its last tick by that share (burnShare), so ANY
-       propellant at all can still produce thrust for a slice of a second -- rockets have
-       always done this and jets do since #638. Availability is asked
-       per engine, because availableResourceMass walks THAT engine's fuel groups: a live
-       engine walled off by a fuel barrier has no drain layers at all (fuelDrainLayers,
-       group -1) and reads false while the stacks are full. */
+    /* Same predicate ApplyThrust sizes draws with (min over propellants of
+       available/desired, <= 0 means no burn). Per engine: availableResourceMass walks
+       THAT engine's fuel groups, so a fuel-barriered engine reads false even with full
+       stacks. A fraction would be wrong here -- any propellant at all can still fire
+       for a slice of a second (#638). */
     const int as = activeStage();
     bool want[(int)ResourceType::Num];
     double total[(int)ResourceType::Num];
@@ -9024,50 +8046,22 @@ bool Vehicle::canBurn() {
     return false;
 }
 
-/* The press question, live (#928): has this stage taken everything it was built to
-   take? staging.cpp's computeStaging answers the same question when it draws the
-   staging table the VAB shows: a stage burns "until the parts it will drop hold
-   nothing the lit engines can draw" (its drainableIn(drop)), and where the drop set
-   holds nothing drinkable it burns everything reachable instead (drainAll). Copying
-   the criterion rather than inventing one is the point: the VAB says
-   `stage 4: 106424.0 -> 53542.2 kg` for mars_explorer_mk1, and an autopilot that
-   pressed by a different rule would be flying a rocket the design table never
-   promised.
-
-   Why not ask each engine what it has: availableResourceMass() answers for ONE
-   engine, walking THAT engine's drain layers, so five engines fed from one core
-   pool each see the whole pool and the reading over-counts by the number of sharers
-   -- a press would fire when the pool has five times the burn it really has left
-   (#928's rule 4). Here the pool is billed ONCE, against the parts that hold it, so
-   sharers cannot count the same tank twice.
-
-   The choice between the two targets is made ONCE PER STAGE, not every tick, exactly
-   as computeStaging makes it once per burn (`drainAll = !row.drops ||
-   drainableIn(drop) <= 1e-12`, staging.cpp:785). Re-deciding it live is a real bug on
-   the standard asparagus shape: the moment the boosters' own tanks empty, dropFuel
-   falls to zero and the per-tick reading flips to the fallback target -- the KEPT core
-   tank -- so the press waits for the whole stack to burn out and the dry boosters ride
-   for minutes. mars_explorer_mk1 at Kerbin did exactly that: the four booster groups
-   read 0.0 kg while g2 still held 5.7 t, and no press fired.
-
-   The known gap is the one staging.cpp has too: two engines in DIFFERENT fuel groups
-   that each reach a common upstream pool bill that pool to their own reachable set,
-   so on that geometry a press can land a little late. No shipped hull is built that
-   way today (the asparagus links in res/ships hang off one group per stage).
-
-   RCS and the suit are not here: isThruster() is rockets and jets, and the drains
-   that bill those ride in other calls, exactly as --dv-log's cursor notes. A stage
-   whose only liquid is hydrazine has nothing to wait for. */
+/* The press question, live (#928): copies staging.cpp's computeStaging criterion
+   (burn until the drop set holds nothing drinkable, else drainAll) so the autopilot
+   presses by the same rule the VAB table promises. NOT per-engine
+   availableResourceMass(): engines sharing one pool each see the whole pool and
+   over-count (#928 rule 4); here the pool is billed ONCE against the parts holding it.
+   The target is chosen ONCE PER STAGE: a per-tick re-decision flips to the fallback
+   the moment booster tanks empty (the asparagus bug -- the press waits for the whole
+   stack). Known gap, shared with staging.cpp: two engines in different fuel groups
+   billing a common pool can land the press a little late; no shipped hull builds it.
+   RCS/suit excluded: isThruster() is rockets and jets. */
 bool Vehicle::stageIsDue() {
     if(stagesLeft() <= 0) { return false; }   // no press left to be due for
     const int as = activeStage();
-    /* Which fuel groups the IGNITED engines can drink from, and which resources
-       they actually burn. A tank of something none of them draws is inert mass on
-       this stage, and dropping it costs nothing -- so it must not hold the press.
-       A sorted vector, not a std::set: this runs every logic tick while an ascent
-       law is armed, and the set was one node allocation per group per tick (#942).
-       Sorted once, then binary_search -- the group count is a handful, so the sort
-       is free and the lookups replace a tree walk each. */
+    /* Which fuel groups the IGNITED engines drink from, and what they burn. A tank of
+       anything they do not draw must not hold the press. Sorted vector, not std::set:
+       this runs every logic tick (#942). */
     dueReach_.clear();   // a member, not a local: this runs every tick (#1131)
     bool burn[(int)ResourceType::Num] = {false};
     for(Part *p : parts) {
@@ -9284,13 +8278,9 @@ void Vehicle::ApplyThrust(double step) {
 
 /* The two questions the readouts and the mixer ask of one row builder (#649).
    `switchesApply` is ONLY the player's enable switches: hardware mode still honours the
-   EC gate and the air, because a dead battery or a vacuum is not what a switch gives up.
-   A frame with the Game Debug, Systems and Vessel Info windows open builds these rows once
-   apiece on purpose (--steering-log asks for two more, at its own 0.5s gate). Do not "fix" that with a per-frame cache: the rows answer for THIS substep
-   -- q, the armed thrust, the ignited stage and the EC verdict all move inside a tick --
-   and every consumer reads them mid-substep, so a cached copy would be a stale substep
-   wearing the current one's clothes (#649's review pass). If the walk ever gets worth
-   optimising, the answer is cheaper rows, not a later read. */
+   EC gate and the air. Build the rows per substep, never cache them: q, armed thrust,
+   stage and EC verdict move inside a tick and consumers read them mid-substep. If the
+   walk ever gets worth optimising, the answer is cheaper rows, not a later read. */
 Vehicle::AttitudeAuthority Vehicle::attitudeAuthority() {
     return attitudeAuthorityRows(true);
 }
@@ -9300,20 +8290,10 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityHardware() {
 }
 
 /* WHAT CAN TURN THIS SHIP RIGHT NOW, in one answer: see AttitudeAuthority in
-   vehicle.h for the rows and the axis, and why they must be read per substep.
-   Three sets of rows today -- drums, control surfaces (#426) and the gimbals' disk --
-   and the attitude laws spend all three through the ONE actuatorSolve call in
-   actuateAttitude. The surfaces used to be outside the model: the aero step answered
-   the stick directly, so until #568 the shipped skiff had no wheel at all and in air
-   its fins were its only authority while the laws saw none of it -- and they out-bill
-   a pod's 100 N m drum by two orders of magnitude in flight. RCS pods joined these rows
-   with #595, so the laws spend hydrazine through the same solve rather than around it --
-   and bill it, which is what the ring's switch (#595) and the slew ceiling (#678) both
-   act on. The Vessel
-   window prints THIS answer rather than a parts-list rating, so a dead battery reads
-   as 0 in the window and in flight rather than quoting a rating the ship cannot spend
-   (#572, #418). The part window prints the part's own per-drum rating and its drum
-   count. */
+   vehicle.h. Three sets of rows -- drums, control surfaces (#426) and the gimbals' disk
+   -- all spent through the ONE actuatorSolve call in actuateAttitude. The Vessel window
+   prints THIS answer, not a parts-list rating, so a dead battery reads as 0 (#572,
+   #418); the part window prints the part's own per-drum rating and count. */
 Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
     AttitudeAuthority a;
     const Part *ref = attitudeRef();
@@ -9323,40 +8303,19 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
        below, actuateAttitude and those callers all read the same part, so none of
        them can be stated in a frame the others do not use. */
     a.stackAxis = partAxis(ref, 2);
-    /* Power gate: the wheels are electric -- no EC, no wheel rows (#418 says a
-       dead-ship trace used to read as uncontrolled when the engines were fine).
-       A wheel is `torque > 0` (Part::isWheel()), so an empty `wheels` is exactly
-       "nothing wheel-shaped is spending authority", with no separate has-a-wheel test.
-       THE DRUM'S OWN AXES, not the stack: #576. A single drum levers the line it
-       is mounted along, so a stacked one rolls the hull and does nothing else;
-       a triad housing (PartDef::wheel_axes == 3, #593) is three orthogonal drums
-       and so three rows on the part's own X/Y/Z, which is why it still covers
-       three lines when a mount rolls or tilts the box. Every shipped wheel part
-       is a triad; the single-drum half of this is what a cheap roll-only part
-       would be, and what the sideways_wheel fixture exercises. */
+    /* Power gate: wheels are electric -- no EC, no wheel rows (#418). A wheel is
+       `torque > 0` (Part::isWheel()), so an empty `wheels` means nothing wheel-shaped
+       is spending authority. THE DRUM'S OWN AXES, not the stack (#576): a triad
+       housing (wheel_axes == 3, #593) is three rows on the part's own X/Y/Z. */
     /* Hardware mode (#649) drops the ENABLE half of that door and keeps the power half:
        the Systems window has to quote what a switch gives up, and a dead battery is not
        something a switch gives up. */
     if(switchesApply ? wheelsPowered() : ecPowersWheels()) {
-        /* Two reasons for an empty `wheels`, and they are deliberately the SAME door
-           (Vehicle::wheelsPowered, #425 D-2): no EC power (#418), or the hull has the
-           drums switched off -- hardware mode (#649) leaves only the first, which is why
-           the Systems row behind it can name the reason by asking ecPowersWheels(). Either
-           way the hull's per-axis capability drops, the laws see the smaller answer,
-           the Vessel window prints it, and a held key is scaled by what is left -- so a
-           wheels-off rocket steers on its gimbals rather than pretending to have drums
-           it declined to spend. */
-        /* Count the rows, then reserve once. The row sets are InlineVec now (#668), so
-           a shipped hull never leaves its inline room and this costs nothing: what the
-           count buys is that a hull which DOES overflow pays one allocation rather than
-           a doubling chain. Before both fixes this walk was the flight frame's single
-           biggest allocator -- +85,386 allocations per 20 s of atmospheric flight, 65%
-           of that run's whole steady-state total -- because a triad housing is three
-           rows at once and a fresh local AttitudeAuthority grew every buffer from zero,
-           on a walk that runs every actuation substep AND for every open window that
-           quotes authority. Counting is pointer chasing only (no geometry, no profile
-           read), and rebuilding the rows per substep stays the law rather than a later
-           read -- see above this function. */
+        /* One door for two reasons (Vehicle::wheelsPowered, #425 D-2): no EC power
+           (#418), or the drums switched off -- hardware mode (#649) leaves only the
+           first. Either way the laws see the smaller answer. */
+        /* Count, then reserve once: a hull that overflows its InlineVec room (#668)
+           pays one allocation, not a doubling chain. Counting is pointer chasing only. */
         size_t wheelRows = 0;
         for(const Part *p : parts) {
             if(p->isWheel()) { wheelRows += (p->def->wheel_axes == 3 ? 3 : 1); }
@@ -9386,28 +8345,17 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
            exactly the kind of change that would drift. */
         assert(a.wheels.size() == a.wheelParts.size());
     }
-    /* TVC, read off the ARMED gimballed engines so it scales with throttle (and
-       falls to zero when the engines quit mid-slew). Small angle (gimbal_max ~ 5
-       deg): a deflection of |lat| rad off the stack axis pushes a lateral force
-       T*|lat| at lever |h|, so
-         heffMag = Sum(T_i*|h_i|)  N m / rad,  tvcTorque = heffMag*sin(gimbal_max).
-       The lever is COM height ALONG THE STACK AXIS: an engine at COM height has no
-       useful pitch/yaw lever, exactly as the mixer's sign flip is moot for it.
-       The same levers are walked a second way into tvcTorqueAvailable (#608): rated
-       thrust over the IGNITED stage instead of what the last ApplyThrust armed, so a
-       plan can ask whether this hull could turn at all rather than watching its
-       steering shrink with its own throttle law -- and read flat zero for the tick
-       before a burn arms anything. Air is asked only if an ignited gimballed engine
-       is in the loop at all (a jet's ceiling is air-gated, a rocket's is not). */
+    /* TVC off the ARMED gimballed engines, so it scales with throttle. Small angle:
+       heffMag = Sum(T_i*|h_i|) N m/rad, tvcTorque = heffMag*sin(gimbal_max); the lever
+       is COM height ALONG THE STACK AXIS. tvcTorqueAvailable (#608) walks the same
+       levers over rated thrust of the IGNITED stage, so a plan can ask whether the hull
+       could turn at all. Air is asked only if an ignited gimballed engine is in the loop
+       (a jet's ceiling is air-gated, a rocket's is not). */
     const glm::dvec3 com = comPos();
     const int as = activeStage();
-    /* ONE atmosphere read for this whole walk, because this function runs every
-       substep and both halves below ask the sky: the jet ceilings in the TVC loop
-       (partThrustCeiling is air-gated, #630) and the surface rows after it (q, Mach).
-       airDensityAtCom() would pay for the profile twice; here the profile -- atm/alt,
-       not just the density, because the fin rows need the speed of sound too -- is
-       asked at most once and shared. (#594 is the ticket that stops the walk itself
-       from running several times a substep.) */
+    /* ONE atmosphere read for this whole walk: the jet ceilings in the TVC loop
+       (air-gated, #630) and the surface rows after it (q, Mach) share one profile --
+       atm/alt, not just rho, because the fin rows need the speed of sound too. */
     DragAtmosphere atm; double alt = 0.0;
     bool airAsked = false, airOk = false;
     const auto airProfile = [&]() {
@@ -9432,29 +8380,16 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
         if(p->def->gimbal_max <= 0.0) { continue; }
         a.hasGimbals = true;   // the fitting, whatever the switch and the stage decide
         /* sin() of the limit is a capability only while the limit is under 90 deg: past
-           that the exhaust points forward of the mount and the lateral-force fraction
-           FALLS as the authored range grows, so a 120 deg nozzle would be credited as
-           weaker than a 60 deg one, and past 180 sin() is negative -- which is how a
-           nonsense part would end up subtracting from the laws' "this ship cannot turn,
-           do not pretend" early-out. The loader refuses such a part (shipdef.cpp), so
-           this is an invariant of the PART and it is asserted here rather than below:
-           the door must not be able to skip the check on a hull whose nozzles are shut. */
+           that a wider nozzle is credited as WEAKER, and past 180 sin() is negative.
+           The loader refuses such a part (shipdef.cpp); asserted here so the TVC door
+           cannot skip the check on a hull whose nozzles are shut. */
         assert(p->def->gimbal_max <= std::numbers::pi_v<double> * 0.5);
         if(switchesApply && !tvc_enabled) {
-            /* #768's door, and the reason it is this short: the TVC half of the mixer
-               is sized by the three figures below, so leaving them at 0 is what closes
-               it. tvcSplit then takes 0 N m, tvcLat_ comes back zero, and
-               applyThrustForce's gimbalStep drives the nozzles to that zero at their
-               authored rate -- the plume recenters rather than sticking at whatever the
-               stick last asked for. Nothing else in the mixer, the laws, the slew budget
-               or any authority readout had to learn about the switch, because they all
-               read this one struct -- with one exception worth naming: ceilingSum()
-               consults tvc_enabled directly to collapse the AIM CONE (cos(off -
-               gimbal_max) must not be credited for nozzles the player has locked), so
-               the door has two readers, not one. That cone only shows up in
-               availableAccelAlong(), which no shipped law calls yet -- the ascent
-               guidance and getMaxTWR go through the direction-blind ceilingSum(nullptr)
-               -- so today that half is insurance, not behaviour. */
+            /* #768's door: the TVC half of the mixer is sized by the figures below, so
+               leaving them at 0 is what closes it -- tvcSplit takes 0 N m and the
+               nozzles recentre rather than stick. The second reader is ceilingSum(),
+               which consults tvc_enabled to collapse the AIM CONE (via
+               availableAccelAlong(), which no shipped law calls yet). */
             continue;
         }
         const double armed = p->armedThrust;
@@ -9478,27 +8413,15 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
         }
     }
     /* #426: the SURFACE rows, spent by actuateAttitude -- see AttitudeAuthority::
-       surfaces for what the mix does and what a setpoint means. q is the COM's, and
-       only worth asking for when the hull actually carries a steerable surface -- the
-       TVC loop above already walks every part, so it carries that answer too and a
-       wheel-only hull pays nothing for the atmosphere here.
+       surfaces. q is the COM's, asked only when the hull carries a steerable surface.
        The push direction is the part's own mount normal (partAxis(p,1)), NOT the live
-       liftDir -- the rigging-is-a-build-fact rule of #495, which is also what keeps
-       this a per-build constant rather than a per-attitude question. The `about` axis
-       and targetSign are the part's authored steering axis, so the row's SENSE is the
-       command's sense; that is what lets applyAeroForce feed the setpoint straight back
-       into controlDeflection without a second sign decision, and it is what kills a
-       surface whose push decides nothing about the axis it is rigged for (#495).
-       The frame is attitudeRef()'s basis, the same one the stick, the laws and the
-       mixer speak (#571); one partRot for the whole set. */
-    /* drag_cd is the aero master switch (--drag-cd 0), and applyAeroForce returns
-       before its control-surface block when it is off. The profile read answers the
-       AUTHORED shell and does not know about the switch, so asking it is not enough:
-       without this the budget quotes kN m of fin, actuateAttitude hands the plates
-       their setpoints and subtracts their share from what it applies, and no force
-       ever arrives -- the hull then gets less than it was promised for a reason no
-       readout says. Same lesson as #418's power gate: the budget must answer what the
-       actuators will really be able to spend. */
+       liftDir -- rigging-is-a-build-fact (#495), which also keeps the row's SENSE the
+       command's sense (applyAeroForce feeds the setpoint back without a second sign).
+       The frame is attitudeRef()'s basis (#571); one partRot for the whole set. */
+    /* drag_cd is the aero master switch (--drag-cd 0): applyAeroForce returns before
+       its control-surface block when off, so the budget must gate here too or it
+       quotes fin authority no actuator can spend -- the same lesson as #418's power
+       gate. */
     /* Recorded whatever the gate below decides (#649): a readout has to tell a player
        "this hull carries no plates" from "the plates have no air to push", and an empty
        row set answers neither. Counted in this walk so the two cannot drift apart. */
@@ -9509,14 +8432,11 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
         const double rho = airRho();   // the same profile the jet ceilings above asked for
         const double q = 0.5 * rho * v2;
         if(q > 0.0) {
-            /* #543 A5: the authority a fin has is the AUTHORED slope corrected for
-               the Mach it is actually living at -- the same liftSlopeMach() the lift
-               and hinge forces spend, so a hull's aerodynamic rate damping cannot
-               disagree with the force those same plates produce mid-flight. Same
-               profile read as the density above, so the two cannot straddle a level
-               boundary. airA > 0 wherever rho > 0: the loader gates g, gamma and every
-               layer's T above zero (atmo.h's invariants), and #632's airless and
-               above-the-top reads are the rho 0 branch. */
+            /* #543 A5: the fin's authority is the AUTHORED slope corrected for the Mach
+               it lives at -- the same liftSlopeMach() the lift/hinge forces spend, so
+               damping cannot disagree with the plates' own force. Same profile read as
+               the density; airA > 0 wherever rho > 0 (atmo.h invariants; #632's
+               airless/above-top reads are the rho 0 branch). */
             const double airA = airSoundSpeed(atm, alt);
             assert(airA > 0.0);
             const double mach = std::sqrt(v2) / airA;
@@ -9547,60 +8467,29 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
             }
         }
     }
-    /* #595: THE RING AS ACTUATOR ROWS -- the fourth actuator and the only one that
-       works in vacuum with no burn. One row per BELL, index-parallel to rcsNoz so the
-       setpoint actuateAttitude gets back can find its nozzle again (vehicle.h explains
-       why a dead bell keeps its slot instead of being dropped: the index IS the link).
-       A row's axis is that bell's own torque direction, arm x dir, SCALED by its
-       rating, so the setpoint comes back as a FRACTION of that bell -- the same trick
-       a fin row uses to make its setpoint radians. The rows are ONE-WAY: a bell winds
-       a turn up and cannot brake one the other way, which is why a ring fitted
-       opposite the ask credits nothing about it (actuators.h).
-       `limit` is the fraction of the bell the TRANSLATION solve left unspent, because
-       rcsPlan() already spent it, scaled by the hull's attitude dial (#1124): that
-       is #595's "a PRIORITY not a sum" stored as data rather than argued in the
-       mixer. Hardware mode takes the whole rating and ignores the dial --
-       a switch row has to say what the ring is WORTH, not what the key held this
-       substep happened to leave (the same reason tvcTorqueAvailable ignores throttle).
-       The doors are the same shape as the other actuators' (#418's lesson, #649's
-       switches): no hydrazine in reach of the pod, no rows, because a law that plans
-       against an empty tank plans a maneuver no bell will do -- and the player reads
-       alpha=0.000 beside a ship that looked steerable. */
+    /* #595: THE RING AS ACTUATOR ROWS -- the fourth actuator, the only one that works
+       in vacuum with no burn. One row per BELL, index-parallel to rcsNoz (the index IS
+       the link: a dead bell keeps its slot). A row's axis is the bell's own torque
+       direction, arm x dir, SCALED by its rating, so the setpoint comes back as a
+       FRACTION of that bell. The rows are ONE-WAY: a bell winds a turn up and cannot
+       brake one the other way (actuators.h). `limit` is the fraction of the bell the
+       TRANSLATION solve left unspent, scaled by the hull's attitude dial (#1124);
+       hardware mode takes the whole rating and ignores the dial -- a switch row says
+       what the ring is WORTH. No hydrazine in reach of the pod -> no rows (#418's
+       lesson): a law that plans against an empty tank plans a maneuver no bell will do. */
     a.hasRcs = rcsPods > 0;   // the fitting, whatever the tank and the switch decide
     if((!switchesApply || rcs_attitude_enabled) && rcsPods > 0) {
         if(!rcsNozFresh_) { enumerateRcsNozzles(); }
         Part *pod = firstRcsPart();
         if(pod != nullptr && availableResourceMass(ResourceType::Hydrazine, pod) > 0.0) {
             /* #679: what the BEST bell in this ring levers, before a single row is
-               built. The torque solve has no notion of propellant -- it fits a demand
-               and knows nothing about what a row costs -- so a row with a hair of
-               authority is saturated by any ask bigger than itself and then billed at
-               FULL bell thrust for the torque it never delivered. Measured on rcs_test
-               holding kill-rot after the hull had stopped: ask 0.0002 N m, four radial
-               bells at s=1.0, 120-240 N of thrust, 0.08 kg/s of hydrazine, no turn.
-               Those four are the bells whose authored axis is RADIAL -- one per box,
-               pointing out from the tank wall -- so their axis passes through the COM
-               and the cross product is roundoff: 1e-15 N m at spawn, up to ~2e-9 in
-               flight -- which residue you get depends on how the arm and the COM sums
-               land that frame -- against the 69 N m the same ring's other sixteen
-               bells lever.
-               So the cut is by WORTH, against the ring itself, not against zero: a
-               bell under 0.1% of the best bell here is a translation nozzle, exactly
-               as a bell through the COM always was, and it stays creditable to rcsPlan
-               for pushing. Relative rather than absolute because hulls run from a
-               0.5 m pod to a station, and on the old one-bell pod rig (#1120's
-               rcs_r1) even a small arm is the whole ring. Nothing shipped sits near the
-               cut either: the bells it drops lever ~1e-11 of their ring's best and every
-               bell it keeps is a large fraction of it, so where the number sits is a
-               style question today, not a gameplay one.
-               Squared compare on squared quantities: 1e-6 of bestLever2 is 1e-3 of it.
-               The maximum is taken over FINITE levers, so one poisoned bell cannot raise
-               the bar and silence the whole ring, and every row is tested for finiteness
-               too, so the poisoned one still buys nothing. And the cut stays
-               RELATIVE all the way down: a ring whose every bell is near-degenerate
-               keeps them all, because 0.06 N m on a badly-mounted box is that hull's
-               whole steering authority, not noise -- what the cut removes is a row that
-               is noise beside the ring it belongs to. */
+               built. The torque solve knows nothing about propellant, so a hair-of-
+               authority row would be billed at FULL bell thrust for torque it never
+               delivers. Cut is by WORTH against the ring, not against zero: a bell
+               under 0.1% of the best is a translation nozzle (one through the COM is
+               roundoff) and stays creditable to rcsPlan for pushing. Squared compare;
+               the maximum is over FINITE levers so one poisoned bell cannot silence
+               the ring; a fully-degenerate ring keeps all its rows. */
             double bestLever2 = 0.0;
             for(const RcsNozzle &nz : rcsNoz) {
                 const double l2 = glm::length2(glm::cross(nz.arm, nz.dir) * nz.thrust);
@@ -9610,19 +8499,11 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
             a.rcs.reserve(rcsNoz.size());
             for(size_t i = 0; i < rcsNoz.size(); i++) {
                 const RcsNozzle &nz = rcsNoz[i];
-                /* arm x dir, and dir is a UNIT vector, so |lever| is the PERPENDICULAR
-                   arm in metres: times the bell's thrust that is the N m a full bell
-                   actually levers. Do NOT normalize this and re-scale by thrust -- that
-                   prices a bell at its thrust and throws the arm away, which is what the
-                   first run of #595 measured on rcs_test -- then a single 0.185 m pod
-                   arm, a rig #1120 replaced with four boxes at the tank wall, so those
-                   figures are historical. It gave
-                   alpha_full 5.9 rad/s where the ring delivers 1.1, and the slew law
-                   planned a maneuver the bells could not do, so SAS limit-cycled the hull
-                   out to 2.6 rad of error and drank 2.7 kg of hydrazine doing it. The
-                   row and applyRcsForce's delivery record now share one expression
-                   (cross(arm,dir) * thrust), which is what keeps the budget and the
-                   spend from being two numbers again (#599's lesson). */
+                /* arm x dir, dir a UNIT vector, so |lever| is the PERPENDICULAR arm in
+                   metres: times the bell's thrust that is the N m a full bell levers.
+                   Do NOT normalize and re-scale by thrust -- that prices a bell at its
+                   thrust and throws the arm away (#599: budget and spend must share
+                   one expression). */
                 const glm::dvec3 lever = glm::cross(nz.arm, nz.dir) * nz.thrust;
                 const double lever2 = glm::length2(lever);
                 /* A bell through the COM levers nothing, and neither does one a hair
@@ -9634,18 +8515,12 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
                     a.rcs.push_back({ glm::dvec3(0.0), 0.0, true });
                     continue;
                 }
-                /* #1124: the hull's ATTITUDE dial rides HERE, on the leftover --
-                   never on the lever above, which is the bell's rating and what the
-                   hardware view promises. One multiplication at the row is what keeps
-                   the figure a law plans against, the stick's ask, the solve's bound
-                   and the actual spend from being four numbers (#599's lesson).
-                   #1164: the precision dim rides the SAME multiplication, for the same
-                   reason. Alt therefore dims RCS POINTING as well as the keys -- a law
-                   flying with RCS gets gentler too, which is what an approach wants --
-                   while the wheels and the TVC disk keep their authority, so a hull
-                   with real reaction wheels barely notices. Hardware mode (switches
-                   ignored) ignores the dim as it ignores the dial: both are what the
-                   player is ALLOWING this tick, never what the ring IS worth. */
+                /* #1124: the hull's ATTITUDE dial rides HERE, on the leftover -- never
+                   on the lever, which is the bell's rating and what the hardware view
+                   promises; one multiplication keeps plan/ask/bound/spend one number
+                   (#599). #1164 rides the SAME multiplication: alt dims RCS pointing as
+                   well as the keys. Hardware mode ignores the dial and the dim: both
+                   are what the player is ALLOWING, never what the ring IS worth. */
                 const double left = switchesApply
                     ? (1.0 - (i < rcsScratch.c.size() ? rcsScratch.c[i] : 0.0))
                       * rcs_attitude_frac * precision_frac
@@ -9662,15 +8537,10 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
 }
 
 /* The one directional sum both authority reads share: actuator rows per line
-   (actuators.h) plus the TVC disk projected on the ask. `tvc` is the only thing that
-   differs between them -- what the ARMED engines lever this substep, or what the
-   IGNITED stage could lever at full throttle (#608). Keeping one copy is what stops
-   the budget a law plans against and the torque the actuators deliver from
-   disagreeing (#576, #426).
-   The RCS rows (#595) ride the same sum, and their ONE-WAY-ness is what makes that
-   safe rather than generous: actuatorTorqueAbout credits a bell only where it can
-   actually push, so a ring cannot be credited with a turn it would have to blow the
-   wrong way to make. */
+   (actuators.h) plus the TVC disk projected on the ask; `tvc` differs between them --
+   what the ARMED engines lever now (#576), or what the IGNITED stage could lever at
+   full throttle (#608). The RCS rows (#595) ride the same sum, ONE-WAY:
+   actuatorTorqueAbout credits a bell only where it can actually push. */
 /* One AttitudeAuthority in, one number out: the three row sets share a ROW type but
    not an inline capacity (kInlineRows vs kInlineRcsRows), so a single template
    parameter over all three cannot deduce -- and naming the authority rather than its
@@ -9687,13 +8557,11 @@ static double torqueAboutRows(const Vehicle::AttitudeAuthority &a, double tvc,
        axis at once, whereas this buys nothing. (A NaN `axis` is caught above.) */
     const double sinToStack = glm::length(glm::cross(a.stackAxis, axis)) / std::sqrt(ax2);
     const double b = (sinToStack > 0.0) ? std::fmin(1.0, sinToStack) : 0.0;
-    /* The wheels' and the surfaces' halves ask actuators.h the same question
-       actuateAttitude will answer with the same rows, so a hull with no wheel at all
-       still has attitude authority in air (it had none to name before #426), and a
-       latched law can fly a plane. The ring's half is the same promise for a hull with
-       no wheel and no burn (#595) -- and note the ORDER differs: the budget credits
-       what the ring can do, while actuateAttitude only spends it on what the drums and
-       plates left undone. A budget is an upper bound, never a routing (actuators.h). */
+    /* The wheels' and surfaces' halves ask actuators.h the same question
+       actuateAttitude will answer, so a hull with no wheel still has authority in air
+       (#426) and a latched law can fly a plane. A budget is an upper bound, never a
+       routing (actuators.h): actuateAttitude spends the ring's rows only on what the
+       drums and plates left undone. */
     return actuatorTorqueAbout(a.wheels, axis)
          + actuatorTorqueAbout(a.surfaces, axis)
          + actuatorTorqueAbout(a.rcs, axis) + tvc * b;
@@ -9725,17 +8593,11 @@ glm::dvec3 Vehicle::slewTargetDir() {
        -- pointingTo() owns that door, and the trace shows `no-target` rather than
        pretending the ship has a heading. */
     if(slew == SlewFree) { return slewFreeDir_; }
-    /* Return a DIRECTION, never a dimensioned state vector. pointingTo() bounds the
-       vector it is handed -- `1e-12 < length2 < 1e24`, so that an empty ask or a 1e300
-       one cannot become a NaN angle or an overflowed one (#609) -- and that bound is
-       about magnitude while what SAS wants is a line. `pos` is in metres and
-       `cross(p, v)` in m^2/s, so handed over raw the answer depends on where the hull
-       happens to be: measured on the heli-earth bed (r 1.496e11 m, v 29787 m/s), the
-       normal's |h| = 4.46e15 and length2 = 2.0e31, so EVERY row read
-       `mode=normal no-frame` -- the mode latched and did nothing at all on any
-       Sun-centred conic -- and radial-out at the oort bed (r 1e15 m) is the same bug
-       at 1e30. Kerbin scale (|h| 1.78e9) fits under the bound, which is why it has
-       stayed invisible in the cases that exist (#900). */
+    /* Return a DIRECTION, never a dimensioned state vector: pointingTo() bounds the
+       vector by magnitude (`1e-12 < length2 < 1e24`, #609) but what SAS wants is a
+       line. `pos` is metres and `cross(p, v)` is m^2/s, so handed over raw the answer
+       depends on where the hull is -- at heli-earth scale length2 overflows the bound
+       and the mode latches dead (#900). */
     auto unit = [](glm::dvec3 u) {
         const double l = glm::length(u);
         return (std::isfinite(l) && l > 0.0) ? u / l : glm::dvec3(0.0);
@@ -9751,20 +8613,11 @@ glm::dvec3 Vehicle::slewTargetDir() {
         if(slew == SlewRadialIn) { return -unit(get_center_of_mass()); }
         return glm::dvec3(0.0);
     }
-    /* The air pair (#498) wants none of the conic state the lift below exists to
-       produce: airRelativeVel answers the axes this hull's own attitude path steers in
-       (it does the frame work itself, #850), whereas prograde and the normal must leave
-       the rotating frame because the CONIC owns them. So it answers here rather than
-       paying for a lift it never reads -- this runs per hull per substep, and again at
-       10 Hz for --slew-log. A headless hull still gets the refusal above, as every
-       non-radial mode does.
-       The gate is the one render.cpp uses for the drawn air prograde marker
-       (rho > 0, and an airspeed at least kAoAFlowFloor), so what the icon shows
-       and what a latch aims at cannot disagree about whether there IS a direction
-       at all. Below it the answer is the same `no-target` pointingTo() fails closed
-       on: a parked hull's airspeed is integrator residue, and a unit vector of
-       residue sends the drums chasing it across the sky while the HUD says `prg=-`
-       -- the #891 lesson, which the conic pair learned the expensive way. */
+    /* The air pair (#498) answers from airRelativeVel (#850 does the frame work) --
+       no conic state, which prograde/normal below must leave the rotating frame for.
+       The gate is the one render.cpp uses for the drawn air prograde marker (rho > 0,
+       airspeed >= kAoAFlowFloor) so icon and latch cannot disagree; below it a parked
+       hull's airspeed is integrator residue, and chasing it is the #891 lesson. */
     if(slew == SlewAirPrograde || slew == SlewAirRetrograde) {
         const glm::dvec3 av = airRelativeVel(get_center_of_mass());
         const double avl = glm::length(av);
@@ -9775,15 +8628,11 @@ glm::dvec3 Vehicle::slewTargetDir() {
         return slew == SlewAirRetrograde ? -dir : dir;
     }
     /* Every conic mode reads the same lifted state. Prograde and the normal need it
-       because the CONIC owns them (below); radial needs it for a plainer reason --
-       get_center_of_mass() is in THIS frame's axes, and a #850 building bubble is
-       centred on the BUILDING, so there "the line from the origin to the hull" is the
-       line from a station's origin to a hull 49.9 m off it, which is not the radial of
-       the conic the hull is flying. Surface frames and the inertial one ARE both
-       body-centred, which is why this stayed invisible. A radius needs no floor beyond
-       unit()'s guard: |pos| is the body distance (~6e5 m on Kerbin), so its direction
-       error is position noise over that distance, not a ratio of two small numbers the
-       way a residue velocity is (#900 review). */
+       because the CONIC owns them; radial needs it because get_center_of_mass() is in
+       THIS frame's axes and a #850 building bubble is centred on the BUILDING, so the
+       origin-to-hull line is not the conic's radial there. A radius needs no floor
+       beyond unit()'s guard: |pos| is body distance, not a ratio of two small numbers
+       the way a residue velocity is (#900 review). */
     Frame *inertial = frame->getNonRotFrame();
     if(inertial == nullptr) { inertial = frame; }
     glm::dvec3 p, v;
@@ -9794,35 +8643,20 @@ glm::dvec3 Vehicle::slewTargetDir() {
     const bool prg = (slew == SlewPrograde || slew == SlewRetrograde);
     const bool nrm = (slew == SlewNormal || slew == SlewAntiNormal);
     if(!prg && !nrm) { return glm::dvec3(0.0); }
-    /* Prograde and the normal belong to the CONIC, which is why the state above is
-       taken from the non-rotating node: inside the rotating surface frame GetVel() is the
-       ground-relative velocity, which for a ship flying slowly points nowhere
-       near its orbit's prograde, and the cross product of that pair is not the
-       orbit's normal. Then back into this frame -- slewDemand steers in it.
-       Matches the drawn markers (render.cpp), so what SAS aims at is what the
-       prograde icon shows -- including #870's floor, which this path used to skip.
-       Parked on a world that does not turn, or on a pole pad where
-       |omega x r| goes to zero, `v` here is the contact solver's residue
-       (measured 3.9e-04 .. 3.4e-03 m/s on Kerbin's, which since #1063 means
-       e2e/fixtures/systems/870-kerbin-polar-pad.json: #1133 put the shipped pad back,
-       but at 88.8 deg the ground there still moves 3.66 m/s, so no shipped pad reaches
-       this state):
-       a unit vector of noise, so SAS slewed the
-       nose after whichever way the jitter pointed this tick, spending drum torque,
-       while the HUD said `prg=-` (#891). Below the floor the answer is the same
-       "no target" pointingTo() already fails closed on, and the [slew] row prints
-       `no-target` -- the trace says so rather than inventing a heading out of residue. */
+    /* Prograde and the normal belong to the CONIC: inside the rotating surface frame
+       GetVel() is ground-relative, so the state comes from the non-rotating node and
+       is transformed back into this frame (slewDemand steers in it). Matches the drawn
+       markers (render.cpp), including #870's floor: parked on a non-turning world `v`
+       is contact-solver residue, and a unit vector of noise would have SAS chase it
+       (#891). Below the floor the answer is the "no target" pointingTo() fails closed
+       on -- the trace says so rather than inventing a heading out of residue. */
     if(nrm) {
-        /* The normal pair answers "does this state have a PLANE", which is not the
-           question the speed floor asks. |h| = r |v| sin(gamma), so a near-radial
-           climb -- a vertical launch, which on a pole pad is also where the
-           ground's own motion is zero -- clears the speed floor 16x while its whole
-           angular momentum is 6.8e-4 m/s of tangential residue: SAS slewed the nose
-           after a normal that reversed by up to 174 deg between frames, asking 4.0e6
-           N m of drum torque for it (#900). conicNormal() bounds the tangential speed
-           h/r, which is the same quantity render.cpp argues for in its own comment and
-           never tested. Below the floor this is the same zero-vector refusal
-           pointingTo() already fails closed on, so the row prints `no-target`. */
+        /* The normal pair answers "does this state have a PLANE", which the speed
+           floor does not ask: |h| = r |v| sin(gamma), so a near-radial climb clears
+           the speed floor while its angular momentum is residue, and SAS slewed the
+           nose after a normal reversing ~180 deg between frames (#900). conicNormal()
+           bounds the tangential speed h/r; below the floor the same zero-vector
+           refusal pointingTo() fails closed on. */
         glm::dvec3 h;
         if(!conicNormal(p, v, h)) { return glm::dvec3(0.0); }
         const glm::dvec3 dir = unit(to_frame * h);
@@ -9833,21 +8667,15 @@ glm::dvec3 Vehicle::slewTargetDir() {
     return slew == SlewRetrograde ? -dir : dir;
 }
 
-/* Route one commanded attitude torque through the available actuators. The
-   budget is the caller's AttitudeAuthority; the split and the solve bound it, so
-   the delivered total never exceeds what the hull's own actuators can carry
-   however hard the law or the stick demanded. (tests/test_slew3d pins the bound
-   on the LAW, re-implemented in the test -- it cannot see this function;
-   tests/test_authority.cpp is what pins the split and the solve.) Note the
-   asymmetry this enforces and attitudeTorqueAbout states: the stack-axis (roll)
-   part of the command can only ever reach the wheels. */
+/* Route one commanded attitude torque through the available actuators. The split
+   and the solve bound the delivered total to what the hull's actuators can carry
+   (tests/test_authority.cpp pins the split and solve; test_slew3d re-implements the
+   law). The stack-axis (roll) part can only ever reach the wheels. */
 void Vehicle::actuateAttitude(glm::dvec3 torque, const AttitudeAuthority &a) {
     glm::dvec3 tauW, lat;
-    /* The split does NOT cap the wheel half. A scalar cap preserves the remainder's
-       direction, so on a summed demand one saturated line spends the idle ones: with
-       a latched kill-rot eating the pitch budget, a pilot's held roll key got 2.29 N m
-       of its 200 N m drum. actuatorSolve below is the bound that knows which drums
-       cover which axis, so it caps each LINE against its own drums instead. */
+    /* The split does NOT cap the wheel half: a scalar cap preserves the remainder's
+       direction, so on a summed demand one saturated line spends the idle ones.
+       actuatorSolve below caps each LINE against its own drums instead. */
     tvcSplit(torque, a.stackAxis, a.tvcTorque, a.heffMag, tauW, lat);
     /* Exactly one call per substep, so the aim below is an assignment and not a
        merge: applyRotationForce clears it and answers one summed demand (#420). Count
@@ -9863,13 +8691,8 @@ void Vehicle::actuateAttitude(glm::dvec3 torque, const AttitudeAuthority &a) {
        and a readout that quotes the routing says the rating over again (#608). */
     attDel_.asked = torque;
     /* ONE solve over every row the hull can spend this substep: the drums, then the
-       control surfaces (#426). They share one vector on purpose. Two solves would
-       double-spend a line a drum and a fin both cover -- which is the shape #420's
-       double-bill lived in -- and the mix is not a mode you can switch a hull into:
-       a plate at 45 deg clock levers pitch and yaw whatever the hull also carries.
-       A wheel and a fin on one line split it pro-rata by rating, so in cruise (a fin
-       row is kN m per rad) a 100 N m drum is a rounding error on the same line, which
-       is the honest ratio between what the air and the drivetrain can do.
+       control surfaces (#426). Two solves would double-spend a line a drum and a fin
+       both cover (#420's double-bill); on one line they split pro-rata by rating.
        The wheel rows come first so the setpoint indices below are stable. */
     attRows_.clear();
     attRows_.reserve(a.wheels.size() + a.surfaces.size());
@@ -9880,16 +8703,11 @@ void Vehicle::actuateAttitude(glm::dvec3 torque, const AttitudeAuthority &a) {
        place the ordering rule can be checked. */
     assert(attRows_.size() == a.wheels.size() + a.surfaces.size());
     const glm::dvec3 delivered = actuatorSolveInto(attRows_, tauW, attScratch_);
-    /* A FIN'S SHARE NEVER TRAVELS THROUGH THIS CALL. actuatorSolve answers with a
-       torque, and for a drum that is what actually happens to the hull -- but a
-       surface steers by pushing on the AIR, and applyAeroForce bills that force from
-       the deflection it is about to be handed below. Applying the abstract torque as
-       well would charge the hull twice for one fin: once because the solver said it
-       could, once because the air agrees. So subtract the surface rows' contribution
-       and hand their setpoints to the air instead (surfaceLat_, read this same
-       substep -- the tick runs control before aero for exactly this reason).
-       With no surface rows the subtraction is zero, so a wheel-only hull gets the
-       same bits it got before #426. */
+    /* A FIN'S SHARE NEVER TRAVELS THROUGH THIS CALL: a surface steers by pushing on
+       the AIR and applyAeroForce bills from the deflection handed below, so applying
+       the abstract torque as well would charge the hull twice for one fin. Subtract
+       the surface rows' contribution and hand their setpoints to the air instead
+       (surfaceLat_, same substep -- the tick runs control before aero for this). */
     assert(a.surfaceParts.size() == a.surfaces.size());
     glm::dvec3 aeroShare(0.0);
     for(size_t k = 0; k < a.surfaces.size(); k++) {
@@ -9901,32 +8719,14 @@ void Vehicle::actuateAttitude(glm::dvec3 torque, const AttitudeAuthority &a) {
         aeroShare += rad * a.surfaces[k].axis;
         if(rad != 0.0) { surfaceLat_.push_back({a.surfaceParts[k], rad}); }
     }
-    /* WHAT THE DRUMS COST FOR THIS SUBSTEP (#648): each housing's package figure scaled
-       by how hard its busiest drum was asked to work, read off the setpoints the solve
-       just produced. A drum asked for 4 N m of its 4500 N m pays 4/4500 of the figure.
-       That is the same split #599 made for torque -- the rating answers what the hull
-       OWNS, the bill answers what it SPENT -- and three things fall out of it: an
-       autopilot that has arrived (kill-rot on a hull that has stopped spinning, a slew
-       that has aligned) stops eating the pool while its key stays held; a demand about a
-       line no drum covers costs nothing, because drums that deliver nothing never
-       worked; and a hold the gimbals are doing bills the nozzles' propellant, not the
-       wheels' EC. What it does NOT move is the EC GATE, which still weighs the whole
-       rating (wheelDemandWatts, #642): "could this hull ever work these drums" is a
-       build question, and a verdict that tracked the demand would be the stick re-arming
-       its own brown-out.
-       Per HOUSING, and by its PEAK drum rather than their mean: #593 authored one
-       `power_draw` per package exactly so a triad would not be billed as three drums, so
-       the only honest denominator for that one figure is one drum at full demand. The
-       everyday case stays exact: a held key asks the hull's whole capability about its own
-       axis (applyRotationForce), so the drums on that line sit at their limits and the
-       bill is the authored figure to the watt. The price of the choice, stated: a triad
-       pulling three lines at once bills the same as one pulling one, so the oblique
-       sqrt(3) advantage actuators.h documents arrives at no extra EC. Per-drum pricing
-       would buy that, and would triple every shipped wheel's figure -- a catalog pass,
-       not a solver change.
-       These setpoints are also what #579's momentum store will want per wheel. Until that
-       store exists there is no wheel speed to multiply, so torque is the best
-       proportionality this model can state; tau*omega belongs with #579. */
+    /* WHAT THE DRUMS COST (#648): each housing's package figure scaled by how hard its
+       busiest drum was asked to work, read off the solve's setpoints -- the #599 split
+       (rating = what the hull OWNS, bill = what it SPENT). An arrived autopilot stops
+       eating the pool; a demand no drum covers costs nothing; a gimbal hold bills the
+       nozzles' propellant, not EC. The EC GATE still weighs the whole rating
+       (wheelDemandWatts, #642) -- a demand-tracking gate would be the stick re-arming
+       its own brown-out. Per HOUSING and by PEAK drum, not mean: #593 authors one
+       `power_draw` per package so a triad is not billed as three drums. */
     assert(a.wheelParts.size() == a.wheels.size());
     double spend = 0.0;
     int runs = 0;
@@ -9964,22 +8764,14 @@ void Vehicle::actuateAttitude(glm::dvec3 torque, const AttitudeAuthority &a) {
        here -- they are billed by the air and by the thrust pass, which is where the
        #599 record reads them. */
     attDel_.wheels = mechanical;
-    /* RCS LAST, deliberately (#595). The gimbals had the transverse demand first
-       (tvcSplit above), the drums and the plates got what they could carry (the one
-       solve), and the ring spends the SHORTFALL -- so a hull that can turn for free
-       turns for free, and hydrazine pays only for a line nothing else covers. That is
-       the ticket's "a PRIORITY not a sum", and it is the same shape as tvcSplit
-       handing its remainder to the wheels: a demand is passed DOWN the chain, never
-       split three ways by preference, and never solved twice against the same row
-       (#420's double-bill). A second actuatorSolve is safe here precisely because the
-       row sets are DISJOINT: this one sees bells only.
-       No ApplyTorque: a bell's torque reaches the hull as the force that bell throws
-       at its own pod (applyRcsForce, same substep), exactly as a fin's share reaches
-       it through the air. So the side force a single bell costs the hull travels with
-       it, honestly -- a ring that wants a clean couple puts the opposing bell on the
-       other face, and the geometry cancels the pair rather than a subtraction here.
-       The rows are one-way, so a shortfall the ring cannot answer buys nothing rather
-       than a pretend torque, and the law feels the difference next substep. */
+    /* RCS LAST, deliberately (#595): the gimbals had the transverse demand first, the
+       drums and plates got what they could carry, and the ring spends the SHORTFALL --
+       a demand is passed DOWN the chain, never solved twice against the same row
+       (#420's double-bill). Safe because the row sets are DISJOINT: bells only.
+       No ApplyTorque: a bell's torque reaches the hull as the force it throws at its
+       own pod (applyRcsForce), so a single bell's side force travels with it; a ring
+       wanting a clean couple puts the opposing bell on the other face. The rows are
+       one-way, so an unanswerable shortfall buys nothing. */
     if(!a.rcs.empty()) {
         const glm::dvec3 shortfall = tauW - delivered;
         /* Only worth a solve when there IS a shortfall. actuatorSolve's fixed sweep
@@ -10012,23 +8804,15 @@ void Vehicle::actuateAttitude(glm::dvec3 torque, const AttitudeAuthority &a) {
 }
 
 /* WHAT AIMING AT `dir` MEANS FOR THIS HULL (#400): the error, the axis that closes it,
-   the hull's inertia about that axis, and the authority-limited rate the actuators could
-   hold along it. The alignment law and --slew-log each used to compute this, about 25
-   lines apart and with their own target tests, and the log's test was the looser one: it
-   dropped a target the law was steering toward and normalized what was left of it, so E
-   and the axis came out NaN and the trace read alpha=0.000 next to a ship actually
-   slewing on its engines. One answer now, and guidance is its third reader.
-   The ship's frame is attitudeRef() -- not whichever wheel happens to be first in the
-   parts list (#571). */
+   the hull's inertia about that axis, and the authority-limited rate the actuators
+   could hold along it. One answer for the alignment law, --slew-log and guidance;
+   the ship's frame is attitudeRef() (#571), not whichever wheel is first in the parts
+   list. */
 Vehicle::Pointing Vehicle::pointingTo(glm::dvec3 dir, const AttitudeAuthority &auth) {
     Pointing p;
-    /* `valid` has to mean what the struct says it means, because guidance is this
-       function's third reader and a false `valid` is a NaN travelling into a law's
-       arithmetic (#609). The old test only caught a SHORT vector: a NaN dir failed
-       `length2 < 1e-12` (NaN compares false) and came back valid with a NaN angle and
-       axis; a 1e300 dir OVERFLOWED length2 to inf, normalized to ~0, and read as 90 deg
-       off the nose -- wrong rather than NaN, which is worse to notice. Bounded both
-       ways, so the normalize below cannot under- or overflow either. */
+    /* `valid` has to mean what the struct says: a false `valid` is a NaN travelling
+       into a law's arithmetic (#609). Bounded both ways -- a NaN dir fails `> 1e-12`
+       and a 1e300 dir overflows length2 -- so the normalize cannot under/overflow. */
     const double l2 = glm::length2(dir);
     if(!(l2 > 1e-12) || !(l2 < 1e24)) { return p; }
     dir = glm::normalize(dir);
@@ -10042,26 +8826,12 @@ Vehicle::Pointing Vehicle::pointingTo(glm::dvec3 dir, const AttitudeAuthority &a
     p.axis = glm::cross(p.facing, dir);          /* + turns the nose toward dir */
     if(glm::length2(p.axis) < 1e-12) {
         /* nose ~ opposite dir: the axis is FREE, and the convention is the hull's own
-           right -- a column of the same orthonormal basis facing came from, so it is
-           perpendicular to facing to fp and needs no re-orthogonalising, and the answer
-           stops depending on where the hull sits in the world. The world selector this
-           replaces -- fabs(facing.y) > 0.9 -- answered the same ask on the same hull
-           about a different line as the hull rolled across |y| = 0.9, and 1e-6 rad of
-           dither at antipodes alternated it between +Y and -Y on consecutive substeps,
-           spending the same torque each time (#609). Pitching over about the hull's
-           right is also what "point retrograde" means to a pilot.
-           What a FREE choice must not do is land on a line nothing levers:
-           attitudeTorqueAbout() is directional (#576), so a hull whose only transverse
-           row is along its own up (one drum, or a yaw rudder) buys nothing about its
-           right -- alphaMax 0, and slewDemand holds position for ever without saying
-           so. So: right if it buys anything, otherwise up. Deliberately one-sided
-           rather than "whichever buys more", which would alternate the two lines as
-           the wheel budget moves.
-           The question here is WHICH LINE the hull owns, not what this substep can
-           pay for, so it asks the throttle-free rating (#608). Asked of the armed
-           authority, a TVC-only hull's invented axis would flip between right and up
-           as its throttle opened and closed -- the same per-tick alternation #609
-           closed, arriving through the lever instead of through the world selector. */
+           right (a basis column, perpendicular to facing) -- a world selector would
+           flip it as the hull rolled (#609). What a FREE choice must not do is land on
+           a line nothing levers (attitudeTorqueAbout is directional, #576): right if
+           it buys anything, otherwise up, and one-sided rather than "whichever buys
+           more" so the choice cannot alternate with the budget. It asks the throttle-
+           free rating (#608): the armed authority would flip the axis as throttle moves. */
         p.axis = basis[0];
         if(availableTurnTorque(auth, p.axis) <= 0.0) { p.axis = basis[1]; }
         assert(std::fabs(glm::dot(p.axis, p.facing)) < 1e-12);
@@ -10070,16 +8840,12 @@ Vehicle::Pointing Vehicle::pointingTo(glm::dvec3 dir, const AttitudeAuthority &a
     }
     const glm::dmat3 I = getInertia();
     p.Ieff = glm::dot(p.axis, I * p.axis);       /* kg m^2 about the slew axis */
-    /* The rate budget ABOUT THE AXIS THIS AIM NEEDS: wheels (when live) plus whatever
-       TVC can lever that way, so a braking curve and the actuator bound scale together
-       and with throttle. Nothing available -> alphaMax 0, and the reader holds position:
-       a law does not pretend to slew (#401's lesson).
-       Note what this can never credit: `axis` is cross(facing, dir) with facing ==
-       attitudeRef()'s +Z, so it is transverse to the stack axis by construction and TVC
-       counts in full. A law aimed at a ROLL-axis error gets nothing from TVC here -- not
-       a new limit, it is the one tvcSplit has always applied when it drops that
-       component -- and aiming at a roll error is the allocator's job (#420), not the
-       reader's. */
+    /* The rate budget ABOUT THE AXIS THIS AIM NEEDS: wheels plus whatever TVC can lever
+       that way, so a braking curve and the actuator bound scale together and with
+       throttle. Nothing available -> alphaMax 0 and the reader holds position (#401).
+       `axis` is transverse to the stack by construction, so TVC counts in full; a ROLL-
+       axis error gets nothing from TVC here (tvcSplit's own drop), and aiming at one
+       is the allocator's job (#420), not the reader's. */
     p.alphaMax = (p.Ieff > 0.0)
         ? attitudeTorqueAbout(auth, p.axis) / p.Ieff : 0.0;
     p.valid = true;
@@ -10103,15 +8869,11 @@ glm::dvec3 Vehicle::slewDemand(glm::dvec3 dir, double h, const AttitudeAuthority
     const double alpha = p.alphaMax;             /* rad/s^2, actuator-limited */
     double w_des = std::min(std::sqrt(2.0 * alpha * E), E / (2.0 * h));
     /* #678: the player's ceiling on how fast a law may swing this hull. It clamps the
-       WANT, here and nowhere else: p.alphaMax stays what the hardware can lever, so the
-       Game Debug and Systems readouts keep telling the truth about the hull (#572, #608),
-       and the stick keeps saturating the lines it covers (#425). With the ceiling under
-       sqrt(2*alpha*E) the profile becomes accelerate / coast / brake: the coast is the
-       free part, because w_des is then the ceiling, the hull is AT it, and dW is ~0.
-       The brake still comes from the live alpha -- sqrt(2*alpha*E) falling under the
-       ceiling IS the brake point -- so a hull that loses authority mid-turn (saturated
-       drums, thinning air, a closed throttle, #595 spending the bells on a translation
-       key) starts braking earlier rather than overshooting. */
+       WANT here and nowhere else: p.alphaMax stays what the hardware can lever, so the
+       readouts keep telling the truth (#572, #608) and the stick still saturates (#425).
+       Under sqrt(2*alpha*E) the profile becomes accelerate/coast/brake; the brake still
+       comes from the live alpha, so a hull that loses authority mid-turn starts braking
+       earlier rather than overshooting. */
     if(sas_turn_rate > 0.0 && w_des > sas_turn_rate) { w_des = sas_turn_rate; }
     /* Drive the FULL transverse angular velocity toward the braking-curve rate: damping
        only the slew-axis component leaves the third-axis spin alive, which is the
@@ -10136,23 +8898,11 @@ glm::dvec3 Vehicle::killRotDemand(double h, const AttitudeAuthority &auth) {
     const glm::dvec3 w = hullAngVel();
     if(glm::length2(w) == 0.0) { return glm::dvec3(0.0); } /* at rest: nothing to kill */
     /* Kill-rot commands I*(-w)/h, a direction it does not get to choose, so it
-       asks only "is there any authority at all" and lets the split decide how
-       much of the command survives about which axis (a wheel-less ship keeps no
-       roll, and the split drops that component instead of pretending).
-       "Any authority at all" means no ROWS at all, and since #426 the surfaces are
-       rows: a glider with no drum and no nozzle has kill-rot, and the same solver
-       that gives it a slew law gives it this one. Omitting `surfaces` here (as this
-       line did when wheels+TVC were the whole set) silences the law completely while
-       the capability model quotes tens of kN m -- slewDemand asks the question
-       through attitudeTorqueAbout and never had that hole.
-       #677 is the same line going stale a second time: #595 made each bell an
-       actuator row and this guard was not told, so a ring-only hull (no drum, no
-       air, no armed engine) asked for nothing and coasted at whatever rate a stick
-       tap left it, while the SAME ring turned it on a prograde hold and spent its whole
-       pitch rating answering the stick one row earlier in the same substep (37 N m on the
-       pod hull of the day; the box ring shipped since #1120 levers 138 N m). A latched law
-       that prints mode=killrot and asks for 0 N m is the readout lying, so the ring is
-       in the question. */
+       asks only "is there any authority at all" and lets the split decide which axes
+       survive. "Any authority" means no ROWS at all: since #426 the surfaces are rows
+       and #595 made each bell one, so a ring-only or surface-only hull must still get
+       the law -- omitting a row set silences it while the capability model quotes
+       authority (#677). */
     if(auth.wheels.empty() && auth.surfaces.empty() && auth.rcs.empty()
        && auth.tvcTorque <= 0.0) { return glm::dvec3(0.0); }  /* nothing to fight with */
     const glm::dmat3 I = getInertia();
@@ -10249,18 +8999,12 @@ void Vehicle::moveToFrame(Frame *newFrame, double t) {
     // stdout is block-buffered when redirected and abort() never flushes.
     fflush(stdout);
     /* Continuity tripwires: algebraic identities, so they fire on an edit to the
-       arithmetic above or a root_orient that has drifted from orthonormal -- dropping
-       either stasis term trips these while the epoch assert stays silent. The second
-       pair checks the hull's actual transform after placeShip: the COM, not the
-       S-origin, survives a switch. Untested on the frame-offset term -- every switch
-       the battery drives is same-body, so fpos is zero (#161).
-       The position and velocity tolerances SCALE, because both sides of those
-       checks are ROOT-space quantities (#489): a flat 1e-6 is a bit over one ulp
-       at the Kerbin->Kerbol distance, so out there it demanded bit-exactness and
-       aborted on one bit of round-off (measured pre-#483: comErr 0, velErr 0,
-       hullErr 1.90736318e-06 against an ulp of 1.90734863e-06). The attitude pair
-       stays absolute -- a rotation is dimensionless and its round-off floor is
-       ~1e-31, nowhere near 1e-20. */
+       arithmetic above or a drifted root_orient -- dropping either stasis term trips
+       these while the epoch assert stays silent. The second pair checks the hull's
+       actual transform after placeShip: the COM, not the S-origin, survives a switch.
+       Position/velocity tolerances SCALE (#489): both sides are ROOT-space quantities
+       and a flat 1e-6 demanded bit-exactness at Kerbin->Kerbol distance. The attitude
+       pair stays absolute -- a rotation is dimensionless. */
     const double posTol = continuityTol(glm::length(p0));
     const double velTol = continuityTol(glm::length(v0) + glm::length(oldVel)
                                        + glm::length(frame->root_vel)
@@ -10630,14 +9374,10 @@ bool Vehicle::goOnRails() {
 
 void Vehicle::leaveRails(double t) {
     if(!onRails) { return; }
-    /* What the hop below is correct against: the rail state and the frame tree
-       describe the SAME instant. `t` is not that instant -- the proximity pass
-       hands the clock of the tick it is about to run, which is why moveToFrame
-       refuses to compare them -- so this is the predicate, and it is the one a
-       rail state that never got advanced would trip. A FROZEN park is exempt:
-       railAdvance returns at once for one, so its rail_epoch sits at the park
-       instant while the tree runs on, and a frozen pose is static in its frame
-       rather than coasting to a clock. */
+    /* The hop below is correct against the rail state and the frame tree describing
+       the SAME instant; `t` is the clock of the tick about to run, not that instant
+       (which is why moveToFrame refuses to compare them). A FROZEN park is exempt:
+       its rail_epoch sits at the park instant while the tree runs on. */
     assert(railFrozen || rail_epoch == frame->rail_time);
     writeRailPose();
     if(!hullInWorld()) { AddPhysicsBody(hull); }
@@ -10646,13 +9386,10 @@ void Vehicle::leaveRails(double t) {
     printf("@@@ %s left the rails around %s\n",
            displayName().c_str(), frame->body->name.c_str());
     /* The hop belongs here, with the pose it re-expresses: rail_pos is written in
-       the rail frame's axes, so it has to meet the frame tree before the tree
-       moves. See the header note (#1250) for what deferring it costs -- 33 m at
-       1x on the orbital dock, which the player sees as a neighbour teleporting.
-       switchFrames does nothing when the rail frame is already the right SoI, as
-       it is for a park frozen in the frame it is standing in; a conic wake above
-       the atmosphere shell hops out of the inertial node into a building bubble,
-       and inside the shell into the body's rotating frame. */
+       the rail frame's axes, so it has to meet the frame tree before the tree moves
+       (#1250). switchFrames does nothing when the rail frame is already the right
+       SoI; above the atmosphere shell a conic wake hops into a building bubble, and
+       inside the shell into the body's rotating frame. */
     switchFrames(t);
 }
 
@@ -10747,30 +9484,14 @@ RailEnd Vehicle::railAdvance(double t, const double step) {
     return RailEndNone;
 }
 
-/* The EC half of a rail hop (#647). A railed hull is off tick.cpp's substep loop, the
-   only other caller of powerTick, so nothing else bills it: a warped transfer used to
-   bill NOTHING at all. Measured on `power_test` (298 W of rtg against 600 W of air) --
-   charge pinned at 12000.0 Wh for the whole warp, then falling at the printed 301.6 W
-   the moment the hull was back under physics. One hop per call: `step` is this tick's
-   sim advance, so the Wh is what the substep loop would have spent.
-   Bill the hop the hull SPENT on rails, not the one it happens to land in: `railAdvance`
-   clears `onRails` when the conic reaches the air, and a rails-warp tick never runs the
-   substep loop (tick.cpp picks one branch or the other), so a guard on the POST-advance
-   `onRails` gave the landing hop -- the rails tick's `g.tickSim`, which is
-   `dt * time_accel`, 500 s at warp 10000x --
-   to nobody. Measured: `power_test` met the atmosphere 41.9 Wh lighter than the watts in
-   its own rows say, and a hull that warps all the way down gets exactly one such hop
-   (#898). A hop that ends parked on the ground was always billed, because RailEndGround
-   returns above without leaving the rails. A step of 0 is Game::recoverActive re-homing
-   a hull from the UI -- no time passed, so the gate is not re-decided by a UI action.
-   The wheels' term drops out inside powerTick: `actuatorsEngaged()` asks `mixerRuns()`,
-   and there is no control pass out here, so a hull is not charged for drums it never
-   turned even with a slew still engaged from before the warp. The GATE still weighs
-   their cost, because that is a property of the hull rather than of this step: a plant
-   that cannot pay for its drums reads UNPOWERED on rails like anywhere else, and the
-   brown-out latch keeps running across the warp instead of freezing mid-cut.
-   One honest limit: the gate's verdict is the charge at the hop's START, so at extreme
-   warp the readout can call a hull POWERED for one hop after its pool went dry mid-hop. */
+/* The EC half of a rail hop (#647): a railed hull is off tick.cpp's substep loop, the
+   only other powerTick caller, so nothing else bills it -- one hop per call, `step`
+   being this tick's sim advance. Bill the hop the hull SPENT on rails, not the one it
+   lands in: railAdvance clears `onRails` at the air boundary and a rails-warp tick
+   never runs the substep loop (#898). A step of 0 is recoverActive re-homing. The
+   wheels' term drops out inside powerTick (no control pass out here) but the GATE
+   still weighs it. Limit: the verdict is the charge at the hop's START, so at extreme
+   warp a hull can read POWERED one hop after its pool went dry mid-hop. */
 RailEnd Vehicle::railsTick(double t, const double step) {
     /* The flag has to be read BEFORE the advance: railAdvance() clears it on the hop
        that meets the air, and that hop is the sim time the hull spent coasting. */
