@@ -8,16 +8,12 @@
 void drawUIReadouts(Game &g);
 void drawPartWindows(Game &g);
 void drawUIMap(Game &g);
-// The flight recorder's window (#972). Its own entry point rather than a block in
-// drawUIReadouts because it anchors on the map, so it must draw AFTER drawUIMap.
+// Its own entry point: it anchors on the map, so it must draw AFTER drawUIMap (#972).
 void drawUIRecorder(Game &g);
-/* The docking panel (#1026): the three gates a mate is decided by, in numbers. Its own
-   entry point because it anchors under the resource bars, and because its readout comes
-   from Vehicle::dockSituation() -- the same pass the dock gate runs -- not from ShipView. */
+/* Anchors under the resource bars, and its readout comes from Vehicle::dockSituation()
+   -- the same pass the dock gate runs -- not from ShipView (#1026). */
 void drawUIDock(Game &g);
-/* The heading-and-landing window (#1243), a window of its own since #1253: it used to
-   take over the docking panel when the target stood on the ground. Its figures come from
-   hsi::measure(), the same pure answer the unit test pins. */
+/* Figures come from hsi::measure(), the pure answer tests/test_hsi.cpp pins (#1243). */
 void drawUIHsi(Game &g);
 
 void drawTitleMenu(Game &g);

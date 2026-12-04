@@ -82,21 +82,16 @@ unsigned int ramp_color(float t) {
 }
 } // namespace
 
-/* The part card's physical lines, shared by flight's part windows and the VAB's:
-   how big it is and what it does (a wheel, a jet, a rocket). Mass and contents
-   stay with each caller -- flight reads the live Part (crew, burned fuel), the
-   VAB reads the def plus the fill the ship launches with. */
+/* Part card's physical lines, shared by flight and VAB windows: size and role.
+   Mass and contents stay with the callers -- flight reads the live Part, the VAB
+   reads the def plus its launch fill. */
 static void drawPartPhysique(const PartDef &def) {
-    /* uiText for the whole card (#333): these are the numbers a part is chosen
-       with, and a Text row is invisible to --ui-list, so deleting one of them
-       left the suite green -- the mutation was tried while writing case 306,
-       which had to pin the "[vab] part window" stdout line instead. */
+    /* uiText for the whole card (#333): a plain Text row is invisible to
+       --ui-list, so tests cannot see deleted lines. */
     uiText("Size: %.1fm dia x %.1fm", def.radius * 2.0, def.height);
     if(def.torque > 0.0) {
-        /* The rating is PER DRUM and the housing says how many it holds (#593).
-           Quoting one number would make a triad and a future roll-only drum look
-           identical in the same window where the Vessel page shows them differing
-           per axis. */
+        /* The rating is PER DRUM and the housing says how many it holds (#593):
+           quoting one number hides the triad-vs-single-drum difference. */
         uiText("Torque: %.0fN m%s (reaction wheel)", def.torque,
                def.wheel_axes == 3 ? " per drum x3" : "");
     }
@@ -105,16 +100,9 @@ static void drawPartPhysique(const PartDef &def) {
                " (%.2fkg/s jet fuel there, intake %.2fm^2, %.0fm/s exhaust)",
                def.jet_fan_thrust, def.propellant_rate[(int)ResourceType::JetFuel],
                def.jet_intake_area, def.exhaust_velocity);
-        /* #1207, the two facts a jet is chosen on that the line above hides. The MOUTH
-           is what the single-stream law meters the burn against, so a builder should see
-           how big a hole it is in the part's own frontal disc: the shipped 2 m jet
-           swallows through 11% of the disc it presents to the air, which is why its
-           105 kN costs a hull 0.35 m2 ofCd the moment that bill is charged. And the
-           WALL: past exhaust_velocity the engine makes nothing at all -- the stream
-           cannot overtake the hull it is being pushed out of -- so a part rated 700 m/s
-           is not a 700 m/s jet in cruise, it is a jet that dies there. Before #1206 the
-           old two-stream law kept thrusting past the authored nozzle, so the number was
-           decoration; now it is the envelope. */
+        /* #1207: the mouth is what the single-stream burn law meters against, so show
+           its share of the frontal disc; and past exhaust_velocity thrust is zero --
+           the stream cannot overtake the hull, so the rating is the envelope. */
         const double disc = glm::pi<double>() * def.radius * def.radius;
         if(def.jet_intake_area > 0.0) {
             uiText("Intake: mouth is %.0f%% of its %.2fm2 disc; thrust falls to nothing"
@@ -127,17 +115,10 @@ static void drawPartPhysique(const PartDef &def) {
         uiText("Thrust: %.0fN (%.1fkg/s @ %.0fm/s)",
                def.fullThrust(), def.totalPropellantRate(), def.exhaust_velocity);
     }
-    /* Electrical (#644): what this part costs the pool, in the terms the flight balance
-       already prints. The figures existed before only for the sim and for the debug
-       overlay (the Systems window since #649), so mass, fuel, thrust and drag were on the
-       card a part is chosen with while the watts that decide whether a hull keeps its
-       instruments and its steering
-       were not -- a hull that cannot pay for itself was a surprise you got in flight.
-       The wheel row is the HOUSING's package figure (#593), stated as the peak it is:
-       since #648 the housing bills what its drums DELIVER, so this is the most it bills
-       (one drum working to its limit), not a standing charge. A command pod shows it too,
-       because the rule is the torque and not the part type (#596).
-       uiText, so the harness can pin what the player is shown (#601). */
+    /* Electrical (#644), in the terms the flight balance prints. The wheel row is the
+       HOUSING's package figure stated as a peak (#593): since #648 the housing bills
+       what its drums DELIVER, so this is one drum at full demand, not a standing
+       charge. Command pods show it too -- the rule is the torque, not the type (#596). */
     if(const double act = def.powerActiveW(); act > 0.0) {
         uiText("Power: %.0f W while commanding (one drum at full demand)", act);
     }
@@ -205,15 +186,11 @@ static void drawOrbitThroughBody(ImDrawList *dl, const OrbitMap &map,
 
 // How far the quiet rails sit from the canvas (see quietRgba): #17 on the black
 // Tracking map, #26 on the dark theme's 0.06 canvas, #D9 on the light style's 0.94.
-// One knob for both map windows; the live look is what sets it. Halfway between the
-// first #22 attempt and the #11 the user asked for: at #11 a 1 px antialiased line is
-// at the perceptibility floor, and at #22 the map still read as a thicket.
+// One knob for both map windows; the live look is what sets it.
 static constexpr float kMinorQuiet = 0.090f;
 
-// On-screen radius (px) at which a body stops being a dot that a name can read across
-// and becomes a shape the name would disappear into. Glyph height is ~12 px, so a disc
-// this wide can hide a whole word; below it the worst a dot costs a name is a few px of
-// one glyph, which is why small dots only block the names that do not outrank them.
+// On-screen radius (px) at which a body's disc hides a name: below it a dot only
+// blocks names that do not outrank it, above it blocks every name.
 constexpr float kDiscBlocksNamesPx = 10.0f;
 
 // Which name wins a contested patch of map (lower wins): the plan the player is making
@@ -246,20 +223,10 @@ static unsigned char labelPriority(const TerrainBody *b, bool selected, bool foc
     }
 }
 
-// Map text is COLLECTED and drawn after every line in the window, because the rails
-// are submitted in body order: without this, body N+1's rail paints across body N's
-// name, and the ship's own orbit and the transfer leg land on top of every name in
-// the system. Text is copied into the arena because the flush happens long after the
-// call -- the transfer label is a stack buffer in an inner scope. (Body and vessel
-// names outlive the frame, but one rule for every label is cheaper than checking which
-// is which.)
-//
-// And only one name may sit on a patch of map: placeMapLabels() claims space in
-// priority order and drops the rest. Without that, the 670-body corpus prints ~440
-// names on top of each other at a planning zoom (#808). kMaxMapLabels is the other
-// half: overlap rejection alone still leaves a big window room for the whole
-// catalogue, which is the pile itself, so the count is capped too -- and because the
-// sweep runs in priority order the cap costs the least important names first.
+// Map text is COLLECTED and flushed after all lines: rails draw in body order, so
+// inline text gets painted over by later bodies' rails. The arena copy outlives
+// the call (transfer labels are stack buffers). One name per patch, claimed in
+// priority order; kMaxMapLabels caps the pile, dropping the least important first.
 static constexpr size_t kMaxMapLabels = 160;
 struct MapLabelPass {
     struct Item {
@@ -282,26 +249,23 @@ struct MapLabelPass {
     void add(const ImVec2 &dot, float r_px, ImU32 col, const char *text,
              unsigned char prio) {
         const size_t len = std::strlen(text);
-        // Item::off is uint16_t: drop the name rather than wrap it into another one.
-        // In practice ~7,000 labels would be needed and the corpus ships 670.
+        // Item::off is uint16_t: drop the name rather than wrap into another's.
         if(arena.size() + len + 1 > 0xFFFFu) { return; }
         const uint16_t off = (uint16_t)arena.size();
         arena.insert(arena.end(), text, text + len + 1);   // the NUL travels too
         items.push_back({{dot, ImGui::CalcTextSize(text), r_px, prio}, col, off});
     }
-    // A marker that is not itself a label candidate. `prio` is the tier it belongs to:
-    // a name may cross a marker only when it outranks that marker (LabelGrid::freeBox),
-    // and tier 0 blocks every name on the map -- for the solid shapes text would vanish
-    // into, not the dots it can read across. No default: every call site says which.
+    // A marker that is not a label candidate. A name crosses it only when it
+    // outranks `prio` (LabelGrid::freeBox); tier 0 blocks every name. No default
+    // on purpose: every call site says which.
     void block(const ImVec2 &dot, float r_px, unsigned char prio) {
         blocked.push_back({ dot, ImVec2(0.0f, 0.0f), r_px, prio });
     }
     void disc(const ImVec2 &at, float r_px, ImU32 col) {
         discs.push_back({ at, r_px, col });
     }
-    // Call this where the window's LINES end: every disc queued up to there lands as
-    // one solid layer, under the markers and names drawn after it. flush() asserts the
-    // queue is empty, so a missing call cannot quietly paint a disc over a ship marker.
+    // Call where the window's LINES end: queued discs land as one solid layer under
+    // the markers and names drawn after. flush() asserts the queue is empty.
     void flushDiscs(ImDrawList *dl) {
         for(const Disc &d : discs) { dl->AddCircleFilled(d.at, d.r_px, d.col); }
         discs.clear();
@@ -315,11 +279,8 @@ struct MapLabelPass {
         // kLabelTarget: the transfer note and the target's name get the map's other
         // side rather than disappearing off its edge. Everything below that tier is
         // dropped when its one slot does not fit.
-        // Scratch for the placed names: this runs once per drawn frame per map
-        // window, and a fresh return vector was part of the 3 allocations a frame
-        // cost (#964). Sharing one across the two map windows is safe the same way
-        // LabelGrid's is -- they draw in turn on one thread, and the loop below
-        // consumes this before flush() returns.
+        // Scratch reused across the two map windows (#964): safe because they draw
+        // in turn on one thread and this is consumed before flush() returns.
         static thread_local std::vector<MapLabelPlaced> placed;
         placeMapLabelsInto(placed, items, blocked, rect, focus,
                            kMaxMapLabels, 1.0f, 4.0f, 32.0f, kLabelTarget);
@@ -336,23 +297,12 @@ struct MapLabelPass {
 // Legend glyph shapes: each one is the shape the map actually draws for that kind (see
 // the drawing lambda in drawUIMap), not a generic chip.
 enum LegSwatch : unsigned char { kLegDot, kLegRing, kLegRingDot, kLegLine };
-// 8 px across: the same width as the dot and ring glyphs (r = 4). It also buys back the
-// row a longer word costs -- see legendItemW.
+// 8 px across: the dot and ring glyph width (r = 4); see legendItemW.
 static constexpr float kLegSwatchPx = 8.0f;
-// Draw order. The colours live with the window palette, resolved by index below, so
-// the row width (which decides wrapping) and the drawing cannot drift apart.
-// At the default 480 px window (464 px of content region, font 14) this set draws 393 px
-// (#885: the station entry that buildings added put AN/DN on a second line at 534). Words
-// are singular where the map shows one of each kind, so the row keeps the project's own
-// vocabulary for the rest: "apsides" is what --ascent-log and the CLI help already say.
-// There is no entry for the faint asteroid/comet rails (col_minor): it is the SAME rail as
-// "body" at a lower prominence tier, and its colour is defined as one small offset off
-// whichever canvas the window draws on (#17 on black, #D9 on the light style), so a chip of
-// it is unreadable by construction -- brightening the chip to make it legible would describe
-// a line the map never draws. The pre-existing worry was that faint gray reads as a
-// rendering bug; "body" now covers what it is. One known gap: "body" swatches col_child,
-// which is what a catalogue body's rail and disc use, while the FOCUS body's disc is drawn
-// in ink -- tracked as #911.
+// Colors live in the window palette (leg_col in drawUIMap), resolved by index --
+// the row-width pass and the drawing cannot drift apart. No entry for the faint
+// asteroid/comet rails: same rail as "body" at a lower tier, and its colour is a
+// small offset off the canvas, so a chip of it would be unreadable (#911).
 static const struct { const char *label; LegSwatch kind; } kMapLegend[] = {
     { "you",     kLegRingDot },
     { "ship",    kLegDot },
@@ -373,9 +323,8 @@ static_assert(kMapLegendN == 8, "add the matching colour to leg_col in drawUIMap
 static constexpr ImVec4 kStationRgba(0.35f, 0.78f, 0.86f, 1.0f);
 
 // imgui does NOT wrap a SameLine row -- it lays items past the work rect and the
-// window clips them -- so the legend's width has to be known before drawing: the map
-// reserves exactly the rows the legend needs. An unmeasured row loses AN/DN at font
-// size 17 or DPI scale ~1.1.
+// window clips them -- so the legend's width must be known before drawing: the map
+// reserves exactly the rows the legend needs.
 static float legendItemW(const char *label) {
     // Swatch, the inner gap that attaches the label to it (imgui uses ItemInnerSpacing
     // for a label beside its widget, not ItemSpacing), and the text. The gap to the
@@ -415,11 +364,8 @@ struct BodyRail {
 };
 
 // Sampled from each rail's IMMUTABLE epoch state (not the live rail -- that is
-// what makes the cache hit), then rotated/translated into the focus's frame.
-// LOD skips parents under 10 px SoI and orbits whose apoapsis disc misses the view.
-// `col_minor` draws asteroid and comet rails only: see the note in the loop.
-// Labels go to `labels` rather than straight to the draw list: the caller flushes them
-// after the ship's orbit and the transfer leg, so nothing draws over a name.
+// what makes the cache hit), then rotated into the focus's frame. Labels go to
+// `labels`: the caller flushes them after the ship's orbit and transfer leg.
 static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
                                  const OrbitMap &map, ImDrawList *dl,
                                  const MapViewRect &view, double map_scale,
@@ -436,8 +382,7 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
         if(view.hitsDisc(sun_px.x, sun_px.y, sun_r_px)) {
             const ImU32 col_sun =
                 ImGui::GetColorU32(ImVec4(1.0f, 0.85f, 0.45f, 1.0f));
-            // Held back with the other body discs: the sun is solid, so the 670 rails
-            // that cross it must go under it, not across it.
+            // Held back with the other body discs: the sun is solid, rails go under it.
             labels.disc(sun_px, sun_r_px, col_sun);
             // Nothing is written on the star, whatever tier the name is: near-white ink
             // on pale yellow is unreadable.
@@ -490,16 +435,10 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
                          labelPriority(b, selected, b == focus),
                          /*faint=*/ minor && !selected, selected});
     }
-    /* Asteroid and comet rails are BACKGROUND, so they draw a shade closer to the
-       canvas than the planets. This matters out of proportion for the near-parabolic
-       comets: the cull above is a disc of radius APOAPSIS, so a 410 AU ellipse can
-       never miss the view and C/1811 F1 draws a full near-radial needle across a 2 AU
-       transfer map, at i 105 deg where nothing else the player follows lives. The dots,
-       rings and labels stay put -- a body you can fly to should still be findable --
-       and the body the transfer plan is pointed at keeps the bright line.
-       The faint rails also go DOWN FIRST: where a quiet needle crosses a planet's
-       rail the two lines are the same width, so last-drawn faint lines read as gaps
-       in the planet's orbit. Order fixes that without dimming either. */
+    /* Asteroid and comet rails are BACKGROUND: drawn FIRST (same-width lines drawn
+       last read as gaps in the planet's orbit) and a shade closer to the canvas --
+       near-parabolic comets otherwise needle across any map, since the cull is an
+       apoapsis disc. Dots, rings and labels stay at full prominence. */
     for(const BodyRail &r : rails) {
         if(r.faint) {
             drawOrbitThroughBody(dl, map, *r.pts, r.O, r.P, r.cpos_p,
@@ -518,10 +457,8 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
         // Queued, not drawn: the rails of every body in the catalogue are down by now,
         // and a disc sitting on top of them is what makes a body look solid.
         labels.disc(r.body_px, r.body_r_px, ccol);
-        // A dot blocks only the names that do not outrank it (its own tier above). A
-        // shape this big is not a dot: ink-on-grey text across it is unreadable, so it
-        // blocks every name. At planning zooms every body is a floored 3-5 px dot, so
-        // this only bites on the close views that have room to spare anyway.
+        // A dot blocks only lower-ranked names; a disc this wide is not a dot and
+        // blocks every name (ink-on-grey is unreadable).
         if(r.body_r_px >= kDiscBlocksNamesPx) { labels.block(r.body_px, r.body_r_px, 0); }
         if(r.selected) {
             dl->AddCircle(r.body_px, r.body_r_px + 4.0f, ccol, 0, 1.0f);
@@ -548,23 +485,11 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
     }
 }
 
-/* The stations a map should mark: the DRIVEN buildings (orbital platforms, air
-   platforms) around the body the map is centred on (#872). The Surface Map pins sites
-   by lat/lon and refuses these two kinds, because a driven building has no fixed
-   place on the ground -- so this is where they belong.
-   One collector answers both map windows AND the --map-dump row, so what a case pins
-   and what the player sees cannot drift.
-   An orbital station's epoch state (terrain.h) is fixed at placement and lives in the
-   body's inertial node, which is the frame these maps project: the conic is the same
-   64-point sample forever, so orbit_caches hits from the second frame onward. That is
-   the body rails' caching, with one difference worth naming: the rails sample in the
-   conic's own frame and lift the POINTS, while this lifts the STATE and samples in map
-   space -- the two are the same picture only because for a pad of the focus body that
-   lift is the identity, which is the invariant the sample guard below checks.
-   An air platform is held up by the atmosphere and drifts with the wind, so there is no
-   conic to draw: marker and name only.
-   The buffer is reused between calls, so the reference is only good until the next
-   call -- all three callers use it inside one loop. */
+/* Stations a map should mark: the DRIVEN buildings (#872) the Surface Map refuses
+   (a driven building has no fixed ground place). One collector feeds both map
+   windows and --map-dump, so the pinned case cannot drift from the player's view.
+   Air platforms drift with the wind: no conic, marker and name only. The returned
+   reference is valid only until the next call. */
 struct MapStationMark {
     const StaticBuilding *b;
     glm::dvec3 pos;                            // the focus's frame, i.e. map space
@@ -588,20 +513,11 @@ static const std::vector<MapStationMark> &collectMapStations(TerrainBody *focus)
               + ef->GetPositionRelTo(focus->frame);
         m.gate_r = glm::length(m.pos);
         m.conic = nullptr;
-        /* orbMu because it is the mu tickPose integrates the pose with. It is the
-           focus's mu today -- a pad's orbMu comes from the body that owns the pad --
-           so this only says the ring and the pose cannot be divided between two
-           bodies if that ever stops being true. */
+        /* orbMu because it is the mu tickPose integrates the pose with: the ring
+           and the pose cannot be divided between two bodies. */
         if(b->orbital && b->orbMu > 0.0) {
-            /* The pad's poseFrame IS the focus's inertial node by construction (the
-               pad hangs off this body, and poseFrame() asks that body), so the state
-               lift to the map frame is a rotation with no transport term -- and this
-               cannot be false today. It is checked rather than asserted because it
-               sits on a per-frame draw path that has no NDEBUG build (Makefile:46):
-               losing one ring beats aborting mid-pan. A driven building's own FRAME
-               could not be the source anyway (frame.cpp skips the Kepler branch for
-               those), and if the check ever did fail, --map-dump would show the row
-               with kind=orbit pts=0, which no shipped station case accepts. */
+            /* Checked rather than asserted: this sits on a per-frame draw path with
+               no NDEBUG build, and losing one ring beats aborting mid-pan. */
             if(ef == focus->frame->getNonRotFrame()) {
                 const glm::dvec3 epos = ef->GetOrientRelTo(focus->frame) * b->epochPos
                                       + ef->GetPositionRelTo(focus->frame);
@@ -609,11 +525,8 @@ static const std::vector<MapStationMark> &collectMapStations(TerrainBody *focus)
                 OrbitSampleCache &cache = orbit_caches[(const void *)b];
                 m.conic = &cache.sample(epos, evel, b->orbMu, 64);
                 if(!m.conic->empty()) { m.peri_r = glm::length((*m.conic)[0]); }
-                /* Gate on the widest radius the ring has, not on where the mark sits
-                   this instant: an eccentric station's ring is apoapsis wide even at
-                   periapsis, and buildingorbit.h promises authored eccentric elements
-                   work, so an r-based gate would blink its ring and name off at a
-                   zoom where the ring is plainly on screen. */
+                /* Gate on the ring's widest radius, not the mark's current r: an
+                   eccentric station's ring is apoapsis wide even at periapsis. */
                 if(cache.apoapsis_r > 0.0) { m.gate_r = cache.apoapsis_r; }
             }
         }
@@ -629,11 +542,9 @@ static void drawMapStations(Game &g, TerrainBody *focus, const OrbitMap &map,
     const ImU32 col = ImGui::GetColorU32(kStationRgba);
     int marked = 0;
     for(const MapStationMark &m : collectMapStations(focus)) {
-        /* One size gate for the ring AND the dot. A 400 km ring is only a ring once it
-           is a few pixels across; at a system-wide zoom the same 64 points smear a
-           hairline over the body's disc -- and an ungated 3 px dot lands inside the
-           focus disc, whose label pass then drops its name, leaving unexplained cyan
-           specks on the planet. */
+        /* One size gate for the ring AND the dot: at system zoom the 64 points
+           smear a hairline over the disc, and an ungated dot lands inside the
+           focus disc and its name gets dropped -- unexplained cyan specks. */
         if(m.gate_r / map_scale < 4.0f) { continue; }
         ++marked;
         if(m.conic) {
@@ -644,11 +555,9 @@ static void drawMapStations(Game &g, TerrainBody *focus, const OrbitMap &map,
         dl->AddCircleFilled(px, 3.0f, col);
         labels.add(px, 3.0f, col, m.b->display_name.c_str(), kLabelStation);
     }
-    /* Counted per frame for --map-dump, which prints it so a case can pin that a map
-       WINDOW marks stations: delete both drawMapStations calls and no window stamps
-       anything, so the dump's rows say drawn=-1. It counts what passed the size gate,
-       NOT what fit the viewport -- pan and window size are the player's, and a case
-       that reddens when a font gets bigger pins nothing about the feature. */
+    /* Counted for --map-dump so a case can pin that a map WINDOW marks stations.
+       Counts what passed the size gate, NOT what fit the viewport: pan and window
+       size are the player's. */
     g.map.station_marks = marked;
     g.map.station_marks_frame = ImGui::GetFrameCount();
     g.map.station_marks_focus = focus;
@@ -760,10 +669,8 @@ static void draw_telemetry_cell(Game &g, int idx) {
     const char *items[kNumSeries];
     for(int i = 0; i < kNumSeries; i++) { items[i] = kSeries[i].name; }
     ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x);
-    /* One label per cell, and the cells are ##tc0..##tc3: four combos in one
-       frame all called "##series". A bare --ui-click "##series" is therefore
-       ambiguous by construction and the harness says so; a case has to name the
-       window it means. */
+    /* All four cells use "##series": a bare --ui-click "##series" is ambiguous,
+       cases must name the window (the harness rejects it). */
     uiCombo("##series", &g.hud.telemetry_sel[idx], items, kNumSeries);
     ImGui::PopItemWidth();
 
@@ -784,84 +691,47 @@ static void draw_telemetry_cell(Game &g, int idx) {
     }
 }
 
-/* g.hud.view is the state pass's snapshot of the ship that pass saw. The imgui pass
-   can switch the active ship mid-pass, so later windows read another ship's
-   snapshot -- or none at all, whose zeros sent the HUD along
-   glm::normalize(pos) = NaN (#235). Re-take on a stamp mismatch. */
+/* g.hud.view is the state pass's snapshot; the imgui pass can switch ships
+   mid-pass, so later windows would read another ship's snapshot -- or zeros,
+   which sent the HUD to NaN (#235). Re-take on a stamp mismatch. */
 static void syncShipView(Game &g) {
     if(g.ship != nullptr && g.hud.view.ship != g.ship) { updateShipView(g); }
 }
 
-/* The rough price of an ascent (#615's cheap half): the orbital speed the ask
-   ends up owing, plus what this profile spends getting there. Measured with the
-   law's own profile on Moho -- a 100 km ask delivers 1145 m/s (dv-log) and ends
-   in an orbit that owes 694 m/s, so the losses are 1.65x the orbital speed -- and
-   the factor rounds that up so the line refuses ships that plainly cannot pay,
-   not ships that might just make it. Two things it is NOT: it is not the whole
-   bill (the climb is missing, which is why the losses term is so big), and it is
-   not a ceiling -- it SHRINKS as the ask grows, so the SoI guard in the window
-   is what stops an absurd ask reading as affordable. A ship over the line can
-   still miss the shape (#611); one under it cannot get there at all, and today
-   it finds that out only by coasting for ever (#615). It is a veto, not a
-   readout: since the 2026_11_05 UI pass the window prints the hull's delta-v and
-   says nothing about the price, because this figure is priced from the PAD and
-   reads as a lie over an orbit the hull already owns (#661). */
+/* Rough ascent price (#615): orbital speed plus ~1.7x of losses, measured on
+   Moho. A veto, not a bill: it SHRINKS as the ask grows, so the window's SoI
+   guard is what stops an absurd ask reading as affordable. Priced from the
+   pad -- never shown over a ship already in orbit (#661). */
 static double ascentDvNeed(const TerrainBody &b, double apo_asl) {
     return 1.7 * std::sqrt(b.mu / (b.seaLevelRadius() + std::max(apo_asl, 0.0)));
 }
 
-/* How far above the measured terrain an ask has to sit to be armable (#614).
-   The law flies a pitch schedule, not a terrain-following path, so a periapsis
-   down in the hills is a mission that ends on a mountain. `surface.max_height`
-   is the highest TERRAIN relief above mean sea: it says nothing about pads and
-   buildings, and it says nothing about where a pad's DECK lands, because that
-   height is generated terrain sampled at the pad's own dir, not a surveyed
-   number -- moho_pad's deck is at ~126 m on a body authored with 800 m of
-   surface amplitude, and the pole pad in e2e/fixtures/systems/870-kerbin-polar-pad.json
-   stands on Kerbin's sea floor, 328 m BELOW its sea level (no shipped pad does that --
-   #1007 moved the one that did, and #1063 deleted it).
-   test_buildings prints every shipped pad's deck as [padalt] and pins the
-   fictional system's five, so a comment quoting one of these can be checked. The
-   margin is what stands in for everything the measurement leaves out -- including
-   max_height itself, which is measured at load rather than authored. */
+/* How far above the measured terrain an ask must sit to be armable (#614): the
+   law flies a pitch schedule, not terrain-following. `surface.max_height` says
+   nothing about pads, buildings, or where a pad's DECK lands (generated terrain
+   sampled at the pad's dir, not surveyed). The margin stands in for all of it;
+   test_buildings prints each shipped pad's deck as [padalt]. */
 static constexpr double kGuidanceTerrainMargin = 500.0;
 
 /* What the Guidance window can arm, in the order its "type" combo lists them
-   (#612). Only Ascent has a law; the others are here so the vocabulary and the
-   layout are settled before their laws do, and so Go can say WHY it is grey
-   instead of simply not being there. Keep the enum and the combo's item list in
-   the same order -- imgui hands back an index into that string. */
+   (#612). Keep the enum and kGuidanceTypeItems in the same order -- imgui hands
+   back an index into that string. Only Ascent has a law today. */
 enum GuidanceType { kGuideAscent, kGuideDescent, kGuideTransfer };
 static const char *kGuidanceTypeItems = "Ascent\0Descent\0Transfer\0";
-/* Adding a law is a three-place edit -- this enum, the item list, and a Go
-   branch -- and only the last one fails to compile by itself. This catches the
-   first two: a new enumerator stops the build rather than joining the combo with
-   no section and whatever prose the type test below happens to fall through to. */
+/* Adding a law is a three-place edit (enum, item list, Go branch) and only the
+   last fails to compile by itself; this catches the other two. */
 static_assert(kGuideTransfer == 2, "add the new GuidanceType to kGuidanceTypeItems");
 
-/* Rows every section reserves, counted in framed rows rather than pixels. The
-   window content-fits its frame, so a section that is one sentence would shrink
-   the window on selection and grow it back on the way out -- the playtest's
-   complaint about the frame moving under the player (#612). Four rows: the two
-   ask rows, the delta-v line, and the "one mission at a time" line a flying
-   mission adds, so neither switching type nor pressing Go moves the buttons.
-   A section taller than the reserve simply grows it, which is what a refusal or
-   two does. Counted in rows rather than measured in pixels because the pad sits
-   among rows that ui_scale and DPI both grow: a pixel reserve stops applying on
-   a scaled display and the sections stop agreeing -- the same reason the surface
-   map derives its height from the row metrics (uiwins.cpp). */
+/* Rows every Guidance section reserves, in framed rows not pixels: the window
+   content-fits, so a variable section would move the buttons under the player
+   (#612). Rows not pixels because ui_scale and DPI grow rows -- a pixel reserve
+   stops applying on a scaled display. */
 static constexpr float kGuidanceSectionRows = 4.0f;
 
-/* The Guidance window (#612): which law to ask for, what to ask it for, Go or
-   Cancel, and what a flying mission is doing about the ask. Drawn just after the
-   Autopilot window that owns its checkbox, because its layout anchors on that
-   one.
-   The type is a choice about what to arm NEXT, not a property of a mission: one
-   mission at a time (game.h), and the flying law knows its own kind -- so the
-   combo never snaps to the mission, and Cancel does not depend on the combo.
-   The fields edit Game::ascent_ask, which is NOT what a flying law is using (the
-   law holds its own copy), so typing here never disturbs the mission in the air;
-   it is the next mission's settings, and the readout is this ship's current one. */
+/* The Guidance window (#612). Drawn just after the Autopilot window that owns
+   its checkbox: the layout anchors on that one. The combo picks what to arm
+   NEXT (the flying law knows its own kind), and the fields edit ascent_ask,
+   which a flying law does NOT read -- it holds its own copy. */
 static void drawGuidanceWindow(Game &g) {
     drawWin(g, W_Guidance, [&] {
         AscentAsk &ask = g.ascent_ask;
@@ -877,22 +747,15 @@ static void drawGuidanceWindow(Game &g) {
         auto refuse = [&](bool bad, const std::string &why) {
             if(!bad) { return; }
             blocked = true;
-            /* Counted always, printed only when there is an ask to judge. While a
-               mission holds the hull these fields are the NEXT mission's settings,
-               and a red line about them reads as a verdict on the flight: mid-burn
-               it said "not enough delta-v" about a plan that was affordable at Go,
-               because the comparison is the whole climb from the pad against the
-               tank that is left (playtest note). */
+            /* Printed only when no mission flies: these fields are then the NEXT
+               mission's settings, and a red line would read as a verdict on the
+               flight in progress. */
             if(!flying) { ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", why.c_str()); }
         };
-        /* One mission at a time: ascent, descent and transfer all steer the aim
-           and the throttle, so a second Go would fight the first for both
-           (guidance.h). The arbiter waits for the second law; the rule is
-           enforceable now, so it is enforced here -- and it gates Go only, never
-           Cancel: the first probe of this window greyed the whole button row out
-           while a mission flew, which left no way to stop one. It is drawn INSIDE
-           the padded section, whatever type is showing, so arming a mission does
-           not move the buttons either (#612 review). */
+        /* One mission at a time: all three types steer aim and throttle, so a
+           second Go would fight the first (guidance.h). Gates Go only, never
+           Cancel -- greying Cancel would leave no way to stop a mission. Drawn
+           inside the padded section so arming does not move the buttons. */
         auto oneMission = [&] {
             if(!flying) { return; }
             blocked = true;
@@ -919,20 +782,10 @@ static void drawGuidanceWindow(Game &g) {
                 oneMission();   // still says so under a type with no law: Cancel is shared
                 return;
             }
-            /* The fields are in km because that is the scale a player thinks at;
-               AscentAsk stays in metres, which is the unit the law and --ascent
-               both speak, so the widget reads a local and writes it back when it
-               reports a change. The apsides share a row and the plane shares
-               another -- one row per pair, because four widgets on one line made
-               the window ~570 px wide (playtest note).
-               The format string is load-bearing, not cosmetic: InputScalar with no
-               step buttons applies its BUFFER on any deactivation, edited or not
-               (imgui_widgets.cpp:3855, and it scans with "%lf" whatever the
-               display format says), so whatever the box shows becomes the ask the
-               moment focus leaves it. "%.0f" would therefore replace the ask
-               --ascent 100500 produced with 100 km, silently, on a click into the
-               box and out of it. One decimal keeps every ask the flag can produce
-               expressible in the box that shows it. */
+            /* Fields are in km (the player's scale); AscentAsk stays in metres --
+               widgets read a local and write back. The format is load-bearing:
+               InputScalar with no step buttons applies its buffer on ANY deactivation
+               and scans "%lf", so "%.0f" would silently round the ask. */
             double peri_km = ask.peri_asl / 1000.0;
             double apo_km = ask.apo_asl / 1000.0;
             ImGui::PushItemWidth(96.0f);
@@ -943,11 +796,9 @@ static void drawGuidanceWindow(Game &g) {
             if(ImGui::InputDouble("ApA (km)", &apo_km, 0.0, 0.0, "%.1f")) {
                 ask.apo_asl = apo_km * 1000.0;
             }
-            /* Whether a plane was asked is its own checkbox, not a magic number in
-               the field: an inclination is 0..180 deg, so no value is free to mean
-               "none" (#610 review). Off keeps the launch heading the pad gives us,
-               which is what --ascent ALT alone asks for. The field stays drawn
-               greyed when off so the frame does not change size. */
+            /* Whether a plane was asked is a checkbox, not a magic field value:
+               inclination is 0..180 deg, so no value means "none" (#610). Off keeps
+               the field drawn greyed so the frame does not change size. */
             ImGui::Checkbox("plane", &ask.ask_inc);
             ImGui::SameLine();
             ImGui::BeginDisabled(!ask.ask_inc);
@@ -960,35 +811,22 @@ static void drawGuidanceWindow(Game &g) {
             ask.inc_deg = glm::clamp(ask.inc_deg, 0.0, 180.0);
 
             const bool in_sky = b != nullptr && b->frame != nullptr;
-            /* #948: the staged plan, not getDeltaV(). Two windows used to print two
-               different "delta-v" figures for the same hull (12195 here, 9490 in
-               Vessel Info) and this one also refused asks on its own number, so a
-               player could be told the ask was unaffordable by a figure they were not
-               shown. The staged total is the same model the VAB's table runs. */
+            /* #948: the staged plan, not getDeltaV() -- the same model the VAB's
+               table runs. Two different "delta-v" figures for one hull told the
+               player an ask was unaffordable by a figure they were not shown. */
             const double dv = ship->stagedDeltaV();
             const double need = in_sky ? ascentDvNeed(*b, ask.apo_asl) : 0.0;
             if(in_sky) {
-                // The row is the readout; the estimate is not on it (2026_11_05 UI
-                // pass). The estimate prices a climb from the PAD -- a body-radius
-                // budget that says a 100 x 100 ask costs ~3800 m/s whether the hull is
-                // standing on the pad or already coasting at 125 x 125, where the real
-                // bill is a circularisation burn. Printed mid-flight it read as a bill
-                // and was wrong; #661 asks what the row should say when the hull is
-                // already above what it is asking for. The estimate still does its
-                // other job, which is refusing: see the ask guards below.
+                // The row is the readout; the pad-priced estimate is not shown
+                // mid-flight, where it reads as a bill and is wrong. The estimate
+                // still refuses: see the ask guards below (#661).
                 snprintf(v, sizeof v, "%.0f", dv);
                 ImGui::Text("delta-v: %s m/s", v);
             }
-            /* The ask guards run whatever the state, printing under the rule in
-               refuse(). That is not redundancy: they are what stands between a
-               typed value and AscentLaw's ordering assert, which is an abort in
-               every build -- the Makefile defines no NDEBUG. An InputDouble with
-               no step buttons filters no characters at all (imgui's InputScalar
-               hands the caller's flags straight to InputText and adds only
-               AutoSelectAll, imgui_widgets.cpp:3819) and the buffer is scanned
-               with %lf, which parses "nan" and "inf", so a typed word is a
-               reachable state and a greyed Go must not be the only thing holding
-               it back. */
+            /* The ask guards stand between a typed value and AscentLaw's ordering
+               assert, which aborts in every build (no NDEBUG). InputDouble filters
+               nothing: the buffer is scanned with %lf, which parses "nan" and
+               "inf", so a typed word is a reachable state. */
             if(!in_sky) {
                 refuse(true, "this ship is not inside a body's sky to fly from");
             } else {
@@ -997,11 +835,9 @@ static void drawGuidanceWindow(Game &g) {
                 refuse(!(ask.peri_asl > 0.0), "periapsis must be above the datum");
                 refuse(!(ask.apo_asl >= ask.peri_asl),
                        "apoapsis must be at or above periapsis: the climb needs a ceiling");
-                /* The one ceiling the delta-v line above can never supply: that
-                   estimate gets CHEAPER as the ask grows, so an absurd ask would
-                   read as affordable and then fail at the tanks. Past the SoI there
-                   is no mission to fly anyway -- the law steers inside one body's
-                   frame (flyAscent solves its conic in it). */
+                /* The ceiling the delta-v line can never supply: that estimate gets
+                   CHEAPER as the ask grows. Past the SoI there is no mission to fly
+                   -- the law steers inside one body's frame. */
                 const double soi_asl = b->frame->soi - b->seaLevelRadius();
                 refuse(!(ask.apo_asl < soi_asl),
                        "apoapsis is past this body's sky (SoI "
@@ -1020,9 +856,8 @@ static void drawGuidanceWindow(Game &g) {
             oneMission();
         });
 
-        /* One pair of buttons for every type: they act on the mission, not on the
-           selection, which is why switching type cannot strand a flying mission
-           without a way to stop it. */
+        /* One pair of buttons for every type: they act on the mission, not the
+           selection, so switching type cannot strand a flying mission. */
         ImGui::BeginDisabled(blocked);
         if(ImGui::Button("Go")) {
             switch(type) {
@@ -1067,10 +902,8 @@ static void drawGuidanceWindow(Game &g) {
         ImGui::Text("status: %s%s", law ? law->phaseName() : "-",
                     law && !here ? " (another ship)" : "");
         ImGui::Text("why: %s", law && law->why()[0] != '\0' ? law->why() : "-");
-        /* After a verdict flyAscent stops calling step(), so the conic, pitch and
-           node are the verdict tick's numbers and stop moving. That is honest
-           here because the status row above says so; it read as a live
-           measurement when the row instead said "phase". */
+        /* After a verdict flyAscent stops stepping, so conic/pitch/node freeze at
+           the verdict tick's numbers -- honest because the status row says so. */
         const bool have_el = here && law->conicOk();
         const OrbitElements el = have_el ? law->elements() : OrbitElements{};
         const double sea_r = b ? b->seaLevelRadius() : 0.0;
@@ -1084,12 +917,9 @@ static void drawGuidanceWindow(Game &g) {
     });
 }
 
-/* Which way a wind row points, in eight compass names. The air's velocity is
-   GROUND-relative (WindLevel, #688), so "east" means the way the air crosses the
-   ground -- not the way a hull feels it, which is the airspeed printed beside it.
-   Naming the octant rather than printing a signed pair is deliberate: "east -32" asks
-   the reader to do a sign flip in their head, and the whole point of #717 is that a
-   pilot should not have to. */
+/* Which way a wind row points: air velocity is GROUND-relative (#688), so "east"
+   is the way the air crosses the ground, not the way a hull feels it. Octant names
+   over a signed pair on purpose (#717): "east -32" makes the reader do a flip. */
 static const char *windToward(double east, double north) {
     /* Calm, in the same decimal place every caller prints to: a wind of 0.04 m/s prints
        "0.0 m/s east", which is a zero wearing a direction the file never gave (#727). */
@@ -1100,15 +930,10 @@ static const char *windToward(double east, double north) {
     return kNames[((oct % 8) + 8) % 8];
 }
 
-/* What KIND of ground a site row names (#1282). Every list of sites -- the VAB spawn
-   picker, the TARGET combo, the surface map's marks -- used to print bare names, and a
-   name is not load-bearing: "Northern pad" and "Northern airstrip" look alike in a
-   dropdown, while the RUNWAY flag behind them decides whether a spawned hull stands on a
-   900 m deck it can roll off (vehicle.cpp) or a point it cannot. So the lists say what the
-   data says. nullptr for a driven site (an orbital dock, a drifting platform): calling
-   that a pad is the misleading half, and it already reads as itself.
-   Display text ONLY -- the row's identity stays the plain display_name, which
-   selectTarget, --transfer-target and the save's pose references all match on. */
+/* What KIND of ground a site row names (#1282): the RUNWAY flag decides whether a
+   spawned hull can roll off the deck, and a bare name does not say. nullptr for
+   driven sites (they read as themselves). Display text ONLY -- row identity stays
+   the plain display_name that selectors and saves match on. */
 static const char *siteKindTag(const StaticBuilding &p) {
     if(p.driven()) { return nullptr; }
     return p.isRunway() ? "runway" : "pad";
@@ -1191,9 +1016,8 @@ void drawUIReadouts(Game &g) {
     auto &xfer = planner.xfer;
     auto &pc = planner.pc;   // the porkchop grid (Porkchop window)
 
-    /* Top bar: one fixed window, re-placed every frame so it tracks the viewport.
-       Row 1 (big font) is orbital above 30 km ASL or in the inertial frame, else
-       surface; row 2 the clock. */
+    /* Top bar: one fixed window, re-placed every frame to track the viewport.
+       Row 1 orbital/surface by kSurfaceModeAlt; row 2 the clock. */
     drawWin(g, W_Hud, [&] {
         if(ship) {
             const double asl = distance - ship->m_parent->seaLevelRadius();
@@ -1206,8 +1030,7 @@ void drawUIReadouts(Game &g) {
                 : asl;
             const double spd = surface_mode ? glm::length(surf_vel) : speed;
             ImGui::PushFont(g.bigger);
-            // fmt_dist, not a fixed unit: at Oort distances a meter count is 16 digits wide
-            // and the old (int) cast was UB.
+            // fmt_dist, not a fixed unit: at Oort distances a meter count is 16 digits wide.
             char spd_s[32], alt_s[32];
             ImGui::Text("%s/s   %s", fmt_dist(spd, spd_s, sizeof spd_s),
                         fmt_dist(alt, alt_s, sizeof alt_s));
@@ -1242,11 +1065,9 @@ void drawUIReadouts(Game &g) {
 
     // Settings: the render/physics debug toggles.
     drawWin(g, W_Settings, [&] {
-        /* The DPI draft belongs to this window's visit, not to the frame it was
-           first drawn on: seeded here, a game that loaded ui_scale 2.0 from
-           settings.json opens with the slider already at 2.00x and "Apply DPI"
-           greyed, instead of offering to write 1.0 back over a saved setting
-           (#116). */
+        /* Seeded per window visit, not once: loading ui_scale 2.0 must open the
+           slider at 2.00x with "Apply DPI" greyed, not offer to write 1.0 over
+           the saved setting (#116). */
         if(ImGui::IsWindowAppearing()) { dpi_pending = ui_scale; }
         {
             static const char *const mode_names[] =
@@ -1436,16 +1257,13 @@ void drawUIReadouts(Game &g) {
             const float f = (float)glm::radians(args.camFovDeg);
             camera->setFov(f);
         }
-        // #1069: this slider is the PERSISTED figure. In flight the wheel also
-        // nudges the frustum -- plain wheel in free/first cam (the wheel had no
-        // job there), Alt+wheel in orbit cam (plain wheel stays the distance
-        // zoom) -- without moving this number; leaving Flight puts this figure
-        // back (scene.cpp flightExit).
+        // #1069: this slider is the PERSISTED figure; in flight the wheel only
+        // nudges the frustum for that flight (scene.cpp flightExit restores it).
         ImGui::TextDisabled("In flight: scroll (free/first cam) or Alt+scroll nudges FOV\nfor that flight only; leaving Flight restores this. (Alt\nalso drops RCS authority to a third while it is\nheld, #1164 -- the keys keep working, gentler.)");
         // Terrain LOD: a patch subdivides while it projects wider than args.terrain_px
-        // [real screen px]. 64/32 are gone: the budget is per patch, so they explode the
-        // patch count and the async builder never reaches max_depth -- where the collision
-        // meshes live (terrain.cpp).
+        // [real screen px]. The budget is per patch, so a low value explodes the
+        // patch count and the async builder never reaches max_depth -- where the
+        // collision meshes live (terrain.cpp).
         {
             constexpr int terrain_px_table[] = { 1024, 512, 256, 128 };
             constexpr int nlevels = 4;
@@ -1468,17 +1286,10 @@ void drawUIReadouts(Game &g) {
         // Controls: invert a manual attitude axis away from the default (see tick.cpp).
         ImGui::Separator();
         ImGui::Text("Controls");
-        /* Who gets an axis when a held key and a latched autopilot law both ask for
-           it (#421). The ship applies this where the two demands are still separate
-           vectors; the choice applies to every ship, like the flips under it. The item
-           order IS the enum order -- sas_policy.h asserts the values.
-           First row of the section, and no SetNextItemWidth (2026_11_05 UI pass): it is
-           the one choice here that changes how the hull answers the stick, and pinning it
-           to 240 px made it narrower than every slider and combo in the window, which all
-           take imgui's default fraction of the content width. (The buttons below still
-           size themselves in px; they are buttons, not the column.) The key names left the labels as well -- the Controls
-           window prints every binding, so a parenthetical here is a second place to
-           keep true. */
+        /* Who gets an axis when a held key and a latched autopilot law both ask
+           for it (#421); applies to every ship. The item order IS the enum order
+           (sas_policy.h asserts). No key names in labels: the Controls window
+           prints every binding, so a label here is a second place to keep true. */
         int sas = (int)g.sas_policy;
         // uiCombo, not ImGui::Combo: imgui never reports a combo's label to the
         // test-engine hooks, so a raw one has no name in the click registry and
@@ -1504,9 +1315,8 @@ void drawUIReadouts(Game &g) {
     });
 
     // Target selection + transfer planner: parent->child transfers (with
-    // capture) and same-body intercepts against a vessel or, since #873, an
-    // orbital station. The solution is computed in the 3D pass, so this window
-    // is readout + inputs -- and only when the user asked for a plan at all.
+    // capture) and same-body intercepts. The solution is computed in the 3D
+    // pass, so this window is readout + inputs only.
     drawWin(g, W_Target, [&] {
         if(xferTargets.empty()) {
             ImGui::Text("No transfer targets: no child bodies, stations or ships here.");
@@ -1515,25 +1325,16 @@ void drawUIReadouts(Game &g) {
         const TransferPlanner::XferTarget *sel = xferTarget();
         const char *cur = (sel != nullptr) ? sel->name : "none";
         /* HeightLarge, not the default: imgui's regular combo popup is eight rows
-           tall (middleware/imgui/imgui_widgets.cpp:2036-2040), and a body's target
-           list is bodies + vessels + EVERY building on it. Kerbin reached 15 rows
-           when #1275 shipped five airstrips and three pads, and Earth has ~40 since
-           the airfield tables landed, so the default silently hid the bottom of the
-           list -- including the stations, which are sorted last (e2e ui/873-d was
-           clicking a row that was no longer drawn). */
+           tall and the target list is bodies + vessels + every building, so the
+           default silently hides the bottom -- stations sort last (#1275). */
         if(uiBeginCombo("Target", cur, ImGuiComboFlags_HeightLarge)) {
             // "none" is a real entry so the target can be cleared from here.
             if(ImGui::Selectable("none", sel == nullptr)) {
                 planner.selectTarget(std::string(), TargetKind::body);
             }
             for(int i = 0; i < (int)xferTargets.size(); i++) {
-                // PushID: two rows can carry one label -- a body, a vessel and a
-                // station may share a name, and the planner keeps them apart by
-                // kind. (Within one kind the labels are unique for anything this
-                // build spawns: dedupVehicleName on spawn, and #883 dedups
-                // building labels at placement.) imgui needs an id, or the second
-                // row steals the first's (the VAB site combo below does the same
-                // thing for the same reason).
+                // PushID: a body, a vessel and a station can share a name, and
+                // imgui needs an id or the second row steals the first's.
                 ImGui::PushID(i);
                 /* A GROUND row says what kind of place it is (#1282) -- the same tag the
                    VAB picker and the surface map use, so one vocabulary covers "which of
@@ -1546,9 +1347,8 @@ void drawUIReadouts(Game &g) {
                 if(ImGui::Selectable(ground.empty() ? xferTargets[i].name
                                                     : ground.c_str(),
                                      planner.isTarget(xferTargets[i]))) {
-                    // By identity, and the row's KIND with it: a body, a vessel
-                    // and a station can share a name, and the list shows a row
-                    // for each.
+                    // Identity AND kind: a body, a vessel and a station can
+                    // share a name.
                     planner.selectTarget(xferTargets[i].name,
                                          xferTargets[i].kind());
                 }
@@ -1556,35 +1356,16 @@ void drawUIReadouts(Game &g) {
             }
             ImGui::EndCombo();
         }
-        /* Four checkboxes, one row, in the order they act (#1253 flipped the first two
-           and added the last two). Compute transfer is the mode -- does this window
-           solve anything at all -- and Porkchop opens the window that shows what the
-           solve found: asking whether to plan before asking where to look at the plan is
-           the order the window is used in. Docking and HSI open the two instruments that
-           read the row picked above, so their switches live here too: the strip the HSI
-           answers about is chosen by this window's combo, and the docking panel answers
-           about the port pair this hull is closing on. Both left the Windows panel for
-           the reason Porkchop and Guidance already left it -- one home for a switch, and
-           the hub stops being where you look for something that belongs to a target.
-           Every handle re-reads the flag each frame (the title bar's X, this box,
-           winOpen/setWinOpen are the same pair the panel rows use), so a checkbox can
-           never disagree with a window's state; what is worth avoiding is two places to
-           look for it.
-           One row, not a second one, and measured rather than assumed: the four rects
-           land at 758..898, 906..988, 996..1071, 1079..1125, so 367 px of control
-           inside the 404 px of content width the declared 420 leaves at 1920x1080 and
-           the default 14 px font. All four sit on one line at y=428..448, which spends
-           none of the window's declared height -- a second row would have cost 22 px of
-           a fit uiwins.cpp already records as tight. If a larger ui_scale takes the row
-           over, imgui wraps it onto the next line rather than clipping it. */
+        /* Four checkboxes, one row, in the order they act (#1253). Docking/HSI/
+           Porkchop read this window's selection, so their toggles live here:
+           one home for a switch. They re-read winOpen/setWinOpen every frame,
+           so a checkbox can never disagree with its window. */
         /* A target is worth selecting even with no plan: its orbit is on the
-           map, and its plane is one of the map's planes. Off, nothing solves,
-           so the HUD burn marker, the map arc and everything below go quiet
-           together. Turning it off drops an armed porkchop plan -- the countdown
-           and the burn direction both need a live solution -- and "Send best"
+           map. Off means nothing solves, so the HUD burn marker, the map arc
+           and everything below go quiet together. Turning it off drops an armed
+           porkchop plan -- the countdown needs a live solution; "Send best"
            turns planning back on. It rides above the "no target yet" return
-           because it is a mode: the setting you want is the one you leave in
-           place before you pick what to plan a burn to. */
+           because it is a mode. */
         if(ImGui::Checkbox("Compute transfer", &xfer_compute) && !xfer_compute) {
             planner.clearPorkchopPlan();
         }
@@ -1607,22 +1388,13 @@ void drawUIReadouts(Game &g) {
            changed the selection, and the row it names is this frame's. */
         const TransferPlanner::XferTarget *t = xferTarget();
         if(t == nullptr) { return; }
-        /* A GROUND row (#1243) is picked to be flown AT, not planned to, and it is
-           the one row whose answer does not depend on the Compute transfer box:
-           ticking that on would promise a plan that cannot exist. Nothing is said
-           about it here (#1253): the sentence used to read "no plan: KSC runway does
-           not orbit -- fly it with the Dock/HLS readout", which sat under the plan
-           checkboxes while describing a different window's instrument, and a player
-           who has just picked a strip does not need it spelled out again. What a
-           ground row is for is drawn in the HSI window, which the Windows panel
-           lists beside Docking. */
+        /* A GROUND row (#1243) is picked to be flown AT, not planned to, and its
+           answer does not depend on the Compute transfer box. What a ground row
+           is for is drawn in the HSI window. */
         if(!t->plannable()) { return; }
         if(!xfer_compute) {
-            /* Off is the default now (#1243), so "where did the burn arrow go" is
-               the first question every player of this window hits, and a bare
-               return leaves the window mute about it. Registered through
-               uiTextDisabled so a case can assert the REASON rather than infer it
-               from an absent row (#601). */
+            /* Not a bare return: the window must say WHY there is no plan, and
+               uiTextDisabled lets a case assert the reason (#601). */
             uiTextDisabled("no plan: turn on Compute transfer above");
             return;
         }
@@ -1659,24 +1431,17 @@ void drawUIReadouts(Game &g) {
         }
         if(ImGui::Checkbox("Auto ToF (min dv)", &xfer_auto) && !xfer_auto
            && xfer.valid) {
-            // Seed manual mode from what auto just recommended. The stored
-            // default is log10(3600) -- one hour -- which solves for no planet,
-            // so switching to manual used to blank the window.
+            // Seed manual mode from what auto just recommended; the stored
+            // default (1 h) solves for no planet.
             xfer_tof_log = (float)std::log10(xfer.sol.tof);
         }
         if(!xfer_auto) {
             // The human ToF rides on the slider row: the solution block below
-            // already prints a ToF line, and echoing it here as a second row
-            // read as the window showing two different answers.
+            // already prints a ToF line; a second row read as two answers.
             /* The band is the target's own ToF range and must NOT follow the
-               current value: imgui maps the pointer to an absolute fraction of the
-               band on every held frame, so a band whose end IS the value decays it
-               toward the floor while the button is held, and can never raise it.
-               The ceiling is the porkchop range sliders' own end (one definition,
-               transferplanner.h), so no grid cell can arm a plan the slider cannot
-               show; the floor is the 60 s every sweep starts at. A value outside
-               the band can only come from switching to a shorter-period target, and
-               the grab sitting at the end says so before a touch corrects it. */
+               current value: imgui maps the pointer to an absolute fraction of
+               the band every held frame, so a band whose end IS the value decays
+               toward the floor while held. Ceiling is transferplanner.h's own. */
             ImGui::PushItemWidth(150.0f);
             ImGui::SliderFloat("log10(ToF s)", &xfer_tof_log,
                                1.7782f,   // log10(60 s)
@@ -1688,17 +1453,10 @@ void drawUIReadouts(Game &g) {
                                                tof_s, sizeof tof_s));
             ImGui::PopItemWidth();
         }
-        /* The solve belongs to the target it was computed FOR, and xfer.valid
-           outlives a combo change by a frame, so pair on the IDENTITY rather
-           than on valid alone -- the map draws its leg under this same test.
-           Skipping it shows the new target's label over the old target's
-           numbers for one frame, which puts the capture node a whole body
-           radius off (#405).
-           The SUBJECT is half of the identity too (#809): a plan is a pair of
-           states, so a block that names the hull you are looking at must not
-           print the dv of the hull you left. Nothing should get here mismatched
-           -- select_vehicle drops the solve -- but printing nothing beats
-           printing a number nobody could burn. */
+        /* Pair on the target's IDENTITY, not on valid alone: xfer.valid outlives
+           a combo change by a frame, and skipping this shows the old target's
+           numbers under the new label (#405). The SUBJECT is half of the
+           identity too (#809) -- a plan is a pair of states. */
         if(!xfer.valid || xfer.target != planner.xfer_sel || xfer.subject != g.ship) {
             ImGui::Text("No transfer solution for this target / ToF.");
             return;
@@ -1707,12 +1465,9 @@ void drawUIReadouts(Game &g) {
         char dist_s[32], time_s[40];
         ImGui::Text("dv depart:  %08.1f m/s", sol.dv_departure);
         if(can_capture) {
-            /* sol.r_cap is a capture periapsis RADIUS around the target, so the
-               plan reads as a height above the TARGET's own sea level (#405).
-               A body solve always has one: planTransfer only sets a capture leg
-               when r_cap > 0, and a body's r_cap is its sea-level radius plus
-               the near-body shell edge. A station has no sea level and no
-               capture shell, which is why it is not in this branch. */
+            /* sol.r_cap is a capture periapsis RADIUS, so the readout subtracts
+               the TARGET's sea level (#405). Body-only: a station has no sea
+               level and no capture shell. */
             assert(t->body != nullptr && sol.r_cap > 0.0);
             ImGui::Text("dv capture: %08.1f m/s @ %s", sol.dv_capture,
                         fmt_dist(sol.r_cap - t->body->seaLevelRadius(),
@@ -1780,16 +1535,12 @@ void drawUIReadouts(Game &g) {
                                 "lands)");
         }
 
-        // Axis ranges. Off = auto (departure 0..one target period; ToF 60 s..
-        // three). On = the sliders, whose ends scale with the target: a fixed
-        // ceiling cannot express a Mars window, let alone a 1-revolution
-        // phasing leg, and it silently clamped the seeded range to a week.
-        // No readout here: the x:/y: lines under the plot already give the
-        // range actually swept, and this window has no rows to spare at 720p.
+        // Axis ranges. Off = auto; on = sliders whose ends scale with the target
+        // (a fixed ceiling cannot express a Mars window). No readout here: the
+        // x:/y: lines under the plot already give the range actually swept.
         const double period = planner.pc_period > 0.0 ? planner.pc_period : 86400.0;
-        // 3x/9x the auto end, but never below the week the sliders used to
-        // stop at: a moon's three periods are hours, and a player exploring
-        // past them should not find the handle shorter than before.
+        // 3x the auto end, floored at a week: a moon's three periods are hours,
+        // too short for the slider to be usable.
         const float dep_max = (float)std::max(3.0 * period, 604800.0);
         // The same ceiling the Target window's manual ToF slider offers, so a cell
         // inside these sliders is always a cell that slider can display.
@@ -1876,12 +1627,10 @@ void drawUIReadouts(Game &g) {
         }
         if(pc_busy) { ImGui::EndDisabled(); }
 
-        // Heatmap: total dv over (departure delay x, time of flight y), stored ToF-major
-        // (rows = ToF, cols = departure). Drawn as a texture, not ImPlot::PlotHeatmap:
-        // that indexes its color LUT with the raw cell value, so the no-solution (NaN)
-        // cells read out of bounds and assert.
-        // Color scale [dv_min, dv_hi]: dv_hi is the 95th percentile, not the absolute max
-        // -- the dv surface has a narrow unphysical spike at the shortest ToFs.
+        // Heatmap: total dv over (departure delay x, ToF y), stored ToF-major (rows =
+        // ToF). A texture, not ImPlot::PlotHeatmap: that LUTs the raw cell value, so
+        // NaN cells read out of bounds and assert. dv_hi is the 95th percentile --
+        // the absolute max is a narrow unphysical spike at the shortest ToFs.
         double lo = pc.dv_min;
         double hi = (pc.dv_hi > lo) ? pc.dv_hi : lo;
         const int w = pc.n_dep, h = pc.n_tof;
@@ -1943,10 +1692,9 @@ void drawUIReadouts(Game &g) {
         const ImVec2 img_tl = ImGui::GetCursorScreenPos();
         ImGui::Image((ImTextureID)(std::intptr_t)pc_tex->id,
                      ImVec2(img_sz, img_sz), ImVec2(0, 1), ImVec2(1, 0));
-        /* Overlays on the heatmap. Data -> pixel: x is departure delay from the
-           instant the grid was POSTED (pc_computed_at), y is ToF, and the uv
-           pair above flips the texture, so tof_lo is at the BOTTOM of the quad.
-           Both spans are guarded because the range sliders can be dragged flat
+        /* Overlays. Data -> pixel: x is delay from the grid's POST instant
+           (pc_computed_at), y is ToF, and the flipped uv pair puts tof_lo at the
+           BOTTOM. Both spans are guarded: the sliders can be dragged flat
            (lo == hi), which would divide by zero. */
         const double dep_span = pc.t_dep_hi - pc.t_dep_lo;
         const double tof_span = pc.tof_hi - pc.tof_lo;
@@ -1957,14 +1705,10 @@ void drawUIReadouts(Game &g) {
                                      - (float)((tof - pc.tof_lo) / tof_span) * img_sz);
             };
             ImDrawList *dl = ImGui::GetWindowDrawList();
-            /* The range sliders set the next sweep's window, and a sweep is
-               n x n Lambert solves on the worker: draw the crop box before it is
-               paid for. Only lines inside the swept range -- outside it there is
-               nothing on this image to crop. They run 2 px past the plot at both
-               ends: a line that stops exactly at the border is hard to tell from
-               the border once the heatmap's colours reach it, and the stubs say
-               "this belongs to the axes, not the picture" without reaching into
-               the widgets above and below. */
+            /* The range sliders set the NEXT sweep's window: draw the crop box
+               before it is paid for, and only inside the swept range. Lines run
+               2 px past the plot: at the border they would be hard to tell from
+               it once the heatmap's colours reach the edge. */
             const ImU32 pending_col = IM_COL32(255, 255, 255, 230);
             const float over = 2.0f;
             auto vline = [&](double dep) {
@@ -1987,13 +1731,10 @@ void drawUIReadouts(Game &g) {
                 hline(planner.pcTofLo);
                 hline(planner.pcTofHi);
             }
-            /* The armed plan: the Target window counts down to this departure
-               and the axis is delay from the sweep, so subtract the stamp the
-               grid was posted at. Its ToF is the pin "Send best" set -- or
-               whatever auto recommends, if Auto came back on -- and a plan is
-               only ever armed with planning on, so the fallback is a solve that
-               found nothing. Off the swept range, nothing draws: the plot shows
-               what was swept, and the Target window still carries the plan. */
+            /* The armed plan: the axis is delay from the sweep, so subtract the
+               grid's posted stamp. ToF is the "Send best" pin, or auto's current
+               recommendation. Off the swept range nothing draws -- the plot shows
+               what was swept; the Target window still carries the plan. */
             if(planner.xfer_from_porkchop && planner.xfer_t_dep > 0.0) {
                 const double dep = planner.xfer_t_dep - planner.pc_computed_at;
                 const double tof = xfer.valid ? xfer.sol.tof
@@ -2032,16 +1773,10 @@ void drawUIReadouts(Game &g) {
        ship's position + orbit overlaid. The pixel buffer is computed on demand on the
        background worker and cached. */
     drawWin(g, W_SurfaceMap, [&] {
-        // Body to map: item 0 = "active ship's body" (surfmap.body == nullptr, so the
-        // map follows the ship).
-        // This list is rebuilt every frame the window is open, so the vector is
-        // static (reserved once) and the item-0 label is a static buffer: the only
-        // long string here was that label. It used to say "the other 18 push_backs";
-        // since the asteroid catalogue it is one per body -- 85 in solar_system.json,
-        // 659 in _full (the reserve below tracks sys.bodies, not a literal). Whether a
-        // 659-row combo is a usable widget is a different question, and it is #797's.
-        // sm_active is static too so sm_items never
-        // outlives the bytes it points at, even though Combo consumes it in place.
+        // Body to map: item 0 = "active ship's body" (surfmap.body == nullptr, the
+        // map follows the ship). The list is rebuilt every frame, so the vector and
+        // the item-0 label are static: sm_items never outlives the bytes it points
+        // at. (Whether a 659-row combo is a usable widget: #797.)
         static std::vector<const char *> sm_items;
         static char sm_active[160];
         if(ship && ship->m_parent) {
@@ -2102,22 +1837,17 @@ void drawUIReadouts(Game &g) {
             sm_scale = 1.0f;
         }
         ImGui::SameLine();
-        /* Which picture, and at what level (#745). Both read the table in surfmap.h, so a
-           new map type (a wind field, an air-temperature layer) is one row there and no new
-           widget here. A type with ONE level shows that level as text rather than as a menu
-           with a single item: a dropdown nobody can take up is a widget lying about a
-           choice. Changing the type re-bakes -- the base is one buffer -- so it is disabled
-           mid-sweep like Refresh. The level follows the type: a type's first level is its
-           default, so a new type can never be left holding a level it does not offer. */
+        /* Which picture (#745): both choosers read the table in surfmap.h, so a new
+           map type is one row there and no new widget here. Changing the type
+           re-bakes -- the base is one buffer -- so it is disabled mid-sweep like
+           Refresh, and the level follows the type's first level. */
         static const char *sm_types[kMapTypeCount];
         for(int i = 0; i < kMapTypeCount; i++) { sm_types[i] = kSurfMapTypes[i].name; }
         if(sm_busy) { ImGui::BeginDisabled(); }
-        /* Narrow on purpose, and always a dropdown: the window's default item width is the
-           whole content region (which is what the Body combo above wants), at which width the
-           map type cannot share a line with Refresh/Reset, and the row the map type lives on is
-           crowded. So both choosers are sized to their content. The level stays a COMBO even
-           while it has one option -- a label there would be a second kind of widget in a space
-           built for one, and the option list is the same table either way. */
+        /* Narrow on purpose: the window's default item width is the whole content
+           region, at which the map type cannot share a line with Refresh/Reset.
+           The level stays a COMBO even with one option -- a label would be a
+           second kind of widget in a space built for one. */
         ImGui::PushItemWidth(126.0f);
         int sm_type = g.surfmap.map_type;
         if(uiCombo("Map", &sm_type, sm_types, kMapTypeCount)) {
@@ -2125,13 +1855,9 @@ void drawUIReadouts(Game &g) {
             g.surfmap.level = (int)kSurfMapTypes[sm_type].levels[0];
         }
         ImGui::SameLine();
-        /* The level chooser is table-driven and ONE code path: its items are the levels THIS
-           type offers, so picking a level the picture cannot draw is not reachable, and the
-           combo's index is a position in that list rather than the global level enum -- a state
-           left holding a level the type does not list (a type change, a level added to the
-           table later) is looked up and healed instead of indexing out of range. Narrow like
-           the map type: this line is crowded, and a label instead of a dropdown would put a
-           second kind of widget in a space built for one. */
+        /* Table-driven, ONE code path: the combo's index is a position in THIS
+           type's level list, not the global enum, so a state left holding a level
+           the type does not list is healed instead of indexing out of range. */
         const SurfMapTypeSpec &sm_spec = kSurfMapTypes[g.surfmap.map_type];
         const char *sm_here[kLevelCount];
         for(int i = 0; i < sm_spec.n_levels; i++) {
@@ -2148,27 +1874,18 @@ void drawUIReadouts(Game &g) {
         ImGui::PopItemWidth();
         ImGui::PopItemWidth();
         if(sm_busy) { ImGui::EndDisabled(); }
-        // Overlay-only: the terminator is pre-baked as a separate texture, so
-        // toggling it is a free show/hide (no re-bake, no need to disable mid-sweep).
-        // It reads over any base, including a temperature map -- where it darkens the very
-        // night the field already prices cold. That is two views of one terminator, and it
-        // is what the player asked for: the cold side AND why (#745).
+        // Overlay-only: the terminator is pre-baked as a separate texture, so toggling
+        // is a free show/hide -- no re-bake, no disable mid-sweep. It reads over any
+        // base, including a temperature map (#745).
         bool shade = g.surfmap.shade;
         if(ImGui::Checkbox("Sun shading", &shade)) { g.surfmap.shade = shade; }
         ImGui::SameLine();
         // Overlay-only: no re-bake, so no need to disable it mid-sweep.
         bool sml = g.surfmap.site_labels;
         if(ImGui::Checkbox("Site labels", &sml)) { g.surfmap.site_labels = sml; }
-        /* The map is a SNAPSHOT (#746): it is taken at the instant of the last Refresh, body
-           pick or map-type change, and nothing redraws it while the sim runs. That was
-           harmless while the only picture was an albedo, which does not change. It draws a
-           temperature field now, and a frozen hot spot reads like weather that has stopped --
-           the subsolar point does not walk across Duna while the clock in the corner does, and
-           the terminator overlay is frozen from the same instant. Say which instant, in the
-           space "mapping ..." already owns, and say it WHILE a fresh bake is in flight too:
-           those on-screen pixels are the oldest they ever get, so the moment their age matters
-           most is exactly the moment the replacement has not landed. Same number
-           --surfmap-log prints as t=. */
+        /* The map is a SNAPSHOT (#746): nothing redraws it while the sim runs, and a
+           frozen temperature field reads like stopped weather. Print the bake instant,
+           also while a fresh bake is in flight. Same number --surfmap-log prints as t=. */
         if(g.surfmap.valid) {
             ImGui::SameLine();
             uiTextDisabled("   baked t=%.1fs", g.surfmap.baked_t);
@@ -2275,12 +1992,10 @@ void drawUIReadouts(Game &g) {
             sm_pan.y += sm_io.MouseDelta.y;
         }
 
-        // map_px is the overlay law (equirect.h:equirectOverlayPixel), not equirectPixel's
-        // (h-1) texture rows -- deliberate: continuous screen coords keep the ship dot, the
-        // graticule, the site markers and the hover inverse consistent with each other. They
-        // disagree with the colour sample by at most half a map row, and that bound is now
-        // equirectOverlayGap(h) with a test behind it instead of this comment (#845).
-        // Zoom/pan fold in here so every overlay tracks the view.
+        // map_px is the overlay law (equirect.h:equirectOverlayPixel), NOT equirectPixel's
+        // (h-1) texture rows: continuous coords keep every overlay consistent with each
+        // other; the gap to the colour sample is bounded and tested (#845). Zoom/pan fold
+        // in here so every overlay tracks the view.
         const ImVec4 sm_bg = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         const ImU32 sm_ink = contrastingColor(sm_bg);
         const ImU32 sm_ship =
@@ -2415,20 +2130,17 @@ void drawUIReadouts(Game &g) {
         const float sr = 5.0f;
         struct SiteMark { ImVec2 px; const std::string *name; const std::string *id;
                           double lon, lat; bool runway; bool twin; };
-        // Reused: one entry per VAB pad on the mapped body, rebuilt every frame
-        // the window is open. The name pointers are into the body's pads, which
-        // outlive the frame. One entry per thing the window DRAWS (#1133's rule), so a
-        // site that straddles the seam occupies two entries -- see the wrap below.
+        // Reused, rebuilt every frame the window is open; the name pointers are into
+        // the body's pads, which outlive the frame. One entry per thing the window
+        // DRAWS (#1133): a site straddling the seam occupies two -- see the wrap below.
         static std::vector<SiteMark> site_marks;
         site_marks.clear();
         site_marks.reserve(sm_body->pads.size() * 2);
         for(const StaticBuilding *p : sm_body->pads) {
             if(!p->hasFlag("VAB_LAUNCH_PAD")) { continue; }
-            // Driven sites have no FIXED surface lat/lon: an orbital pin would
-            // land on the default dir (the pole), and an air platform's anchor
-            // goes stale within the hour as it drifts. Both are on the orbital
-            // and Tracking maps now (drawMapStations, #872); a live pin here is
-            // still a follow-up.
+            // Driven sites have no FIXED surface lat/lon: an orbital pin would land
+            // on the default dir (the pole). Both live on the orbital and Tracking
+            // maps now (drawMapStations, #872).
             if(p->driven()) { continue; }
             double lon, lat;
             equirectLonLat(p->dir, lon, lat);
@@ -2436,42 +2148,25 @@ void drawUIReadouts(Game &g) {
             site_marks.push_back({ px, &p->display_name, &p->id, lon, lat,
                                    p->isRunway(), false });
             /* The map's left and right edges are the SAME meridian, so a glyph that
-               touches one is half clipped and the other half belongs at the far edge.
-               That used to be a bare triangle painted inline in the loop below, which
-               the name board, the hover scan and [surfmark] never saw (#1324): pan to
-               the other side and the player gets a mark with no name anywhere near it
-               and a cursor line with no `site:` at all -- Earth's Heathrow (lon
-               359.5625) is 0.6 px off the right edge at the whole-planet view. Making
-               it a mark is what fixes all three at once, and it also makes two authored
-               sites straddling lon 0 clash on the board like any other pair instead of
-               hiding 504 px apart in image space. */
+               touches one gets a wrapped COPY as a full mark: painted inline it would
+               be invisible to the name board, the hover scan and [surfmark] (#1324). */
             if(px.x - sm_img_min.x < sr || sm_img_max.x - px.x < sr) {
                 const bool off_left = px.x - sm_img_min.x < sr;
                 const ImVec2 q(off_left ? px.x + sm_img_w_s
                                         : px.x - sm_img_w_s, px.y);
-                /* ... but only when that copy is somewhere the player can see. The map
-                   does not tile when zoomed (sm_scale runs to 8), so past scale 1 the
-                   wrapped pixel is a thousand px away, off screen: a mark out there
-                   claims name ground nobody looks at and publishes a row for ink the
-                   clip throws away. At scale 1 -- the whole-planet view where this
-                   actually bites -- the copy is always inside the viewport. */
+                /* ... but only when the copy is on screen: the map does not tile when
+                   zoomed, so past scale 1 the wrapped pixel is off screen and would
+                   claim name ground nobody looks at. */
                 if(q.x > sm_p0.x - sr && q.x < sm_vp_max.x + sr) {
                     site_marks.push_back({ q, &p->display_name, &p->id, lon, lat,
                                            p->isRunway(), true });
                 }
             }
         }
-        /* The MARKS, published by the code that draws them. --surfmap-log's sites=
-           counts the flag filter inside the BAKE (src/surfmap.cpp), which is a different
-           file from this loop: change the filter or the loop here and sites= stays green
-           while the window draws no triangle -- and "the pad is not on the surface map"
-           is exactly what #1133 was filed about. So the window says what it marked, on a
-           gate like the other window logs: one row per mark, each carrying the count, and
-           one marks=0 row when the body has none -- so a set that vanishes mid-run cannot
-           hide behind the rows an earlier frame printed.
-           Degrees, not pixels: px is the player's pan and zoom, and a case that reddens
-           when a window is resized pins nothing about the feature (#872 says the same
-           about its size gate). */
+        /* The MARKS, published by the code that DRAWS them: the bake's sites= can stay
+           green while this loop draws nothing (#1133). One marks=0 row when the body
+           has none, so a vanishing set cannot hide behind earlier frames. Degrees, not
+           pixels: a case that reddens on resize pins nothing (#872). */
         const bool sm_pub_due = g.args.surfmap_log
                              && g.logDue(kGateSurfMark, g.logClockMs(), 1000);
         if(sm_pub_due && site_marks.empty()) {
@@ -2482,11 +2177,9 @@ void drawUIReadouts(Game &g) {
         if(!site_marks.empty()) {
             const ImU32 site_fill =
                 ImGui::GetColorU32(ImVec4(0.95f, 0.72f, 0.20f, 1.0f));
-            /* A STRIP gets its own mark (#1284): apex down and cool where a pad points up
-               in amber. Same three offsets mirrored, so the marks stay one shape family,
-               and the pair differs in two channels at once -- Kerbin now ships eleven of
-               these, and telling a strip from a pad across a whole map should not need the
-               label read first. */
+            /* A STRIP gets its own mark (#1284): apex down and cool where a pad points
+               up in amber -- same offsets mirrored, one shape family, two channels
+               differing so a strip reads as a strip without the label. */
             const ImU32 strip_fill =
                 ImGui::GetColorU32(ImVec4(0.45f, 0.80f, 0.95f, 1.0f));
             const ImU32 site_edge =
@@ -2503,25 +2196,11 @@ void drawUIReadouts(Game &g) {
                 dl->AddTriangleFilled(a, b, c, fill);
                 dl->AddTriangle(a, b, c, site_edge, 1.0f);
             };
-            /* #1319: where each name is ALLOWED to go is decided before anything is painted,
-               and decided BACKWARDS. A name claims the patch of map it writes into and a name
-               that cannot find clean ground is dropped; the triangles all still paint, so what
-               goes missing is a NAME, never a site. Backwards, because glyphs paint in loop
-               order and so the LAST one wins the pixels: the pair this ticket is about, Northern
-               airstrip and Northern pad, lands 0.08 px apart, which means the amber pad triangle
-               sits on top of the cyan strip one. Claiming forward gave that triangle the strip's
-               name -- one mark, two answers. Loop order is the bake's site order (authored
-               order), so the answer is the same every frame and no name flickers while the map
-               sits still. Right of the glyph is the convention; a name moves to the glyph's left
-               when the right is taken or would run off the picture, which is what lets BOTH of
-               the shipped pair print at the whole-planet view (16 px of clean map between them).
-               The label rects are worked out before the rows print, because "hidden" is a
-               decision the log has to admit to: label="drawn", "hidden" (no clean ground for
-               this name) or "off" (the player turned Site labels off), plus side="right"/"left"
-               saying which face of the glyph the name took. The kind rides along because it is
-               the same term the glyph chooses with: the shape is for the player, kind= is what a
-               case can read (#1284). Reused like site_marks above -- this runs every frame the
-               window is open. */
+            /* #1319: name placement is decided BEFORE painting, in BACKWARDS loop order
+               (glyphs paint last-wins, so forward claiming gives a later triangle an
+               earlier name). A name without clean ground is DROPPED -- the triangle
+               always paints. The log prints label=drawn/hidden/off and side=right/left;
+               kind= is what a case can read (#1284). Buffers reused every frame. */
             static std::vector<SurfLabelRect> sm_want;
             static std::vector<char> sm_named;   // 0 dropped, 1 on the right, 2 on the left
             static SurfLabelBoard sm_board;
@@ -2534,15 +2213,8 @@ void drawUIReadouts(Game &g) {
             // player asked not to see.
             if(g.surfmap.site_labels) {
               /* Two passes, both backwards: every site at home first, then the seam
-                 copies (#1324). The copy at the site's own pixel gets first say on name
-                 ground: it is the mark the player reached by panning to that site, and
-                 it always shows at least as much of its glyph as the wrapped copy does
-                 (Heathrow's home glyph is 0.6 px inside the right edge, so 5.6 of its
-                 10 px are on screen; the copy on the left shows 4.4. Charles de Gaulle's
-                 copy shows 1.3). Measured with a single claim pass, on Earth at the
-                 whole-planet view: CDG's copy -- 3.7 px outside the right edge, a sliver
-                 of a sliver -- took the strip beside Heathrow, and Heathrow's own row
-                 came back label="hidden". */
+                 copies (#1324). The home pixel is the mark the player panned to and
+                 shows at least as much glyph, so it gets first say on name ground. */
               for(int pass = 0; pass < 2; ++pass) {
                 for(size_t i = site_marks.size(); i-- > 0;) {
                     const SiteMark &m = site_marks[i];
@@ -2574,24 +2246,20 @@ void drawUIReadouts(Game &g) {
             for(size_t i = 0; i < site_marks.size(); ++i) {
                 const SiteMark &m = site_marks[i];
                 const ImU32 fill = m.runway ? strip_fill : site_fill;
-                // No seam special case here: the wrapped copy arrived as its own
-                // SiteMark (see the build above), so it paints, claims name ground
-                // and answers the cursor exactly like the copy at home (#1324).
+                // No seam special case: the wrapped copy is its own SiteMark (#1324),
+                // so it behaves exactly like the copy at home.
                 tri(m.px, m.runway, fill);
                 const char *nm = m.name->c_str();
                 const SurfLabelRect &want = sm_want[i];
                 const bool draw_label = sm_named[i] != 0;
                 const char *label_s = !g.surfmap.site_labels ? "off"
                                     : (draw_label ? "drawn" : "hidden");
-                // Which side of the glyph the name ended up on, "-" when it has none. The one
-                // fact about the placement a case can read: the shipped pair is 0.08 px apart, so
-                // side= differing is what says they are two readable names rather than one smear.
+                // Which side the name ended up on, "-" when it has none: side= differing
+                // is what a case reads to tell two names from one smear.
                 const char *side_s = sm_named[i] == 1 ? "right" : (sm_named[i] == 2 ? "left" : "-");
                 if(sm_pub_due) {
-                    /* marks= counts DRAWN copies, so a site that straddles the seam is
-                       counted twice and twin= says which row is which. Without the
-                       column the count looks like a site appeared out of nowhere; with
-                       it a case can still pin "every id once" over the untwinned rows. */
+                    /* marks= counts DRAWN copies, so a seam-straddling site counts twice
+                       and twin= says which row is which. */
                     printf("[surfmark] t=%.1fs body=\"%s\" marks=%d id=\"%s\" "
                            "kind=\"%s\" label=\"%s\" side=\"%s\" twin=%d "
                            "lon=%.4f deg lat=%.4f deg\n",
@@ -2623,15 +2291,10 @@ void drawUIReadouts(Game &g) {
                 double lon, lat;
                 equirectLonLat(sp / sl, lon, lat);
                 const ImVec2 p = map_px(lon, lat);
-                /* #1283: which way the hull is going OVER THE GROUND, drawn from the dot.
-                   view.surf_vel is the COM's velocity in THIS body's rotating frame
-                   (render.cpp:comStateIn), so a parked hull reads ~0 and the arrow falls
-                   inside surfTrackArrow's deadband -- the same reason the dot stands still on
-                   its own body. The length scale is a fixed pixels-per-m/s and deliberately
-                   not sm_scale: the arrow answers "how fast over the ground", and zooming in
-                   must not make the hull faster. surfTrackArrow (equirect.h) does the
-                   ENU -> image mapping and its clamps; a case pins those figures rather than
-                   the pixels. */
+                /* #1283: ground-track arrow from the dot. view.surf_vel is the COM's velocity
+                   in THIS body's rotating frame, so a parked hull reads ~0 and falls inside
+                   surfTrackArrow's deadband. The length scale is fixed px per m/s, NOT
+                   sm_scale: zooming in must not make the hull faster. */
                 const glm::dvec3 up = sp / sl;
                 const glm::dvec3 east = equirectEast(up);
                 const glm::dvec3 north = equirectNorth(up, east);
@@ -2642,9 +2305,8 @@ void drawUIReadouts(Game &g) {
                     if(ar.len <= 0.0) { return; }
                     const ImVec2 tip(q.x + (float)ar.dx, q.y + (float)ar.dy);
                     dl->AddLine(q, tip, sm_ship, 2.0f);
-                    /* A head, two strokes off the tip at +-25 deg. Fixed length rather than
-                       a share of the shaft: at 4 m/s the shaft is the 6 px floor, and a head
-                       that scales with it would be a dot. */
+                    /* A head at +-25 deg, fixed length: a share of the shaft would be a dot
+                       when the shaft is at its 6 px floor. */
                     constexpr double kHeadRad = 25.0 * std::numbers::pi / 180.0;
                     const float hl = (float)std::min(9.0, std::max(4.0, ar.len * 0.3));
                     const double ux = ar.dx / ar.len, uy = ar.dy / ar.len;
@@ -2656,15 +2318,10 @@ void drawUIReadouts(Game &g) {
                                     sm_ship, 2.0f);
                     }
                 };
-                /* #1321: a NOSE tick for a hull the arrow will not draw. The deadband is right
-                   about velocity -- a parked hull's ground speed is physics jitter, and the
-                   bearing of jitter is not a heading -- but the hull still has a nose, and on a
-                   windy body that nose moves: a hull left on north_airstrip turns about 0.16
-                   deg/s in Kerbin's 5 m/s surface wind (0.004 deg/s with the wind zeroed in the
-                   system file), so a craft parked on an apron is not facing the way it was left.
-                   The dot gave a player no way to notice. This is attitude, not speed, so the
-                   deadband does not apply to it, and it appears only where the arrow is absent:
-                   two directions from one dot would be two answers to one question. */
+                /* #1321: a NOSE tick for a hull the arrow will not draw -- attitude, not
+                   speed, so the deadband does not apply; on a windy body a parked hull's
+                   nose still moves. Only where the arrow is absent: two directions from one
+                   dot would be two answers to one question. */
                 const glm::dvec2 sm_nose
                     = surfBearingImage(view.heading * 180.0 / std::numbers::pi);
                 auto noseAt = [&](const ImVec2 &q) {
@@ -2693,13 +2350,10 @@ void drawUIReadouts(Game &g) {
                     trackAt(p2);
                     noseAt(p2);
                 }
-                /* Published on the same gate as the site marks (#1284's kind= did the same
-                   trick): the figures the arrow is built from, so a case can hold the wiring
-                   -- rotating-frame velocity, the east/north basis, the clamps -- still.
-                   hdg= is dashed when the arrow is not drawn, because the bearing of physics
-                   jitter is not a heading (#1283: a hull parked on the pad wandered 16 deg ->
-                   122 deg before the deadband), and [surfinfo]'s dash-for-absence is the
-                   spelling this log already shares. */
+                /* Published on the same gate as the site marks: the figures the arrow is
+                   built from, so a case can hold the wiring still. hdg= is dashed when the
+                   arrow is not drawn -- the bearing of physics jitter is not a heading
+                   (#1283), and dash-for-absence is this log's shared spelling. */
                 if(sm_pub_due) {
                     char hdg_s[16];
                     if(ar.len > 0.0) {
@@ -2709,11 +2363,9 @@ void drawUIReadouts(Game &g) {
                     } else {
                         snprintf(hdg_s, sizeof hdg_s, "-");
                     }
-                    /* nose= is the hull's own bearing over the ground -- attitude, printed
-                       whether or not an arrow was drawn, and the only direction a parked hull
-                       has (#1321). It is the same figure the Surface window's Hdg row and
-                       [surfinfo]'s hdg= carry, so a case can hold the map's tick against the
-                       number the pilot reads. */
+                    /* nose= is the hull's bearing, printed whether or not an arrow was drawn
+                       (#1321) -- the same figure the Surface window's Hdg row carries, so a
+                       case can hold the map's tick against the number the pilot reads. */
                     printf("[surfv] t=%.1fs body=\"%s\" east=%.2f m/s north=%.2f m/s "
                            "hs=%.2f m/s hdg=%s deg arrow=%.1f px nose=%.2f deg\n",
                            g.time, sm_body->name.c_str(), vE, vN,
@@ -2734,26 +2386,17 @@ void drawUIReadouts(Game &g) {
         const bool sm_on_map = sm_hover && sm_u >= 0.0 && sm_u <= 1.0
                             && sm_v >= 0.0 && sm_v <= 1.0;
         if(sm_on_map) {
-            /* The hovered point inverts map_px -- both halves of the overlay law, in
-               equirect.h now rather than written twice here (#845). The unit direction feeds
-               GetTerrainHeight straight: the map is baked in the same rotating frame
-               (equirect.h). "elev" is above SEA LEVEL, like the Surface window's ASL.
-               WHICH place this line answers (the ticket's third question, decided here): the
-               exact point under the mouse, not the centre of the pixel under it. The readout
-               names a lat/lon, and its elevation, wind and ground kelvin are that lat/lon's,
-               so the line is self-consistent and agrees with the dot the cursor is aiming at.
-               The colour underneath is a different sample -- up to half a row away, which is
-               equirectOverlayGap(h): 0.35 deg at the 512 default bake, 0.09 at 2048, and the
-               width of a published wind band is far wider (#781 caps the bake at 4096). The
-               alternative, quoting the bake's pixel centres, would agree with the swatch and
-               disagree with where the line says it is looking. */
+            /* The hovered point inverts map_px -- the overlay law lives in equirect.h (#845).
+               The direction feeds GetTerrainHeight straight (same rotating frame); "elev" is
+               above SEA LEVEL. The line answers for the exact point under the mouse, not the
+               pixel centre, so its figures are self-consistent. */
             double lon = 0.0, lat = 0.0;
             equirectOverlayLonLat(sm_u, sm_v, lon, lat);
             const glm::vec3 dir = equirectDir(lon, lat);
             char elev_s[32];
-            /* This point's height above the sea-level datum -- the coordinate the wind profile
-               is keyed on (#688) as well as the number the line prints. Hoisted because two
-               readers want it and a second GetTerrainHeight call would be a second answer. */
+            /* Height above the sea-level datum -- the wind profile's key (#688) as well as
+               the number the line prints. Hoisted: a second GetTerrainHeight call would be
+               a second answer. */
             const double sm_elev = (double)sm_body->GetTerrainHeight(dir)
                                  - sm_body->seaLevelRadius();
             // The nearest site under the cursor, so a marker is still identifiable with the
@@ -2769,32 +2412,25 @@ void drawUIReadouts(Game &g) {
                 const float d2 = dx * dx + dy * dy;
                 if(d2 < best) { best = d2; near = &m; }
             }
-            /* #1319: and who else stands under that same mark. Dropping a name is only a fair
-               trade if the name can still be had, and this line is where it is had -- the Kerbin
-               northern pair is 0.08 px apart on screen, so at any zoom a player can use one of
-               the two names has nowhere clean to go. Measured MARK to MARK, not mouse to mark:
-               the sentence being said is "these sites stand in one glyph", and two marks 14 px
-               from the cursor on opposite sides of it are 28 px apart. The count is all of them;
-               the line names the two nearest and leaves the rest to the number. */
+            /* #1319: who else stands under that mark -- a dropped name is only a fair trade
+               if the name can still be had. Measured MARK to MARK, not mouse to mark: the
+               sentence is "these sites stand in one glyph". The count is all of them; the
+               line names the two nearest. */
             const SiteMark *u0 = nullptr, *u1 = nullptr;
             float u0d = kHereR2, u1d = kHereR2;
             int under_n = 0;
             if(near != nullptr) {
                 for(const SiteMark &m : site_marks) {
                     /* By id, not by entry: a seam twin is the SAME site painted twice
-                       (#1324), and "site: Heathrow (+1 here: Heathrow)" would be a
-                       nonsense sentence about one airfield. */
+                       (#1324). */
                     if(m.id == near->id) { continue; }
                     const float dx = m.px.x - near->px.x;
                     const float dy = m.px.y - near->px.y;
                     const float d2 = dx * dx + dy * dy;
                     if(d2 > kHereR2) { continue; }
-                    /* And skip a second copy of a site already counted here: the sentence
-                       is about SITES standing in one glyph, and a wrapped map draws one
-                       site twice -- counting both copies would inflate (+N) and could name
-                       the same airfield twice ("Charles de Gaulle, Charles de Gaulle",
-                       #1324). Sites that merely look alike are untouched: only an exact id
-                       match is dropped. */
+                    /* And skip a second copy of a site already counted: a wrapped map draws
+                       one site twice, which would inflate (+N) and name the same airfield
+                       twice (#1324). Exact id match only -- alike-looking sites stand. */
                     if(u0 != nullptr && m.id == u0->id) { continue; }
                     under_n++;
                     if(d2 < u0d) { u1 = u0; u1d = u0d; u0 = &m; u0d = d2; }
@@ -2816,45 +2452,28 @@ void drawUIReadouts(Game &g) {
                                   u1 ? u1->name->c_str() : "",
                                   under_n > 2 ? ", ..." : "");
                 }
-                // A cut line loses the SECOND name, which is the whole point of the suffix -- the
-                // two sites would read as one again (#726). ~105 bytes for two shipped names today.
+                // A cut line loses the SECOND name, which is the point of the suffix:
+                // the two sites would read as one again (#726).
                 assert(sn > 0 && sn < (int)sizeof site_s);
             }
-            /* #745: on a temperature map, the number UNDER THE CURSOR rather than a legend
-               line of its own -- the window is a fixed aspect ratio and every extra row costs
-               the map itself, and the reading a player wants is "how hot is THIS spot". It goes
-               through surfmapGroundT with the star the picture was BAKED under, so it is the
-               colour under the cursor expressed as a number, not a fresh sample of a sun that
-               has since moved (#687: measured or recomputed, never both at different instants).
-               Shown in Celsius because this is weather -- a ground you could stand on reads as
-               -58 C and not as 215 K -- while every log row and atlas row for the same place
-               stays kelvin, which is the unit the files and the laws speak. */
+            /* #745: the number UNDER THE CURSOR, not a legend row -- every extra row costs
+               the fixed-aspect map. surfmapGroundT uses the star the picture was BAKED
+               under, never a fresh sample of a moved sun (#687). Celsius here (it is
+               weather); log and atlas rows stay kelvin. */
             char gt_s[48] = "";
-            /* The published picture belongs to ONE body and ONE map type. A body pick posts a
-               re-bake but keeps drawing the old pixels, and lat/lon/elev on this line come from
-               the body NOW on screen -- so quoting the authored anchor of the new body against
-               the old body's colours prints a number that belongs to neither, and prints it for
-               a world this very decision refused (seen live: switching Kerbin->Moho showed
-               Moho's elevation and Kerbin's +10.0 C for ~150 ms). While the two disagree, the
-               line dashes and says the picture is on its way (#687's two instants, #726's
-               absences kept apart). */
+            /* A body pick posts a re-bake but keeps drawing the old pixels, while this line's
+               lat/lon/elev come from the body NOW on screen: quoting the new body's anchor
+               against the old colours prints a number that belongs to neither. While the two
+               disagree the line dashes (#687's two instants). */
             const bool sm_bake_here = g.surfmap.body_name == sm_body->name;
             if(g.surfmap.baked_type == kMapTemperature) {
                 if(!sm_bake_here) {
                     snprintf(gt_s, sizeof gt_s, "  ground - (rebaking)");
                 } else if(g.surfmap.temp_ok && g.surfmap.baked_sun_valid) {
-                    /* #793: the kelvin beside a pixel now knows the ground under it, so the
-                       `elev` this same line prints and the temperature next to it are one place
-                       instead of two. Same caveat the wind row below carries: the sweep asked with
-                       the FLOAT elevation it stored for the pixel's centre, while the cursor asks
-                       with the live terrain height at the exact point under the mouse -- over a
-                       ridge those differ by tens of metres, and a steep slope is where the number
-                       can outrun the swatch. The profile behind both is one profile, and
-                       Surface::relief_K is the one predicate deciding it exists at all.
-                       #794 adds the other half of "that pixel's number": if the bake painted a
-                       LAGGED ground, the cursor has to lag too, or a picture whose hot spot sits
-                       three hours past noon gets read as if it peaked at noon. The lag is the only
-                       difference between the two calls below. */
+                    /* #793: the cursor asks with the LIVE terrain height under the mouse; the
+                       bake stored a FLOAT elevation per pixel, so over a ridge the number can
+                       outrun the swatch (one profile, relief_K decides it exists). #794: a LAGGED
+                       bake means a lagged cursor -- the only difference between the two calls. */
                     const double relief = sm_body->surface.relief_K(sm_elev);
                     const double gt = lagTauActive(g.surfmap.temp_lag_tau)
                         ? groundTemperatureAt(g.surfmap.temp_anchor_K, g.surfmap.temp_knob,
@@ -2864,56 +2483,38 @@ void drawUIReadouts(Game &g) {
                                               relief)
                         : surfmapGroundT(g.surfmap.temp_anchor_K, g.surfmap.temp_knob,
                                          glm::dvec3(dir), g.surfmap.baked_sun_dir, relief);
-                    /* ... and the ONE WORD saying which rung priced it (#858). The dossier's
-                       `ground anchor  106.4 K  (DERIVED: sun + albedo)` row, --solar-log's
-                       underfoot_src= and --surfmap-log's anchor_src= have carried this since
-                       #801/#636; the cursor was the readout left printing the number bare, in
-                       the same typography for a published figure (Earth) and our own
-                       sun+albedo arithmetic (Io) -- which is the confusion #722 was filed
-                       about. It names the ANCHOR, not the sample: the number beside it is this
-                       pixel's temperature at this elevation under the bake's star, while the
-                       word is where the anchor those pixels were painted from came from. */
+                    /* ...and the ONE WORD saying which rung priced the anchor (#858): it names
+                       the ANCHOR's source, not this pixel's sample -- the number beside it is
+                       this pixel's temperature under the bake's star. */
                     char rung_s[24] = "";
                     if(!g.surfmap.temp_rung.empty()) {
                         snprintf(rung_s, sizeof rung_s, " (%s)", g.surfmap.temp_rung.c_str());
                     }
                     const int gn = snprintf(gt_s, sizeof gt_s, "  ground %+.1f C%s",
                                             celsiusOf(gt), rung_s);
-                    // Same reason as the wind row's assert below: a truncated line here would
-                    // drop the RUNG WORD and put a computed figure back into the plain
-                    // typography #858 exists to break. Unreachable at 5 bytes of word today.
+                    // Same reason as the wind row's assert: a truncated line drops the
+                    // RUNG WORD (#858). Unreachable at 5 bytes of word today.
                     assert(gn > 0 && gn < (int)sizeof gt_s);
                 } else {
-                    // Which absence, in three words: a bare dash would merge "this world has no
-                    // ground" and "nobody stated a swing" back into one (#726). The full
-                    // sentence is in --surfmap-log's note=, and the reason lives in the atlas.
+                    // Which absence, in words: a bare dash would merge "no ground" and
+                    // "no swing stated" back into one (#726).
                     snprintf(gt_s, sizeof gt_s, "  ground - (%s)",
                              g.surfmap.temp_block.empty() ? "unavailable"
                                                           : g.surfmap.temp_block.c_str());
                 }
             }
-            /* #769: on a wind map, the same idea one axis over -- the speed and direction of the
-               air OVER THE PIXEL under the cursor. It goes through the profile the picture was
-               BAKED with (g.surfmap.wind_rows) at this point's elevation. Same rows, same law --
-               but not the same SAMPLE as the colour beside it: the sweep asked with the float
-               elevation it stored for the pixel's centre (surfmap.cpp's elevs[]), while the cursor
-               asks with the live terrain height at the exact point under the mouse, which is also
-               the `elev` this line prints. Over a ridge those differ by tens of metres and the
-               number can outrun the swatch; that is the cursor reading the place and the swatch
-               reading the cell, and the row set behind both is one set. The Surface window's Wind:
-               row two windows away reads the same table at the hull's altitude. Dashed with the
-               reason, because "no air" and "air the file states no wind for" are different news
-               (#726). */
+            /* #769: on a wind map, the air OVER THE PIXEL under the cursor, through the profile
+               the picture was BAKED with at this point's elevation. Same sample-vs-swatch caveat
+               as the ground line above; dashed with the reason, because "no air" and "no wind
+               stated" are different news (#726). */
             char wind_s[48] = "";
             if(g.surfmap.baked_type == kMapWind) {
                 int wn;
                 if(!sm_bake_here) {
                     wn = snprintf(wind_s, sizeof wind_s, "  wind - (rebaking)");
                 } else if(g.surfmap.wind_ok) {
-                    /* The cursor's own lat/lon, because a row can answer for one band of the
-                       body and not for this pixel (#767). Same degrees as the lat/lon the line
-                       prints beside it, so the place asked about and the place echoed are one
-                       place. The speed is the horizontal one: the picture is a ground field. */
+                    /* The cursor's own lat/lon: a row can answer for one band and not this
+                       pixel (#767). The speed is horizontal -- the picture is a ground field. */
                     const glm::dvec3 wv = windAt(g.surfmap.wind_rows, sm_elev,
                                                  glm::degrees(lat), glm::degrees(lon));
                     wn = snprintf(wind_s, sizeof wind_s, "  wind %.1f m/s %s",
@@ -2927,11 +2528,9 @@ void drawUIReadouts(Game &g) {
                 // #726's kept-apart absences could silently merge again.
                 assert(wn > 0 && wn < (int)sizeof wind_s);
             }
-            /* Wrap at the window. The payload of a crowded readout is its TAIL: at the shipped
-               504 px map this row measured 920 px of text, so the "(+3 here: Charles de Gaulle,
-               Frankfurt)" names -- the only way to find a mark whose own name the declutter board
-               dropped, #1319 -- were drawn past the clip and never reached the player. The row
-               costs a second line only in the crowded case. */
+            /* Wrap at the window: the payload of a crowded readout is its TAIL -- the
+               "(+N here: ...)" names are the only way to find a mark the declutter board
+               dropped (#1319). A second line only in the crowded case. */
             ImGui::PushTextWrapPos(0.0f);
             uiTextDisabled("cursor: lat %+.1f  lon %.1f  elev %s%s%s%s",
                            glm::degrees(lat), glm::degrees(lon),
@@ -2944,20 +2543,17 @@ void drawUIReadouts(Game &g) {
     });
 
     drawWin(g, W_Debug, [&] {
-        /* --- dev-only options ---------------------------------------------
-           These change what OTHER windows offer, which is why the window is in
-           every scene set: they have to be reachable before a game is running.
-           The first is the Load sheet's save locations -- tick it and the e2e
-           fixture saves appear as one game ("fixtures"), so a case's starting
-           state can be reproduced by hand instead of with --load. */
+        /* --- dev-only options ---
+           These change what OTHER windows offer, so the window is in every scene
+           set: it must be reachable before a game is running. The fixtures box
+           makes the e2e save roots loadable by hand instead of with --load. */
         bool fixtures = std::find(g.extra_save_roots.begin(),
                                   g.extra_save_roots.end(),
                                   kFixtureRoot)
                      != g.extra_save_roots.end();
-        /* kFixtureRoot is cwd-relative on purpose (save.h), so outside a repo
-           checkout -- a packaged build, or the game run from elsewhere -- there
-           is nothing to add and ticking the box would do nothing at all. Say so
-           rather than offer a control that lies. */
+        /* kFixtureRoot is cwd-relative on purpose (save.h): outside a repo
+           checkout there is nothing to add, so the box is disabled rather than
+           lying. */
         const bool fixturesHere = std::filesystem::exists(kFixtureRoot);
         ImGui::BeginDisabled(!fixturesHere);
         if(ImGui::Checkbox("Load e2e fixture saves", &fixtures)) {
@@ -2970,21 +2566,17 @@ void drawUIReadouts(Game &g) {
             ImGui::TextDisabled("(no %s/ here)", kFixtureRoot.c_str());
         }
 
-        /* One switch, two effects: the defs marked "testship": true appear in the
-           VAB's Load picker, and the dev tree joins it. They are the same kind
-           of content -- scenario ships that are not player-facing -- and a
-           player who wants one wants the other. */
+        /* One switch, two effects: "testship": true defs appear in the VAB's Load
+           picker AND join the dev tree -- same kind of content (scenario ships
+           that are not player-facing). */
         ImGui::Checkbox("Dev vehicles in the VAB picker", &g.dev_vehicles);
         if(!std::filesystem::exists(kFixtureVehicleRoot)) {
             ImGui::TextDisabled("(no %s/ here)", kFixtureVehicleRoot.c_str());
         }
         ImGui::Separator();
 
-        /* #741: the clock block goes through uiText rather than ImGui::Text, which is what
-           puts these rows in --ui-list's dump (#601). Until now the one UI readout that
-           reads the SUN was the one readout no test could see: solarSecOfDay() and
-           subsolarLonLat() have 73 pins in tests/test_solar.cpp, and the wire from them to
-           this row had none. */
+        /* #741: uiText rather than ImGui::Text, which is what puts these rows in
+           --ui-list's dump (#601): the sun-to-row wiring had no test coverage. */
         uiText("Time: %f", time);
         if(sys.home && sys.home->cal.valid()) {
             CalTime ct = sys.home->cal.at(time);
@@ -3037,10 +2629,9 @@ void drawUIReadouts(Game &g) {
                             lt.day, lt.hh, lt.mm, lt.ss);
             }
         }
-        /* Everything below is the flown vessel's state. With no vessel (title,
-           Space Center) the options above ARE the window -- which is what lets
-           the window sit in every scene set. ui::Window ends the window itself,
-           so returning from the body is safe. */
+        /* Everything below is the flown vessel's state; with no vessel the options
+           above ARE the window. ui::Window ends the window itself, so returning
+           here is safe. */
         if(ship == nullptr || camera == nullptr) { return; }
         ImGui::Text("Patches: %d", ship->m_parent->CountPatches());
         ImGui::Text("Cam speed: %d", cam_speed);
@@ -3082,96 +2673,63 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("Orb energy (%s): %.6g J/kg", ship->m_parent->name.c_str(),
                     o.energy);
 
-        /* The power balance is no longer here (#649, closing #646): the EC VERDICT -- is
-           this ship paying for its systems, and what is refusing -- is a readout a player
-           needs, not a dev overlay's reward for knowing F1 exists. It lives in the Systems
-           window, listed in the Windows panel. What stays on this overlay is the anatomy
-           behind that verdict: which channel is worth what, and what the hull asked of it.
-           That is a deliberate line, not #646's rule with an exception -- a pilot flies on
-           the verdict and the Angular rate row; the per-channel figures answer "why", and
-           #646 never asked for those to be on the flight screen. */
+        /* The power BALANCE moved to the Systems window (#649): the EC verdict is a
+           player readout; what stays on this overlay is the anatomy behind it --
+           which channel is worth what and what the hull asked of it. */
 
-        /* THE STEERING DETAIL, off Vessel Info and in here (2026_11_05 UI pass): the
-           player's window was carrying six rows about actuators when what a pilot reads
-           flying is whether the hull is turning -- which is the Angular rate row, still in
-           Vessel Info. What each channel is WORTH, what it SPENT and what was ASKED of it
-           stay answerable -- just not on the flight screen. Vehicle::AttitudeDelivery in
-           vehicle.h is still the one place that says what each channel measures and why
-           the gap is not always positive, and these rows are still uiText, so a test can
-           read them off the screen (#601). --steering-log prints the same set as numbers
-           for a run that has no window open at all. */
+        /* The steering anatomy: what each channel is WORTH, SPENT and ASKED of it.
+           Vehicle::AttitudeDelivery (vehicle.h) is the one place that says what each
+           channel measures. uiText rows a test can read (#601); --steering-log prints
+           the same set with no window open. */
         ImGui::Separator();
         ImGui::Text("Steering");
         {
             const Vehicle::AttitudeAuthority auth = ship->attitudeAuthority();
             const glm::dmat3 ax = ship->attitudeBasis();
             const Vehicle::AttitudeDelivery del = ship->attitudeDelivery();
-            /* The wheels' authority as the flight model bills it RIGHT NOW: the wheel
-               rows of AttitudeAuthority, gated by power exactly as the laws gate them
-               (#418: a dead ship reads dead), and quoted PER SHIP AXIS because a drum
-               levers torque along its own axis and nothing else (#576). Every shipped
-               wheel part is a triad housing (#593); a single drum stacked along the
-               stack reads e.g. 100 / 0 / 0. The part window quotes each part's own
-               rating (#572). The spend beside it (#599) is what turned the hull last
-               substep, so the gap on one axis is what the hardware refused there. */
+            /* Wheel authority as the flight model bills it RIGHT NOW, gated by power
+               exactly as the laws gate them (#418: a dead ship reads dead), quoted PER
+               SHIP AXIS because a drum levers along its own axis only (#576). The spend
+               beside it (#599) turned the hull last substep: a gap is hardware refusing. */
             const std::array<double, 3> wh = torqueRpY(del.wheels, ax);
             const std::array<double, 3> wr = actuatorRpY(auth.wheels, ax);
             uiText("Wheel torque (R/P/Y): %.0f / %.0f / %.0f N m, spent %.0f / %.0f / %.0f",
                    wr[0], wr[1], wr[2], wh[0], wh[1], wh[2]);
-            /* #608: on a hull whose only steering is the gimbals, the steering IS in the
-               throttle -- tvcTorque rides the thrust the last ApplyThrust armed, so it
-               reads 0 while the ship coasts. Quoted current/possible like the thrust row;
-               it is a disk, not a ball (#425), so pitch and yaw only -- a nozzle levers
-               nothing about the stack. Only when the hull has gimballed engines to rate. */
+            /* #608: tvcTorque rides the thrust the last ApplyThrust armed, so it reads
+               0 while coasting. A disk not a ball (#425): pitch and yaw only. */
             if(auth.tvcTorqueAvailable > 0.0) {
                 const std::array<double, 3> tv = torqueRpY(del.tvc, ax);
                 uiText("Gimbal torque, pitch/yaw (this tick / full throttle): %.0f / %.0f N m, spent %.0f / %.0f",
                        auth.tvcTorque, auth.tvcTorqueAvailable, tv[1], tv[2]);
             }
-            /* What the hull's fins are WORTH (#426), per ship axis -- the third actuator
-               channel, and the one that answers "my wheels are dead, does this hull still
-               steer" on an airframe. It moved out of Vessel Info in the same pass as the
-               other two (2026_11_05): three per-axis rating-and-spend rows is anatomy,
-               whatever the part list decides to show. The spend beside the rating is the
-               air's answer, so it reads 0 in vacuum and droops past stall_angle (#494) or
-               under a swept plate (#483). */
+            /* What the hull's fins are WORTH (#426), per ship axis. The spend beside the
+               rating is the air's answer: 0 in vacuum, drooping past stall_angle (#494)
+               or under a swept plate (#483). */
             if(!auth.surfaces.empty()) {
                 const std::array<double, 3> sh = torqueRpY(del.surfaces, ax);
                 const std::array<double, 3> sr = actuatorRpY(auth.surfaces, ax);
                 uiText("Surface torque (R/P/Y): %.0f / %.0f / %.0f N m, spent %.0f / %.0f / %.0f",
                        sr[0], sr[1], sr[2], sh[0], sh[1], sh[2]);
             }
-            /* The ring (#595) -- the fourth channel, and the one that answers "this
-               hull has no wheels and no burn; can it still point". The rating is what
-               the bells have LEFT: a held translation key owns them first (rcsPlan runs
-               before the capability walk), so this row shrinks while the player is
-               strafing, which is the priority being visible rather than a bug. The
-               spend is the ATTITUDE share of the firing only -- the force a key asked
-               for belongs to the [rcs] row, not to this record. */
+            /* The ring (#595). The rating is what the bells have LEFT: a held
+               translation key owns them first (rcsPlan runs before the capability
+               walk), so the row shrinks while strafing -- the priority, visible. The
+               spend is the ATTITUDE share of the firing only. */
             if(!auth.rcs.empty()) {
                 const std::array<double, 3> rh = torqueRpY(del.rcs, ax);
                 const std::array<double, 3> rr = actuatorRpY(auth.rcs, ax);
                 uiText("RCS torque (R/P/Y): %.0f / %.0f / %.0f N m, spent %.0f / %.0f / %.0f",
                        rr[0], rr[1], rr[2], rh[0], rh[1], rh[2]);
             }
-            /* THE ASK (#599). Shown even at zero, because zero is the answer flight/96's
-               post-cutoff drift and #640 had to infer from behaviour: SAS lit, throttle
-               shut, a law handed no authority asks nothing, so nothing is spent and the
-               hull drifts. */
+            /* THE ASK (#599), shown even at zero: a law handed no authority asks
+               nothing, so nothing is spent and the hull drifts. */
             const std::array<double, 3> ak = torqueRpY(del.asked, ax);
             uiText("Steering asked (R/P/Y): %.0f / %.0f / %.0f N m",
                    ak[0], ak[1], ak[2]);
-            /* The air-relative pair (#498), moved here from Surface Info in the same
-               pass. The CONIC pair it used to sit beside is gone from the Orbital
-               window (2026_11_06): that direction stays a HUD billboard (render.cpp:809-
-               816) and [orbinfo]'s prg=. Inside an atmosphere on a rotating body the
-               conic prograde is mostly the ground's own motion (~175 m/s at Kerbin sea
-               level), so the two differ by ~16 deg for the same plane flying dead on the
-               air and both are right -- which is exactly why this row is a
-               reference-frame diagnostic and not a flight readout. Dashed when there is
-               no air or no flow with a direction: the same kAoAFlowFloor rule as AoA
-               (Beta's test is stricter still -- a flow can have a heading and no yaw,
-               #787), because a parked hull's ~1e-4 m/s of jitter has no heading. */
+            /* The air-relative pair (#498): a reference-frame diagnostic, not a flight
+               readout -- inside an atmosphere on a rotating body the conic prograde is
+               mostly the ground's own motion, so both can be right and differ. Dashed
+               on kAoAFlowFloor: a parked hull's jitter has no heading (#787). */
             if(view.air_dir_valid) {
                 uiText("Prg (air): %.2f", glm::degrees(glm::angle(facing_dir, view.air_dir)));
                 uiText("Rtg (air): %.2f", glm::degrees(glm::angle(facing_dir, -view.air_dir)));
@@ -3182,52 +2740,27 @@ void drawUIReadouts(Game &g) {
 
         ImGui::Separator();
         ImGui::Text("Aero");
-        /* The airframe's physics readout, under its own heading. It sits with the steering rows
-           above because they answer the same question -- what each force is worth and where it
-           acted -- and because --drag-log / --steering-log print these same figures with no
-           window open. Every row is uiText so a case can read it off the screen (#601) and pin
-           it against [drag] (flight/1388-a/c). Twice moved, SURFACE -> Telemetry -> here; the
-           fields never moved: same struct, same [surfinfo] log. */
+        /* The airframe's physics readout. Every row is uiText so a case can read it off
+           the screen (#601); --drag-log / --steering-log print the same figures with no
+           window open. */
         if(ship) {
-            /* #450: Beta, the yaw-plane half of the same pair. AeroFrame has computed
-               it every substep since it was written, and until now nothing in the game
-               read it -- the sideslip that decides how a ship behaves sideways reached
-               the forces only implicitly, through the hull silhouette and each part's
-               partCd, with no instrument for it. It is also the number #463's silhouette
-               cache is keyed on next to AoA, so a readout that shows only AoA cannot
-               explain its own drag area. The [drag] line has printed it since #463; this
-               is the pilot-facing one. Dashed on beta's own floor (lastDragBetaValid:
-               the AoA flow floor plus "the flow is not along the hull's up axis",
-               constants.h:kBetaIllCondDeg) -- a parked hull in wind has plenty of flow
-               and still no sideslip to show (#787). #482 (a held rudder throwing an
-               airframe into a 100 deg sideslip) is what this row exists to make
-               visible. */
+            /* #450: Beta, the yaw-plane half of the AoA pair, and the number #463's
+               silhouette cache is keyed on next to AoA. Dashed on lastDragBetaValid:
+               a parked hull in wind has plenty of flow and still no sideslip (#787). */
             if(ship->lastDragBetaValid) {
                 uiText("Beta: %.2f", glm::degrees(ship->lastDragBeta));
             } else {
                 uiText("Beta: -");
             }
-            /* #485: that AoA is ONE attitude number for the whole ship. What the law
-               actually acts on is a set of angles -- each surface's own, from its own
-               mount since #453 and from the flow at its own offset since #483 -- so
-               show the SPREAD across them and how many were read. On a rotating
-               airframe the spread is the point: a twin pair straddles the rotation
-               axis, so its halves differ in SIGN mid-swing. A neutral control surface
-               is counted only while something wants it -- the F4 overlay, --drag-log, or
-               an open part window on that steering part (#492) -- because recording it
-               costs the flow+frame its neutral early-out exists to skip; every lifting
-               surface is always counted. So this line's SPREAD can change when you open
-               a part window; that is not a bug in the spread, it is one more surface
-               having been measured. --drag-log prints the same numbers per
-               surface as [surface], and each surface's own arrow in the overlay carries
-               its own angle. */
+            /* #485: AoA is ONE attitude number; the law acts on per-surface angles, so
+               show the SPREAD and the count -- on a rotating airframe the spread is the
+               point. Neutral surfaces count only while something wants them (F4,
+               --drag-log, an open part window, #492): the SPREAD can move, not a bug. */
             float amin = 0.0f, amax = 0.0f;
             int nsurf = 0;
             for(const Part *p : ship->parts) {
-                /* #732: this row is a spread of ANGLES, so it asks the angle gate, not
-                   the row gate. A surface broadside to the flow is billed and appears on
-                   [surface] with a=-; averaging a refused angle into this line would be
-                   the same invention drag.h refuses. */
+                /* #732: a spread of ANGLES, so it asks the angle gate, not the row gate:
+                   averaging a refused angle in would be the invention drag.h refuses. */
                 if(!p->aeroAngleValid || p->def == nullptr) { continue; }
                 if(nsurf == 0) { amin = amax = p->aeroAlphaDeg; }
                 else {
@@ -3241,29 +2774,16 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("Srf: -");
             }
-            /* #499: the two numbers that answer "will this airframe push its nose back
-               into the flow", in the window a pilot is already looking at instead of in
-               a headless --drag-log run. CLa is what one radian of angle of attack buys
-               (CL*A per radian, projected on the ship's up axis, so it dips with AoA);
-               SM is where that change sits, metres BEHIND the COM, + = restoring. Print
-               CLa with it, always: an airframe deep in the stall droop keeps a healthy
-               looking SM while its stiffness collapses, and CLa is the field that says
-               so (#487's band). Outside an atmosphere both are dash -- a vacuum substep
-               measures no aero, and "0.0" would read as "my wings fell off". Since
-               #1106 a hull part that OPTS IN with body_lift contributes its own
-               d(force)/d(alpha) here too: a lifting-body build now shows a real pair
-               where it used to show only dashes, and a one-part hull shows SM 0.00
-               (neutral) -- no lever to speak of, which is a fact, not a failure. The
-               VAB quotes the same law with no flight at all (shipdef.h::buildStability)
-               -- but only for SURFACES: it is defs-only and never reads body_lift, so
-               an all-hull build dashes on the pad and flies on this pair alone. */
+            /* #499: CLa is what one radian of AoA buys; SM is where the change sits, metres
+               BEHIND the COM, + = restoring. CLa prints always -- SM can look healthy while
+               a stall droop collapses stiffness (#487). Outside an atmosphere both dash;
+               the VAB's buildStability is defs-only, so an all-hull build dashes on the pad. */
             if(ship->lastDragRho > 0.0) {
                 uiText("CLa: %.1f m2/rad", ship->lastLiftSlope);
                 if(ship->lastStaticValid) {
-                    /* The word matches what the number DISPLAYS: at half a centimetre
-                       the margin prints +0.00, and "(restoring)" beside +0.00 tells a
-                       trimming pilot nothing. Near zero is neutral -- a symmetric
-                       lifting hull with its cp at the pivot, exactly. */
+                    /* The word matches what the number DISPLAYS: "(restoring)" beside a
+                       printed +0.00 tells a trimming pilot nothing. Near zero is
+                       neutral -- a symmetric lifting hull with its cp at the pivot. */
                     uiText("SM:  %+.2f m %s", ship->lastStaticMargin,
                            ship->lastStaticMargin > 0.005
                                ? "(restoring)"
@@ -3275,38 +2795,23 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("CLa: -   SM: -");
             }
-            /* #1106 (fields from #947 and #1097): the two normal-force pairs, until now
-               visible only in --drag-log rows and the force overlay. SideCdA is #947's
-               crossflow bill -- the fraction of each part's own shadow the axial union
-               REFUSED -- and SideCp its weighted arm; BodyCdA is the hull's OWN normal
-               force (body_lift parts), a force meter in the same sense q x SideCdA is,
-               and BodyCp the arm those forces actually act at, force-weighted metres
-               from the pivot, + = ahead of it. Since #1106 that arm is the part's
-               PROJECTED CENTROID (the cached per-part cp products), not its bolt, so
-               what the pilot sees is where the force really leans the nose. Zeros are
-               honest zeros: an exposed hull refuses nothing, and a hull parked at zero
-               AoA lifts nothing YET -- both read 0.00 rather than hiding the row. */
-            /* One spelling for "this family has a lever, or it refused to measure one",
-               shared by the three Arm cells below so they cannot drift apart (#560's rule
-               that an absence is a dash, not a zero). Caller-owned buffers rather than a
-               returned string: these run every frame the window is open. */
+            /* #1106 (fields from #947/#1097): SideCdA is the crossflow bill -- the share
+               of each part's shadow the axial union REFUSED -- SideCp its weighted arm;
+               BodyCdA/BodyCp the hull's own normal force and arm (+ = ahead of the pivot,
+               the part's PROJECTED CENTROID since #1106, not its bolt). Zeros stay honest. */
+            /* One spelling for "a lever, or a refusal to measure one" so the three Arm
+               cells cannot drift apart (an absence is a dash, not a zero, #560).
+               Caller-owned buffers: these run every frame the window is open. */
             auto armCell = [](char *dst, size_t n, bool valid, double m) {
                 if(valid) { snprintf(dst, n, "%.2f m", m); }
                 else { snprintf(dst, n, "-"); }
             };
             uiText("Arm = length the torque was bought with; - = none to measure");
             if(ship->lastDragAlphaValid) {
-                /* #1388: the third number on each of these rows is that family's LEVER,
-                   |torque| over its own force (both per unit q), while SideCp/BodyCp are
-                   the signed STATION -- dot(r, nose), where along the nose the bill sits.
-                   They are not two spellings of one length and neither bounds the other
-                   (#1373, #1387): a symmetric hull prints SideCp +0.00 -- a station that
-                   happens to land on the pivot -- while its family has no single line of
-                   action at all, and the Arm column DASHES rather than agreeing with the
-                   zero. A pilot reading only the Cp pair hears "quiet hull"; the Arm says
-                   whether there was a line of action to be quiet about. uiText, not
-                   ImGui::Text, so --ui-list reads the row with the value the pilot reads
-                   (#601's channel) and a case can pin this pair against [drag]'s. */
+                /* #1388: the Arm column is the family's LEVER (|torque| over its force,
+                   both per unit q); SideCp/BodyCp are the signed STATION, dot(r, nose).
+                   Neither bounds the other (#1373, #1387): a symmetric hull prints
+                   SideCp +0.00 while its Arm DASHES. uiText so --ui-list reads it (#601). */
                 char sideArm[16], bodyArm[16];
                 armCell(sideArm, sizeof sideArm, ship->lastSideArmValid, ship->lastSideArm);
                 armCell(bodyArm, sizeof bodyArm, ship->lastBodyArmValid, ship->lastBodyArm);
@@ -3317,22 +2822,15 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("SideCdA: -   BodyCdA: -");
             }
-            /* #455: where the airframe's FORM drag pushes -- the hull's silhouette plus
-               every wing and fin's own planform bill, weighted by the CdA each pays.
-               SM does not cover this half of stability: the tail fins holding a ship
-               straight in a sideslip are form drag at an arm, not lift, and on a stalled
-               or flat airframe they are the only restoring thing left. Sign is the other
-               way round from SM because this one is measured AHEAD of the COM: negative =
-               behind = restoring. */
+            /* #455: where the airframe's FORM drag pushes, weighted by the CdA each part
+               pays. SM does not cover this: fins holding a ship straight in a sideslip
+               are form drag at an arm. Sign is the other way round from SM -- measured
+               AHEAD of the COM: negative = behind = restoring. */
             if(ship->lastDragAlphaValid) {
-                /* Exactly 0 is not a neutral verdict: it is what the pass leaves when
-                   nothing charged form drag at all, so the lever has no weight to sit
-                   on either side of. Say that rather than call it diverging. */
-                /* #1388: FormArm is the same family's lever (#1387), so the row that says
-                   "the form drag lands 3.8 m ahead of the COM" also says what that was
-                   worth in torque -- on the xr2's polar the form station is +3.77 m while
-                   the lever that bought the torque is 0.113 m, and a stability argument
-                   built from the station alone is off by 33x. */
+                /* Exactly 0 is NOT neutral: nothing charged form drag at all, so the
+                   lever has no weight either side of it. Say that, not "diverging". */
+                /* #1388: FormArm is the same family's lever (#1387) -- the station alone
+                   can be off from the torque it bought by an order of magnitude. */
                 char formArm[16];
                 armCell(formArm, sizeof formArm, ship->lastFormArmValid, ship->lastFormArm);
                 uiText("FormCp: %+.2f m %s   FormArm: %s", ship->lastFormCpLever,
@@ -3342,16 +2840,10 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("FormCp: -");
             }
-            /* #694: how well this hull flies, in the one sense a glide ratio answers --
-               the air's force SPLIT ABOUT THE FLOW, its component perpendicular to the
-               air-relative flow over its component along it. A settled engines-off glide
-               covers v/sink = that number, so a designer can read this row, put the hull
-               in the air, and check it against the ground track. |L| over the bills the
-               log charges gives the same figure; over the raw Cd x A product it reads ~6 %
-               high, which is --drag-cd and nothing else (see the pair's comment in
-               vehicle.h). And this is not a stability margin: SM and FormCp above say
-               whether the hull holds a direction, this says what direction costs.
-               Gate shared with --drag-log's Ld= so the two cannot drift. */
+            /* #694: the air's force SPLIT ABOUT THE FLOW, perpendicular over along it;
+               a settled engines-off glide covers v/sink = this. Not a stability margin:
+               SM/FormCp say whether the hull holds a direction, this says what direction
+               costs. Gate shared with --drag-log's Ld= so they cannot drift. */
             double ld = 0.0;
             if(ship->flowLd(ld)) {
                 uiText("Ld:  %.2f", ld);
@@ -3374,16 +2866,10 @@ void drawUIReadouts(Game &g) {
                     ship->frame->building ? 'B'
                         : (ship->frame->isRotFrame() ? 'R' : 'I'));
         ImGui::Text("Vel: %.1fm/s", speed);
-        /* Two datums in one window, on purpose: R and SMa are RADII from the
-           focus (orbital elements), while ApA/PeA are HEIGHTS above the parent's
-           mean sea level, because "a 100 km orbit" is what the player means. PeA
-           reads negative while the periapsis is under the ground, which is the
-           honest way to say "this arc comes back down". #404 is why the two never
-           share a word, and #405 is why these stopped printing radii behind a
-           label that says "A".
-           A ship actually resting on the ground is NOT covered here: its
-           elements are near-radial fiction (orbit.h, #404), so PeA reads deep
-           underground and the countdowns run anyway. */
+        /* Two datums on purpose: R/SMa are RADII from the focus, ApA/PeA HEIGHTS above
+           mean sea level -- the two never share a word (#404, #405). PeA negative =
+           "this arc comes back down". A ship resting on the ground is NOT covered:
+           its elements are near-radial fiction, PeA reads underground (#404). */
         ImGui::Text("  R: %s", fmt_dist(distance, dist_s, sizeof dist_s));
         /* Every line below is always present; "-" = the quantity does not exist for
            this orbit class. */
@@ -3413,21 +2899,13 @@ void drawUIReadouts(Game &g) {
         else { ImGui::Text("LAN: -"); }
         if(view.plane.lpe_ok) { ImGui::Text("LPe: %.2f", glm::degrees(view.plane.lpe)); }
         else { ImGui::Text("LPe: -"); }
-        /* Prg/Rtg used to end this window. The CONIC pair is gone as of the
-           2026_11_06 trim: the same direction is already projected into the scene as
-           a billboard (render.cpp:809-816) and prints as [orbinfo]'s prg=, so a
-           degree off a text row decides nothing the marker does not already show.
-           The AIR-relative pair of #498 stays, in the Game Debug window. */
     });
 
     // Initial size comes from o_telemetry.initial_size: content-fit would clip a 2x2 grid.
     drawWin(g, W_Telemetry, [&] {
-        /* Four plots and nothing else (#1388). The aero readout that used to hang under this
-           grid is in Game Debug now: a window sized for the grid cannot host text appended
-           after a grid that positions its cells with SetCursorPos -- it starts below the client
-           area, and ten of the block's eleven lines were never painted. AoA stays in Surface
-           Info, the forces stay as F4 arrows, and the anatomy that answers "why" sits behind F1
-           with the other "why" rows (#646/#649's line, not a new one). */
+        /* Four plots and NOTHING else (#1388): a window sized for the grid cannot host text
+           appended after cells positioned with SetCursorPos -- it starts below the client
+           area and is never painted. The aero readout moved to Game Debug. */
         // Cells positioned explicitly (SetCursorPos) so the grid stays a clean 2x2.
         // GetContentRegionAvail is the whole client area here.
         const ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -3466,40 +2944,19 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("ASL: %s", fmt_dist(altAsl, dist_s, sizeof dist_s));
         ImGui::Text(" Vs: %.2fm/s", ver_speed);
         ImGui::Text(" Hs: %.2fm/s", hor_speed2);
-        /* #717: the frame split, stated. Hs is speed over the GROUND. Tas is speed
-           through the AIR -- the magnitude of the same vector the drag law, the Mach
-           gate and a jet intake answer to (Vehicle::airRelativeVel, the one behind the
-           air-relative prograde marker, #498). Until now the window printed only the
-           ground number while its AoA and Beta rows two lines down came from the other
-           frame, so on a windy body the readouts disagreed with each other and nothing
-           said which was which. Tas is 3D (it keeps the vertical term), so it is not
-           Hs plus or minus the Wind row below; reconciling those three is what a pilot
-           learns from flying them side by side. Dashed on the aero law's own test
-           (kAoAFlowFloor) rather than printing 0.0001 for a parked hull. */
+        /* #717: the frame split. Hs is speed over the GROUND; Tas is speed through the AIR --
+           the magnitude the drag law, Mach gate and jet intake answer to (Vehicle::
+           airRelativeVel). Tas is 3D, so it is not Hs plus/minus the Wind row. Dashed on
+           kAoAFlowFloor rather than printing 0.0001 for a parked hull. */
         if(view.air_dir_valid) {
             ImGui::Text("Tas: %.2fm/s", glm::length(view.air_vel));
         } else {
             ImGui::Text("Tas: -");
         }
-        /* The body's own wind at THIS altitude and THIS place. Interpolated from the table
-           the way the aero law interpolates it (#688), and since #767 the hull's lat/lon are
-           part of the question: a row can answer for one band of the body and not for the
-           ground under the ship. Ground-relative like the rows -- this is how fast the air
-           crosses the ground, which is why it is not the difference between Hs and Tas (that
-           difference is the wind projected onto the hull's heading, and heading is Hdg's
-           business). The rising component (#767) has no row of its own here: nothing in
-           utils/rss/html publishes one, so every authored table answers 0, and a permanent
-           "up 0.0" on a ship's instrument is a decoration. [surfinfo] prints it anyway.
-           The row is DRAWN ALWAYS (#968), dashed with the reason when the world cannot fill
-           it, because every other row in this window keeps its line whether or not there is
-           something to read -- a row that appears and disappears moves Lat/Lon/Hdg under it,
-           and a pilot learns the window by where the numbers sit. Two different absences,
-           kept apart the way the Surface Map keeps them (#726): "no air HERE" and "this
-           body's file states no wind".
-           What #788 fixed still stands, and is the reason the two are not one dash: the
-           NUMBER only appears where there is air. The wind table has no ceiling row, so this
-           same line once read "Wind: 40.0m/s E" at a hull 915 km above Kerbin's air top. A
-           wind belongs to the air; above the air the answer is the dash, not the number. */
+        /* The body's own wind at THIS altitude and place, interpolated the way the aero law
+           does (#688); lat/lon are part of the question (#767). Ground-relative, NOT the
+           Hs-Tas difference. Always drawn (#968), two absences kept apart (#726), and a
+           NUMBER only where there is air (#788: the wind table has no ceiling row). */
         if(airDensity(dragAtm(b->surface.atmosphere, *b), altAsl) > 0.0) {
             if(b->surface.atmosphere.has_wind()) {
                 const glm::dvec3 wnd = windAt(b->surface.atmosphere.wind, altAsl,
@@ -3517,21 +2974,12 @@ void drawUIReadouts(Game &g) {
         ImGui::Text(" Pt: %.2f", glm::degrees(pitch));
         ImGui::Text("  R: %.2f", glm::degrees(roll));
         ImGui::Text("Hdg: %.2f", glm::degrees(yaw));
-        /* No Prg/Rtg here: the nose's angle to the AIR-relative prograde (#498) is a
-           reference-frame question -- which direction the aero law answers to -- not a
-           ground readout, so it prints in the Game Debug window as Prg (air) /
-           Rtg (air). [surfinfo]'s aprg= is that number and prints whether the window
-           is open or not. */
-        /* AoA: the AIRFRAME's angle of attack -- drag.h AeroFrame against the
-           root's axes, air-relative flow against the nose, so there is none
-           outside an atmosphere. Same number --drag-log prints. It is an
-           attitude reading, not what any one surface feels: since #453 every
-           lifting and steering part works out its own alpha from its own mount,
-           and since #483 from the flow AT ITS OWN OFFSET too (a rotating body
-           sweeps its surfaces through the air at w x r, worth several degrees of
-           local alpha mid-swing on the shipped jet). On any airframe with
-           incidence, dihedral, or a rotation under way, no single angle explains
-           the forces this ship makes. */
+        /* No Prg/Rtg here: the AIR-relative prograde is a reference-frame question, printed
+           as Prg (air)/Rtg (air) in the Game Debug window; [surfinfo]'s aprg= carries it
+           whether the window is open or not (#498). */
+        /* AoA: the AIRFRAME's attitude reading (drag.h AeroFrame), not what any one surface
+           feels -- each part works out its own alpha from its mount and the flow at its own
+           offset (#453, #483). Same number --drag-log prints; none outside an atmosphere. */
         if(ship->lastDragAlphaValid) {
             ImGui::Text("AoA: %.2f", glm::degrees(ship->lastDragAlpha));
         } else {
@@ -3558,17 +3006,10 @@ void drawUIReadouts(Game &g) {
             else { snprintf(lan_s, sizeof lan_s, "-"); }
             if(view.plane.lpe_ok) { snprintf(lpe_s, sizeof lpe_s, "%.6g deg", glm::degrees(view.plane.lpe)); }
             else { snprintf(lpe_s, sizeof lpe_s, "-"); }
-            /* prg/rtg: nose to the CONIC's prograde and retrograde -- the same two
-               HUD billboards, so they exist exactly where those markers do (#870). A
-               hull parked where the ground does not move has a conic speed of
-               contact-solver residue, so the bearing it would print is the phase of that
-               residue: prg moved 90.02 -> 85.68 deg between rows one second apart on
-               Kerbin's pole pad -- the 870 fixture's, since #1063 took the shipped
-               one out; the state is the same, the file is not. Dashed like lan/lpe
-               above and the apo_* keys below;
-               vel_dir is zeroed in that case, and note that glm::angle against a zero
-               vector answers 90 deg rather than NaN, so the flag is the only honest
-               test. */
+            /* prg/rtg: nose to the CONIC's prograde/retrograde, exactly where the HUD
+               billboards exist (#870). Dashed when prograde_ok is false: a parked hull's
+               conic speed is contact-solver residue, and glm::angle against a zeroed
+               vel_dir answers 90 deg rather than NaN, so the flag is the only honest test. */
             char prg_s[32], rtg_s[32];
             const int prg_n = view.prograde_ok
                 ? snprintf(prg_s, sizeof prg_s, "%.6g deg",
@@ -3580,11 +3021,9 @@ void drawUIReadouts(Game &g) {
                 : snprintf(rtg_s, sizeof rtg_s, "-");
             assert(prg_n > 0 && prg_n < (int)sizeof prg_s);
             assert(rtg_n > 0 && rtg_n < (int)sizeof rtg_s);
-            /* The _r apsides are RADII from the focus, the _asl ones metres above
-               its mean sea level (#404). An OPEN conic has no apoapsis, so the
-               three apo_* keys print "-" instead of a -1 sentinel -- [orbitlog]
-               drops that pair entirely, and two dumps of the same orbit must not
-               disagree about what "no apoapsis" looks like. */
+            /* _r apsides are RADII from the focus, _asl ones HEIGHTS above mean sea
+               level (#404). An OPEN conic's apo_* keys print "-", not a -1 sentinel:
+               two dumps of one orbit must not disagree about "no apoapsis". */
             const double sea_r = b->seaLevelRadius();
             char apo_s[96];
             if(o.traj == TrajectoryClass::Elliptic) {
@@ -3608,52 +3047,37 @@ void drawUIReadouts(Game &g) {
                    refPlaneName(view.ref_plane.mode), lan_s, lpe_s,
                    prg_s, rtg_s,
                    o.energy);
-            /* aoa: the airframe's angle of attack (see the SURFACE window -- the
-               attitude reading, not a per-surface one; #453 made each surface
-               compute its own from its mount and #483 from the flow at its own
-               offset). "-" when there is no flow to have an angle to --
-               vacuum, or sitting still in air -- the same way [orbinfo] prints
-               "-" for a missing apoapsis. */
+            /* aoa: the airframe's attitude reading (see the SURFACE window). "-" when
+               there is no flow to have an angle to, like [orbinfo]'s apo_*. */
             char aoa_s[32];
             const int aoa_n = ship->lastDragAlphaValid
                 ? snprintf(aoa_s, sizeof aoa_s, "%.6g deg",
                            glm::degrees(ship->lastDragAlpha))
                 : snprintf(aoa_s, sizeof aoa_s, "-");
             assert(aoa_n > 0 && aoa_n < (int)sizeof aoa_s);
-            /* #450: beta=, the yaw-plane half of the same AeroFrame pair. Dashed one
-               test stricter than aoa=: it needs the flow to have a direction AND to
-               project onto the hull's yaw plane, because a flow along the hull's up
-               axis has no yaw to report however fast it is (#787 -- a parked hull read
-               -93, -160, +86 deg here while aoa= sat at -90.0). It keys the hull
-               silhouette cache alongside aoa (#463), so a log that prints only aoa
-               cannot explain the area it prints next to it; past +-75 deg that cache
-               refuses the direction and answers exactly, so the dashed beta there
-               costs no billing, only an honest column. */
+            /* #450: beta=, the yaw-plane half of the pair, dashed one test STRICTER than
+               aoa=: a flow along the hull's up axis has no yaw however fast (#787). It keys
+               the silhouette cache alongside aoa (#463); past +-75 deg the cache refuses
+               the direction, so a dashed beta there costs no billing. */
             char beta_s[32];
             const int beta_n = ship->lastDragBetaValid
                 ? snprintf(beta_s, sizeof beta_s, "%.6g deg",
                            glm::degrees(ship->lastDragBeta))
                 : snprintf(beta_s, sizeof beta_s, "-");
             assert(beta_n > 0 && beta_n < (int)sizeof beta_s);
-            /* #498: aprg= is the Game Debug window's Prg (air) -- nose to AIR-relative
-               prograde, dashed on the same flow-floor test as aoa=/beta= for the same
-               reason. [orbinfo]'s prg= is the CONIC's (that window's own Prg/Rtg row
-               is gone, 2026_11_06), so the two keys together are the gap this issue is
-               about: a plane flying dead on the air prints aprg near 0 (Beta 0.0 too)
-               while its conic prg sits ~16 deg off. */
+            /* #498: aprg= is the nose to AIR-relative prograde (the Game Debug window's
+               Prg (air)), dashed on the same flow-floor test as aoa=/beta=; prg= is the
+               CONIC's. Together the two keys are the gap this issue is about. */
             char aprg_s[32];
             const int aprg_n = view.air_dir_valid
                 ? snprintf(aprg_s, sizeof aprg_s, "%.6g deg",
                            glm::degrees(glm::angle(facing_dir, view.air_dir)))
                 : snprintf(aprg_s, sizeof aprg_s, "-");
             assert(aprg_n > 0 && aprg_n < (int)sizeof aprg_s);
-            /* #499: cla/sm are the SURFACE window's stability pair (see the
-               window's own comment). Dash cla when there is no air to have a lift
-               slope in, and dash sm alone when the surfaces stopped agreeing with
-               each other -- the same rule drag.h::LiftSlopeSum::usable applies to
-               the [drag] line's SM=, and for the same reason: quoting where the
-               average of a cancelled sum landed is how #454 came to print
-               Np=+15.9 m, then +121.5, then -89.7 for one skiff. */
+            /* #499: cla/sm are the SURFACE window's stability pair. Dash cla with no air
+               to have a lift slope in; dash sm ALONE when the surfaces stop agreeing --
+               the same rule drag.h::LiftSlopeSum::usable applies, for the same reason
+               (#454). */
             char cla_s[32], sm_s[32];
             const int cla_n = ship->lastDragRho > 0.0
                 ? snprintf(cla_s, sizeof cla_s, "%.6g m2/rad", ship->lastLiftSlope)
@@ -3663,27 +3087,10 @@ void drawUIReadouts(Game &g) {
                 : snprintf(sm_s, sizeof sm_s, "-");
             assert(cla_n > 0 && cla_n < (int)sizeof cla_s);
             assert(sm_n > 0 && sm_n < (int)sizeof sm_s);
-            /* #717: the same frame split the Surface window now prints, in the log the
-               e2e corpus reads. tas= is |airRelativeVel| -- the speed the aero law
-               bills -- while hs= above stays the GROUND speed, because
-               flight/688-venus-wind-outruns-the-hull pins that distinction and a case
-               that quoted only one of them could not tell a wind from a force.
-               wind_east=/wind_north= are the body's own table interpolated at this
-               hull's alt_asl, in the same local-east/local-north basis WindLevel is
-               authored in, so a case can pin the row value where the hull actually is
-               rather than at some height it assumes. Dashed on a body with no wind --
-               a 0 there would read as "the air is calm", which is a claim the file
-               never made. wind_up= (#767) is the same lookup's third component, along
-               the local vertical: 0 in every table authored so far, and printed anyway
-               so a case can tell "no such axis" from "an axis that answers 0".
-               #788: and dashed above the air, which is the other half of that same
-               honesty. A wind table's LAST row has no ceiling -- Kerbin's `alt 11000
-               -> 40 m/s` reads as "40 m/s, and above that forever" -- so a hull at
-               1000 km, 915 km clear of Kerbin's air top, printed a 40 m/s wind in
-               vacuum while every angle on the row correctly dashed. The wind is a
-               property of the air, so it takes the air's own test: airDensity
-               answers 0 at or above the body's air top, which is exactly what dashes
-               T=/p=/a=/Mach= on the [drag] line. */
+            /* #717: tas= is |airRelativeVel|, hs= the GROUND speed -- the split
+               flight/688 pins. wind_east/north= are the table at THIS hull's alt_asl;
+               dashed with no wind (0 would claim calm); wind_up= prints though every
+               table answers 0 (#767). Above the air all dash (#788), on airDensity's test. */
             char tas_s[32], we_s[32], wn_s[32], wu_s[32];
             const int tas_n = view.air_dir_valid
                 ? snprintf(tas_s, sizeof tas_s, "%.6g m/s", glm::length(view.air_vel))
@@ -3728,9 +3135,8 @@ void drawUIReadouts(Game &g) {
     drawWin(g, W_ShipList, [&] {
     // Buttons (natural width) + SameLine: a full-width Selectable in this auto-resize
     // window would push the "x" off the line.
-    /* Walked by index because a row's "x" erases from the live list. The loop
-       stops the moment a row really goes away (see `removed` below), so no index
-       is reused after the erase. */
+    /* Walked by index because a row's "x" erases from the live list; the loop
+       stops the moment a row really goes away, so no index is reused. */
     bool removed = false;
     for(size_t i = 0; i < vehicles.size() && !removed; i++) {
         Vehicle *v = vehicles[i];
@@ -3756,10 +3162,9 @@ void drawUIReadouts(Game &g) {
         // (ui_remove_vehicle refuses it): no "x".
         if(!v->isEva()) {
             ImGui::SameLine();
-            // The "##rm_<name>" suffix is invisible but makes the row addressable by --ui-click.
-            // Names only ever grow by decoupler labels and a " #N" dedup suffix,
-            // so this never truncates; if it somehow did, two rows would share an
-            // imgui id and --ui-click would report the label as ambiguous.
+            // The "##rm_<name>" suffix is invisible but makes the row addressable by
+            // --ui-click; if it ever truncated, two rows would share an imgui id and
+            // --ui-click would report the label as ambiguous.
             char rm_id[256];
             snprintf(rm_id, sizeof(rm_id), "x##rm_%s", v->displayName().c_str());
             if(ImGui::SmallButton(rm_id)) {
@@ -3780,26 +3185,16 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("Ship: %s", ship->displayName().c_str());
         ImGui::Text("Stage: %d / %d",
                     ship->activeStage(), ship->numStages());
-        /* Mass, produced thrust and available thrust are each a walk over every part
-           and whatever is parked inside it, and this window prints all three plus the
-           TWR ratios a line apart -- so they are taken once here and handed down
-           (#384). Above the interactive rows on purpose: nothing in this frame can
-           change the hull between here and the ratio rows. */
+        /* Mass, produced and available thrust are each a walk over every part, and
+           this window prints all three plus the TWR ratios -- taken once and handed
+           down (#384). Above the interactive rows: nothing in this frame can change
+           the hull between here and the ratio rows. */
         const double massNow = ship->getMass();
         ImGui::Text("Mass: %.3fkg", massNow);
         /* #948: the staged plan for what is still aboard -- the same burn model the
-           VAB's Staging window runs, seeded from the fuel actually in the tanks and
-           the mass the parts actually carry. This used to be getDeltaV(), one ideal
-           burn of everything the ship holds at the ve of the FIRST rocket in part
-           order, so a mixed-Isp ship priced 69t of chemical propellant at the
-           nuclear engine's Isp, and the figure ROSE when a stage separated. It is a
-           plan, not a bank balance: a press drops one stage's worth and re-prices
-           the rest (#952).
-           Only the TOTAL goes here (#969). This window used to list the per-stage
-           rows under it, capped at six with a "... N more" tail -- so a 9-stage hull
-           silently lost stages 7+ and said nothing about the loss, and the rows
-           duplicated the per-stage table the VAB's Staging window already draws.
-           Per-stage detail belongs in a staging window of its own (#970). */
+           VAB's Staging window runs, seeded from the fuel and mass actually aboard.
+           A plan, not a bank balance (#952). Only the TOTAL goes here (#969);
+           per-stage detail is the staging window's job (#970). */
         const std::vector<StageRow> &srows = ship->stagedRows();
         double staged = 0.0;
         for(const StageRow &r : srows) { staged += r.deltaV; }
@@ -3827,65 +3222,39 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("Current TWR: %.2f/%.2f", ship->getTWR(thrustNow, massNow),
                     ship->getFullThrustTWR(thrustAvail, massNow));
         ImGui::Text("Max TWR: %.2f", ship->getMaxTWR(thrustAvail, massNow));
-        /* The per-axis actuator rows -- wheels, gimbals, fins (#426, #572, #599) -- all
-           live in the Game Debug window now (2026_11_05 UI pass): three rating-and-spend
-           rows is anatomy, and what a pilot reads flying is whether the hull turns, which
-           is the one row left here. */
+        /* The per-axis actuator anatomy lives in the Game Debug window (#426, #572,
+           #599); what a pilot reads flying is whether the hull turns. */
         uiText("Angular rate: %.2fdeg/s",
                glm::degrees(glm::length(ship->hullAngVel())));
     });
-    /* #649: SYSTEMS -- what is on, what it costs, what is refusing. The electrical
-       balance moved here from the bottom of the Game Debug overlay, which is #646's fix:
-       the rows were there for a player who already knew to press F1, while everyone else
-       saw only the EC bar in Resources draining, and no word about why.
-       The boundary with the other two stays deliberate, and each answers one question:
-       Vessel Info says whether the hull is turning (Angular rate), Game Debug says what
-       each channel is WORTH and what it SPENT right now -- power, air and the switches
-       applied -- and this window says what is on, what it bills, and what flipping a
-       switch would give up. That last question is the only place
-       attitudeAuthorityHardware() is asked, and it is a different question rather than a
-       different window on the same one. */
+    /* #649: SYSTEMS -- what is on, what it bills, and what flipping a switch would give
+       up: the only place attitudeAuthorityHardware() is asked, a different question
+       from Vessel Info's (is the hull turning) and Game Debug's (what is spent). */
     drawWin(g, W_Systems, [&] {
         double gen = 0.0, constDraw = 0.0, charge = 0.0, capacity = 0.0;
         ship->getPower(&gen, &constDraw, &charge, &capacity);
         ImGui::Text("Power");
-        /* The test powerTick itself runs (Vehicle::ecSystemPresent, mirrored for the build
-           screen in #644): a hull with no generator, no constant draw and no store has no
-           electrical system at all, so the sim leaves it ungated. Say that instead of
-           printing a column of zeroes that reads like a fault. */
+        /* The test powerTick itself runs (Vehicle::ecSystemPresent): a hull with no
+           generator, no constant draw and no store has no EC system at all -- say that
+           instead of printing zeroes that read like a fault. */
         if(!Vehicle::ecSystemPresent(gen, constDraw, capacity)) {
             uiText("No EC system -- nothing to pay, nothing to cut");
         } else {
-            // Active draw: the attitude actuators, only while a command is live.
-            // Since #648 that sum is what the drums DELIVERED rather than what they are
-            // rated. It says "actuators" and not "wheels" because the bill follows the
-            // authority the hull spends, not the part: a pod's built-in drums appear
-            // here too (#596).
+            // Active draw: attitude actuators while a command is live. Since #648 that
+            // sum is what the drums DELIVERED, not what they are rated; "actuators" not
+            // "wheels" because the bill follows the authority spent, not the part (#596).
             const double activeDraw = ship->wheelDrawWatts();
-            /* #659: the net is READ, not re-added. Until now this line computed
-               gen - constDraw - activeDraw itself, which is a second arithmetic of the
-               bill -- the thing #575 exists to prevent, cited in this block's own
-               comment. powerTick records the rate it actually balanced on, so a term the
-               sim pays without reporting (a pump, a scoop, an experiment) now shows up
-               as ui/601's identity CHECK reddening rather than as a wrong number on the
-               pilot's screen. The three term rows below stay their own live reads: the
-               CHECK comparing them against this one is the drift detector, and it only
-               works while they are independent -- which is the price of this shape, and
-               worth paying because the alternative is the pilot's screen being wrong in
-               silence. A stopped world still gets a fresh record (tick.cpp's
-               zero-length powerTick), so "the last balance struck" is never a balance
-               that was never struck. */
+            /* #659: the net is READ from powerTick's record, not re-added -- a second
+               arithmetic of the bill is what #575 prevents. The term rows below stay
+               independent live reads: the CHECK comparing them is the drift detector.
+               A stopped world still gets a fresh zero-length record. */
             const double net = ship->netPowerW();
             /* Every row below is uiText, not ImGui::Text, so the harness can read the
-               figures off the screen (#601) -- which is what lets ui/601 assert the
-               identity between them rather than a screenshot-sized hope. That includes
-               the Status row, which pays for the channel with a style-stack push instead
-               of TextColored. */
-            /* Status names the door that closed instead of offering a diagnosis.
-               ecPowersWheels() is the EC half of the WHEELS door, so "uncontrolled" is a
-               claim this row cannot make: a hull with no EC still turns on its gimbals and
-               its fins, and saying otherwise talks a pilot out of an airplane that is
-               flying fine. */
+               figures off the screen (#601). The Status row pays for its channel with a
+               style-stack push instead of TextColored. */
+            /* Status names the door that closed, not a diagnosis: ecPowersWheels() is the
+               EC half of the WHEELS door, so "uncontrolled" would be a claim this row
+               cannot make -- a hull with no EC still turns on gimbals and fins. */
             if(ship->ecPowersWheels()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.30f, 0.85f, 0.30f, 1.0f));
                 uiText("Status:     POWERED");
@@ -3901,25 +3270,10 @@ void drawUIReadouts(Game &g) {
             uiText("Const draw: %.1f W   (life support)", constDraw);
             uiText("Active:     %.1f W   (actuators, while commanding)",
                    activeDraw);
-            /* #896: what a player actually needs before raising the warp dial is TIME,
-               not watts -- how many hours this store lasts at this balance. `power_test`
-               is 39.8 h of coasting and a Kerbin->Jool leg is hours of warp, so the
-               number decides whether the transfer is survivable at all.
-               It is derived from the Net row above rather than from a second balance of
-               its own, so this window's hours and this window's watts cannot disagree
-               (#659). It is NOT the same quantity as the VAB's `EC: at rest drains`
-               line: that one estimates a build from PartDefs, at rest, and quotes
-               capacity; this one reads what a flying hull's powerTick paid and quotes
-               the charge that is left. The two agree only for a hull that is commanding
-               nothing. The active term is zero
-               while the hull coasts on rails, so a hull ALREADY at warp reads the transfer
-               figure here; one that is flying quotes what it is billing, and on this
-               fixture the two differ 9x -- which is what "(this balance)" is there for.
-               A level or charging balance has no hours aboard, so it prints the dash the
-               other readouts use (`Prg (air): -`, `Air temp: -`, the VAB's dashed aero
-               pair) rather than 0.0 h or inf. The -1.0 W floor is the VAB's own
-               (gameui.cpp:6436): a sub-watt drain would print "4000.0 h", which is
-               arithmetically true and informationally worthless. */
+            /* #896: TIME, not watts -- how many hours this store lasts at this balance.
+               Derived from the Net row so hours and watts cannot disagree (#659). NOT the
+               VAB's rest-drain estimate. A level or charging balance prints a dash; the
+               -1.0 W floor stops a sub-watt drain printing "4000.0 h". */
             char aboard_txt[32];
             if(net < -1.0) {
                 /* charge is Wh and net is W, so the quotient is already hours. */
@@ -3932,46 +3286,24 @@ void drawUIReadouts(Game &g) {
 
         ImGui::Separator();
         ImGui::Text("Control");
-        /* The switches are ORDERS, not forces, so flipping one while the sim is paused or
-           the hull is on rails is fine -- nothing about it is a per-substep torque. Each
-           closes a DOOR in the capability model (Vehicle::wheels_enabled /
-           surfaces_enabled) rather than adding a case to the mixer: the group emits no
-           rows, so there is no authority, no bill and no setpoint, and the laws, the slew
-           budget and Vessel Info all see the same smaller answer (#425 D-2).
-           What the aero door cuts is the STEERING command, not the plate: a trimmed plate
-           keeps flying the hull with the switch off, because the trim walk reads parts
-           rather than rows (vehicle.cpp, and Vehicle::surfaces_enabled says so too). The
-           row does not yet say that -- #657/#658 hold the question of how per-vessel
-           orders and a half-cut surface group should read.
-           The figure beside a switch is what the group is worth if the door were OPEN --
-           attitudeAuthorityHardware(), one row builder with the switches ignored, not a
-           second arithmetic (#649). It has to be: a closed door makes the live answer
-           zero, so a switch asked to quote what it gives up would print 0 N m.
-           The third switch is the RCS ring's ATTITUDE half (#595), which is the row
-           #649 could not build until there was an authority figure to put beside it.
-           It buys pointing, never translation: the keys still fire the ring with the
-           switch off, because that is the maneuver the player pressed for.
-           This window asks the row builder a SECOND time per frame -- Vessel Info above
-           asks the live model, this one asks the hardware model, and both windows open by
-           default. That is deliberate (vehicle.cpp's wrappers say why a frame cache is not
-           the answer) and it is on the ticket list as a perf question, not an accident. */
+        /* The switches are ORDERS, not forces: fine to flip paused or on rails. Each closes
+           a DOOR in the capability model (no rows emitted; laws, slew and Vessel Info see
+           the same smaller answer, #425 D-2). The aero door cuts the STEERING command, not
+           the plate -- a trimmed plate keeps flying the hull with the switch off. */
         const Vehicle::AttitudeAuthority hw = ship->attitudeAuthorityHardware();
         const glm::dmat3 ax = ship->attitudeBasis();
         bool wheels = ship->wheels_enabled;
         if(ImGui::Checkbox("Reaction wheels", &wheels)) { ship->wheels_enabled = wheels; }
         if(hw.wheels.empty()) {
-            /* Hardware mode left only one reason an empty wheel set can mean (the row
-               builder drops the enable half of the door, never the power half), so asking
-               the door itself names it. The nouns match the checkbox above: a player
-               reading "no drums on this hull" next to "Reaction wheels" has to be sure
-               they are the same thing. */
+            /* Hardware mode leaves one reason for an empty wheel set (the row builder
+               drops the door's enable half, never the power half), so the door names it.
+               Nouns match the checkbox above on purpose. */
             uiText("  %-3s  %s", ship->wheels_enabled ? "on" : "off",
                    ship->ecPowersWheels() ? "no reaction wheels on this hull"
                                           : "no EC power to spend");
         } else {
-            // The state, then what the group is worth (2026_11_05 UI pass drops the
-            // "at stake" gloss: the figure is the value, and where it is spent -- live,
-            // per axis, in Vessel Info and Game Debug -- is the manual's sentence).
+            // The state, then what the group is worth (hardware value; where it is
+            // spent live is in Vessel Info and Game Debug).
             const std::array<double, 3> hwv = actuatorRpY(hw.wheels, ax);
             uiText("  %-3s  %.0f / %.0f / %.0f N m (R/P/Y)",
                    ship->wheels_enabled ? "on" : "off", hwv[0], hwv[1], hwv[2]);
@@ -3979,16 +3311,10 @@ void drawUIReadouts(Game &g) {
         bool fins = ship->surfaces_enabled;
         if(ImGui::Checkbox("Aero surfaces", &fins)) { ship->surfaces_enabled = fins; }
         if(hw.surfaces.empty()) {
-            /* Two empty answers, and the old row printed the wrong one for half the
-               fleet: a hull with no plates at all (power_test, most rockets) was told it
-               had "no air for them to push" while sitting in full air. hw.hasSurfaces is
-               the fitting, recorded by the row builder whatever its gate decided (#649).
-               Empty WITH plates is the summary row for everything that makes a plate
-               worth nothing this substep -- no air at this altitude, no airspeed to make
-               q, --drag-cd 0, or a rig whose push decides nothing about its axis (#495).
-               It deliberately does NOT blame the switch: the hardware question ignores it.
-               Naming the four apart would want a fourth readout in a window that already
-               has nine rows, and none of them changes what the pilot does next. */
+            /* Two empty answers: hasSurfaces is the BUILD fact (recorded whatever the
+               gate decided, #649); empty WITH plates is the summary row for everything
+               that makes a plate worth nothing this substep (#495). It does NOT blame
+               the switch -- the hardware question ignores it. */
             uiText("  %-3s  %s", ship->surfaces_enabled ? "on" : "off",
                    hw.hasSurfaces ? "nothing to push against"
                                   : "no aero surfaces on this hull");
@@ -4000,12 +3326,9 @@ void drawUIReadouts(Game &g) {
         bool ring = ship->rcs_attitude_enabled;
         if(ImGui::Checkbox("RCS thrusters", &ring)) { ship->rcs_attitude_enabled = ring; }
         if(hw.rcs.empty()) {
-            /* The same two empties as the fins above, one level up: no pods fitted is
-               a build fact (hasRcs, recorded by the row builder whatever its gate
-               decided), pods with nothing to burn is a flight fact. Hardware mode asks
-               for the whole ring, so this row never blames the switch -- and unlike the
-               other two, an empty ring here can ALSO mean every bell levers nothing
-               (one through the COM), which the figure would print as 0 N m anyway. */
+            /* The same two empties as the fins, one level up: no pods is a build fact
+               (hasRcs), pods with nothing to burn is a flight fact. Never blames the
+               switch; an empty ring can ALSO mean every bell levers nothing. */
             uiText("  %-3s  %s", ship->rcs_attitude_enabled ? "on" : "off",
                    hw.hasRcs ? "no hydrazine for them to burn"
                              : "no thruster pods on this hull");
@@ -4014,55 +3337,23 @@ void drawUIReadouts(Game &g) {
             uiText("  %-3s  %.0f / %.0f / %.0f N m (R/P/Y)",
                    ship->rcs_attitude_enabled ? "on" : "off", hwv[0], hwv[1], hwv[2]);
         }
-        /* How much of the ring this hull may spend on POINTING (#1124) -- the dimmer
-           beside the switch above, which is only ever on/off. It rides the leftover
-           the translation keys leave behind (#595's priority), so the two dials
-           compose instead of fighting: keys at 0 and this at 1 is a station that holds
-           its heading without shoving a neighbour. Unlike the keys' dial below, this
-           one DOES dim the manual stick as well as SAS -- both ask through the same
-           authority rows -- which is why it sits with the switch (#425's shape) and
-           not with the law settings (#678's SAS dial never touches the stick).
-           The figure printed above stays undimmed on purpose: attitudeAuthorityHardware
-           ignores this dial, so that row says what the ring IS worth and this slider
-           says what the hull is letting it do. A dimmed ring therefore reads as a
-           smaller live rcs= with rcs_hw= unchanged, and [steerlog] prints att_lim=NN%
-           so the difference is diagnosable rather than mysterious.
-           The NaN guard is the same shape as the keys' slider below, and it fails the
-           same way worth knowing: a poisoned field SHOWS 100 % here while the sim reads
-           it as zero authority (attitudeAuthorityRows' !(left > 0.0) gate), so the
-           window would look fine over a dead ring. --rcs-att-frac refuses that value at
-           the door (main.cpp) and save.h refuses it in a file. */
+        /* How much of the ring this hull may spend on POINTING (#1124), riding the
+           leftover the translation keys leave (#595). Unlike #678's SAS dial it dims
+           the manual stick too. A poisoned field SHOWS 100 % here while the sim reads
+           zero authority -- main.cpp and save.h refuse that value at the door. */
         double a = ship->rcs_attitude_frac;
         float apct = (a >= 0.0 && a <= 1.0) ? (float)a * 100.0f : 100.0f;
         if(ImGui::SliderFloat("RCS attitude limit", &apct, 0.0f, 100.0f, "%.0f %%")) {
             ship->rcs_attitude_frac = (double)std::lroundf(apct) / 100.0;
         }
-        /* How hard the RCS KEYS may shove this hull (#1067). The row above prices what
-           the ring is worth for POINTING; this prices what a translation key may ask of
-           it -- a different door, and the label has to say so. Called "RCS thrust
-           limit" it read as a cap on the ring, when the measured effect runs the other
-           way: dial the keys down and pointing gets STRONGER, because the bell the keys
-           no longer spend is left to the attitude walk (#595's allocator). Measured on
-           rcs_box_pair under a held key: roll authority 69 -> 104 N m at 50 %.
-           It is a FRACTION rather than newtons because there is no one newton figure
-           to write (#1119): a hull's ceiling is per-direction -- the newtons its
-           bells can bring to bear along the way being asked -- so 50 % means half of
-           what this ring can do THAT way, and a newton dial would be wrong per hull
-           and wrong per pair of held keys. The nozzles keep their ratings -- attitude
-           authority is priced FROM those ratings (#595 learned not to scale them) --
-           only rcsPlan's demand shrinks, and the hydrazine bill shrinks with it
-           because flow is derived from the firing sum. 0 turns the keys off: the
-           handle the game did not have, for a hull that must stop shoving its
-           neighbours without stranding the pointing the switch above still buys. */
-        /* The widget is spelled in PERCENT because that is the question a player asks
-           ("half the push"); the field is a fraction because that is what rcsPlan
-           multiplies. Worth noting for the next slider here: SliderFloat formats the
-           value it is handed, so a 0..1 range wearing a "%.0f %%" format printed 0 %
-           and 1 % and dragged like a two-position switch. The dial runs 0..100 and
-           divides on the way in, which keeps both ends exact. The NaN guard is spelled
-           the way save.h spells it because std::clamp does NOT reject NaN (both
-           comparisons fail and it hands the value straight back); a broken field reads
-           as full authority here rather than as a plausible-looking 0 %. */
+        /* How hard the RCS KEYS may shove this hull (#1067) -- a different door from the
+           pointing limit above; dialing the keys DOWN makes pointing stronger (#595). A
+           FRACTION not newtons: the ceiling is per-direction (#1119). Nozzles keep their
+           ratings; only rcsPlan's demand shrinks. 0 turns the keys off. */
+        /* The widget is PERCENT (the player's question), the field a fraction (what rcsPlan
+           multiplies). SliderFloat formats the value it is handed: a 0..1 range wearing
+           "%.0f %%" prints 0 % and 1 %, so the dial runs 0..100 and divides on the way in.
+           std::clamp does NOT reject NaN; a broken field reads as FULL authority, not 0 %. */
         double f = ship->rcs_thrust_frac;
         float pct = (f >= 0.0 && f <= 1.0) ? (float)f * 100.0f : 100.0f;
         if(ImGui::SliderFloat("RCS translation limit", &pct, 0.0f, 100.0f, "%.0f %%")) {
@@ -4070,14 +3361,10 @@ void drawUIReadouts(Game &g) {
                here: the figure printed on the slider is the figure rcsPlan uses. */
             ship->rcs_thrust_frac = (double)std::lroundf(pct) / 100.0;
         }
-        /* #1164: Alt's precision dim is a key held right now, not a setting, so it
-           gets a line rather than a widget -- and the line only exists while the key
-           IS held. Both sliders keep reading the hull's own dial; without this row,
-           a hull that shoves a third as hard as the sliders promise has nothing on
-           screen to say why (the [rcs] trace prints prec= for the same reason).
-           Name the key from the slot's own bindings rather than writing "Alt": the
-           row is rebindable, and a readout that names the wrong key is a readout a
-           player stops trusting. Same shape as the Brakes row's key note above. */
+        /* #1164: Alt's precision dim is a key held RIGHT NOW, not a setting, so this
+           line only exists while the key is held. Name it from the slot's bindings:
+           the line is rebindable, and a readout naming the wrong key is one players
+           stop trusting. */
         if(ship->precisionDim() != 1.0) {
             const auto &pd = g.binds.perSlot[(size_t)Slot::PrecisionDim];
             ImGui::TextColored(ImVec4(0.55f, 0.85f, 1.0f, 1.0f),
@@ -4085,30 +3372,17 @@ void drawUIReadouts(Game &g) {
                                pd.empty() ? "Precision key" : bindLabel(pd[0]).c_str(),
                                ship->precisionDim() * 100.0);
         }
-        /* The fourth door (#768): the nozzles. A hull whose only steering is its gimbals
-           has been pointing itself with its throttle since the first shipped rocket, and
-           there was no way to say otherwise -- this is that way. Like the other three it
-           closes a door in the capability model rather than adding an if to the mixer:
-           attitudeAuthorityRows() emits no TVC figures, gimbal.h tvcSplit therefore takes
-           0 N m, and the nozzles walk back to neutral at their own gimbal_rate instead of
-           sticking wherever the stick left them. Thrust itself is untouched: the throttle
-           still does what the player asked.
-           The figure is a DISK, not a per-axis triple: a nozzle levers nothing about the
-           stack (#425), so pitch and yaw share one number and the row says so rather than
-           printing a misleading 0 for roll. */
+        /* The fourth door (#768): the nozzles. It closes a DOOR in the capability model --
+           attitudeAuthorityRows emits no TVC figures and the nozzles walk back to neutral
+           instead of sticking. Thrust is untouched. The figure is a DISK, not a triple:
+           a nozzle levers nothing about the stack (#425), so pitch and yaw share one. */
         bool tvc = ship->tvc_enabled;
         if(ImGui::Checkbox("Thrust vectoring", &tvc)) { ship->tvc_enabled = tvc; }
         if(hw.tvcTorqueAvailable <= 0.0) {
-            /* The same shape as the fins and the ring: no gimballed nozzle fitted is a
-               build fact (hasGimbals, recorded whatever the switch decided), and a zero
-               figure with the fitting present is a FLIGHT fact -- and on a coasting rocket
-               that distinction is the whole row. The caption stays neutral about which
-               flight fact, because there are three and this row cannot tell them apart:
-               the stage is not lit (by far the common one), a JET is lit where there is no
-               air to breathe (#630 zeroes its ceiling), or the one gimballed engine levers
-               nothing because it sits at the COM. The RCS row above makes the same
-               compromise for the same reason, and in every case the figure the row would
-               have printed is 0 N m, which is what the caption is standing in for. */
+            /* The same shape as the fins and the ring: hasGimbals is the BUILD fact, a
+               zero figure with the fitting present is a FLIGHT fact (stage unlit, a JET
+               where there is no air, or the one gimbal at the COM). The caption stays
+               neutral because this row cannot tell the three apart. */
             uiText("  %-3s  %s", ship->tvc_enabled ? "on" : "off",
                    hw.hasGimbals ? "no thrust to vector with"
                                  : "no gimballed engines on this hull");
@@ -4116,21 +3390,10 @@ void drawUIReadouts(Game &g) {
             uiText("  %-3s  %.0f N m (pitch/yaw disk)",
                    ship->tvc_enabled ? "on" : "off", hw.tvcTorqueAvailable);
         }
-        /* How fast an attitude LAW may swing this hull (#678). The rows above say what
-           the actuators can lever; this says what the autopilot is allowed to ask of
-           them, which is the difference between a snap and a crawl -- and on a
-           hydrazine ring, between one bill and a smaller one (angular impulse is
-           2*I*w_cap: linear in the ceiling, so halving it halves the bill and doubles
-           the clock). Two facts live here rather than in the sim:
-           * the top slot means UNLIMITED and stores 0, not 10. A top that stored its
-             own number would cap every hull at 10 deg/s -- both measured uncapped peaks
-             are above it (skiff 23, rcs_test 53) -- and the off state would be
-             indistinguishable from a cap.
-           * the floor is 0.5 deg/s. Prograde/normal are moving aims: the target itself
-             drifts at ~0.17 deg/s in Kerbin LKO, so a law allowed less than that follows
-             it with a permanent LAG the player reads as the autopilot being broken. The
-             floor keeps the dial out of that regime instead of warning about it.
-           It reaches the laws, not the stick (#425) and not kill-rot (self-limiting). */
+        /* How fast an attitude LAW may swing this hull (#678) -- what the autopilot may
+           ask, not the stick (#425). The top slot means UNLIMITED and stores 0 (storing
+           10 would cap every hull); the floor is 0.5 deg/s because prograde/normal are
+           moving aims -- a law slower than their drift follows with permanent lag. */
         static constexpr double kSasRateMin = 0.5;   // deg/s: see the drift above
         static constexpr double kSasRateMax = 10.0;  // deg/s == no ceiling
         float rate = ship->sas_turn_rate > 0.0
@@ -4143,11 +3406,9 @@ void drawUIReadouts(Game &g) {
     });
     drawWin(g, W_Controls, [&] {
         ImGui::Text("Click rebind, then press a key (or Shift/Ctrl + key) to bind it.");
-        /* Alt is off the menu: the matcher ignores it as a modifier so that holding it
-           leaves every plain flight key armed (#1164), so a chord written with Alt would
-           be a binding that never fires -- settings_read drops the ones old files left
-           behind. Reserving it is a rule about the matcher, not about where the dim is
-           bound, so it still holds after a rebind below. */
+        /* Alt is off the menu: the matcher ignores it as a modifier so holding it leaves
+           every plain flight key armed (#1164) -- a chord written with Alt would never
+           fire, and settings_read drops such bindings. */
         ImGui::TextDisabled("Alt is reserved for the precision dim: rebind that row's key, "
                             "but Alt itself binds nothing.");
         ImGui::Spacing();
@@ -4169,18 +3430,10 @@ void drawUIReadouts(Game &g) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::Text("%s", slotLabel((Slot)i));
                 ImGui::SameLine(215.0f);
-                /* Print EVERY key the slot backs, not just the first: Next ship is
-                   F6 and ']' (#1148), and a row that hides one of the two is a row a
-                   player cannot trust. Bindings that differ only by which side of a
-                   modifier (Toggle free camera's two shift sides) print as two
-                   labels, which is the honest reading -- they ARE different keys, and
-                   a binding names one concrete side. Measured, the widest join today
-                   ends at x=1013 with the rebind button at x=1025, so a third binding
-                   would paint over the button; SameLine does not wrap, so wrap it at
-                   the column's own width instead.
-                   uiText, not TextColored, so the key a player reads is a row the
-                   harness can pin (#601): the bracket on this row is the whole
-                   discoverability of the new binding. */
+                /* Print EVERY key the slot backs: a row that hides one of two is a row
+                   a player cannot trust (#1148). Modifier-side variants print as two
+                   labels -- they ARE different keys. SameLine does not wrap, so wrap
+                   at the column's width. uiText so the harness can pin the row (#601). */
                 std::string shown;
                 for(const KeyBind &b : v) {
                     if(!shown.empty()) { shown += " / "; }
@@ -4193,12 +3446,10 @@ void drawUIReadouts(Game &g) {
                 ImGui::PopStyleColor();
                 ImGui::SameLine(365.0f);
                 const bool capturing = (g.rebind_capture_slot == (int)i);
-                /* The ## suffix is invisible to the player and is what makes the
-                   row addressable: PushID gives these buttons unique imgui ids,
-                   but --ui-click matches the LABEL, and every row labelled
-                   "rebind" (and every "clear") was one ambiguous match each
-                   (#165). slotName() is the same stable id settings.json
-                   stores, so a case path cannot rot when a key is rebound. */
+                /* The ## suffix is invisible but makes the row addressable: PushID
+                   gives unique imgui ids, but --ui-click matches the LABEL, and every
+                   bare "rebind"/"clear" was an ambiguous match (#165). slotName() is
+                   the stable id settings.json stores, so case paths cannot rot. */
                 const char *slot = slotName((Slot)i);
                 assert(slot != nullptr);   // every i here is < SLOT_COUNT
                 const std::string tag = slot;
@@ -4272,12 +3523,10 @@ void drawUIReadouts(Game &g) {
         toggle(SlewRadialIn, "Radial-in");
         toggle(SlewNormal, "Normal");
         toggle(SlewAntiNormal, "Anti-normal");
-        /* The air pair (#498): the same hold against the AIR rather than the conic.
-           The hint asks render.cpp's own question -- air at the COM AND an airspeed at
-           least kAoAFlowFloor -- via the answer it already computed this frame, rather
-           than re-spelling half of it here. A density-only test would call this row live
-           on a parked hull on an air world, where the latch refuses (the [slew] row
-           prints mode=air-prograde no-target) and the marker is not drawn either. */
+        /* The air pair (#498): the same hold against the AIR. view.air_dir_valid is
+           render.cpp's own answer (air at the COM AND an airspeed at least
+           kAoAFlowFloor) -- a density-only test would call this row live on a parked
+           hull where the latch refuses and the marker is not drawn. */
         toggle(SlewAirPrograde, "Air prograde");
         toggle(SlewAirRetrograde, "Air retrograde");
         if(!view.air_dir_valid) {
@@ -4286,16 +3535,10 @@ void drawUIReadouts(Game &g) {
         ImGui::Spacing();
         toggle(SlewKillRot, "Kill rotation");
 
-        /* The mission half of the autopilot (#612). A mode hold above is one
-           direction the player asked for; a mission owns the aim AND the throttle
-           for a whole flight, so it gets its own window and its own name.
-           One line here rather than nothing, because a flying mission is
-           otherwise invisible in this window: the rows above enumerate slew
-           modes by hand, and the law drives the hull through the SlewFree latch,
-           which has no row to light up (#610 review).
-           The checkbox only opens the window. A mission is a state of the ship,
-           not of the window, so closing this does not cancel one -- unlike
-           "Compute transfer" in the Target window, which does drop its plan. */
+        /* The mission half (#612): a mission owns aim AND throttle, driven through
+           the SlewFree latch which has no row above to light up -- hence one line.
+           The checkbox only opens the window: a mission is a state of the SHIP, so
+           closing this does not cancel one (unlike Target's "Compute transfer"). */
         ImGui::Separator();
         if(g.ascent) {
             const AscentLaw &law = *g.ascent;
@@ -4308,9 +3551,8 @@ void drawUIReadouts(Game &g) {
                     ImGui::Text("Ascent: %s", law.phaseName());
                 }
             } else {
-                /* The law follows the hull it was armed on, so naming it here is
-                   the difference between "my autopilot stopped" and "yours is
-                   still flying" after a ship switch (#610 review). */
+                /* The law follows the hull it was armed on: naming it is the
+                   difference between "mine stopped" and "yours is flying" (#610). */
                 ImGui::Text("Ascent: %s on '%s' -- not this ship", law.phaseName(),
                             g.ascent_ship->displayName().c_str());
             }
@@ -4327,8 +3569,6 @@ void drawUIReadouts(Game &g) {
     drawWin(g, W_Resources, [&] {
         // Aggregate across the active ship's parts; only types with capacity show.
         // Display order: fuels first, then life support (independent of enum order).
-        // This is the one resource list that a new type can miss SILENTLY -- the
-        // window would just never show it -- so it is checked against the enum.
         static constexpr ResourceType resOrder[] = {
             ResourceType::Hydrogen, ResourceType::LOX, ResourceType::JetFuel,
             ResourceType::Hydrazine, ResourceType::EC, ResourceType::Oxygen,
@@ -4363,14 +3603,10 @@ static int shade8(float v) {
     return (int)(glm::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
 }
 
-/* The dot that makes a roster row read as a person: each kerbal wears its own
-   colour (crew.h), and a seated or parked suit is never drawn at all (issue
-   #359), so these rows are where who-is-who is legible. Four places draw one
-   -- the Staff Lounge, a capsule's seat rows, the rows of walkers in boarding
-   range, the VAB's seat dropdown -- so all four fill and outline it the same
-   way. The outline is a neutral ink rather than a darkened version of the
-   fill: the fills run most of the colour wheel (crew.cpp: kKerbalHueArc), so
-   a hue-matched rim would be a second colour nobody asked for. */
+/* The dot that makes a roster row read as a person: a seated or parked suit is
+   never drawn (#359), so these rows are where who-is-who is legible. Four places
+   draw one -- all fill and outline it the same way. The outline is neutral ink,
+   not a darkened fill: the fills run most of the colour wheel (crew.cpp). */
 static void shadeDot(ImDrawList *dl, const ImVec2 &c, float r,
                      const glm::vec3 &comp) {
     dl->AddCircleFilled(c, r, IM_COL32(shade8(comp.r), shade8(comp.g),
@@ -4385,26 +3621,17 @@ static glm::vec3 suitComplexion(const Part *suit) {
          ? suit->kerbal->complexion() : kKerbalBaseGreen;
 }
 
-/* One watts cell, ALWAYS 9 characters: "%6.1f" plus a 2-character unit. The
-   decade is chosen PER VALUE -- #644's rule, and pairing two readings under one
-   unit was a real bug that printed a live 40 W as "0.0 kW" under a kW peak. The
-   width is what stops the words after the number from walking as it changes
-   ("14.94 kW" one frame, "14.9 kW" the next, a character left and right several
-   times a second), and the mono UI font (res/fonts/DejaVuSansMono -- overridable
-   with --font, see cli.h's font_path) is what makes a constant width a constant column.
-   Four rungs at powers of ten, and %6.1f holds the scaled figure inside the field
-   even at a rounding boundary (999.95 rounds to "1000.0", still 6 characters).
-   The assert is the domain claim: past ~1e13 W the field would grow, and the worst
-   this game can produce is a 7.8 km/s re-entry of a 0.5 m^2 surface, about 1e11 W
-   -- a 100x margin, and a rung edit that breaks the column fails here instead of
-   shipping as a wobble. */
+/* One watts cell, ALWAYS 9 characters: "%6.1f" plus a 2-char unit, the decade
+   chosen PER VALUE (#644: one unit under two readings printed a live 40 W as
+   "0.0 kW"). The width stops words walking; the mono font makes it a column.
+   Assert = domain claim: the field grows past ~1e13 W, the game's worst ~1e11. */
 static const double kReadSec = 0.5;    // the part window's instrument cadence (#734)
 
 static void wattCell(double w, char *cell, bool valid = true) {
     if(!valid) {
-        /* The dash keeps the field's width, and it keeps it HERE: #1058's lesson
-           is that a hand-padded literal at the call site is a second, drifting
-           source for the width. Same 9-char claim, same assert. (#1113/#1098) */
+        /* The dash keeps the field's width, and it keeps it HERE: a hand-padded
+           literal at a call site is a second, drifting source for the width
+           (#1058/#1113/#1098). */
         snprintf(cell, 16, "%6s   ", "-");
     }
     else if(w >= 1e9) { snprintf(cell, 16, "%6.1f GW", w * 1e-9); }
@@ -4414,21 +3641,16 @@ static void wattCell(double w, char *cell, bool valid = true) {
     assert(strlen(cell) == 9);
 }
 
-/* The Form row's visible-area cell width, in ONE place (#1113 review): the live
-   figure and its dash are the same field, and #1098's own fix-idea dash ("----")
-   was two chars short of %6.2f -- a literal dash beside a literal format is how
-   that happens. */
+/* The Form row's visible-area cell width, in ONE place (#1113): a literal dash
+   beside a literal format is how #1098's short dash happened. */
 constexpr int kFormVisCellChars = 6;
 static const char kFormVisDash[] = "------";
 static_assert(sizeof(kFormVisDash) - 1 == kFormVisCellChars,
               "the Form vis dash must hold the live cell's width");
 /* #1105's two crossflow cells, same discipline: one constant per cell, its dash
-   static_asserted to it, so a widened live cell cannot leave a short dash behind.
-   That assert ties the DASH to the width; it cannot bound a VALUE, so the print
-   site asserts each cell's own character count the way cdCell's does. `hides` is
-   refused as a percentage (0.0..100.0 -- five chars covers the ceiling exactly);
-   `side` is the part's crossflow CdA in m2, six chars to two decimals = 999.99,
-   against a ship-wide SideCdA that peaks near 47 m2 on the 947 ascent. */
+   static_asserted to it. That ties the DASH to the width but cannot bound a
+   VALUE, so the print site asserts each cell's character count: `hides` is a
+   percentage (0..100, five chars), `side` a CdA in m2 (six chars = 999.99). */
 constexpr int kFormHideCellChars = 5;
 static const char kFormHideDash[] = "-----";
 static_assert(sizeof(kFormHideDash) - 1 == kFormHideCellChars,
@@ -4438,15 +3660,10 @@ static const char kFormSideDash[] = "------";
 static_assert(sizeof(kFormSideDash) - 1 == kFormSideCellChars,
               "the Form side dash must hold the live cell's width");
 
-/* The part cards' flow and power rows, spelled ONCE (#1113 review): both blocks
-   print them, live and gated-off -- four branches whose grammar must not drift
-   (#1058's rule, widened from widths to whole rows). flowOk=false is the
-   "no flow measured" spelling; angleOk is #732's refused frame. The peak is
-   always a number: "worst billed substep since the ship last went on rails" has
-   an answer even when the answer is zero -- a dash there would mean "no answer",
-   which the model cannot give, and 0.0 W keeps the surface and body cards
-   telling the same story. Returns snprintf's wanted length for the caller's
-   buffer trip-wire. */
+/* The part cards' flow and power rows, spelled ONCE so the live and gated-off
+   branches cannot drift (#1113). flowOk=false is "no flow measured"; angleOk is
+   #732's refused frame. The peak is ALWAYS a number: a dash there would mean
+   "no answer", which the model cannot give -- zero is the answer. */
 static int partFlowRow(char *row, size_t n, const char *tag, bool angleOk, double deg,
                        bool flowOk, double q, double mach) {
     char ang[8];
@@ -4483,43 +3700,17 @@ void drawPartWindows(Game &g) {
         // Catalog display_name; falls back to the machine id for older catalogs.
         const char *disp = def->label().c_str();
 
-        /* The "##suffix" is a hidden ImGui window id, unique per (ship, part).
-           It used to carry the Vehicle pointer, so a part window's registered
-           name differed on every run: --ui-list could not be diffed and
-           --ui-click had to fall back to a bare "Board" label, which any other
-           window could satisfy instead. The visible prefix names the ship, and
-           every path that SPAWNS a ship dedups its name (dedupVehicleName,
-           vehicle.cpp:418), so the part index alone is unique.
-
-           What is NOT enforced is name uniqueness on LOAD: the loader assigns
-           the saved name verbatim (save.cpp:696) with no dedup, even though the
-           same layer rejects duplicate roster names and part uids. A
-           hand-authored save with two ships sharing a name (the
-           save_roster_named fixture, case 212) therefore merges their part
-           windows into one -- Begin(name) hashes the name, so the second ship's
-           body lands inside the first window. Unreachable in play, since the
-           game never writes such a save; #315. */
+        /* The "##suffix" is a hidden window id unique per (ship, part): --ui-click
+           matches labels and a bare one is ambiguous. Spawn dedups ship names, so
+           the part index alone is unique -- but LOAD does not: a hand-authored
+           save with two same-named ships merges their part windows (#315). */
         char name[256];
         snprintf(name, sizeof(name), "%s > %s##%zu",
                  ship->displayName().c_str(), disp, part);
-        /* Placement, every frame rather than once. Two reasons it cannot be a
-           one-off:
-             - the window's size is unknown until imgui has finished auto-fitting
-               it (AutoFitFrames counts down from 2), so the first frames place
-               against an estimate;
-             - the content CHANGES after that: a Board row replaces "(no one in
-               reach to board or store)", a Store row appears under it, the suit
-               window grows a line per finding it carries. The window tracks its
-               content (AlwaysAutoResize at the Begin below), so growing is
-               exactly what it does -- and a window that was clear of its
-               neighbour can grow into it, or off the bottom edge.
-           Measured at 1080p: a 1-seat capsule window is ~284x300, a 6-seat one
-           ~284x480, a materials pod ~280x210 -- so the estimate is the middle
-           case, not the worst case; the real size takes over as soon as it is
-           known, which is what keeps a 480-tall window safe without shoving
-           every small window away from the mouse.
-           A window whose Pos is not where we asked for it is the player's own
-           (we only ever ask for askX/askY), and we stop moving it. */
+        /* Placement, every frame rather than once: the size is unknown until
+           auto-fit counts down, and the content CHANGES (rows appear and the
+           window grows into neighbours or off the edge). A window whose Pos is
+           not where we asked is the player's own -- we stop moving it. */
         ImGuiWindow *win = ImGui::FindWindowByName(name);
         const bool sized = win != nullptr && win->AutoFitFramesX <= 0
                         && win->AutoFitFramesY <= 0;
@@ -4534,19 +3725,15 @@ void drawPartWindows(Game &g) {
         const float xlo = (float)vp->WorkPos.x, ylo = (float)vp->WorkPos.y;
         const float xhiW = xlo + (float)vp->WorkSize.x;
         const float yhiW = ylo + (float)vp->WorkSize.y;
-        /* Adjacent parts pick a few tens of pixels apart, so a second part
-           window lands almost exactly on the first and buries its buttons --
-           the player cannot see them, let alone press them. Try the asked-for
-           spot, then steps away from it, and take the first that clears every
-           other part window. Each other window is measured against where it
-           WILL be this frame (the spot we asked for, not last frame's Pos): two
-           windows resolving in the same frame must not step into each other's
-           move, which is how a one-pass layout oscillates. */
+        /* Adjacent parts sit tens of px apart, so a second window lands on the
+           first and buries its buttons: try the asked-for spot, then steps
+           away, first that clears every other. Others are measured against
+           where they WILL be this frame -- stepping into each other's moves is
+           how a one-pass layout oscillates. */
         struct Rect { float x, y, w, h; };
-        /* Collected once per window per frame, not inside the candidate loop: a
-           user-moved window's rect costs a name rebuild plus a
-           FindWindowByName, and there are 12 candidates to test. Reused buffer --
-           this pass runs every frame. */
+        /* Collected once per window per frame, not inside the candidate loop:
+           a user-moved rect costs a name rebuild plus FindWindowByName, and
+           there are 12 candidates. Reused buffer: this runs every frame. */
         static std::vector<Rect> others;
         others.clear();
         for(const PartSel &other : g.part_sels) {
@@ -4615,11 +3802,9 @@ void drawPartWindows(Game &g) {
                 // It grew into a neighbour, or hangs off the viewport: move it.
                 float px, py;
                 place(win->Pos.x, win->Pos.y, win->Size.x, win->Size.y, px, py);
-                /* A window taller than the work area cannot be moved into fit --
-                   place() clamps it back to the spot it is already at, and imgui
-                   gives it a scrollbar instead. Asking again every frame is a
-                   no-op imgui still has to pay for, so only ask when the spot
-                   actually changed. */
+                /* A window taller than the work area cannot be moved into fit:
+                   only ask when the spot actually changed, or every frame pays
+                   for a no-op. */
                 if(std::abs(px - win->Pos.x) > 0.5f
                    || std::abs(py - win->Pos.y) > 0.5f) {
                     ImGui::SetNextWindowPos(ImVec2(px, py), ImGuiCond_Always);
@@ -4628,14 +3813,10 @@ void drawPartWindows(Game &g) {
                 }
             }
         }
-        /* From here the body can fire a button that deletes a vehicle, and
-           dropVehicleRefs -> dropPartWindowsFor erases from part_sels. An erase
-           shifts what THIS index points at, so the slot can now hold another
-           part's selection: that is why the body re-reads live.ship/live.part
-           below and compares them against the (ship, part) it already resolved
-           instead of trusting the reference. The layout fields above are the only
-           fields this loop writes, and they are all written before a button can
-           fire. */
+        /* From here a button can delete a vehicle, and dropPartWindowsFor erases
+           from part_sels -- an erase SHIFTS what this index points at. The body
+           below re-reads live.ship/live.part and compares them against the
+           (ship, part) it resolved, instead of trusting the reference. */
         bool open = true;
             /* A successful pickup may have dropped an EARLIER part_sels entry, shifting what
                this loop indexes. */
@@ -4644,24 +3825,10 @@ void drawPartWindows(Game &g) {
            cut itself waits until the body is done -- it moves parts OUT of this hull's list,
            and every section under the port card indexes ship->parts[part]. */
         Part *undockHere = nullptr;
-        /* AlwaysAutoResize is not cosmetic. Without it imgui auto-fits a window
-           for the two frames after it opens and then FREEZES the size
-           (AutoFitFrames is set once, at creation -- imgui.cpp:6748). The content
-           here outgrows that first fit: a Board row for a kerbal who walks into
-           reach, a Store row under it, one line per finding a suit carries. The
-           overflow is not lost -- imgui gives a scrollbar (7989 gates it on
-           NoScrollbar only) -- but the row starts out of view, and the layout pass
-           above measures a window size that has stopped matching its content.
-           Measured on the 6-seat capsule: frozen at 284x479 while the content
-           grows from ~443 to ~530 px with six carried findings, so the bottom
-           button waits behind a scrollbar nobody asked for. To --ui-click, which
-           cannot scroll, that row does not exist at all: imgui does not register
-           an item that fails its clip test.
-           With the flag the window follows its content, and if the content cannot
-           fit the viewport imgui clamps the auto-fit to the work area (6887) and
-           the scrollbar comes back, so this is not a dead end. The cost is no
-           resize grip on these popups (imgui disables it for auto-resizing
-           windows, 7030); the layout pass above is what positions them. */
+        /* AlwaysAutoResize is not cosmetic: imgui FREEZES the size after the first
+           auto-fit, and the content outgrows it (Board/Store rows, findings). The
+           overflow scrolls, but --ui-click cannot scroll -- a clipped row does not
+           exist to it. Cost: no resize grip; the layout pass above positions them. */
         if(ImGui::Begin(name, &open, ImGuiWindowFlags_NoSavedSettings
                                    | ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::Text("Ship: %s", ship->displayName().c_str());
@@ -4685,21 +3852,11 @@ void drawPartWindows(Game &g) {
                             def->capacity[r],
                             resourceUnit((ResourceType)r));
             }
-            /* THE ENGINE ANSWERING FOR ITSELF (#1207). A jet that makes nothing has
-               always looked identical on this card whether it is choked past its own
-               nozzle, starved by its pump, out of fuel, or standing in a sky with no
-               oxidizer to burn -- four different situations, one row of zeros, and the
-               only way to tell them apart was to diff two flights. These are the
-               figures the drain's own jetEngine call left behind (Part::jetArmed*,
-               vehicle.cpp:ApplyThrust), so the card and the fuel gauge cannot disagree,
-               and the last field names the ceiling that won. Dashes until the law has
-               been asked about this engine: a hull that has never opened its throttle
-               has no answer, and inventing one would be a prediction, not a reading.
-               The mouth row is the other half of #1207: how much of this part's own
-               shadow the silhouette let the flow reach. The thrust law still meters
-               against the authored mouth at free-stream density wherever the part sits,
-               so a mouth reading 0% while the engine pushes is the inlet bill the ticket
-               is about -- visible at last, and pinned by [drag] JetA=. */
+            /* THE ENGINE ANSWERING FOR ITSELF (#1207): the figures the drain's own
+               jetEngine call left behind (Part::jetArmed*), so card and fuel gauge cannot
+               disagree; the last field names the ceiling that won. Dashes until asked --
+               an invented answer would be a prediction. The mouth row is the silhouette's
+               share of the shadow; the law still meters the authored mouth. */
             if(def->jet) {
                 const Part *jp = ship->parts[part];
                 if(jp->jetArmedBound != 0) {
@@ -4714,28 +3871,10 @@ void drawPartWindows(Game &g) {
                        def->jet_intake_area, 100.0 * jp->jetMouthFrac);
             }
             // --- aerodynamic surface (this part lifts, steers, or both) --------
-            /* #497: the angle-of-attack row belongs to EVERY surface with one, not
-               only to a steering part. #485 measures Part::aeroAlphaDeg/aeroQ for
-               each lifting part inside the lift loop itself (free there), so before
-               this the most direct way to ask "is THIS wing stalled" -- clicking the
-               wing -- answered nothing, while clicking an elevator answered it. The
-               deflection and trim rows stay steering-only: a wing has no travel.
-               Nothing here arms new measurement (tick.cpp arms the NEUTRAL control
-               surfaces, which cost a flow+frame their early-out skips); a lifting
-               part's angle is already recorded whenever there is air to measure it,
-               and dashes when there is not.
-               TRIM (#492): the standing command this surface is held at when the
-               stick is free -- what makes an airframe fly level untouched. Until now
-               the only way to offset a surface was to bolt it at an angle in the ship
-               def ("roll"), which is a build choice a pilot cannot reach, and which
-               needs the OPPOSITE number on each half of a mirrored pair. Here the
-               number means the same thing on both halves and on a canard: the law
-               resolves the sign per instance (drag.h::controlCommandFrac).
-               The deflection and angle rows are the point of showing this at all:
-               a trim slider with no angle readout next to it is a slider into the
-               void. The angle is #485's reading for THIS surface (its own mount and
-               its own bit of flow), and tick.cpp arms that recording while a part
-               window is open on a steering part. */
+            /* #497: the AoA row belongs to EVERY surface with one; deflection and trim
+               stay steering-only (a wing has no travel). TRIM (#492) is the standing
+               command when the stick is free -- the same number on both halves of a
+               mirrored pair; the law resolves the sign per instance (controlCommandFrac). */
             if(def->lift_area > 0.0 || def->isControlSurface()) {
                 ImGui::Separator();
                 if(def->isControlSurface()) {
@@ -4744,50 +3883,20 @@ void drawPartWindows(Game &g) {
                     ImGui::Text("Defl: %+.1f deg",
                                 glm::degrees(ship->parts[part]->controlDefl));
                 } else {
-                    /* The area the law bills, which the catalogue's convention makes
-                       worth stating out loud (#478: a wing's is its whole planform, a
-                       fin's is half its own). */
+                    /* The area the law bills: a wing's is its whole planform, a fin's
+                       half its own (#478). */
                     ImGui::Text("Lifting surface: %.2f m2", def->lift_area);
                 }
-                /* THE FLOW ROW AND THE WATTS ROW, held at 2 Hz (#734). Fixed cells stop
-                   the words after a number from walking; this stops the NUMBER itself
-                   from blurring, which it did badly in the air -- hundreds of watts per
-                   substep, four significant digits of flicker. An instrument's cadence
-                   because this is a thing the player READS, not steers by: the same
-                   reason a real panel puts attitude and rate on a fast needle and
-                   quantities, loads and temperatures on a slow digital readout. The
-                   navball and the altitude tape keep the frame rate; putting THEM here is
-                   how this idea gets reverted.
-                   Both rows publish together, and what publishes is the WORST-LOADED
-                   FRAME of the window, kept as one sample -- not four independent maxima,
-                   and not the frame that happened to land on the boundary. A plain 2 Hz
-                   sample ALIASES: a hull in a 3-4 Hz pitch mode (#680's turn) can read
-                   steady while it is pumping, and the spike is the one thing this row
-                   exists to catch. (A steam gauge averages instead, because a needle has
-                   inertia; avionics show a live value and a separate peak-hold.) Keeping
-                   q, Mach and AoA from that same frame is what lets the two rows be read
-                   against each other rather than against each other's timing.
-                   Display-side only, deliberately, and FRAME-SAMPLED: the pass stays
-                   per-substep, --drag-log and [surface] keep every substep, and the peak
-                   beside this number is the MODEL's, which sees every substep. This window
-                   sees one sample per frame, so at 100x warp it can miss a spike the peak
-                   keeps -- the peak, not this cell, is the figure of record. That is also
-                   what makes a held display fair: the truth is always reconcilable below.
-                   And the hold dies with its gate -- no aeroValid, no held number, and the
-                   window restarts so the first valid frame publishes at once. A sticky
-                   readout outlives the pass that fed it, which is #730's rails bug in a new
-                   place. The state sits on the PartSel for the same reason: see game.h.
-                   uiText, not ImGui::Text: like the air rows below, this IS the part's
-                   observable, so a case can assert what the player reads -- the dashed
-                   pair this gate prints on a card is pinned by ui/1115-a. */
+                /* THE FLOW AND WATTS ROWS at 2 Hz (#734): an instrument's cadence -- read,
+                   not steered by. What publishes is the WORST-LOADED FRAME as one sample
+                   (a plain 2 Hz sample aliases a 3-4 Hz pitch mode, #680); q/Mach/AoA ride
+                   it. Display-side only -- the model's peak is the record. The hold dies
+                   with its gate: a sticky readout is #730's rails bug in a new place. */
                 const Part *sp = ship->parts[part];
                 if(sp->aeroValid) {
-                    /* >=, not >: a wing at zero incidence bills nothing, and with a
-                       strict greater-than the hold never seeds, so the publish below
-                       would print an angle from nothing held. The maximum still wins
-                       (a thinner frame is not >= a fatter one), so the worst-loaded
-                       frame rule is untouched -- this only covers the interval where
-                       every frame bills nothing. */
+                    /* >=, not >: with a strict greater-than the hold never seeds on a
+                       wing that bills nothing, and the publish would print an angle from
+                       nothing held. The maximum still wins, so the rule is untouched. */
                     if(sp->aeroDragWatts >= live.holdWatts) {
                         live.holdWatts = sp->aeroDragWatts;
                         live.holdQ = sp->aeroQ;
@@ -4797,34 +3906,19 @@ void drawPartWindows(Game &g) {
                     }
                     if(ImGui::GetTime() >= live.nextRead) {
                         live.nextRead = ImGui::GetTime() + kReadSec;
-                        /* Mach here is THIS surface's own (#483's flow at its mount), not
-                           the ship's: a rotating airframe puts its two wings in different
-                           regimes. It is load-bearing since #543 A5 -- the same number
-                           corrects this surface's slope -- and since A5b it is also what
-                           bills the wave drag, so when a surface's bill jumps this is the
-                           row that says why.
-                           The dash is #732's: this part is on the row because the air is
-                           billing it, and a plate broadside to the flow has no usable lift
-                           frame to quote an incidence against. Answering 0.0 deg there is
-                           an invented angle -- drag.h says so outright -- while q, Mach and
-                           the watts need only the flow, so they keep printing at the moment
-                           this surface spends the most. */
-                        /* The row's cell grammar lives in partFlowRow (widths from
-                           kAlphaCellChars, the #1058 mono-column rule); the trip-wire
-                           stays here at the buffer. */
+                        /* Mach is THIS surface's own (#483's flow at its mount): a rotating
+                           airframe puts its two wings in different regimes, and this number
+                           corrects the slope and bills the wave drag (#543). The dash is
+                           #732's: a broadside plate has no lift frame -- 0.0 deg invented. */
                         const int row_n = partFlowRow(
                             live.flowRow, sizeof live.flowRow, "AoA",
                             live.holdAngleOk, (double)live.holdAlpha,
                             true, live.holdQ, live.holdMach);
                         assert(row_n > 0 && row_n < (int)sizeof live.flowRow);
-                        /* The watts the air is taking off this surface (#730) -- its form
-                           drag plus the induced price of its lift. Not a temperature: no
-                           material property sits behind it, and most of these watts leave in
-                           the wake. The peak is the worst substep since the ship last went
-                           on rails -- the rails clear is the ONLY clear (#730: a warp rides
-                           the rails, an atmosphere exit does not, which is why the peak can
-                           outlive a vacuum stretch beside dashes) -- so it can only ever
-                           read >= the held figure beside it. */
+                        /* The watts the air takes off this surface (#730): form drag plus
+                           the induced price of its lift -- not a temperature. The peak is
+                           the worst substep since the ship last went on rails (the rails
+                           clear is the ONLY clear), so it reads >= the held figure. */
                         const int wrow_n = partPowerRow(live.wattsRow, sizeof live.wattsRow,
                                                         true, live.holdWatts,
                                                         sp->aeroDragWattsPeak);
@@ -4836,13 +3930,9 @@ void drawPartWindows(Game &g) {
                 } else {
                     live.holdWatts = 0.0;
                     live.nextRead = 0.0;
-                    /* No flow to have an angle at (vacuum, or sitting still in air), so
-                       every field dashes -- and the dashed pair is the SAME two rows the
-                       live block publishes (row count is part of the layout; #1113
-                       un-collapsed this fallback), cells spelled by the same helpers so
-                       nothing reflows at the air boundary (#1058). The peak keeps its
-                       number: it outlives a vacuum stretch (only rails clears it) and
-                       0.0 W is its honest answer when nothing ever billed. */
+                    /* No flow to have an angle at, so every field dashes -- but the SAME
+                       two rows as the live block (row count is layout, #1113), cells from
+                       the same helpers (#1058). The peak keeps its number: 0.0 W is honest. */
                     const int rn = partFlowRow(live.flowRow, sizeof live.flowRow,
                                                "AoA", false, 0.0, false, 0.0, 0.0);
                     assert(rn > 0 && rn < (int)sizeof live.flowRow);
@@ -4853,13 +3943,9 @@ void drawPartWindows(Game &g) {
                     uiText("%s", live.wattsRow);
                 }
                 if(def->isControlSurface()) {
-                    /* The slider's range is not the clamp. Ctrl+click turns any slider
-                       into a text box and imgui leaves typed input unclamped unless
-                       AlwaysClamp is asked for (imgui.h:694); the float cast of a double
-                       travel can also sit a hair above it. Both end up in the law and in
-                       the save, so the value goes through PartDef::clampTrim -- the same
-                       rule the ship-def loader enforces by throwing (shipdef.cpp) and the
-                       save loader by clipping (save.cpp). */
+                    /* The slider's range is NOT the clamp: Ctrl+click typing is unclamped
+                       without AlwaysClamp, and the float cast can sit a hair above. Both
+                       reach the law and the save, so it goes through clampTrim. */
                     const double limit = glm::degrees(def->max_deflection);
                     float trim = (float)ship->parts[part]->trimDeg;
                     if(ImGui::SliderFloat("Trim", &trim, -(float)limit, (float)limit,
@@ -4869,56 +3955,27 @@ void drawPartWindows(Game &g) {
                 }
             }
             // --- hull form drag (this part is body: it pays inside the ship's bill) --
-            /* #1090: the union silhouette bills the whole ship at once (#463), but
-               the #945 partition keeps the score by part, and #1090 carries that
-               score onto the Part every billed substep, chart HITS included. This
-               is the row that answers "what does this spare tank in front of the
-               capsule cost, and does the capsule shelter it?": the visible CREDIT,
-               not the part's own projection, is what the ship pays with, and a
-               sheltered part's credit is exactly zero -- which is the same fact the
-              OSP_SHIP_DUMP audit's visA column showed one flag away. Same 2 Hz
-               cadence as the surface rows (#734), but the worst-frame choice is
-               HULL-level (#1114): the window and its publish live on the ship
-               (Vehicle::hflow), not on the PartSel the surface block uses. The
-               blocks are disjoint (a part is a surface or a body, never both),
-               so one window prints at most one flow row and one watts row. The
-               gate mirrors the law's own skip list: no hull vertices, no row. */
+            /* #1090: this part's VISIBLE CREDIT in the ship's form-drag bill -- not its
+               own projection; a sheltered part's credit is exactly zero. Same 2 Hz as
+               the surface rows, but the worst-frame window lives on the HULL
+               (Vehicle::hflow, #1114). Gate mirrors the law's skip list: no hull
+               vertices, no row. */
             if(!isAeroSurface(def->lift_area, def->control_area)
                && ship->parts[part]->body != nullptr
                && !ship->parts[part]->body->hullVerts.empty()) {
                 ImGui::Separator();
                 const Part *hp = ship->parts[part];
-                /* lastDragAlphaValid is the ship's own "this bill had a flow" flag;
-                   onRails rides beside it because no aero pass runs there at all --
-                   the form fields are zeroed for the same reason (vehicle.cpp), and
-                   a live gate over dead fields is the stale-figure bug #730 caught.
-                   #1113: the block took the surface block's three-row shape -- the
-                   credit (Form), the hull's flow (Hull AoA / q / Mach), and the
-                   watts with their peak. Dashes, never missing fields: the same
-                   THREE rows print gated off, cells held at the live widths, so
-                   crossing the air boundary reflows nothing (#1098's family) and a
-                   peak that outlived a vacuum stretch (only rails clears it) keeps
-                   printing where the live figure dashes. */
+                /* lastDragAlphaValid is the ship's "this bill had a flow" flag; onRails
+                   rides beside it because no aero pass runs there -- a live gate over
+                   dead fields is the stale-figure bug #730 caught. Dashes, never missing
+                   fields: the same three rows print gated off (#1098 family). */
                 if(ship->lastDragAlphaValid && !ship->onRails) {
-                    /* #1114: ONE sample per HULL. The window, the publish tick
-                       and the published figures live on the hull (Vehicle::
-                       hflow), not per card: card-local holds printed two q's
-                       for one hull (572 vs 455 Pa on this skiff), a ship-level
-                       figure cannot have per-card windows, and a card opened
-                       mid-window can never see frames that predate it. The
-                       first body card drawn in a frame advances the window and
-                       the publish (updFrame guard); every card, opened whenever,
-                       prints the SAME published sample -- the frame the hull
-                       billed hardest, WITH each part's columns of that same
-                       frame, so the three rows still multiply back card by card.
-                       Publishes are grid-aligned (kReadSec) and the first
-                       publish of a fresh window carries only the frames the
-                       ship has had a card open for -- every card quotes that
-                       same partial window, so agreement never depends on when
-                       a card opened. Frame-sampled on the HULL criterion, so
-                       #734's warp caveat applies the same way here: one sample
-                       per frame, and a sheltered part's own worst lives in its
-                       peak cell, not in this card's current one. */
+                    /* #1114: ONE sample per HULL, on Vehicle::hflow -- card-local holds
+                       printed two q's for one hull, and a card opened mid-window can
+                       never see earlier frames. The first body card drawn in a frame
+                       advances the window; every card prints the SAME published sample.
+                       Frame-sampled, so #734's warp caveat applies; a sheltered part's
+                       own worst lives in its peak cell. */
                     Vehicle::HullFlowPub &hf = ship->hflow;
                     const unsigned long long frame =
                         (unsigned long long)ImGui::GetFrameCount();
@@ -4926,11 +3983,9 @@ void drawPartWindows(Game &g) {
                     if(hf.updFrame != frame) {
                         hf.updFrame = frame;
                         if(hf.winVis.size() != nparts) {
-                            /* A pickup or a separation changed the hull: a
+                            /* A pickup or separation changed the hull: a
                                half-window of the OLD geometry is not a sample
-                               of this one, so the WHOLE window starts over --
-                               scalars included, so a stale worst flow can
-                               never pair with zeroed columns. */
+                               of this one, so the WHOLE window starts over. */
                             hf = Vehicle::HullFlowPub{};
                             hf.updFrame = frame;
                             hf.winVis.assign(nparts, 0.0);
@@ -4966,41 +4021,29 @@ void drawPartWindows(Game &g) {
                             hf.worstW = 0.0;   // the window starts over with the publish
                         }
                     }
-                    /* The prints below index five vectors by `part`: the swap
-                       keeps them one size, and the publish (or a geometry
-                       reset) has just sized them to THIS hull. Asserted rather
-                       than assumed (#1114 review). */
+                    /* The prints below index five vectors by `part`, sized to THIS
+                       hull by the publish or a geometry reset: asserted, not assumed. */
                     assert(hf.pubVis.size() == nparts && hf.pubCdA.size() == nparts
                            && hf.pubWatts.size() == nparts
                            && hf.pubSideRefused.size() == nparts
                            && hf.pubSideCdA.size() == nparts);
-                    /* The cd cell is the credit over its own area -- and a fully
-                       sheltered part has neither, so it dashes rather than
-                       inventing a 0.00 coefficient for air that never reached
-                       it. Fixed cells for the same reason as the AoA column
-                       above (#1058): a mono font makes width a column. */
+                    /* cd is the credit over its own area; a fully sheltered part has
+                       neither, so it DASHES rather than inventing a 0.00 for air
+                       that never reached it. Fixed cells (#1058). */
                     char cdCell[6];
                     if(hf.pubVis[part] > 1e-6) {
                         const int n = snprintf(cdCell, sizeof cdCell, "%4.2f",
                                                hf.pubCdA[part] / hf.pubVis[part]);
-                        /* == 4, not < 6: the row's column claim, and partCd +
-                           the high-Mach wave term stay well under 10 -- if this
-                           ever trips, the row's fixed cells are the thing that
-                           broke, not the number. (#1113 review) */
+                        /* == 4, not < 6: the row's column claim. If this trips,
+                           the fixed cells broke, not the number. */
                         assert(n > 0 && n == 4);
                     } else {
                         memcpy(cdCell, "   -", 5);
                     }
                     /* #1105's two cells, cdCell's discipline: formatted into their own
-                       buffers so the assert can test the COLUMN rather than only that the
-                       joined row fit -- a value that outgrows its cell shifts every column
-                       to its right while snprintf still reports success. refused is a
-                       fraction (visible area can never exceed a part's own projection), so
-                       0.0..100.0 fits %5.1f exactly and a trip means the fraction escaped
-                       the union, not that the format ran out of room. sideCdA has %6.2f =
-                       999.99 m2: no single part can bill more than the ship's SideCdA=,
-                       which peaks near 47 m2 on the 947 ascent (case 947-a), so the column
-                       carries real headroom. */
+                       buffers so the assert tests the COLUMN -- a value that outgrows its
+                       cell shifts the columns right while snprintf still succeeds.
+                       `hides` is a 0..100 fraction; `side` cannot exceed the ship's own. */
                     char hideCell[kFormHideCellChars + 1];
                     const int nh = snprintf(hideCell, sizeof hideCell, "%*.*f",
                                             kFormHideCellChars, 1,
@@ -5017,17 +4060,10 @@ void drawPartWindows(Game &g) {
                                            kFormVisCellChars, 2, hf.pubVis[part],
                                            cdCell, hideCell, sideCell);
                     assert(n > 0 && n < (int)sizeof live.formRow);
-                    /* "Hull AoA", deliberately not "AoA": it is the airframe's
-                       measured angle -- the very one this part's union credit
-                       was billed at (#463 keys the AREA to the hull flow; same
-                       number --drag-log and SURFACE print) -- and a tank card
-                       must not claim a part-local incidence (#732 invented
-                       nothing; there is no part-local angle to print). q and
-                       Mach come from the bill's own flow, lfCp at the cp
-                       (#486), so the three rows multiply together:
-                       drag power == drag_cd x q x |vp| x cd x vis -- all of it
-                       from the published frame, which is one hull frame for
-                       every card (#1114). */
+                    /* "Hull AoA", not "AoA": the airframe's measured angle -- a tank
+                       card must not claim a part-local incidence, and there is none to
+                       print (#732). q/Mach come from the bill's own flow, so the three
+                       rows multiply back: power == drag_cd x q x |vp| x cd x vis. */
                     const int n2 = partFlowRow(live.formFlowRow,
                                                sizeof live.formFlowRow,
                                                "Hull AoA", true,
@@ -5048,18 +4084,9 @@ void drawPartWindows(Game &g) {
                        keep their numbers exactly as the card's live peak does. */
                     ship->hflow.worstW = 0.0;
                     ship->hflow.nextRead = 0.0;
-                    /* Every field dashes, no field disappears, and the dashed row
-                       count matches the live one: the old one-row Form fallback
-                       reflowed the card at the air boundary (the #1098 family --
-                       the surface block carried the same bug two rows up). The
-                       cells come from the same helpers and constants the live rows
-                       use -- kFormVisDash, kFormHideDash and kFormSideDash are
-                       static_asserted to the live %*.*f widths, the watt dash is
-                       wattCell's own valid spelling. The peak keeps its number
-                       (0.0 W is a real answer, and on rails where it was cleared
-                       the number says so plainly). Spellings and row counts pinned
-                       by ui/1115-a (above the air -- the pad is windy, so it
-                       prints the live trio). */
+                    /* Every field dashes, none disappears, and the dashed row count
+                       matches the live one (#1098 family): cells from the same
+                       static_asserted constants. The peak keeps its number. */
                     const int n = snprintf(live.formRow, sizeof live.formRow,
                                            "Form: %*s m2 visible  cd %4s  "
                                            "hides %*s%%  side %*s m2",
@@ -5117,12 +4144,9 @@ void drawPartWindows(Game &g) {
                 } else {
                     ImGui::Text("(switch to a controllable ship to use this port)");
                 }
-                /* #1265: a port that is ALREADY a joint. The U key peels the OUTERMOST seam
-                   and leaves the controls where they were, so in a pre-docked pair or a
-                   three-hull train there was no way to choose WHICH joint opens, nor which
-                   hull the player ends up flying. This row names the joint the clicked part
-                   itself forms, and the cut below follows the part: click the near port and
-                   you stay put, click the far one and you get the hull that just came off. */
+                /* #1265: a port that is ALREADY a joint. U peels the OUTERMOST seam only;
+                   this row names the joint the clicked part forms -- control follows the
+                   port: near port stays put, the far one gives the hull that came off. */
                 const int seamIdx = ship->seamAt(ship->parts[part]);
                 if(seamIdx >= 0) {
                     ImGui::Separator();
@@ -5137,14 +4161,10 @@ void drawPartWindows(Game &g) {
             // A seat gets an EVA button; a walking kerbal in boarding range gets Board.
             if(def->crew_capacity > 0) {
                 ImGui::Separator();
-                /* A seat is this capsule's occupant (part.h): a suit Part parked
-                   in it, not a Kerbal vehicle. The slot loop below iterates
-                   `seats` in place rather than compacting it into a vector:
-                   this window redraws every frame for every capsule, and the
-                   snapshot was allocated only to count the rows and name the
-                   first one (#291). A button that fires can empty a slot, but
-                   each iteration re-reads its own slot, and an EVA hands the
-                   suit to the kerbal it just minted, so it stays alive. */
+                /* A seat is a suit Part parked in the capsule (part.h), not a Kerbal
+                   vehicle. The loop iterates `seats` in place -- no per-frame snapshot
+                   (#291) -- and re-reads its own slot each iteration; an EVA hands the
+                   suit to the kerbal it minted, so it stays alive. */
                 Part *firstSuit = nullptr;
                 ImGui::Text("Crew: %d / %d", ship->parts[part]->seatCount(),
                             def->crew_capacity);
@@ -5166,11 +4186,9 @@ void drawPartWindows(Game &g) {
                                     at.y + ImGui::GetTextLineHeight() * 0.5f),
                              dotr, suitComplexion(suit));
                     ImGui::Text("  %s", seatName(suit).c_str());
-                    /* The ## id is not decoration: PushID(suit) already gives each
-                       row its own imgui id, but the test engine registers the
-                       LABEL, so N seats registered N identical "EVA"s and no seat's
-                       button could be addressed at all (#326). The suffix is hidden
-                       on screen, and it names the slot a player reads top-down. */
+                    /* The ## id is not decoration: PushID gives imgui ids, but the
+                       test engine registers the LABEL -- N seats registered N
+                       identical "EVA"s and none was addressable (#326). */
                     snprintf(btn, sizeof(btn), "EVA##eva%zu", slot);
                     if(ImGui::SmallButton(btn)) {
                         g.kerbalEVA(suit);
@@ -5229,11 +4247,9 @@ void drawPartWindows(Game &g) {
                                        >= def->crew_capacity);
                     const bool boardable = g.canBoard(k, ship, part);
                     ImGui::PushID(k);
-                    /* A walker wears the same shade as a seated one, and
-                       eva.h: profile() is what owns that identity -- the suit
-                       part is the walker's root, but that is eva.h's fact to
-                       keep. Same two-space indent as the seat rows, so the dot
-                       costs no layout. */
+                    /* A walker wears the same shade as a seated one: eva.h's
+                       profile() owns that identity. Same two-space indent as the
+                       seat rows, so the dot costs no layout. */
                     const KerbalProfile *who = k->profile();
                     const float dotr = ImGui::GetFontSize() * 0.28f;
                     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -5246,11 +4262,9 @@ void drawPartWindows(Game &g) {
                     ImGui::Text("  %s (%.1f m)%s", k->displayName().c_str(), dist,
                                 full ? "  (capsule full)" : "");
                     ImGui::BeginDisabled(!boardable);
-                    /* Same reason as the seat rows: PushID(k) makes the imgui id
-                       unique but the test engine registers the LABEL, so two
-                       kerbals in reach drew two indistinguishable "Board"s
-                       (#326). The hidden id names the kerbal, which also lets a
-                       case pin WHO it let in. */
+                    /* Same reason as the seat rows: the test engine registers the
+                       LABEL, so two kerbals in reach drew two indistinguishable
+                       "Board"s (#326). The hidden id names the kerbal. */
                     /* std::string rather than a fixed buffer: the roster puts no
                        limit on a name (crew.cpp:64), and a truncated hidden id
                        would put two walkers back under one label. */
@@ -5259,27 +4273,17 @@ void drawPartWindows(Game &g) {
                     ImGui::EndDisabled();
                     if(boardClicked) {
                         g.kerbalBoard(k, ship, part);
-                        /* Boarding DELETES the walking vehicle: what survives is
-                           its suit Part, now parked in the capsule as a seat
-                           (part.h). So `k` is dangling from here on and nothing
-                           below may read it -- the Store block right after this
-                           reads k->parts, which is exactly the use-after-free
-                           the ASan report named. free_ks still holds the pointer,
-                           but freeKerbalsInto refills it before anything reads
-                           it again. The delete also drops part-window entries for
-                           the walker, which shifts this loop's vector, so stop
-                           the frame here and let the windows redraw. */
+                        /* Boarding DELETES the walking vehicle: `k` is dangling
+                           from here on and nothing below may read it. The delete
+                           also shifts this loop's vector, so stop the frame and
+                           let the windows redraw. */
                         worldChanged = true;
                         ImGui::PopID();
                         break;
                     }
-                    /* Store (the dance deposit). Offered whenever this capsule can
-                       take findings at all: hiding the button on a refusal would
-                       leave a player holding a sample with no visible way to
-                       deposit it, so the refusal is a greyed button plus the
-                       reason. Inside the canReceive branch the only way
-                       canMoveExperiment can still refuse is canHold -- reach was
-                       established by the loop above -- so the note is exact. */
+                    /* Store is offered whenever this capsule can take findings: a
+                       refusal is a greyed button plus the reason, never a hidden
+                       button. Inside canReceive the only refusal left is canHold. */
                     if(!k->parts.empty()) {
                         const std::vector<Experiment> &held =
                             k->parts[0]->experiments;
@@ -5303,11 +4307,8 @@ void drawPartWindows(Game &g) {
                                                         " holds that finding)");
                                 }
                                 ImGui::BeginDisabled(!storable);
-                                /* Addressable by WHO deposits: two walkers in
-                                   reach draw two of these, and #323 asks for the
-                                   name in the visible label too. The hidden id
-                                   fixes the test half without deciding that copy
-                                   question. */
+                                /* Addressable by WHO deposits (#323): two walkers
+                                   in reach draw two of these. */
                                 const std::string store
                                     = "Store  (into capsule)##store_" + k->displayName();
                                 const bool storeClicked
@@ -5325,15 +4326,10 @@ void drawPartWindows(Game &g) {
                 if(!anyInRange) {
                     ImGui::Text("  (no one in reach to board or store)");
                 }
-                /* #1276: ground services. This is the hull-level button on the
-                   capsule card, next to the other things you do to a crewed
-                   hull rather than to one part. It is drawn whether or not the
-                   hull is standing at a pad, like Recover in the ESC hub: the
-                   rule and its reason live in Game::refuelAtPad, which answers
-                   false and toasts which half failed, so the card never has to
-                   re-derive "am I at an airfield" and get a different answer
-                   than the instruments do. No worldChanged: a fill moves fluid,
-                   not parts. */
+                /* #1276: ground services, drawn whether or not the hull is at a pad:
+                   the rule lives in Game::refuelAtPad (answers false and toasts
+                   which half failed), so the card never re-derives "am I at an
+                   airfield". No worldChanged: a fill moves fluid, not parts. */
                 ImGui::Separator();
                 if(ImGui::SmallButton("Refuel ship##refuel")) {
                     g.refuelAtPad(ship);
@@ -5358,14 +4354,10 @@ void drawPartWindows(Game &g) {
             if(!def->experiment_family.empty()) {
                 Part *pod = ship->parts[part];
                 ImGui::Separator();
-                /* THE GAUGE (#665, #667): what this part reads where it is bolted,
-                   whether or not anyone has run an experiment with it. WHICH half of
-                   the air it reads is the family's business (experiments.json
-                   "measures"), so the row follows the part rather than the code.
-                   Vehicle::airReadingAt is the same read a run records, so the number
-                   on screen and the number on the finding this part writes cannot
-                   disagree. Kelvin first with Celsius as a gloss -- the System Atlas
-                   air rows' spelling; the SI-only version lives in formatMeasurement. */
+                /* THE GAUGE (#665, #667): what this part reads WHERE IT IS BOLTED,
+                   run or not. airReadingAt is the same read a run records, so the
+                   screen and the finding cannot disagree. Which air it reads is the
+                   family's business (experiments.json "measures"); K first, C gloss. */
                 const ExperimentDef *fam = defFor(def->experiment_family);
                 Vehicle::AirReading read;
                 if(fam != nullptr && !fam->measures.empty()
@@ -5378,21 +4370,16 @@ void drawPartWindows(Game &g) {
                         uiText("Air temp: %.1f K (%.1f C)", read.temp,
                                celsiusOf(read.temp));
                     } else {
-                        /* No air here, so there is no air temperature to read. The
-                           dash is --drag-log's own spelling for this (T=-, when
-                           airDensity says there is nothing), not a value: 0 K is what
-                           drag.h answers for "no air", and a window that prints it as
-                           a measurement claims the coldest number in the game.
-                           A barometer has no such problem -- 0 kPa IS what a
-                           barometer reads in a vacuum. */
+                        /* No air, so no temperature: the dash is --drag-log's own
+                           spelling. Printing drag.h's 0 K as a measurement would
+                           claim the coldest number in the game. (A barometer reading
+                           0 kPa in vacuum is a real value.) */
                         uiText("Air temp: -");
                     }
                 }
-                /* The first seat on this ship (part.h): a seated kerbal is a suit
-                   Part parked in a capsule, and the provenance a pod records is a
-                   NAME, not a pointer. firstVehicleSeat, not vehicleSeats: this
-                   is redrawn every frame the window is open, and the whole list
-                   was allocated to name one runner (#291). */
+                /* The pod records a NAME, not a pointer. firstVehicleSeat, not
+                   vehicleSeats: this redraws every frame, and the whole list was
+                   allocated to name one runner (#291). */
                 Part *runnerSuit = firstVehicleSeat(ship);
                 std::string runner =
                     runnerSuit != nullptr ? seatName(runnerSuit) : "";
@@ -5466,15 +4453,10 @@ void drawPartWindows(Game &g) {
                     ImGui::PushID(item);
                     ImGui::Text("  %s  (%.1f kg)", in,
                                 item->effectiveMass());
-                    /* The hidden id is the row number, for the same reason as the
-                       seat rows (#326): PushID(item) gives each row its own imgui
-                       id, but the test engine registers the LABEL, so two stowed
-                       parts of one kind drew two indistinguishable "Drop"s. The
-                       index is what a player counts down the list, and unlike
-                       item->uid it is the same on every run. It is a SNAPSHOT
-                       index, though: dropItem erases from the live list, so rows
-                       already drawn this frame keep their pre-drop numbers and only
-                       renumber next frame. */
+                    /* The hidden id is the row number, same reason as the seat rows
+                       (#326): the test engine registers LABELs. It is a SNAPSHOT
+                       index -- rows drawn before a drop keep their numbers until
+                       the next frame. */
                     char drop_id[32];
                     snprintf(drop_id, sizeof(drop_id), "Drop##drop_%zu", ii);
                     if(ImGui::SmallButton(drop_id)) {
@@ -5484,11 +4466,9 @@ void drawPartWindows(Game &g) {
                 }
                 // Free item ships in range: a Pick up button each (a crewed ship is not stowable).
                 bool anyInRange = false;
-                /* Walked by index because a successful "Pick up" deletes a
-                   vehicle, and a delete erases it from the live list. The loop
-                   stops there rather than continuing over a shifted index: the
-                   window redraws next frame anyway, which is what `worldChanged`
-                   is for. */
+                /* Walked by index because a successful "Pick up" deletes a vehicle
+                   from the live list: the loop stops there rather than continuing
+                   over a shifted index (`worldChanged` redraws next frame). */
                 bool stowed = false;
                 for(size_t ni = 0; ni < vehicles.size() && !stowed; ni++) {
                     Vehicle *v = vehicles[ni];
@@ -5506,10 +4486,9 @@ void drawPartWindows(Game &g) {
                     ImGui::PushID(v);
                     ImGui::Text("  %s (%.1f m, %.1f kg)", v->name.c_str(),
                                 dist, v->getMass());
-                    /* Named by the cargo ship, same reason as "Drop" above: two
-                       free items in range drew two indistinguishable "Pick up"s.
-                       Ship names are deduped on spawn (dedupVehicleName), and a
-                       std::string keeps a long name from truncating onto another. */
+                    /* Named by the cargo ship, same reason as "Drop": two free
+                       items drew two indistinguishable "Pick up"s. Names are
+                       deduped on spawn; std::string avoids truncating onto another. */
                     const std::string pick = "Pick up##pick_" + v->name;
                     if(ImGui::SmallButton(pick.c_str())) {
                         // Picking up the ship you are flying leaves orbit-view -- hand the player back to
@@ -5528,12 +4507,9 @@ void drawPartWindows(Game &g) {
                 }
             }
         }
-        /* The undock the port card asked for, deferred to here on purpose: the cut moves
-           parts out of this hull's list, so the crew/science/inventory sections above would
-           have indexed ship->parts[part] against a list that just shrank. Doing it after
-           the body means this frame draws once more against the old world -- which is what
-           the pick-up path already does -- and undockAt drops this hull's part windows, so
-           the window is gone next frame either way. */
+        /* The port card's undock, deferred on purpose: the cut moves parts OUT of this
+           hull's list, so the sections above would index a shrunken list. undockAt
+           drops this hull's part windows, so the window is gone next frame either way. */
         if(undockHere != nullptr) {
             g.undockAt(undockHere);
             worldChanged = true;
@@ -5559,11 +4535,9 @@ void drawPartWindows(Game &g) {
 static const glm::dvec3 kFocusEast(1.0, 0.0, 0.0);
 
 /* The orbit map's plane for one combo slot: a normal in the focus's inertial frame
-   plus the screen-x reference (zero length = let OrbitMap derive the basis). Both maps
-   and --map-dump go through here, so the slots cannot drift apart (#173). The normals
-   come from uiRefPlane -- the same call the Inc/LAN/LPe readout and the 3D plane
-   overlay build -- so the picture and the numbers cannot drift either; only the
-   screen-x pin is the map's own. */
+   plus the screen-x reference (zero length = OrbitMap derives the basis). Both maps
+   and --map-dump go through here, and the normals come from uiRefPlane -- so the
+   slots, the picture and the numbers cannot drift apart (#173). */
 static void mapPlaneBasis(Frame *focusFrame, const glm::dvec3 &orbit_pos,
                           const glm::dvec3 &orbit_vel, bool have_ship, int mode,
                           const glm::dvec3 &target_hat,
@@ -5577,39 +4551,27 @@ static void mapPlaneBasis(Frame *focusFrame, const glm::dvec3 &orbit_pos,
         return;
     }
     /* A radial state's h is arithmetic noise, and a zero normal would send
-       OrbitMap::setPlane off its canonical branch: read the rail plane there,
-       as this function always has. */
+       OrbitMap::setPlane off its canonical branch: read the rail plane there. */
     plane_n = uiRefPlane(focusFrame,
                          hl > 1e-9 ? h / hl : glm::dvec3(0.0, 1.0, 0.0),
                          target_hat, mode).n_hat;
-    /* Screen-x pinned to the focus frame's +X in every slot (#185). Unpinned, a
+    /* Screen-x pinned to the focus frame's +X in every slot (#185): unpinned, a
        focus far off the system plane pushed setPlane off its canonical branch
-       onto the node line and this slot's screen-east disagreed; the Orbital slot
-       has the same problem as its normal approaches the rail normal. The AN/DN
-       markers are world-space points projected through px(), so they do not
-       need the screen-x axis to point at the node. This is a SCREEN
-       choice, not the readout's zero longitude: LAN measures from
-       equator_orient * +X, where the pole leans (uiRefPlane). */
+       and screen-east disagreed. A SCREEN choice, not the readout's zero
+       longitude -- LAN measures from equator_orient * +X (uiRefPlane). */
     plane_x = kFocusEast;
 }
 
-/* The map's AN/DN markers: where the drawn orbit crosses the plane the map is
-   showing, so they move with the Map plane combo. Green ring = ascending (the
-   orbit leaves the far side of the plane there), red = descending. Rings, not
-   filled dots: the apside markers are dots on the same curve and the two must
-   not read as one glyph. The hues live in constants.h because the 3D plane
-   overlay marks the same two points and must not disagree. orbit.h's
-   orbitNodePoints shares the HUD's node gate, so a marker here and a dashed
-   LAN there cannot disagree. */
+/* AN/DN markers: rings, not dots -- the apside markers are dots on the same
+   curve and must not read as one glyph. Hues in constants.h: the 3D plane
+   overlay marks the same two points. */
 static const ImVec4 kColNodeAn(kNodeAnRgb[0], kNodeAnRgb[1], kNodeAnRgb[2], 1.0f);
 static const ImVec4 kColNodeDn(kNodeDnRgb[0], kNodeDnRgb[1], kNodeDnRgb[2], 1.0f);
 
 static void drawMapNodes(OrbitMap &map, ImDrawList *dl, const OrbitElements &o,
                          double mu) {
-    /* map.n rather than the caller's plane_n: setPlane normalized it, and the
-       helper's sin(inc) floor only means what the HUD's gate means for a unit
-       normal. Uninitialized points stay zero, so a missed bit cannot draw a
-       marker at the focus. */
+    /* map.n, not the caller's plane_n: setPlane normalized it, and the helper's
+       sin(inc) floor only means what the HUD's gate means for a unit normal. */
     glm::dvec3 an(0.0), dn(0.0);
     const int got = orbitNodePoints(o, map.n, mu, an, dn);
     if(got & kNodeAn) {
@@ -5620,26 +4582,15 @@ static void drawMapNodes(OrbitMap &map, ImDrawList *dl, const OrbitElements &o,
     }
 }
 
-/* Fit a map view to a body and the ship orbiting it: the fit radius is the
-   orbit's farthest reach -- apoapsis on an elliptic conic, the current radius
-   once the conic is open (escaping, or a degenerate radial state),
-   floored at the body's own radius -- and that radius is kMapFitRadiusPx
-   pixels. So a low orbit opens framed on the orbit and a landed ship opens
-   framed on the planet.
-   Both maps call it every draw with their focus, which makes it a no-op unless
-   the focus changed: a new body or a new ship refits, "Reset view" forces it.
-   A framing the player has wheeled or panned is theirs to keep -- the fit is
-   only the view a focus opens with, and an orbit that changes under a maneuver
-   does not move the camera. */
+/* Fit radius: the orbit's farthest reach -- apoapsis, or the current radius on an
+   open conic -- floored at the body's radius. No-op unless the focus changed;
+   an orbit that changes under a maneuver does not move the camera. */
 static void fitMapView(MapState &m, TerrainBody &body, const ShipView *view,
                        bool force = false) {
     Vehicle *ship = view ? view->ship : nullptr;
-    /* The elements being fitted must describe an orbit around the body the caller is
-       framing, or the two maps' focus and snapshot can drift apart. Note what this
-       does NOT catch: m_parent is read live, so the right hull with a conic sampled
-       before its own SOI re-home passes silently. That half is safe by phase -- every
-       setSoi/switchFrames caller runs in the update pass, before the snapshot is
-       re-taken -- not by this check (#810). */
+    /* The elements must describe an orbit around the body being framed. NOT
+       caught: a conic sampled before its own SOI re-home passes -- safe by
+       phase (re-homes run in the update pass), not by this check (#810). */
     assert(!ship || ship->m_parent == &body);
     if(!force) {
         if(m.fit_body == &body && m.fit_ship == ship) { return; }
@@ -5704,22 +4655,18 @@ void drawUIMap(Game &g) {
            ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
             map_mode = (map_mode + 1) % 3;
         }
-        /* The focus, fitted before the trajectory sampling below reads map_scale
-           for its extent. A ship that changed SOI, or a switch to another ship,
-           arrives at a zoom that fits what is actually being looked at. With no
-           ship -- retired mid-frame, or a new game before its first launch -- frame
-           home, which is what the Tracking copy of this window already does (#810). */
+        /* Fitted before the trajectory sampling reads map_scale for its extent.
+           No ship (retired mid-frame, or a new game before first launch): frame
+           home, as the Tracking copy already does (#810). */
         TerrainBody *focus = ship ? ship->m_parent : g.home;
         fitMapView(g.map, *focus, &g.hud.view);
         const float avail_w = ImGui::GetContentRegionAvail().x;
         const float avail_h = ImGui::GetContentRegionAvail().y;
         const float isp = ImGui::GetStyle().ItemSpacing.y;
         const float legend_h = std::max(16.0f, ImGui::GetTextLineHeight());
-        // Controls sit ABOVE the map so they stay visible when the window is short.
-        // The legend row wraps, so reserve the rows it actually needs (see kMapLegend)
-        // -- but not more than the window can carry. The window is user-resizable and a
-        // narrow one can want more rows than it is tall; that would leave map_h at 0 and
-        // ##mapnav dead, so imgui clips the overflow instead.
+        // Controls above the map so they stay visible when the window is short.
+        // Legend rows clipped to what the window can carry: a narrow one can want
+        // more rows than it is tall, and map_h at 0 would leave ##mapnav dead.
         const float row_h = legend_h + isp;
         const float widget_h = ImGui::GetFrameHeight() + isp;
         int leg_rows = 1;
@@ -5821,10 +4768,8 @@ void drawUIMap(Game &g) {
                 // Centred on the row imgui will give this item, not on a literal: at
                 // --font-size 26 and up a fixed 8 px centre rides above the word.
                 const ImVec2 c(p.x + half, p.y + legend_h * 0.5f);
-                // Each glyph is the shape the map draws for this kind, at the size the
-                // legend can afford: your marker is an ink core inside a col_ship ring,
-                // ships/stations/apsides/bodies are filled dots, and xfer/minor are 1 px
-                // rails. A generic chip would name none of them.
+                // Each glyph is the shape the map draws for this kind, at the size
+                // the legend can afford: a generic chip would name none of them.
                 if(kind == kLegDot) {
                     dl->AddCircleFilled(c, half, col);
                 } else if(kind == kLegRing) {
@@ -5867,23 +4812,16 @@ void drawUIMap(Game &g) {
                 legend(kMapLegend[i].label, leg_col[i], kMapLegend[i].kind);
                 if(i + 1 < kMapLegendN) { ImGui::SameLine(); }
             }
-            /* Two walks of one greedy fit: legendRowsFor above reserves the rows, the live
-               cursor here draws them. The map surface's height came from the reservation,
-               so if the two part company -- a per-entry widget added to one and not the
-               other -- the controls slide over the map. That is #885 again at a bigger
-               font, so pin it rather than trust the comment. */
+            /* Two walks of one greedy fit: legendRowsFor reserves the rows, the live
+               cursor draws them. If they part company the controls slide over the
+               map (#885 at a bigger font), so pin it rather than trust the comment. */
             assert(drawn_rows == want_rows);
             // Map plane (half-width) + reset view.
-            /* The fourth slot orients the map into the TARGET window's target
-               orbit, so the map's dihedral is the plane change to it. It needs a
-               target, so picking one without a target is refused rather than
-               silently re-orienting the map. And the widget shows the plane the
-               map is ACTUALLY in (RefPlane::mode): when a target disappears under
-               the slot -- "none" in the TARGET window, or a vessel target that
-               lands, escapes or leaves the SOI -- the readout falls back to the
-               ecliptic and says "ecl", so the combo must not keep claiming
-               "Target orbit". The choice itself survives, and comes back with the
-               target. */
+            /* The fourth slot orients the map into the TARGET window's target orbit.
+               It needs a target, so picking one without is refused rather than
+               silently re-orienting. The widget shows the plane the map is ACTUALLY
+               in (RefPlane::mode), not the saved choice: a target that vanishes
+               falls back to the ecliptic. The choice itself survives. */
             static const char *kPlanes[] = { "Equatorial", "Ecliptic", "Orbital",
                                              "Target orbit" };
             ImGui::PushItemWidth(avail_w * 0.5f);
@@ -5954,10 +4892,9 @@ void drawUIMap(Game &g) {
             proj.drawRing(dl, center, soi_m, col, 1.0f);
         };
 
-        /* Everything the map draws is clipped to the map rect. The legend and the plane
-           combo sit ABOVE this in the same window, and an unclipped rail -- a 400 AU
-           comet needle reaches everywhere -- painted straight over them, which is also
-           why the two control rows need no opaque backing of their own. */
+        /* Everything the map draws is clipped to the map rect: the legend and plane
+           combo sit above it, and unclipped rails (a 400 AU comet needle reaches
+           everywhere) painted straight over them. */
         // Reused across frames (flush() empties it); cleared here too so a partial
         // frame can never leave a name for the next one.
         static thread_local MapLabelPass labels;
@@ -5974,8 +4911,6 @@ void drawUIMap(Game &g) {
         // surface-frame flip.
         draw_soi(glm::dvec3(0.0, 0.0, 0.0), focus->rot_frame->soi, shell_col);
 
-        // The atmosphere top (top() in meters above sea level) as a blue disk under the
-        // orbit line, with the same min-pixel floor as the body disk.
         // top() is metres above MEAN SEA, so the disk starts at the datum (#406).
         const double atmo_top = focus->surface.atmosphere.top();
         if(atmo_top > 0.0) {
@@ -5988,18 +4923,16 @@ void drawUIMap(Game &g) {
         labels.disc(focus_px, focus_r_px, col_body);
         // Tier 0: the focus is drawn in ink, so a name across it is ink on ink.
         labels.block(focus_px, focus_r_px, 0);
-        /* The lines end here: every body disc -- the star, every planet in the
-           catalogue, and the focus, which now covers the ship's own conic the way it
-           covers every other line -- lands as one solid layer, and the markers and
-           names drawn after it stay legible. */
+        /* Lines end here: every body disc lands as one solid layer, so the markers
+           and names drawn after it stay legible. */
         labels.flushDiscs(dl);
         const ImVec2 ship_px = proj.px(orbit_pos);
         dl->AddLine(focus_px, ship_px, ink, 1.0f);
         dl->AddCircleFilled(ship_px, 5.0f, ink);
         dl->AddCircle(ship_px, 8.0f, col_ship, 0, 1.5f);
-        labels.block(ship_px, 9.0f, kLabelShip);   // your marker keeps every name off
-        // it except the plan and the body you are orbiting, which sits under it at
-        // any planning zoom -- losing that one was costing Earth its own label.
+        // The ship's name is the one name it keeps: the orbiting body sits under it
+        // at any planning zoom.
+        labels.block(ship_px, 9.0f, kLabelShip);
         // Prograde (velocity) arrow.
         proj.drawArrow(dl, orbit_pos, orbit_vel, 24.0f, col_ship, 1.5f);
         // Apside markers only mean anything for a non-circular orbit.
@@ -6007,9 +4940,7 @@ void drawUIMap(Game &g) {
             if(have_peri) { proj.drawDot(dl, peri_p, 4.0f, col_apsis); }
             if(have_apo)  { proj.drawDot(dl, apo_p,  4.0f, col_apsis); }
         }
-        // AN/DN against the plane this map is showing: always drawn when the
-        // orbit is inclined to it, so picking "Target orbit" and reading where
-        // the two curves cross is a glance, not a calculation.
+        // AN/DN against the plane this map is showing.
         drawMapNodes(proj, dl, o, mu);
 
         // Every other ship in this body: its orbit (when closed) plus a dot + label. An escaping
@@ -6044,17 +4975,13 @@ void drawUIMap(Game &g) {
            platform a marker only (#872). After the discs, with the other markers. */
         drawMapStations(g, focus, proj, dl, view, map_scale, labels);
 
-        /* The solution belongs to the target the solve USED. xfer.target is the
-           IDENTITY it was computed for, so pairing it with the live selection
-           needs no row at all: clicking "none" clears the selection and the pair
-           stops matching in the same frame -- which is where the old index
-           pairing read xferTargets[-1] (#392).
-           And it belongs to the hull it was solved FROM: this line draws the leg
-           out of the CURRENT map position using the solve's departure velocity,
-           so a subject mismatch is a leg from one hull's place along another
-           hull's burn (#809). The windows paint before the map, so a switch made
-           in the imgui pass lands here with the solve still the old one --
-           select_vehicle drops it so this test never has to draw that. */
+        /* Paired on IDENTITY, not index: xfer.target is the identity the solve was
+           computed for, so clicking "none" stops the pair matching in the same frame
+           (index pairing read xferTargets[-1], #392). And xfer.subject: this line
+           draws the leg from the CURRENT map position with the solve's departure
+           velocity, so a subject mismatch is one hull's place along another's burn
+           (#809). select_vehicle drops the solve, so the test never draws the stale
+           window-pass case. */
         if(xfer.valid && xfer.target == planner.xfer_sel && xfer.subject == g.ship) {
             const TransferSolution &sol = xfer.sol;
             // Even-in-anomaly (not uniform-in-time) so the leg draws with an even outline.
@@ -6078,24 +5005,16 @@ void drawUIMap(Game &g) {
 }
 
 /* --- the flight recorder's window (#972) ---------------------------------
-   Step 1 built the sampler and the ring; this is the window that reads the ring.
-   Telemetry stays the debug half of #966 (F2, off the Windows panel, four
-   free-running plots; its text readouts moved to Game Debug in #1388). This is the
-   player's half: the flight they just flew, read as a profile rather than as a stream
-   of numbers.
-   Its own entry point, called after drawUIMap, because the layout anchors on the
-   map: BottomLeft is taken, so the graph runs to its right along the bottom. */
+   The player's half of telemetry: the flight just flown, read as a profile.
+   Anchors on the map (drawn after drawUIMap): BottomLeft is taken, so the graph
+   runs to its right along the bottom. */
 
-/* Each visible channel stretched onto its OWN min..max, which is what lets one
-   graph carry channels three decades apart in unit terms (an ascent touches
-   100 km of altitude, 30 kPa of q and 2.5 km/s of v). Nothing on the AXIS turns
-   0.7 back into 22 kPa, and nothing in a legend string can (kRecChans spells why);
-   #990 closes it from the other side, by anchoring a readout to one sample and
-   printing that sample's readings. Normalising means the ring's samples can no
-   longer be plotted where they lie, hence a getter rather than a strided
-   PlotLine -- and still no second buffer to drift away from the trace, which is
-   recorder.h's whole rule. The range itself comes from recorder.h's recExtent, so
-   the graph and its tests agree on what a channel's min/max means. */
+/* Each visible channel stretched onto its OWN min..max, which is what lets one graph
+   carry channels decades apart in units; nothing on the axis turns 0.7 back into
+   kPa (#990 anchors a readout to one sample instead). The ring's samples cannot be
+   plotted where they lie, hence a getter rather than a strided PlotLine -- and still
+   no second buffer to drift from the trace, recorder.h's whole rule. Ranges from
+   recorder.h's recExtent, so the graph and its tests agree. */
 struct RecNorm {
     const RecPoint *base;            // this span's first sample
     double RecSample::*get;          // the channel
@@ -6107,23 +5026,18 @@ struct RecNorm {
 static ImPlotPoint recNormPoint(int i, void *user) {
     const RecNorm &n = *(const RecNorm *)user;
     const double v = n.base[i].s.*(n.get);
-    /* A NaN reading stays NaN through this, and leaves both segments that touch it
-       undrawn -- the gap the trace's "-" claims, and why it happens two different ways
-       is spelled out where the line is drawn. SkipNaN would do the opposite. */
+    /* A NaN reading stays NaN and leaves both segments touching it undrawn -- the
+       gap the trace's "-" claims. SkipNaN would do the opposite. */
     return ImPlotPoint(n.base[i].sim_t, n.lo + (v - n.mn) * n.k);
 }
 
-/* One margin, both axes: x gets 2% of the flight the ring holds, y gets 2% of the
-   normalised height -- which, being normalised, is always exactly 1.0. A channel's
-   own min and max land on the axis ends, so without a margin the top and bottom of
-   every line draw half their width off the frame. Also the y span the readout's
-   marker line runs across (#990), since that is what the pinned axis limits are. */
+/* One margin, both axes (y is always exactly 1.0 when normalised): without it the
+   top and bottom of every line draw half their width off the frame. Also the y
+   span the readout's marker line runs across (#990). */
 static constexpr double kRecMargin = 0.02;
 
-/* The Recorder plot's frame rect, written every frame it draws and read by the
-   NEXT frame's gesture test. Frame-local rather than HudState because it is pixel
-   geometry of a window that may be closed, not anything the simulation or a save
-   can see. */
+/* The plot's frame rect, written every frame and read by the NEXT frame's gesture
+   test. Frame-local, not HudState: pixel geometry of a window that may be closed. */
 static ImVec2 gRecFrameMin = ImVec2(0.0f, 0.0f);
 static ImVec2 gRecFrameMax = ImVec2(0.0f, 0.0f);
 
@@ -6134,14 +5048,10 @@ static bool gRecPress = false;
 static ImVec2 gRecPressPos = ImVec2(0.0f, 0.0f);
 static float gRecWander = 0.0f;   // squared px, so no sqrt in the frame loop
 
-/* One fixed colour per channel index (#990). ImPlot picks a line's colour by ITEM
-   CREATION ORDER, so with the static labels kRecChans insists on, a channel
-   switched off and back on reappears in a different hue: the graph's colours then
-   depend on the order the player toggled things, and a readout row has nothing
-   honest to colour itself with. Pinning LineColor per channel index fixes the
-   legend swatch, the line and the readout row to one number.
-   Hues step by the golden ratio, so table neighbours -- v and vs, dv and dv_exp,
-   the four loss totals -- never land next to each other on the wheel. */
+/* One fixed colour per channel index (#990): ImPlot picks a line's colour by ITEM
+   CREATION ORDER, so toggling a channel off and back on would reappear in a
+   different hue. Hues step by the golden ratio so table neighbours never land
+   next to each other on the wheel. */
 static ImVec4 recChanColor(int i) {
     float r = 0.0f, g = 0.0f, b = 0.0f;
     ImGui::ColorConvertHSVtoRGB(std::fmod(i * 0.618034f, 1.0f), 0.62f, 0.92f, r, g, b);
@@ -6156,9 +5066,7 @@ static void recPrintPin(const RecRing &ring, int sel, const bool *vis) {
     char buf[512];
     int n = snprintf(buf, sizeof buf, "[recwin] pin t=%.2f", ring.at(sel).sim_t);
     /* snprintf reports the length it WANTED, so a truncating call leaves n past the
-       buffer and the next `buf + n` would be out of range. Clamp and stop; the only
-       way to reach it is 13 channels of wide readings in 512 B, and a line that runs
-       out mid-flight should still print what it got rather than nothing. */
+       buffer. Clamp and stop: a line that runs out mid-flight should still print. */
     if(n < 0 || n >= (int)sizeof buf) { n = (n < 0 ? 0 : (int)sizeof buf - 1); }
     for(int i = 0; i < kRecNumCh && n < (int)sizeof buf - 1; i++) {
         if(!vis[i]) { continue; }
@@ -6169,9 +5077,8 @@ static void recPrintPin(const RecRing &ring, int sel, const bool *vis) {
         n += w;
         if(n >= (int)sizeof buf) { n = (int)sizeof buf - 1; }
     }
-    /* key=value with no units, deliberately the trace file's own grammar: the units
-       are for the eye in the drawn rows, and a test comparing a printed number to a
-       trace row should not have to strip them. */
+    /* key=value with no units, deliberately the trace file's own grammar: a test
+       comparing a printed number to a trace row should not strip units. */
     printf("%s\n", buf);
 }
 
@@ -6188,10 +5095,8 @@ void drawUIRecorder(Game &g) {
         }
 
         /* What the ring holds, computed once for the frame: the runs the plot draws
-           and the chapter marks it draws over them. Asked before the controls, not
-           inside the plot branch, because the Pause print below reports the marks too
-           -- and a mark only means anything if it is inside the stretch the ring
-           holds, which is the one part of the chapter-mark claim a test can see. */
+           and the chapter marks over them. Asked before the controls because the
+           Pause print reports the marks too. */
         int idx[2], len[2];
         const int nspans = ring.spans(idx, len);
         double stage_xs[kRecMarkMax], seam_xs[kRecMarkMax];
@@ -6201,10 +5106,9 @@ void drawUIRecorder(Game &g) {
         if(ImGui::Button("Start")) {
             ring.clear();
             hud.rec_pinned = false;    // a fresh recording has nothing to hold still
-            /* Re-arms the run-clock baseline the RING samples carry (RecSample::t).
-               It is not what the graph counts: the plot's x is RecPoint::sim_t, so
-               Start empties the history without restarting the clock -- and the file
-               has its own baseline (rec.started_ms), which this does not touch. */
+            /* Re-arms the run-clock baseline the RING samples carry, not what the
+               graph counts (plot x is RecPoint::sim_t): Start empties history
+               without restarting the clock. */
             g.rec.ring_armed = false;
             g.rec.paused = false;
             printf("[recwin] start\n");
@@ -6218,10 +5122,8 @@ void drawUIRecorder(Game &g) {
         if(ImGui::Button(g.rec.paused ? "Resume" : "Pause")) {
             g.rec.paused = !g.rec.paused;
             /* n=/span= because "the hold froze the ring" is a claim about how much
-               flight the picture keeps, and span= in MISSION seconds is also the only
-               place the plot's x axis gets pinned now that the window opens with an
-               empty ring: a window counting the file's run-clock column would print
-               span=5s here, not the 4x worth of mission time the samples cover. */
+               flight the picture keeps; span= in MISSION seconds is the only place
+               the plot's x axis gets pinned now that an empty ring opens the window. */
             const double held = ring.count > 1
                               ? ring.at(ring.count - 1).sim_t - ring.at(0).sim_t : 0.0;
             printf("[recwin] paused=%d n=%d span=%.0fs marks=%d+%d\n",
@@ -6240,12 +5142,9 @@ void drawUIRecorder(Game &g) {
            dragging the graph gives the view to the pilot, and this takes it back. */
         if(ImGui::Button("Fit")) { hud.rec_fit = true; printf("[recwin] fit=on\n"); }
         ImGui::SameLine();
-        /* Greyed unless something is pinned, for the same reason Pause is: a control
-           that only appears when it is useful is a control that cannot be found when
-           it is not. It exists because the pin cannot be released by clicking the
-           graph again -- with the view parked, implot's x range moves under the cursor
-           between frames, so "the same spot twice" is not the same sample twice (see
-           the click handler below). */
+        /* Greyed unless something is pinned, for the same reason Pause is. It exists
+           because the pin cannot be released by clicking the graph again: with the
+           view parked, implot's x range moves under the cursor between frames. */
         ImGui::BeginDisabled(!hud.rec_pinned);
         if(ImGui::Button("Unpin")) {
             hud.rec_pinned = false;
@@ -6253,32 +5152,21 @@ void drawUIRecorder(Game &g) {
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        /* Whose flight this is: the ring follows the active hull and empties when
-           the selection changes (Game::select_vehicle), so naming it is the whole
-           difference between "my ascent" and "some ascent". The clause after it is
-           here because the y axis no longer says it: both axes are undecorated to
-           buy plot, and four lines sharing a frame are only honest if something
-           states that each one has its own scale (#990 puts numbers back). */
+        /* Whose flight this is: the ring follows the active hull and empties on
+           selection change. The clause after it is needed because both axes are
+           undecorated to buy plot (#990 puts the numbers back). */
         ImGui::TextDisabled("%s: each line on its own min..max",
                             g.ship ? g.ship->name.c_str() : "(no hull)");
 
-        /* Thirteen toggles are wider than the window, and imgui's SameLine draws
-           past the right edge without complaining -- so the row is broken by hand,
-           against the measured width of the next box plus its label. The label is
-           the channel KEY -- the same string the graph's legend row and the trace's
-           column use, so the three cannot drift. Units are nowhere on this window:
-           the y axis is each channel's own min..max, so "m/s" on a toggle names a
-           scale the axis does not carry, and it is what stopped the 13 labels
-           fitting two rows.
-           SameLine places an item after the previous one no matter what the
-           estimate said, so an estimate can only break a row early -- never overlap
-           two boxes. Running past the edge is the failure, and it comes from
-           forgetting the inter-item gap on the way out of a row. */
+        /* Thirteen toggles are wider than the window, and SameLine draws past the
+           right edge without complaining -- so the row is broken by hand against
+           the measured width. The label is the channel KEY, so legend, trace column
+           and toggle cannot drift; units are nowhere on this window (the y axis is
+           each channel's own min..max, and units stopped the 13 labels fitting).
+           SameLine can only break a row early -- never overlap two boxes. */
         const float left = ImGui::GetCursorPosX();
-        /* The frame's own width rather than the content region: the graph spans the
-           full width, so the content region still carries last frame's plot and a
-           row runs off the edge -- which is how the last four toggles came out
-           clipped at 560 px. */
+        /* The frame's own width, not the content region: the graph spans full width,
+           so a content-region row runs off the edge (clipped at 560 px once). */
         const float right = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
         const float ispace = ImGui::GetStyle().ItemSpacing.x;
         const float box = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
@@ -6299,39 +5187,26 @@ void drawUIRecorder(Game &g) {
 
         if(ring.count < 2) {
             /* Two samples, not one: a single point has no width to fit, and implot
-               would lock the x axis onto it (which is how the first version of this
-               window ended up showing a graph pinned near 0,0). Held and empty is a
-               different thing from recording and empty: one needs a keypress, the
-               other needs a few hundred milliseconds. */
+               would lock the x axis onto it. */
             ImGui::TextDisabled(g.rec.paused ? "(not recording - press Start)"
                                              : "(no samples yet)");
         } else if(nvis == 0) {
             ImGui::TextDisabled("(no channels on)");
         } else {
             int nempty = 0;   // visible channels the ring holds no reading for; said under the plot
-            /* The plot takes everything left in the window, and that frame rect has
-               to be measured BEFORE BeginPlot: after it, imgui's cursor already sits
-               below the reserved area (measuring there gave a rect whose bottom was
-               above its top). Saved for the NEXT frame's gesture test, which has to
-               run ahead of the axis setup because any ImPlot query calls SetupLock
-               (implot.cpp:2222 asserts a Setup call afterwards). The rect is a hair
-               larger than implot's own plot rect -- Style.PlotPadding only, since
-               neither axis reserves a gutter -- close enough for "the pilot gestured
-               AT the graph", and being wrong by a few pixels only yields the fit a
-               frame early. */
+            /* Frame rect measured BEFORE BeginPlot: after it the cursor sits below
+               the reserved area. Saved for the NEXT frame's gesture test, which has
+               to run ahead of the axis setup -- any ImPlot query calls SetupLock
+               (implot.cpp:2222 asserts a Setup call afterwards). */
             ImVec2 fr0 = ImGui::GetCursorScreenPos();
             ImVec2 frs = ImGui::GetContentRegionAvail();
             gRecFrameMin = fr0;
             gRecFrameMax = ImVec2(fr0.x + frs.x, fr0.y + frs.y);
             if(ImPlot::BeginPlot("##rec", ImVec2(-1.0f, -1.0f), ImPlotFlags_NoMenus)) {
-                /* The pilot took the view: a scroll or a drag, not any press, so a
-                   click that goes nowhere does not steal the fit. Asked BEFORE the
-                   limits below, because pinning them with ImPlotCond_Always in the
-                   same frame is what swallows the gesture: IsInputLocked() reads
-                   exactly that (implot_internal.h:951 IsRangeLocked -> :957
-                   IsInputLocked), so a pinned axis refuses the wheel and the notch
-                   is simply lost. Releasing first lets this frame pan or zoom. The
-                   Fit button hands the follow back. */
+                /* The pilot took the view: scroll or drag, not any press. Asked
+                   BEFORE the limits below: pinning them with ImPlotCond_Always in
+                   the same frame swallows the gesture (IsInputLocked reads exactly
+                   that), so a pinned axis refuses the wheel. Fit hands follow back. */
                 const ImGuiIO &io = ImGui::GetIO();
                 const bool overGraph = io.MousePos.x >= gRecFrameMin.x &&
                                        io.MousePos.y >= gRecFrameMin.y &&
@@ -6344,35 +5219,17 @@ void drawUIRecorder(Game &g) {
                     hud.rec_fit = false;
                     printf("[recwin] fit=off\n");
                 }
-                /* Neither axis draws a label, tick mark or tick number. The pilot
-                   reads coordinates from implot's own hover text -- NoDecorations does
-                   not hide that, it is gated on NoMouseText -- and only its x half
-                   means anything here, since y is 0..1 of each line's own range
-                   (#990). Since v1.1 the readout also survives a held drag
-                   (implot.cpp:3057, where v1.0 stopped at plot.Hovered), so panning
-                   the graph no longer blanks the number being panned.
-                   What it buys is the graph: an axis with no label and no tick labels
-                   reserves no gutter (implot.cpp:1709 PadAndDatumAxesX,
-                   implot_internal.h:945 WillRender), so the plot rect is the whole
-                   frame. No grid lines either, deliberately: the only vertical lines
-                   in this graph should be the chapter marks below, and an unlabeled
-                   grid is indistinguishable from them. NoMenus (here and on BeginPlot)
-                   because a right-click menu writes axis.Flags directly, and SetupAxis
-                   rewrites flags only when they differ from last frame's
-                   (implot.cpp:2230) -- so an Invert or Grid Lines chosen from a menu
-                   would stick for the rest of the session while this window keeps
-                   handing over the same flags. Telemetry (gameui.cpp:759) keeps its
-                   menus; that one is the debug surface. */
+                /* No axis labels, ticks or grid lines: an axis that reserves no
+                   gutter gives the plot the whole frame, and the only vertical
+                   lines here should be the chapter marks below. NoMenus: a
+                   right-click menu writes axis.Flags directly and SetupAxis only
+                   rewrites flags that differ from last frame, so a menu choice
+                   would stick for the session. Telemetry keeps its menus. */
                 ImPlot::SetupAxis(ImAxis_X1, nullptr, ImPlotAxisFlags_NoDecorations |
                                                          ImPlotAxisFlags_NoMenus);
-                /* x spans the flight the ring holds, and it is asked for EVERY
-                   frame. implot fits an axis once, on the frame the plot first
-                   appears (implot.cpp:2584, CanInitFit), so a live recorder
-                   otherwise locks onto however much flight the ring held when the
-                   window opened: eight samples, the first two seconds of an ascent,
-                   with the flight itself off the right-hand edge -- which is what
-                   "the plot is stuck at 0,0" was. kRecMargin keeps the newest sample
-                   off the edge of the frame. */
+                /* x spans the flight the ring holds, asked for EVERY frame: implot
+                   fits an axis once (CanInitFit), so a live recorder otherwise
+                   locks onto whatever the ring held when the window opened. */
                 if(hud.rec_fit) {
                     double t0 = 0.0, t1 = 0.0;
                     recTimeExtent(ring, &t0, &t1);
@@ -6386,17 +5243,13 @@ void drawUIRecorder(Game &g) {
                                                          ImPlotAxisFlags_NoMenus);
                 ImPlot::SetupAxisLimits(ImAxis_Y1, -kRecMargin, 1.0 + kRecMargin,
                                         ImPlotCond_Always);
-                /* South, because an East legend eats the plot's width in a window
-                   this narrow. NoButtons because the checkboxes above are the
-                   toggles: a second way to hide a line -- one the harness cannot
-                   reach and that would not move hud.rec_chan -- is how a legend and
-                   a window end up disagreeing about what is drawn. */
+                /* South: an East legend eats the plot's width. NoButtons: the
+                   checkboxes above are the toggles -- a second, unreachable way to
+                   hide a line is how a legend disagrees with the window. */
                 ImPlot::SetupLegend(ImPlotLocation_South, ImPlotLegendFlags_NoButtons);
-                /* Which channels actually got a line this frame. The readout's colour
-                   swatch points at a line, so a channel that drew nothing (all-dash:
-                   no flow yet, gamma under the conic floor) gets a dimmed row instead
-                   of a coloured one -- a hue with nothing under it is how a swatch
-                   starts a argument with the graph. */
+                /* Which channels got a line this frame: a channel that drew nothing
+                   gets a dimmed readout row -- a hue with nothing under it is how a
+                   swatch starts an argument with the graph. */
                 bool drew[kRecNumCh] = {};
                 for(int i = 0; i < kRecNumCh; i++) {
                     if(!hud.rec_chan[i]) { continue; }
@@ -6404,66 +5257,36 @@ void drawUIRecorder(Game &g) {
                     int nread = 0;
                     recExtent(ring, kRecChans[i].get, &mn, &mx, &nread);
                     if(nread == 0) {
-                        /* Nothing to draw, and no line to fake: an all-dash channel
-                           (aoa with no flow yet, gamma under the conic floor) has no
-                           range, so a flat line would claim a reading the file
-                           cannot back up. Counted and said under the plot instead --
-                           the legend row cannot say it, because a label has to stay
-                           static text. */
+                        /* No line to fake: an all-dash channel has no range, so a
+                           flat line would claim a reading the file cannot back up.
+                           Counted and said under the plot instead. */
                         nempty++;
                         continue;
                     }
-                    /* The KEY verbatim, and not one character of live text. ImPlot
-                       hashes the whole label to identify a plot item, so a label
-                       carrying min..max made a NEW item every frame: each one
-                       just_created, so it took the next colormap colour -- the graph
-                       changed hue mid-flight -- while the plot's item pool and
-                       legend buffer grew by an entry per channel per frame for as
-                       long as the window stayed open. kRecChans spells the trap;
-                       #990 carries the ways to put numbers back without it. The same
-                       label on both runs of a wrapped ring gives them one colour and
-                       ONE legend row; it does not join them geometrically, so a
-                       wrapped ring still has the one-sample gap at the wrap that
-                       recorder.h names. */
+                    /* The KEY verbatim: ImPlot hashes the whole label, so a label
+                       carrying min..max made a NEW item every frame -- hue change
+                       mid-flight, item pool growing forever. Same label on both runs
+                       of a wrapped ring gives one colour and ONE legend row, but
+                       does not join them geometrically (recorder.h names the gap). */
                     RecNorm norm;
                     norm.get = kRecChans[i].get;
                     norm.mn = mn;
                     const double range = mx - mn;
-                    /* A flat channel (throttle held at 1 through the whole ring) has
-                       no range to divide by; it draws across the middle rather than
-                       vanishing at the bottom, which is what a flat reading looks
-                       like on every other graph. */
+                    /* A flat channel has no range to divide by; it draws across the
+                       middle rather than vanishing at the bottom. */
                     norm.lo = range > 0.0 ? 0.0 : 0.5;
                     norm.k = range > 0.0 ? 1.0 / range : 0.0;
                     ImPlotSpec spec;
-                    /* Pinned to the channel's index in kRecChans rather than left to
-                       implot, which colours items by CREATION order: a channel
-                       switched off and back on came home in a different hue, and the
-                       readout below has to put a colour on a row that the line still
-                       agrees with. ImPlot's own legend swatch takes this too, so
-                       toggle, legend, line and readout are one colour. */
+                    /* Pinned to the channel's index, not implot's creation order, so
+                       toggle, legend, line and readout stay one colour. */
                     spec.LineColor = recChanColor(i);
-                    /* NO SkipNaN -- that is the flag which BRIDGES a dash. Both
-                       segments touching a NaN sample end up invisible, by two
-                       different routes: the segment INTO the dash is culled, because
-                       ImMin/ImMax on ImVec2 compare with < and >=, so a NaN operand
-                       takes the false branch and the cull rect collapses onto NaN
-                       (implot_items.cpp:979-981, imgui_internal.h:523-524); the
-                       segment OUT of the dash carries P1 = NaN, which flips both
-                       comparators the other way, so that rect is ordinary and
-                       PrimLine submits a quad whose four vertices are NaN. Nothing
-                       rasterizes either way. SkipNaN selects
-                       RendererLineStripSkip, which instead keeps P1 at the last good
-                       point (implot_items.cpp:1010-1022), so the two neighbours are
-                       joined by one real line across a stretch the file prints "-"
-                       for. Checked against the draw list rather than the flag's name:
-                       a NaN sample in the middle of five draws a 313 px segment under
-                       SkipNaN and nothing visible under the default
-                       (tmp/night5/probe2.cpp, re-run against both pins by
-                       tmp/night5/ab_implot.sh). An Inf sample is invisible the same
-                       way but is NOT culled -- it submits a quad with an infinite
-                       endpoint -- and it cannot bridge either, since both touching
-                       segments carry the Inf. */
+                    /* NO SkipNaN -- that is the flag which BRIDGES a dash. Without
+                       it both segments touching a NaN sample are invisible (NaN
+                       collapses the cull rect, or submits NaN vertices); SkipNaN
+                       instead joins the neighbours across the "-" the file prints.
+                       An Inf sample is invisible the same way but cannot bridge.
+                       Verified against the draw list, not the flag's name
+                       (tmp/night5/ab_implot.sh). */
                     for(int s = 0; s < nspans; s++) {
                         norm.base = ring.p.data() + idx[s];
                         ImPlot::PlotLineG(kRecChans[i].key, recNormPoint, &norm, len[s], spec);
@@ -6481,37 +5304,16 @@ void drawUIRecorder(Game &g) {
                     ms.LineColor = ImVec4(0.55f, 0.85f, 1.0f, 0.70f);
                     ImPlot::PlotInfLines("hull size", seam_xs, nseam, ms);
                 }
-                /* #990: the numbers. Neither axis can carry them (both are
-                   undecorated to buy plot, and y is each line's own min..max), and a
-                   label cannot carry them either (implot hashes the whole label --
-                   kRecChans spells the trap). So a value belongs to a SAMPLE: point
-                   at the graph and the window prints that sample's own readings,
-                   taken from the ring through recFmtReading, which is what makes the
-                   dash a dash here exactly as it is a dash in the trace. A click pins
-                   them so the pointer can move away, the cursor can be parked on the
-                   other monitor and the numbers still be there; the same sample again
-                   lets go.
-                   ImPlot's own hover readout (NoMouseText is not set) says where the
-                   pointer is; it cannot say what any of the four lines is worth there,
-                   because it speaks in axis units and this y axis is 0..1. */
-                /* Which sample the pointer is over. NOT ImPlot::IsPlotHovered():
-                   implot computes plot.Hovered in UpdateInput (implot.cpp:1935,
-                   ButtonBehavior over the plot rect), which SetupFinish calls at
-                   :2748 -- after the items have been submitted, so a caller reading
-                   it mid-plot gets LAST frame's answer. Measured: on the frame the
-                   simulated cursor first lands inside the graph, IsPlotHovered() is
-                   still false (tmp/night5/probe_990f.log). The frame rect measured
-                   above IS current; the wheel and drag test further up reads the same
-                   rect for the same reason.
-                   IsWindowHovered needs AllowWhenBlockedByActiveItem here: implot makes
-                   the plot's own rect the active item while the button is held, and the
-                   plain call refuses that (imgui.cpp:8591, `g.ActiveId != ref_window->MoveId`)
-                   -- which is exactly the press-frame hov=1 / release-frame hov=0 the
-                   first version tripped on (tmp/night5/probe_990g.log). With the flag the
-                   graph stays hovered through the drag and through the release, while a
-                   modal question card still wins: that is IsWindowContentHoverable's gate
-                   (imgui.cpp:8588), not the ActiveId one, so a release landing on the
-                   scrim pins nothing. */
+                /* #990: the numbers. Neither axis nor a label can carry them, so a
+                   value belongs to a SAMPLE: point at the graph and the window prints
+                   that sample's own readings via recFmtReading (dash and all). A click
+                   pins them; ImPlot's hover text speaks in axis units, useless on a
+                   0..1 y axis. */
+                /* NOT ImPlot::IsPlotHovered(): SetupFinish computes it after items
+                   are submitted, so mid-plot it reads LAST frame. The frame rect above
+                   IS current. AllowWhenBlockedByActiveItem: implot makes the plot rect
+                   the active item while held, and the plain call refuses that; with
+                   the flag a release on a modal scrim still pins nothing. */
                 const ImVec2 mpos = ImGui::GetMousePos();
                 const bool overPlot =
                         ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)
@@ -6523,9 +5325,8 @@ void drawUIRecorder(Game &g) {
                     gRecWander = 0.0f;
                 }
                 if(gRecPress) {
-                    /* How far the pointer travelled WHILE the button was held, not how
-                       far apart its ends are: a drag out and back ends within a pixel of
-                       where it started and has panned the graph all the same. */
+                    /* How far the pointer travelled WHILE held, not end-to-end: a drag
+                       out and back has panned the graph all the same. */
                     const float wx = mpos.x - gRecPressPos.x, wy = mpos.y - gRecPressPos.y;
                     gRecWander = ImMax(gRecWander, wx * wx + wy * wy);
                 }
@@ -6536,66 +5337,49 @@ void drawUIRecorder(Game &g) {
                     gRecPress = false;
                     const int hit = recNearSample(ring, ImPlot::GetPlotMousePos().x);
                     if(hit >= 0) {
-                        /* A click parks the pin on the sample under the pointer,
-                           including when one is already parked -- it just moves it. The
-                           tidier-looking rule, "the same sample twice releases", cannot
-                           work: once a scroll or drag has parked the VIEW, this window
-                           stops handing implot an x range, and its own range moves
-                           under the cursor between frames. Measured after one pan: two
-                           clicks in the SAME pixel 600 ms apart pinned t=29.00 and then
-                           t=22.00 (tmp/night5/probe_990j.log); GetPlotLimits() on those
-                           two release frames read 8.70..24.30 and 9.00..32.00, a
-                           different WIDTH, so the view re-fit rather than staying where
-                           the pilot left it -- which is its own bug, #1006. A pin that
-                           appears to refuse to let go is worse than one extra button.
-                           Release is Unpin in the toolbar, greyed when there is nothing
-                           to release, exactly like Pause/Resume. */
+                        /* A click parks the pin on the sample under the pointer, even
+                           over an existing pin -- "the same sample twice releases"
+                           cannot work: once a drag parked the VIEW, implot's x range
+                           moves under the cursor between frames, so the same pixel is
+                           not the same sample twice (#1006). */
                         hud.rec_pinned = true;
                         hud.rec_pin = ring.at(hit).sim_t;
                         recPrintPin(ring, hit, hud.rec_chan);
                     }
                 }
-                /* A press whose release this block never saw -- the plot stopped drawing
-                   in between (the window hidden, the last channel toggled off, a hull
-                   change emptying the ring) -- must not survive to pin on whatever
-                   release comes next, several frames and possibly a resize later. */
+                /* A press whose release this block never saw (window hidden, last
+                   channel toggled off, ring emptied) must not survive to pin on a
+                   later, unrelated release. */
                 if(!ImGui::IsMouseDown(ImGuiMouseButton_Left)) { gRecPress = false; }
                 int sel = -1;
                 if(hud.rec_pinned) {
                     sel = recNearSample(ring, hud.rec_pin);
-                    /* A pin is a promise that the numbers stay while the pointer
-                       moves, and the ring rolls: the pinned sample ages out (the window
-                       says so below the plot), after which recNearSample hands back the
-                       OLDEST sample still held -- so the "pinned" readout would change
-                       by itself every second or so, and the marker would sit at the
-                       wrong end of the flight. The pin is always a copy of a ring
-                       sample's own sim_t, so any difference means that sample is gone. */
+                    /* The ring rolls: the pinned sample ages out and recNearSample
+                       would hand back the OLDEST sample, so the readout would change
+                       by itself. The pin is a copy of the sample's own sim_t, so any
+                       mismatch means it is gone. */
                     if(sel < 0 || ring.at(sel).sim_t != hud.rec_pin) {
                         hud.rec_pinned = false;
                         sel = -1;
                         printf("[recwin] unpin aged_out\n");
                     }
                 } else if(overPlot) {
-                    /* Clamped to the nearest sample if the pilot panned outside the
-                       flight the ring holds. Honest as drawn: the head prints the
-                       SAMPLE's time, not the pointer's, and the marker sits on the
-                       sample -- implot's own position text is what carries the pointer. */
+                    /* Clamped to the nearest sample: the head prints the SAMPLE's
+                       time, not the pointer's. */
                     sel = recNearSample(ring, ImPlot::GetPlotMousePos().x);
                 }
                 if(sel >= 0) {
                     const RecPoint &pt = ring.at(sel);
                     ImDrawList *dl = ImPlot::GetPlotDrawList();
-                    /* The marker is the whole argument for drawing this inside the
-                       plot: it ties the numbers to a place on the graph, so a pinned
-                       readout does not become a caption for something else. */
+                    /* The marker ties the numbers to a place on the graph, so a pinned
+                       readout is not a caption for something else. */
                     const ImVec2 mA = ImPlot::PlotToPixels(pt.sim_t, -kRecMargin);
                     const ImVec2 mB = ImPlot::PlotToPixels(pt.sim_t, 1.0 + kRecMargin);
                     dl->AddLine(mA, mB, hud.rec_pinned ? IM_COL32(255, 255, 255, 130)
                                                        : IM_COL32(255, 255, 255, 70), 1.0f);
-                    /* Rows in table order, packed -- so the channel each row belongs
-                       to travels WITH it. Drawing off the channel index instead would
-                       read rowTxt slots that were never filled whenever the player has
-                       some channels off, which is most of the time. */
+                    /* Rows packed in table order so the channel travels WITH its row:
+                       drawing off the channel index would read unfilled slots
+                       whenever channels are off. */
                     char rowTxt[kRecNumCh][48];
                     int rowCh[kRecNumCh];
                     int rows = 0;
@@ -6611,18 +5395,11 @@ void drawUIRecorder(Game &g) {
                     }
                     const float lineH = ImGui::GetTextLineHeight();
                     const float sw = 12.0f, gap = 5.0f, pad = 5.0f, colgap = 14.0f;
-                    /* Columns, because thirteen rows do not fit the height of a window
-                       this short: the plot is ~230 px here and thirteen rows plus the
-                       time line is ~240, so the last channel would simply be missing.
-                       At most three columns: past that the box is wider than the plot,
-                       which is a worse way to lose a row than a clipped one, and a plot
-                       shorter than three rows is not a plot anyone reads.
-                       perCol CAPS the rows in a column, not just how many columns get
-                       used: dividing by ncol alone makes `shown` always equal `rows`, so
-                       the "(N of M)" admission below would be unreachable and rows would
-                       simply spill out of the box -- implot's own clip rect is not pushed
-                       until EndPlot (implot.cpp:2925), so spilled text lands over the
-                       window's own notes under the plot and wins. */
+                    /* Columns: thirteen rows do not fit the plot's height. At most
+                       three. perCol CAPS rows per column, not just column count:
+                       dividing by ncol alone makes `shown` always equal `rows`, and
+                       spilled text lands over the window's notes -- implot's clip rect
+                       is not pushed until EndPlot (implot.cpp:2925). */
                     const float availH = (gRecFrameMax.y - gRecFrameMin.y) - 16.0f;
                     const int perCol = ImMax(1, int((availH - pad * 2) / lineH) - 1);
                     int ncol = 1;
@@ -6636,9 +5413,8 @@ void drawUIRecorder(Game &g) {
                         snprintf(head + strlen(head), sizeof head - strlen(head),
                                  "  (%d of %d)", shown, rows);
                     }
-                    /* Widths after the head is final, and the head only sets the FIRST
-                       column's floor -- measuring it into every column makes a three
-                       column box some 460 px of empty space in a 560 px window. */
+                    /* Widths after the head is final; the head only sets the FIRST
+                       column's floor, or a three-column box is mostly empty space. */
                     float cw[kRecNumCh];
                     float wsum = 0.0f;
                     for(int c = 0; c < ncol; c++) {
@@ -6670,38 +5446,30 @@ void drawUIRecorder(Game &g) {
                 }
                 ImPlot::EndPlot();
             }
-            /* A ticked channel that draws nothing is otherwise indistinguishable
-               from a broken graph: the toggles say it is on, so the window says why
-               it is not. */
+            /* A ticked channel that draws nothing is otherwise indistinguishable from
+               a broken graph, so the window says why it is not. */
             if(nempty > 0) {
                 ImGui::TextDisabled("(%d visible channel%s had no reading in the ring)",
                                     nempty, nempty == 1 ? "" : "s");
             }
-            /* The mark cap is a lie by omission if nothing says it: a hull that
-               mated and separated a hundred times looks like a flight with 64
-               chapter marks and no more, because the later ones were dropped. */
+            /* The mark cap is a lie by omission if nothing says it. */
             if(nstage >= kRecMarkMax || nseam >= kRecMarkMax) {
                 ImGui::TextDisabled("(only the first %d chapter marks are drawn)",
                                     kRecMarkMax);
             }
-            /* The ring rolls. A graph that keeps looking continuous while the launch
-               ages out of it is a lie by omission, and the stdout line only speaks at
-               window-appearing time -- so this says it where the eye already is. */
+            /* The ring rolls: a graph that keeps looking continuous while the launch
+               ages out is a lie by omission. */
             if(ring.count >= RecRing::Cap) {
                 ImGui::TextDisabled("(the ring is full: the oldest samples age out)");
             }
         }
-        /* Printed once when the window appears, so a test has something to EXPECT
-           without flooding the log at frame rate: how much flight is in the
-           buffer, what is drawn, and what the plot is missing. The ring is
-           rolling -- at Cap the launch has aged out while the window still looks
-           continuous, so say so instead of letting the graph lie by omission. */
+        /* Printed once when the window appears: a test has something to EXPECT without
+           flooding the log at frame rate. */
         if(ImGui::IsWindowAppearing()) {
             const double span = ring.count > 1
                               ? ring.at(ring.count - 1).sim_t - ring.at(0).sim_t : 0.0;
-            /* at=/size= because the anchor is the part of this window a test cannot
-               see from a widget list: a BottomCenter window that lost its anchor
-               silently becomes a centred one, and the only sign is the graph
+            /* at=/size=: the anchor is invisible from a widget list -- a lost anchor
+               silently becomes a centred window, and the only sign is the graph
                covering the map. */
             const ImVec2 wp = ImGui::GetWindowPos();
             const ImVec2 ws = ImGui::GetWindowSize();
@@ -6715,28 +5483,19 @@ void drawUIRecorder(Game &g) {
 
 /* --- the docking panel (#1026) --------------------------------------------- */
 
-/* The verdict's token and sentence are ONE table on Vehicle now (vehicle.cpp, next to the
-   DockSit enum) because a second reader arrived: the world's approach ladder names the same
-   refusal in --dockhud-log (#1146). Reading it through Vehicle::dockWhyToken/
-   dockWhySentence is what keeps [dockwin]'s why= and [dockhud]'s why= the same word, and the
-   static_assert over that table is what stops compiling when an enumerator is added. */
+/* The verdict's token and sentence are ONE table on Vehicle (next to the DockSit
+   enum): --dockhud-log names the same refusal, and one table keeps [dockwin]'s and
+   [dockhud]'s why= the same word. The static_assert stops compiling on a new
+   enumerator. */
 
-/* The live line's cadence, named rather than a bare 0.5: the part windows set this 2 Hz
-   rule in #734 and spell it kReadSec (gameui.cpp:3830). Wall seconds, not sim seconds --
-   the panel is a gauge a pilot reads, and it would be a strange gauge that went quiet at
-   100x while the hulls were flying hardest. */
+/* Wall seconds, not sim seconds: a gauge a pilot reads would not go quiet at 100x.
+   Same 2 Hz cadence as the part windows (kReadSec, #734). */
 static constexpr double kDockReadSec = 0.5;
 
-/* The largest square a window can hold for a figure that IS the panel: half the content
-   width, or half the height left once `linesBelow` rows of text have been paid for,
-   whichever is smaller. Both instrument windows ask through this -- the docking dial with
-   its closing-speed row under the ring, the HSI card with nothing below it because its
-   distance is drawn inside the card (#1253). Dragging either window bigger scales the
-   figure and its strokes together, which is why both declare an initial_size rather than
-   fitting themselves (uiwins.cpp): the size the player sees is the size of the instrument.
-   The floor is in font units because GetFontSize() carries the DPI scale, as in
-   ui::Options::fixed_width (ui.h); below it the figure is a smudge, so it overflows the
-   window instead and imgui gives a scrollbar. */
+/* The largest square a window can hold for a figure that IS the panel: min of half
+   the content width and half the height left after `linesBelow` rows. Floor in font
+   units (GetFontSize carries DPI); below it the figure overflows and imgui gives a
+   scrollbar instead of a smudge. */
 static float instrumentRadius(float linesBelow) {
     const ImGuiStyle &st = ImGui::GetStyle();
     const float availW = ImGui::GetWindowWidth() - 2.0f * st.WindowPadding.x;
@@ -6746,11 +5505,10 @@ static float instrumentRadius(float linesBelow) {
     return std::max(1.5f * ImGui::GetFontSize(), std::min(0.5f * availW, 0.5f * roomH));
 }
 
-/* One ring, one quantity's scale, mapped onto 0..1 of the dial radius. Log, because the
-   approach spans decades and a linear axis cannot show the last metre and the first
-   kilometre at once (the wiki's DST/CVEL bars run 10^-1..10^3 for the same reason).
-   `floorV` is what sits at the centre of the dial; `decades` is what the outer ring is
-   above it. At or below the floor the marker is simply at the centre. */
+/* One ring, one quantity's scale, mapped onto 0..1 of the dial radius. Log: the
+   approach spans decades, and a linear axis cannot show the last metre and the
+   first kilometre at once. `floorV` sits at the centre; at or below it the marker
+   is simply at the centre. */
 static float dialU(double value, double floorV, double decades) {
     if(value <= floorV) { return 0.0f; }
     return (float)std::min(1.0, std::log10(value / floorV) / decades);
@@ -6771,58 +5529,14 @@ static void drawDashRing(ImDrawList *dl, const ImVec2 &c, float rad, ImU32 col, 
     }
 }
 
-/* The approach dial (#1026), laid out like the Docking MFD: one radial grid, four rings at
-   1/4, 1/2, 3/4 and 1 of the radius, and three quantities read off those same radii. The
-   wiki names the two figures and the cone; the numbers on the rings come off a screenshot of
-   the instrument, so where they disagree with the prose the prose wins and these scales are
-   ours to change -- and #1152 changed them, because the gates moved into the last metre:
-     offset   the CENTRE is captureRange/20 and the rim is 1000x that. The four grid rings
-              are quarter-radii because the degree ruler needs them (rings 1..4 = 5, 10,
-              15, 20 deg), so on the metre ruler they fall at 5.6x, 31.6x, 178x and 1000x
-              the centre -- for the shipped 0.10 m r1 pair: centre 5 mm, rings at 2.8 cm,
-              16 cm, 89 cm, 5 m. The capture ring lands at 0.43 of the radius, which is
-              log10(20)/3 and not a quarter-radius; it sits between rings 1 and 2.
-     drift    kDockMaxV/100 at the centre, then x10, x100 -- so the OUTER ring IS the
-              speed gate: an arrow that reaches the rim is too fast to capture.
-     turn     0 deg at the centre, then 5, 10, 15, 20 deg     (marked on rings 2 and 4)
-   Log for the two metres-and-metres-per-second quantities because an approach spans decades;
-   linear for the angle because there is nothing to compress.
-   The metre ruler tracks the PAIR's capture distance, not the current range, so the grid
-   does not creep while you fly it, and a 4.5 m port gets a coarser ruler than a 2 m one.
-   Past the rim the markers pin to it and only their bearing means anything: this is a
-   terminal-phase instrument, and the long figures are what [dockwin] prints at 2 Hz.
-   THREE GATE CIRCLES, one per gate figure, each coloured by the gate's own flag:
-     axisCosA's circle, on the degree scale at acos(kDockAlign) -- ring 1 while that
-       constant is 5 deg. The wiki's cone is one circle for both markers, which mixes
-       units; drawing the two halves separately is the one place this dial is clearer
-       than the instrument it copies.
-     axisCosB's circle, on the metre scale at range*sin(kDockAlign) -- "as you approach the
-       dock, it gets smaller", verbatim from the wiki. SIN, not TAN: the perpendicular
-       distance from this port's centre to their bore line IS range*sin(their axis error), so
-       the circle and the gate agree exactly (TAN is 0.55 deg looser).
-     captureRange, a ring on the metre scale for THIS pair, so the distance gate has a
-       picture at all -- see the comment at its draw.
-   So a green pair of axis circles IS shutAxis being open, and a green capture ring IS the
-   distance gate open; the markers keep one colour each.
-   The circles are told apart by STROKE, not colour (#1046) -- colour is already spent on the
-   gate state, and two of them cross anyway. DASHED means the degree ruler, SOLID means the
-   metre ruler. On the shipped numbers the cone circle crosses the degree circle at
-   range = captureRange/20 x 10^(0.25 x 3)/sin(kDockAlign) ~ 0.32 m and crosses the capture
-   ring at captureRange/sin(kDockAlign) ~ 1.15 m: every terminal approach passes through
-   both, and there a half-shut gate draws two rings a pixel apart with nothing saying which
-   belongs to the x and which to the +.
-     x     = the rotation to command: radius = the angle in degrees, side = the key that
-             closes it (right half = D, top half = W).
-     +     = the translation to command: radius = how far off their bore line (the approach
-             path) this port is, in metres; side = the RCS key (right = RcsRight).
-     ->    = the tangential velocity, from the CENTRE, length on the drift scale. The wiki's
-             cue is the whole maneuver: "move slowly so the arrow moves toward the yellow
-             cross until the cross is centered".
-   A marker past the outer ring pins to the rim: the bearing is still worth plotting, the
-   magnitude no longer is. See the marker block for why the RADIUS comes from the gate's own
-   quantity while the BEARING comes from the keys' projection.
-   A drawing, not a widget: ImDrawList is hit-tested by nothing, so --ui-click cannot reach
-   it, which is why the same figures go into the [dockwin] line. */
+/* The approach dial (#1026): one radial grid, four quarter-radii rings, three
+   quantities read off those radii. Log for the metre and m/s rulers, linear for
+   the angle. Rulers pinned to the GATES, not round numbers (#1152), so the grid
+   cannot creep under the pilot. Gate circles: DASHED = degree ruler, SOLID =
+   metre ruler (#1046 -- colour is spent on gate state). Marker radius = the true
+   magnitude the gate compares, BEARING = the keys' projection. Past the rim,
+   markers pin and only bearing matters. A drawing, not a widget: --ui-click
+   cannot reach it, which is why the same figures go into the [dockwin] line. */
 static void dockApproachDial(const Vehicle::DockRead &r) {
     // Two rows of text stay under the ring: the closing speed and its clear air.
     const float R = instrumentRadius(2.0f);
@@ -6832,26 +5546,21 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     const ImVec2 o = ImGui::GetItemRectMin();
     const ImVec2 c(o.x + R, o.y + R);
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    /* Hairlines, like the rest of the hand-drawn UI (1.0f-1.5f elsewhere in this file). A
-       stroke scaled from the radius is a rope at the window's default size, and a rope
-       hides the markers it is supposed to frame. */
+    /* Hairlines: a stroke scaled from the radius is a rope at the default size,
+       and a rope hides the markers it frames. */
     const float lw = 1.0f;
     const double kc = Vehicle::kDockAlign;
     const double coneRad = acosUnit(kc);
-    /* The rulers (#1152). Both are pinned to the gates rather than to round numbers: the
-       metre ruler's floor is a twentieth of THIS pair's capture distance -- so the capture
-       ring sits at the same 0.43 of the radius whatever the port sizes -- and the drift
-       ruler's rim is kDockMaxV, which makes the outer ring the speed gate's own picture.
-       Neither depends on the current range, so the grid cannot creep under the pilot. */
-    /* The clamp is for a port shallower than 5 cm, which nothing shipped has (the thinnest
-       port depth gives captureRange 0.10). Under captureRange 0.02 the 0.43-of-the-radius
-       figure in the header stops holding, because the centre stops tracking the pair. */
+    /* Rulers pinned to the gates (#1152): the metre ruler's floor is 1/20 of THIS
+       pair's capture distance, the drift rim is kDockMaxV -- the outer ring IS the
+       speed gate. Neither depends on current range, so the grid cannot creep. */
+    /* The clamp is for a port shallower than 5 cm, which nothing shipped has; under
+       captureRange 0.02 the header's 0.43-of-the-radius figure stops holding. */
     const double mFloor = std::max(1e-3, r.captureRange / 20.0);
     const double mDecades = 3.0;
     const double dFloor = Vehicle::kDockMaxV / 100.0;
-    /* The turn scale's rim is 20 deg, which is the MFD's mark on its outer ring. Our cone
-       is 5 deg TODAY, so the gate circle below happens to sit on ring 1; if kDockAlign
-       moves the circle moves with it and the ruler does not. */
+    /* The turn rim is 20 deg (the MFD's mark). The cone circle tracks kDockAlign;
+       the ruler does not. */
     const double topRad = 20.0 / 180.0 * std::numbers::pi;
     const ImU32 openCol = IM_COL32(96, 196, 118, 235);
     const ImU32 shutCol = IM_COL32(240, 126, 116, 235);
@@ -6860,16 +5569,13 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     for(int i = 1; i <= 4; i++) {
         dl->AddCircle(c, R * 0.25f * (float)i, IM_COL32(110, 110, 120, 160), 64, lw * 0.5f);
     }
-    /* The centre cross runs out to the rim, as the MFD draws it. It is the zero that every
-       marker is measured against, so a short tick in the middle is no use next to markers
-       this large. */
+    /* The centre cross runs to the rim: it is the zero every marker is measured
+       against. */
     dl->AddLine(ImVec2(c.x - R, c.y), ImVec2(c.x + R, c.y), faintCol, lw);
     dl->AddLine(ImVec2(c.x, c.y - R), ImVec2(c.x, c.y + R), faintCol, lw);
-    /* The two gate halves, compared with the gate's OWN operator (axisCos < kDockAlign at
-       vehicle.cpp:5735) rather than by taking an acos and comparing angles: the round trip
-       through acosUnit costs a transcendental every frame and can land on the far side of
-       the constant in the last bits, which is the only kind of disagreement this panel
-       promised it would not have. */
+    /* The two gate halves compared with the gate's OWN operator (axisCos >=
+       kDockAlign, vehicle.cpp) rather than via an acos round trip, which can land
+       on the far side of the constant in the last bits. */
     const bool openA = r.axisCosA >= Vehicle::kDockAlign;
     const bool openB = r.axisCosB >= Vehicle::kDockAlign;
     // Their half of the gate, on the metre scale, floating at range*sin(kDockAlign).
@@ -6878,48 +5584,32 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     /* Two pixels of floor. Below range ~5.7 cm coneM falls under the ruler's centre value
        and a radius-0 circle would erase the cue at the one moment it matters most. */
     dl->AddCircle(c, std::max(2.0f, R * coneRU), openB ? openCol : shutCol, 64, lw);
-    // My half of the gate, on the degree scale. The only circle on that ruler, so it is the
-    // one that carries the dashed stroke: the ruler a circle belongs to has to be readable
-    // without a legend, because at range ~0.32 m this and the cone circle share a radius.
+    // My half of the gate, on the degree scale -- the dashed one, so the ruler a
+    // circle belongs to is readable without a legend (the two cross at ~0.32 m).
     const float gateU = std::min(1.0f, (float)(coneRad / topRad));
     drawDashRing(dl, c, R * gateU, openA ? openCol : shutCol, lw);
-    /* The distance gate: a ring at THIS pair's captureRange read off the metre ruler,
-       coloured by the gate's own shutGap, so the ring going green IS the gate opening.
-       Careful about what it does NOT mean: captureRange is the gap BETWEEN FACES, an
-       along-path distance, while this ruler measures distance OFF the path. The ring is a
-       marked threshold, not a boundary the + has to cross -- but the cone circle's radius
-       is monotone in range, so the two crossing at range = captureRange/sin(kDockAlign)
-       ~ 1.15 m is a legible "the last metres have started", which is the cue the panel was
-       missing: a pair can sit with both axis circles green and both markers centred for
-       tens of metres and refuse purely on distance. */
+    /* The distance gate: a ring at THIS pair's captureRange on the metre ruler.
+       Careful: captureRange is the gap BETWEEN FACES (along-path), while this ruler
+       measures distance OFF the path -- the ring is a marked threshold, not a
+       boundary. The cone/capture crossing at ~1.15 m is the legible "last metres"
+       cue: a pair can be axis-green and centred yet refuse purely on distance. */
     dl->AddCircle(c, R * dialU(r.captureRange, mFloor, mDecades),
                   r.shutGap ? shutCol : openCol, 64, lw);
-    /* Marker radii come from the quantity each half of the gate compares, NOT from hypot of
-       the two figures the keys reach. The push and turn figures are a PROJECTION of a
-       three-component error onto the two key axes, so a marker plotted on the projection can
-       sit dead centred while its gate is shut -- the part it drops lies along the nose,
-       which no combination of W/S/A/D or L/I closes. Measured with the target 30 deg off the
-       nose and my bore 30 deg off the line: the plotted offset is 2.5 m inside a 2.59 m cone
-       while the true offset is 5.0 m and the gate is shut. So the radius is the true
-       magnitude and the BEARING stays the projection, because the projection is the direction
-       the keys do move. Where the projection collapses while the error does not, the error
-       has no reachable bearing; inventing one would be a lie, so that case draws a
-       12-segment ring at the error's radius -- "this big, and not toward any key you have".
-       Marker positions in key space: +x screen = the yaw-right / RcsRight side, -y = the
-       pitch-up / RcsUp side (screen y runs down, the keys run up). */
+    /* Marker RADIUS from the quantity each gate half compares, NOT hypot of the
+       key projections: a marker on the projection can sit dead centred while its
+       gate is shut (the dropped part lies along the nose, no key closes it).
+       Where the projection collapses while the error does not, draw a 12-segment
+       ring at the error's radius -- the error has no reachable bearing. Marker
+       positions: +x screen = RcsRight side, -y = RcsUp side (screen y runs down). */
     const double offTrue = r.portRange * std::sin(acosUnit(r.axisCosB));   // == |off|
     const double turnTrue = acosUnit(r.axisCosA);
     const double offProj = std::hypot(r.pushRight, r.pushUp);
     const double turnProj = std::hypot(r.turnYaw, r.turnPitch);
     const float pu = dialU(offTrue, mFloor, mDecades);
     const float tu = std::min(1.0f, (float)(turnTrue / topRad));
-    /* Sizes from the MFD screenshot, not the wiki text: the x spans three quarters of the
-       dial radius, the + a whole radius. Big markers make a marker that moved a fraction of
-       a metre visible at a glance; one pinned out at the rim pokes past it, as in the
-       screenshot. Each keeps ONE colour (x light red, + light yellow) with the gate state in
-       the circles. The wiki does say the x goes white inside the cone and red outside; the
-       screenshot this was matched to shows it red, and red is also this panel's shut colour,
-       so that rule is deliberately not followed -- see #1026. */
+    /* Big markers so a sub-metre move reads at a glance. Each keeps ONE colour with
+       the gate state in the circles. The wiki's "x goes white inside the cone" is
+       deliberately NOT followed: red is this panel's shut colour (#1026). */
     const float ths = R * 0.375f;
     const float phs = R * 0.5f;
     if(turnProj > 1e-9 || turnTrue <= 1e-9) {
@@ -6940,13 +5630,10 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     } else {
         dl->AddCircle(c, std::max(2.0f, R * pu), pathCol, 12, lw);
     }
-    /* The velocity arrow starts at the centre and its length is the drift speed on a scale
-       whose RIM is kDockMaxV: an arrow that reaches the outer ring is a pair the speed gate
-       has already refused. Unlike the markers it IS the projection, on purpose: this is
-       advice about motion the keys can counter, not a gate's verdict, so the along-nose part
-       it drops is part they cannot counter either. A centred + with an arrow is not centred.
-       Drawn LAST: its tail sits on the centre crosshair, so underneath it the arrow just
-       disappeared. */
+    /* The velocity arrow: length on a scale whose RIM is kDockMaxV -- an arrow
+       reaching the outer ring is already refused by the speed gate. Unlike the
+       markers it IS the projection, on purpose: advice about motion the keys can
+       counter. Drawn LAST, over the centre crosshair. */
     const double driftM = std::hypot(r.driftRight, r.driftUp);
     const float au = dialU(driftM, dFloor, 2.0);
     const double vx = driftM > 0.0 ? r.driftRight / driftM : 0.0;
@@ -6966,43 +5653,30 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     }
 }
 
-/* A point on the card. `relDeg` is a compass bearing -- 0 = north, 90 = east, equirect.h's
-   basis, the one both the HUD's Hdg row and hsi::Read's landHdgDeg are written in --
-   already turned by the card's own rotation, so every caller passes `bearing - heading`
-   and the top of the card means the nose. Screen y runs DOWN, so 0 deg is up: x = sin,
-   y = -cos. Flip that and the card shows east on the wrong side while every number inside
-   it stays correct -- which is why the [hsi] line logs the resolved POINTS (crab=, latx=,
-   glidy=, rollx=) and not only the bearings and fractions they were computed from: a case
-   can then compare the side that got drawn against the figure it was drawn from, which is
-   the only way a mirror shows up outside a screenshot. */
+/* A point on the card. `relDeg` is a compass bearing (0 = north, equirect.h's
+   basis) already turned by the card's rotation -- callers pass `bearing -
+   heading`, so the top of the card is the nose. Screen y runs DOWN, so 0 deg is
+   up: x = sin, y = -cos. Flip that and every number stays right while the card
+   shows east on the wrong side -- hence the [hsi] line logs resolved POINTS. */
 static ImVec2 hsiAt(const ImVec2 &c, float rad, double relDeg, double frac) {
     const double a = relDeg * (std::numbers::pi / 180.0);
     return ImVec2(c.x + rad * (float)frac * (float)std::sin(a),
                   c.y - rad * (float)frac * (float)std::cos(a));
 }
 
-/* How far the bezel's bank pointer travels, degrees of roll. Past this the pointer pins at
-   the end of its scale: an attitude indicator stops being read at a steep bank (the horizon
-   is gone and the compass is what you have), and a pointer that ran the full circle would
-   sit back on the index at 360 and read as wings level. The scale is ruled to 60; 70 gives
-   the pointer a little travel past its last tick without reaching the index. */
+/* Bank pointer travel cap, deg. Past it the pointer pins: a full-circle pointer
+   would sit back on the index at 360 and read as wings level. Scale is ruled to
+   60; 70 leaves travel past the last tick without reaching the index. */
 static constexpr double kRollLimitDeg = 70.0;
 
-/* Where the rose's cardinal letters ride, as a fraction of the card radius. Named
-   because two things have to agree on it: the letters themselves (their gate and their
-   place) and the off-scale chevrons, which run out along the same axes and must stop
-   short of them. */
+/* Where the rose's cardinal letters ride, as a fraction of the card radius: the
+   letters and the off-scale chevrons must agree on it. */
 static constexpr float kLetterFrac = 0.62f;
 
-/* What the card actually put on screen, in the same pixels the draw calls used.
-   #1253's instrument is drawn with ImDrawList, which is hit-tested by nothing, so a case
-   can only see it through the [hsi] line -- and a BEARING and a SIDE are two different
-   claims. Log only the bearings and fractions and a mirrored card is invisible: flip
-   hsiAt()'s sin, or draw a bar at `c.x - needle * CB`, and every number stays right while
-   the picture tells the pilot to bank the wrong way. So the resolved offsets are recorded
-   from the same variables the AddLine/AddCircle calls were handed, and flight/1243-b and
-   flight/1253-a compare them against the figures they were drawn from. `rad` is here so a
-   case can also read the offsets as fractions, and check the card still fits its window. */
+/* What the card put on screen, in the pixels the draw calls used: a BEARING and a
+   SIDE are two different claims, and a mirrored card is invisible from bearings
+   alone. flight/1243-b and flight/1253-a compare these against the figures they
+   were drawn from. */
 struct HsiDrawn {
     bool card = false;      // a card went up at all (false on a refusal)
     float cx = 0.0f, cy = 0.0f, rad = 0.0f;
@@ -7034,68 +5708,19 @@ struct HsiDrawn {
                             // the larger of the line and the ground, spelled as the pilot reads it
 };
 
-/* The card (#1253): drawn, not printed. What goes in it, and why these marks:
-   rose    a compass ring at 0.86 of the radius, turning so the TOP of the card is where the
-           nose points -- heading-up. The heading is the game's one compass heading,
-           g.hud.view.heading (the Surface window's Hdg row, render.cpp's spin about the
-           local vertical in the rotating frame). There is no second definition to draw
-           with, and hsi::measure() resolves its strip in the same basis, so the needle and
-           the rose cannot come from different worlds.
-   roll    a scale ruled on the bezel and a pointer on it, because the card above is level
-           by design and the hull's bank has to live somewhere. Sign MEASURED, not assumed:
-           a hull held on the E key (Slot::RollRight) runs roll=+4.7 -> +29.0 -> +76.0 deg,
-           so + is rolled right and the pointer belongs to the right of the index. flight/
-           1253-a pins that end to end: the key makes roll positive, and the pointer's
-           bearing and its drawn pixel offset carry the same sign.
-   index   the heading mark at the top, fixed: the rose turns under it. A hull flying the
-           strip's own heading has its course needle under this mark, which is the picture
-           the whole instrument exists to give.
-   course  the strip's LINE across the card at landHdgDeg - heading: which way a landing at
-           the approached end is flown, and its reciprocal which way a landing at the other
-           end is. The approached half is drawn at full weight and the other faint, since
-           which end measure() chose is the fact the designation carries -- and when
-           measure() says that choice is not measurable (#1287) both halves carry the same
-           weight, because the fact they were carrying is the one being refused. It is a line
-           through the centre, headed at neither: the head this stroke used to wear got read
-           as a place, and fairly -- a stroke with an arrowhead on one end, on a compass card,
-           starting at the ship's own mark, is a place pointer to the eye whatever the painter
-           intends (#1286).
-   place   an open lozenge -- a square set on its points -- ON the rose ring at bearDeg -
-           heading, in the target billboard's green: the direction the strip LIES, which is
-           not the direction a landing is flown. On a cross-country leg the two are near a
-           right angle -- Heathrow -> Frankfurt, the field lying at 100.7 with the approached
-           end flown at 196.6, both printed every tick by flight/1291-a -- and the card
-           answered only the second while the player was asking it the first (#1286). An
-           Earth leg, and the only place that gap shows: at
-           KSC's lat 0.34 the two frames a bearing can be taken in sit 0.002 deg apart. Same green as the square out the window, so the two
-           read as one target. Like the course line it is a fixed bearing, so it holds still
-           while the hull turns and the rose comes round under it; what it never follows is
-           the hull's own motion, which is the crab dot's job.
-           Absent when the deck's reference point lies within hsi::kBearFloorM of the hull in
-           the horizontal plane, whichever side that is -- an offset that small is not a
-           direction, and the floor is the whole horizontal, so it covers being nearly AHEAD
-           of the reference point as much as nearly beside it.
-   bars    the localizer (vertical) and the glidescope (horizontal) inside a box at 0.30 of
-           the radius, deflected FLY TO THE NEEDLE -- see the bar block -- with a dot at
-           each half-scale mark so the box needs no legend.
-   marks   a stack of chevrons outside the box on the side a bar is pinned to, one per
-           doubling of the error past full scale (#1255) -- the mark for "the clamp is what
-           you are seeing", which the box itself cannot make.
-   crab    a dot on the ring at the ground track, so the gap between where the nose points
-           and where the hull is going is visible. Absent below hsi::kTrackFloorMps, because
-           a dot parked under the index would claim straight tracking. That track is read in
-           the HULL's horizontal plane, the same one the place mark's bearing is read in
-           (#1289): the rose turns at the hull, so a dot taken from the deck's plane sat
-           degrees away from where the hull is actually going over the ground on a long
-           mid-latitude leg, while every Kerbin case stayed green.
-   DME     the distance, the one figure here that has no scale to be drawn on. Not in the
-           dial: it sits in the card's bottom-left corner, off both instrument axes, so the
-           bars and their off-scale marks have the axes to themselves (see the seat comment
-           at the draw).
-   Everything the text version printed beyond that -- the designation, the off-course
-   degrees, the metres above the deck, closing and sink -- left the window and stayed in the
-   [hsi] line a case reads. A card with sentences in it is what this ticket asked to stop
-   being. */
+/* The card (#1253), drawn not printed:
+   rose    compass ring at 0.86 R, heading-up (g.hud.view.heading).
+   roll    bezel scale + pointer; + = rolled right (sign MEASURED).
+   course  the strip's LINE at landHdgDeg - heading, headed at NEITHER (#1286).
+           Stroke weight carries the approached end; equal weight when measure()
+           refuses the pick (#1287), or the card swaps halves at the abeam crossing.
+   place   lozenge on the rose ring at bearDeg - heading, target green: the
+           direction the strip LIES, not the way a landing is flown (#1286).
+           Absent within hsi::kBearFloorM of the reference point.
+   bars    localizer + glidescope in a box at 0.30 R, FLY TO THE NEEDLE.
+   marks   chevrons outside the box, one per doubling past full scale (#1255).
+   crab    ground-track dot in the HULL's plane (#1289); below kTrackFloorMps.
+   DME     bottom-left corner, off both instrument axes. */
 // The ETA corner's day cap is calendar.h's kEtaMaxClockDays, named there so the tests
 // pin the same figure the card prints.
 
@@ -7114,29 +5739,25 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const double r2d = 180.0 / std::numbers::pi;
     const double hdg = g.hud.view.heading * r2d;
     const double rollDeg = g.hud.view.roll * r2d;
-    /* render.cpp builds both of those from vectors that become PARALLEL when the nose
-       points at the local vertical: projectVecOntoPlane collapses the facing vector and
-       normalize() answers NaN. A NaN into AddTriangleFilled is a triangle at NaN and a NaN
-       token makes the whole [hsi] row unparseable, so a non-finite angle gets no mark and
-       no number. What is NOT handled here is the state just short of that, where the
-       heading is a finite number made of noise -- recorded as an issue rather than fixed by
-       a threshold invented on the way to the screen. */
+    /* render.cpp builds those from vectors that become PARALLEL when the nose
+       points at the local vertical: normalize() answers NaN, and a NaN into
+       AddTriangleFilled or the [hsi] token breaks the row -- so a non-finite
+       angle gets no mark. The finite-but-noisy state just short of that is an
+       open issue, not fixed by a threshold invented here. */
     const bool roseOk = std::isfinite(hdg);
     drawn.rose = roseOk;
     const ImU32 roseCol = IM_COL32(170, 175, 184, 235);
     const ImU32 faintCol = IM_COL32(120, 122, 130, 200);
     const ImU32 courseCol = IM_COL32(250, 232, 150, 255);   // the docking dial's yellow
     const ImU32 courseFaint = IM_COL32(250, 232, 150, 120); // ...the end not being flown
-    /* The target's own green (constants.h's kTargetRgb255, shared with main.cpp's billboard), so
-       that the square a pilot sees out the window and the lozenge on the rose are unmistakably
-       the SAME thing -- the fix for #1286 is not a new idea of a mark, it is the target's mark
-       moved onto the instrument. */
+    /* The target's own green (kTargetRgb255, shared with main.cpp's billboard): the
+       lozenge must be unmistakably the SAME target as the square out the window
+       (#1286). */
     const ImU32 placeCol = IM_COL32(kTargetRgb255[0], kTargetRgb255[1], kTargetRgb255[2], 255);
     const ImU32 barCol = IM_COL32(240, 242, 245, 255);
     const ImU32 shadowCol = IM_COL32(0, 0, 0, 190);
-    /* One glyph measure for the whole card: the letters' gate and their centring, and the
-       off-scale chevrons' stopping distance (a mark must not walk into where a letter
-       sits). Both need the same text metrics, so both take them from here. */
+    /* One glyph measure for the whole card: the letters' gate and centring, and
+       the chevrons' stopping distance, need the same text metrics. */
     const ImVec2 nsz = ImGui::CalcTextSize("N");
 
     // The bezel, which is what the roll scale below is ruled against.
@@ -7159,10 +5780,9 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
         drawn.rollX = (double)pt.x - c.x;
     }
 
-    /* The compass half. Everything here is a bearing turned by the heading, so with no
-       usable heading there is nothing to place: the card keeps its bezel, its deviation
-       box and its bars -- those answer about the strip, not about the nose -- and loses the
-       rose rather than drawing one out of noise. */
+    /* Everything here is a bearing turned by the heading: with no usable heading
+       the card keeps its bezel, deviation box and bars (they answer about the
+       strip, not the nose) and loses the rose rather than drawing one from noise. */
     if(roseOk) {
         /* Ticks 30 deg apart, longer at the cardinals. */
         const float roseR = R * 0.86f;
@@ -7172,12 +5792,9 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
             dl->AddLine(hsiAt(c, roseR, rel, 1.0),
                         hsiAt(c, roseR, rel, d % 90 == 0 ? 0.90 : 0.95), roseCol, lw);
         }
-        /* The letters sit INSIDE the tick ends, and upright (they are labels, not part of
-           the rotation). The gate is the geometry rather than a magic radius: a letter is
-           centred at kLetterFrac of the card radius and the cardinal ticks stop at 0.90 of
-           the rose, so it clears them when half a text line fits in the gap between. Working
-           that out from CalcTextSize is what keeps it true at the ui_scale a settings.json
-           can carry, which is the mistake the Docking window's rows already made (#116). */
+        /* The letters sit INSIDE the tick ends, upright. The gate is geometry from
+           CalcTextSize, not a magic radius, so it stays true at any ui_scale
+           (#116 is the same mistake in the Docking window's rows). */
         if(R * (0.86f * 0.90f - kLetterFrac) >= nsz.y * 0.5f) {
             static const char *const kCard[4] = {"N", "E", "S", "W"};
             for(int i = 0; i < 4; i++) {
@@ -7188,46 +5805,28 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
             }
         }
 
-        /* The strip's LINE, through the centre and headed at neither (#1286). Which end
-           measure() chose is carried by the weight of the stroke -- full yellow toward the
-           approached end, faint toward the other -- rather than by an arrowhead. The head is
-           gone because it was read as a place, and fairly: on the first route anyone flies
-           now it points 97 deg away from the airport. With the place marked for real, on the
-           ring just below, a headed stroke is also no longer needed to say "a direction". */
+        /* The strip's LINE, headed at neither (#1286): stroke weight carries which
+           end measure() chose. */
         const double relCourse = h.landHdgDeg - hdg;
         if(h.endOk) {
             dl->AddLine(hsiAt(c, R, relCourse + 180.0, 0.80), c, courseFaint, lw);
             dl->AddLine(c, hsiAt(c, R, relCourse, 0.80), courseCol, lw + 0.5f);
         } else {
-            /* The LINE survives -- a strip's azimuth is measurable from 650 km -- but the
-               weight is the only mark left on this card that says which END measure() picked,
-               and #1287 refuses that pick. Left alone it swaps halves at the abeam crossing:
-               the same two pixels, one second apart, with the bright half on the far side,
-               which is the "the sim changed its mind about where the runway is" the ticket was
-               filed from. One stroke, both directions alike: a line headed at neither, which
-               is what #1286 removed the arrowhead to be. */
+            /* The LINE survives (azimuth measurable from 650 km) but #1287 refuses
+               the end pick: equal weight, or the card swaps halves at the abeam
+               crossing -- the "sim changed its mind" this ticket was filed from. */
             dl->AddLine(hsiAt(c, R, relCourse + 180.0, 0.80), hsiAt(c, R, relCourse, 0.80),
                         courseCol, lw);
         }
 
         if(h.placeOk) {
-            /* The way to it: an open lozenge straddling the rose ring, at the bearing the
-               deck lies. A square set on its points rather than a filled dot, because the crab
-               dot just inside it is round and yellow and the two must not trade places at a
-               glance -- measured at rad=204, this mark's near vertex sits 10 px from that
-               dot's centre. Both half-diagonals are the same length: `side` is the along-ring
-               one turned into the angle it subtends at the ring, because at a radius a length
-               only exists as an angle. That is what keeps the mark the same size at every
-               ui_scale and window size, which a pair of fixed degrees would not.
-               It rides ON the ring because it belongs to the rose rather than to the ship, and
-               its outer vertex stops 0.013 of the radius short of the index's tip (0.905) --
-               about one line-width on the card these cases log, and proportionally the same
-               gap at any window size. The two
-               meet at top-dead-centre the moment a pilot is flying straight in at the field --
-               the state flight/1243-b pins -- and that is meant to read as one line: nose,
-               strip, place. Sitting on the ring also puts it across the rose's own tick at
-               that bearing, and near the top of the card across a bezel roll tick; it is drawn
-               after them and in a colour nothing else on the card wears, so it wins. */
+            /* Open lozenge straddling the rose ring at the bearing the deck lies.
+               Square on its points, not a dot: the crab dot inside is round and
+               yellow and the two must not trade places at a glance. Half-diagonals
+               equal -- `side` turns the along-ring length into the angle it
+               subtends, so the mark is the same size at every ui_scale. It rides
+               ON the ring (it belongs to the rose), drawn after the ticks in a
+               colour nothing else wears, so it wins where they cross. */
             const double rel = h.bearDeg - hdg;
             const float dd = R * 0.032f;             // half the along-ring diagonal, in px
             const double side = (double)dd / (double)roseR * r2d;
@@ -7256,112 +5855,58 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
         dl->AddCircleFilled(ImVec2(c.x + (float)s * CB * 0.5f, c.y), 1.5f, faintCol);
         dl->AddCircleFilled(ImVec2(c.x, c.y + (float)s * CB * 0.5f), 1.5f, faintCol);
     }
-    /* FLY TO THE NEEDLE, which is the entire reason these two bars exist: each sits on the
-       side you steer TOWARD, so following it closes the error instead of doubling it. hsi's
-       needle helpers hand over the signs already folded -- a hull right of the centreline
-       draws its bar left of centre, a hull above the authored path draws its bar below it.
-       The bar's position is computed ONCE into latX/glideY and both the AddLine and the
-       [hsi] line use that, so the log says where the bar is rather than where a formula
-       about the card says it should be: latx=/glidy= are offsets from the centre, and a
-       mirrored draw shows up as a sign change in them while every other number holds. */
+    /* FLY TO THE NEEDLE: each bar sits on the side you steer TOWARD. hsi's needle
+       helpers hand over the signs already folded. The bar's position is computed
+       ONCE into latX/glideY and both the draw and the [hsi] line use it, so the
+       log says where the bar IS -- a mirrored draw shows as a sign change there. */
     if(h.endOk) {
         const float latX = c.x + (float)needleLat * CB;
         dl->AddLine(ImVec2(latX, c.y - CB), ImVec2(latX, c.y + CB), barCol, lw + 1.0f);
         drawn.lat = true;
         drawn.latX = (double)latX - c.x;
     } else {
-        /* #1287: no measurable end, so no side. The centreline is a LINE out from the deck,
-           while the bar answers which way to move OFF it, which needs an end to be off the end
-           of: on a 650 km leg 0.2 deg from the strip's abeam line the two thresholds are
-           closer together than hsi::kEndChoiceDeg, and this bar used to teleport between the
-           box's edges 45 km into the flight -- asking for the opposite correction to the one it
-           asked a second ago. Slashed with the SAME diagonal as a refused glidescope below, so
-           two refused axes are one struck-out box rather than an X, and the latch goes with the
-           bar for the reason #1272's comment gives. */
+        /* #1287: no measurable end, so no side -- the centreline is a LINE out from
+           the deck, while the bar answers which way to move OFF it, which needs an
+           end. Slashed with the SAME diagonal as a refused glidescope, so two
+           refused axes are one struck-out box, not an X. The latch goes with the
+           bar (#1272). */
         g.hud.hsi_off_lat.reset();
         dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
     }
-    /* glideOk already carries "a funnel is authored": hsi::Read's glideOk. endOk joins it
-       because a funnel belongs to an END (#1287) -- abreast of the strip there is a 3 deg path
-       and no reason to call it THAT end's.
-       Honest about what the term is worth today: no hull in the shipped corpus can reach it.
-       Abreast means |out| < range * sin(kEndChoiceDeg), and measure()'s `along` is |out| less the
-       deck's own half, so planeReaches() is handed at most range * sin(kEndChoiceDeg) - half. Its
-       floor is along > kMeasureFloorM, and its own edge is one full scale of the bar, along *
-       tan(kGlideCdiDeg), against the tangent plane's stand-off of ~range^2 / 2(R+h). Those two
-       meet at range ~ 2(R+h) sin(kEndChoiceDeg) tan(kGlideCdiDeg) = 731 m on Kerbin: that is where
-       the reach floor and the wedge first touch, not a limit -- past it an abreast hull is left any
-       along at all only if the deck is under ~50 m long, and every shipped runway is 900 m (half
-       450, in res/data/ksp_launch_sites.json and earth_airfields.json). So the reach rule strikes
-       this axis abreast first and mutating endOk out of this condition changes nothing a test can
-       see: the family's 27 abreast rows all read funnel=outofreach. The term stays because it
-       states the rule -- the bar's sentence is "metres above THIS threshold's path" -- instead of
-       resting on an inequality between kGlideCdiDeg and kEndChoiceDeg, and #1285 is exactly the
-       ticket that would move that inequality. */
+    /* endOk joins glideOk because a funnel belongs to an END (#1287). Honest note:
+       no hull in the shipped corpus can reach the term -- the reach floor strikes
+       this axis abreast first (every shipped runway is 900 m) -- but the term
+       states the rule ("metres above THIS threshold's path") instead of resting
+       on an inequality #1285 could move. */
     if(h.glideOk && h.endOk) {
         const float glideY = c.y + (float)needleGlide * CB;
         dl->AddLine(ImVec2(c.x - CB, glideY), ImVec2(c.x + CB, glideY), barCol, lw + 1.0f);
         drawn.glide = true;
         drawn.glideY = (double)glideY - c.y;
     } else {
-        /* This axis has no answer, for one of three reasons: the site authors no funnel at all
-           (a space-port pad -- a rocket comes down a curve, and "212 m below the 3 deg path"
-           would be advice nobody authored), its funnel is a tangent plane that stopped
-           reaching this hull a long way back (#1341: 653 km out over England that plane stands
-           33.5 km ABOVE the ground it is over, so a hull at 8000 m read 25.6 km BELOW a
-           runway, this bar pegged and four chevrons on the end of it), or the hull is abreast
-           of the strip, where there is an end picked but none to name (#1287).
-           hsi::kGlideCdiDeg's
-           comment derives the edge -- where the plane's own error reaches one full scale of
-           the bar, which on the centreline is 21 km on Kerbin and 222 km on Earth.
-           Slashed corner to corner either way rather than left blank or parked mid-box: a line
-           through the middle is exactly the mark a bar makes when it IS on the path, and the
-           box's own edges are the same faint colour, so a faint anything in there reads as a
-           ruler line. The diagonal reads as a struck-out field, which is what it is. The two
-           reasons are not the same sentence to a pilot, and they are not the same token in
-           [hsi] either -- funnel= says which.
-           The latch goes with the bar. #1272's held answer only means something about the
-           thing it was measuring, and this axis has just stopped measuring anything: without
-           this reset, a stack latched while the plane still reached keeps emphasising an error
-           the card has refused to draw. */
+        /* This axis has no answer: no funnel authored, a tangent-plane funnel that
+           stopped reaching this hull (#1341), or the hull abreast of the strip
+           (#1287) -- funnel= in [hsi] says which. Slashed corner to corner, never
+           left blank: a line through the middle is exactly what a bar on the path
+           looks like. The latch goes with the bar (#1272): the axis stopped
+           measuring, so a latched answer must not keep emphasising. */
         g.hud.hsi_off_glide.reset();
         dl->AddLine(ImVec2(c.x - CB, c.y + CB), ImVec2(c.x + CB, c.y - CB), roseCol, lw + 1.0f);
     }
-    /* Past the edge (#1255). The box IS the ruler, which is the right design until a needle
-       is more than full scale off: then 2 deg and 63 deg are the same picture, a bar on the
-       box's own edge, and the card cannot tell a pilot who is one correction away from one
-       who is not landing here this pass. A real instrument pegs the needle and shows a flag;
-       this draws N chevrons OUTSIDE the box on the side the bar is pinned to -- outward, so
-       it reads "still that way", which is the same direction FLY TO THE NEEDLE asks for.
-       The count is one per doubling of the error past full scale (hsi::chevronCount), so the
-       mark grows with the error instead of saying only that there is one. It is the bar's
-       own colour so it belongs to the bar and not to the box.
-       Only the clamped case gets chevrons: at exactly full scale the bar is honestly on the
-       edge, and a mark for that would be a mark for the ruler itself.
-       The apex of chevron i sits cg + i * pitch out of the box edge, at a pitch of 2*ca so
-       consecutive marks keep a wing of air between them; the outermost apex is what [hsi]
-       logs, so a case can pin the extent of the mark rather than just that it exists.
-       The STACK IS CAPPED BY WHAT FITS, not only by the law's number. Both axes run the
-       marks out along the rose's own axes, and the cardinal letters ride at kLetterFrac of
-       the radius, so a mark past that reads as part of the rose -- measured at rad=204, a
-       fifth chevron's apex lands 2 px from a letter. hsi::chevronCount already caps at four
-       because four is what fits at the shipped size; this cap is what keeps the promise when
-       the player drags the window smaller, where fewer still fit.
-       The STANDOFF is floored on the pen, not on the card. CB shrinks when the player drags
-       the window while lw does not, so a fraction-only gap closes up and the mark stops being
-       a separate thing -- measured at rad=38 (CB=11), a 0.16/0.10 pair puts the chevron's
-       near wing 0.4 px inside the box's own line, and box + pegged bar + mark read as one
-       2 px column. 2.5 px of edge-to-edge distance is 1.5 of line half-widths plus a px of
-       air, which is the smallest thing that still looks like two marks; at the shipped size
-       (CB=61) the fraction wins and nothing changes. */
+    /* Past the edge (#1255): beyond full scale 2 deg and 63 deg are the same
+       picture, so N chevrons go OUTSIDE the box, one per doubling of the error
+       (hsi::chevronCount), in the bar's own colour. Only the clamped case gets
+       them. The stack is capped by WHAT FITS (the cardinal letters ride at
+       kLetterFrac) as well as by the law's number, and the standoff cg is floored
+       on the pen (2.5 px), not on the card -- CB shrinks when the window does, lw
+       does not. */
     const float ca = CB * 0.10f, cg = std::max(CB * 0.16f, ca + 2.5f);
     const float pitch = 2.0f * ca;
     const int room = 1 + (int)((R * kLetterFrac - std::max(nsz.x, nsz.y) * 0.5f - 1.0f
                                 - CB - cg) / pitch);
-    /* The counts come from the game's latched OffScale (#1272) rather than from
-       hsi::chevronCount directly: past full scale the mark comes out and lets go a
-       tenth back inside it, so a pilot hand-flying the line gets a steady mark instead
-       of one that blinks at the control loop's period. `room` still caps what fits. */
+    /* Counts from the game's latched OffScale (#1272), not hsi::chevronCount
+       directly: past full scale a direct count blinks at the control loop's
+       period. `room` still caps what fits. */
     const int latN = h.endOk
                    ? std::min(g.hud.hsi_off_lat.mark(hsi::deflectLat(h)), room) : 0;
     if(latN > 0) {
@@ -7397,42 +5942,24 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
         drawn.crabY = (double)cp.y - c.y;
     }
 
-    /* The hull's own mark, drawn LAST: every needle here says where the strip is RELATIVE
-       to this mark, so nothing may sit on top of it. Fixed to the screen -- the rose
-       turning under it is what shows the heading, and the bezel pointer is what shows the
-       bank. */
+    /* The hull's own mark, drawn LAST: every needle says where the strip is RELATIVE
+       to it, so nothing may sit on top. Fixed to the screen. */
     const float aw = R * 0.20f, ad = R * 0.055f;
     dl->AddLine(ImVec2(c.x - aw, c.y), ImVec2(c.x + aw, c.y), barCol, lw + 1.0f);
     dl->AddLine(ImVec2(c.x - aw, c.y), ImVec2(c.x - aw, c.y + ad), barCol, lw + 1.0f);
     dl->AddLine(ImVec2(c.x + aw, c.y), ImVec2(c.x + aw, c.y + ad), barCol, lw + 1.0f);
     dl->AddLine(ImVec2(c.x, c.y - aw * 0.7f), ImVec2(c.x, c.y + aw * 0.6f), barCol, lw + 1.0f);
 
-    /* The distance, the one figure that cannot be drawn to scale.
-       Where it sits is not free. Bottom-centre, where an HSI puts it, is on the
-       glidescope's own axis, and the off-scale chevrons run OUT along that axis from the
-       box's edge -- measured at rad=204 a stack of marks reaches 108 px below the centre
-       while a bottom-centre number starts at 92, so the number sat inside the stack and,
-       being drawn last, ate it. A diagonal seat is no better: the cardinal letters ride at
-       kLetterFrac of the radius and TURN with the rose, so a fixed diagonal meets one of
-       them a quarter of the time, and at 0.62 there is no radius inside the dial that is
-       clear of both the box's corner and the letters' band -- 27 px of gap for a 55 px
-       number. So the number leaves the dial: it sits in the card's bottom-left corner,
-       outside the bezel, which is the one part of the card no needle, mark or letter ever
-       enters. The stacks are capped short of the letters, so they cannot reach it either.
-       What this does NOT hold at is a card so small the number's own line does not fit
-       between the box's bottom edge and the square's -- under about rad=24, where
-       instrumentRadius()'s own floor says the figure is a smudge and imgui has already
-       given the window a scrollbar. Recorded as #1273 rather than fixed by a fudge.
-       Drawn with a dark copy underneath, the same trick the map's site labels use: AddText
-       has no outline. */
-    /* The larger of the straight line and the ground distance (#1285): the chord on every
-       approach, which is what this corner has always printed, and the map's figure on a leg
-       long enough for the line to run under the planet -- Heathrow -> Sydney reads 17.0 Mm
-       here rather than the 12.4 Mm of chord under the Atlantic. The ETA below divides this
-       same figure by the rate along it.
-       The string goes into HsiDrawn and out on the [hsi] row, the way etaTxt does: this is
-       the corner's painted text, so a case can hold the PAINTED figure to the row's numbers
-       instead of only the arithmetic behind it. */
+    /* The distance: the one figure that cannot be drawn to scale. It sits OUTSIDE
+       the bezel, bottom-left -- the one part of the card no needle, mark or letter
+       enters (bottom-centre is on the glidescope axis and the chevrons run out
+       along it; diagonals meet the turning cardinals). Below rad=24 the number's
+       own line does not fit -- recorded as #1273, not fudged. Dark copy under it:
+       AddText has no outline. */
+    /* The larger of the straight line and the ground distance (#1285): the chord on
+       every approach, the map's figure on a leg long enough for the line to run
+       under the planet. The string goes into HsiDrawn and out on [hsi], the way
+       etaTxt does, so a case can hold the PAINTED figure to the row's numbers. */
     fmt_dist(hsi::shownRangeM(h), drawn.distTxt, sizeof drawn.distTxt);
     drawn.distOk = true;
     const ImVec2 ds = ImGui::CalcTextSize(drawn.distTxt);
@@ -7440,33 +5967,13 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     dl->AddText(ImVec2(dp.x + 1.0f, dp.y + 1.0f), shadowCol, drawn.distTxt);
     dl->AddText(dp, barCol, drawn.distTxt);
 
-    /* The ETA, in the card's other free corner (#1347), asked exactly the way the ticket
-       asks it: the distance the corner to its left already prints, over the rate that
-       distance is shrinking. Nothing about the flight is predicted -- no descent profile,
-       no turn, no throttle -- because a card that knows one speed and one range can say
-       "if this keeps up" and nothing more honest than that.
-       The seat is the one the distance proved empty: outside the bezel, where no needle,
-       mark or turning cardinal letter ever goes. It is right-aligned on the distance's own
-       baseline so the two read as a line of figures rather than as two notes.
-       The clock time, not the span: the player already has a clock on screen, and "at
-       07:21" is read off it directly, while "5h 23m" is the same answer with the addition
-       left to do by hand. fmt_cal_duration remains the right spelling when the question
-       is how LONG. A week is as far ahead as that says anything (kEtaMaxDays): a time of
-       day landing next week is an hour attached to a date the corner cannot carry.
-       When there is no estimate -- not closing, closing under hsi::kTrackFloorMps, or a
-       leg too long for a clock time -- the corner says -- rather than going blank. Not
-       closing is the state a pilot most looks here for, and a corner that appears and
-       vanishes makes the pair read as unstable.
-       The two strings share the card's bottom edge, so at a size where they would overlap
-       the ETA is the one that stays off -- the distance is the older figure and the card is
-       unreadable without it. That is the one case where the corner is blank rather than "--",
-       and it happens only inside the band #1273 already records for the distance itself,
-       where instrumentRadius()'s floor has made the whole figure a smudge. [hsi] does not
-       name which refusal ran -- eta_at= dashes for all three -- but it separates them
-       halfway: eta= carries the estimate whenever there was one, so a dashed eta= is the
-       "not closing" case on its own.
-       Home's calendar, like the HUD's clock row: the number has to agree with the clock
-       the player is reading it against. */
+    /* The ETA (#1347): the distance's own figure over the rate that distance is
+       shrinking -- nothing about the flight is predicted, because a card that
+       knows one speed and one range can say "if this keeps up" and nothing more
+       honest. Clock time, not the span; Home's calendar, like the HUD's clock row.
+       No estimate -> "--" rather than blank: not closing is what a pilot most
+       looks here for. When the two strings would overlap the ETA is the one that
+       goes off (the distance is the older figure); only inside #1273's band. */
     const double eta = hsi::etaSeconds(h);
     const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
     char etaTxt[16] = "";
@@ -7491,33 +5998,22 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     return drawn;
 }
 
-/* The HSI window (#1243, its own window since #1253): an instrument rather than a readout.
-   Every figure comes out of hsi::measure() -- the one pure answer that tests/test_hsi.cpp
-   pins -- so what a pilot sees cannot disagree with what a case asserts, the way #1026 made
-   the dock gate and the Docking dial agree. Even the two needle scales are applied there
-   rather than here (hsi::needleLat/needleGlide), because a draw call is out of reach of a
-   unit test and kGlideCdiDeg's whole job is to NOT be kGlideDeg. There is no landing rule
-   yet for the scales to disagree with -- they describe the instrument, not the world. */
+/* The HSI window (#1243, its own window since #1253): every figure comes out of
+   hsi::measure(), the one pure answer tests/test_hsi.cpp pins, so what a pilot
+   sees cannot disagree with what a case asserts. Even the needle scales are applied
+   there (hsi::needleLat/needleGlide): a draw call is out of a unit test's reach. */
 static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
     const hsi::Read h = hsi::situation(a, nav, g.time);
-    /* Named like the docking panel names its pair: the active hull changes under this
-       window (the ship list, a dock, a split) and a panel of bare figures would be
-       describing whichever hull it is drawing rather than the one the player picked.
-       Beyond this row and the distance inside the card the window says nothing in words:
-       the two deviations ARE the readout now (#1253). */
+    /* Named pair: the active hull changes under this window, and bare figures would
+       describe whichever hull is drawn rather than the one the player picked. */
     uiText("%s -> %s", a->displayName().c_str(),
            nav ? nav->display_name.c_str() : "(no ground target)");
-    /* The needles come out of hsi.h rather than out of arithmetic here: its needleLat/
-       needleGlide carry the two scales and the FLY TO THE NEEDLE sign folding, and a draw
-       call in this file is out of reach of tests/test_hsi.cpp. With the deflection here,
-       kGlideCdiDeg could go back to being kGlideDeg and no test would notice. */
+    /* Needles from hsi.h, not arithmetic here: they carry the scales and the FLY TO
+       THE NEEDLE sign folding, and a draw call is out of tests/test_hsi.cpp's reach. */
     const double needleLat = hsi::needleLat(h);
     const double needleGlide = hsi::needleGlide(h);
-    /* #1272: the off-scale marks hold their answer across frames (hsi.h::OffScale), and
-       a held answer only means something about the thing it was measuring. So the latch
-       belongs to this nav target: point the card at another strip -- or lose the reading
-       and pick the same strip back up -- and the previous approach's "off scale" is not
-       this one's news, so the marks start clean and earn their way out again. */
+    /* #1272: the off-scale latches belong to THIS nav target -- a held answer only
+       means something about the thing it measured, so a new strip starts clean. */
     if(g.hud.hsi_off_nav != nav || h.why != hsi::Read::Measured) {
         g.hud.hsi_off_nav = nav;
         g.hud.hsi_off_lat.reset();
@@ -7525,105 +6021,34 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
     }
     HsiDrawn drawn;
     if(h.why != hsi::Read::Measured) {
-        /* A refusal in words, because an empty panel reads as a broken panel and a card
-           parked at its defaults would read as a centred approach -- which is the one
-           thing a pilot could act on by mistake. */
+        /* A refusal in words: an empty panel reads as broken, and a card at its
+           defaults would read as a centred approach. */
         uiText("%s", hsi::whySentence(h.why));
     } else {
         drawn = drawHsiCard(g, h, needleLat, needleGlide);
     }
-    /* The same 2 Hz instrument cadence the docking panel prints on (#734), and the same
-       reason: this is a gauge, so a per-frame print is a log nobody reads, and a printed
-       line is the only way a case can EXPECT a number a pilot actually saw. Only while
-       the window is open, which is a choice the player made, and only under --hsi-log,
-       which is the player's second choice: this row carries no text the window already
-       shows (the card is drawn, and #1253 took the sentences out of it), so unlike the
-       docking panel's row it is a witness rather than an echo, and a console does not
-       need one. at=/size= is the anchor pin (#1026); the width gate keeps a pre-anchor
-       placeholder rect out of it. */
+    /* Same 2 Hz cadence as the docking panel (#734): a printed line is the only way
+       a case can EXPECT a number a pilot saw. Only while the window is open and
+       only under --hsi-log. at=/size= is the anchor pin (#1026); the width gate
+       keeps a pre-anchor placeholder rect out of it. */
     if(g.args.hsi_log
        && ImGui::GetTime() >= g.hud.hsi_next_read
        && ImGui::GetWindowSize().x > 64.0f) {
         g.hud.hsi_next_read = ImGui::GetTime() + kDockReadSec;
         const ImVec2 wp = ImGui::GetWindowPos();
         const ImVec2 wsz = ImGui::GetWindowSize();
-        /* track= prints only when there IS a ground track, so a case that reads it
-           against a parked hull sees the row without the field rather than a number
-           nobody was told (the aprg=/aoa= dash convention, kept as an absent key
-           because there is no dash on a figure that was never drawn). It is the error
-           against the strip's extension; trk= beside it is the SAME track as a bearing
-           in the rose's own basis, because the card plots the crab dot at a bearing and
-           not at an offset from a line it does not draw. That basis is the HULL's
-           horizontal plane, like bear= (#1289); track= is that track against landHdg,
-           which stays the strip's own heading, so at cross-country range the two differ by
-           meridian convergence and a case should read track= as a navigation figure rather
-           than as sideslip.
-           viewhdg=/roll= are the two angles the card is rotated by -- the game's compass
-           heading and the hull's bank. They dash instead of printing nan: both come out of
-           vectors that turn parallel when the nose points at the local vertical (see
-           drawHsiCard), and a nan token would drop the whole row from the case parser.
-           Everything from cdil= on is the CARD rather than the strip. cdil=/cdig= are the
-           two needles in fractions of the deviation box's half-width (so +-1 is the bar on
-           the edge of its box, signed by FLY TO THE NEEDLE: + = right of / below centre),
-           which is where the scales kCourseDeg and kGlideCdiDeg show up. ctr=/rad= are
-           where the card landed and how big it is, and latx=/glidy=/rollx=/crab= are those
-           same marks as the PIXELS actually drawn, offset from that centre: logged from the
-           variables handed to the draw calls, so a mirrored bar or a flipped hsiAt() moves
-           these and nothing else. oslax=/osgly= are the off-scale chevrons' outermost
-           apexes (#1255), same origin, and osln=/osgn= how many chevrons went up: dashed
-           when no chevron was drawn, and otherwise a pixel that has to sit OUTSIDE the
-           deviation box -- cdil= reads +-1 for an honest full-scale deflection as well, so
-           these two are the only way to tell "on the edge" from "past the edge", and the
-           only way to catch a mark that drifted back inside it. Chevron COUNT is a glance,
-           so a case pins it rather than the raw geometry. Since #1272 the count is the
-           latched one, i.e. what a pilot actually sees over a second of hand-flying rather
-           than what this one frame's angle would have said; a row that reports no mark has
-           been inside the release band for as long as the card has been looking at it.
-           A pilot reads a picture; a
-           case reads a line, and this is the only bridge between them.
-           Every one of them dashes when the mark was not drawn: no card, no heading for the
-           rose half, no ground track for the crab dot, no glidescope bar -- either because the
-           site authors no funnel or because its funnel stopped reaching this hull (#1341).
-           bear=/place= are a new mark on the card (#1286). bear= is the bearing from the hull
-           to the point dist= measures to -- the way to the strip -- and place= the lozenge the
-           card drew at it on the rose. They answer a different question from hdg=, which is
-           the heading a landing at the approached end is FLOWN, and that distinction is the
-           ticket: on the Earth leg #1286 was filed from, the two sit 97 deg apart, and the card
-           had a mark for only the second. A case that wants the way to fly reads bear=; one
-           that wants the PICTURE reads place=. bear= dashes when the direction does not exist:
-           the deck's reference point underfoot, where an azimuth out of the horizontal
-           component would be jitter wearing a bearing's clothes (hsi::kBearFloorM). place=
-           dashes for that too, AND for the reachable middle case where the figure exists but
-           there is no rose to put it on -- a nose at the local vertical, which is what makes
-           viewhdg= dash.
-           funnel= says what kind of vertical answer the strip offers: "authored" (a RUNWAY with
-           a 3 deg funnel this hull lies inside the reach of), "outofreach" (a funnel that exists
-           and a tangent plane that stopped answering further back) or "none" (a site that
-           authors no funnel). A row that refused the reading outright keeps the strip's own
-           verdict -- why= is what says nothing was measured. The second token is #1341: point
-           the card at a field hundreds of km away and every vertical figure on the row is the
-           arithmetic of a plane tangent to the deck, which at 653 km stands 33.5 km ABOVE the
-           ground it is over. So glide=, cdig=, glidy=, osgly= and osgn= all dash out there --
-           the bar is struck on the card, and there is nothing off scale about it. above= and
-           path= do NOT dash: they measure that plane, which stays exactly the plane it is; a
-           case that wants the reach reads funnel= and hsi::kGlideCdiDeg rather than a figure
-           here. Everything the row takes in the HULL's plane or the body's keeps answering at
-           cross-country range: dist=, clos=, bear=, place=, trk=, and the strip's own hdg=/rwy=.
-           eta=/eta_at= are the corner in the card's bottom right (#1347). eta= is the estimate
-           in sim seconds -- dist/ clos, computed in hsi.h where tests/test_hsi.cpp can pin it,
-           and dashed when the hull is not closing or is closing under hsi::kTrackFloorMps.
-           eta_at= is what the corner ACTUALLY said, as a clock time ("07:21", "07:21+1" the
-           day after), and it dashes in two cases that look the same on screen: no estimate, and
-           an estimate more than a week of this world's clock ahead, where an hour attached to a
-           day the corner cannot hold says less than "--" does. So eta= can carry a number while
-           eta_at= dashes, which is also the state a card too small to fit both figures leaves
-           the corner blank-ish. The card itself only goes up on a measured row, so both dash
-           together with every other card figure on a refusal.
-           t= is the sim instant the row was painted at, and it arrives with the ETA because
-           that is a CLOCK answer: eta_at= is the time of day at t + eta, and a case cannot
-           hold the corner to the calendar without knowing when the reading was taken. It is
-           the same figure every other log line carries.
-        */
+        /* [hsi] row tokens, the only bridge between the picture and a case:
+           viewhdg=/roll= DASH instead of nan (a nan token drops the row from the
+           case parser). cdil=/cdig= are the needles as fractions of the box's
+           half-width, signed FLY TO THE NEEDLE. latx=/glidy=/rollx=/crab= are
+           those marks as the PIXELS actually drawn -- a mirrored bar moves these
+           and nothing else. osln/osgn (#1255) are the latched chevron counts
+           (#1272): the only way to tell "on the edge" from "past the edge".
+           bear= the way to the strip; hdg= the way a landing is FLOWN -- 97 deg
+           apart on the Earth leg #1286 was filed from. funnel= authored /
+           outofreach / none (#1341): out there glide=/cdig=/glidy= dash, but
+           above=/path= do NOT -- they measure the tangent plane. eta_at= is what
+           the corner ACTUALLY said; t= the sim instant the row was painted. */
         char trk[48] = "";
         if(h.tracking) { snprintf(trk, sizeof trk, " track=%+.2f trk=%.1f", h.trackErrDeg, h.trackDeg); }
         const double viewHdgDeg = g.hud.view.heading * 180.0 / std::numbers::pi;
@@ -7645,24 +6070,13 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         if(drawn.etaSec >= 0.0) { snprintf(etas, sizeof etas, "%.1f", drawn.etaSec); }
         if(drawn.eta) { snprintf(etats, sizeof etats, "%s", drawn.etaTxt); }
         if(h.placeOk) { snprintf(bears, sizeof bears, "%+.1f", h.bearDeg); }
-        /* funnel= says which kind of vertical answer this strip offers: "authored" (a RUNWAY
-           with a 3 deg funnel, and this hull inside its reach), "outofreach" (a funnel that
-           exists and a tangent plane that stopped meaning anything further back -- #1341, edge
-           at hsi::kGlideCdiDeg's one-full-scale line) and "none" (a site that authors no
-           funnel). The words are hsi::funnelToken's, shared with the approach gates' [gatehud]
-           row (#1345) so the two cannot say different things about the same strip. A row that
-           refused the reading altogether never reaches the reach rule, so it keeps the strip's
-           own verdict; why= is what says there is no reading. glide= follows the BAR rather
-           than the flag: the metres-above-the-plane figure is a measurement that stays
-           computed in the Read either way, and this prints only the rows where a bar actually
-           went up -- the same gate as glidy=, so the figure and the pixel it came from cannot
-           disagree about whether the axis was answered. */
+        /* funnel= tokens are hsi::funnelToken's, shared with [gatehud] (#1345) so the
+           two cannot say different things about the same strip. glide= follows the
+           BAR, not the flag: it prints only where a bar went up, so the figure and
+           the pixel cannot disagree about whether the axis was answered. */
         snprintf(funnels, sizeof funnels, "%s", hsi::funnelToken(h));
-        /* end= says whether this row may claim an END of the strip at all (#1287):
-           "chosen", or "abeam" -- within hsi::kEndChoiceDeg of the deck's abeam line, where
-           picking a threshold is finer than the card's own hair. The runway number is 0
-           there, and the two bars and the gate ladder refuse with it; dist, the place mark,
-           closing and the ETA still answer. */
+        /* end= (#1287): "chosen" or "abeam" -- within hsi::kEndChoiceDeg of the deck's
+           abeam line, where picking a threshold is finer than the card's own hair. */
         if(h.why == hsi::Read::Measured) {
             snprintf(ends, sizeof ends, "%s", hsi::endToken(h));
         }
@@ -7670,9 +6084,8 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
         if(drawn.card) {
             snprintf(ctors, sizeof ctors, "%.0f,%.0f", drawn.cx, drawn.cy);
             snprintf(rads, sizeof rads, "%.0f", drawn.rad);
-            /* Both the pixel and the fraction follow the BAR, the way glide=/glidy=/cdig= do:
-               when the axis is struck out there is no needle to have a position, and a figure
-               for it would be the log claiming something the card refused to draw (#1287). */
+            /* Pixel and fraction both follow the BAR: a figure for a struck-out axis
+               would be the log claiming something the card refused to draw (#1287). */
             if(drawn.lat) {
                 snprintf(latxs, sizeof latxs, "%+.0f", drawn.latX);
                 snprintf(cdils, sizeof cdils, "%+.2f", needleLat);
@@ -7681,12 +6094,9 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                 snprintf(glidys, sizeof glidys, "%+.0f", drawn.glideY);
                 snprintf(cdigs, sizeof cdigs, "%+.2f", needleGlide);
             }
-            /* The off-scale chevrons' apex, from the same variable the outermost AddLine
-               was handed (#1255) -- not its sign re-derived here. The pixel is the claim:
-               a mark that slid back inside the box, or short of the box's own edge, is
-               the bug this field exists to catch, and +-1 would report it either way. The
-               count beside it is how many went up, so the mark's LENGTH is visible to a
-               case rather than inferred from the pixel. */
+            /* Apex from the same variable the outermost AddLine was handed (#1255),
+               not its sign re-derived: the pixel is the claim, and the count makes
+               the mark's length visible to a case. */
             if(drawn.latOff) { snprintf(oslaxs, sizeof oslaxs, "%+.0f", drawn.latOffX); snprintf(oslns, sizeof oslns, "%d", drawn.latOffN); }
             if(drawn.glideOff) { snprintf(osglys, sizeof osglys, "%+.0f", drawn.glideOffY); snprintf(osgns, sizeof osgns, "%d", drawn.glideOffN); }
             if(drawn.roll) {
@@ -7720,8 +6130,8 @@ void drawUIHsi(Game &g) {
     drawWin(g, W_Hsi, [&] {
         Vehicle *a = g.ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
-        /* The card turns with g.hud.view, so it needs the same stale-snapshot guard the
-           readout windows take (#790): a hull switched under this window would otherwise
+        /* The card turns with g.hud.view, so it needs the readout windows' stale-
+           snapshot guard (#790): a hull switched under this window would otherwise
            draw last frame's heading on top of this frame's strip. */
         syncShipView(g);
         drawHsiBlock(g, a, g.hsiSite());
@@ -7732,59 +6142,41 @@ void drawUIDock(Game &g) {
     drawWin(g, W_Dock, [&] {
         Vehicle *a = g.ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
-        /* One question, one answer: the strip is picked where every other target is
-           picked -- the TARGET window's dropdown (#1243) -- and the window that reads
-           it is the HSI (#1253). This panel used to switch itself over to the landing
-           readout when the target stood on the ground; now it simply has nothing to
-           plot, and says so with the dock verdict below rather than becoming a
-           different instrument under the player's cursor. */
+        /* One question, one answer: the strip is picked in the TARGET window (#1243)
+           and read by the HSI (#1253). This panel used to become a landing readout on
+           a ground target; now it has nothing to plot and says so via the verdict. */
         /* One answer, from the same pass the dock gate runs (Vehicle::dockSituation),
            so what the dial draws is what the gate measured, not a second opinion. */
         const Vehicle::DockSit s = a->dockSituation();
-        /* #1039: GO is the one verdict this panel cannot get by asking. A mate consumes
-           the intent, and the gate acts before the window draws (#1040), so the only tick
-           that ever answered Go is over by the time the panel looks; the honest answer
-           from then on is NoArm. The game hands the fact over instead (Game::dockedJustNow)
-           and it is shown only on the signature a mate leaves behind -- arm AND target
-           gone. A pair the player has since re-armed keeps showing its own reason. */
+        /* #1039: GO is the one verdict this panel cannot get by asking -- a mate
+           consumes the intent and the gate acts before the window draws (#1040), so
+           the honest answer afterwards is NoArm. Game::dockedJustNow hands the fact
+           over instead, shown only on the signature a mate leaves behind. */
         std::string matedWith;
         const bool justMated = s.why == Vehicle::DockSit::NoArm
                             && g.dockedJustNow(a, matedWith);
         constexpr double rad2deg = 180.0 / std::numbers::pi;
-        /* The figures as THIS player's keys would fix them. The dial's contract is POSITIVE
-           MEANS THE KEY BESIDE THE MARKER, and tick.cpp puts flip_yaw / flip_pitch between
-           the key and the stick, so the inversion lands HERE -- not inside
-           Vehicle::dockRead, which stays setting-free geometry. Ignoring it would tell an
-           inverted pilot to press the one key that makes it worse. The translation flips,
-           when they land, multiply the push and drift figures the same way. */
+        /* The figures as THIS player's keys would fix them: the dial's contract is
+           POSITIVE MEANS THE KEY BESIDE THE MARKER, and tick.cpp puts flip_yaw /
+           flip_pitch between the key and the stick, so the inversion lands HERE --
+           Vehicle::dockRead stays setting-free geometry. */
         Vehicle::DockRead d = s.read;
         if(g.flip_yaw) { d.turnYaw = -d.turnYaw; }
         if(g.flip_pitch) { d.turnPitch = -d.turnPitch; }
-        /* The spin that matters here is the RELATIVE one: a pair where both hulls turn
-           0.12 deg/s the same way is not a problem, while a pair where only one turns is
-           un-dockable. Subtracting the two angular velocities is legal because
-           dockSituation() refuses OtherFrame before it measures anything, so a measurable
-           pair shares a frame -- and it is why this is NOT the flight panel's "Angular
-           rate" row, which is spin relative to the hull's OWN frame and jumps when F6
-           parks a hull and wakes it again (#1041). The dial must not report a twist nobody
-           commanded. */
+        /* The RELATIVE spin: both hulls turning the same way is not a problem, one
+           turning is un-dockable. Subtracting is legal because dockSituation()
+           refuses OtherFrame before measuring. NOT the flight panel's "Angular rate"
+           row, which is spin in the hull's OWN frame (#1041). */
         const double twistDeg = s.b != nullptr
             ? glm::degrees(glm::length(a->hullAngVel() - s.b->hullAngVel())) : 0.0;
-        /* The dial is the window. The gate meters and nudge figures the first pass built
-           are gone: a pilot flies the ring, the x and the plus, and a column of numbers
-           they have to translate into keys is a second instrument doing the same job
-           slower. Text stays ONLY for the states that have no port-to-port line to plot --
-           no arm, no target, a hull on the rails, a pair in different frames -- where an
-           empty panel would read as a broken panel rather than as a refused dock (#1026's
-           promise). */
+        /* The dial is the window: a pilot flies the ring, the x and the plus. Text
+           stays ONLY for states with no port-to-port line to plot, where an empty
+           panel would read as broken rather than as a refused dock (#1026). */
         if(!s.read.measurable) {
-            /* Named, because the active hull changes under the window (the ship list, a
-               dock, a split) and a panel of bare words would otherwise be describing a
-               hull nobody selected. */
-            /* The arrow names the INTENT, so it keeps saying "(no target)" after a mate:
-               a hull that no longer exists in the slot where a picked target goes reads as
-               a target the pilot could still fly. The mate is said by name on the verdict
-               line below, which is where the past tense belongs. */
+            /* Named: the active hull changes under the window, and bare words would
+               describe a hull nobody selected. */
+            /* The arrow names the INTENT, so it keeps saying "(no target)" after a
+               mate; the mate is said by name on the verdict line below. */
             uiText("%s -> %s", a->displayName().c_str(),
                    s.b ? s.b->displayName().c_str() : "(no target)");
             if(s.arm != nullptr && s.target != nullptr) {
@@ -7801,10 +6193,8 @@ void drawUIDock(Game &g) {
                 uiText("%s", Vehicle::dockWhySentence(s.why));
             }
             if(s.why == Vehicle::DockSit::MyRails || s.why == Vehicle::DockSit::TargetRails) {
-                /* The rails are a warp switch, so name the switch. The number here is the
-                   threshold the game tests (time_accel >= kRailsWarp, game.h) rather than a
-                   rung on the decimal ladder, which steps 1, 10, 100: 10x flies, 100x does
-                   not, and 11x is where the rule changes. */
+                /* The rails are a warp switch, so name the threshold the game tests
+                   (time_accel >= kRailsWarp), not a rung on the 1/10/100 ladder. */
                 uiTextDisabled("(rails warp is %dx or more: nothing docks there)", kRailsWarp);
             }
         } else {
@@ -7834,43 +6224,29 @@ void drawUIDock(Game &g) {
                 ImGui::PopStyleColor();
             }
         }
-        /* One live line at the 2 Hz instrument cadence: this panel is a gauge, so a
-           per-frame print is a log nobody can read, and a printed line is the only way a
-           test can EXPECT a number a pilot actually saw. Only while the window is open,
-           which is a choice the player made. Units stay out of the line (as in [recwin])
-           so a test comparing it to a drawn row has nothing to strip.
-           at=/size= are the anchor pin: a window that loses its `.below` anchor silently
-           centres itself, and the only sign is a panel sitting in the middle of the view.
-           The width gate is not decoration: before a window's anchor resolves, the rect it
-           reports is a placeholder, so a line printed that frame would pin a position
-           nobody ever saw.
-           Behind --dock-log (#1274), the same rule as --hsi-log: opening a window is the
-           player choosing to look at it, not choosing to read a console at 2 Hz. In the
-           refused states the panel says the same thing in words, so an always-on row is at
-           worst a duplicate; in the MEASURED state the align/push/drift/twist/range figures
-           exist only as dial deflections, which is exactly the case for asking. */
+        /* One live line at 2 Hz (kDockReadSec), only while the window is open and
+           behind --dock-log (#1274): a printed line is the only way a test can EXPECT
+           a number a pilot saw; in the MEASURED state the figures exist only as dial
+           deflections. Units stay out (as in [recwin]). at=/size= pin the anchor --
+           a lost `.below` anchor silently centres -- and the width gate keeps a
+           pre-anchor placeholder rect out of the line. */
         if(g.args.dock_log
            && ImGui::GetTime() >= g.hud.dock_next_read
            && ImGui::GetWindowSize().x > 64.0f) {
             g.hud.dock_next_read = ImGui::GetTime() + kDockReadSec;
             const ImVec2 wp = ImGui::GetWindowPos();
             const ImVec2 wsz = ImGui::GetWindowSize();
-            /* The line prints what the window SAYS, so a latched mate reads `why=go` with
-               the absorbed hull in b= -- the same name the verdict line above the print
-               named out loud, so a test EXPECTs what a pilot read rather than a log twin of
-               it. b= is the OTHER HALF OF THIS VERDICT, as in [dock], not the picked target
-               the arrow row shows; after a mate that other hull is gone. The latch can only
-               ever reach the token-only branch below: dockSituation() answers NoArm before
-               it builds a read, so `measurable` and `justMated` cannot both hold. */
+            /* The line prints what the window SAYS: a latched mate reads why=go with
+               the absorbed hull in b=. b= is the OTHER HALF OF THIS VERDICT, not the
+               arrow row's picked target. `measurable` and `justMated` cannot both
+               hold: dockSituation() answers NoArm before it builds a read. */
             const char *whyTok = Vehicle::dockWhyToken(justMated ? Vehicle::DockSit::Go : s.why);
             const char *bTok = s.b ? s.b->displayName().c_str()
                                    : (justMated ? matedWith.c_str() : "");
             if(s.read.measurable) {
-                /* turn= prints the FLIPPED figures, because that is what the dial drew and
-                   what the pilot was told to press: a test that pinned the setting-free
-                   numbers would pass on a screen nobody was looking at. push= and drift=
-                   cannot be flipped -- tick.cpp applies flip_pitch/flip_yaw/flip_roll only
-                   between the rotation keys and the stick, never to the RCS channels. */
+                /* turn= prints the FLIPPED figures, because that is what the dial
+                   drew. push= and drift= cannot be flipped: tick.cpp applies the
+                   flips only to the rotation keys, never the RCS channels. */
                 printf("[dockwin] a=\"%s\" b=\"%s\" why=%s align=%.1f,%.1f"
                        " turn=%+.1f,%+.1f push=%+.2f,%+.2f drift=%+.2f,%+.2f"
                        " twist=%.2f rng=%.2f gap=%.2f cap=%.3f speed=%.2f"
@@ -7914,9 +6290,8 @@ static void drawQuestionScrim() {
 }
 
 /* The question card (Game::ask). Deliberately NOT in the window table (uiwins.h): a
-   card must show in every scene and must not vanish on TAB, and the table's three gates
-   -- scene membership, TAB hiding, default_open -- are each a way for a dialog to
-   silently never draw. Called after the scene's UI pass and before drawToasts. */
+   card must show in every scene and must not vanish on TAB, and each of the table's
+   gates is a way for a dialog to silently never draw. */
 void drawQuestion(Game &g) {
     if(!g.question) { return; }
     drawQuestionScrim();
@@ -7957,16 +6332,13 @@ void drawQuestion(Game &g) {
 }
 
 void drawToasts(Game &g) {
-    /* A frame about to be screenshotted draws no toasts: they land dead centre, so a burst
-       of F12 presses photographs the previous shot's message. The queue is untouched, so an
-       in-flight toast returns next frame. */
+    /* A frame about to be screenshotted draws no toasts: they land dead centre and
+       photograph the previous shot's message. The queue is untouched. */
     if(g.screenshot_requested) { return; }
     const double now = SDL_GetTicks() * 0.001;
-    /* The kToastVisible newest toasts that are still alive, NEWEST FIRST. Walking back
-       from the end and stopping there needs no container at all: a fresh vector grown
-       by push_back cost 2.6 allocations every frame a toast was up (#964). The
-       n < kToastVisible test is the array's bound -- not the queue cap, which
-       Game::toast keeps at kToastVisible * 2 for its own reasons. */
+    /* The kToastVisible newest toasts still alive, NEWEST FIRST: no container, because
+       a fresh vector per frame cost 2.6 allocations while a toast was up (#964). The
+       bound is the array's, not the queue cap (Game::toast keeps 2x for itself). */
     const ToastMsg *live[kToastVisible];
     int n = 0;
     for(auto it = g.toasts.rbegin(); it != g.toasts.rend() && n < kToastVisible; ++it) {
@@ -8002,18 +6374,12 @@ void drawToasts(Game &g) {
     ImGui::PopFont();
 }
 
-/* Force overlay (F4): arrows for the forces the last simulated substep
-   applied to the active ship -- engine thrust, RCS pods, and the whole aero
-   law (drag at the center of pressure, chutes at their canopy anchors, lift
-   and control-surface forces at each surface, and the induced drag each of
-   those surfaces pays at itself). Foreground draw list, like the VAB fuel-link
-   lines: no depth test, always on top. Anchoring:
-   the recorded pos is the application point rel COM AT RECORD TIME; the
-   anchor is that plus the ship's CURRENT COM, so the ship's travel between
-   the recorded substep and this paint pass cancels (see Vehicle::ForceVec).
-   Arrow length scales with the camera-to-ship distance -- the strongest
-   arrow spans a fixed fraction of it, so screen size stays legible at any
-   zoom. A bottom-left legend names only the kinds on screen. */
+/* Force overlay (F4): arrows for the forces the last simulated substep applied.
+   Foreground draw list, no depth test. Anchoring: the recorded pos is the
+   application point rel COM AT RECORD TIME, plus the ship's CURRENT COM, so the
+   ship's travel between substep and paint cancels (Vehicle::ForceVec). Arrow
+   length scales with camera distance; a bottom-left legend names only kinds on
+   screen. */
 static ImU32 forceKindColor(int kind) {
     switch(kind) {
         case Vehicle::kForceRcs:   return IM_COL32(80, 220, 255, 230);
@@ -8022,19 +6388,16 @@ static ImU32 forceKindColor(int kind) {
         case Vehicle::kForceChute: return IM_COL32(240, 230, 120, 230);
         case Vehicle::kForceCtrl:  return IM_COL32(200, 140, 255, 230);
         case Vehicle::kForceInduced: return IM_COL32(170, 150, 90, 230);
-        /* Grey, deliberately not in the green/yellow drag family: this arrow is the
-           plate's own shape bill (#455) and sits at the part, so it wants to read as
-           a third thing rather than as a paler shade of the hull's drag. */
+        /* Grey, not the drag family: the plate's own shape bill (#455) must not
+           read as a paler shade of the hull's drag. */
         case Vehicle::kForceSurfDrag: return IM_COL32(190, 190, 190, 230);
         case Vehicle::kForceThrust: return IM_COL32(255, 165, 40, 235);
         case Vehicle::kForceGround: return IM_COL32(180, 120, 60, 235);
-        /* Steel blue: it is the hull's own force like kForceDrag, but it belongs to
-           the hidden bodies and acts at theirs, so it should not read as a shade
-           of the drag arrow (#947). */
+        /* Steel blue: the hull's own force, but it belongs to the hidden bodies and
+           acts at theirs, so not a shade of the drag arrow (#947). */
         case Vehicle::kForceSide: return IM_COL32(110, 160, 230, 230);
-        /* A paler twin of the lift arrow on purpose: same perpendicular-to-flow
-           force, but it comes from the hull's own body rather than a wing, and
-           sits at the part that earned it (#1097). */
+        /* Paler twin of lift: same perpendicular-to-flow force, from the hull's own
+           body, at the part that earned it (#1097). */
         case Vehicle::kForceBodyLift: return IM_COL32(150, 235, 210, 230);
         default:
             assert(!"unknown force overlay kind");
@@ -8105,27 +6468,12 @@ void drawForceOverlay(Game &g) {
         if(mag >= 0.08 * fmax) {
             char buf[48];
             int n = 0;
-            /* #485: a surface's arrow carries the angle of attack THAT SURFACE
-               read, because that is the number its force came from. The SURFACE
-               window's single AoA cannot say it: incidence, dihedral and any
-               rotation under way split a ship's surfaces by degrees, and a twin
-               pair straddles the rotation axis, so its two halves differ in SIGN
-               mid-swing (#453, #483).
-               #1058 routes the number through drag.h::formatAlphaDeg instead of a
-               private "%+.1f". Its dash branch is NOT reachable for these two kinds
-               today, and it is worth saying so rather than claiming a fixed bug: the
-               lift loop records only past its `if(!pa.valid) continue` gate
-               (vehicle.cpp:4399, then :4442 stamps the flag true), and a steering
-               surface with no frame deflects to zero and is skipped before its record
-               (drag.h::controlDeflection, vehicle.cpp:4608, then :4657).
-               The flag is still carried rather than assumed, so a record site that
-               ever learns to bill an unusable frame prints the same dash the log and
-               the part window print instead of a leftover 0.0.
-               The arrows a refused plate DOES draw -- its profile bill and its
-               induced bill -- carry no angle fields at all, so they stay newtons
-               only; that asymmetry has its own issue. The length assert covers this
-               label the way wattCell covers its cell: the widest label the overlay
-               can build is well inside 48 today, so it is a trip-wire, not a fix. */
+            /* #485: a surface's arrow carries the AoA THAT SURFACE read -- incidence,
+               dihedral and rotation split a ship's surfaces by degrees, and a twin
+               pair straddling the rotation axis differ in SIGN mid-swing (#453,
+               #483). The number goes through drag.h::formatAlphaDeg; the dash branch
+               is not reachable for these kinds today, but the flag is carried rather
+               than assumed. Refused plates' arrows carry no angle fields at all. */
             if(fv.kind == Vehicle::kForceLift || fv.kind == Vehicle::kForceCtrl) {
                 char ang[8];
                 formatAlphaDeg(ang, sizeof ang, fv.alphaValid, (double)fv.alphaDeg);
@@ -8218,12 +6566,8 @@ static void drawMenuWindow(Game &g, Win win, bool isRoot, const char *heading,
         // The build's git version (src/version.h, `make version`), grayed as a footer.
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.55f, 0.55f, 1.0f));
         text_button(VERSION);
-        /* #1300: WHICH world the picture behind this menu is standing on. The title pick is a
-           random non-star body (Game::pickTitleBody) and the hub frames the home body, so on a
-           system with eighteen candidates a player can spend a session looking at a planet they
-           have never seen and have no way to ask the name of. One gray line, under the version.
-           Not a readout of the camera's live angle: the name of the BODY, which is what the
-           backdrop is a picture OF. */
+        /* #1300: WHICH world the backdrop is a picture OF -- the name of the BODY,
+           not a readout of the camera's live angle. */
         if(backdrop != nullptr) {
             char where[128];
             const int wn = snprintf(where, sizeof where, "(%s)", backdrop->name.c_str());
@@ -8238,10 +6582,8 @@ static void drawMenuWindow(Game &g, Win win, bool isRoot, const char *heading,
 
 /* The per-scene nav blocks. Each closes its own menu before the transition it starts. */
 static void navTitle(Game &g, float bw) {
-    /* "last" means the newest save by WRITE time, not the newest game dir
-       (save.h:latestSave). This menu is Root -- open every frame -- so the saves/ scan
-       refreshes at ~1 Hz. Cached as a path, never a pointer: the slot can be deleted
-       between frames. */
+    /* "last" = newest save by WRITE time, not newest game dir (save.h:latestSave).
+       Cached as a path, never a pointer: the slot can be deleted between frames. */
     static const double kRescanSec = 1.0;
     static double nextRescan = 0.0;
     static std::string last;
@@ -8254,10 +6596,9 @@ static void navTitle(Game &g, float bw) {
         const size_t slash = last.find('/');   // latestSave: "<game>/<slot>"
         const std::string gameLabel = gameDisplayName(last.substr(0, slash));
         const std::string slot = last.substr(slash + 1);
-        /* Deferred: the load tears the fleet down immediately, and this window
-           is Root -- the rest of the frame's widgets would read the new world
-           (or nothing) under a click that has not finished drawing (#304).
-           `last` rescans at 1 Hz, so the slot is captured, not looked up again. */
+        /* Deferred: the load tears the fleet down immediately, and this window is
+           Root -- later widgets this frame would read the new world under a click
+           that has not finished drawing (#304). Slot captured, not re-looked-up. */
         const std::string dir = datadir::saves() + "/" + last;
         g.requestWorldOp([&g, dir, gameLabel, slot] {
             if(g.loadFrom(dir)) {
@@ -8299,10 +6640,8 @@ static void navSpaceCenter(Game &g, float bw) {
         setWinOpen(W_SpaceCenterMenu, false);
         popScene(g);
     }
-    /* Recover Vessel ends the flight successfully. Shown whenever there is a
-       ship to recover -- including a walking crew member, where recoverActive
-       refuses. It used to hide for a walker while showing in other refuse-only
-       states (in orbit, say); one rule, not two (#316). */
+    /* Shown whenever there is a ship to recover, including a walking crew member:
+       one rule, not two (#316). */
     if(g.ship != nullptr
        && ImGui::Button("Recover Vessel", ImVec2(bw, 0.0f))) {
         g.recoverActive();
@@ -8321,9 +6660,8 @@ static void navSpaceCenterExit(Game &g, float bw) {
               [&g](int choice) {
             if(choice != 0) { return; }
             setWinOpen(W_SpaceCenterMenu, false);
-            /* The card answers inside drawQuestion, i.e. after this frame's
-               refresh and paint -- so the teardown it starts waits for the top
-               of the next frame, where a hook's would run (#304). */
+            /* The card answers inside drawQuestion, after this frame's paint -- so
+               the teardown waits for the top of the next frame (#304). */
             g.requestWorldOp([&g] { g.resetToTitle(); });
         });
     }
@@ -8363,11 +6701,9 @@ void drawSpaceCenterTopBar(Game &g) {
     });
 }
 
-// A save-slot name is a single directory under a game dir: whitelist to letters,
-// digits, - _ . so it can never carry a path separator or be a dot-name. STRICTER
-// than save.h's slugUsable on purpose (that is the floor every writer/reader of a
-// name enforces, #269; this is the UI refusing a slot name with a space in it
-// before the player has to type it again in the Load sheet's filter).
+// A save-slot name: whitelist to letters, digits, - _ . so it can never carry a
+// path separator or be a dot-name. STRICTER than save.h's slugUsable on purpose
+// (#269): the UI refuses bad names before the player types them into a filter.
 static bool safeSlotName(const std::string &n) {
     if(n.empty() || n == "." || n == "..") { return false; }
     for(unsigned char c : n) {
@@ -8386,9 +6722,8 @@ static bool safeSlotName(const std::string &n) {
    the CLI + hand-edited saves stay the door to the extremes. */
 static constexpr float kExhaustUiMin = 0.8f;
 static constexpr float kExhaustUiMax = 2.0f;
-/* The hull-lift band, wider by design than the exhaust one: its low end IS the point
-   (0 = wings-only, the switch R1's family opt-ins ship with), and 2x is where the hull
-   stops being a hull and the CLI stays the door past that. */
+/* Hull-lift band, wider than the exhaust one: 0x IS the point (wings-only world,
+   and the reason an opt-in can switch off without reverting its anchors). */
 static constexpr float kHullLiftUiMin = 0.0f;
 static constexpr float kHullLiftUiMax = 2.0f;
 
@@ -8492,11 +6827,8 @@ void drawNewGame(Game &g) {
 
         ImGui::Spacing();
         ImGui::Text("Hull lift scale (difficulty)");
-        /* The hull's own normal force -- what a wingless hull flies on, and what every
-           hull pays whether or not it has wings. Draft until Start like the row above.
-           0x is not "off because it is broken": it is the wings-only world the game had
-           before hull families opted into body_lift, and the reason an opt-in can be
-           switched off without reverting the anchors that came with it. */
+        /* The hull's own normal force -- what a wingless hull flies on. Draft until
+           Start, like the row above. */
         ImGui::SetNextItemWidth(-1.0f);
         ImGui::SliderFloat("##newgame_hulllift", &hullLiftSel,
                            kHullLiftUiMin, kHullLiftUiMax, "%.2fx");
@@ -8512,11 +6844,9 @@ void drawNewGame(Game &g) {
             } else {
                 const std::string path =
                     "res/systems/" + systems[(size_t)sysSel] + ".json";
-                /* Deferred (#304): startNewGame switches system and tears the
-                   world down. nameBuf, systems and sysSel are all sheet-local
-                   statics, so they would still EXIST when this runs -- they
-                   would just hold whatever the next frame's draw left in them,
-                   which is why the name and the scale are copied out. */
+                /* Deferred (#304): startNewGame tears the world down. The sheet's
+                   statics still EXIST when this runs but hold whatever the next
+                   frame's draw left in them -- copy the name and scales out. */
                 const std::string gameName = nameBuf;
                 const float exhaust = exhaustSel;   // static: copy, do not capture
                 const float hullLift = hullLiftSel; // ... same reason, same window
@@ -8678,14 +7008,11 @@ static std::string lowerCase(const std::string &s) {
     return out;
 }
 
-/* Re-derive this frame's row from a NAME (#78). Both columns of the Save/Load sheet are
-   directory scans that run again under the open window, and list_saves() sorts, so a
-   saved slot, a deleted one, or a saves/ touched elsewhere shifts every index below it.
-   An index-selection therefore survives only by luck, and the luck is a Load or a Delete
-   aimed at a save nobody picked. An EMPTY key means nothing has been picked yet, which
-   defaults to the top row (the sheet has always opened that way, and quickload-by-Enter
-   depends on it); a key that is not in the list THIS frame answers -1, which every button
-   on the sheet already gates on, rather than quietly landing on the nearest neighbour. */
+/* Re-derive this frame's row from a NAME (#78): both columns are directory scans
+   that re-sort under the open window, so an index-selection survives only by luck
+   -- and the luck is a Load or Delete aimed at a save nobody picked. EMPTY key =
+   nothing picked yet -> top row (quickload-by-Enter depends on it); a key not in
+   the list this frame answers -1, which every button gates on. */
 static int resolveSelection(const std::vector<std::string> &names, const std::string &key) {
     if(key.empty()) { return names.empty() ? -1 : 0; }
     for(size_t i = 0; i < names.size(); i++) {
@@ -8732,10 +7059,9 @@ void drawSaveLoad(Game &g) {
                          g.extra_save_roots.end());
             games = list_games(roots);
         }
-        /* Both selections are resolved from their key every frame, not carried as an
-           index: the lists can be re-scanned underneath, and a re-scan re-sorts. This
-           also makes an out-of-range index impossible, which is what the old clamp was
-           papering over -- a clamp is how a wrong row gets loaded (#78). */
+        /* Both selections resolved from their key every frame, not carried as an
+           index: a re-scan re-sorts, and a clamp is how a wrong row gets loaded
+           (#78). */
         const int gameSel = resolveGame(games, gameKey);
         const bool gameChanged = (gameKey != prevGameKey);
         if(gameChanged) {
@@ -8790,14 +7116,11 @@ void drawSaveLoad(Game &g) {
         if(games.empty()) {
             ImGui::TextDisabled("(none yet)");
         } else {
-            /* The slot column is the long one -- 50 fixture saves with Game
-               Debug on, a quicksave pool of up to 100 -- and imgui draws only
-               what fits, so a save below the fold can be neither seen nor
-               clicked. The filter narrows the column instead of scrolling it.
-               `shown` holds INDICES INTO `slots`: the rows are a view, the
-               selection is not, so Load/Delete still address the real slot
-               list. The games column is not filtered -- it is short, and
-               emptying it while its saves show would be confusing. */
+            /* The slot column can hold 50 fixture saves or a 100-deep quicksave pool
+               and imgui draws only what fits, so the filter narrows the column
+               instead of scrolling it. `shown` holds INDICES INTO `slots`: the rows
+               are a view, the selection is not. The games column is not filtered --
+               it is short. */
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
             ImGui::InputText("##filter", filterBuf, sizeof filterBuf);
             const std::string needle = lowerCase(filterBuf);
@@ -8809,11 +7132,9 @@ void drawSaveLoad(Game &g) {
                 }
             }
             /* A filter that hides the selected row does NOT move the selection:
-               parking it on the first match would let Load fire on a save
-               nobody picked (measured: select save_eva_yaw, type "padwall",
-               click Load -> save_eva_padwall). The buttons gate on the
-               selection being one of the rows on screen instead, and the
-               frame-top resolve keeps it a real index into `slots`. */
+               parking it on the first match would let Load fire on a save nobody
+               picked. The buttons gate on the selection being one of the rows on
+               screen instead. */
             const bool selShown =
                 std::find(shown.begin(), shown.end(), slotSel) != shown.end();
 
@@ -8848,10 +7169,8 @@ void drawSaveLoad(Game &g) {
                 const std::string gameName = games[gameSel].name;
                 const std::string slotName = slots[slotSel];
                 /* Deferred to the top of the next frame (#304): the load deletes
-                   the fleet immediately, and this sheet is drawn last in every
-                   scene only by convention. loadFrom does the load, the scene
-                   decision and the failure toast, and adopts the game's
-                   identity so the next save lands here. */
+                   the fleet immediately, and this sheet is drawn last only by
+                   convention. loadFrom adopts the game's identity. */
                 g.requestWorldOp([&g, dir, gameName, slotName] {
                     if(g.loadFrom(dir)) {
                         g.toast("Loaded %s/%s", gameName.c_str(), slotName.c_str());
@@ -8863,11 +7182,9 @@ void drawSaveLoad(Game &g) {
                 });
             }
             ImGui::SameLine();
-            /* Only the player's own saves/ is deletable. The fixture rows come
-               from a root the sheet can list but never write (game.h
-               extra_save_roots), and they are git-tracked files other cases
-               load -- one stray click would destroy a fixture nobody can put
-               back by playing. */
+            /* Only the player's own saves/ is deletable: the fixture rows are
+               git-tracked files other cases load, and one stray click would
+               destroy a fixture nobody can put back by playing. */
             const bool deletable = gameSel >= 0
                                 && games[gameSel].root == datadir::saves();
             if(!deletable) { ImGui::BeginDisabled(); }
@@ -8904,41 +7221,21 @@ void drawSaveLoad(Game &g) {
 }
 
 /* The VAB part window: right-click a part in the 3D view (vabPickPart,
-   events.cpp) and it says what that part IS -- identity, mass, size, thrust,
-   what it holds -- and, if it is a capsule, one dropdown per seat listing the
-   kerbals standing on the pad. Choosing a seat is what makes a launch fill NAMED
-   seats instead of drawing people off the pad FIFO (VabState::seatAssigns,
-   game.h). The read-only half is the VAB twin of flight's part windows
-   (drawPartWindows). It is read-only because the build tree carries no resource
-   state (BuildPart, shipdef.h:346) and Vehicle::init fills every tank to capacity
-   when the ship is built (vehicle.cpp:1285): these are the numbers the ship
-   launches with. Editing fill would be a feature of its own -- it has to say what
-   a fuel GROUP's fill means before one part's fill means anything.
-
-   Plain Begin/End, placed once per open with ImGuiCond_Appearing -- unlike the
-   flight part windows, which now measure their size and re-place every frame
-   (drawPartWindows). There is only one at a time (partWinId, game.h:245) and
-   opening it resets partWinPlaced, so it follows the click and cannot overlap
-   another part's window; #324's "stacks on itself" premise is wrong and says so
-   there. A user-placed popup, not a slot window.
-
-   The seat dropdowns go through uiBeginCombo, so --ui-list and --ui-click can
-   name them (#251 is closed), and --ui-focus aims the right-click at a named part
-   (#311 is closed), so the whole window is driven by clicks in the suite. The
-   double-seat plan the window refuses to build is pinned by seatPlanProblem
-   (tests/test_hooks.cpp), which is the same guard the launch runs. */
+   events.cpp) and it says what that part IS. Choosing a seat in a capsule is
+   what makes a launch fill NAMED seats instead of FIFO (VabState::seatAssigns).
+   Read-only because the build tree carries no resource state and Vehicle::init
+   tops every tank up at build: these are the numbers the ship launches with.
+   Plain Begin/End placed once per open (#324: there is only one at a time, and
+   opening resets partWinPlaced). Seat dropdowns go through uiBeginCombo so the
+   suite can drive them (#251); --ui-focus aims the click (#311). */
 void drawVabPartWindow(Game &g) {
     if(g.vab.partWinId.empty()) { return; }
-    /* Not const: the placement buttons below (#1047) write this part. Holding a
-       pointer into g.vab.build.parts is safe HERE for one reason -- this lookup
-       runs every frame after the ops that swap that vector. Detach subtree and
-       Delete##sel live in the "VAB" panel above, whose End() precedes this
-       function, and vabPlace (the only appender) runs after the whole UI pass
-       (main.cpp's vabClickAfterUI). So a part deleted this frame is caught by the
-       nullptr test below rather than being read through a stale pointer -- and
-       anything added here that mutates the vector from inside this window would
-       dangle, which is why the dossier re-derives from partWinId instead of
-       caching an index. */
+    /* Not const: the placement buttons (#1047) write this part. Holding a pointer
+       into g.vab.build.parts is safe for ONE reason -- this lookup runs every
+       frame after the ops that swap that vector (detach/Delete live in the VAB
+       panel above, vabPlace runs after the whole UI pass). Anything added here
+       that mutates the vector from inside this window would dangle: re-derive
+       from partWinId, never cache an index. */
     BuildPart *bp = nullptr;
     int bpIndex = -1;   // the same part by index, for the ops that take one (vabFlipPart)
     for(size_t i = 0; i < g.vab.build.parts.size(); i++) {
@@ -8960,13 +7257,9 @@ void drawVabPartWindow(Game &g) {
     char name[256];
     snprintf(name, sizeof(name), "%s##%s", def.label().c_str(), bp->id.c_str());
     if(!g.vab.partWinPlaced) {
-        /* Near the click, flipping sides when there is no room (as
-           drawPartWindows). The size below is an ESTIMATE, not a measurement --
-           imgui has not auto-fitted this window yet -- and it is a loose one: the
-           widest card measured is 625px (a jet's Jet: row is ~84 characters), so
-           the flip fires late for that part and early for a 284px capsule. It is
-           only the first guess; the clamp after Begin is what keeps the card on
-           screen, using the size imgui actually measured. */
+        /* Near the click, flipping sides when there is no room (as drawPartWindows).
+           The size is an ESTIMATE -- imgui has not auto-fitted yet -- and the clamp
+           after Begin is what keeps the card on screen. */
         const ImGuiViewport *vp = ImGui::GetMainViewport();
         const float maxw = 320.0f, maxh = 420.0f, gap = 12.0f;
         float x = (float)g.vab.partWinMx + gap;
@@ -8986,14 +7279,11 @@ void drawVabPartWindow(Game &g) {
     StaticBuilding *pad = homeCrewPad(g.sys);
     bool open = true;
     if(ImGui::Begin(name, &open, ImGuiWindowFlags_NoSavedSettings)) {
-        /* Keep the card inside the work area, every frame. The placement above
-           cannot know the width: the window auto-fits to its widest Text row, and
-           a Jet: row is ~625px, which at a 1000px-wide viewport put the card 137px
-           off the right edge. imgui's auto-fit clamp bounds the SIZE, not the
-           position, so nothing else rescues this. A row outside the viewport is
-           not just clipped -- --ui-click never registers an item that fails its
-           clip test, so it stops existing for the suite. GetWindowSize is last
-           frame's, which is final two frames after the window appears. */
+        /* Keep the card inside the work area, every frame: placement cannot know
+           the width (the window auto-fits its widest Text row), and imgui's
+           auto-fit clamp bounds SIZE, not position. A row outside the viewport
+           stops existing for --ui-click, which clips. GetWindowSize is last
+           frame's. */
         const ImGuiViewport *vp = ImGui::GetMainViewport();
         const ImVec2 pos = ImGui::GetWindowPos();
         const ImVec2 size = ImGui::GetWindowSize();
@@ -9009,11 +7299,9 @@ void drawVabPartWindow(Game &g) {
         ImGui::Text("%s (%s)", def.label().c_str(), bp->id.c_str());
         if(!def.type.empty()) { uiText("Type: %s", def.type.c_str()); }
         /* def->mass is DRY (staging.h); the second number is everything the tanks
-           hold at launch, because Vehicle::init tops every one up when it builds
-           the ship. That is capacity, not what an engine would burn: a part
-           carrying something the game counts as inert load shows up here too.
-           partLoadMass is that sum -- the same one the loaders price, so this
-           window cannot drift from what the ship actually weighs at the pad. */
+           hold at launch (Vehicle::init tops them up), incl. inert load.
+           partLoadMass is the same sum the loaders price, so this window cannot
+           drift from what the ship weighs at the pad. */
         const double carried = partLoadMass(def) - def.mass;
         uiText("Mass: %.3fkg + %.3fkg at launch", def.mass, carried);
         drawPartPhysique(def);
@@ -9041,12 +7329,10 @@ void drawVabPartWindow(Game &g) {
             snprintf(lbl, sizeof(lbl), "Seat %d##s%d", slot + 1, slot);
             ImGui::SetNextItemWidth(-1.0f);
             if(uiBeginCombo(lbl, preview)) {
-                /* The shade dot needs a gutter of its own. A combo popup sizes
-                   itself to its WIDEST row, so a dot pinned to the row's right
-                   edge lands on that row's last glyph -- and a dot in front of
-                   the name would have to rename the row, which is what
-                   --ui-click addresses ("##Combo_00/Bram", #326). Widening the
-                   rows' left padding moves the text, not the label. */
+                /* The shade dot needs a gutter of its own: a combo popup sizes to
+                   its WIDEST row, so a dot on the row's right edge lands on that
+                   row's last glyph. Widening the left padding moves the text, not
+                   the label --ui-click addresses (#326). */
                 const float dotr = ImGui::GetFontSize() * 0.28f;
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                                     ImVec2(dotr * 2.6f,
@@ -9056,15 +7342,13 @@ void drawVabPartWindow(Game &g) {
                 }
                 if(pad != nullptr) {
                     for(const Part *suit : pad->crew) {
-                        /* Every suit standing on the pad wears a roster entry
-                           (crew.h: the roster is the cast), so its id is always
-                           a legal key for the plan. id 0 belongs to the "Empty"
-                           row above -- a plan marker, not a person (#394). */
+                        /* Every pad suit wears a roster entry (crew.h), so its id
+                           is always a legal key. id 0 belongs to "Empty" -- a
+                           plan marker, not a person (#394). */
                         assert(suit->kerbal != nullptr && suit->kerbal->id != 0);
                         const KerbalProfile &kp = *suit->kerbal;
-                        /* Already in another seat of THIS build: naming one
-                           person twice makes the launch refuse, so grey it out
-                           instead of offering the refusal. */
+                        /* Already in another seat of THIS build: naming one person
+                           twice makes the launch refuse, so grey it out. */
                         bool seated = false;
                         for(const VabState::SeatAssign &a : g.vab.seatAssigns) {
                             if(a.profileId == kp.id
@@ -9081,9 +7365,8 @@ void drawVabPartWindow(Game &g) {
                             vabAssignSeat(g, bp->id, slot, kp.id);
                         }
                         if(seated) { ImGui::EndDisabled(); }
-                        /* Drawn after Selectable, whose rect it needs: the dot
-                           sits in the left gutter the FramePadding push bought,
-                           clear of the name at both ends of the popup. */
+                        /* Drawn after Selectable, whose rect it needs: the dot sits
+                           in the gutter the FramePadding push bought. */
                         const ImVec2 lo = ImGui::GetItemRectMin();
                         const ImVec2 hi = ImGui::GetItemRectMax();
                         shadeDot(ImGui::GetWindowDrawList(),
@@ -9095,23 +7378,13 @@ void drawVabPartWindow(Game &g) {
                 ImGui::EndCombo();
             }
         }
-        /* #1047: placement. The edge decides where a part MATES; these move it from
-           there. "gap" is the authored "offset" -- a gap along the attach axis or
-           the contact normal, until now only settable by hand in a ship JSON -- and
-           the shift is metres in the PARENT's frame (see ShipPart::shift: its Z is
-           the parent's stack axis, not the contact normal), which is why the row
-           says IN WHICH PART that frame belongs to. Both land in the SOLVED pose
-           rather than beside it, so a part added to a moved part hangs off where
-           the moved part went; "on the ship" is what the solve made of the request,
-           and a child's row moves by the same amount as its parent's. 0.05 m a
-           click, 0.5 m with Shift held across the click. Nothing checks for
-           overlap: a part floated off its neighbours is the builder's call, and it
-           welds where it was left. The gap clamps at 0 because the loader refuses a
-           negative "offset" -- a button that went negative would save a file the
-           game cannot load. Both rows print AFTER the buttons, so on the frame a
-           click lands they describe the same pose rather than one step apart, and
-           both go through uiText (#601) so --ui-list sees the numbers. The root has
-           no edge to move along, and says so: the ship frame is built on it. */
+        /* #1047: placement. "gap" is the authored "offset" along the attach axis;
+           the shift is metres in the PARENT's frame (ShipPart::shift: its Z is the
+           parent's stack axis, not the contact normal). Both land in the SOLVED
+           pose, so a child's row moves by the same amount as its parent's.
+           0.05 m a click, 0.5 m with Shift. The gap clamps at 0: the loader refuses
+           a negative "offset". Rows print AFTER the buttons so on the click frame
+           they describe the same pose, and go through uiText (#601). */
         if(bp->parent >= 0) {
             ImGui::Separator();
             /* The parent always precedes its child in construction order
@@ -9135,13 +7408,10 @@ void drawVabPartWindow(Game &g) {
             ImGui::SameLine();
             if(ImGui::Button("z+##pos")) { bp->shift.z += pstep; moved = true; }
             ImGui::SameLine();
-            /* #1151: WHICH of this part's stack ends mates the parent's node. A
-               docking port onto a docking port wants the far end -- nose to nose,
-               which Vehicle::noteAuthoredDockSeams turns into a DockSeam at build,
-               so the pair can be pulled apart in flight. A surface edge bolts to a
-               facet and has no ends to choose between, so the button is registered
-               but greyed (#601: the reason has to be visible to --ui-list) rather
-               than offering a control that does nothing. */
+            /* #1151: WHICH of this part's stack ends mates the parent's node -- a
+               docking port onto a docking port wants the far end, nose to nose.
+               A surface edge has no ends, so the button is registered but greyed
+               (#601: the reason has to be visible to --ui-list). */
             if(bp->attach == AttachMode::Surface) {
                 ImGui::BeginDisabled();
                 ImGui::Button("flip##pos");
@@ -9151,12 +7421,9 @@ void drawVabPartWindow(Game &g) {
             }
             ImGui::SameLine();
             if(ImGui::Button("reset##pos")) {
-                /* Back to what the DESIGN said, not to zero: "gap" is an authored
-                   field, and the editor has no undo, so a reset that flattened it
-                   would quietly re-gap a joint a player saved by hand. The baseline
-                   rides on the BuildPart, so it survives re-picking the part -- a
-                   baseline kept on the card would be thrown away by the very action
-                   that opens the card. */
+                /* Back to what the DESIGN said, not to zero: "gap" is authored and
+                   the editor has no undo. The baseline rides on the BuildPart, so
+                   it survives re-picking the part. */
                 if(bp->offset != bp->authoredOffset || bp->shift != bp->authoredShift) {
                     bp->offset = bp->authoredOffset;
                     bp->shift = bp->authoredShift;
@@ -9165,13 +7432,9 @@ void drawVabPartWindow(Game &g) {
             }
             if(moved) {
                 g.vab.build.recomputePoses();
-                /* fflush like every other [vab] line: under the harness stdout is a
-                   block-buffered pipe, and a case that ties this to a --ui-list dump
-                   needs the two in the order they happened. The parent's ID goes in
-                   because these are the parent's axes -- the same reason the row
-                   names it -- and "gap" prints unsigned to match the row, since a
-                   sign on one channel and not the other is #334's two-spellings bug
-                   waiting to happen. */
+                /* fflush: under the harness stdout is block-buffered and a case
+                   tying this to a --ui-list dump needs order. The parent's ID goes
+                   in because these are the parent's axes. */
                 printf("[vab] placement %s in %s: gap %.2f m shift %+.2f %+.2f %+.2f m\n",
                        bp->id.c_str(), par.id.c_str(),
                        bp->offset, bp->shift.x, bp->shift.y, bp->shift.z);
@@ -9185,23 +7448,17 @@ void drawVabPartWindow(Game &g) {
                    bp->offset, bp->shift.x, bp->shift.y, bp->shift.z, pstep);
             uiText("on the ship: %+.2f %+.2f %+.2f m",
                    bp->localPos.x, bp->localPos.y, bp->localPos.z);
-            /* The edge itself, in the ids the ship file will carry. top<->bottom is
-               one long adapter; top<->top turns this part end over end so the two
-               free ends face each other (#1151). After the buttons, like the rows
-               above, so a click's row describes the pose the click just solved. */
+            /* The edge itself, in the ids the ship file will carry: top<->top turns
+               this part end over end so the free ends face each other (#1151). */
             if(bp->attach != AttachMode::Surface) {
                 uiText("edge: %s on %s <-> %s on this part",
                        bp->parentNode.c_str(), par.id.c_str(), bp->childNode.c_str());
             } else {
                 uiTextDisabled("edge: surface -- no stack ends to choose");
             }
-            /* #1151: what the half that LEAVES this seam is called. A ship file has
-               always been able to say it ("undock_as", read by
-               Vehicle::noteAuthoredDockSeams); the editor had no way to, so a pair
-               flipped here left as "<def> <part id>" and the undock toast read like a
-               name collision. Only a port stacked on a port can become a seam, so the
-               field appears there rather than on every part, where it could never mean
-               anything. */
+            /* #1151: what the half that LEAVES this seam is called ("undock_as" in
+               the ship file). Only port-on-port can become a seam, so the field
+               appears there and not on every part. */
             if(bp->def != nullptr && par.def != nullptr
                && bp->def->docking_port && par.def->docking_port) {
                 if(g.vab.nameEditId != bp->id) {
@@ -9224,10 +7481,8 @@ void drawVabPartWindow(Game &g) {
                 }
             }
         } else {
-            /* Registered like the two rows the root does not have: "why is there
-               no placement block here" is a fact the player reads, and a plain
-               imgui row would make it the one thing in this block a case cannot
-               see (#601). */
+            /* Registered like the rows, not a plain imgui line: "why is there no
+               placement block" is a fact a case can read (#601). */
             ImGui::Separator();
             uiTextDisabled("placement: root -- the ship frame is built on it");
         }
@@ -9236,40 +7491,31 @@ void drawVabPartWindow(Game &g) {
     if(!open) { g.vab.partWinId.clear(); }
 }
 
-/* One place invalidates the Staging window's cache (#293). The rows and the
-   id -> index map the fuel-link overlay needs share one signature key, so they can
-   only disagree with each other if one is forgotten here. Two readers: the window
-   body, and the overlay -- which draws whether or not the window is open. A build
-   with no fuel links and the window closed still pays nothing, because neither
-   reader asks. The signature is passed in rather than computed here: it is O(parts)
-   and both readers run in the same frame, so the caller memoises it once. */
+/* One place invalidates the Staging cache (#293): the rows and the overlay's
+   id->index map share one signature key, so they cannot disagree. The signature
+   is passed in rather than computed: O(parts), memoised once per frame. */
 static void ensureStagingCache(Game &g, uint64_t sig, double gLaunch) {
     if(g.vab.stagingSig == sig) { return; }
     g.vab.stagingSig = sig;
     g.vab.stagingRows = computeStaging(g.vab.build, gLaunch, g.args.exhaust_scale);
-    /* The grouping the ladder draws, on the same key: rows and groups describe the same
-       build or neither does. (#1022 dropped the third thing that used to sit on this key,
-       validateStaging's verdicts, with the window that printed them -- the checker still
-       runs where it is read: --stage-dump above, --fleet-report in main.cpp.) */
+    /* Rows and groups describe the same build or neither does. (#1022 dropped
+       validateStaging's verdicts from this key; the checker runs where read.) */
     g.vab.stagingGroups = stagingLabels(g.vab.build);
     g.vab.partIndex.clear();
     for(size_t i = 0; i < g.vab.build.parts.size(); i++) {
-        // Last match wins, which is what the overlay's whole-vector scan did. Part ids
-        // are unique (nextBuildId, and graftTree uniquifies on collision), so this is
-        // form rather than behaviour.
+        // Last match wins, matching the overlay's old whole-vector scan. Part ids
+        // are unique (nextBuildId, graftTree uniquifies), so this is form.
         g.vab.partIndex[g.vab.build.parts[i].id] = (int)i;
     }
 }
 
 void drawVabUI(Game &g) {
-    /* A ladder row sets the hover tint; nothing in the ladder runs to clear it once the
-       window is gone -- hidden by TAB or closed by its own X -- so clear it here, above
-       every gate, rather than strand a tint on an index of a build that may change under
-       it. The ladder body clears it again as it draws (rows set it as the mouse passes). */
+    /* Clear the ladder's hover tint above every gate: nothing in the ladder clears
+       it once the window is gone, and it would strand on an index of a build that
+       may change under it. */
     if(!g.ui_visible || !winOpen(W_Staging)) { g.vab.listHover = -1; }
-    /* TAB. The top bar is a registered window and drawWin already suppresses it, but the
-       two panels below are raw ImGui::Begin calls -- not in the window table -- so this is
-       their only gate. */
+    /* TAB: the two panels below are raw Begin calls, not in the window table, so
+       this is their only gate. */
     if(!g.ui_visible) { return; }
 
     int hoveredLink = -1;   // the fuel-link list row under the mouse (overlay reads it)
@@ -9279,10 +7525,8 @@ void drawVabUI(Game &g) {
        discoverable. */
     if(g.camera != nullptr) {
         ImDrawList *dl = ImGui::GetForegroundDrawList();
-        /* One pass over parts covers every port this loop asks about. Asking port
-           by port was parts x nodes x parts -- every question walked the whole
-           build comparing id strings: 69.9 us/frame at 268 parts, 232 us at 500,
-           which made it the largest per-frame cost in the VAB (#542). */
+        /* One pass over parts covers every port: asking port by port was parts x
+           nodes x parts and the largest per-frame cost in the VAB (#542). */
         g.vab.build.fillNodeTaken(g.vab.buildNodeTaken);
         for(size_t i = 0; i < g.vab.build.parts.size(); i++) {
             const BuildPart &bp = g.vab.build.parts[i];
@@ -9300,14 +7544,10 @@ void drawVabUI(Game &g) {
         }
     }
 
-    // g.vab.saveName holds a NAME, not a path -- .json and where the file lives
-    // are vabSave's business. vabEnter seeds it; load and clear update it.
-    // The load picker: vehicle NAMES from the stock tree, the player's data-dir
-    // ships/ and -- when Game Debug's dev-vehicles switch is on -- the defs
-    // marked "testship": true plus the dev tree kFixtureVehicleRoot. The roster
-    // is a set of names, so which tree a row opens is shipDefFile's call (vab.cpp:
-    // dev tree first), not this listing's order. Cached, re-read on mtime change
-    // or a flip.
+    // g.vab.saveName holds a NAME, not a path. The load picker: stock res/ships,
+    // the player's ships/, plus the dev tree under Game Debug. The roster is a set
+    // of names, so which tree a row opens is shipDefFile's call. Cached, re-read
+    // on mtime change or a flip.
     static std::vector<std::string> vehicleNames;
     static bool vehiclesScanned = false;   // a real mtime could be the epoch; don't rely on that
     static bool vehiclesScannedDev = false;  // the roster depends on the switch
@@ -9461,11 +7701,8 @@ void drawVabUI(Game &g) {
                 }
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(160);
-                // HeightLarge: the default popup is 8 rows and Kerbin's site list
-                // now holds twelve -- eleven pads plus the space dock, which is
-                // flagged VAB_LAUNCH_PAD (#1275 added five airstrips and three
-                // pads) -- so the picker stopped drawing the last two. e2e
-                // vab/1133-a counts the popup's rows to keep that honest.
+                // HeightLarge: the default popup is 8 rows and the site list is
+                // longer -- e2e vab/1133-a counts the popup's rows (#1275).
                 if(uiBeginCombo("##vabsite", siteLabel.c_str(),
                                 ImGuiComboFlags_HeightLarge)) {
                     if(hb != nullptr) {
@@ -9473,9 +7710,8 @@ void drawVabUI(Game &g) {
                             if(!p->hasFlag("VAB_LAUNCH_PAD")) { continue; }
                             // Unique id: two pads may share a display name.
                             ImGui::PushID(p->id.c_str());
-                            /* [runway] / [pad] (#1282): this is the picker where the tag
-                               pays -- the flag decides the spawn pose, and the name alone
-                               does not say so. g.vab.siteName keeps matching p->id. */
+                            /* [runway] / [pad] (#1282): the tag pays here -- the
+                               flag decides the spawn pose; siteName keeps p->id. */
                             const std::string row = siteRowLabel(*p);
                             if(ImGui::Selectable(row.c_str(),
                                                  g.vab.siteName == p->id)) {
@@ -9498,18 +7734,11 @@ void drawVabUI(Game &g) {
     ImGui::Begin("VAB", nullptr);
     ImGui::Text("Vehicle: %s (%d parts)", g.vab.build.name.c_str(),
                 (int)g.vab.build.parts.size());
-    /* #499: the stability of THIS ASSEMBLY, asked before it has ever met the air.
-       Same law the flight lift loop bills (drag.h::LiftSlopeSum), at the one flow a
-       build can be asked about without instruments: straight ahead, at each mount's
-       own incidence. It is the number the drag log prints in flight (CLa / SM=),
-       computed here off the parts on the pad rather than off a sim run, so a tail
-       mounted ahead of the wings fails at the bench instead of on the runway.
-       Crewed as the launch will be: each seat costs one suit from the pad's pool,
-       because a 97 kg kerbal in the nose is 0.18 m of the margin (that is what
-       turns the skiff's +0.37 m into the +0.55 m it flies with). No crew standing,
-       no occupant mass. What it cannot see is the stall droop or a rotation: a ship
-       that reads +0.6 here can still stop resisting mid-tumble, and only the flight
-       number (the SURFACE window) shows that. */
+    /* #499: the stability of THIS ASSEMBLY, asked before it meets the air: the
+       flight lift loop's own law (drag.h::LiftSlopeSum) at straight-ahead flow, so
+       a tail mounted ahead of the wings fails at the bench. Crewed as the launch
+       will be (each seat costs one pad suit). It cannot see stall droop or
+       rotation -- only the flight number shows that. */
     {
         StaticBuilding *pad = homeCrewPad(g.sys);
         const Part *suit = (pad != nullptr && !pad->crew.empty())
@@ -9520,11 +7749,8 @@ void drawVabUI(Game &g) {
                                                    g.args.drag_cd,
                                                    g.args.hull_lift_scale);
         if(stab.valid) {
-            /* Same +-0.005 verdict as the flight window's SM row (#1106 review):
-               %+.2f prints +0.00 either way, and one law must not call the same
-               margin "restoring" on the pad and "(neutral)" in the air. Through
-               uiText (#601): a placement shift moves the part this margin is
-               measured from, so the suite has to be able to read the number. */
+            /* Same +-0.005 verdict as the flight window's SM row (#1106): one law
+               must not call the same margin "restoring" and "(neutral)". */
             uiText("Aero: CLa %.1f m2/rad  SM %+.2fm %s",
                         stab.slope, stab.margin,
                         stab.margin > 0.005
@@ -9532,42 +7758,25 @@ void drawVabUI(Game &g) {
                             : (stab.margin < -0.005 ? "diverging" : "neutral"));
         } else {
             /* Dashed, not zeroed: LiftSlopeSum::usable refuses to quote where the
-               average of a cancelled sum landed (#454's Np=+15.9 m lie). The reason
-               stays off the row -- an instrument reads "-", the manual says why.
-               Registered like the row above so the pair has one channel: which half
-               of the pair printed is the fact a case can then pin. */
+               average of a cancelled sum landed (#454's lie). Registered like the
+               row above so the pair has one channel (#601). */
             uiTextDisabled("Aero: CLa %.1f m2/rad  SM -", stab.slope);
         }
-        /* #1108 (was #1106's bridge row): hull lift is no longer counted and left
-           unpriced. The pad runs the flight pass's own silhouette chain on the
-           solved poses, so this pair and the flight pair answer with one law. The
-           row stays because the split is the fact a builder cannot guess: a hull
-           that is entirely behind another shows the air nothing, so two opted-in
-           hulls can price as ONE -- res/ships/two_hulls.json does exactly that, the
-           2 m hull touching aft at 1.65 m inside the 4 m hull's shadow, and its
-           whole effect on the margin is its 21.78 kg of mass. Saying "1 of 2" is
-           what stops that reading as a bug in the number above it.
-           The pad still poses alpha 0 with no rotation and no wind, and it projects
-           the parts on the pad rather than the parts in flight: a seated suit is a
-           Part to #945 and is not one here, and a stowed leg is hidden in flight
-           but projected here. */
+        /* #1108: hull lift priced through the flight pass's own silhouette chain,
+           so the pad and the flight answer with one law. The row stays because the
+           split is the fact a builder cannot guess: an entirely-shadowed hull shows
+           the air nothing, so two opted-in hulls can price as ONE (res/ships/
+           two_hulls.json). The pad poses alpha 0, no wind, and projects parts on
+           the pad -- not the parts in flight. */
         if(stab.hullParts > 0) {
             uiText("Aero: hulls %d of %d lift, CLa %.1f",
                    stab.hullSeen, stab.hullParts, stab.hullSlope);
         }
     }
-    /* #644: the electrical counterpart of the Aero row above -- the terms the flight
-       balance prints, asked of the parts on the pad with no sim running. buildPower() sums
-       PartDef's own accessors, the same ones powerTick() sums over a live hull (#575), so a
-       term is never stated two ways. The pad is not the flown hull: staging drops parts,
-       wheels_enabled can switch the drums off, and what they bill is what they deliver
-       (#648). What THIS screen can answer is the build question -- can the hull pay for
-       what it carries, and can it ever work its drums.
-       Rows stay near the Aero row's length: the VAB window opens 340px wide and imgui
-       clips rather than wraps, so a long row is cut off mid-value.
-       The presence test is the test powerTick runs (Vehicle::ecSystemPresent): a hull with
-       no generator, no constant draw and no store has no EC system, so the sim leaves it
-       ungated and this screen must not invent a drum bill it will never charge. */
+    /* #644: the electrical counterpart of the Aero row -- buildPower() sums the
+       same accessors powerTick() does (#575), so a term is never stated two ways.
+       Rows stay near the Aero row's length: the window opens 340px and imgui
+       clips rather than wraps. The presence test is Vehicle::ecSystemPresent's. */
     {
         const BuildPower pw = buildPower(g.vab.build);
         if(Vehicle::ecSystemPresent(pw.genW, pw.constW, pw.storeWh)) {
@@ -9578,19 +7787,15 @@ void drawVabUI(Game &g) {
             /* Rated, and saying so: #642's gate weighs the rating, while the bill is
                whatever the drums deliver, which no build screen can know. */
             uiText("EC: wheels %.0f W rated", pw.wheelRatingW);
-            /* The verdicts, only when they are bad. The first is the at-rest balance --
-               gen minus const, since a hull that commands nothing bills no drums (#647).
-               Such a hull lives on its store, and #652 is what happens when it empties
-               mid-warp with nobody watching. Guarded at 1 W because the row prints whole
-               watts: a sub-watt drain would read "drains 0 W", which looks like no drain. */
+            /* Verdicts, only when bad. First: the at-rest balance (a hull that
+               commands nothing bills no drums, #647). Guarded at 1 W because the
+               row prints whole watts -- a sub-watt drain would read "drains 0 W". */
             if(const double burn = pw.constW - pw.genW; burn >= 1.0) {
                 uiText("EC: at rest drains %.0f W, %.0f h aboard", burn, pw.storeWh / burn);
             }
-            /* The second is powerTick's own gate -- gen must cover const plus the drums'
-               rated demand -- asked at the worst the drums can ever ask. Over that line a
-               hull still steers, on its store, until the brown-out latch closes it (#642,
-               #654), so the row names which of the two pays rather than calling the build
-               impossible. With no store aboard there is nothing to run them on. */
+            /* Second: powerTick's own gate (gen must cover const + rated drums) at
+               the worst the drums can ask. Over that line a hull still steers, on
+               its store, until the brown-out latch closes it (#642, #654). */
             if(const double need = pw.constW + pw.wheelRatingW; pw.genW < need) {
                 if(pw.storeWh > 0.0) {
                     uiText("EC: full drums need %.0f W, store runs them", need);
@@ -9621,17 +7826,13 @@ void drawVabUI(Game &g) {
             int st = bp.stage;
             ImGui::SetNextItemWidth(60);
             if(ImGui::InputInt("stage##sel", &st, 1, 1)) {
-                /* Clamped at both ends, not just the floor: the box takes any integer
-                   a player types, and a label outside the ship's own sequence becomes
-                   the top of its staging order -- the counter starts at the highest
-                   stage any part carries (vehicle.cpp:1650-1658). #517 removed the cost
-                   reason for this ceiling, not the reason. */
+                /* Clamped at both ends: a label outside the ship's own sequence
+                   becomes the top of its staging order (vehicle.cpp:1650). #517
+                   removed the cost reason for this ceiling, not the reason. */
                 st = std::clamp(st, 1, kMaxStage);
                 if(st != bp.stage) {
-                    /* Recorded before it is written, by ID rather than `sel`: the ops under
-                       this box swap the parts vector, and so does whatever the player does
-                       next frame, so an index is not a name (#1013). `typed` is what makes a
-                       held arrow one undo rather than one per repeat frame. */
+                    /* Recorded by ID, not `sel`: the ops under this box swap the
+                       parts vector (#1013). `typed` makes a held arrow one undo. */
                     recordStagingEdit(g.vab.stagingUndo, {{sel, bp.id, bp.stage, st}}, true);
                     bp.stage = st;
                 }
@@ -9809,26 +8010,15 @@ void drawVabUI(Game &g) {
     if(!g.vab.bodyName.empty()) {
         if(TerrainBody *b = g.sys.find(g.vab.bodyName)) { lbody = b; }
     }
-    /* No fallback gravity. The loader refuses a system whose home body is missing
-       (system.cpp), so a null launch body is a bug in this file rather than a world
-       to print a made-up 9.81 for -- the same silent default #708 deleted from the
-       data files, and a TWR computed against it would read as a verdict. */
+    /* No fallback gravity: the loader refuses a system whose home body is missing
+       (system.cpp), so a null launch body is a bug here, not a world to print a
+       made-up 9.81 for. */
     assert(lbody != nullptr);
     const double gLaunch = lbody != nullptr ? lbody->g : 0.0;
-    /* One signature per frame, whichever reader asks first. It costs 2.5 / 5.1 /
-       11.4 / 21.3 us at 59 / 120 / 268 / 500 parts, which is the same scale as the
-       per-frame lookups it guards: computing it at both readers made the default
-       case (Staging window open, links present) slower than the scan it replaced.
-
-       Memoising is only sound while nothing between the two readers edits the build, and the
-       Staging window DOES edit it. The two whole-stack buttons (Auto-stage, Undo staging) sit
-       above this window's cache call, so they write before it takes the key. The ladder's step
-       buttons cannot: the ladder draws from the cache, so it must read first and write after,
-       which is why the ladder sets `ladderEdited` and the frame drops the memo below it (#1022
-       review). The Delta-v table and the fuel-link overlay sit below both, so every reader
-       still describes the same build. Anything that mutates the build after this window without
-       going through one of those four handlers breaks that -- and the assert at the overlay
-       cannot see a label edit, which leaves the part count and the id map alone. */
+    /* One signature per frame, whichever reader asks first. Memoising is only sound
+       while nothing between the two readers edits the build: the two whole-stack
+       buttons sit above the cache call (they write before it takes the key), the
+       ladder sets `ladderEdited` and the frame drops the memo (#1022 review). */
     uint64_t frameSig = 0;
     bool frameSigDone = false;
     auto frameSigOnce = [&]() {
@@ -9838,13 +8028,10 @@ void drawVabUI(Game &g) {
         }
         return frameSig;
     };
-    /* The ladder (#1022): one rung per label the build carries, and under each rung the
-       parts that DO something at that press. It reads bottom-up the way the rocket stands:
-       the floor label at the top of the window, the FIRST press at the bottom rung.
-
-       Drawn BEFORE the Delta-v table because draw order is call order (uiwins.h:21) and the
-       frame's staging signature is memoised: this window writes to the build, so it takes the
-       key first and hands on what its own step buttons changed. */
+    /* The ladder (#1022): one rung per label, bottom-up the way the rocket stands --
+       the FIRST press at the bottom rung. Drawn BEFORE the Delta-v table because
+       draw order is call order (uiwins.h:21) and this window writes to the build,
+       so it takes the frame's signature first. */
     bool ladderEdited = false;
     drawWin(g, W_Staging, [&] {
         /* Rows set this as the mouse passes them; clearing it at the top of the body is what
@@ -9854,30 +8041,22 @@ void drawVabUI(Game &g) {
             ImGui::TextDisabled("empty build -- place a part");
             return;
         }
-        /* The two buttons that number the whole stack at once (#1012) or take the last
-           staging edit back (#1013). They live here rather than next to the part's number
-           box because they answer a different question: that box is one part, this is the
-           whole stack, and the undo covers whichever of the two moved the label. */
+        /* The two whole-stack buttons (#1012, #1013): they answer a different
+           question than the part's number box, and the undo covers both. */
         if(ImGui::Button("Auto-stage")) {
             StagingPlan plan = autoStage(g.vab.build, g.vab.fuelStaging, g.vab.stageFromScratch);
-            /* A plan's note is about the SHAPE of the stack -- which part, which label, what
-               the tree cannot see -- and it runs past 160 characters, which in the toast font
-               is about twice the width of the screen (#1027): the player gets the middle of a
-               sentence and nothing to do about it. So the banner says only what happened and
-               the note goes to the log, where --fleet-report prints the same text. The tag is
-               [autostage], not [toast]: Game::toast's mirror is what the e2e `toast` list
-               reads as "what the player saw", so logging under [toast] would put the note back
-               on screen for the tests to bless. */
+            /* A plan's note runs past 160 characters -- twice the screen in the
+               toast font (#1027) -- so the banner says what happened and the note
+               goes to the log under [autostage], NOT [toast] (which the e2e `toast`
+               list reads as "what the player saw"). */
             auto logNotes = [&plan] {
                 for(const std::string &n : plan.notes) { printf("[autostage] %s\n", n.c_str()); }
                 fflush(stdout);
             };
             if(!plan.applied) {
-                /* The build is untouched. A plan that cannot be worked out is not recorded, so
-                   Undo still points at the player's own last edit. Two verdicts rather than
-                   one: a ship with no decoupler is not broken, it is a single stage, and "can't"
-                   on it reads as a broken feature -- that is the commonest refusal by a wide
-                   margin (28 of 35 shipped hulls, --fleet-report). */
+                /* The build is untouched, so Undo still points at the player's own
+                   last edit. Two verdicts: no decoupler is not broken, it is a
+                   single stage. */
                 if(plan.refusal == StagingPlan::Refusal::NoDecoupler) {
                     g.toast("Auto-stage: this ship has no decoupler to split");
                 } else {
@@ -9888,10 +8067,8 @@ void drawVabUI(Game &g) {
                 g.toast("Auto-stage: those labels already match the stack");
                 logNotes();
             } else {
-                /* The plan IS the undo record: changes() already names part, id, from, to.
-                   Not `typed`, so it never merges with the hand edit above it -- a plan that
-                   happens to move one part is still a plan, and one Ctrl+Z must not take
-                   back the player's own retype as well. */
+                /* The plan IS the undo record. Not `typed`: one Ctrl+Z must not take
+                   back the player's own retype above it. */
                 const int moved = (int)plan.changes.size();
                 recordStagingEdit(g.vab.stagingUndo, std::move(plan.changes), false);
                 g.toast("Auto-staged %d part%s from the stack -- Ctrl+Z to take it back",
@@ -9900,26 +8077,20 @@ void drawVabUI(Game &g) {
             }
         }
         ImGui::SameLine();
-        /* The stack is read BEFORE the click: taking the last edit back empties it, and
-           EndDisabled() would then never run -- imgui asserts on that (the first run of
-           this button crashed the editor). */
+        /* The stack is read BEFORE the click: taking the last edit back empties it,
+           and EndDisabled() would never run -- imgui asserts on that. */
         const bool canUndo = !g.vab.stagingUndo.empty();
         if(!canUndo) { ImGui::BeginDisabled(); }
         if(ImGui::Button("Undo staging")) { vabUndoStaging(g); }
         if(!canUndo) { ImGui::EndDisabled(); }
         ImGui::SameLine();
-        /* The chord this button answers to, read out of the key map instead of spelled out:
-           the slot is rebindable, so a hardcoded "Ctrl+Z" starts lying the moment the player
-           rebinds it. Same as the flight readout's "Brakes: on (Space)". */
+        /* The chord read out of the key map, not spelled out: the slot is rebindable. */
         {
             const auto &bb = g.binds.perSlot[(size_t)Slot::UndoStaging];
             ImGui::TextDisabled("%s", bb.empty() ? "(unbound)" : bindLabel(bb[0]).c_str());
         }
-        /* Two switches under the buttons (#1035, #1031): what Auto-stage should read the press
-           order from, and whether to read the ship's own numbers at all. Both always drawn rather
-           than shown when they apply: a control that appears and disappears is one the player
-           cannot find or remember. Neither edits a part, so unlike the two buttons above they never
-           touch the frame's staging signature. */
+        /* Two switches under the buttons (#1035, #1031). Both always drawn: a
+           control that appears and disappears is one the player cannot find. */
         bool scratch = g.vab.stageFromScratch;
         if(ImGui::Checkbox("Stage from scratch", &scratch)) { g.vab.stageFromScratch = scratch; }
         /* Where Auto-stage should read the press order from -- the fuel chain's drain order, or the
@@ -9934,29 +8105,21 @@ void drawVabUI(Game &g) {
         const std::vector<StagingLabel> &grp = g.vab.stagingGroups;
         if(grp.empty()) { return; }
         /* The groups hold raw indices into parts -- the same tripwire as the overlay's
-           partIndex memo (#527). Count them BEFORE the loop that dereferences them: an assert
-           placed after the loop is a post-mortem, not a guard. Every group entry names a part
-           and every part sits in exactly one group. */
+           partIndex memo (#527): count them BEFORE the loop, or the assert is a
+           post-mortem, not a guard. */
         size_t grouped = 0;
         for(const StagingLabel &L : grp) { grouped += L.parts.size(); }
         assert(grouped == g.vab.build.parts.size());
         if(ImGui::BeginTable("staging_ladder", 3,
                              ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg
                              | ImGuiTableFlags_SizingStretchProp)) {
-            /* One column of names and two of step buttons: the window is the rocket, not a
-               spreadsheet, and what tells a part from its neighbour is hovering the row (the
-               part tints on the ship, gameui -> render.cpp).
-
-               No scroll bar, deliberately: a scrollable table registers its rows under
-               staging_ladder_<hash> ids, and a --ui-click path built on a hash is a test that
-               breaks whenever this table changes shape. A very large hull buys a very tall
-               window instead; if that ever hurts, the fix is a stable row id, not scroll. */
+            /* No scroll bar, deliberately: a scrollable table registers rows under
+               staging_ladder_<hash> ids, and a --ui-click path built on a hash
+               breaks whenever the table changes shape. */
             ImGui::TableSetupColumn("Stage", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 26.0f);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 26.0f);
-            /* Ascending, so the first press lands on the bottom rung -- the inverse of the
-               order this window used to have, and the same thing the rocket looks like
-               (#1022). */
+            /* Ascending, so the first press lands on the bottom rung (#1022). */
             for(size_t gi = 0; gi < grp.size(); gi++) {
                 const StagingLabel &L = grp[gi];
                 char bid[64];
@@ -9978,18 +8141,14 @@ void drawVabUI(Game &g) {
                 for(size_t k = 0; k < L.parts.size(); k++) {
                     const int idx = L.parts[k];
                     const BuildPart &bp = g.vab.build.parts[(size_t)idx];
-                    /* Only the parts that answer at a press. A label on anything else fires
-                       nothing, so its row was noise; it is NOT inert at the ladder's ends,
-                       which is #1023's problem rather than this table's. */
+                    /* Only the parts that answer at a press; a label on anything else
+                       fires nothing. Not inert at the ladder's ends (#1023). */
                     if(stageRoles(bp.def) == 0u) { continue; }
                     bool rowHover = false;
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
-                    /* The display label, not the machine name and not the id: the part card
-                       and the selected-part line both read "Capsule (2m)". The id rides the
-                       REGISTRY only (uiTextId, #1022) -- two rows of the same def would
-                       otherwise register identically, which is what #165 removed from the
-                       Controls list, and the Palette already does this ("Capsule (2m)##capsule"). */
+                    /* The display label; the id rides the REGISTRY only (uiTextId,
+                       #1022) -- two rows of the same def would register identically. */
                     uiTextId(bp.def != nullptr ? bp.def->label().c_str() : "?",
                              bp.id.c_str());
                     if(ImGui::IsItemHovered()) { rowHover = true; }
@@ -10006,9 +8165,8 @@ void drawVabUI(Game &g) {
                         vabStepStage(g, idx, +1);
                         ladderEdited = true;
                     }
-                    /* The whole row, not just the name: the buttons are the part of the row a
-                       hand is actually over, and a tint that drops out there reads as "this
-                       engine is not that engine". */
+                    /* The whole row, not just the name: the buttons are where the hand
+                       is, and a tint that drops out there reads as a wrong part. */
                     if(ImGui::IsItemHovered()) { rowHover = true; }
                     if(rowHover) { g.vab.listHover = idx; }
                 }
@@ -10016,12 +8174,10 @@ void drawVabUI(Game &g) {
             ImGui::EndTable();
         }
     });
-    /* A step button writes AFTER this window takes the frame's key -- the ladder has to read
-       the rows before it can put a button next to one -- so hand the change on instead of
-       letting the Delta-v table and the fuel-link overlay reuse a pre-click signature. The
-       ladder itself still shows the rung the part left until next frame: its rows are this
-       frame's cache, and a one-frame lag on the row that moved is cheaper than rebuilding the
-       groups twice per click. */
+    /* A step button writes AFTER this window takes the frame's key, so hand the
+       change on instead of letting later readers reuse a pre-click signature. The
+       ladder shows the rung the part left until next frame: cheaper than
+       rebuilding the groups twice per click. */
     if(ladderEdited) { frameSigDone = false; }
 
     /* What each stage COSTS (#948). The labels themselves, the parts that answer at each
@@ -10036,14 +8192,10 @@ void drawVabUI(Game &g) {
             ImGui::TextDisabled("empty build -- place a part");
             return;
         }
-        /* Recompute only when the build changed (#293): this redraws every
-           frame, and the burn simulation is the most expensive thing in the
-           editor. The signature hashes exactly what computeStaging reads --
-           part ids, defs, parents, stages, fuel-link endpoints, launch g,
-           exhaust scale -- so a place, delete, detach, re-parent, a stage
-           number or a link misses the cache and refreshes the rows on the
-           spot, while an edit that cannot move a number (a rotate, which only
-           touches angle and roll) correctly does not. */
+        /* Recompute only when the build changed (#293): the burn sim is the most
+           expensive thing in the editor. The signature hashes exactly what
+           computeStaging reads, so an edit that cannot move a number (a rotate)
+           correctly misses the cache refresh. */
         ensureStagingCache(g, frameSigOnce(), gLaunch);
         const std::vector<StageRow> &rows = g.vab.stagingRows;
         if(rows.empty()) {
@@ -10060,18 +8212,17 @@ void drawVabUI(Game &g) {
             ImGui::TableSetupColumn("mass kg", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableHeadersRow();
             double totalDv = 0.0;
-            /* Bottom-up. rows[] is FLIGHT order -- rows[0] is the first press -- so drawing
-               it back-to-front puts the boosters at the bottom of the window, the way the
-               rocket stands on the pad (#1022). Nothing about a row itself changes. */
+            /* Bottom-up: rows[] is FLIGHT order (rows[0] is the first press), so
+               back-to-front puts the boosters at the bottom, the way the rocket
+               stands (#1022). */
             for(size_t i = rows.size(); i-- > 0;) {
                 const StageRow &r = rows[i];
                 totalDv += r.deltaV;
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                /* The label cell registers, the numbers do not: what a test needs to pin is
-                   which order the presses come out in, and a stage number is the one cell here
-                   that is unique per row. Plain ImGui::Text rows are invisible to --ui-list
-                   (uiinput.cpp), which is what made the inversion unpinnable when it landed. */
+                /* The label cell registers, the numbers do not: a stage number is
+                   the one cell unique per row, and plain Text is invisible to
+                   --ui-list (uiinput.cpp). */
                 uiText("%d%s", r.stage, r.drops ? "" : " *");
                 ImGui::TableNextColumn();
                 uiText("%.0f", r.deltaV);
@@ -10099,28 +8250,20 @@ void drawVabUI(Game &g) {
             ImGui::EndTable();
             ImGui::Text("total dv: %.0f m/s", totalDv);
             ImGui::TextDisabled("* final burn (no separation)");
-            /* The order verdicts (#1010) and the by-label view (#1011) used to print under
-               this table. The view is the Staging window now (#1022); the verdicts stay in
-               validateStaging and still reach the log through --stage-dump and
-               --fleet-report, which is where a numbering gets fixed. */
+            /* The order verdicts (#1010) stayed in validateStaging, reached via
+               --stage-dump / --fleet-report; the by-label view (#1011) is the
+               Staging window now (#1022). */
         }
     });
 
     /* Fuel-link overlay lines (drawn last, foreground layer: always on top, no depth
        test). Flow reads from a dimmed source half, a bright destination half, an arrowhead. */
     if(g.camera != nullptr && !g.vab.build.fuelLinks.empty()) {
-        /* Cached lookups, not a scan per link (#527): resolving both ends of every
-           link against every part cost 11.8 us per frame at 268 parts and 24 links,
-           50.6 us at 500 parts and 45 -- and both arms resolve every link to the
-           same pair of parts, which is what makes the comparison mean anything. */
+        /* Cached lookups, not a scan per link (#527): both arms resolve every link
+           to the same pair of parts, which is what makes the comparison mean anything. */
         ensureStagingCache(g, frameSigOnce(), gLaunch);
-        /* The frame's signature is memoised, which is only sound while nothing between
-           the two readers edits the build. The staging window body above DOES edit it (the
-           Auto-stage and Undo buttons write before that body takes the key; the ladder's
-           step buttons write after it and clear the memo on the way out). This reader sits
-           below both, so it cannot see a build the ladder did not. Anything that mutates
-           the build below the staging window without clearing the memo breaks that. This is
-           the tripwire: a stale key would leave indices past the end of `parts`. */
+        /* Memoised signature: sound only while nothing between the two readers
+           edits the build. Tripwire: a stale key leaves indices past `parts`. */
         assert(g.vab.partIndex.size() == g.vab.build.parts.size());
         ImDrawList *dl = ImGui::GetForegroundDrawList();
         for(size_t i = 0; i < g.vab.build.fuelLinks.size(); i++) {
@@ -10174,9 +8317,8 @@ void drawTrackingShipList(Game &g) {
         popScene(g);
     }
     ImGui::Separator();
-    /* Walked by index because a row's "x" erases from the live list. The loop
-       stops the moment a row really goes away (see `removed` below), so no index
-       is reused after the erase. */
+    /* Walked by index because a row's "x" erases from the live list; the loop
+       stops the moment a row really goes away, so no index is reused. */
     bool removed = false;
     for(size_t i = 0; i < vehicles.size() && !removed; i++) {
         Vehicle *v = vehicles[i];
@@ -10225,12 +8367,8 @@ void drawTrackingShipList(Game &g) {
 }
 
 void drawTrackingMap(Game &g) {
-    /* fitMapView below pairs a body with the conic in g.hud.view, and that snapshot
-       carries the stamp of the hull the STATE pass saw. Nothing trips it today: this
-       window draws first in trackingDrawUi, and a row click lands in the sync atop
-       drawUIReadouts or in next frame's refresh. The call is here so that order stops
-       being load-bearing -- re-take the snapshot before pairing it (#810; drawUIMap
-       has carried one since #235). */
+    /* fitMapView pairs a body with the conic in g.hud.view, which carries the hull
+       the STATE pass saw -- re-take the snapshot before pairing it (#810). */
     syncShipView(g);
     TransferPlanner &planner = g.xferPlanner;
     Vehicle *ship = g.ship;
@@ -10260,9 +8398,9 @@ void drawTrackingMap(Game &g) {
     // edge.
     const float mapW = tvp->WorkSize.x;
     const float mapH = tvp->WorkSize.y;
-    // Zero padding + border and an opaque BLACK canvas: the Tracking map is its own
-    // backdrop and meets the loop's black Sky clear, so the auto-fit window's shortfall
-    // shows no seam. Pushed before drawWin so contrastingColor(WindowBg) picks light ink.
+    // Zero padding + opaque BLACK canvas: the map meets the loop's black Sky clear,
+    // so the auto-fit shortfall shows no seam. Pushed before drawWin so
+    // contrastingColor(WindowBg) picks light ink.
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
@@ -10270,9 +8408,8 @@ void drawTrackingMap(Game &g) {
         // The focus body: the ship's parent when there is one, else home (a new game before
         // its first launch). Ship-specific bits are absent then.
         TerrainBody *focus = ship ? ship->m_parent : g.home;
-        // Same fit as the flight map: the orbit's reach around the body, not a
-        // fixed zoom. With no ship, g.hud.view describes a dead vessel, so the
-        // fit falls back to the body's own disk.
+        // Same fit as the flight map. With no ship, g.hud.view describes a dead
+        // vessel, so the fit falls back to the body's own disk.
         fitMapView(g.map, *focus, ship ? &g.hud.view : nullptr);
 
         // Empty with no ship.
@@ -10393,10 +8530,8 @@ void drawTrackingMap(Game &g) {
             proj.drawRing(dl, center, soi_m, col, 1.0f);
         };
 
-        // Clipped to the viewport and labels deferred to the end, exactly as in the
-        // flight map. This window IS the viewport, so the clip matches what imgui
-        // already clips a window to -- it is here so the two map windows behave the
-        // same way, and so a future control row inside this one cannot be painted over.
+        // Clipped to the viewport and labels deferred, exactly as the flight map:
+        // this window IS the viewport, so it is here for identical behaviour.
         static thread_local MapLabelPass labels;
         labels.reset();
         const MapViewRect view{p0.x, p0.y, p0.x + mapW, p0.y + mapH};
@@ -10445,9 +8580,8 @@ void drawTrackingMap(Game &g) {
             }
             drawMapNodes (proj, dl, o, mu);
 
-            // Every ship in the system -- any SOI: a Kepler conic around its OWN central body,
-            // projected into the focus's frame. An escaping ship has no closed orbit -- sample()
-            // returns empty -- so only its marker shows.
+            // Every ship in the system -- any SOI: a conic around its OWN central
+            // body, projected into the focus's frame. Escaping ships: marker only.
             for(auto *s : g.vehicles) {
                 if(s == ship || !s->frame) { continue; }
                 Frame *inertial = s->frame->getNonRotFrame();
@@ -10557,19 +8691,12 @@ void drawResearchLab(Game &g) {
 }
 
 // ---- System Atlas (Research Lab) -----------------------------------------
-// The system as a tree, one row per body: name (indented by depth), research VALUE
-// tier, APPROACH dv, % DISCOVERED. Selecting a body adds its DOSSIER. Under a body
-// hang its stations (#886), one row each, which carry a dossier of their own -- where
-// the thing is, so the atlas answers "what is out there to fly to". --atlas-dump
-// prints the same rows.
-// Rows are PRE-BUILT, not computed per frame (the Lab's #87 pattern): buildAtlasRows
-// fills g.atlasRows on scene entry, both self-heal on g.science.version.
+// The system as a tree, one row per body: name, research VALUE tier, APPROACH dv,
+// % DISCOVERED; stations (#886) hang under their body. Rows are PRE-BUILT (#87):
+// buildAtlasRows fills g.atlasRows on entry, both self-heal on g.science.version.
 namespace {
-/* Indent per tree depth in the atlas list (spaces). Three reads as a tree but costs a
-   character per level, and the list column is only 30% of the window: catalogue comets
-   ("67P/Churyumov-Gerasimenko") and station display names ("Kerbin space dock") are the
-   long rows, and imgui clips a Selectable's text with no ellipsis -- the name just stops.
-   Named so it is one knob to turn if the rows still do not fit. */
+/* Indent per tree depth. imgui clips a Selectable's text with no ellipsis, and the
+   list column is only 30% of the window: long names just stop. One knob. */
 constexpr int kAtlasIndent = 2;
 
 // A (family, situation) study-slot -- the identity key for the coverage count.
@@ -10593,20 +8720,12 @@ size_t atlasTotalSlots() {
     return (total > 0) ? total : 1;   // a missing table must not divide by 0
 }
 
-/* The air's mix as SHARES (0..1), biggest gas first (#552 A4b, #630). The dossier
-   prints one row per gas: the whole mix used to be one string, and a four-gas world
-   overran the dossier column, so the row ended in a "+2 more" tail that read like a
-   data error (2026_11_05 UI pass). A body that authored no mix shows the dry-air
-   default it actually flies, which is what the loader resolved its molar mass and
-   gamma from.
-   Normalizing here rather than at the print keeps the rule in one place: divide by the
-   mix's own total, exactly the grouping atmo.h:resolveMix uses, so the printed shares
-   sum to 100 whether or not the authored fractions do. stable_sort because the dossier
-   claims the ORDER is information, and two gases at the same fraction should stay in
-   the order the file authored them rather than shuffle between builds. The loader
-   rejects an unknown gas, a negative or NaN fraction, and a mix that resolves to
-   nothing (system.cpp), so the asserts state what it guarantees rather than
-   negotiating with a state that cannot arrive. */
+/* The air's mix as SHARES (0..1), biggest gas first (#552 A4b, #630). No authored
+   mix shows the dry-air default the loader actually resolved. Normalizing here
+   keeps the rule in one place: divide by the mix's own total, so the shares sum to
+   100. stable_sort: the dossier claims the ORDER is information. The loader
+   (system.cpp) rejects unknown gases, negative/NaN fractions and empty mixes, so
+   the asserts state what it guarantees. */
 static std::vector<MixFraction> atlasMix(const AtmosphereParams &a) {
     std::vector<MixFraction> m = a.composition;
     if(m.empty()) {
@@ -10629,12 +8748,9 @@ static std::vector<MixFraction> atlasMix(const AtmosphereParams &a) {
    sanity-check the flight readouts -- a line disagreeing with what the game flies means
    the DERIVATION is wrong. The orbit is inverted from orb_ang_speed (Kepler III)
    exactly as the loader places the body, with e from the epoch rail's angular momentum. */
-/* [written chars] snprintf for the dossier's rows, with the one thing snprintf does not do:
-   say how much it WANTED. A dossier row is a fact an e2e case pins by regex, and a truncation
-   loses words in the middle of a sentence the player reads -- a provenance marker or a named
-   dash would go missing while every number beside it stayed right. assert() is live in this
-   build (no -DNDEBUG), so a row that outgrows its buffer is a crash in front of the test
-   rather than a quieter file. */
+/* snprintf plus the one thing it does not do: say how much it WANTED. A dossier row
+   is pinned by regex in e2e, and a truncation loses words mid-sentence. assert() is
+   live in this build, so an overlong row crashes in front of the test. */
 static int fmtRow(char *buf, size_t n, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -10646,16 +8762,9 @@ static int fmtRow(char *buf, size_t n, const char *fmt, ...) {
 
 
 void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
-    /* v carries the longest row in the dossier, and fmtRow below ASSERTS rather than
-       truncating -- losing a fact a test pins is the worst failure this function can have, and
-       a silent snprintf truncation is how it would look. The longest value today is the #830
-       `ground lag` row (89 chars at Pol: `0.4795 rad of phase (hottest ground up to 25.6 deg /
-       17.98 h past noon; day 10d 12:42:22)`), and both its angle and its day grow with what a
-       hand-authored file can ask for (a tau near kLagTauMaxPhase and a slow rotator), as does
-       the #801 provenance marker on `ground anchor` -- a file's `temperature_src` is free text,
-       bounded only where it loads (system.cpp refuses one over 110 chars, and one carrying a
-       double quote, which would also break --solar-log's quoted underfoot_src). So the room is
-       the gap between that cap and 128, deliberate rather than measured to the last byte. */
+    /* v carries the longest row; fmtRow ASSERTS rather than truncating. The room
+       (128) is the gap between system.cpp's 110-char provenance cap and the next
+       power of two, deliberate rather than measured to the last byte. */
     char v[128], w[64];
     auto line = [&](const char *label, const char *value) {
         f.push_back(AtlasFact{ label, value, false });
@@ -10665,10 +8774,8 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     };
 
     head("body");
-    /* One word for what a body is, as a switch rather than a ternary chain: BodyType has
-       six values now, and a chain makes any new one answer "planet" silently -- the exact
-       contradiction DwarfPlanet and Comet were each added to avoid. A switch means the
-       compiler notices instead. */
+    /* A switch, not a ternary chain: a chain makes any new BodyType answer "planet"
+       silently; a switch means the compiler notices. */
     auto type_word = [](const TerrainBody &b) {
         switch(b.type) {
         case BodyType::Star:        return "star";
@@ -10696,9 +8803,8 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                          ? fmt_time(b.cal.solar_day_seconds, v, sizeof v)
                          : "none (no spin)");
     if(b.rot_frame != nullptr) {
-        // The pole IS the spin frame's +Y, and initial_orient carries the authored tilt
-        // (tilt_azimuth turns the lean's direction, leaving its angle, so col1.y alone
-        // gives the tilt).
+        // The pole IS the spin frame's +Y; initial_orient carries the authored tilt
+        // (tilt_azimuth turns the lean's direction, leaving its angle).
         line("axial tilt", fmt_deg(acosUnit(b.rot_frame->initial_orient[1].y), v, sizeof v));
         line("surface shell", fmt_dist(b.rot_frame->soi, v, sizeof v));
     }
@@ -10719,9 +8825,8 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                      (double)b.surface.sea_level,
                      oceanModeName(b.surface.ocean_mode));
             line("seas", v);
-            // The shell the loader actually BUILT, not the authored mode: a flat-sea body never
-            // has one, and a mesh body has none until its heavy phase lands. This is the fact the
-            // renderer uses, so e2e can pin it.
+            // The shell the loader actually BUILT, not the authored mode: a flat-sea
+            // body never has one, a mesh body none until its heavy phase lands.
             if(b.ocean != nullptr) {
                 line("ocean shell", fmt_dist((double)b.ocean_radius,
                                              v, sizeof v));
@@ -10729,10 +8834,9 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         } else { line("seas", "none"); }
         /* authoredPeak(), not `amplitude`: on a mapped body the generator never
            multiplies the map by amplitude, so quoting the authored field stated a
-           relief the world does not have (Earth: 8.0 km authored, 6.3 km of map)
-           five lines above its own measured "highest ground" row. authoredPeak()
-           is that estimate in one place -- a map answers its own peak metre plus
-           the residual, a procedural body answers amplitude, a banded giant 0. */
+           relief the world does not have. authoredPeak() is that estimate in one
+           place: a map answers its own peak plus the residual, a procedural body
+           answers amplitude, a banded giant 0. */
         line("relief", fmt_dist((double)b.surface.authoredPeak(), v, sizeof v));
         if(b.ready) {
             // Measured by the heavy pass over the built heightfield, margin included.
@@ -10745,10 +8849,8 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         line("atmosphere top", fmt_dist(at.top(), v, sizeof v));
         if(!at.layers.empty()) {
             /* A layer table (#552 A4) REPLACES the exponential, so there is no one
-               scale height to quote -- and the T/p/a below stop being implications of
-               H and start being the authored profile. The row says where the LEVELS
-               sit; the air itself reaches to the "atmosphere top" row above, which a
-               layered body must author (top() has no H to multiply). */
+               scale height to quote. The row says where the LEVELS sit; the air
+               reaches to the "atmosphere top" row above. */
             fmtRow(v, sizeof v, "%d levels to %s", (int)at.layers.size(),
                      fmt_dist(at.layers.back().base_alt, w, sizeof w));
             line("air profile", v);
@@ -10760,28 +8862,13 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         if(at.sea_level_density > 0.0) {
             fmtRow(v, sizeof v, "%.3f kg/m3", at.sea_level_density);
             line("air density", v);
-            /* What the authored scale height IMPLIES rather than measures (#552
-               A2): one exponential IS an isothermal atmosphere, so T, p and the
-               sound speed follow from H and g with nothing extra authored. The
-               word "isothermal" is on the line on purpose -- Duna reads 209 K /
-               600 Pa / 229 m/s this way, and until #700 so did Laythe at 150 K /
-               53 kPa, a temperature no field in that world's file ever chose. A
-               warm datum is not a dial to turn on one exponential either, and the
-               H it wants belongs to the body (H = Rs T0 / g): Laythe's 288.15 K
-               datum wants 10.5 km THERE, and an isothermal column that tall leaves
-               5.0x more air at the world's 105 km ceiling than the layer table it
-               wears now does -- 3.3e-4 vs 6.5e-5 kg/m3, which is 528 Pa of q on a
-               circular orbit there instead of 106 Pa. Reconciling
-               them is a layer table, not a
-               fudge -- and a body that HAS one (#552 A4) has these three read from
-               the levels at the datum, which is why its label says "sea level" and
-               not "isothermal".
-               Kelvin first and Celsius as a gloss: the rest of this block is SI
-               (Pa, m/s, kg/m3), the law is linear in the ABSOLUTE scale, and the
-               Kelvin figure is what the tests and --atlas-dump pin. Celsius is there because
-               "would I freeze" is the question a player actually asks. --drag-log
-               prints plain K -- a log line gets parsed, and a second unit in a
-               field is a parser's bad day. */
+            /* What the authored scale height IMPLIES (#552 A2): one exponential IS
+               an isothermal atmosphere, so T, p and sound speed follow from H and g.
+               A layered body (#552 A4) reads these from the levels at the datum
+               instead -- hence the "sea level" vs "isothermal" label. Kelvin first,
+               Celsius as a gloss: the law is linear in the ABSOLUTE scale and the
+               tests pin K; --drag-log prints plain K (a second unit is a parser's
+               bad day). */
             const DragAtmosphere da = dragAtm(at, b);
             const double airK = airTemperature(da, 0.0);
             fmtRow(v, sizeof v, "%.1f K (%.1f C)", airK, celsiusOf(airK));
@@ -10790,25 +8877,18 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             line("air pressure", v);
             fmtRow(v, sizeof v, "%.1f m/s", airSoundSpeed(da, 0.0));
             line("sound speed", v);
-            /* #724 rung D: whether this air is allowed to feel its ground, and how much.
-               It has to be readable somewhere, or the number sits in a JSON only the tests
-               consult. The row also says quietly what the two rows above imply: the air's
-               DATUM is an authored profile figure, while the air a hull actually measures
-               near the ground is that profile moved toward the ground by this fraction
-               (weighted by how much air is overhead), which is why a pad's thermometer and
-               this row can differ by a degree or two on Kerbin. */
+            /* #724 rung D: whether this air feels its ground, and how much. The
+               datum is an authored figure; the air a hull measures near the ground
+               is that profile moved toward the ground by this fraction. */
             if(followAuthored(at.air_follow)) {
                 fmtRow(v, sizeof v, "%.3f", at.air_follow);
                 line("air coupling", v);
             } else {
                 line("air coupling", "-");
             }
-            /* WHAT the air is, not only how much of it (#552 A4b, #630). The mix is
-               what a body authors; molar mass and gamma are what it resolves to, so
-               these rows are the source and the three rows above are its consequences.
-               One row per gas, biggest first -- the shares are the values, and the
-               gas name sits in the label column so the rows align. A gas authored at
-               zero is not news, so it is skipped rather than printed as "0%". */
+            /* WHAT the air is (#552 A4b, #630): the mix is what a body authors;
+               molar mass and gamma above are what it resolves to. One row per gas,
+               biggest first; a gas authored at zero is skipped, not printed as 0%. */
             {
                 const std::vector<MixFraction> mix = atlasMix(at);
                 char lab[32];
@@ -10820,52 +8900,29 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                     line(lab, v);
                 }
             }
-            /* The share is the fact and the row is only the fact (2026_11_05 UI
-               pass): the row used to add whether a jet runs here and, for a thin sky,
-               what fraction of a rated intake the air delivers. That verdict is not
-               the dossier's to print -- a turbine burns against oxygen, so the share
-               plus the density rows above it already say what a CO2 sky means, and the
-               engine itself answers for the rest: drag.h:jetEngine bills thrust and
-               burn in flight (vehicle.cpp), which is where a pilot would rather learn
-               it. "by mass" stays because the gas rows above are by MOLE: Earth is
-               20.95% O2 by molecules and 23.1% by mass, and side by side with no unit
-               that reads like a rounding bug. %.4g, not %.1f, for the same reason the
-               gas rows use it: a trace atmosphere's oxidizer is a real number and
-               "0.0%" reads as a display bug rather than as a cold fact. */
+            /* "by mass" stays because the gas rows above are by MOLE (Earth: 20.95%
+               O2 by molecules, 23.1% by mass -- side by side with no unit reads like
+               a rounding bug). %.4g: a trace atmosphere's oxidizer is a real number
+               and "0.0%" reads as a display bug. The jet-runs-here verdict is NOT
+               the dossier's: drag.h:jetEngine bills it in flight. */
             if(at.oxidizer_share > 0.0) {
                 fmtRow(v, sizeof v, "%.4g%% by mass", 100.0 * at.oxidizer_share);
             } else {
                 fmtRow(v, sizeof v, "none");
             }
             line("air oxidizer", v);
-            /* THE AIR'S OWN MOTION (#688), which until now reached no readout at all
-               (#717): a body could author wind and its dossier would still describe the
-               air as pressure, temperature and gas. One row per authored LEVEL, like the
-               gas rows above, because a wind is a profile -- Venus drifts 1 m/s at its
-               ground and 100 m/s at its deck, and the deck is where a hull would be.
-               The altitude is the label because altitude is the axis the table keys on.
-               Ground-relative, like the rows themselves: "100 m/s east" is how fast the
-               air crosses the ground, not how fast it crosses a hull -- that second
-               number is the airspeed, and it lives on the Surface window beside the
-               ground speed so the two can be compared (#717).
-               A row that answers for only part of the body (#767) says which part in its
-               label: a 150 m/s belt and a polar row printed at the same altitude, with
-               nothing to tell them apart, would read as one wind over the whole world. */
-            /* Provenance first (#775). A generated field is a consequence of two published
-               numbers plus the body's spin, not a published number, and this window is the
-               one that quotes fact sheets -- so it has to say which is which. The scaling
-               goes out with it because the reader's next question is "does that belt count
-               look right?", and the answer needs Ro and the Rhines scale in hand. */
+            /* THE AIR'S OWN MOTION (#688, #717): one row per authored LEVEL, like
+               the gas rows -- a wind is a profile, and the deck is where a hull
+               would be. Ground-relative; airspeed lives on the Surface window
+               (#717). A row answering for part of the body says which in its label
+               (#767). Provenance first (#775): a generated field says so, because
+               this window quotes fact sheets. */
             const bool gen_wind = !at.wind_gen_law.empty();
             if(gen_wind) {
                 char gv[176];
-                /* A generated table is 2*belts + 1 bands (one straddles the equator).
-                   Report BELTS PER HEMISPHERE, the same unit the --check diagnostic prints,
-                   and when the answer is none say that instead of quoting a Rhines scale
-                   that decided nothing. The budget case gets its own branch because the two
-                   numbers travel apart: the Rhines scale asked for one count, the 64-row
-                   cap granted another, and "rotation never constrains this flow" would be
-                   the opposite of the truth (system.cpp warns at load for the same reason). */
+                /* Report BELTS PER HEMISPHERE, the unit --check prints. The budget
+                   case gets its own branch: the Rhines scale asked one count, the
+                   64-row cap granted another, and the two numbers travel apart. */
                 const int belts = (at.wind_gen_bands - 1) / 2;
                 if(!std::isfinite(at.wind_gen_ro)) {
                     snprintf(gv, sizeof gv, "%s: no spin, so no belts -- the column"
@@ -10889,19 +8946,17 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                 }
                 line("air wind (generated)", gv);
             }
-            /* A generated table is one row per anchor per belt, which is dozens of rows --
-               more dossier than anyone reads. Print the equatorial belt's profile, which is
-               the strongest one by construction, and count the rest. An AUTHORED table
-               prints every row, because an authored table is what the author claims. */
+            /* A generated table is dozens of rows: print the equatorial belt's
+               profile (strongest by construction) and count the rest. An AUTHORED
+               table prints every row -- it is what the author claims. */
             int hidden_rows = 0;
             for(const WindLevel &wl : at.wind) {
                 if(gen_wind && !(wl.lat0 <= 0.0 && wl.lat1 > 0.0)) { ++hidden_rows; continue; }
                 char lab[96];
                 const bool all_lat = (wl.lat0 == -90.0 && wl.lat1 == 90.0);
                 const bool all_lon = (windRowSpanDeg(wl) >= 360.0);
-                /* A band across the antimeridian is stored as a start plus an eastward
-                   width, so its far edge is 370 for what the author wrote as 10. Echo the
-                   authored number, not the internal one. */
+                /* An antimeridian band stores a start plus an eastward width; echo the
+                   authored number (10), not the internal one (370). */
                 const double lon_end = std::fmod(wl.lon1, 360.0);
                 if(all_lat && all_lon) {
                     snprintf(lab, sizeof lab, "air wind %s",
@@ -10918,9 +8973,8 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                              fmt_dist(wl.alt, w, sizeof w), wl.lat0, wl.lat1,
                              wl.lon0, lon_end);
                 }
-                /* The rising component (#767) prints only when a row actually has one.
-                   Nothing in utils/rss/html publishes a large-scale updraft, so a permanent
-                   ", up 0" on every wind row would be the axis advertising itself. */
+                /* The rising component (#767) prints only when a row has one: a
+                   permanent ", up 0" is the axis advertising itself. */
                 if(wl.up != 0.0) {
                     fmtRow(v, sizeof v, "%.4g m/s %s, up %.3g m/s",
                            std::hypot(wl.east, wl.north),
@@ -10943,11 +8997,9 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         }
     } else { line("atmosphere", "none"); }
     if(b.surface.clouds.enabled) {
-        /* The deck is authored, baked, rendered -- and until now reached no readout at
-           all: its altitude is the very number #719's loader warning compares against
-           the relief, its coverage is why Earth and Venus look the way they do from
-           orbit, and the Surface Map's ground albedo silently disagrees with the
-           "bond albedo" row below because the deck is in one and not the other. */
+        /* The deck is authored, baked, rendered -- and it is in the Surface Map's
+           ground albedo and not the "bond albedo" row below, so the two disagree
+           silently unless this row is here. */
         fmtRow(v, sizeof v, "%s, %.0f%% cover",
                  fmt_dist((double)b.surface.clouds.height, w, sizeof w),
                  100.0 * (double)b.surface.clouds.coverage);
@@ -10959,27 +9011,13 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
               + fmt_dist(r.outer, w, sizeof w)).c_str());
     }
 
-    /* STARLIGHT (#687). What the star sends this body, what the body authors back to
-       space, and the temperature those two imply -- the same four columns --solar-log
-       prints per part, stated once per body here, and the reason the dossier used to
-       have nothing to say about the sun.
-       The distance is the MEAN orbit of the nearest ancestor that orbits the star, so a
-       moon reads its PLANET's orbit: its own distance to the sun swings over its month
-       and no single number there is honest. The flux is top of air and unshadowed -- no
-       extinction, no eclipse (solar.h states why both are deliberate).
-       "bond albedo" says WHICH albedo, because a ring's albedo a few rows up is a visual
-       brightness with the opposite convention (terragen.h). Absent values dash, never
-       print 0.0: A = 0.0 is a real reading -- a body that absorbs everything the star
-       sends, the hottest case in the game -- and #727 pinned that distinction end to
-       end; the same absent-reading law covers surface temp, where 0 K is "not authored"
-       (Pluto and Titan author no ground reading).
-       The black-body row is a global-mean CEILING, not a forecast: (1-A)S/4 = sigma T^4,
-       a sphere radiating the planet's whole area. The gap to the authored surface
-       temperature is what an atmosphere and a rotation do, which nothing here models --
-       Earth's own sheets state 254 K implied under 288 K mean, and that 34 K gap IS the
-       greenhouse. Both rows print, labelled, so the difference is visible instead of
-       silent; #730's law again -- figures that belong together must be reconcilable, and
-       the case recomputes one from the other two rather than trusting the print. */
+    /* STARLIGHT (#687): what the star sends this body and the temperature those
+       imply. The distance is the MEAN orbit of the nearest ancestor that orbits the
+       star (a moon reads its PLANET's orbit). Flux is top of air, unshadowed.
+       Absent values DASH, never print 0.0: A = 0.0 is a real reading (#727), and
+       0 K surface temp means "not authored" (Pluto, Titan). The black-body row is
+       a global-mean CEILING, not a forecast: the gap to the authored temp is what
+       an atmosphere and a rotation do, which nothing here models. */
     head("starlight");
     const TerrainBody *sun = nullptr;
     const Frame *link = nullptr;      // the frame whose parent IS the star
@@ -10988,12 +9026,9 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         if(f->parent->body->isStar()) { sun = f->parent->body; link = f; break; }
     }
     if(b.isStar()) {
-        /* A star's authored T is its PHOTOSPHERE -- the one number every flux in the
-           system follows from, L = 4 pi R^2 sigma T^4 -- not a ground a radiometer sits
-           on. That is why --solar-log dashes these columns inside a star's SoI (a star's
-           ground_T would be a 1 bar depth, and its albedo and bb_T have no meaning) while
-           this row reports the value, and why there is no black-body row here: a star IS
-           the black body. */
+        /* A star's authored T is its PHOTOSPHERE -- the number every flux in the
+           system follows from (L = 4 pi R^2 sigma T^4) -- not a ground a radiometer
+           sits on. Hence no black-body row: a star IS the black body. */
         if(thermalAuthored(b.surface.temperature)) {
             fmtRow(v, sizeof v, "%.1f K", b.surface.temperature);
         } else { fmtRow(v, sizeof v, "-"); }
@@ -11015,44 +9050,32 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                                                 : "sunlight (mean orbit)", v);
         const bool albedo = albedoAuthored(b.surface.bond_albedo);
         if(albedo) {
-            // Values only in the atlas (#759): how a figure was obtained -- measured, or a
-            // geometric albedo times a phase factor, or borrowed from an analogue -- is the
-            // generators' business. It rides in res/systems/*.json (albedo_src), prints in
-            // --solar-log, and is asserted by unit tests that read the JSON.
+            // Values only in the atlas (#759): how a figure was obtained is the
+            // generators' business; it rides in albedo_src and prints in --solar-log.
             fmtRow(v, sizeof v, "%.3f", b.surface.bond_albedo);
             line("bond albedo", v);
         } else { line("bond albedo", "-"); }
-        /* derivedBlackbody_K answers 0.0 for "cannot be derived" (no authored albedo, no light
-           in range), so the sentinel never reaches blackbodyTemperature's assert and this row
-           has one dash to print rather than a guard of its own (#744's lesson: the guard is
-           part of the law). The gloss spells out the convention the way the air rows spell
-           "(sea level)": a global mean for an airless, evenly radiating sphere, NOT a forecast
-           for this body's ground -- "no air" is the honest word for why Earth's 255 K sits
-           under its authored 288 K. */
+        /* derivedBlackbody_K answers 0.0 for "cannot be derived", so this row has one
+           dash to print rather than a guard of its own (#744: the guard is part of
+           the law). The row is a global mean for an airless sphere, NOT a ground
+           forecast -- "no air" is why Earth's 255 K sits under its authored 288 K. */
         const double bb = derivedBlackbody_K(flux, b.surface.bond_albedo);
         if(bb > 0.0) {
             fmtRow(v, sizeof v, "%.1f K", bb);
             line("black-body temp", v);
         } else { line("black-body temp", "-"); }
-        /* #738: a banded giant has no surface, and the corpus never claims one -- the row it
-           authors is "Temperature at 1 bar" (utils/rss/html, and #689's note that this IS our
-           datum level). So the giant's rows say LEVEL and the difference says ARITHMETIC.
-           Calling the gap a "greenhouse" on a giant is a mechanism claim the data does not
-           support: Jupiter radiates ~1.6x what it absorbs, which is internal heat, and the
-           number this row prints for it is not a greenhouse at all. */
+        /* #738: a banded giant's authored row is "Temperature at 1 bar", so the giant's
+           rows say LEVEL and the difference says ARITHMETIC. Calling a giant's gap a
+           "greenhouse" is a mechanism claim the data does not support (Jupiter
+           radiates ~1.6x what it absorbs -- internal heat). */
         const bool giant = b.surface.bands;
         if(thermalAuthored(b.surface.temperature)) {
             fmtRow(v, sizeof v, "%.1f K (%.1f C)", b.surface.temperature,
                      celsiusOf(b.surface.temperature));
             line(giant ? "temp at 1 bar" : "surface temp", v);
-            // The gap, rather than a paragraph about it: two rows the player can read
-            // against each other, and the subtraction between them. Positive is what an
-            // atmosphere is worth on this world (Earth +33 K, the number the RSS sheets
-            // imply without ever stating it); near zero says the authored reading and the
-            // airless mean agree, as they should on a bare rock (Mars -3 K). Nothing here
-            // MODELS this -- the surface temperature is authored, and #728 is parked on
-            // exactly that question -- so the row reports a difference instead of
-            // pretending a greenhouse exists in the sim.
+            // The gap, not a paragraph: two rows readable against each other. Nothing
+            // here MODELS this (#728 is parked on exactly that question), so the row
+            // reports a difference instead of pretending a greenhouse exists.
             if(bb > 0.0) {
                 fmtRow(v, sizeof v, "%+.1f K", b.surface.temperature - bb);
                 line(giant ? "level - airless mean" : "greenhouse gap", v);
@@ -11062,61 +9085,39 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             line(giant ? "level - airless mean" : "greenhouse gap", "-");
         }
         /* #724 rung C: the SWING this file authored, as the two ends a player can read
-           against the source's own night/day pair. They are not two free numbers: one knob
-           and the anchor force both ends (src/groundtemp.h), which is what made a stated
-           pair a test the generator could fail -- the row prints the knob so the pairing is
-           checkable. The anchor is named because a DERIVED one (a world nobody states a
-           ground temperature for: the Moon) is a different claim from a stated one (#722).
-           No authored swing means the row dashes, NOT the anchor printed twice: a source
-           that says nothing about night and day did not say they are equal (#726/#727).
-           After #749 a dash is rare -- both generators price a knob for every ground they can
-           anchor -- so what dashes is a body with no ground (the `bands` rows) or no anchor,
-           and the words beside a printed swing say which rule priced it. */
+           against the source's own night/day pair. One knob and the anchor force both
+           ends (groundtemp.h), so the row prints the knob and the pairing is checkable.
+           A DERIVED anchor (the Moon) is a different claim from a stated one (#722).
+           No authored swing dashes, NOT the anchor printed twice: a source that says
+           nothing about night and day did not say they are equal (#726/#727). */
         const double airT = airDatum_K(b.surface.atmosphere);
         const GroundAnchorRung anchorRung = groundAnchorRung(b.surface.temperature, airT, bb);
         const double anchor = groundAnchor_K(b.surface.temperature, airT, bb);
         if(anchor > 0.0 && evenShareAuthored(b.surface.even_share)) {
-            /* Values only (#759). The two ends, the anchor and the knob that ties them all
-               live in the JSON; which rung priced the knob (fitted from a stated pair, a
-               default rule, a stated no-range) is provenance, and it is asserted by unit
-               tests against the JSON rather than by a parenthetical here.
-               No authored swing still dashes rather than printing the anchor twice: a source
-               that says nothing about night and day did not say they are equal (#726/#727). */
+            /* Values only (#759): the ends, the anchor and the knob live in the JSON;
+               which rung priced the knob is provenance asserted by unit tests. No
+               authored swing still dashes (#726/#727). */
             const double f = b.surface.even_share;
             fmtRow(v, sizeof v, "%.1f to %.1f K",
                      groundTemperature(anchor, f, 0.0),
                      groundTemperature(anchor, f, 1.0));
             line(giant ? "level swing" : "ground swing", v);
-            /* #830: the third knob of this law, printed beside the swing it modifies. The two
-               kelvin above are the LAW's ends -- one anchor and one even share force both, and
-               #724/#735's identity `(day/T0)^4 + 3 (night/T0)^4 = 4` is pinned against them --
-               so they stay exactly as they are. But a body that authored a phase lag never
-               paints its hot end: at the map's epoch rail Dres measures a 205.6 K law end against
-               a 190.4 K palette (e2e render/794-b; the row above is the MEAN orbit, which is why
-               its end reads 220.0). A reader handed only the swing cannot tell which of those two
-               numbers the world actually wears, which is #793's "a labelled colour the world
-               never wears" wearing a dossier's clothes.
-               The angle is radians of PHASE as authored (four decimals, the same precision the
-               Surface Map's `lag_tau=` prints), then what that angle DOES to the ground: how far
-               past its sun the hottest ground sits. Absence dashes; a stated 0.0 prints the zero
+            /* #830: the third knob of the law, beside the swing it modifies. A body
+               that authored a phase lag never paints its hot end, so the swing's law
+               ends alone cannot say which number the world wears (#793). The angle is
+               radians of PHASE as authored, then what it does: how far past its sun
+               the hottest ground sits. Absence dashes; a stated 0.0 prints the zero
                it claims (#727). */
             if(lagTauAuthored(b.surface.lag_tau)) {
                 const double sd = b.cal.solar_day_seconds;
                 char dv[32];
                 if(sd > 0.0) {
-                    /* atan(tau) is the phase the ground carries, and it is an UPPER bound on what
-                       the map shows: a polar-day row lags exactly that much, a day/night row less
-                       (Dres: atan = 47.8 deg, the row's measured peak_deg= is +42.6). Hence "up
-                       to". What this row does NOT print is tau's own time constant, phase / omega
-                       -- 1.70 h at Dres, 1.5x the 1.15 h the player can measure on the map, and
-                       hours invite the reading "this ground peaks 1.70 h after noon" that the row
-                       would then be lying about.
-                       The day is the MEASURED mean solar day (b.cal.solar_day_seconds from
-                       measureSolarDay), never b.cal.rot_ang_speed's sidereal period -- the exact
-                       trap that makes an author type `lag_tau: 14` meaning 14:00 (authored.h).
-                       measureSolarDay does fall back to the sidereal period when there is no sun
-                       in range or the sun never sweeps the hull (a star-synchronous body); the
-                       pricing pass refuses a lag on either, so the fallback never reaches here. */
+                    /* atan(tau) is the phase the ground carries, an UPPER bound on what
+                       the map shows (polar-day lags exactly that much, day/night less) --
+                       hence "up to". The day is the MEASURED mean solar day, never the
+                       sidereal period (the trap that makes an author type 14 meaning
+                       14:00, authored.h); the pricing pass refuses a lag where the
+                       fallback applies, so it never reaches here. */
                     const double phase_deg = glm::degrees(std::atan(b.surface.lag_tau));
                     fmtRow(v, sizeof v, "%.4f rad of phase (hottest ground up to %.1f deg / %.2f h past noon; day %s)",
                              b.surface.lag_tau, phase_deg,
@@ -11130,41 +9131,18 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             } else {
                 line(giant ? "level lag" : "ground lag", "-");
             }
-            /* #836: what that law LEAVES once the lag has spent part of the swing. The two
-               kelvin of `ground swing` above are the LAW's ends -- pinned by #724/#735's
-               identity, and nothing here moves them -- but a DAY/NIGHT row never reaches them:
-               the same first-order filter that carries the phase flattens the row too
-               (groundtemp.h: peak-to-trough 0.74 of the forcing at tau 1, 0.17 at tau 2 pi).
-               A latitude that is dark for the whole rotation is the exception and the row says
-               so by what it prints: groundLagRow's kPolarNight branch answers 0 for every tau,
-               so the coldest ground on a lagged world can be the law's cold end after all
-               (Dres's map paints 50.09 K against this block's 53.6 K law end, and the map's
-               hot end 190.40 against 205.63). That is why this row prices ONE latitude rather
-               than claiming the sphere: the Surface Map measures the sphere as `temp_ramp=` and
-               the atlas cannot bake a map to fill one line.
-               The named epoch is the equator at equinox -- the widest day/night row a world
-               has, and the same question for every world -- priced by the very groundLagRow +
-               groundTemperature the map sweeps, at this dossier's mean-rail anchor, which is
-               the anchor utils/ground_model.py:lag_phase priced the tau at. So it is the map's
-               arithmetic rather than a second model of it.
-               SEA LEVEL, said out loud in the value: the map adds Surface::relief_K per pixel
-               and this row does not, because the equator's own height is procedural rather than
-               authored, so a summit's pair is this one colder by what `ground at peak` prints.
-               PRESENT ONLY WHERE A LAG IS ACTIVE (tau > 0): a world that authored none has ends
-               equal to the swing row above to the digit, and a stated 0.0 says the same thing,
-               so printing them again is a second copy of a row the player just read. A banded
-               giant cannot reach this branch at all -- src/system.cpp refuses a lag there -- so
-               the label needs no `level` twin.
-               Sampling, not solving: a day/night row's peak sits somewhere inside its lit arc
-               and the closed form does not say where, so this walks 720 hour angles. A step of
-               0.5 deg misses a smooth maximum by at most |y''| * step^2 / 2 -- with y'' of
-               order one and step 0.0087 rad, parts per 100,000 of the forcing, far under the
-               tenth of a kelvin this row prints. If a future body ever makes that claim false,
-               720 is the knob to raise, and science/830's narrowing-with-tau pin reddens first. */
-            /* The forcing pair this world's rows actually answer. 0.0 and 1.0 -- the law's own
-               ends -- unless a lag is active, in which case the sampled pair computed below.
-               Only the rows that claim what a PLACE WEARS read this; `ground swing` above keeps
-               0.0/1.0 because #724/#735's identity closes on the law, not on the weather. */
+            /* #836: what the law LEAVES once the lag has spent part of the swing. A
+               day/night row never reaches the law's ends -- the filter flattens them
+               (peak-to-trough 0.74 of the forcing at tau 1, 0.17 at tau 2 pi).
+               Prices ONE latitude (equator at equinox, widest row) rather than
+               claiming the sphere; SEA LEVEL is said out loud because the map adds
+               Surface::relief_K per pixel and this row does not. PRESENT ONLY WHERE
+               A LAG IS ACTIVE. Sampling, not solving: 720 hour angles; 0.5 deg steps
+               miss a smooth maximum by parts per 100,000 of the forcing. */
+            /* The forcing pair this world's rows answer: 0.0/1.0 (the law's ends)
+               unless a lag is active, then the sampled pair below. `ground swing`
+               keeps 0.0/1.0 because #724/#735's identity closes on the law, not the
+               weather. */
             double worn_ylo = 0.0, worn_yhi = 1.0;
             if(lagTauActive(b.surface.lag_tau)) {
                 assert(!giant);   // the loader refuses a lag on a banded world (system.cpp)
@@ -11188,25 +9166,16 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                 worn_ylo = ylo;
                 worn_yhi = yhi;
             }
-            /* #793: where relief is live, the anchor is a DATUM statement -- the ground at this
-               body's sea level, which the two ends above swing around, and NOT the coldest ground
-               the map paints. Saying so in the label is the same rule #552 pinned for
-               `air temp (sea level)`; where there is no height term to speak of (no air, an
-               isothermal column, a banded giant) the label stays plain, because there the datum IS
-               the whole answer and a parenthetical would claim a distinction the file has not
-               drawn. */
+            /* #793: where relief is live the anchor is a DATUM statement -- the ground
+               at sea level, NOT the coldest ground the map paints. Where there is no
+               height term the label stays plain: a parenthetical would claim a
+               distinction the file has not drawn. */
             const bool relief_here = b.surface.reliefOn();
-            /* #801: #722's rule -- a computed figure announces itself at the readout -- was
-               obeyed by the Surface Map's legend and not by this row. In this file most worlds
-               fall past the air datum to rung 3, the black-body this star's light and their own
-               albedo imply, and their `ground anchor` printed in the same typography as Earth's
-               stated 288 K. So the anchor carries the map's own words (groundAnchorSource, so a
-               mean SOLVED from a stated range credits the range rather than calling itself a
-               stated mean -- which is why the Moon's row, on rung 1, is not bare). What stays
-               bare is an anchor with nothing left to say: a stated ground whose file gives no
-               provenance string, or the datum of the air sitting on it. Naming the source on
-               those worlds costs width on every row to say something the number already is, and
-               silence about a sourced figure is not the confusion #722 is about. */
+            /* #801: a computed figure announces itself. Most worlds fall past the air
+               datum to the black-body rung, so the anchor carries groundAnchorSource's
+               own words (a mean SOLVED from a stated range credits the range). What
+               stays bare: a stated ground with no provenance string, or the air datum
+               on it -- naming those costs width to say what the number already is. */
             const std::string anchorSrc
                 = (anchorRung == kAnchorDerived || !b.surface.temperature_src.empty())
                       ? groundAnchorSource(anchorRung, b.surface.temperature_src)
@@ -11218,42 +9187,22 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             }
             line(giant ? "level anchor"
                        : (relief_here ? "ground anchor (sea level)" : "ground anchor"), v);
-            /* The same law at the top of this world's relief: a TEMPERATURE pair, not a delta.
-               The row above is a swing, so `-44.5 K` printed against it reads as a reading of the
-               summit -- and it was a delta, the height term alone, which is a number no player can
-               use without adding the row above in their head.
-               The height is authoredPeak(), one height everywhere: the corpus test
-               (tests/test_belts.cpp) prices the same peak, and it is a place the body actually has.
-               max_height, which this row used at first, is a 1.05x SHELL BOUND (terrain.h) that no
-               point on the body reaches -- it priced a "summit" 400 m above Earth's highest ground
-               and disagreed with the test that was supposed to guard it. */
+            /* The same law at the top of this world's relief: a TEMPERATURE pair, not a
+               delta. The height is authoredPeak(), one height everywhere -- the corpus
+               test prices the same peak. max_height is a 1.05x SHELL BOUND no point
+               reaches (terrain.h). */
             if(relief_here) {
                 const double peak = (double)b.surface.authoredPeak();
                 const double off = b.surface.relief_K(peak);
                 const bool lagged = lagTauActive(b.surface.lag_tau);
                 char hv[32];
-                /* #840: a lagged world does not wear the law's ends, so its summit cannot be
-                   priced from them. Until now this row did exactly that -- groundTemperature at
-                   forcing 0 and 1 plus the lapse -- which on AltoFrio printed 97.2 to 319.9 K
-                   beside a map painting 99.19 to 316.53 and a lag row that had just said a
-                   quarter of that swing is gone (222.7 K of swing, 168.7 K of it left). Neither
-                   printed number belongs to a pixel, and the cold one is the very pairing the
-                   sweep refuses for its palette: "the darkest light on the tallest mountain"
-                   invents a place (surfmap.cpp, #794). So the summit takes the worn pair the
-                   equator row samples and shifts it by the height term -- one star-independent
-                   term, so both ends move together and the span stays the sea-level span.
-                   Its value names the epoch, which travels with the forcing pair (#793's datum
-                   rule); it does NOT name the latitude, because authoredPeak() is one height
-                   body-wide while the pair is the equator's, so this is the tallest ground
-                   standing in the equator's weather. That half-fiction predates this row (the
-                   height was always one height), and a per-season or per-latitude answer is
-                   #835's question, not this row's.
-                   An unlagged body has no lag to wait for: worn_ylo/worn_yhi are exactly 0.0 and
-                   1.0 there, so its arithmetic and its text are bit-identical to what they were
-                   (science/724's Earth row still reads 240.6 to 259.2 K at 6.5 km). Nothing in
-                   res/systems/ksp_system.json reaches the lagged path yet -- none of its seven
-                   lagged bodies authors a lapsing column, so all seven print no summit row at
-                   all -- so the pin is a fixture: science/840 against AltoFrio's own Surface Map. */
+                /* #840: a lagged world does not wear the law's ends, so its summit takes
+                   the WORN pair the equator row samples and shifts it by the height
+                   term -- one star-independent term, so the span stays the sea-level
+                   span. It names the epoch, not the latitude: authoredPeak() is one
+                   height body-wide while the pair is the equator's (#835 is the
+                   per-latitude question). Unlagged bodies are bit-identical to the old
+                   arithmetic (worn pair is exactly 0.0/1.0). */
                 fmtRow(v, sizeof v,
                          lagged ? "%.1f to %.1f K at %s (equinox, after its lag)"
                                 : "%.1f to %.1f K at %s",
@@ -11298,11 +9247,9 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         line("apoapsis alt", fmt_dist(a * (1.0 + e) - surf, v, sizeof v));
     }
     line("period", fmt_time(2.0 * std::numbers::pi / n, v, sizeof v));
-    /* Plane tilt in three references, because for a moon of an inclined planet they differ:
-       Bop authors orb_incl 15 deg against JOOL's plane, itself 1.30 deg off the system
-       plane. (ecl) is the SYSTEM plane -- what the flight readout and the map's Ecliptic
-       view measure in. (parent) is what "incl_ref": "orbit" authors against; (eq.) is the
-       parent's EQUATOR. */
+    /* Plane tilt in three references: (ecl) is the SYSTEM plane, (parent) is what
+       "incl_ref": "orbit" authors against, (eq.) is the parent's EQUATOR. For a moon
+       of an inclined planet they differ. */
     const glm::dvec3 nrm = fr->orient * glm::dvec3(0.0, 1.0, 0.0);   // parent axes
     const double tilt_parent = acosUnit(fr->orient[1].y);
     // root_orient carries the whole parent chain, so this is the same normal in the system
@@ -11322,11 +9269,10 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             line("plane tilt (eq.)", fmt_deg(tilt_eq, v, sizeof v));
         }
     }
-    /* Node and periapsis longitude in the SYSTEM plane (RefPlane{}: +Y normal, +X zero
-       longitude) -- the reference the flight readout uses on Ecliptic. Dashed when
-       undefined: an orbit IN the plane has no node, a near-circular one no periapsis
-       direction. The authored node lives in the PARENT's plane, so it joins the list
-       whenever it differs. */
+    /* Node and periapsis longitude in the SYSTEM plane (the flight readout's Ecliptic
+       reference). Dashed when undefined: an orbit IN the plane has no node, a
+       near-circular one no periapsis direction. The authored node lives in the
+       PARENT's plane, so it joins the list whenever it differs. */
     const PlaneAngles pa = orbitPlaneAngles(
         computeOrbitElements(fr->root_orient * fr->orbit_pos0,
                              fr->root_orient * fr->orbit_vel0,
@@ -11346,12 +9292,10 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     line("periapsis lon (ecl)", pa.lpe_ok ? fmt_deg(pa.lpe, v, sizeof v) : "-");
 }
 
-/* A station row's dossier (#886): where the thing is, in the same words the body
-   dossier uses for a rail. The state is the AUTHORING read back -- epochPos/epochVel
-   are what placement built from the JSON's circular spec and what tickPose propagates
-   each tick, so a row disagreeing with the flight readout or with the map's ring
-   (#872) means the placement or the driven pose is wrong, not this text.
-   Altitudes are above the host's mean sea level, like ORBITAL's PeA/ApA (#405). */
+/* A station row's dossier (#886): the AUTHORING read back -- epochPos/epochVel are
+   what placement built and what tickPose propagates, so a row disagreeing with the
+   flight readout or the map's ring (#872) means placement or pose is wrong, not this
+   text. Altitudes above the host's mean sea level (#405). */
 void stationDossier(const StaticBuilding &b, const TerrainBody &host,
                     std::vector<AtlasFact> &f) {
     char v[128];
@@ -11371,8 +9315,7 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
             line("period", fmt_time(o.period, v, sizeof v));
         }
         /* The epoch state lives in the host's INERTIAL frame, whose +Y is its pole, so
-           this is the authored "inc_deg" read back. The equator is the only plane a
-           station author measures against -- a station has no parent rail to tilt from. */
+           this is the authored "inc_deg" read back. */
         line("plane tilt (eq.)", fmt_deg(acosUnit(o.h_hat.y), v, sizeof v));
         line("attitude", b.attMode == buildingorbit::Mode::BodyFixed
                            ? "body-fixed (nadir)" : "sky-fixed");
@@ -11381,10 +9324,8 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
                                          v, sizeof v));
         }
     } else {
-        /* A balloon platform: no conic, and the air branch of placement never sets
-           attMode -- the deck rides the ENU basis at its lat/lon (buildingair.h).
-           Printing "body-fixed (nadir)" here would describe a law this building does
-           not run, so attitude and spin stay with the orbital case. */
+        /* A balloon platform: no conic, and the air branch never sets attMode -- the
+           deck rides the ENU basis (buildingair.h), so attitude/spin stay orbital. */
         line("altitude", fmt_dist(b.airR - host.seaLevelRadius(), v, sizeof v));
         line("latitude", fmt_deg(b.airLat, v, sizeof v));
         line("rides wind", fmt_speed(b.airEast, v, sizeof v));
@@ -11395,22 +9336,12 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
     if(b.hasFlag("VAB_LAUNCH_PAD")) { line("launch pad", "yes"); }
 }
 
-/* A ground site's dossier (#1294): where the strip is, which way it points, and what the
-   wind pays across it. #886 kept surface buildings out of the atlas -- "a pad has a place
-   on the ground, the Surface Map pins it, and the VAB lists the ones you can launch from".
-   The last of those three is now the problem: the VAB top bar is crowded, and a site's
-   facts are reference material rather than launch flow, so they live here instead. Only the
-   row KIND changes. A site row is not a station row: the Orbital Map does not mark it, and
-   the body's (S) marker and stations= count stay the driven set the map marks (#872/#886),
-   which is what lets a case hold the two sets apart.
-   The bearing is the DERIVED one (buildings.h:stripWind), not the authored heading_deg --
-   that field is a spin about local up off faceAlong's discrete axis pick, not a compass
-   reading (#1279), so quoting it would lie about a compass. The derived number IS the hdg=
-   the RUNWAY spawn branch stands a gear'd hull at (vehicle.cpp:1305), so the atlas row and
-   the flight telemetry are one quantity measured two ways.
-   Absences dash rather than print 0.0 (#568): a pad has no deck axis, and a body with no
-   wind table has no along/across pair. Both would otherwise read as a measurement of
-   nothing, which is how a player picks a strip across the wind and loses a wheel (#1290). */
+/* A ground site's dossier (#1294): where the strip is, which way it points, what the
+   wind pays across it. The bearing is the DERIVED one (buildings.h:stripWind), not the
+   authored heading_deg -- that field is a spin about local up, not a compass reading
+   (#1279); the derived number IS the hdg= the RUNWAY spawn branch stands a hull at.
+   Absences dash rather than print 0.0 (#568): "a measurement of nothing" is how a
+   player picks a strip across the wind and loses a wheel (#1290). */
 void siteDossier(const StaticBuilding &b, const TerrainBody &host,
                  std::vector<AtlasFact> &f) {
     char v[128];
@@ -11418,11 +9349,9 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
         f.push_back(AtlasFact{ label, value, false });
     };
     line("about", host.name.c_str());
-    /* The placed site carries its up direction, not a lat/lon pair (terrain.h), so the
-       row inverts it back through the same equirect law the Surface Map bakes pixels with
-       -- the number here and the pixel the map marks cannot come apart. Longitude is the
-       wrapped [0,360) spelling that file uses, same as [surfinfo]'s lon=. fmt_deg takes
-       radians, so these two snprintf instead of converting back at the call site. */
+    /* The placed site carries its up direction, not a lat/lon (terrain.h), so the row
+       inverts it through the same equirect law the Surface Map bakes pixels with --
+       the number and the pixel cannot come apart. */
     double lon = 0.0, la = 0.0;
     equirectLonLatDeg(b.dir, lon, la);
     snprintf(v, sizeof v, "%.2f deg", la);
@@ -11443,10 +9372,8 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
         line("wind across deck", "-");
         return;
     }
-    /* Spelled out rather than signed: "wind across deck -4.4" asks the reader which way a
-       minus points, while "4.4 m/s from the right" is the call a pilot makes. +across blows
-       toward a pilot facing down the deck, so it reaches them from their left -- the same
-       reading as [grndlog]'s arm= and the wheel-force table's Fright= (#1290). */
+    /* Spelled out, not signed: +across blows toward a pilot facing down the deck, so
+       it reaches them from their LEFT -- the reading of [grndlog]'s arm= (#1290). */
     char w[64];
     snprintf(w, sizeof w, "%.1f m/s %s", std::fabs(sw.along),
              sw.along >= 0.0 ? "tailwind" : "headwind");
@@ -11458,16 +9385,11 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
     line("wind across deck", w);
 }
 
-// Walk the frame tree from `b`, one row per body (tree order) plus one row per
-// station under it. A body's inertial frame has TWO kinds of children: its OWN spin
-// frame (rotating -- skipping it is what keeps this from recursing forever) and the
-// inertial frames of the bodies that ORBIT it.
-// `seen` guards a cyclic orbit pair in the data (#129).
-// `f` (#1334) decides which row CLASSES get built at all, so the window's list and
-// --atlas-dump share one answer. It does not decide what the game knows: the body
-// row's stations=/sites= counts are taken before the filter, and a hidden class takes
-// its dossier section with it (no strips shown anywhere in the view when "runways" is
-// off), which is what a player who hid them asked for.
+// Walk the frame tree from `b`, one row per body plus one per station under it.
+// A body's inertial frame has TWO kinds of children: its OWN spin frame (skipping
+// that is what keeps this from recursing forever) and orbiting bodies' frames.
+// `seen` guards a cyclic orbit pair (#129); `f` (#1334) decides which row CLASSES
+// get built, and the window and --atlas-dump share one answer.
 void atlasWalk(const System &sys, const TerrainBody *b, int depth,
                const AtlasFilter &f,
                const std::map<std::string, std::set<AtlasSlot>> &covered,
@@ -11482,12 +9404,9 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     name += b->name;
     if(sys.home == b) { name += "  (home)"; }
 
-    /* #886: the stations the player is looking for. The SAME set the map marks
-       (collectMapStations, #872) -- a DRIVEN building, orbital or air. Requires a
-       conic-or-wind to describe, hence the orbMu gate beside the orbital one.
-       #1294 adds the other half: the buildings standing ON the body. They are not
-       stations and are printed as `site` rows, so the set-equality against --mapbldg
-       that #886 leans on still compares the atlas's station rows to the map's marks. */
+    /* #886: the stations the player is looking for -- the SAME set the map marks
+       (collectMapStations, #872). #1294 adds the buildings standing ON the body as
+       `site` rows, so the set-equality against --mapbldg still holds. */
     std::vector<AtlasRow> subs;
     std::vector<AtlasRow> grounds;
     int nStations = 0;   // the counts the body row prints, filter or no filter (#1334)
@@ -11499,9 +9418,7 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
         AtlasRow s;
         s.station = driven;
         s.site = !driven;
-        /* One vocabulary with the VAB picker and the target list (#1282): siteKindTag
-           says "runway" or "pad" and declines for a driven site, which already reads as
-           itself through --mapbldg's orbit / air. */
+        /* One vocabulary with the VAB picker and the target list (#1282). */
         const char *tag = siteKindTag(*sb);
         s.stationKind = driven ? (sb->orbital ? "orbit" : "air")
                                : (tag != nullptr ? tag : "pad");
@@ -11512,9 +9429,7 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
         if(driven) { stationDossier(*sb, *b, s.facts); }
         else { siteDossier(*sb, *b, s.facts); }
         if(driven) { nStations++; } else { nSites++; }
-        /* #1334: the filter drops the ROW, not the fact above it. A ground row's kind
-           is the same tag the VAB picker and the map use (#1282), so "runways" and
-           "pads" here are those words and nothing else. */
+        /* #1334: the filter drops the ROW, not the fact above it. */
         const bool show = driven ? f.stations
                                  : (s.stationKind == "runway" ? f.runways : f.pads);
         if(show) { (driven ? subs : grounds).push_back(std::move(s)); }
@@ -11533,15 +9448,10 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     const size_t cov = (it != covered.end()) ? it->second.size() : 0;
     r.discovered = (int)std::min<size_t>(100, (size_t)std::lround(100.0 * cov / total));
     atlasDossier(*b, r.facts);
-    /* #1329: a site row carries a strip's figures, but reaching them costs one click per
-       strip, and "which of these could I actually take off from today" is a twenty-question
-       game on Earth -- #1290 says that question decides whether the run ends on its nose. So
-       the body's own dossier lists its strips, worst across the deck first: one row each, no
-       clicking, and the sort is what makes twenty rows readable.
-       stripWind is recomputed here rather than carried out of siteDossier, which keeps the
-       pair identical to the site row's by construction; this runs once per scene entry
-       (buildAtlasRows), not per frame. A body whose air authors no wind dashes the pair the
-       same way the site row does, and sorts last -- there is nothing to compare. */
+    /* #1329: the body's dossier lists its strips, worst across first, so "which of
+       these could I take off from today" needs no clicking. stripWind is recomputed
+       here rather than carried, which keeps the pair identical to the site row's by
+       construction; runs once per scene entry, not per frame. */
     struct StripRow {
         double across;
         std::string name;
@@ -11583,10 +9493,8 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     for(const Frame *child : b->frame->children) {
         if(child == nullptr || child->body == nullptr) { continue; }
         if(child->rotating) { continue; }   // b's own spin frame, not a moon
-        /* #1334: "moons" is the authored class (system JSON "type"), not a guess from
-           depth -- Kerbin orbits the star and is not a moon, so hiding moons must not
-           hide the home planet. A hidden moon takes its own moons with it: skipping the
-           recursion is what makes that true rather than a second rule. */
+        /* #1334: "moons" is the authored class, not a guess from depth -- hiding moons
+           must not hide the home planet. A hidden moon takes its own moons with it. */
         if(!f.moons && child->body->type == BodyType::Moon) { continue; }
         atlasWalk(sys, child->body, depth + 1, f, covered, total, out, seen);
     }
@@ -11599,9 +9507,9 @@ static void buildAtlasRows(Game &g) {
     g.atlasRowsVersion = g.science.version;
     if(sys.root == nullptr) { return; }
 
-    // Covered study-slots per body: recovered findings only, counted per family+situation.
-    // BIOMES are NOT separate slots here (that needs the heavy phase's max height), so a
-    // biome-rich body reads LOWER than its true surveyed fraction -- the % is a floor.
+    // Covered study-slots per body: recovered findings only, per family+situation.
+    // BIOMES are NOT separate slots (that needs the heavy phase's max height), so a
+    // biome-rich body reads LOWER than its true fraction -- the % is a floor.
     std::map<std::string, std::set<AtlasSlot>> covered;
     for(const Experiment &e : g.science.recovered) {
         if(defFor(e.type) == nullptr) { continue; }   // unknown family: skip
@@ -11634,10 +9542,8 @@ void drawResearchAtlas(Game &g) {
             return;
         }
 
-        // Selection = a body name, or a station's building id (a string, not an index, so it
-        // survives the rows being rebuilt). Default to home, else the first body. First match
-        // wins, so an id that shadowed a body name would open the body -- no shipped id comes
-        // close to one.
+        // Selection = a body name or a station's building id (a string, not an index,
+        // so it survives the rows being rebuilt). Default home, else first body.
         static std::string selected;
         auto findRow = [&](const std::string &n) -> const AtlasRow * {
             for(const AtlasRow &r : g.atlasRows) {
@@ -11651,14 +9557,9 @@ void drawResearchAtlas(Game &g) {
                                          : g.atlasRows.front().rawName;
         }
 
-        /* The Δ, × and — in the rows below render in the bundled
-           DejaVuSansMono; a --font override lacking them would show tofu.
-           #1334: the tree had no filter, and Earth's 34 ground rows bury the two
-           stations (#886) and every other planet. Four checkboxes take the old
-           "select a body, station or site:" line -- the list shows what it is once
-           you can see it. They write g.atlasFilter, the same state --atlas-hide seeds
-           and --atlas-dump reads, so a scripted click and a filtered dump are one
-           switch and not two. */
+        /* The Δ, × and — render in the bundled DejaVuSansMono; a --font override
+           lacking them shows tofu. #1334: the four checkboxes write g.atlasFilter,
+           the same state --atlas-hide seeds and --atlas-dump reads. */
         ImGui::TextUnformatted("Show:");
         struct ShowToggle { const char *label; bool *on; const char *tip; };
         const ShowToggle shows[] = {
@@ -11711,11 +9612,8 @@ void drawResearchAtlas(Game &g) {
                                         ImGuiTableColumnFlags_WidthStretch);
                 ImGui::TableSetupColumn("value",
                                         ImGuiTableColumnFlags_WidthStretch);
-                /* A station has no research tier, no approach Δv and no study slots --
-                   its dossier is where it IS, which is all in row->facts. Printing the
-                   three body rows would be three dashes pretending to be measurements.
-                   Neither does a ground site (#1294): a strip is not a destination with a
-                   transfer Δv, it is a place on a body the player is already standing on. */
+                /* A station (and a ground site, #1294) has no tier, no approach Δv
+                   and no slots: three dashes would pretend to be measurements. */
                 if(!row->station && !row->site) {
                     // research weight (the exact × is a tooltip on the word)
                     ImGui::TableNextRow();
@@ -11762,9 +9660,9 @@ void drawResearchAtlas(Game &g) {
    draws. */
 void dumpAtlas(Game &g) {
     buildAtlasRows(g);
-    /* #1334: name what is NOT in this dump. Printed only when a class is hidden, so a
-       default dump stays byte-for-byte what the existing cases pin -- and a filtered one
-       can never be read as "this system has no strips". */
+    /* #1334: name what is NOT in this dump, only when a class is hidden: a default
+       dump stays byte-for-byte what the cases pin, and a filtered one can never be
+       read as "this system has no strips". */
     if(!g.atlasFilter.allShown()) {
         const std::pair<const char *, bool> off[] = {
             {"moons", !g.atlasFilter.moons},
@@ -11783,26 +9681,20 @@ void dumpAtlas(Game &g) {
     }
     for(const AtlasRow &r : g.atlasRows) {
         if(r.station) {
-            /* One station per row (#886), indented under the body it hangs off, and id /
-               kind in --mapbldg's words (#872) so both dumps name a station the same way.
-               The display name is quoted: it can hold spaces, and a reader (or a regex)
-               should not have to guess where it ends. */
+            /* One station per row (#886), indented under its body, id/kind in
+               --mapbldg's words (#872). The display name is quoted: it holds spaces. */
             printf("[atlas]   station id=%s kind=%s name=\"%s\"\n",
                    r.rawName.c_str(), r.stationKind.c_str(), r.title.c_str());
         } else if(r.site) {
-            /* A ground site (#1294), in siteRowLabel's words (#1282). Deliberately NOT
-               "station": #886's case holds the atlas's station rows equal to the map's
-               marks, and a strip is not one of those. `id` is the building id, which is
-               what find_launch_site and the save resolve, while `name` is what the player
-               reads -- both, because a case pins the id and a human reads the name. */
+            /* A ground site (#1294), in siteRowLabel's words (#1282). Deliberately
+               NOT "station": #886's case holds station rows equal to the map's marks.
+               `id` is what find_launch_site resolves; `name` is what the player reads. */
             printf("[atlas]   site id=%s kind=%s name=\"%s\"\n",
                    r.rawName.c_str(), r.stationKind.c_str(), r.title.c_str());
         } else {
             printf("[atlas] %s weight=%s approach_dv=%ld discovered=%d%%",
                    r.rawName.c_str(), r.valueWord.c_str(), r.dv, r.discovered);
-            /* The "(S)" the window draws beside a host body's name, in the face a test
-               can read. Omitted at zero: most bodies have none, and printing 0 on all of
-               them would be noise in a 40-row dump. */
+            /* The "(S)" the window draws, in a face a test can read. Omitted at zero. */
             if(r.stations > 0) { printf(" stations=%d", r.stations); }
             // The count of strips and pads under the body, same rule (#1294).
             if(r.sites > 0) { printf(" sites=%d", r.sites); }
@@ -11812,10 +9704,8 @@ void dumpAtlas(Game &g) {
         const char *ind = (r.station || r.site) ? "    " : "  ";
         for(const AtlasFact &fa : r.facts) {
             if(fa.header) { printf("[atlas] %s[%s]\n", ind, fa.label.c_str()); }
-            // 26 wide: the longest label is now "ground anchor (sea level)" at 25 (#793), which
-            // overflowed the old 22 and pushed its own value -- and only its own -- four columns
-            // out of line. The column is a column: bump it rather than shorten a label that is
-            // the whole point of the row.
+            // 26 wide: the longest label is "ground anchor (sea level)" (#793); the
+            // column is a column -- bump it, do not shorten the label.
             else { printf("[atlas] %s%-26s %s\n", ind, fa.label.c_str(),
                                             fa.value.c_str()); }
         }
@@ -11823,28 +9713,21 @@ void dumpAtlas(Game &g) {
     fflush(stdout);
 }
 
-/* The #872 half of --map-dump: what the map windows mark, and whether one actually
-   marked it this frame. The maps emit nothing else, so this is the only face a case
-   can pin. Rows carry the mark's pos AND the building's placement anchor in the same
-   frame: on a circular orbit the two radii are equal, so a radius check cannot tell a
-   live marker from one frozen at placement -- the distance between these can. */
+/* The #872 half of --map-dump: what the map windows mark and whether one marked it
+   THIS frame -- the only face a case can pin. Rows carry the mark's pos AND the
+   placement anchor: on a circular orbit a radius check cannot tell a live marker
+   from one frozen at placement, the distance between these can. */
 static void dumpMapStations(Game &g, TerrainBody *focus) {
-    /* Written by drawMapStations along with the imgui frame that drew it. The hook
-       fires after the state pass and before the next NewFrame, so an equal frame means
-       a window marked these in the frame that just finished; drawn=-1 says none did,
-       which is the difference between "the maths would mark" and "the map marks".
-       Sim time cannot answer this: --time-accel 100 burns ~1.7 s of sim per frame, so
-       fresh marks would read stale, and a paused game burns none, so a window that
-       closed a minute ago would read fresh. */
+    /* An equal frame means a window marked these in the frame that just finished;
+       drawn=-1 says none did -- the difference between "the maths would mark" and
+       "the map marks". Sim time cannot answer: acceleration burns sim per frame. */
     const bool fresh = g.map.station_marks_frame == ImGui::GetFrameCount()
                     && g.map.station_marks_focus == focus;
     const int drawn = fresh ? g.map.station_marks : -1;
     for(const MapStationMark &s : collectMapStations(focus)) {
-        /* An orbital building's epoch state IS its placement anchor and never moves, so
-           printing it next to pos says whether the mark rides the driven pose. An air
-           platform has no such anchor: its pose comes from the wind law, and epochPos
-           is not part of it -- printing (0,0,0) there would be a lie waiting to be
-           pinned. */
+        /* An orbital building's epoch state IS its placement anchor and never moves,
+           so printing it next to pos says whether the mark rides the driven pose. An
+           air platform has no such anchor: (0,0,0) there would be a lie. */
         char anc[64] = "none";
         if(s.b->orbital) {
             Frame *ef = s.b->poseFrame();
@@ -11868,10 +9751,8 @@ static void dumpMapStations(Game &g, TerrainBody *focus) {
    pure drawing, so a flipped e2 is invisible to every check but an eyeball (#181). */
 void dumpMapBasis(Game &g) {
     Vehicle *ship = g.ship;
-    /* Stations first, and through the same focus rule both map windows use
-       (ship ? ship->m_parent : g.home): the Tracking Station marks a station with no
-       ship flying, so a dump that insisted on a ship would report less than the screen
-       shows. */
+    /* Stations first, through the same focus rule both map windows use: the Tracking
+       Station marks a station with no ship flying. */
     dumpMapStations(g, ship ? ship->m_parent : g.home);
     if(!ship || !ship->m_parent || !ship->m_parent->frame) {
         // Say so: a silent no-op reads as "the map has no basis to report".
@@ -11880,9 +9761,8 @@ void dumpMapBasis(Game &g) {
         return;
     }
     Frame *focus_frame = ship->m_parent->frame;
-    /* Four slots, but the target slot only exists while a transfer target is
-       picked: printing the ecliptic fallback under a "tgt" label is the exact lie
-       uiRefPlane refuses to print, so drop the row. */
+    /* The target slot exists only while a transfer target is picked: printing the
+       ecliptic fallback under a "tgt" label is the lie uiRefPlane refuses. */
     static const int kSlots[] = { kRefEquator, kRefEcliptic, kRefOrbit,
                                   kRefTarget };
     glm::dvec3 target_hat(0.0);
@@ -11899,12 +9779,10 @@ void dumpMapBasis(Game &g) {
            screen in every slot (#181). +1 here means that slot draws the sweep
            the other way from the others. */
         const double sweep = glm::dot(glm::cross(m.n, m.e1), m.e2);
-        /* The AN/DN markers the map draws for this slot (orbit.h
-           orbitNodePoints), or "-" when the slot has no crossing to mark --
-           which for the Orbital slot is always: an orbit does not cross its own
-           plane. Pinning which slots get markers is the only way to catch the
-           map being handed the wrong plane, since every slot's picture still
-           looks plausible. */
+        /* AN/DN markers for this slot (orbitNodePoints), "-" when the slot has no
+           crossing -- the Orbital slot always: an orbit does not cross its own plane.
+           Pinning which slots get markers catches a wrong plane; every slot's
+           picture still looks plausible. */
         glm::dvec3 an(0.0), dn(0.0);
         const int nodes = orbitNodePoints(g.hud.view.o, m.n, g.hud.view.mu, an, dn);
         char an_s[64] = "-", dn_s[64] = "-";
@@ -12002,12 +9880,9 @@ void drawStaffLounge(Game &g) {
                 const bool here = staffWhereIs(g, p.id, where, sizeof where);
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                /* A dot in this kerbal's own colour (crew.h): the suit's
-                   texture is one flat green that the tint recolours per person,
-                   and only a walking kerbal is drawn at all, so this row is
-                   where the cast is legible as people. The dot hangs off the
-                   cell's cursor and a Dummy reserves its room, so the table
-                   still lays the row out itself. */
+                /* A dot in this kerbal's own colour: the suit's texture is one flat
+                   green, and only a walking kerbal is drawn, so this row is where the
+                   cast is legible as people. */
                 const ImVec2 cell = ImGui::GetCursorScreenPos();
                 shadeDot(ImGui::GetWindowDrawList(),
                          ImVec2(cell.x + dotr,
@@ -12038,10 +9913,8 @@ void dumpStaff(Game &g) {
     for(const KerbalProfile &p : g.roster.profiles) {
         char where[160];
         staffWhereIs(g, p.id, where, sizeof where);
-        /* The fully lit shade this kerbal's suit wears (crew.h) -- the same
-           byte the Staff Lounge's dot is filled with. Appended after `where`
-           so the suite's existing per-row EXPECTs keep matching;
-           tests/test_roster.cpp pins the palette itself. */
+        /* The same fully lit shade byte the Staff Lounge's dot is filled with;
+           appended after `where` so the suite's per-row EXPECTs keep matching. */
         const glm::vec3 c = p.complexion();
         printf("[staff] %s skills=%d/%d/%d where=%s shade=%02x%02x%02x\n",
                p.name.c_str(),
@@ -12052,26 +9925,14 @@ void dumpStaff(Game &g) {
     fflush(stdout);
 }
 
-/* --stage-dump (#1009): the staging tree as text. One [stagetree] line per part
-   with its label and what a press would actually DO to it, then one summary line.
-
-   Why: nothing printed a per-part stage label before, so a change to staging --
-   a loader rule, a future editor's bulk renumber -- had no witness a test could
-   assert against, and the only way to observe a VAB staging edit was to click
-   pixels and read the widget. The `responds=` column is what makes a mis-staged
-   build legible: most labels are decoration today, and a label that answers to
-   nothing is exactly the thing a player cannot discover by flying.
-
-   Two sources behind one format, because the two things worth pinning differ: the
-   VAB build (what an edit did) and the active hull (what a shipped file says).
-   The VAB build wins when it holds parts, and every dump names which it read.
-   `BuildShip::parts` is construction order, so a parent line always precedes its
-   children (shipdef.h's BuildShip note, asserted by the staging walk at
-   staging.cpp:758-759).
-
-   Neither pass goes through a ShipDef: a ShipDef's parts array also carries the
-   fuel-link pseudo-parts, and toShipDef hands each of those stage=1
-   (shipdef.cpp:1972-1978), which would print as phantom rows. */
+/* --stage-dump (#1009): the staging tree as text -- one [stagetree] line per part
+   with its label and what a press would DO to it (the `responds=` column is what
+   makes a mis-staged build legible), then a summary and the ordering verdict (#1010).
+   Two sources behind one format: the VAB build (what an edit did) wins when it holds
+   parts, else the active hull (what a shipped file says); every dump names which it
+   read. `BuildShip::parts` is construction order, so a parent precedes its children.
+   Neither pass goes through a ShipDef: its parts array carries fuel-link pseudo-parts
+   that would print as phantom rows. */
 void dumpStageTree(Game &g) {
     unsigned lo = 0u, hi = 0u, nParts = 0u, nInert = 0u;
     BuildShip hullView;                 // the active hull, as the checker reads it
@@ -12114,10 +9975,9 @@ void dumpStageTree(Game &g) {
                    p->parent != nullptr ? p->parent->id.c_str() : "-",
                    p->stage, stageRoleName(roles));
         }
-        /* A BuildShip view of the hull, so the checker below runs on the live ship as
-           well as on an editor build. It reads def, parent and stage only -- the same
-           three stageSnapshot() (vehicle.cpp) feeds the staging plan -- and `parts` is
-           parent-before-child, so an index map resolves every edge. */
+        /* A BuildShip view of the hull so the checker runs on the live ship too.
+           Reads def, parent and stage only -- the three stageSnapshot() feeds the
+           staging plan -- and parts is parent-before-child. */
         std::map<const Part *, int> idx;
         for(size_t i = 0; i < v.parts.size(); i++) { idx[v.parts[i]] = (int)i; }
         hullView.parts.clear();
@@ -12137,23 +9997,15 @@ void dumpStageTree(Game &g) {
         return;
     }
 
-    /* The press count the labels imply. The counter starts at the highest label
-       and steps down one per press, stopping at the lowest (vehicle.cpp:2457-2458
-       and advanceStage at :3128), so a stray 9 on a ship whose parts answer at 1
-       and 2 is EIGHT presses -- seven of them doing nothing, and no engine lit
-       until the counter grinds down. That is what the box cannot show a player
-       (#1015), so the dump says it.
-
-       "inert_parts", not "silent": the checker below uses silent for LABELS that no
-       press can act on, and this counts PARTS that answer to nothing -- a hull can
-       have ten inert parts and no dead press. Two lines apart, one witness, so the
-       two names have to differ. */
+    /* The press count the labels imply: the counter starts at the highest label and
+       steps down one per press, so a stray 9 on a 1..2 ship is EIGHT presses --
+       seven doing nothing (#1015). "inert_parts", not "silent": the checker below
+       uses silent for LABELS no press can act on; this counts PARTS that answer to
+       nothing. Two names, because two witnesses. */
     printf("[stagetree] labels=%u..%u presses=%u inert_parts=%u/%u\n",
            lo, hi, hi > lo ? hi - lo : 0u, nInert, nParts);
 
-    /* And the verdict on that order (#1010) -- the rows above say what the ship costs,
-       these say whether the numbering does what the author meant. Same prefix so one
-       witness covers both. */
+    /* The ordering verdict (#1010): same prefix so one witness covers both. */
     if(checkSrc != nullptr) {
         std::vector<std::string> warns;
         validateStaging(*checkSrc, warns);

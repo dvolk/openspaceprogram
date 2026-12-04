@@ -5,17 +5,14 @@
 #include <cmath>
 #include <numbers>
 
-/* One fov range everywhere: --fov (cli.cpp), the Settings slider and the
-   settings.json load all use [10,120]; this is the last line of defence against
-   a caller handing over garbage. Outside (0,180)deg tan(fov/2) goes negative,
-   and that sign lands on BOTH the projection scale and computeFrustumAngles'
-   half angles, so every patchCulled() test in the draw pass rejects: the world
-   renders empty and nothing anywhere reports an error. */
+// One fov range everywhere: --fov, the Settings slider and settings.json all
+// use [10,120]. Outside (0,180)deg tan(fov/2) goes negative and that sign
+// lands on the projection AND the frustum half-angles, so every cull test
+// rejects: the world renders empty and nothing reports an error.
 static float clampFovRad(float fov) {
     const float deg = (float)std::numbers::pi / 180.0f;
     if(!std::isfinite(fov)) {
-        // std::clamp passes NaN straight through (both comparisons false) -- the
-        // same silent empty world the clamp exists to stop.
+        // std::clamp passes NaN straight through -- the same silent empty world.
         return 60.0f * deg;
     }
     return std::clamp(fov, 10.0f * deg, 120.0f * deg);
@@ -34,14 +31,9 @@ static glm::mat4 reverseZInfinitePerspective(float fov, float aspect, float zNea
         0.0f, 0.0f, zNear, 0.0f);  // col 3: clip.w = -view.z
 }
 
-/* Reverse-Z ortho for the same GL state (GL_ZERO_TO_ONE + GL_GEQUAL): the depth
-   window runs 1.0 at nearZ down to 0.0 at farZ, exactly like the perspective
-   branch above, so nothing downstream has to know which projection is live.
-   View space puts the subject at negative z, so
-       depth(z) = (farZ + z) / (farZ - nearZ)
-   reads 1 at z = -nearZ and 0 at z = -farZ. The x/y scales are the frame's own
-   half-extents in metres; clip.w stays 1, which is the whole difference -- no
-   perspective divide, so nothing scales with distance. */
+// Reverse-Z ortho for the same GL state: depth(z) = (farZ + z) / (farZ -
+// nearZ) reads 1 at z = -nearZ and 0 at z = -farZ, so nothing downstream has
+// to know which projection is live. clip.w stays 1 -- no perspective divide.
 static glm::mat4 reverseZOrtho(float halfH, float aspect, float nearZ, float farZ) {
     const float halfW = halfH * aspect;
     const float span = farZ - nearZ;
@@ -55,13 +47,10 @@ static glm::mat4 reverseZOrtho(float halfH, float aspect, float nearZ, float far
 // fov is VERTICAL; the horizontal half-angle comes from fov*aspect.
 void Camera::computeFrustumAngles() {
     if(ortho) {
-        /* An ortho frame has no side planes fanning from the eye: its walls are
-           parallel to the view axis, and the wall test the draw pass writes
-           (zv*sin - |xv|*cos >= 0) cannot describe a parallel wall in those
-           terms. sin=1, cos=0 leaves the test as "in front of the camera", which
-           is the fail-safe direction: geometry is never culled that should draw,
-           and what is lost is only the CPU skip. A fitted view draws a hull and a
-           sky, so that is the cheap side to be loose on. */
+        // An ortho frame's walls are parallel to the view axis, which the
+        // draw pass' side-plane test cannot describe. sin=1, cos=0 leaves it
+        // as "in front of the camera": never culls what should draw, only
+        // spends CPU.
         frustumSinX = frustumSinY = 1.0;
         frustumCosX = frustumCosY = 0.0;
         return;
@@ -84,10 +73,9 @@ void Camera::rebuildProjection() {
 }
 
 void Camera::setOrtho(bool on, double halfH, double nearZ, double farZ) {
-    /* A zero or negative half-height makes the x/y scales infinite and the whole
-       frame collapses onto the view axis; an inverted or zero-width depth window
-       puts the subject outside [0,1] and GL_GEQUAL erases it. Both are arithmetic
-       errors rather than states a caller can recover from, so they assert. */
+    // A non-positive half-height collapses the frame onto the view axis; an
+    // inverted depth window puts the subject outside [0,1] where GL_GEQUAL
+    // erases it. Arithmetic errors, not recoverable states: assert.
     assert(std::isfinite(halfH) && halfH > 0.0);
     assert(std::isfinite(nearZ) && std::isfinite(farZ));
     assert(nearZ > 0.0 && farZ > nearZ);
@@ -101,25 +89,21 @@ void Camera::setOrtho(bool on, double halfH, double nearZ, double farZ) {
 void Camera::zoomOrtho(double factor) {
     if(!ortho) { return; }
     assert(std::isfinite(factor) && factor > 0.0);
-    /* Clamped at both ends: a box below a palm keeps the parts' own triangles
-       coarser than the pixels and the hull reads as a blob; a box past a body's
-       horizon puts the whole world in the frame at one metre per pixel. */
+    // Clamped both ends: below the clamp the parts' own triangles read coarser
+    // than the pixels; past it the whole world fits at one metre per pixel.
     orthoHalfH = std::clamp(orthoHalfH * factor, 0.25, 5.0e4);
     rebuildProjection();
 }
 
 double Camera::fitHalfHeight(double radius) const {
-    // The box must hold the sphere on BOTH axes; halfW = halfH * aspect, so the
-    // binding axis is the narrower one and the half-height divides by min(1,aspect).
+    // halfW = halfH * aspect, so the binding axis is the narrower one.
     assert(radius > 0.0);
     return radius / std::min(1.0, (double)aspect);
 }
 
 double Camera::fitDistance(double radius) const {
-    /* Perspective: the sphere fits when its angular radius clears the shorter
-       half-angle, so sin(hmin) = radius / distance. The half-angles come from the
-       same members the projection is built from, which is why this is a member
-       and not a free function: change the fov slider and the fit moves with it. */
+    // The sphere fits when sin(hmin) = radius / distance. A member, not a free
+    // function: the fit must follow the fov slider.
     assert(radius > 0.0);
     const double hy = (double)fov * 0.5;
     const double hx = std::atan(std::tan(hy) * (double)aspect);
@@ -129,8 +113,8 @@ double Camera::fitDistance(double radius) const {
 }
 
 void Camera::setAspect(float _aspect) {
-    // Store it: setFov() rebuilds the projection from the member, so a stale
-    // aspect would snap the horizontal fov back to its launch value.
+    // setFov() rebuilds from the members, so a stale aspect here would snap
+    // the horizontal fov back to its launch value.
     this->aspect = _aspect;
     rebuildProjection();
 }
@@ -177,15 +161,13 @@ Camera::Camera(const glm::dvec3& focusPos, float fov, float aspect, float zNear,
 }
 
 double Camera::orbitHiStop() const {
-    // min(kPitchLimit, downLimit) and not min(downLimit, kPitchLimit): a NaN
-    // stop then picks kPitchLimit instead of poisoning both comparisons and
-    // opening the turntable (the same trap as clampFovRad above).
+    // kPitchLimit FIRST: a NaN stop then picks the limit instead of poisoning
+    // both comparisons and opening the turntable (same trap as clampFovRad).
     return std::min(kPitchLimit, downLimit);
 }
 
 double Camera::orbitLoStop() const {
-    // The mirror of orbitHiStop(), including the NaN trap: kPitchLimit first,
-    // so a poisoned upLimit narrows nothing rather than opening the turntable.
+    // Mirror of orbitHiStop(), same NaN ordering.
     return -std::min(kPitchLimit, upLimit);
 }
 
@@ -197,31 +179,20 @@ void Camera::clampOrbitPitch() {
 }
 
 double Camera::panPxPerRad() const {
-    /* Pixels of drag per radian of pan, measured at the focus: the screen's
-       own scale, so the subject moves with the cursor instead of racing it.
-       Same identity GeoPatch uses for its LOD budget (terragen.h
-       lodPxPerRad): px per rad = (viewport_h/2) / tan(fov/2) -- vertical fov,
-       and the horizontal scale is identical because tan(half-angle) scales
-       with aspect exactly as the viewport width does. First order by
-       construction (the projection is a tan, the pan is an angle): at fov
-       60's frame edge the subject is ~9% eager, which is in the noise for a
-       drag and keeps the gesture linear rather than fighting tan at the end
-       of every stroke. */
+    // The screen's own px-per-radian at the focus, so a drag carries the
+    // subject with the cursor. Same identity as terragen.h's lodPxPerRad.
+    // First order by construction: at fov 60's frame edge the subject is ~9%
+    // eager, in the noise for a drag.
     const double h = (double)std::max(1, viewport_h);
     return h * 0.5 / std::tan((double)fov * 0.5);
 }
 
 void Camera::clampPan() {
-    /* The frame edge, in the order the rotations compose. Pitch first: its stop
-       is the vertical half-angle and the aim reads it straight back (aim_y =
-       -panPitch). Yaw second: it is applied to a look line already tilted by
-       panPitch, so the aim lands at atan(tan(panYaw)/cos(panPitch)) -- further
-       off-centre than the angle that produced it. Clamping yaw to the raw
-       horizontal half-angle therefore pushed the subject PAST the side edge
-       (fov 60 at 4:3: 41.6 deg of aim against a 37.6 deg frame). Undoing the
-       cos() puts the corner of the two stops exactly on the corner of the
-       frame, which is also why no separate radius guard is wanted: both stops
-       are under 90 deg, so the focus can never end up behind the camera. */
+    // Pitch first (its stop is the vertical half-angle, read straight back),
+    // then yaw scaled by cos(panPitch): yaw applies to an already-tilted look
+    // line, so clamping to the raw horizontal half-angle pushes the subject
+    // past the side edge. Both stops are under 90 deg, so the focus can never
+    // end up behind the camera -- no radius guard needed.
     const double limY = panLimitY();
     panPitch = std::clamp(panPitch, -limY, limY);
     const double limX = std::atan(std::tan(panLimitX()) * std::cos(panPitch));
@@ -237,18 +208,15 @@ void Camera::PanPx(double dxPx, double dyPx) {
 }
 
 void Camera::resetPan() {
-    /* Mode-agnostic on purpose: the offset only shows in the orbit view, but
-       zeroing it in Free or First is what stops a framing built before a
-       free-cam excursion reappearing when the player drops back onto the
-       turntable. */
+    // Mode-agnostic on purpose: zeroing in Free/First stops framing built
+    // before a free-cam excursion reappearing on the turntable.
     panYaw = 0.0;
     panPitch = 0.0;
 }
 
 void Camera::setSubject(const glm::dvec3& p) {
-    // The framing belongs to whatever the camera was aimed at, so a NEW subject
-    // starts centred again (#919). Per-frame re-aiming at the SAME subject goes
-    // through Follow(), which keeps it.
+    // A NEW subject starts centred again (#919); Follow() keeps the framing
+    // when re-aiming at the SAME one.
     resetPan();
     Follow(p);
 }
@@ -261,33 +229,25 @@ glm::dvec3 Camera::orbitOffset() const {
 
 void Camera::ComputeView() {
     if (mode == CAM_ORBIT) {
-        // The caller's stop may have moved since the last drag -- zooming out
-        // at the pad shrinks it, and a parked pitch can sit past where the new
-        // stop is (#876). Enforce it here rather than leaving the view
-        // underground until the player happens to pan.
+        // The caller's stop and fov may have moved since the last drag (#876):
+        // enforce here rather than leaving the view underground until a pan.
         clampOrbitPitch();
-        // Same reason for the aim offset: fov is live (Settings slider, --fov).
         clampPan();
         const glm::dvec3 off = ref * orbitOffset() * distance;
         pos = focusPoint + off;
         const glm::dvec3 refUp = ref * glm::dvec3(0, 0, 1);
         glm::dvec3 dir = -off;
         if (panYaw != 0.0 || panPitch != 0.0) {
-            /* Rotate the look direction in the UN-PANNED view basis: pitch
-               about its right first, then yaw about its up. right is
-               cross(forward, up) -- the same right buildView() derives -- which
-               makes a positive panYaw put the subject right and a positive
-               panPitch put it down: the image follows the cursor. Rotating the
-               aim here rather than moving focusPoint is what keeps every clamp
-               about the POSITION valid (#876's deck stop included) while the
-               subject slides around the frame (#919). */
+            // Rotate the look direction in the UN-PANNED view basis: pitch
+            // about its right first, then yaw about its up. Positive panYaw
+            // puts the subject right, panPitch down -- the image follows the
+            // cursor. Rotating the aim, not focusPoint, keeps every
+            // position-based clamp valid (#876, #919).
             const glm::dvec3 f0 = glm::normalize(dir);
-            /* |cross(f0, refUp)| = cos(orbitPitch), and clampOrbitPitch() keeps
-               orbitPitch inside kPitchLimit's 87 deg, so the squared length
-               below is never under cos^2(1.52) = 2.6e-3 -- the pan cannot bring
-               the view line near the turntable's pole either, since it never
-               touches f0. A silent fallback here would only hide a broken pitch
-               clamp. */
+            // |cross(f0, refUp)| = cos(orbitPitch) and clampOrbitPitch() keeps
+            // it under 87 deg, so the squared length never drops below
+            // cos^2(1.52) = 2.6e-3. A silent fallback would only hide a broken
+            // pitch clamp.
             glm::dvec3 viewRight = glm::cross(f0, refUp);
             assert(glm::dot(viewRight, viewRight) > 1e-3);
             viewRight = glm::normalize(viewRight);
@@ -346,9 +306,9 @@ void Camera::toFree() {
 void Camera::toOrbit(const glm::dvec3& focus) {
     if (mode == CAM_ORBIT) { Follow(focus); return; }
     focusPoint = focus;
-    // Free -> orbit: the flier can be anywhere, so the orbit radius is its
-    // current standoff. First -> orbit: keep the parked radius/angles -- C must
-    // return the framing the cockpit view interrupted.
+    // Free -> orbit: the orbit radius is the flier's current standoff.
+    // First -> orbit: keep the parked radius/angles -- C must return the
+    // framing the cockpit view interrupted.
     if (mode == CAM_FREE) {
         double dist = glm::length(pos - focus);
         if (dist < 10.0) { dist = 10.0; }
@@ -368,10 +328,9 @@ void Camera::Follow(const glm::dvec3& p) {
 
 void Camera::wheel(double amt) {
     if(ortho && mode == CAM_FREE) {
-        // A fitted orthographic view (the VAB's six) has no distance to pull in
-        // and no focus to cross, so the wheel shrinks the box around the subject
-        // instead. Same proportional step as the orbit zoom, same sign: scroll up
-        // = closer.
+        // A fitted orthographic view has no distance to pull in, so the wheel
+        // shrinks the box around the subject instead. Same step and sign as
+        // the orbit zoom: scroll up = closer.
         zoomOrtho(std::exp(-amt * 0.25));
         return;
     }
@@ -399,9 +358,8 @@ void Camera::MoveUp(double amt) {
 
 void Camera::Pitch(double angle) {
     if (mode == CAM_ORBIT) {
-        // Pitch the turntable. The -side stop is the pole where up vanishes;
-        // the +side stop is the caller's, which sits at the deck while the
-        // frame is ground-locked (#876).
+        // The +side stop is the caller's (the deck while ground-locked, #876);
+        // the -side is the pole where up vanishes.
         orbitPitch += angle;
         clampOrbitPitch();
     } else if (mode == CAM_FREE) {

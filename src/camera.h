@@ -22,127 +22,90 @@ public:
     int viewport_w = 1;   // window size [px]; setViewport() on create/resize
     int viewport_h = 1;   // used for screen-space terrain LOD (GeoPatch::Update)
 
-    /* Frustum half-angle sines/cosines (vertical fov, horizontal = fov*aspect),
-       rebuilt whenever the projection is. Cull test, with (xv,yv,zv) in VIEW
-       space (zv = depth in front of the camera): inside the side planes iff
-         zv*frustumSinX - fabs(xv)*frustumCosX >= 0   (same for Y)
-       and a bounding sphere of radius r is not provably outside iff that
-       quantity is >= -r. No far plane: the projection is reverse-Z
-       infinite-far (camera.cpp). */
+    // Frustum half-angle sines/cosines, rebuilt whenever the projection is.
+    // Cull in view space (zv = depth ahead): inside a side plane iff
+    // zv*frustumSinX - fabs(xv)*frustumCosX >= 0 (same for Y); a sphere of
+    // radius r survives iff that quantity >= -r. No far plane: reverse-Z
+    // infinite-far (camera.cpp).
     double frustumSinX = 1.0, frustumCosX = 0.0;
     double frustumSinY = 1.0, frustumCosY = 0.0;
 
-    // Origin of the render frame in world coords (e.g. the active ship's COM):
-    // the float32 MVP cast then quantizes ship-relative numbers, not
-    // planet-scale ones. Geometry drawn against it must be shifted by
-    // -renderOrigin.
+    // Origin of the render frame in world coords (e.g. the ship's COM): the
+    // float32 MVP cast quantizes ship-relative numbers. Geometry drawn against
+    // it must be shifted by -renderOrigin.
     glm::dvec3 renderOrigin = glm::dvec3(0.0);
 
-    // Orbit state: pos = focus + ref * offset(yaw, pitch) * distance. `ref` is
-    // the orientation the caller sets every frame (ship attitude / a body
-    // focus's EQUATORIAL frame -- for the latter its up column is the spin axis,
-    // NOT the body's local +Z, which lies IN the equatorial plane; see
-    // render.cpp's body-focus branch, #1301).
-    // Up is the ref up projected off the view -- path-independent (no trackball
-    // holonomy); the cost is the usual orbit-camera pole, which Pitch() clamps
-    // short of.
+    // pos = focus + ref * offset(yaw, pitch) * distance; `ref` is set by the
+    // caller every frame. A body focus's ref is the EQUATORIAL frame -- its up
+    // column is the spin axis, NOT local +Z (#1301). Up is the ref up projected
+    // off the view; the orbit pole is clamped short of by Pitch().
     glm::dvec3 focusPoint;
     glm::dmat3 ref = glm::dmat3(1.0);
     double distance = 10.0;
     double orbitYaw = 0.0;     // ref-frame azimuth, rad (0 = ref x̂)
     double orbitPitch = 0.0;   // ref-frame elevation, rad (clamped near pole)
 
-    // How far Pitch() may go from ref's plane, rad (~87 deg). Named because
-    // #876's --cam-log prints whether this clamp is holding, and the log must
-    // not restate the literal to say so.
+    // Pitch() limit from ref's plane, rad (~87 deg). Named so #876's --cam-log
+    // can report whether the clamp is holding without restating the literal.
     static constexpr double kPitchLimit = 1.52;
 
-    /* How far either way a body-focus backdrop may leave its ref plane, rad
-       (~20 deg). A backdrop's ref is the body's equatorial frame, and the whole
-       point of that choice is that the pole stays up; letting the turntable run
-       to the poles would put it back on its side with a drag, which is the
-       second half of #1301. Wide enough that a drag shows mid-latitude weather
-       and the limb; at the 2-radius framing it does NOT reach a pole, which would
-       need ~60 deg off the equator because the disc already spans 30 deg of
-       surface arc. */
+    // Body-focus backdrop pitch band, rad (~20 deg): its ref is the equatorial
+    // frame and the point is to keep the pole up, so the turntable must not run
+    // to the poles (#1301).
     static constexpr double kBackdropPitchBand = 0.35;
 
-    // Pixels of RMB drag per radian of orbit. Named because PanPx() converts
-    // its own drag from the screen's scale instead (panPxPerRad(), which is
-    // ~520 px/rad at 800x600 and fov 60), and the two rates sitting side by
-    // side is exactly where that difference should be visible (#919).
+    // RMB drag, px per radian of orbit. PanPx() converts its own drag at the
+    // screen's scale instead (panPxPerRad()); the rates differ on purpose (#919).
     static constexpr double kCamOrbitPx = 200.0;
 
-    /* The +side stop, rad: how far the camera may go BELOW ref's plane
-       (positive orbitPitch rides toward ref -ẑ). Defaults to kPitchLimit, which
-       is right while the hull holds the frame -- there the stop is the pole,
-       where the projected up vanishes. A ground-locked frame instead lowers it
-       to the deck the ship stands on, so panning below the horizon gives a low
-       view and not an underground one (#876).
-       The caller writes it every frame next to ref, and ComputeView() ENFORCES
-       it, not just Pitch(): a stop that moves under a pitch already at the old
-       one -- zooming out at the pad, or scene.cpp popping a parked pitch -- has
-       to pull the view back, or the turntable keeps drawing underground. */
+    // +side stop, rad: how far below ref's plane the camera may go (positive
+    // orbitPitch rides toward ref -ẑ). ComputeView() ENFORCES it, not just
+    // Pitch(), so a stop that moves under a held pitch pulls the view back
+    // instead of leaving the turntable drawing underground (#876).
     double downLimit = kPitchLimit;
 
-    /* The -side stop's MAGNITUDE, rad: how far the camera may climb ABOVE ref's
-       plane. Defaults to kPitchLimit -- the other pole, the same reason as above.
-       A body-focus backdrop narrows BOTH stops to kBackdropPitchBand instead:
-       its ref plane is the body's equator, so the pole is a direction to look
-       AT, not a place the camera is allowed to stand (#1301). Written by the
-       same caller that writes ref; refreshVab resets both, because a stop left
-       over from one focus would hold the next one somewhere it was never meant
-       for. */
+    // -side stop MAGNITUDE, rad: how far above ref's plane the camera may
+    // climb. A backdrop narrows both stops to kBackdropPitchBand (#1301).
+    // refreshVab resets both: a stop left over from one focus would hold the
+    // next one somewhere unintended.
     double upLimit = kPitchLimit;
 
-    /* Aim offset, rad: how far the LOOK direction is rotated off the line to
-       the focus -- pitch about the un-panned view right, then yaw about its
-       up. The position stays exactly where orbitYaw/orbitPitch/distance put it,
-       so the subject holds its PIXEL offset in the frame while the player keeps
-       orbiting and zooming: this is framing, not a second camera (#919).
-       Clamped to the frame edge (clampPan()), so the subject can go to the
-       border but never off-screen where the player can't find it again. MMB
-       drags it, a tap zeros it. */
+    // Aim offset, rad: rotates the LOOK direction off the focus line (pitch
+    // about the un-panned right, then yaw about its up) while the position
+    // stays put -- the subject holds its PIXEL offset while orbiting and
+    // zooming, so this is framing, not a second camera (#919). Clamped to the
+    // frame edge (clampPan()); MMB drags it, a tap zeros it.
     double panYaw = 0.0, panPitch = 0.0;
 
-    /* The frame's half-angles: what the look line may rotate off the line to
-       the focus before the focus leaves the picture. fov is a float and
-       clampFovRad() has already kept it finite and inside [10,120] deg; aspect
-       is live (resize), so ComputeView() re-clamps every frame rather than
-       leaving a pan the current view no longer shows. The yaw stop is scaled by
-       cos(panPitch) inside clampPan(), not here. */
+    // Frame half-angles: how far the look line may rotate before the focus
+    // leaves the picture. aspect is live, so ComputeView() re-clamps every
+    // frame; the yaw stop is scaled by cos(panPitch) in clampPan().
     double panLimitY() const { return (double)fov * 0.5; }
     double panLimitX() const { return std::atan(std::tan((double)fov * 0.5) * (double)aspect); }
 
-    /* ORTHOGRAPHIC projection: the frame is a box of world metres at the subject
-       instead of an angle. Reading an airframe off a screen wants this -- in a
-       perspective frame the near half of a top view is measurably wider than the
-       far half, so a half-metre build error reads as several, and a hull meant to
-       be symmetric does not look it. Pairs with fitHalfHeight(), which sizes the
-       box from the subject's own radius, and with the depth window below, which
-       brackets the subject rather than the world (an ortho matrix has no infinite
-       far: the perspective branch above is the only one that can be infinite).
-       The draw cull keeps working: computeFrustumAngles() widens the side planes
-       to the whole half-space in front of the camera, which never hides geometry
-       it should draw -- it only spends the CPU cull. */
+    // ORTHOGRAPHIC: the frame is a box of world metres at the subject instead
+    // of an angle. Reading an airframe wants this -- perspective makes the
+    // near half of a top view measurably wider than the far half. Pairs with
+    // fitHalfHeight() and the depth window below (ortho has no infinite far).
+    // Culling still works: computeFrustumAngles() widens the side planes to
+    // the whole half-space in front of the camera.
     bool ortho = false;
     double orthoHalfH = 20.0;   // half-height of the view box at the subject [m]
     double orthoNear = 0.05;    // depth window around the subject [m]
     double orthoFar = 1000.0;
 
-    /* Turn ortho on or off and set the box in the same call: a half-height
-       without a depth window is a clipped subject, and neither half of the pair
-       is meaningful alone. */
+    // Set ortho and the box in one call: a half-height without a depth window
+    // is a clipped subject.
     void setOrtho(bool on, double halfH, double nearZ, double farZ);
 
-    /* Zoom an orthographic subject: scale the view box about its centre. Under
-       ortho the camera's distance cannot change a subject's size, so this is the
-       only way the wheel can mean "bigger". No-op unless ortho is on. */
+    // Scale the ortho box about its centre -- under ortho the distance cannot
+    // change a subject's size, so this is the only way the wheel means
+    // "bigger". No-op unless ortho.
     void zoomOrtho(double factor);
 
-    /* Fitting: what holds a sphere of `radius` inside the frame. Ortho answers
-       with the box half-height, perspective with the distance. Both keep the
-       SHORTER screen axis whole, which is what "fitted" means on a wide window. */
+    // Fit a sphere of `radius` in the frame: ortho answers with the box
+    // half-height, perspective with the distance. Both keep the SHORTER
+    // screen axis whole.
     double fitHalfHeight(double radius) const;
     double fitDistance(double radius) const;
 
@@ -154,10 +117,10 @@ public:
 
     void ComputeView();
 
-    // Mode transitions (C / Shift-C). toFree keeps the live pose; toFirst leaves
-    // it alone (the caller re-poses it every frame). toOrbit re-derives distance
-    // from the live pose out of Free but restores the parked turntable state out
-    // of First (C is a true toggle).
+    // Mode transitions (C / Shift-C). toFree keeps the live pose; toFirst
+    // leaves it alone (the caller re-poses it every frame). toOrbit re-derives
+    // distance from the live pose out of Free but restores the parked
+    // turntable state out of First (C is a true toggle).
     void toFree();
     void toOrbit(const glm::dvec3& focus);
     void toFirst();
@@ -169,10 +132,9 @@ public:
 
     // Orbit: point at a new focus (no-op in Free).
     void Follow(const glm::dvec3& p);
-    /* Point at a DIFFERENT subject: the aim offset framed the old one, so it
-       goes with it (#919). Follow() is the per-frame re-aim at the same
-       subject and keeps the framing; every place that hands the camera
-       something new wants this one. */
+    // Point at a DIFFERENT subject: the aim offset framed the old one, so it
+    // goes with it (#919). Follow() re-aims at the same subject and keeps the
+    // framing.
     void setSubject(const glm::dvec3& p);
     // Orbit zoom (clamped so it can never cross the focus) (no-op in Free).
     void wheel(double amt);
@@ -183,9 +145,8 @@ public:
     void RotateY(double angle);
     void Roll(double angle);
 
-    // Aim offset in screen pixels (Orbit only, no-op in Free/First). Dragging
-    // right puts the subject right, dragging down puts it down: the image
-    // follows the cursor.
+    // Aim offset in screen pixels (Orbit only). Dragging right puts the
+    // subject right: the image follows the cursor.
     void PanPx(double dxPx, double dyPx);
     // Back to the focus dead centre.
     void resetPan();
@@ -193,11 +154,11 @@ public:
     void setAspect(float _aspect);
     void setViewport(int w, int h);
     void setFov(float _fov);
-    // The live +side stop, rad: what clampOrbitPitch() holds orbitPitch to and
-    // what #876's cam-log prints as hi= beside pin=.
+    // Live +side stop, rad: what clampOrbitPitch() holds and what #876's
+    // cam-log prints as hi=.
     double orbitHiStop() const;
-    // The live -side stop, rad (negative): -min(kPitchLimit, upLimit). The
-    // ordering is the NaN trap, not cosmetics -- see orbitLoStop().
+    // Live -side stop, rad (negative). The ordering is a NaN trap, not
+    // cosmetics -- see orbitLoStop().
     double orbitLoStop() const;
     const glm::dvec3& GetPos() const;
     const glm::dvec3& GetRenderOrigin() const { return renderOrigin; }
@@ -214,28 +175,26 @@ private:
     // Unit focus->camera offset in the ref frame. Pitch positive toward ref -ẑ.
     glm::dvec3 orbitOffset() const;
 
-    // Hold orbitPitch inside [orbitLoStop(), orbitHiStop()]. Pitch() calls it and
-    // ComputeView() calls it, so a stop that moved since the last drag cannot
-    // leave the view outside it.
+    // Hold orbitPitch inside [orbitLoStop(), orbitHiStop()]. Called by Pitch()
+    // and ComputeView(), so a stop that moved cannot leave the view outside.
     void clampOrbitPitch();
 
-    // Hold panYaw/panPitch inside the frame-edge stops above, then inside the
-    // composed circle. PanPx() calls it and ComputeView() calls it, so an fov
-    // change (Settings slider, --fov) or a resize cannot leave a pan that the
-    // current view no longer shows.
+    // Hold panYaw/panPitch inside the frame-edge stops, then the composed
+    // circle. Called by PanPx() and ComputeView(), so an fov change or resize
+    // cannot leave a pan the current view no longer shows.
     void clampPan();
 
     // The screen's own px-per-radian at the focus, so an MMB drag carries the
-    // subject with the cursor instead of at a made-up rate (#919).
+    // subject with the cursor (#919).
     double panPxPerRad() const;
 
-    // Refresh frustumSinX/CosX/SinY/CosY from fov and aspect (call whenever
-    // either changes -- the projection is rebuilt at the same sites).
+    // Refresh frustumSin/Cos from fov and aspect; call whenever the projection
+    // is rebuilt.
     void computeFrustumAngles();
 
     // The projection for the current mode: ortho box or reverse-Z infinite-far
-    // perspective. Every site that changes fov, aspect or the ortho pair calls
-    // this, so the projection and the frustum half-angles cannot disagree.
+    // perspective. Every site that changes fov/aspect/ortho calls this, so the
+    // projection and frustum half-angles cannot disagree.
     void rebuildProjection();
 
     // Shared view-matrix construction (NaN-safe when looking along up). cam is
