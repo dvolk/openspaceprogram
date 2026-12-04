@@ -87,13 +87,25 @@ its rules are now false.
   to 2 dp and five part company — worst `t=39.8` (`Cp −0.19`, `Arm 0.66`) and `t=59.8`
   (`−1.82 / 2.30`); a posed −60° hull prints `BodyCp −1.00` against `BodyArm 0.19`. So `Arm` is
   not `|Cp|` with the missing half added back; it is a different question.
-- `Arm` reads 0.00 when the family has **no single line of action**: the floor is relative, half the
-  family's bill surviving as a net force, and the one measured case below it is the xr2 polar at
-  alpha 0 / beta 0 / **rate** +1 rad/s — 0.595 m² billed, 0.262 m² net, and the quotient would
-  read 8.39 m of "lever" beside `SideCp −1.91`; its rate siblings at alpha 4 and 8 keep their
-  0.26 m and 0.50 m. `flight/1373-a` pins that row, its four siblings and the 4 m ceiling,
-  and was mutation-tested by lowering the floor to 1/20 of the bill (8.39225056 comes back,
-  and only those two pins go red). Rate rows are also where "Arm × q × the family's
+- `Arm` **dashes** when the family has nothing to quote, which leaves a printed `0.00` meaning
+  exactly what it says — that family's torque is nil against its own force. Two floors in
+  `applyAeroForce`: the `1e-9 m²` **residue** floor the Cp columns already used, and a
+  **relative** floor — more than half the family's bill has to survive as a *net* force,
+  because torque-over-net-force is a lever only while the family has one line of action. The
+  residue floor is not ceremony: the two-hull polar of `flight/1380-b` bills `BodyCdA`
+  1.7e-16 at alpha 0 and that quotient is 0.1506 m — a lever out of dust. A relative floor
+  alone never catches it, since a dust bill scales its own threshold down.
+- The relative floor's case is the xr2 polar at alpha 0 / beta 0 / **rate** +1 rad/s — 0.595 m²
+  billed, 0.262 m² (44%) net, so its 2.197 m³ over that denominator reads **8.39 m** of "lever"
+  beside `SideCp −1.91`. Half the bill is a judgement, not a gap in the data: measured over
+  EVERY aero pass, `flight/947-a`'s 96 214 passes split 95 151 at ≥0.95 (max 1.0000) / 990 in
+  between / 73 below half (min 0.041), and the tanker bed's 8667 split 8602 / 37 / 28 (min
+  0.097). Substeps fill the continuum and almost none of them are printed; the dash is what
+  keeps the printed row honest. `flight/1373-a` pins the dashed row, its four siblings that do
+  carry arms (0.956..0.970 of their bills) and a 4 m absurdity ceiling; mutation-tested by
+  lowering the floor to 1/20 of the bill — `SideArm 8.39225056` comes back and exactly those
+  two pins go red, the other five rows unchanged to the last digit — and by raising it to
+  0.97, which reddens the armed-count and armed-neighbours pins. Rate rows are also where "Arm × q × the family's
   CdA column equals that family's share of `tauP`" stops holding, because each part is struck in its
   own `w × r` sweep flow (#483) rather than one q.
 - `flight/1097-a` now pins the arm itself: `<= 0.045` against the section's swept 0.0437 m and

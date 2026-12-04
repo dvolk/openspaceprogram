@@ -81,7 +81,7 @@
 # CLa=/SM= pair for a wingless hull; those numbers are pinned by the hull-only benches in
 # test_aerosweep, not re-pinned here.
 NAME wingless-lifting-body
-CLAIM A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- |BodyCdA| above rounding on every row, its sign following cos(AoA), while SideCdA and SideArm stay 0.00 and the surface-lift column |L| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and both prints of the arm that eventually tumbles the hull (BodyCp= its component along the nose, BodyArm= its own length) stay millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes.
+CLAIM A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- |BodyCdA| above rounding on every row, its sign following cos(AoA), while SideCdA stays 0.00 (and SideArm dashes for want of a family), the surface-lift column |L| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and both prints of the arm that eventually tumbles the hull (BodyCp= its component along the nose, BodyArm= its own length) stay millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes.
 KIND golden
 ARGS --startship liftbody,res/ships/liftbody.json,Kerbin,flying-cruise
 ARGS --drag-log --time-accel 4 --sim-steps 800 --timeout 300 --no-paint
@@ -188,14 +188,12 @@ CHECK max(d["bodyarm"] for d in drag if d.get("bodyarm") is not None) >= 0.02
 # alpha -60 at BodyCp -1.00 against BodyArm 0.19). It says a reader holding only Cp
 # cannot reconstruct the turning arm for this hull at this attitude.
 CHECK any(d["bodyarm"] >= abs(d["bodycp"]) + 0.015 for d in drag if d.get("bodyarm") is not None and d.get("bodycp") is not None)
-# And no crossflow lever without a crossflow bill: SideCdA stays 0.00 on this one-part
-# hull (pinned above), so SideArm has nothing to be the arm OF. Pinned at 0.00 rather
-# than dashed because the pass does print it -- an absent column and a zero column are
-# different claims (#560, #726). The first line says the column reached the parser at all;
-# without it the second is vacuously true on a log where the field never matched, which is
-# how a print change could delete this pin silently.
-CHECK any(d.get("sidearm") is not None for d in drag)
-CHECK all(d["sidearm"] == 0.0 for d in drag if d.get("sidearm") is not None)
+# And no crossflow lever without a crossflow bill: SideCdA stays 0.00 on this one-part hull
+# (pinned above), so SideArm has nothing to be the arm OF and #1373's rule DASHES it (src
+# lastSideArmValid) rather than borrowing 0.00 for an absence (#560, #726). The unfiltered
+# all() is deliberate: len(drag) >= 10 is pinned at the top, so this cannot go vacuous, and
+# a print change that started emitting numbers here would trip it rather than hiding.
+CHECK all(d.get("sidearm") is None for d in drag)
 # UNTRIMMED, AND SAYING SO ON THE RIGHT AXIS: the hull passes broadside and keeps going,
 # so a one-part lifting body with its cp off its bolt is not attitude-holdable in this
 # game (no -k x omega law exists to settle it). |AoA| over 90 deg on 6 of 13 rows, and the

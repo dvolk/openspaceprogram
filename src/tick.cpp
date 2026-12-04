@@ -1704,16 +1704,26 @@ void tick(Game &g) {
                    the family and its parts push the same way. It is NOT a length of the
                    offsets: bill-weighting the mount vectors and taking |sum| prints 1.48 m
                    on the tanker broadside row where the torque says 0.042 m, because the
-                   spread lies along a flow it cannot turn. So the pair brackets nothing;
-                   0.00 means the family has no single line of action (a couple), not that
-                   the hull is unturned. Dashed with no usable flow, like the Cp pair.
+                   spread lies along a flow it cannot turn. So the pair brackets nothing,
+                   and a family with nothing to quote DASHES its Arm -- no usable flow, a
+                   bill that is only sum-order residue, or less than half the bill surviving
+                   as a net force (a couple, no line of action to arm about). 0.00 is left
+                   meaning what it says: the family's torque is nil against its own force.
                    docs/aero.md's "Hull drag" section carries the definition and the
                    measured figures. */
-                if(g.ship->lastDragAlphaValid) {
-                    printf(" SideArm=%.2f m BodyArm=%.2f m",
-                           g.ship->lastSideArm, g.ship->lastBodyArm);
-                } else {
+                if(!g.ship->lastDragAlphaValid) {
                     printf(" SideArm=- BodyArm=-");
+                } else {
+                    if(g.ship->lastSideArmValid) {
+                        printf(" SideArm=%.2f m", g.ship->lastSideArm);
+                    } else {
+                        printf(" SideArm=-");
+                    }
+                    if(g.ship->lastBodyArmValid) {
+                        printf(" BodyArm=%.2f m", g.ship->lastBodyArm);
+                    } else {
+                        printf(" BodyArm=-");
+                    }
                 }
                 printf("\n");
                 // Control surfaces' applied deflections.

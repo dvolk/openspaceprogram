@@ -872,10 +872,13 @@ DRAG_RE = re.compile(
     # about and is NOT the length a torque was bought with (liftbody_4m sweeps 0.0437 m
     # in the flow plane against 0.0225 m along the nose). Neither column brackets the
     # other: they agree when the offset lies across the family's force and separate with
-    # attitude. One group like the Side/Body pairs, dashed together off the same
-    # lastDragAlphaValid gate; both carry a trailing " m", so the wide [-\d.]+ class
+    # attitude. Each dashes on its OWN condition, so the two branches are separate:
+    # lastDragAlphaValid dashes both, and a family with no line of action to quote -- a
+    # residue bill, or less than half the bill surviving as a net force -- dashes just its
+    # Arm (src/vehicle.cpp's lastSideArmValid / lastBodyArmValid). A printed 0.00 is then
+    # a reading, not an absence. Both carry a trailing " m", so the wide [-\d.]+ class
     # cannot eat a bare dash. Appended last, like every other [drag] field.
-    r"(?:\s+(?:SideArm=([-\d.]+) m BodyArm=([-\d.]+) m|SideArm=- BodyArm=-))?"
+    r"(?:\s+(?:SideArm=([-\d.]+) m|SideArm=-)\s+(?:BodyArm=([-\d.]+) m|BodyArm=-))?"
 )
 # --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the
 # per-force list it billed adds up to the force and torque the ship actually got.

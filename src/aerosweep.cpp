@@ -342,11 +342,12 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# alpha -60: BodyCp -1.00 against BodyArm 0.19). Arm x q x the family's CdA\n"
             << "# column is that family's share of tauP whenever its parts push the same way\n"
             << "# AND one q covers them -- a rate_ask row gives each part its own sweep flow\n"
-            << "# (#483), which is the other way the product can miss. Arm reads 0.00 where\n"
-            << "# less than half the family's bill survives as a net force: a pose with no\n"
-            << "# single line of action, where any arm is arithmetic on a near-zero\n"
-            << "# denominator (xr2 at alpha 0 / beta 0 / rate +1: 0.595 m2 billed against\n"
-            << "# 0.262 m2 net, and the quotient would read 8.39 m beside SideCp -1.91).\n"
+            << "# (#483), which is the other way the product can miss. Arm DASHES where the\n"
+            << "# family has no line of action to quote at all -- a bill that is only\n"
+            << "# sum-order residue, or less than half of it surviving as a net force (xr2\n"
+            << "# at alpha 0 / beta 0 / rate +1: 0.595 m2 billed against 0.262 m2 net, and\n"
+            << "# the quotient would read 8.39 m beside SideCp -1.91). A printed 0.00 is\n"
+            << "# then what it says: that family's torque is nil against its own force.\n"
             << "# tauP over |F| mixes drag, surface lift and hull normal force into one\n"
             << "# number, which is what these columns replace.\n"
             << "# rate_ask [rad/s] is the pitch rate the row was posed at. Every part's flow\n"
@@ -527,19 +528,23 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                               not what arm bought it: dividing tauP by |F| mixes the drag,
                               the surface lift and the hull's own normal force into one
                               number, which is how every arm claim about a posed hull has
-                              been inferred. These dash with aoa, like SideCdA/BodyCdA/CpL
-                              above, because the pass computes them inside the same alpha
-                              gate -- a row whose angle is refused has no lever either. The
+                              been inferred. The Cp pair dashes with aoa, like
+                              SideCdA/BodyCdA above, because the pass computes them inside
+                              the same alpha gate; the Arm pair dashes there AND wherever
+                              its family has no line of action to quote (lastSideArmValid /
+                              lastBodyArmValid). The
                               legend at the head of the CSV says what Cp and Arm each mean
                               and where their product with q stops being tauP's ledger. */
                            aoaOk ? signedNum(bSideCp, sizeof bSideCp,
                                              v->lastSideCpLever, 2) : "-",
-                           aoaOk ? num(bSideArm, sizeof bSideArm,
-                                       v->lastSideArm, 2) : "-",
+                           aoaOk && v->lastSideArmValid
+                               ? num(bSideArm, sizeof bSideArm,
+                                     v->lastSideArm, 2) : "-",
                            aoaOk ? signedNum(bBodyCp, sizeof bBodyCp,
                                              v->lastBodyCpLever, 2) : "-",
-                           aoaOk ? num(bBodyArm, sizeof bBodyArm,
-                                       v->lastBodyArm, 2) : "-");
+                           aoaOk && v->lastBodyArmValid
+                               ? num(bBodyArm, sizeof bBodyArm,
+                                     v->lastBodyArm, 2) : "-");
 
                     if(csv) {
                         /* One absence policy for the whole file: a value the pass itself
@@ -600,11 +605,12 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            reader written against the old header still finds every column it
                            knew, in the place it knew them. They dash with aoa, like the
                            stdout row does -- the pass computes them inside the alpha gate,
-                           so a refused angle has no lever to report either. */
+                           so a refused angle has no lever to report either -- and the Arm
+                           pair dashes again wherever its family has no line of action. */
                         cell(aoaOk, v->lastSideCpLever); csv << ",";
-                        cell(aoaOk, v->lastSideArm);     csv << ",";
+                        cell(aoaOk && v->lastSideArmValid, v->lastSideArm); csv << ",";
                         cell(aoaOk, v->lastBodyCpLever); csv << ",";
-                        cell(aoaOk, v->lastBodyArm);
+                        cell(aoaOk && v->lastBodyArmValid, v->lastBodyArm);
                         csv << "\n";
                     }
                     points++;

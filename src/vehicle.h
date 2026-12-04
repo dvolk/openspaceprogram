@@ -1194,13 +1194,17 @@ public:
        accumulated per unit q (vehicle.cpp). SideCp= above is dot(r, nose): a station AHEAD
        of the COM, which is what a stability argument adds but is not the length a torque
        was bought with. There is no |Cp| <= Arm relation -- the two agree where the offset
-       lies across the family's force and separate with attitude. Arm reads 0.00 when the
-       family has no single line of action at all (less than half its bill survives as a net
-       force: a couple), which is the same "nothing to divide by" the signed pair already
-       prints. #947's side force acts at the MOUNT, so this is the length the MODELLED force
-       turned about, not the real distributed normal force's (#513). docs/aero.md's
-       "Hull drag" section carries the definition and the measured figures. */
+       lies across the family's force and separate with attitude. lastSideArmValid says the
+       family has a line of action to quote at all (its bill is above the 1e-9 residue
+       floor AND more than half of it survives as a net force); where it does not, [drag]
+       and --aero-sweep DASH the column rather than print 0.00, leaving 0.00 to mean what
+       it says -- this family's torque is nil against its own force. Same precedent as
+       lastStaticValid: surfaces that cancel each other have no margin to quote.
+       #947's side force acts at the MOUNT, so this is the length the MODELLED force turned
+       about, not the real distributed normal force's (#513). docs/aero.md's "Hull drag"
+       section carries the definition and the measured figures. */
     double lastSideArm = 0.0;
+    bool lastSideArmValid = false;
     /* #1097: the hull's BODY LIFT -- the perpendicular force body parts make on
        their own EXPOSED silhouette (drag.h::bodyLiftCdA; the law and its sin cos
        kernel live there; the #947 split is a complementary GATE -- this law acts
@@ -1231,8 +1235,12 @@ public:
        PROJECTED CENTROID (#1106), so on the shipped chined section this is the millimetre
        lever #1369 turns on: 0.00..0.03 m across flight/1097-a's 13 rows, inside the
        section's swept 0.0437 m, where BodyCp= prints +0.00 on most of them. Its floor is
-       on the sum of |bill|, not the signed lastBodyCdA, because that sum can cancel. */
+       on the sum of |bill|, not the signed lastBodyCdA, because that sum can cancel; below
+       the residue floor the column dashes, which is what keeps the two-hull polar's alpha 0
+       row -- BodyCdA 1.7e-16, a residue quotient of 0.15 m -- from quoting a lever out of
+       dust. */
     double lastBodyArm = 0.0;
+    bool lastBodyArmValid = false;
 
     /* #1207: m2 of air-breathing INTAKE THE FLOW ACTUALLY REACHES, summed over this
        hull's engines this pass (each part's authored jet_intake_area x how much of its

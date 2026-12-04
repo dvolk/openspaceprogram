@@ -970,16 +970,21 @@ static void test_body_lift() {
     /* #1373: SideArm, on a rig whose one crossflow vector sits ON the axis. A
        crossflow force is perpendicular to that axis, so its lever IS the station
        SideCp prints and the two columns agree -- the case where the new column adds
-       nothing, pinned as such. The tanker broadside bed agrees the same way on all 24
-       of its rows (SideArm == |SideCp|, max 1.31 m); what separates there is the
-       shipped Arm (0.04 m at t=1.7) from the offset-magnitude formula this replaced
-       (1.48 m). The pair parts company once the family's offsets run partly ALONG its
-       force: test_hull_only_build_answers_the_pair below, and the flight/947-a rows
-       where SideCp -0.19 rides SideArm 0.66 (t=39.8) and -1.82 rides 2.30 (t=59.8). */
+       nothing, pinned as such. The tanker broadside bed agrees the same way on every
+       numeric row its log prints; no count or max is quoted from it because its print
+       gate is wall-clock and both move between runs. What DOES separate there is the
+       shipped Arm (0.042 m on its first row) against the offset-magnitude formula this
+       replaced (1.48 m). The two columns part company once a family's offsets run
+       partly ALONG its force: test_hull_only_build_answers_the_pair below, and the
+       flight/947-a rows where SideCp -0.19 rides SideArm 0.66 (t=39.8) and -1.82 rides
+       2.30 (t=59.8). */
     CHECK_NEAR(b.v->lastSideArm, std::fabs(b.v->lastSideCpLever), 1e-9,
                "on-axis rig: the only crossflow vector sits at the tail's mount and "
                "a crossflow force is perpendicular to that axis, so |Cp| and Arm are "
                "one number");
+    CHECK_TRUE(b.v->lastSideArmValid,
+               "and the family has a line of action to quote: one vector, its whole bill "
+               "surviving as a net force, so the column prints rather than dashes");
 
     /* The kind-count partition, at the mounts: TWO body-lift vectors (pod, shelter),
        ZERO at tail; ONE side vector and it is the aftmost. */
@@ -1464,6 +1469,10 @@ static void test_hull_only_build_answers_the_pair() {
     launch(b);
     fly(b.v, 300.0, 0.0, 0.0);
     CHECK_NEAR(b.v->lastBodyCdA, 0.0, 1e-12, "alpha 0: sin a bills no force yet");
+    CHECK_TRUE(!b.v->lastBodyArmValid,
+               "no lifting bill at all: the Arm has nothing to be the arm OF, so it "
+               "refuses rather than arming a residue (#1373's 1e-9 floor; on shipped "
+               "content flight/1380-b pins the same refusal at BodyCdA 1.7e-16)");
     CHECK_TRUE(b.v->lastStaticValid, "the pair still answers at alpha 0 -- it is a derivative");
     CHECK_REL(b.v->lastLiftSlope, b.v->drag_cd * 0.6 * 0.64, 2e-6,
               "CLa = drag_cd cl vis: the slope of sin a cos a at 0, on the "
@@ -1516,6 +1525,9 @@ static void test_hull_only_build_answers_the_pair() {
        one vector here, hence |r x Fhat|. The two columns then DISAGREE by construction,
        and the size of the disagreement is this rig's geometry, not a second reading. */
     CHECK_TRUE(glm::length(liftF) > 0.0, "the fixture's body-lift force is nonzero");
+    CHECK_TRUE(b.v->lastBodyArmValid,
+               "one lifting vector, so its whole bill is its net force and the family "
+               "has a line of action: the column prints here (0.1928 m), it does not dash");
     CHECK_NEAR(b.v->lastBodyArm, glm::length(liftTau) / glm::length(liftF), 1e-9,
                "BodyArm = |this family's torque| / |this family's force|, over the "
                "vectors the pass recorded for it");

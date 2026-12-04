@@ -4400,9 +4400,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     lastSideCdA = 0.0;
     lastSideCpLever = 0.0;
     lastSideArm = 0.0;
+    lastSideArmValid = false;
     lastBodyCdA = 0.0;
     lastBodyCpLever = 0.0;
     lastBodyArm = 0.0;
+    lastBodyArmValid = false;
     aeroLiftSamples.clear();  // #556: last substep's lift must not be re-billed
     lastControlDeflections.clear();  // a no-air substep reports no steering
     // Fins swing back to neutral whenever this substep produces no steering
@@ -5512,24 +5514,42 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             const double bodyNetF = glm::length(bodyForce);
             assert(sideNetF <= lastSideCdA + 1e-9);
             assert(bodyNetF <= bodyBillAbs + 1e-9);
-            /* The floors. A quotient over a NET force is only a lever while the family has
-               one line of action, so the floor is RELATIVE to what the family billed, not
-               an absolute 1e-9 m2. On the xr2 polar at alpha 0 / beta 0 / rate +1 rad/s
-               the crossflow bills 0.595 m2 and only 0.262 m2 survives as a net force, so
-               2.197 m3 over 0.262 m2 would print 8.39 m of "lever" beside SideCp -1.91.
-               Its rate siblings at alpha 4 and 8 keep their 0.26 m and 0.50 m levers, so
-               the floor removes that row and nothing near it.
-               Measured over the shipped beds and that polar, every row with one line of
-               action puts 0.95..0.995 of its bill into the net force and that one sits at
-               0.44, so half the bill is the line with room on both sides. Reading 0.00
-               there is "no line of action to arm about", the same honesty the signed
-               column already prints -- NOT a claim that the hull is unturned.
+            /* "Armed" means the family has a line of action to quote a lever FOR, and it
+               is the same test for both families: a bill that is more than sum-order dust,
+               and more than half of that bill surviving as a NET force. See the floors note
+               below for the measured bands. */
+            auto armed = [](double billSum, double netF) {
+                return billSum > 1e-9 && netF > 0.5 * billSum;
+            };
+            /* The floors, and why the Arm dashes rather than reading 0.00 when they bite.
+               (a) The same 1e-9 m2 RESIDUE floor the two Cp columns above use. A bill of
+                   sum-order dust arms a quotient of dust: the two-hull polar of
+                   e2e/cases/flight/1380-b bills BodyCdA 1.7e-16 at alpha 0 and that
+                   quotient is 0.15 m -- a lever out of nothing. A RELATIVE floor alone
+                   does not catch this, because a dust bill scales its own threshold down.
+               (b) A RELATIVE floor on top of it: the quotient is over the NET force, and
+                   it is a lever only while the family has one line of action. On the xr2
+                   polar at alpha 0 / beta 0 / rate +1 rad/s the crossflow bills 0.595 m2
+                   and only 0.262 m2 (44%) survives as a net force, so 2.197 m3 over that
+                   prints 8.39 m of "lever" beside SideCp -1.91. Half the bill is the line,
+                   and the line is a judgement rather than a gap in the data. Measured over
+                   EVERY aero pass of three beds, net force over bill: 947-a's 96 214 passes
+                   split 95 151 at 0.95 or better (max 1.0000) / 990 in between / 73 under
+                   half (min 0.041); the tanker broadside bed's 8667 split 8602 / 37 / 28
+                   (min 0.097); that xr2 polar's four unfloored rows sit 0.956..0.970 against
+                   the floored row's 0.440. Substeps fill the continuum and most of them are
+                   never printed, which is exactly why the answer is a DASH and not a number:
+                   0.00 stays reserved for what it means -- this family's torque is nil
+                   against its own force. Same precedent as lastStaticValid: surfaces that
+                   cancel each other have no margin to quote and the log dashes it.
                lastSideCdA is the side family's sum of magnitudes (every term is
                non-negative), which the assert above pins; the body bill is SIGNED and can
                cancel, so its denominator is the separate sum of |bill|. */
-            lastSideArm = (sideNetF > 0.5 * lastSideCdA)
+            lastSideArmValid = armed(lastSideCdA, sideNetF);
+            lastBodyArmValid = armed(bodyBillAbs, bodyNetF);
+            lastSideArm = lastSideArmValid
                 ? (glm::length(sideTorque) / sideNetF) : 0.0;
-            lastBodyArm = (bodyNetF > 0.5 * bodyBillAbs)
+            lastBodyArm = lastBodyArmValid
                 ? (glm::length(bodyTorque) / bodyNetF) : 0.0;
             /* #1207: m2 of air-breathing intake the flow actually reaches on this hull
                this pass -- each engine's authored mouth times its own exposure above.

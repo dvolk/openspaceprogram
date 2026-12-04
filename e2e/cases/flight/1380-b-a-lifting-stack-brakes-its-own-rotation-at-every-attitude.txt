@@ -138,4 +138,11 @@ CHECK all(abs(pos["D"] - neg["D"]) < 0.004 * zero["D"] for neg, zero, pos in zip
 # row bills none, and either sense of the spin bills some.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["SideCdA"] == 0.0
 CHECK all(r["SideCdA"] > 0.0 for r in asweep if r["rate_ask"] != 0.0)
+# #1373's RESIDUE FLOOR, caught on shipped content rather than in a fixture. That alpha 0
+# steady row's BodyCdA is 1.71458782e-16 -- sum-order dust off the projection, not a hull
+# lifting anything -- and its torque-over-force quotient is 0.1506 m, a lever out of
+# nothing. It dashes. The count on the next line is what keeps this from being a dead
+# column: the other 14 rows each lift something and each get a number.
+CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["BodyArm"] is None
+CHECK len([r for r in asweep if r["BodyArm"] is not None]) == 14
 FORBID error:
