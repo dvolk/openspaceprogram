@@ -5806,9 +5806,10 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            polar: CpL +4.72 m against CpLArm 0.178 m). The other thing a station cannot
            say is whether a big pitch bill came from a long lever or a big force. On the
            tanker's posed polar (--sweep-mach=0.25 --sweep-alpha=0,15,30,45,60,75,90
-           --sweep-beta=0) the axial family buys 43..84% of tauP -- 20 238 of the alpha 60
-           row's 28 048 N m -- off a lever of 0.045..0.244 m, because its force is
-           60..86 kN. And at alpha 0 that polar prints CpL +0.2076 m beside a CpLArm of
+           --sweep-beta=0), on its rate-0 rows from alpha 15 up, the axial family buys
+           43..84% of tauP -- 20 238 of the alpha 60 row's 28 048 N m -- off a lever of
+           0.045..0.244 m, because its force is 60..86 kN. And at alpha 0 that polar prints
+           CpL +0.2076 m beside a CpLArm of
            4.25e-11 (0.00 at the row's 2 dp) and tauP 2.5e-06: the bill is real, its pitch
            moment is nil, and the printed 0 says exactly that (#1373's dash-versus-zero
            rule, now on the axial column). Two columns because two

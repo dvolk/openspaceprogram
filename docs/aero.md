@@ -127,7 +127,8 @@ its rules are now false.
 - What the column is *for* is the ledger: `CpLArm × q × drag_cd × Cd × A` is that family's torque,
   exactly at rate 0 — the `1.2` is `drag_cd`'s default, because `Cd=` and `A=` log the raw hull
   product while the force charges `drag_cd ×` them. On the tanker's posed polar (mach 0.25, beta 0,
-  alpha 0..90 in steps of 15) the axial family buys **43..84% of `tauP`** off a 0.045..0.244 m
+  alpha 0..90 in steps of 15), **on its rate-0 rows from alpha 15 up**, the axial family buys
+  **43..84% of `tauP`** off a 0.045..0.244 m
   lever against 60..86 kN of force — 20 238 of the alpha 60 row's 28 048 N m — while that row's
   `CpL +0.0370` forecasts a rounding error. Its alpha 0 row prints `CpL +0.2076` beside
   `CpLArm 4.25e-11` and `tauP 2.5e-06`: #1373's dash rule arriving on the axial column, where a

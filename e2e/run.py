@@ -889,25 +889,33 @@ DRAG_RE = re.compile(
     # the pair above: lastDragAlphaValid dashes both, and each dashes alone off its own
     # lastCpLArmValid / lastFormArmValid when the family has no line of action. Printed
     # last, so every parser written before it keeps matching.
-    r"(?:\s+(?:CpLArm=([-\d.]+) m|CpLArm=-)\s+(?:FormArm=([-\d.]+) m|FormArm=-(?![^\n])))?"
-    # Every column above is optional, so a group that fails does not fail the LINE -- it
-    # stops participating and the match ends early, leaving the rest of the row unread.
-    # That is how a malformed value hides: "SideArm=-nan m" (#1387's Arm tail is what
-    # found it) matches neither the number nor the dash, so SideArm reads as an absence
-    # AND the columns behind it vanish -- while #408's dropped-row guard stays silent,
-    # because the line did match. Planted on every column of a real row this machine
-    # printed (36 columns x {nan, -nan, -inf, +0.05, 1.2e+05, "near"}): 116 of those 162
-    # parsed as a row with a hole in it. So require the match to reach the end of the row
-    # -- no Key= may be left behind -- and give the LAST dash column a dash arm that
-    # refuses a value prefix (`FormArm=-(?![^\n])`, since nothing follows it to be
-    # swallowed and `[-\d.]+` would happily eat the '-' of "-nan"). Same plants now: 151
-    # rows refused, 11 parsed with the bad token captured as a number (a column whose own
-    # class is [-\d.e+]+ takes "+0.05" and "1.2e+05"; an absurd value is the physics'
-    # business, not the parser's), 0 parsed with a hole. A row whose fields this file has
-    # not been extended for now drops entirely, and "printed N lines, the drag parser
-    # read 0" says so out loud. 20 748 unique real rows scraped out of tmp/e2e still
-    # parse, all of them to the same fields as before.
-    r"(?![^\n]*[A-Za-z][A-Za-z0-9_]*=)"
+    r"(?:\s+(?:CpLArm=([-\d.]+) m|CpLArm=-)\s+(?:FormArm=([-\d.]+) m|FormArm=-))?"
+    # No non-space may survive the match: the row is read whole or it is refused. Every
+    # column above is optional, so a group that fails does not fail the LINE -- it stops
+    # participating and the match ends early, leaving the rest of the row unread. That is
+    # how a malformed value hides: "SideArm=-nan m" (#1387's Arm tail is what found it)
+    # matches neither the number nor the dash, so SideArm reads as an absence AND the
+    # columns behind it vanish, while #408's dropped-row guard stays silent because the
+    # line did match. Planted on every plantable column of a real row this machine
+    # printed -- 29 columns x {nan, -nan, -inf, +0.05, 1.2e+05, "near"} = 174 plants,
+    # including the columns whose token there is a bare dash -- the pattern of 2a66d1e9
+    # parsed 116 of them as a row with a hole in it (47 refused, 11 read whole). This one
+    # refuses 163 and reads 11 whole; those 11 are a column whose own class is
+    # [-\d.e+]+ taking "+0.05" or "1.2e+05", and an absurd value is the physics' business,
+    # not the parser's. It also refuses two shapes that both per-column lookaheads tried
+    # and 8ef2dec9's Key=-only tail let through: prose after the last field ("...
+    # FormArm=0.11 m (wind)") and a unit drift on the LAST column ("FormArm=0.11 m2"),
+    # each of which used to parse with text left unread. No column needs a hand-written
+    # dash arm for that, which matters because "printed last" is a temporary property --
+    # the next [drag] field will be appended after FormArm, and 8ef2dec9's
+    # `FormArm=-(?![^\n])` would then have dropped every row whose FormArm dashes.
+    # Against 20 771 unique rows of this shape in this machine's tmp/e2e logs
+    # (2026-12-04): 0 refused, and every capture tuple is byte-identical to the old
+    # pattern's, so the rule costs nothing on rows the game actually prints. What it does
+    # mean is that a new [drag] column has to join this pattern in the same commit that
+    # prints it: the row drops rather than parsing without the new field, and
+    # dropped_unreadable_rows() below is what names such a drop.
+    r"(?![^\n]*\S)"
 )
 # --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the
 # per-force list it billed adds up to the force and torque the ship actually got.
@@ -1302,6 +1310,48 @@ def dropped_nonfinite_rows(rx, printed):
     a number in them is spelled inf or nan (#408). Every row parser is anchored on its
     tag (line_tag), so match() asks the same question finditer does at that offset."""
     return [ln for ln in printed if rx.match(ln) is None and NONFINITE_RE.search(ln)]
+
+
+def dropped_unreadable_rows(rx, printed):
+    """The same question without the inf/nan filter: lines the game printed for this
+    parser that it could not read at all. Only worth asking of a parser written to be
+    all-or-nothing (STRICT_ROW_TAGS), because most parsers deliberately skip shapes
+    their tag also carries -- [force] heads a header row and per-vector rows, and
+    scanning every tag this way reports tens of thousands of rows nobody meant to read.
+    DRAG_RE earned the question (#1387's fourth review pass): its trailing lookahead
+    turns "a column this file cannot read" from a hole into a refused row, which is the
+    right answer but a silent one -- a case whose CHECK walks the surviving rows stays
+    green over a world that lost rows, and dropped_nonfinite_rows() only speaks for rows
+    that spell inf or nan."""
+    return [ln for ln in printed if rx.match(ln) is None]
+
+
+# Parsers whose every printed row is meant to be read, so a refusal is a bug in this
+# file or in the printer and has to be named even when it is not an inf/nan row.
+STRICT_ROW_TAGS = {"[drag]"}
+
+
+def strict_refusal_diag(name, tag, rx, printed, read_n, blown):
+    """The lines naming rows this parser refused for a reason that is NOT inf/nan.
+    Silent for every parser but the all-or-nothing ones (STRICT_ROW_TAGS): most tags
+    carry shapes their parser skips on purpose -- [force] heads a header row and the
+    per-vector rows under it -- and asking this of them names tens of thousands of rows
+    nobody meant to read. A refusal under DRAG_RE is this file's own choice (see its
+    trailing lookahead), so it must be spoken rather than left as a list shorter than
+    the world printed. `blown` is what the inf/nan naming above already said."""
+    if tag not in STRICT_ROW_TAGS:
+        return []
+    unread = [ln for ln in dropped_unreadable_rows(rx, printed) if ln not in blown]
+    out = []
+    for ln in unread[:2]:
+        out.append("%s: the %s parser read %d of the %d %s lines the game printed -- the "
+                   "one below is one it refused outright, so a CHECK over the survivors "
+                   "is walking a shorter list than the world produced: %s"
+                   % (name, name, read_n, len(printed), tag, ln))
+    if len(unread) > 2:
+        out.append("%s: ... %d more %s line(s) refused (%d of %d printed)"
+                   % (name, len(unread) - 2, tag, len(unread), len(printed)))
+    return out
 
 
 def num(s):
@@ -4001,6 +4051,11 @@ def run_case(case):
         if len(blown) > 2:
             diag.append("%s: ... %d more %s line(s) dropped for inf/nan (%d of %d printed)"
                         % (name, len(blown) - 2, tag, len(blown), len(printed)))
+        # The same disagreement when it does not spell inf or nan. Only asked of parsers
+        # that refuse a row rather than parsing it with a hole in it (#1387's fourth
+        # review pass: the trailing lookahead turned "a column this file cannot read"
+        # from a hole into a dropped row, which is right but silent).
+        diag.extend(strict_refusal_diag(name, tag, rx, printed, len(ns[name]), blown))
     # 3d) #860: the UI actions the case scheduled versus the ones the game admitted to.
     # A click that never happened was invisible -- only the 148 cases carrying
     # `FORBID FAILED` turned a missed click red, and then for the wrong reason (the
@@ -4801,9 +4856,9 @@ def self_test():
     # <unit>" nor a bare dash fails its group, the group stops participating, and the
     # match ends early: "SideArm=-nan m" read as "no line of action" AND took BodyArm,
     # CpLArm and FormArm down with it, while #408's dropped-row guard stayed silent
-    # because the line had matched. Planted across all 36 columns of a real row, 116 of
-    # 162 bad tokens parsed as a row with a hole. DRAG_RE now has to reach the end of the
-    # row, so the row drops and "printed N lines, the drag parser read 0" names it.
+    # because the line had matched. Planted across the 29 plantable columns of a real row
+    # (174 plants), the old pattern read 116 of them as a row with a hole. DRAG_RE now
+    # has to consume the whole row, so the row drops and the runner names the drop.
     good_drag_row = ("[drag] t=1.00s alt_asl=70000.0 m rho=1.2 kg/m3 |v|=241.0 m/s "
                      "|F|=1169932.0 N |tau|=100.0 Nm Cd=0.88 A=19.0 m2 AoA=2.0 deg "
                      "Chute=0.00 m2 Induced=0.10 m2 Beta=1.0 deg CpL=4.40 m "
@@ -4838,6 +4893,63 @@ def self_test():
     # runner names, not a hole.
     if DRAG_RE.match(good_drag_row + " NewestColumn=1.0") is not None:
         fails.append("DRAG_RE read a [drag] row carrying a column it does not know")
+    # "Consume the row" rather than "leave no Key= behind", pinned on the two shapes
+    # where those rules differ and where 8ef2dec9's Key=-only tail let text go unread:
+    # prose after the last field, and a unit drift on the LAST field -- the plausible
+    # printer bug in this neighbourhood, and the reason 8ef2dec9 hand-tightened the
+    # FormArm dash arm. That tightening is gone, and these two pins are what replaced it.
+    if DRAG_RE.match(good_drag_row + " (wind)") is not None:
+        fails.append("DRAG_RE read a [drag] row carrying trailing prose")
+    if DRAG_RE.match(good_drag_row.replace("FormArm=0.05 m", "FormArm=0.05 m2", 1)) is not None:
+        fails.append("DRAG_RE read a [drag] row whose last column drifted its unit")
+    # The relaxed FormArm dash arm still has to read a bare dash, with nothing after it.
+    bare = good_drag_row.replace("FormArm=0.05 m", "FormArm=-", 1)
+    if DRAG_RE.match(bare) is None:
+        fails.append("the bare-dashed FormArm row stopped parsing")
+    # And the day a new column lands has to look like this: this file gains a group for
+    # it, and a row whose FormArm dashes still parses -- WITH CpLArm intact. 8ef2dec9's
+    # `FormArm=-(?![^\n])` failed this test: its dash arm demanded end of line, so the
+    # whole Arm tail group stopped participating (46 real rows end "CpLArm=- FormArm=-").
+    # Asking only whether the row matched cannot see that, because dropping an optional
+    # tail still matches -- so the pin asks for the captured CpLArm.
+    cpl_at = DRAG_RE.pattern.index("CpLArm=(")
+    cpl_group = 1 + DRAG_RE.pattern[:cpl_at].count("(") - DRAG_RE.pattern[:cpl_at].count("(?")
+    extended = re.compile(DRAG_RE.pattern.replace(
+        r"(?![^\n]*\S)", r"(?:\s+Newest=([-\d.]+) m)?(?![^\n]*\S)"))
+    if extended.match(bare + " Newest=1.0 m") is None \
+            or extended.match(bare + " Newest=1.0 m").group(cpl_group) != "0.09":
+        fails.append("a dashed FormArm stopped parsing (or took CpLArm down with it) once "
+                     "a column followed it")
+    if extended.match(good_drag_row + " Newest=1.0 m") is None:
+        fails.append("a numbered FormArm stopped parsing once a column followed it")
+    # And the refusal must not be silent. #408's naming only speaks for inf/nan rows, so
+    # the finite garbage above -- "Profile=abc m2" -- used to vanish without a word.
+    if dropped_nonfinite_rows(DRAG_RE, [good_drag_row,
+                                        good_drag_row.replace("Profile=0.30 m2",
+                                                              "Profile=abc m2", 1)]) != []:
+        fails.append("dropped_nonfinite_rows() claimed a finite malformed [drag] row")
+    if dropped_unreadable_rows(DRAG_RE, [good_drag_row,
+                                         good_drag_row.replace("Profile=0.30 m2",
+                                                               "Profile=abc m2", 1)]) \
+            != [good_drag_row.replace("Profile=0.30 m2", "Profile=abc m2", 1)]:
+        fails.append("dropped_unreadable_rows() missed a finite malformed [drag] row")
+    # And the naming that goes with it. Three things have to hold at once: the finite
+    # malformed row gets a line, the inf/nan row is not named twice (the guard above
+    # already spoke for it), and a parser that is NOT all-or-nothing stays quiet about
+    # the shapes it skips on purpose -- [force]'s per-vector rows, [grndlog]'s wheel
+    # rows, tens of thousands of lines no case asked about.
+    bad_fin = good_drag_row.replace("Profile=0.30 m2", "Profile=abc m2", 1)
+    bad_nan = good_drag_row.replace("q=4945.38 Pa", "q=nan Pa", 1)
+    named = strict_refusal_diag("drag", "[drag]", DRAG_RE,
+                                [good_drag_row, bad_fin, bad_nan], 1, [bad_nan])
+    if len(named) != 1 or bad_fin not in named[0]:
+        fails.append("strict_refusal_diag() did not name the refused finite [drag] row "
+                     "(%r)" % (named,))
+    if strict_refusal_diag("orbinfo", "[orbinfo]", ORBINFO_RE, [bad_fin], 0, []) != []:
+        fails.append("strict_refusal_diag() spoke for a parser that is not all-or-nothing")
+    if strict_refusal_diag("drag", "[drag]", DRAG_RE, [good_drag_row, bad_nan], 1,
+                           [bad_nan]) != []:
+        fails.append("strict_refusal_diag() repeated an inf/nan row #408's naming covers")
     dash_orb = good_orb.replace("prg=8.48935 deg rtg=171.511 deg", "prg=- rtg=-")
     orow = parse_orbinfo(dash_orb)
     if len(orow) != 1 or orow[0]["prg"] is not None or orow[0]["rtg"] is not None:
@@ -5210,10 +5322,12 @@ def self_test():
           "compare_runs() ignores only the process's own timing and names both a "
           "world-row disagreement and a run that came back short; the CHECK "
           "allowlist carries sorted/tuple/range and still refuses "
-          "open/exec/__import__; a [drag] row that misspells any of its 36 columns "
-          "(nan, -nan, -inf, +0.05, a word, a column this file does not know) is refused "
-          "whole rather than parsed with a hole where that column and everything after "
-          "it used to be; "
+          "open/exec/__import__; a [drag] row that misspells any of its plantable "
+          "columns (nan, -nan, -inf, +0.05, a word, a column this file does not know) is "
+          "refused whole rather than parsed with a hole where that column and everything "
+          "after it used to be, that refusal is named to the case rather than left as a "
+          "shorter row list, and the row's own dash columns still parse -- before and "
+          "after a column is appended after them; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
           "legend not mistakable for a case")
