@@ -44,7 +44,7 @@
 # catalogue with body_lift authored on families that do not have it yet, which is R1's
 # coverage work and not something this run can honestly assert.
 NAME a-posed-polar-asked-to-turn-reads-its-own-damping
-CLAIM --aero-sweep with --sweep-rate over the unwinged heavy_asp stack brakes its own rotation at both zero and 45 deg angle of attack: dtauP/drate is negative at each angle and the two slopes agree within 2%, the pitch moment is exactly odd in the rate while the drag is exactly even and higher than the steady row, and a 0.2 rad/s spin wakes 39 ledger forces and 227 N of lift on a hull that books one force and zero lift flying straight.
+CLAIM --aero-sweep with --sweep-rate over the unwinged heavy_asp stack brakes its own rotation at both zero and 45 deg angle of attack: dtauP/drate is negative at each angle and the two slopes agree within 2%, the pitch moment is exactly odd in the rate while the drag is exactly even and higher than the steady row, and a 0.2 rad/s spin wakes 39 ledger forces and 227 N of lift on a hull that books one force and zero lift flying straight -- and on those spinning rows the crossflow family DASHES its Arm (4.25 m2 billed, 74 485 N m, no line of action) while the axial family numbers 0.072 m beside a 5.79 m station, up from 3.59e-11 m at rate 0.
 KIND invariant
 ARGS --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=0,45 --sweep-rate=-0.2,0,0.2 --sweep-out pin_rate_polar.csv --no-paint
 EXPECT [asweep] hull="heavy_asp" body=Kerbin
@@ -83,4 +83,21 @@ CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["L"] < -100.0
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["L"] > 100.0
 CHECK abs(first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["L"] + first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["L"]) < 1e-4
+# WHICH FAMILY CAN BE MULTIPLIED BACK INTO THAT TORQUE. A 0.2 rad/s spin bills this hull
+# 4.2476 m2 of crossflow -- real force, and 74 485 N m of pitch with the sign flipped by the
+# spin's direction -- and the row DASHES SideArm: the swept parts push against each other, so
+# there is no single line of action to quote, and 1373's rule is to print nothing rather than
+# a quotient over a net force that is cancelling (#1373 caught one such row arming about
+# nothing at 8.39 m). SideCp= still numbers itself, because a STATION survives the cancellation
+# that a LEVER cannot. Same rows, the axial family numbers both: CpL 5.79299928 m of station
+# against a 0.0720566077 m lever. So of the two families this row's torque is split between,
+# only one of them has a column that times its bill reproduces its share.
+CHECK all(r["SideCdA"] > 4.0 and r["SideArm"] is None and r["SideCp"] is not None and abs(r["tauP"]) > 40000.0 for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] != 0.0)
+CHECK all(r["CpL"] > 5.0 and 0.05 < r["CpLArm"] < 0.1 and r["CpLArm"] == r["FormArm"] for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] != 0.0)
+# AND THE AXIAL LEVER IS BOUGHT ENTIRELY BY THE RATE: at rate 0 the same pose prints
+# 3.59e-11 m -- not a dash, a reading, "this family levers nothing against its own force" --
+# against 0.0720566077 m at either spin direction. That difference, per rad/s, IS the hull's
+# rate damping in a column that can be subtracted, which is what #1369/#1380 have had to
+# infer from a decaying oscillation until now.
+CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["CpLArm"] < 1e-9
 FORBID error:

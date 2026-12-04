@@ -1,0 +1,93 @@
+# #1387's other bed: the shipped tanker, whose hull IS the whole ship.
+#
+# flight/1387-a pins the head-on corner on the XR-2, where the axial STATION (CpL=,
+# FormCp= -- dot(r, nose), metres ahead of the COM) runs 26x the axial LEVER (CpLArm=,
+# FormArm= -- that family's |torque| over its own |force|, which is what #1373 built for
+# the other two aero families). This bed exists because the ratio between a station and a
+# lever is not a constant of the aero law -- it is a statement about the POSE -- and
+# because the first cut of this feature (d721f238, 2026-12-04) cited exactly this hull in
+# the wrong corner. Its comments said the tanker's BROADSIDE bed is where CpL and the
+# lever part company. Measured, dead broadside they are the same length to nine digits:
+#   alpha 90, rate 0:  CpL -0.0454170723   CpLArm 0.0454170723     (equal, sign aside)
+# with the nose across the flow, dot(r, nose) IS the offset across the flow line, so the
+# station and the lever measure the same thing. The divergence is HEAD-ON:
+#   alpha  0, rate 0:  CpL +0.207553323    CpLArm 4.24992781e-11   (station 5e9x the lever)
+#   alpha 60, rate 0:  CpL +0.0370147083   CpLArm 0.243918378      (lever 6.6x the station)
+# Both corners are pinned below, because a correction that lives only in prose is the same
+# mistake waiting for the next reader.
+#
+# WHY THIS HULL. A ship with no lifting or steering surface bills the two axial families as
+# one number: every row of this polar prints Profile=0.000, CpL == FormCp and CpLArm ==
+# FormArm bit-for-bit. That is worth pinning for its own sake (a reader who sees 0.2439 in
+# both columns should know it means "no planform bill to split them", not "the split
+# happens to be nil"), and it is what makes the ledger below clean: CpLArm x q x 1.2 x Cd x
+# A -- the 1.2 is --drag-cd's default, since Cd=/A= print the RAW hull product while the
+# force charges drag_cd x them (src/vehicle.h:899; e2e/aoa_polar.py spells the same number
+# as DRAG_CD) -- is the whole ship's axial torque, with no second family to add. It closes
+# to 43..84% of tauP on the rate-0 rows from alpha 15 up, off a lever of 0.045..0.244 m
+# against 60..86 kN of axial force. On the XR-2's rows the same product buys 5..48%; here
+# the hull is the whole airframe, so the family is the pitch.
+#
+# THE RATE ROWS, on a hull that has nothing but a hull. At alpha 0 the tanker is symmetric
+# in the flow: tauP reads 0.00 and the axial lever reads 4.25e-11 -- a printed number, not
+# a dash, because the family bills force and levers literally nothing against it (#1373's
+# rule that a printed zero is a reading). Pose the same alpha at 2 rad/s and the row buys
+# -1251.6 N m of pitch out of nowhere the station can see: CpL stays +0.207553323 and the
+# lever moves to 0.00111003 m. That is #486's hull rate damping arriving, and the column
+# that can be SUBTRACTED between two rows is the one that shows it.
+#
+# MUTATION, run rather than imagined (2026-12-04, this file's own pins):
+#  - CpLArm made into the station it replaces (`lastCpLArm = fabs(lastCpLever)`): FIVE pins
+#    red -- the head-on pin (a 4.25e-11 lever becomes 0.21), the lever-band pin (0.2076 is
+#    outside 0.04..0.25), the outruns-the-station pin, the ledger band (the share lands at
+#    1.9 where the row buys 72%) and the one-family pin, because CpLArm stops equaling
+#    FormArm on a hull that has no second family. GREEN, and correctly so: the broadside
+#    pin (at alpha 90 the station and the lever really are one length), Profile=, and the
+#    two rate-row pins. That is what the broadside pin is FOR -- it states a property of the
+#    pose, so it must not react to a swapped column -- and it is why the head-on pins here
+#    and in 1387-a are the ones that catch the substitution.
+#  - the planform accumulation dropped from the Form set: NOTHING red here, and that is the
+#    honest answer for this hull. Profile=0.000 on every row, so FormArm has no planform
+#    force to lose. The split is pinned on the XR-2 bed and on the mixed-ship benches in
+#    tests/test_aerosweep.cpp; this bed deliberately cannot see it, which is worth saying
+#    out loud rather than leaving a reader to assume coverage.
+NAME a-hull-that-is-the-whole-shape-bills-one-axial-family
+CLAIM On a posed polar of a hull with no lifting or steering surface, CpL==FormCp and CpLArm==FormArm on every row (Profile 0.000, so there is no planform family to split them); head-on the axial lever is nil (4.25e-11 m) against a +0.2076 m station and a 0.00 tauP, while the same alpha posed at 2 rad/s buys -1251.6 N m; off the head-on corner the lever outruns the station (0.244 m against 0.037 m at alpha 60); and dead broadside the two are the same length to nine digits, which is the corner the first cut of this feature wrongly cited as the diverging one.
+KIND invariant
+ARGS --startship broad,res/ships/tanker.json,Kerbin,flying-low --aero-sweep
+ARGS --sweep-mach=0.25 --sweep-alpha=0,15,30,45,60,75,90 --sweep-beta=0 --sweep-rate=0,2 --sweep-out tanker_axial.csv --no-paint
+EXPECT [asweep] hull="broad" body=Kerbin
+EXPECT 14 points
+EXPECT rate=[0,2]
+FILE sweeps/tanker_axial.csv "alpha_ask,beta_ask" "CpL,FormCp" "CpLArm,FormArm"
+FORBID error:
+CHECK len(asweep) == 14
+# ONE FAMILY, NOT TWO: no surface on this hull pays planform drag, so the union's axial
+# family and the form family are the same set. A reader who finds 0.243918378 in both
+# columns needs to know which of the two reasons applies, and Profile= is the one that says
+# it. Pinned on every row, so a part that grew an aero anchor quietly splits them and this
+# case says so rather than the numbers drifting apart unnoticed.
+CHECK all(r["Profile"] == 0.0 for r in asweep)
+CHECK all(r["CpL"] == r["FormCp"] and r["CpLArm"] == r["FormArm"] for r in asweep)
+# HEAD-ON: the station reads 0.2076 m of weathervane and the family levers literally
+# nothing -- 4.25e-11 m, numbered rather than dashed, because the bill and the net force
+# are both real and the quotient is genuinely zero (#1373's other half). tauP agrees: 0.00.
+CHECK all(r["CpL"] > 0.2 and abs(r["CpLArm"]) < 1e-6 and abs(r["tauP"]) < 1.0 for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0)
+# THE RATE ROW BUYS WHAT THE STATION CANNOT SEE: same alpha, same mach, 2 rad/s. CpL is
+# the same +0.207553323 m to the last digit and the row now pitches at -1251.6 N m, with
+# the lever at 0.00111003 m. Two rows, one subtraction, and the hull's own damping is the
+# difference -- which is the measurement #1369/#1380 have been inferring from a decaying
+# oscillation.
+CHECK abs(first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 2.0])["tauP"]) > 1000.0
+CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 2.0])["CpLArm"] > 5e-4
+# THE LEDGER, where one q covers the family (rate 0). The share is wide on purpose: a retune
+# of the hull's cd moves tauP and this ratio with it, and the point being pinned is that the
+# axial family is most of the row rather than a rounding error, not its exact percentage.
+CHECK all(0.35 < abs(r["CpLArm"] * r["q"] * 1.2 * r["Cd"] * r["A"] / r["tauP"]) < 0.95 for r in asweep if r["rate_ask"] == 0.0 and r["alpha_ask"] >= 15.0)
+CHECK all(0.04 < r["CpLArm"] <= 0.25 for r in asweep if r["rate_ask"] == 0.0 and r["alpha_ask"] >= 15.0)
+# AND THE GAP CHANGES DIRECTION WITH THE POSE. Head-on it is 5e9x the wrong way (pinned
+# above); from alpha 45 to 75 the lever is longer than the station that was meant to
+# explain the moment (1.27x, 6.6x, 4.3x); at alpha 90 they are the same length. A case that
+# pinned "lever << station" across a whole polar would have been wrong by alpha 30 already.
+CHECK all(r["CpLArm"] > abs(r["CpL"]) for r in asweep if r["rate_ask"] == 0.0 and r["alpha_ask"] >= 45.0 and r["alpha_ask"] <= 75.0)
+CHECK all(abs(abs(r["CpL"]) - r["CpLArm"]) < 1e-3 for r in asweep if r["alpha_ask"] == 90.0 and r["rate_ask"] == 0.0)

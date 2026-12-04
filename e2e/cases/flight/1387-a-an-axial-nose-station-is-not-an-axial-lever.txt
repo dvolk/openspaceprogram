@@ -41,9 +41,19 @@
 # So a reader holding CpL=+4.72 m and the hull's 60 kN of axial bill would forecast a
 # weathervane moment that is really 5% of the row's pitch -- and would miss the half of the
 # pitch that a 2 rad/s rate buys. On the tanker's polar the same product buys 43..84% of
-# tauP off a 0.048..0.244 m lever; at its alpha 0 row CpL reads +0.2076 m beside a
-# CpLArm of 0.000000000 and a tauP of 0.00, which is #1373's other half: a printed zero
-# that means literally "this family's torque is nil against its own force", not an absence.
+# tauP off a 0.045..0.244 m lever (its rate-0 rows from alpha 15 up, against 60..86 kN of
+# axial force); at its alpha 0 row CpL reads +0.2076 m beside a CpLArm of 4.24992781e-11
+# and a tauP of 0.00, which is #1373's other half: a printed zero that means literally
+# "this family's torque is nil against its own force", not an absence. flight/1387-b is that
+# bed, pinned.
+#
+# HOW FAR THE GAP PINS REACH. "Lever well under half the station" is a property of the
+# head-on poses this polar poses, not of the law: as the pose turns broadside the sweep term
+# stops being the odd one out and CpLArm walks back toward CpL, meeting it at alpha 90
+# (-0.0454170723 and +0.0454170723 on the tanker). So the gap CHECKs below name the poses
+# they speak for instead of a bare all(), and 1387-b pins the corner where the inequality
+# reverses. Widening --sweep-alpha here without re-reading that would be a false failure,
+# and a bare all() would have been wrong by alpha 30.
 #
 # MUTATION, run rather than imagined (2026-12-04, on this file's own pins, with
 # tests/test_aerosweep.cpp beside them):
@@ -93,23 +103,37 @@ CHECK len(set(r["CpL"] for r in asweep if r["alpha_ask"] == 0.0)) == 1
 CHECK first([r for r in asweep if r["alpha_ask"] == 10.0 and r["rate_ask"] == 4.0])["CpLArm"] > 2.0 * first([r for r in asweep if r["alpha_ask"] == 10.0 and r["rate_ask"] == 0.0])["CpLArm"]
 CHECK all(r["CpLArm"] is not None and r["FormArm"] is not None and r["CpLArm"] > r["FormArm"] for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0)
 # THE GAP ITSELF: no row of this polar levers even half as far as its own station claims,
-# measured from the same force. The margin is deliberate -- the smallest ratio here is 0.272
-# over 2.9213, under a tenth -- so a column that quietly became the station goes red while a
-# retune of the hull's cd does not.
-CHECK all(r["CpLArm"] < 0.5 * r["CpL"] for r in asweep)
-CHECK all(r["FormArm"] < 0.5 * r["FormCp"] for r in asweep)
+# measured from the same force. The margins are measured, not guessed -- the widest ratio on
+# these eight rows is FormArm 0.5359 over FormCp 2.3542 (0.228), and for CpLArm it is 0.6287
+# over 2.9213 (0.215) -- so a column that quietly became the station, ratio 1.0, goes red with
+# a factor 4 to spare, while a retune of the hull's cd moves both sides together and does not.
+# abs() because a station is signed and a lever is not: CpL= and FormCp= go negative once the
+# cp sits behind the COM, and comparing a signed station to a positive lever is a comparison of
+# signs, not of lengths. Scoped to the poses this claim is about (see HOW FAR THE GAP PINS
+# REACH above).
+CHECK all(r["CpLArm"] < 0.5 * abs(r["CpL"]) for r in asweep if r["alpha_ask"] <= 10.0 and r["rate_ask"] <= 4.0)
+CHECK all(r["FormArm"] < 0.5 * abs(r["FormCp"]) for r in asweep if r["alpha_ask"] <= 10.0 and r["rate_ask"] <= 4.0)
 # AND THEY ARE NOT ONE COLUMN: the union's axial force acts at cp; FormArm's family is that
 # force plus every surface's planform bill at its mount. Measured 0.178 against 0.113 on
 # the alpha 0 / rate 0 row, with Profile= 0.316 m2 of planform paying between them.
 CHECK any(abs(r["CpLArm"] - r["FormArm"]) > 0.02 for r in asweep if r["Profile"] > 0.1)
 # THE LEDGER, at the rows where one q covers the family: CpLArm x q x drag_cd x Cd x A is
-# the hull's axial torque. Head-on it is 5% of the row's pitch (0.05 ceiling below) even
-# though CpL says 4.72 m of station; at 2 rad/s it is over a third. 1.2 is --drag-cd's
-# default (src/vehicle.h:939, "Cd= print the RAW hull product while the force charges
-# drag_cd x them").
+# the hull's axial torque. Measured 0.0496 head-on and 0.0950 at alpha 10, pinned below 0.15
+# -- so a reader holding CpL=+4.72 m would forecast a weathervane moment twenty times the one
+# that row pays. 1.2 is --drag-cd's default (src/vehicle.h:939: "Cd= print the RAW hull
+# product while the force charges drag_cd x them"; e2e/aoa_polar.py spells the same constant
+# as DRAG_CD). The second pin is NOT an identity: a rate row divides each part by the q at its
+# own mount (#483) while the CSV prints one COM q, so read it as an estimate -- measured 0.6047
+# and 0.4825 with 0.35 as the floor, which is slack enough to survive that error and still
+# refuse a family that levers nothing.
 CHECK all(abs(r["CpLArm"] * r["q"] * 1.2 * r["Cd"] * r["A"] / r["tauP"]) < 0.15 for r in asweep if r["rate_ask"] == 0.0)
 CHECK all(abs(r["CpLArm"] * r["q"] * 1.2 * r["Cd"] * r["A"] / r["tauP"]) > 0.35 for r in asweep if r["alpha_ask"] == 10.0 and r["rate_ask"] >= 2.0)
-# THE ABSURDITY CEILING: no row of a shipped hull's polar levers further out than the hull
-# is long. The measured maximum is 0.770 m; the row #1373 caught arming about nothing
-# reached 8.39 m, and a station read as a lever would land at 4.72 m here.
-CHECK all(r["CpLArm"] <= 4.0 and r["FormArm"] <= 4.0 for r in asweep)
+# THE ABSURDITY CEILING, on the rows this law is quoted for: no rate-0 or modest-rate row of a
+# shipped hull's polar levers further out than the hull is long. Measured 0.178 at rate 0 and
+# 0.770 at rate 4 here; the row #1373 caught arming about nothing reached 8.39 m, and a station
+# read as a lever would land at 4.72 m. Scoped to rate <= 4 on purpose: the lever is not a
+# bounded quantity across the rate axis -- at 8, 16 and 32 rad/s this same pose reads 1.632,
+# 2.891 and 3.994 m, converging on the 4.719 m station as the w x r flow at cp swamps the free
+# stream -- so an unscoped ceiling is a statement about how far the sweep probe was pushed, not
+# about the law, and 0.005 m under the bar at rate 32 is a pin waiting to twitch.
+CHECK all(r["CpLArm"] <= 4.0 and r["FormArm"] <= 4.0 for r in asweep if r["rate_ask"] <= 4.0)

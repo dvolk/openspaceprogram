@@ -119,30 +119,64 @@ its rules are now false.
   **along the flow**, so `dot(r, nose)` is the part of the offset that produces no moment at all:
   the xr2's posed polar reads `CpL +4.72 m` against `CpLArm 0.178` (and `FormCp 3.77` against
   `FormArm 0.113`). The station is also blind to the rotation it is usually invoked for — hold
-  alpha at 0 and `CpL` is the same `4.7189026` m at rate 0, 1, 2 and 4 rad/s, while the lever runs
-  0.178 → 0.770 m and `tauP` runs −12 758 → −56 651 N m. That growth is #486's hull damping: the
+  alpha at 0 and `CpL` is the same `4.7189026` m at rate 0, 1, 2 and 4 rad/s, while the lever
+  reads 0.178, 0.062, 0.301, 0.770 m (not monotone in the rate) and `tauP` runs −12 758 →
+  −56 651 N m. That growth is #486's hull damping: the
   cp sits 4.7 m off the COM, so a pitch rate carries it through the air at 4.7 m/s per rad/s and
   tilts the flow the hull is struck in.
 - What the column is *for* is the ledger: `CpLArm × q × drag_cd × Cd × A` is that family's torque,
-  exactly at rate 0. On the tanker's posed polar (mach 0.25, beta 0) the axial family buys
-  **43..84% of `tauP`** off a 0.048..0.244 m lever against 60..83 kN of force — 20 238 of the
-  alpha 60 row's 28 048 N m — while that row's `CpL +0.0370` forecasts a rounding error. Its
-  alpha 0 row prints `CpL +0.2076` beside `CpLArm 0.000000000` and `tauP 0.00`: #1373's dash rule
-  arriving on the axial column, where a printed zero is a reading rather than an absence.
+  exactly at rate 0 — the `1.2` is `drag_cd`'s default, because `Cd=` and `A=` log the raw hull
+  product while the force charges `drag_cd ×` them. On the tanker's posed polar (mach 0.25, beta 0,
+  alpha 0..90 in steps of 15) the axial family buys **43..84% of `tauP`** off a 0.045..0.244 m
+  lever against 60..86 kN of force — 20 238 of the alpha 60 row's 28 048 N m — while that row's
+  `CpL +0.0370` forecasts a rounding error. Its alpha 0 row prints `CpL +0.2076` beside
+  `CpLArm 4.25e-11` and `tauP 2.5e-06`: #1373's dash rule arriving on the axial column, where a
+  printed zero is a reading rather than an absence. Away from rate 0 the product stops being an
+  identity: a rate row divides each part by the q at its own mount (#483), while the CSV prints one
+  COM `q`, so `flight/1387-a`'s rate-row share pins are quoted against that `q` and are estimates
+  with tens-of-percent slack, not closures.
 - A hull with no lifting or steering surface bills the two axial families as one, so `CpLArm` and
-  `FormArm` print the same number (tanker: `0.243918378` both); the xr2's wings' planform bill
-  splits 0.178 from 0.113. For this pair the **relative** floor can only bite through the sweep:
-  at one flow every axial force lies along the same line, so the family's net force *is* its bill
-  sum (ratio exactly 1, pinned on a non-rotating bench).
+  `FormArm` print the same number (tanker: `0.243918378` both, and `CpL == FormCp` bit-for-bit on
+  every row — `flight/1387-b`); the xr2's wings' planform bill splits 0.178 from 0.113. For this
+  pair the **relative** floor can only bite through the sweep: at one flow every axial force is
+  PARALLEL (their mutual offset is what turns them), so the family's net force *is* its bill sum —
+  pinned on a non-rotating bench in `tests/test_aerosweep.cpp`, where the mixed-ship rig's hull
+  family measures 4 300 N summed with sign and 4 300 N summed as magnitudes, and the
+  union-plus-planform family 7 069 N both ways.
+- The ratio between an axial station and an axial lever is a property of the POSE, not of the law,
+  and the first cut of #1387 got that backwards in four files — it cited the tanker's *broadside*
+  bed as where CpL and the lever part company. Measured, dead broadside they are the same length
+  (`CpL −0.0454170723` against `CpLArm 0.0454170723`): with the nose across the flow,
+  `dot(r, nose)` *is* the offset across the flow line. Head-on the tanker prints station 0.2076 m
+  against lever 4.25e-11, and at alpha 45..75 the lever is the longer one (0.164/0.244/0.157 m
+  against 0.129/0.037/0.037 m). So every gap pin names the poses it speaks for; `flight/1387-b`
+  pins the equality, the reversal and the one-family identity, and its mutation record says out
+  loud that this bed cannot see the planform split (Profile=0 on every row) — the xr2 bed can.
 - `flight/1387-a` pins the polar side — the 26× gap, a `CpL` that does not move across four rate
-  rows, a lever that more than doubles by rate 4, the ledger at 5% head-on and 48% at 2..4 rad/s,
-  and the same 4 m ceiling — and `tests/test_aerosweep.cpp` recomputes both columns from
+  rows, a lever that more than doubles by rate 4, the ledger at 5.0% head-on (0.0496 measured) and
+  48..60% at 2..4 rad/s at alpha 10, and a 4 m ceiling — scoped where each claim belongs, since
+  none of them is pose-free. `tests/test_aerosweep.cpp` recomputes both columns from
   `lastForceVecs` kinds `kForceDrag`/`kForceSurfDrag` rather than from a second estimate of them.
   Three mutations run against those pins: `CpLArm` made into the station (4 pins + 7 unit pins
   red); the planform bill dropped from `FormArm`'s family (exactly the two "not one column" pins
   + 2 unit); the hull's axial moment arm dropped (the column prints 0.00 everywhere — the rate,
   ledger and `CpLArm > FormArm` pins red, both station pins green, which is what says the station
   pins are not what carries the damping story).
+- The lever does not run away with the rate, it converges: on the xr2 at alpha 0 it reads 0.178 /
+  0.770 / 1.632 / 2.891 / 3.994 m at 0 / 4 / 8 / 16 / 32 rad/s. At 32 rad/s the sweep flow at cp
+  (4.7 m × 32 = 151 m/s against a ~100 m/s free stream) swamps the free stream, so each part's
+  axial force points along `w × r` and the lever walks back toward the station it had left —
+  which is the same reason it agrees with the station broadside, and why `CpLArm ≤ 4 m` is pinned
+  on rows at rate ≤ 4 rather than across any ladder. 32 rad/s is five revolutions a second; no
+  flown hull gets there, and the row is a law probe, not a flight condition.
+- The harness half of #1387: `e2e/run.py`'s `[drag]` row regex now refuses a line where any metre
+  column (`CpL`, `FormCp`, `SM`, `SideCp`, `BodyCp`, and the four `*Arm`s) spells neither
+  `number m` nor a bare dash. Before that, `SideArm=-nan m` matched the *dash* arm of an optional
+  group — and since every tail group is optional, it took `BodyArm`, `CpLArm` and `FormArm` down
+  with it, so a case pinning `d.get("sidearm") is None` agreed with a blow-up it was written to
+  refuse. Refusing the line is the shape #408's dropped-row guard already names; `--self-test`
+  plants all six misspellings (`-nan`, `+0.05`, `nan`, `-inf`, `near`, `1.2e+05`) and goes red if
+  the guard is deleted.
 
 ### Control surfaces: deflection only, and they pay
 

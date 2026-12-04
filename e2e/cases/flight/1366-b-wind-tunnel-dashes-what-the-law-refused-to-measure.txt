@@ -23,7 +23,7 @@
 # of neighbours to notice against, and a `0` in ClA reads as "this airframe has no lift
 # slope" -- a claim about the hull -- where the truth is "I could not score the flow".
 NAME wind-tunnel-dashes-what-the-law-refused-to-measure
-CLAIM --aero-sweep at a flow the law cannot score writes "-" for exactly the cells the pass refused (aoa, beta, Cd, A, SideCdA, BodyCdA, CpL) and keeps numbers for the bills the parts paid outside that gate (Profile, Induced, CLa, SM, FormCp), which still move with the asked alpha.
+CLAIM --aero-sweep at a flow the law cannot score writes "-" for exactly the cells the pass refused (aoa, beta, Cd, A, SideCdA, BodyCdA, CpL, and since #1373/#1387 the six station/lever columns SideCp, SideArm, BodyCp, BodyArm, CpLArm, FormArm) and keeps numbers for the bills the parts paid outside that gate (Profile, Induced, CLa, SM, FormCp), which still move with the asked alpha.
 KIND invariant
 ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep --sweep-mach=1e-5 --sweep-alpha=0,6 --sweep-out tiny_polar.csv --no-paint
 EXPECT 2 points
@@ -34,6 +34,13 @@ CHECK all(r["Cd"] is None and r["A"] is None for r in asweep)
 CHECK all(r["SideCdA"] is None and r["BodyCdA"] is None and r["CpL"] is None for r in asweep)
 CHECK all(r["Profile"] is not None and r["Induced"] is not None for r in asweep)
 CHECK all(r["CLa"] is not None and r["SM"] is not None and r["FormCp"] is not None for r in asweep)
+# AND THE LEVER COLUMNS DASH WITH THE ANGLE, even the one whose force survives it. #1373's
+# SideCp/SideArm/BodyCp/BodyArm and #1387's CpLArm/FormArm all write "-" here. FormArm is the
+# instructive one: the surfaces' planform force IS applied outside the alpha gate -- the two
+# lines above show Profile= and FormCp= numbering themselves -- so its dash is the writer's
+# choice, not an empty family. A lever quoted about a flow the pass refuses to score is the
+# number that gets multiplied back into a torque nobody billed.
+CHECK all(r["SideCp"] is None and r["SideArm"] is None and r["BodyCp"] is None and r["BodyArm"] is None and r["CpLArm"] is None and r["FormArm"] is None for r in asweep)
 CHECK all(r["Chute"] is not None for r in asweep)
 CHECK all(r["q"] is not None and r["q"] > 0 and r["rho"] is not None and r["rho"] > 0 for r in asweep)
 CHECK all(r["airA"] is not None and r["airA"] > 0 and r["mach_read"] is not None for r in asweep)

@@ -741,7 +741,23 @@ GEAR_RE = re.compile(
     r"(?:\s+refused=(\w+))?"
 )
 DRAG_RE = re.compile(
-    r"\[drag\]\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
+    r"\[drag\]"
+    # A dash in this row means "there is no reading", never "the reading is 0" (#560,
+    # #726), and the two-arm groups that spell it are only safe while the NUMERIC arm
+    # cannot match a dash by accident -- the fields with a trailing unit get that for free,
+    # which is why T=/p=/a=/Mach=/Ld= below need digit-anchored classes instead. The hole
+    # on the other side is worse and is what #1387's Arm tail ran into: a token that is
+    # NEITHER form ("SideArm=-nan m", or a "+0.05" the class was never taught) makes the
+    # optional group stop participating, and since every tail group is optional that
+    # swallows BodyArm, CpLArm and FormArm behind it -- one bad field quietly deleting
+    # three columns a CHECK is reading. So refuse the LINE when any metre column is
+    # misspelled: the row then drops, and #408's dropped-row guard names it and quotes it
+    # rather than a CHECK walking a list that lost four figures. Each lookahead's number
+    # class is its own field's capture class, so nothing can pass the guard and still fail
+    # to capture.
+    r"(?![^\n]*(?:CpL|FormCp|SM|SideCp|BodyCp)=(?![-\d.e+]+ m(?!\S)|-(?!\S)))"
+    r"(?![^\n]*(?:SideArm|BodyArm|CpLArm|FormArm)=(?![-\d.]+ m(?!\S)|-(?!\S)))"
+    r"\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
     r"\|v\|=([-\d.]+) m/s\s+\|F\|=([-\d.]+) N"
     r"(?:\s+\|L\|=([-\d.]+) N)?(?:\s+L_up=([-\d.]+) N)?(?:\s+Up=([-\d.]+))?"
     r"(?:\s+\|tau\|=([-\d.]+) Nm)?"
@@ -4778,6 +4794,31 @@ def self_test():
     # nan is still a broken instrument, and #408's note is what names it.
     if PLANE_RE.match(good_plane_row.replace("prg=(-0.500000", "prg=(-nan")) is not None:
         fails.append("PLANE_RE matched a [planelog] row carrying prg=-nan")
+    # #1387: the same hole on the [drag] row's Arm tail, where it is worse than one bad
+    # field. Every tail group is optional, so a token that is neither "number m" nor a
+    # bare dash matched the NUMERIC arm of nothing, let the group skip, and stopped
+    # consuming there -- "SideArm=-nan m" read as "no line of action" and took BodyArm,
+    # CpLArm and FormArm down with it. A case pinning `d.get("sidearm") is None` (and
+    # 1097-a does exactly that) is then green over a blow-up it was written to refuse.
+    # DRAG_RE now refuses the whole line when any metre column is misspelled, which is the
+    # shape #408's dropped-row guard names out loud.
+    good_drag_row = ("[drag] t=1.00s alt_asl=70000.0 m rho=1.2 kg/m3 |v|=241.0 m/s "
+                     "|F|=1169932.0 N Cd=0.88 CpL=4.40 m CLa=+0.05 m2/rad SM=+0.68 m "
+                     "SideArm=0.86 m BodyArm=- CpLArm=0.09 m FormArm=0.05 m")
+    if DRAG_RE.match(good_drag_row) is None:
+        fails.append("the #1387 pin's clean [drag] line stopped matching DRAG_RE")
+    drow = parse_drag(good_drag_row)
+    if len(drow) != 1 or drow[0].get("sidearm") != 0.86 or drow[0].get("cplarm") != 0.09 \
+            or drow[0].get("formarm") != 0.05 or drow[0].get("bodyarm") is not None:
+        fails.append("parse_drag lost the Arm tail (%r)" % (drow,))
+    for miss in ("SideArm=-nan m", "CpLArm=+0.05 m", "FormArm=nan m", "BodyArm=-inf",
+                 "CpL=near m", "SideArm=1.2e+05 m"):
+        was = ("SideArm=0.86 m" if miss.startswith("SideArm") else
+               "CpLArm=0.09 m" if miss.startswith("CpLArm") else
+               "FormArm=0.05 m" if miss.startswith("FormArm") else
+               "BodyArm=-" if miss.startswith("BodyArm") else "CpL=4.40 m")
+        if DRAG_RE.match(good_drag_row.replace(was, miss)) is not None:
+            fails.append("DRAG_RE matched a [drag] row carrying %s" % miss)
     dash_orb = good_orb.replace("prg=8.48935 deg rtg=171.511 deg", "prg=- rtg=-")
     orow = parse_orbinfo(dash_orb)
     if len(orow) != 1 or orow[0]["prg"] is not None or orow[0]["rtg"] is not None:
@@ -5150,7 +5191,10 @@ def self_test():
           "compare_runs() ignores only the process's own timing and names both a "
           "world-row disagreement and a run that came back short; the CHECK "
           "allowlist carries sorted/tuple/range and still refuses "
-          "open/exec/__import__; a stale e2e/INDEX.md named by the runner that walked "
+          "open/exec/__import__; a [drag] row whose Arm tail spells a number as nan, "
+          "inf, +0.05 or 1.2e+05 is refused outright rather than read as a dash that "
+          "also drops the three columns behind it; "
+          "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
           "legend not mistakable for a case")
     return 0

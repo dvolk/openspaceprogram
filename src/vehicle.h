@@ -1140,9 +1140,12 @@ public:
        their families. CpL= above is dot(r, nose), and an along-flow force turns through
        the part of the offset that is ACROSS the flow, so on a hull heading into the air
        the two are far apart: the xr2's posed polar reads CpL +4.72 m against CpLArm
-       0.178 m, and CpL stays that same 4.72 m across rate rows whose lever runs
-       0.062..0.770 m. CpLArm= prints beside CpL=; it dashes with lastCpLArmValid when
-       there is no line of action to quote, exactly like the other two Arm columns. */
+       0.178 m, and CpL stays that same 4.72 m across rate rows that read 0.178, 0.062,
+       0.301, 0.770 m of lever at 0, 1, 2, 4 rad/s. The gap belongs to the HEAD-ON pose: at
+       alpha 90 the tanker reads CpL -0.0454 against CpLArm 0.0454, and at 32 rad/s the xr2
+       lever has climbed back to 3.99 m. CpLArm= prints beside CpL=; it dashes with
+       lastCpLArmValid when there is no line of action to quote, exactly like the other two
+       Arm columns. */
     double lastCpLArm = 0.0;
     bool lastCpLArmValid = false;
     /* #455's companion to CpL: the lever of the WHOLE airframe's form drag -- the

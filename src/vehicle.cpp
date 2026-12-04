@@ -4750,25 +4750,45 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        rotation it exists to explain: hold alpha at 0 and CpL is the same 4.7189026 m at
        rate 0, 1, 2 and 4 rad/s while the real arm runs 0.178, 0.062, 0.301, 0.770 m and
        tauP runs -12 758 -> -56 651 N m (#486's hull damping, visible in the lever and nowhere in
-       the station). They agree only where the cp offset lies ACROSS the flow: the
-       tanker's posed polar reads CpL -0.0454 against CpLArm 0.045417072 at alpha 90,
-       and +0.2076 against 0.000000000 at alpha 0. Two accumulators because two
+       the station). They agree where the cp offset lies ACROSS the flow -- the tanker's posed
+       polar at alpha 90 reads CpL -0.0454 against CpLArm 0.045417072, and that is the corner
+       an earlier draft of this feature cited as the diverging one (flight/1387-b pins the
+       equality now) -- and they diverge head-on, where a static-margin argument is usually
+       made: the same hull at alpha 0 prints CpL +0.2076 beside a CpLArm of 4.24992781e-11,
+       a family that levers literally nothing. Two accumulators because two
        columns print: the hull union's bill alone (beside CpL=) and that bill plus every
        surface's own planform bill (beside FormCp=). */
     double axialHullBill = 0.0, axialFormBill = 0.0;
     glm::dvec3 axialHullF(0.0), axialHullTau(0.0);
     glm::dvec3 axialFormF(0.0), axialFormTau(0.0);
-    /* "Armed" is one test, used by all four lever columns: the family's bill is more
-       than sum-order dust, AND more than half of it survives as a NET force. Under that,
-       the family has no single line of action to quote a length for and its Arm column
-       dashes rather than printing arithmetic over a cancelling denominator (#1373).
-       Measured bands live in the floors note by the side/body quotient below. For the
-       axial pair the second condition only ever bites through the sweep: at one flow
-       every axial force lies along the same line, so their net force IS their bill sum
-       (ratio exactly 1, and tests/test_aerosweep.cpp pins that), and only w x r (#483,
-       #486) can point two of them different ways. */
-    auto armed = [](double billSum, double netF) {
-        return billSum > 1e-9 && netF > 0.5 * billSum;
+    /* The floors, in one place, because five sites read them (#1373).
+       kAeroBillResidue: a family's bill summed over its parts, in m2. Below this the bill
+       is sum-order residue rather than a force, and any quotient taken through it is
+       arithmetic over dust -- shipped content, not a fixture: the two-hull polar of
+       flight/1380-b bills BodyCdA 1.7e-16 at alpha 0 and its Arm quotient comes out a
+       plausible 0.15 m. A RELATIVE floor alone cannot catch that, because a dust bill
+       scales its own threshold down.
+       kAeroLineOfActionShare: how much of that summed bill has to survive as a NET force
+       before the family has one line of action to lever about. The measured bands sit by
+       the side/body quotient below. */
+    static constexpr double kAeroBillResidue = 1e-9;
+    static constexpr double kAeroLineOfActionShare = 0.5;
+    /* "Armed" is one test, used by all four lever columns: the family's force sum passes
+       the residue floor AND more than kAeroLineOfActionShare of it survives as a NET
+       force. Under that the family has no single line of action to quote a length for,
+       and its Arm column dashes rather than printing arithmetic over a cancelling
+       denominator (#1373).
+       The first argument is SUM OF |force per unit q| over the family's own vectors -- not
+       "the family's printed bill column", which for hull lift is a SIGNED sum that can
+       cancel to nothing while real forces stand behind it (that is why that family passes
+       bodyBillAbs, accumulated separately, and not lastBodyCdA). Side and axial happen to
+       coincide with their printed columns. For the axial pair the second condition can
+       only ever bite through the sweep: at one flow every axial force is PARALLEL to every
+       other (their mutual offset is exactly what turns), so the net force is the force sum
+       -- ratio 1 -- and only w x r (#483, #486) can point two of them apart. */
+    auto armed = [](double forceSumPerQ, double netF) {
+        return forceSumPerQ > kAeroBillResidue
+            && netF > kAeroLineOfActionShare * forceSumPerQ;
     };
 
     /* One projection for the whole ship, into ONE shared flow plane (#463): the
@@ -5538,13 +5558,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                     }
                 }
             }
-            // 1e-9 m^2, not > 0: real bills start around 0.01; anything under the
-            // floor is sum-order residue, and arm/sum of two residues would print
+            // kAeroBillResidue m^2, not > 0: real bills start around 0.01; anything under
+            // the floor is sum-order residue, and arm/sum of two residues would print
             // one part's mount arm as a fabricated restoring lever (#947 review).
-            lastSideCpLever = (lastSideCdA > 1e-9) ? (sideArmCdA / lastSideCdA) : 0.0;
+            lastSideCpLever = (lastSideCdA > kAeroBillResidue)
+                ? (sideArmCdA / lastSideCdA) : 0.0;
             // Signed sum, so the floor is on |BodyCdA|; arm/sum of a near-cancelled
             // pair would print an arm at random (same reason as the SideCp floor).
-            lastBodyCpLever = (std::fabs(lastBodyCdA) > 1e-9)
+            lastBodyCpLever = (std::fabs(lastBodyCdA) > kAeroBillResidue)
                 ? (bodyArmCdA / lastBodyCdA) : 0.0;
             /* #1373: how long the lever IS, per family, beside the signed stations above.
                Cp is dot(r, nose): a station AHEAD of the COM, which is what a stability
@@ -5750,10 +5771,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             formCdA += cda;
             formCdArm += cda * glm::dot(ri, nose);
             /* #1387: the same bill per unit q for the FormArm column. fprof is
-               -vhat_local x (lf.q x cda), so |fprof / lf.q| IS cda and the assert
-               below cannot drift from the force two lines up. Each surface is divided
-               by its OWN q (#483), which is why "Arm x q x the bill column = that
-               family's share of tauP" only closes when one q covers the family. */
+               -vhat_local x (lf.q x cda), so |fprof / lf.q| IS cda -- the same number
+               formCdA two lines up adds, which is what the family-membership assert at the
+               quotient weighs. (This guard is narrower than that add: a surface with
+               lf.q == 0 joins FormCp but not FormArm. Unreachable here -- the loop has
+               already required vpl > 0, which implies q > 0 -- and if a future law ever
+               makes a surface bill at zero q, the assert is the thing that says so.) Each
+               surface is divided by its OWN q (#483), which is why "Arm x q x the bill
+               column = that family's share of tauP" only closes when one q covers it. */
             if(lf.q > 0.0) {
                 const glm::dvec3 profFperQ = fprof / lf.q;
                 axialFormBill += cda;
@@ -5775,13 +5800,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            this family's force points along the flow, so the station is mostly the offset
            that turns nothing -- see the accumulators above for the measured gaps (xr2
            polar: CpL +4.72 m against CpLArm 0.178 m). The other thing a station cannot
-           say is whether a big pitch bill came from a long lever or a big force: on the
-           tanker's posed polar (mach 0.25, beta 0) the axial family buys 43..84% of tauP
-           -- 20 238 of the alpha 60 row's 28 048 N m -- off a lever of 0.048..0.244 m,
-           because the force is 60..83 kN. And at alpha 0 that polar prints CpL +0.2076 m
-           beside CpLArm 0.000000000 with tauP 0.00: the bill is real, its pitch moment is
-           nil, and the 0.00 says exactly that (#1373's dash-versus-zero rule, now on the
-           axial column). Two columns because two
+           say is whether a big pitch bill came from a long lever or a big force. On the
+           tanker's posed polar (--sweep-mach=0.25 --sweep-alpha=0,15,30,45,60,75,90
+           --sweep-beta=0) the axial family buys 43..84% of tauP -- 20 238 of the alpha 60
+           row's 28 048 N m -- off a lever of 0.045..0.244 m, because its force is
+           60..86 kN. And at alpha 0 that polar prints CpL +0.2076 m beside a CpLArm of
+           4.25e-11 (0.00 at the row's 2 dp) and tauP 2.5e-06: the bill is real, its pitch
+           moment is nil, and the printed 0 says exactly that (#1373's dash-versus-zero
+           rule, now on the axial column). Two columns because two
            stations print: the union bill alone (CpLArm=, the family that acts at cp) and
            that bill plus every surface's own planform bill (FormArm=, the family FormCp=
            describes -- 0.178 against 0.113 on the xr2, because its wings pay). */
@@ -5789,6 +5815,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         const double axialFormNetF = glm::length(axialFormF);
         assert(axialHullNetF <= axialHullBill + 1e-9);
         assert(axialFormNetF <= axialFormBill + 1e-9);
+        /* The two above are the triangle inequality over the same terms, so they only
+           bite on a NaN or an overflow -- kept because that is what an assert is for here.
+           This one has teeth: FormArm must be the lever of the SAME family FormCp= weights
+           (hull union plus every surface's planform bill), so its force sum can never
+           exceed that ledger. A member added to one and not the other -- a chute pulled
+           into the axial family, or a surface gated out of only one of them -- aborts here
+           instead of quietly printing two columns about two different families. */
+        assert(axialFormBill <= formCdA + 1e-9);
         lastCpLArmValid = armed(axialHullBill, axialHullNetF);
         lastFormArmValid = armed(axialFormBill, axialFormNetF);
         lastCpLArm = lastCpLArmValid

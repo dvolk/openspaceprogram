@@ -353,12 +353,16 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# planform drag. This family's force points ALONG the flow, so the station is\n"
             << "# mostly the offset that turns nothing: the xr2 polar reads CpL +4.72 against\n"
             << "# CpLArm 0.178 (FormCp 3.77 against FormArm 0.113), and CpL is that same\n"
-            << "# 4.7189026 on every rate_ask row while the lever runs 0.062..0.770 m -- which\n"
-            << "# is #486's hull damping, and the station never shows it. The tanker's polar\n"
-            << "# separates the other way at alpha 60: CpL +0.0370 against FormArm 0.243918378,\n"
-            << "# where the family buys 20 238 of that row's 28 048 N m of pitch (72%) off 83 kN\n"
-            << "# of force; and at alpha 0 it prints CpL +0.2076 beside CpLArm 0.000000000 with\n"
-            << "# tauP 0.00. A hull with no lifting or steering surface bills the two axial\n"
+            << "# 4.7189026 on every rate_ask row of a pose -- at alpha 0 the lever is 0.178\n"
+            << "# at rate 0, 0.062 at 1, 0.301 at 2, 0.770 at 4, which is #486's hull damping\n"
+            << "# and the station never shows it. The tanker's polar separates the other way at\n"
+            << "# alpha 60: CpL +0.0370 against CpLArm 0.244, where the family buys 20 238 of\n"
+            << "# that row's 28 048 N m of pitch off 83 kN of force. Across that grid (mach\n"
+            << "# 0.25, beta 0, alpha 0..90 in steps of 15) it buys 43..84% of tauP off a lever\n"
+            << "# of 0.045..0.244 m -- a bigger share than the xr2 pays for a lever of the same\n"
+            << "# order, because the tanker's hull is the whole ship. At alpha 0 it prints CpL\n"
+            << "# +0.2076 beside CpLArm 4.25e-11 and tauP 2.5e-06. A hull with no lifting or\n"
+            << "# steering surface bills the two axial\n"
             << "# families as one, so its two Arm columns print the same number; a ship whose\n"
             << "# wings pay planform drag splits them. Same floors, same dash rule.\n"
             << "# tauP over |F| mixes drag, surface lift and hull normal force into one\n"
@@ -559,14 +563,16 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            aoaOk && v->lastBodyArmValid
                                ? num(bBodyArm, sizeof bBodyArm,
                                      v->lastBodyArm, 2) : "-",
-                           /* #1387: the axial family's two, computed OUTSIDE the pass's
-                              alpha gate (the hull's union drag and every part's planform
-                              drag are applied whatever the angle reads), so unlike the
-                              other Arm columns these would carry a real number onto a row
-                              whose flow the law refuses to score. They dash with aoa anyway
-                              because their own bill columns -- Cd=, A=, CpL= -- dash there:
-                              a lever whose force is absent is the number that gets quoted
-                              wrong. Both then dash again on their own floors. */
+                           /* #1387: the axial family's two. FormArm genuinely needs this
+                              branch: the surfaces' planform force is billed and applied
+                              OUTSIDE the pass's alpha gate, so on a refused row it would
+                              carry a real lever. CpLArm needs no help -- the hull's axial
+                              force is not applied there either, because A_ship is zeroed
+                              the moment the pass refuses the angle, so lastCpLArmValid is
+                              already false (see the [drag] print in tick.cpp, where the
+                              branch would be dead for CpLArm). Both then dash on their own
+                              floors, which is the rule that matters: a lever whose force
+                              is absent is the number that gets quoted wrong. */
                            aoaOk && v->lastCpLArmValid
                                ? num(bCpLArm, sizeof bCpLArm,
                                      v->lastCpLArm, 2) : "-",
@@ -639,7 +645,10 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                         cell(aoaOk && v->lastSideArmValid, v->lastSideArm); csv << ",";
                         cell(aoaOk, v->lastBodyCpLever); csv << ",";
                         cell(aoaOk && v->lastBodyArmValid, v->lastBodyArm); csv << ",";
-                        /* #1387's two, same rule and same place at the end of the row. */
+                        /* #1387's two, same place at the end of the row and the same aoa
+                           test, though for one of them the test is a formality: FormArm's
+                           planform force is billed outside the alpha gate and needs the
+                           dash, CpLArm's hull force is not applied there at all. */
                         cell(aoaOk && v->lastCpLArmValid, v->lastCpLArm); csv << ",";
                         cell(aoaOk && v->lastFormArmValid, v->lastFormArm);
                         csv << "\n";

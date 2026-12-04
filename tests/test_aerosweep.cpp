@@ -224,17 +224,31 @@ static void fly(Vehicle *v, double speed, double alphaDeg, double betaDeg,
     v->applyAeroForce(0.01, nullptr);
 }
 
+/* An Arm column prints "-" wherever its family has no line of action, never the 0.00 a
+   real reading also prints (#560). The bench has to dash the same way or its row invites
+   exactly the misread the prints were built to refuse. */
+static void armCell(char *buf, size_t n, bool valid, double val) {
+    if(!valid) { snprintf(buf, n, "%6s", "-"); return; }
+    snprintf(buf, n, "%6.3f", val);
+}
+
 /* One row of the table, in the shape --drag-log prints so a reader can put the two
    side by side. Printed, not pinned: the pins below name the formulas. */
 static void report(Vehicle *v, double speed, double alpha, double beta) {
     char sm[16];
     if(v->lastStaticValid) { snprintf(sm, sizeof sm, "%+.3f", v->lastStaticMargin); }
     else { snprintf(sm, sizeof sm, "-"); }
+    char aSide[16], aBody[16], aCpL[16], aForm[16];
+    armCell(aSide, sizeof aSide, v->lastSideArmValid, v->lastSideArm);
+    armCell(aBody, sizeof aBody, v->lastBodyArmValid, v->lastBodyArm);
+    armCell(aCpL, sizeof aCpL, v->lastCpLArmValid, v->lastCpLArm);
+    armCell(aForm, sizeof aForm, v->lastFormArmValid, v->lastFormArm);
     printf("[sweep] v %6.1f  alpha %6.1f  beta %5.1f  rho %7.5f  Mach %5.3f"
            "  L %10.2f N  D %10.2f N  Fright %10.2f N  |tau| %10.2f Nm"
            "  A %6.3f Cd %5.3f  Profile %6.4f  Induced %7.4f  CdAtot %7.4f"
            "  CpL %6.3f  FormCp %6.3f  CLa %8.3f  SM %8s  SideCdA %7.3f  SideCp %6.3f"
-           "  BodyCdA %+7.3f  BodyCp %+6.3f\n",
+           "  BodyCdA %+7.3f  BodyCp %+6.3f"
+           "  SideArm %s  BodyArm %s  CpLArm %s  FormArm %s\n",
            // Fright: the PILOT'S-right force component, read straight from the field
            // --drag-log prints rather than re-deriving it here (renamed from "Side" so it
            // cannot be read as the SideCdA= bill two columns over; +x is the pilot's LEFT,
@@ -249,7 +263,8 @@ static void report(Vehicle *v, double speed, double alpha, double beta) {
                + v->drag_cd * v->lastDragCd * v->lastDragArea,
            v->lastCpLever, v->lastFormCpLever, v->lastLiftSlope, sm,
            v->lastSideCdA, v->lastSideCpLever,
-           v->lastBodyCdA, v->lastBodyCpLever);
+           v->lastBodyCdA, v->lastBodyCpLever,
+           aSide, aBody, aCpL, aForm);
 }
 
 /* --- the grid (#655) -------------------------------------------------------
@@ -2673,6 +2688,7 @@ static void test_the_force_list_closes_on_the_aero_columns() {
     b.v->lastForceVecs.clear();
     fly(b.v, 120.0, 8.0, 12.0);
     glm::dvec3 unionF(0.0), unionT(0.0), axialF(0.0), axialT(0.0);
+    double magHull = 0.0, magAxial = 0.0;
     int nUnion = 0, nPlanform = 0;
     for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
         if(fv.kind != Vehicle::kForceDrag && fv.kind != Vehicle::kForceSurfDrag) {
@@ -2681,9 +2697,11 @@ static void test_the_force_list_closes_on_the_aero_columns() {
         const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
         axialF += fv.vec;
         axialT += t;
+        magAxial += glm::length(fv.vec);
         if(fv.kind == Vehicle::kForceDrag) {
             unionF += fv.vec;
             unionT += t;
+            magHull += glm::length(fv.vec);
             nUnion++;
         } else {
             nPlanform++;
@@ -2697,6 +2715,19 @@ static void test_the_force_list_closes_on_the_aero_columns() {
     CHECK_NEAR(b.v->lastFormArm, glm::length(axialT) / glm::length(axialF), 1e-9,
                "FormArm = the same quotient over union force plus every planform force, "
                "the family FormCp= weights by area");
+    /* "At one flow every axial force is PARALLEL, so a family's net force IS its bill
+       sum" is why the RELATIVE arm floor cannot bite on CpLArm head-on: there is nothing
+       for it to cancel, and the ratio is exactly 1. It can only bite on FormArm, and only
+       once w x r (the sweep, #483) points two axial forces apart. The claim is arithmetic
+       on this list, so pin it here instead of leaving it in prose -- a hull whose axial
+       forces stopped being parallel (a second flow direction, split silhouette normals)
+       reddens it, and that is the case where the floor starts mattering. */
+    CHECK_NEAR(glm::length(axialF), magAxial, 1e-9 * std::max(1.0, magAxial),
+               "the union axial family sums the same with sign as without: no line of "
+               "action to cancel, so the relative floor has nothing to do here");
+    CHECK_NEAR(glm::length(unionF), magHull, 1e-9 * std::max(1.0, magHull),
+               "and the same for the hull's own vector -- CpLArm's family is one force "
+               "at rate 0, so its floor is the absolute residue alone");
     /* The mixed ship is where the two stations and the two levers part company outright:
        CpL +0.7964 against a 0.1967 m lever, and FormCp -0.3763 against 0.0929 m. A
        static-margin argument built out of the station columns is off by four here while
@@ -2711,9 +2742,10 @@ static void test_the_force_list_closes_on_the_aero_columns() {
                "and so does the form-drag station: FormCp -0.38 m against a lever of "
                "0.093 m");
     printf("[1387] mixed ship, no rate: CpL %+.4f CpLArm %.4f | FormCp %+.4f FormArm "
-           "%.4f (union x%d + planform x%d)\n",
+           "%.4f (union x%d + planform x%d) | axial net %.0f N = bill %.0f N; hull %.0f N "
+           "= bill %.0f N\n",
            b.v->lastCpLever, b.v->lastCpLArm, b.v->lastFormCpLever, b.v->lastFormArm,
-           nUnion, nPlanform);
+           nUnion, nPlanform, glm::length(axialF), magAxial, glm::length(unionF), magHull);
     b.v->recordForceVecs = false;
     teardown(b);
 }

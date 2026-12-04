@@ -1732,11 +1732,12 @@ void tick(Game &g) {
                        0.243918378 at alpha 60 -- 0.04 and 0.24 as this row prints them --
                        where that family buys 72% of the row's 28 048 N m of pitch off
                        0.24 m of lever against 83 kN of force.
-                       The pair is computed OUTSIDE the pass's alpha gate (the axial forces
-                       get applied whatever the angle reads) and dashes with it anyway:
-                       its bill columns -- Cd=, A=, CpL= -- dash there, and a lever beside
-                       no force is the number that gets quoted wrong. Each then dashes on
-                       its own floor, like the two above. */
+                       The gate note: the hull's axial force is not applied at all when the
+                       pass refuses the angle -- A_ship is zeroed with it (vehicle.cpp) -- so
+                       lastCpLArmValid is already false on such a row. The surfaces' planform
+                       force IS billed outside that gate, so FormArm is the column that
+                       needs the alpha branch this print supplies. Both then dash again on
+                       their own floor, like the two above. */
                     if(g.ship->lastCpLArmValid) {
                         printf(" CpLArm=%.2f m", g.ship->lastCpLArm);
                     } else {
