@@ -4390,7 +4390,11 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     lastDragArea = 0.0;
     lastDragCd = 0.0;
     lastCpLever = 0.0;
+    lastCpLArm = 0.0;
+    lastCpLArmValid = false;
     lastFormCpLever = 0.0;
+    lastFormArm = 0.0;
+    lastFormArmValid = false;
     lastLiftSlope = 0.0;
     lastStaticMargin = 0.0;
     lastStaticValid = false;
@@ -4735,6 +4739,37 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        airframe straight. */
     double formCdA = 0.0;
     double formCdArm = 0.0;
+    /* #1387: the same two bills as TORQUE over FORCE, per unit q, the way #1373 does for
+       the crossflow and hull-lift families. CpL=/FormCp= above are dot(r, nose): the
+       station the axial bill pushes at, which is what a static-margin argument adds but
+       is not the length that torque was bought with. For the axial family the gap is the
+       worst in the row, because this force points ALONG the flow: dot(r, nose) is then
+       mostly the component of the offset that turns nothing. Measured on the xr2's posed
+       polar (alpha 0, beta 0, rate 0): CpL +4.72 m against CpLArm 0.178 m, FormCp 3.77
+       against FormArm 0.113 -- a 26x and a 33x gap. The station is also blind to the
+       rotation it exists to explain: hold alpha at 0 and CpL is the same 4.7189026 m at
+       rate 0, 1, 2 and 4 rad/s while the real arm runs 0.178, 0.062, 0.301, 0.770 m and
+       tauP runs -12 758 -> -56 651 N m (#486's hull damping, visible in the lever and nowhere in
+       the station). They agree only where the cp offset lies ACROSS the flow: the
+       tanker's posed polar reads CpL -0.0454 against CpLArm 0.045417072 at alpha 90,
+       and +0.2076 against 0.000000000 at alpha 0. Two accumulators because two
+       columns print: the hull union's bill alone (beside CpL=) and that bill plus every
+       surface's own planform bill (beside FormCp=). */
+    double axialHullBill = 0.0, axialFormBill = 0.0;
+    glm::dvec3 axialHullF(0.0), axialHullTau(0.0);
+    glm::dvec3 axialFormF(0.0), axialFormTau(0.0);
+    /* "Armed" is one test, used by all four lever columns: the family's bill is more
+       than sum-order dust, AND more than half of it survives as a NET force. Under that,
+       the family has no single line of action to quote a length for and its Arm column
+       dashes rather than printing arithmetic over a cancelling denominator (#1373).
+       Measured bands live in the floors note by the side/body quotient below. For the
+       axial pair the second condition only ever bites through the sweep: at one flow
+       every axial force lies along the same line, so their net force IS their bill sum
+       (ratio exactly 1, and tests/test_aerosweep.cpp pins that), and only w x r (#483,
+       #486) can point two of them different ways. */
+    auto armed = [](double billSum, double netF) {
+        return billSum > 1e-9 && netF > 0.5 * billSum;
+    };
 
     /* One projection for the whole ship, into ONE shared flow plane (#463): the
        polygons can only be unioned if they share a 2-D basis, so the PLANE rotates
@@ -5151,6 +5186,20 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             ApplyForce(hull, rcp, fdrag);        // translation + (rcp x fdrag)
             moment += glm::cross(rcp, fdrag);
             ftotal += fdrag;
+            /* #1387: this bill per unit q, for the Arm columns. dragForce is
+               -vhat x (q_cp x cd x A) with q_cp the flow AT THE CP (lfCp, #486), so
+               dividing it back out leaves cd x A in m2 plus the direction it acts in --
+               exact, not an approximation, and the same per-q trick #1373 uses so the
+               air's density cancels out of the lever. */
+            if(lfCp.q > 0.0) {
+                const glm::dvec3 fperQ = fdrag / lfCp.q;
+                axialHullBill += glm::length(fperQ);
+                axialHullF += fperQ;
+                axialHullTau += glm::cross(rcp, fperQ);
+                axialFormBill += glm::length(fperQ);
+                axialFormF += fperQ;
+                axialFormTau += glm::cross(rcp, fperQ);
+            }
             // The overlay sees drag AT THE CENTER OF PRESSURE: that offset
             // IS the weathervane story.
             if(recordForceVecs) {
@@ -5514,13 +5563,6 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
             const double bodyNetF = glm::length(bodyForce);
             assert(sideNetF <= lastSideCdA + 1e-9);
             assert(bodyNetF <= bodyBillAbs + 1e-9);
-            /* "Armed" means the family has a line of action to quote a lever FOR, and it
-               is the same test for both families: a bill that is more than sum-order dust,
-               and more than half of that bill surviving as a NET force. See the floors note
-               below for the measured bands. */
-            auto armed = [](double billSum, double netF) {
-                return billSum > 1e-9 && netF > 0.5 * billSum;
-            };
             /* The floors, and why the Arm dashes rather than reading 0.00 when they bite.
                (a) The same 1e-9 m2 RESIDUE floor the two Cp columns above use. A bill of
                    sum-order dust arms a quotient of dust: the two-hull polar of
@@ -5707,6 +5749,17 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                anywhere near it. */
             formCdA += cda;
             formCdArm += cda * glm::dot(ri, nose);
+            /* #1387: the same bill per unit q for the FormArm column. fprof is
+               -vhat_local x (lf.q x cda), so |fprof / lf.q| IS cda and the assert
+               below cannot drift from the force two lines up. Each surface is divided
+               by its OWN q (#483), which is why "Arm x q x the bill column = that
+               family's share of tauP" only closes when one q covers the family. */
+            if(lf.q > 0.0) {
+                const glm::dvec3 profFperQ = fprof / lf.q;
+                axialFormBill += cda;
+                axialFormF += profFperQ;
+                axialFormTau += glm::cross(ri, profFperQ);
+            }
             if(recordForceVecs) {
                 lastForceVecs.push_back({ ri, fprof, kForceSurfDrag,
                                           0.0f, false, p->def->name.c_str() });
@@ -5717,6 +5770,31 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            Hull and surfaces weighted by what each one pays, so a tail fin counts at
            its own arm instead of being averaged into a hull silhouette (#455). */
         lastFormCpLever = (formCdA > 0.0) ? (formCdArm / formCdA) : 0.0;
+        /* #1387: how long those two axial levers ARE, the same quotient #1373 uses for
+           the crossflow and hull-lift families. CpL=/FormCp= above are dot(r, nose), and
+           this family's force points along the flow, so the station is mostly the offset
+           that turns nothing -- see the accumulators above for the measured gaps (xr2
+           polar: CpL +4.72 m against CpLArm 0.178 m). The other thing a station cannot
+           say is whether a big pitch bill came from a long lever or a big force: on the
+           tanker's posed polar (mach 0.25, beta 0) the axial family buys 43..84% of tauP
+           -- 20 238 of the alpha 60 row's 28 048 N m -- off a lever of 0.048..0.244 m,
+           because the force is 60..83 kN. And at alpha 0 that polar prints CpL +0.2076 m
+           beside CpLArm 0.000000000 with tauP 0.00: the bill is real, its pitch moment is
+           nil, and the 0.00 says exactly that (#1373's dash-versus-zero rule, now on the
+           axial column). Two columns because two
+           stations print: the union bill alone (CpLArm=, the family that acts at cp) and
+           that bill plus every surface's own planform bill (FormArm=, the family FormCp=
+           describes -- 0.178 against 0.113 on the xr2, because its wings pay). */
+        const double axialHullNetF = glm::length(axialHullF);
+        const double axialFormNetF = glm::length(axialFormF);
+        assert(axialHullNetF <= axialHullBill + 1e-9);
+        assert(axialFormNetF <= axialFormBill + 1e-9);
+        lastCpLArmValid = armed(axialHullBill, axialHullNetF);
+        lastFormArmValid = armed(axialFormBill, axialFormNetF);
+        lastCpLArm = lastCpLArmValid
+            ? (glm::length(axialHullTau) / axialHullNetF) : 0.0;
+        lastFormArm = lastFormArmValid
+            ? (glm::length(axialFormTau) / axialFormNetF) : 0.0;
     }
 
     // CHUTE drag (PartDef.chute_area): a FIXED Cd·A per chute. The deployed canopy is

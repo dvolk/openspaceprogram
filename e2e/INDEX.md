@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 575 |
+| `invariant` | a behaviour or a player route the game must keep | 576 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
 | `harness` | CLI/test-engine plumbing, not game spec | 20 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **683** |
+| | **total** | **684** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (276)
+## flight (277)
 
 | case | kind | pins |
 |---|---|---|
@@ -313,6 +313,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-b-a-lifting-stack-brakes-its-own-rotation-at-every-attitude.txt` | invariant | --aero-sweep with --sweep-rate over res/ships/two_hulls.json -- two lifting hulls, 196 kg -- dtauP/drate is negative on every row from 0 to 80 deg angle of attack (-134.1 to -27.2 N m per rad/s) and weakens monotonically with alpha, the rate term is odd in the rate about the steady row to 0.08 N m, and the drag's own rate dependence stays under 0.4% of the drag. |
 | `flight/1384-hull-terminal-drop.txt` | golden | A coasting hull falls at its own terminal velocity: the aero force settles to the weight while rho rises and speed falls. |
 | `flight/1384-tanker-broadside-fall.txt` | golden | A hull dropped broadside to its own fall pays for its flanks through the #947 crossflow term (SideCdA peaks at 24.3 m2, every row past 30 deg bills more than 6 m2, every row inside 10 deg bills under 3, and that normal force always lands aft of the COM), swings back through its own flow and damps down, and its total aero force per q reaches 71 m2 against the ~38 m2 the same hull presents head-on. |
+| `flight/1387-a-an-axial-nose-station-is-not-an-axial-lever.txt` | invariant | CpL= and FormCp= are stations along the nose and the axial force points along the flow, so a posed polar prints CpL +4.72 m beside a 0.178 m lever (26x), CpL is the same 4.7189026 m at rate 0, 1, 2 and 4 rad/s while the lever runs 0.18..0.77 m and buys 5% then 48% of the row's pitch, and the wings' planform bill splits FormArm 0.113 from CpLArm 0.178 -- none of which the station columns can say. |
 
 ## crew (43)
 

@@ -1028,6 +1028,69 @@ static void test_body_lift() {
                "and on this axis-bound rig that is the Cp station times the sine of "
                "the angle the lift makes with the nose");
 
+    /* #1387: the same quotient for the AXIAL family, recomputed from the vectors this
+       pass recorded -- kForceDrag is the hull union's along-flow force at cp, kForceSurfDrag
+       each surface's own planform bill at its mount. CpLArm is that union vector's lever
+       alone; FormArm is the family FormCp= describes: the union vector plus every planform
+       force. Two things make this rig the right bench for the definition:
+       - the hull pays ONE axial vector, so CpLArm is |r x Fhat| of a single force and no
+         partition can move it;
+       - the bench does not rotate, so every axial force here lies along ONE line: the
+         family's net force IS its bill sum (ratio exactly 1) and #1373's relative floor
+         cannot bite. Only w x r (#483) can point two of them apart, which is what the
+         rate rows of flight/1373-a are for.
+       What the columns say here is the whole reason they exist: CpL= is dot(r, nose) and
+       this force points along the flow, so the station is the offset that turns nothing. */
+    glm::dvec3 hullF(0.0), hullTau(0.0), formF(0.0);
+    int nHullAxial = 0, nSurfAxial = 0;
+    for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
+        if(fv.kind != Vehicle::kForceDrag && fv.kind != Vehicle::kForceSurfDrag) {
+            continue;
+        }
+        formF += fv.vec;
+        if(fv.kind == Vehicle::kForceDrag) {
+            hullF += fv.vec;
+            hullTau += glm::cross(fv.pos, fv.vec);
+            nHullAxial++;
+        } else {
+            nSurfAxial++;
+        }
+    }
+    CHECK_TRUE(nHullAxial == 1,
+               "one union axial vector, not one per body part: the silhouette is the "
+               "ship's, and it spells itself for that reason (#1353)");
+    CHECK_TRUE(nSurfAxial == 0,
+               "this rig's pod, shelter and tail are all BODY parts -- no lifting surface "
+               "pays planform drag here, so FormArm's family has nothing beyond the union "
+               "vector. The with-surfaces case is pinned in "
+               "test_the_force_list_closes_on_the_aero_columns, where the hull bills "
+               "every aero kind");
+    CHECK_TRUE(glm::length(hullF) > 0.0 && glm::length(formF) > 0.0,
+               "both axial families bill, so both columns print rather than dash");
+    CHECK_TRUE(b.v->lastCpLArmValid && b.v->lastFormArmValid,
+               "and one line of action each: a non-rotating bench leaves net force == "
+               "bill sum, so neither floor touches them");
+    CHECK_NEAR(b.v->lastCpLArm, glm::length(hullTau) / glm::length(hullF), 1e-9,
+               "CpLArm = |the union axial torque| / |that force|, over the vector the "
+               "pass recorded -- the definition, not a second estimate of it");
+    CHECK_NEAR(b.v->lastFormArm, b.v->lastCpLArm, 1e-12,
+               "and with no planform bill aboard the two axial columns are one number, "
+               "which is what the shipped tanker's polar does too (both 0.243918378 at "
+               "alpha 60)");
+    /* The reason the column exists, on a bench with nothing off-axis in it: CpL= is
+       dot(r, nose) and this force points ALONG the flow, so the station is the component
+       of the offset that turns nothing. Here it is exactly twice the lever, the factor
+       being the sine the station cannot carry. */
+    CHECK_TRUE(b.v->lastCpLArm < 0.6 * std::fabs(b.v->lastCpLever),
+               "CpL overstates the axial lever by the sine of the flow angle: on this "
+               "rig the station is -1.08 m and the lever that bought the torque is "
+               "0.54 m, so reading a pitch claim off CpL= is off by a factor 2 while "
+               "the rig still sits on the nose axis");
+    printf("[1387] CpL %+.4f CpLArm %.4f | FormCp %+.4f FormArm %.4f | axial vectors "
+           "%d hull + %d surf\n",
+           b.v->lastCpLever, b.v->lastCpLArm, b.v->lastFormCpLever, b.v->lastFormArm,
+           nHullAxial, nSurfAxial);
+
     /* Direction and magnitude in one: the two vectors share one ahat (parallel
        axes, same local flow at a non-rotating bench), so their sum must be the
        UNIT ahat x (q x BodyCdA) -- leeward, up-ish at belly-into-flow. flowHat
@@ -1540,6 +1603,38 @@ static void test_hull_only_build_answers_the_pair() {
                "on a one-part rig the bill-weighted-magnitude formula this replaced "
                "returns exactly |r| = 1.2806, so it clears this bound and the equality "
                "pin above (0.1928 = |r x Fhat|) is what refuses it");
+    /* #1387 on the same bench, for the axial pair. A hull-only build pays no planform
+       bill, so its two axial families ARE one family -- the union vector and nothing
+       else -- and the two columns must agree to the last bit. The shipped tanker does
+       the same (FormArm and CpLArm both 0.243918378 at alpha 60 on its posed polar); the
+       xr2, whose wings pay planform drag, splits 0.178 from 0.113. A rig that cannot
+       tell those two ships apart cannot tell the columns are separate levers. */
+    int nHull = 0, nSurf = 0;
+    glm::dvec3 dragF(0.0), dragTau(0.0), dragPos(0.0);
+    for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
+        if(fv.kind == Vehicle::kForceDrag) {
+            dragF += fv.vec;
+            dragTau += glm::cross(fv.pos, fv.vec);
+            dragPos = fv.pos;
+            nHull++;
+        } else if(fv.kind == Vehicle::kForceSurfDrag) {
+            nSurf++;
+        }
+    }
+    CHECK_TRUE(nHull == 1 && nSurf == 0,
+               "hull-only: one axial vector and no surface planform force to mix into "
+               "FormArm's family");
+    CHECK_TRUE(b.v->lastCpLArmValid && b.v->lastFormArmValid,
+               "the hull bills axial drag at -60 deg, so both columns print");
+    CHECK_NEAR(b.v->lastCpLArm, b.v->lastFormArm, 1e-12,
+               "one axial family, so one lever: the columns cannot quietly disagree "
+               "about what belongs to FormArm");
+    CHECK_NEAR(b.v->lastCpLArm, glm::length(dragTau) / glm::length(dragF), 1e-9,
+               "CpLArm = |r x F| / |F| over the union axial vector the pass recorded");
+    printf("[1387] hull-only at -60: CpL %+.4f CpLArm %.4f FormArm %.4f | cp r %+.3f "
+           "%+.3f %+.3f |F| %.1f N\n",
+           b.v->lastCpLever, b.v->lastCpLArm, b.v->lastFormArm, dragPos.x, dragPos.y,
+           dragPos.z, glm::length(dragF));
     const double marginWant = (fpos.y * szp - fpos.z * syn) / syn;
     CHECK_REL(b.v->lastStaticMargin, marginWant, 2e-6,
               "SM carries the full slope VECTOR (the z-term tilts the lever too), "
@@ -2567,6 +2662,58 @@ static void test_the_force_list_closes_on_the_aero_columns() {
                "the aero vectors ADD UP to the force the ship was billed");
     CHECK_TRUE(glm::length(sumTor - b.v->lastAeroTorque) < 1e-6,
                "and their moments about the COM add up to the torque it was billed");
+    /* #1387: the same list read for the axial pair. One more pass, at NO rate: FormArm
+       divides each axial force by the q AT ITS OWN MOUNT (#483) while the list holds the
+       forces themselves, so at rate 0 those q are one number and the recompute below is
+       the same quotient the column takes -- at 0.4 rad/s it is a different one, which is
+       exactly the caveat the sweep legend prints about rate_ask rows. This is also the
+       only bench here that bills kForceSurfDrag as well as kForceDrag, so it is where
+       FormArm's family is genuinely bigger than CpLArm's; the body-lift rig above cannot
+       say that, and says so. */
+    b.v->lastForceVecs.clear();
+    fly(b.v, 120.0, 8.0, 12.0);
+    glm::dvec3 unionF(0.0), unionT(0.0), axialF(0.0), axialT(0.0);
+    int nUnion = 0, nPlanform = 0;
+    for(const Vehicle::ForceVec &fv : b.v->lastForceVecs) {
+        if(fv.kind != Vehicle::kForceDrag && fv.kind != Vehicle::kForceSurfDrag) {
+            continue;
+        }
+        const glm::dvec3 t = glm::cross(fv.pos, fv.vec);
+        axialF += fv.vec;
+        axialT += t;
+        if(fv.kind == Vehicle::kForceDrag) {
+            unionF += fv.vec;
+            unionT += t;
+            nUnion++;
+        } else {
+            nPlanform++;
+        }
+    }
+    CHECK_TRUE(nUnion == 1 && nPlanform > 0,
+               "this hull pays the union's axial drag AND surfaces' planform drag, so "
+               "the two axial columns describe families of different size here");
+    CHECK_NEAR(b.v->lastCpLArm, glm::length(unionT) / glm::length(unionF), 1e-9,
+               "CpLArm over a mixed-ship hull: still just the union vector");
+    CHECK_NEAR(b.v->lastFormArm, glm::length(axialT) / glm::length(axialF), 1e-9,
+               "FormArm = the same quotient over union force plus every planform force, "
+               "the family FormCp= weights by area");
+    /* The mixed ship is where the two stations and the two levers part company outright:
+       CpL +0.7964 against a 0.1967 m lever, and FormCp -0.3763 against 0.0929 m. A
+       static-margin argument built out of the station columns is off by four here while
+       the ship holds one wing 2 m aft and a silhouette whose cp sits AHEAD of the COM --
+       the sign of a Cp says which way the bill leans, and says nothing at all about how
+       far from the flow line it is, which is the only part that turns. */
+    CHECK_TRUE(b.v->lastCpLArm < 0.5 * std::fabs(b.v->lastCpLever) + 1e-9,
+               "the axial station overstates its lever by a factor 4 on this rig (0.20 m "
+               "against 0.80 m); the pin keeps half of that as headroom so a tuned cd does "
+               "not redden it, while still refusing a column that agrees with CpL");
+    CHECK_TRUE(b.v->lastFormArm < 0.5 * std::fabs(b.v->lastFormCpLever) + 1e-9,
+               "and so does the form-drag station: FormCp -0.38 m against a lever of "
+               "0.093 m");
+    printf("[1387] mixed ship, no rate: CpL %+.4f CpLArm %.4f | FormCp %+.4f FormArm "
+           "%.4f (union x%d + planform x%d)\n",
+           b.v->lastCpLever, b.v->lastCpLArm, b.v->lastFormCpLever, b.v->lastFormArm,
+           nUnion, nPlanform);
     b.v->recordForceVecs = false;
     teardown(b);
 }

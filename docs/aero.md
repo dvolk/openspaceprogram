@@ -113,6 +113,36 @@ its rules are now false.
   geometry, not to a coefficient: making the section point-symmetric (one vertex — the aft chine
   from `(-2.0,-0.05)` to `(-2.0,+0.05)`) prints `BodyArm 0.00` on every row and zeroes all three
   torque columns while still billing `BodyCdA` 0.13..3.04.
+- The **axial** family got the same readout on 2026-12-04 (#1387): `CpLArm` (the hull union's axial
+  force at cp) and `FormArm` (that force plus every surface's planform force at its mount — the
+  family `FormCp` weights by area). Its gap is the widest in the row, because this force points
+  **along the flow**, so `dot(r, nose)` is the part of the offset that produces no moment at all:
+  the xr2's posed polar reads `CpL +4.72 m` against `CpLArm 0.178` (and `FormCp 3.77` against
+  `FormArm 0.113`). The station is also blind to the rotation it is usually invoked for — hold
+  alpha at 0 and `CpL` is the same `4.7189026` m at rate 0, 1, 2 and 4 rad/s, while the lever runs
+  0.178 → 0.770 m and `tauP` runs −12 758 → −56 651 N m. That growth is #486's hull damping: the
+  cp sits 4.7 m off the COM, so a pitch rate carries it through the air at 4.7 m/s per rad/s and
+  tilts the flow the hull is struck in.
+- What the column is *for* is the ledger: `CpLArm × q × drag_cd × Cd × A` is that family's torque,
+  exactly at rate 0. On the tanker's posed polar (mach 0.25, beta 0) the axial family buys
+  **43..84% of `tauP`** off a 0.048..0.244 m lever against 60..83 kN of force — 20 238 of the
+  alpha 60 row's 28 048 N m — while that row's `CpL +0.0370` forecasts a rounding error. Its
+  alpha 0 row prints `CpL +0.2076` beside `CpLArm 0.000000000` and `tauP 0.00`: #1373's dash rule
+  arriving on the axial column, where a printed zero is a reading rather than an absence.
+- A hull with no lifting or steering surface bills the two axial families as one, so `CpLArm` and
+  `FormArm` print the same number (tanker: `0.243918378` both); the xr2's wings' planform bill
+  splits 0.178 from 0.113. For this pair the **relative** floor can only bite through the sweep:
+  at one flow every axial force lies along the same line, so the family's net force *is* its bill
+  sum (ratio exactly 1, pinned on a non-rotating bench).
+- `flight/1387-a` pins the polar side — the 26× gap, a `CpL` that does not move across four rate
+  rows, a lever that more than doubles by rate 4, the ledger at 5% head-on and 48% at 2..4 rad/s,
+  and the same 4 m ceiling — and `tests/test_aerosweep.cpp` recomputes both columns from
+  `lastForceVecs` kinds `kForceDrag`/`kForceSurfDrag` rather than from a second estimate of them.
+  Three mutations run against those pins: `CpLArm` made into the station (4 pins + 7 unit pins
+  red); the planform bill dropped from `FormArm`'s family (exactly the two "not one column" pins
+  + 2 unit); the hull's axial moment arm dropped (the column prints 0.00 everywhere — the rate,
+  ledger and `CpLArm > FormArm` pins red, both station pins green, which is what says the station
+  pins are not what carries the damping story).
 
 ### Control surfaces: deflection only, and they pay
 

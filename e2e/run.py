@@ -879,6 +879,17 @@ DRAG_RE = re.compile(
     # a reading, not an absence. Both carry a trailing " m", so the wide [-\d.]+ class
     # cannot eat a bare dash. Appended last, like every other [drag] field.
     r"(?:\s+(?:SideArm=([-\d.]+) m|SideArm=-)\s+(?:BodyArm=([-\d.]+) m|BodyArm=-))?"
+    # #1387: CpLArm=/FormArm= -- the same lever for the two AXIAL columns. CpL=/FormCp=
+    # (already in the row) are dot(r, nose): where along the nose the axial bill sits.
+    # For a force that points ALONG the flow, that is the component of the offset that
+    # turns nothing, so the two columns can be far apart: on the xr2's posed polar CpL
+    # 4.72 m rides CpLArm 0.18 m, and CpL is the SAME 4.72 m across rate rows whose real
+    # damping arm runs 0.06..0.77 m. CpLArm is the hull union's axial force alone,
+    # FormArm that force plus every surface's own planform drag. Same dash machinery as
+    # the pair above: lastDragAlphaValid dashes both, and each dashes alone off its own
+    # lastCpLArmValid / lastFormArmValid when the family has no line of action. Printed
+    # last, so every parser written before it keeps matching.
+    r"(?:\s+(?:CpLArm=([-\d.]+) m|CpLArm=-)\s+(?:FormArm=([-\d.]+) m|FormArm=-))?"
 )
 # --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the
 # per-force list it billed adds up to the force and torque the ship actually got.
@@ -3132,7 +3143,8 @@ def parse_drag(out):
         (t, alt, rho, v, F, L, lup, up, tau, cd, a, aoa, chute, ind,
          beta, cpl, cla, sm, profile, formcp, airT, airP, airA, mach, ld,
          sidecda, sidecp, bodycda, bodycp, jeta, tas, flowl, flowd,
-         tuar, taup, tauy, frig, fup, fnose, q, qpeak, siarm, boarm) = m.groups()
+         tuar, taup, tauy, frig, fup, fnose, q, qpeak, siarm, boarm,
+         cplarm, formarm) = m.groups()
         row = {
             # alt_asl: metres above the body's sea-level DATUM, which is NOT the
             # ground and goes negative exactly where rho peaks (#245). Renamed from
@@ -3288,6 +3300,15 @@ def parse_drag(out):
             row["sidearm"] = float(siarm)
         if boarm is not None:
             row["bodyarm"] = float(boarm)
+        # #1387: "cplarm"/"formarm" -- the same quotient for the axial family, whose Cp
+        # columns are stations along the NOSE. A force that points along the flow turns
+        # the hull by the part of its offset ACROSS the flow, which is exactly the part
+        # CpL=/FormCp= leave out, so these two are not a rounding of those. Absent on the
+        # row's own dash or because the row predates the column.
+        if cplarm is not None:
+            row["cplarm"] = float(cplarm)
+        if formarm is not None:
+            row["formarm"] = float(formarm)
         rows.append(row)
     return rows
 

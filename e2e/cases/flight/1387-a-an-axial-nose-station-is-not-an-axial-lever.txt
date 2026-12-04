@@ -1,0 +1,115 @@
+# #1387: CpL= and FormCp= say where along the NOSE the axial bill sits. They do not say
+# how far that force is from the flow line, which is the only part of an along-flow force
+# that turns anything.
+#
+# The other three aero families got that readout in #1373: SideArm=/BodyArm= are each
+# family's |torque| over its own |force|, both accumulated per unit q so the air's density
+# cancels. The axial family -- the hull's union drag, and the union plus every surface's
+# planform bill -- has been quoted only by its STATION, dot(r, nose). For a force that
+# points along the flow, dot(r, nose) is the component of the offset that produces no
+# moment at all, so the station and the lever are not two spellings of one thing and neither
+# bounds the other:
+#   alpha 0, rate 0:  CpL +4.72 m  against CpLArm 0.178 m   (26x)
+#                     FormCp +3.77 against FormArm 0.113    (33x)
+# and the station is blind to the rotation it is usually invoked to explain. Hold alpha at
+# 0 and CpL is the SAME 4.7189026 m at rate 0, 1, 2 and 4 rad/s, while the lever that
+# actually bought the torque runs 0.178 -> 0.062 -> 0.301 -> 0.770 m as tauP runs
+# -12 758 -> -23 388 -> -34 187 -> -56 651 N m. That growth is #486's hull damping -- the
+# cp is 4.7 m off the COM, so a pitch rate carries it through the air at 4.7 m/s per rad/s,
+# tilting the flow the hull is struck in. No station column can show it, because the
+# station is measured along an axis that rotates with the hull.
+#
+# WHY THE xr2 AND A RATE GRID. The polar is posed, so it is byte-identical across runs (no
+# contact solver, no wall-clock print gate -- unlike a flown --drag-log bed), and the rate
+# column is the only way a posed row sees the damping law that #1369/#1380 need. The xr2
+# also splits the two axial columns from each other: its wings pay planform drag
+# (Profile= 0.316..1.173 m2), so FormArm's family is bigger than CpLArm's, by 0.065 m on
+# the alpha 0 / rate 0 row. A hull with no lifting or steering surface bills them as one --
+# the shipped tanker's polar prints 0.243918378 in both columns at alpha 60 -- and
+# tests/test_aerosweep.cpp pins both halves of that on benches.
+#
+# THE ARITHMETIC THE COLUMN IS FOR. CpLArm x q x drag_cd x Cd x A is that family's torque,
+# EXACTLY at rate 0 (one q covers the whole family; each part divides by its own q at a rate
+# row, which is the caveat the sweep legend carries). Cd=/A= print the raw hull product
+# while the force charges drag_cd x them (src/vehicle.h), hence the 1.2 below. On this
+# polar the axial family buys:
+#   alpha 0 rate 0:   633 N m   of a 12 758 N m row    --  5.0%
+#   alpha 10 rate 0: 2 815 N m   of a 29 630 N m row   --  9.5%
+#   alpha 10 rate 2: 4 688 N m   of a  7 754 N m row   -- 60.5%
+#   alpha 10 rate 4: 6 508 N m   of a 13 489 N m row   -- 48.2% (and this row's tauP has
+#                                     flipped sign against rate 0's)
+# So a reader holding CpL=+4.72 m and the hull's 60 kN of axial bill would forecast a
+# weathervane moment that is really 5% of the row's pitch -- and would miss the half of the
+# pitch that a 2 rad/s rate buys. On the tanker's polar the same product buys 43..84% of
+# tauP off a 0.048..0.244 m lever; at its alpha 0 row CpL reads +0.2076 m beside a
+# CpLArm of 0.000000000 and a tauP of 0.00, which is #1373's other half: a printed zero
+# that means literally "this family's torque is nil against its own force", not an absence.
+#
+# MUTATION, run rather than imagined (2026-12-04, on this file's own pins, with
+# tests/test_aerosweep.cpp beside them):
+#  - CpLArm made into the station it replaces (`lastCpLArm = fabs(lastCpLever)`): FOUR
+#    pins red here -- the station-vs-lever gap, the rate-growth pin, the ledger ceiling and
+#    the 4 m absurdity ceiling (4.72 m of "lever" on a hull a few metres long) -- plus
+#    seven in the unit suite, including both recompute-from-force-vectors pins. The dash
+#    pins and the "the two columns are not one column" pin stay green, which is right:
+#    nothing about the family changed.
+#  - the planform accumulation dropped from the Form set, so FormArm quietly becomes
+#    CpLArm: exactly the two "not one column" pins go red here and exactly two unit pins
+#    (the mixed-ship recompute and its station-gap partner). Every other row is unchanged
+#    to the last digit -- this polar's head-on rows have a planform bill that barely moves
+#    the quotient, which is why the split is pinned by difference and not by magnitude.
+#  - the hull's axial moment arm dropped from the CpLArm accumulator (`cross(0, f)`, i.e.
+#    the force booked at the COM): CpLArm prints 0.00 on every row, and three pins go red
+#    here -- the rate-growth pin, the CpLArm-above-FormArm pin and the ledger floor (a
+#    family that levers nothing cannot buy 35% of a row's pitch) -- with five unit pins
+#    beside them. Both station pins stay GREEN, which is the point: the pins that carry the
+#    damping story are the rate and ledger ones, and a station column cannot pass for a
+#    lever in either of them.
+NAME an-axial-nose-station-is-not-an-axial-lever
+CLAIM CpL= and FormCp= are stations along the nose and the axial force points along the flow, so a posed polar prints CpL +4.72 m beside a 0.178 m lever (26x), CpL is the same 4.7189026 m at rate 0, 1, 2 and 4 rad/s while the lever runs 0.18..0.77 m and buys 5% then 48% of the row's pitch, and the wings' planform bill splits FormArm 0.113 from CpLArm 0.178 -- none of which the station columns can say.
+KIND invariant
+ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-low --aero-sweep
+ARGS --sweep-mach=0.3 --sweep-alpha=0,10 --sweep-beta=0 --sweep-rate=0,1,2,4 --sweep-out axial_lever.csv --no-paint
+EXPECT [asweep] hull="xr2" body=Kerbin
+EXPECT 8 points
+EXPECT rate=[0,1,2,4]
+FILE sweeps/axial_lever.csv "alpha_ask,beta_ask" "CpL,FormCp" "BodyArm,CpLArm,FormArm"
+FORBID error:
+CHECK len(asweep) == 8
+# BOTH COLUMNS ANSWER ON EVERY ROW. The axial family bills wherever the hull bills, so a
+# dash here would mean a floor or the alpha gate bit -- and neither is true on a posed
+# polar at mach 0.3. The crossflow family, by contrast, still dashes its Arm on the
+# straight-stream rows: a dashed family does not take the axial pair down with it.
+CHECK len([r for r in asweep if r["CpLArm"] is not None and r["FormArm"] is not None]) == 8
+CHECK all(r["SideArm"] is None and r["CpLArm"] is not None for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0)
+# THE STATION IS BLIND TO THE ROTATION: four rate rows of one pose, one CpL to the last
+# digit. Whatever the row's torque is, dot(r, nose) did not move to see it.
+CHECK len(set(r["CpL"] for r in asweep if r["alpha_ask"] == 10.0)) == 1
+CHECK len(set(r["CpL"] for r in asweep if r["alpha_ask"] == 0.0)) == 1
+# THE LEVER SEES IT: at alpha 10 the arm grows with the rate that #486 says must grow --
+# 0.272 / 0.363 / 0.453 / 0.629 m across rate 0, 1, 2, 4, so the rate-4 row levers more
+# than twice the rate-0 row. Pin the ends rather than each step: a rig that quietly lost
+# the sweep term lands back on its rate-0 value, and 2x is a third of the measured growth.
+CHECK first([r for r in asweep if r["alpha_ask"] == 10.0 and r["rate_ask"] == 4.0])["CpLArm"] > 2.0 * first([r for r in asweep if r["alpha_ask"] == 10.0 and r["rate_ask"] == 0.0])["CpLArm"]
+CHECK all(r["CpLArm"] is not None and r["FormArm"] is not None and r["CpLArm"] > r["FormArm"] for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0)
+# THE GAP ITSELF: no row of this polar levers even half as far as its own station claims,
+# measured from the same force. The margin is deliberate -- the smallest ratio here is 0.272
+# over 2.9213, under a tenth -- so a column that quietly became the station goes red while a
+# retune of the hull's cd does not.
+CHECK all(r["CpLArm"] < 0.5 * r["CpL"] for r in asweep)
+CHECK all(r["FormArm"] < 0.5 * r["FormCp"] for r in asweep)
+# AND THEY ARE NOT ONE COLUMN: the union's axial force acts at cp; FormArm's family is that
+# force plus every surface's planform bill at its mount. Measured 0.178 against 0.113 on
+# the alpha 0 / rate 0 row, with Profile= 0.316 m2 of planform paying between them.
+CHECK any(abs(r["CpLArm"] - r["FormArm"]) > 0.02 for r in asweep if r["Profile"] > 0.1)
+# THE LEDGER, at the rows where one q covers the family: CpLArm x q x drag_cd x Cd x A is
+# the hull's axial torque. Head-on it is 5% of the row's pitch (0.05 ceiling below) even
+# though CpL says 4.72 m of station; at 2 rad/s it is over a third. 1.2 is --drag-cd's
+# default (src/vehicle.h:939, "Cd= print the RAW hull product while the force charges
+# drag_cd x them").
+CHECK all(abs(r["CpLArm"] * r["q"] * 1.2 * r["Cd"] * r["A"] / r["tauP"]) < 0.15 for r in asweep if r["rate_ask"] == 0.0)
+CHECK all(abs(r["CpLArm"] * r["q"] * 1.2 * r["Cd"] * r["A"] / r["tauP"]) > 0.35 for r in asweep if r["alpha_ask"] == 10.0 and r["rate_ask"] >= 2.0)
+# THE ABSURDITY CEILING: no row of a shipped hull's polar levers further out than the hull
+# is long. The measured maximum is 0.770 m; the row #1373 caught arming about nothing
+# reached 8.39 m, and a station read as a lever would land at 4.72 m here.
+CHECK all(r["CpLArm"] <= 4.0 and r["FormArm"] <= 4.0 for r in asweep)

@@ -1135,6 +1135,16 @@ public:
        is missing is the SIDE of a hidden body paying for the crossflow over it,
        which is the aft push this wants and what #947 is for. */
     double lastCpLever = 0.0;
+    /* #1387: how long that weathervane lever IS -- the union axial bill's torque over its
+       own force, per unit q (vehicle.cpp), the same shape lastSideArm/lastBodyArm take for
+       their families. CpL= above is dot(r, nose), and an along-flow force turns through
+       the part of the offset that is ACROSS the flow, so on a hull heading into the air
+       the two are far apart: the xr2's posed polar reads CpL +4.72 m against CpLArm
+       0.178 m, and CpL stays that same 4.72 m across rate rows whose lever runs
+       0.062..0.770 m. CpLArm= prints beside CpL=; it dashes with lastCpLArmValid when
+       there is no line of action to quote, exactly like the other two Arm columns. */
+    double lastCpLArm = 0.0;
+    bool lastCpLArmValid = false;
     /* #455's companion to CpL: the lever of the WHOLE airframe's form drag -- the
        hull union AND every surface's own planform bill, weighted by the CdA each one
        actually pays. CpL on its own went narrow the moment the surfaces left the
@@ -1144,6 +1154,17 @@ public:
        yaw when the thing holding it straight is the tail. 0 when the pass paid no
        form drag at all. */
     double lastFormCpLever = 0.0;
+    /* #1387: the same question for the whole form-drag family above -- its torque over its
+       own force, per unit q. FormCp= is the CdA-weighted station; FormArm= is the length
+       that station's force actually turns the airframe by, and neither bounds the other.
+       The tanker's posed polar reads FormCp +0.0370
+       against FormArm 0.243918378 at alpha 60, where the axial family buys 72% of the
+       row's 28 048 N m of pitch. A ship with no lifting or steering surfaces bills the two
+       axial families as one, so CpLArm and FormArm print the same number there (0.243918378
+       both); the xr2, whose wings pay planform drag, splits 0.178 from 0.113. Same dash
+       rule as the other Arm columns (lastFormArmValid). */
+    double lastFormArm = 0.0;
+    bool lastFormArmValid = false;
     /* #454, the LIFT half of the same judgement (drag.h::LiftSlopeSum).
        lastLiftSlope is how much lift an angle-of-attack change buys this substep,
        CL·A in m^2/rad (multiply by q for the force) -- it collapses towards zero as

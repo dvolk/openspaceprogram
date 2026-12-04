@@ -329,9 +329,9 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# beta -> -beta at some angles (xr2, alpha 0: 0.0808 at -3 against 0.1533 at +3)\n"
             << "# with every silhouette column identical underneath it. That is #1367.\n"
             << "# '-' means the pass refused to score the flow: aoa/beta/Cd/A/SideCdA/\n"
-            << "# BodyCdA/CpL/SideCp/SideArm/BodyCp/BodyArm dash there, while Profile/\n"
-            << "# Induced/CLa/SM/FormCp -- bills the parts paid outside that gate -- stay\n"
-            << "# numbers.\n"
+            << "# BodyCdA/CpL/SideCp/SideArm/BodyCp/BodyArm/CpLArm/FormArm dash there, while\n"
+            << "# Profile/Induced/CLa/SM/FormCp -- bills the parts paid outside that gate --\n"
+            << "# stay numbers.\n"
             << "# SideCp=/BodyCp= are metres along the NOSE from the COM (+ ahead); the Arm\n"
             << "# columns are each family's torque over its own force -- the length that\n"
             << "# torque was bought with (#1373). A chined hull's lift lever points mostly\n"
@@ -348,6 +348,19 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "# at alpha 0 / beta 0 / rate +1: 0.595 m2 billed against 0.262 m2 net, and\n"
             << "# the quotient would read 8.39 m beside SideCp -1.91). A printed 0.00 is\n"
             << "# then what it says: that family's torque is nil against its own force.\n"
+            << "# CpLArm=/FormArm= are that lever for the two axial columns (#1387): CpLArm\n"
+            << "# over the hull union force alone, FormArm over union force plus every part's\n"
+            << "# planform drag. This family's force points ALONG the flow, so the station is\n"
+            << "# mostly the offset that turns nothing: the xr2 polar reads CpL +4.72 against\n"
+            << "# CpLArm 0.178 (FormCp 3.77 against FormArm 0.113), and CpL is that same\n"
+            << "# 4.7189026 on every rate_ask row while the lever runs 0.062..0.770 m -- which\n"
+            << "# is #486's hull damping, and the station never shows it. The tanker's polar\n"
+            << "# separates the other way at alpha 60: CpL +0.0370 against FormArm 0.243918378,\n"
+            << "# where the family buys 20 238 of that row's 28 048 N m of pitch (72%) off 83 kN\n"
+            << "# of force; and at alpha 0 it prints CpL +0.2076 beside CpLArm 0.000000000 with\n"
+            << "# tauP 0.00. A hull with no lifting or steering surface bills the two axial\n"
+            << "# families as one, so its two Arm columns print the same number; a ship whose\n"
+            << "# wings pay planform drag splits them. Same floors, same dash rule.\n"
             << "# tauP over |F| mixes drag, surface lift and hull normal force into one\n"
             << "# number, which is what these columns replace.\n"
             << "# rate_ask [rad/s] is the pitch rate the row was posed at. Every part's flow\n"
@@ -360,7 +373,7 @@ int runAeroSweep(Game &g, const GameArgs &args) {
             << "mach,alpha_ask,beta_ask,mach_read,aoa_read,beta_read,q,rho,airA,alt_asl,"
             << "F,D,L,Lflow,Ld,CdA,ClA,tauR,tauP,tauY,Cd,A,Profile,Induced,SideCdA,BodyCdA,"
             << "Chute,CLa,SM,CpL,FormCp,aero_vecs,force_vecs,dF,dTau,rate_ask,"
-            << "SideCp,SideArm,BodyCp,BodyArm\n";
+            << "SideCp,SideArm,BodyCp,BodyArm,CpLArm,FormArm\n";
     }
 
     const double kRad = std::numbers::pi / 180.0;
@@ -476,7 +489,8 @@ int runAeroSweep(Game &g, const GameArgs &args) {
 
                     char bAoa[32], bBeta[32], bLd[32], bSM[32], bCpL[32], bCdA[32],
                          bClA[32], bCd[32], bArea[32], bSide[32], bBody[32],
-                         bSideCp[32], bSideArm[32], bBodyCp[32], bBodyArm[32];
+                         bSideCp[32], bSideArm[32], bBodyCp[32], bBodyArm[32],
+                         bCpLArm[32], bFormArm[32];
                     /* Which cells dash: the ones the PASS refuses, which is not the set of ones
                        a hull refuses to bill. Measured on a Mach 1e-5 grid -- a flow the law
                        will not score an angle in -- with these gates suppressed: lastDragCd and
@@ -499,7 +513,7 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                            "Cd=%s A=%s m2 Profile=%.3f Induced=%.2f SideCdA=%s "
                            "BodyCdA=%s Chute=%.2f CLa=%.2f SM=%s CpL=%s FormCp=%+.2f "
                            "aero_vecs=%d force_vecs=%d dF=%.3f N dTau=%.3f Nm "
-                           "SideCp=%s SideArm=%s BodyCp=%s BodyArm=%s\n",
+                           "SideCp=%s SideArm=%s BodyCp=%s BodyArm=%s CpLArm=%s FormArm=%s\n",
                            mach, alpha, beta, rate,
                            aoaOk ? deg(bAoa, sizeof bAoa, v->lastDragAlpha) : "-",
                            betaOk ? deg(bBeta, sizeof bBeta, v->lastDragBeta) : "-",
@@ -544,7 +558,21 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                                              v->lastBodyCpLever, 2) : "-",
                            aoaOk && v->lastBodyArmValid
                                ? num(bBodyArm, sizeof bBodyArm,
-                                     v->lastBodyArm, 2) : "-");
+                                     v->lastBodyArm, 2) : "-",
+                           /* #1387: the axial family's two, computed OUTSIDE the pass's
+                              alpha gate (the hull's union drag and every part's planform
+                              drag are applied whatever the angle reads), so unlike the
+                              other Arm columns these would carry a real number onto a row
+                              whose flow the law refuses to score. They dash with aoa anyway
+                              because their own bill columns -- Cd=, A=, CpL= -- dash there:
+                              a lever whose force is absent is the number that gets quoted
+                              wrong. Both then dash again on their own floors. */
+                           aoaOk && v->lastCpLArmValid
+                               ? num(bCpLArm, sizeof bCpLArm,
+                                     v->lastCpLArm, 2) : "-",
+                           aoaOk && v->lastFormArmValid
+                               ? num(bFormArm, sizeof bFormArm,
+                                     v->lastFormArm, 2) : "-");
 
                     if(csv) {
                         /* One absence policy for the whole file: a value the pass itself
@@ -610,7 +638,10 @@ int runAeroSweep(Game &g, const GameArgs &args) {
                         cell(aoaOk, v->lastSideCpLever); csv << ",";
                         cell(aoaOk && v->lastSideArmValid, v->lastSideArm); csv << ",";
                         cell(aoaOk, v->lastBodyCpLever); csv << ",";
-                        cell(aoaOk && v->lastBodyArmValid, v->lastBodyArm);
+                        cell(aoaOk && v->lastBodyArmValid, v->lastBodyArm); csv << ",";
+                        /* #1387's two, same rule and same place at the end of the row. */
+                        cell(aoaOk && v->lastCpLArmValid, v->lastCpLArm); csv << ",";
+                        cell(aoaOk && v->lastFormArmValid, v->lastFormArm);
                         csv << "\n";
                     }
                     points++;

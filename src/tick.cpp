@@ -1712,7 +1712,7 @@ void tick(Game &g) {
                    docs/aero.md's "Hull drag" section carries the definition and the
                    measured figures. */
                 if(!g.ship->lastDragAlphaValid) {
-                    printf(" SideArm=- BodyArm=-");
+                    printf(" SideArm=- BodyArm=- CpLArm=- FormArm=-");
                 } else {
                     if(g.ship->lastSideArmValid) {
                         printf(" SideArm=%.2f m", g.ship->lastSideArm);
@@ -1723,6 +1723,29 @@ void tick(Game &g) {
                         printf(" BodyArm=%.2f m", g.ship->lastBodyArm);
                     } else {
                         printf(" BodyArm=-");
+                    }
+                    /* #1387: CpLArm=/FormArm= -- the same lever for the two AXIAL columns.
+                       CpL=/FormCp= above are stations along the nose, and this family's
+                       force points ALONG the flow, so the station is mostly the offset
+                       that turns nothing: the xr2's posed polar pairs CpL +4.72 with
+                       CpLArm 0.18, and the tanker's pairs CpL +0.0370 with FormArm
+                       0.243918378 at alpha 60 -- 0.04 and 0.24 as this row prints them --
+                       where that family buys 72% of the row's 28 048 N m of pitch off
+                       0.24 m of lever against 83 kN of force.
+                       The pair is computed OUTSIDE the pass's alpha gate (the axial forces
+                       get applied whatever the angle reads) and dashes with it anyway:
+                       its bill columns -- Cd=, A=, CpL= -- dash there, and a lever beside
+                       no force is the number that gets quoted wrong. Each then dashes on
+                       its own floor, like the two above. */
+                    if(g.ship->lastCpLArmValid) {
+                        printf(" CpLArm=%.2f m", g.ship->lastCpLArm);
+                    } else {
+                        printf(" CpLArm=-");
+                    }
+                    if(g.ship->lastFormArmValid) {
+                        printf(" FormArm=%.2f m", g.ship->lastFormArm);
+                    } else {
+                        printf(" FormArm=-");
                     }
                 }
                 printf("\n");
