@@ -4,8 +4,8 @@
 
 #pragma once
 
-#include <algorithm>   // push_heap / pop_heap
-#include <cmath>       // std::isnan
+#include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -26,21 +26,16 @@ public:
     ~JobRunner() { join(); }
 
     // Enqueue a job. `body` runs OFF the main thread and RETURNS the main-thread
-    // continuation; it must be pure (snapshot inputs only).
-    //
-    // `priority` orders the queue: the highest-priority queued job runs next, and
-    // equal priorities keep posting order (FIFO). It reorders, it does not drop or
-    // starve. NaN maps to the default 0.0 -- NaN in a comparator breaks the
-    // strict-weak ordering the heap needs, which is undefined behaviour rather
-    // than a wrong order.
+    // continuation; it must be pure (snapshot inputs only). `priority` reorders
+    // the queue (highest first, FIFO among equals); NaN maps to 0.0 because NaN
+    // in a comparator breaks the heap's strict-weak ordering (UB, not wrong order).
     template <class Body>
     void post(const std::string &label, Body &&body, double priority = 0.0) {
         std::function<std::function<void()>()> fn(std::forward<Body>(body));
         {
             std::lock_guard<std::mutex> lk(mu_);
             // A heap over a deque, not std::priority_queue: run() MOVES the top
-            // task out, and priority_queue::top() only hands back a const
-            // reference (which would silently copy the std::function).
+            // task out, and priority_queue::top() only gives a const reference.
             tasks_.push_back(Task{label, std::move(fn),
                                   std::isnan(priority) ? 0.0 : priority,
                                   ++seq_});
@@ -57,10 +52,10 @@ public:
     // True while any posted job has not fully landed.
     bool busy() const;
 
-    // True once abort()/join() has asked the worker to stop. A long job body
-    // should check this between its own steps: abort() drops QUEUED jobs but still
-    // joins the in-flight one, so an uncancellable body stalls the caller (load,
-    // system swap, exit) for its whole remaining runtime. Safe from the worker.
+    // True once abort()/join() has asked the worker to stop. A long body should
+    // check between its steps: abort() drops QUEUED jobs but still joins the
+    // in-flight one, so an uncancellable body stalls the caller (load, exit)
+    // for its whole remaining runtime. Safe from the worker.
     bool stopping() const;
 
     // Block until every posted job has finished. Idempotent (the dtor joins too).
@@ -82,8 +77,8 @@ private:
         double priority;      // higher runs first
         unsigned long seq;    // posting order: the FIFO tie-break
     };
-    // The heap comparator: "a sorts before b" means a is LESS urgent, so the front
-    // of the heap is the highest priority and, among equals, the earliest posted.
+    // Heap comparator: "a sorts before b" means a is LESS urgent, so the front
+    // is highest priority and, among equals, the earliest posted.
     struct UrgentFirst {
         bool operator()(const Task &a, const Task &b) const {
             if(a.priority != b.priority) { return a.priority < b.priority; }
@@ -94,10 +89,9 @@ private:
         std::function<void()> apply;
     };
 
-    // State first, the worker thread LAST: members initialize in
-    // DECLARATION order and the std::thread ctor starts immediately.
-    // worker_ first let run() race this ctor (locking mu_ before its ctor
-    // had run), which could throw EOWNERDEAD at load.
+    // State first, the worker thread LAST: members initialize in DECLARATION
+    // order and the std::thread ctor starts immediately -- a worker_ declared
+    // earlier lets run() lock mu_ before its ctor ran (EOWNERDEAD at load).
     mutable std::mutex mu_;
     std::condition_variable cv_;
     std::deque<Task> tasks_;   // a heap under UrgentFirst (see post())

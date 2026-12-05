@@ -3,13 +3,10 @@
 // save.h -- saving + loading a running game (its ships + crew + clock).
 // A save is a DIRECTORY: dir/save.json (global state + the ordered ship list)
 // plus dir/ships/<slug>.json, one file per VEHICLE -- a vessel or a walking
-// kerbal. A seated person is not one: they are a `seats` element of their
-// capsule's part entry (SavePart). The world re-derives from the analytic clock,
-// so only the ships are authoritative: part structure, tank contents, pose,
-// staging, docking, crew. A part's mass is NOT authoritative here -- it is
-// catalog data, read off the PartDef on load (#389).
-// Pure JSON (de)serialization and the save-directory helpers are header-only
-// (unit-testable headless); the Game-coupled capture/restore lives in save.cpp.
+// kerbal; a seated person is a `seats` element of its capsule's part entry,
+// not a vehicle. Only the ships are authoritative -- the world re-derives
+// from the analytic clock, and part mass is catalog data (#389). JSON
+// (de)serialization is header-only; the Game-coupled capture/restore is save.cpp.
 
 #include <algorithm>
 #include <cmath>
@@ -55,17 +52,11 @@ static_assert(kStageOutOfRange < 1, "the stage marker must not be a legal stage"
 // nonzero (0 = a save predating part identity, refused on load), while 0 in a
 // *reference* is the legitimate "absent" default. `pos`/`rot` are ship-local
 // (frame-S); `hull_margin` is the resolved collision margin (-1 = absent).
-/* Mass is NOT saved (#389). Nothing mutates a part's mass at runtime -- the only
-   writes to Body::mass are at creation (body.cpp) and the catalog parse -- so a
-   saved mass was always a copy of PartDef::mass, and on load that copy WON. A
-   rebalanced catalog therefore left a career ship's mass frozen while its hull,
-   drag, capacities and thrust all moved, and the copies had already rotted: the
-   save_racer fixtures carried a capsule 97.05 kg heavy, which is a whole crew
-   member double-counted from before the seats refactor (#291). `hull_margin`
-   stays because it is resolved from a per-ship choice the save is the only
-   record of; mass is table data. Same call #383 made for capacities.
-   No format bump: dropping a written key cannot be misread in either direction
-   (save.h's rule), so a pre-existing save just stops carrying a dead field. */
+/* Mass is NOT saved (#389): nothing mutates a part's mass at runtime, so a
+   saved mass was a copy of PartDef::mass, and on load that copy WON -- a
+   rebalanced catalog left career ships frozen. `hull_margin` stays because the
+   save is the only record of the per-ship choice. No format bump: dropping a
+   written key cannot be misread in either direction. */
 
 struct SavePart {
     std::string part;
@@ -82,13 +73,11 @@ struct SavePart {
     glm::dvec3 pos = glm::dvec3(0.0);
     glm::dmat3 rot = glm::dmat3(1.0);
     double hull_margin = -1.0;
-    /* The part def's geometry fingerprint as this build saved the ship --
-       shipdef.h's partGeomFingerprint, 16 hex digits (#456). A save keeps
-       SOLVED part poses, not the attach spec that produced them, so a part whose
-       mesh, size or attach nodes moved since the save would rebuild the ship
-       reshaped with nobody told; load compares this and refuses. Absent = not
-       recorded: a save predating the check, or a part that has no pose to go
-       wrong (an inventory item, a seat occupant, a walking kerbal's suit). */
+    /* The part def's geometry fingerprint as this build saved the ship, 16 hex
+       digits (#456). A save keeps SOLVED poses, not the attach spec, so a part
+       whose mesh or attach nodes moved would rebuild reshaped with nobody told;
+       load compares and refuses. Absent = not recorded (a pre-check save, or a
+       part with no pose to go wrong). */
     std::string geom;
     std::vector<double> fuel;   // one entry per ResourceType (Num)
     /* Science experiments on this part (v1 ships them only on kerbal suits).
@@ -101,12 +90,10 @@ struct SavePart {
        decide by part type whether an entry is a person -- the shape says it.
        Only a capsule (crew_capacity > 0) may have any. */
     std::vector<SavePart> seats;
-    /* Seat occupant only: the roster entry this person IS (CrewRoster::id).
-       There is no other kind of kerbal: the roster is the cast, so a seat or a
-       walker naming 0 (or an id the roster has no entry for) is refused on load
-       rather than rebuilt as somebody unnamed. The name is NOT saved beside it
-       -- the roster owns the spelling, skills and shade, and a second copy here
-       could only drift (the same reason mass is not saved, #389). */
+    /* Seat occupant only: the roster entry this person IS (CrewRoster::id). The
+       roster is the cast, so a seat or walker naming 0 (or an unknown id) is
+       refused on load, not rebuilt unnamed. The name is NOT saved beside it --
+       the roster owns spelling/skills/shade, and a copy could only drift. */
     uint64_t seat_profile = 0;
     /* Seat occupant only: the slot index in the capsule's `seats` (stable for
        IVA). -1 = fill free slots in write order. */
@@ -141,12 +128,10 @@ struct SaveDock {
        used to name the ship undock splits off. Display text, NOT a reference:
        it names nothing in the save, so it needs no slug (#266). */
     std::string name;
-    /* The absorbed vessel's orders, frozen at the dock (#657). They do not apply to
-       the merged hull -- they wait for the hull that leaves when this seam is cut.
-       All five are optional here: absent reads as the default, which is both an
-       all-default seam and a save written before #657. For an old save that is a
-       FALLBACK, not a restore: that build handed the leaving hull the SURVIVOR's
-       orders, and the probe's own figures were never recorded anywhere to recover. */
+    /* The absorbed vessel's orders, frozen at the dock (#657): they wait for the
+       hull that leaves when this seam is cut, not the merged hull. All optional --
+       absent reads as default. For a pre-#657 save that is a FALLBACK, not a
+       restore: the probe's own figures were never recorded to recover. */
     bool wheels_enabled = true;
     bool surfaces_enabled = true;
     bool rcs_attitude_enabled = true;
@@ -275,26 +260,16 @@ struct SaveShip {
    reference to the right one (#266). */
 /* The format this build writes and reads. Bump on any change an older reader
    could MISREAD (a renamed or repurposed key); additive changes need nothing.
-   2: those references hold a slug, not a display name -- a format-1 file
-   names a ship there, which this build would read as a missing vehicle.
-   3: a seated kerbal is a `seats` element of its capsule's part entry, not a
-   ship file of its own. A format-2 file lists one as ships/vN.json with
-   aboard_ship + aboard_part, which this build would read as a walking kerbal
-   with no pose -- i.e. drop the person onto the ground at the origin.
-   4: unassigned kerbals are a `crew_pool` (suit Parts standing on the home
-   pad), and a seat writes its name + profile id inline (the suit owns its
-   identity). A format-3 file has no crew_pool and names people only by
-   roster id. */
+   2: cross-references hold a slug, not a display name. 3: a seated kerbal is a
+   `seats` element of its capsule's part entry, not a ship file. 4: unassigned
+   kerbals are a `crew_pool`; a seat writes name + profile id inline. */
 static const int kSaveFormat = 4;
 
-/* Is this a usable slug? A slug is interpolated into a path (ships/<slug>.json)
-   AND keys every cross-vehicle reference, so a hand-edited save.json gets both
-   checks before either use: no path separators, no control characters (a NUL
-   truncates the path at the C boundary in readJsonFile, which loses the ".json"
-   suffix and reports a confusing "cannot open"), and not "." / "..".
-   Shared because save.json is read in three places (saveMetaFromJson,
-   saveShipBodies, saveSystemFile) and a guard in only one of them is a hole in
-   the other two. */
+/* Is this a usable slug? A slug is interpolated into a path AND keys every
+   cross-vehicle reference, so a hand-edited save.json gets both checks before
+   either use: no path separators, no control characters (a NUL truncates the
+   path at the C boundary), not "." / "..". Shared because save.json is read in
+   three places and a guard in one is a hole in the other two. */
 inline bool slugUsable(const std::string &s) {
     if(s.empty() || s == "." || s == "..") { return false; }
     for(char c : s) {
@@ -305,14 +280,9 @@ inline bool slugUsable(const std::string &s) {
 }
 
 /* A GAME name -- the tail of a game dir under saves/, "<stamp>-<name>". A
-   blocklist rather than the slot whitelist on purpose: a game name may hold a
-   space or an accent ("Kerbin, year 2"), and only what actually breaks a
-   directory name gets refused.
-   It lives here and not beside the widget that typed it because of #269: the UI
-   checked what the player typed while find_slot/newGameDir concatenated whatever
-   the COMMAND LINE said, so the only guard sat on the friendly side of the two and
-   the file-writing side had none. The two helpers that turn a name into a path now
-   call these themselves, so a new caller cannot forget to. */
+   blocklist, not a whitelist: names may hold spaces and accents, and only what
+   breaks a directory name is refused. It lives here, not beside the widget that
+   typed it (#269): the path helpers call these themselves, so no caller forgets. */
 inline bool gameNameUsable(const std::string &n) {
     if(n.empty() || n == "." || n == "..") { return false; }
     for(unsigned char c : n) {
@@ -330,25 +300,19 @@ struct SaveMeta {
     int format = kSaveFormat;
     std::string saved_at;    // wall-clock (human-readable; not parsed back)
     /* The four paths below are PROVENANCE: written so a save says what tables
-       made it. saveMetaFromJson parses all four, and nothing reads the fields
-       back. The parts, experiments and roster a load actually uses come from
-       the command line, so editing those keys changes nothing (#291) -- unlike
-       "system", which the load re-reads raw (saveSystemFile) and which DOES
-       choose which world the save loads into (#302). Same spirit as not saving
-       mass (#389): the tables own table data. */
+       made it; nothing reads the fields back, so editing those keys changes
+       nothing. The exception is "system", which saveSystemFile re-reads raw and
+       which DOES choose the world the save loads into (#302). */
     std::string system;      // the system file (res/systems/ksp_system.json)
     std::string parts;       // the parts catalog file (res/data/parts.json)
     std::string experiments; // the family table file (res/data/experiments.json)
     std::string kerbals;     // the roster file (res/data/kerbals.json)
     double time = 0.0;       // the analytic sim clock (s)
     int time_accel = 1;      // recorded for the round-trip; load starts paused
-    /* SAVE SLUG of what you fly. "" is a MEANING, not an absence: this build
-       writes it when the fleet has vessels and none of them is flown, which is
-       the state recoverActive() leaves (it does no handoff) and is NOT the same
-       save as one that records nothing at all (#270). `active_ship_recorded`
-       keeps those apart: false only for a hand-edited or foreign file with no
-       key, where the loader picks the first vessel rather than opening an
-       empty-handed game the file never described. */
+    /* SAVE SLUG of what you fly. "" is a MEANING, not an absence: written when
+       the fleet has vessels and none is flown (what recoverActive leaves).
+       `active_ship_recorded` keeps that apart from a file with no key at all
+       (#270), where the loader picks the first vessel. */
     std::string active_ship;
     bool active_ship_recorded = true;
     /* Engine-performance difficulty: multiplies every engine's exhaust
@@ -362,15 +326,11 @@ struct SaveMeta {
        that predates science). */
     int science_score = 0;
     std::vector<Experiment> recovered;
-    /* The Guidance window's ask (#612 stage 2): the fields the player typed for the
-       NEXT mission, not a mission in flight. Game::clearEphemeralState already keeps
-       these across a world change (game.cpp) because they are the player's, not the
-       world's -- this is the same argument across a session, and it reaches a NEW
-       career too (newGame() calls clearEphemeralState), so an ask authored against
-       one body outlives it. Deliberate: it is a preference, like exhaust_scale. The
-       consequence is that an ask this system cannot satisfy reads as a permanently
-       red Guidance window with a greyed Go -- the arm-time guards say what is wrong
-       with it, never that it arrived in a file, and nothing auto-arms. */
+    /* The Guidance window's ask (#612 stage 2): fields the player typed for the
+       NEXT mission, not a mission in flight. They are the player's, not the
+       world's, so they travel across world changes and into NEW careers --
+       deliberate, like exhaust_scale. An ask this system cannot satisfy reads
+       as a red window with a greyed Go; nothing auto-arms. */
     AscentAsk ascent_ask;
     /* The crew roster as the save knew it (empty = a save predating the
        roster, which loads the --kerbals file instead). */
@@ -386,18 +346,11 @@ struct SaveMeta {
 // ---- pure JSON (de)serialization (inline: header-only, unit-testable) ----
 /* Reads are permissive: an absent or unknown key keeps the struct's default, so
    a hand-edited file never crashes the load. What still refuses is anything that
-   would DEFAULT A WHOLE COLLECTION OUT OF EXISTENCE -- a save missing a key says
-   "nothing recorded", but a save whose document (or whose "ships"/"roster"/
-   "crew_pool"/"parts" key) is the WRONG SHAPE says nothing of the kind, and
-   defaulting it turns a corrupt file into a legal empty career. So: SaveMeta's
-   document shape, its "format", and its "active_ship" against its own "ships"
-   list (all in saveMetaFromJson); a ship file's shape (saveShipFromJson), with
-   the partless-hull refusal sitting beside the other builder-facing checks in
-   save.cpp's validateShipParts; and a crew entry's top-level "seats" array
-   (saveShipFromJson).
-   These live in the parsers, not in preflightSave, because a fact about one
-   document must be said by every path that reads it -- and the same-system boot
-   --load path runs no preflightSave at all (#306). */
+   would DEFAULT A WHOLE COLLECTION OUT OF EXISTENCE -- a WRONG-SHAPED document
+   or collection key says nothing of the kind, and defaulting it turns a corrupt
+   file into a legal empty career. These live in the parsers, not preflightSave:
+   a fact about one document must be said by every path that reads it, and the
+   same-system boot --load path runs no preflight at all (#306). */
 
 /* A present collection key of the wrong type is corruption, not an absent key:
    defaulting it away drops every vessel / cast member the save recorded and
@@ -459,11 +412,10 @@ inline nlohmann::json experimentToJson(const Experiment &e) {
     j["recovered_at"] = e.recovered_at;
     j["kerbal"]       = e.kerbal;
     j["ship"]         = e.ship;
-    /* What the instrument read (#665), in Measurement's own order:
-       [Pa, K, m ASL, lon rad, lat rad] -- one array like "pos", because these
-       are one reading at one instant and splitting them into five keys invites
-       reading one of them alone. Written ONLY when there is a reading: `has` is
-       the whole question, and 0 Pa (vacuum) is a value, never a sentinel. */
+    /* What the instrument read (#665), in Measurement's own order [Pa, K, m ASL,
+       lon rad, lat rad] -- one array like "pos", because these are one reading
+       at one instant. Written ONLY when there is a reading: 0 Pa (vacuum) is a
+       value, never a sentinel. */
     if(e.meas.has) {
         j["meas"] = std::vector<double>({e.meas.pressure, e.meas.temperature,
                                          e.meas.alt_asl, e.meas.lon, e.meas.lat});
@@ -483,10 +435,9 @@ inline Experiment experimentFromJson(const nlohmann::json &j) {
     if(j.contains("recovered_at") && j["recovered_at"].is_number()) { e.recovered_at = j["recovered_at"].get<double>(); }
     if(j.contains("kerbal") && j["kerbal"].is_string()) { e.kerbal = j["kerbal"].get<std::string>(); }
     if(j.contains("ship") && j["ship"].is_string()) { e.ship = j["ship"].get<std::string>(); }
-    /* The reading (see experimentToJson). Absent = no reading, which is BOTH a
-       pre-#665 save and a family no instrument ran; either way the finding prints
-       its name alone. A short or non-numeric array is treated the same way rather
-       than half-read: a part of a measurement is not a measurement. */
+    /* The reading (see experimentToJson). Absent = no reading, both a pre-#665
+       save and a family no instrument ran. A short or non-numeric array is the
+       same: a part of a measurement is not a measurement. */
     if(j.contains("meas") && j["meas"].is_array() && j["meas"].size() >= 5) {
         const nlohmann::json &mj = j["meas"];
         double v[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
@@ -580,16 +531,11 @@ inline SavePart savePartFromJson(const nlohmann::json &j) {
     p.uid = readUid(j, "uid");
     if(j.contains("id") && j["id"].is_string()) { p.id = j["id"].get<std::string>(); }
     p.parent = readUid(j, "parent");
-    /* Not permissive, unlike its neighbours (geom is the other one): a written
-       "stage" has to be a whole count an int can hold, and anything else becomes the
-       marker so validateShipParts refuses the ship out loud (#496 review). Two
-       different ways the old read got it wrong: is_number() is true for every JSON
-       number and get<int>() narrows whatever it is given, so a hand-edited 4294967297
-       read back as 1; and a quoted "2" was ignored, which left the part at the DEFAULT
-       stage -- also 1, and also the last one to fire. Both land a part in a stage it
-       was not authored in, which vehicle.cpp acts out without comment: thrust is gated
-       by `p->stage < activeStage`, decouplers and chutes by `p->stage == stage`. An
-       absent key stays permissive, as everywhere else in this reader. */
+    /* Not permissive (geom is the other one): a written "stage" has to be a whole
+       count an int can hold, or it becomes the marker and validateShipParts
+       refuses the ship out loud (#496). A narrowed 4294967297 or an ignored
+       quoted "2" lands a part in a stage it was not authored in, which
+       vehicle.cpp acts out without comment. Absent stays permissive. */
     if(j.contains("stage")) {
         const nlohmann::json &sv = j["stage"];
         const double d = sv.is_number() ? sv.get<double>()
@@ -635,13 +581,10 @@ inline SavePart savePartFromJson(const nlohmann::json &j) {
     return p;
 }
 
-/* The stage verdict for one saved part, in words, sitting next to the marker it
-   names. validateShipParts (save.cpp) owns the catalog checks and the "load: saved
-   ship ... part ..." naming, but nothing stage-specific -- and it is static in a
-   translation unit test_save.cpp does not link, so the sentences live here where a
-   test can pin them. The ceiling is a parameter because this header does not own it
-   (shipdef.h's kMaxStage); the loader, the VAB stage box and validateShipParts all
-   pass the same one. Empty string = the stage is fine. */
+/* The stage verdict in words, next to the marker it names -- a test can pin the
+   sentence (test_save.cpp does not link save.cpp's statics). The ceiling is a
+   parameter because this header does not own it (shipdef.h's kMaxStage); the
+   loader, the VAB stage box and validateShipParts pass the same one. */
 inline std::string refuseSavedStage(int stage, int maxStage) {
     if(stage == kStageOutOfRange) {
         // Out of window either way, a fraction, or a number in quotes. No value to
@@ -655,15 +598,10 @@ inline std::string refuseSavedStage(int stage, int maxStage) {
     return "";
 }
 
-/* The turn-rate verdict (#678), spelled the same way for the same reason: the sentence
-   is worth pinning, and the test is worth running TWICE -- once for the ship and once
-   for every seam on it (#657), because a seam's figure is copied onto the hull that
-   undocks and from then on commands that hull's laws. `!(rate >= 0.0)` is the NaN test
-   as well as the negative one: a negative ceiling clamps every law to a reversal of its
-   own aim forever, and a NaN poisons the comparison so the law runs uncapped while every
-   readout prints NaN. Refused, not clamped -- there is no upper bound to refuse, since a
-   ceiling above what the hardware can lever simply never binds, which is the same state
-   as unlimited. Empty string = the rate is fine. */
+/* The turn-rate verdict (#678), tested for the ship AND every seam (#657): a
+   seam's figure is copied onto the hull that undocks and commands its laws from
+   then on. `!(rate >= 0.0)` catches NaN as well as negative. Refused, not
+   clamped -- a ceiling above the hardware simply never binds. */
 inline std::string refuseSavedSasRate(double rate) {
     if(!(rate >= 0.0)) {
         return "SAS turn rate " + std::to_string(rate) + ", which is not a rate";
@@ -671,16 +609,10 @@ inline std::string refuseSavedSasRate(double rate) {
     return "";
 }
 
-/* #1067's dial, refused the same way: the !(...) form catches NaN too. Outside
-   [0,1] is not a dimmer setting -- above 1 the keys would demand newtons the
-   ring was never rated for (the allocator pins every bell at its own rating, so
-   the save just lies about what the ship can do), and a negative reads as "off"
-   in rcsPlan's early-out while every readout prints the negative. Refused, not
-   clamped: a hand-edited save is a mistake to report. Empty string = fine.
- * #1124's second dial answers the same question about the same ring, so it shares
-   the verdict with its own noun: a bad value has to NAME THE DOOR, or "RCS thrust
-   fraction" points the reader at the keys' slider while the field that broke is the
-   pointing one. */
+/* #1067's dial, refused the same way: !(...) catches NaN too. Outside [0,1] the
+   save lies about what the ship can do (above 1) or reads as "off" in rcsPlan's
+   early-out while printing the negative (below). The verdict takes a noun because
+   #1124's dial shares it: a bad value has to NAME THE DOOR. */
 inline std::string refuseSavedFraction(double frac, const char *what) {
     if(!(frac >= 0.0 && frac <= 1.0)) {
         return std::string(what) + " " + std::to_string(frac) + ", not a 0..1 fraction";
@@ -696,36 +628,24 @@ inline std::string refuseSavedRcsAttFrac(double frac) {
     return refuseSavedFraction(frac, "RCS attitude fraction");
 }
 
-/* The ship-TOTAL verdict (#547), spelled the same way for the same reason:
-   validateShipParts (save.cpp) walks the parts and keeps a running mass, and this
-   says the sentence when that total stops being a number a Body can hold. The
-   catalog already refuses one part whose capacities overflow (#530), but a ship is
-   the level where the parts ADD, and an infinite compound mass is not a refusal:
-   Bullet's calculatePrincipalAxisTransform answers it with a NaN inertia tensor and
-   a NaN centre of mass, so the ship would fly unrotatable rather than tell anybody.
-   The part named is where the running sum tipped over, not the culprit -- the
-   message says so rather than blaming one tank. Empty string = the ship still fits. */
+/* The ship-TOTAL verdict (#547). The catalog refuses one part whose capacities
+   overflow (#530), but a ship is the level where parts ADD: an infinite compound
+   mass makes Bullet answer with a NaN inertia tensor and centre, so the ship
+   flies unrotatable rather than tell anybody. The part named is where the
+   running sum tipped, not the culprit. */
 inline std::string refuseSavedShipMass(double total, const std::string &tipPart) {
     if(std::isfinite(total)) { return ""; }
     return "weighs more than the game can store (part '" + tipPart
            + "' takes the running total past it)";
 }
 
-/* Mass is not the only total the ONE Body is built from (#582).
-   calculatePrincipalAxisTransform walks the same part list twice over
-   (btCompoundShape.cpp:202): first `centre += pos * mass` per child, then about
-   that centre an inertia tensor whose point-mass term SQUARES the offset
-   (`o.length2()`) before weighing it. A ship can pass refuseSavedShipMass and
-   still overflow either sum, and both answers are the same garbage: +inf makes
-   diagonalize() hand back a NaN basis and a NaN centre, so the hull loads
-   unrotatable rather than being refused. Measured: 1e307 kg spaced 1e10 m apart
-   is a finite total and 1e327 of tensor; and a 1e308 kg part standing 10 m off
-   the origin overflows the CENTRE sum (1e309) before the tensor is reached, even
-   though its spread about that centre is nothing.
-   This keeps the three walks in long double, whose range (1e4932) cannot be left
-   by any finite double pose times any finite double mass, so the door asks "will
-   the double arithmetic Bullet does fit?" rather than guessing a size of ship.
-   A NaN or inf pose lands in the same refusal through the comparison below. */
+/* Mass is not the only total the ONE Body is built from (#582): Bullet's
+   principal-axis solve walks `centre += pos * mass` and then a tensor that
+   SQUARES the offset, and a ship can pass refuseSavedShipMass and still
+   overflow either -- same NaN garbage, hull loads unrotatable. These keep the
+   walks in long double, whose range no finite-double pose times finite-double
+   mass can leave, so the door asks "will the double arithmetic Bullet does
+   fit?" rather than guessing a size of ship. */
 struct SavedPoseSum {
     void add(const glm::dvec3 &pos, double mass) {
         const long double px = (long double)pos.x;
@@ -752,12 +672,10 @@ struct SavedPoseSum {
         }
         return r;
     }
-    /* kg m^2 about the centre of mass: an upper bound on every tensor entry and
-       on each term added to it, so if this fits, the tensor loop cannot overflow.
-       The origin-based sum minus the centre correction is exactly the parallel-axis
-       form of that spread; it can round to 0 or a hair under for a structure that
-       stands very far off the origin and is small in itself, which is the one case
-       where Bullet survives too (its offsets are taken ABOUT the centre). */
+    /* kg m^2 about the centre of mass: an upper bound on every tensor entry, so
+       if this fits, the tensor loop cannot overflow. It can round to 0 or a hair
+       under for a structure very far off the origin and small in itself -- the
+       one case where Bullet survives too (its offsets are ABOUT the centre). */
     long double spread() const {
         if(total <= 0.0L) { return 0.0L; }
         const long double cx = s[0] / total;
@@ -771,12 +689,9 @@ struct SavedPoseSum {
     long double m1 = 0.0L;         // kg m, biggest single pos*mass product
 };
 
-/* The pose half of #547's verdict, spelled the same way for the same reason: no
-   invented ceiling, just that what the game's own arithmetic cannot hold does not
-   load. #547 measured the heaviest shipped def at 1.06e5 kg; give it 30 m of span
-   and that is ~1e8 kg m^2 of tensor and ~3e6 kg m of moment, still some 300 orders
-   of magnitude under either bound, so this only ever refuses a hand-edited or
-   corrupt save. */
+/* The pose half of #547's verdict, same reasoning: no invented ceiling, just that
+   what the game's own double arithmetic cannot hold does not load. This only
+   ever refuses a hand-edited or corrupt save. */
 inline std::string refuseSavedPose(const SavedPoseSum &pose, const std::string &tipPart) {
     const long double limit = (long double)std::numeric_limits<double>::max();
     if(pose.moment() <= limit && pose.spread() <= limit) { return ""; }
@@ -943,12 +858,9 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
 }
 
 inline SaveShip saveShipFromJson(const nlohmann::json &j) {
-    /* A ship file that is not an object -- a hand-typed "[]", or the file a
-       half-written save left behind -- reads as a vessel with no parts, and a
-       partless vessel has no compound body: buildShipFromSaveParts goes on to
-       call Vehicle::placeShip, which feeds a null hull to setPosRot and the load
-       segfaults (measured: exit 139 with no message, stdout never flushed).
-       Refuse the document instead, in the parser, where the boot --load path that
+    /* A ship file that is not an object reads as a vessel with no parts, and a
+       partless vessel segfaults in buildShipFromSaveParts (setPosRot on a null
+       hull). Refuse the document in the parser, where the boot --load path that
        skips preflightSave still sees it (#306). */
     if(!j.is_object()) {
         throw std::runtime_error(std::string("load: ship file must be a JSON "
@@ -992,9 +904,8 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
     if(j.contains("scenario") && j["scenario"].is_string()) { s.scenario = j["scenario"].get<std::string>(); }
     /* A junk parts entry is not a part to skip: skipping reports a successful
        load of a smaller ship than the file describes. (A ship with NO parts is
-       refused by validateShipParts in save.cpp, not here: at this layer a
-       partless SaveShip is a normal thing to poke at -- the flog and pose tests
-       build one -- and it is only fatal once a loader builds the hull.) */
+       refused by validateShipParts in save.cpp -- at this layer a partless
+       SaveShip is a normal thing for a unit test to poke at.) */
     for(auto &&p : arrayField(j, "parts")) {
         if(!p.is_object()) {
             throw std::runtime_error(std::string("load: \"parts\" entry must be "
@@ -1112,20 +1023,13 @@ inline nlohmann::json saveMetaToJson(const SaveMeta &m) {
     j["hull_lift_scale"] = m.hull_lift_scale;
     if(m.science_score != 0) { j["science_score"] = m.science_score; }
     if(!m.recovered.empty()) { j["recovered"] = recoveredListToJson(m.recovered); }
-    /* The ask, in three states -- and the writer is what keeps the first two
-       honest. (1) NO KEY: the window was never touched, which is what a save
-       from before this change means (ADDITIVE key, so nothing to bump -- see the
-       note at kSaveFormat). (2) THE KEY: the player's fields. ask_inc is its own
-       key rather than a sentinel in inc_deg, since no inclination value is free
-       to mean "none" (#610). (3) NEVER a key holding a non-finite number: an
-       InputDouble with no step buttons filters no characters and scans with %lf,
-       so a player can type "nan" into a field (gameui.cpp), and json::dump
-       writes null for a non-finite double instead of throwing. null then reads
-       back as this struct's DEFAULT, which does not drop the garbage -- it
-       silently RESTATES the ask: inc_deg null beside ask_inc true is a
-       due-equator ask nobody typed, and peri_asl null is 100 km. So a dirty ask
-       is not saved at all: the session keeps its red window and greyed Go (the
-       arm-time guards below), and a reload starts from a clean default. */
+    /* The ask, in three states, and the writer keeps the first two honest.
+       (1) NO KEY: the window was never touched (ADDITIVE key, nothing to bump).
+       (2) THE KEY: the player's fields -- ask_inc is its own key since no
+       inclination value is free to mean "none" (#610). (3) NEVER a non-finite
+       number: a player can type "nan" (the field scans with %lf) and dump
+       writes null, which reads back as the struct's DEFAULT -- silently
+       RESTATING an ask nobody typed. A dirty ask is not saved at all. */
     if(std::isfinite(m.ascent_ask.peri_asl) && std::isfinite(m.ascent_ask.apo_asl)
        && std::isfinite(m.ascent_ask.inc_deg) && !(m.ascent_ask == AscentAsk())) {
         j["ascent_ask"] = {{"peri_asl", m.ascent_ask.peri_asl},
@@ -1149,26 +1053,21 @@ inline nlohmann::json saveMetaToJson(const SaveMeta &m) {
 
 inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
     SaveMeta m;
-    /* A document that is not an object (a hand-typed "[]", a truncated file that
-       parsed as "null", a text file) has no keys, so EVERY read below would keep
-       its default and the load would report a successful game with no fleet, no
-       cast and the clock at 0 -- and a Save-as into that slot afterwards deletes
-       ships/ files as orphans, which is the whole career (measured: exit 0,
-       "Loaded game ... (active: (none))", then the fleet files gone). The format
-       gate below cannot catch it: json::contains is false for a non-object, so
-       "format" looks merely absent, which means the current format. */
+    /* A document that is not an object has no keys, so EVERY read below keeps
+       its default: the load reports a successful game with no fleet and the
+       clock at 0 -- and a Save-as afterwards deletes ships/ files as orphans,
+       the whole career. The format gate cannot catch it: json::contains is
+       false for a non-object, so "format" looks merely absent. */
     if(!j.is_object()) {
         throw std::runtime_error(std::string("save: save.json must be a JSON "
                                              "object, got ") + j.type_name());
     }
-    /* One of the reads that refuse rather than default -- see the note above
-       saveMetaToJson for which. Every other read keeps the struct's default for
-       an absent key, which is right for an ADDITIVE schema change and wrong for
-       a RENAMED one: a foreign-format save would load as a list of
+    /* One of the reads that refuse rather than default. Every other read keeps
+       the struct's default for an absent key, right for an ADDITIVE schema
+       change and wrong for a RENAMED one: a foreign-format save would load as
        half-defaulted ships (a missing "pos" parks a ship at the body's centre,
-       silently). Refuse instead -- no save backward compatibility is promised.
-       An absent key means the current format; a present non-integer is refused
-       too (1.5 would truncate into range). */
+       silently). No backward compatibility is promised; a present non-integer
+       is refused too (1.5 would truncate into range). */
     if(j.contains("format")) {
         if(!j["format"].is_number_integer()) {
             throw std::runtime_error(std::string("save: \"format\" must be an "
@@ -1195,10 +1094,8 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
     if(j.contains("time_accel") && j["time_accel"].is_number()) { m.time_accel = j["time_accel"].get<int>(); }
     /* Presence is the fact, not the value: an absent key means the file records
        nothing, "" means it records that nothing is flown (#270). A present
-       value of the WRONG type refuses rather than degrading into "": that state
-       is reserved for a deliberate "nothing is flown", so a corrupt
-       "active_ship": 42 must not be read as one -- same reasoning, and the same
-       sentence shape, as the non-string "ships" entry below. */
+       WRONG type refuses rather than degrading into "" -- that state is
+       reserved for a deliberate "nothing is flown". */
     m.active_ship_recorded = j.contains("active_ship");
     if(m.active_ship_recorded) {
         if(!j["active_ship"].is_string()) {
@@ -1216,14 +1113,11 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
         if(m.exhaust_scale > 5.0f) { m.exhaust_scale = 5.0f; }
     }
     if(j.contains("hull_lift_scale") && j["hull_lift_scale"].is_number()) {
-        // The same clamp shape as exhaust_scale, with two deliberate differences.
-        // 0 is the setting this knob exists to offer (wings-only), so a hand-edited 0
-        // survives instead of being nudged up. And a value that is not a finite number
-        // -- NaN, an infinity -- falls back to 1.0, as authored: garbage in a
-        // hand-edited file must not silently switch the hull's lift off. The top
-        // matches the +-3.0 the loader puts on a def's own anchor (shipdef.cpp); it
-        // bounds the MULTIPLIER, not the product, which can reach 9.0 -- a difficulty
-        // reach, not an authoring licence the catalogue would accept.
+        // Same clamp shape as exhaust_scale, two deliberate differences: 0
+        // survives (wings-only is the setting this knob exists to offer), and
+        // a non-finite value falls back to 1.0 as authored -- garbage must not
+        // silently switch lift off. The top bounds the MULTIPLIER, matching the
+        // +-3.0 the loader puts on a def's own anchor (shipdef.cpp).
         m.hull_lift_scale = j["hull_lift_scale"].get<float>();
         if(!(m.hull_lift_scale >= 0.0f)) {
             m.hull_lift_scale = (m.hull_lift_scale < 0.0f) ? 0.0f : 1.0f;
@@ -1235,19 +1129,13 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
         if(m.science_score < 0) { m.science_score = 0; }   // a negative score is nonsense
     }
     if(j.contains("ascent_ask") && j["ascent_ask"].is_object()) {
-        /* Permissive like every other additive read: a wrong type (or the null a
-           non-finite write would have produced -- see saveMetaToJson) keeps the
-           default rather than refusing the load. The apsides are NOT range-checked
-           here: an ask is inert until Go arms it, and the arm-time guards
-           (gameui.cpp) refuse periapsis <= 0, apoapsis below periapsis, an ask
-           past the SoI and a periapsis in the terrain, each written so a NaN fails
-           closed -- and a test_save pin keeps that deliberate absence of a clamp
-           from being "fixed" into a silent rewrite of somebody's ask. The
-           inclination IS clamped, because the window only clamps it while its
-           ascent section is drawn (the section early-returns on Descent/Transfer)
-           and this is the one path that reaches the law without the window:
-           --ascent fills the field and arms, and AscentAsk::target() feeds
-           radians(inc_deg) straight in. */
+        /* Permissive like every other additive read: a wrong type keeps the
+           default rather than refusing. The apsides are NOT range-checked -- an
+           ask is inert until Go arms it, and the arm-time guards (gameui.cpp)
+           refuse the rest, each written so a NaN fails closed; a test_save pin
+           keeps that absence deliberate. The inclination IS clamped: this is
+           the one path that reaches the law without the window (--ascent arms;
+           target() feeds radians(inc_deg) straight in). */
         const nlohmann::json &a = j["ascent_ask"];
         if(a.contains("peri_asl") && a["peri_asl"].is_number()) {
             m.ascent_ask.peri_asl = a["peri_asl"].get<double>();
@@ -1323,13 +1211,12 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
         }
         m.ships.push_back(sh);
     }
-    /* Another document-level refusal (see the shape gates above and the note by
-       saveShipFromJson for why these live HERE rather than in preflightSave:
-       boot --load of a same-system slot runs no preflight at all, main.cpp). A
-       recorded slug the "ships" list lacks means a hand-edited file or a fleet
-       that shrank under the save; the alternative was to fly a DIFFERENT vessel
-       than the save named, silently (#270). "" is not this rule: it records that
-       nothing is flown, which commitSaveWorld honours. */
+    /* Another document-level refusal, and why these live HERE rather than in
+       preflightSave: boot --load of a same-system slot runs no preflight at
+       all. A recorded slug the "ships" list lacks means a hand-edited file or
+       a fleet that shrank under the save; the alternative was flying a
+       DIFFERENT vessel than the save named, silently (#270). "" is not this
+       rule: it records that nothing is flown. */
     if(!m.active_ship.empty()
        && std::find(m.ships.begin(), m.ships.end(), m.active_ship)
           == m.ships.end()) {
@@ -1493,10 +1380,9 @@ inline std::string gameRootLabel(const std::string &root) {
 }
 
 /* Duplicate labels get a suffix naming what makes them different. Count from
-   dirName (immutable), not name: appending as we go would un-duplicate the
-   entries already labelled. One pass over the FULL list, so a cross-root
-   collision is seen too -- dir names are unique only WITHIN one base, so those
-   disambiguate by ROOT, widened to the whole path when two roots share a leaf. */
+   dirName (immutable), not name: appending as we go would un-duplicate entries
+   already labelled. One pass over the FULL list, so a cross-root collision is
+   seen too; those disambiguate by ROOT, widened when two roots share a leaf. */
 inline void stampDuplicateNames(std::vector<GameEntry> &games) {
     for(size_t i = 0; i < games.size(); i++) {
         const std::string orig = gameDisplayName(games[i].dirName);
@@ -1520,10 +1406,10 @@ inline void stampDuplicateNames(std::vector<GameEntry> &games) {
 }
 
 /* Games under base, UNLABELLED: subdirectories holding at least one slot,
-   sorted by dirName (chronological). A legacy flat save directly under base is
-   NOT a game. Scanning is split from labelling because labelling must run once
-   over the final list: stamping per-base and then again over the joined list
-   suffixes an in-base duplicate twice, and the two rows still read the same. */
+   sorted by dirName (chronological). A legacy flat save under base is NOT a
+   game. Scanning is split from labelling because labelling must run once over
+   the FINAL list: stamping per-base then again over the joined list double-
+   suffixes an in-base duplicate. */
 inline std::vector<GameEntry> scanGames(const std::string &base) {
     std::vector<GameEntry> games;
     namespace fs = std::filesystem;
@@ -1550,13 +1436,11 @@ inline std::vector<GameEntry> list_games(const std::string &base) {
 }
 
 /* Games under each base in turn: the Load sheet's save locations. The player's
-   saves/ dir is always first; Game Debug adds trees (extra_save_roots, game.h).
-   Each entry keeps the root it came from, so a slot path is
-   root + "/" + dirName + "/" + slot whichever root it is. Labels are stamped
-   across the WHOLE list, so two roots holding the same game dir name still get
-   distinguishable rows. A repeated base is scanned once: it would otherwise
-   contribute two entries sharing BOTH dirName and root, i.e. labels nothing
-   can separate. */
+   saves/ dir is always first; Game Debug adds trees (extra_save_roots). Each
+   entry keeps its root, so a slot path is root/dirName/slot whichever root.
+   Labels stamp across the WHOLE list; a repeated base is scanned once, else it
+   contributes two entries sharing BOTH dirName and root -- labels nothing can
+   separate. */
 inline std::vector<GameEntry> list_games(const std::vector<std::string> &bases) {
     std::vector<GameEntry> games;
     std::vector<std::string> seen;
@@ -1569,22 +1453,16 @@ inline std::vector<GameEntry> list_games(const std::vector<std::string> &bases) 
     return games;
 }
 
-/* The e2e fixture saves, as a games base: the fixtures live at
-   e2e/fixtures/<slot>/save.json, so e2e/fixtures IS a game dir and "e2e" is the
-   base -- list_games yields one game labelled "fixtures" with a slot per
-   fixture. No new scanning code, no fixture move.
-   cwd-relative on purpose: a fixture's save.json names its roster and crew defs
-   cwd-relative too (resdir::path passes non-"res/" paths through), so this base
-   is listable exactly where those loads resolve. */
+/* The e2e fixture saves, as a games base: fixtures live at
+   e2e/fixtures/<slot>/save.json, so e2e/fixtures IS a game dir and "e2e" the
+   base. cwd-relative on purpose: a fixture's save.json names its roster and
+   crew defs cwd-relative too (resdir::path passes non-"res/" through). */
 inline const std::string kFixtureRoot = "e2e";
 
 // Resolve a bare slot name under base: base/<slot> (a legacy flat save)
 // first, then the UNIQUE base/<game>/<slot>. "" when missing or ambiguous.
-// "bare" is part of the contract, so it is enforced (#269): a slot that carries a
-// separator or a control character is not a name to look up but a path handed to
-// this function, and concatenating it walks out of base. A caller holding a PATH
-// never comes here -- main.cpp's --load uses it verbatim when <path>/save.json
-// exists -- so refusing costs nothing it was ever asked to do.
+// "bare" is the contract, enforced (#269): a slot with a separator or control
+// character is a path, not a name, and concatenating it walks out of base.
 inline std::string find_slot(const std::string &base, const std::string &slot) {
     namespace fs = std::filesystem;
     if(!slugUsable(slot)) { return ""; }
@@ -1764,12 +1642,12 @@ struct LoadWorld {
    in the live world yet. */
 struct BuiltSave;
 
-/* Build the whole save against `w`. Throws on any rule -- including the three
-   that used to fire only after a cross-system switch had already torn the
-   running career down (checkPartInvariants, addSeat, make_part/build_ship).
-   The live game is untouched except a roster swap that rolls back on throw.
-   Does NOT move the clock: the commit does. Returns a heap BuiltSave the
-   caller must either commitSaveWorld or delete. */
+/* Build the whole save against `w`. Throws on any rule -- including
+   checkPartInvariants, addSeat and make_part/build_ship, which a cross-system
+   load must refuse BEFORE the switch tears the career down. The live game is
+   untouched except a roster swap that rolls back on throw. Does NOT move the
+   clock: the commit does. Returns a heap BuiltSave the caller must either
+   commitSaveWorld or delete. */
 BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir);
 
 /* Adopt a successful build into the live game. Takes ownership of `b`.
@@ -1782,17 +1660,14 @@ void commitSaveWorld(Game &g, BuiltSave *b, bool fleetAlreadyGone);
 void discardSaveWorld(BuiltSave *b);
 
 /* Read and parse a save -- save.json plus every ship file -- and run everything
-   worth refusing WITHOUT building anything. "" = looks loadable, else the reason,
-   worded as load_game words it (the validators are shared, not duplicated). A
-   cross-system load must switch systems before it can load, and switchSystem
-   tears the running game down, so anything worth refusing has to be caught
-   before that -- against the target `sys`, already loaded but not installed, and
-   against `roster`, the cast list standing now: a save that carries its own is
-   checked against its own, exactly as the builders will resolve it (#302, #303).
-   `allowGeomDrift` is the game's --allow-part-geom-drift: a part whose geometry
-   has moved since the save is a refusal unless the player asked to fly it anyway
-   (#456). It must be passed here too, or preflight refuses a load the build
-   would have allowed. */
+   worth refusing WITHOUT building anything. "" = looks loadable, else the reason
+   in load_game's words (the validators are shared, not duplicated). A
+   cross-system load switches systems before loading, and switchSystem tears the
+   running game down, so anything worth refusing must be caught before that --
+   against the target `sys` (loaded but not installed) and against `roster`: a
+   save carrying its own is checked against its own, as the builders resolve it
+   (#302). `allowGeomDrift` must be passed here too, or preflight refuses a load
+   the build would have allowed (#456). */
 std::string preflightSave(const std::string &dir, const PartsCatalog &cat,
                           const System &sys, const CrewRoster &roster,
                           bool allowGeomDrift);

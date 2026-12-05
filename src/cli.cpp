@@ -1558,12 +1558,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
             *exit_code = 1;
             return false;
         }
-        /* The recorder's own cadence answers to the same law (#662). It used to
-           be refused only under --record, on the "an unused knob is not worth
-           refusing" rule -- no longer true (#972): the same gate feeds the flight
-           recorder's history buffer that the Recorder window reads, and a GUI run
-           has no --record to pass. A bad interval is now a silent window, empty at
-           one end and 17 s wide at the other, so the law applies either way. */
+        /* The recorder's cadence answers to the same law (#662): the same gate
+           feeds the flight recorder's history buffer the Recorder window reads,
+           so a bad interval silently widens or empties that window -- the law
+           applies with or without --record (#972). */
         if(args.record_interval < tick_s) {
             printf("error: --record-interval %g s is shorter than one physics "
                    "tick (1/%g Hz = %g s); a recorder cannot sample faster than "
@@ -1571,12 +1569,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
             *exit_code = 1;
             return false;
         }
-        /* The top end has a law too (#673). Every gate counts the interval in
-           Uint32 MILLISECONDS, so a wait past ~49.7 days is not a quieter log --
-           the conversion is UB and lands on an arbitrary rate, which turns a
-           request for silence into one for spam. Refuse at the ceiling the
-           shared helper (cli.h gateIntervalMs) saturates at, so the player reads
-           the law rather than the wrap. */
+        /* The top end has a law too (#673): gates count in Uint32 MILLISECONDS,
+           so a wait past ~49.7 days wraps to an arbitrary rate -- a request for
+           silence becomes spam. Refuse at the ceiling gateIntervalMs() saturates
+           at, so the player reads the law rather than the wrap. */
         if(args.orbit_interval > kIntervalCeilingS) {
             printf("error: --orbit-interval %g s is longer than the %g s a log gate "
                    "can wait; past that the millisecond count wraps instead of "
@@ -1591,11 +1587,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
             *exit_code = 1;
             return false;
         }
-        /* A [perf] window is the same kind of wait measured the same way (#676),
-           so it answers to the same ceiling -- and to none of the tick-floor law
-           above, because it samples frames rather than ticks and is allowed to
-           close faster than the sim steps. Same unused-knob rule as #662: the
-           ceiling belongs to the rows, so without --perf the value parses. */
+        /* A [perf] window is the same kind of wait (#676), so it answers to the
+           same ceiling -- but none of the tick-floor law above, because it
+           samples frames, not ticks. The ceiling belongs to the rows: without
+           --perf the value parses. */
         if(args.perf && args.perf_interval > kIntervalCeilingS) {
             printf("error: --perf-interval %g s is longer than the %g s a periodic "
                    "row can wait; past that the millisecond count wraps instead of "
@@ -1609,14 +1604,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
         if(args.perf_gpu) { args.perf = true; }
     }
 
-    /* The surface map's size (#831). One knob sets both of its costs and both are
-       quadratic in it, so an absurd value is not a slower map -- it is a bake that
-       looks like a hang (measured: sweep_ms= 7.5 s at 4096, 29.6 s at 8192, with the
-       four w*h grids pushing the run to 638 MB there). cli.h kSurfmapN* carries the
-       table and the resolution law: past 4096 a column is 0.088 deg of a sphere this
-       picture only resamples. Refuse at the gate like the interval knobs (#673);
-       surfmap.cpp's max(16, n) stays as the invariant for the live map, which never
-       takes a size from here. */
+    /* The surface map's size (#831): one knob sets two quadratic costs, so an
+       absurd value is a bake that looks like a hang. Refuse at the gate like the
+       interval knobs (#673); the table and resolution law live in cli.h's
+       kSurfmapN*; surfmap.cpp's max(16, n) stays the live map's invariant. */
     if(args.surfmap_n > kSurfmapNCeiling) {
         printf("error: --surfmap-n %d is past the %d columns this map resolves; a bake "
                "costs w*h (sweep_ms= measures 7.5 s at %d and 29.6 s at %d), and finer "
@@ -1959,12 +1950,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
         args.ui_clicks.push_back(c);
     }
 
-    /* The harness serves the queue in order, one press per frame, and skips an
-       entry whose widget is not drawn yet rather than blocking on it -- so a
-       later op could otherwise fire before an earlier one settles. --ui-click
-       and --ui-type are parsed into one vector, so a --ui-type written after a
-       --ui-click sits behind it regardless of its timestamp. Order by when they
-       are asked for; stable, so equal timestamps keep the author's order. */
+    /* The harness serves the queue in order, one op per frame, and skips entries
+       whose widget is not drawn yet, so a later op could fire before an earlier
+       one settles: order by when they are ASKED for. --ui-click and --ui-type
+       share one vector; the sort is stable, so equal times keep the author's. */
     std::stable_sort(args.ui_clicks.begin(), args.ui_clicks.end(),
                      [](const UiClick &a, const UiClick &b) {
                          return a.at_ms < b.at_ms;

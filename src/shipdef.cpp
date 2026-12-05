@@ -63,18 +63,11 @@ static int resource_index_from_string(const std::string &s, const std::string &c
                              + expected + ")");
 }
 
-/* One NUMBER, read so that the error names the file, the part and the field (#496).
-   `what` is the caller's own naming of the value -- "parts: pod in
-   res/data/parts.json: \"mass\"", or a map entry's key spelled out -- because
-   pv.value(key, def) answers a string with nlohmann's type_error ("type must be
-   number, but is string"), which is true and useless to whoever typed it. `unit`
-   says what the number measures ("" when it is dimensionless): "must be a number"
-   is only half the fix, the other half is knowing that "angle" is degrees and "z"
-   is metres. Keyed fields and map-valued entries (propellant rates, capacities)
-   both read through this so they cannot drift into different wording for the same
-   typo. The array-valued fields ("point"/"normal", "rcs_nozzle_dirs") and the
-   object-valued "attitude" still word their own refusals; they are shaped problems,
-   so they are not this helper's shape. */
+/* One NUMBER, read so the error names the file, the part and the field (#496).
+   `what` is the caller's own naming, because nlohmann's type_error is true and
+   useless; `unit` says what the number measures ("" when dimensionless) -- "must
+   be a number" is only half the fix. Array- and object-valued fields word their
+   own refusals: shaped problems, not this helper's shape. */
 static double wantNumber(const nlohmann::json &v, const std::string &what,
                          const char *unit = "") {
     if(!v.is_number()) {
@@ -94,17 +87,11 @@ static double optNumber(const nlohmann::json &pv, const char *key, double def,
     return wantNumber(pv.at(key), ctx + std::string("\"") + key + "\"", unit);
 }
 
-/* The same for a COUNT. is_number() would let 1.5 through, and a stage number is
-   not a quantity to round -- a ship that stages halfway is a typo, not a fraction.
-   A whole one written 2.0 is fine: JSON has one number type and authors write
-   whatever their editor produced.
-   The int window is part of "whole", and it is checked BEFORE the cast. The old
-   version trusted is_number_integer(), which is true of an UNSIGNED literal, so
-   4294967296 sailed through it and get<int>() handed back 0 -- measured on the
-   previous tree, "crew_capacity": 4294967296 loaded as no seats at all, and the
-   wrapped number then passed every >= test below it. get<double>() does not wrap
-   (2^63 reads as 9.22337e18); the narrowing cast does, and on a double outside
-   int's range that cast is UB. (#496 review) */
+/* The same for a COUNT. is_number() would let 1.5 through, and a ship that stages
+   halfway is a typo, not a fraction. The int window is checked BEFORE the cast:
+   get<double>() does not wrap (2^63 reads as 9.22337e18) but the narrowing cast
+   is UB outside int's range -- the old is_number_integer() let 4294967296 through
+   and handed back 0 (#496 review). */
 static int optInt(const nlohmann::json &pv, const char *key, int def,
                   const std::string &ctx) {
     if(!(pv.is_object() && pv.contains(key))) { return def; }
@@ -129,11 +116,9 @@ static int optInt(const nlohmann::json &pv, const char *key, int def,
     return (int)d;
 }
 
-/* The same two helpers for a STRING (#515). Before these, a typo in "texture" or
-   "part" answered with nlohmann's own complaint -- "type must be string, but is
-   number" -- which names no file, no part and no field, so the author hunts through
-   the whole file for a quote they already removed. "must be a string, got number"
-   carries the same information the number path carries. */
+/* The same two helpers for a STRING (#515): nlohmann's own complaint names no
+   file, no part and no field. "must be a string, got number" carries the same
+   information the number path carries. */
 static const std::string &wantString(const nlohmann::json &v, const std::string &what) {
     if(!v.is_string()) {
         throw std::runtime_error(what + " must be a string, got " + v.type_name());
@@ -147,9 +132,8 @@ static std::string optString(const nlohmann::json &pv, const char *key,
     return wantString(pv.at(key), ctx + std::string("\"") + key + "\"");
 }
 
-/* And for a BOOL. The read used to be `const bool jet = pv["jet"]` /
-   pv["jet"].get<bool>(), so "jet": "yes" reached nlohmann, and "jet": 1 is exactly
-   the kind of thing an editor autocompletes. JSON has true and false; say so. */
+/* And for a BOOL: JSON has true and false; "jet": "yes" and "jet": 1 are exactly
+   what an editor autocompletes. Say so. */
 static bool optBool(const nlohmann::json &pv, const char *key, bool def,
                     const std::string &ctx) {
     if(!(pv.is_object() && pv.contains(key))) { return def; }
@@ -161,12 +145,10 @@ static bool optBool(const nlohmann::json &pv, const char *key, bool def,
     return v.get<bool>();
 }
 
-/* The SHAPE of an entry, checked before any field of it is touched (#515).
-   {"parts": ["nope"]} used to die inside nlohmann with type_error.306 ("cannot use
-   value() with string"), which is not even a std::runtime_error -- so a caller that
-   only catches our exception type (the boot path does) saw an abort instead of a
-   sentence. Every field check below is worthless if the entry itself is not an
-   object. */
+/* The SHAPE of an entry, checked before any field of it (#515): {"parts":
+   ["nope"]} used to die inside nlohmann with a type_error that is not even a
+   std::runtime_error, so a caller catching only our exception type saw an abort
+   instead of a sentence. */
 static void wantEntryObject(const nlohmann::json &e, const std::string &what) {
     if(!e.is_object()) {
         throw std::runtime_error(what + " must be an object, got " + e.type_name());
@@ -189,49 +171,19 @@ static glm::dvec3 parse_vec3(const nlohmann::json &obj, const char *key,
     return glm::dvec3(a[0].get<double>(), a[1].get<double>(), a[2].get<double>());
 }
 
-/* What a part's SHAPE was, hashed (#456). A save keeps SOLVED part poses, not
-   the attach spec that produced them (save.h), so the shapes a pose was solved
-   between are the only way to tell an old save from a reshaped one: the parent's
-   radius and nodes say where the child was bolted, and the child's own size says
-   how far it stuck out. a27bcd1 is the repro: the wing's mesh went 2x2 -> 4x2
-   and its radius 1.0 -> 2.0, so every pre-commit save rebuilds its wings 1 m
-   inside the fuselage, +30 kg and +6 m2 of lift each, with nobody told.
-   The mesh goes in as its VERTEX POSITIONS, hashed as a SET (each distinct corner
-   hashed on its own, then summed), and each component taken as the float assimp
-   stores. #1182: hashing the file's bytes instead meant a normals-only edit --
-   Stage 1 of reports/art-regen2026_11_25 rewrote twelve .obj files' `vn` lines
-   and no coordinate -- moved every fingerprint, and a save then refused with
-   "geometry is not what this save recorded" about geometry that had not moved.
-   A set, not a sequence and not a multiset: assimp runs JoinIdenticalVertices,
-   physics convex-hulls what comes out, and six shipped meshes already list a
-   corner twice (barometer.obj and decoupler_radial.obj carry 28 duplicate lines
-   of 36), so a re-export that reorders or deduplicates is the same hull, and
-   order is not something a pose can depend on.
-   What this gives up on purpose, against the alternatives:
-   - a re-triangulation or a winding flip keeps the vertex set and so the
-     fingerprint. It changes how a part draws, never where a child was bolted.
-   - a volume (or extents) summary would be cheaper to read in a log, but it
-     cannot see a shape change that preserves the scalar, and we ship a pair that
-     proves the point: adapter_r1.5to1 and adapter_r1to1.5 are different parts with
-     IDENTICAL frustum volume, because that formula is symmetric in the two radii.
-     A flipped adapter is exactly the reshape #456 exists to refuse. */
-/* Bump when the SHAPE a mesh file yields changes without anything the fingerprint
-   reads changing. A saved pose was solved against the hull assimp BUILT from the .obj
-   (vab.cpp raycasts body->hullVerts, part.cpp feeds get_mesh through
-   mesh.cpp's post-processing flags), so an assimp pin bump or a flag change
-   moves every hull and leaves every .obj byte identical -- #456's failure mode
-   with nothing in the file to see it. This is also the lever for any change to
-   what partGeomFingerprint itself covers: bump it and every existing save says
-   so in words, rather than as a pair of meaningless hex numbers.
-   1 -> 2 for #1182 (file bytes -> vertex positions), 2026-11-25: every save written
-   before that commit refuses once, in words, and re-saving stamps the new value. */
+/* What a part's SHAPE was, hashed (#456; shipdef.h's partGeomFingerprint doc
+   carries what it covers and what it gives up on purpose). The repro that made
+   the key: a wing's mesh went 2x2 -> 4x2, and every pre-commit save silently
+   rebuilt its wings 1 m inside the fuselage. */
+/* Bump when the SHAPE a mesh file yields changes without anything the
+   fingerprint reads changing -- an assimp pin or flag change moves every hull
+   and leaves every .obj byte identical, #456's failure mode with nothing in the
+   file to see it. Also the lever for changes to what the fingerprint covers:
+   bump it and every existing save says so in words. 1 -> 2 for #1182. */
 static const uint64_t kGeomEpoch = 2;
 
-/* A part's mesh file, read once: the corners that go into geom_fingerprint, and the
-   bounding box of the same (#457). Both are properties of the FILE, so the 20
-   redundant reads here (33 of the 89 catalog entries share a mesh with another
-   entry) could share this read too; they do not, because the whole catalog parse
-   costs ~3 ms and a cache would be the only thing in it. */
+/* A part's mesh file, read once: the corners that go into geom_fingerprint, and
+   the bounding box of the same (#457). Both are properties of the FILE. */
 MeshGeom readMeshGeom(const std::string &meshSubpath) {
     MeshGeom g;
     /* A directory is readable until you try to read it, and then libstdc++
@@ -243,12 +195,10 @@ MeshGeom readMeshGeom(const std::string &meshSubpath) {
     if(!std::filesystem::is_regular_file(full, ec)) { return g; }
     std::ifstream m(full, std::ios::binary);
     if(!m.is_open()) {
-        /* Unreadable folds in one stable value rather than throwing: the
-           catalog has never required the file to exist (tests name "a.obj"),
-           and a file that appears later moves the fingerprint, as it should. An
-           EMPTY file hashes the same as a missing one -- both mean "no geometry
-           to read here", and the mesh path mixed above keeps the two parts
-           apart. */
+        /* Unreadable folds in one stable value rather than throwing: the catalog
+           never required the file to exist, and a file that appears later moves
+           the fingerprint as it should. An EMPTY file hashes the same as a
+           missing one -- both mean "no geometry to read here". */
         return g;
     }
     g.readable = true;
@@ -270,23 +220,15 @@ MeshGeom readMeshGeom(const std::string &meshSubpath) {
    feed it text and say what the digest is blind to (precision, corner order) and what
    it is not (a corner that moved). `g.bytes` must already hold the file's text. */
 void scanMeshGeom(MeshGeom &g) {
-    /* The vertices, scanned out of the same bytes: a vertex line is 'v' at the
-       start of a line plus three floats, which is how assimp reads them too, and
-       the aiProcess flags mesh.cpp passes (CalcTangentSpace/Triangulate/
-       JoinIdenticalVertices/SortByPType) transform nothing -- so this box is the
-       box BuildHull convex-hulls and the box drag.h projects. Measured over the
-       shipped catalog (tmp/ext_vs_assimp.cpp, rebuilt 2026-11-25): all 66 unique
-       meshes agree with what assimp loads, worst case 3.6e-8 m (assimp holds
-       vertices as float, the file has doubles), and none of them yields more than
-       one assimp mesh. Ways the two can still part, none of them shipped today:
-       mesh.cpp takes scene->mMeshes[0] only, so a .obj holding several objects
-       leaves the sim with less geometry than this box claims; a UTF-8 BOM hides
-       the first vertex from this scan; a hex-float token ('v 0x1.8p-4 ...') is a
-       corner to strtod and garbage to assimp. An assimp change that moves the
-       hull is what kGeomEpoch is for.
-       Scanned by hand rather than with getline + an istringstream per line: that
-       version costs ~5.5 ms over the catalog's 86 mesh reads against ~1 ms here,
-       for a boot-only step. */
+    /* A vertex line is 'v' at the start of a line plus three floats -- how assimp
+       reads them too -- and mesh.cpp's aiProcess flags transform nothing, so
+       this box is the box BuildHull convex-hulls and drag.h projects (checked
+       against assimp over the shipped catalog: worst case 3.6e-8 m, assimp
+       holding float where the file has doubles). Ways the two can still part,
+       none shipped today: mesh.cpp takes mMeshes[0] only; a UTF-8 BOM hides the
+       first vertex; a hex-float token is a corner to strtod, garbage to assimp.
+       An assimp change that moves the hull is what kGeomEpoch is for. Scanned by
+       hand rather than getline + istringstream per line: ~1 ms vs ~5.5 ms. */
     char *base = g.bytes.data();
     char *end = base + g.bytes.size();
     std::unordered_set<uint64_t> corners;   // the fingerprint's mesh half (#1182)
@@ -307,13 +249,10 @@ void scanMeshGeom(MeshGeom &g) {
                 q = stop;
             }
             if(ok) {
-                /* The mesh half of partGeomFingerprint (#1182): this corner as assimp
-                   stores it -- float, which is also what the collision hull is built
-                   from. So a vertex line that only gains digits leaves the fingerprint
-                   alone and one that shifts by more than a float ulp moves it. Hashed
-                   per corner and collected into a SET: assimp runs
-                   JoinIdenticalVertices and Bullet hulls what comes out, so a corner
-                   listed twice is one corner, and six shipped meshes list repeats. */
+                /* The mesh half of partGeomFingerprint (#1182): this corner as
+                   assimp stores it -- float, also what the collision hull is built
+                   from -- hashed per corner into a SET (assimp joins identical
+                   vertices; six shipped meshes list repeats). */
                 uint64_t vh = fnv::start();
                 for(int k = 0; k < 3; k++) {
                     // + 0.0f: -0.0 and 0.0 are the same corner, but not the same bits,
@@ -358,11 +297,9 @@ uint64_t partGeomFingerprint(const PartDef &d, const MeshGeom &mg) {
     fnv::mixDouble(h, d.radius);
     fnv::mixDouble(h, d.height);
     if(!mg.readable || mg.cornerCount == 0) {
-        /* Missing, unreadable, or a file with no vertex line in it: one stable value,
-           which is what readMeshGeom promises ("an EMPTY file hashes the same as a
-           missing one"). With the mesh half down to one mixed value that promise was
-           easy to lose -- zero corners would otherwise mix two zeroes and split the
-           two cases apart. */
+        /* Missing, unreadable, or no vertex line in it: one stable value, as
+           readMeshGeom promises. Zero corners would otherwise mix two zeroes and
+           split the two cases apart. */
         fnv::mix(h, 0);
     } else {
         /* The corners, not the file's bytes (#1182). cornerCount rides with the digest
@@ -423,10 +360,8 @@ PartsCatalog load_parts_catalog(const char *path) {
             throw std::runtime_error(std::string("parts: entry ") + std::to_string(i)
                                      + " of " + path + ": missing \"name\"");
         }
-        /* The prefix every bad field in this entry quotes (#496). The file is in it
-           because a catalog is often split across several, and because the ship
-           loader's prefix has carried the path since the first version -- without it
-           the two loaders answered the same typo differently. */
+        /* The prefix every bad field in this entry quotes (#496). The file is in
+           it because a catalog is often split across several. */
         const std::string ctx = "parts: " + d.name + " in " + path + ": ";
         if(cat.find(d.name) != nullptr) {
             throw std::runtime_error(ctx + "duplicate part name");
@@ -482,12 +417,10 @@ PartsCatalog load_parts_catalog(const char *path) {
             throw std::runtime_error(ctx + "\"torque\" must be >= 0 (N m)");
         }
         /* Drum layout inside the wheel housing (#593): 1 = a single drum along
-           the part's +Z, 3 = an orthogonal triad at `torque` each. The count is
-           the only thing the model can place -- 2 says "two of three axes"
-           without saying which, and 4 wants per-drum axes (a real pyramid) --
-           so anything else is an authoring mistake, not a layout. And a layout
-           on a part with no torque is the same kind of mistake: the author
-           thinks this part is a wheel and the flight model will say it isn't. */
+           +Z, 3 = an orthogonal triad at `torque` each. The count is the only
+           thing the model can place -- 2 says not WHICH axes, 4 wants per-drum
+           axes -- so anything else is an authoring mistake, as is a layout on a
+           part with no torque. */
         d.wheel_axes = optInt(pv, "wheel_axes", 1, ctx);
         if(d.wheel_axes != 1 && d.wheel_axes != 3) {
             throw std::runtime_error(ctx + "\"wheel_axes\" must be 1 or 3 drums");
@@ -529,12 +462,11 @@ PartsCatalog load_parts_catalog(const char *path) {
                                          + std::to_string(PartDef::kMaxRcsNozzles) + " dirs");
             }
         }
-        /* The rating and the bells are ONE claim -- N N per bell, and the bells
-           that claim spends. #1120 removed the fallback that used to supply the
-           bell half (six dirs along the part's own axes), which turned every
-           rated part into a full six-axis ring at the CoM: reach, arms and
-           plumes invented for it. Either half alone is data the model cannot
-           use, so both are refused, as "wheel_axes" without "torque" is. */
+        /* The rating and the bells are ONE claim. #1120 removed the fallback that
+           supplied the bell half (six dirs along the part's own axes), turning
+           every rated part into a full six-axis ring at the CoM. Either half
+           alone is data the model cannot use, so both are refused, as "wheel_axes"
+           without "torque" is. */
         if(d.rcs_thrust > 0.0 && d.rcs_nozzles.empty()) {
             if(pv.contains("rcs_nozzle_dirs")) {
                 // The author DID write the key -- say so rather than ask for it.
@@ -556,13 +488,11 @@ PartsCatalog load_parts_catalog(const char *path) {
         if(d.gimbal_max < 0.0) {
             throw std::runtime_error(ctx + "\"gimbal_max\" must be >= 0 (rad)");
         }
-        /* A nozzle gimbal past 90 deg is not a thing: at 90 the exhaust is sideways,
-           and swinging further points it FORWARD of the mount while sin() of the
-           limit -- the lateral-force fraction the attitude laws budget with -- falls
-           back DOWN. Accepting it means a 120 deg nozzle is scored as WEAKER than a
-           60 deg one, and a negative sin() would hand the laws a negative budget,
-           whose `<= 0` test is the "this ship cannot turn" early-out (live wheels
-           going dead). Nothing near this is authored: every shipped engine is 5 deg. */
+        /* A nozzle gimbal past 90 deg is not a thing: at 90 the exhaust is sideways
+           and sin() of the limit -- the lateral-force fraction the attitude laws
+           budget with -- falls back DOWN, so a 120 deg nozzle scores WEAKER than a
+           60 deg one; a negative sin() hands the laws a negative budget, whose
+           `<= 0` test is the "this ship cannot turn" early-out. */
         if(d.gimbal_max > std::numbers::pi_v<double> * 0.5) {
             throw std::runtime_error(ctx + "\"gimbal_max\" must be <= pi/2 (rad)");
         }
@@ -597,18 +527,15 @@ PartsCatalog load_parts_catalog(const char *path) {
                                          + "\"propellant\" must be a non-empty object");
             }
             for(auto it = pv["propellant"].begin(); it != pv["propellant"].end(); ++it) {
-                /* The KEY before the VALUE, in both directions of the mistake: the
-                   resource name first (on a typo'd key, "unknown resource 'loox'"
-                   explains the mistake while a complaint about its value does not),
-                   and the rules about that resource -- is it one a thruster can
-                   burn at all -- before rules about the number written under it.
-                   Otherwise {"ec": -3} answers "must be >= 0 (kg/s)" about a key
-                   that is not legal whatever its number is. */
+                /* The KEY before the VALUE, in both directions: the resource name
+                   first (a typo'd key is explained by "unknown resource 'loox'"),
+                   and the rules about that resource before the rules about the
+                   number under it -- otherwise {"ec": -3} answers "must be >= 0
+                   (kg/s)" about a key that is illegal whatever its number is. */
                 const int idx = resource_index_from_string(it.key(), ctx);
                 /* Not "is it EC" but "does it weigh anything": a thruster throws
-                   mass, so the massless row of kResources is what cannot be a
-                   propellant (#334). The wording stays EC's, since EC is the only
-                   massless type today and the only one an author can hit. */
+                   mass, so a massless kResources row cannot be a propellant (#334).
+                   The wording stays EC's -- the only massless type an author can hit. */
                 if(!resourceHasMass((ResourceType)idx)) {
                     throw std::runtime_error(ctx + "\"propellant\" cannot be "
                                              + resourceShort((ResourceType)idx)
@@ -663,12 +590,9 @@ PartsCatalog load_parts_catalog(const char *path) {
                 }
             }
             /* A chemical burner cannot throw its OWN propellant faster than its heat
-               allows: 1/2 m_f v_e^2 <= Q m_f, so v_e <= sqrt(2 Q) = 9.3 km/s on
-               constants.h:kJetFuelHeatPerKg. drag.h:jetEngine bills the AIR against the
-               burn at every state; this bills the FUEL once, at the catalogue door, and
-               it is what ends #1206's "just author a faster nozzle" there rather than in
-               a flight test -- a jet that wants Mach 6 needs a reactor or a second mode,
-               not a bigger number. */
+               allows: v_e <= sqrt(2 Q) on constants.h:kJetFuelHeatPerKg. drag.h bills
+               the AIR per state; this bills the FUEL once at the catalogue door, so
+               #1206's "just author a faster nozzle" ends here, not in a flight test. */
             const double veCeil = std::sqrt(2.0 * kJetFuelHeatPerKg);
             if(d.exhaust_velocity > veCeil) {
                 char num[64];
@@ -719,18 +643,12 @@ PartsCatalog load_parts_catalog(const char *path) {
                 throw std::runtime_error(std::string(ctx)
                                          + "\"capacity\" must hold more than 0 of some resource");
             }
-            /* ...and an infinity has to be refused by this gate too. #530 widened the
-               store so a legal number can no longer BE an infinity, but two legal
-               numbers still add to one: JSON refuses a single literal over DBL_MAX, so
-               the reachable route is an overflow in the sum above (measured: 1e308 +
-               1e308 -> cap_total inf, accepted). From there inf > 0 clears every test
-               the code has, partLoadMass hands Bullet an infinite mass -- whose
-               principal-axis transform returns a NaN inertia tensor and centre of mass
-               -- and a burn divides its pro-rata share by an infinite layer total
-               (staging.cpp:304). Same stance as the widening: no invented ceiling, only
-               the rule that what the game cannot represent must not load -- which is
-               already this file's answer for counts (optInt: "outside the range of
-               counts this game can store"). */
+            /* ...and an infinity has to be refused here too (#530): two legal numbers
+               still add to one -- JSON refuses a single literal over DBL_MAX, so the
+               reachable route is an overflow in the sum. From there inf clears every
+               test, partLoadMass hands Bullet an infinite mass (NaN inertia), and a
+               burn divides by an infinite layer total. No invented ceiling: what the
+               game cannot represent must not load. */
             if(!std::isfinite(cap_total)) {
                 throw std::runtime_error(std::string(ctx)
                                          + "\"capacity\" totals more than the game can store");
@@ -809,15 +727,12 @@ PartsCatalog load_parts_catalog(const char *path) {
             throw std::runtime_error(ctx +
                 "\"drag_backward\" must be >= 0 (dimensionless)");
         }
-        /* #635: the same three anchors priced above the sound bar. They default to
-           0, which the read path (PartDef::dragForwardSup and friends) spells
-           UNAUTHORED: the part keeps paying its subsonic anchor at every Mach, as it
-           always did. Defaulting them HERE to the subsonic value instead would be a
-           second place holding that rule, and a hand-built def -- a bench, a scratch
-           --parts catalogue -- would miss it and bill zero drag hypersonic. No upper
-           guardrail: these are coefficients, not a slope, so an over-authored body
-           bills a lot of drag, which is loud in the flight log rather than silently
-           divergent. */
+        /* #635: the supersonic anchors default to 0, which the read path spells
+           UNAUTHORED -- the part keeps paying its subsonic anchor at every Mach.
+           Defaulting them HERE instead would be a second place holding that rule,
+           and a hand-built def would miss it and bill zero drag hypersonic. No
+           upper guardrail: coefficients, not slopes -- an over-authored body bills
+           a lot of drag, loud in the flight log rather than silently divergent. */
         d.drag_forward_sup = optNumber(pv, "drag_forward_sup", 0.0, ctx);
         if(d.drag_forward_sup < 0.0) {
             throw std::runtime_error(ctx +
@@ -833,14 +748,11 @@ PartsCatalog load_parts_catalog(const char *path) {
             throw std::runtime_error(ctx +
                 "\"drag_backward_sup\" must be >= 0 (dimensionless)");
         }
-        /* #1097: signed body-lift anchor. Sane-magnitude bound because this one
-           drives, not trims: the kernel's peak force is q x drag_cd x cl x A / 2
-           (sin a cos a tops out at 45 deg), so a typo an order of magnitude up
-           turns a hull into a wing and the flight logs argue about it. 3.0 is a
-           guardrail, not a physical ceiling: a Newtonian flat plate's normal-
-           force coefficient tops out near 2, so an anchor of that size already
-           reads "this part is a wing" -- 3.0 leaves a little deliberate slack
-           above that without admitting a fat-finger. */
+        /* #1097: signed body-lift anchor, sane-magnitude bound because it DRIVES:
+           peak force is q x drag_cd x cl x A / 2, so a typo an order of magnitude
+           up turns a hull into a wing. A Newtonian flat plate's normal-force
+           coefficient tops out near 2, so 3.0 is a guardrail reading "this part
+           is a wing", not a physical ceiling. */
         d.body_lift = optNumber(pv, "body_lift", 0.0, ctx);
         if(!(d.body_lift >= -3.0 && d.body_lift <= 3.0)) {
             throw std::runtime_error(ctx +
@@ -862,13 +774,11 @@ PartsCatalog load_parts_catalog(const char *path) {
         if(d.control_area < 0.0) {
             throw std::runtime_error(ctx + "\"control_area\" must be >= 0 (m^2)");
         }
-        /* #635's supersonic anchors belong to BODY parts only. A lifting or steering
-           part is out of the hull silhouette pass entirely (drag.h::isAeroSurface,
-           vehicle.cpp projectSilhouette), and its regime cd is waveCd off its own
-           thickness-to-chord (#543 A5b) -- so these keys on a surface would be parsed,
-           stored and never read. Refuse them the way this loader refuses every other
-           pair of mutually exclusive fields, rather than leaving an author to discover
-           it by watching a number not move. */
+        /* #635's supersonic anchors belong to BODY parts only: a lifting or steering
+           part is out of the hull silhouette pass and its regime cd is waveCd off
+           its own thickness-to-chord (#543 A5b), so these keys on a surface would
+           be parsed, stored and never read. Refuse them like the loader refuses
+           every other mutually exclusive pair. */
         if(d.lift_area > 0.0 || d.control_area > 0.0) {
             if(d.drag_forward_sup > 0.0 || d.drag_side_sup > 0.0
                || d.drag_backward_sup > 0.0) {
@@ -895,35 +805,28 @@ PartsCatalog load_parts_catalog(const char *path) {
         if(d.max_deflection < 0.0) {
             throw std::runtime_error(ctx + "\"max_deflection\" must be >= 0 (rad)");
         }
-        /* #1219: the hinge's travel time, rad/s -- authored like the travel it limits
-           (every other angle in a part JSON is rad, so this is rad/s too; the part
-           window shows it back in deg/s, which is the unit #1219 measured in).
-           Required positive rather than defaulted-to-zero: a control surface that
-           cannot move is not a thing an author means to build, and it would leave the
-           debug rows quoting a commanded angle the mesh never reaches. */
+        /* #1219: the hinge's travel time, rad/s (every other angle in a part JSON is
+           rad; the part window shows deg/s, the unit #1219 measured in). Required
+           positive rather than defaulted-to-zero: a control surface that cannot move
+           is not something an author means to build. */
         d.hinge_rate = optNumber(pv, "hinge_rate",
                                  glm::radians(PartDef::kDefaultHingeRateDeg),
                                  ctx, "rad/s");
         if(d.hinge_rate <= 0.0) {
             throw std::runtime_error(ctx + "\"hinge_rate\" must be > 0 (rad/s)");
         }
-        /* A part that STEERS has to say where it stops biting (#494). controlForce
-           droops through liftCurve exactly like a wing, and stall_angle is the angle
-           where its authority peaks; a control surface shipped without it would keep
-           the old linear-to-the-stop law while every wing in the catalog stalls at
-           0.35, and at full travel that is a factor of ~1.6 in authority -- exactly
-           the kind of difference a plane's tuning silently absorbs instead of
-           noticing. Required rather than defaulted, so the next steering part is
-           authored with the number instead of inheriting a fiction. */
+        /* A part that STEERS has to say where it stops biting (#494): controlForce
+           droops through liftCurve like a wing, and stall_angle is where its
+           authority peaks. Required rather than defaulted, so the next steering
+           part is authored with the number instead of inheriting a fiction. */
         if(d.isControlSurface() && d.stall_angle <= 0.0) {
             throw std::runtime_error(ctx + "a control surface needs \"stall_angle\" "
                                           "(rad): where a deflected surface stops biting");
         }
-        /* ... and the travel stop has to sit inside the droop. liftCurve is zero at
-           twice the stall angle and NEGATIVE past it, so a surface that can be
-           cranked past 2x its stall angle pulls the wrong way for the last part of
-           the stick's throw. Full lock should mean maximum authority, even if it no
-           longer means MORE of it. */
+        /* ... and the travel stop must sit inside the droop: liftCurve is zero at
+           2x the stall angle and NEGATIVE past it, so cranking past that pulls the
+           wrong way for the last part of the stick's throw. Full lock should mean
+           maximum authority. */
         if(d.isControlSurface() && d.max_deflection >= 2.0 * d.stall_angle) {
             throw std::runtime_error(ctx + "\"max_deflection\" (" + std::to_string(d.max_deflection)
                                           + " rad) must be < 2x \"stall_angle\" ("
@@ -933,31 +836,28 @@ PartsCatalog load_parts_catalog(const char *path) {
         }
         /* Three more authoring traps in the same family, all found by trying to make
            the two-readings stall_angle safe rather than lucky (#494's review). */
-        /* One surface, one law. lift_area makes the part a lifting surface billed on
-           its OWN angle of attack; control_area makes a second, independent system
-           billed on deflection. Authored on the same part, one stall_angle would mean
-           both things at once -- the incidence number would cap the travel stop -- and
-           the plate would be billed induced drag twice, as two systems with no
-           interaction. No shipped part does this; refuse the next one instead of
-           flying it. A flapped tail is a tailplane PART plus an elevator PART. */
+        /* One surface, one law. lift_area bills a part on its OWN angle of attack;
+           control_area bills an independent system on deflection. On the same part,
+           one stall_angle would mean both at once and the plate would be billed
+           induced drag twice. A flapped tail is a tailplane PART plus an elevator
+           PART. */
         if(d.lift_area > 0.0 && d.control_area > 0.0) {
             throw std::runtime_error(ctx + "a part cannot carry both \"lift_area\" and "
                                           "\"control_area\": one surface, one law");
         }
-        /* #1097: BODY lift is the third law of the family, and it is for parts
-           that are NOT surfaces. Authored on a wing it bills the same plate
-           twice — liftCurve on its own angle, this kernel on the silhouette it
-           leaves — and lifts have stall/induced/Mach machinery this blunt
-           kernel would silently fight. body_lift belongs to hull parts only. */
+        /* #1097: BODY lift is the third law of the family, for parts that are NOT
+           surfaces. On a wing it bills the same plate twice -- liftCurve on its
+           angle, this kernel on the silhouette -- and lifts have stall/induced/Mach
+           machinery this blunt kernel would silently fight. */
         if(d.body_lift != 0.0 && (d.lift_area > 0.0 || d.control_area > 0.0)) {
             throw std::runtime_error(ctx + "\"body_lift\" is for body parts: a part with "
                                           "\"lift_area\" or \"control_area\" already has "
                                           "its own lift law");
         }
         /* A steering part needs its travel stop as well as its area, because
-           isControlSurface() is the pair. control_area with no max_deflection is not a
-           control surface at all: it loads, never moves, never steers, never appears in
-           [ctrl], and says nothing -- the exact typo a catalog edit makes. */
+           isControlSurface() is the pair: control_area with no max_deflection loads,
+           never moves, never appears in [ctrl], and says nothing -- the exact typo a
+           catalog edit makes. */
         if((d.control_area > 0.0) != (d.max_deflection > 0.0)) {
             throw std::runtime_error(ctx + "\"control_area\" and \"max_deflection\" come as a "
                                           "pair: a part with one and not the other is a "
@@ -970,29 +870,22 @@ PartsCatalog load_parts_catalog(const char *path) {
             throw std::runtime_error(ctx + "a control surface needs \"cl_control\" (or \"cl\") "
                                           "> 0: with no slope it makes no force at any deflection");
         }
-        /* The mirror for a LIFTING part, same invisibility. drag.h::liftCurve returns
-           0 for a slope <= 0, so a wing with no "cl" makes no lift at any angle -- but
-           it is not inert: it still joins a lifting system (LiftingSystem::area grows,
-           AR_sys falls, and its NEIGHBOURS' induced bill falls with it -- see the
-           merge pin in tests/test_aerosweep.cpp), and it still leaves the hull's
-           silhouette union to be billed as a surface (#455/#478). So the part both
-           disappears from the lift readouts and quietly changes the drag of the parts
-           around it. No shipped part does this; refuse the next one. */
+        /* The mirror for a LIFTING part, same invisibility: liftCurve returns 0 for
+           a slope <= 0, but such a wing still joins its lifting system (its
+           NEIGHBOURS' induced bill falls with it -- tests/test_aerosweep.cpp pins
+           the merge) and still leaves the hull's silhouette (#455/#478). It
+           disappears from the lift readouts AND changes the drag around it. */
         if(d.lift_area > 0.0 && d.cl <= 0.0) {
             throw std::runtime_error(ctx + "a lifting surface needs \"cl\" > 0: with no slope "
                                           "it makes no lift at any angle of attack, while "
                                           "still joining its lifting system and still "
                                           "leaving the hull's silhouette");
         }
-        /* ... and it needs its stall angle, for the same reason a control surface does
-           (#494). stall_angle is the SOLE ceiling liftCurve has on a lifting part: the
-           slope runs linear to that angle and droops to zero by twice it. With none
-           authored, liftCurve's `A <= 0` branch takes the linear path for EVERY angle,
-           so the wing never stalls -- CL grows without limit as the airframe tumbles --
-           while its induced drag, its Mach correction and its neutral-point weight all
-           keep working, so nothing in the drag log looks wrong. Every shipped wing
-           authors 0.35 rad; refuse the catalog edit that drops the key rather than
-           flying a wing with no stall on it. */
+        /* ... and it needs its stall angle, for the same reason (#494): stall_angle
+           is the SOLE ceiling liftCurve has on a lifting part. With none authored the
+           `A <= 0` branch takes the linear path at EVERY angle, so the wing never
+           stalls while its induced drag, Mach correction and neutral-point weight
+           keep working -- nothing in the drag log looks wrong. */
         if(d.lift_area > 0.0 && d.stall_angle <= 0.0) {
             throw std::runtime_error(ctx + "a lifting surface needs \"stall_angle\" (rad): with "
                                           "none the lift law never stalls, at any angle");
@@ -1128,11 +1021,9 @@ PartsCatalog load_parts_catalog(const char *path) {
             d.synthesizeNodes();   // no-op if explicit nodes were given
         }
 
-        /* One read of the mesh file feeds both records. The fingerprint is
-           computed last so it covers the synthesized nodes as well as the
-           authored ones (#456); the extents are the mesh's own bounding box,
-           which is what a surface attach and an induced span ask for (#457).
-           A virtual marker skips it: no body, no shape. */
+        /* One read of the mesh file feeds both records. The fingerprint is computed
+           LAST so it covers the synthesized nodes as well (#456); the extents are
+           the mesh's own bounding box (#457). A virtual marker skips it. */
         const MeshGeom mg = readMeshGeom(d.mesh);
         d.geom_fingerprint = partGeomFingerprint(d, mg);
         if(mg.hasExtents) {
@@ -1142,16 +1033,12 @@ PartsCatalog load_parts_catalog(const char *path) {
             d.mesh_verts = mg.verts;   // #1108: what a build-time silhouette projects
         }
 
-        /* THE SLEEVE'S CONTRACT (#1302). Vehicle::Draw hangs the sleeve on the part's
-           surface node and stretches it along local +Z by the spare stroke, so three
-           things have to be true of the art: the part is a strut part at all (slide is
-           0 for anything else, so the sleeve would be dead weight), its surface node
-           lies ON the strut axis facing +Z, and the part's own mesh top is flush with
-           that node -- which is the very assumption that made the slide open a gap.
-           Art authored otherwise draws a rod out of the part's flank (the leg's node
-           sits at x=-0.986 facing -X) or leaves a hole the sleeve was meant to fill,
-           and neither shows up in a catalogue diff. Refuse it here, where the def can
-           be named, instead of drawing nonsense. */
+        /* THE SLEEVE'S CONTRACT (#1302): Vehicle::Draw hangs the sleeve on the part's
+           surface node and stretches it along local +Z by the spare stroke, so the
+           art must have the part a strut part, its surface node ON the strut axis
+           facing +Z, and its mesh top flush with that node. Art authored otherwise
+           draws a rod out of the flank or leaves a hole the sleeve fills -- neither
+           shows up in a catalogue diff. Refuse here, where the def can be named. */
         if(!d.sleeve.empty()) {
             if(!d.isGearWheel() && !d.isLeg()) {
                 throw std::runtime_error(ctx + "\"sleeve\" needs a strut part "
@@ -1192,9 +1079,8 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
     def.controller = -1;
     def.hull_margin = -1.0;
     if(doc.contains("hull_margin")) {
-        /* Ship-level fields keep the "<thing> in <file> must be" wording they have
-           always had; only the read goes through the shared helper, so a string
-           answers with its type instead of nlohmann's unnamed type_error. */
+        /* Ship-level fields keep the "<thing> in <file> must be" wording; only the
+           read goes through the shared helper, so a string answers with its type. */
         const std::string what = std::string("ship: \"hull_margin\" in ") + path;
         def.hull_margin = wantNumber(doc.at("hull_margin"), what, "m");
         if(def.hull_margin < 0.0) {
@@ -1275,11 +1161,9 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
             n++;
             sp.id = sp.part + "_" + std::to_string(n);
         }
-        /* The prefix every field of this entry quotes (#496), named the way this
-           loader names a bad part and built once per entry. Every throw in this loop
-           below uses it: re-spelling "ship: part '...' in <file>: " at fifteen sites
-           is fifteen chances for the wording to drift; the #496 review found two
-           spellings of it inside one entry. */
+        /* The prefix every field of this entry quotes (#496), built once per entry:
+           re-spelling it at fifteen sites is fifteen chances for the wording to
+           drift, and the #496 review found two spellings inside one entry. */
         const std::string pctx = std::string("ship: part '") + sp.id + "' in " + path + ": ";
         if(idToIndex.count(sp.id)) {
             throw std::runtime_error(pctx + "duplicate part id");
@@ -1302,13 +1186,11 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
             }
             sp.parent = (int)it->second;
         }
-        /* A fuel link is virtual -- nothing hangs off it. build_ship has always
-           refused this (vehicle.cpp:37-40) while BuildShip::fromShipDef
-           re-rooted it to -1, so the editor showed a second root for a design
-           that would not launch. Refuse it where the def is read instead, so
-           both consumers see the same answer. This also catches the OMITTED
-           "parent": the default is the previous entry, and real defs interleave
-           link rows among parts (res/ships/heavy_asp.json). */
+        /* A fuel link is virtual -- nothing hangs off it. build_ship refused this
+           while BuildShip::fromShipDef re-rooted it to -1, so the editor showed a
+           second root for a design that would not launch. Refuse where the def is
+           read, so both consumers agree. This also catches the OMITTED "parent":
+           the default is the previous entry, and real defs interleave link rows. */
         if(!sp.isFuelLink() && sp.parent >= 0) {
             const ShipPart &pp = def.parts[(size_t)sp.parent];
             if(pp.isFuelLink()) {
@@ -1324,11 +1206,9 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
             }
             /* A surface-mounted part is a bracket on the SIDE of something, so the
                implicit chain must not continue through it: the next row would hang
-               off that bracket. #1120 hit exactly this moving an RCS row in
-               res/ships/small_docker.json -- a fuel tank and the orbital engine
-               ended up parented to a 0.3 m box, and the hull fell over on the pad.
-               Only the OMITTED key is refused: naming a surface-mounted parent is
-               an author meaning it. */
+               off that bracket (moving an RCS row in small_docker.json parented a
+               tank and the engine to a 0.3 m box; the hull fell over, #1120). Only
+               the OMITTED key is refused: naming one is an author meaning it. */
             if(!pv.contains("parent") && pp.isSurfaceEdge()) {
                 throw std::runtime_error(pctx
                                          + "has no \"parent\", so it defaults to the previous"
@@ -1367,21 +1247,13 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
         }
 
         /* #1047: "shift": [x, y, z] in the PARENT's local frame -- the builder's
-           displacement, applied inside solveEdge. Signed, unlike "offset" (a gap
-           along an axis cannot be negative). The finite guard is the same
-           belt-and-braces as "angle"'s just above and "trim"'s below: JSON has no
-           infinity, so an overflowing literal dies in the parser
-           ("number overflow", before parse_vec3 runs -- tests/test_scenarios.cpp
-           pins that shape for a different field). What none of the three catches
-           is a LARGE but finite figure: [1e308, 0, 0] passes here and
-           parentRot * shift overflows the pose into inf. It does not reach the sim
-           quietly -- Vehicle::rebuildCompound asserts the pose spread and the
-           inertia diagonal are finite (vehicle.cpp:1989, measured with exactly that
-           vector), so today a hand-written def that does this aborts on the trip
-           wire rather than flying wrong. A load-time refusal naming the part would
-           be the politer answer, and is the gate worth building if anyone ever
-           parses these files without exceptions; this guard only stops a value
-           that a future reader could hand over already-infinite. */
+           displacement, applied inside solveEdge. Signed, unlike "offset". The
+           finite guard is belt-and-braces like "angle"'s and "trim"'s (JSON has no
+           infinity, so an overflowing literal dies in the parser); what none of
+           them catches is a LARGE but finite figure -- [1e308, 0, 0] passes here
+           and parentRot * shift overflows the pose into inf. Vehicle::
+           rebuildCompound asserts finiteness, so such a def aborts on the trip
+           wire rather than flying wrong. */
         if(pv.contains("shift")) {
             sp.shift = parse_vec3(pv, "shift", pctx);
             if(!std::isfinite(sp.shift.x) || !std::isfinite(sp.shift.y)
@@ -1425,23 +1297,14 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
                 } else {
                     /* The "angle" shorthand is a CLOCK ANGLE about the parent's
                        stack axis, so it needs the parent's cross-section at that
-                       azimuth -- not its authored radius (#457). radius is a
-                       CYLINDER radius, and for a plate it is half the SPAN: the
-                       wing's 2.0 would plant a part 2 m of air above a plate
-                       0.1 m thick, hanging off a surface it claims to touch.
-                       Model the cross-section as the ELLIPSE bounded by the
-                       mesh's own bounding box (ellipseContact). That is identical
-                       to the cylinder when the parent is round, exact at a plate's
-                       tip and at its face, and its normal keeps the surface-of-
-                       revolution property snapSurfaceContact already assumes. A
-                       bounding BOX would have been just as exact on the axes and
-                       jumps the contact normal 90 deg as the azimuth crosses a
-                       corner, which the 10 deg snap grid and radial symmetry
-                       clones would show. Measured before writing it: none of the
-                       angle-shorthand edges in the shipped defs and fixtures (51
-                       of them, plus the local saves) moves its contact, scored
-                       with a replica of this rule; a scan written independently
-                       agrees. */
+                       azimuth -- not its authored radius (#457): radius is a
+                       CYLINDER radius, half the SPAN for a plate. Model the
+                       cross-section as the ELLIPSE bounded by the mesh box
+                       (ellipseContact) -- identical to the cylinder when round,
+                       exact at a plate's tip and face. A bounding BOX would jump
+                       the contact normal 90 deg at corners, which the snap grid
+                       and symmetry clones would show. Measured: no shipped
+                       angle-shorthand edge moves its contact under this rule. */
                     assert(pp.def != nullptr);   // every part resolved its def at parse
                     const double z = optNumber(pv, "z", 0.0, pctx, "m");
                     double hx, hy;
@@ -1487,18 +1350,12 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
             }
         }
 
-        /* Stage numbers count down from launch, so they are small. The ceiling is a
-           data bound, not a physics one and no longer a cost one: #517 made
-           computeStaging walk the stage numbers the ship carries instead of every
-           integer between the highest and the lowest, so a lone "stage": 9999 on a
-           six-stage ship buys no work. It is refused because that number rewrites the
-           flight sequence rather than because it is slow: the stage counter starts at
-           the highest stage any part carries (vehicle.cpp:1650-1658), so the outlier
-           fires its decoupler on the first stage press and the real stages sit
-           thousands of presses behind it. shipdef.h's kMaxStage and save.cpp's
-           validateShipParts spell the whole harm out; the VAB stage box and
-           validateShipParts apply the same ceiling so nothing creates what this
-           refuses. */
+        /* Stage numbers count down from launch, so they are small. The ceiling is
+           a data bound, not a physics or cost one (#517 made computeStaging walk
+           the stage numbers a ship carries): it is refused because an outlier
+           rewrites the flight sequence -- the counter starts at the highest stage
+           any part carries, so the outlier fires on the FIRST press. kMaxStage
+           (shipdef.h) and validateShipParts (save.cpp) apply the same ceiling. */
         sp.stage = optInt(pv, "stage", 1, pctx);
         if(sp.stage < 1) {
             throw std::runtime_error(pctx
@@ -1511,16 +1368,15 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
         }
 
         /* TRIM (#492), degrees of standing control-surface deflection. Rejected
-           rather than ignored when the part cannot use one: a "trim" on a wing or a
-           fuel link would otherwise load clean and do nothing, which reads as the
-           feature being broken. Rejected past the part's own travel for the same
-           reason -- the law could clamp it, but an author who wrote 90 into a 20 deg
-           surface wrote the wrong number. */
+           rather than ignored when the part cannot use one -- a "trim" on a wing
+           loads clean and does nothing, reading as the feature being broken.
+           Rejected past the part's own travel for the same reason: an author who
+           wrote 90 into a 20 deg surface wrote the wrong number. */
         sp.trim = optNumber(pv, "trim", 0.0, pctx, "deg");
         if(!std::isfinite(sp.trim)) {
-            // The JSON parser already refuses a literal it cannot represent as a
-            // number, so this only bites if a value starts arriving from somewhere
-            // else. Cheap, and a NaN would sail through the fabs() test below.
+            // The parser already refuses unrepresentable literals, so this only bites
+            // if a value arrives from elsewhere; cheap, and a NaN would sail through
+            // the fabs() test below.
             throw std::runtime_error(pctx
                                      + "\"trim\" must be a finite number of degrees");
         }
@@ -1567,12 +1423,10 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
     }
 
     // Resolved now that all ids are known.
-    /* A fuel link's endpoints have to name PHYSICAL parts. build_ship already
-       refuses an endpoint that names nothing (vehicle.cpp, "references unknown
-       part"), while the staging snapshot and the editor's loop check skip one
-       silently -- so a typo was a design that showed a sane tree in the editor
-       and refused to launch. Same boundary as the parent check above; links may
-       point FORWARD, so this waits for every id. */
+    /* A fuel link's endpoints have to name PHYSICAL parts: build_ship refuses an
+       endpoint that names nothing while the staging snapshot and the editor's
+       loop check skip one silently -- a typo showed a sane tree and refused to
+       launch. Links may point FORWARD, so this waits for every id. */
     for(size_t i = 0; i < def.parts.size(); i++) {
         const ShipPart &lk = def.parts[i];
         if(!lk.isFuelLink()) { continue; }
@@ -1614,22 +1468,17 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
         def.controller = (int)it->second;
     }
     /* A ship is ONE Body, so its parts' masses ADD -- and the per-def capacity
-       gate above can only ever see one part. Measured in #547: two parts at
-       1e308 each give Bullet an infinite compound mass, and
-       calculatePrincipalAxisTransform answers that with a NaN inertia tensor and a
-       NaN centre of mass. Not a crash but garbage: the ship would fly with an
-       unrotatable or exploding body rather than tell anybody anything. Same stance
-       as that gate and as optInt's counts -- no invented ceiling, just that what
-       the game cannot represent does not load. The shipped fleet is 300 orders of
-       magnitude away from this (measured in #547: heaviest def 1.06e5 kg), so it only
-       ever refuses a hand-written file. */
+       gate sees only one part: two parts at 1e308 each give Bullet an infinite
+       compound mass and the principal-axis solve a NaN inertia. No invented
+       ceiling, same stance as optInt's counts: what the game cannot represent does
+       not load. The shipped fleet is 300 orders of magnitude away, so this only
+       ever refuses a hand-written file (#547). */
     double launchMass = 0.0;
     for(const ShipPart &sp : def.parts) {
         if(sp.isFuelLink()) { continue; }   // an edge, not a body
-        /* Every part has a def here -- an unknown name threw in the loop above -- and
-           partLoadMass is at least the dry mass, which the parser requires to be > 0,
-           so the running total only climbs and the first part that tips it is the one
-           worth naming. */
+        /* Every part has a def here (an unknown name threw above) and partLoadMass
+           is at least the dry mass, so the total only climbs -- the first part that
+           tips it is the one worth naming. */
         launchMass += partLoadMass(*sp.def);
         if(!std::isfinite(launchMass)) {
             throw std::runtime_error(std::string("ship: ") + path
@@ -1714,12 +1563,9 @@ static glm::dvec3 perpToward(const glm::dvec3 &d, const glm::dvec3 &pref)
 }
 
 /* SURFACE-edge mating rotation, in the parent's local frame, with the ROLL
-   pinned to the stack axes instead of left to the shortest arc: the shortest
-   arc's incidental roll depends on where the target sits on the sphere, so
-   sliding the contact around a cone twists the part and flips it 180 deg on the
-   far side. Parts are authored +Z = stack axis, so the child's +Z stays parallel
-   to the parent's +Z projected into the contact plane -- deterministic, and
-   independent of how the contact got where it is.
+   pinned to the stack axes instead of left to the shortest arc: the arc's
+   incidental roll depends on where the target sits on the sphere, so sliding the
+   contact around a cone twists the part and flips it 180 deg on the far side.
    Both up-references must be COVARIANT with a rotation about the parent's long
    axis, or radialSymmetryClones' ring is not congruent with the primary. */
 static glm::dmat3 surfaceMatingRot(const glm::dvec3 &dC, const glm::dvec3 &target,
@@ -1768,30 +1614,24 @@ AttachPose attachSurface(const glm::dvec3 &parentPos, const glm::dmat3 &parentRo
 EllipseContact ellipseContact(double hx, double hy, double azimuthRad, double z) {
     const double ca = std::cos(azimuthRad), sa = std::sin(azimuthRad);
     EllipseContact out;
-    /* A round parent is the circle this rule always used. Kept as an equality
-       test rather than falling into the general form below: that form's sqrt is
-       not bit-identical to hx*(ca, sa), and every shipped surface contact -- all
-       of them on round parents -- rides the difference. */
+    /* Round parent stays an equality test, not the general form below: that
+       form's sqrt is not bit-identical to hx*(ca, sa), and every shipped
+       surface contact -- all on round parents -- rides the difference. */
     if(std::fabs(hx - hy) <= 1e-9 * std::max(hx, hy)) {
         out.point = glm::dvec3(hx * ca, hx * sa, z);
         out.normal = glm::dvec3(ca, sa, 0.0);
         return out;
     }
-    /* Where the ray at azimuth `a` meets the ellipse x^2/hx^2 + y^2/hy^2 = 1,
-       written with no division by a half-span. The obvious 1/sqrt(ca^2/hx^2 +
-       sa^2/hy^2) overflows for a thin parent -- a plate modelled with no
-       thickness has hy = 0, sa^2/hy^2 = inf, and the part lands at NaN with a
-       pose that solves and a ship that cannot be flown. The scaled form degrades
-       instead: a zero-thickness plate meets every ray on its own face. */
+    /* No division by a half-span: hy = 0 (a zero-thickness plate) would make the
+       obvious 1/sqrt form inf and the part lands at NaN; the scaled form
+       degrades instead -- the plate meets every ray on its own face. */
     const double t = (ca == 0.0) ? hy
                    : (sa == 0.0) ? hx
                    : (hx * hy) / std::sqrt(ca * ca * hy * hy + sa * sa * hx * hx);
     out.point = glm::dvec3(t * ca, t * sa, z);
-    /* The gradient of that ellipse, scaled by (hx*hy)^2 for the same reason: it
-       points off the NEAREST face of the curve rather than off the diagonal, so
-       the normal's azimuth keeps tracking the contact's azimuth -- the surface-
-       of-revolution property snapSurfaceContact's 10 deg grid and the radial
-       symmetry clones both assume. */
+    /* Ellipse gradient, scaled by (hx*hy)^2 for the same overflow reason: the
+       normal's azimuth must track the contact azimuth, the surface-of-revolution
+       property snapSurfaceContact's grid and radialSymmetryClones assume. */
     glm::dvec3 n(ca * hy * hy, sa * hx * hx, 0.0);
     const double n2 = n.x * n.x + n.y * n.y;
     if(n2 > 0.0) {
@@ -1935,12 +1775,9 @@ AttachPose solveEdge(const glm::dvec3 &parentPos, const glm::dmat3 &parentRot,
         ap = attachSurface(parentPos, parentRot, contactPoint, contactNormal,
                            *cn, rollDeg, offset);
     }
-    /* #1047: the builder's displacement, applied last and read in the PARENT's
-       frame. Landing it in the solved pose is what makes the editor's promise true
-       -- move a part and the parts added to it hang off where it went, because both
-       recomputePoses and build_ship solve children off this result. The rotation is
-       untouched: a shift has no opinion about which way the part faces (that is the
-       tilt half of #1047, still open). */
+    /* #1047: the displacement is applied last, read in the PARENT's frame, so
+       children re-solved off this pose hang where the part went. Rotation is
+       untouched: a shift has no opinion about facing (that is the open tilt half). */
     ap.childPos += parentRot * shift;
     return ap;
 }
@@ -1979,11 +1816,9 @@ bool BuildShip::nodeOccupied(int partIdx, const std::string &nodeId) const {
     return false;
 }
 
-/* nodeOccupied's two halves, applied to every part at once (#542). Each stack edge
-   contributes exactly two bits: the node it consumes on its parent, and the node it
-   consumes on itself. A surface edge consumes no stack port, which is why the whole
-   edge is skipped here and in nodeOccupied. The node id -> index lookups are short
-   scans of a def's own node list (three nodes today), so the pass is linear in parts. */
+/* nodeOccupied's two halves in one pass (#542): each stack edge consumes one node
+   on its parent and one on itself; a surface edge consumes no stack port and is
+   skipped here and in nodeOccupied. */
 void BuildShip::fillNodeTaken(std::vector<uint64_t> &out) const {
     out.assign(parts.size(), 0);
     for(size_t i = 0; i < parts.size(); i++) {
@@ -1996,10 +1831,8 @@ void BuildShip::fillNodeTaken(std::vector<uint64_t> &out) const {
         if(p.attach == AttachMode::Surface) { continue; }
         if(p.def != nullptr) {
             /* No break: nodeOccupied matches by id, so every node carrying that id
-               must read taken. The parse refuses duplicate node ids, so today this is
-               form rather than behaviour, and it costs about +1 us/frame at 268 parts
-               on a stacked column (the compares the break used to skip) against a loop
-               that already saved 33 us there. */
+               must read taken. The parse refuses duplicate node ids, so today the
+               extra compares are form rather than behaviour. */
             for(size_t k = 0; k < p.def->nodes.size(); k++) {
                 if(p.def->nodes[k].id == p.childNode) { out[i] |= (1ull << k); }
             }
@@ -2052,11 +1885,8 @@ BuildShip BuildShip::fromShipDef(const ShipDef &def) {
         bp.stage = sp.stage;
         if(sp.parent >= 0) {
             auto it = physIndex.find((size_t)sp.parent);
-            /* load_ship_def refuses a part parented to a fuel link (see the
-               check in the parser), so a link index reaching here is a def that
-               never went through it. Used to re-root to -1, which quietly made
-               the part a second root -- a different ship from the one
-               build_ship would have built. */
+            /* load_ship_def refuses a part parented to a fuel link, so a link
+               index reaching here means the def never went through it. */
             assert(it != physIndex.end());
             bp.parent = (int)it->second;
         }
@@ -2132,12 +1962,10 @@ BuildShip BuildShip::detachSubtree(int idx) {
             bp.angle = 0.0;
             bp.roll = 0.0;
             bp.offset = 0.0;
-            /* #1047: and its displacement. A root's shift is inert -- the solve pins
-               the root at the origin -- so clearing it changes nothing today. It
-               stays cleared because the stashed root's edge is dead the moment it is
-               detached: graftTree plants from the CALLER's root, not this one, and a
-               field that describes an edge no longer walked is just a number waiting
-               to disagree with the next reader. */
+            /* #1047: shift cleared too. Inert for a root (the solve pins the root),
+               but the detached edge is dead -- graftTree plants from the CALLER's
+               root, and a field describing an edge no longer walked only waits to
+               disagree with the next reader. */
             bp.shift = glm::dvec3(0.0);
             bp.authoredOffset = 0.0;
             bp.authoredShift = glm::dvec3(0.0);
@@ -2326,21 +2154,12 @@ int partitionFuelGroups(const std::vector<int> &parent,
     const size_t n = parent.size();
     assert(wall.size() == n);   // one tree, one wall flag per part
     group.assign(n, -1);
-    /* The adjacency and the flood stack are scratch, not fresh. Rebuilding n empty
-       vectors plus a stack per group cost 156,486 of the 1,538,864 allocations in a
-       42,000-tick ascent -- ~207 of the ~337 each staged-plan rebuild pays, and
-       Vehicle::stagedRows() rebuilds ~755 times across a flight (#963). None of it
-       outlives the flood: capacity, not content, is what to keep. resize() only
-       grows, since shrinking would drop the inner rows' capacity, and each row is
-       cleared rather than rebuilt.
-       One scratch per thread serves all three consumers -- the live ship, the
-       staging snapshot, the editor's loop check. Nothing can re-enter this while the
-       scratch is live: the body calls nothing outside vector ops and asserts, and a
-       caller cannot hold the adjacency because it is a function static -- the return
-       value and `group` are the only results. A fourth consumer that wants the
-       adjacency itself must take it as an out-parameter, not reach for this static.
-       stack.clear() is defensive: the walk below drains the stack, so it is already
-       empty at the next seed. */
+    /* Scratch, not fresh: keep capacity, clear content -- rebuilding the rows per
+       group was most of the rebuild allocation cost (#963). resize() only grows;
+       shrinking would drop the rows' capacity. One scratch per thread serves all
+       consumers, and nothing may re-enter while it is live: the body does only
+       vector ops and asserts, and the adjacency is a function static a caller
+       cannot hold -- a consumer that wants it takes an out-parameter. */
     static thread_local std::vector<std::vector<size_t> > adj;
     static thread_local std::vector<size_t> stack;
     if(adj.size() < n) { adj.resize(n); }
@@ -2549,17 +2368,10 @@ BuildStability buildStability(const BuildShip &bs, double occupantMass,
     BuildStability out;
     if(bs.parts.empty()) { return out; }
 
-    /* The COM the airframe pivots about at launch: partLoadMass is the same
-       arithmetic Part::effectiveMass reports with the tanks seeded full. Contents
-       are not walked -- a build tree carries them as ordinary parts (or not at
-       all).
-       A filled seat is the second term: `spawn_crew`/`fill_seat` park a suit Part
-       in the capsule, whose mass Part::effectiveMass folds into that part's body,
-       so it counts AT THE SEAT'S POSITION (measured: the skiff's 97.05 kg kerbal
-       suit moves its COM 0.18 m forward, which is the difference between the
-       +0.60 m of margin it flies with and the +0.42 m the same parts would have
-       uncrewed). `occupantMass` is what one occupant weighs; 0 asks for a
-       ship that launches empty. */
+    /* The COM the airframe pivots about at launch: the same arithmetic
+       Part::effectiveMass reports with the tanks seeded full. A filled seat counts
+       AT THE SEAT'S POSITION -- spawn_crew parks a suit Part in the capsule, not in
+       the part's own body. `occupantMass` = 0 asks for a ship that launches empty. */
     glm::dvec3 com(0.0);
     double mass = 0.0;
     for(const BuildPart &bp : bs.parts) {
@@ -2575,15 +2387,11 @@ BuildStability buildStability(const BuildShip &bs, double occupantMass,
     out.mass = mass;
     out.com = com / mass;
 
-    /* Flying straight ahead at unit speed: the only flow a build can be asked
-       about without instruments. |v| cancels in a per-unit-q slope, so the length
-       here is a direction with an honest magnitude. A wing mounted at incidence
-       reports its slope AT that incidence, which is what its mount means.
-       `def->cl` uncorrected, deliberately: the dossier quotes the INCOMPRESSIBLE
-       slope, because there is no air and no speed here to make a Mach number
-       (#543 A5's correction is a property of the flow, and a build screen has
-       none). A hull trimmed on this number flies the same until its surfaces
-       reach kTransonicMach, where the airframe's own slope moves with them. */
+    /* Straight ahead at unit speed: the only flow a build can be asked about
+       without instruments; |v| cancels in the per-unit-q slope. `def->cl` is
+       deliberately uncorrected -- no air and no speed here to make a Mach number
+       (#543 A5's correction is a property of the flow). A wing at incidence
+       reports its slope AT that incidence. */
     const glm::dvec3 nose(0.0, 0.0, 1.0);
     const glm::dvec3 up(0.0, 1.0, 0.0);
     const glm::dvec3 right(1.0, 0.0, 0.0);
@@ -2598,26 +2406,13 @@ BuildStability buildStability(const BuildShip &bs, double occupantMass,
                 bp.localPos - out.com, up, right);
     }
 
-    /* HULL LIFT ON THE BUILD'S OWN SILHOUETTE (#1108). A hull part that opted in
-       with body_lift used to be counted and left unpriced here, so the pad printed
-       a pair the flight pass did not owe (#1106's bridge row). It now runs the
-       SAME chain the flight pass runs -- flowPlane, projectPartHull,
-       silhouetteBill, bodyLiftSlopePerQ -- on the solved poses, at the same posed
-       flow the surfaces above are asked about. Nothing is re-derived and nothing
-       is approximated per def: #945's partition is what decides how much of the
-       silhouette each hull shows, and that is not a fact about any part. Measured
-       on res/ships/two_hulls.json: the 2 m hull sits aft at touching distance
-       (1.10 + 0.55 = 1.65 m) and lies entirely inside the 4 m hull's shadow, so
-       its share is 0 and its lift term is zero -- while its 21.78 kg (exactly 1/9
-       of the stack) still moves the COM 0.183333 m, which is the whole margin the
-       air reads. A per-def area table cannot say that: mesh boxes sum to 3.00 m2
-       and per-def projections to 2.4750, against the 1.97995309 the union bills.
-       Two things the pad still cannot see, both named rather than smoothed over:
-       it projects the parts on the pad, so a seated suit -- a Part in flight, and
-       one #945 can credit a strip to -- is missing here; and a stowed leg or
-       wheel is projected in the VAB, where flight hides it (gearHidden).
-       The pass is skipped entirely when no part opts in: with nothing lifting, the
-       partition cannot change the answer, and the VAB runs this every frame. */
+    /* HULL LIFT ON THE BUILD'S OWN SILHOUETTE (#1108): the flight pass's same chain
+       -- flowPlane, projectPartHull, silhouetteBill, bodyLiftSlopePerQ -- on the
+       solved poses. #945's partition decides how much of the silhouette each hull
+       shows; no per-def area table can say that. Skipped entirely when nothing
+       opts in (the VAB runs this every frame). Blind spots: a seated suit is not a
+       build-tree part, and a stowed leg/wheel is projected here where flight hides
+       it (gearHidden). */
     int hullCount = 0;
     for(const BuildPart &bp : bs.parts) {
         if(bp.def != nullptr && bp.def->body_lift != 0.0) { hullCount++; }
@@ -2676,13 +2471,10 @@ BuildStability buildStability(const BuildShip &bs, double occupantMass,
     return out;
 }
 
-/* The four electrical terms of an assembly, over the PART DEFS on the pad. Nothing here
-   is a second spelling of a term: every term is PartDef's own accessor, which is what
-   powerTick() sums over the live parts (#575's rule). The pad is not the flown hull --
-   staging drops parts, wheels_enabled can switch the drums off, and what the drums bill
-   is what they deliver (#648) -- so this answers the build question, not the flight one.
-   A BuildShip can hold a null def (a catalog entry that failed to resolve); skipping it
-   matches buildStability above. */
+/* The four electrical terms over the pad's PART DEFS: every term is PartDef's own
+   accessor, which is what powerTick() sums over the live parts (#575's rule). The
+   pad is not the flown hull, so this answers the build question, not the flight
+   one. Null defs (unresolved catalog entries) are skipped, as in buildStability. */
 BuildPower buildPower(const BuildShip &bs) {
     BuildPower out;
     for(const BuildPart &bp : bs.parts) {
@@ -2757,11 +2549,10 @@ DebugStartShips loadDebugStartShips(const char *path) {
                                          + field + "\"");
             }
         }
-        /* No unknown keys. The optional ones are load-bearing now: an entry that
-           spells its coordinate "lat" instead of "lat_deg" would otherwise parse as
-           asking for nothing, and the ship would fly to the bed's own place while
-           the Spawn line printed no placement at all -- the exact typo splitStartship
-           (main.cpp) refuses on the command line. */
+        /* No unknown keys. The optional ones are load-bearing: an entry spelling
+           "lat_deg" as "lat" would parse as asking for nothing and fly to the bed's
+           own place with no placement printed -- the typo splitStartship refuses on
+           the command line. */
         static const char *const kOptional[] = {"site", "lat_deg", "lon_deg", "alt_m",
                                                 "speed_mps", "heading_deg", "pitch_deg",
                                                 "roll_deg", "yaw_deg", "aoa_deg",
@@ -2796,14 +2587,10 @@ DebugStartShips loadDebugStartShips(const char *path) {
             }
             e.site = ev["site"].get<std::string>();
         }
-        /* An optional map point for an AIR bed (SpawnPlace, vehicle.h). Same names,
-           units and range law as a world_buildings pad entry -- finite numbers, lat in
-           [-90, 90], equirect.h the one convention both use -- and BOTH or neither: a
-           lone lat would otherwise fly the bed to lon 0, which is a place, not an
-           omission. Unlike a pad entry (which keeps the authored spelling, so a file
-           can say -44 or 316 for one meridian and the dossier can echo it back), a
-           start ship's lon is stored WRAPPED: the Spawn line echoes this value and the
-           spawn feeds it to cos/sin, and those must be the same number. */
+        /* Optional map point for an AIR bed (SpawnPlace, vehicle.h): same names,
+           units and range law as a world_buildings pad entry -- finite numbers, lat
+           in [-90, 90] -- and BOTH or neither; a lone lat would fly the bed to lon 0,
+           which is a place, not an omission. */
         const bool has_lat = ev.contains("lat_deg");
         const bool has_lon = ev.contains("lon_deg");
         if(has_lat != has_lon) {
@@ -2835,12 +2622,10 @@ DebugStartShips loadDebugStartShips(const char *path) {
             // unwrapping as equirectLonLat).
             e.lon_deg = wrapLonDeg(val[1]);
         }
-        /* An optional altitude for a CIRCULAR bed (SpawnPlace::alt_m, vehicle.h), in the
-           metres the logs and maps speak: 84000 means 84 km above mean sea level, the
-           same number --drag-log prints as alt_asl and the system panel prints under
-           "atmosphere top". Not a fraction -- of what would be a second law. Whether the
-           BED can take the height is answered where the scenario and body are known
-           (build_start_vehicles), which is what lets that refusal name the shell. */
+        /* Optional altitude for a CIRCULAR bed (SpawnPlace::alt_m, vehicle.h), in
+           metres above mean sea level -- not a fraction. Whether the BED can take the
+           height is answered in build_start_vehicles, where the scenario and body are
+           known and the refusal can name the shell. */
         if(ev.contains("alt_m")) {
             const nlohmann::json &cv = ev["alt_m"];
             if(!cv.is_number() || !std::isfinite(cv.get<double>())) {
@@ -2856,14 +2641,11 @@ DebugStartShips loadDebugStartShips(const char *path) {
             }
             e.alt_m = cv.get<double>();
         }
-        /* The bed's STATE (#1220): the same asked-or-NaN shape as alt_m, and the same
-           split of who answers what. Numbers that mean nothing on their own -- a speed
-           nobody travels backwards at, a pitch past the vertical -- refuse here, as
-           splitStartship (main.cpp) refuses them on the command line; the ones that
-           depend on the BED (a pad bed has the ground's state, an ellipse bed's state
-           is its two apsides) refuse in build_start_vehicles, where the scenario is
-           known and the message can name it -- which is also the backstop for these two
-           if a route ever appears that bypasses a parser. */
+        /* The bed's STATE (#1220): the asked-or-NaN shape of alt_m. Numbers that
+           mean nothing on their own (a negative speed, a pitch past the vertical)
+           refuse here, as splitStartship refuses them on the command line; the ones
+           that depend on the BED refuse in build_start_vehicles, where the scenario
+           is known and the message can name it. */
         struct StateField {
             const char *key;
             double DebugStartShip::*slot;
@@ -2908,13 +2690,10 @@ DebugStartShips loadDebugStartShips(const char *path) {
             }
             (e.*(f.slot)) = v;
         }
-        /* Where to STAND the bed (#1251): three signed offsets in the metres the sim speaks,
-           along the bed's own axes (SpawnPlace::off_*_m, vehicle.h). Nothing to wrap and
-           nothing to bound here -- how far a bed may move is a question about the BODY it
-           stands on, so every refusal is in build_start_vehicles, where the site and the
-           body are known and the message can still reach the player: the pad and ellipse
-           beds, and the stood-off radius against the datum, the relief, the rotating-frame
-           shell, the SOI and the air a load-keyed bed needs. */
+        /* Where to STAND the bed (#1251): signed offsets in metres along the bed's
+           own axes (SpawnPlace::off_*_m, vehicle.h). Nothing to wrap or bound here --
+           how far a bed may move is a question about the BODY it stands on, so every
+           refusal is in build_start_vehicles, where the message can reach the player. */
         struct OffsetField {
             const char *key;
             double DebugStartShip::*slot;

@@ -8,13 +8,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "keys.h"   // KeyBindings (the rebindable key map)
+#include "keys.h"
 
 /* terrain_px range: the per-patch screen-px LOD budget. The fine end is cut
    off deliberately: collision meshes only exist at max_depth (terrain.cpp),
-   subdivision is async on a single FIFO worker (job.h), and the budget is per
-   patch -- so a setting that asks for tens of thousands of patches never
-   drills to max_depth under the camera, which means no ground under the ship. */
+   subdivision is async on a single worker (job.h), and the budget is per
+   patch -- an over-asked setting never drills to max_depth, so no ground. */
 constexpr int kTerrainPxMin = 128;
 constexpr int kTerrainPxMax = 1024;
 
@@ -34,8 +33,8 @@ struct SettingsData {
     // the same units as --sky-dim-cone
     float sky_dim = 0.25f;
     float sky_dim_cone = 25.0f;
-    // postfx: enabled effect names (pass order) + param values (stored even
-    // when the effect is off, so re-enabling restores them).
+    // postfx: enabled effect names (pass order) + params (stored even when the
+    // effect is off, so re-enabling restores them).
     std::vector<std::string> postfx_enabled;
     std::map<std::string, std::map<std::string, float>> postfx_params;
     // ui

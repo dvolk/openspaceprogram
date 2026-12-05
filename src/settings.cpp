@@ -31,7 +31,7 @@ void settings_write(const SettingsData &s, nlohmann::json &j) {
     j["orbital_plane"] = s.draw_orbit_plane;
     j["sky_dim"] = s.sky_dim;
     j["sky_dim_cone"] = s.sky_dim_cone;
-    j["postfx"] = s.postfx_enabled;   // enabled effect names, pass order
+    j["postfx"] = s.postfx_enabled;
     nlohmann::json params = nlohmann::json::object();
     for(const auto &fx : s.postfx_params) {
         nlohmann::json inner = nlohmann::json::object();
@@ -70,9 +70,9 @@ void settings_write(const SettingsData &s, nlohmann::json &j) {
         kb[name] = arr;
     }
     j["keybinds"] = kb;
-    /* The key map has a version because keys MOVE (see settings_read): a file that
-       predates the move would otherwise be replayed verbatim against defaults that
-       already assume the new layout. 2 = #1148, the brackets to fleet cycling. */
+    /* The key map has a version because keys MOVE (see settings_read): a file
+       predating a move would be replayed against defaults assuming the new
+       layout. 2 = #1148, the brackets to fleet cycling. */
     j["keybinds_version"] = 2;
 }
 
@@ -164,20 +164,18 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
         s.music_volume = j["music_volume"].get<float>();
     }
     if(j.contains("fov") && j["fov"].is_number()) {
-        // Clamp: a hand-edited file bypasses the CLI's 10-120 range. Out of
-        // range is not cosmetic -- the projection and the terrain-cull
-        // half-angles both go through tan(fov/2), so a value outside
-        // (0,180)deg empties the world silently. Clamping HERE rather than
-        // only in Camera keeps args.camFovDeg honest: the slider label and the
-        // Debug window's copy-pasteable --fov line both print that field.
+        // Clamp: hand-edited files bypass the CLI's 10-120 range, and outside
+        // (0,180)deg tan(fov/2) empties the projection and terrain cull
+        // silently. Clamping HERE keeps args.camFovDeg honest -- the slider
+        // label and Debug's --fov line both print that field.
         s.camFovDeg = j["fov"].get<float>();
         if(!(s.camFovDeg >= 10.0f)) { s.camFovDeg = 10.0f; }   // !< also catches NaN
         if(s.camFovDeg > 120.0f) { s.camFovDeg = 120.0f; }
     }
     if(j.contains("terrain_px") && j["terrain_px"].is_number_integer()) {
-        // Clamp: a hand-edited file (and one saved by the old 32/64 Settings
-        // ladder) bypasses the CLI range. The fine end is not cosmetic: the
-        // ground under the ship disappears (why in settings.h).
+        // Clamp: hand-edited files (and ones from the old 32/64 ladder) bypass
+        // the CLI range; the fine end is not cosmetic -- the ground under the
+        // ship disappears (why in settings.h).
         s.terrain_px = j["terrain_px"].get<int>();
         if(s.terrain_px < kTerrainPxMin) { s.terrain_px = kTerrainPxMin; }
         if(s.terrain_px > kTerrainPxMax) { s.terrain_px = kTerrainPxMax; }
@@ -190,8 +188,8 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
     }
     if(j.contains("sas_policy") && j["sas_policy"].is_number_integer()) {
         const int v = j["sas_policy"].get<int>();
-        /* The only two SasPolicy values (sas_policy.h). apply_settings_game clamps
-           again, so a hand-edited file cannot invent a third rule either way. */
+        /* The only two SasPolicy values (sas_policy.h); apply_settings_game
+           clamps again, so a hand-edited file cannot invent a third rule. */
         if(v == 0 || v == 1) { s.sas_policy = v; }   // else keep the default
     }
     if(j.contains("flip_pitch") && j["flip_pitch"].is_boolean()) {
@@ -204,13 +202,10 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
         s.flip_roll = j["flip_roll"].get<bool>();
     }
     // keybinds: per-slot merge; a present-but-empty list clears that slot.
-    /* The four slots #1148 moved are ignored when the file predates the move. A v1
-       file is a trap replayed against defaults that already assume the new layout: its
-       cam_speed_up/down put '[' and ']' back on the camera ladder, its next_ship holds
-       only F6, and prev_ship -- a slot that file never heard of -- keeps the new
-       default '['. One press would then move the camera AND jump the fleet, the exact
-       collision the swap exists to avoid. Everything the player bound elsewhere
-       survives. */
+    /* #1148: the four slots it moved (cam speed, next/prev ship) are ignored
+       when the file predates the move -- replaying a v1 file would put '[' on
+       both the camera ladder and fleet cycling, so one press did both. Those
+       slots keep their defaults; everything else survives. */
     int kbv = 1;
     if(j.contains("keybinds_version") && j["keybinds_version"].is_number_integer()) {
         kbv = j["keybinds_version"].get<int>();
@@ -221,7 +216,7 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
         const nlohmann::json &kbo = j["keybinds"];
         for(auto it = kbo.begin(); it != kbo.end(); ++it) {
             Slot slot = slotFromName(it.key().c_str());
-            if(slot == Slot::SLOT_COUNT) { continue; }   // unknown slot: skip
+            if(slot == Slot::SLOT_COUNT) { continue; }
             if(kb_moved && (slot == Slot::CamSpeedUp || slot == Slot::CamSpeedDown
                          || slot == Slot::NextShip   || slot == Slot::PrevShip)) {
                 if(!kb_moved_said) {
@@ -232,7 +227,7 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
                 }
                 continue;
             }
-            if(!it.value().is_array()) { continue; }     // mistyped: skip
+            if(!it.value().is_array()) { continue; }
             const nlohmann::json &arr = it.value();
             if(arr.empty()) {
                 // An explicit empty list clears the slot (the user unbound it).
@@ -250,13 +245,10 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
                     mods = e["mods"].get<int>();
                 }
                 if(sc < 0 || sc >= SDL_SCANCODE_COUNT) { continue; }
-                /* #1164: Alt is no longer a bindable modifier -- the matcher strips it
-                   out of the pressed mask, so any Alt chord in the file (and every one
-                   in the wild predates the change, because the capture used to record
-                   it) would REPLACE the slot's plain default with a binding that can
-                   never fire, while the Controls row went on printing it as if it
-                   worked. Drop the entry and say so; a slot left with nothing valid
-                   keeps the defaults, which is the rule a few lines below. */
+                /* #1164: Alt is no longer bindable -- the matcher strips it from the
+                   pressed mask, so an Alt chord in the file would replace the
+                   slot's plain default with a binding that can never fire. Drop
+                   the entry and say so; nothing valid keeps the defaults. */
                 if(mods & KMOD_PRECISION) {
                     printf("[settings] %s: dropped an Alt binding -- Alt is the "
                            "precision key now (#1164)\n", slotName(slot));

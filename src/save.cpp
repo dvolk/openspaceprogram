@@ -2,31 +2,31 @@
 
 #include "save.h"
 
-#include <algorithm>   // std::find (save_game's orphan ship-file sweep)
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <ctime>
-#include <filesystem>  // directory_iterator in save_game
+#include <filesystem>
 #include <fstream>
 #include <map>
-#include <memory>   // unique_ptr (BuiltSave's build/commit halves)
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <utility>   // std::pair
+#include <utility>
 
-#include "body.h"      // Body
+#include "body.h"
 #include "constants.h" // kMaxStage (saved-stage validation)
-#include "datadir.h"   // writeJson (the atomic JSON write, #304)
-#include "eva.h"       // Kerbal
-#include "game.h"      // Game, Scene
-#include "physics.h"   // RemoveBody, AddPhysicsBody, SetAngVelocity, GetAngVelocity
-#include "part.h"      // Part, make_part
-#include "resdir.h"    // resdir::path
-#include "shipdef.h"   // PartsCatalog, PartDef, ResourceType, ShipDef, scenario_by_name
-#include "system.h"    // System
-#include "terrain.h"   // TerrainBody
-#include "vehicle.h"   // Vehicle, build_ship, SlewMode, ScenarioDef
+#include "datadir.h"
+#include "eva.h"
+#include "game.h"
+#include "physics.h"
+#include "part.h"
+#include "resdir.h"
+#include "shipdef.h"
+#include "system.h"
+#include "terrain.h"
+#include "vehicle.h"
 
 namespace {
 
@@ -52,13 +52,10 @@ std::string nowString() {
     return std::string(buf);
 }
 
-/* One roster id, one lookup, one sentence. The builders throw with these words
-   and preflightSave refuses with them, so the two paths cannot disagree about
-   either the rule or the wording (#302) -- the same reason validateShipParts
-   exists. The roster IS the cast (crew.h), so 0 names nothing: a save carrying a
-   kerbal with no roster entry is refused, not rebuilt as somebody anonymous.
-   There used to be such a thing -- a save predating the roster, and a walker
-   minted on a spent pad pool -- and both are gone (#394). */
+/* One roster id, one lookup, one sentence: the builders throw with these words
+   and preflightSave refuses with them, so neither path disagrees (#302). The
+   roster IS the cast (crew.h) -- a kerbal with no roster entry is refused, not
+   rebuilt anonymous (#394). */
 static std::string refuseUnknownRosterId(const CrewRoster &roster, uint64_t id,
                                          const std::string &who) {
     if(id != 0 && roster.find(id) != nullptr) { return ""; }
@@ -67,11 +64,9 @@ static std::string refuseUnknownRosterId(const CrewRoster &roster, uint64_t id,
 }
 
 /* One roster entry, one wearer -- over a set of ids rather than a built world.
-   refuseDoubleClaim applies it to the parts the load built; preflightSave
-   applies it to the ids the SAVE names, which is the same set: a suit's id is
-   its seat's seat_profile and a kerbal's is its profile_id, whatever the roster
-   swap does to the name beside it (#302). Every id here is one the roster has,
-   because refuseUnknownRosterId ran first at every site. */
+   refuseDoubleClaim applies it to built parts, preflightSave to the ids the
+   SAVE names; the same set (#302). Every id here is one the roster has, because
+   refuseUnknownRosterId ran first at every site. */
 static std::string refuseDoubleClaimId(std::set<uint64_t> &claimed, uint64_t id) {
     if(claimed.insert(id).second) { return ""; }
     return "load: two people claim roster id " + std::to_string(id);
@@ -87,17 +82,12 @@ static std::string refuseVirtualPartDef(const PartDef &pd, const std::string &wh
            + "', which has no body to build";
 }
 
-/* What a part HOLDS is save data and what it CAN hold is catalog data (#383),
-   but a negative amount is neither: it drives a part's effectiveMass below its
-   own structure, and rebuildCompound asserts every child of the compound weighs
-   something -- so a hand-edited file would abort the process instead of being
-   refused (#389). A crew_pool suit is in no compound, so there the refusal is
-   preventive rather than dodging an assert; it is the same rule either way.
-   Refuse it wherever a save names contents, the way the other save rules do.
-   Over-capacity is deliberately NOT refused: #389 made the catalog
-   authoritative for a part's mass, so a rebalanced parts file reaches existing
-   saves on purpose, and a tank that was legal when it was written must not
-   brick the career over night. */
+/* What a part HOLDS is save data, what it CAN hold is catalog data (#383) --
+   but a negative amount is neither: it drives effectiveMass below the part's
+   own structure and rebuildCompound asserts on it, so a hand-edited file would
+   abort instead of being refused (#389). Over-capacity is deliberately NOT
+   refused: the catalog is authoritative for mass, so rebalances reach old
+   saves on purpose. */
 static std::string refuseBadContents(const std::vector<double> &fuel,
                                      const std::string &who) {
     for(size_t r = 0; r < fuel.size(); r++) {
@@ -121,15 +111,11 @@ nlohmann::json readJsonFile(const std::string &path) {
     return doc;
 }
 
-/* "" -> no spawn bed. An unknown name is NOT a reason to refuse the save:
-   scenario_by_name throws, and that used to brick a whole career over a name the
-   bed table stopped carrying -- while after a load the field changes nothing.
-   Vehicle::scenario feeds apply_scenarios, which main.cpp runs only on the
-   no-load boot path; it keys the slot spacing in place_vehicle; and a walking
-   kerbal inherits its ship's bed (game.cpp). None of the three re-moves a ship
-   the save already posed. The beds are a dev-facing table that gets renamed and
-   extended freely, so a rename is not a save-format break. The caller says the
-   sentence once -- preflight stays silent, like the other pre-checks. */
+/* "" -> no spawn bed. An unknown name is NOT a reason to refuse the save: the
+   bed table is dev-facing and renamed freely, so a rename is not a save-format
+   break, and after a load the field changes nothing (apply_scenarios runs only
+   on the no-load boot path). The caller says the sentence once -- preflight
+   stays silent, like the other pre-checks. */
 const ScenarioDef *resolveScenario(const std::string &name) {
     if(name.empty()) { return nullptr; }
     try {
@@ -202,12 +188,10 @@ static std::string validateInventoryArray(const PartsCatalog &cat,
                                           const PartDef &pd,
                                           const std::vector<SavePart> &saved);
 
-/* The seat-array rules, world-free. `pd` is the CONTAINER's def: buildSeatParts
-   passes the built capsule's, preflightSave looks it up in the catalog, and it
-   is the same def either way -- which is the point. One implementation for both
-   paths, so a cross-system load cannot switch systems and only then refuse
-   (#302). The roster-id rule sits with the builder because only it holds the
-   cast list; preflightSave has the same rule via refuseUnknownRosterId. */
+/* The seat-array rules, world-free. `pd` is the CONTAINER's def -- the built
+   capsule's in buildSeatParts, the catalog's in preflightSave; same def either
+   way, which is the point: one implementation for both paths, so a cross-system
+   load cannot switch systems and only then refuse (#302). */
 static std::string validateSeatArray(const PartsCatalog &cat,
                                      const std::string &shipName,
                                      const PartDef &pd,
@@ -225,10 +209,9 @@ static std::string validateSeatArray(const PartsCatalog &cat,
                + std::to_string(pd.crew_capacity) + "-seat capacity";
     }
     /* Explicit seat_slot values must be in range and unique. addSeat would
-       refuse the second claim of a slot only once the capsule is BUILT, which
-       on a cross-system load is after the switch already tore the career down
-       (#305). The capacity rule above cannot see this: two entries can name
-       the same slot while the count still fits. */
+       refuse a double claim only once the capsule is BUILT -- on a cross-system
+       load that is after the switch tore the career down (#305). The capacity
+       rule cannot see two entries naming the same slot. */
     std::set<int> namedSlots;
     for(const SavePart &sp : saved) {
         if(sp.seat_slot < 0) { continue; }
@@ -256,10 +239,9 @@ static std::string validateSeatArray(const PartsCatalog &cat,
             return "load: '" + shipName + "' seat part '" + sp.part + "' is a '"
                    + sd->type + "' part, not a kerbal seat";
         }
-        /* The type check above makes a virtual def unreachable in practice -- a
-           fuel_link marker carries no mass, so minting one asserts in
-           make_part -- but nothing in the catalog says a marker cannot be
-           kerbal-typed, so guard it here like the other three arrays. */
+        /* The type check above makes a virtual def unreachable in practice, but
+           nothing in the catalog says a marker cannot be kerbal-typed, so guard
+           it here like the other three arrays. */
         if(std::string why = refuseVirtualPartDef(
                *sd, "'" + shipName + "' seat part '" + sp.part + "'");
            !why.empty()) {
@@ -326,11 +308,10 @@ static std::string validateInventoryArray(const PartsCatalog &cat,
            !why.empty()) {
             return why;
         }
-        /* A kerbal-type part is a person, not cargo. Parked anywhere other than
-           a capsule it is a seat occupant in a non-capsule, which
-           checkPartInvariants refuses -- and rebuildCompound asserts on that, so
-           the save would abort the process. A hand-edited save is still just
-           data: refuse it here, where refusing is an option. */
+        /* A kerbal-type part is a person, not cargo: parked outside a capsule it
+           is a seat occupant in a non-capsule, which checkPartInvariants
+           refuses and rebuildCompound asserts on -- the process would abort.
+           Refuse it here, where refusing is an option. */
         if(ipd->type == "kerbal") {
             return "load: '" + shipName + "' inventory item '" + si.part
                    + "' is a crew part, not cargo";
@@ -368,12 +349,9 @@ void buildInventoryItems(Game &g, const std::vector<SavePart> &saved,
 }
 
 /* One SavePart -> a suit Part: body + def + fuel + findings + the identity it
-   OWNS (Part::kerbal). A capsule's seat occupant and a kerbal standing on the
-   home pad are the same Part; only the hold edge differs, so each caller
-   validates and wires its own. `rosterSrc` is the roster entry the save names,
-   which the caller has already refused if the roster has no such entry: the
-   roster owns the spelling, the skills and the shade, so there is no other
-   identity a suit could be built with (#394). */
+   OWNS (Part::kerbal). A seat occupant and a kerbal on the pad are the same
+   Part; only the hold edge differs. `rosterSrc` was already refused if the
+   roster lacks it: the roster owns spelling, skills and shade (#394). */
 Part *makeSuitPart(Game &g, const SavePart &sp, const PartDef *pd,
                    const KerbalProfile &rosterSrc) {
     Part *suit = make_part(*pd, sp.hull_margin,
@@ -383,14 +361,11 @@ Part *makeSuitPart(Game &g, const SavePart &sp, const PartDef *pd,
 }
 
 /* Rebuild `saved` as the seat occupants (part.h) of the capsule `cap`: suit
-   Parts parked in `cap->seats` and owned by the capsule, so it frees them.
-   No Kerbal vehicle exists until someone goes EVA (Game::kerbalEVA). Throws to
-   refuse the load on a non-capsule, an over-full capsule, a non-kerbal part or a
-   roster id the roster has no entry for: a hand-edited save is still just data,
-   and refusing is an option HERE -- parking anything else in a capsule breaks
-   checkPartInvariants, which rebuildCompound asserts on two calls later.
-   Called before Vehicle::finalize, so the compound already carries the crew
-   mass (Part::effectiveMass reads the seats edge). */
+   Parts parked in `cap->seats`, owned by the capsule so it frees them. Throws
+   to refuse a non-capsule, over-full, non-kerbal part or unknown roster id --
+   parking those breaks checkPartInvariants, which rebuildCompound asserts on
+   two calls later. Called before Vehicle::finalize, so the compound carries
+   the crew mass. */
 void buildSeatParts(Game &g, const std::vector<SavePart> &saved, Part *cap,
                     const std::string &shipName) {
     if(saved.empty()) { return; }   // the overwhelmingly common case
@@ -574,8 +549,8 @@ SaveShip saveShipFromVehicle(Vehicle *v,
     }
     /* Every ship delete clears the other ships' dock intents first (game.cpp),
        so a non-null target is in Game::vehicles. Assert it: the slug map is
-       keyed by pointer, so a recycled address would resolve to a VALID slug for
-       the wrong ship, and the lenient fallback below would hide that. */
+       pointer-keyed, so a recycled address would resolve to a VALID slug for
+       the wrong ship. */
     assert(v->dockTargetShip == nullptr || slugs.count(v->dockTargetShip) != 0);
     /* A dock INTENT, not a seam: if the target somehow has no slug, dropping
        the intent loses nothing the player cannot re-target. */
@@ -588,15 +563,10 @@ SaveShip saveShipFromVehicle(Vehicle *v,
 // ---- restore (SaveShip -> Game) --------------------------------------------
 
 /* A save's body names resolve against the world they land in. A NON-EMPTY name
-   the system lacks is a dangling reference -- the body was renamed or removed
-   under the save -- and substituting a different body re-reads the saved
-   position in the wrong frame. Reproduced: a ship parked 10 km above Minmus
-   loads 540 km inside Kerbin and the game reports it as "flying low" (#303).
-   Every other layer already refuses this (system.cpp's orbit and home lookups,
-   buildings.cpp, --startship); the save layer was the one that papered over it.
-
-   An EMPTY name is not dangling: the writer emits "" for a vehicle with no home
-   or no SOI parent, so the caller keeps its fallback. */
+   the system lacks is dangling -- substituting another body re-reads the saved
+   position in the wrong frame (a Minmus-parked ship landed 540 km inside
+   Kerbin, #303). An EMPTY name is not dangling: the writer emits "" when there
+   is no home or SOI parent, and the caller keeps its fallback. */
 static TerrainBody *resolveBody(const System &sys, const std::string &name,
                                 const std::string &what, const char *field) {
     TerrainBody *b = sys.find(name);
@@ -625,15 +595,12 @@ static Frame *resolvePoseFrame(TerrainBody *pb, const SavePose &pose,
                              + " does not carry");
 }
 
-/* What one saved part adds to the mass of the Body it hangs off: its def's dry
-   mass plus the contents THIS file names, plus everything parked inside it. The
-   recursion is not decoration -- Part::effectiveMass (part.h) is the number the
-   physics is handed, and it walks `contents` and `seats` exactly this way, so a
-   ship's total has to cover the same tree. Sum only the attached parts and the
-   #547 door is a lower bound: a capsule with legal-looking tanks and a 1e308
-   suit in its couch still reaches the principal-axis solve as +inf. A nested
-   entry whose def is no longer in the catalog adds nothing here and is refused
-   by validateSeatArray / validateInventoryArray, which the caller runs next. */
+/* What one saved part adds to the Body it hangs off: dry mass + contents THIS
+   file names + everything parked inside. Part::effectiveMass (part.h) walks
+   `contents` and `seats` exactly this way, and the ship's total has to cover
+   the same tree -- sum only attached parts and the #547 door is a lower bound.
+   A nested def no longer in the catalog adds nothing; the validate* arrays
+   refuse it. */
 static double savedSubtreeMass(const PartsCatalog &cat, const SavePart &sp) {
     double m = 0.0;
     if(const PartDef *pd = cat.find(sp.part)) { m += partSavedMass(pd->mass, sp.fuel); }
@@ -642,46 +609,28 @@ static double savedSubtreeMass(const PartsCatalog &cat, const SavePart &sp) {
     return m;
 }
 
-/* The save checks that need no world: a uid present, unique within the ship and
-   across the whole save, every part name still in the catalog, every parent uid
-   already seen (the writer emits parents before children), and every uid the ship
-   references -- controller, fuel link, dock seam -- one of its own parts. Returns
-   "" when the ship is loadable, else the reason in the same words the builders
-   used to throw, so both paths refuse identically.
-
-   buildShipFromSaveParts relies on this; preflightSave runs it over the whole
-   save BEFORE a cross-system switch tears the running game down (#302).
-   `note` (optional) takes the one sentence a ship whose geometry has moved (or
-   predates the key) deserves; the caller that is actually loading prints it, so
-   a path that preflights and then builds says it once rather than twice, and a
-   load that later refuses a different ship never prints a promise it will not
-   keep. `allowDrift` (--allow-part-geom-drift) downgrades a mismatch to that
-   note: the shapes moved, the poses are what the save recorded, and the player
-   asked to fly it. */
+/* The save checks that need no world: uids present and unique, part names in
+   the catalog, parent uids already seen (the writer emits parents first),
+   referenced uids the ship's own. Returns "" when loadable, else the reason in
+   the builders' words (#302). `note` carries the one sentence a drift-ship
+   deserves, printed only by the caller that loads; `allowDrift` downgrades. */
 static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
                                      std::set<uint64_t> &saveUids,
                                      bool allowDrift,
                                      std::string *note = nullptr) {
     /* A hull ship with no parts is a hole, not an empty craft: every check below
-       passes vacuously and buildShipFromSaveParts goes on to place a compound
-       body that was never built -- Vehicle::placeShip feeds a null hull to
-       setPosRot and the load segfaults (measured: exit 139, no message, stdout
-       never flushed). It belongs HERE rather than in the parser: the crew branch
-       of saveShipFromJson returns with parts empty by design (a person's suit
-       comes from the def, never from this array), and a partless SaveShip is a
-       normal thing for a unit test to poke at one layer below the loaders.
-       preflightSave and buildShipFromSaveParts both call this, so the same-system
-       boot --load path that runs no preflight is covered too (#306). */
+       passes vacuously and buildShipFromSaveParts places a compound never
+       built -- setPosRot on a null hull segfaults. HERE
+       rather than the parser: the crew branch returns parts-empty by design,
+       and both callers run this, so the same-system --load path is covered (#306). */
     if(!s.is_crew && s.parts.empty()) {
         return "load: saved ship '" + s.name + "' has no parts";
     }
     std::set<uint64_t> prior;   // uids at earlier indices of THIS ship
-    /* The uids that are somebody's parent. Together with a part's own parent
-       field, that is the set of parts whose SHAPE a saved pose was solved
-       between. The only thing it excludes is a ship with one part and no seam
-       to anybody -- nothing was solved between two shapes, so retouching that
-       part's mesh must not cost the save. (A walking kerbal is not that case:
-       an is_crew ship never comes here at all, it goes to buildKerbalFromSave.) */
+    /* The uids that are somebody's parent. With each part's parent field, the set
+       of parts whose SHAPE a saved pose was solved between. The only exclusion
+       is a one-part ship with no seam -- nothing was solved between two shapes,
+       so retouching that mesh must not cost the save. */
     std::set<uint64_t> parents;
     for(const SavePart &sp : s.parts) {
         if(sp.parent != 0) { parents.insert(sp.parent); }
@@ -704,23 +653,13 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
             return "load: saved ship '" + s.name + "' has two parts with uid "
                    + std::to_string(sp.uid);
         }
-        /* A hand-edited stage of a million is not a design decision, and it is not
-           harmless. It does NOT cost anything in the staging preview -- that pass
-           runs over a BuildShip in the VAB (gameui.cpp:4946), whose stages come from
-           the ship-def loader, which bounds this same number. What a save's big stage
-           does is quieter, and it starts with the counter: Vehicle::finalize() starts
-           activeStage_ at the HIGHEST stage any part carries (vehicle.cpp:1650-1658),
-           so an outlier label BECOMES the top of the sequence. Its decoupler or chute
-           then fires on the FIRST stage press -- those gates are `p->stage == stage`
-           (vehicle.cpp:3438, 1967) -- while the stages the ship was built with sit
-           ~999,994 presses away, since advanceStage() steps the counter down one at a
-           time (vehicle.cpp:1961). Meanwhile producedThrust() skips thrusters with
-           `p->stage < as` (vehicle.cpp:1985), so the real engines make no thrust until
-           the counter grinds down to them, while an outlier ENGINE is live from the
-           frame the ship loads and can never be cut. The part popup prints the number
-           too (gameui.cpp:2466). Same ceiling as the ship-def loader and the VAB stage
-           box. The ship's OWN counters (active_stage / total_stages) are unbounded and
-           unvalidated, which is #518. */
+        /* A hand-edited stage of a million is not harmless: finalize() starts
+           activeStage_ at the HIGHEST stage any part carries, so an outlier
+           becomes the top of the sequence -- its gates fire on the FIRST press
+           while real stages sit ~10^6 presses away, and producedThrust() skips
+           thrusters below the counter, so an outlier engine is live from load
+           and can never be cut. Same ceiling as the ship-def loader and the VAB
+           stage box; the ship's own counters are unvalidated (#518). */
         if(std::string why = refuseSavedStage(sp.stage, kMaxStage); !why.empty()) {
             return "load: saved ship '" + s.name + "' part '" + sp.id + "' " + why;
         }
@@ -734,11 +673,8 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
             return why;
         }
         /* #456: a save keeps the SOLVED poses, never the attach edge that
-           produced them, so nothing else can tell a still-true pose from one the
-           parts file has since moved. a27bcd1 is the repro: the wing's mesh went
-           2x2 -> 4x2 and its radius 1.0 -> 2.0, and every save written before it
-           reloads with its wings 1 m inside the fuselage, +30 kg and +6 m2 of
-           lift each, with nothing said. Refuse the ship -- the alternative is
+           produced them, so nothing can tell a still-true pose from one the
+           parts file has since moved. Refuse the ship -- the alternative is
            flying a vessel nobody built. */
         if(sp.parent != 0 || parents.count(sp.uid) != 0) {
             const std::string now = geomFingerprintHex(spd->geom_fingerprint);
@@ -780,25 +716,19 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
            !why.empty()) {
             return why;
         }
-        /* Every part the file names is legal on its own -- the catalog refused an
-           over-large capacity (#530), and refuseBadContents above refuses a negative
-           or NaN amount -- but a ship is ONE Body and these ADD. Two tanks at 1e308
-           give Bullet an infinite compound mass, and its principal-axis solve answers
-           that with a NaN inertia tensor and NaN centre of mass (measured in #547):
-           the ship would fly unrotatable rather than say so. So the total gets a door
-           at the level the quantity is meaningful, in the same "no invented ceiling"
-           style as that gate. The tree below the part counts too, because that is what
-           the Body is handed (savedSubtreeMass). */
+        /* Every part is legal on its own, but a ship is ONE Body and these ADD:
+           two tanks at 1e308 give Bullet an infinite compound mass and the
+           principal-axis solve a NaN inertia -- the ship flies unrotatable
+           rather than say so (#547). The tree below the part counts, because
+           that is what the Body is handed. */
         const double subtree = savedSubtreeMass(cat, sp);
         shipMass += subtree;
         if(std::string why = refuseSavedShipMass(shipMass, sp.id); !why.empty()) {
             return "load: saved ship '" + s.name + "' " + why;
         }
         /* The same door for the poses (#582): a finite mass at an absurd distance
-           passes the total above and still overflows what the principal-axis solve
-           forms -- the tensor weighs a SQUARED offset, and `centre += pos * mass`
-           overflows before that. SavedPoseSum spells the arithmetic; the part named
-           is where the running sum tipped, exactly as above. */
+           still overflows what the principal-axis solve forms -- the tensor weighs
+           a SQUARED offset, and `centre += pos * mass` overflows before that. */
         pose.add(sp.pos, subtree);
         if(std::string why = refuseSavedPose(pose, sp.id); !why.empty()) {
             return "load: saved ship '" + s.name + "' " + why;
@@ -819,11 +749,11 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
         return "load: saved ship '" + s.name + "' names a controller uid "
                + std::to_string(s.controller) + " it does not have";
     }
-    /* The latched Autopilot mode is an enum and a save is hand-editable data. The
-       loader clamps it as well (Vehicle::restoreSlewRequest), but the rule here is to
-       refuse corruption where it is found rather than quietly load a state the game
-       never wrote: a non-mode latches on wake, leaves the ship off the rails with
-       nothing to aim at, and the player loses the ability to turn it. */
+    /* The latched Autopilot mode is an enum and a save is hand-editable. The
+       loader clamps (restoreSlewRequest), but here the rule is to refuse
+       corruption where found: a non-mode latches on wake, leaves the ship off
+       the rails with nothing to aim at, and the player loses the ability to
+       turn it. */
     if(!slewModeOk(s.slew_request)) {
         return "load: saved ship '" + s.name + "' latches autopilot mode "
                + std::to_string(s.slew_request) + ", which is not a mode";
@@ -874,10 +804,9 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
 
 /* The kerbal-def checks, world-free: what its suit holds, then that the def
    file exists and describes exactly one kerbal part. `def` (optional) takes the
-   parsed def so the builder does not read the file twice. "" = fine.
-
-   preflightSave runs this before a cross-system switch: a missing def used to
-   throw only after the teardown, which cost the career (#302). */
+   parsed def so the builder does not read the file twice. preflightSave runs
+   this before a cross-system switch -- a missing def threw only after the
+   teardown, which cost the career (#302). "" = fine. */
 static std::string validateKerbalDef(const SaveShip &s, const PartsCatalog &cat,
                                      ShipDef *def) {
     /* The suit's own tanks: buildKerbalFromSave copies suit_fuel straight into
@@ -894,12 +823,10 @@ static std::string validateKerbalDef(const SaveShip &s, const PartsCatalog &cat,
     } catch(const std::exception &e) {
         return e.what();
     }
-    /* The same rule load_suit_def states for a suit, and it matters twice as
-       much here: build_ship would happily build a four-part ship from a racer
-       def and call the result a person. Its extra parts never reach the
-       writer's suit_inventory, so they vanish on the next save, and
-       Game::kerbalBoard asserts a kerbal has exactly one part the moment anyone
-       boards. */
+    /* The same rule load_suit_def states for a suit, twice as load-bearing here:
+       build_ship would build a four-part ship from a racer def and call it a
+       person; the extra parts never reach suit_inventory, vanish on the next
+       save, and kerbalBoard asserts one part the moment anyone boards. */
     if(parsed.parts.size() != 1) {
         return "load: kerbal '" + s.name + "' has def '" + s.defPath
                + "', which is not exactly one part (got "
@@ -910,11 +837,10 @@ static std::string validateKerbalDef(const SaveShip &s, const PartsCatalog &cat,
                + "', which is a '" + parsed.parts[0].def->type
                + "' part, not a kerbal";
     }
-    /* A person is a ONE-part vehicle, so #547's total applies here too: the suit,
-       what its tanks hold and what hangs in its pockets all land in one Body
-       (buildKerbalFromSave), and the same principal-axis solve answers +inf with a
-       NaN inertia. The pockets are rule-checked one level down by
-       validateInventoryArray, which the caller runs after this returns. */
+    /* A person is a ONE-part vehicle, so #547's total applies: the suit, its
+       tanks and its pockets all land in one Body, and the principal-axis solve
+       answers +inf with a NaN inertia. The pockets are rule-checked one level
+       down by validateInventoryArray. */
     double mass = partSavedMass(parsed.parts[0].def->mass, s.suit_fuel);
     std::string tip = parsed.parts[0].def->name;
     for(const SavePart &p : s.suit_inventory) {
@@ -978,12 +904,11 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
                                 std::map<uint64_t, Part *> *savedUidToPart,
                                 std::vector<std::string> *notes) {
     const PartsCatalog &cat = g.parts;
-    /* Validate before constructing: nothing to unwind, and the same walk is what
-       preflightSave runs before a cross-system switch (#302). The geometry note
-       is handed to the caller rather than printed here: a load builds every
-       ship before it commits, and a "re-save it to pin its geometry" promise
-       printed for ship A and then thrown over ship B describes a load that never
-       happened. load_game says them once the world is really loaded. */
+    /* Validate before constructing: nothing to unwind, and preflightSave runs
+       the same walk before a cross-system switch (#302). The geometry note goes
+       to the caller, not to stdout: a load builds every ship before committing,
+       and a promise printed for ship A then thrown over ship B describes a load
+       that never happened. load_game says them once the world is loaded. */
     std::set<uint64_t> saveUids;
     std::string geomNote;
     if(std::string why = validateShipParts(s, cat, saveUids,
@@ -1018,13 +943,10 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
         // whether its chute was deployed when the ship was saved.
         p->stage = sp.stage;
         p->chute = (sp.chute > 0) ? ChuteDeployed : ChuteStowed;
-        /* And the trim the pilot had it at (#492) -- the live value, so a ship
-           re-loaded from a save keeps its trimmed state even though the ship def it
-           was built from never mentioned one. Clipped, not trusted: a save is player
-           data (hand-edited, or written by a build with different parts), and the
-           worst a wild number can do is hold a surface at full travel. clampTrim also
-           drops a trim sitting on a part that cannot steer, which would otherwise be
-           invisible, uneditable, and re-saved for ever. */
+        /* The trim the pilot had it at (#492) -- the live value, so a re-loaded
+           ship keeps its trimmed state. Clipped, not trusted: a save is player
+           data, and the worst a wild number does is hold a surface at full
+           travel. clampTrim also drops a trim on a part that cannot steer. */
         p->trimDeg = pd->clampTrim(sp.trim);
         if(i == 0) {
             v->setRoot(p);
@@ -1039,9 +961,8 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
            && !savedUidToPart->insert(std::make_pair(sp.uid, p)).second) {
             /* This IS the cross-ship uid check on a same-system load: the
                validateShipParts call above gets a fresh set per ship, so its
-               cross-ship half only bites in preflightSave, which that path never
-               runs. The caller's map spans every ship, so it catches what the
-               per-ship walk cannot. */
+               cross-ship half only bites in preflightSave, which this path
+               never runs. The caller's map spans every ship. */
             delete v;   // ~Vehicle frees the parts, including p
             throw std::runtime_error("load: two ships claim part uid "
                                      + std::to_string(sp.uid));
@@ -1058,12 +979,9 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
         }
     }
     /* The tree is complete, so each attached part's shroud can be reported the
-       way the def-spawn path reports its own (vehicle.cpp). A load that resolves
-       no shroud loses a cylinder the player can see, and until #278's fold it
-       resolved none at all -- silently. Hand-authored fixtures carry empty part
-       ids, so the ship name goes on the line too, and it is flushed: a load that
-       refuses further down (the controller check below) would otherwise take the
-       line with it in a redirected run. */
+       way the def-spawn path does (vehicle.cpp); a load that resolves no shroud
+       silently loses a cylinder the player can see. Flushed: a load refusing
+       further down would take the line with it in a redirected run. */
     for(Part *p : v->parts) {
         if(p->shroud == nullptr) { continue; }
         printf("[shroud] %s: %s (%s over %s) ship='%s'\n", p->id.c_str(),
@@ -1096,9 +1014,7 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
     /* The containment tree is complete here, so this is the last point where a
        bad one can still be REFUSED: finalize() -> rebuildCompound() asserts the
        same invariants, and an assert is not a refusal. A hand-edited save can
-       nest parts deeper than checkContainmentTree's cap, or park a seat where no
-       capsule is, and neither is reachable from the live game. The [part] lines
-       already named the offender. */
+       nest deeper than checkContainmentTree's cap or park a seat with no capsule. */
     if(!v->checkPartInvariants()) {
         delete v;
         throw std::runtime_error("load: saved ship '" + s.name
@@ -1147,15 +1063,11 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
        hull that weighs the ship but still bumps on wheels nobody draws. */
     v->setGearStowed(s.gear_stowed);
     /* A SlewFree latch belongs to a mission law, and no law survives a load --
-       Game::clearEphemeralState drops it (#612) -- so restoring the latch would
-       give the hull a steering target with nothing behind it: it turns forever
-       along the heading the mission last asked for, the SAS keys toggle a mode
-       the player never set (nothing else latches SlewFree: the Autopilot window's
-       rows and --autopilot's word list together name every mode except this one,
-       and slewModeWords() leaves it out by construction), and a latched slew
-       keeps a hull off rails for ever. Every other latch is the
-       player's and travels. When an armed mission becomes saveable (#612 stage
-       4), this is the line that changes -- and it must travel with the aim. */
+       Game::clearEphemeralState drops it (#612) -- so restoring the latch gives
+       the hull a steering target with nothing behind it: it turns forever and
+       stays off rails. Every other latch is the player's and travels. When an
+       armed mission becomes saveable (#612 stage 4), this line must travel
+       with the aim. */
     const SlewMode latched = (SlewMode)s.slew_request;
     v->restoreSlewRequest(latched == SlewFree ? SlewNone : latched);
     v->restoreSlewFreeDir(latched == SlewFree ? glm::dvec3(0.0)
@@ -1226,11 +1138,9 @@ Kerbal *buildKerbalFromSave(Game &g, const LoadWorld &w, const SaveShip &s) {
     k->defPath = s.defPath;
     k->scenario = nullptr;
     k->sun = w.sun;
-    /* NOT home / frame / m_parent yet -- the saved pose decides them. `home`
-       becomes the pose's own body below and setSoi sets frame + m_parent, so
-       seeding all three to the save's home here was a store nothing between
-       here and setSoi ever read (build_ship places off the hull AABBs and
-       enterWorld only adds the shape). It read as meaningful and was not (#291). */
+    /* NOT home / frame / m_parent yet -- the saved pose decides them: `home`
+       becomes the pose's body below and setSoi sets frame + m_parent. Seeding
+       all three here was a store nothing read between here and setSoi (#291). */
     /* build_ship can throw with parts attached; k is not in the load's
        `built` list yet, so the rollback would not free it. */
     try {
@@ -1295,12 +1205,10 @@ Kerbal *buildKerbalFromSave(Game &g, const LoadWorld &w, const SaveShip &s) {
     return k;
 }
 
-/* One roster entry, one wearer. A save that names one id twice LOADS -- both
-   people print, both ride the compound -- and the duplicate only surfaces as a
-   wrong pick or a shrink later. So refuse it here, where the ids are read.
-   `pool` is the home pad's standing crew (save.json's crew_pool): they wear
-   their ids too, and a pool entry clashing with another pool entry or with
-   someone already in Game::vehicles is the same corruption. */
+/* One roster entry, one wearer. A save naming one id twice LOADS -- the
+   duplicate only surfaces later as a wrong pick or a shrink -- so refuse here,
+   where the ids are read. `pool` is the home pad's standing crew; a pool entry
+   clashing with another or with Game::vehicles is the same corruption. */
 static void refuseDoubleClaim(const std::vector<Vehicle *> &built,
                               const std::vector<Part *> &pool) {
     std::set<uint64_t> worn;
@@ -1332,12 +1240,11 @@ static void refuseDoubleClaim(const std::vector<Vehicle *> &built,
     }
 }
 
-/* The roster swap in load_game belongs to its transaction. A load that refuses
-   must leave the cast list the RUNNING world wears: the suits standing on the
-   pad and the people in seats keep the profile ids they were minted with, so a
-   roster that no longer names them makes the NEXT save one this very loader
-   refuses ("crew pool entry names roster id N") -- a career the game wrote and
-   cannot read. Restores the prior list on scope exit unless committed. */
+/* The roster swap in load_game belongs to its transaction. A refused load must
+   leave the cast list the RUNNING world wears -- the ids minted in suits and
+   seats must survive, or the NEXT save is one this very loader refuses: a
+   career the game wrote and cannot read. Restores on scope exit unless
+   committed. */
 struct RosterRollback {
     CrewRoster &roster;
     std::vector<KerbalProfile> prior;
@@ -1356,12 +1263,11 @@ struct RosterRollback {
     }
 };
 
-/* The roster a load binds people to: the save's own when it carries one -- so a
-   save stays itself after --kerbals is edited -- otherwise the running cast list
-   (a save predating the roster). Every roster id the save names is looked up in
-   THIS, so preflightSave must check against it too: checking the list standing
-   now would refuse a save that merely disagrees with an edited data file, which
-   is the exact thing a save carries its roster to survive (#302). */
+/* The roster a load binds people to: the save's own when it carries one (so a
+   save stays itself after --kerbals is edited), otherwise the running cast list.
+   Every roster id the save names is looked up in THIS, and preflightSave must
+   check against it too: refusing the list standing now would break the exact
+   thing a save carries its roster to survive (#302). */
 CrewRoster rosterFromSave(const SaveMeta &meta, const CrewRoster &running) {
     if(meta.roster.empty()) { return running; }
     CrewRoster next;
@@ -1436,11 +1342,8 @@ void save_game(Game &g, const std::string &dir) {
     datadir::writeJson(dir + "/save.json", saveMetaToJson(meta));
     /* Drop ship files this game no longer has. A save directory is REUSED
        (quicksave rotation, Save-As), so a shrunk ship list leaves orphan
-       ships/vN.json that nothing reads but that make the tree lie about its
-       ships. No case pins the sweep yet (#309); a reused slot is where the
-       stale file would show up. Done AFTER the writes, so a throw partway
-       leaves the previous files alone rather than deleting first and writing
-       half. */
+       ships/vN.json that nothing reads but make the tree lie about its ships
+       (#309). AFTER the writes: a throw partway leaves the old files alone. */
     {
         namespace fs = std::filesystem;
         std::error_code ec;
@@ -1467,11 +1370,10 @@ void save_game(Game &g, const std::string &dir) {
            g.gameName.c_str());
 }
 
-/* True if the system has a VAB_LAUNCH_PAD. Checks the world_buildings list,
-   not TerrainBody::pads, so it works on a system that is loaded but not yet
-   installed (place_world_buildings is what fills pads -- and a cross-system
-   preflight must not depend on it). Same data find_launch_site reads, one
-   stage earlier. */
+/* True if the system has a VAB_LAUNCH_PAD. Checks world_buildings, not
+   TerrainBody::pads, so it works on a system loaded but not yet installed
+   (place_world_buildings fills pads; a cross-system preflight must not depend
+   on that). Same data find_launch_site reads, one stage earlier. */
 static bool systemHasCrewPad(const System &sys) {
     for(const WorldBuilding &w : sys.world_buildings) {
         if(w.hasFlag("VAB_LAUNCH_PAD")) { return true; }
@@ -1480,28 +1382,13 @@ static bool systemHasCrewPad(const System &sys) {
 }
 
 /* Parse the whole save and run every check that can run before the world
-   changes, building nothing. Deliberately the SAME parser, catalog, scenario
-   table and validators the builders use, not a second set of rules: each check
-   is one function that both paths call, so they cannot drift.
-
-   `sys` is the system the ships will land in, so the body references check too --
-   which is what keeps a dangling body name from costing the career behind the
-   switch (#302), and from silently parking a ship inside the wrong body (#303).
-
-   `roster` is here for the same reason: a save naming a roster entry the roster
-   lacks used to be the builder's business only, so a CROSS-SYSTEM load of it
-   switched systems -- tearing the running career down -- and only then refused.
-   The ids are checked against the roster the LOAD will bind to (rosterFromSave),
-   not the one standing now: a save carries its own cast list precisely so an
-   edited --kerbals file cannot break it, and refusing that would be a new bug
-   dressed up as a fix.
-
-   What still throws only AFTER the switch is what genuinely needs a BUILT world:
-   checkPartInvariants (the containment tree of a solved compound), Vehicle::
-   addSeat refusing a slot the built capsule already used, and a part that parses
-   but fails to build. Each costs a career on the cross-system path exactly as a
-   dangling body name did, and each is a state the game cannot reach -- the rules
-   above are the ones a hand-edited or older file hits. */
+   changes, building nothing. Deliberately the SAME parser, catalog and
+   validators the builders use -- each check is one function both paths call, so
+   they cannot drift. `sys` is the incoming world, so body references check too
+   (#302, #303); roster ids are checked against the roster the LOAD will bind to
+   (rosterFromSave), not the list standing now. What still throws only AFTER the
+   switch is what genuinely needs a BUILT world: checkPartInvariants, addSeat
+   refusing a used slot, a part that parses but fails to build. */
 std::string preflightSave(const std::string &dir, const PartsCatalog &cat,
                           const System &sys, const CrewRoster &roster,
                           bool allowGeomDrift) {
@@ -1644,15 +1531,10 @@ std::string preflightSave(const std::string &dir, const PartsCatalog &cat,
 }
 
 /* What a successful build produced, waiting to be installed. Nothing here is
-   in the live world yet: on a cross-system load the incoming system is not
-   even installed, so a refusal costs nothing (#305). Completes the opaque
-   BuiltSave the header forward-declares.
-
-   Owns the built vehicles and the pad's new pool. The destructor frees them,
-   so a throw between a successful build and the commit cannot leak -- and
-   discardSaveWorld is just `delete`. The roster swap rides along: a build
-   that is never committed must put the running cast list back (the "career
-   the game wrote and cannot read" failure). */
+   in the live world yet: on a cross-system load a refusal costs nothing (#305).
+   Owns the built vehicles and the pad's new pool; the destructor frees them,
+   so a throw between build and commit cannot leak -- discardSaveWorld is just
+   `delete`. The roster swap rides along and rolls back if never committed. */
 struct BuiltSave {
     SaveMeta meta;
     std::vector<SaveShip> saves;              // parsed, for the commit's phase 2
@@ -1682,11 +1564,11 @@ struct BuiltSave {
     void commitRoster() { rosterSwapped = false; }
 };
 
-/* Build the whole save against `w`. Throws on any rule -- including the three
-   that used to fire only after a cross-system switch had already torn the
-   running career down (checkPartInvariants, addSeat, make_part/build_ship).
-   The live game is untouched except a roster swap that rolls back on throw.
-   Does NOT move the clock: the commit does, so a refusal leaves it alone. */
+/* Build the whole save against `w`. Throws on any rule -- including
+   checkPartInvariants, addSeat and make_part/build_ship, which a cross-system
+   load must refuse BEFORE the switch tears the career down. The live game is
+   untouched except a roster swap that rolls back on throw. Does NOT move the
+   clock: the commit does, so a refusal leaves it alone. */
 BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir) {
     /* A load replaces the world wholesale, so nothing from the old one may
        still be waiting to die: retire() parked these out of Game::vehicles,
@@ -1701,25 +1583,21 @@ BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir) {
        the save's time when it prepares the target system). */
     LoadWorld ww{ w.sys, w.home, w.sun, meta.time };
     /* The save's roster REPLACES the --kerbals file's, so a save stays itself
-       after the data file is edited; an absent roster (a save predating the
-       roster) keeps the file's. Done before the ships are built, which resolves
-       every kerbal's profile id against this.
-       On SUCCESS the swap is permanent for the session: newGame and
-       switchSystem do not re-read --kerbals, so a roster a save brought in stays
-       in charge afterwards. On a REFUSAL BuiltSave's destructor rolls it back --
-       the standing cast still wears the old ids. */
+       after the data file is edited; an absent roster keeps the file's. Done
+       before the ships are built, which resolve every profile id against this.
+       On SUCCESS the swap is permanent for the session (newGame/switchSystem
+       never re-read --kerbals); on REFUSAL BuiltSave's destructor rolls back. */
     out->roster = &g.roster;
     if(!meta.roster.empty()) {
         out->rosterPrior = g.roster.profiles;
         out->rosterSwapped = true;
         g.roster = rosterFromSave(meta, g.roster);
     }
-    /* The building pool is the save's (format 4: crew_pool). Built OFF the pad
-       and committed only once the whole load succeeds: a refused load must
-       leave the running cast standing, exactly as it leaves the running ships.
-       No fallback mint -- an empty pool is a spent cast, a legal state.
-       The pad itself is resolved at commit: a cross-system build runs before
-       place_world_buildings, so homeCrewPad is not meaningful yet. */
+    /* The building pool is the save's (format 4: crew_pool). Built OFF the pad,
+       committed only once the whole load succeeds -- a refused load must leave
+       the running cast standing. No fallback mint: an empty pool is a spent
+       cast, a legal state. The pad itself is resolved at commit: a cross-system
+       build runs before place_world_buildings. */
     if(!meta.crew_pool.empty() && !systemHasCrewPad(w.sys)) {
         throw std::runtime_error("load: the save has " + std::to_string(meta.crew_pool.size())
                                  + " kerbal(s) standing at the launch site, but this "
@@ -1743,11 +1621,9 @@ BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir) {
     }
     /* The pad's cast is built in the same transaction as the ships: the
        ship-file parse above can throw too, and a pool built before it would
-       leak. Building it here also lets refuseDoubleClaim see the ids these
-       suits wear. The part / type / seats rule -- roster ids included --
-       lives in validateCrewPool, which preflightSave also runs before a
-       cross-system switch (#302), so the loop below can trust every id it
-       reads. */
+       leak. Building here also lets refuseDoubleClaim see these ids. The
+       part/type/seats rules live in validateCrewPool (#302), so the loop can
+       trust every id it reads. */
     if(std::string why = validateCrewPool(meta.crew_pool, g.parts, g.roster);
        !why.empty()) {
         throw std::runtime_error(why);
@@ -1773,12 +1649,10 @@ BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir) {
 }
 
 /* Adopt a successful build into the live game. Takes ownership of `b`.
-   `fleetAlreadyGone` when installSystem already tore the old vehicles down
-   (a cross-system load): resetWorld emptied Game::vehicles, so there is
-   nothing left to delete. Moves the clock to the save's epoch and THEN parks
-   the rails, because goOnRails captures the inertial state from the frame
-   transforms as of that instant -- and isGrounded reads terrain, which a
-   pre-install build cannot. */
+   `fleetAlreadyGone` when installSystem already tore the old vehicles down.
+   Moves the clock to the save's epoch and THEN parks the rails: goOnRails
+   captures the inertial state from the frame transforms as of that instant --
+   and isGrounded reads terrain, which a pre-install build cannot. */
 void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     std::unique_ptr<BuiltSave> b(bp);
     SaveMeta &meta = b->meta;
@@ -1818,20 +1692,16 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     // score / recovered log.
     g.science.setFrom(meta.science_score, meta.recovered);
     /* The Guidance window's ask travels with the career for the same reason the
-       score does: it is the player's, not the world's, which is why
-       clearEphemeralState already lets it survive a world change (game.cpp).
-       A save that predates the key restores the default ask, exactly as an old
-       save restores exhaust_scale. What does NOT travel is an ARMED law -- the
-       phase machine and the hull it holds are stage 4, and the hull's SlewFree
-       latch is dropped on load for that reason (see restoreSlewRequest above). */
+       score does: it is the player's, not the world's. What does NOT travel is
+       an ARMED law -- the phase machine and hull are stage 4, and the hull's
+       SlewFree latch is dropped on load for that reason (restoreSlewRequest). */
     g.ascent_ask = meta.ascent_ask;
 
     /* Game identity comes from the save's location, adopted here so a REFUSED
        load leaves the running identity untouched. Only a game dir under a
-       saves/ parent carries one: that is what keeps a Game Debug fixture load
-       (e2e/fixtures/<slot>, save.h kFixtureRoot) from adopting an identity a
-       later Save would write back into the repo. A root named saves/ at any
-       depth counts -- deliberate, and the only root that should. */
+       saves/ parent carries one: that keeps a Debug fixture load
+       (e2e/fixtures/<slot>, kFixtureRoot) from adopting an identity a later
+       Save would write back into the repo. */
     {
         namespace fs = std::filesystem;
         const fs::path gamedir = fs::path(b->dir).parent_path();
@@ -1870,12 +1740,8 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
 
     /* Hulls that a saved kerbal is gripping, collected before the world-state
        loop parks anything. A host stays in the world whatever its own onRails
-       flag says: resolveLadder() refuses a grip on an on-rails ship (#1073), so
-       parking it clears the grip on the kerbal's first resolve and she loads as a
-       pose frozen tens of metres up with no law running on it (#1162). Not only a
-       hand-edited-file concern -- a save written before that fix has exactly this
-       shape, because the old proximity pass parked the host out from under the
-       suit on the tick she stepped out and the file recorded both parked. */
+       says: resolveLadder() refuses a grip on an on-rails ship (#1073), so
+       parking it clears the grip and she loads frozen tens of metres up (#1162). */
     std::vector<Vehicle *> gripHosts;
     for(const SaveShip &s : b->saves) {
         if(s.ladder_uid == 0) { continue; }
@@ -1898,11 +1764,10 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
                 std::map<std::string, Vehicle *>::const_iterator t =
                     b->bySlug.find(s.dock_target_ship);
                 if(t != b->bySlug.end() && t->second != v) {
-                    /* A hull cannot be its own docking target; dockSituation() refuses that
-                       pair (MyRails), so a file that says otherwise -- hand-edited, or from
-                       a build that never checked -- must not arm intent the game will
-                       contradict on screen all session. Same guard #1154 put on the other
-                       restore path. */
+                    /* A hull cannot be its own docking target; dockSituation()
+                       refuses that pair (MyRails), so a file saying otherwise
+                       must not arm intent the game contradicts all session.
+                       Same guard #1154 put on the other restore path. */
                     v->dockTargetShip = t->second;
                     v->dockTargetPort = findSavedPart(b->savedUidToPart,
                                                       s.dock_target_port, t->second);
@@ -1912,10 +1777,8 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
         }
         // A rebuilt kerbal wears the constructor's "standing" default until its
         // first tick, and the load starts paused: settle it from the pose.
-        // BEFORE the rails branch -- goOnRails moves the pose into the body's
-        // inertial node, and settleContact's terrain lookup wants the rotating
-        // frame (railsTick converts for the same reason). enterWorld leaves the
-        // pose where build put it, so either way it is valid here.
+        // BEFORE the rails branch -- goOnRails moves the pose into the inertial
+        // node, and settleContact's terrain lookup wants the rotating frame.
         if(v->isEva()) {
             Kerbal *k = static_cast<Kerbal *>(v);
             /* The grip travels as a SAVED uid; the load re-mints part uids, so
@@ -1944,13 +1807,9 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
         }
     }
 
-    /* A grip whose ship sits LATER in the save order than the kerbal (an
-       undock appends the new hull) could not resolve above -- its hull was not
-       in the world yet, and the failed lookup CLEARED the uid. Every hull is
-       now: re-remap from the save's own uid and re-derive. (Testing the live
-       grip here would be dead code -- the clear already zeroed it.) A
-       gripping kerbal is saved live, so the rotating-frame caveat above does
-       not apply here. */
+    /* A grip whose ship sits LATER in the save order could not resolve above --
+       its hull was not in the world yet, and the failed lookup CLEARED the uid.
+       Every hull is now: re-remap from the save's own uid and re-derive. */
     for(size_t i = 0; i < b->saves.size(); i++) {
         Vehicle *v = g.vehicles[i];
         if(!v->isEva()) { continue; }
@@ -1967,17 +1826,11 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     }
 
     // the active ship
-    /* Three states, and the save says which one it is (#270):
-       - a slug: fly that vessel. saveMetaFromJson refuses a slug the "ships"
-         list has no entry for -- NOT preflightSave, which the boot --load and
-         quickload paths never run -- so a recorded name always resolves.
-       - "" (key present): a fleet with nothing flown -- exactly what
-         recoverActive leaves, since it does no handoff. Honour it; picking a
-         vessel here would open a game the file never described.
-       - no key at all: a hand-edited or foreign file. Fall back to the first
-         vessel in save order, which is what a fresh boot makes active. This used
-         to be byName.begin(), i.e. the alphabetically first NAME -- a kerbal
-         called 'Ash' beat a ship called 'racer'. */
+    /* Three states, and the save says which (#270): a slug -> fly that vessel
+       (saveMetaFromJson refuses a slug the ships list lacks, so it resolves);
+       "" with the key -> a fleet with nothing flown, honour it; no key at all
+       -> a foreign file, fall back to the first vessel in save order, as a
+       fresh boot would. */
     Vehicle *active = nullptr;
     std::string activeSlug;
     if(!meta.active_ship.empty()) {
@@ -2011,20 +1864,15 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     } else {
         printf("Loaded game from %s (active: (none))\n", b->dir.c_str());
     }
-    /* #456: the build collected one sentence per ship whose part geometry is
-       unverifiable or has moved. They are said HERE, after the load succeeded,
-       rather than as each ship was built: a build that refuses a later ship
-       throws and discards the earlier ones, and a "re-save it to pin its
-       geometry" promise printed for ship A would then describe a load that never
-       happened. Toasted rather than printed: a player who never opens a console
-       still has to learn their ship is one parts-file edit from a reshaped hull
-       -- a stdout-only note is a note nobody reads. */
-    /* The save names the parts file it was written against (save.json's
-       "parts"), and nothing has read that name back: #389 made the RUNNING
-       catalog authoritative. So --parts-file tmp/experiment.json + F5 stamps an
-       experimental shape into the save, and the next default-catalog load
-       refuses every part with a sentence that blames the meshes. Name both
-       catalogs before that confusion starts (#456). */
+    /* #456: the build collected one sentence per geometry-drifted or
+       unverifiable ship. Said HERE, after the load succeeded: a build that
+       refuses a later ship discards the earlier ones, so a per-ship promise
+       printed during the build describes a load that never happened. Toasted,
+       not printed -- a stdout-only note is a note nobody reads. */
+    /* The save names the parts file it was written against and nothing reads
+       that name back (#389 made the RUNNING catalog authoritative), so an
+       experimental --parts-file + F5 stamps shapes the next default load
+       refuses. Name both catalogs before that confusion starts (#456). */
     if(!meta.parts.empty() && meta.parts != g.args.parts_file) {
         g.toast("Load note: this save was written against the parts file %s;"
                 " this game is using %s", meta.parts.c_str(),
