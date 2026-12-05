@@ -81,11 +81,9 @@ def flight(presses, timeout, body, ship, cd, autopilot=None):
     cmd = e2e.build_cmd(game, args)
     for p in presses:
         cmd += ["--sim-press", p]
-    # launch_env, not the inherited environment: the e2e harness runs the game with
-    # SDL_VIDEODRIVER=offscreen and DISPLAY dropped. Without it the game cannot open
-    # a window on this machine and exits before the sim starts, and this tool took
-    # that as "no rows" and printed a full report of zeros -- prograde area n/a,
-    # terminal velocity 0 m/s -- which reads like an aerodynamics result.
+    # launch_env, not the inherited environment: the game needs SDL_VIDEODRIVER=offscreen
+    # and no DISPLAY or it exits before the sim starts -- once reported as a full
+    # table of zeros that read like an aerodynamics result.
     proc = subprocess.run(cmd, cwd=REPO, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, timeout=timeout + 30,
                           env=e2e.launch_env(game))
@@ -172,11 +170,9 @@ def report(args, dry, fueled, maxr, ve, flow):
     rho0 = 1.225  # Kerbin sea-level density
     if fall:
         rho0 = min(d["rho"] for d in fall if d.get("rho")) or rho0
-    # Since #455 the airframe's form drag is TWO accountings, not one: A=/Cd= are
-    # the BODY alone, and Profile= is the lifting/steering surfaces' own CdA --
-    # already carrying the --drag-cd master scale, so it ADDS rather than getting
-    # multiplied by cd again. Reading A= as the whole airframe used to be right and
-    # is now a silent underestimate of any ship with wings on it.
+    # #455: form drag is TWO accountings -- A=/Cd= is the BODY alone and Profile=
+    # is the surfaces' own CdA, already --drag-cd scaled, so it ADDS rather than
+    # being multiplied by cd again.
     pro_cd_a = (cd * cd_pro * pro_area
                 + (pro_row.get("profile", 0.0) if pro_row else 0.0)) if pro_area else 0.0
     broad_cd_a = (cd * cd_broad * broad_area
@@ -196,8 +192,7 @@ def report(args, dry, fueled, maxr, ve, flow):
     print("-" * 62)
     print(line("prograde area", "%.2f m2" % pro_area if pro_area else "  n/a"))
     print(line("  expected (pi*r^2)", "%.2f m2" % expected_pro))
-    # #455: the body's silhouette and the surfaces' planform bill are separate now,
-    # so the report shows both -- a winged airframe's drag area is the sum.
+    # The two #455 accountings, shown separately: a winged ship's drag area is the sum.
     print(line("  surface CdA", "%.2f m2" % (pro_row.get("profile", 0.0)
                                              if pro_row else 0.0)))
     print(line("broadside area", "%.2f m2" % broad_area))

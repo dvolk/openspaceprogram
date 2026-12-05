@@ -179,11 +179,9 @@ def convert(path, apply):
     if not timeout_seen:
         return "skip", "no --timeout to grow"
 
-    # The sheet route drives 6-9 clicks; a renamed widget, a clipped row or an
-    # ambiguous label otherwise surfaces as "EXPECT not found: Loaded game from"
-    # three steps from the cause. run.py's DEFAULT_FORBID does not cover the
-    # test engine's own lines, so pin it here -- unless the case already names
-    # which FAILED lines it tolerates, in which case its policy stands.
+    # The sheet route drives 6-9 clicks; a dead one must surface here, not three
+    # steps later as a missing-load assertion. DEFAULT_FORBID does not cover the
+    # engine's own lines, so pin FORBID FAILED unless the case scopes FAILED itself.
     scoped_failed = any(re.match(r'FORBID\b.*\bFAILED\b', l.strip()) for l in out)
     if not scoped_failed:
         # Anchor on the last assertion: with no FORBID of its own to join,
