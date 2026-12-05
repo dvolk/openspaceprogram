@@ -39,29 +39,20 @@ inline double transfer_semi_major_of(const glm::dvec3 &, const glm::dvec3 &, dou
     return 0.0;
 }
 
-// One Lambert conic through r1 -> r2 in `tof`: the velocity pair at the two
-// endpoints. The boundary value problem is under-determined twice over:
-//  * the same (r1, r2, tof) is reached by an arc that turns less than 180 deg
-//    and one that turns more. They wind opposite ways round the focus -- one
-//    prograde, one retrograde relative to the ship's own orbit -- with similar
-//    but not equal energies. Only the prograde one is cheap for a ship that
-//    did not arrive retrograde, and pricing only the other costs an order of
-//    magnitude more (issue #197).
-//  * it is also reached with `rev` full revolutions swept (issue #136), and for
-//    a co-orbital or long-ToF target that is the ONLY cheap answer.
-// Anything that prices a transfer has to look at all of them: solveLambertLegs.
+// One Lambert conic through r1 -> r2 in `tof`: the endpoint velocity pair.
+// (r1, r2, tof) is under-determined twice over: two arcs wind opposite ways
+// round the focus (#197), and the same geometry is reached with `rev` full
+// revolutions swept (#136). Anything pricing a transfer looks at all of them.
 struct LambertLeg {
     glm::dvec3 v1, v2;
     bool a_neg = false;    // which sign of A produced this leg
     int rev = 0;           // full revolutions swept; 0 = the direct family
 };
 
-// stumpffC(z) vanishes at z = 4 pi^2 k^2, and those zeros are the walls
-// between revolution families: band N is (4 pi^2 N^2, 4 pi^2 (N+1)^2). Band 0
-// is the direct family and is always scanned; kLambertMaxRev says how many
-// OUTER bands to scan too. N=1 is where a co-orbital's cheap phasing leg sits
-// and costs about +30% on a grid sweep; each further band buys rapidly less
-// (#136, #252).
+// stumpffC(z) vanishes at z = 4 pi^2 k^2 -- the walls between revolution
+// families (band N spans walls N..N+1). Band 0 is always scanned;
+// kLambertMaxRev adds that many OUTER bands: N=1 holds a co-orbital's cheap
+// phasing leg, and further bands buy rapidly less (#136, #252).
 inline constexpr int kLambertMaxRev = 1;
 
 // Band 0 yields at most one leg per sign of A (F is monotone there); an outer
@@ -69,19 +60,15 @@ inline constexpr int kLambertMaxRev = 1;
 inline constexpr int kLambertLegMax = 4 * (kLambertMaxRev + 1);
 
 // Fractional offsets from a band wall where the sample grid gets an extra
-// probe. F blows up at the walls and the CHEAP leg of an outer band sits hard
-// against one of them -- a phasing leg's root was 1.4% into band 1, inside the
-// dead zone of a uniform 48-sample step, and quoting the next root out costs
-// four orders of magnitude. Nothing closer than 1e-3: that is where F stops
-// being a number at all, and a root that close to the wall is a conic whose
-// dv no cost function would pick.
+// probe: F blows up at the walls and an outer band's cheap leg can sit hard
+// against one. Nothing closer than 1e-3 -- there F stops being a number at
+// all, and a root that close to the wall is no cost function's pick.
 inline constexpr double kWallProbeFrac[] = {1e-3, 3e-3, 1e-2, 3e-2};
 
-/* Every leg of one revolution band for one sign of A, appended to legs[*n]
-   up to cap. A = sin(dnu) * sqrt(r1 r2 / (1 - cos dnu)), and the geometry only
-   fixes cos dnu, so the sign of A is a free choice: A > 0 is the arc that
-   turns less than 180 deg from r1 to r2, A < 0 the reflex arc that turns more.
-   Universal variable formulation (Bate, Mueller & White). */
+/* Every leg of one revolution band for one sign of A (A = sin(dnu) *
+   sqrt(r1 r2 / (1 - cos dnu))); the geometry fixes only cos dnu, so the sign
+   is a free choice: A > 0 turns under 180 deg from r1 to r2, A < 0 the reflex
+   arc. Universal-variable formulation (Bate, Mueller & White). */
 inline void lambertBand(const glm::dvec3 &r1, const glm::dvec3 &r2,
                         double mu, double tof, double A,
                         double z_lo, double z_hi, int samples,
@@ -168,12 +155,10 @@ inline void lambertBand(const glm::dvec3 &r1, const glm::dvec3 &r2,
     }
 }
 
-/* Every conic under mu that carries r1 to r2 in `tof` seconds, written into
-   legs[0..kLambertLegMax): the 0-revolution family first (minor arc, then
-   reflex arc), then the outer revolution bands in the same order. Returns how
-   many legs converged. Callers that price a transfer loop them all and keep
-   the cheapest by their own cost; callers that just want the classic arc take
-   legs[0]. */
+/* Every conic under mu carrying r1 to r2 in `tof`, into legs[0..kLambertLegMax):
+   the 0-revolution family first (minor, then reflex arc), outer bands after.
+   Callers pricing a transfer keep the cheapest by their own cost; the classic
+   arc is legs[0]. Returns how many legs converged. */
 inline int solveLambertLegs(const glm::dvec3 &r1, const glm::dvec3 &r2_in,
                             double mu, double tof, LambertLeg *legs) {
     const double r1l = glm::length(r1);
@@ -207,8 +192,7 @@ inline int solveLambertLegs(const glm::dvec3 &r1, const glm::dvec3 &r2_in,
        whenever that family has a root: everything that reads only the first
        two legs keeps working. */
     // A band-N conic cannot fly in less than N periods of the minimum-energy
-    // ellipse (a = s/2, s the fundamental triangle's semiperimeter), so a
-    // short ToF never needs the outer bands. Measured: the gate loses nothing.
+    // ellipse (a = s/2), so a short ToF never needs the outer bands.
     const double a_min = 0.25 * (r1l + r2l + glm::length(r2_in - r1));
     const double T_min = 2.0 * std::numbers::pi * std::sqrt(a_min * a_min * a_min / mu);
     const double P = 4.0 * std::numbers::pi * std::numbers::pi;
@@ -221,9 +205,8 @@ inline int solveLambertLegs(const glm::dvec3 &r1, const glm::dvec3 &r2_in,
         const double z_hi = P * (rev + 1) * (rev + 1) - 1e-6;
         for(int k = 0; k < 2; k++) {
             const int before = nleg;
-            // Band 0 holds at most one root per sign of A (F is monotone
-            // there), an outer band at most two, so stop scanning once they
-            // are in hand instead of walking the rest of the band.
+            // Stop once this band's roots are in hand (band 0 holds at most
+            // one per sign of A, an outer band at most two).
             const int want = nleg + ((rev == 0) ? 1 : 2);
             lambertBand(r1, r2_in, mu, tof, k ? -A : A, z_lo, z_hi,
                         (rev == 0) ? 400 : 48, rev, legs, &nleg,
@@ -234,12 +217,10 @@ inline int solveLambertLegs(const glm::dvec3 &r1, const glm::dvec3 &r2_in,
     return nleg;
 }
 
-/* Lambert: ONE conic under mu from r1 to r2 in `tof` -- the arc that turns
-   less than 180 deg, which is the one this solver has always returned. It is
-   NOT the one to price a transfer with: whether that arc is the cheap one
-   depends on the ship's own velocity, which this function never sees. Callers
-   that price a transfer sweep both legs instead (planTransfer, porkchopGrid).
-   Returns false if no solution converged (degenerate geometry). */
+/* Lambert: ONE conic under mu from r1 to r2 in `tof` -- the under-180-deg arc.
+   NOT for pricing a transfer: which arc is cheap depends on the ship's own
+   velocity, which this never sees, so pricing callers sweep all legs instead
+   (planTransfer, porkchopGrid). False if nothing converged. */
 inline bool solveLambert(const glm::dvec3 &r1, const glm::dvec3 &r2_in,
                          double mu, double tof,
                          glm::dvec3 &v1, glm::dvec3 &v2) {
@@ -251,11 +232,11 @@ inline bool solveLambert(const glm::dvec3 &r1, const glm::dvec3 &r2_in,
     return false;
 }
 
-/* Minimum-total-dv transfer from (r1, v1) to (r2_0, v2_0) under mu_parent,
-   with a capture burn at periapsis r_cap around the target (mu_target).
-   Sweeps `n` linear ToF samples in [tof_min, tof_max] and keeps the cheapest
-   leg at each sample (both windings, every revolution band).
-   mu_target <= 0 / capture = false means intercept-only: dv_capture is 0. */
+/* Minimum-total-dv transfer (r1, v1) -> (r2_0, v2_0) under mu_parent, with a
+   capture burn at periapsis r_cap around the target (mu_target). Sweeps `n`
+   linear ToF samples in [tof_min, tof_max], keeping the cheapest leg at each
+   (both windings, every band). mu_target <= 0 / capture = false:
+   intercept-only, dv_capture 0. */
 inline TransferSolution planTransfer(const glm::dvec3 &r1, const glm::dvec3 &v1,
                                      const glm::dvec3 &r2_0, const glm::dvec3 &v2_0,
                                      double mu_parent,
@@ -288,8 +269,6 @@ inline TransferSolution planTransfer(const glm::dvec3 &r1, const glm::dvec3 &v1,
             s.v_inf = glm::length(vt2 - v2);
 
             const glm::dvec3 h_leg = glm::cross(r1, vt1);
-            // Every leg is checked against the ship's own angular momentum, so
-            // this says which ones leave going its own way and which fight it.
             s.retrograde = glm::dot(glm::cross(r1, v1), h_leg) < 0.0;
 
             const double v_dep_sq = glm::dot(vt1, vt1);

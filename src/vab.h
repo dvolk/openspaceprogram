@@ -25,10 +25,9 @@ glm::dvec3 vabNodePos(const Game &g, int partIdx, int nodeIdx);
 // carry "#NODE" to aim at that part's stack node instead of its origin (#1245).
 std::string vabAimAtPart(Game &g, const std::string &id, double &sx, double &sy);
 
-/* How close a cursor must come to a stack node's marker for the node to win. One
-   constant because the harness aims with it: --ui-focus PART#NODE verifies a pixel
-   against pickVabNode at this radius, so an aim can never report a pixel the
-   editor would then refuse (#1245). */
+/* How close a cursor must come to a stack node's marker for the node to win.
+   One constant because --ui-focus PART#NODE verifies a pixel against
+   pickVabNode at this radius (#1245). */
 constexpr double kVabNodePickPx = 24.0;
 
 // Nearest STACK node to the mouse within `thresholdPx`; -1 if none.
@@ -48,10 +47,9 @@ int vabPlace(Game &g);
 void vabRotate(Game &g, double deltaDeg);
 
 /* 'z' / the part window's flip button (#1151): choose the OTHER stack end of the
-   armed ghost or the selected part as the one that mates, so a docking port can
-   face a port (nose to nose, which Vehicle::noteAuthoredDockSeams turns into a
-   DockSeam) instead of standing on it. The subtree turns with it because poses are
-   derived from the edge. A surface edge or a one-ended part refuses out loud. */
+   armed ghost or selected part as the one that mates, so a docking port can face
+   a port (nose to nose DockSeam) instead of standing on it. The subtree turns
+   with it -- poses derive from the edge. Surface/one-ended parts refuse out loud. */
 void vabFlip(Game &g);
 
 // The placed-part half of vabFlip, addressed by index (the part window's card
@@ -89,11 +87,10 @@ void vabSave(Game &g, const char *name);
 // (data dir's ships/ wins over stock). On success the save name follows.
 bool vabLoad(Game &g, const char *name);
 
-// Empty the build tree and everything that names a part in it: selection,
-// hover/ghost, fuel-link picks, the armed part or subassembly, the seat plan,
-// the part window and the staging table. The launch config and the subassembly
-// stash are untouched; the save name resets to "untitled" and the camera
-// re-frames on the empty origin.
+// Empty the build tree and everything that names a part in it (selection,
+// hover/ghost, link picks, armed part/subassembly, seat plan, the part window
+// and staging table). The launch config and subassembly stash are untouched;
+// the save name resets to "untitled" and the camera re-frames on the origin.
 void vabClearBuild(Game &g);
 
 // LAUNCH: place the tree on the home body's pad, take control, switch to Flight.
@@ -128,23 +125,19 @@ std::string vabSeatProblem(const Game &g);
 void drawVabPartWindow(Game &g);
 
 void vabAimCamera(Game &g);
-/* The build's enclosing box, in the build frame, measured from the REAL mesh
-   extents of every part (PartDef::mesh_min/max), rotated into the build frame --
-   not from the part origins, which is what vabAimCamera used and what let a 4 m
+/* The build's enclosing box, in the build frame, from the REAL mesh extents of
+   every part (PartDef::mesh_min/max) -- not the part origins, which let a 4 m
    wing hang out of the frame. Out: the box centre and its half-extents. A keyed
-   view frames the silhouette the box casts on its own plane; the turntable, which
-   can wear any silhouette, frames the box's circumsphere (= |half|). Falls back
-   to the authored radius/height for a part with no mesh extents (a missing
-   .obj), never to zero. */
+   view frames the silhouette the box casts on its own plane; the turntable,
+   which can wear any silhouette, frames the circumsphere (= |half|). Falls back
+   to the authored radius/height for a part with no mesh extents, never zero. */
 void vabFit(const Game &g, glm::dvec3 &center, glm::dvec3 &half);
 
-/* The six fitted orthographic views (keys 5,6,7,8,9,0). The build frame IS the
-   flown hull's frame S, so these run along the SHIP's axes: the same six pictures
-   of the same airframe whether it stands in the editor or flies. Named by which
-   end of the ship faces the camera, because "top" is not the same direction for a
-   standing rocket and a lying airframe -- dorsal/belly are. The order below IS
-   the key order (5,6,7,8,9,0); kVabViews in vab.cpp follows it row for row.
-   vabResetView (key C) puts the editor's perspective turntable back. */
+/* The six fitted orthographic views (keys 5,6,7,8,9,0; kVabViews in vab.cpp
+   follows this order row for row). The build frame IS the flown hull's frame S,
+   so these run along the SHIP's axes. Named by which end faces the camera --
+   "top" is not the same direction for a standing rocket and a lying airframe.
+   vabResetView (key C) puts the perspective turntable back. */
 enum class VabView : int { Nose, Tail, Right, Left, Dorsal, Belly, COUNT };
 void vabSetView(Game &g, VabView v);
 void vabResetView(Game &g);

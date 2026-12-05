@@ -1,14 +1,11 @@
 #pragma once
 // Two-body orbital elements from a (pos, vel) state in the body's INERTIAL
 // frame. Header-only pure math. Angles in radians.
-// OrbitElements is plane-free (built from |pos|, |vel|, |h|, e.e, pos.vel),
-// so no reference plane can change it. Plane angles (Inc/LAN/LPe) are the
-// separate call orbitPlaneAngles, which needs the plane they are measured
-// in (#171).
+// OrbitElements is plane-free, so no reference plane can change it; plane
+// angles (Inc/LAN/LPe) are the separate call orbitPlaneAngles (#171).
 // time_to_peri / time_to_apo: seconds to the NEXT passage, -1 = never.
 // UNITS: periapsis_r / apoapsis_r / semi_major / distance are RADII FROM THE
-// BODY CENTRE, never heights above the ground. 600 km off on Kerbin, and both
-// readings look plausible (#404). Use periapsisAsl/apoapsisAsl below.
+// BODY CENTRE, never heights above the ground (#404). Use periapsisAsl below.
 
 #include <cassert>
 #include <cmath>
@@ -19,10 +16,9 @@
 #include "angmath.h"
 
 /* Which conic the state lies on. Gate on THIS, never on apoapsis_r: an open
-   trajectory has no apoapsis, and the field's -1 sentinel makes a gate like
-   `apoapsis_r < target_alt` read TRUE at once for a ship that is escaping
-   (#404). Parabolic is the exactly-e == 1 measure-zero case, kept because
-   computeOrbitElements branches on it. */
+   trajectory has no apoapsis, and its -1 sentinel makes `apoapsis_r < alt`
+   read TRUE at once for an escaping ship (#404). Parabolic is the exactly-e == 1
+   measure-zero case, kept because computeOrbitElements branches on it. */
 enum class TrajectoryClass { Elliptic, Parabolic, Hyperbolic };
 
 struct OrbitElements {
@@ -126,15 +122,12 @@ inline OrbitElements computeOrbitElements(const glm::dvec3 &pos, const glm::dvec
     return o;
 }
 
-/* Apsides are RADII from the body centre; a guidance loop, a "did I reach
-   orbit" test and every player-facing altitude want metres above sea level
-   (#404). Pass the body's SEA-LEVEL radius (TerrainBody::seaLevelRadius), not
-   its bare radius -- the two differ wherever the system file sets a sea level.
-   apoapsisAsl asserts the conic is closed: an open trajectory has no apoapsis,
-   and subtracting from its -1 sentinel yields a plausible-looking large
-   negative altitude. Periapsis exists for every conic, so no gate there.
-   A landed ship is not covered by any of this: at v ~ 0 its elements go
-   near-parabolic (ecc -> 1, apoapsis_r -> the current radius), so ask
+/* Apsides are RADII from the body centre; player-facing altitudes and "did I
+   reach orbit?" tests want metres above sea level (#404) -- pass
+   TerrainBody::seaLevelRadius, not the bare radius. apoapsisAsl asserts the
+   conic is closed (subtracting from the -1 sentinel gives a plausible-looking
+   negative); periapsis exists for every conic, no gate. A landed ship is NOT
+   covered: at v ~ 0 its elements go near-parabolic -- ask
    Vehicle::inTerrainBand() whether it is on the ground at all. */
 inline double periapsisAsl(const OrbitElements &o, double sea_level_radius) {
     return o.periapsis_r - sea_level_radius;
@@ -146,34 +139,17 @@ inline double apoapsisAsl(const OrbitElements &o, double sea_level_radius) {
 }
 
 /* A direction the state cannot support has to be reported as MISSING, not as a
-   number. glm's normalize is v * inversesqrt(dot(v,v)) with no guard, so an
-   exactly zero vector answers NaN -- which is how a NaN heading becomes a NaN
-   model matrix (billboard.cpp:58 normalizes the pos it is handed) and a "-nan"
-   beside a readable ecc in [orbinfo]. A NEAR-zero vector is the nastier case: it
-   answers a perfectly unit vector, so the readout prints a confident bearing that
-   is really the phase of the noise (#870). */
+   number: glm's normalize is unguarded, so an exactly-zero vector answers NaN
+   (a NaN heading becomes a NaN model matrix, "-nan" in [orbinfo]). A NEAR-zero
+   vector is the nastier case -- a unit vector that is really the phase of noise
+   (#870). */
 inline constexpr double kConicSpeedFloor = 1e-2;   // m/s
 
 /* Where "this state has no heading" starts, rather than "this state is slow"
-   (#870). Both ends of the bracket are measured, not guessed:
-     -- parked on a Moho with rotating.rot_ang_speed 0: 3..7e-05 m/s;
-     -- parked on a pad at Kerbin's pole, where |omega x r| goes to zero and the
-        contact solver's residue takes over: 3.9e-04 .. 3.4e-03 m/s (the reason
-        the floor cannot sit at 1e-3: a polar readout would flicker between a
-        number and a dash on consecutive rows of the same log). That pad is
-        e2e/fixtures/systems/870-kerbin-polar-pad.json: the shipped polar pad moved
-        off the pole in #1007, went away in #1063, and came back in #1133 at 88.8 deg
-        rather than 90 -- 3.66 m/s of ground speed, 366x this floor -- so
-        the fixture is still the only lat-90 state these figures come from.
-   Nothing a player flies comes near it. The slowest apoapsis speed a bound
-   Kerbin conic reaches while still inside Kerbin's sphere of influence (~1.2e8 m)
-   is ~17 m/s; getting to 1e-2 m/s takes the apoapsis past 2e11 m, where Kerbol is
-   the focus and the speeds are two orders higher.
-   This is NOT the aero's kAoAFlowFloor (0.1 m/s, constants.h) wearing the same
-   hat: that one asks whether a flow has a direction the surfaces answer to, where
-   the noise is the wind law, and this one asks whether a velocity is above the
-   contact integrator's residue. Folding them into one constant breaks one of the
-   two. */
+   (#870): the floor sits above the contact solver's residue (measured
+   3e-4..3e-3 m/s parked at a pole) and far below anything a player flies (the
+   slowest apoapsis speed inside Kerbin's SoI is ~17 m/s). NOT the aero's
+   kAoAFlowFloor wearing the same hat -- different noise; do not fold together. */
 inline bool conicSpeedOk(double speed) {
     return std::isfinite(speed) && speed >= kConicSpeedFloor;
 }
@@ -191,11 +167,9 @@ inline bool conicPrograde(const glm::dvec3 &marker_vel, glm::dvec3 &dir) {
 }
 
 /* The FLIGHT-PATH angle: the conic's velocity over its own local horizontal, rad,
-   + = climbing (#675). It is the gamma that h = r |v| sin(gamma) speaks of a comment
-   below, and the one the ascent law steers -- taken from the state, so no reader's
-   frame can change it. NaN when the state has no velocity to have an angle through,
-   which is conicSpeedOk's answer and not a new floor. |radial| <= |v|, so the two
-   bounds only absorb rounding. */
+   + = climbing (#675) -- the gamma of h = r |v| sin(gamma), taken from the state
+   so no reader's frame can change it. NaN when the state has no velocity
+   (conicSpeedOk's answer, not a new floor); the asin bounds only absorb rounding. */
 inline double flightPathAngle(const OrbitElements &o) {
     if(!conicSpeedOk(o.speed)) { return std::nan(""); }
     const double s = o.radial_vel / o.speed;
@@ -205,56 +179,23 @@ inline double flightPathAngle(const OrbitElements &o) {
     return std::asin(s);
 }
 
-/* A PLANE needs its own floor, because |h| is not a speed. h = cross(pos, vel) has
-   magnitude r |v| sin(gamma), gamma the flight path angle, so a near-radial state
-   clears kConicSpeedFloor many times over while sin(gamma) collapses: the "plane" is
-   then the heading of the last sideways cm/s, and its unit normal reverses between
-   frames (#900, measured on a vertical climb off a pole pad -- the 870 fixture's,
-   since no shipped pad stands at a pole: #1007 moved Kerbin's off lat 90, #1063
-   deleted it, #1133 brought it back at 88.8 deg -- 10 of 27
-   consecutive targets jumped more than 90 deg, the worst 174 deg, while |v| ran
-   6.9 .. 21.3 m/s).
-   The quantity to bound is therefore h / r, the TANGENTIAL speed: m/s whatever the
-   conic's scale, and it is bounded above by |v|, so a state that passes this passes
-   conicSpeedOk too (see the static_assert below -- render.cpp relies on that when it
-   asks both). Both ends measured, the way #870 bracketed the speed:
-     -- refuse: 6.8e-4 m/s on the pad, and 1.4e-2 .. 7.6e-2 through the vertical climb
-        above (which is why reusing kConicSpeedFloor unchanged would NOT work);
-     -- keep: at apoapsis h/r IS the speed. Taking each shipped body's own sphere of
-        influence (system.cpp's law, with inertialSoi's lift) as the apoapsis and its
-        surface as the periapsis -- the slowest tangential speed a conic bound to that
-        body reaches -- the worst in the shipped ksp_system is Eeloo at 1.48 m/s
-        (Gilly 3.0, Pol 7.5, Kerbin 24.4), so the floor sits 15x under the tightest
-        one. Star-centred beds are three orders higher (heli-earth: 2.98e4).
-   It is ABSOLUTE on purpose, for two reasons. The scale-free-looking alternative --
-   bound sin(gamma) = h / (r |v|) instead -- refuses states whose plane is perfectly
-   real: a reentry corridor at 3 km/s and 2 deg off radial has sin(gamma) = 0.035 and
-   h/r = 105 m/s, and it has every right to a normal. And the noise this floor is
-   clearing belongs to the CONTACT INTEGRATOR, not to the body: the residue measured on
-   Kerbin's pad is millimetres-per-second whether the body is Kerbin or a cobblestone,
-   which is why a rate rather than a fraction of the local circular speed is the right
-   shape.
-   Where that honesty bites: solar_system.json's "2020 CD3" has radius 0.45 m and
-   mu 4.8e-8, so a circular orbit at its own sphere of influence runs 6e-7 m/s --
-   below the integrator's residue, i.e. there is no measurable plane there to keep, and
-   #870's kConicSpeedFloor already refuses prograde on that body for the same reason.
-   The floors are consistent with each other; whether "resting on the ground" should
-   gate them instead of a magnitude is #893's question, and it wants one answer for
-   both. */
+/* A PLANE needs its own floor: |h| is not a speed (h = r |v| sin(gamma)), so a
+   near-radial state clears the speed floor while the "plane" is noise reversing
+   between frames (#900). Bound h/r, the TANGENTIAL speed: <= |v|, so passing
+   this passes conicSpeedOk (render.cpp asks both and relies on that). ABSOLUTE
+   on purpose -- the noise is the contact integrator's residue, not the body's. */
 inline constexpr double kConicNormalFloor = 10 * kConicSpeedFloor;   // m/s of tangential speed
 static_assert(kConicNormalFloor >= kConicSpeedFloor,
               "h/r <= |v|, so the plane floor must sit at or above the speed floor or "
               "the speed gate stops meaning anything next to a plane gate (render.cpp "
               "asks both and reads the plane one as the stronger)");
 
-/* Does this state have an orbital plane at all, from the two magnitudes the elements
-   already carry? render.cpp's marker asked `dot(h_hat, h_hat) > 0.5` and the ascent row
-   asked `ang_momentum > 0.0`; orbit.h makes h_hat exactly unit or exactly zero, so both
-   were tests for exactly zero, which is not where the noise starts (#900). Those were
-   the two that gate a FLIGHT control and its readout; the plane the overlay draws,
-   orbitPlaneAngles()/orbitNodePoints(), [orbinfo]'s inc/lan and the orbit-sample cache
-   key still ask their own exactly-zero questions, so a row can print `nrm=-` beside a
-   confident `inc=` and `ticks=drawn` (filed; #893's display half). */
+/* Does this state have an orbital plane at all? The old exactly-zero gates
+   (`dot(h_hat,h_hat) > 0.5`, `ang_momentum > 0`) are not where the noise starts
+   (#900). Only flight controls and their readouts ask conicNormalOk; the plane
+   overlay, orbitPlaneAngles()/orbitNodePoints(), [orbinfo]'s inc/lan and the
+   orbit-sample cache key still ask their own zero questions, so a row can print
+   `nrm=-` beside a confident `inc=` (#893's display half). */
 inline bool conicNormalOk(double h_mag, double r) {
     return std::isfinite(h_mag) && std::isfinite(r) && r > 0.0
            && h_mag / r >= kConicNormalFloor;
@@ -303,31 +244,20 @@ struct PlaneAngles {
 
 /* Inc / LAN / argp / LPe of an orbit measured IN a reference plane. Textbook
    right-handed: node = n_hat x h_hat is the ASCENDING node, and the periapsis
-   angle opens from that node about h_hat. tests/test_railangles.cpp
-   round-trips the shipped system angles through this (#171).
-
-   Three "undefined" flags, one per failure mode, since the UI dashes each:
-   - lon_ok: the reference's zero direction must lie IN the plane (projected,
-     so a slightly off x_hat0 works; 0.44 is a ~26 deg cone).
-   - node_ok: |n_hat x h_hat| == sin(inc) must clear 1e-6. An in-game h
-     carries ~1e-8 of noise, so a genuinely equatorial orbit would otherwise
-     print a random LAN with full confidence. It says nothing about lon_ok: a
-     plane with no chosen zero longitude (the map's Target-orbit slot) still
-     HAS a node line -- the overlay marks it -- there is just no longitude to
-     read off it, so a caller printing LAN needs BOTH flags.
-   - lpe_ok: the printed value is the periapsis DIRECTION, noise-dominated
-     once e drops to ~1e-4; below it the window dashes LPe, as it dashes
-     ApT/PeT for a near-circular orbit.
-   LPe survives a degenerate node: an orbit in the plane still has a periapsis
-   POINTING somewhere, and its longitude is what the rails author as
-   lon_asc_node + arg_peri for a coplanar body. */
+   angle opens from it about h_hat (#171). Three "undefined" flags, one per
+   failure mode, since the UI dashes each: lon_ok -- the reference's zero
+   direction must lie IN the plane (0.44 projected is a ~26 deg cone); node_ok --
+   |n_hat x h_hat| must clear 1e-6, else an equatorial orbit with real h's ~1e-8
+   noise prints a confident random LAN (says nothing about lon_ok; a caller
+   printing LAN needs BOTH); lpe_ok -- the periapsis DIRECTION is noise-dominated
+   once e drops to ~1e-4. LPe survives a degenerate node: an in-plane orbit still
+   has a periapsis POINTING somewhere. */
 inline PlaneAngles orbitPlaneAngles(const OrbitElements &o, const RefPlane &ref) {
     PlaneAngles p;
     if(glm::dot(o.h_hat, o.h_hat) < 0.5) { return p; }   // radial / degenerate state
     p.inc = acosUnit(glm::dot(o.h_hat, ref.n_hat));   // both unit by construction
-    /* Same convention as the angles below: n_hat x h_hat is the ASCENDING node.
-       Computed before the has_zero gate because the node line belongs to the
-       pair of planes, not to the longitude measured along it. */
+    /* n_hat x h_hat is the ASCENDING node. Computed before the has_zero gate:
+       the node line belongs to the pair of planes, not the longitude along it. */
     const glm::dvec3 node = glm::cross(ref.n_hat, o.h_hat);
     const double node_len = glm::length(node);
     p.node_ok = node_len > 1e-6;
@@ -362,26 +292,20 @@ inline PlaneAngles orbitPlaneAngles(const OrbitElements &o, const RefPlane &ref)
     return p;
 }
 
-/* Which of the two crossings orbitNodePoints filled. An ellipse reaches both --
-   |e_vec . d_hat| <= e < 1 -- but an escape can cross a plane on the way out and
-   never come back: the other node direction gives a NEGATIVE radius, i.e. the
-   branch the conic does not trace. Drawing the crossing that does exist beats
-   drawing neither. */
+/* Which of the two crossings orbitNodePoints filled. An ellipse reaches both,
+   but an escape can cross the plane once and never come back: the other node
+   direction gives a NEGATIVE radius, the branch the conic does not trace.
+   Drawing the crossing that does exist beats drawing neither. */
 inline constexpr int kNodeAn = 1;
 inline constexpr int kNodeDn = 2;
 
-/* Where an orbit crosses a reference plane: AN is the crossing northbound
-   across n_hat (the same ascending-node direction as orbitPlaneAngles), DN the
-   other end of that line. Vector form, so it needs no argument of periapsis and
-   stays valid for a circular or hyperbolic conic: the radius along an in-plane
-   direction d_hat is h^2 / (mu * (1 + e_vec . d_hat)), where e_vec is the
-   eccentricity VECTOR -- e times ecc_dir, not ecc_dir alone. The scale is the
-   whole point: a near-circular orbit's ecc_dir is pure noise of unit length, so
-   dropping e would put its crossings at wildly different radii (the e2e map dump
-   caught exactly that).
-   0 when the orbit lies IN the plane -- the same sin(inc) > 1e-6 gate as
-   PlaneAngles::node_ok, so a drawn marker and a dashed LAN can never disagree --
-   or for a radial state. Both points are in the frame the state came from. */
+/* Where an orbit crosses a reference plane: AN is the northbound crossing
+   (the ascending node, same direction as orbitPlaneAngles), DN the other end.
+   Radius along in-plane d_hat is h^2 / (mu * (1 + e_vec . d_hat)) with e_vec the
+   ECCENTRICITY VECTOR -- dropping e would put a near-circular orbit's noise
+   direction at wildly wrong radii. 0 when the orbit lies IN the plane (the same
+   1e-6 gate as PlaneAngles::node_ok, so marker and dashed LAN never disagree)
+   or for a radial state. Points are in the frame the state came from. */
 inline int orbitNodePoints(const OrbitElements &o, const glm::dvec3 &plane_n,
                            double mu, glm::dvec3 &an, glm::dvec3 &dn) {
     // A non-unit normal scales node_len by |plane_n|, which silently detaches
@@ -413,11 +337,9 @@ inline int orbitNodePoints(const OrbitElements &o, const glm::dvec3 &plane_n,
 }
 
 /* Orthonormal tangent basis (u, v) of the plane with unit normal n_hat, for
-   DRAWING a plane: u x v == n_hat. `pin` (a direction; zero = no preference)
-   is projected into the plane and becomes u, so pinning two planes' bases to
-   their shared node line puts a vertex of each ring ON the crossings. A pin
-   parallel to n_hat projects to nothing and falls back to an arbitrary axis.
-   tests/test_orbit.cpp pins the handedness and both fallbacks. */
+   DRAWING a plane: u x v == n_hat. `pin` (zero = no preference) is projected
+   into the plane and becomes u; a pin parallel to n_hat projects to nothing and
+   falls back to an arbitrary axis. tests/test_orbit.cpp pins handedness/fallbacks. */
 inline void planeTangentBasis(const glm::dvec3 &n_hat, const glm::dvec3 &pin,
                               glm::dvec3 &u, glm::dvec3 &v) {
     // A non-unit normal would scale the basis instead of rotating it, so the
@@ -461,11 +383,10 @@ inline void propagateKepler(glm::dvec3 pos0, glm::dvec3 vel0,
     const double vr0 = glm::dot(pos0, vel0) / r0;   // radial speed, + = receding
     const double alpha = 2.0 / r0 - v0_2 / mu;      // 1/a; negative on hyperbolic
 
-    /* Hyperbolic (a < 0): solve in the anomaly H, not the universal chi --
-       Stumpff C/S take the cosh/sinh branch and overflow past |z|~5e5 on the
-       Newton seed, while H grows only as log r. Working in dH avoids the
-       catastrophic cancellation of M = M0 + n dt on a long reverse coast
-       near e ~ 1. */
+    /* Hyperbolic (a < 0): solve in anomaly H, not the universal chi -- Stumpff
+       C/S take the cosh/sinh branch and overflow past |z|~5e5 on the Newton
+       seed, while H grows only as log r. Working in dH avoids M = M0 + n dt
+       cancellation on a long reverse coast near e ~ 1. */
     if(alpha < 0.0) {
         const double a_abs = -1.0 / alpha;
         const glm::dvec3 hvec = glm::cross(pos0, vel0);
@@ -553,10 +474,10 @@ inline void propagateKepler(glm::dvec3 pos0, glm::dvec3 vel0,
         if(dt == 0.0) { pos = pos0; vel = vel0; return; }
     }
 
-    /* Newton on the universal Kepler equation (Bate, Mueller & White).
-       Can miss near a zero of C(z): dF flattens, the step overshoots and
-       the iteration oscillates. F is strictly increasing with a unique
-       root, so the bisection fallback below always recovers it. */
+    /* Newton on the universal Kepler equation (Bate, Mueller & White). Can
+       miss near a zero of C(z): dF flattens, the step overshoots, the iteration
+       oscillates. F is strictly increasing with a unique root, so the bisection
+       fallback below always recovers it. */
     const double sqrt_mu = sqrt(mu);
     const double target = sqrt_mu * dt;
     const double k1 = r0 * vr0 / sqrt_mu;   // 0 at an apsis
@@ -608,20 +529,11 @@ inline void propagateKepler(glm::dvec3 pos0, glm::dvec3 vel0,
     vel = fdot * pos0 + gdot * vel0;
 }
 
-/* The ATTITUDE half of a rail hop (#1056), sitting beside propagateKepler's pos/vel
-   half because a rail tick has exactly these two halves. A coasting hull keeps
-   turning, so over `step` it goes round by |omega| * step about omega itself: ONE
-   exponential hop rather than the substep loop's 1/60 s rotations added up, which is
-   what makes it stable at a warp-sized step (500 s at 10000x, i.e. tens of radians).
-   `orient` is park-frame axes expressed in the frame the conic lives in and `omega` is
-   in that same frame -- the rails' inertial node, which Vehicle::railAdvance() asserts
-   for a COASTING hull (frame->omega_total == 0; the frozen park returns before that
-   assert and never hops) -- so the turn pre-multiplies: it happens in that frame,
-   not in the hull's.
-   What is NOT modelled is torque-free PRECECTION: for a hull whose three principal
-   moments differ, omega itself wanders (about the conserved L) while the hull turns.
-   This keeps omega fixed, so a parked tumble keeps its axis -- the same approximation
-   #1042 recorded on rail_omega, and the heading is the half a player can see. */
+/* The ATTITUDE half of a rail hop (#1056): a coasting hull turns by |omega| *
+   step over `step` -- ONE exponential hop, stable at warp-sized steps. `orient`
+   and `omega` are both in the conic's frame (Vehicle::railAdvance() asserts
+   omega_total == 0 for a coasting hull), so the turn pre-multiplies. NOT
+   modelled: torque-free precession -- omega stays fixed, as #1042 recorded. */
 inline glm::dmat3 advanceRailOrient(const glm::dmat3 &orient, const glm::dvec3 &omega,
                                     const double step) {
     const double rate = glm::length(omega);
@@ -632,12 +544,10 @@ inline glm::dmat3 advanceRailOrient(const glm::dmat3 &orient, const glm::dvec3 &
 }
 
 /* Epoch state from elements, in the BODY-RAIL convention: orbital plane = XZ
-   (normal +Y), prograde = +Y x r_hat = INCREASING rail longitude atan2(-z, x).
-   arg_peri and true_anomaly are physical angles, un-negated (#146): the body
-   sits at longitude arg_peri + true_anomaly, hence the -sin(phi) below, and
-   the radial term keeps its textbook sign. Plane tilt is NOT applied here --
-   the frame's orient carries it.
-   a > 0, 0 <= e < 1 (bodies don't escape). Returns false on bad input. */
+   (normal +Y), prograde = INCREASING rail longitude atan2(-z, x). arg_peri and
+   true_anomaly are physical angles, un-negated (#146) -- the body sits at
+   longitude arg_peri + true_anomaly. Plane tilt is NOT applied: the frame's
+   orient carries it. a > 0, 0 <= e < 1 (bodies don't escape); false on bad input. */
 inline bool railStateFromElements(double a, double e,
                                   double arg_peri, double true_anomaly,
                                   double mu,
@@ -660,10 +570,9 @@ inline bool railStateFromElements(double a, double e,
     return true;
 }
 
-/* Rotation by `a` about +Y in the rail convention: rail longitude is
-   atan2(-z, x) and prograde motion sweeps it UP, so authored angles go in
-   un-negated (#146). The ONE spelling, shared by the system loader and orbital
-   buildings. */
+/* Rotation by `a` about +Y in the rail convention: longitude is atan2(-z, x)
+   and prograde motion sweeps it UP, so authored angles go in un-negated (#146).
+   The ONE spelling, shared by the system loader and orbital buildings. */
 inline glm::dmat3 railAz(double a) {
     const double c = std::cos(a), s = std::sin(a);
     return glm::dmat3(glm::dvec3(c, 0.0, -s),

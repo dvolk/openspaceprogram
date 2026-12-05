@@ -43,11 +43,9 @@ VabAsset &vabAsset(const PartDef *def) {
     if(m != nullptr && m->vs != nullptr && m->num_vertices >= 3) {
         a.hull = new btConvexHullShape(m->vs, (int)m->num_vertices,
                                        3 * sizeof(double));
-        /* Zero, and explicitly so: Bullet's default convex margin is 0.04
-           and its convex raycast reports the hit on the shape INFLATED by
-           that margin, which would float a surface-attached part off the
-           parent's skin by exactly the margin. These hulls are only ever
-           raycast, so the skin buys nothing. */
+        /* Zero, explicitly: Bullet's default 0.04 margin inflates the convex
+           raycast hit, floating a surface-attached part off the parent's skin
+           by exactly the margin. These hulls are only ever raycast. */
         a.hull->setMargin(0.0);
         a.obj = new btCollisionObject();
         a.obj->setCollisionShape(a.hull);
@@ -61,13 +59,11 @@ btTransform toBt(const glm::dmat4 &m) {
     return t;
 }
 
-/* Which of the child's stack ends mates the parent node that points parentDir.
-   flip=false: the end pointing BACK at the parent, so the child stands on it --
-   a through-stack, and what a tank on a capsule wants. flip=true: the end
-   pointing the SAME way, so the solver turns the child end over end and the two
-   free ends face each other (#1151), which is what a docking port onto a
-   docking port wants. A part with one stack end answers the same both ways;
-   callers that offer the choice compare the two. */
+/* Which of the child's stack ends mates the parent node pointing parentDir.
+   flip=false: the end pointing BACK at the parent (a through-stack -- a tank on
+   a capsule). flip=true: the end pointing the SAME way, so the solver turns the
+   child end over end and the free ends face each other (#1151 -- a port onto a
+   port). One-ended parts answer the same both ways. */
 const Node *bestMatingChildNode(const PartDef &child, const glm::dvec3 &parentDir,
                                 bool flip) {
     const Node *best = nullptr;
@@ -102,20 +98,14 @@ std::string nextBuildId(const BuildShip &bs, const std::string &base, int &n) {
 
 } // namespace
 
-/* Where part <id> can be CLICKED, for --ui-focus. The spiral in aimAtPoint is
-   load-bearing, not decoration: tanker's part 1 projects to 960,540 from the
-   default VAB view and the pick there returns part 3, so the projection alone
-   would aim a click at the wrong part. uiWindowAtPixel supplies the other half of
-   "clickable" (see UiCoverTest in pick.h).
+/* Where part <id> can be CLICKED, for --ui-focus: a pixel where the REAL pick
+   lands on that part (the projection alone aims at the wrong part sometimes;
+   uiWindowAtPixel supplies the other half of "clickable", pick.h's UiCoverTest).
 
-   "PART#NODE" aims at a stack NODE instead (the '#' because '/' already means
-   SHIP/PART, see events.cpp). A part's mount origin is not where its nodes are: a
-   2 m port's stack ports sit 0.125 m off its origin, which at the editor's framing
-   is inside the 24 px the node branch of vabUpdateHover asks for, so a scripted
-   placement fell through to the surface branch and never reached the rule that
-   turns a port over when it is armed over another port (#1151, unpinnable until
-   #1245). The verify asks both pickers because the hover resolves a node only
-   after it has hit a part. */
+   "PART#NODE" aims at a stack NODE ('#' because '/' means SHIP/PART). A part's
+   mount origin is not where its nodes are, so the node branch verify asks BOTH
+   pickers -- hover resolves a node only after it has hit a part (#1151,
+   unpinnable until #1245). */
 std::string vabAimAtPart(Game &g, const std::string &spec, double &sx, double &sy) {
     if(!sceneIs(g, SceneId::Vab)) { return "not in the VAB editor"; }
     const size_t hash = spec.find('#');
@@ -408,12 +398,10 @@ int vabPlace(Game &g) {
     g.vab.ghostRoll = 0.0;   // the next placement starts unrolled
     g.vab.ghostFlipArm.clear();   // ... and with the auto flip rule, not a held #1151 choice
     g.vab.ghostClones.clear();
-    /* Name the edge the click made, in the ids the ship file will carry. The two
-       node ids say which way round the child went -- port.top <-> port.top is
-       nose to nose and becomes a dock (Vehicle::noteAuthoredDockSeams), port.top
-       <-> port.bottom is one long adapter -- so a case can pin the flip without
-       reading a pose. fflush like every other [vab] line: stdout is a
-       block-buffered pipe under the harness. */
+    /* Name the edge the click made, in the ids the ship file will carry:
+       port.top <-> port.top is nose to nose (a dock), port.top <-> port.bottom
+       one long adapter -- so a case can pin the flip without reading a pose.
+       fflush like every [vab] line: stdout is block-buffered under the harness. */
     if(np.parent < 0) {
         /* The empty-build case: there is no edge, so there are no node ids to
            name. Printing an empty "stack <->" here would be the log lying about
@@ -453,12 +441,10 @@ void vabRotate(Game &g, double deltaDeg) {
 }
 
 /* #1151: flip WHICH of the part's stack ends mates, so a docking port can face
-   another port instead of standing on it. Poses are derived from the edge, so the
-   whole subtree turns with it -- the "parts added to a flipped part should be
-   flipped too" half of the request comes free and needs no separate state.
-   On a pending ghost it only moves the preview (vabUpdate re-solves the hover next
-   frame); on a placed part it rewrites the edge and re-solves. A surface edge has
-   no ends to choose between, and says so rather than doing nothing silently. */
+   another port instead of standing on it. Poses derive from the edge, so the
+   whole subtree turns with it -- no separate state. On a pending ghost it only
+   moves the preview; on a placed part it rewrites the edge and re-solves. A
+   surface edge says so rather than doing nothing silently. */
 void vabFlipPart(Game &g, int idx) {
     if(idx < 0 || (size_t)idx >= g.vab.build.parts.size()) {
         g.toast("Nothing selected to flip");
@@ -507,8 +493,7 @@ void vabFlipPart(Game &g, int idx) {
 
 /* 'z': the ghost first (the part is still in the player's hand), otherwise the
    selected part. A ghost owns the flip because a placed part's edge is already
-   written, and the two are never both meaningful: the ghost only exists while a
-   part is armed for placing. */
+   written; the two are never both meaningful. */
 void vabFlip(Game &g) {
     if(g.vab.ghostValid && !g.vab.ghostSurface && !g.vab.ghostRoot) {
         g.vab.ghostFlip = !g.vab.ghostFlip;
@@ -539,11 +524,10 @@ void vabLinkClick(Game &g) {
         return;   // empty space: stay in link mode, keep waiting
     }
     const BuildPart &bp = g.vab.build.parts[(size_t)g.vab.hover];
-    /* Name the part each click took. The source already says so in its toast,
-       but the destination's only output is the RESULT -- and a refusal prints
-       the loop that already existed, not the part just clicked -- so a test
-       could aim the destination at any part at all and still pass (246).
-       hover only comes from pickVabPart, which skips a part with no def. */
+    /* Name the part each click took: the destination's only other output is the
+       RESULT, and a refusal prints the pre-existing loop, not the part just
+       clicked -- without this a test could aim the destination at any part and
+       still pass (246). hover only comes from pickVabPart (skips no-def parts). */
     printf("[vab] link %s %s\n",
            g.vab.linkFromId.empty() ? "src" : "dest", bp.id.c_str());
     fflush(stdout);
@@ -552,11 +536,11 @@ void vabLinkClick(Game &g) {
         g.toast("Link source: %s -- now click the destination", bp.id.c_str());
         return;
     }
-    /* The source was picked on an EARLIER click, and Del/X can have removed it
-       since (link mode outlives a delete). A link from a part that is no longer
-       in the build feeds nothing -- toShipDef drops it quietly -- and no loop
-       check can ever see it, so drop the pick rather than author a ghost. The
-       destination click still stands, so stay in link mode. */
+    /* The source was picked on an EARLIER click and Del/X can have removed it
+       since (link mode outlives a delete): a link from a gone part feeds
+       nothing -- toShipDef drops it quietly and no loop check can see it -- so
+       drop the pick rather than author a ghost. Stay in link mode; the
+       destination click still stands. */
     if(buildPartById(g, g.vab.linkFromId) == nullptr) {
         g.toast("The link source is gone -- click it again");
         g.vab.linkFromId.clear();
@@ -582,14 +566,12 @@ void vabLinkClick(Game &g) {
         g.vab.linkFromId.clear();
         return;
     }
-    /* A loop cannot drain, so build_ship throws on one -- at launch, inside a
-       UI handler, where the player has no undo. Refuse it HERE instead, where
-       the build is still on the table and the pair they clicked is the thing to
-       change. Checked over fuel GROUPS, exactly as build_ship groups them, so a
-       link this accepts cannot turn into a launch-time throw (#291).
-       Two refusals, two sentences: a def loaded off disk can arrive already
-       looping, and naming THAT loop blames the player for a link they did not
-       just make -- and would refuse every later click with the wrong reason. */
+    /* A loop cannot drain, so build_ship throws on one -- at launch, inside a UI
+       handler, with no undo. Refuse HERE instead, checked over fuel GROUPS
+       exactly as build_ship groups them, so an accepted link cannot become a
+       launch-time throw (#291). Two refusals, two sentences: a def loaded off
+       disk can arrive already looping, and naming THAT loop blames the player
+       for a link they did not just make. */
     const std::string existing = g.vab.build.fuelLinkLoop();
     if(!existing.empty()) {
         printf("[vab] fuel link refused: the design already loops: %s\n",
@@ -682,15 +664,12 @@ void vabDetachSelected(Game &g) {
     g.toast("Detached %s (+%d) to Subassemblies", rootId.c_str(), n - 1);
 }
 
-/* Take the newest staging edit back (#1013) -- labels, and all of one edit at once, since
-   half a renumber is not a thing the player meant to undo. The pure half (staging.cpp)
-   reconciles rather than overwriting: a part deleted since the edit stays gone, and a part
-   whose label moved since the edit stays where it is, each named in its own toast. A label
-   that disagrees with the entry means the entry describes a build that no longer exists,
-   and inventing a number for it is how an undo starts destroying work.
-
-   No redo, deliberately: autoStage is deterministic, so taking its plan back and pressing
-   Auto-stage again IS the redo, and a single retype is still a retype. */
+/* Take the newest staging edit back (#1013) -- labels, and all of one edit at
+   once, since half a renumber is not what the player meant to undo. The pure
+   half (staging.cpp) reconciles rather than overwrites: a part deleted or
+   relabelled since the edit stays as it is, each named in its own toast. No
+   redo, deliberately: autoStage is deterministic, so re-pressing Auto-stage IS
+   the redo. */
 void vabUndoStaging(Game &g) {
     if(g.vab.stagingUndo.empty()) {
         printf("[vab] undo: nothing to take back\n");
@@ -710,10 +689,9 @@ void vabUndoStaging(Game &g) {
                (int)(notes.size() - shown));
     }
     fflush(stdout);
-    /* The names do NOT reach the banner: each one runs to ~95 characters, wider than the
-       screen in the toast font -- the defect #1027 fixed on the Auto-stage side -- and a part
-       id shown for three seconds is not actionable. The count is: part of the edit did not
-       come back. */
+    /* The names do NOT reach the banner: ~95 characters each is wider than the
+       screen (#1027) and a part id shown for three seconds is not actionable.
+       The count is: part of the edit did not come back. */
     if(!notes.empty()) {
         g.toast("Undo: %d part%s back -- %d left as they are", back, back == 1 ? "" : "s",
                 (int)notes.size());
@@ -863,12 +841,11 @@ bool vabLoad(Game &g, const char *name) {
     forgetBuildTargets(g);
     vabAimCamera(g);
     snprintf(g.vab.saveName, sizeof(g.vab.saveName), "%s", stem.c_str());
-    /* A design on disk holds no people (crew stands on the pad), and loading it
-       replaces every part in the build, so the seats the player named belong to
-       parts that are no longer here. Say so: the next launch falls back to the
-       pad's line, and a player who named a crew cannot otherwise see the choice
-       go (issue #288). Do NOT claim the loaded design has no seats -- it may have
-       plenty, just not these ones. */
+    /* A design on disk holds no people (crew stands on the pad), and loading
+       replaces every part, so the named seats belong to parts no longer here.
+       Say so: the next launch falls back to the pad's line, and a player who
+       named a crew cannot otherwise see the choice go (#288). Do NOT claim the
+       loaded design has no seats -- it may have plenty, just not these ones. */
     if(droppedSeats > 0) {
         printf("[vab] dropped %d seat assignment(s): the loaded design replaced "
                "the parts they name\n", droppedSeats);
@@ -943,13 +920,11 @@ void vabLaunch(Game &g) {
                    blocker->displayName().c_str(), site->id.c_str());
             fflush(stdout);
             /* Deferred by construction: the card answers on a later frame, so
-               the callback re-finds the occupant and re-resolves the site by
-               ID instead of holding this pointer -- and the BODY by NAME, which
-               the same rule requires (game.h: a Question callback captures
-               identity, never a pointer). Holding hb segfaults when a system
-               switch while the card is up frees it. ui_remove_vehicle's own
-               guards (crew aboard, last ship) do the refusing. A crew policy
-               for pad clearing is the open half of #231. */
+               the callback re-finds the occupant and resolves the site by ID
+               and the BODY by NAME -- a Question callback captures identity,
+               never a pointer (game.h); holding hb segfaults when a system
+               switch frees it. ui_remove_vehicle's own guards do the refusing;
+               crew policy for pad clearing is the open half of #231. */
             const std::string padName = hb->name;
             std::string siteId = site->id;
             g.ask(blocker->displayName() + " is standing on " + site->display_name
@@ -957,13 +932,10 @@ void vabLaunch(Game &g) {
                   {"Clear the pad", "Cancel"},
                   [&g, padName, siteId](int choice) {
                 if(choice != 0) { return; }
-                /* Both lookups are total here, and that is an invariant rather
-                   than a hope: a card cannot outlive the world it was asked in,
-                   because every teardown drops it (clearEphemeralState, #304)
-                   and a system switch always runs a teardown. So the body and
-                   the site this callback named are still the ones that asked --
-                   tests/test_hooks.cpp pins the drop, and the toasts that used
-                   to sit on these two nulls were dead code. */
+                /* Both lookups are total as an INVARIANT, not a hope: every
+                   teardown drops a card (clearEphemeralState, #304) and a
+                   system switch always tears down, so the named body and site
+                   are still the ones that asked (tests/test_hooks.cpp pins it). */
                 TerrainBody *padBody = g.sys.find(padName);
                 assert(padBody != nullptr
                        && "a Question outlived the system it was asked in");
@@ -980,11 +952,9 @@ void vabLaunch(Game &g) {
             return;
         }
     }
-    /* A kerbal-rooted build is a PERSON, and a person is one part (part.h). The
-       palette hides kerbal parts, so this only bites a def loaded from a file
-       (--vab, the VAB's load). Guard rather than throw: place_vehicle_def's
-       throw would land inside a UI handler, and a launch is something the player
-       can undo by editing the build. */
+    /* A kerbal-rooted build is a PERSON, and a person is one part (part.h).
+       Only bites a def loaded from a file. Guard rather than throw:
+       place_vehicle_def's throw would land inside a UI handler. */
     if(!kerbalDefConsistent(def)) {
         printf("[vab] launch refused: '%s' is kerbal-rooted but has %d parts\n",
                def.name.c_str(), (int)def.parts.size());
@@ -1006,13 +976,10 @@ void vabLaunch(Game &g) {
             return;
         }
     }
-    /* defPath "": the ship was built in memory -- no file to respawn from.
-       build_ship throws on a data bug the build can still be holding (a
-       fuel-link loop: vabLinkClick refuses to author one, a def loaded off disk
-       may already contain one). place_vehicle_def frees the half-built vehicle
-       and rethrows, so the build and the crew plan are untouched -- report it
-       the way vabLoad does rather than letting a throw land in an imgui handler,
-       which is a SIGABRT and a lost game (#291). */
+    /* defPath "": built in memory -- no file to respawn from. build_ship throws
+       on a data bug the build can still be holding (a fuel-link loop). It frees
+       the half-built vehicle and rethrows, so the build and crew plan survive --
+       report it rather than let a throw land in an imgui handler (#291). */
     Vehicle *v = nullptr;
     try {
         v = place_vehicle_def(g, def, "", def.name, hb, sc, site);
@@ -1027,12 +994,11 @@ void vabLaunch(Game &g) {
     // Crew, after the reposition so the ship is where the player launched it
     // before the roster is consulted.
     if(pickedCrew) {
-        /* Every named person, in their named seat -- and NOTHING else fills.
-           An unassigned seat flies empty: the player chose the crew, so the
-           FIFO line stays on the pad. A build part keeps its id through
-           toShipDef -> build_ship (vehicle.cpp), which is what makes the
-           partId key survive here. A slot named EMPTY (profileId 0) is skipped
-           rather than dropped from the list, so it stays a choice (issue #287). */
+        /* Every named person, in their named seat -- and NOTHING else fills: an
+           unassigned seat flies empty, the FIFO line stays on the pad. The
+           partId key survives toShipDef -> build_ship (vehicle.cpp). A slot
+           named EMPTY (profileId 0) is skipped, not dropped, so it stays a
+           choice (#287). */
         for(const VabState::SeatAssign &a : g.vab.seatAssigns) {
             if(a.profileId == 0) { continue; }
             size_t pi = (size_t)-1;
@@ -1086,9 +1052,9 @@ bool seatExists(const Game &g, const std::string &partId, int slot) {
 }  // namespace
 
 /* Name a seat, or empty it. profileId 0 is a CHOICE and is stored, not erased:
-   the list being non-empty is what tells vabLaunch the player chose the crew
-   (game.h), so erasing the last entry would turn "nobody in this seat" back
-   into "never asked" and put the pad's FIFO line aboard. */
+   a non-empty list is what tells vabLaunch the player chose the crew, so
+   erasing the last entry would turn "nobody in this seat" into "never asked"
+   and put the pad's FIFO line aboard. */
 bool vabAssignSeat(Game &g, const std::string &partId, int slot,
                    uint64_t profileId) {
     if(!seatExists(g, partId, slot)) { return false; }
@@ -1149,13 +1115,12 @@ std::string vabSeatProblem(const Game &g) {
         });
 }
 
-/* One part, one selection. The panel's controls (rotate / stage / Detach /
-   Delete) act on g.vab.selected, so a right-click that opens a part window moves
-   the edit target too: otherwise the screen shows one part's identity card while
-   the buttons edit another. Printing the pick is what makes a 3D pick assertable
-   -- the panel's "selected: <id> (<label>)" line is plain imgui Text, which reaches
-   --ui-list only through uiText (#601), so a case aiming a pick at a part could not
-   otherwise tell whether it hit the part it meant (#311). */
+/* One part, one selection: the panel's controls act on g.vab.selected, so a
+   right-click that opens a part window moves the edit target too -- otherwise
+   the screen shows one part's card while the buttons edit another. Printing the
+   pick makes a 3D pick assertable: the panel's "selected:" line reaches
+   --ui-list only through uiText (#601), so a case could not otherwise tell what
+   it hit (#311). */
 static void vabSelect(Game &g, int idx) {
     g.vab.selected = idx;
     g.vab.linkSel = -1;   // the two selections are exclusive
@@ -1175,12 +1140,10 @@ void vabOpenPartWindow(Game &g, int partIdx, int px, int py) {
     g.vab.partWinMx = px;
     g.vab.partWinMy = py;
     g.vab.partWinPlaced = false;   // place it next to the click on the first draw
-    /* The dossier's stat rows go through uiText (#601), so --ui-list prints them
-       with their values and vab/306 pins the figures off the screen. This line is
-       the other face: what the window DECIDED the part carries, in log-style
-       short names as --fuel-log prints them (kResources, shipdef.h #334). A case
-       that wants the window's spelling pins the rows; one that wants the
-       loader's pins this. */
+    /* The dossier's stat rows reach --ui-list through uiText (#601) and vab/306
+       pins the figures off the screen. This line is the other face: what the
+       window DECIDED the part carries, in log-style short names (kResources,
+       shipdef.h #334). */
     char res[200];
     res[0] = '\0';
     size_t used = 0;
@@ -1210,13 +1173,10 @@ void vabPickPart(Game &g, int px, int py) {
     vabSelect(g, idx);
 }
 
-/* The build's enclosing box, in the build frame, from the real mesh extents.
-   A rotated box is not a box, so the eight corners go over the min/max -- taking
-   the part origin plus a radius would under-frame a winged hull, which is what
-   the pair of views below and the editor's own aim both need to get right.
-   Out: the box's centre and its half-extents. A picture along a known axis wants
-   those extents; the turntable, which can spin into any silhouette, wants the
-   sphere around them. */
+/* The build's enclosing box, in the build frame, from the real mesh extents: a
+   rotated box is not a box, so the eight corners go over the min/max (an origin
+   plus a radius under-frames a winged hull). Out: centre and half-extents --
+   keyed views want the extents, the turntable the sphere around them. */
 void vabFit(const Game &g, glm::dvec3 &center, glm::dvec3 &half) {
     glm::dvec3 lo(1e30), hi(-1e30);
     const std::vector<BuildPart> &parts = g.vab.build.parts;
@@ -1268,11 +1228,9 @@ void vabAimCamera(Game &g) {
         }
         cam->toOrbit(g.vab.center);   // also from Free mode
         cam->resetPan();              // the build tree is a new subject (#919)
-        /* Fit it, do not guess 30 m. The old constant framed a 2 m pod and put a
-           12 m stack off the bottom of the screen; the camera's own frame answers
-           at whatever fov the player is using. The turntable spins, so it has to
-           hold the silhouette it can wear at ANY angle -- the box's sphere --
-           which is why it sits further out than a keyed view does. */
+        /* Fit it from the camera's own frame at the player's fov, do not guess a
+           constant. The turntable spins, so it holds the silhouette it can wear
+           at ANY angle -- the box's sphere -- further out than a keyed view. */
         cam->distance = cam->fitDistance(glm::length(half) * kVabFitMargin);
     }
     // e2e anchor: "the editor camera followed the tree".
@@ -1282,16 +1240,11 @@ void vabAimCamera(Game &g) {
 }
 
 /* The six views' build-frame directions and screen-up hints. The build frame IS
-   the flown hull's frame S, whose axes are [port, up, nose] on X/Y/Z (the same
-   basis render.cpp hands the flight camera from ship->attitudeBasis(); which way
-   round the camera then uses it is #1365) -- so the six pictures run along the
-   ship's own axes and mean the same thing whether the hull stands in the editor
-   or flies. The up hint is the natural one for each
-   picture -- ship-up for the ends and the sides, nose-up for the plan views --
-   which also happens to lay the hull's long axis along the screen's long axis
-   for four of the six, where a wide window can then spend its width on it. The
-   plan views stand the long axis up instead; a portrait capture window is what
-   buys those back, not a rotated picture. */
+   the flown hull's frame S ([port, up, nose] on X/Y/Z -- the basis render.cpp
+   hands the flight camera from ship->attitudeBasis(); #1365), so the pictures
+   mean the same in the editor and in flight. Up hints are the natural ones; the
+   plan views stand the long axis up (a portrait capture window buys it back,
+   not a rotated picture). */
 namespace {
 struct VabViewPose {
     VabView view;       // keyed, not positional: an index table here would let a
@@ -1317,12 +1270,10 @@ const VabViewPose &viewPose(VabView v) {
 }
 }
 
-/* A fitted orthographic view down one of the ship's axes (#1229:
-   reading an airframe's plan off a screen without perspective lying about it).
-   Free mode rather than the turntable, because the turntable's whole framing is
-   the pitch clamp short of its pole (kPitchLimit), and these views are AT the
-   poles of the ship's own axes. Nothing in the editor writes the free pose, so
-   it stays where this leaves it, and C (vabResetView) is the way back. */
+/* A fitted orthographic view down one of the ship's axes (#1229: reading an
+   airframe's plan without perspective lying about it). Free mode rather than
+   the turntable: the turntable's framing is the pitch clamp short of its pole,
+   and these views are AT the poles. C (vabResetView) is the way back. */
 void vabSetView(Game &g, VabView v) {
     Camera *cam = g.camera;
     if(cam == nullptr) { return; }
@@ -1332,10 +1283,8 @@ void vabSetView(Game &g, VabView v) {
     g.vab.center = center;
 
     /* Frame the silhouette the hull actually casts on THIS view, not the sphere
-       it lives in. Framing the sphere costs a long thin airframe most of its
-       zoom: 17 m of length and 8 m of span in a sphere of radius 8.6 m, which
-       from above is a 4 m-wide picture. The box's eight corners over the view's
-       own right/up/forward axes give the true width, height and depth. */
+       it lives in -- the sphere costs a long thin airframe most of its zoom. The
+       box's eight corners over the view's axes give true width, height, depth. */
     const glm::dvec3 fwd = -pose.dir;
     const glm::dvec3 rgt = glm::cross(pose.up, fwd);
     assert(std::fabs(glm::length(rgt) - 1.0) < 1e-9);   // every pose is square
@@ -1432,20 +1381,14 @@ void vabUpdate(Game &g) {
     }
 }
 
-/* The editor's mouse half, part 2: what a left click DOES. Called after
-   ImGui::Render, not from vabUpdate, because the gate has to be THIS frame's
-   WantCaptureMouse. --sim-mouse pushes MOTION and BUTTON_DOWN in one
-   poll_events batch, so on the frame a click lands, the value vabUpdate
-   sampled is still the previous frame's: the cursor read as being over empty
-   space, and a click aimed at the palette placed a part THROUGH the palette
-   window (measured: a click at 1750,100 inside the Palette rect still
-   launched 1 part). A real flick-and-click delivers the same pair in one
-   batch, so this is a game bug, not just a harness one.
-   Deferring within the frame is safe: lmbPressed is an edge that lives
-   exactly one frame (poll_events clears it on entry). The hover it acts on is
-   one frame older than the gate -- unavoidable, the ghost is drawn before
-   imgui runs -- so a click on the very frame the cursor leaves a window sees a
-   cleared hover and does nothing rather than attaching at the wrong parent. */
+/* The editor's mouse half, part 2: what a left click DOES. After ImGui::Render,
+   not from vabUpdate, because the gate has to be THIS frame's
+   WantCaptureMouse: --sim-mouse pushes motion and button in one batch, so
+   vabUpdate samples last frame's value and a click aimed at the palette can
+   place a part THROUGH it (a real flick-and-click does the same). Deferring is
+   safe: lmbPressed is a one-frame edge. The hover is one frame older than the
+   gate -- unavoidable -- so a click on the frame the cursor leaves a window
+   does nothing rather than attaching at the wrong parent. */
 void vabClickAfterUI(Game &g) {
     if(!g.lmbPressed) { return; }
     if(ImGui::GetIO().WantCaptureMouse) { return; }   // imgui took this click

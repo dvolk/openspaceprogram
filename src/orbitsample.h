@@ -26,12 +26,10 @@ inline bool orbitKeyEqDir(const glm::dvec3 &u, const glm::dvec3 &v) {
     return glm::dot(u, v) >= 1.0 - 1e-6;
 }
 
-// Sample an OPEN trajectory as a finite arc in TRUE ANOMALY, truncated at
-// r_cap, symmetric about periapsis. Nothing to cache (no period). r_cap must
-// be >= the ship's current radius so the ship lies on the arc -- which implies
-// the real precondition, r_cap >= the periapsis radius, since no point of the
-// conic is inside periapsis. Empty for a closed orbit or degenerate state.
-// Into appends nothing: pts is cleared and (when N fits) reuses its capacity.
+// Sample an OPEN trajectory as a finite TRUE-ANOMALY arc truncated at r_cap,
+// symmetric about periapsis; nothing to cache (no period). Precondition:
+// r_cap >= the ship's radius (which implies >= periapsis). Empty for a closed
+// orbit or degenerate state; pts is cleared and its capacity reused.
 inline void sampleOpenTrajectoryInto(const glm::dvec3 &pos, const glm::dvec3 &vel,
                                      double mu, int N, double r_cap,
                                      std::vector<glm::dvec3> &pts) {
@@ -46,12 +44,10 @@ inline void sampleOpenTrajectoryInto(const glm::dvec3 &pos, const glm::dvec3 &ve
     if(!(o.ecc >= 1.0)) { return; }  // closed orbit, not an open arc
     const double e = o.ecc;
     const double p = h_len * h_len / mu;   // semi-latus rectum, always > 0
-    /* Truncate where r(nu) reaches r_cap. (p/r_cap - 1)/e is > 1 exactly when
-       r_cap < periapsis -- there is no arc to sample then -- so that is an
-       invariant on the caller, not something the clamp gets to paper over: below
-       periapsis acosUnit returns 0 and the loop emits N copies of the periapsis
-       point, a polyline on top of itself rather than an empty map arc. Every
-       caller passes the view extent floored at several periapsis radii. */
+    /* Truncate where r(nu) reaches r_cap. r_cap < periapsis would have acosUnit
+       return 0 and emit N copies of the periapsis point, not an empty arc -- so
+       this stays a caller invariant (every caller floors r_cap at the view
+       extent, several periapsis radii), not something the clamp papers over. */
     assert(r_cap >= o.periapsis_r * (1.0 - 1e-12));
     const double nu_cap = acosUnit((p / r_cap - 1.0) / e);
     const glm::dvec3 hhat = h / h_len;
@@ -89,13 +85,9 @@ struct OrbitSampleCache {
     std::vector<glm::dvec3> pts;  // in the focus's inertial frame
 
     // Open arc: no cache key to check (off rails the arc moves every frame),
-    // but writing into this entry's pts reuses its capacity, so the per-frame
-    // map redraw stops malloc-ing. Leaves the entry unusable for closed
-    // sampling (valid=false), as the closed path does for an open state.
-    // Note: the entry is shared across the map windows; while a ship's
-    // trajectory is open, a closed sample by another window re-samples
-    // instead of hitting -- correct over stale, and open arcs have no key
-    // to hit anyway.
+    // but writing into this entry's pts reuses its capacity for the per-frame
+    // map redraw. Leaves valid=false. The entry is shared across map windows:
+    // a closed sample while it is open re-samples instead of hitting a stale one.
     const std::vector<glm::dvec3> &sampleOpen(const glm::dvec3 &pos,
                                               const glm::dvec3 &vel, double mu,
                                               int N, double r_cap) {
@@ -213,15 +205,9 @@ inline std::vector<glm::dvec3> sampleTransferArc(const glm::dvec3 &pos,
         return pts;
     }
     // Elliptic anomaly wraps to [0, 2pi): unwrap the arrival by as MANY turns
-    // as the flight time spans. One turn is not enough, and this is not a
-    // corner case -- the transfer planner PREFERS multi-rev legs: the game's own
-    // --xfer-log line prints rev=1 for the cheapest Kerbin->Mun answer. Unwrapped
-    // by one turn at most, that 1.167-turn leg drew as a 0.167-turn arc: the map
-    // showed a shortcut the ship was not taking, with "rev 1" printed beside it
-    // (#254). Let the flight time set the count instead. For an ellipse the mean
-    // anomaly advances by exactly 2*pi*tof/period, and M(E + 2*pi*k) = M(E) +
-    // 2*pi*k, so one integer closes the book -- and at tof < period it reduces
-    // to the old "arrival reads behind, add a turn" rule.
+    // as the flight time spans -- the planner prefers multi-rev legs (#254),
+    // and unwrapping by one turn draws the arc as a shortcut the ship is not
+    // taking. Mean anomaly advances 2*pi*tof/period; one integer closes it.
     glm::dvec3 arr_pos, arr_vel;
     propagateKepler(pos, vel, mu, tof, arr_pos, arr_vel);
     double A2 = computeOrbitElements(arr_pos, arr_vel, mu).ecc_anomaly;

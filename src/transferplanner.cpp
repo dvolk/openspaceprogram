@@ -117,12 +117,10 @@ void dumpPorkchop(const std::string &dir, const std::string &target,
 } // namespace
 
 TransferPlanner::TransferPlanner(Game &g) : g(&g) {
-    /* #1243 flipped the player-facing default of xfer_compute to off, so the CLI
-       has to say when a run wants planning: asking for the solution log, or naming
-       the thing to solve for, IS asking for a plan. Without this the flag help
-       would read "and tick a box in a window", and every case that reads the
-       planner through --xfer-log would go quiet for a reason that has nothing to
-       do with what it is pinning. */
+    /* #1243 flipped xfer_compute's player-facing default to off, so the CLI has
+       to say when a run wants planning: --xfer-log or --transfer-target IS
+       asking for a plan, and without this those cases go quiet for a reason
+       unrelated to what they pin. */
     if(g.args.xfer_log || !g.args.transfer_target.empty()) { xfer_compute = true; }
 }
 
@@ -134,13 +132,11 @@ TransferPlanner::TargetState TransferPlanner::targetState(
         d.r = tf->GetPositionRelTo(inertial);
         d.v = tf->GetVelocityRelTo(inertial);
         d.mu = t.body->mu;
-        /* Capture "orbit" at the near-body shell edge: the LowOrbit/HighOrbit
-           boundary, above the air on every body. Ask the frame for it rather
-           than re-deriving datum + shellEdge -- the ship switches into THIS
-           sphere, so the plan cannot disagree with it (the loader's derivation
-           is pinned in tests/test_scenarios.cpp). r_cap is a RADIUS, so both
-           the Transfer window and --xfer-log print its height off the datum
-           (#405/#406). */
+        /* Capture "orbit" at the near-body shell edge: ask the frame for it
+           rather than re-deriving datum + shellEdge, so the plan cannot
+           disagree with the sphere the ship switches into (loader derivation
+           pinned in tests/test_scenarios.cpp). r_cap is a RADIUS -- window and
+           --xfer-log print its height off the datum (#405/#406). */
         assert(t.body->rot_frame != nullptr);
         d.r_cap = t.body->rot_frame->soi;
         if(tf->orb_ang_speed > 0.0) {
@@ -152,31 +148,25 @@ TransferPlanner::TargetState TransferPlanner::targetState(
     }
     /* A vessel or an orbital station: a state pair about the focus body, so the
        plan ends at a rendezvous -- no mu, no capture shell, no r_cap. Both read
-       the state the physics already maintains rather than re-deriving it, so a
-       plan cannot disagree with what the player is looking at. */
+       the state physics already maintains, so a plan cannot disagree with what
+       the player is looking at. */
     if(t.station) {
-        /* The station's own bubble Frame (#850), clocked by the tree with the
-           same instant the planner runs at. Its parent IS the body's inertial
-           node -- which for a building node is what getNonRotFrame() walks to --
-           so its velocity needs no COM offset and no stasis term: SetDrivenState
-           already composed the origin's motion into root_vel, and the inertial
-           parent spins at omega 0. */
+        /* The station's own bubble Frame (#850). Its parent IS the body's
+           inertial node, so its velocity needs no COM offset and no stasis
+           term: SetDrivenState composed the origin's motion into root_vel, and
+           the inertial parent spins at omega 0. */
         Frame *bf = t.station->frame;
         assert(bf != nullptr);   // attach_bubble_frame gives every orbital pad one
         d.r = bf->GetPositionRelTo(inertial);
         d.v = bf->GetVelocityRelTo(inertial);
     } else if(t.site) {
-        /* Ground (#1243): not in orbit, and no arc to it, but it still has a
-           state, and three consumers ask for one -- the map's mark, the
-           you-target / target-you pair, and the HSI window. An AIR platform
-           has a bubble node parented on the body's rotating pose frame and clocked
-           from the wind law, so the tree already carries its drift and the lift is
-           the station's. A SURFACE pad has no node at all: it is static IN THE
-           ROTATING FRAME, so its velocity there is zero and switchFrameState adds
-           the co-rotation (#946's law for anything welded to the ground). Taking
-           the spin from the frame instead of assuming a still target is what keeps
-           a marker reading "220 m/s over the runway" rather than that plus 175 m/s
-           of Kerbin underneath it. */
+        /* Ground (#1243): no arc to it, but three consumers still ask for a
+           state (map mark, relvel pair, HSI window). An AIR platform's bubble
+           node is clocked from the wind law, so the lift is the station's; a
+           SURFACE pad has no node -- it is static IN THE ROTATING FRAME (zero
+           velocity there, switchFrameState adds the co-rotation, #946). Taking
+           the spin from the frame keeps a marker from adding the body's own
+           rotation underneath it. */
         if(t.site->driven()) {
             Frame *bf = t.site->frame;
             assert(bf != nullptr);   // a driven pose always gets a bubble node
@@ -200,9 +190,8 @@ TransferPlanner::TargetState TransferPlanner::targetState(
             + tsf->GetVelocityRelTo(inertial);
     }
     // Neither kind has an orb_ang_speed to read, so scale the search by its own
-    // conic. The 3-day default is nonsense for a 1-hour orbit (150 ToF samples
-    // spread over days) and too tight for a co-orbital phasing window, which is
-    // measured in target periods (#136).
+    // conic: a fixed default is nonsense for a 1-hour orbit and too tight for a
+    // co-orbital phasing window, which is measured in target periods (#136).
     const double T = orbitalPeriod(d.r, d.v, inertial->body->mu);
     if(T > 0.0) { d.tof_max = 3.0 * T; }
     return d;
@@ -216,12 +205,11 @@ void TransferPlanner::selectTarget(const std::string &name, TargetKind kind) {
 }
 
 void TransferPlanner::selectTargetByName(const std::string &name) {
-    // Last name match wins, as --transfer-target always resolved it: the list
-    // is bodies, then vessels, then stations, so a vessel named after a body is
-    // the one a test naming that string means to aim at. A tie here can only be
-    // across KINDS -- within one kind the labels are unique for anything this
-    // build spawns (dedupVehicleName on spawn, dedupBuildingName at placement,
-    // #883) -- so the later kind wins and findTargetRow resolves a row of it.
+    // Last name match wins, as --transfer-target always resolved it: the list is
+    // bodies, then vessels, then stations, so a vessel named after a body is the
+    // one a test naming that string means to aim at. A tie can only cross KINDS
+    // -- within one kind the labels are unique for what this build spawns
+    // (dedupVehicleName, dedupBuildingName, #883).
     for(int i = 0; i < (int)xferTargets.size(); i++) {
         if(xferTargets[i].name == name) {
             xfer_sel = TargetRef{name, xferTargets[i].kind()};
@@ -231,11 +219,11 @@ void TransferPlanner::selectTargetByName(const std::string &name) {
     // rather than left pending on a guess.
     if(xfer_sel.name != name) { xfer_sel = TargetRef(); }
     dropStaleTarget();
-    /* This is the one row matcher that does not go through targetMatches (it
-       picks the kind off the row rather than matching one), so pin that what it
-       produces is something target() can find. If the row rules ever grow a
-       term this function does not know about, --transfer-target would select a
-       row the next rebuild clears -- a headless-only failure no case covers. */
+    /* The one row matcher that does not go through targetMatches (it picks the
+       kind off the row rather than matching one), so pin that what it produces
+       target() can find: if the row rules ever grow a term this misses,
+       --transfer-target selects a row the next rebuild clears -- a headless-only
+       failure no case covers. */
     assert(xfer_sel.empty() || findTargetRow(xferTargets, xfer_sel) != nullptr);
 }
 
@@ -276,24 +264,13 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
             }
         }
         /* Orbital buildings of the same body (#873): a station is as flyable as
-           a sibling vessel, and its pose law is a Kepler conic under the same
-           mu, so the solver needs nothing new.
-           The station the hull is standing IN stays a row, the way a vessel
-           docked to you stays one: the last kilometre IS the feature. Dropping
-           it here cleared the target at the BUBBLE EDGE -- ~9 km out for a 10 km
-           bubble, because Vehicle::switchFrames enters the node on approach --
-           and with the target went the burn marker, both relative-velocity
-           markers, the map's Target plane and a swept porkchop grid, silently.
-           p->frame is the load-bearing term, not the assert targetState() makes:
-           a pad with no bubble node has no state to plan against.
-           The row's name points INTO StaticBuilding::display_name, so it must
-           not outlive its pad. Pads only die with their body, and every route
-           that empties the tree rebuilds or clears these rows first: resetWorld
-           -> resetForNewWorld, and a clock jump or system swap ->
-           invalidateClockState -> dropTargets. update() rebuilds the list
-           wholesale, so nothing here needs erasing by hand -- and a pad cannot
-           be re-placed over a live row, since place_world_buildings is
-           idempotent per body by instance id. */
+           a sibling vessel, so the solver needs nothing new. The station the
+           hull is standing IN stays a row -- the last kilometre IS the feature;
+           dropping it cleared the target at the BUBBLE EDGE. p->frame is the
+           load-bearing term: a pad with no bubble node has no state.
+           Row names point INTO StaticBuilding::display_name, so rows must not
+           outlive their pads -- every route that empties the tree rebuilds or
+           clears these rows first. */
         for(StaticBuilding *p : pb->pads) {
             if(p->orbital) {
                 if(p->frame != nullptr) {
@@ -302,33 +279,24 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                 }
                 continue;
             }
-            /* #1243: the rest of them -- a runway, a launch pad, a platform
-               riding the wind -- are rows too, under GROUND. The reason is that a
-               player asks "which strip am I flying to" ONCE, in the Target window;
-               a second picker beside the HSI window could only ever disagree
-               with it. What used to keep these out was that they have no conic
-               about the body, and that argument died in the same change: a row no
-               longer OWES a Lambert arc (xfer_compute is off by default, and a
-               ground row refuses it out loud even when on), it only owes a state --
-               and standing on a spinning body is a state, which targetState()
-               lifts through the rotating frame exactly as #946 does for anything
-               welded to the ground. So a ground row buys the HSI window, the
-               map's mark and the relative-velocity pair, and answers "no plan".
-               #884 stays open for the weather half: an air platform can be
-               SELECTED now, but nobody can answer where it will be when you
-               arrive, since it drifts with the zonal wind at tens of m/s
-               (buildingair.h). Selecting one shows where it IS. */
+            /* #1243: the rest are rows too, under GROUND -- the player asks
+               "which strip am I flying to" ONCE, in the Target window. A row no
+               longer OWES a Lambert arc, only a state (standing on a spinning
+               body is one; targetState() lifts it as #946 does for anything
+               welded to the ground), so a ground row buys the HSI window, map
+               mark and relvel pair and answers "no plan". #884 stays open: an
+               air platform can be SELECTED but nobody can say where it will be
+               on arrival. */
             xferTargets.push_back({.name = p->display_name.c_str(), .site = p});
         }
         // --transfer-target wins over the window's combo on every rebuild.
         if(!g->args.transfer_target.empty()) {
             selectTargetByName(g->args.transfer_target);
             /* An unmatched name used to be indistinguishable from a request that
-               worked: --transfer-target Duna from Kerbin orbit selects nothing,
-               because the list built above is children of the ship's CURRENT
-               parent plus sibling vessels, and the run then prints no plan, no
-               grid and no reason. Name the miss and print what IS plannable --
-               once per name, since this runs every frame. */
+               worked: the list built above is children of the ship's CURRENT
+               parent plus sibling vessels, so a miss printed no plan, no grid
+               and no reason. Name the miss and print what IS plannable -- once
+               per name, since this runs every frame. */
             if(xfer_sel.empty() && xfer_tgt_warned != g->args.transfer_target) {
                 xfer_tgt_warned = g->args.transfer_target;
                 /* "not a target", not "not plannable": since #1243 the list holds
@@ -346,11 +314,10 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
         }
     }
 
-    // Drop a grid / plan swept for a DIFFERENT target. By identity: the index
-    // moves whenever the list reshuffles, and treating that as a target change
-    // would discard a grid the player swept for the very same ship. The identity
-    // has to carry the kind too, or deleting the vessel "Mun" hands its grid and
-    // its armed plan to the moon Mun.
+    // Drop a grid / plan swept for a DIFFERENT target -- by identity, since the
+    // row index moves whenever the list reshuffles. The identity carries the
+    // kind too, or deleting the vessel "Mun" hands its grid and its armed plan
+    // to the moon Mun.
     if(pc.valid && pc_target != xfer_sel) {
         pc.valid = false;
     }
@@ -366,24 +333,20 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
            and leave the solution blank for up to 30 frames. */
         dropSolve();
     } else if(!xfer_compute || !t->plannable()) {
-        /* A target is also just something to look at: its orbit is on the map
-           and its plane is one of the map's planes. With planning off nothing
-           solves, so the HUD burn marker, the map arc and the window's solution
-           block all go quiet together -- and unstamped solve identities mean a
-           stale solution cannot be drawn for a frame on the way back, nor a
-           solve be skipped on the way forward (those terms are what make it
-           dirty).
-           A GROUND row lands on the same path even with planning ON (#1243): the
-           arc would end inside the planet. The Target window says why instead of
-           going quiet without a word, and everything a ground row IS selected for
-           -- the HSI window, the map's mark, the relative-velocity pair --
-           needs no solve. */
+        /* Planning off: a target is also just something to look at -- its orbit
+           and plane stay on the map while nothing solves, and the HUD burn
+           marker, map arc and window's solution block go quiet together. The
+           unstamped solve identities are what keep a stale solution from being
+           drawn on the way back and a solve from being skipped on the way
+           forward.
+           A GROUND row lands on the same path even with planning ON (#1243):
+           the arc would end inside the planet. The Target window says why;
+           everything a ground row IS selected for needs no solve. */
         dropSolve();
-        // The target's own period still feeds the porkchop range sliders, which
-        // describe the target rather than a plan. Same 30-frame cadence as a
-        // live solve: a scalar the sliders read is not worth a state lift on
-        // every frame. A ground row has no period -- it is not falling around
-        // anything -- so the sliders keep the last plannable target's.
+        // The target's period still feeds the porkchop range sliders (they
+        // describe the target, not a plan), on the same 30-frame cadence. A
+        // ground row has no period, so the sliders keep the last plannable
+        // target's.
         xfer.frame++;
         if(t->plannable() && xfer.frame - xfer.period_frame >= 30) {
             xfer.period_frame = xfer.frame;
@@ -434,10 +397,9 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
     // --xfer-log: the planner's current solution.
     if(g->args.xfer_log && t != nullptr && xfer_compute) {
         if(!t->plannable()) {
-            /* A ground row has no solution to print, and a log that goes quiet
-               about a target it was explicitly handed reads as a broken solver --
-               the same silence the unmatched-name note above exists for. Say it
-               once per selection, since this runs every frame. */
+            /* A ground row has no solution to print, and silence about a target
+               the log was explicitly handed reads as a broken solver. Say it
+               once per selection -- this runs every frame. */
             if(xfer_ground_noted != t->name) {
                 xfer_ground_noted = t->name;
                 printf("[xfer] --xfer-log: \"%s\" stands on the ground; no arc to a "
@@ -447,12 +409,10 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
         } else if(g->logDue(kGateXfer, g->logClockMs(), g->orbit_log_interval_ms)) {
             const char *tn = t->name;
             /* A drawn or logged plan always belongs to the hull in control
-               (#809): the solve stamps the subject and the subject term makes a
-               change dirty on the spot, and whoever retires or swaps a hull drops
-               the solve rather than waiting for the refresh tick. Assert it here,
-               where the plan is printed with the hull's own name next to it -- the
-               line used to name only the target, which is how a plan for the hull
-               you left could travel through a log unnoticed. */
+               (#809): the subject term dirties on the spot, and whoever retires
+               or swaps a hull drops the solve rather than waiting for the
+               refresh tick. Assert it where the plan prints with the hull's own
+               name next to it. */
             assert(!xfer.valid || xfer.subject == g->ship);
             if(xfer.valid) {
                 /* r_cap is the capture periapsis RADIUS around the target and
@@ -504,9 +464,9 @@ void TransferPlanner::dropSolve() {
     xfer.burn_dir = glm::dvec3(0.0);
     // Both identities go, not just the flag: a stamp left behind is what lets a
     // plan be read as current when the thing it was solved against changed
-    // (#809), and -- with xfer.frame frozen while no target is set -- a stamp
-    // left behind is also what lets a re-pick of the SAME target find nothing to
-    // mark dirty and stay blank for a whole refresh tick.
+    // (#809), and -- with xfer.frame frozen while no target is set -- lets a
+    // re-pick of the SAME target find nothing to mark dirty for a whole refresh
+    // tick.
     xfer.target = TargetRef();
     xfer.subject = nullptr;
 }
@@ -518,38 +478,25 @@ void TransferPlanner::invalidateClockState() {
     pc.valid = false;
     dropSolve();
     dropTargets();
-    /* Deliberately NOT pc_in_flight. A sweep that is queued or running still
-       owes its continuation, and that continuation is the only other place the
-       count clears -- so zeroing it here (which this used to) tells the window
-       the sweep is over mid-flight: its "sweeping" line vanishes, Compute
-       re-enables, and the player posts a SECOND grid on top of the first. The
-       one caller that really does discard continuations -- installSystem's
-       jobs.abort() -- zeroes it where that happens (game.cpp). */
+    /* Deliberately NOT pc_in_flight: a queued or running sweep still owes its
+       continuation, which is the only other place the count clears. Zeroing it
+       here tells the window the sweep is over mid-flight -- "sweeping" vanishes,
+       Compute re-enables, and the player posts a SECOND grid on top of the
+       first. installSystem's jobs.abort() zeroes it where that actually
+       happens (game.cpp). */
 }
 
 void TransferPlanner::resetForNewWorld() {
-    /* Replace the whole planner, then move the survivors onto the replacement.
-       Building the fresh one first keeps the survivor list a single run of
-       assignments: a field added to the class resets by default, and a field
-       that must survive appears exactly once -- a save/restore pair would have
-       to be edited in two places that nothing checks against each other.
-
-       What survives, and why:
-         xfer_compute, pcCustomDep/pcDepLo/Hi, pcCustomTof/pcTofLo/Hi
-             the player's setup in the TARGET and Porkchop windows. The bounds
-             are what the window seeded them with rather than what a sweep
-             produced, so they are the player's, not the world's.
-         pc_rev   a monotonic stamp, not world state. The window caches its
-             heatmap in a program-lifetime static keyed by rev (gameui.cpp), so
-             restarting at 0 makes the new game's first sweep look unchanged:
-             no rebuild, the old game's pixels, and the assert after that block
-             fires as soon as the new grid is a different size.
-         pc_in_flight
-             a sweep posted before the teardown still runs its continuation --
-             only installSystem aborts jobs -- so it still owns a slot.
-
-       Everything else names a Vehicle, a body, or a clock stamp in the world
-       that is going away. */
+    /* Replace the whole planner, then move the survivors onto the replacement:
+       building the fresh one first keeps the survivor list a single run of
+       assignments, so a field added resets by default and a field that must
+       survive appears exactly once. What survives: the player's window setup
+       (xfer_compute, the pcCustom* ranges -- the player's, not the world's),
+       pc_rev (a monotonic stamp; the window caches its heatmap in a
+       program-lifetime static keyed by rev, so restarting at 0 shows the old
+       game's pixels) and pc_in_flight (a sweep posted before the teardown still
+       runs its continuation -- only installSystem aborts jobs). Everything else
+       names a Vehicle, a body, or a clock stamp in the world going away. */
     TransferPlanner fresh(*g);
     fresh.xfer_compute = xfer_compute;
     fresh.pcCustomDep = pcCustomDep;
@@ -626,10 +573,9 @@ void TransferPlanner::porkchopCompute() {
     /* --porkchop-bench sweeps several sizes off THIS one snapshot, so the grids
        differ only in resolution. Swept ascending; the live plot keeps the largest. */
     std::vector<int> sizes = g->args.porkchop_bench;
-    // assign, not push_back: GCC 15 loses the buffer origin through the
-    // unique/erase below and warns -Wfree-nonheap-object on push_back's growth
-    // path -- which cannot run here, since sizes is empty so capacity is 0.
-    // False positive (ASan-clean), but it was the tree's only warning.
+    // assign, not push_back: GCC 15 warns -Wfree-nonheap-object on push_back's
+    // growth path through the unique/erase below -- a false positive (ASan-clean)
+    // that was the tree's only warning.
     if(sizes.empty()) { sizes.assign(1, g->args.porkchop_n); }
     // A repeated size would redo identical work and rewrite the same CSV.
     std::sort(sizes.begin(), sizes.end());
@@ -692,11 +638,10 @@ void TransferPlanner::porkchopCompute() {
                 if(pc_in_flight > 0) { pc_in_flight--; }
                 return;
             }
-            /* Still the selected target? The sweep was posted for an identity,
-               so ask the selection rather than a row number that has since
-               moved (#392). The selection alone is the whole answer: retirement
-               and rebuild both clear an identity that no longer resolves, so a
-               selection that still matches this one names a live row. */
+            /* Still the selected target? Ask the selection, not a row number
+               that has since moved (#392): retirement and rebuild both clear an
+               identity that no longer resolves, so a selection still matching
+               this one names a live row. */
             const bool still_target = (TargetRef{tname, t_kind} == xfer_sel);
             if(still_target && res) {
                 pc = std::move(*res);
@@ -705,7 +650,7 @@ void TransferPlanner::porkchopCompute() {
                 // Stamp the IDENTITY the sweep was for, not the index it landed
                 // on: the list is rebuilt every frame, so a sibling ship joining
                 // or leaving shifts the index while the vessel is the same, and
-                // update() would drop a grid that is still exactly right.
+                // update() would drop a grid still exactly right.
                 pc_target = TargetRef{tname, t_kind};
             }
             if(pc_in_flight > 0) { pc_in_flight--; }
