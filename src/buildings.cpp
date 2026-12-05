@@ -94,18 +94,10 @@ glm::dvec3 WorldBuilding::dir() const {
     return equirectDir(lon, lat);
 }
 
-/**
- * #1315: how far a file may push a longitude. The spelling is kept -- a pad may
- * write lon -44 or 316 for the same meridian and the dossier echoes whichever it
- * wrote -- but only within one turn either way, the same window the shipped-table
- * pin keeps. Past that the number stops being a meridian anyone can read: dir()
- * feeds it straight into cos/sin, so 422.2865 lands exactly where 62.2865 does
- * while telling the next reader nothing, and by 1e12 the argument has no digits
- * left to say which meridian was meant at all. The survey used to print lattice
- * points like that (alon + 180 of a whole-body --near box) and has wrapped them
- * since, so a refusal here is a typo rather than a paste -- the message names the
- * wrapped number in case it is still what the author meant.
- */
+/* #1315: how far a file may push a longitude. The spelling is KEPT (a pad may write
+ * lon -44 or 316 for the same meridian and the dossier echoes whichever it wrote),
+ * but only within one turn: dir() feeds it into cos/sin, so past that the number is
+ * not a meridian anyone can read and the refusal is a typo rather than a paste. */
 static void checkLonDeg(double lon, const std::string &ctx, const char *what) {
     if(!std::isfinite(lon) || lon < -360.0 || lon > 360.0) {
         std::string hint;
@@ -119,8 +111,6 @@ static void checkLonDeg(double lon, const std::string &ctx, const char *what) {
 }
 
 // One "world_buildings" array -> entries; `src` names the file for messages.
-// Duplicate ids: here within an array, in parse_world_buildings_all across
-// arrays.
 static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr,
                                                        const std::string &src) {
     std::vector<WorldBuilding> out;
@@ -146,9 +136,8 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
                 throw std::runtime_error(ctx + "duplicate id '" + w.id + "'");
             }
         }
-        // Optional numeric fields with contextual errors (a bare .value()
-        // would throw a type_error without the file+field on a non-numeric
-        // value). Shared by the orbital and air paths.
+        // Contextual errors: a bare .value() throws a type_error without the
+        // file+field on a non-numeric value.
         auto optNum = [&](const nlohmann::json &obj, const char *key) -> double {
             if(!obj.contains(key)) { return 0.0; }
             if(!obj[key].is_number() || !std::isfinite(obj[key].get<double>())) {
@@ -158,9 +147,8 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
             return obj[key].get<double>();
         };
         if(ev.contains("orbit")) {
-            /* Orbital placement (a space dock / station): a circular-orbit
-               authoring form that becomes a full Kepler state at placement.
-               Mutually exclusive with the air and surface forms below. */
+            /* Orbital placement: a circular-orbit authoring form that becomes a full
+               Kepler state at placement. Mutually exclusive with air and surface. */
             if(ev.contains("lat_deg") || ev.contains("lon_deg") || ev.contains("air")) {
                 throw std::runtime_error(ctx + "an orbital building must not also "
                                               "author \"lat_deg\"/\"lon_deg\"/\"air\"");
@@ -203,10 +191,8 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
                 }
             }
         } else if(ev.contains("air")) {
-            /* Air-relative placement (a balloon platform): holds lat/alt and
-               drifts with the zonal wind (buildingair.h). Mutually exclusive
-               with the surface lat/lon; the body's atmosphere/wind check lives
-               in validate_world_buildings, where the body is in hand. */
+            /* Air-relative placement (a balloon platform, buildingair.h). The body's
+               atmosphere/wind check lives in validate_world_buildings. */
             if(ev.contains("lat_deg") || ev.contains("lon_deg")) {
                 throw std::runtime_error(ctx + "an air building must not also "
                                               "author \"lat_deg\"/\"lon_deg\"");
@@ -227,8 +213,8 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
                 throw std::runtime_error(ctx + "air needs a \"lat_deg\"");
             }
             w.air_lat_deg = optNum(av, "lat_deg");
-            // The drift rate divides by cos(lat): a polar platform is a
-            // singularity, refused rather than clamped.
+            // The drift rate divides by cos(lat): a polar platform is a singularity,
+            // refused rather than clamped.
             if(w.air_lat_deg < -85.0 || w.air_lat_deg > 85.0) {
                 throw std::runtime_error(ctx + "air \"lat_deg\" must be in [-85, 85]");
             }
@@ -245,10 +231,8 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
                 throw std::runtime_error(ctx + "needs finite numeric \"lat_deg\"/\"lon_deg\"");
             }
             w.lat_deg = ev["lat_deg"].get<double>();
-            // Kept as authored -- a pad file may write lon -44 or 316 for the same
-            // meridian, and which one it wrote is what the dossier echoes. dir() below
-            // takes it through cos/sin, so the pair is equivalent either way; only the
-            // magnitude is bounded (#1315), never the spelling.
+            // Kept as authored: only the magnitude is bounded (#1315), never the
+            // spelling, since which one a pad file wrote is what the dossier echoes.
             w.lon_deg = ev["lon_deg"].get<double>();
             checkLonDeg(w.lon_deg, ctx, "\"lon_deg\"");
             if(w.lat_deg < -90.0 || w.lat_deg > 90.0) {
@@ -279,9 +263,8 @@ static std::vector<WorldBuilding> parse_building_array(const nlohmann::json &arr
         }
         if(ev.contains("length_m")) {
             /* A deck extent, not a decoration: hsi::measure() puts the threshold an
-               approach measures from at length_m/2 along the axis. A negative value
-               would move the threshold to the wrong end, so it is refused here rather
-               than folded later. */
+               approach measures from at length_m/2, so a negative value would move it to
+               the wrong end. */
             if(!ev["length_m"].is_number()
                || !std::isfinite(ev["length_m"].get<double>())
                || ev["length_m"].get<double>() < 0.0) {
@@ -317,16 +300,10 @@ std::vector<WorldBuilding> parse_world_buildings(const nlohmann::json &doc,
     return parse_building_array(arr, path);
 }
 
-/* One id names one building, across the WHOLE system (#890). Ids are handles: the VAB
-   picker, find_launch_site, each body's pad list and save.cpp's building keys all resolve
-   by id, so a second building with the same id silently shadows the first -- unlike
-   display_name, which dedupBuildingName renames (#883).
-   Stated once and called twice rather than written twice, because the two writers had
-   already picked different scopes: parse checked the merged list (inline + every fragment
-   it names) and validate checked per body, which anything reaching it from load_system had
-   passed already. That made validate's term unreachable in the game and left it biting
-   only a hand-built sys.world_buildings -- and it is how `WorldBuilding::id`'s comment came
-   to say one thing while the nearer code implied another. */
+/* One id names one building, across the WHOLE system (#890): the VAB picker,
+   find_launch_site, each pad list and save.cpp's keys all resolve by id, so a second
+   building with the same id silently shadows the first. ONE implementation for both
+   writers, so their scopes cannot drift apart again. */
 static void checkUniqueBuildingIds(const std::vector<WorldBuilding> &ws,
                                    const std::string &where) {
     for(size_t i = 0; i < ws.size(); i++) {
@@ -395,8 +372,6 @@ std::vector<WorldBuilding> parse_world_buildings_all(
     for(const WorldBuilding &w : parse_world_buildings(doc, path)) {
         out.push_back(w);
     }
-    // Ids are handles; a duplicate would silently shadow one of the two. The message
-    // keeps its old shape -- it names the file the merge came from.
     checkUniqueBuildingIds(out, "system: '" + path + "': duplicate world");
     return out;
 }
@@ -412,10 +387,9 @@ glm::dmat3 buildingOrient(const glm::dvec3 &up, double heading_rad) {
 
 StripWind stripWind(const StaticBuilding &sb) {
     StripWind sw;
-    /* A driven pose (balloon deck, orbital dock) has no fixed deck axis to quote and
-       its `dir` is not its surface up; a plain pad has an axis but no takeoff
-       direction. Both dash in the UI -- a zero there would read as "the strip points
-       north" or "no wind", neither of which is what is going on. */
+    /* A driven pose has no fixed deck axis to quote; a plain pad has an axis but no
+       takeoff direction. Both dash in the UI -- a zero would read as "the strip points
+       north" or "no wind". */
     if(sb.driven() || !sb.isRunway()) { return sw; }
     const glm::dvec3 up = sb.dir;
     const glm::dvec3 axis = sb.poseOrient[0];
@@ -431,16 +405,13 @@ StripWind stripWind(const StaticBuilding &sb) {
     if(!atm.has_wind()) { return sw; }
     double lon_deg = 0.0, lat_deg = 0.0;
     equirectLonLatDeg(up, lon_deg, lat_deg);
-    /* The DECK's altitude, not the body's mean radius: wind rows are keyed by
-       altitude, and a strip built on a 700 m ridge is flown at 700 m. */
+    // The DECK's altitude, not the body's mean radius: wind rows are keyed by altitude.
     const double alt = glm::length(sb.posePos) - sb.parent->seaLevelRadius();
     const glm::dvec3 w = windAt(atm.wind, alt, lat_deg, lon_deg);
     const glm::dvec3 horiz = east * w.x + north * w.y;   // windAt is (east, north, up)
     sw.along = glm::dot(horiz, axis);
-    /* A pilot facing down the deck has their right hand along nose x up -- the same
-       translation the [grndlog] arm= note and Fright= make (attitudeBasis()[0] is the
-       PORT side), so "crosswind from the left" here and the force the hull pays later
-       are the same side of the hull. */
+    // Right hand of a pilot facing down the deck is nose x up, the same translation
+    // [grndlog]'s arm= and Fright= make, so the named side matches the force paid.
     sw.across = glm::dot(horiz, glm::cross(axis, up));
     sw.wind_valid = true;
     return sw;
@@ -448,9 +419,8 @@ StripWind stripWind(const StaticBuilding &sb) {
 
 /* Everything place_world_buildings can reject, checked before anything is
    instantiated. A cross-system load runs this on the incoming system so a bad
-   building definition refuses BEFORE the switch tears the running game down
-   (#302): the same throw from inside the placement loop lands after the
-   teardown, by which point the fleet and the science are already gone. */
+   definition refuses BEFORE the switch tears the running game down (#302): a throw
+   from inside the placement loop lands after the teardown. */
 void validate_world_buildings(const System &sys, const BuildingsCatalog &cat) {
     for(const WorldBuilding &w : sys.world_buildings) {
         if(cat.find(w.type) == nullptr) {
@@ -467,9 +437,8 @@ void validate_world_buildings(const System &sys, const BuildingsCatalog &cat) {
             throw std::runtime_error("buildings: '" + w.id + "' names unknown body '"
                                      + w.body + "'");
         }
-        /* An air platform needs air to float in AND a wind to ride: windAt
-           asserts a non-empty table, and a render-only rim is not a drag
-           regime. Checked here, pre-teardown (#302), not in placement. */
+        /* An air platform needs air to float in AND a wind to ride: windAt asserts a
+           non-empty table, and a render-only rim is not a drag regime. */
         if(w.air) {
             const AtmosphereParams &atm = hb->surface.atmosphere;
             if(!atm.physical() || !atm.has_wind()) {
@@ -482,9 +451,8 @@ void validate_world_buildings(const System &sys, const BuildingsCatalog &cat) {
                                          + w.body + "'s air top");
             }
         }
-        /* A driven building's bubble must stay clear of the terrain (#850):
-           inside the bubble the deck is the ground, and a bubble that reached
-           the surface would put two grounds in one frame. */
+        /* A driven building's bubble must stay clear of the terrain (#850): inside it
+           the deck IS the ground, so one reaching the surface gives two in a frame. */
         if(w.air || w.orbital) {
             const double alt = w.air ? w.air_alt_m : w.orb_alt_m;
             if(alt - w.bubble_km * 1000.0 <= hb->surface.max_height) {
@@ -495,18 +463,14 @@ void validate_world_buildings(const System &sys, const BuildingsCatalog &cat) {
             }
         }
     }
-    /* Same rule parse enforces on a merged file, called here because a caller can hand
-       validate a list it built itself (tests do exactly that). One implementation, one
-       scope: an earlier copy here compared per body, which every system reaching this
-       from load_system had already survived, so the term it added could not fire (#890). */
+    // Same rule parse enforces on a merged file: a caller can hand validate a list it
+    // built itself (tests do exactly that) (#890).
     checkUniqueBuildingIds(sys.world_buildings, "buildings: duplicate world");
 }
 
-/* A driven building carries a frame node with a small SoI bubble (#850): a
-   ship inside rides the building's rest frame, landed like on a planet. The
-   node is a child of the pose frame (rot for air, inertial for orbital), and
-   the tree's own clock drives it through the pose law (StaticBuilding::tickFrame).
-   The building owns the node; ~StaticBuilding detaches it. */
+/* A driven building carries a frame node with a small SoI bubble (#850): a ship
+   inside rides the building's rest frame. The node is a child of the pose frame (rot
+   for air, inertial for orbital) and the building owns it. */
 static void attach_bubble_frame(StaticBuilding *sp, TerrainBody *hb,
                                 const WorldBuilding &w) {
     Frame *f = new Frame;
@@ -517,10 +481,9 @@ static void attach_bubble_frame(StaticBuilding *sp, TerrainBody *hb,
     f->building = sp;
     f->soi = w.bubble_km * 1000.0;
     /* Same clock as the tree it joins, not the 0.0 default: a node minted into an
-       already-running tree (installSystem places buildings after syncRails) would
-       otherwise fail moveToFrame's epoch assert the first time a wake hops a hull
-       into it. load_system re-clocks the whole forest at t=0 after placement,
-       which is what covers the startup route. */
+       already-running tree would otherwise fail moveToFrame's epoch assert when a
+       wake hops a hull into it. load_system re-clocks the forest at t=0 after
+       placement, which covers the startup route. */
     f->rail_time = sp->poseFrame()->rail_time;
     f->driven_tick = [sp](Frame *, double t) { sp->tickFrame(t); };
     f->parent->children.push_back(f);
@@ -543,8 +506,7 @@ std::string dedupBuildingName(std::vector<std::string> &taken,
         nm = base + " #" + std::to_string(n);
         n++;
     }
-    // Remembers what it handed out, so a caller cannot forget to and silently
-    // restore the collision.
+    // Remembers what it handed out, so a caller cannot forget to record it.
     taken.push_back(nm);
     return nm;
 }
@@ -552,20 +514,14 @@ std::string dedupBuildingName(std::vector<std::string> &taken,
 void place_world_buildings(System &sys, const BuildingsCatalog &cat,
                            Shader *shader, TerrainBody *sun) {
     validate_world_buildings(sys, cat);
-    /* One pass over world_buildings, in file order, is the whole rule: parse
-       refuses a duplicate instance id across the merged list (fragments and
-       inline together, parse_world_buildings_all below) and the id guard in the
-       loop skips an already-placed building, so no label is asked for twice and
-       the first entry in the file keeps the bare name. Nothing seeds from pads
-       already on the bodies: the second placement call (a system switch, #850)
-       skips every entry, and the first runs on fresh bodies. */
+    /* One pass over world_buildings, in file order, is the whole rule: parse refuses a
+       duplicate id across the merged list and the loop's id guard skips an
+       already-placed building, so no label is asked for twice. */
     std::vector<std::string> taken;
     for(const WorldBuilding &w : sys.world_buildings) {
         const BuildingDef *def = cat.find(w.type);   // validated above
         TerrainBody *hb = sys.find(w.body);          // validated above
-        /* Idempotent: a cross-system load places the incoming buildings BEFORE
-           building the save's ships (a bubble pose resolves against the pads),
-           and installSystem places again after the switch (#850). */
+        /* Idempotent: installSystem places again after the switch (#850). */
         bool placed = false;
         for(const StaticBuilding *p : hb->pads) {
             if(p->id == w.id) { placed = true; break; }
@@ -573,8 +529,7 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
         if(placed) { continue; }
         Mesh *m = get_mesh(std::string("res/") + def->mesh);
         Texture *t = get_texture(std::string("res/") + def->texture);
-        // The collider may be a subset of the visual (a balloon platform's
-        // deck, not its balloons); empty -> hull the visual mesh as always.
+        // The collider may be a subset of the visual; empty -> hull the visual.
         Mesh *cm = def->collision_mesh.empty()
                  ? nullptr : get_mesh(std::string("res/") + def->collision_mesh);
         StaticBuilding *sp = new StaticBuilding;
@@ -585,10 +540,9 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
         const std::string base = w.label(cat);
         sp->display_name = dedupBuildingName(taken, base);
         if(sp->display_name != base) {
-            /* `warning:`, not the throwing messages' `buildings:` prefix, so an
-               author reading a load log can tell a rename from a refusal. Name
-               the building that already owns the label -- that is the half the
-               author cannot see from the file's order alone. */
+            /* `warning:`, not the throwing messages' `buildings:` prefix, so an author
+               reading a load log can tell a rename from a refusal. Name the building
+               that already owns the label -- the half the file's order hides. */
             std::string holder;
             for(const WorldBuilding &o : sys.world_buildings) {
                 if(&o != &w && o.label(cat) == base) { holder = o.id; break; }
@@ -604,9 +558,8 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
         // Deck extent, so a strip's approach measures to its threshold (#1246).
         sp->length_m = w.length_m;
         if(w.orbital) {
-            /* A space dock / station: a driven pose on a Kepler orbit, in the
-               body's inertial frame. The circular authoring form becomes a full
-               epoch state here; the engine propagates it each tick. */
+            // A space dock / station: a driven pose on a Kepler orbit in the body's
+            // inertial frame.
             sp->orbital = true;
             const double d2r = std::numbers::pi / 180.0;
             const double r = hb->seaLevelRadius() + w.orb_alt_m;
@@ -620,22 +573,17 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
                         ? buildingorbit::Mode::SkyFixed : buildingorbit::Mode::BodyFixed;
             sp->spinAxis = w.spin_axis;
             sp->spinRate = w.spin_rate_deg_s * d2r;
-            // Immovable scenery: a mass-0 STATIC collider whose pose we drive each
-            // tick (a ship bounces off; the building never moves). Out of the world
-            // until the proximity gate adds it; drawn regardless. We deliberately
-            // do NOT MakeKinematic here: a teleported kinematic body did not block
-            // the ship in this Bullet build (see the docking follow-up issue) --
-            // static is the simple v1 answer for scenery you collide with.
+            // Immovable scenery: a mass-0 STATIC collider whose pose we drive each tick,
+            // out of the world until the proximity gate adds it. Deliberately NOT
+            // MakeKinematic: a teleported kinematic body did not block the ship in this
+            // Bullet build.
             RemoveBody(sp->body);
             sp->tickPose(0.0);
             attach_bubble_frame(sp, hb, w);
         } else if(w.air) {
-            /* A balloon platform: rides the zonal wind at its anchor, in the
-               body's ROTATING frame (where the wind is authored and an in-atmo
-               ship integrates). The drift rate is sampled ONCE here -- for a
-               steady zonal wind that is the exact advection (buildingair.h).
-               Immovable scenery like the orbital case: a mass-0 static
-               collider, out of the world until the proximity gate adds it. */
+            /* A balloon platform: rides the zonal wind at its anchor, in the body's
+               ROTATING frame. The drift rate is sampled ONCE here -- exact advection only
+               for a steady zonal wind (buildingair.h). */
             sp->air = true;
             const double d2r = std::numbers::pi / 180.0;
             sp->airR = hb->seaLevelRadius() + w.air_alt_m;
@@ -650,12 +598,8 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
             }
             sp->airEast = wv.x;
             sp->airDriftRate = buildingair::driftRate(wv.x, sp->airR, sp->airLat);
-            /* The deck keeps ordinary friction: a parked ship rides the
-               platform's bubble (#850), where the deck IS static, so the
-               solver's zero-velocity static body is the truth and friction
-               grips instead of scrubbing. (The old frictionless hack existed
-               for the pre-bubble world, where a parked ship moved at the wind
-               speed through the deck's frame.) */
+            /* The deck keeps ordinary friction: a parked ship rides the platform's
+               bubble (#850), where the deck IS static. */
             RemoveBody(sp->body);
             sp->tickPose(0.0);
             attach_bubble_frame(sp, hb, w);

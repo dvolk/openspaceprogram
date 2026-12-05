@@ -1,11 +1,9 @@
 // buildings.h -- building types (catalog) + world instances (system JSON).
 //
-// Catalog (res/data/buildings.json) is global; instances live in the system
-// JSON under "world_buildings" (or the fragments its "world_buildings_files"
-// array names) and are placed onto TerrainBody::pads at system load. lat/lon
-// are DEGREES in the JSON and convert through equirectDir (radians). height_m
-// is the building ORIGIN above the terrain surface along local up; heading_deg
-// spins about that up.
+// Catalog (res/data/buildings.json) is global; instances live in the system JSON
+// under "world_buildings" and are placed onto TerrainBody::pads at load. lat/lon
+// are DEGREES in the JSON and convert through equirectDir (radians). height_m is
+// the ORIGIN above the terrain along local up; heading_deg spins about that up.
 #pragma once
 
 #include <string>
@@ -27,8 +25,7 @@ struct BuildingDef {
     std::string mesh;
     std::string texture;
     /* Optional collision mesh, when the visual one must not hull: a balloon
-       platform's deck collides, its balloons don't (the hull of the whole
-       visual mesh would enclose the deck). Empty -> hull the visual mesh. */
+       platform's deck collides, its balloons don't. Empty -> hull the visual. */
     std::string collision_mesh;
 
     const std::string &label() const {
@@ -46,15 +43,10 @@ BuildingsCatalog load_buildings_catalog(const char *path);
 
 // One world instance (the system JSON "world_buildings" entry).
 struct WorldBuilding {
-    std::string id;           // instance id: unique across the SYSTEM -- parse
-                              // refuses a duplicate anywhere in the merged
-                              // fragment + inline list, validate enforces the
-                              // same scope on a list a caller built itself
-                              // (#890), and placement, find_launch_site and the
-                              // save's pose references all match on it.
-                              // display_name is NOT unique as
-                              // authored; placement renames a clash
-                              // (dedupBuildingName, #883).
+    std::string id;           // instance id: unique across the SYSTEM (#890) --
+                              // placement, find_launch_site and the save's pose
+                              // references all match on it. display_name is NOT
+                              // unique; placement renames a clash (#883).
     std::string type;         // catalog name
     std::string display_name; // optional; empty -> catalog label
     std::string body;         // body name
@@ -63,17 +55,14 @@ struct WorldBuilding {
     double height_m = 5.0;    // origin above terrain (space_port pad top)
     double heading_deg = 0.0; // spin about local up
     /* How far the deck runs along the building's long axis, metres, CENTRED on the
-       origin; 0 = a pad that is a point. A strip's origin is its middle (that is
-       where height_m stands), so an instrument flying to it measures from the
-       threshold at length_m/2 rather than from the middle (#1246). The shipped
-       runway's 900 matches runway.obj, which is x +-450. */
+       origin; 0 = a point pad. A strip's origin is its MIDDLE, so an approach
+       measures from the threshold at length_m/2 rather than from there (#1246). */
     double length_m = 0.0;
     std::vector<std::string> flags;
 
-    /* Orbital placement (a space dock / station): mutually exclusive with the
-       surface lat/lon above. The circular spec is authoring sugar -- it becomes
-       a full epoch state the engine propagates as a Kepler conic (buildingorbit.h).
-       Angles in DEGREES here, like lat/lon. */
+    /* Orbital placement (a dock / station): mutually exclusive with the surface
+       lat/lon above. The circular spec is authoring sugar -- the engine propagates
+       it as a Kepler conic (buildingorbit.h). Angles in DEGREES. */
     bool orbital = false;
     double orb_alt_m = 0.0;      // circular altitude above sea level
     double orb_inc_deg = 0.0;    // inclination
@@ -85,20 +74,17 @@ struct WorldBuilding {
     double spin_rate_deg_s = 0.0;
     glm::dvec3 spin_axis = glm::dvec3(0.0, 1.0, 0.0);
 
-    /* Air-relative placement (a balloon platform): mutually exclusive with
-       both the orbital spec and the surface lat/lon. Holds its lat/alt and
-       drifts east with the zonal wind sampled at the anchor (buildingair.h).
-       The body must have a physical atmosphere WITH a wind table. */
+    /* Air-relative placement (a balloon platform): mutually exclusive with both
+       the orbital spec and the surface lat/lon. Holds its lat/alt and drifts east
+       with the zonal wind sampled at the anchor. Needs a wind table. */
     bool air = false;
     double air_alt_m = 0.0;     // above the sea-level datum
     double air_lat_deg = 0.0;   // held; |lat| <= 85 (the drift divides by cos lat)
     double air_lon_deg = 0.0;   // anchor longitude at t = 0
 
-    /* The SoI bubble a DRIVEN building carries (#850): a frame node of this
-       radius rides the building's pose, so a ship inside is at rest relative
-       to it -- landed like on a planet. Must stay clear of the terrain
-       (validated). Surface pads get no node: they are already at rest in the
-       body's rot frame. */
+    /* The SoI bubble a DRIVEN building carries (#850): a frame node of this radius
+       rides the building's pose, so a ship inside is at rest relative to it. Must
+       stay clear of the terrain (validated). Surface pads get no node. */
     double bubble_km = 10.0;
 
     bool hasFlag(const std::string &f) const;
@@ -113,17 +99,12 @@ struct WorldBuilding {
 std::vector<WorldBuilding> parse_world_buildings(const nlohmann::json &doc,
                                                  const std::string &path);
 
-/* The inline array PLUS the fragments named by the root
-   "world_buildings_files" array. A fragment is a JSON file with its own
-   "world_buildings" array -- the same spelling, so it is a drop-in piece of
-   a system -- and "res/..." names resolve through resdir. Fragments may not
-   nest.
+/* The inline array PLUS the fragments named by the root "world_buildings_files"
+   array ("res/..." names resolve through resdir). Fragments may not nest.
 
-   Fragment entries come FIRST, then the inline array: find_launch_site's
-   default site is the first VAB_LAUNCH_PAD in the merged list, so a system's
-   inline pads can never pre-empt a site file's chosen default.
-
-   Throws on a bad entry, an unreadable fragment, or a duplicate id. */
+   Fragment entries come FIRST, then the inline array: find_launch_site's default
+   is the first VAB_LAUNCH_PAD in the merged list, so an inline pad can never
+   pre-empt a site file's chosen default. Throws on a duplicate id. */
 std::vector<WorldBuilding> parse_world_buildings_all(
     const nlohmann::json &doc, const std::string &path);
 
@@ -132,22 +113,14 @@ std::vector<WorldBuilding> parse_world_buildings_all(
    carries its ships. */
 glm::dmat3 buildingOrient(const glm::dvec3 &up, double heading_rad);
 
-/* #1294: the two facts a pilot picks a runway with, which the site list has never
-   said. NOT the authored heading_deg: that is a spin about local up off faceAlong's
-   discrete axis pick, not a compass bearing (res/data/earth_airfields.json says so,
-   #1279), so "330.7" there lines up with a compass only by luck. The bearing here is
-   derived from the pose the game actually stands the hull in -- poseOrient[0] is the
-   deck's long axis (StaticBuilding::length_m) and the RUNWAY spawn branch points a
-   gear'd hull's nose along it (vehicle.cpp:1305) -- so this number IS the hdg= the
-   spawned hull prints, which is what makes it checkable rather than decorative.
-   The wind pair is the site's own wind (the NARROWEST authored band covering the
-   place, at the deck's altitude) resolved on that axis: +along is a TAILWIND for a
-   hull facing down the deck, +across blows toward such a pilot's RIGHT, i.e. from
-   the left. Both are what a takeoff pays, not the wind's magnitude: a 5 m/s wind is
-   nothing along a strip and everything across it.
-   `strip` is false for a site with no deck axis to speak of (a pad, or a driven
-   air/orbital pose whose heading moves); wind_valid is false when the body has no
-   wind to ask, and both cases must dash in the UI rather than print a zero (#568). */
+/* #1294: the two facts a pilot picks a runway with. NOT the authored heading_deg --
+   that is a spin about local up off faceAlong's discrete axis pick, not a compass
+   bearing (#1279). This bearing is derived from the pose the game actually stands
+   the hull in, so it IS the hdg= the spawned hull prints. The wind pair is the site's
+   own wind (the NARROWEST authored band covering the place, at the deck's altitude)
+   resolved on that axis: +along is a TAILWIND, +across blows toward a pilot's RIGHT.
+   `strip` is false with no deck axis (a pad, or a moving air/orbital pose);
+   wind_valid is false with no wind to ask, and both dash in the UI, never 0 (#568). */
 struct StripWind {
     bool strip = false;
     bool wind_valid = false;
@@ -157,34 +130,19 @@ struct StripWind {
 };
 StripWind stripWind(const StaticBuilding &sb);
 
-/* Two buildings in one system that answer to one label are ONE transfer target,
-   and the damage has two halves. The identity is {label, kind} with no body term
-   (transferplanner.h:TargetRef), so the Target window lists two rows that read
-   alike and clicking either resolves the first: the plan, the burn marker and the
-   map's Target plane follow a station the player did not pick (#883). And the
-   rows are built from the body the hull is inside (transferplanner.cpp: `pb =
-   ship->frame->body`), so a same-named station around a DIFFERENT body takes over
-   the selection the moment the hull crosses into that SoI, armed plan and all.
-   Hence `taken` spans the SYSTEM rather than one body.
-   Only ORBITAL buildings become rows, so for a pad or a scenic building the
-   rename is hygiene rather than an identity fix: its label appears in the VAB
-   site picker, the "At <site>" readout and the standing-on-<site> ask, where two
-   identical names are confusing but nothing resolves off them.
-   The rule is the one a ship name gets on spawn (vehicle.h:dedupVehicleName):
-   first keeps the base, the rest get " #2", " #3". Deliberately not shared with
-   that function -- the vessel form also refuses roster names and reads live
-   Vehicle pointers, so sharing would cost a template for two callers. `taken`
-   learns the name it returns, so a caller cannot forget to record it. Standalone
-   because placing needs GL and physics. */
+/* Two buildings in one system that answer to one label are ONE transfer target: the
+   identity is {label, kind} with no body term (transferplanner.h:TargetRef), so
+   clicking either row resolves the first, and rows are built from the body the hull
+   is inside -- a same-named station around a DIFFERENT body takes over the selection
+   when the hull crosses into that SoI (#883). Hence `taken` spans the SYSTEM.
+   The rule matches a ship name on spawn (vehicle.h:dedupVehicleName): the first keeps
+   the base, the rest get " #2", " #3". `taken` learns the name it returns. */
 std::string dedupBuildingName(std::vector<std::string> &taken,
                               const std::string &base);
 
-/* The checks place_world_buildings would throw on, without instantiating or
-   needing physics: type in the catalog, body in the system, unique instance id
-   per body (parse_world_buildings_all above already refuses a duplicate across
-   the whole merged list, so this term only bites on a hand-built list). A
-   cross-system load runs this on the incoming system so a bad definition refuses
-   before the switch destroys the running game (#302). */
+/* The checks place_world_buildings would throw on, without instantiating or needing
+   physics. A cross-system load runs this on the incoming system so a bad definition
+   refuses before the switch destroys the running game (#302). */
 void validate_world_buildings(const System &sys, const BuildingsCatalog &cat);
 
 /* Instantiate every world building on its body (TerrainBody::pads).
@@ -193,7 +151,6 @@ void validate_world_buildings(const System &sys, const BuildingsCatalog &cat);
 void place_world_buildings(System &sys, const BuildingsCatalog &cat,
                            Shader *shader, TerrainBody *sun);
 
-/* The body's launch site for `siteId`: that pad, if the body carries one with
-   that id flagged "VAB_LAUNCH_PAD", else nullptr. An empty `siteId` asks for
-   the body's default -- its first VAB_LAUNCH_PAD. */
+/* The body's launch site for `siteId`: that pad, if it carries one flagged
+   "VAB_LAUNCH_PAD", else nullptr. An empty `siteId` asks for the default. */
 StaticBuilding *find_launch_site(TerrainBody *body, const std::string &siteId);

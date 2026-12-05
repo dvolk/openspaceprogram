@@ -28,11 +28,8 @@ static void free_shell(TerrainBody::Shell *s) {
 }
 
 TerrainBody::~TerrainBody() {
-    /* No vehicles here: a body never owns a Vehicle, so Game::vehicles must
-       already be empty before the first body dies (Game::resetWorld). A live
-       Vehicle holds m_parent and its frame -- both owned by the body -- so a
-       vehicle outliving its body leaves the tick and the renderer following
-       freed memory. */
+    // No vehicles here: Game::vehicles must already be empty, else a live
+    // Vehicle holds this body's m_parent and frame.
     // Pads: registries own the render assets, so only the rigid Body goes.
     for(auto *p : pads) {
         RemoveBody(p->body);
@@ -52,13 +49,11 @@ TerrainBody::~TerrainBody() {
 }
 
 StaticBuilding::~StaticBuilding() {
-    // The cast standing here (crew.h, part.h): the suit owns its identity and
-    // whatever its pockets hold, so ~Part frees the whole person.
     for(Part *p : crew) { delete p; }
     crew.clear();
     if(frame != nullptr) {
-        // ~TerrainBody deletes pads BEFORE the body frames, so the parent is
-        // alive here; detach before freeing (#850).
+        // Pads are deleted BEFORE the body frames, so the parent is still
+        // alive; detach before freeing (#850).
         if(frame->parent != nullptr) {
             auto &ch = frame->parent->children;
             ch.erase(std::remove(ch.begin(), ch.end(), frame), ch.end());
@@ -69,9 +64,8 @@ StaticBuilding::~StaticBuilding() {
 }
 
 /* ---- world-frame placement of collision content (#850) ------------------
-   Terrain leaves are baked at rot-frame anchors; the ONE Bullet world rides
-   the active ship's frame (Game::worldFrame). These place a leaf under the
-   rot -> world transform, at birth and on every world frame change. */
+   Terrain leaves are baked at rot-frame anchors, but the ONE Bullet world
+   rides the active ship's frame (Game::worldFrame); these apply rot -> world. */
 
 static void placePatchCollision(GeoPatch *p, const glm::dmat3 &O, const glm::dvec3 &T) {
     if(p == nullptr) { return; }
@@ -108,7 +102,6 @@ void TerrainBody::setWorldFrame(Frame *wf) {
 }
 
 glm::dvec3 StaticBuilding::origin() const {
-    // Body centre is the origin: dir * (terrain height + origin offset).
     const double h = (double)parent->GetTerrainHeight(glm::vec3(dir));
     return dir * (h + height_m);
 }
@@ -120,23 +113,15 @@ Frame *StaticBuilding::poseFrame() const {
 }
 
 void StaticBuilding::writeColliderPose() {
-    /* The collider is in the world only while a live ship is near (the gate),
-       and a ship that can TOUCH the deck is inside the building's bubble --
-       the bubble is much larger than the deck. So a live deck is expressed in
-       the building's OWN frame: static at the origin, aligned with the hull
-       of the ship on it no matter where the ACTIVE ship is (#850). (The world
-       frame -- the active ship's -- serves the terrain leaves, which only a
-       camera-near ship can contact.) Writing the pose directly also avoids
-       composing posePos(tSub) with the frame's per-TICK snapshot, which would
-       jitter the deck by v*step within each tick and shake a parked ship off
-       at warp. */
+    /* A ship that can touch the deck is inside the building's bubble, so a live
+       deck is static at the origin of the building's OWN frame, not the active
+       ship's (#850). Writing the pose directly also avoids composing posePos
+       against the frame's per-TICK snapshot, which would jitter the deck. */
     if(live && frame != nullptr) {
         setPosRot(body, glm::dvec3(0.0), glm::dmat3(1.0));
         return;
     }
-    /* Out of the world (or a pad with no bubble): keep the pose in poseFrame
-       coordinates, ready for the gate to add. */
-    setPosRot(body, posePos, poseOrient);
+    setPosRot(body, posePos, poseOrient);   // out of the world: poseFrame coords
 }
 
 void StaticBuilding::tickPose(double time) {
@@ -147,10 +132,8 @@ void StaticBuilding::tickPose(double time) {
         posePos = p.pos;
         poseOrient = p.orient;
         writeColliderPose();
-        // The body stays STATIC (buildings.cpp): in the bubble it is genuinely
-        // stationary, so the solver's zero-velocity static body is the truth
-        // and ordinary friction grips (#850). No surface velocity to report:
-        // a ship touching the deck rides the bubble, where the deck is at rest.
+        // Stays STATIC (buildings.cpp): in the bubble the deck is genuinely at
+        // rest, so zero-velocity static bodies grip (#850).
         return;
     }
     if(!orbital) { return; }
@@ -158,17 +141,14 @@ void StaticBuilding::tickPose(double time) {
         epochPos, epochVel, orbMu, attMode, spinAxis, spinRate, time);
     posePos = p.pos;
     poseOrient = p.orient;
-    // Drive the collider to the same pose the draw uses (a pure function of the
-    // clock). Whether it is in the world is the proximity gate's call.
+    // Same pose the draw uses, so collider and mesh cannot disagree.
     writeColliderPose();
 }
 
 void StaticBuilding::tickFrame(double time) {
-    /* The bubble node rides the SAME pure law as the collider pose, through
-       the tree's clock (Frame::UpdateOrbitRails -> driven_tick). The law also
-       supplies the velocity/acceleration/spin the frame math composes (#850).
-       Per-tick snapshotting is enough: in the bubble the deck is STATIC, so
-       there is nothing to advance per substep. */
+    // The bubble node rides the SAME pure law as the collider pose, and the law
+    // also supplies the velocity/acceleration/spin the frame math composes
+    // (#850). Per-tick is enough: in the bubble the deck is STATIC.
     if(frame == nullptr) { return; }
     if(air) {
         const buildingair::State s = buildingair::stateAt(
@@ -186,13 +166,11 @@ void StaticBuilding::Draw(const Camera *camera, const TerrainBody *current,
     if(current != parent) { return; }
     Frame *pf = poseFrame();
     const float shadow = ComputeTerrainShadow(parent, pf, posePos, sun);
-    // Stays defined if the pad's body were ever the star.
     const glm::dvec3 pad_root = pf->root_orient * posePos + pf->root_pos;
     glm::vec3 sunlightVec =
         glm::vec3(TerrainBody::LightDirFrom(pad_root, sun, renderFrame));
-    // Transform the pose from poseFrame into the render frame. Without this a
-    // pad is spin-stale when the ship's frame differs from the pad's (#847) --
-    // and an orbital building (inertial) would draw in the wrong place entirely.
+    // The pose lives in poseFrame, not the render frame: skipping this leaves a
+    // pad spin-stale (#847) and puts an inertial building in the wrong place.
     const glm::dmat3 O = pf->GetOrientRelTo(renderFrame);
     const glm::dvec3 t = pf->GetPositionRelTo(renderFrame) + O * posePos;
     const glm::dmat4 model = glm::translate(glm::dmat4(1.0), t)
@@ -227,15 +205,10 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
     const int child_depth = depth + 1;
     GeoPatch *parent = this;
 
-    /* --terrain-sync: do the worker's math here and attach in the SAME frame, so
-       the tree -- and with it the Bullet collision hull, which only exists on
-       max-depth leaves -- is a function of the camera history alone. Two scripted
-       runs then get the ground under a parked hull on the same tick (#1262) and
-       [terrain] counts become pinnable (#475). The price is that the frame pays
-       for the build inline: at the shipped 512 px budget the first frames ask for
-       dozens of patches at once. Nothing here needs the alive/flag guards the
-       async continuation needs, because no other code can have touched this patch
-       between the request and the attach. */
+    /* --terrain-sync: build AND attach in the same frame, so the tree (and the
+       Bullet hull on max-depth leaves) is a pure function of camera history --
+       two scripted runs match under a parked hull (#1262). No alive/flag guards
+       needed: nothing else can touch this patch before the attach. */
     if(sync) {
         glm::vec3 quad[4][4];
         subdivideCorners(v0, v1, v2, v3, quad);
@@ -253,8 +226,8 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
 
     jobs.post("Terrain", [body, shader, tp, v0, v1, v2, v3, child_depth, parent]()
               -> std::function<void()> {
-        // Worker thread: pure math (terragen.h). No game state, GL or imgui.
-        // The shared_ptr lets the result outlive this body.
+        // Worker thread: pure math, no game state, GL or imgui. The shared_ptr
+        // lets the result outlive this body.
         glm::vec3 quad[4][4];
         subdivideCorners(v0, v1, v2, v3, quad);
         std::shared_ptr<std::array<GridGeom, 4> > geoms =
@@ -267,13 +240,10 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
         // Main-thread continuation: attach the children (GL + collision)
         // or discard the grids.
         return [body, shader, child_depth, geoms, parent]() {
-            /* Drop the built grids if the parent is gone (a grandparent's
-               collapse freed the subtree) or no longer wants children.
-               patchAlive is a POINTER check: every continuation lands inside one
-               poll(), all before the frame's Update posts anything new, and a
-               parent's continuation always precedes its child's -- so a
-               reallocated address cannot slip through. Break that poll()/Update
-               ordering and this needs a per-patch id. */
+            // Drop the grids if a grandparent's collapse freed the subtree.
+            // patchAlive is a POINTER check: it holds only because every
+            // continuation lands inside one poll() and parents precede children.
+            // Break that ordering and this needs a per-patch id.
             if(!body->patchAlive(parent) || !parent->subdivide_in_flight) {
                 return;
             }
@@ -308,9 +278,8 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     this->centroid = glm::normalize(v0 + v1 + v2 + v3);
     // Cached here: the height sample is a full noise evaluation, not per-frame.
     centroid_height = (double)body->GetTerrainHeight(centroid);
-    // Mean of the four edge chords, NOT one edge: midpoint subdivision makes the
-    // quads unequal-edged, and a single edge biased the LOD threshold between
-    // same-depth siblings.
+    // Mean of the four edge chords, NOT one edge: midpoint subdivision leaves
+    // siblings unequal-edged and a single edge biases the LOD threshold.
     width_m = (double)body->radius * patchWidthUnit(v0, v1, v2, v3);
     // Leaf patches (depth == max_depth) get the collision mesh.
     bool has_collision = depth >= body->max_depth;
@@ -327,9 +296,8 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     mesh = grid_mesh;   // owned by this patch
     if(has_collision == true) {
         collision = addTerrainCollision(grid_mesh, anchor);
-        /* A leaf born while the world rides another frame (a building bubble,
-           an inertial coast) is placed under that frame's transform, not the
-           rot anchor alone (#850). Identity in the common rot-frame case. */
+        /* A leaf born while the world rides another frame (a bubble, an inertial
+           coast) needs that frame's transform, not the rot anchor alone (#850). */
         glm::dmat3 O; glm::dvec3 T;
         body->collisionPlace(O, T);
         placePatchCollision(this, O, T);
@@ -339,16 +307,10 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     body->alive.insert(this);
 }
 
-/* Conservative bounding-sphere frustum test for one patch (#120): sphere at the
-   surface centroid, radius 2x the mean edge chord w -- enough for the corner
-   bulge (wider on the six root faces), the skirt flare and the relief across the
-   patch. The relief term is the one nothing PROVES: the internal-node test that
-   lets one rejection drop a whole subtree needs relief <= ~0.65w, which grid
-   band-limiting (terragen.h) supplies for the shipped bodies. Large
-   surface.amplitude on a small radius could break it, failing as silent popping
-   at the frustum edge; a per-patch min/max height at build time would make it
-   exact. Side + near planes only (reverse-Z infinite far). True = the patch
-   provably cannot contribute a pixel. */
+/* Conservative bounding-sphere frustum test (#120): sphere at the centroid,
+   radius 2x the mean edge chord, side + near planes only (reverse-Z infinite
+   far). True = provably no pixel. UNPROVEN: dropping a whole subtree needs
+   relief <= ~0.65w, which grid band-limiting (terragen.h) supplies. */
 static bool patchCulled(const GeoPatch *p, const TerrainBody *body,
                         const Camera *camera) {
     const glm::dvec3 wc = body->transform
@@ -371,8 +333,8 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
         return;   // the whole subtree is off-frustum
     }
     if(kids[0] == NULL) {
-        // Per-patch MVP: the mesh is baked relative to `anchor` and composed in
-        // DOUBLE, so the float32 uniform and vertex data hold patch-scale numbers.
+        // Mesh is baked relative to `anchor`, so the per-patch MVP stays in
+        // DOUBLE and the float32 uniform holds patch-scale numbers.
         const glm::dmat4 ModelView = camera->GetView()
             * glm::translate(-camera->GetRenderOrigin())
             * body->transform * glm::translate(anchor);
@@ -406,13 +368,10 @@ void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
 
     if(depth < body->max_depth and px_width > (double)max_patch_px and
        kids[0] == NULL and !subdivide_in_flight) {
-        /* Ranking the queue by px_width drills the camera's own column. Posting
-           order spreads the single worker over the widest frontier patches
-           (mid-depth, far away) and leaves the column under the camera shallow
-           -- and max_depth is where collision meshes get built, so that means no
-           ground under the ship. A child cannot post until its parent's
-           continuation attaches it, so the path to max_depth is ~max_depth jobs,
-           each outranking the frontier. */
+        // Posting order (not px_width ranking) spends the one worker on the
+        // widest frontier patches and leaves the column under the camera
+        // shallow -- where collision meshes are built. So the path to
+        // max_depth is ~max_depth jobs, each outranking the frontier.
         requestSubdivide(jobs, px_width, sync);
     }
     else if(px_width < (double)max_patch_px * 0.5) {
@@ -424,8 +383,7 @@ void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
         kids[1] = NULL;
         kids[2] = NULL;
         kids[3] = NULL;
-        // A job may still be in flight: its continuation's flag check discards
-        // the grids.
+        // A job may still be in flight: its continuation's flag check discards.
         subdivide_in_flight = false;
     }
 
@@ -439,7 +397,7 @@ void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
 
 float ComputeTerrainShadow(TerrainBody *planet, const Frame *posFrame,
                            const glm::dvec3 &posInFrame, TerrainBody *sun) {
-    // One test point per object, hard lit/shadow. The height function is
+    // One test point per object, hard lit/shadow: the height function is
     // analytic, so this works where no collision leaves exist.
     assert(planet != nullptr && planet->frame != nullptr);
     if(sun == nullptr) { return 1.0f; }
@@ -456,7 +414,7 @@ float ComputeTerrainShadow(TerrainBody *planet, const Frame *posFrame,
     const glm::dvec3 d = pos - center; // center -> point
 
     // Cheap reject: the ray misses the (mean-sea datum + max relief) sphere.
-    // max_height is relief above sea level, so the datum is part of it (#406).
+    // max_height is relief ABOVE sea level, so the datum is part of it (#406).
     const double R = planet->seaLevelRadius() + (double)planet->surface.max_height;
     const double b = glm::dot(d, dir);
     const double c = glm::dot(d, d) - R * R;
@@ -481,9 +439,7 @@ float ComputeTerrainShadow(TerrainBody *planet, const Frame *posFrame,
         const double r = glm::length(ql);
         if (r < 1.0) { continue; } // degenerate sample at the center
         if (r < planet->GetTerrainHeight(glm::vec3(ql / r))) {
-            // No sun reaches this point. partsShader.fs owns how dark a
-            // shadowed hull reads; this only says whether the sun is there.
-            return 0.0f;
+            return 0.0f;   // partsShader.fs owns how dark a shadow reads
         }
     }
     return 1.0f;
@@ -503,10 +459,9 @@ Mesh *TerrainBody::create_atmosphere_mesh(float radius, int res) {
                 std::sin(theta) * std::cos(phi),
                 std::cos(theta),
                 std::sin(theta) * std::sin(phi));
-            // The color slot carries the UNWRAPPED sphere params for the cloud
-            // deck (a continuous longitude across the seam). phi is atan2(z, x);
-            // surface lon (equirect.h) is -phi (mod 2pi). The atmosphere shader
-            // ignores color.
+            // The color slot carries UNWRAPPED sphere params for the cloud deck
+            // (continuous longitude across the seam). phi = atan2(z, x); surface
+            // lon (equirect.h) is -phi (mod 2pi). Atmosphere shader ignores it.
             verts.push_back(PosNorColVertex(dir * radius, dir,
                 glm::vec3(phi / (2.0f * (float)std::numbers::pi),
                           theta / (float)std::numbers::pi, 0.0f)));

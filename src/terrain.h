@@ -76,10 +76,9 @@ struct GeoPatch {
     // depth-tests against the terrain drawn first).
     void Draw(const Camera* camera, bool skirt_pass);
     // cam_bf: camera in BODY-FIXED axes (spin undone, not just position).
-    // max_patch_px [screen px]: subdivide above, collapse below half
-    // (hysteresis). Subdivision is async unless `sync` (--terrain-sync: the build
-    // runs in the frame that asked for it, so the collision hull a hull stands on
-    // is a function of the sim rather than of frame rate; see #1262, #475).
+    // max_patch_px [screen px]: subdivide above, collapse below half.
+    // `sync` (--terrain-sync) builds in the asking frame, so the hull a ship
+    // stands on is a function of the sim, not the frame rate (#1262).
     void Update(const glm::dvec3 &cam_bf, double px_per_rad,
                 int max_patch_px, JobRunner &jobs, bool sync = false);
 
@@ -108,29 +107,26 @@ enum class BodyType : unsigned char {
        body IS, which the dossier has to say, and nothing about how it moves. "Small" is
        the point of the name, not a rule the loader enforces. */
     Asteroid,
-    /* Also orbits the star, and is round under its own gravity: Ceres, Pluto, Eris.
-       Rendered exactly like an asteroid (airless rock), so this exists for the one thing
-       the other types exist for -- the dossier must not call Eris an asteroid while it
-       calls Pluto a planet. */
+    /* Round under its own gravity (Ceres, Pluto, Eris). Rendered as airless
+       rock: the type exists for the dossier, which must not call Eris an
+       asteroid while it calls Pluto a planet. */
     DwarfPlanet,
-    /* Orbits the star on an eccentric rail and is a nucleus of ice and dust. Today it is
-       rendered as airless rock like the two above: nothing here models a coma or a tail
-       yet, so the type carries the dossier word and a place for the activity law to land
-       (the flux it needs is the insolation law in insolation.h, not a second one). */
+    /* Eccentric rail of ice and dust. No coma or tail yet, so this carries the
+       dossier word and the place for the activity law to land (its flux is
+       insolation.h's, not a second law). */
     Comet,
 };
 
 struct TerrainBody {
-    /* Every member is initialized deliberately: a half-built body is always
-       destructed (load_system registers it before the first throw it can hit),
-       so an uninitialized scalar is a live UB path (#227). The sentinels below
-       mean "not set yet", not "valid physics"; load_system fills all four first
-       (mu derived from mass, not read from the JSON). */
+    /* Every member is initialized deliberately: load_system registers a body
+       before its first throw, so a half-built body IS destructed and an
+       uninitialized scalar is a live UB path (#227). The sentinels mean "not set
+       yet", not "valid physics". */
     GeoPatch *patches[6] = { nullptr };
     Shader *shader = nullptr;   // shared, not owned; set by the type switch
-    /* Demand-built shell: the body OWNS the procedural mesh and, for clouds,
-       the coverage texture; the shader is shared. All nulled because free_shell
-       deletes mesh and texture unconditionally (#230). */
+    /* Demand-built shell: the body OWNS the mesh and (for clouds) the texture;
+       the shader is shared. All nulled because free_shell deletes mesh and
+       texture unconditionally (#230). */
     struct Shell {
         Mesh *mesh = nullptr;       // owner
         Shader *shader = nullptr;   // shared
@@ -150,20 +146,14 @@ struct TerrainBody {
     double mu = 0.0;       // gravitational parameter [m^3/s^2]
     double g = 0.0;        // [m/s^2]
     float mass = 0.0f;     // [kg]
-    /* The radius of the mean-sea sphere [m] (#404). Orbit apsides are radii
-       from the CENTRE, so every altitude in the game is "focus radius minus
-       THIS", not minus `radius`: the two differ wherever the system file sets
-       a sea level. Anything that already adds surface.sea_level to radius is
-       spelling this by hand. Reads the body's LIVE fields, so it is valid from
-       the moment the loader sets them; TerrainParams carries the twin for
-       worker-side terrain math, where only the snapshot is in hand. */
+    /* Mean-sea sphere radius [m] (#404). Orbit apsides are radii from the
+       CENTRE, so every altitude in the game is "focus radius minus THIS", not
+       minus `radius`. Reads LIVE fields; TerrainParams carries the twin for
+       worker-side math that only has the snapshot. */
     double seaLevelRadius() const { return (double)radius + (double)surface.sea_level; }
-    /* The gravity the AIR is weighed in [m/s^2] -- the field at the datum sphere, not
-       at the mean radius. #697: a body with a raised sea sits further out than its mean
-       radius, so its air is lighter by (mean / datum)^2. The loader bakes the level
-       base_p and the datum density with this, dragAtm() bills a hull with this, and the
-       ascent law turns its column (p0/g) into a number with this (#960) -- one owner so
-       the three cannot drift into three different airs. */
+    /* The gravity the AIR is weighed in [m/s^2]: the field at the DATUM sphere,
+       not the mean radius, so a raised sea makes the air lighter (#697). One
+       owner for base_p, datum density and dragAtm() (#960). */
     double airGravity() const { const double r = seaLevelRadius(); return mu / (r * r); }
     /* Science fields (system JSON, utils/sci_dist.py). transfer_dv is the
        approach leg [m/s]: home->planet, parent->moon. */
@@ -175,9 +165,8 @@ struct TerrainBody {
        separately, not enforced. */
     bool isStar() const { return type == BodyType::Star; }
     /* [W] A star's total output, derived ONCE at load from its authored
-       surface.temperature (solar.h, #687). Zero for a non-star, and for a star
-       whose temperature is unauthored -- readouts dash on that rather than
-       printing 0 W/m^2 and an infinity of distance. */
+       surface.temperature (solar.h, #687). Zero for a non-star or an unauthored
+       temperature -- readouts dash on that instead of printing infinity. */
     double star_luminosity = 0.0;
     /* Standable and biome-classifiable. Stars and banded gas giants have none
        (findings there leave the biome empty). */
@@ -193,10 +182,8 @@ struct TerrainBody {
     Frame *frame = nullptr;
     Frame *rot_frame = nullptr;
     /* The frame this body's Bullet collision leaves are expressed in, set by
-       Game::syncWorldFrame (#850). nullptr = the rot frame (the historical
-       implicit default). Leaves are BAKED at rot-frame anchors; this is the
-       transform they are placed under, applied at birth and on every world
-       frame change. */
+       Game::syncWorldFrame (#850); nullptr = the rot frame. Leaves are BAKED at
+       rot-frame anchors, so this is the placement transform on top. */
     Frame *worldFrame = nullptr;
     void setWorldFrame(Frame *wf);
     /* rot -> world placement for a collision leaf: identity when the world
@@ -225,8 +212,7 @@ struct TerrainBody {
     ~TerrainBody();
 
     // Space pads on this body (StaticBuilding::Draw culls itself off-body).
-    // No vehicles here: every Vehicle is in one flat list (Game::vehicles)
-    // and names its SoI body through Vehicle::m_parent.
+    // No vehicles: they live in the flat Game::vehicles list.
     std::vector<StaticBuilding *> pads;
 
     COLOUR (*colour_func)(float v, float vmin, float vmax) = nullptr;
@@ -258,8 +244,8 @@ struct TerrainBody {
 
     // Worker-safe (const, pure math): no GL, no Bullet, no body-state write.
     RootGeoms BuildRootGeoms() const {
-        // One extra subdivision level per radius doubling. Ceiling 12: the
-        // skirt has a precision issue at depth >= 13.
+        // One extra level per radius doubling. Ceiling 12: the skirt breaks
+        // numerically at depth >= 13.
         int md = 14 + (int)llround(std::log2((double)radius / 600.0e3));
         if (md < 8) { md = 8; }
         if (md > 12) { md = 12; }
@@ -269,9 +255,8 @@ struct TerrainBody {
         if (surface.bands) {
             maxh = 0.0f;   // gas giant: smooth sphere
         } else if (surface.heightmap) {
-            // Authored map: take the true peak, not a point sample (sampling
-            // saturates the palette). Surface::authoredPeak() is the same law the
-            // load-time warnings read, so the map's peak is spelled once.
+            // Authored map: the true peak, not a point sample -- sampling
+            // saturates the palette. Same law Surface::authoredPeak() uses.
             maxh = std::max(1.0f, (surface.authoredPeak() - surface.sea_level) * 1.05f);
         } else {
             const TerrainParams tp0 = params();
@@ -335,16 +320,10 @@ struct TerrainBody {
         ready = true;
     }
 
-    /* Atmosphere rim shell on demand. Its ceiling is the highest thing the sky has to
-       hold -- the peaks (max_height is relief above the datum (#406), so this starts
-       at the datum, not at `radius`) or the cloud deck, whichever is higher -- plus
-       `thickness` of headroom over it (#719). Before the deck counted, Venus drew its
-       55 km clouds outside a 32 km sky.
-       The ceiling is NOT top(): the air top is an AERO boundary -- a circular orbit
-       there still feels 10..1000 Pa of q (constants.h, utils/check_atmo_band.py) --
-       which sits ~5x above the visible column (p(top) ~111 Pa on Venus). atm_radius
-       is what DrawAtmosphere flips the sky shader on, so it is also where a pilot
-       leaves the blue sky for space; on Venus that moves 32 km -> 85 km. */
+    /* Atmosphere rim shell on demand: the datum + max(peaks, cloud deck) + the
+       authored `thickness` headroom (#719). The ceiling is NOT top() -- the air
+       top is an AERO boundary that sits well above the visible column;
+       atm_radius is what flips the sky shader on (#719, docs/aero.md). */
     void BuildAtmosphere(Shader *atmosphereshader) {
         if(atmosphere != nullptr || !surface.atmosphere.enabled) return;
         double rim_floor = surface.max_height;
@@ -360,24 +339,19 @@ struct TerrainBody {
         atm_radius = shell_radius;
     }
 
-    // Cloud deck shell on demand. Coverage is baked on the worker; the deck draws
-    // a solid placeholder until the continuation uploads the real grid.
-    // The deck is datum altitude, NOT an offset off the peaks (#719): the air profile,
-    // the wind rows and the air top are all authored off the sea-level datum, and a
-    // deck that rides the relief has no height IN the air for anything to read -- which
-    // is what #714 needs to make the deck's creep agree with the wind at the deck.
+    // Cloud deck shell on demand. Coverage is baked on the worker; the deck
+    // draws a solid placeholder until the continuation uploads the real grid.
+    // Deck height is datum altitude, NOT offset off the peaks (#719): the air
+    // profile, wind rows and air top are all authored off the datum.
     void BuildClouds(Shader *cloudshader, int res, JobRunner &jobs) {
         if(clouds != nullptr || !surface.clouds.enabled) return;
         float shell_radius = (float)seaLevelRadius() + surface.clouds.height;
-        /* The relief the deck could hide under -- Surface::authoredPeak(), the same
-           estimate the loader's sea-datum-above-the-peaks warning reads. It is NOT
-           surface.max_height: the measured figure is only applied when the root geoms
-           attach, after this point. */
+        /* The relief the deck could hide under. NOT surface.max_height: the
+           measured figure is only applied when the root geoms attach. */
         const float relief = surface.authoredPeak();
         if(surface.clouds.height < relief) {
-            // Not fatal -- a deck under its own peaks just hides inside the mountains.
-            // Loud, because on the datum axis this is an authoring slip, not terrain
-            // noise moving the sky.
+            // Not fatal, but on the datum axis this is an authoring slip rather
+            // than terrain noise, so it is loud.
             printf("Warning: %s cloud deck sits %.0f m above the datum, under its "
                    "relief (%.0f m) -- author surface.clouds.height above the "
                    "relief (#719)\n", name.c_str(), (double)surface.clouds.height,
@@ -394,9 +368,8 @@ struct TerrainBody {
         clouds->texture = make_coverage_texture(1, 1, &solid, true);
         cloud_radius = shell_radius;
 
-        // The bake layout MUST match the deck shader's UV (cloudShader.vs)
-        // and equirect.h: u = lon/2pi (lon 0 at the LEFT edge), v north to
-        // south, pixel centres.
+        // The bake layout MUST match the deck shader's UV (cloudShader.vs) and
+        // equirect.h: u = lon/2pi (lon 0 at the LEFT edge), v north to south.
         const int W = kCloudBakeW, H = kCloudBakeH;
         // Snapshots for the worker (job.h: no game state, GL or imgui).
         const glm::mat3 rot = surface.seed_rot;
@@ -405,22 +378,9 @@ struct TerrainBody {
         const std::string label = std::string("Clouds (") + name + ")";
         jobs.post(label, [tex, rot, cp, label, W, H]() -> std::function<void()> {
             std::vector<unsigned char> px((size_t)W * H);
-            /* #825: the deck's own layout tables from equirect.h -- tileable, pixel centres,
-               float like the bake. equirectDir(lon, lat) ran FOUR transcendentals per pixel, so
-               the loop was 8,388,608 of them to say 2048 + 1024 things: the distinct longitudes
-               rebuilt at every one of 2,097,152 pixels, and the latitude pair recomputed W
-               times down each row. The ROW's cos/sin stay computed here, once per row,
-               rather than in a table: equirectTrigCentres has no lat table because a tabled
-               one measured never faster, while the column table buys ~13%
-               (equirect.h's comment carries the numbers and the noise).
-               Bit-for-bit the per-pixel spellings this replaced -- pinned in
-               tests/test_surfmap.cpp, because a half-pixel slide here is a deck that
-               no longer matches cloudShader.vs.
-               And the number the ticket asked for: the map bake prints sweep_ms=, so the deck
-               prints bake_ms= -- otherwise the loop stays the one big bake whose cost is only
-               knowable from a scratch bench. The noise in cloudCover is most of it, which is
-               what a follow-up has to measure against. Printed off the main thread, once per
-               cloudy body per bake; printf is what job.cpp's own error path uses. */
+            /* Layout tables from equirect.h (#825). Must stay bit-for-bit what
+               cloudShader.vs expects -- a half-pixel slide is a deck that no
+               longer matches, pinned in tests/test_surfmap.cpp. */
             const EquirectTrigCentres trig = equirectTrigCentres(W);
             const auto t_bake0 = std::chrono::steady_clock::now();
             for(int py = 0; py < H; py++) {
@@ -436,8 +396,7 @@ struct TerrainBody {
             const double bake_ms = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - t_bake0).count();
             printf("%s: %dx%d bake_ms=%.1f\n", label.c_str(), W, H, bake_ms);
-            // Main-thread continuation: upload into the texture the deck
-            // already draws (shared_ptr: std::function needs copyable captures).
+            // shared_ptr: std::function needs copyable captures.
             std::shared_ptr<std::vector<unsigned char> > ppx =
                 std::make_shared<std::vector<unsigned char> >(std::move(px));
             return [tex, W, H, ppx]() {
@@ -597,8 +556,8 @@ struct TerrainBody {
     }
 
     // Ring annuli over the opaque terrain (the depth buffer hides the far arc).
-    // Cull the far face: with culling off both coincident faces blend, rendering
-    // the band too dark.
+    // Cull the far face: uncullled, both coincident faces blend and the band
+    // reads too dark.
     void DrawRings(const Camera *camera, TerrainBody *sun, Frame *renderFrame) {
         if(ring_meshes.empty()) return;
 
@@ -727,15 +686,15 @@ struct TerrainBody {
     }
 };
 
-/* Does this body occlude the line from the test point to the star? Hard
-   lit/shadow: 1.0 = sunlit, 0.0 = in the body's shadow. Only `planet` is
-   tested, so a third body crossing the sun never shadows the ship. */
+/* Does this body occlude the line to the star? Hard lit/shadow: 1.0 = sunlit,
+   0.0 = shadowed. Only `planet` is tested, so a third body crossing the sun
+   never shadows the ship. */
 float ComputeTerrainShadow(TerrainBody *planet, const Frame *posFrame,
                            const glm::dvec3 &posInFrame, TerrainBody *sun);
 
-// A world building (space pad): static, shared by every ship standing on the same
-// site, drawn like terrain. Owned by its body (TerrainBody::pads); render assets
-// are registry-owned, so ~TerrainBody only frees the rigid Body.
+// A world building (space pad): drawn like terrain, owned by its body
+// (TerrainBody::pads). Render assets are registry-owned, so ~TerrainBody only
+// frees the rigid Body.
 class StaticBuilding {
 public:
     TerrainBody *parent = nullptr;
@@ -748,19 +707,17 @@ public:
     glm::dvec3 dir = glm::dvec3(0.0, 1.0, 0.0); // unit up (body rotating frame)
     double height_m = 5.0;    // origin above terrain
     double heading_deg = 0.0; // spin about local up
-    /* Deck extent along poseOrient[0], centred on the origin (buildings.h). 0 = a
-       point pad; the runway's 900 m is why an approach measures to a threshold
-       instead of to the strip's middle (#1246). */
+    /* Deck extent along poseOrient[0], centred on the origin (buildings.h).
+       0 = a point pad (#1246). */
     double length_m = 0.0;
-    /* Unassigned kerbals standing here (part.h: suit Parts, owned). Launch
-       takes one into a seat; recover puts them back. Empty for non-home pads. */
+    /* Unassigned kerbals standing here (part.h: suit Parts, owned). Empty for
+       non-home pads. */
     std::vector<Part *> crew;
 
-    /* ORBITAL building (space dock / station): the pose is DRIVEN from a Kepler
-       orbit each tick, expressed in the body's INERTIAL frame -- never a force
-       response. Surface pads leave orbital=false and keep the static dir/height
-       pose. posePos/poseOrient hold the current pose in poseFrame(); tickPose
-       refreshes them (a pure function of the clock, so loads/warp reproduce it). */
+    /* ORBITAL building (dock / station): the pose is DRIVEN from a Kepler orbit
+       in the body's INERTIAL frame -- never a force response. posePos/poseOrient
+       hold the current pose in poseFrame(), refreshed by tickPose as a pure
+       function of the clock, so loads and warp reproduce it. */
     bool orbital = false;
     glm::dvec3 epochPos = glm::dvec3(0.0);   // orbit state at t=0, inertial frame
     glm::dvec3 epochVel = glm::dvec3(0.0);
@@ -768,9 +725,8 @@ public:
     buildingorbit::Mode attMode = buildingorbit::Mode::BodyFixed;
     glm::dvec3 spinAxis = glm::dvec3(0.0, 1.0, 0.0);  // local axis
     double spinRate = 0.0;                   // rad/s about spinAxis
-    /* AIR-RELATIVE building (a balloon platform): the pose is DRIVEN by the
-       zonal wind drift in the body's ROTATING frame -- same pure-f(clock)
-       discipline as the orbital case, on the continuous ENU basis
+    /* AIR-RELATIVE building (balloon platform): the pose is DRIVEN by zonal wind
+       drift in the body's ROTATING frame on the continuous ENU basis
        (buildingair.h). Surface pads leave air=false too. */
     bool air = false;
     double airR = 0.0;          // sea-level radius + alt [m]
@@ -789,24 +745,21 @@ public:
     Frame *poseFrame() const;                // inertial if orbital, else spin frame
     void writeColliderPose();                // live: static at own bubble origin (#850)
 
-    /* The building's SoI bubble frame (#850): a child of poseFrame() that
-       rides the pose, so a ship inside is at rest relative to the building.
-       OWNED here; ~StaticBuilding detaches it from the parent's children
-       (the body frames outlive their pads). nullptr for a surface pad. */
+    /* The building's SoI bubble frame (#850): a child of poseFrame() that rides
+       the pose, so a ship inside is at rest relative to the building. OWNED
+       here; nullptr for a surface pad. */
     Frame *frame = nullptr;
     void tickFrame(double time);             // drive the node from the pose law
 
-    /* Owns `crew` raw: copying would duplicate the pointers and free each suit
-       twice. The destructor also suppresses implicit moves, so a copy is what a
-       container reallocation would otherwise pick -- refuse both. */
+    /* Owns `crew` raw: copying would free each suit twice, and a container
+       reallocation picks exactly that. */
     StaticBuilding() = default;
     StaticBuilding(const StaticBuilding &) = delete;
     StaticBuilding &operator=(const StaticBuilding &) = delete;
     StaticBuilding(StaticBuilding &&) = delete;
     StaticBuilding &operator=(StaticBuilding &&) = delete;
     /* Out-of-line (terrain.cpp): this header only forward declares Part, and
-       `delete` on an incomplete type frees the memory WITHOUT ~Part -- every
-       parked suit would leak its Body, its pockets and its identity. */
+       `delete` on an incomplete type frees WITHOUT ~Part. */
     ~StaticBuilding();
 
     bool hasFlag(const std::string &f) const {
@@ -815,10 +768,9 @@ public:
         }
         return false;
     }
-    /* The authored RUNWAY flag (buildings.h): a strip with a deck to roll along, as
-       opposed to a point pad. Named because the spawn pose, the HSI funnel and the UI's
-       site rows all ask that of the DATA -- a display_name that happens to contain
-       "runway" is not what decides how a hull spawns. */
+    /* The authored RUNWAY flag (buildings.h): a strip with a deck to roll along,
+       as opposed to a point pad. Data decides how a hull spawns, not the
+       display_name. */
     bool isRunway() const { return hasFlag("RUNWAY"); }
     // Building origin in the body's rotating frame.
     glm::dvec3 origin() const;

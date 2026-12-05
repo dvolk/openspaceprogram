@@ -18,12 +18,9 @@ struct DrawOpts {
 };
 
 /* Draw one part's render assets at an explicit model matrix -- NO rigid body
-   required. xform: extra world transform applied before the camera view; a
-   body's rigid-body coordinates live in whatever frame it was integrated in,
-   so when that is not the view's frame the caller passes the body-frame ->
-   render-frame transform here. shadow: 1 = sunlit, 0 = the star is occluded
-   (ComputeTerrainShadow); how dark a shadowed surface reads is the shader's
-   call, not the caller's. */
+   required. xform: extra world transform applied before the camera view, for a
+   body whose coordinates are not the view's frame. shadow: 1 = sunlit, 0 = the
+   star is occluded; how dark that reads is the shader's call. */
 void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *texture,
                  const glm::dmat4 &modelMat, glm::vec3 &sunlightVec, float shadow,
                  const glm::dmat4 &xform = glm::dmat4(1.0),
@@ -36,9 +33,8 @@ struct Body {
     Shader *shader = nullptr;
     Texture *texture = nullptr;
 
-    /* collision convex-hull margin (m); -1 = not set -> physics default
-       (OSP_HULL_MARGIN, which is 0 since #1152). A part that sets one here also
-       raises that pair's dock capture distance -- see Vehicle::dockCaptureRange. */
+    /* collision convex-hull margin (m); -1 = not set -> physics default. A part
+       that sets one also raises that pair's dock capture distance. */
     double hull_margin = -1.0;
 
     /* The rigid body, or null. A ship PART has no rigid body of its own -- the
@@ -47,21 +43,16 @@ struct Body {
     btRigidBody *btBody = nullptr;
 
     /* The collision shape -- the convex hull of the part mesh. Owned HERE, not by
-       the rigid body (Bullet's btRigidBody never owned its shape). Freed after
-       btBody, which points at it. */
+       the rigid body; freed after btBody, which points at it. */
     btCollisionShape *shape = nullptr;
 
-    /* The collision hull's VERTICES (part-local frame), captured once at build
-       time from body->shape. The aero law projects these: drag.h's projectPartHull
-       carries them through the part's mount into one shared plane, and the ship's
-       drag area is the UNION of those polygons (#463) -- not the sum, and not the
-       hull of the merged vertices. Hull vertices, not mesh triangles, keep the
-       silhouette exact for a non-convex mesh. */
+    /* The collision hull's VERTICES (part-local frame), captured once at build time
+       from body->shape. The ship's drag area is the UNION of drag.h's projected
+       polygons, not their sum and not the hull of the merged vertices (#463). */
     std::vector<glm::dvec3> hullVerts;
 
-    /* The shape's inertia diagonal per kilogram. A fixed shape's inertia is
-       exactly LINEAR in its mass (btPolyhedralConvexShape::calculateLocalInertia
-       is (mass/12)*(ly^2+lz^2, ...) over the AABB), so computed once. */
+    /* The shape's inertia diagonal per kilogram. Exactly LINEAR in mass for a fixed
+       shape, so it is computed once. */
     glm::dvec3 inertiaPerKg = glm::dvec3(0.0);
     bool inertiaCached = false;
 
@@ -73,13 +64,11 @@ struct Body {
                // Bullet types; ordering constraints live there)
 
     /* The pose to draw at, read off this body's own rigid body (right for a space
-       pad). A ship part's pose is derived from the hull instead -- Vehicle::Draw
-       passes the matrix in. */
+       pad). A ship part's pose is derived from the hull instead. */
     void UpdateModelMatrix();
 
-    /* xform: see DrawModelAt. opts: see DrawOpts -- a ship part's own look (a
-       kerbal's complexion, crew.h) rides here, so the default-constructed
-       DrawOpts stays the "nothing special" case. */
+    /* A ship part's own look (a kerbal's complexion, crew.h) rides in opts, so the
+       default-constructed DrawOpts stays the "nothing special" case. */
     void Draw(const Camera* camera, glm::vec3 & sunlightVec, float shadow,
               const glm::dmat4 &xform = glm::dmat4(1.0),
               const DrawOpts &opts = DrawOpts()) {

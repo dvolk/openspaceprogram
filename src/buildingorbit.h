@@ -1,11 +1,9 @@
-// buildingorbit.h -- the pure pose/attitude math for an orbital building
-// (space dock / station). glm + orbit.h only: no Bullet, no Game, so tests can
-// pin it without the physics chain (the wheel.h / gimbal.h pattern).
+// buildingorbit.h -- the pure pose/attitude math for an orbital building (dock /
+// station). glm + orbit.h only, so tests can pin it without the physics chain.
 //
-// An orbital building is immovable scenery: its pose is DRIVEN from its orbit
-// each tick, never by forces. Everything here is a pure function of the sim
-// clock `t` (phase0 + rate*t, never an accumulated phase) so a save/load or a
-// warp hop reproduces the exact same pose -- the frame tree's own invariant.
+// An orbital building is immovable scenery: its pose is DRIVEN from its orbit each
+// tick, never by forces. Everything here is a pure function of the sim clock `t`,
+// never an accumulated phase, so a save/load or warp hop reproduces the pose.
 #pragma once
 
 #include <cassert>
@@ -25,10 +23,8 @@ enum class Mode {
 };
 
 /* Epoch state of a CIRCULAR orbit of `radius` (from the body centre), inclined
-   `inc` with ascending node at `raan`, at true anomaly `phase` at t=0. This is
-   authoring sugar: the result is a full (pos, vel) state the engine propagates
-   with propagateKepler, so an eccentric orbit authored as full elements works
-   through the same propagation. Angles in radians. Returns false on bad input. */
+   `inc`, node at `raan`, true anomaly `phase` at t=0. Angles in radians; returns
+   false on bad input. Authoring sugar: the result is a full (pos, vel) state. */
 inline bool circularEpochState(double radius, double inc, double raan, double phase,
                                double mu, glm::dvec3 &pos, glm::dvec3 &vel) {
     glm::dvec3 p, v;
@@ -51,10 +47,9 @@ inline glm::dmat3 lvlhOrient(const glm::dvec3 &pos, const glm::dvec3 &vel) {
     return glm::dmat3(x, y, z);
 }
 
-/* The building's orientation at time `t`: the base mode, then a constant spin
-   about a LOCAL axis on top. spinRate rad/s (0 = no spin); spinAxisLocal is a
-   unit axis in the building's own frame. An on-axis docking port only rolls
-   about its normal under this spin, so it stays dockable (match the rate). */
+/* The building's orientation at time `t`: the base mode, then a constant spin about
+   a LOCAL axis (spinAxisLocal, a unit axis in the building's own frame) on top. An
+   on-axis docking port only rolls about its normal, so it stays dockable. */
 inline glm::dmat3 orientAt(Mode mode, const glm::dvec3 &pos, const glm::dvec3 &vel,
                            const glm::dvec3 &spinAxisLocal, double spinRate, double t) {
     glm::dmat3 base = (mode == Mode::BodyFixed)
@@ -93,16 +88,14 @@ inline State stateAt(const glm::dvec3 &epochPos, const glm::dvec3 &epochVel, dou
     propagateKepler(epochPos, epochVel, mu, t, p, v);
     const glm::dmat3 O = orientAt(mode, p, v, spinAxisLocal, spinRate, t);
     const double r = glm::length(p);
-    /* Kepler acceleration: the -A term built from this is what makes a ship
-       at rest in the station's frame weightless. */
+    // Kepler acceleration: the -A term built from this is what makes a ship at
+    // rest in the station's frame weightless.
     const glm::dvec3 a = -(mu / (r * r * r)) * p;
     glm::dvec3 w(0.0);
     if(mode == Mode::BodyFixed) {
-        /* LVLH tracks the orbit at the mean motion n about the orbit normal,
-           which is +Y in the LVLH axes lvlhOrient builds. Constant in local
-           axes ONLY for a circular orbit (eccentric theta-dot = h/r^2 varies
-           -- the Euler term this law does not carry); parse refuses the
-           combination, this asserts it. */
+        /* LVLH tracks the orbit at the mean motion about the orbit normal, which is
+           +Y in the LVLH axes. Constant in local axes ONLY for a circular orbit --
+           eccentric theta-dot varies, and this law carries no Euler term. */
         assert(std::abs(glm::dot(v, v) * r - mu) < 1e-6 * mu
                && "body-fixed attitude needs a circular orbit (#850)");
         w += glm::dvec3(0.0, std::sqrt(mu / (r * r * r)), 0.0);

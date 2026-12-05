@@ -4,15 +4,12 @@
 //
 // Derived day unit D is the SOLAR day, measured by the caller (system.cpp's
 // measureSolarDay) -- never 2*pi/spin_rate: sidereal slides off the sun and is
-// wrong for Venus / Triton / the tidally locked Moon. The year is snapped to
-// round(Y/D) whole days so boundaries fall on local midnight; a body with a
-// year shorter than 12 days gets just a day count.
+// wrong for Venus / Triton / a tidally locked Moon. Civil mode runs fixed 86400 s
+// days instead. The year is snapped to round(Y/D) whole days so boundaries fall on
+// local midnight; a year shorter than 12 days gets just a day count.
 //
-// Civil mode runs fixed 86400 s days -- never the measured solar day (Earth's
-// is 86400.101 s).
-//
-// Not a bug: the game year is sidereal, Gregorian is tropical, so seasons
-// drift against calendar dates. `year_seconds` is the seasonal handle.
+// Not a bug: the game year is sidereal and Gregorian is tropical, so seasons drift
+// against calendar dates. `year_seconds` is the seasonal handle.
 
 #include <cmath>
 #include <cstdio>
@@ -65,8 +62,8 @@ inline int civil_month_days(int y, int m) {
 }
 
 struct Calendar {
-    // Clock's day unit (sim seconds). Derived: the measured solar day.
-    // Civil: exactly 86400 -- NEVER the solar day (Earth's is 86400.101).
+    // Clock's day unit (sim seconds): the measured solar day, or exactly 86400 in
+    // civil mode -- NEVER the solar day there.
     double day_seconds = 0.0;
     // Measured solar day (#201), body panel only; == day_seconds when derived.
     double solar_day_seconds = 0.0;
@@ -234,8 +231,7 @@ inline char *fmt_cal_duration(const Calendar &cal, double dt, char *buf, size_t 
         snprintf(buf, n, "%.0fs", dt);
         return buf;
     }
-    // Time-of-day maps as in Calendar::at; lround can hit 86400 at the
-    // boundary -- clamp.
+    // Time-of-day maps as in Calendar::at; lround can hit 86400 -- clamp.
     const long day_count = (long)(dt / cal.day_seconds);
     long total = (long)std::lround(std::fmod(dt, cal.day_seconds)
                                    * 86400.0 / cal.day_seconds);
@@ -272,16 +268,10 @@ inline char *fmt_cal_duration(const Calendar &cal, double dt, char *buf, size_t 
     return buf;
 }
 
-/* Which clock-day an instant falls on, counted from the epoch in the clock's own days
-   (#1347) -- the split Calendar::at() makes internally, exposed so a caller can ask "is it
-   still today?" rather than compare two strings. Civil days run from the epoch INSTANT
-   (epoch_sod into that date), which is what keeps a non-midnight epoch_utc counting the same
-   days the clock shows. The civil arm carries at()'s own rounding bump: an instant whose
-   rounded seconds-of-day reaches 86400 has already been shown as the NEXT date, so it counts
-   as the next day too -- without it, an ETA one second before such an instant would print a
-   day suffix the clock row beside it contradicts. (Three places in this header split an
-   instant into days -- at(), fmt_cal_duration(), and this -- and only these two lines are
-   shared by construction. Worth collapsing if a fourth ever appears.) */
+/* Which clock-day an instant falls on, counted from the epoch in the clock's own days (#1347):
+   the split Calendar::at() makes internally, exposed so a caller can ask "is it still today?"
+   rather than compare two strings. The civil arm carries at()'s own rounding bump -- an instant
+   whose rounded seconds-of-day reaches 86400 has already been shown as the NEXT date. */
 inline long cal_day_index(const Calendar &cal, double t) {
     if(!cal.valid() || t < 0.0) return 0;
     if(cal.civil) {
@@ -294,23 +284,16 @@ inline long cal_day_index(const Calendar &cal, double t) {
     return (long)std::floor(t / cal.day_seconds);
 }
 
-/* How many clock days ahead an ETA is still worth a time of day (#1347). Named here rather
-   than at the call site so the figure the card prints and tests/test_calendar.cpp pins cannot
-   disagree -- a week is the largest span whose "at 07:21" a pilot can place against the date
-   the clock shows; past it the hour is attached to a day the corner has no room for. */
+/* How many clock days ahead an ETA is still worth a time of day (#1347), so the figure the
+   card prints and tests/test_calendar.cpp pins cannot disagree. */
 inline constexpr int kEtaMaxClockDays = 7;
 
-/* An arrival said as a clock time rather than a span (#1347): "07:21", "07:21+1" if it
-   lands tomorrow, "+2" the day after. A pilot watching a clock in the corner of the screen
-   reads "at 07:21" directly; "5h 23m" asks them to add it to that clock by hand, which is
-   exactly the arithmetic the clock is for. fmt_cal_duration stays the right spelling when
-   the question is how LONG rather than when.
-   False -- with buf emptied -- when there is no clock to read it off, the estimate is not a
-   usable number, or the arrival is more than max_days of the clock away. Past that the time
-   of day describes a date the suffix cannot carry, and a figure printed to the minute claims
-   a precision a linear range-over-speed estimate never had. A negative max_days refuses
-   everything, which the day comparison does by itself: the index never runs backwards, so
-   days >= 0 > max_days. */
+/* An arrival said as a clock time rather than a span (#1347): "07:21", "07:21+1" if it lands
+   tomorrow. fmt_cal_duration stays the right spelling when the question is how LONG rather
+   than when.
+   False -- with buf emptied -- with no clock, an unusable estimate, or an arrival more than
+   max_days away: past that the time describes a date the suffix cannot carry, and printing it
+   to the minute claims a precision a range-over-speed estimate never had. */
 inline bool fmt_cal_eta(const Calendar &cal, double now, double eta, int max_days,
                         char *buf, size_t n) {
     buf[0] = '\0';

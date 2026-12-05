@@ -1,11 +1,7 @@
 // terragen.h -- terrain generation as pure math (glm + STL only: no GL, no Bullet,
-// no game state), so tests can pin it without the render chain. The game-side half
-// (GL upload, collision, the patch tree) is terrain.h.
-//
-// Height model: relief = amplitude/2.1 * (0.7*continents + 1.4*mask*mountains),
-// sampled on the UNIT SPHERE so feature sizes grow with the body's radius.
-// buildGridGeom() band-limits octaves shorter than ~2 grid cells (Nyquist),
-// identically for every patch at a depth, so shared edges agree.
+// no game state), so tests can pin it. The game-side half is terrain.h.
+// Relief = amplitude/2.1 * (0.7*continents + 1.4*mask*mountains), sampled on the
+// UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 grid cells.
 
 #pragma once
 
@@ -45,11 +41,9 @@ struct PaletteStop {
 };
 
 /* How a body's sea renders (system JSON "surface.ocean"; default "mesh").
-   Mesh: true relief everywhere, a transparent shell sphere at sea_level paints
-   the water. Flat: the terrain is clamped to sea_level and painted sea_color --
-   scale-proof, so a big body opts out of the shell (its flat faces sit well below
-   the sea-level sphere, so a shallow sea floor would stick out). DrawOcean
-   depth-tests but never depth-writes: the floor reads through by design. */
+   Mesh: true relief everywhere, a transparent shell at sea_level paints the
+   water. Flat: the terrain is clamped to sea_level -- scale-proof, for a body
+   whose flat faces would otherwise sit below the sea-level sphere. */
 enum class OceanMode : unsigned char {
     Mesh,
     Flat,
@@ -82,113 +76,66 @@ struct AtmosphereParams {
     float thickness = 0.0f;  // RENDER ONLY: rim band, over the peaks or the deck (#719)
     float power = 3.0f;       // Fresnel falloff (higher = tighter rim)
     float intensity = 1.0f;   // overall alpha scale
-    /* The physical half (src/drag.h): rho(alt) = sea_level_density *
-       exp(-Z(alt) / scale_height) above the sea-level datum, where Z is that
-       altitude's geopotential depth in the body's own 1/r^2 field
-       (atmo.h:geopotentialDepth, #683 -- Z is just alt for a hand-built atmosphere
-       with no radius), and that density FLAT at or below it (#245); cut to zero at
-       top(). 0 density = no drag.
-       #739 moved which of these two the FILE states: `sea_level_pressure` is the
-       authored anchor and sea_level_density is resolved from it at load. The two
-       are the same statement on an exponential column (p0 = rho0 g H exactly, the
-       gas cancels) and an exact inversion on a level table (rho0 = p0 M/(R T0)), so
-       nothing in the game moved. What moved is the DIRECTION of the consequence:
-       with the density authored, a warmer datum T0 RAISES sea-level pressure, i.e.
-       creates air, which is the wrong sign for anything diurnal or seasonal (#724).
-       With the pressure authored, a warm column and a cold one weigh the same at the
-       ground and the warm one is thinner -- which is what a barometer and a pitot
-       tube disagree about.
-       alt is measured from the DATUM (radius + surface.sea_level), so what
-       sea_level authors is how much of this world sits in the flat floor: relief
-       is SIGNED about radius (terrainRelief) and only ocean_mode "flat" clamps
-       the floor, so a sea_level of 0 still leaves sea beds and dry valleys under
-       it -- and a sea_level above every peak leaves the whole body there. */
+    /* Physical half (src/drag.h): rho = sea_level_density * exp(-Z / scale_height)
+       above the sea-level datum, Z a geopotential depth (#683), FLAT at or below
+       the datum (#245), zero at top(). 0 density = no drag.
+       The FILE authors sea_level_pressure; density is RESOLVED from it at load
+       (#739), so a warmer datum T0 does not create air (#724). alt is measured
+       from the DATUM (radius + surface.sea_level), and relief is SIGNED about
+       radius, so sea_level 0 still leaves sea beds under it. */
     double sea_level_pressure = 0.0;  // [Pa] AT THE DATUM -- what the file authors
     double sea_level_density = 0.0;   // kg/m^3 AT THE DATUM, RESOLVED from p0 at load
     double scale_height = 0.0;       // [m]; the density /e-fold altitude
-    /* #724 rung D: how far the air nearest the ground follows the GROUND's temperature
-       (#724 C's swing) instead of only the authored profile. [0,1]; the WEIGHT of the
-       coupling falls off with the air's own thickness, so this one number says "how much"
-       and the column says "where". Absent is kFollowUnauthored (authored.h), which means NO
-       coupling at all: the profile stays exactly as authored.
-       It is NOT the ground model's anchor and must never be read as one -- the anchor comes
-       from authored readings (terragen.h:airDatum_K), and an air whose temperature feeds its
-       own ground's anchor is a loop, not a model. */
+    /* #724 rung D: weight [0,1] of how far the air nearest the ground follows the
+       GROUND's temperature; the coupling's weight falls off with the air's own
+       thickness. Absent = kFollowUnauthored = no coupling at all.
+       NOT the ground model's anchor (that is airDatum_K): an air whose
+       temperature feeds its own ground's anchor is a loop, not a model. */
     double air_follow = kFollowUnauthored;
     double height = 0.0;  // hard top [m above sea level]; authored, 0 = top() derives
-    /* What the air is made of. A body states the MIX (#552 A4b, #630), and the three
-       scalars below are what that mix RESOLVES to: system.cpp fills them in with
-       atmo.h:resolveMix, exactly like it fills in each level's base_p further down.
-       molar_mass and gamma are therefore NOT authorable any more -- typed beside a
-       composition they are two statements of one fact, and the loader refuses the
-       pair rather than quietly pick one. A body that authors no composition gets
-       atmo.h:dryAirMix (dry Earth air, oxygen and all), which is what constants.h's
-       kAirMolarMass / kAirGamma already spell for hand-written systems.
-
-       Why the mix instead of the scalars: those two were the WHOLE statement about
-       chemistry a file could make, they were typed by hand, and they cannot say the
-       one thing a player would act on -- that a world has no free oxygen. That fact
-       is oxidizer_share, and drag.h:jetBurnCap bills every air-breathing engine on
-       it. molar_mass is kg/mol, not g/mol; the derived temperature is LINEAR in it
-       (Jool's H2 air left at the dry-air default reads 547 K instead of 41 K), while
-       pressure and sound speed do not contain it at all. gamma is cp/cv, and only
-       the sound speed uses it. */
+    /* What the air is made of: a body states the MIX (#630) and the three scalars
+       below are what it RESOLVES to (system.cpp via atmo.h:resolveMix). No
+       composition authored = atmo.h:dryAirMix. oxidizer_share is the one thing a
+       player acts on: drag.h:jetBurnCap bills every air-breathing engine on it.
+       molar_mass is kg/mol, NOT g/mol, and the derived temperature is LINEAR in
+       it; gamma is cp/cv and only the sound speed uses it. */
     std::vector<MixFraction> composition;
     double molar_mass = kAirMolarMass;   // RESOLVED at load, not authored
     double gamma = kAirGamma;            // RESOLVED at load, not authored
-    /* Kilograms of burnable oxidizer per kilogram of this air [0..1]: 0.231 for dry
-       air, 0 for a CO2 or H2 world. RESOLVED at load, like the two above. */
+    /* kg of burnable oxidizer per kg of this air [0..1]. RESOLVED at load. */
     double oxidizer_share = dryAirOxidizerShare();
 
-    /* The altitude/temperature LEVELS (#552 A4), optional: "atmosphere.layers" as
-       [{alt, T, lapse}, ...]. When this is non-empty it REPLACES the one-
-       exponential scale_height profile -- rho, p and T all come from the levels,
-       integrated hydrostatically (atmo.h:AtmoLayer, drag.h:airDensity) -- and it is
-       the only way a body can state a sea-level pressure AND a sea-level temperature
-       by name, which one exponential cannot do (drag.h's "THE THREE ARE LOCKED"
-       block): level 0's base_p IS the authored sea_level_pressure (#739).
-       base_p for every level ABOVE the first is filled in by system.cpp when the
-       file loads (atmo.h:resolveAtmoLevels), never authored.
-       A layered body must author `height` (its air top): scale_height * 10 is not a
-       meaningful top for a profile, so system.cpp refuses one without it. */
+    /* Altitude/temperature LEVELS (#552 A4), "atmosphere.layers": non-empty, they
+       REPLACE the one-exponential scale_height profile. Level 0's base_p IS the
+       authored sea_level_pressure (#739); every base_p above it is resolved at
+       load. A layered body must author `height` -- system.cpp refuses one
+       without it. */
     std::vector<AtmoLayer> layers;
 
-    /* How the air MOVES (#688): atmo.h:WindLevel rows of {alt, east, north} [m/s]
-       RELATIVE TO THE GROUND, in the local horizontal basis (equirect.h). Absent =
-       the air sits still on its body, which is still true of Kerbin, Eve, Duna and
-       the rest -- eight catalogue airs author rows now (#688's data half on Venus,
-       Earth and Mars, then #772's five: Jupiter, Saturn, Uranus, Neptune, Titan), and
-       test_scenarios' kWindsAuthored list is the roster that keeps every other body's
-       flight goldens recorded in still air until someone re-baselines them.
-       It enters the flow at ONE call, Vehicle::airRelativeVel, and nowhere else.
-       The near-miss next door: CloudParams::drift below is a cloud-deck creep in
-       PATTERN units, never sampled from this table, so a deck can visibly slide over
-       air the model says is standing still. Filed as #714, which has the conversion
-       (drift = wind_at_deck * freq / R_deck). */
+    /* How the air MOVES (#688): WindLevel rows of {alt, east, north} [m/s]
+       RELATIVE TO THE GROUND, in the local horizontal basis (equirect.h). Absent
+       = still air. It enters the flow at ONE call, Vehicle::airRelativeVel.
+       NOT the same as CloudParams::drift below, which is a deck creep in PATTERN
+       units and never sampled from this table (#714). */
     std::vector<WindLevel> wind;
     bool has_wind() const { return !wind.empty(); }
 
-    /* WHERE those rows came from (#775). Empty = authored, which is what every shipped
-       body is. "rhines" = the author gave a vertical COLUMN and the loader expanded it
-       into latitude bands from the body's spin (atmo.h:windGenerate), so the bands are a
-       consequence of two published numbers rather than published numbers themselves.
-       That distinction has to ride next to the table, because the dossier quotes fact
-       sheets: echoing a generated belt as if a spacecraft measured it is the one way this
-       model could make the game lie to its own source. wind_gen_bands / _ro / _jet are
-       what the generator decided, for the dossier and --check to print rather than
-       re-derive. */
+    /* WHERE those rows came from (#775). Empty = authored. "rhines" = the author
+       gave a vertical COLUMN and the loader expanded it into latitude bands from
+       the body's spin -- the dossier must not echo a generated belt as if a
+       spacecraft measured it. */
     std::string wind_gen_law;
     int wind_gen_bands = 0;
     double wind_gen_ro = 0.0;
     double wind_gen_jet_deg = 0.0;
-    /* Belts per hemisphere the Rhines scale ASKED for, before the 64-row budget had a
-       say. When this exceeds what (wind_gen_bands - 1) / 2 delivered, the atlas must not
-       blame the spin for the count the player is looking at (#775). */
+    /* Belts per hemisphere the Rhines scale ASKED for, before the 64-row budget.
+       When it exceeds what was delivered, the atlas must not blame the spin for
+       the count the player is looking at (#775). */
     int wind_gen_asked = 0;
 
-    /* "Is there a PHYSICAL atmosphere here at all?" -- the question the aero pass,
-       the rails gate and the readout all ask, in ONE place so they cannot answer it
-       differently. A render rim alone does not count; either profile half does. */
+    /* "Is there a PHYSICAL atmosphere here?" -- one place for the aero pass, the
+       rails gate and the readout, so they cannot answer differently. A render rim
+       alone does not count. */
     bool physical() const {
         return sea_level_density > 0.0
             && (scale_height > 0.0 || !layers.empty());
@@ -202,13 +149,10 @@ struct AtmosphereParams {
     }
 };
 
-/* Per-body cloud deck (optional "surface.clouds"): one shell at `height` metres above
-   the SEA-LEVEL datum -- the same axis the air profile, the wind rows and the air top
-   are authored on (#719). It used to be metres above the highest terrain, which made
-   the deck's height IN the air an accident of the terrain generator: Kerbin's deck sat
-   at relief+2500, so retuning relief moved the sky, and nothing could say "the deck is
-   at 8 km" -- the number the wind table and #714's creep both need. Coverage is a seeded
-   FBM (cloudCover), baked at load into an equirectangular map the shader fetches. */
+/* Per-body cloud deck (optional "surface.clouds"): one shell at `height` metres
+   above the SEA-LEVEL datum -- the same axis the air profile, the wind rows and
+   the air top are authored on (#719). Coverage is a seeded FBM (cloudCover),
+   baked at load into an equirectangular map the shader fetches. */
 struct CloudParams {
     bool enabled = false;
     float height = 2500.0f;   // [m] above the sea-level datum (NOT above the peaks)
@@ -218,11 +162,9 @@ struct CloudParams {
     float drift = 0.0f;       // [pattern units/s] wind: pattern creep vs ground
 };
 
-/* The coverage deck's bake size, named (#825): baked once per cloudy body into an R8
-   equirectangular map, so this is the finest cover the deck can ever show -- --cloud-mesh
-   changes the shell's tessellation, never this. It lives next to the params rather than in the
-   bake because equirect.h's centre tables and tests/test_surfmap.cpp both have to speak this
-   grid; a literal left behind in the pin silently stops covering the shipped deck. */
+/* The coverage deck's bake size (#825): the finest cover the deck can ever show --
+   --cloud-mesh changes the shell's tessellation, never this. It sits next to the
+   params because equirect.h's tables and tests/test_surfmap.cpp speak this grid. */
 inline constexpr int kCloudBakeW = 2048, kCloudBakeH = 1024;
 
 /* One ring band ("surface.rings"): a flat annulus in the equatorial plane.
@@ -238,8 +180,7 @@ struct RingParams {
 
 /* Authored equirectangular elevation (metres vs sea level), shared across
    TerrainParams snapshots and worker threads (ptr copied by value, samples
-   immutable). Layout is equirect.h: lon 0 at the LEFT edge, north up.
-   Absent = procedural FBM. */
+   immutable). Absent = procedural FBM. */
 struct Heightmap {
     int w = 0, h = 0;
     std::vector<int16_t> m;   // metres vs sea level, row-major, row 0 = north
@@ -259,8 +200,7 @@ struct Heightmap {
         assert(w >= 2 && h >= 2 && (int)m.size() == w * h);
         if(w < 2 || h < 2) { return 0.0f; }
         /* equirectLonLat does not normalize, so a non-finite p makes (int)u /
-           (int)v undefined -- memory unsafety, not a wrong height. Asserts are
-           live in every config, release included. */
+           (int)v undefined -- memory unsafety, not a wrong height. */
         assert(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)
                && p.x * p.x + p.y * p.y + p.z * p.z > 0.0f);
         float lon, lat, u, v;
@@ -321,51 +261,28 @@ inline std::shared_ptr<const Heightmap> loadHeightmap(const std::string &path) {
 }
 
 // Per-body terrain + color parameters (the optional "surface" JSON block).
-/* The albedo/temperature/even-share fields below share ONE spelling of "nobody sourced
-   this", which lives in src/authored.h with the argument for each. */
+// The albedo/temperature/even-share fields below share ONE spelling of "nobody
+// sourced this", in src/authored.h.
 
-/* [K] The datum temperature of the air sitting on this body's ground, or 0.0 when there is
-   no air. Level 0 is the ground level by construction (the loader anchors it at alt 0, and
-   #625 put that level's base_T back on a published temperature), so this is the same
-   statement Surface::temperature makes, read off the air instead of the ground. The order of
-   authority between the two is groundtemp.h's groundAnchor_K(), spelled once. */
-/* NOTE for the next rung (letting the air follow the ground): the number this returns is
-   BOTH the ground model's anchor and the air's live temperature at the ground level. On most
-   of the shipped system they are the same authored number today, so an air that tracks the
-   ground while the ground is anchored on the air is a loop waiting to be written. Keep the
-   anchor resolution (groundtemp.h:groundAnchor_K) on AUTHORED numbers, and give the live air
-   its own path. */
+/* [K] The datum temperature of the air sitting on this body's ground, or 0.0 when
+   there is no air (level 0 is the ground level by construction). The order of
+   authority with Surface::temperature is groundtemp.h:groundAnchor_K(). */
+/* That same number is BOTH the ground model's anchor and the air's live ground-level
+   temperature, so an air tracking the ground while the ground is anchored on the air
+   is a loop. Keep the anchor resolution on AUTHORED numbers; give the live air its
+   own path. */
 inline double airDatum_K(const AtmosphereParams &at) {
     if(!at.enabled || at.layers.empty()) { return 0.0; }
     return at.layers.front().base_T;
 }
 
-/* [K] What this body's OWN authored profile says the air is worth at `alt` [m above the sea-level
-   datum], measured against that profile's value AT the datum: 0 at the datum, negative above it
-   wherever the air lapses, 0 when there is nothing to lapse. #793: ground does not sit at the
-   datum. Earth's file states -0.00648878 K/m holding to 11 km and Mars's -0.004 K/m to 16.5 km,
-   so an 8 km summit sits ~52 K under its coast and a 5 km one ~20 K -- numbers the files already
-   state, read at the height the ground actually stands at, not a gradient anyone invents. They are
-   environmental lapses (6.5 and 4 K/km) rather than dry-adiabatic (9.8), which is why this is
-   authored data and not a model of convection.
-   The two edges take the air's own conventions (drag.h:airTemperature):
-     - at or below the datum the answer is 0. There the column is FLAT at the datum's values, so a
-       sea bed or a dry valley reads the datum's air; extrapolating level 0's lapse downward would
-       put the warmest air in the game under the sea floor, which is the exact thing drag.h refuses
-       for the pressure half of the same column (#245).
-     - above the air's top the value HOLDS at the top. airTemperature() answers 0.0 K up there
-       because that is a statement about DENSITY -- there is no air -- and adding a temperature of
-       zero to a ground is a different statement. A 22 km volcano on a profile that stops at
-       16.5 km gets the 16.5 km figure, not a free 143 K.
-   No sorting and no seam hunt: atmo.h:resolveAtmoLevels already refuses a table whose levels do
-   not rise strictly, whose first level is not based at alt 0, whose temperature steps at a seam,
-   or whose T walks through zero inside a level, so the level covering `alt` is simply the last one
-   based at or below it. A lapse is K per unit of this SAME height coordinate, so nothing converts.
-   A layerless exponential column answers 0, and that is the right answer rather than a gap: drag.h
-   gives such a column ONE temperature (g H M / R), so its file states no gradient with height. */
+/* [K] What this body's OWN authored profile is worth at `alt` [m above the sea-level
+   datum], against the profile's value AT the datum: 0 at or below the datum (the
+   column is flat there, #245), holding at the top above it, 0 for a layerless
+   column. The lapse is K per unit of this SAME height coordinate. */
 inline double airProfileOffset_K(const std::vector<AtmoLayer> &L, double top_m, double alt_m) {
-    // The !(x > 0.0) shape on purpose (angmath.h): a NaN altitude answers 0 rather than walking
-    // into the lapse and out the other side as a NaN ground temperature.
+    // The !(x > 0.0) shape on purpose (angmath.h): a NaN altitude answers 0 rather
+    // than walking into the lapse as a NaN ground temperature.
     if(L.empty() || !(alt_m > 0.0)) { return 0.0; }
     double a = alt_m;
     if(top_m > 0.0 && a > top_m) { a = top_m; }
@@ -376,30 +293,18 @@ inline double airProfileOffset_K(const std::vector<AtmoLayer> &L, double top_m, 
     return at - datum;
 }
 
-/* The same, gated on the air being PHYSICAL. An atmosphere object that only paints a limb (Io,
-   Triton) has no column to lapse through, so a relief term is not available for it -- the same
-   gate surfmap.h:windLayerFor uses for the same reason, and the same reason the dossier says
-   "none (rim only)". */
+/* The same, gated on the air being PHYSICAL: a rim-only body (Io, Triton) has no
+   column to lapse through. Same gate as surfmap.h:windLayerFor. */
 inline double airProfileOffset_K(const AtmosphereParams &at, double alt_m) {
     if(!at.physical()) { return 0.0; }
     return airProfileOffset_K(at.layers, at.top(), alt_m);
 }
 
-/* [K] The coldest and warmest airProfileOffset_K takes anywhere in an elevation interval.
-   The term is PIECEWISE LINEAR -- one lapse per level, flat at or below the datum, held at
-   the value it reaches above the air's top -- so its extremes on [alt_lo, alt_hi] can only
-   sit at the two ends, at the datum, at the air top, or at a level base strictly inside.
-   Sampling those is exact and costs a handful of calls, which is why this does not walk a
-   grid to find them.
-
-   Why ask at all: the cheap rule -- "the coldest term is the one on the highest ground" --
-   holds only while every lapse under the terrain is negative. A world authored with a warm
-   level below its own peak (an inversion, a plateau under a stratospheric deck) has its
-   coldest ground mid-slope, and pricing anything from the peak alone is too generous by the
-   difference. Two readouts pay for that arithmetic and must agree: the map's palette
-   (surfmap.h:reliefRange_K, #828) and the loader's guard that a summit stay above 0 K
-   (system.cpp), which exists so a file that does not fit reddens while loading rather than
-   aborting an assert in front of a player on the first pixel of its map. */
+/* [K] The coldest and warmest airProfileOffset_K takes over an elevation interval.
+   The term is piecewise linear, so its extremes sit only at the ends, the datum,
+   the air top, or a level base strictly inside -- sampling those is exact, no grid
+   walk. "Coldest is on the highest ground" fails under an inversion, so surfmap.h's
+   palette (#828) and system.cpp's summit guard both price this. */
 inline void airProfileOffsetRange_K(const std::vector<AtmoLayer> &L, double top_m,
                                     double alt_lo, double alt_hi,
                                     double &off_lo, double &off_hi) {
@@ -435,18 +340,11 @@ struct Surface {
     std::vector<PaletteStop> palette;  // empty => type-based default palette
     float max_height = 1.0f;     // [m] highest relief above sea level,
                                  // measured by TerrainBody::BuildRootGeoms
-    /* [m above the datum] The highest ground this surface can have, BEFORE that
-       measurement exists. One law for both load-time warnings (a cloud deck under its
-       own relief, a sea datum above it): an authored map answers with its own peak metre
-       plus the residual the generator adds, because terragen.h:terrainRelief returns the
-       map's metres and never scales them by `amplitude` -- Earth's amplitude says 8 km
-       while its mountains stop at 6.3 km. A procedural body answers with `amplitude`,
-       which runs about 13 % above the FBM's measured peak (0.883 x at 9 octaves), so it
-       is the conservative estimate rather than the figure. `max_height` is the figure;
-       this is the estimate, and it is what a loader-time warning can read. A banded gas
-       giant has NO relief at all (terrainHeightFade returns the datum sphere and
-       BuildRootGeoms sizes its shells from 0 m), so it answers 0; otherwise a deck a few
-       km down is warned about as sitting under mountains that cannot exist. */
+    /* [m above the datum] The highest ground this surface can have BEFORE the
+       measurement exists -- the load-time warnings' figure (`max_height` is the
+       measured one). An authored map's own peak plus its residual (terrainRelief
+       never scales map metres by `amplitude`); a procedural body answers
+       `amplitude`, which runs conservative; a banded giant answers 0. */
     float authoredPeak() const {
         if(bands) {
             return 0.0f;
@@ -457,13 +355,10 @@ struct Surface {
         return amplitude;
     }
 
-    /* Does this ground have a height term in the temperature law at all (#793)? True when the body
-       has a PHYSICAL air whose profile actually lapses, and is not a banded giant -- whose "ground"
-       is the 1 bar level and whose relief terrainHeightFade flattens to the datum sphere anyway.
-       One predicate so the map sweep, its cursor, the underfoot readout and a hull's air coupling
-       cannot each spell the gate a little differently. An airless body answers FALSE, which is the
-       right physics rather than a gap: nothing in its file states a gradient with height, so its
-       summit reads what its coast reads. */
+    /* Does this ground have a height term in the temperature law (#793)? One
+       predicate for the map sweep, its cursor, the underfoot readout and a hull's
+       air coupling, so they cannot spell the gate differently. An airless body
+       answers FALSE -- the right physics, not a gap. */
     bool reliefOn() const {
         if(bands || !atmosphere.physical()) { return false; }
         for(const AtmoLayer &L : atmosphere.layers) {
@@ -472,10 +367,9 @@ struct Surface {
         return false;
     }
 
-    /* [K] The #793 relief term for ground standing `asl` [m above this body's sea-level datum]:
-       what this body's own air profile is worth there against its value at the datum
-       (airProfileOffset_K above), or 0.0 when reliefOn() says there is no height term to speak of.
-       At or below the datum it is 0, so a sea reads its datum instead of a warmer floor. */
+    /* [K] The #793 relief term for ground standing `asl` [m above the datum]: the
+       air profile's value there against its value at the datum, or 0.0 when
+       reliefOn() says there is no height term. */
     double relief_K(double asl_m) const {
         return reliefOn() ? airProfileOffset_K(atmosphere, asl_m) : 0.0;
     }
@@ -485,72 +379,38 @@ struct Surface {
     glm::mat3 seed_rot = glm::mat3(1.0f);
     bool bands = false;          // gas giant: smooth sphere, latitude bands
     int band_count = 9;          // stripes pole to pole (odd => bright equator)
-    /* #687: a surface with a thermal existence. `temperature` is the body's OWN
-       authored surface/effective temperature [K] -- for a star that is its
-       photospheric T, the ONE authored number behind the whole system's
-       insolation (solar.h); for a planet it is what the ground IS, read so far
-       only by the readouts. Absent is kThermalUnauthored, NOT 0.0: 0 K is a blank and, on a
-       star, a luminosity of 0 -- "the system is dark" instead of "we do not know" (#729).
-       `bond_albedo` is the BOND albedo, 0..1: the share of the starlight the body
-       reflects back to space. It is named against the JSON key "albedo", which is
-       deliberately NOT RingParams::albedo next door -- that one is a ring's VISUAL
-       brightness and has the opposite convention (0.5 default, always present).
-       Absent is kAlbedoUnauthored, NOT 0.0 (#727 pinned the dash rule end to end and
-       #726 is the sentinel under it).
-       Both fields are double rather than float because a star's T is raised to the
-       fourth before anything sees it, and the air's thermodynamics next door are
-       double too. Both are authored from a source where one exists (the vendored
-       utils/rss/html sheets state an average temperature and a Bond albedo) and
-       left absent where nothing states one. */
+    /* #687: `temperature` is the body's OWN authored surface temperature [K]; on a
+       star it is the photospheric T behind the system's insolation (solar.h).
+       Absent is kThermalUnauthored, NOT 0.0 -- 0 K on a star means "the system is
+       dark" instead of "we do not know" (#729). `bond_albedo` is the share of
+       starlight reflected [0,1), distinct from RingParams::albedo's visual
+       brightness next door. Both are double: a star's T is raised to the fourth. */
     double temperature = kThermalUnauthored;  // [K]; -1 = not authored, never 0 K
-    /* Where that temperature came from, when it is not a reading. Today exactly one case in
-       the shipped files: a page that states a RANGE and no mean -- the Moon's 95-390 K,
-       Pluto's 24-38 K -- whose two ends price the anchor and the knob together, so what lands
-       here is solved, not quoted ("SOLVED from the stated range 95.00-390.00 K, not a stated
-       mean"). Same rule as albedo_src and even_share_src below: a figure and its provenance
-       travel together or one of them goes stale, and a dossier that prints a solved anchor
-       under the words "stated ground temperature" has invented a source (#687, #722).
-       Empty where the sheet states an average outright, which is every planet page. */
+    /* Where that temperature came from, when it is not a reading -- e.g. "SOLVED
+       from the stated range 95.00-390.00 K, not a stated mean". A figure and its
+       provenance travel together or one of them goes stale (#687, #722); empty
+       where the source states an average outright. */
     std::string temperature_src;
     double bond_albedo = kAlbedoUnauthored;   // Bond albedo [0,1); -1 = not authored
-    /* How that albedo was obtained, when it is not a reading: "geom 0.68, q=
-       0.681" (the satellite fact sheets state a VISUAL GEOMETRIC albedo and the corpus's own
-       ten Bond/geometric pairs set the factor), or "via Earth" in the shipped file.
-       Empty where the fact sheet states a Bond albedo outright, which is most of the planets.
-       The number alone cannot say which kind of figure it is, and a converted albedo carries
-       the corpus's own disagreement (#749 printed its spread: a factor of three across ten
-       bodies) -- so the dossier says it beside the number (#687). */
+    /* How that albedo was obtained, when it is not a reading: a fact sheet may state a
+       VISUAL GEOMETRIC albedo, so the number alone cannot say which kind of figure
+       it is (#687, #749). Empty where the source states a Bond albedo outright. */
     std::string albedo_src;
-    /* #724 rung C: the EVEN SHARE of the surface swing's law -- how much of this body's own
-       emission is spread evenly rather than falling where the star lights it. Authored from
-       the night/day pair a source states, fitted and graded by utils/ground_model.py (its
-       print names the residual for every body, including the pairs it refused). Absent is
-       kEvenShareUnauthored, NOT 1.0: Venus states a range of about zero, Mercury states
-       nothing, and a readout that prints 1.000 for both has invented an answer (#726/#727).
-       The law itself is src/groundtemp.h. */
+    /* #724 rung C: the EVEN SHARE of the surface swing's law -- how much of the
+       body's own emission is spread evenly rather than falling where the star
+       lights it. Absent is kEvenShareUnauthored, NOT 1.0 (#726/#727). The law is
+       src/groundtemp.h. */
     double even_share = kEvenShareUnauthored;
-    /* How that knob was priced, in the generator's own words: "fitted from the night end",
-       "least-squares fit to the pair", "via Mars", "DEFAULT airless floor". Empty when
-       the file does not say. The number alone cannot make this distinction -- 0.015 is the same
-       digits whether the corpus's Moon page priced it or a rule of ours filled a gap -- and the
-       dossier is where a reader decides whether to trust it (#687: a figure and its provenance
-       travel together or one of them goes stale). */
+    /* How that knob was priced, in the generator's own words ("fitted from the night
+       end", "DEFAULT airless floor"); empty when the file does not say. */
     std::string even_share_src;
-    /* #794: the ground's PHASE LAG -- how far the skin's temperature trails the star's light,
-       in radians of phase (one rotation = 2 pi), NOT hours. Absent means no lag, which is the
-       instantaneous ground every unlagged body has always had; a stated 0.0 says the same thing
-       as a FACT ("this world peaks at noon") and is legal. The law and the closed form are
-       src/groundtemp.h. Seven airless bodies in ksp_system.json carry one now, priced by one
-       invented thermal inertia (utils/gen_systems.py:author_ksp_ground_lag), so this is a live
-       number in a world players load rather than a placeholder: Dres paints its hottest ground
-       42 deg east of its star. The loader refuses anything past authored.h's kLagTauMaxPhase
-       and requires lag_tau_src beside any active tau, which is what catches someone authoring
-       "14" for a 14:00 afternoon peak. */
+    /* #794: the ground's PHASE LAG in radians of phase (one rotation = 2 pi), NOT
+       hours. Absent = no lag; a stated 0.0 is a fact and is legal. The law is
+       src/groundtemp.h; the loader refuses anything past authored.h's
+       kLagTauMaxPhase and requires lag_tau_src beside any active tau. */
     double lag_tau = kLagTauUnauthored;
-    /* Where that lag came from, in the generator's own words ("DERIVED: thermal parameter
-       (INVENTED Gamma 50)", "INVENTED: one radian of PHASE"). Same rule as the knob above
-       (#687), and unconditional here because the UNIT is what a reader cannot recover from a
-       bare number: 1.0 is a fifth of a turn on one world and a twelfth on another. */
+    /* Where that lag came from. Unconditional because the UNIT is what a reader
+       cannot recover from a bare number (#687). */
     std::string lag_tau_src;
     AtmosphereParams atmosphere; // optional rim; enabled => the JSON block exists
     CloudParams clouds;          // optional deck; enabled => body has clouds
@@ -647,12 +507,9 @@ struct TerrainParams {
     Surface surface;
     float radius = 0.0f;
     COLOUR (*colour_func)(float, float, float) = nullptr;
-    /* The mean-sea sphere [m] (#404): the datum every altitude in the game is
-       measured from, so relief/sea/palette math and orbit apsides agree. Doubles
-       because the ADD is not float math: radius and sea_level are floats and a
-       planetary sum would drop the metres we print. TerrainBody has the twin
-       accessor over its own live fields -- bodies read that one, worker math
-       read this one (the snapshot is empty until refreshParamsCache()). */
+    /* The mean-sea sphere [m] (#404), the datum every altitude is measured from.
+       Deliberately double: a float add would drop the metres we print. Worker
+       math reads this snapshot; bodies read TerrainBody's live-field twin. */
     double seaLevelRadius() const { return (double)radius + (double)surface.sea_level; }
 };
 
@@ -661,14 +518,10 @@ struct TerrainParams {
 // scale 2^(i+1); the first `base_octaves` are continents, the rest mountains.
 // ---------------------------------------------------------------------------
 
-/* [octaves] The most the height model resolves, and the loader's ceiling for
-   surface.octaves. Octave i runs at noise scale 2^(i+1)*frequency on a unit direction,
-   while the deepest mesh cell the renderer can ask for is ~2^-12 rad wide (root_angle /
-   (grid-1) / 2^(depth-1) at max_depth 12), so past ~13 the extra octaves are detail no
-   geometry can bake -- and past ~90 the octave's own float scale (2^91) overflows
-   glm::simplex into NaN, which hands every height, palette stop and collision shape on
-   that body a NaN and the game loads and runs anyway. The shipped corpus stops at 10
-   (Laythe); the default is 9. */
+/* [octaves] The most the height model resolves and the loader's ceiling for
+   surface.octaves. The renderer's deepest mesh cell is ~2^-12 rad, so past ~13 the
+   extra octaves are detail no geometry bakes; past ~90 the octave's float scale
+   overflows glm::simplex into NaN and the body loads with NaN heights anyway. */
 inline constexpr int kMaxTerrainOctaves = 24;
 
 /* glm::simplex ranks its skew-space components with step(): exactly axis-aligned
@@ -699,10 +552,8 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     const Surface &s = t.surface;
     const glm::vec3 q = (s.seed_rot * p) * s.frequency + terrain_noise_off;
     /* Capped here as well as in the loader, so a hand-built Surface (a test, a
-       future editor) cannot overrun the octave store below or reach float noise.
-       It applies to the heightmap's residual too: that loop walks the same
-       octave scales, so an uncapped count NaNs a mapped body's heights as
-       readily as a procedural one's. */
+       future editor) cannot overrun the octave store below. Applies to the
+       heightmap's residual too: it walks the same octave scales. */
     const int octaves = std::min(s.octaves, kMaxTerrainOctaves);
 
     if (s.heightmap) {
@@ -716,15 +567,10 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
 
     const int base_octaves = std::min(octaves, 6);
 
-    /* ONE simplex per octave, then the two weighted sums over it. The continents
-       range [0, base_octaves) and the mountain range [2, octaves) overlap on octaves
-       2..5, which the two-loop spelling sampled TWICE: 13 noise evaluations per
-       height where 9 distinct scales exist, at ~1.3 us a height and 49x49 verts a
-       patch. Bit-identical to that spelling (tests/test_terrain.cpp pins relief
-       literals captured before the change): amplitude i is persistence^i in both
-       ranges, each sum runs i ascending, and norm is the same sum of amplitudes.
-       `fade` also cuts both ranges at the same octave, because its weight
-       clamp(fade-i, 0, 1) falls with i -- so one run length serves both. */
+    /* ONE simplex per octave, then two weighted sums over it: the continents range
+       [0, base_octaves) and the mountain range [2, octaves) overlap on 2..5, and
+       tests/test_terrain.cpp pins relief literals that stay bit-identical.
+       `fade` cuts both ranges at the same octave, so one run length serves both. */
     int nrun = 0;
     for (int i = 0; i < octaves; i++) {
         if (!(fade > (float)i)) { break; }
@@ -761,8 +607,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
 
 /* Height (m, from the body center) at a unit direction, band-limited by `fade`.
    A Flat-sea body clamps its sea floor to sea_level: the clamp IS the sea, so
-   physics, spawning and rendering agree the water is solid there. A Mesh-sea body
-   keeps its true relief below the shell. */
+   physics, spawning and rendering agree. A Mesh-sea body keeps true relief. */
 inline float terrainHeightFade(const glm::vec3& p, const TerrainParams& t,
                                float fade) {
     const Surface &s = t.surface;
@@ -776,23 +621,17 @@ inline float terrainHeightFade(const glm::vec3& p, const TerrainParams& t,
     return t.radius + relief;
 }
 
-/* The full-detail height (every octave): what physics, spawning, shadows and the
-   surface map query. A max-depth patch bakes the same function, so the walked and
-   rendered surfaces agree. */
+/* Full-detail height (every octave): what physics, spawning, shadows and the
+   surface map query, and what a max-depth patch bakes, so they agree. */
 inline float terrainHeight(const glm::vec3& p, const TerrainParams& t) {
     return terrainHeightFade(p, t, (float)t.surface.octaves);
 }
 
 /* The surface color at a unit direction in the body's rotating frame: the exact
-   per-vertex color the grid bakes, so the 2-D surface map matches the render.
-   Height is FULL detail even on coarse grids (a fade would shift palette bands
-   between LOD depths); only the color JITTER is band-limited, being spatial
-   detail (jitter_scale <= 0 = the full speckle, i.e. the surface map).
-   The H spelling takes the height the caller already measured, which is what the
-   surface map does (#841): the height is noise and the colour is a lookup, so a
-   sweep that samples once per pixel and colours from that sample paints exactly
-   what spelling out the sample here would paint -- the argument MUST be what
-   terrainHeight(p, t) answers, since the sea test and the palette both key on it. */
+   per-vertex color the grid bakes. Height is FULL detail even on coarse grids (a
+   fade would shift palette bands between LOD depths); only the color JITTER is
+   band-limited. The H spelling's `height` MUST be what terrainHeight(p, t)
+   answers -- the sea test and the palette both key on it (#841). */
 inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t,
                                       float height, float jitter_scale = -1.0f) {
     const Surface &s = t.surface;
@@ -841,8 +680,7 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     return color;
 }
 
-/* Same picture, measuring its own height. Nothing is wasted on a banded body:
-   terrainHeightFade answers its datum radius before it touches the noise. */
+/* Same picture, measuring its own height. */
 inline glm::vec3 terrainSurfaceColor(const glm::vec3& p, const TerrainParams& t,
                                      float jitter_scale = -1.0f) {
     return terrainSurfaceColorH(p, t, terrainHeight(p, t), jitter_scale);
@@ -850,8 +688,7 @@ inline glm::vec3 terrainSurfaceColor(const glm::vec3& p, const TerrainParams& t,
 
 // ---------------------------------------------------------------------------
 // Biomes: altitude above sea level relative to the body's measured max_height.
-// SOLID bodies only (#52). max_height is MEASURED (1.0 until the heavy phase
-// lands), so classify only a body you know is ready (#54).
+// SOLID bodies only (#52); classify only a body you know is ready (#54).
 // ---------------------------------------------------------------------------
 
 enum class Biome : unsigned char {
@@ -957,9 +794,8 @@ inline float terrainGridFade(float cell_angle, float frequency) {
 }
 
 /* The fade for every patch at a subdivision depth. Heights must be a pure function
-   of (position, depth) or neighbours disagree on a shared edge (a per-patch fade
-   painted seam lines), hence the nominal cell angle: the root cube-face edge
-   (acos 1/3) halved per level. */
+   of (position, depth) or neighbours disagree on a shared edge, hence the nominal
+   cell angle: the root cube-face edge (acos 1/3) halved per level. */
 inline float terrainDepthFade(int depth, int grid_size, float frequency) {
     const float root_angle = 1.2310f;   // acos(1/3), root cube-face edge
     const float cell = root_angle / (float)(1 << (depth - 1))
@@ -981,10 +817,8 @@ struct TerrVert {
 /* The grid a GeoPatch draws: size x size terrain vertices (or (size+2)^2 with the
    skirt ring) + indices. num_inner != 0 => the first num_inner indices are the
    terrain, the tail the skirt.
-   Positions are ANCHOR-RELATIVE: `anchor` (body-frame, DOUBLE, the patch centroid
-   at the band-limited height) is subtracted from every baked pos and added back
-   in double only. A body-centred float32 vertex rounds at ULP(radius), which
-   jittered the terrain with every camera move. */
+   Positions are ANCHOR-RELATIVE (`anchor` subtracted, added back in double only):
+   a body-centred float32 vertex rounds at ULP(radius). */
 struct GridGeom {
     std::vector<TerrVert> verts;
     std::vector<unsigned int> indices;
@@ -994,8 +828,8 @@ struct GridGeom {
 
 /* The patch grid (pure math; the GeoPatch ctor does the GL upload + Bullet
    collision). The skirt ring is one grid cell OUTSIDE the patch boundary, hiding
-   cracks between neighbours at different subdivision depths; with backface culling
-   it only rasterises at the limb. Every patch gets one, roots included. */
+   cracks between neighbours at different depths; with backface culling it only
+   rasterises at the limb. Every patch gets one, roots included. */
 inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                               int depth, glm::vec3 p1, glm::vec3 p2,
                               glm::vec3 p3, glm::vec3 p4)
@@ -1072,10 +906,9 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
         }
     }
 
-    /* Skirt ring: a 45° wall from the patch boundary. Both legs are one grid cell
-       of the patch edge (a relief-based length lost that scaling); the flare hides
-       under the neighbouring surface. Normal/colour copy the adjacent edge vertex,
-       hence this runs after the normal pass. */
+    /* Skirt ring: a 45° wall from the patch boundary, one grid cell on both legs,
+       the flare hiding under the neighbouring surface. Normal/colour copy the
+       adjacent edge vertex, hence this runs AFTER the normal pass. */
     if (has_skirt) {
         const float edge_angle = std::acos(glm::clamp(glm::dot(p1, p2), -1.0f, 1.0f));
         auto skirt_vertex = [&](int i, int j, float u, float v, int si, int sj) {
