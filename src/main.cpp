@@ -185,19 +185,10 @@ static bool parseNumber(const std::string &s, double &val) {
     return true;
 }
 
-/* Split "name,def,body,scenario" plus any number of OPTIONAL fields: either the old
-   bare pad id (every e2e ARGS line and the README spell it that way, so it stays) or
-   named k=v pairs -- site=, lat=, lon=, alt=. Named because with four optional things a
-   positional fifth, sixth, ... field is a guessing game, and a typo like latt= has to
-   refuse rather than become a pad id.
-   lat/lon are degrees and place an AIR bed over that map point (SpawnPlace,
-   vehicle.h): both or neither, lat in [-90, 90] like a world_buildings entry, lon any
-   finite angle (it wraps). alt is METRES ABOVE MEAN SEA LEVEL -- the datum every log's
-   alt_asl and every map's "atmosphere top" speak -- not a fraction, and it re-heights a
-   circular bed wherever the scenario got its height from. Only its own sign is checked
-   here: whether the bed and the body can take that height is answered where the body is
-   known (build_start_vehicles), so that message can name the shell it must sit under.
-   False + `err` naming what is wrong. */
+/* Split "name,def,body,scenario" plus OPTIONAL fields: the bare pad id (as every
+   e2e ARGS line spells it) or named k=v pairs -- site=, lat=, lon=, alt=, speed=,
+   heading=, pitch=, roll=, yaw=, aoa=, ahead=, side=, up=. Degrees, metres, metres
+   ASL. False + `err` naming what is wrong. */
 static bool splitStartship(const std::string &spec, DebugStartShip &out,
                            std::string &err) {
     std::vector<std::string> f;
@@ -273,11 +264,10 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
             }
             got = true;
         } else if(key == "alt") {
-            // Metres, not a fraction: a fraction of WHAT (the shell? the air top?) is a
-            // second law, and the one the bed already uses. Metres ASL is what the logs
-            // and the maps print, so the number asked is the number to check the run
-            // against. Above the air top is legal (a bed in vacuum is a question #816 is
-            // about); below the datum is not -- the sea is not an altitude.
+            // Metres, not a fraction: metres ASL is what the logs and maps print,
+            // so the number asked is the number to check the run against. Above the
+            // air top is legal (a bed in vacuum is #816's question); below the datum
+            // is not -- the sea is not an altitude.
             if(got_alt) { err = at + "\"alt\" given twice"; return false; }
             if(!parseNumber(val, num)) {
                 err = at + '"' + key + "\" is not a number";
@@ -292,13 +282,10 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
             got_alt = true;
         } else if(key == "speed" || key == "heading" || key == "pitch"
                || key == "roll" || key == "yaw" || key == "aoa") {
-            /* The bed's STATE (#1220, plus #1223's aoa=). Degrees and metres per second,
-               like every other number here: a fraction of something would be a second
-               law. What the BED can take (a pad bed, an ellipse bed) is refused where the
-               scenario is known; only what the NUMBER means is refused here. speed= is a
-               magnitude, so backwards is heading=/yaw=; pitch= is measured off the local
-               horizon and aoa= off the flow, so past +-90 either one is a direction
-               spelled in the wrong field. */
+            /* The bed's STATE (#1220, plus #1223's aoa=). Degrees and m/s like every
+               number here. speed= is a magnitude (backwards is heading=/yaw=);
+               pitch= is off the local horizon and aoa= off the flow, so past +-90
+               either is a direction spelled in the wrong field. */
             bool &got = key == "speed" ? got_speed : key == "heading" ? got_hdg
                       : key == "pitch" ? got_pitch : key == "roll" ? got_roll
                       : key == "yaw" ? got_yaw : got_aoa;
@@ -337,16 +324,10 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
             (out.*(slot)) = num;
             got = true;
         } else if(key == "ahead" || key == "side" || key == "up") {
-            /* Where to STAND the bed (#1251), metres along the axes of the bed itself:
-               ahead is along the velocity the bed gives the hull, up is its radial, side
-               is cross(up, ahead) -- the way orbit slots already spread, so `side=20` puts
-               this ship where slot 1 would have stood. Signed, because "behind" and "below"
-               are things you want to ask for; the hull keeps the bed's velocity, so this
-               moves the place, not the state (SpawnPlace::off_*_m, vehicle.h). Unbounded
-               here: what a bed can carry is a question about the BODY, so every refusal --
-               the pad and ellipse beds, and the stood-off radius against the datum, the
-               relief, the rotating-frame shell, the SOI and the air a load-keyed bed needs
-               -- is in build_start_vehicles, where the message can still reach the player. */
+            /* Where to STAND the bed (#1251), metres along the bed's own axes: ahead
+               along its velocity, up its radial, side = cross(up, ahead). Signed, and
+               it moves the place, not the state (SpawnPlace::off_*_m). Unbounded here:
+               what a bed can carry is answered in build_start_vehicles. */
             bool &got = key == "ahead" ? got_ahead : key == "side" ? got_side : got_up;
             if(got) { err = at + '"' + key + "\" given twice"; return false; }
             if(!parseNumber(val, num)) {
@@ -374,18 +355,16 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
     return true;
 }
 
-/* Register the CLI headless hooks (cli.h). Only armed ones are registered;
-   within a phase the registration order IS the firing order. Each act() runs
-   at fire time, against that frame's state. These are observation dumps, not
-   actions -- the actions are UI clicks now (see tests/test_hooks.cpp for the
-   invariants the old action hooks used to smuggle). */
+/* Register the CLI headless hooks (cli.h). Only armed ones are registered; within
+   a phase the registration order IS the firing order. Each act() runs at fire time,
+   against that frame's state. These are observation dumps, not actions -- the
+   actions are UI clicks now (tests/test_hooks.cpp pins the invariants). */
 static void installHeadlessHooks(Game &game) {
     GameArgs &args = game.args;
 
-    /* --atlas-dump: the System Atlas as text; reads the system, not the
-       window, so it works from any scene. The e2e cover for the dossier
-       (its rows are plain imgui Text, which --ui-list reaches only through
-       uiText -- #601). */
+    /* --atlas-dump: the System Atlas as text; reads the system, not the window, so
+       it works from any scene. The e2e cover for the dossier's rows, which --ui-list
+       reaches only through uiText (#601). */
     if(args.atlas_dump_ms >= 0) {
         game.addHook(kHookPreScene, args.atlas_dump_ms, nullptr,
                      [](Game &g) { dumpAtlas(g); });
@@ -397,18 +376,15 @@ static void installHeadlessHooks(Game &game) {
                      [](Game &g) { dumpStaff(g); });
     }
     /* --stage-dump: the staging tree as text (#1009). Reads g.vab.build, or the
-       active hull when the editor holds nothing, so it works from any scene and
-       needs no window open. Pre-scene like the others: a scripted case clicks a
-       stage control at one time and dumps at a later one, and the parts vector
-       is not reordered by a label edit, so there is no ordering to get wrong. */
+       active hull when the editor holds nothing, so it works from any scene.
+       Pre-scene like the others: a label edit does not reorder the parts vector. */
     if(args.stage_dump_ms >= 0) {
         game.addHook(kHookPreScene, args.stage_dump_ms, nullptr,
                      [](Game &g) { dumpStageTree(g); });
     }
-    /* --map-dump: the orbit map's plane basis per combo slot. Its phase is
-       AFTER the state pass -- sc.refresh is what fills Game::hud.view, so
-       dumping before it silently reports a plausible-but-wrong basis. Needs
-       an active ship. */
+    /* --map-dump: the orbit map's plane basis per combo slot. Its phase is AFTER the
+       state pass -- sc.refresh fills Game::hud.view, so dumping before it silently
+       reports a plausible-but-wrong basis. Needs an active ship. */
     if(args.map_dump_ms >= 0) {
         game.addHook(kHookPostRefresh, args.map_dump_ms, nullptr,
                      [](Game &g) { dumpMapBasis(g); });
@@ -416,15 +392,9 @@ static void installHeadlessHooks(Game &game) {
 }
 
 /* --fleet-report: is anything in the fleet actually flyable? One pass over every
-   shipped hull def -- the same files --startship and the VAB load -- scored with
-   the same computeStaging the VAB's Staging window draws. Before this, answering
-   "how many hulls can get off the pad?" meant flying each one with --ascent-log
-   and eyeballing `accel` against `g`, which is how long it takes to notice that a
-   content change stranded the fleet. The verdicts are the BOOK, not the flight:
-   delta-v is vacuum and the "surface orbit" floor is the atlas's own number
-   (gameui.cpp), which ignores drag and gravity loss -- so a hull can read solvent
-   here and still sit on the pad. That gap is the useful part: the table says which
-   hulls cannot even lift off, and what margin the rest are carrying. */
+   shipped hull def, scored with the same computeStaging the VAB's Staging window
+   draws. The verdicts are the BOOK, not the flight (no drag or gravity loss), so a
+   hull can read solvent here and still sit on the pad -- that gap is the useful part. */
 static int printFleetReport(const Game &game, const GameArgs &args,
                             const TerrainBody *home)
 {
@@ -500,11 +470,9 @@ static int printFleetReport(const Game &game, const GameArgs &args,
                    r.stage, r.massStart, r.massEnd, r.deltaV, r.minTWR, r.maxTWR,
                    r.engines, r.engines == 1 ? "" : "s", r.drops ? ", drops" : "");
         }
-        /* The ORDER verdict, next to the cost verdict above (#1010). A hull reads
-           solvent on paper and can still be authored so that half its presses do
-           nothing, or with a decoupler that can never separate; this is the one
-           place every shipped hull gets walked, so it is where that shows up
-           without flying 32 of them. */
+        /* The ORDER verdict, next to the cost verdict above (#1010): a hull reads
+           solvent on paper and can still be authored so half its presses do nothing.
+           This is where that shows up without flying 32 of them. */
         std::vector<std::string> warns;
         validateStaging(build, warns);
         if(!warns.empty()) {
@@ -512,11 +480,10 @@ static int printFleetReport(const Game &game, const GameArgs &args,
             for(const std::string &w : warns) { printf("    %s\n", w.c_str()); }
         }
 
-        /* And what numbering the STACK implies, next to what the author typed (#1012). On a
-           copy: --fleet-report reads res/ships, it never rewrites one. This is the measure of
-           whether autoStage's rule matches how hulls really get numbered -- a refusal is the
-           report telling us the rule missed something about that shape, not that the hull is
-           broken. */
+        /* And what numbering the STACK implies, next to what the author typed (#1012).
+           On a copy: --fleet-report reads res/ships, it never rewrites one. A refusal
+           is the report telling us autoStage's rule missed something, not that the
+           hull is broken. */
         BuildShip trial = build;
         const StagingPlan plan = autoStage(trial);
         if(!plan.applied) {
@@ -534,24 +501,17 @@ static int printFleetReport(const Game &game, const GameArgs &args,
                 const StagingChange &c = plan.changes[k];
                 printf("    auto-stage: '%s' label %d -> %d\n", c.id.c_str(), c.from, c.to);
             }
-            /* An applied plan should leave the checker nothing to say -- the labels come out
-               contiguous, no cut lands on the floor, and a cut that would take everything was
-               refused above. Counted on every hull the plan APPLIES to and printed even at
-               zero, because "no hull broke it" and "it only ran on four hulls" are different
-               claims, and the second one is the honest description of this fleet today. */
+            /* An applied plan should leave the checker nothing to say. Counted on
+               every hull the plan APPLIES to and printed even at zero: "no hull broke
+               it" and "it only ran on four hulls" are different claims. */
             std::vector<std::string> after;
             validateStaging(trial, after);
             faults += (int)after.size();
             for(const std::string &w : after) { printf("    auto-stage LEFT A FAULT: %s\n", w.c_str()); }
         }
-        /* The same question with the chain ordering the cuts (#1031), asked only of the hulls
-           that have links to answer it. Compared LABEL FOR LABEL rather than by change count: a
-           relabelling that moves the same number of parts is exactly what a change count hides,
-           and this line exists to make the switch's reach visible rather than merely printed.
-           The fuel plan gets the checker as well -- it is the newer ordering rule, so it is the
-           one likelier to leave a fault, and the plain plan above already gets asked. Reported
-           as a difference rather than a second wall of rows: on this fleet the switch should be
-           quiet, so a non-zero count is the finding. */
+        /* The same question with the chain ordering the cuts (#1031), asked only of the
+           hulls that have links. Compared LABEL FOR LABEL, and reported as a difference:
+           on this fleet the switch should be quiet, so a non-zero count is the finding. */
         if(!build.fuelLinks.empty()) {
             linkHulls++;
             BuildShip fuel = build;
@@ -584,18 +544,15 @@ static int printFleetReport(const Game &game, const GameArgs &args,
        (#1010). A hull can be solvent and still be mis-staged. Printed even at zero: a
        report that only speaks when it is unhappy cannot tell "clean" from "not checked". */
     printf("%d of %d hull(s) carry a staging-order warning above.\n", flagged, (int)hulls.size());
-    /* The other question about the numbering, asked here because the fleet is the only big
-       sample there is (#1012): would auto-staging change this hull, and if it refused, why.
-       The last two numbers are the reach of the invariant rather than a verdict -- a plan
-       that applies must leave the checker quiet, and only the hulls the plan applies to get
-       asked. Printed even at zero, for the same reason as the line above. */
+    /* The other question about the numbering, asked here because the fleet is the only
+       big sample there is (#1012): would auto-staging change this hull, and if it
+       refused, why. Printed even at zero, for the reason on the line above. */
     printf("%d of %d hull(s) would change under auto-staging (%d label(s) move), %d number as "
            "authored, %d refuse; %d hull(s) applied, %d fault(s) left behind.\n",
            restaged, (int)hulls.size(), moved, planned - restaged, refused, planned, faults);
-    /* Printed even when nothing differs: "%d hull(s) carry links" is the reach of the #1031
-       switch, and a reader cannot tell a quiet switch from an unmeasured one without it. The
-       fault count rides along because the fuel plan is a second ordering rule over the same
-       ladders, and "it numbered them the same" is only reassuring if it also left them legal. */
+    /* Printed even when nothing differs: a reader cannot tell a quiet #1031 switch
+       from an unmeasured one without the reach count. The fault count rides along
+       because "numbered the same" only reassures if it also left them legal. */
     printf("%d hull(s) carry fuel links; Fuel link staging would number %d of them "
            "differently and leave %d fault(s) (#1031).\n", linkHulls, fuelDiff, fuelFaults);
     if(broken > 0) { printf("%d def(s) failed to load.\n", broken); }
@@ -614,21 +571,16 @@ int main(int argc, char **argv)
     int exit_code = 1;
     if(!parse_cli(argc, argv, args, &exit_code)) { return exit_code; }
     /* The two dials are validated with the SAVE side's verdict rather than a second
-       opinion. CLI11's Range / NonNegativeNumber are comparisons, so they catch 1.5,
-       -0.2 and inf but let NaN through, and a NaN dial is not cosmetic: rcsPlan's
-       `Fmax <= 0.0` gate cannot see it, so the hull's RCS keys die without a word,
-       and a save written under it prints `null` -- which the reader's is_number()
-       gate drops, so one round trip quietly restores FULL authority. The loader
-       already refuses this value (save.h spells why); refusing it at the door that
-       lets it in keeps the two doors saying one sentence. */
+       opinion: CLI11's Range lets NaN through, and a NaN dial is not cosmetic --
+       rcsPlan's gate cannot see it, and one save round trip quietly restores FULL
+       authority. The loader already refuses this value; refuse it at the door too. */
     if(std::string why = refuseSavedRcsFrac(args.rcs_frac); !why.empty()) {
         printf("error: %s\n", why.c_str());
         return 1;
     }
-    /* #1124's dial through the same door, and it needs its own verdict: CLI11's
-       Range is the comparison described above, so NaN arrives here regardless and
-       the attitude rows would read it as zero authority (the !(left > 0.0) guard)
-       while every readout prints NaN. The sentence names POINTING, not thrust. */
+    /* #1124's dial through the same door: NaN arrives regardless, and the attitude
+       rows would read it as zero authority while every readout prints NaN. The
+       sentence names POINTING, not thrust. */
     if(std::string why = refuseSavedRcsAttFrac(args.rcs_att_frac); !why.empty()) {
         printf("error: %s\n", why.c_str());
         return 1;
@@ -656,11 +608,10 @@ int main(int argc, char **argv)
     Renderer display(args.screen_width, args.screen_height, args.window_mode,
                      args.msaa_samples, args.gl_debug, args.vsync);
     check_gl_error();
-    /* resdir resolves res/ from the executable's directory (resdir.h). SDL owns
-       the pointer; the first path() call freezes the root, so this sits ahead of
-       every asset load below -- including the part catalog's geometry
-       fingerprints, which read the mesh FILES (shipdef.cpp, #456; #1182 hashes
-       their corners, but it still has to open them). */
+    /* resdir resolves res/ from the executable's directory (resdir.h). SDL owns the
+       pointer; the first path() call freezes the root, so this sits ahead of every
+       asset load below -- including the part catalog's geometry fingerprints
+       (shipdef.cpp, #456; #1182 hashes corners but still opens the FILES). */
     resdir::setHint(SDL_GetBasePath());
     const Uint32 sim_win_id = SDL_GetWindowID(display.get_display());
     /* --sim-press: keycodes -> scancodes now SDL is up (the CLI parse ran before
@@ -731,10 +682,9 @@ int main(int argc, char **argv)
                                       { "position" },
                                       { "projectionview", "gain", "skybox" });
     /* The cubemap sampler unit is program state, so pin it once here instead of
-       resolving the location every frame (a linked sampler defaults to 0, so this
-       buys explicitness, not a fix). glUniform needs the program CURRENT: bind for
-       the write and restore, or Mesa answers GL_INVALID_OPERATION (e2e 14-postfx
-       catches it). */
+       resolving the location every frame. glUniform needs the program CURRENT: bind
+       for the write and restore, or Mesa answers GL_INVALID_OPERATION (e2e
+       14-postfx catches it). */
     {
         GLint prev_program = 0;
         glGetIntegerv(GL_CURRENT_PROGRAM, &prev_program);
@@ -858,12 +808,10 @@ int main(int argc, char **argv)
     printf("Roster: %zu kerbal(s) from %s\n", roster.profiles.size(),
            args.kerbals_file.c_str());
 
-    /* parts.json gives mass + behavior, the defs give stack order + offsets.
-       Ships sharing a (body, scenario) get spaced apart; each pad ship stands
-       on its named site, else the body's default. The catalog moves into the
-       Game below: everything that mints a Part or a ship reads it there. A
-       data bug is reported like the roster's and the systems' rather than
-       allowed to reach std::terminate (#1120 gave this loader new refusals). */
+    /* parts.json gives mass + behavior, the defs give stack order + offsets. Ships
+       sharing a (body, scenario) get spaced apart. The catalog moves into the Game
+       below. A data bug is reported like the roster's, not std::terminate (#1120 gave
+       this loader new refusals). */
     PartsCatalog parts;
     try {
         parts = load_parts_catalog(resdir::path(args.parts_file).c_str());
@@ -920,10 +868,9 @@ int main(int argc, char **argv)
     game.systemPath = args.system_file;
 
     /* --aero-sweep measures the hull the world build poses. Under --load that build
-       is skipped and the ships come back from the save, so "--load X --aero-sweep"
-       ran a normal game instead: no [asweep] line, exit 0, which reads like a polar
-       that failed to print. main.cpp notes this same shape for --ascent/--autopilot
-       further down; here the sweep IS the whole run, so refuse it by name. */
+       is skipped, so "--load X --aero-sweep" ran a normal game instead: no [asweep]
+       line, exit 0, which reads like a polar that failed to print. Here the sweep IS
+       the whole run, so refuse it by name. */
     if(args.aero_sweep && !args.load_name.empty()) {
         printf("error: --aero-sweep needs --startship: --load owns the ships, and the "
                "wind tunnel has nothing to measure out of a save\n");
@@ -936,13 +883,10 @@ int main(int argc, char **argv)
         return printFleetReport(game, args, home);
     }
 
-    /* A body pin that does not resolve is a typo, not a game state, so it is a
-       hard error like --surfmap-body already is (#72). Called
-       where each branch's system is final -- after ensureSystemForSave on the
-       load path, before pickTitleBody on the boot path -- so it never prints
-       after the random-pick fallback it exists to prevent. pickTitleBody keeps
-       that fallback: it also runs after a switch that drops the pinned body,
-       where exiting is not an option. */
+    /* A body pin that does not resolve is a typo, not a game state, so it is a hard
+       error like --surfmap-body already is (#72). Called where each branch's system
+       is final, so it never prints after the random-pick fallback it exists to
+       prevent; pickTitleBody keeps that fallback for post-switch pins. */
     auto checkTitlePin = [&]() {
         if(args.title_body.empty() || sys.find(args.title_body) != nullptr) {
             return true;
@@ -1009,18 +953,15 @@ int main(int argc, char **argv)
        the player's bodies, NOT the system home -- see the branches below. */
     Vehicle *first = nullptr;
     if(!args.load_name.empty()) {
-        // --load: the saved ships replace the built ones, each in the world
-        // state it was saved in (live or railed).
-        //
-        // A bare slot name resolves under the data dir's saves/ when the given
-        // path has no save.json.
+        // --load: the saved ships replace the built ones, each in the world state
+        // it was saved in (live or railed). A bare slot name resolves under the
+        // data dir's saves/ when the given path has no save.json.
         std::string load_dir = args.load_name;
         if(!std::filesystem::exists(load_dir + "/save.json")) {
             /* A name that could not be a slot is said so rather than answered with
-               "no save named '../../x' under saves/" (#269): find_slot refuses it,
-               and the old wording implied the save might be there somewhere. A path
-               that EXISTS is still used verbatim above -- that is what --load's
-               help has always promised, and where the e2e fixtures live. */
+               "no save named '../../x' under saves/" (#269). A path that EXISTS is
+               still used verbatim -- what --load has always promised, and where the
+               e2e fixtures live. */
             if(!slugUsable(args.load_name)) {
                 printf("Load: '%s' is neither an existing save directory nor a "
                        "slot name (a slot holds no path separator and no "
@@ -1131,9 +1072,8 @@ int main(int argc, char **argv)
             return runAeroSweep(game, args);
         }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
-           It engages through Command, the same door a click or Z/B uses, so it gets
-           the same latch semantics rather than a private spelling (#424). The ship
-           is fresh, so a toggle engages. */
+           Engages through Command, the same door a click or Z/B uses, so it gets
+           the same latch semantics (#424). The ship is fresh, so a toggle engages. */
         if(!args.autopilot.empty() && first != nullptr) {
             const SlewMode m = slewModeFromWord(args.autopilot.c_str());
             assert(m != SlewNone);   // CLI::IsMember accepts exactly slewModeWords()
@@ -1149,20 +1089,16 @@ int main(int argc, char **argv)
             printf("SAS: turn rate capped at %.2f deg/s\n", args.sas_rate);
         }
         /* --rcs-frac: #1067's dial, on the hull the same way the Systems window's
-           RCS translation limit sets it. Stored as a fraction of what this ring
-           can contribute ALONG the asked direction (#1119), so there is no
-           hull-wide newton figure to print; the printf spells the unit so a case
-           can pin what it asked for. */
+           RCS translation limit sets it. A fraction of what this ring can contribute
+           ALONG the asked direction (#1119); the printf spells the unit for e2e. */
         if(args.rcs_frac != 1.0 && first != nullptr) {
             first->rcs_thrust_frac = args.rcs_frac;
             printf("RCS: translation limited to %.0f%% of what the ring can do that way\n",
                    args.rcs_frac * 100.0);
         }
-        /* --rcs-att-frac: #1124's second dial, named the way the Systems slider and the
-           flag name it so one handle has one spelling in the player's ear. The referent
-           is the LEFTOVER, not the ring -- the keys spend first (#595's priority) -- and
-           it is per-axis torque rather than one hull-wide figure, so the printf says
-           which of the two doors it closed and what sits underneath it. */
+        /* --rcs-att-frac: #1124's second dial. The referent is the LEFTOVER, not the
+           ring -- the keys spend first (#595's priority). Per-axis torque rather than
+           one hull-wide figure, so the printf says which door it closed. */
         if(args.rcs_att_frac != 1.0 && first != nullptr) {
             first->rcs_attitude_frac = args.rcs_att_frac;
             printf("RCS: attitude limited to %.0f%% of what the ring leaves after the keys\n",
@@ -1170,14 +1106,9 @@ int main(int argc, char **argv)
         }
 
         /* --ascent: arm the ascent autopilot on the active ship. Parsed by hand
-           rather than through CLI11's numeric machinery because "100e3,45" is a
-           mission description, and a typo should name the field it tripped on.
-           ALT is the ask for BOTH apsides (a circular orbit at that altitude);
-           INC is optional and sets the launch heading, not a plane change.
-           It fills the same fields the Guidance window edits and arms through
-           the same Game::armAscent, so a Go click and this flag cannot become
-           two different missions (#612) -- and an e2e case can arm through the
-           window instead of the flag. */
+           because "100e3,45" is a mission description and a typo should name the
+           field it tripped on. ALT asks BOTH apsides; INC is optional and sets the
+           launch heading. Arms through the same Game::armAscent as a Go click (#612). */
         if(!args.ascent.empty() && first != nullptr) {
             const std::string &as = args.ascent;
             const size_t comma = as.find(',');
@@ -1209,9 +1140,9 @@ int main(int argc, char **argv)
             const std::string inc_txt = inc_given
                 ? " at inc " + std::to_string(inc) + " deg" : std::string();
             /* The air from the law, not re-derived here (#961): this line and the
-               schedule the hull flies now quote one sky. A deck launch reads what is
-               ABOVE the deck -- Venus's cloud platform says 60 km / 5300 kg/m^2, not
-               the 116 km / 1.04e6 of the whole body (#962). */
+               schedule the hull flies quote one sky. A deck launch reads what is
+               ABOVE the deck -- a cloud platform says 60 km, not the body's 116 km
+               (#962). */
             const AirFacts air = game.ascent ? game.ascent->airFacts() : AirFacts();
             char air_txt[80];
             if(air.overhead > 0.0) {
@@ -1227,14 +1158,10 @@ int main(int argc, char **argv)
     } else if(!args.ascent.empty() || !args.autopilot.empty()
               || args.sas_rate > 0.0 || args.rcs_frac != 1.0
               || args.rcs_att_frac != 1.0) {
-        /* The whole block above -- the start ships, --autopilot, --ascent and the
-           two RCS dials plus the SAS ceiling -- only runs for a freshly built world,
-           because a load owns the ships, their state and the saved ask. That is right,
-           but it is invisible: "--load X --ascent Y" reads like a way to replay a saved
-           approach at a different altitude and used to do nothing at all, quietly,
-           exit 0. Same for --sas-rate/--rcs-frac/--rcs-att-frac: the hull a load brings
-           back already carries its own dials (save.h), and overwriting them from the
-           command line would make a save and a flag two answers to one question. */
+        /* The block above only runs for a freshly built world: a load owns the ships,
+           their state and the saved ask -- and the hull it brings back already carries
+           its own dials (save.h). That is invisible, so say it: "--load X --ascent Y"
+           and the RCS/SAS dials are ignored, not silently swallowed. */
         printf("[cli] --ascent/--autopilot/--sas-rate/--rcs-frac/--rcs-att-frac ignored:"
                " --load owns the ships, their dials and the ask\n");
     }
@@ -1258,21 +1185,18 @@ int main(int argc, char **argv)
     // #1145/#1157: the transfer target's own mark.
     Texture * target_icon_texture = get_texture("res/textures/target_icon.png", false);
 
-    // Marker hues: one per direction family, so the ring around the ship reads by
-    // colour. billboardshader.fs tints with this uniform and ignores the texture
-    // RGB, so the colour lives here, not in the PNGs. Prograde takes the orbit
-    // map's green (col_ship) so world and map agree.
+    // Marker hues: one per direction family, so the ring reads by colour.
+    // billboardshader.fs tints with this uniform and ignores the texture RGB.
+    // Prograde takes the orbit map's green (col_ship) so world and map agree.
     const glm::vec4 front_color       = glm::vec4(1.00f, 1.00f, 1.00f, 1.0f);
     const glm::vec4 prograde_color    = glm::vec4(0.20f, 0.80f, 0.40f, 1.0f);
     const glm::vec4 retrograde_color  = glm::vec4(1.00f, 0.25f, 0.25f, 1.0f);
     const glm::vec4 radial_color      = glm::vec4(0.75f, 0.35f, 1.00f, 1.0f);
     const glm::vec4 normal_color      = glm::vec4(0.30f, 0.55f, 1.00f, 1.0f);
-    // The target's green, one constant for the billboard and the HSI card's place mark
-    // (#1286, constants.h). The art is the third spelling: #55ee55 is authored into
-    // target_icon.png and the shader throws that colour away, so the two move together by hand
-    // if the art ever changes. It is not prograde_color on purpose: a green square sitting on a
-    // green diamond is a legibility problem, and this is lighter and a ring rather than a
-    // direction.
+    // The target's green, one constant for the billboard and the HSI card's place
+    // mark (#1286, constants.h). The art is the third spelling: #55ee55 is authored
+    // into target_icon.png and the shader throws it away. Not prograde_color on
+    // purpose: a green square on a green diamond is a legibility problem.
     const glm::vec4 target_color      = glm::vec4(kTargetRgb255[0] / 255.0f,
                                                   kTargetRgb255[1] / 255.0f,
                                                   kTargetRgb255[2] / 255.0f, 1.0f);
@@ -1303,12 +1227,10 @@ int main(int argc, char **argv)
         mk_billboard(billboardshader, prograde_indicator_texture, 1.0, 1.0, relvelcolor);
     Billboard *relvel_retro_indicator =
         mk_billboard(billboardshader, retrograde_indicator_texture, 1.0, 1.0, relvelcolor);
-    /* Air-relative prograde/retrograde (#498). Same diamond/X glyph as the conic
-       pair -- it IS the same kind of direction, just measured against the air
-       instead of the conic -- and a distinct hue, because in an atmosphere the two
-       pairs point different ways and a player has to be able to tell which of the
-       two progrades they are flying at. Not amber (that is the transfer burn) and
-       not cyan (relative velocity). */
+    /* Air-relative prograde/retrograde (#498). Same diamond/X glyph as the conic pair,
+       a distinct hue: in an atmosphere the two pairs point different ways, and the
+       player must tell which prograde they are flying at. Not amber (transfer burn)
+       and not cyan (relative velocity). */
     const glm::vec4 aircolor = glm::vec4(0.95f, 0.88f, 0.35f, 1.0f);
     Billboard *air_prograde_indicator =
         mk_billboard(billboardshader, prograde_indicator_texture, 1.0, 1.0, aircolor);
@@ -1338,13 +1260,10 @@ int main(int argc, char **argv)
     Camera *cam = new Camera(camFocus, camFov, camAspect, camZNear, camZFar);
     cam->setViewport(display.get_width(), display.get_height());
     game.camera = cam;
-    // Orbit-camera targets. Seeded BEFORE the --vab / --free-cam framing below
-    // so that framing stays the last word. Boot seeds the list exactly once, as
-    // [ship?] + the current bodies. A --load boot from a DIFFERENT system has
-    // already run switchSystem, which clears and rebuilds the list from the NEW
-    // bodies (game.cpp:1028) -- Game::sys is a reference to main's `sys`, which
-    // that switch reassigns -- so appending without clearing put every body in
-    // twice and doubled every focusBody index (#298).
+    // Orbit-camera targets. Seeded BEFORE the --vab / --free-cam framing below so
+    // that framing stays the last word. Boot seeds exactly once: [ship?] + current
+    // bodies. A --load boot from a different system has already run switchSystem,
+    // which rebuilds the list -- appending without clearing would double bodies (#298).
     game.focusTargets.clear();
     if(game.ship != nullptr) {
         game.focusTargets.push_back({ "ship", nullptr });
@@ -1352,18 +1271,16 @@ int main(int argc, char **argv)
     for (TerrainBody *b : sys.bodies) {
         game.focusTargets.push_back({ b->name.c_str(), b });
     }
-    /* The list is [ship?] + the current bodies, exactly once. Worth a line: a
-       doubled list shows up only as a doubled focusBody index (#298) -- the
-       G-cycle that once walked these names and could mask it is gone (#1079). */
+    /* The list is [ship?] + the current bodies, exactly once: a doubled list shows
+       up only as a doubled focusBody index (#298). */
     printf("[cam] focus: %zu targets (%d body/bodies)\n",
            game.focusTargets.size(), (int)sys.bodies.size());
     fflush(stdout);
     if(ship == nullptr && args.load_name.empty()) {
-        /* No vessel and no loaded game: the floor scene is the TITLE screen.
-           Decided before the --vab entry below so an editor opened with nothing
-           to fly sits on [title, vab]. The stack is seeded as the Title, so
-           this is the one boot branch that logs no transition -- the print is
-           its anchor. */
+        /* No vessel and no loaded game: the floor scene is the TITLE screen. Decided
+           before the --vab entry below so an editor opened with nothing to fly sits
+           on [title, vab]. The stack is seeded as the Title, so this is the one boot
+           branch that logs no transition -- the print is its anchor. */
         enterTitle(game);
         game.parkTitleCamera();
         printf("[boot] no vessel: title screen\n");
@@ -1388,11 +1305,10 @@ int main(int argc, char **argv)
         }
     }
 
-    /* --surfmap-map: pin which PICTURE the map draws (#745). Resolved against the table in
-       surfmap.h rather than a list typed here, so the combo's names and the CLI's names stay
-       one spelling (#636); a miss is a hard error naming what it took, like --surfmap-body
-       (#72). The level comes from the type's own default, so the CLI cannot leave the map
-       holding a level its picture does not offer. */
+    /* --surfmap-map: pin which PICTURE the map draws (#745). Resolved against the
+       table in surfmap.h so the combo's names and the CLI's stay one spelling (#636);
+       a miss is a hard error like --surfmap-body (#72). The level comes from the
+       type's default, so the CLI cannot pick a level its picture does not offer. */
     if(!args.surfmap_map.empty()) {
         const int mt = surfMapTypeFromName(args.surfmap_map);
         if(mt < 0) {
@@ -1406,10 +1322,9 @@ int main(int argc, char **argv)
         game.surfmap.level = (int)kSurfMapTypes[mt].levels[0];
     }
 
-    /* --atlas-hide (#1334): the same four Show: checkboxes the Atlas window draws, set
-       from the command line, so a case can pin a filtered atlas without scripting five
-       clicks. An unknown word is a hard error naming what it took (#72's rule): a flag
-       that silently hid nothing would answer a different question than the one asked. */
+    /* --atlas-hide (#1334): the same four Show: checkboxes the Atlas window draws,
+       set from the command line. An unknown word is a hard error naming what it took
+       (#72's rule): a flag that silently hid nothing answers a different question. */
     if(!args.atlas_hide.empty()) {
         std::string csv = args.atlas_hide;
         size_t at = 0;
@@ -1506,19 +1421,10 @@ int main(int argc, char **argv)
     // Game owns the transfer planner: it holds sim-clock state, so the clock
     // hook can invalidate it.
 
-    /* Reference overlays, all radius 1000 in the render frame's units and drawn
-       with the line shader (render.cpp): XZ (normal +Y, equatorial) and XY
-       (normal +Z, meridian) for the render frame's own planes, plus two ticks at
-       the XY ring's +/-X. The XY ring and the ticks are also the orbital-plane
-       overlay's ring and node markers, which rotate them by a basis built from
-       the orbit normal -- so the XY ring's normal (+Z) is the axis the basis maps
-       onto the plane normal. The markers are ticks, not a diameter: a line
-       through the ring's centre points AT the camera (the rings are camera-
-       centred), so it projects to a point.
-       Two tick meshes, not one, because the overlay pins its basis to the node
-       line: +X is the ASCENDING side, -X the descending one, and the orbit map
-       colors those two green and red -- so the overlay says the same thing in
-       the same colors. */
+    /* Reference overlays, all radius 1000 in the render frame's units, drawn with the
+       line shader (render.cpp): XZ and XY rings (camera-centred) plus ticks at the XY
+       ring's +/-X -- ticks, not a diameter: a line through the centre points AT the
+       camera and projects to a point. +X is the ASCENDING side, colored to match map. */
     Mesh *ref_circle_xz = new Mesh;
     Mesh *ref_circle_xy = new Mesh;
     Mesh *ref_node_an = new Mesh;
@@ -1559,11 +1465,8 @@ int main(int argc, char **argv)
         cam_gizmo_seg->InitMesh(seg);
     }
 
-    /* #1146: a 1 m square in its own XY plane, drawn GL_LINE_LOOP. The docking approach
-       ladder is this mesh scaled to the rung edge and placed by the port's own basis, and
-       #1345's runway approach gates are the same mesh scaled wide and tall by the gate step.
-       Ten squares either way cost no per-square buffers -- the same shape as the gizmo
-       segment above. */
+    /* #1146: a 1 m square in its own XY plane, GL_LINE_LOOP. The docking approach
+       ladder and #1345's runway gates are this mesh scaled; no per-square buffers. */
     Mesh *ladder_sq = new Mesh;
     {
         PosInterface sq;
@@ -1632,15 +1535,10 @@ int main(int argc, char **argv)
     printf("\n");
     fflush(stdout);
 
-    /* --frame-cap: budget per loop iteration (0 = uncapped). In the wall-clock
-       mode the logic tick runs off its own accumulator, so this bounds the drawing
-       only. Under --sim-steps each frame owes a fixed tick count -- one at warp 1,
-       --time-accel off rails above it (#1269) -- so the frame rate IS the sim's
-       rate: the 60 fps default would spread 840 frames over
-       14 real seconds, and the idle throttle's 100 ms budget spread that same run
-       over 85 s (measured). So a scripted run is uncapped unless it asked for a
-       rate -- if a case names --frame-cap, the slow frames are part of what it is
-       measuring. */
+    /* --frame-cap: budget per loop iteration (0 = uncapped). Under --sim-steps the
+       frame rate IS the sim's rate (each frame owes its tick count, #1269), so a
+       scripted run is uncapped unless it asked for a rate -- the slow frames are
+       part of what it is measuring. */
     const bool scripted = (args.sim_steps >= 0);
     const int eff_frame_cap = (scripted && !args.cli_given.frame_cap) ? 0 : args.frame_cap;
     const int cap_ms = (eff_frame_cap > 0) ? (int)(1000.0 / (double)eff_frame_cap) : 0;
@@ -1663,9 +1561,8 @@ int main(int argc, char **argv)
        a log that cannot name its own step is useless for the #1266 comparisons. */
     if(args.max_sub_step != 0.0 && time_accel > 0) {
         /* Which step this rung actually ticks: off rails one logic tick is
-           1/physics_hz of sim at any --time-accel (#1269), on rails it carries
-           the whole hop. A cap below step/3 cannot be granted -- the floor of 3
-           substeps wins -- so the line names the number the run really ran on. */
+           1/physics_hz of sim at any --time-accel (#1269); on rails it carries the
+           whole hop. The line names the number the run really ran on. */
         const bool onRails = (time_accel >= kRailsWarp);
         const double step = onRails ? (double)time_accel / args.physics_hz
                                     : 1.0 / args.physics_hz;
@@ -1676,10 +1573,9 @@ int main(int argc, char **argv)
     }
 
     /* Scripted schedules are polled at the top of the frame, BEFORE that frame's
-       ticks, so the last thing a run can act on is an event due at the clock of
-       its (N-1)th frame. A press scheduled past that is a silent no-op -- the case
-       runs the full budget, the press never lands, and the difference looks like
-       physics. Name it at boot instead. */
+       ticks, so the last thing a run can act on is an event due at the clock of its
+       (N-1)th frame. A press scheduled past that is a silent no-op that looks like
+       physics -- name it at boot instead. */
     if(scripted) {
         const long long last_ms = (long long)scriptedClockMs(
             args.sim_steps - 1, 1.0 / args.physics_hz);
@@ -1701,12 +1597,8 @@ int main(int argc, char **argv)
 
     /* Two dials answer "is that hull far from me" (#943): --prox-fly-off parks a
        neighbour, --cull-radius deletes one that cannot be parked. Independent on
-       purpose -- a cull inside the release radius is a real configuration, and the
-       939 cases run one deliberately (5 km cull against a 10 km release, where a
-       spent stage is cut loose rather than parked) -- so it is not refused. But it
-       is easy to reach by accident, and then an airborne hull is deleted before the
-       proximity pass ever had a chance to park it, which makes the hysteresis that
-       makes proximity behave invisible. Name the consequence instead of blocking it. */
+       purpose, but a cull inside the release radius makes proximity's hysteresis
+       invisible -- name the consequence instead of blocking it. */
     if(args.cull_radius > 0.0 && args.cull_radius < args.prox_fly_off) {
         printf("NOTE: --cull-radius %.0f m is inside --prox-fly-off %.0f m, so an "
                "airborne hull the sim cannot park is cut loose before the proximity "
@@ -1716,26 +1608,10 @@ int main(int argc, char **argv)
         fflush(stdout);
     }
 
-    /* --idle-fps: while the window is occluded or minimized the loop idles
-       instead of drawing into a swap that goes nowhere. Throttled, NOT skipped:
-       the 3D pass is not only pixels -- sc.refresh re-poses the camera and runs
-       the terrain LOD that owns the ground's collision bodies, so dropping a draw
-       would change the simulation. #212 split that state from the paint so a
-       later gate CAN drop pixels; --idle-fps does not use it. In the wall-clock
-       mode the logic tick is untouched by this, so a minimized window still warps
-       at full rate; only one-shot presses quantise to the idle interval.
-       Floor: tick.cpp's spiral-of-death clamp takes at most 10 frames' worth of
-       tick debt, so an idle frame slower than 10/dt silently loses sim time --
-       hence the physics_hz/8 floor. This bounds IDLE_MS only: a --frame-cap
-       slower than physics_hz/10 loses sim time hidden or not.
-       Off under --sim-steps UNLESS THE CASE ASKS: there the frame budget only
-       sets how fast the scripted frames go (each frame owes its tick count --
-       one at warp 1, --time-accel off rails above it (#1269) -- and the frame
-       count, not the clock, bounds the run), so the default idle
-       100 ms budget would quietly run a case 6x slower for no benefit. A case that
-       names --idle-fps wants the idle path itself under test (--force-occluded is
-       its headless cover), so it gets it: the run just takes longer, never fewer
-       ticks. */
+    /* --idle-fps: idle instead of drawing when the window is occluded. Throttled,
+       NOT skipped: the 3D pass re-poses the camera and runs the terrain LOD, so
+       dropping a draw changes the sim (#212). Floor physics_hz/8 -- the 10-frame
+       clamp loses sim time below it. Off under --sim-steps unless the case names it. */
     const bool idle_on = (args.idle_fps > 0) && (!scripted || args.cli_given.idle_fps);
     /* The floor is the clamp's, not the idle path's: only the wall-clock mode can
        lose ticks to a slow frame, so a scripted case's --idle-fps is taken as
@@ -1763,13 +1639,10 @@ int main(int argc, char **argv)
     // Per-frame phase timing. Pushed into Game::hud.perf_* EVERY frame; --perf
     // only gates the console output.
     const bool perf_on = args.perf;
-    /* #676: the window a [perf] row reports. Run WALL seconds, not the log
-       clock: a perf row is a frame reading, so the window it averages has to be
-       measured on the same clock as what it averages. That makes these rows the
-       one log family whose cadence deliberately follows the frame rate even
-       under --sim-steps (game.h lists the pinn-able families; this is not one),
-       which is why what an e2e case asserts is the SHAPE of a row -- phases
-       summing to the frame, which holds on any machine -- and never a budget. */
+    /* #676: the window a [perf] row reports. Run WALL seconds, not the log clock:
+       a perf row averages what it measured on the same clock. That makes these the
+       one family whose cadence follows the frame rate even under --sim-steps, so
+       an e2e case asserts the SHAPE of a row, never a budget. */
     const double perf_gate_s = gateIntervalMs(args.perf_interval) / 1000.0;
     double p_events = 0.0, p_logic = 0.0, p_jobs = 0.0, p_refresh = 0.0,
            p_render = 0.0, p_present = 0.0, p_total = 0.0;                     // cumulative ms
@@ -1786,24 +1659,17 @@ int main(int argc, char **argv)
     // perf_ms() UB.
     std::chrono::steady_clock::time_point pf_iter{}, pf_a{}, pf_b{}, pf_c{},
                                         pf_refresh{}, pf_swap{}, pf_d{};
-    /* render's halves, summary only (#666): a scripted frame is ~95% render, so
-       "the draw is expensive" is only actionable if it says WHICH draw. Paint =
-       the 3D pass into the MSAA scene target; composite = postfx resolving it to
-       the window; ui = the imgui widget pass (CPU: submission + ImDrawData);
-       imgui-gl = uploading and drawing that; tail = shot handling and the rest.
-       They sum to render. */
+    /* render's halves, summary only (#666): paint = the 3D pass into the MSAA target;
+       composite = postfx; ui = the imgui widget pass (CPU); imgui-gl = uploading and
+       drawing that; tail = shot handling. They sum to render. */
     std::chrono::steady_clock::time_point pf_paint0{}, pf_paint1{}, pf_comp{},
                                         pf_ui{}, pf_glui{};
     double p_paint = 0.0, p_composite = 0.0, p_ui = 0.0, p_glui = 0.0,
            p_tail = 0.0;
-    /* Frame-cost SPREAD and draw-call count. A mean hides the one 40 ms frame
-       the player actually felt, so each window also carries its worst frame and
-       how many frames went over budget. The budget is the --frame-cap period
-       when capped, else the logic tick: off-rails the sim wants one tick per
-       frame, so a frame slower than 1/dt is where catch-up (and #402's dropped
-       sim time) starts. `draws` is mesh-level GL draw calls per frame -- the
-       number that scales with part count and with the terrain patch tree
-       (mesh.h::take_mesh_draws). */
+    /* Frame-cost SPREAD and draw-call count: a mean hides the one 40 ms frame the
+       player felt. Budget: the --frame-cap period when capped, else the logic tick
+       (a frame slower than 1/dt is where #402's dropped sim time starts). `draws`
+       is mesh-level GL draw calls (mesh.h::take_mesh_draws). */
     const double perf_budget_ms = (eff_frame_cap > 0)
         ? (1000.0 / (double)eff_frame_cap)
         : (1000.0 / (double)args.physics_hz);
@@ -1828,13 +1694,9 @@ int main(int argc, char **argv)
         return std::chrono::duration<double, std::milli>(b - a).count();
     };
     /* One [perf] row per gate (#676). Every number is a PER-FRAME average over
-       the window, and the window's own extent is in the row (`win=`) because a
-       wall-gated row does not get equal-length windows when the frame rate
-       moves. Phases sum to `work` by construction -- the marks are contiguous --
-       and render's five halves sum to `render`, which is the whole point of
-       printing them: on a scripted frame render is nearly the frame, so "the
-       draw is expensive" is only actionable if it says WHICH draw. `work`
-       EXCLUDES the --frame-cap sleep, same law as the exit summary. */
+       the window; the window's extent is in the row (`win=`) because a wall-gated
+       row does not get equal-length windows. Phases sum to `work` by construction,
+       and `work` EXCLUDES the --frame-cap sleep, same law as the exit summary. */
     const auto perf_roll = [&]() {
         const auto now = std::chrono::steady_clock::now();
         const double dt = std::chrono::duration<double>(now - perf_w_start).count();
@@ -1900,15 +1762,10 @@ int main(int argc, char **argv)
             printf("  idled   %lld of those frames (window "
                    "occluded/minimized)\n", p_idled);
         }
-        /* render is one phase, and on a scripted run it is nearly the whole
-           frame (#666), so the summary breaks it down: which draw to go after.
-           "tail" is the render interval minus the four named ones (imgui
-           NewFrame, glError checks, the screenshot block). Read it as where GL
-           BLOCKED, not what each pass costs: command submission is async, so
-           the 3D pass is often charged to the imgui upload that follows it.
-           Measured: a flight frame reports paint 0.22 ms and imgui-gl 2.50 ms,
-           while --no-paint takes the whole render phase from 2.90 ms to
-           0.079 ms. */
+        /* render is one phase, and on a scripted run nearly the whole frame
+           (#666), so the summary breaks it down. "tail" is the render interval
+           minus the four named ones. Read it as where GL BLOCKED, not what each
+           pass costs: command submission is async. */
         if(p_render > 0.0) {
             const char *sn[5] = {"paint", "composite", "ui", "imgui-gl", "tail"};
             const double sv[5] = {p_paint, p_composite, p_ui, p_glui, p_tail};
@@ -1937,10 +1794,9 @@ int main(int argc, char **argv)
         pf_iter = std::chrono::steady_clock::now();
 
         /* Free the vehicles retired since the last frame (#297). One point per
-           frame, before anything reads the world: a Vehicle* captured anywhere
-           in the previous frame -- an imgui row, a planner target, the
-           successor ui_remove_vehicle picked before erasing -- stays valid until that
-           frame ends, and nothing here can reach one that is already gone. */
+           frame, before anything reads the world: a Vehicle* captured anywhere in
+           the previous frame -- an imgui row, a planner target -- stays valid until
+           that frame ends. */
         game.sweepRetired();
         /* World changes the UI queued while it drew (load / new game / quit to
            title) run here, not inside the widget that was clicked: a teardown
@@ -1949,10 +1805,8 @@ int main(int argc, char **argv)
         game.runWorldOps();
 
         /* Read visibility from the window flags every frame rather than latching
-           SDL_EVENT_WINDOW_OCCLUDED / _MINIMIZED: a window that starts behind
-           others is occluded from frame one, and a missed event cannot wedge the
-           loop in either state. --force-occluded is the headless stand-in (a
-           compositor never occludes an offscreen window). */
+           SDL_EVENT_WINDOW_OCCLUDED / _MINIMIZED: a missed event cannot wedge the
+           loop. --force-occluded is the headless stand-in. */
         const bool idling = idle_ms > 0
             && (display.isHidden()
                 || (args.force_occluded_ms >= 0
@@ -1996,14 +1850,9 @@ int main(int argc, char **argv)
                            "wall clock.\n", game.sim_steps_left, args.sim_steps);
                 } else {
                     /* #402: a wall-clock run at warp N asks for N x timeout of sim
-                       time and gets less whenever frames run slower than the
-                       catch-up cap allows -- by a factor that depends on this
-                       machine and on whatever else is running on it (measured: 99%
-                       delivered alone, 61% under xvfb, and worse again with eight
-                       such runs sharing a box). Without this line the run reports a
-                       plausible wall timeout and the reader multiplies it out in
-                       their head, so a case that pins "sim seconds" measures a
-                       flight that never happened. */
+                       time and gets less whenever frames outrun the catch-up cap,
+                       by a machine-dependent factor. Without this line a case pinning
+                       "sim seconds" measures a flight that never happened. */
                     printf("  the sim advanced %.1f s in %.1f s of wall clock.\n",
                            game.sim_seconds_ran, elapsed_s);
                     if(game.sim_seconds_dropped > 0.5) {
@@ -2042,14 +1891,11 @@ int main(int argc, char **argv)
         game.fireHooks(kHookPostUpdate);
         pf_b = std::chrono::steady_clock::now();
 
-        /* Run the finished jobs' continuations BEFORE the UI reads the state
-           they wrote. --hold-jobs (test hook, #748) skips this inside its span: the
-           worker still runs the sweep and its result waits in the runner, so the
-           window keeps drawing the PREVIOUS picture while the state already describes
-           the new request. That ~100 ms gap is where a half-updated readout lives --
-           #745 fixed one (a body pick quoting the new body's authored number over the
-           old body's pixels) and no case could sit inside it. The span counts on the
-           schedule clock the --ui-* hooks use, so one case can name both. */
+        /* Run the finished jobs' continuations BEFORE the UI reads the state they
+           wrote. --hold-jobs (test hook, #748) skips this inside its span: the
+           worker still runs the sweep, so the window draws the PREVIOUS picture
+           while the state describes the new request. The span counts on the
+           schedule clock the --ui-* hooks use. */
         const Uint32 sched_ms = game.schedClockMs();
         const bool held = game.args.hold_jobs_from_ms >= 0
                        && sched_ms >= (Uint32)game.args.hold_jobs_from_ms
@@ -2110,17 +1956,10 @@ int main(int argc, char **argv)
         /*
           RENDERING
 
-          Two halves (#212): the state pass (sc.refresh) and the paint pass
-          (sc.paint). The state pass is unconditional and issues no draw calls
-          (though the LOD does delete GL buffers): it re-poses the camera, runs
-          the terrain LOD that owns the ground's Bullet collision bodies, and
-          fills the g.hud.view snapshot the UI reads. Every scene runs it (the VAB
-          without the LOD).
-          Two scenes opt out of the paint (tracking, research: noPaint) because
-          the map covers the world. That makes F12 wrong in them already:
-          display.SaveScreenshot glReadPixels'es the back buffer, and the only
-          thing in it is the clear colour plus imgui. A paint gate must force a
-          paint when screenshot_requested is set.
+          Two halves (#212): the state pass (sc.refresh, unconditional, no draw
+          calls -- camera re-pose, the terrain LOD that owns the ground's collision
+          bodies, g.hud.view) and the paint pass. The noPaint scenes' F12 is wrong
+          today: a paint gate must force a paint when screenshot_requested is set.
         */
         {
             // The scene cannot change inside the render block, so read it once.
@@ -2138,13 +1977,10 @@ int main(int argc, char **argv)
             ImGui::NewFrame();
             check_gl_error();
 
-            /* --no-paint (#666): the 3D half only, and only when nothing is
-               going to photograph it. The state pass above still ran (camera
-               re-pose, terrain LOD and its collision bodies, g.hud.view) and
-               the imgui pass below still runs, so the tick, the world and every
-               --ui-* / --pick-at tool behave exactly as painted -- only the
-               pixels go away. A shot forces the paint, which is the caveat the
-               noPaint scenes already carry (see above). */
+            /* --no-paint (#666): the 3D half only, and only when nothing is going
+               to photograph it. The state pass and the imgui pass still run, so
+               the tick, the world and every --ui-* tool behave exactly as painted
+               -- only the pixels go away. A shot forces the paint. */
             const bool paint = !args.no_paint || screenshot_requested;
             if(paint) {
                 if(poly_mode == true) {
@@ -2175,13 +2011,9 @@ int main(int argc, char **argv)
                     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
                 }
                 /* --perf-gpu: pay for the GPU here, so the paint half says what the
-                   frame cost to DRAW. Everything else the phases time is
-                   submission: the driver queues the work and the CPU runs on, so
-                   the GPU's own cost surfaces nowhere in the rows -- on a real
-                   window it lands in the frame cap's sleep, offscreen it does not
-                   even do that (--vsync 0 measures the same fps as vsync 1). The
-                   serialising wait costs frame rate; that is the flag's price, not
-                   a bug. */
+                   frame cost to DRAW -- everything else timed is submission, and
+                   the driver's queue hides the GPU's cost. The serialising wait
+                   costs frame rate; that is the flag's price, not a bug. */
                 if(args.perf_gpu) { glFinish(); }
                 pf_paint1 = std::chrono::steady_clock::now();
                 // Always covers the window: the effect chain, or a copy of the
@@ -2240,13 +2072,9 @@ int main(int argc, char **argv)
                 snprintf(fname, sizeof(fname), "%s/osp_%s_%03d.png", shot_dir.c_str(),
                          stamp, screenshot_count + 1);   // 1-indexed (count = shots so far)
                 /* F12 answers with a toast: a silent shot is indistinguishable
-                   from a dead key. The toast never lands in a shot -- a
-                   screenshot frame draws no toasts, so a burst of shots cannot
-                   photograph the previous one's message. The encode runs on a
-                   worker thread, so the toast reports the outcome here, a
-                   frame or two later (see PollScreenshot below). The number is
-                   spent on the request: a queued name must not be handed out
-                   again while its encode is still in flight. */
+                   from a dead key. The toast never lands in a shot -- a shot frame
+                   draws no toasts. The encode runs on a worker, so the toast reports
+                   the outcome a frame or two later; the number is spent on request. */
                 screenshot_count++;
                 if(!display.SaveScreenshot(fname)) {
                     game.toast("Screenshot failed");
@@ -2320,12 +2148,9 @@ int main(int argc, char **argv)
         game.logic_ticks = 0;   // tick() re-arms it next frame
 
         /* --frame-cap: burn the rest of the frame budget. Without it the iteration
-           spins at full speed whenever the swap isn't vsync-gated -- the offscreen
-           EGL path reports swap interval 1 and then never waits.
-           used_ms is sampled AFTER SwapBuffers, so a blocking swap already counts
-           against the budget. A cap BELOW a faster panel's retrace grid cannot be
-           met by sleeping -- that needs a swap interval > 1 (--vsync N). While the
-           window is hidden this sleep IS the pacer. */
+           spins at full speed whenever the swap isn't vsync-gated. used_ms is
+           sampled AFTER SwapBuffers, so a blocking swap counts against the budget;
+           while the window is hidden this sleep IS the pacer. */
         if (iter_cap_ms > 0) {
             const Uint32 used_ms = SDL_GetTicks() - iter_start_ms;
             if (used_ms < (Uint32)iter_cap_ms) {
@@ -2335,19 +2160,15 @@ int main(int argc, char **argv)
     }
 
     /* --record (#662): the trace closes with the run. One file per RUN, not per
-       flight: the recorder's identity lives on Game (staging and #297's retired
-       halves would otherwise cut a file mid-flight), and a run that goes back to
-       the title and starts again keeps writing the same trace. The row count is
-       the run's own report of what it captured, and fclose is what makes the file
-       readable the moment the process exits. */
+       flight: the recorder's identity lives on Game, and a run that goes back to
+       the title and starts again keeps writing the same trace. fclose is what
+       makes the file readable the moment the process exits. */
     if(game.rec.f != nullptr) {
         std::fclose(game.rec.f);
         game.rec.f = nullptr;
-        /* ring= is the OTHER sink (#972): the history buffer the Recorder window
-           reads, printed here so the two agree on camera. Same gate, one sample,
-           so an equal count is the cheap witness that a plot did not grow its own
-           sampling path. It legitimately trails rows when a load cleared the ring
-           while the file stayed open (Game::clearEphemeralState). */
+        /* ring= is the OTHER sink (#972): printed so the two agree on camera. It
+           legitimately trails rows when a load cleared the ring while the file
+           stayed open (Game::clearEphemeralState). */
         printf("record: %ld rows, ring=%d -> %s\n", game.rec.rows,
                game.rec.ring.count, game.rec.path.c_str());
         fflush(stdout);
@@ -2356,12 +2177,8 @@ int main(int argc, char **argv)
     if(perf_on) { perf_summary(); }
 
     // Stop the worker BEFORE the bodies it may still hold (a job captures a
-    // TerrainBody* and may be sampling it off-thread). Pads are owned by the
-    // bodies (TerrainBody::pads), freed below; the vehicles are owned by
-    // Game::vehicles and must die BEFORE the bodies -- a Vehicle holds
-    // m_parent and its frame, both owned by the body. resetToTitle /
-    // switchSystem already ran resetWorld, which empties the list, so this is
-    // a no-op on those paths.
+    // TerrainBody* and may be sampling it off-thread). The vehicles die BEFORE
+    // the bodies -- a Vehicle holds m_parent and its frame, both body-owned.
     game.jobs.abort();
 
     game.sweepRetired();

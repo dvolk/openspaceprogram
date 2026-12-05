@@ -48,8 +48,7 @@ void Game::addHook(HookPhase phase, int ms,
 
 /* Headless test hooks: each fires at most once, at/after its ms from loop
    start, gate permitting. Registration order within a phase IS the firing
-   order (see GameHook). Index walk, not range-for: act() must not add hooks
-   (addHook asserts), and the index form stays defined if one ever does. */
+   order (see GameHook). Index walk, not range-for: act() must not add hooks. */
 void Game::fireHooks(HookPhase phase) {
     if(hooks_pending[(size_t)phase] == 0) { return; }
     hooks_polled = true;
@@ -79,13 +78,9 @@ glm::dvec3 Game::focusWorldPos(int i) const {
 }
 
 /* What the player had open before TAB hid the chrome (#381): -1 = not
-   remembered, 0/1 = closed/open. A TAB cycle is a screenshot toggle, so it has
-   to put back what was there -- forcing default_open closed every window the
-   player opened by hand (Autopilot, Ship List, Target, Surface Map, Settings,
-   Controls) and left the Windows panel ticking boxes that disagreed with the
-   screen. File-static rather than a Game member because W_Count lives in
-   uiwins.h, which game.h deliberately does not include. Only toggle_windows and
-   ensure_ui_visible read it, and both are here. */
+   remembered, 0/1 = closed/open. A TAB cycle must put back what was there, so
+   forcing default_open closed every window the player opened by hand.
+   File-static rather than a Game member: W_Count lives in uiwins.h. */
 static int8_t g_tabOpen[W_Count];
 
 static void clearTabSnapshot() {
@@ -144,10 +139,9 @@ void Game::apply_ui_style() {
     style.Colors[ImGuiCol_PopupBg].w = 1.0f;
     style.ScaleAllSizes(ui_scale);
     style.FontScaleDpi = ui_scale;
-    /* The window table's initial_size values are pixels authored at reference DPI, so
-       they scale here too -- otherwise a sheet's frame stops growing while its rows
-       keep growing, and its last rows (Start, Save, Back) fall outside the frame and
-       stop being drawn at all. See ui.h Manager::seed_scale. */
+    /* The window table's initial_size values are pixels authored at reference DPI,
+       so they scale here too -- otherwise a sheet's frame stops growing while its
+       rows keep growing, and its last rows fall outside the frame. ui.h seed_scale. */
     ui::Manager::Get().seed_scale = ui_scale;
     style.WindowRounding = window_rounding;
     style.Alpha = ui_alpha;
@@ -268,11 +262,9 @@ bool Game::save_settings() {
     nlohmann::json j;
     settings_write(collect_settings(*this), j);
     datadir::make_dir(datadir::dir());   // a --data-dir whose parents are missing
-    /* Atomic, like every save file (#304). This used to be its own truncating
-       ofstream, so a crash or a full disk here left settings.json half-written --
-       and settings_read ignores a file it cannot parse, so the player woke up to
-       DEFAULT keybinds and display settings with no save involved. The callers
-       already say "Could not write settings.json" when this returns false. */
+    /* Atomic, like every save file (#304): a truncating ofstream here left
+       settings.json half-written on a crash or full disk, and settings_read
+       ignores a file it cannot parse -- the player woke up to DEFAULT settings. */
     try {
         datadir::writeJson(datadir::settings_file(), j);
     } catch(const std::exception &) {
@@ -284,14 +276,10 @@ bool Game::save_settings() {
 /* Startup phase 2 (main, once the Game exists): the Game + PostFX fields. */
 void Game::load_settings() {
     SettingsData s = collect_settings(*this);
-    /* The apply runs even when there is no file to read. settings_load_file only
-       touches s once the whole document has parsed, so a missing or unparseable
-       settings.json leaves s exactly as collected -- and applying a snapshot taken
-       from this same Game is a no-op for every field except the ones a cli_given
-       gate re-asserts, which is the point: --sas-policy is honoured in
-       apply_settings_game, and a fresh run has no settings.json to reach it. An
-       early return here made the flag do nothing at all, which the 421 e2e pair
-       caught the moment the gate moved out of main.cpp. */
+    /* The apply runs even when there is no file to read: settings_load_file only
+       touches s once the whole document parsed, so a missing/unparseable file
+       leaves s as collected, and applying that snapshot is a no-op except for
+       the cli_given gates -- which is where --sas-policy gets honoured (#421). */
     settings_load_file(s);
     apply_settings_game(*this, s);
 }
@@ -347,8 +335,7 @@ void Game::ask(std::string text, std::vector<std::string> labels,
     /* A card with no buttons can never be answered: drawQuestion draws the text
        and returns, and ESC has no last choice to pick. */
     assert(!labels.empty());
-    /* Replacing a live card loses the old one's callback with no trace, so the
-       player's next key answers a question they never saw asked. The scrim
+    /* Replacing a live card loses the old one's callback with no trace. The scrim
        (drawQuestionScrim, #234) means no second WIDGET can ask while a card is
        up, so a replace should be unreachable -- printed rather than asserted
        because the old card is merely lost, not a memory error. */
@@ -402,23 +389,18 @@ void Game::removeVehicle(Vehicle *v) {
 
 /* retire()'s second half: every reference the Game and the transfer planner
    hold to a vehicle that is about to die. A missed one is a use-after-free in a
-   later frame -- the planner holds its target list across frames (render.cpp
-   rebuilds it, updateShipView reads the previous frame's), so a dangling
-   Vehicle* there is read by the map plane and the burn marker long before
-   anything notices. List membership is removeVehicle's -- only ui_remove_vehicle
-   needs the list intact while it scans for the next ship to hand control to. */
+   later frame -- the planner holds its target list across frames. List
+   membership is removeVehicle's -- only ui_remove_vehicle needs it intact. */
 void Game::dropVehicleRefs(Vehicle *v) {
     dropPartWindowsFor(v);
     // Ships that had v targeted for docking now dangle -- drop their intent.
     for(auto *s : vehicles) {
         if(s->dockTargetShip == v) { s->dockTargetShip = nullptr; s->dockTargetPort = nullptr; }
     }
-    /* The list holds v's name pointer in its own row, and that row's `ship` IS
-       v, so the row cannot outlive it: anything that scans the list before the
-       next rebuild would read freed memory. Erase the rows FIRST, then drop the
-       selection if it no longer resolves -- with the selection an identity and
-       its row looked up on demand, "the row is gone" is exactly what "v was the
-       target" means, and no index has to be remembered alongside (#392). */
+    /* The list holds v's name pointer in its own row, and that row's `ship` IS v:
+       erase the rows FIRST, then drop the selection if it no longer resolves --
+       with the selection an identity and its row looked up on demand, "the row is
+       gone" is exactly what "v was the target" means (#392). */
     eraseShipTargetRows(xferPlanner.xferTargets, v);
     /* v may also have been the hull a plan was solved FROM. The solve's subject
        stamp is an identity only, so leaving it behind lets a Vehicle allocated
@@ -432,10 +414,8 @@ void Game::dropVehicleRefs(Vehicle *v) {
        ever set where a row resolved, so there is no solve to invalidate). */
     if(!xferPlanner.xfer_sel.empty() && xferPlanner.target() == nullptr) {
         /* Say it: the combo flipping to "none", the map arc vanishing and the
-           swept grid going stale all happen with no player action, and docking
-           makes it sharp -- the docked vessel dies, so a transfer planned at it
-           dies with it. displayName() is still alive here; the hull is only
-           freed at the sweep. */
+           swept grid going stale all happen with no player action. displayName()
+           is still alive here; the hull is only freed at the sweep. */
         toast("Transfer target %s is gone", v->displayName().c_str());
         xferPlanner.xfer_sel = TargetRef();
         xferPlanner.dropSolve();
@@ -461,13 +441,9 @@ void Game::dropVehicleRefs(Vehicle *v) {
        above, one line to close (#810). */
     if(hud.view.ship == v) { hud.view.ship = nullptr; }
     /* The camera's ground latch and the pose-jitter latch stamp themselves the
-       same way, from whichever hull was active when render last ran (render.cpp:530,
-       1137). They are only ever compared, never read, so retiring v never
-       dereferences them -- but a Vehicle allocated later on v's block reads back as
-       "still the same ship", and the camera keeps a dead hull's ground frame and the
-       jitter its last pose. game.cpp:1426/1508 clear both at reset; retire() now
-       runs from the sim loop (cullFarDebris, #939) as well as from the UI, so the
-       per-hull clear belongs here. */
+       same way (render.cpp): they are only ever compared, never read, but a
+       Vehicle allocated later on v's block reads back as "still the same ship"
+       and keeps a dead hull's ground frame and jitter. */
     if(cam_ground_ship == v) { cam_ground_ship = nullptr; }
     if(pose_jitter_prev_ship == v) { pose_jitter_prev_ship = nullptr; }
 }
@@ -478,59 +454,44 @@ void Game::dropVehicleRefs(Vehicle *v) {
 void Game::armAscent(Vehicle *v) {
     assert(v != nullptr);
     /* One mission at a time, and one hull per law: both would write the same aim
-       setpoint and the same throttle lever, and the loser would own a hull it is
-       no longer driving. The Guidance window enforces this at Go; this is the
-       same rule stated for the next caller, and the descent law (#612) is the
-       one that will forget it. */
+       setpoint and throttle lever, and the loser would own a hull it is no longer
+       driving. The Guidance window enforces this at Go; the assert is the rule
+       stated for the next caller -- the descent law (#612) will forget it. */
     assert(!(ascent && ascent->active()));
-    /* The air is read HERE, once, off the hull this mission starts on (#961): it is a
-       fact about the body and the launch point, not a per-tick reading, and the law
-       cannot be built without answering it. #962 makes it the air ABOVE this hull, so a
-       cloud deck or an orbital dock is not credited with the sky under it. */
+    /* The air is read HERE, once, off the hull this mission starts on (#961): a
+       fact about the body and the launch point, not a per-tick reading. #962 makes
+       it the air ABOVE this hull, so a cloud deck or orbital dock is not credited
+       with the sky under it. */
     ascent = AscentLaw(ascent_ask.target(), airAboveHull(*v));
     ascent_ship = v;
 }
 
 void Game::cancelAscent() {
     /* Let go of the hull first, while it is still here to be told. Clearing the
-       law alone is not a Cancel: tick.cpp's gate then stops calling flyAscent,
-       so the release pass that hands SAS back and closes the throttle lever
-       never runs, and the ship keeps steering with no law behind it. */
+       law alone is not a Cancel: tick.cpp's gate then stops calling flyAscent, so
+       the release pass never runs and the ship keeps steering with no law behind it. */
     if(ascent && ascent_ship != nullptr) { releaseAscent(*ascent_ship); }
     ascent = std::nullopt;
     ascent_ship = nullptr;
-    /* The clock goes back with the hull. A Cancel means "hand-flown from here",
-       and a player who was at 10x while the law flew did not ask for 10x while
-       they fly it themselves. Never UPWARD: time_accel 0 is the pause, and a
-       Cancel must not unpause the game it was clicked in. */
+    /* The clock goes back with the hull: a player who was at 10x while the law
+       flew did not ask for 10x while flying it themselves. Never UPWARD:
+       time_accel 0 is the pause, and a Cancel must not unpause its own game. */
     if(time_accel > 1) { time_accel = 1; }
 }
 
-/* The one way a live Vehicle dies (#297).
-
-   This used to be three calls at five sites -- erase, drop refs, delete -- in an
-   order each site had to remember. A missed dropVehicleRefs is a use-after-free
-   a frame later, and deleting in the middle of an imgui handler frees memory
-   that a row of the SAME frame still points at. So the free moves to one sweep
-   point and everything else happens here, in one order, once.
-
-   The hull leaves the Bullet world NOW rather than at the sweep: a retired ship
-   that stayed registered would still collide on the next substep with the ship
-   that just absorbed it or staged it away. ~Vehicle's hullInWorld() guard then
-   makes the deferred delete skip the unregister. Nothing else about a retired
-   vehicle is reachable -- it is out of Game::vehicles, and every pointer the
-   Game and the planner kept across frames was just cleared. */
+/* The one way a live Vehicle dies (#297): everything in one order, once. The
+   free moves to one sweep point because deleting mid-imgui-handler frees memory
+   a row of the SAME frame still points at. The hull leaves the Bullet world NOW:
+   a registered retired ship would still collide on the next substep. */
 void Game::retire(Vehicle *v) {
     removeVehicle(v);
     dropVehicleRefs(v);
     // A railed ship is already out of the world; RemoveBody on an unregistered
     // body is UB.
     if(v->hullInWorld()) { RemoveBody(v->hull); }
-    /* One line per death, at the moment it stops being a world object rather
-       than at the sweep a frame later: this is the point a bug would get wrong,
-       and the count is what makes "did every ship actually die?" assertable
-       (recover-esc-multi and the dock cases read it). Flushed because a death
-       near a crash is exactly the line worth having. */
+    /* One line per death, at the moment it stops being a world object: the count
+       makes "did every ship actually die?" assertable (recover-esc-multi, dock
+       cases). Flushed because a death near a crash is the line worth having. */
     printf("[vehicle] retired: '%s' (%zu vehicle(s) left in the world)\n",
            v->displayName().c_str(), vehicles.size());
     fflush(stdout);
@@ -548,12 +509,9 @@ void Game::clearFlightSummary() {
 }
 
 /* The named crew pool (Game::roster) becomes standing people: one suit Part per
-   profile, parked on the home system's crew pad (crew.h). The pad holds the
-   pool, so a system switch empties it and a new game refills it. The suit def
-   is loaded ONCE for the whole mint: it is the same file for every profile, and
-   parsing it per person costs a file read per roster entry at boot and again on
-   every New Game (#291). If that one def will not load there are no suits to
-   mint at all, so say so and stop rather than skipping each profile in turn. */
+   profile, parked on the home system's crew pad (crew.h). The suit def is loaded
+   ONCE for the whole mint -- parsing per person is a file read per roster entry
+   (#291). If it will not load there are no suits to mint: say so and stop. */
 void Game::mintCrewPool() {
     StaticBuilding *pad = homeCrewPad(sys);
     if(pad == nullptr) {
@@ -577,13 +535,9 @@ void Game::mintCrewPool() {
 }
 
 /* Situation experiment (identity + provenance) for a science run: localPart's
-   COM on poseVehicle (null = the vehicle's own COM) in the body's rotating
-   frame. Stars and banded gas giants have no biome. `runnerName` is who ran it
-   and `shipName` what they were in ("" = free EVA): a seat occupant has no
-   Kerbal object, so provenance travels as names, not pointers.
-   A family the table says MEASURES something records what its instrument read
-   at that instant (#665): the numbers come from Vehicle::airReadingAt at the
-   same part, so the part window's gauge and the finding cannot disagree. */
+   COM on poseVehicle (null = the vehicle's own COM) in the body's rotating frame.
+   Provenance travels as NAMES, not pointers -- a seat occupant has no Kerbal
+   object. A family the table says MEASURES records what its instrument read (#665). */
 bool Game::situationExperiment(TerrainBody *body, Vehicle *poseVehicle,
                                Part *localPart, const std::string &type,
                                const std::string &runnerName,
@@ -634,11 +588,10 @@ bool Game::situationExperiment(TerrainBody *body, Vehicle *poseVehicle,
     out.ran_at = time;                                    // when the runner ran it
     out.kerbal = runnerName;
     out.ship = shipName;                                  // "" = free EVA
-    /* The reading (#665). Only a family the table says MEASURES something carries
-       a number: a kerbal's "observation" happens in the air, but nobody in it read
-       a gauge, so it stays numberless rather than inventing one. The place goes
-       with the number -- a reading nobody could return to is an anecdote -- and
-       lon/lat are equirect.h's azimuth, the same one the surface map plots. */
+    /* The reading (#665). Only a family the table says MEASURES carries a number:
+       an "observation" happens in the air but nobody read a gauge, so it stays
+       numberless. The place goes with the number -- a reading nobody could return
+       to is an anecdote -- and lon/lat are equirect.h's azimuth, the map's own. */
     if(def != nullptr && !def->measures.empty()) {
         out.meas.has = true;
         out.meas.pressure = read.press;
@@ -867,8 +820,8 @@ void Game::parkTitleCamera() {
         camera->setSubject(focusWorldPos(idx));
         /* Nor does any turntable angle: stand over the equator on the epoch
            meridian. The drift render.cpp adds is a function of sim time, so a
-           pinned --title-body gives the same framing to the same run -- which is
-           what lets an e2e case assert the backdrop is level (#1301). */
+           pinned --title-body gives the same framing to the same run -- what
+           lets an e2e case assert the backdrop is level (#1301). */
         camera->orbitYaw = 0.0;
         camera->orbitPitch = 0.0;
         // 2 radii frames any body size -- don't "scale" it further.
@@ -887,10 +840,9 @@ static std::string baseName(const std::string &p) {
     return (i == std::string::npos) ? p : p.substr(i + 1);
 }
 
-/* The system file a save records (dir/save.json's "system"), or "" when the
-   file is absent or predates the field. `format_ok` (optional)
-   says whether its format is readable. Must not throw, and is needed before
-   switchSystem: a switch tears the game down and the load may still refuse. */
+/* The system file a save records (dir/save.json's "system"), or "" when absent
+   or unparseable. `format_ok` (optional) says whether its format is readable.
+   Must not throw: it is needed before switchSystem, which tears the game down. */
 static std::string saveSystemFile(const std::string &dir, bool *format_ok = nullptr) {
     if(format_ok != nullptr) { *format_ok = true; }
     std::ifstream f(dir + "/save.json");
@@ -914,34 +866,23 @@ static std::string saveSystemFile(const std::string &dir, bool *format_ok = null
 
 void Game::newGame() {
     /* Invariants, not user-facing checks: startNewGame is the only caller and
-       refused a running game before it got here, and a system switch on the way
-       collapsed the stack to the Title (installSystem). The predicate for "a
-       game is in charge" is the scene floor, not the fleet -- a recovered or
-       shipless save is a game with no vehicles (scene.h:gameRunning). */
+       refused a running game first. "A game is in charge" is the scene floor,
+       not the fleet -- a recovered or shipless save is a game with no vehicles
+       (scene.h:gameRunning). */
     assert(!gameRunning(*this) && "a new game starts from the title");
     /* A game with no identity cannot be saved: quicksave() writes into whatever
-       gameId names, and after a quit-to-title that is the PREVIOUS game's
-       directory (#299). The caller mints first -- startNewGame claims the name
-       before calling this, and it is the only caller -- so minting here would be
-       dead code that quietly hides a caller who forgot. The claim is a name,
-       not a directory (#1102): a refused new game leaves nothing on disk at
-       all, and a saved one gets its dir from the save path. */
+       gameId names, and after a quit-to-title that is the PREVIOUS game's dir
+       (#299). The caller mints first -- minting here would be dead code hiding
+       a caller who forgot. The claim is a name, not a directory (#1102). */
     assert(!gameId.empty() && "a new game needs its game name claimed first");
-    /* A new career starts at t=0. Nothing else writes `time` -- only boot
-       --start-time and a load -- so a New Game on a system that had been
-       running opened at the old game's epoch, and the science stamps and Flight
-       Summary inherited it (#299). setTime also re-derives the rails and drops
-       the world-stamped caches, which a fresh world wants anyway. An explicit
-       --start-time is a deliberate epoch (daylight, a body alignment), so it
-       wins: resetting it would silently neuter the knob. */
+    /* A new career starts at t=0: only boot --start-time and a load write `time`,
+       so a New Game on a running system otherwise opened at the old game's epoch
+       (#299). An explicit --start-time is a deliberate epoch, so it wins. */
     if(!args.cli_given.start_time) { setTime(0.0); }
     // A new game starts in the Space Center with NO ship, paused.
     time_accel = 0;
     /* The world is already empty (the guard above), so this runs only the
-       ephemera half -- but it is THE list, which is the point. newGame used to
-       clear flightSummary and science and nothing else, so the previous
-       career's card, toasts, latch and telemetry ran on behind the new
-       one (#304). */
+       ephemera half -- but it is THE list, which is the point (#304). */
     clearEphemeralState();
     clearFlightSummary();   // a prior recover's summary is not this game's
     science.reset();        // a fresh career: no score, nothing recovered
@@ -976,11 +917,9 @@ static std::string systemHomeName(const std::string &path) {
 bool Game::startNewGame(const std::string &name, const std::string &sysPath,
                         float exhaustScale, float hullLiftScale) {
     /* THE guard, and the only one that can fire: the New Game sheet is drawn
-       only by the Title scene (kTitleWins / titleDrawUi), so a player is never
-       anywhere else. Checked BEFORE the switch -- switchSystem tears the running
-       career down, so a guard after it could only notice a game it already
-       destroyed. The predicate is the scene floor, not the fleet: a recovered or
-       shipless save is a game with no vehicles (scene.h:gameRunning). */
+       only by the Title scene. Checked BEFORE the switch -- switchSystem tears
+       the running career down, so a guard after it could only notice a game it
+       already destroyed. */
     if(gameRunning(*this)) {
         toast("A game is already running");
         return false;
@@ -1005,22 +944,17 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     if(exhaustScale < 0.5f) { exhaustScale = 0.5f; }
     if(exhaustScale > 5.0f) { exhaustScale = 5.0f; }
     args.exhaust_scale = exhaustScale;
-    // And the hull's own lift (roadmap 3.5): 0 = wings-only. Zero is the setting this
-    // knob exists to offer, so the low end is a real value here, not a floor to nudge
-    // up. A value that is not a number at all falls back to 1.0 -- as authored -- the
-    // way the save loader does: handing over garbage must not switch the hull off.
+    // And the hull's own lift (roadmap 3.5): 0 = wings-only is a real value here,
+    // not a floor to nudge up. A NaN falls back to 1.0 -- as authored -- the way
+    // the save loader does: handing over garbage must not switch the hull off.
     if(!(hullLiftScale >= 0.0f)) {
         hullLiftScale = (hullLiftScale < 0.0f) ? 0.0f : 1.0f;
     }
     if(hullLiftScale > 3.0f) { hullLiftScale = 3.0f; }
     args.hull_lift_scale = hullLiftScale;
-    // The game's identity is minted AFTER the switch, so a failed switch
-    // costs nothing. gameName first: mintGameDir names the game after it.
-    // The same-second bump in newGameDir checks fs::exists, and no dir exists
-    // yet (#1102) -- two unsaved New Games inside one second would alias. That
-    // is harmless: the second replaces the first, and an unsaveable game has
-    // no state to collide with; once the first HAS saved, the dir exists and
-    // the bump works as before.
+    // The game's identity is minted AFTER the switch, so a failed switch costs
+    // nothing. gameName first: mintGameDir names the game after it. The
+    // same-second bump checks fs::exists, and no dir exists yet (#1102).
     gameName = name;
     if(!mintGameDir()) {
         /* Post-#1102 the only realistic cause is a name gameNameUsable
@@ -1030,12 +964,9 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
         return false;
     }
     const std::string gdir = datadir::saves() + "/" + gameId;
-    /* The difficulty rides in the line because it changes every engine's
-       thrust for the whole game: a save whose burns look wrong is read
-       before the save file is opened. #1378's hull-lift scale joins it for the
-       same reason, and because the New Game sheet's band (0-2) is narrower than
-       what the CLI and a hand-edited save accept (0-3): this line is the only
-       place a run says which one it actually started with. */
+    /* The difficulty rides in the line because it changes every engine's thrust
+       for the whole game: a save whose burns look wrong is read before the save
+       file is opened. #1378's hull-lift scale joins it for the same reason. */
     printf("[game] new game '%s' (exhaust %.2fx hull lift %.2fx) -> %s\n",
            name.c_str(), exhaustScale, hullLiftScale, gdir.c_str());
     fflush(stdout);
@@ -1044,11 +975,9 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
 }
 
 bool Game::mintGameDir() {
-    /* Only the NAME is claimed (#1102): minting a directory here left a
-       dangling empty game dir whenever a career was quit without saving, and
-       the games list cannot even show it to delete it. Every writer into the
-       dir ensures it first -- save_game (save.cpp), quicksave, Save-As, the
-       flight recorder -- so the dir materializes at the first write. */
+    /* Only the NAME is claimed (#1102): minting a directory here left a dangling
+       empty game dir whenever a career was quit without saving. Every writer
+       into the dir ensures it first -- the dir materializes at the first write. */
     const std::string dir = newGameDir(datadir::saves(), gameName);
     if(dir.empty()) { return false; }
     gameId = baseName(dir);
@@ -1057,12 +986,10 @@ bool Game::mintGameDir() {
 
 std::string Game::ensureGameDir() {
     if(!gameId.empty()) { return datadir::saves() + "/" + gameId; }
-    /* Minting is for a game that EXISTS. resetToTitle clears the identity with
-       the rest of the game, so a save from the title afterwards would invent a
-       fresh game dir named after the dead one -- a phantom entry in the games
-       list holding an empty game. events.cpp:595 gates F5/F9 on gameRunning;
-       the Save window calls ensureGameDir, whose own gate closes the hole
-       (#299). */
+    /* Minting is for a game that EXISTS. resetToTitle clears the identity, so a
+       save from the title would invent a fresh game dir named after the dead
+       one -- a phantom entry. events.cpp gates F5/F9 on gameRunning; the Save
+       window calls here, whose own gate closes the hole (#299). */
     if(!gameRunning(*this)) {
         toast("Save failed: no game is running");
         return "";
@@ -1075,20 +1002,9 @@ std::string Game::ensureGameDir() {
 }
 
 /* The flight recorder's file (#662). Opened from the tick, at the first sample
-   that is due, by which time a run that is going to claim a game dir has: a run
-   that has claimed a game NAME writes its trace beside its saves, one without
-   (--startship, every scripted run) writes under the data dir's flights/ -- so
-   the artifact has one obvious home either way, and an e2e case knows where to
-   FILE it. A run that never flies opens nothing.
-   The gate is gameId, not "has a slot" (#1102): a --record run that minted a
-   name but never saved creates the game dir here, with the trace as its only
-   content -- litter the games list cannot show. Filed as a follow-up.
-   The name carries a UTC stamp: two runs in the same local minute stay distinct,
-   and the listing sorts in the order the flights happened. A row's t= counts the
-   LOG clock (run time), not g.time: a load moves the mission clock backwards
-   (#304), and a trace whose rows land out of order in the middle of a file is not
-   a trace. The header's t0= is the mission clock at trace start, which is how a
-   reader gets from one to the other. */
+   that is due: a run that claimed a game NAME writes its trace beside its saves,
+   one without (--startship) writes under the data dir's flights/. The gate is
+   gameId, not "has a slot" (#1102). A row's t= counts the LOG clock, not g.time (#304). */
 bool Game::openRecorder(Uint32 now_ms) {
     assert(rec.f == nullptr && !rec.failed);
     const std::string dir = gameId.empty() ? datadir::flights()
@@ -1105,9 +1021,8 @@ bool Game::openRecorder(Uint32 now_ms) {
     char stamp[32];
     std::strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", &tm);
 
-    /* The vessel's DISPLAY name: a file a player reads should name the ship the
-       way the windows do. Staging hands control to another vessel, but the trace
-       keeps this name: it is the name of the flight's start, like a flight
+    /* The vessel's DISPLAY name: staging hands control to another vessel, but
+       the trace keeps this name -- the flight's start name, like a flight
        number, not of whatever hull is flying at the end. */
     std::string who = (ship != nullptr) ? ship->displayName() : gameName;
     for(char &c : who) {
@@ -1116,10 +1031,8 @@ bool Game::openRecorder(Uint32 now_ms) {
     if(who.empty()) { who = "game"; }
 
     /* Never clobber: a trace is the only record of a flight, and two runs can
-       start in the same second. The save side refuses that collision
-       (mintGameDir); a trace has nothing to refuse into, so the name takes a
-       suffix. exists() rather than fopen's "x": this tree also cross-builds for
-       mingw, where the mode modifier is not something to trust. */
+       start in the same second. exists() rather than fopen's "x": this tree
+       cross-builds for mingw, where that mode modifier is not to be trusted. */
     for(int attempt = 1; attempt <= 20; attempt++) {
         rec.path = dir + "/flight-" + who + "-" + stamp
                  + (attempt == 1 ? std::string() : "-" + std::to_string(attempt))
@@ -1157,10 +1070,9 @@ static void freeBodies(const std::vector<TerrainBody *> &bodies) {
     for(TerrainBody *b : bodies) { delete b; }
 }
 
-/* System owns no destructor, so a loaded system that is never adopted leaks its
-   bodies. This frees them on any exit that is not an install: a refused load or
-   a rejected switch. installSystem moves the bodies out of the System, so after
-   a successful install the guard has nothing left to free. */
+/* This frees them on any exit that is not an install: a refused load or a
+   rejected switch. installSystem moves the bodies out, so after a successful
+   install the guard has nothing left to free. */
 struct SystemGuard {
     System &sys;
     ~SystemGuard() { freeBodies(sys.bodies); }
@@ -1185,13 +1097,10 @@ bool Game::ensureSystemForSave(const std::string &dir, bool *switched) {
     if(sysfile.empty() || baseName(sysfile) == baseName(systemPath)) {
         return true;   // same system (or none recorded) -- nothing to switch
     }
-    /* Load the new system, validate the save against it, and only then install.
+    /* Load the new system, validate the save against it, and only then install:
        installSystem is the half that tears the running game down, so everything
        worth refusing is refused with the career still intact (#302). That
-       includes the save's body references, which need the NEW world to resolve:
-       a name the new system lacks used to fall back to another body and re-read
-       the saved position in the wrong frame -- a ship 540 km underground,
-       reported as "flying low" (#303). */
+       includes body references, which need the NEW world to resolve (#303). */
     // Sync the bodies the save's ships sit on, then the new system's home --
     // last, so the cap drops it first.
     std::vector<std::string> syncNames = saveShipBodies(dir);
@@ -1239,12 +1148,9 @@ bool Game::ensureSystemForSave(const std::string &dir, bool *switched) {
 
 bool Game::loadFrom(const std::string &dir) {
     /* Transactional end to end (#305): a cross-system load BUILDS the whole
-       save against the incoming system while the running career is still
-       alive, and only then installs. Every rule -- including the three that
-       used to fire only after the switch (checkPartInvariants, addSeat,
-       make_part/build_ship) -- therefore refuses with the fleet, the science
-       and the scene intact. A refusal never moves the clock either (#301):
-       commitSaveWorld is the only writer, and it runs after the build. */
+       save against the incoming system while the running career is still alive,
+       and only then installs. Every rule therefore refuses with the fleet, the
+       science and the scene intact; a refusal never moves the clock (#301). */
     bool format_ok = true;
     const std::string sysfile = saveSystemFile(dir, &format_ok);
     if(!format_ok) {
@@ -1350,11 +1256,10 @@ bool Game::loadFrom(const std::string &dir) {
         return false;
     }
 
-    /* Point of no return. installSystem tears the running fleet down; from
-       here a throw is a half-switched world, not a refusal with the career
-       intact -- so the message must not claim otherwise. place_world_buildings
-       can still throw on a missing mesh/texture that validate_world_buildings
-       does not cover (it only checks types/ids). */
+    /* Point of no return. installSystem tears the running fleet down; from here
+       a throw is a half-switched world, not a refusal with the career intact --
+       so the message must not claim otherwise. place_world_buildings can still
+       throw on a missing mesh/texture validate_world_buildings does not cover. */
     try {
         installSystem(std::move(newSys), sysfile, syncNames);
         printf("[load] save is from system '%s'; switched before loading\n",
@@ -1406,35 +1311,14 @@ void Game::quickload() {
 }
 
 /* The one list (#304): state that belongs to the game that is ending but is not
-   part of the world. Three callers: resetWorld (every teardown), a SUCCESSFUL
-   load (load_game replaces the world in place, so it never runs the fleet
-   half), and newGame (no world to tear down, same list). The boot --load path
-   needs no call: there the list is exactly what a fresh Game already holds.
-   World state is NOT here -- part_sels, flightSummary and the vehicle list go
-   where the world is replaced (resetWorld, load_game).
-
-   The rule: if the next game can read the value as if it were its own, it goes
-   here. The bug class this exists for is OMISSION -- unloadGame, newGame,
-   installSystem and loadFrom each cleared its own subset, so whatever was
-   unlisted survived a reset. Two deliberate exceptions: gameName and the
-   wall-clock perf series, which stay monotonic across a teardown.
-   gameName used to have a reason as well as an exception -- case 260 reached
-   newGame() through --new-game with the dead game's name still in hand, and the
-   directory it minted had to match. That flag is gone and 260 now goes through
-   startNewGame, which overwrites gameName before it mints, so the exception
-   rests only on the title screen and the save list wanting a name to show.
-   Whether it should be cleared after all is open (#314); clearing it is a
-   behaviour change, not a cleanup. */
+   part of the world. Three callers: resetWorld, a SUCCESSFUL load, and newGame.
+   The bug class is OMISSION -- each teardown used to clear its own subset. Two
+   deliberate exceptions: gameName and the wall-clock perf series (#314). */
 void Game::clearEphemeralState() {
     /* A card up over a teardown asks about a world that is going away. Its
-       callbacks hold identity, not pointers (question.h) -- but identity into
-       the OLD system resolves to nothing, or worse to a same-named body in the
-       new one. Dropping the card is the rule, so no card can outlive the world
-       its subject lived in; a1e3236's pad-name fix is the exception that
-       should not have needed writing. Printed so a drop is visible on stdout;
-       the rule is pinned by tests/test_hooks.cpp, since no click path reaches
-       a teardown under a live card (a modal card swallows every key,
-       events.cpp:417). */
+       callbacks hold identity, not pointers (question.h) -- identity into the
+       OLD system resolves to nothing, or worse to a same-named body in the new
+       one. Printed so a drop is visible; the rule is pinned by tests/test_hooks.cpp. */
     dropPendingQuestion(question);
     toasts.clear();
     /* #1039: the Docking window's held GO goes with the toasts. F9 quickload runs this,
@@ -1447,39 +1331,29 @@ void Game::clearEphemeralState() {
        inherit the latch, so it clears its own (game.cpp). */
     thrust_latched = false;
     /* A mission is a hand on one hull, and this is the route that deletes hulls
-       WITHOUT dropVehicleRefs -- the bulk `delete v` in resetWorld below. So the
-       law and the hull it was armed on both go here: a stale ascent_ship is the
-       landmine the #610 review named, since the next Vehicle can take the freed
-       block and tick.cpp's `g.ship == g.ascent_ship` gate would then hand a
-       player who never pressed Go their new ship's aim and throttle. No
-       releaseAscent(): the hull is leaving the world and needs no commands. The
-       ask (ascent_ask) is the player's fields, not the world's, and survives. */
+       WITHOUT dropVehicleRefs -- the bulk `delete v` in resetWorld below. A stale
+       ascent_ship lets the next Vehicle at that address inherit a mission. No
+       releaseAscent(): the hull is leaving the world. ascent_ask survives. */
     ascent = std::nullopt;
     ascent_ship = nullptr;
-    /* The combo's selection is NOT the player's fields, though: it names which
-       law family the window offers to arm NEXT, and every law family it can name
-       is a mission that just went away with this world. So it resets where the
-       ask above does not -- a new game opening Guidance on "Transfer" shows no
-       apsides fields and a greyed Go, which reads as a broken window rather than
-       as a choice made in an earlier game. */
+    /* The combo's selection is NOT the player's fields: it names which law family
+       the window offers to arm NEXT, and every family it can name is a mission that
+       just went away. A new game opening Guidance on "Transfer" would show no
+       apsides fields and a greyed Go -- reading as a broken window. */
     guidance_type = 0;   // kGuideAscent (gameui.cpp): the only type with a section
     /* Both world-stamped caches are REPLACED rather than picked over: nearly
        every field names a body, a Vehicle, or an orbit in the world that is
-       going away, so a new field resets by default instead of leaking into the
-       next career (#346). What survives is listed in resetForNewWorld. */
+       going away, so a new field resets by default (#346). What survives is
+       listed in resetForNewWorld. */
     surfmap.resetForNewWorld();
     xferPlanner.resetForNewWorld();
-    /* A grid sweep or terrain bake still on the worker was posted against the
-       old fleet, so its result is for a world that no longer exists. Only
-       installSystem aborts jobs, so bump the epoch and let each continuation
-       take its mismatch branch -- the same rule setTime applies on the routes
-       that move the clock (game.h). */
+    /* A grid sweep or terrain bake still on the worker was posted against the old
+       fleet. Only installSystem aborts jobs, so bump the epoch and let each
+       continuation take its mismatch branch -- the rule setTime applies too. */
     cache_epoch++;
     /* Identity-only readers (#296): nothing dereferences these, so a stale one
-       is a wrong comparison rather than a crash -- which is exactly why nobody
-       ever bothered nulling them at the sites. Cleared as a group: render.cpp
-       gates on pose_jitter_armed, and half-clearing a group is how the next
-       one of these bugs gets made. */
+       is a wrong comparison rather than a crash. Cleared as a group: half-clearing
+       a group is how the next one of these bugs gets made. */
     pose_jitter_armed = false;
     pose_jitter_prev_ship = nullptr;
     pose_jitter_prev_frame = nullptr;
@@ -1506,16 +1380,8 @@ void Game::clearEphemeralState() {
     hud.view.angmom_series.clear();
     /* Same reason for the recorder ring (#972): its x is g.time, so the world
        that is about to die cannot share a plot with the one arriving. The FILE
-       deliberately does not close here -- its identity is the run's, not the
-       world's (see the Recorder comment in game.h) -- so a trace can span a
-       load while the ring starts again. A ring also survives a mission that
-       ENDS inside a world (recover, landing): the window is only drawn in the
-       Flight scene (kFlightWinIds in uiwins.cpp), so the Space Center shows
-       nothing -- but the flight is still there for whoever comes back to Flight
-       to look at it.
-       What must not happen is a NEW mission appending onto a dead one, and that
-       is covered by select_vehicle -- a VAB launch hands control through it
-       (vab.cpp) -- rather than by this world hook. */
+       does not close here -- its identity is the run's, not the world's. A NEW
+       mission must not append onto a dead one; select_vehicle covers that. */
     rec.ring.clear();
     rec.ring_armed = false;
     /* paused goes with the ring, not with the run: a new mission starts with the
@@ -1537,24 +1403,16 @@ void Game::clearEphemeralState() {
 }
 
 void Game::resetWorld() {
-    /* Tear the vehicles down to the shipless-boot state. ~Vehicle detaches the
-       welds, unregisters physics and deletes its parts -- and a seat occupant
-       is OWNED by its capsule Part, so ~Part frees it with the ship (part.h).
-       A walking kerbal, by contrast, IS a list entry. Deleting the vehicles is
-       therefore the whole teardown, and it must happen BEFORE any body dies:
-       a Vehicle holds m_parent and its frame, both owned by the body, so a
-       live one outliving its body is a dangling pointer the tick and the
-       renderer would follow. switchSystem honours that (resetWorld, then the
-       old bodies). part_sels holds Part* into them: it goes first. No job drain
-       needed -- no continuation touches a Vehicle. */
+    /* Tear the vehicles down to the shipless-boot state. A seat occupant is OWNED
+       by its capsule Part, so deleting the vehicles IS the whole teardown, and it
+       must happen BEFORE any body dies: a Vehicle holds m_parent and its frame,
+       both owned by the body. part_sels goes first. No job drain needed. */
     clearEphemeralState();
     part_sels.clear();
     /* A transfer row names a Vehicle and points at it, so the rows must die with
-       the vehicles: the bulk `delete v` below never runs dropVehicleRefs, so a
-       row left here outlives what it points at. resetForNewWorld above already
-       replaced the planner with an empty list, which is why there is no
-       dropTargets() call; update() rebuilds the rows each refresh, and every
-       reader of the old ones also needs a live ship, which this nulls. */
+       the vehicles: the bulk `delete v` below never runs dropVehicleRefs.
+       resetForNewWorld already replaced the planner's list, so there is no
+       dropTargets() call; update() rebuilds the rows each refresh. */
     clearFlightSummary();   // a summary from THIS game must not leak into the next
     science.reset();        // ...and neither must the career score / archive
     /* Retired vehicles are not in `vehicles`, so this is the other half of the
@@ -1567,16 +1425,13 @@ void Game::resetWorld() {
     kerbal = nullptr;
     lastShip = nullptr;
     worldFrame = nullptr;   // the next world names its own (#850)
-    /* The game's identity belongs to the game that just ended. Leaving gameId
-       set meant a later quicksave wrote into the PREVIOUS game's saves/<id>/
-       directory (#299). A new game claims a fresh one before it starts
-       (startNewGame, and newGame asserts it is set); a load sets it from its own
-       directory afterwards, so the switch path is unaffected. */
+    /* The game's identity belongs to the game that just ended: leaving gameId set
+       meant a later quicksave wrote into the PREVIOUS game's directory (#299).
+       A new game claims a fresh one before it starts; a load sets its own. */
     gameId.clear();
-    /* Warp belongs to the flight that ended. The Title runs tick as its update,
-       so a warp that survived the teardown kept the menu simulating -- clock
-       running on behind the buttons. The clock itself deliberately stays: the
-       world and its season are the ones on screen. */
+    /* Warp belongs to the flight that ended: the Title runs tick as its update,
+       so a surviving warp kept the menu simulating. The clock itself deliberately
+       stays -- the world and its season are the ones on screen. */
     const int dropped_warp = time_accel;
     time_accel = 0;
     // The title screen is an orbit view: a quitting free-cam pilot keeps no pose.
@@ -1592,24 +1447,18 @@ void Game::resetWorld() {
     // Camera, which outlives the world (#919).
     if(camera != nullptr) { camera->resetPan(); }
     syncShipFocus();
-    /* The prefix is a frozen e2e anchor, so the function rename did not take it
-       with it. EXPECTed by 66, 67, 68, 260, 345; FORBIDden by 90, 102, 262,
-       264, 268, 305, 315, 318, 319 -- those assert that a REFUSED load never
-       tears the career down, so the anchor cuts both ways. The warp suffix is
-       what makes the pause above observable at all. */
+    /* The prefix is a frozen e2e anchor: EXPECTed by 66/67/68/260/345, FORBIDden
+       by 90/102/262/264/268/305/315/318/319, which assert a REFUSED load never
+       tears the career down. The warp suffix makes the pause above observable. */
     printf("[game] unloaded: ships torn down, no active vessel (warp %d -> 0)\n",
            dropped_warp);
     fflush(stdout);
 }
 
-/* The UI's deferral (#304). A button in the draw pass queues the change instead
-   of running it, so the frame that received the click finishes drawing the world
-   it was drawn with, and the teardown happens where a hook's would: before the
-   NEXT frame's update, refresh and paint. Capture by VALUE: these sheets keep
-   what they show in function-local statics (the New Game name buffer, the save
-   and slot lists, the title menu's `last`, which rescans at 1 Hz), so a
-   reference would not read a dead local -- it would read whatever the next
-   frame's draw pass wrote there before this op ran. */
+/* The UI's deferral (#304): a button in the draw pass queues the change, so the
+   frame that received the click finishes drawing the world it was drawn with.
+   Capture by VALUE: these sheets keep what they show in function-local statics,
+   so a reference would read what the NEXT frame's draw pass wrote there. */
 void Game::requestWorldOp(std::function<void()> op) {
     worldOps.push_back(std::move(op));
 }
@@ -1618,9 +1467,7 @@ void Game::runWorldOps() {
     if(worldOps.empty()) { return; }
     /* Swap first, so an op that queues another has it run on the NEXT frame
        rather than inside the loop that is already running -- two world changes
-       in one frame would make the second read a world the first replaced. No op
-       does that today; the swap is what stops it being an accident waiting to
-       happen. */
+       in one frame would make the second read a world the first replaced. */
     std::vector<std::function<void()>> ops;
     ops.swap(worldOps);
     for(std::function<void()> &op : ops) { op(); }
@@ -1635,9 +1482,7 @@ void Game::switchSystem(const std::string &path,
                         const std::vector<std::string> &syncNames) {
     /* Shaders are registry singletons: re-fetch the boot's files (cache hit, not
        a recompile). Both checks below run before installSystem destroys anything,
-       which is what makes a switch to a broken system survivable: load_system
-       covers the file, validate_world_buildings the definitions it accepts but
-       place_world_buildings would refuse (#302). */
+       which makes a switch to a broken system survivable (#302). */
     const WorldShaders world = get_world_shaders();
     System newSys = load_system(path.c_str(), world.terrain, world.sun, nullptr);
     SystemGuard guard{newSys};
@@ -1645,16 +1490,10 @@ void Game::switchSystem(const std::string &path,
     installSystem(std::move(newSys), path, syncNames);
 }
 
-/* The install half of a system switch: adopt an already-loaded system and land on
-   the title. From here the teardown is NOT recoverable, so anything that can
-   reject the new system has to have run already: load_system for the file
-   itself, and validate_world_buildings for definitions load_system accepts but
-   place_world_buildings (below, after the teardown) refuses -- that one used to
-   crash the game, because the caller then rolled the clock onto bodies that no
-   longer exist (#302). It re-points sys / home / sun / focusTargets at the new
-   system before the old bodies are deleted, so nothing ever points at freed
-   memory. jobs.abort waits for the in-flight snapshot read (what makes the
-   delete safe) and is terminal, hence jobs.restart. */
+/* The install half of a system switch: from here the teardown is NOT recoverable,
+   so anything that can reject the new system must have run already (load_system,
+   validate_world_buildings -- place_world_buildings below refuses post-teardown,
+   #302). jobs.abort is terminal, hence jobs.restart. */
 void Game::installSystem(System &&newSys, const std::string &path,
                          const std::vector<std::string> &syncNames) {
     const WorldShaders world = get_world_shaders();
@@ -1669,11 +1508,9 @@ void Game::installSystem(System &&newSys, const std::string &path,
     sun = sys.root;
     titleBody = nullptr;   // the old system's pick dangles with oldBodies;
                            // the sync-set block re-picks it
-    /* The Surface Map's body pick is the same kind of pick, but it cannot ride
-       along with the rest of the map's state: resetWorld above replaced
-       SurfmapState wholesale and deliberately keeps that pick, because on a
-       same-system New Game or quickload it names a TerrainBody that is still
-       alive. Here the bodies DO die, so it goes. */
+    /* The Surface Map's body pick cannot ride along with the rest of the map's
+       state: resetForNewWorld keeps it because on a same-system New Game it names
+       a TerrainBody still alive. Here the bodies DO die, so it goes. */
     surfmap.body = nullptr;
     /* load_system propagated the new tree at t=0 but the clock did not move:
        bring the bodies to `time` or a paused game renders t=0 and snaps later. */
@@ -1690,10 +1527,9 @@ void Game::installSystem(System &&newSys, const std::string &path,
     jobs.abort();
     freeBodies(oldBodies);
     jobs.restart();
-    /* The in-flight counters belong HERE rather than with the cache invalidation
-       above: abort() discarded the queued jobs and restart() the landed one, so
-       no continuation is left to clear them, and a stale count leaves a window
-       saying "sweeping"/"mapping" with its button disabled forever. Everywhere
+    /* The in-flight counters belong HERE: abort() discarded the queued jobs and
+       restart() the landed one, so no continuation is left to clear them, and a
+       stale count leaves a window saying "sweeping"/"mapping" forever. Everywhere
        else the jobs survive, so their continuations own the counts. */
     xferPlanner.pc_in_flight = 0;
     surfmap.in_flight = 0;
@@ -1731,16 +1567,9 @@ void Game::settleVehicles(Vehicle *active) {
     // Ships sharing an orbit scenario are spaced by slot.
     apply_scenarios(*this);
     /* Pose and gate the driven buildings BEFORE anything asks what is under a
-       hull. A spawn on a driven building (an air platform, a space dock) is
-       standing on its deck only once that deck is in the physics world, and
-       gateBuildingColliders() is what puts it there; the tick loop runs the
-       ships' own pass first (tick.cpp:235) and gates at :325, so on the first
-       tick a bubble is a hole in the world. Measured on venus_cloud_platform:
-       the down-ray in isGrounded() missed the deck on tick 0 and hit on tick 1,
-       which read as "airborne, then back down" and failed the mission inside a
-       second (#977, through #931's return rule). The rails loop below asks the
-       same question, so it is affected too: a ship parked on a deck was refused
-       the rails as if it were flying. */
+       hull: on the first tick a spawn on a driven building is a hole in the world
+       (#977). The rails loop below asks the same question, so a ship parked on a
+       deck was otherwise refused the rails as if it were flying. */
     driveBuildingPoses();
     gateBuildingColliders();
     /* Idle ships park on rails: clear of the air they coast on their conic,
@@ -1765,59 +1594,19 @@ void Game::select_vehicle(Vehicle *v) {
     }
     v->leaveRails(time);
     ship = v;
-    /* A hand-off starts a new story for the Recorder window (#972). The samples
-       the old hull made are not this hull's ascent, and the four loss channels
-       are per-hull sums that restart on the new one (losses.h), so one line
-       across the seam would draw a cliff the player never flew. Staging does NOT
-       come through here -- stageVehicle never reassigns Game::ship, which
-       tick.cpp's autopilot stage press asserts -- so an ascent that presses
-       stages keeps its history.
-       A VAB launch DOES (vab.cpp), which is what stops a dead flight being
-       spliced in front of a new one. An EVA round-trip (V) clears it too, and
-       since #972's held-by-default it also RE-ARMS the hold there: V out and back
-       mid-mission leaves the window saying "(not recording - press Start)" rather
-       than refilling itself. That is the accepted cost of one rule in one place,
-       and worth knowing before someone calls the re-pause a bug. */
+    /* A hand-off starts a new story for the Recorder window (#972): one line across
+       the seam would draw a cliff the player never flew. Staging does NOT come
+       through here; a VAB launch and an EVA round-trip DO, and the EVA path also
+       RE-ARMS the hold -- the accepted cost of one rule in one place, not a bug. */
     rec.ring.clear();
     rec.ring_armed = false;
     rec.paused = true;   // the next hull's flight gets recorded when the player says so
     hud.rec_fit = true;  // and on the new hull's time range, not the old one's window
     hud.rec_pinned = false;   // ... nor a sample from the old hull's ring (#990)
-    /* An armed ascent mission follows its HULL, not the camera, and switching ships
-       must leave a hull that nobody is flying alone (#616). tick.cpp already stops
-       the law from thinking here -- it only calls flyAscent() while
-       g.ship == g.ascent_ship, which is #610's review keeping the mission off a ship
-       the player never armed -- but the law's last commands are hull STATE: the
-       SlewFree latch and the aim under it. releaseControl() above took the lever,
-       the stick, the thrust and the RCS; the latch is deliberately not in that set,
-       because for a PLAYER a latched mode is a decision that outlives looking away.
-       A LAW's latch is not a decision anyone made: it is one tick of a program that
-       has just stopped running.
-
-       Measured rather than assumed, while writing this (marsex + tanker, Kerbin pad,
-       F6 at t~4 s, 500 s run): the abandoned hull held req=SlewFree with
-       aim=(0.02,0.00,1.00) for the rest of the run -- and on Moho the same latch sat
-       frozen on a railed hull for 40 s. It did not steer: applySlewRequest() runs for
-       the ACTIVE ship only (tick.cpp:188), so a parked hull's engaged copy stays
-       SlewNone, and canRail() let the Moho hull rail through the latch. So this
-       ticket's "keeps steering at the heading it was last given / never rails" does
-       not reproduce today. What does survive is a latch with no owner, which becomes
-       steering again on the tick the player switches back -- applySlewRequest engages
-       it BEFORE the law has re-aimed -- and which the Autopilot window reports as a
-       mode nobody is flying.
-
-       The rule: switching PARKS the mission. The law stays armed with its phase, its
-       apex ratchet (#930) and its launch datum (#979) intact, so switching back
-       resumes the same mission; only its grip on the hull goes. flyAscent() re-latches
-       on its own next tick (guidance.cpp:662 sends Sas/SlewFree only when the mode is
-       NOT latched), and releaseAscent() is the same call a verdict and a Cancel make,
-       both halves idempotent.
-
-       The edge is the OUTGOING hull, not "any switch that is not the mission's". With
-       the mission parked on A, a B->C switch has nothing left to let go of -- A gave it
-       up at the first switch -- so re-releasing and re-printing every unrelated switch
-       is noise: a three-ship fleet and five F6 presses used to print the line four
-       times. */
+    /* An armed ascent mission follows its HULL, not the camera: switching ships
+       must leave the hull alone (#616). releaseControl() took the lever/stick/thrust
+       but NOT the law's SlewFree latch -- a LAW's latch is not a player decision.
+       Switching PARKS the mission: the law stays armed, re-latching next tick. */
     if(ascent && ascent->active() && ascent_ship != nullptr) {
         if(ascent_ship == was) {
             releaseAscent(*ascent_ship);
@@ -1831,14 +1620,10 @@ void Game::select_vehicle(Vehicle *v) {
             printf("Autopilot: ascent resumed on '%s'\n", v->displayName().c_str());
         }
     }
-    /* A plan belongs to the hull it was solved FROM as much as to its target
-       (#809), so it does not survive this line. Clearing it here rather than
-       waiting for the planner's next update matters because of frame phase: a
-       Ship List click runs inside the imgui pass, and the orbital map is painted
-       AFTER the windows, so a plan left standing at this point is drawn from the
-       NEW hull's position using the OLD hull's departure velocity for the rest of
-       the frame. The map's arc, its arrival label and the TARGET block all read
-       that pair. */
+    /* A plan belongs to the hull it was solved FROM (#809), so it does not survive
+       this line. Clearing HERE matters because of frame phase: a Ship List click
+       runs inside the imgui pass and the map paints AFTER, so a plan left standing
+       draws from the NEW hull's position with the OLD hull's departure velocity. */
     xferPlanner.dropSolve();
     // The thrust latch is per-active-ship: a new ship starts with thrust released.
     thrust_latched = false;
@@ -1873,10 +1658,9 @@ std::vector<Part *> vehicleSeats(Vehicle *v) {
     return out;
 }
 
-/* The first occupied seat, or nullptr. The form for a caller that only needs to
-   know whether anyone is aboard: vehicleSeats() builds a vector, which the part
-   window paid for once a frame and the pick-up/remove guards paid for to answer
-   a yes/no question (#291). */
+/* The first occupied seat, or nullptr. The form for a caller that only needs a
+   yes/no: vehicleSeats() builds a vector, which the part window and the pick-up/
+   remove guards paid for once a frame to answer a question (#291). */
 Part *firstVehicleSeat(Vehicle *v) {
     for(Part *p : v->parts) {
         for(Part *suit : p->seats) {
@@ -1915,10 +1699,9 @@ bool Game::kerbalInRange(Kerbal *k, Part *part) {
 }
 
 /* A courier move always has the walker's own suit on one end, so reach is owed
-   only to the OTHER end: the suit is the walker's root part (kerbalEVA's
-   setRoot), so checking reach against it measures 0 and proves nothing. A
-   transfer with the suit on neither end is not a courier move and refuses --
-   see the header. */
+   only to the OTHER end: the suit is the walker's root part, so checking reach
+   against it measures 0 and proves nothing. A transfer with the suit on neither
+   end is not a courier move and refuses -- see the header. */
 bool Game::canMoveExperiment(Part *from, Part *to, Kerbal *courier) {
     if(from == nullptr || to == nullptr || from == to
        || courier == nullptr || courier->parts.empty()) {
@@ -1955,14 +1738,10 @@ void Game::kerbalEVA(Part *suit) {
     const PartDef *capDef = capPart->def;
     const std::string who = seatName(suit);
 
-    /* The spawn pose (#1073): HOLDING the capsule's hatch ladder at its top
-       end -- one rule for landed and space, the ladder holds the suit, no
-       more rim-height drop. The side is ship-fixed (the ladder's azimuth),
-       not the old world-axis tangent. Computed BEFORE the seat is emptied,
-       because it reads the capsule's live pose. A capsule def with no ladder
-       (a custom def) falls back to the old beside-the-capsule placement
-       below, whose branch is the ship's GROUNDED state, not its frame's
-       rotation: zero velocity in a rotating frame is co-rotating free fall. */
+    /* The spawn pose (#1073): HOLDING the capsule's hatch ladder at its top end,
+       the side ship-fixed (the ladder's azimuth). Computed BEFORE the seat is
+       emptied: it reads the capsule's live pose. A def with no ladder falls back
+       to the beside placement below, which branches on GROUNDED, not rotation. */
     const glm::dvec3 capCom = ship->partPos(capPart);
     const glm::dvec3 capVel = ship->partVel(capPart);
     glm::dvec3 hatchPos(0.0);
@@ -1999,9 +1778,8 @@ void Game::kerbalEVA(Part *suit) {
     // profile owns the spelling (eva.h: Kerbal::displayName).
     Kerbal *k = new Kerbal;
     /* The walker's own def, not the seat's: a crew entry writes defPath (a SHIP
-       def) while a seat writes a catalog part name (SavePart::part). Both resolve
-       to the same one-part kerbal def, which is what buildKerbalFromSave now
-       requires of this path. */
+       def) while a seat writes a catalog part name -- both resolve to the same
+       one-part kerbal def, which is what buildKerbalFromSave requires here. */
     k->defPath = kKerbalShipDef;
     k->home = ship->home;
     k->scenario = ship->scenario;
@@ -2010,8 +1788,7 @@ void Game::kerbalEVA(Part *suit) {
     k->frame = ship->frame;
     k->setRoot(suit);      // parts list is the ownership list (part.h)
     /* setRoot re-points the suit only. Its pockets were wired with the SEAT's
-       vehicle as their Part::owner, and dropItem / addToContainer both resolve a
-       carrier through that pointer -- leave them at the ship and dropping a
+       vehicle as their Part::owner -- leave them at the ship and dropping a
        picked-up crate spawns it at the capsule the person just left. */
     inventorySetOwner(suit, k);
     /* finalize, NOT init: init re-seeds tanks, and this suit may be partly
@@ -2048,16 +1825,10 @@ void Game::kerbalEVA(Part *suit) {
     kerbal = k;
     lastShip = ship;
     select_vehicle(k);
-    /* select_vehicle PARKS the ship it switches away from, and a grip on a
-       railed hull clears on the first resolution -- the kerbal would fall off
-       the ladder it just spawned holding (#1073). Wake it back up (the
-       proximity pass's own sequence, and leaveRails re-homes it in the same
-       breath); from here the pass keeps it live, the kerbal being right beside
-       it. A no-ladder fallback EVA parks as before.
-       This is the one wake that does NOT bound the warp itself: the
-       select_vehicle above already dropped it to 10x, so the hull this wakes
-       into is off rails warp before the wake happens. Nothing enforces that
-       ordering, so it is stated here rather than left to be rediscovered. */
+    /* select_vehicle PARKS the ship it switches away from, and a grip on a railed
+       hull clears on the first resolution -- the kerbal would fall off the ladder
+       it just spawned holding (#1073). Wake it back up. This is the one wake that
+       does NOT bound the warp: select_vehicle already dropped it to 10x. */
     if(onLadder) {
         ship->leaveRails(time);
     }
@@ -2076,10 +1847,9 @@ void Game::kerbalEVA(Part *suit) {
    its uid, fuel and pockets, so a part selection pointing at it stays valid. */
 void Game::kerbalBoard(Kerbal *k, Vehicle *ship, size_t part) {
     if(part >= ship->parts.size()) { return; }
-    /* A kerbal cannot board itself. The capsule guard below already refuses it
-       (a suit is not a capsule), but the delete further down would otherwise
-       leave a capsule containing its own pointer -- effectiveMass recursing
-       forever is not a failure mode worth depending on a def never changing. */
+    /* A kerbal cannot board itself: the capsule guard below refuses it, but the
+       delete further down would otherwise leave a capsule containing its own
+       pointer -- effectiveMass recursing forever is not a failure mode to bet on. */
     if(ship == k) { return; }
     Part *capPart = ship->parts[part];
     /* Reach is decided by canBoard, which the Board button asks first. It is not
@@ -2104,11 +1874,10 @@ void Game::kerbalBoard(Kerbal *k, Vehicle *ship, size_t part) {
     assert(k->parts.size() == 1);
     const std::string who = k->displayName();
     const bool wasActive = (this->ship == k);
-    /* The suit outlives the vehicle. Retire FIRST, while parts[0] still names
-       the person: retire's own log and a dropped transfer target both read
-       displayName(). The free waits for the next frame's sweep, so taking the
-       suit off the parts list afterwards is still early enough to keep
-       ~Vehicle from freeing it. */
+    /* The suit outlives the vehicle. Retire FIRST, while parts[0] still names the
+       person: retire's log and a dropped transfer target both read displayName().
+       The free waits for the next frame's sweep, so taking the suit off the parts
+       list afterwards still keeps ~Vehicle from freeing it. */
     retire(k);
     k->parts.clear();
 
@@ -2285,12 +2054,10 @@ void Game::driveBuildingPoses() {
 }
 
 void Game::gateBuildingColliders() {
-    /* Immovable scenery the rest of the time: this is what keeps a city of
-       them affordable. ANY live ship, not just the active one -- a ship
-       beside a platform that is not (yet) railed must not lose its deck when
-       the player switches away. The active ship counts even on rails (it
-       wakes in place); other railed ships need no collider: a frozen park
-       rides its building's frame, not the deck (#850). */
+    /* Immovable scenery the rest of the time: this keeps a city of them affordable.
+       ANY live ship counts, not just the active one. The active ship counts even on
+       rails; other railed ships need no collider -- a frozen park rides its
+       building's frame, not the deck (#850). */
     for(TerrainBody *b : sys.bodies) {
         for(StaticBuilding *p : b->pads) {
             if(!p->driven()) { continue; }
@@ -2350,15 +2117,10 @@ void Game::updateProximity() {
     // Waking a ship re-homes it but never moves it between containers, so the
     // live list is safe to walk here.
     bool any_engaged = false;
-    /* #937: engaged is not the same as approaching. An airborne stage can NEVER
-       be parked -- canRail() is isGrounded() || !inAtmosphere() -- so a dropped
-       booster keeps `any_engaged` true for the rest of the flight at any
-       distance, and a warp policy keyed on that is a warp policy that never
-       lifts. This flag is the one that means something to the player: a live
-       neighbour INSIDE the engage radius and closing faster than
-       --prox-close-v. A stage leaves with the parent's rigid velocity
-       (extractSubtreeAsShip, vehicle.cpp:5477 -- there is no separation
-       impulse), so a press reads ~0 m/s here and never trips the cap. */
+    /* #937: engaged is not the same as approaching. An airborne stage can NEVER be
+       parked, so a dropped booster keeps `any_engaged` true forever -- a warp policy
+       keyed on that never lifts. This flag means what the player wants: a live
+       neighbour INSIDE the engage radius, closing faster than --prox-close-v. */
     bool bearing_down = false;
     /* One record per neighbour for this tick (#943): the snapshot below and
        cullFarDebris() both read these instead of walking the frame chain again. */
@@ -2370,12 +2132,10 @@ void Game::updateProximity() {
         a->gapTo(s, d, rate);
         if(s->onRails && r_on > 0.0 && d < r_on) {
             s->releaseControl();   // no armed commands once it's live
-            /* leaveRails re-expresses the woken ship itself, against the
-               transforms that are still at last tick's epoch (this runs before
-               UpdateOrbitRails); deferring the hop would rotate a stale rail_pos
-               (#1250). The hop drops it into the SOI's rotating frame only INSIDE
-               the atmosphere shell -- above the shell the rotating frame's SOI
-               ends and the ship stays inertial. */
+            /* leaveRails re-expresses the woken ship against transforms still at last
+               tick's epoch (this runs before UpdateOrbitRails); deferring the hop would
+               rotate a stale rail_pos (#1250). The hop drops into the SOI's rotating
+               frame only INSIDE the atmosphere shell; above it the ship stays inertial. */
             s->leaveRails(time);
             /* A woken suit also loses its last armed law (#215): releaseControl is a
                Vehicle method and knows nothing about walkDir/mode/grounded, and
@@ -2387,16 +2147,12 @@ void Game::updateProximity() {
                                        grounded ? "ground" : "fly"); }
         } else if(!s->onRails && d > r_off && !anySuitHangsOn(s)) {
             /* The distance is centre-to-centre (gapTo), so a hull longer than the
-               release radius reads FAR while a suit is on it: heavy_asp on a pad
-               measured 20.2 m with a kerbal on its top-hatch ladder, parked, and
-               resolveLadder() dropped the grip -- 33.88 m down to 22.19 m, on her
-               own stage (#1162). A hung-on hull stays live; the next tick parks it
+               release radius reads FAR while a suit is on it and resolveLadder() would
+               drop the grip (#1162). A hung-on hull stays live; the next tick parks it
                once the suit is off. */
-            /* Only say RELEASED when it really parked. An airborne hull fails
-               canRail() (#937), so this branch used to print a release on every
-               tick for a dropped stage that would never park -- hundreds of
-               identical lines, and a log that contradicted the state the
-               snapshot below prints. Silence is enough: the snapshot lists the
+            /* Only say RELEASED when it really parked: an airborne hull fails canRail()
+               (#937), so printing per tick for a dropped stage would be hundreds of
+               lines contradicting the state. Silence is enough -- the snapshot lists the
                neighbour, and #939's cull ends the argument at --cull-radius. */
             if(s->goOnRails() && args.prox_log) {
                 printf("[prox] t=%.3f %s RELEASED at %.1f m (> %.1f m, %s)\n",
@@ -2429,35 +2185,17 @@ void Game::updateProximity() {
         if(args.prox_log) { printf("[prox] t=%.3f active %s WOKEN from rails\n",
                                    time, a->displayName().c_str()); }
     }
-    /* The cap must land BELOW kRailsWarp. This pass has just taken the engaged
-       hulls OFF the rails, and tick.cpp's rails-warp branch steps conics only
-       (railAdvance() answers RailEndNone for an off-rails hull), so an off-rails
-       hull at rails warp gets no gravity, no forces and no integration at all:
-       it freezes wherever it stands while the clock keeps running. Measured on
-       two pad ships with --prox-warp 20 --time-accel 20: 40 s of sim, [surfinfo]
-       lat/lon unchanged to the last digit. Other leaveRails() callers drop the
-       warp past the rails boundary themselves -- select_vehicle, stage, undock;
-       the list is not exhaustive and kerbalEVA rides select_vehicle's clamp --
-       this one owns the boundary. --prox-warp has no validator, so a negative
-       value would also reverse the sim clock; clamp that to a pause. */
+    /* The cap must land BELOW kRailsWarp: this pass has just taken the engaged hulls
+       OFF the rails, and tick.cpp's rails-warp branch steps conics only, so an
+       off-rails hull at rails warp freezes with the clock running. --prox-warp has no
+       validator, so a negative value would reverse the sim clock; clamp to a pause. */
     double cap = args.prox_warp;
     if(cap >= (double)kRailsWarp) { cap = (double)(kRailsWarp - 1); }
     if(cap < 0.0) { cap = 0.0; }
-    /* Two floors, and only one of them is a policy (#937).
-       The rails floor is physics bookkeeping: while any hull is live the clock
-       cannot sit at rails warp, whatever the neighbour is doing, because that
-       branch integrates conics only -- the measurement above. The --prox-warp
-       floor is the player's dial, and it belongs to an APPROACH: a live
-       neighbour inside the engage radius and closing faster than
-       --prox-close-v. Keying it on mere liveness cost the player their warp for
-       the rest of a Kerbin ascent, because an airborne stage cannot be parked
-       (canRail) and so holds the pass engaged forever at any distance. It also
-       over-reached: rails warp is already refused while any hull is airborne
-       (enter_rails_warp), so inside an atmosphere the cap was not defending the
-       rails boundary at all -- it was confiscating the 10x physics rung, the
-       only warp available there. Docking is not a casualty: capture is gated at
-       kDockMaxV = 0.15 m/s inside a capture distance of centimetres (#1152),
-       nowhere near this gate. */
+    /* Two floors, and only one is a policy (#937). The rails floor is physics
+       bookkeeping: while any hull is live the clock cannot sit at rails warp. The
+       --prox-warp floor belongs to an APPROACH (bearing_down), not mere liveness --
+       an airborne stage can never be parked, so liveness holds it engaged forever. */
     const double rails_floor = (double)(kRailsWarp - 1);
     if(!bearing_down && cap < rails_floor) { cap = rails_floor; }
     if(any_engaged && time_accel > cap) {
@@ -2473,26 +2211,18 @@ void Game::updateProximity() {
     }
 
     if(args.prox_log) {
-        /* Wall clock like every other throttled log: a SIM-clock stamp here
-           floods at warp -- one tick crosses the 0.5s gate -- and goes quiet
-           for the rest of a run once a load rewinds `time` under the stamp
-           (#374). The snapshot still only runs while unpaused, because this is
-           the proximity pass: unlike the tick.cpp logs, lifting the print out
-           of the time_accel gate would mean lifting the pass with it. */
+        /* Wall clock like every other throttled log: a SIM-clock stamp floods at warp
+           and goes quiet once a load rewinds `time` under it (#374). The snapshot still
+           only runs while unpaused -- lifting the print would mean lifting the pass. */
         if(logDue(kGateProxSnap, logClockMs(), orbit_log_interval_ms)) {
             printf("[prox] t=%.3f regime=%s r_on=%.0f r_off=%.0f close_v=%.1f\n",
                    time, grounded ? "ground" : "fly", r_on, r_off,
                    args.prox_close_v);
             for(const ProxNeighbour &n : prox_) {
-                /* rate > 0 = pulling away, so a future report can say WHY the
-                   clock moved rather than being asked (#937). alt= is the
-                   neighbour's own height over the datum, geometric (not the aero
-                   pass's lastDragAlt, which reads 0 with no air and goes stale on
-                   a railed hull): #938 asks where a dropped stage ends up, and the
-                   answer hinges on being airborne, which is exactly what
-                   canRail() refuses to park. Worth one walk per PRINTED line, so it
-                   stays here rather than riding on the record for every neighbour
-                   every tick (#943). */
+                /* rate > 0 = pulling away, so a report can say WHY the clock moved
+                   (#937). alt= is the neighbour's height over the datum, geometric
+                   (not lastDragAlt, which reads 0 with no air and goes stale on a
+                   railed hull): #938's answer hinges on being airborne (#943). */
                 const double alt = n.v->m_parent
                     ? glm::length(n.v->posInBodyRot(n.v->comPos()))
                           - n.v->m_parent->seaLevelRadius()
@@ -2505,36 +2235,16 @@ void Game::updateProximity() {
     }
 }
 
-/* A hull in the air is the one thing the proximity pass can never park --
-   canRail() is isGrounded() || !inAtmosphere() (vehicle.cpp:7224) -- so today a
-   dropped booster stays a live, force-billed, silhouette-caching Vehicle for the
-   rest of the session at ANY distance. #938 measured what that becomes: 18 km
-   inside Kerbin and still falling, because Bullet's ground exists only where the
-   camera asked for leaf patches. Cutting it loose is NOT the answer to that (see
-   #938's residency proposal); this is about the other half -- nothing bounds how
-   many hulls a session carries.
-
-   The guards are ui_remove_vehicle's (game.cpp:2482, the manual verb) plus one
-   the manual verb does not need: a walking kerbal, a hull with anyone aboard, a
-   CREW-CAPABLE hull, or a hull tied to another by a seam is never cut loose, and
-   neither is the active ship. Crew-capable matters because firstVehicleSeat
-   answers "is anyone aboard", not "could anyone fly this": the capsule a player
-   evacuated and means to come back for sails through that guard EMPTY. Today
-   crew_capacity exists only on capsules (there are no probe cores, and #1211
-   deleted the crewed fuselages), so "no seat anywhere in this hull" means pure
-   hardware -- booster, tank, decoupler -- which is exactly the population #938
-   measured. A GROUNDED
-   hulk is kept on purpose: it parks frozen on the rails (cheap) and it is a
-   landmark the player can fly back to. So the rule is "airborne, unflyable,
-   worthless, and out of sight". */
+/* Nothing bounds how many hulls a session carries: a hull in the air can never be
+   parked, so today a dropped booster stays live at ANY distance (#938). The rule
+   here is "airborne, unflyable, worthless, and out of sight". #938's residency
+   proposal is the other half; the guards below are ui_remove_vehicle's plus one more. */
 void Game::cullFarDebris() {
     if(args.cull_radius <= 0.0 || ship == nullptr) { return; }
-    /* The distance comes from this tick's proximity walk (#943): one frame walk
-       per neighbour instead of a third one, and no more Vehicle::distanceTo --
-       which is gapTo, so it used to pay for a range rate this pass throws away.
-       tick.cpp runs the two passes back to back; asserted, because a stale record
-       would cull on last tick's distance in silence. prox_ never holds the active
-       ship, so that guard is gone with the walk. */
+    /* The distance comes from this tick's proximity walk (#943): tick.cpp runs the two
+       passes back to back; asserted, because a stale record would cull on last tick's
+       distance in silence. prox_ never holds the active ship, so that guard is gone
+       with the walk. */
     assert(prox_stamp_ == time);
     std::vector<std::pair<Vehicle *, double>> loose;
     for(const ProxNeighbour &n : prox_) {
@@ -2556,12 +2266,10 @@ void Game::cullFarDebris() {
         if(n.dist <= args.cull_radius) { continue; }
         loose.push_back({v, n.dist});
     }
-    /* Deleting a hull the player could see is a destructive verb, so it says so
-       in the game and not only on stdout -- the same courtesy ui_remove_vehicle
-       pays. One toast for the pass, not one per hull: a press can put four
-       boosters past the radius on the same tick. And before the retire loop:
-       retire() only frees on the frame's sweep, but a name read is not worth
-       borrowing that lifetime. */
+    /* Deleting a hull the player could see is a destructive verb, so it says so in
+       the game and not only on stdout. One toast for the pass, not one per hull. And
+       before the retire loop: retire() only frees on the frame's sweep, but a name
+       read is not worth borrowing that lifetime. */
     if(loose.size() == 1) {
         toast("Cut loose '%s' -- %.0f km away and nothing left to fly it",
               loose[0].first->displayName().c_str(), loose[0].second / 1000.0);
@@ -2580,13 +2288,10 @@ void Game::cullFarDebris() {
     }
 }
 
-/* Docking is INTENT-driven: the active ship mates only when the player has
-   armed one of its own ports AND targeted a port on another ship. The intent
-   is consumed on success, so an undock cannot immediately re-dock.
-
-   The decision itself lives in Vehicle::dockSituation() (#1026), because the Docking
-   window has to say the same thing the gate does; what stays here is what to DO with
-   the answer, which is nothing a readout should ever do. */
+/* Docking is INTENT-driven: the active ship mates only when the player has armed
+   one of its own ports AND targeted a port on another ship. The intent is consumed
+   on success, so an undock cannot immediately re-dock. The decision lives in
+   Vehicle::dockSituation(); what stays here is what to DO with the answer. */
 void Game::updateDocking() {
     Vehicle *a = ship;
     if(a == nullptr || a->isEva()) { return; }
@@ -2596,12 +2301,9 @@ void Game::updateDocking() {
         /* A stale half of the intent is dropped, not waited out, so that a re-arm
            retries instead of the game holding a part that no longer exists. */
         case Vehicle::DockSit::TargetGone:
-            /* #1062 found the route this branch was suspected of not having: it is not a
-               hull death (Game::retire() clears the intent first, vehicle.cpp's "belt
-               rather than the braces"), it is a STAGE PRESS ON THE OTHER HULL. Control
-               over (Ship List), SPACE, and the targeted port leaves on the extracted
-               vessel while the pilot's arm stays put -- so both target halves go here and
-               the arm does not, pinned end to end by
+            /* #1062: the route is a STAGE PRESS ON THE OTHER HULL -- control, SPACE and
+               the targeted port leave on the extracted vessel while the pilot's arm stays
+               put, so both target halves go here and the arm does. Pinned by
                e2e/cases/flight/1062-stale-dock-target-leaves-with-the-port-it-aimed-at. */
             a->dockTargetShip = nullptr;
             a->dockTargetPort = nullptr;
@@ -2610,24 +2312,10 @@ void Game::updateDocking() {
             a->dockArmPort = nullptr;    // keep the target: a re-arm retries
             return;
         case Vehicle::DockSit::Mass: {
-            /* #583's door. Drop the WHOLE intent, not just the arm: two hulls this
-               heavy never fit, so re-arming would only toast once a tick.
-               The one policy here with no end-to-end pin, because a running game cannot
-               reach it. The door is arithmetic (vehicle.cpp's note on refuseDockWith): the
-               sum of two getMass() doubles stops being one at ~1e308 kg EACH. A hull
-               cannot get that heavy and stay in the world -- rebuildCompound() and
-               refreshMassProps() assert the compound total AND its inertia diagonal and
-               principal origin are finite (the #547 doors, vehicle.cpp:1634-1656, :1736),
-               and an inertia diagonal weighs mass x r^2, so with metre-scale parts that
-               abort bites around 1e306 kg, two orders below the sum this gate would have
-               to overflow. btScalar is a DOUBLE here (btcommon.h turns
-               BT_USE_DOUBLE_PRECISION on), so this is not a precision ceiling hiding the
-               door: it is the same double, reached sooner by the r^2 factor.
-               #1062 asked for the pin; tests/test_dock.cpp builds the overflowing pair out
-               of hand-made Parts, where no Bullet compound has to hold it, and pins the
-               sentence plus both ships intact. That is the only place the door can be
-               exercised, and this comment is why -- so the next reader does not spend the
-               hour I did. */
+            /* #583's door. Drop the WHOLE intent, not just the arm: two hulls this heavy
+               never fit, so re-arming would only toast once a tick. The door is
+               arithmetic -- rebuildCompound's finite asserts bite around 1e306 kg, two
+               orders below the ~1e308 the sum overflows at (tests/test_dock.cpp pins it). */
             const std::string bName = s.b->displayName();
             a->dockTargetShip = nullptr;
             a->dockTargetPort = nullptr;
@@ -2637,12 +2325,10 @@ void Game::updateDocking() {
                    time, a->displayName().c_str(), bName.c_str(), s.massWhy.c_str());
             return;
         }
-        /* Everything else is "not yet, and nothing to clean up": warp, frames, and
-           the gates themselves. Listed one enumerator at a time rather than as a
-           `default:`, because this is the switch that ACTS on the answer: a new Why
-           should stop compiling here until someone decides what the gate does about
-           it, rather than silently becoming a no-op. The Docking window (#1026) is
-           where these get said out loud. */
+        /* Everything else is "not yet, and nothing to clean up". Listed one enumerator
+           at a time rather than as `default:`: this switch ACTS on the answer, so a new
+           Why should stop compiling here until someone decides what the gate does about
+           it. The Docking window (#1026) says these out loud. */
         case Vehicle::DockSit::MyRails:
         case Vehicle::DockSit::NoArm:
         case Vehicle::DockSit::NoTarget:
@@ -2662,10 +2348,10 @@ void Game::updateDocking() {
     a->dockTargetShip = nullptr;   // the intent is consumed by the dock
     a->dockTargetPort = nullptr;   // (both halves: re-arm and re-target on
     a->dockArmPort = nullptr;      //  a redock)
-    /* #1039: keep the verdict, because it has just stopped being askable. Go is the one
-       answer the Docking window can never get by asking -- this is the only tick that
-       answers it, the panel draws after the gate (#1040), and the next tick's answer is
-       NoArm. Held by NAME: `b` is retired below, so there is nothing left to point at. */
+    /* #1039: keep the verdict, because it has just stopped being askable -- Go is the
+       one answer the Docking window can never get by asking, the panel draws after the
+       gate (#1040), and the next tick's answer is NoArm. Held by NAME: `b` is retired
+       below, so there is nothing left to point at. */
     dock_go_a = a->displayName();
     dock_go_b = bName;
     dock_go_at = currentTime;      // wall clock, like a toast and like dock_next_read
@@ -2674,28 +2360,10 @@ void Game::updateDocking() {
        swallowed it spends the next substep colliding with a ghost. */
     retire(b);
     toast("Docked with %s", bName.c_str());
-    /* cap= is the gate's own capture distance for this pair (#1152), printed beside the
-       gap it just let through: a case can then pin "the mate happened inside the distance
-       the gate asked for" instead of matching digits of a gap that only stays at 0.0xx
-       while the physics tick rate does.
-       snap=/turn= are how far #1153's weld pulled the DONOR's mated port, so the correction
-       the player sees is a number a case can pin rather than something to squint at in a
-       screenshot. Neither is the size of the visible jump: the donor is rigid, so the far
-       end of its stack swings by turn times its distance from the seam.
-       postgap=/postkink= are a fresh dockRead of the two ports inside the merged hull. They
-       are NOT an independent verdict on how good the mate was -- a snapped seam reads
-       postgap=dockStandoff (0.000 with the shipped margins) and postkink=0.00 for ANY
-       correct merge, because that is what the snap asks for. What they catch is the merge
-       failing to deliver the motion it computed: the transform reaching B's parts but not
-       all of them, one half of the pair written from a stale pose, the snap never applied.
-       Both are needed, and each has a defect only it sees: translating without rotating
-       leaves the two face CENTRES together (postgap at the standoff) with the seam still
-       crooked; rotating without translating straightens the bores and keeps the air.
-       postkink is the sum of each bore's deviation from the joining line, not the angle
-       between the bores: a straight seam whose port centres sit off each other sideways
-       would read nonzero as well, which is another mate that should not have happened.
-       A pair whose port centres coincided has no line to measure either figure against, so
-       both read -1. */
+    /* cap= is the gate's own capture distance for this pair (#1152). snap=/turn= are how
+       far #1153's weld pulled the DONOR's mated port. postgap=/postkink= are a fresh
+       dockRead of the merged hull -- they catch the merge failing to deliver the motion
+       it computed; -1 when the port centres coincide (no line to measure against). */
     const Vehicle::DockRead post = a->dockRead(s.arm, a, s.target);
     printf("[dock] t=%.3f a=\"%s\" b=\"%s\" d=%.3f m cap=%.3f m v=%.3f m/s "
            "snap=%.3f m turn=%.2f deg postgap=%.3f m postkink=%.2f deg\n",
@@ -2708,13 +2376,9 @@ void Game::updateDocking() {
 }
 
 /* #1039: the Docking panel's question -- is this the hull that just mated, and with
-   whom? Identity is the name rather than a pointer or a hull id, because the absorbed
-   hull is gone and the survivor is the only half still in the world. dedupVehicleName()
-   (vehicle.cpp) keeps live hulls and the roster mutually unique, so a name cannot point at
-   two hulls here. Three things end the claim: the age bound below, a name that is not the
-   survivor's, and an explicit drop -- undock() takes the pair apart again, and
-   clearEphemeralState() tears the world down under it. A stage press does NOT: a dock seam
-   is not a decoupler seam, so staging cannot un-mate this pair, and the claim stays true. */
+   whom? Identity is the NAME: the absorbed hull is gone, and dedupVehicleName keeps
+   live names unique. The claim ends with the age bound, a foreign name, or an explicit
+   drop (undock / teardown) -- NOT a stage press: a dock seam is not a decoupler seam. */
 bool Game::dockedJustNow(const Vehicle *a, std::string &mate) const {
     if(a == nullptr || dock_go_at < 0.0) { return false; }
     if(currentTime - dock_go_at > kDockGoLife) { return false; }
@@ -2741,9 +2405,9 @@ void Game::undock() {
 bool Game::undockAt(Part *at) {
     Vehicle *a = at != nullptr ? at->owner : nullptr;
     if(a == nullptr || a->isEva()) { return false; }
-    /* No toast for "not a seam": the port card only draws the button when seamAt answers,
-       and nothing between that draw and this call can change the tree. The refusal is
-       here because undockAt is a general entry point, not because a player can reach it. */
+    /* No toast for "not a seam": the port card only draws the button when seamAt
+       answers, and nothing between that draw and this call can change the tree.
+       The refusal is here because undockAt is a general entry point. */
     const int k = a->seamAt(at);
     if(k < 0) { return false; }
     if(splitSeam(a, a->seams[size_t(k)]) == nullptr) { return false; }
@@ -2765,10 +2429,8 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
         }
     }
     /* The seam carries the partner's name, which another live vessel may already
-       hold -- two ships docked to the same class, or the partner still flying as
-       its own vessel. Undocking would then mint a second vehicle under one name,
-       and every name-only readout (ship list, toasts, this line) can't tell them
-       apart. */
+       hold: undocking would mint a second vehicle under one name, and every
+       name-only readout can't tell them apart. */
     const std::string nm = dedupVehicleName(vehicles, seam.name, &roster);
     Vehicle *out = a->extractSubtreeAsShip(seam.root, nm, time);
     if(out == nullptr) {
@@ -2781,10 +2443,8 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
        the cut, so popping would drop the WRONG one. */
     // Part windows address parts by index, which just shifted: drop them.
     dropPartWindowsFor(a);
-    /* #1039: and the mate goes with the seam. The latch is a claim that these two hulls
-       ARE joined, so a player who presses U has taken the claim back -- the review caught
-       the window still reading GO (and the arrow naming the station as if it were the
-       target) while both hulls sat apart. */
+    /* #1039: and the mate goes with the seam -- the latch claims these two hulls
+       ARE joined, so a player who presses U has taken the claim back. */
     dock_go_at = -1.0;
     toast("Undocked %s", out->displayName().c_str());
 
@@ -2803,12 +2463,10 @@ bool Game::refuelAtPad(Vehicle *v) {
         return false;
     }
     assert(v->m_parent != nullptr);   // isGrounded() says false with no body, so the gate above buys this
-    /* A fill moves mass, so the hull has to be in the physics world: the same wake
-       undock and stage ask for. A parked hull at high warp sits on rails, and a
-       frozen hull keeps its rail pose -- refreshCompound() would move the Bullet
-       body under it (refreshMassProps re-places it at the new solved COM) while
-       writeRailPose() is not reached for a railFrozen hull, so it wakes with the
-       two disagreeing. */
+    /* A fill moves mass, so the hull has to be in the physics world: a frozen hull
+       keeps its rail pose -- refreshCompound() would move the Bullet body under it
+       while writeRailPose() is not reached for a railFrozen hull, so it wakes with
+       the two disagreeing. */
     if(v->onRails) {
         v->leaveRails(time);
         if(time_accel >= kRailsWarp) {
@@ -2816,15 +2474,10 @@ bool Game::refuelAtPad(Vehicle *v) {
             toast("Refuel: left the rails, warp 1x");
         }
     }
-    /* Which site, not merely whether the body has one: a hull can be landed on
-       Kerbin 40 km from the strip, and the readout has to name the nearest.
-       hsi::situation already asks "is that deck on this body, is it a deck with
-       a horizon at all, how far to its nearest point" for the instruments, so
-       borrow it rather than writing a second distance rule that can drift from
-       the one on the HSI. Its why= also drops orbital decks, which are docking
-       and have their own refuelling conversation (#1298). Recover asks one more
-       question this one does not: Recover wants the HOME body, while a service
-       deck services a hull wherever that deck happens to be (duna_pad is a pad). */
+    /* Which site, not merely whether the body has one. Borrow hsi::situation's
+       distance rule rather than writing a second one that can drift from the HSI's;
+       its why= drops orbital decks (#1298). Unlike Recover, this does not want the
+       HOME body -- a service deck services a hull wherever that deck happens to be. */
     StaticBuilding *best = nullptr;
     double bestD = kPadReachBand;
     for(StaticBuilding *p : v->m_parent->pads) {
@@ -2839,20 +2492,14 @@ bool Game::refuelAtPad(Vehicle *v) {
         toast("%s is not at a launch pad or runway", v->displayName().c_str());
         return false;
     }
-    /* One rule for what "full" means: Part::fillTanks() is how a fresh hull and
-       a fresh suit are seeded (#383), so the pad tops up exactly the fluids the
-       hull was BUILT to carry -- rocket, mono, jet and EC -- instead of this
-       function keeping its own list of which ones count as fuel. Deliberate:
-       EC comes back too, since a dead battery on a runway is a hull that cannot
-       do anything with the fuel it just got. What is NOT topped up is anything
-       that is not the hull's own tank: a seated kerbal's suit, or a cargo
-       pocket strapped on, keeps what its kerbal was carrying. */
+    /* One rule for what "full" means: Part::fillTanks() (#383), so the pad tops up
+       exactly the fluids the hull was BUILT to carry -- EC included, since a dead
+       battery on a runway cannot use the fuel it just got. NOT topped up: anything
+       that is not the hull's own tank (a seated kerbal's suit, a strapped-on pocket). */
     /* What the pad would put back, per resource: the sum of what each tank is
-       MISSING. Asking before writing does two things. "Nothing to do" can refuse
-       without touching the hull at all, and a tank sitting above its catalog
-       ceiling -- which save.cpp lets a save keep on purpose, because a rebalanced
-       parts file reaches old saves (#389) -- adds nothing to the sum instead of
-       being truncated to capacity. A fill can never delete propellant. */
+       MISSING. Asking before writing lets "nothing to do" refuse without touching
+       the hull, and a tank above its catalog ceiling (#389) adds nothing instead of
+       being truncated. A fill can never delete propellant. */
     double gain[(int)ResourceType::Num] = {};
     for(Part *p : v->parts) {
         for(int r = 0; r < (int)ResourceType::Num; r++) {
@@ -2936,16 +2583,14 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
        the split ships get named and listed, so it has to be reproducible (#540). */
     const std::vector<Part *> decs = a->stagedDecouplers(st);
     int ships = 0, parts = 0;
-    /* A decoupler whose side turned out to be the whole ship, named. A ship has one root
-       part, so at most one decoupler per press gets here. Kept as a separate flag rather
-       than testing the label for emptiness: the loader lets a part def have no name
-       (shipdef.cpp:310), and a nameless def must not erase the refusal. */
+    /* A decoupler whose side turned out to be the whole ship, named. A separate flag
+       rather than testing the label for emptiness: the loader lets a def have no name
+       (shipdef.cpp), and a nameless def must not erase the refusal. */
     bool refused = false;
     std::string refusedPart;
     if(!decs.empty()) {
-        /* De-dup a name against the live vehicles: first keeps the bare name,
-           later get #2, #3. One rule for every ship-naming site (this one was
-           a verbatim copy of it as a lambda, which is how the others drifted). */
+        /* De-dup a name against the live vehicles: first keeps the bare name, later
+           get #2, #3. One rule for every ship-naming site (dedupVehicleName). */
 
         for(Part *d : decs) {
             // Name: the parent ship's name, qualified by the decoupler part.
@@ -2964,19 +2609,10 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
                 parts += (int)out->parts.size();
                 continue;
             }
-            /* Read the refusal off the extract instead of answering the same question
-               twice. An earlier version of this press asked a splitBlockReason() predicate
-               first, which put the whole-ship rule behind two owners -- the extract counts
-               the subtree it walked, the predicate guessed from one parent edge -- and the
-               guess bought nothing, because dedupVehicleName only reads the roster, so a
-               refused split reserves no name.
-               Membership is what tells the two refusals apart. Gone from `a`: an earlier
-               extract in this same press carried the part off inside an outer decoupler's
-               cut -- ordinary, exactly what #540's outer-first order expects, so say
-               nothing. Still aboard: the extract counted every part of this ship in this
-               part's subtree, so no part of this ship is outside it, which puts this part
-               at the root (vehicle.cpp asserts the parent chain is acyclic, and that is
-               what makes the step sound). This is the refusal a player can act on. */
+            /* Read the refusal off the extract instead of a second predicate: membership
+               tells the two refusals apart. Gone from `a`: an earlier extract in this
+               press carried the part off (#540's order) -- say nothing. Still aboard:
+               this part is at the root -- the refusal a player can act on. */
             if(std::find(a->parts.begin(), a->parts.end(), d) == a->parts.end()) {
                 continue;
             }
@@ -3081,15 +2717,9 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
             next->leaveRails(time);
             ship = next;
             /* The latch is per-active-ship and this handoff does not go through
-               select_vehicle (dropVehicleRefs already nulled `ship`), so it has
-               to clear its own: a successor inheriting it ignites on the next
-               tick with nobody holding thrust. The recorder ring (#972) is the
-               same shape for the same reason -- the removed hull's samples are
-               not the successor's flight, its four loss channels restart at zero,
-               and nothing guarantees the join is also a stg=/seams= change, so
-               the graph would draw a cliff nobody flew with no chapter mark on
-               it. This is the one active-hull handoff select_vehicle does not
-               cover. */
+               select_vehicle, so it clears its own: a successor inheriting it ignites
+               with nobody holding thrust. The recorder ring (#972) is the same shape
+               -- this is the one active-hull handoff select_vehicle does not cover. */
             thrust_latched = false;
             rec.ring.clear();
             rec.ring_armed = false;
@@ -3184,10 +2814,9 @@ void Game::recoverActive() {
     flightSummary.repeatScience = rec.repeat;
     flightSummary.newExperiments = rec.fresh;
 
-    /* The crew come home: suits peel off to the launch pad before the ship
-       dies (part.h: a kerbal is a Part at one place). `afoot` rather than
-       `home`: this function dereferences Game::home (the home body) a few dozen
-       lines up, and a local of the same name reading like a body invites the
+    /* The crew come home: suits peel off to the launch pad before the ship dies
+       (part.h: a kerbal is a Part at one place). `afoot` rather than `home`: this
+       function dereferences Game::home, and a local of the same name invites the
        wrong guess (#291). */
     {
         std::vector<Part *> afoot = vehicleSeats(v);
