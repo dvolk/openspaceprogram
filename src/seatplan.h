@@ -1,16 +1,7 @@
 // seatplan.h -- the VAB seat plan's pure rules, free of Game so the e2e hooks
-// that used to smuggle a forbidden plan can be unit tests instead.
-//
-// A seat plan is the player's last word on the crew (VabState::seatAssigns):
-// one entry per named seat. Two rules guard it, and both used to be reachable
-// only through a test hook that wrote the plan behind the window's back:
-//
-//   prune   -- an entry whose part left the build is dropped (issue #288).
-//              vabLaunch calls this before it reads the plan, so a detach and
-//              a launch in the same frame cannot see a stale entry (case 244).
-//   problem -- one person cannot sit in two seats, and every named person must
-//              be standing on the pad. The window greys the double seat, so the
-//              refusal is the backstop for a plan that goes stale (case 237).
+// are unit tests instead. A seat plan is VabState::seatAssigns: one entry per
+// named seat, the player's last word on the crew. Guarded by pruneSeatPlan and
+// seatPlanProblem below.
 #pragma once
 
 #include <cstdint>
@@ -19,17 +10,17 @@
 #include <string>
 #include <vector>
 
-// Where VabState::seatAssigns lives once the Game-side wrapper is gone.
 struct SeatAssign {
     std::string partId;
     int slot = 0;            // 0-based seat within the capsule
     uint64_t profileId = 0;  // roster id worn by the standing suit; 0 = empty
 };
 
-/* Drop assignments whose seat is no longer in the build. `hasSeat` answers
-   "does (partId, slot) name a seat of the current build"; `nameOf` maps a
-   profile id to its display name for the log line ("" if unknown). Returns the
-   number dropped. */
+/* Drop assignments whose seat is no longer in the build; returns the number
+   dropped. `hasSeat`: does (partId, slot) name a seat of the current build?
+   `nameOf`: profile id -> display name ("" if unknown), for the log line.
+   vabLaunch calls this BEFORE reading the plan, so a detach and a launch in
+   the same frame cannot see a stale entry (#288, case 244). */
 inline int pruneSeatPlan(std::vector<SeatAssign> &assigns,
                          const std::function<bool(const std::string &, int)> &hasSeat,
                          const std::function<std::string(uint64_t)> &nameOf) {
@@ -50,10 +41,10 @@ inline int pruneSeatPlan(std::vector<SeatAssign> &assigns,
 }
 
 /* "" if every assignment can be honoured at launch; else why to refuse.
-   `isStanding` answers "is this profile on the pad"; `nameOf` as above (the
-   raw roster id is used when the name is unknown). Checked BEFORE the ship
-   exists: a half-launched ship with an unfillable seat is worse than a refusal
-   the player can fix in the window. */
+   `isStanding`: is this profile on the pad? `nameOf` as above (raw roster id
+   when unknown). Checked BEFORE the ship exists: a half-launched ship with an
+   unfillable seat beats a refusal the player can fix in the window. The window
+   greys the double seat, so this is the backstop for a stale plan (case 237). */
 inline std::string seatPlanProblem(const std::vector<SeatAssign> &assigns,
                                    const std::function<bool(uint64_t)> &isStanding,
                                    const std::function<std::string(uint64_t)> &nameOf) {

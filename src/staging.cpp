@@ -1,5 +1,4 @@
-// staging.cpp -- per-stage vacuum delta-v / TWR with fuel-link asparagus.
-// See staging.h. Pure math over BuildShip.
+// staging.cpp -- per-stage vacuum delta-v / TWR with fuel-link asparagus; see staging.h.
 #include "staging.h"
 
 #include <algorithm>
@@ -38,23 +37,16 @@ struct SimEngine {
     bool fed = false;
 };
 
-/* A fuel link resolved to part indices (both ends alive when the snapshot was taken;
-   refreshFuel() re-checks liveness every renumbering, since a separation can kill an
-   endpoint). */
+/* A fuel link resolved to part indices. Both ends are alive only as of the snapshot;
+   refreshFuel() re-checks liveness every renumbering, since a separation can kill one. */
 struct LinkRef { int from, to; };
 
 // Groups the parts, returning the group count (ids are dense from 0).
 int buildFuelGroups(std::vector<SimPart> &parts) {
-    /* The one partition (shipdef.h, #292). A DEAD part is a wall too, keeping
-       the file's standing invariant that a dead part carries group -1. For a
-       def the parser produces that is belt-and-braces: Sim::kill only ever
-       kills a decoupler's subtree, and the parser forces fuel_barrier on every
-       decoupler (shipdef.cpp:272), so the subtree's own root already separates
-       it. No reachable state needs this term -- it is here so a hand-built def
-       (or a future non-decoupler way to kill a part) cannot leave a dead part
-       sharing a live group. */
-    /* These three ride between calls (#963): this runs once per fuel renumbering --
-       ~940 times an ascent -- and each entry is written before it is read, so
+    /* The one partition (shipdef.h, #292). A DEAD part is a wall too, so a dead part
+       never shares a live group. Belt-and-braces for a parser-produced def: Sim::kill
+       only ever kills a decoupler's subtree, and the parser forces fuel_barrier on it. */
+    /* These three ride between calls (#963), each written before it is read, so
        resize()-then-write is the whole reset. partitionFuelGroups() assigns `group` in
        full (its contract, shipdef.h), so that one needs no clear of its own. */
     static thread_local std::vector<int> parent;
@@ -79,35 +71,20 @@ double totalMass(const std::vector<SimPart> &parts) {
     return m;
 }
 
-/* buildBuckets, the CSR this file's tables are built with, lives in fuelgraph.h: the
-   staging preview and the live drain (#984) share one builder, and #534 is why there is
-   only one to share. */
+/* buildBuckets, the CSR builder this file's tables are made with, lives in fuelgraph.h so
+   the staging preview and the live drain share one (#984, #534). */
 
 struct Sim {
     std::vector<SimPart> parts;
     std::vector<SimEngine> engines;
-    /* group -> the groups that feed it, indexed by group id (#963). Group ids are dense
-       from 0, and this is rewritten from scratch at every refreshFuel(); the std::map it
-       replaces billed a node per linked group and a vector per key, per renumbering.
-       `resize` keeps the inner vectors' capacity, so only a growing group count costs
-       anything; every one is cleared before the links are written. */
+    /* group -> the groups that feed it, indexed by group id (#963); ids are dense from 0.
+       Rewritten from scratch at every refreshFuel(): every inner vector is cleared before
+       the links are written, and resize() keeps their capacity across passes. */
     std::vector<std::vector<int> > revOf;
-    /* Drain layers per group, indexed by group id and generation-stamped (#963) -- the
-       same epoch idiom as reachEpoch below. layersOf[g].epoch == layersEpoch means
-       "THIS numbering's", and a renumbering costs one integer bump instead of freeing
-       every cached layer set: the FuelLayers' two buffers then carry their capacity across
-       renumberings and across passes, where the old map<int, FuelLayers> billed a node plus
-       a vector per layer per cached group (15,126 allocations an ascent).
-       A returned `const FuelLayers *` outlives nothing that could move it: the only holders
-       are computeRates() (one engine's layer walk) and markReachable() (one marking
-       loop), and refreshFuel() -- the only resize of this table, and it runs BOTH before
-       the walk and again after a mid-pass kill() -- is called only after both have
-       returned. It has to be that way: a vector element that is reallocated MOVES, so an
-       outstanding FuelLayers * would dangle outright rather than read stale data, unlike the
-       map whose nodes never moved.
-       The table grows only, so an entry past nGroups keeps the previous numbering's
-       layers; layersFor() is only ever asked for a group id below nGroups, and asserts as
-       much. */
+    /* Drain layers per group, generation-stamped (#963): layersOf[g].epoch == layersEpoch
+       means "THIS numbering's", so a renumbering is one bump and the buffers keep capacity.
+       LIFETIME TRAP: a returned `const FuelLayers *` outlives nothing that moves it -- the
+       only resize, refreshFuel(), runs after computeRates()/markReachable() have returned. */
     struct LayerCache {
         uint32_t epoch = 0;
         FuelLayers layers;
@@ -119,44 +96,16 @@ struct Sim {
        that reads the pre-wrap numbering (#963). */
     uint32_t layersEpoch = 1;
     /* group -> its parts, flat: group g owns memberOf[memberStart[g] ..
-       memberStart[g+1]). Built once per refreshFuel (#293): the drain loop used
-       to rescan the whole ship for every group in every layer, which made a
-       240-group ship 5.6x the cost of a one-group ship of the same part count.
-       Alive parts only (a dead part has group -1), so the drain loop needs no
-       liveness test. */
+       memberStart[g+1]). Built once per refreshFuel (#293). Alive parts only (a dead
+       part has group -1), so the drain loop needs no liveness test. */
     int nGroups = 0;
     std::vector<int> memberStart;
     std::vector<int> memberOf;
 
-    /* One Sim now serves every pass (#963): a flight rebuilds the plan 755 times and
-       each container here is sized to the part or group count, so the last pass's
-       capacity is exactly what the next one wants. The bargain this strikes is the one
-       the epoch buffers above already strike -- a stale entry here is a wrong PLAN
-       rather than a crash, so the reset list has to be complete. What is covered where:
-         parts        resize() keeps capacity; the snapshot loop writes dry, fuel,
-                      thrust, mdot and alive itself (resize() only initializes slots
-                      ADDED since the last pass). `group` is the exception: it belongs
-                      to buildFuelGroups(), which writes every entry.
-         engines      cleared here (the pass push_backs, and appending to the previous
-                      ship's engines would light engines that are not aboard);
-         litCount     zeroed here; markLitCount back to its fresh-Sim -1, so a
-                      drainableIn() that ran without this pass's markReachable() still
-                      trips. That last one is insurance a test cannot reach (dropping it
-                      leaves all 383 checks green, measured): the reused Sim would
-                      otherwise quietly lose a fresh one's tripwire, so it is restored
-                      and stated as unpinnable rather than dropped.
-         revOf        cleared at refreshFuel(), then refilled from the links;
-         layersOf     generation bump at refreshFuel(), no free (see above);
-         memberStart/memberOf, childStart/childOf, seenEpoch and reachEpoch are
-                      assigned over their whole range by rebuildMembers(),
-                      buildChildren() and refreshFuel().
-       Not reset, because nothing can read the old value before it is rewritten: nGroups
-       (refreshFuel() assigns it before the walk, and the link block above reads only
-       ids) and dropStack (droppedAt() drains it on every path and asserts it is empty on
-       entry, which is the assert that guards the use -- repeating it here would only put
-       the same invariant in two places).
-       buildChildren() is what restarts seenTick, and refreshFuel() reachTick and
-       layersEpoch, because those are where the sizes are decided. */
+    /* One Sim serves every pass (#963), so a stale entry here is a WRONG PLAN rather than a
+       crash and the reset list has to be complete -- everything else is reset where it is
+       refilled. markLitCount goes to -1 rather than to litCount, so a drainableIn() that ran
+       without this pass's markReachable() must still trip. NOT reset: nGroups, dropStack. */
     void resetFor(size_t nParts) {
         parts.resize(nParts);
         engines.clear();
@@ -168,9 +117,8 @@ struct Sim {
 
     /* The stage labels this pass walks (#517), the drop list, the burn buffers and the
        resolved fuel links: one set per Sim instead of one per call site (#963). Each is
-       cleared where it is filled -- droppedAt() clears the drop list, computeRates()
-       overwrites the rate buffer in full, resetFor() empties the label list and the link
-       list -- so none of them can carry an answer from the previous pass. */
+       cleared or overwritten where it is filled, so none can carry an answer from the
+       previous pass. */
     std::vector<int> stageLabels;
     std::vector<int> dropList;
     std::vector<double> burnRate;
@@ -184,52 +132,41 @@ struct Sim {
     }
 
     /* part -> its children, flat: part p owns childOf[childStart[p] ..
-       childStart[p+1]). Built once from the snapshot (#520), NOT per droppedAt()
-       call: the stage walk calls it for every label the ship carries, and the old
-       per-call map rebuild billed the label count times the part count for a
-       graph that never changes. Listed here are ALL the parts, alive or not: the
-       table is built before any kill(), and filtering by liveness now would freeze
-       build-time liveness into a structure the walk reads after parts die (the
-       group member table above is the opposite case -- it is rebuilt per refresh,
-       so it can filter). Parent links never change afterwards (kill() only flips a
-       flag), so one build per pass is enough. */
+       childStart[p+1]). Built once from the snapshot (#520), NOT per droppedAt() call --
+       the stage walk asks for every label the ship carries. Listed here are ALL the
+       parts, alive or not: the table is built before any kill(), and filtering by
+       liveness would freeze build-time liveness into a structure the walk reads after
+       parts die. Parent links never change afterwards (kill() only flips a flag). */
     std::vector<int> childStart;
     std::vector<int> childOf;
     /* Scratch for one drop walk (#533): a stamp per part standing in for a visited SET,
-       because the walk only ever needs "have I seen this part" and "what did I collect".
-       Stamping an epoch instead of setting and clearing bytes means there is nothing to
-       undo: no clear pass, no marks left standing if the walk throws, and no cross-call
-       invariant to remember. Sized with the snapshot in buildChildren(); 0 is never a
-       live epoch, so a fresh vector starts clean. */
+       so there is nothing to undo -- no clear pass, no marks left standing if the walk
+       throws. Sized with the snapshot in buildChildren(); 0 is never a live epoch. */
     std::vector<uint32_t> seenEpoch;
     uint32_t seenTick = 0;
-    /* The drop walk's LIFO (#963). Part of the Sim rather than a local because the walk
-       runs once per stage label; the walk drains it, so it is empty whenever it is next
-       entered -- asserted, not cleared, so a walk that leaves a seed's children standing
-       shows up instead of leaking into the next label. */
+    /* The drop walk's LIFO (#963), part of the Sim so its capacity is reused per stage
+       label. The walk drains it, so it is empty whenever it is next entered -- asserted,
+       not cleared, so a walk that leaves a seed's children standing shows up. */
     std::vector<int> dropStack;
 
-    /* The same epoch trick for drainableIn (#536): which groups a LIT engine can draw
-       from, stamped once per burn instead of rebuilt into a std::set per query (#538).
-       Sized and cleared in refreshFuel, because that is where buildFuelGroups
-       renumbers the groups. markReachable() owns the ordering rule. */
+    /* The same epoch trick for drainableIn (#536, #538): which groups a LIT engine can
+       draw from, stamped once per burn. Sized and cleared in refreshFuel, because that
+       is where buildFuelGroups renumbers the groups. markReachable() owns the ordering. */
     std::vector<uint32_t> reachEpoch;
     uint32_t reachTick = 0;
     /* litCount is how many engines are lit; markLitCount is what it was when the marks
-       were stamped. drainableIn asserts they match, which states #538's precondition
-       outright. The count belongs to the only three writers of engines[].lit (the
-       pre-loop pass, the label's lighting, kill()); markReachable() checks it against
-       what its own walk finds lit. */
+       were stamped, and drainableIn asserts they match -- that assert states #538's
+       precondition outright. engines[].lit has exactly three writers: the pre-loop pass,
+       the label's lighting, and kill(). */
     int litCount = 0;
     int markLitCount = -1;
 
     void buildChildren() {
         const int n = (int)parts.size();
         /* ONE predicate for "usable parent": the two passes inside buildBuckets go
-           through it, so they cannot disagree by one test and write childOf past its
-           end. (Malformed parents cannot reach a game -- partitionFuelGroups asserts
-           p < n from refreshFuel -- but that runs after this, so this is the first
-           code to touch them.) */
+           through it, so they cannot disagree by one test and write childOf past its end.
+           Malformed parents cannot reach a game, but this is the first code to touch
+           them (partitionFuelGroups' p < n assert runs after). */
         auto parentOf = [this, n](int i) {
             const int p = parts[(size_t)i].parent;
             return (p >= 0 && p < n) ? p : -1;
@@ -240,24 +177,18 @@ struct Sim {
     }
 
     /* Decoupler-on-stage drop: the decouplers carrying this label plus everything
-       on their child side (Vehicle::droppedPartsAtStage). Ascending part order, which
-       is what the std::set this used to return gave: drainableIn sums fuel in iteration
-       order, so keeping the order keeps the rows bit-identical (#533).
-
-       Fills `dropped` (cleared first) rather than returning it, and walks on the Sim's
-       own stack (#963): one walk per stage label inside a pass that runs 755 times an
-       ascent, and the caller declares its vector outside the label loop, so both
-       buffers' capacity is what gets reused instead of being remade per label. */
+       on their child side (Vehicle::droppedPartsAtStage). Ascending part order, because
+       drainableIn sums fuel in iteration order and the rows must stay bit-identical
+       (#533). Fills `dropped` (cleared first) and walks on the Sim's own stack (#963),
+       so both buffers' capacity is reused across the labels instead of remade per label. */
     void droppedAt(int stage, std::vector<int> &dropped) {
-        /* Only proves the tables match the part count -- that buildChildren() ran
-           at all and nothing resized parts afterwards. A table built BEFORE the
-           snapshot has the right size and the wrong edges, so keep the call in
-           computeStaging where the snapshot loop ends. */
+        /* Only proves the tables match the part count -- that buildChildren() ran at all
+           and nothing resized parts afterwards. A table built BEFORE the snapshot has the
+           right size and the wrong edges, so keep this call where the snapshot loop ends. */
         assert(childStart.size() == parts.size() + 1);
         assert(seenEpoch.size() == parts.size());
-        /* One epoch per walk. A pass runs at most one walk per stage label, and labels
-           never outnumber parts, so the counter cannot reach its range inside a Sim --
-           buildChildren() restarts it with the snapshot. Asserted, not handled. */
+        /* One epoch per walk. Labels never outnumber parts, so the counter cannot reach
+           its range inside a Sim -- buildChildren() restarts it with the snapshot. */
         ++seenTick;
         assert(seenTick != 0);
         dropped.clear();
@@ -271,37 +202,24 @@ struct Sim {
                 dropStack.pop_back();
                 if(seenEpoch[(size_t)q] == seenTick) { continue; }
                 seenEpoch[(size_t)q] = seenTick;
-                // The child table is built before any kill(), so a live seed's subtree
-                // can still list parts an earlier separation took. List only the alive
-                // ones (#537). Descend either way: no rule says a dead part's child is
-                // dead, and pruning dead subtrees costs a live part its whole burn the
-                // moment that rule breaks (dv 136 against 1435 on a shape built to force
-                // it). Cycles are not the reason either: a part has one parent, so a cycle
-                // cannot be entered from outside, and a self-parented seed is turned away
-                // by the seed's own stamp.
+                // The child table is built before any kill(), so a live seed's subtree can
+                // still list parts an earlier separation took: list only the alive ones
+                // (#537), but DESCEND either way. No rule says a dead part's child is dead,
+                // and pruning dead subtrees costs a live part its whole burn the moment
+                // that rule breaks. A cycle cannot be entered from outside: one parent.
                 if(parts[(size_t)q].alive) { dropped.push_back(q); }
                 for(int k = childStart[(size_t)q]; k < childStart[(size_t)q + 1]; k++) {
                     dropStack.push_back(childOf[k]);
                 }
             }
         }
-        /* Ascending, i.e. the iteration order the std::set this used to return. It is
-           what drainableIn sums fuel in; every ship in res/ships reads identically
-           either way (measured), so this is insurance for a big drop set with inexact
-           sums, not a live difference. */
         std::sort(dropped.begin(), dropped.end());
     }
 
-    /* Drain layers for one group, computed on first use (#293). Only a group
-       that holds a lit engine is ever asked for, and computing them for every
-       group -- a BFS each, over a graph as big as the group set -- was the bulk
-       of a deep asparagus build's cost once the drain loop stopped rescanning.
-       The returned pointer has to outlive later writes to the cache: the drain
-       loop holds it across a whole layer walk while later engines insert. A dense
-       LayerCache does NOT give that for free -- a resize moves elements -- it holds
-       only because no resize happens while a pointer is outstanding (the layersOf
-       field above names the holders and when). What the dense table does buy is the
-       end of the node-per-group and vector-per-layer the map billed (#963). */
+    /* Drain layers for one group, computed on first use (#293): only a group that holds
+       a lit engine is ever asked for. The returned pointer has to outlive later writes to
+       the cache -- it does because no resize happens while one is outstanding (see the
+       layersOf field above for the holders and when). */
     const FuelLayers *layersFor(int g) {
         assert(g >= 0 && g < nGroups && g < (int)layersOf.size());
         LayerCache &c = layersOf[(size_t)g];
@@ -356,11 +274,10 @@ struct Sim {
         }
     }
 
-    /* computeRates' buffer for fedThrust alone (#963), which runs at both ends of a
-       burn rather than once a pass. runBurn's drain loop keeps its own rate vector, so
-       the two hold separate rows: fedThrust answers off engines[].fed, which
-       computeRates writes, and no caller of either reads a rate after it returns. That
-       separation is a convention, so runBurn asserts its buffers are not this one. */
+    /* computeRates' buffer for fedThrust alone (#963), which runs at both ends of a burn
+       rather than once a pass. runBurn's drain loop keeps its own rate vector, so the two
+       hold separate rows and no caller reads a rate after it returns -- a convention, so
+       runBurn asserts its buffers are not this one. */
     std::vector<double> fedRate;
 
     double fedThrust() {
@@ -390,14 +307,10 @@ struct Sim {
         return false;
     }
 
-    /* Which groups a LIT engine can draw from, stamped into an epoch buffer once per
-       burn instead of rebuilt into a set per query (#536, #538). What gets marked
-       depends only on the lit set, and after this point in the label iteration nothing
-       lights an engine again while the marks are read; the only un-lighting is kill(),
-       which runs after the burn. Marking BEFORE that label's lighting marks the previous
-       period's lit set instead -- test_reachability_survives_a_renumbering reads
-       s2 m=360->140 when that happens, and the markLitCount assert says so outright.
-       Not const: layersFor fills its cache. */
+    /* Which groups a LIT engine can draw from, stamped into an epoch buffer once per burn
+       instead of rebuilt into a set per query (#536, #538). Marking BEFORE this label's
+       lighting marks the previous period's lit set instead -- the markLitCount assert says
+       so outright. Not const: layersFor fills its cache. */
     void markReachable() {
         assert(reachEpoch.size() == (size_t)nGroups);   // refreshFuel() sizes this
         ++reachTick;
@@ -421,16 +334,14 @@ struct Sim {
                 reachEpoch[(size_t)rg] = reachTick;
             }
         }
-        /* litCount is the writers' running count, litSeen is what this loop actually
-           finds lit. They agree only if every site that flips engines[].lit stepped the
-           count exactly once -- free to check, since the loop is already here. */
+        /* litSeen is what this loop actually finds lit; it agrees with litCount only if
+           every site that flips engines[].lit stepped the count exactly once. */
         assert(litSeen == litCount);
     }
 
-    // Propellant in `list` that a lit engine can still reach via its drain
-    // layers. The "ready to drop" test. Reads the marks markReachable() stamped,
-    // so it is only meaningful after that call within the same period -- the
-    // litCount assert is what makes "the same period" checkable.
+    // Propellant in `list` that a lit engine can still reach via its drain layers -- the
+    // "ready to drop" test. Reads the marks markReachable() stamped, so it is only
+    // meaningful after that call within the same period.
     double drainableIn(const std::vector<int> &list) {
         if(list.empty()) { return 0.0; }
         assert(reachEpoch.size() == (size_t)nGroups);   // refreshFuel() sizes this
@@ -440,8 +351,7 @@ struct Sim {
             const int pi = list[k];
             /* Two things already exclude a dead part: buildFuelGroups marks dead as a
                wall so it carries group -1, and droppedAt() stopped listing it (#537). So
-               this skip is a tripwire -- deleting it changes no row anywhere. The rule
-               that a dead tank's fuel is not drainable lives in the group split. */
+               this skip is a tripwire -- deleting it changes no row anywhere. */
             if(pi < 0 || pi >= (int)parts.size() || !parts[pi].alive) { continue; }
             const int pg = parts[pi].group;
             if(pg < 0) { continue; }
@@ -453,22 +363,17 @@ struct Sim {
     }
 
     /* Indices are in range and unique: they come from droppedAt(), whose child table
-       rejects out-of-range parents (#520) and stamps each part once per walk, so this
-       write is unchecked. drainableIn re-reads the parts for its own reasons -- see the
-       note there. */
+       rejects out-of-range parents (#520) and stamps each part once per walk. */
     void kill(const std::vector<int> &list) {
         for(size_t k = 0; k < list.size(); k++) {
             parts[(size_t)list[k]].alive = false;
         }
         for(size_t ei = 0; ei < engines.size(); ei++) {
             SimEngine &e = engines[ei];
-            /* Only a LIT engine may step litCount. Without the lit test this also steps
-               for engines that never lit -- labels go high to low, so a part under a
-               decoupler an earlier period took dies before its own label ever lights it
-               -- and it steps again for every engine an earlier kill() already stepped,
-               since this loop scans all engines rather than this drop. That drifts to
-               -18 on res/ships/heavy_asp.json while litRocketCount() reads 1, after which
-               markReachable compares a counter that stopped meaning "lit". */
+            /* Only a LIT engine may step litCount, and only for one this kill() just un-lit:
+               labels go high to low, so a part under an earlier decoupler dies before its own
+               label ever lights it, and this loop scans ALL engines -- stepping again for one
+               an earlier kill() stepped drifts litCount below zero. */
             if(e.lit && e.part >= 0 && e.part < (int)parts.size()
                && !parts[(size_t)e.part].alive) {
                 e.lit = false;
@@ -503,14 +408,10 @@ struct BurnAcc {
 
 // Drain until `watch` is empty of drainable fuel, or -- when `drainAll`
 // -- until no lit engine can draw more. Events are tank-empty boundaries.
-/* `rate` and `ratio` come from the caller (#963): a pass runs one burn per stage
-   label and both are sized to the part count, so declaring them outside the label loop
-   is what keeps that capacity. computeRates overwrites rate in full; ratio is written
-   only where rate > 0 and read only there, so neither can carry a stale answer. What
-   they must NOT be is the Sim's own fedThrust buffer: the ignition sample below calls
-   computeRates(sim.fedRate) from inside this loop, so an aliased rate would be zeroed
-   mid-burn and the period would end early with plausible-looking rows. Asserted rather
-   than left to the comment at fedRate. */
+/* `rate` and `ratio` come from the caller (#963), sized to the part count so their capacity
+   survives the pass. They must NOT be the Sim's fedThrust buffer: the ignition sample calls
+   computeRates(sim.fedRate) from inside this loop, so an aliased rate is zeroed mid-burn and
+   the period ends early with plausible-looking rows. Asserted below. */
 void runBurn(Sim &sim, double g, bool drainAll,
              const std::vector<int> &watch, BurnAcc &acc,
              std::vector<double> &rate, std::vector<double> &ratio) {
@@ -539,15 +440,10 @@ void runBurn(Sim &sim, double g, bool drainAll,
         }
         if(mdot <= 0.0 || F <= 0.0) { break; }
 
-        /* The step runs to the first tank that empties, over EVERY part this plan
-           bills -- residues included. computeRates pro-rates a fed engine's whole
-           mdot over the parts it drains (skipping only the ones holding literally
-           nothing), so a part with a rate holds fuel and is spent first. Skipping
-           near-empty ones -- what this loop used to do -- left dt set by the OTHER
-           tanks while mdot*dt still charged all of every fed engine: the mass in the
-           Tsiolkovsky sum ran ahead of the fuel that had actually left the tanks. On
-           a deep fuel-link chain (six strings is enough) that over-charge compounded
-           until the table read dv 1.8e6 m/s, and further until it read -nan (#526). */
+        /* The step runs to the first tank that empties, over EVERY part this plan bills
+           -- residues included. Skipping near-empty ones leaves dt set by the OTHER tanks
+           while mdot*dt still charges all of every fed engine, so the Tsiolkovsky mass runs
+           ahead of the fuel that has left the tanks (#526). */
         ratio.resize(rate.size());
         double dt = 1e300;
         for(size_t i = 0; i < rate.size(); i++) {
@@ -561,41 +457,27 @@ void runBurn(Sim &sim, double g, bool drainAll,
         double drained = 0.0;
         for(size_t i = 0; i < sim.parts.size(); i++) {
             if(rate[i] <= 0.0) { continue; }
-            /* A tank whose emptying time IS this step comes out EXACTLY empty.
-               Pro-rata spreading ties a whole fuel layer on that instant, so
-               subtracting instead would leave every tank in it a rounding residue:
-               the layer would still read as drainable, the same engines would be fed
-               against dust, and the burn would spend steps chasing residues down
-               until they went subnormal and a step changed nothing. "IS this step"
-               means bit-equal to the ratio computed above -- the same division, so
-               the boundary tanks are exactly the argmin. A tank that misses the tie
-               by an ulp keeps an ulp of fuel and becomes the next step's boundary:
-               one extra step, not a chase. */
+            /* A tank whose emptying time IS this step comes out EXACTLY empty. Pro-rata
+               spreading ties a whole fuel layer on that instant, so subtracting instead
+               would leave every tank in it a rounding residue: the layer still reads
+               drainable, the same engines are fed against dust, and steps go chasing
+               residues down. "IS this step" means bit-equal to the ratio above -- the
+               same division, so the boundary tanks are exactly the argmin. */
             const double have = sim.parts[i].fuel;
             const double take = (ratio[i] == dt) ? have : std::min(rate[i] * dt, have);
             sim.parts[i].fuel = have - take;
             drained += take;
         }
-        /* The two halves of the comment above, pinned: a step spends what it bills.
-           Only fp slack (sum(rate) against the fed mdot is a rounding sum) -- and
-           that slack is why the charge below reads `drained` and not `mdot * dt`. */
+        /* Only fp slack (sum(rate) against the fed mdot is a rounding sum) -- and that
+           slack is why the charge below reads `drained` and not `mdot * dt`. */
         assert(std::fabs(drained - mdot * dt) <= 1e-9 * (mdot * dt));
 
-        /* Bill the drain, not the plan (#531, in the preview). The rates pro-rate each
-           fed engine's mdot over the tanks it reaches, so sum(rate) is a rounding sum
-           against mdot and `mdot * dt` is a PLAN: on the suite's own fixtures 105 of
-           218 burn steps charge a mass that differs from what their tanks gave up (up
-           to 7e-11 kg, 6e-16 relative). That is fp-scale noise today -- it survived
-           precisely because it is -- but the Tsiolkovsky cursor is the same ledger
-           #531 found drifting in flight, and charging the drain makes it the parts'
-           mass by construction instead of by tolerance (runBurn's last line still
-           re-reads the parts, since summing there and summing here walk in different
-           orders). Note what keeps m1 positive: the DRY mass. The one def with no mass
-           is a fuel_link marker ("fuel_link": true skips the mass block,
-           shipdef.cpp:330), and no loader lets one become a Part: the ship file answers
-           `a fuel link needs "from" and "to"` (shipdef.cpp:1092) and the save refuses
-           it for parts, seats and contents alike (refuseVirtualPartDef, save.cpp:121).
-           So this is a corrupt-state trap, not a report an author would ever see (#530). */
+        /* Bill the drain, not the plan (#531): sum(rate) is a rounding sum against mdot, so
+           `mdot * dt` is a PLAN and differs from what the tanks gave up on most steps. fp
+           noise today, but the Tsiolkovsky cursor is the ledger #531 found drifting in flight.
+           m1 stays positive on the DRY mass -- a massless fuel_link marker cannot become a
+           Part (the loaders and the save both refuse one), so that half is a corrupt-state
+           trap, not a report an author would see (#530). */
         const double m1 = acc.m - drained;
         assert(m1 > 0.0);
         acc.dv += (F / mdot) * std::log(acc.m / m1);
@@ -626,14 +508,12 @@ double partPropellantMass(const PartDef &def, const bool *burn) {
     return m;
 }
 
-/* The resources the ship's ROCKET engines draw (jets excluded: they need air,
-   so no vacuum delta-v). A tank resource no engine burns is inert mass.
-   LIMITATION: a ship-wide UNION, and a part's propellant is one pool -- a ship
-   MIXING chemical (H2+LOX) and nuclear-thermal (H2 only) engines credits every
-   tank's LOX as burnable even where only the H2 engine can draw it. Exact for
-   a homogeneous engine set; mixed ships need a per-fuel-group mask (#41).
-   Split out of computeStaging because a live ship's caller must weigh its
-   current contents with the same rule (#948). */
+/* The resources the ship's ROCKET engines draw (jets excluded: they need air, so no
+   vacuum delta-v); a tank resource no engine burns is inert mass.
+   LIMITATION (#41): a ship-wide UNION over one pool per part -- a ship MIXING chemical
+   (H2+LOX) and nuclear-thermal (H2 only) engines credits every tank's LOX as burnable
+   even where only the H2 engine can draw it. Exact for a homogeneous engine set; mixed
+   ships need a per-fuel-group mask. */
 void stagingPropellantMask(const BuildShip &ship, bool *burn) {
     for(int r = 0; r < (int)ResourceType::Num; r++) { burn[r] = false; }
     for(const BuildPart &bp : ship.parts) {
@@ -656,22 +536,18 @@ uint64_t stagingSignature(const BuildShip &ship, double g, double exhaust_scale)
     fnv::mix(h, (uint64_t)ship.fuelLinks.size());
     for(size_t i = 0; i < ship.parts.size(); i++) {
         const BuildPart &bp = ship.parts[i];
-        /* The def POINTER, not its contents: the catalog is loaded once
-           (main.cpp's load_parts_catalog, moved into Game::parts) and no
-           PartDef is written after load, so identity is the whole state
-           computeStaging reads from it (mass, capacity, rates,
-           barriers). If a parts hot-reload ever lands, this assumption breaks
-           -- a freed catalog's addresses get reused by the next one and the
-           cache goes silently stale. Mix a catalog epoch in then. */
+        /* The def POINTER, not its contents: the catalog is loaded once (main.cpp's
+           load_parts_catalog, moved into Game::parts) and no PartDef is written after
+           load, so identity is the whole state computeStaging reads from it. A parts
+           hot-reload would break that -- a freed catalog's addresses get reused by the
+           next one and the cache goes silently stale. Mix a catalog epoch in then. */
         fnv::mix(h, (uint64_t)(uintptr_t)bp.def);
         fnv::mix(h, (uint64_t)(bp.parent + 1));
         fnv::mix(h, (uint64_t)bp.stage);
-        /* The ID, not just the shape: computeStaging resolves every fuel link by
-           looking its endpoint ids up among the parts (only for ships that author
-           links), so swapping the ids of two same-def parts can move a link across a
-           fuel barrier and change the rows. Loading design B over design A must
-           not show A's numbers -- so ids stay mixed in even for link-free ships,
-           where they cost a hash apiece and nothing else. */
+        /* The ID, not just the shape: computeStaging resolves every fuel link by looking
+           its endpoint ids up among the parts, so swapping the ids of two same-def parts
+           can move a link across a fuel barrier and change the rows. Ids stay mixed in
+           even for link-free ships, so loading design B never shows design A's numbers. */
         fnv::mixText(h, bp.id);
     }
     for(size_t k = 0; k < ship.fuelLinks.size(); k++) {
@@ -696,24 +572,16 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
     const size_t n = ship.parts.size();
     assert(seed.fuelKg.empty() || seed.fuelKg.size() == n);
     assert(seed.dryKg.empty() || seed.dryKg.size() == n);
-    /* One Sim for every pass (#963). The plan is recomputed ~755 times a flight and the
-       Sim is the biggest set of containers in the path -- parts, engines, child and
-       member tables, epoch marks, cached drain layers -- so letting it die at `return`
-       threw away exactly the capacity the next pass wanted. thread_local because the
-       cache is only sound if the resets in resetFor() pair with the epoch resets, and
-       only staging.cpp reads any of it; a per-Sim scratch held by Vehicle::stagedRows
-       would put the same bargain behind a public type for one caller. See resetFor()
-       for the field-by-field story of what survives and what cannot. */
+    /* One Sim for every pass (#963): the Sim is the biggest set of containers in the path, so
+       letting it die at `return` threw away the capacity the next pass wanted. thread_local
+       because the cache is only sound if the resets in resetFor() pair with the epoch ones. */
     static thread_local Sim sim;
     sim.resetFor(n);
     int minStage = ship.parts[0].stage;
     int maxStage = minStage;
-    /* A row per stage cut plus the last one: counted here so the rows vector is
-       reserved rather than doubled into place. A hint, not a bound the logic leans on
-       -- vector growth still works if the count is off. #1131 measured that chain at
-       819 allocations in 25 s of autopilot ascent and the reserve at 273 afterwards,
-       one per call, because Vehicle::stagedRows() re-runs this pass whenever a burn
-       moves the fuel figures its cache compares against. */
+    /* A row per stage cut plus the last one: counted here so the rows vector is reserved
+       rather than doubled into place. A hint, not a bound the logic leans on -- vector
+       growth still works if the count is off. */
     size_t nCuts = 0;
 
     bool burn[(int)ResourceType::Num];
@@ -726,22 +594,16 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
            the snapshot cannot be torn here (partitionFuelGroups asserts it too). */
         sp.parent = bp.parent;
         sp.stage = bp.stage;
-        /* The same wall rule flight uses (PartDef::isFuelBarrier). The parser
-           forces fuel_barrier on every decoupler and docking port (shipdef.cpp),
-           so spelling out `decoupler` here is a second rule free to drift (#292). */
+        /* The same wall rule flight uses (PartDef::isFuelBarrier). The parser forces
+           fuel_barrier on every decoupler and docking port (shipdef.cpp), so spelling
+           out `decoupler` here is a second rule free to drift (#292). */
         sp.isBarrier = (bp.def != nullptr) && bp.def->isFuelBarrier();
         sp.isDec = (bp.def != nullptr) && bp.def->decoupler;
         if(sp.isDec) { nCuts++; }
-        /* Written here rather than left to SimPart's defaults, because a Sim now rides
-           between passes (#963): resize() only value-initializes parts ADDED since the
-           last pass, so this slot still holds the previous ship's verdict. `alive` is
-           what kill() clears; dry, fuel, thrust and mdot are only assigned below for
-           parts that have a def (or qualify as engines), so a slot that carried mass
-           last pass must be zeroed BEFORE those tests, not after. `group` is the one
-           field NOT reset here: buildFuelGroups() writes every entry of it before
-           anything can read one, which is why removing this write changes no check in
-           the suite -- the mutation table says so rather than claiming a reset that is
-           not load-bearing. */
+        /* Written here, not left to SimPart's defaults: a Sim rides between passes (#963) and
+           resize() only value-initializes parts ADDED since the last one, so this slot still
+           holds the previous ship's verdict. Zeroed BEFORE the def tests below; `group` is the
+           one field NOT reset, buildFuelGroups() writing every entry before anything reads it. */
         sp.alive = true;
         sp.dry = 0.0;
         sp.fuel = 0.0;
@@ -749,9 +611,9 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
         sp.mdot = 0.0;
         if(bp.def != nullptr) {
             /* Seeded figures are already the ship's own accounting (a live part's
-               effectiveMass split by the burn mask), so they override the def's
-               rather than adjust it. Clamped at 0: a negative dry mass would make
-               the burn's ln(m0/m1) see a mass the sim never had. */
+               effectiveMass split by the burn mask), so they override the def's rather
+               than adjust it. Clamped at 0: a negative dry mass would make the burn's
+               ln(m0/m1) see a mass the sim never had. */
             sp.dry = std::max(0.0, seed.dryKg.empty() ? partDryMass(*bp.def, burn)
                                                       : seed.dryKg[i]);
             sp.fuel = std::max(0.0, seed.fuelKg.empty() ? partPropellantMass(*bp.def, burn)
@@ -770,25 +632,10 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
     rows.reserve(nCuts + 1);
     sim.buildChildren();   // the parent links are fixed by the snapshot (#520)
 
-    /* Resolving a fuel link means turning an authored part id into an index. The
-       std::map that used to do it held one node PER PART, built on every pass that has
-       any link at all: 975 of the 978 allocations a 1,060-part linked build pays, and
-       253 of 256 for its 268-part little brother (#963 measured; the same shape without
-       links costs 3). A sorted vector of string_views into the parts' own ids costs one
-       scratch buffer that is reused between passes and no node per part.
-       The rule that had to survive is WHICH part wins when an id is duplicated:
-       `idIndex[id] = i` over the parts in order left the LAST one, so the lookup uses
-       upper_bound and steps back one. That is only equivalent because the sort below
-       tie-breaks on the index -- std::sort is NOT stable, so ordering the ids alone
-       leaves a duplicate's position inside its block unspecified, and a 22-entry probe
-       of that version picked the FIRST duplicate: the opposite rule, and silently, since
-       it changes which fuel link crosses a barrier rather than crashing (#963's review).
-       With the tie-break the order is total, so the last entry of a block IS the highest
-       index. The loaders reject duplicate ids (shipdef.cpp), so this is a kept rule
-       rather than reachable state.
-       The views dangle between passes -- cleared before use, never read between calls,
-       like the other scratch here. A ship that authors no fuel link (every shipped hull
-       but heavy_asp and heavy_two) never sorts at all. */
+    /* Resolving a fuel link turns an authored part id into an index: a sorted vector of
+       string_views into the parts' own ids, one scratch buffer reused between passes (#963).
+       A duplicated id resolves to the LAST part, and only because the sort tie-breaks on the
+       index -- std::sort is not stable. The views dangle after the pass: cleared before use. */
     if(!ship.fuelLinks.empty()) {
         static thread_local std::vector<std::pair<std::string_view, int> > byId;
         byId.clear();
@@ -803,8 +650,7 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
                       const int c = a.first.compare(b.first);
                       return c < 0 || (c == 0 && a.second < b.second);
                   });
-        /* The last entry whose id equals `id`, or -1 if no part carries it. No capture:
-           byId is a static, not an automatic variable. */
+        /* The last entry whose id equals `id`, or -1. No capture: byId is a static. */
         auto findLast = [](const std::string &id) -> int {
             const std::string_view sv(id);
             auto hi = std::upper_bound(
@@ -832,16 +678,15 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
     auto refreshFuel = [&]() {
         sim.nGroups = buildFuelGroups(sim.parts);
         sim.rebuildMembers();
-        /* The group ids just changed, so the reachability marks are meaningless --
-           restart the epoch over the new group count (#536). */
+        /* Group ids just changed, so the reachability marks are meaningless: restart the
+           epoch over the new group count (#536). */
         sim.reachEpoch.assign((size_t)sim.nGroups, 0);
         sim.reachTick = 0;
         /* Group ids are dense, so the reverse-hop table is indexed rather than keyed
-           (#963). Grow only: resize() keeps each inner vector's capacity, which is what
-           the next pass's links want, and a mid-pass kill can leave the table wider
-           than the new numbering -- rows past nGroups are stale, and nothing reads them
-           because every index the walk can form is below nGroups. The entries it CAN
-           reach are exactly the ones cleared here. */
+           (#963). Grow only: resize() keeps each inner vector's capacity, and a mid-pass
+           kill can leave the table wider than the new numbering -- rows past nGroups are
+           stale and nothing reads them, since every index the walk can form is below
+           nGroups. The entries it CAN reach are exactly the ones cleared here. */
         if(sim.revOf.size() < (size_t)sim.nGroups) { sim.revOf.resize((size_t)sim.nGroups); }
         for(int g = 0; g < sim.nGroups; g++) { sim.revOf[(size_t)g].clear(); }
         for(size_t k = 0; k < sim.linkRefs.size(); k++) {
@@ -851,10 +696,9 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
             if(a < 0 || b < 0 || a == b) { continue; }
             sim.revOf[(size_t)b].push_back(a);
         }
-        /* The layers follow the groups, so every cached set is stale. Bump the
-           generation instead of clearing: the FuelLayers keep their capacity, which is the
-           half of the win (#963). An entry that survived a counter wrap would be read
-           as THIS numbering's, i.e. a silently wrong plan, hence the assert. */
+        /* The layers follow the groups, so every cached set is stale. Bump the generation
+           instead of clearing: the FuelLayers keep their capacity (#963). An entry that
+           survived a counter wrap would read as THIS numbering's -- hence the assert. */
         ++sim.layersEpoch;
         assert(sim.layersEpoch != 0);
         if(sim.layersOf.size() < (size_t)sim.nGroups) { sim.layersOf.resize((size_t)sim.nGroups); }
@@ -879,33 +723,24 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
         }
     }
 
-    /* Walk the stage NUMBERS that exist rather than every integer between the highest
-       and the lowest (#517). An index no part carries can only produce an empty drop
-       set and no engine to light, so skipping it cannot change a row -- but visiting
-       it was not free: the drop walk scans every part looking for a decoupler on that
-       label, so the dense loop billed the SPAN between the highest and lowest labels
-       instead of the number of labels. (#520 later took the per-call child-map
-       rebuild out of that scan; the scan itself remains.) Measured on a 51-part
-       probe, best of 5: 35 us with its labels in 1..6, 19.4 ms once one part carries
-       10000, 60.8 ms once it carries 30000; walked sparse, all three cost 35-39 us.
-       (Labels past kMaxStage are unreachable through the loaders, but the pass should
-       not care.) Stage numbers are labels, so a ship numbered 1 and 9000 now costs
-       what a ship numbered 1 and 2 costs. */
+    /* Walk the stage NUMBERS that exist rather than every integer between the highest and
+       the lowest (#517): an index no part carries can only produce an empty drop set and
+       no engine to light, and visiting it was not free -- the drop walk scans every part
+       for a decoupler on that label, so a dense loop bills the SPAN, not the label count.
+       A ship numbered 1 and 9000 must cost what a ship numbered 1 and 2 costs. */
     sim.stageLabels.reserve(n);   // free after the first pass; capacity rides along (#963)
     for(size_t i = 0; i < n; i++) { sim.stageLabels.push_back(sim.parts[i].stage); }
     std::sort(sim.stageLabels.begin(), sim.stageLabels.end());
     sim.stageLabels.erase(std::unique(sim.stageLabels.begin(), sim.stageLabels.end()),
                           sim.stageLabels.end());
-    /* The whole equivalence argument is that these are minStage/maxStage's only
-       members, visited in the same order the dense loop visited its integers. */
+    /* These are minStage/maxStage's only members, visited in the order the walk visits them. */
     assert(sim.stageLabels.size() >= 1 && sim.stageLabels.front() == minStage
            && sim.stageLabels.back() == maxStage);
 
-    /* Reused across the label loop, which is the only reason they are cheap: one drop
-       list and one pair of burn buffers per PASS, not per label (#963) -- and on the Sim,
-       which is what keeps that capacity between passes too. `dropList` is dead by the
-       time the next label refills it: kill() reads it and refreshFuel() runs before the
-       loop turns over. */
+    /* Reused across the label loop, which is the only reason they are cheap: one drop list
+       and one pair of burn buffers per PASS, not per label (#963) -- and on the Sim, which
+       keeps that capacity between passes too. `dropList` is dead by the time the next label
+       refills it: kill() reads it and refreshFuel() runs before the loop turns over. */
     std::vector<int> &drop = sim.dropList;
     std::vector<double> &burnRate = sim.burnRate;
     std::vector<double> &burnRatio = sim.burnRatio;
@@ -924,15 +759,10 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
             }
         }
 
-        /* Aliveness of the drop list is decided in droppedAt(), not here, and its two
-           tests are not equal. Seeding on ALIVE decouplers (a decoupler an earlier
-           separation took must not start a walk) is load-bearing: delete it and
-           test_a_separation_does_not_relist_an_already_dead_subtree fails. Listing only
-           ALIVE parts states the vector's contract -- a dead part is already a wall in
-           buildFuelGroups (group -1), its links are out of revLinks, and totalMass and
-           kill skip it, so no row can tell. It stays so that everything reading `drop`
-           reads only parts the separation really takes. #537: this used to be a second
-           filter HERE, over the returned vector, and the two copies hid each other. */
+        /* Aliveness of the drop list is decided in droppedAt(), not here, and its two tests
+           are not equal: seeding on ALIVE decouplers is load-bearing -- delete it and
+           test_a_separation_does_not_relist_an_already_dead_subtree fails. Listing only ALIVE
+           parts states the vector's contract: readers of `drop` see only what is taken. */
         sim.droppedAt(s, drop);
 
         // A stage that separates nothing and is not the last only lights
@@ -940,13 +770,10 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
         const bool isFinal = (s == minStage);
         if(!isFinal && drop.empty()) { continue; }
 
-        /* Reachability for the period, stamped once per burn (#538): drainableIn used to
-           re-walk every lit engine's drain layers on every call, and it is called once
-           per BURN STEP. Below the lighting above, because marking first marks the
+        /* Reachability for the period, stamped once per burn (#538): drainableIn is called
+           once per BURN STEP. Below the lighting above, because marking first marks the
            previous period's lit set; below the no-drop `continue`, because a label that
-           separates nothing never calls drainableIn -- the drainAll test short-circuits
-           on !row.drops and the burn uses anyFuel(); droppedAt() (between the two) reads
-           neither the lit set nor the groups. */
+           separates nothing never calls drainableIn. */
         sim.markReachable();
 
         StageRow row;
@@ -963,22 +790,10 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
         runBurn(sim, g, drainAll, drop, burn, burnRate, burnRatio);
         row.engines = sim.litRocketCount();   // the lit set THIS row opens with (#529)
 
-        /* A separation on the LOWEST label does not end the accounting (#529). The period
-           above stops when the DROP set runs dry, which is right for every label but this
-           one: no later label exists to bill what survived that separation, so a decoupler
-           at minStage deletes the survivor's burn from the plan -- the row keeps a number,
-           just a much too small one, and its mass column agrees with the lie. 1 is the
-           DEFAULT label (the VAB stage box takes 1..10000 and starts there), so the common
-           trigger is a hull nobody has staged at all.
-           So the last period is "separate, then burn what is still aboard", folded into the
-           SAME row: rows are stage LABELS, and this hull has one. That also changes what
-           massEnd means for this shape alone -- it is now the mass AFTER the separation the
-           row performs, because there is no later row left to report what remained. Every
-           other row keeps the old shape: massEnd pre-drop, the next row's massStart carries
-           the drop.
-           The follow-on period is unconditional rather than guarded on "fuel left": runBurn's
-           ready() already answers that, and an unconditional kill-then-drain is what keeps
-           this row's massEnd meaning one thing for every separating final label. */
+        /* A separation on the LOWEST label does not end the accounting (#529): the period above
+           stops when the DROP set runs dry, but no later label exists to bill what survived, so
+           the last period is "separate, then burn what is still aboard" folded into the SAME
+           row -- rows are stage LABELS. massEnd for this shape alone is post-separation. */
         bool finalDrop = false;
         if(isFinal && !drainAll) {
             sim.kill(drop);
@@ -987,9 +802,9 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
             BurnAcc rest;
             runBurn(sim, g, true, drop, rest, burnRate, burnRatio);
             burn.dv += rest.dv;
-            /* TWR of the whole stage: the worst ratio either half flies, and the best. The
+            /* TWR of the whole stage: the worst and the best ratio either half flies. The
                second half ignites lighter but with fewer engines, so its opening sample can
-               be the stage's worst ratio -- which is the number a pilot wants under min. */
+               be the stage's worst ratio -- the number a pilot wants under min. */
             if(rest.anyTWR) {
                 if(!burn.anyTWR) {
                     burn.minTWR = rest.minTWR;
@@ -1014,10 +829,9 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
         }
     }
 
-    /* The reserve hint is checkable, so check it: a row appears only at a label that
-       cuts something (the `drop.empty()` skip above) or at the final one, so the row
-       count can never pass the cut count by more than one. A wrong nCuts costs bytes,
-       not correctness -- this is what makes "it is a hint" a claim with a guard. */
+    /* A row appears only at a label that cuts something (the `drop.empty()` skip above) or
+       at the final one, so the row count can never pass the cut count by more than one. A
+       wrong nCuts costs bytes, not correctness -- this is the guard on "it is a hint". */
     assert(rows.size() <= nCuts + 1);
 
     /* markReachable()'s assert cannot see a bookkeeping slip in the last period's kill(),
@@ -1027,31 +841,15 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
     return rows;
 }
 
-/* What a build's authored labels DO, as opposed to what computeStaging says they COST.
-
-   Everything here is about the press counter, because a press is the only thing that ever
-   reads a label. finalize() starts the counter at the highest label the parts carry and
-   advanceStage() steps it down ONE integer per press (vehicle.cpp:2458, :3128), so the
-   presses a ship can make are the integers hi, hi-1, ... lo+1: a decoupler or chute fires on
-   the press that stands at its label (the == tests at :5573 and :3136), and an engine is
-   thrusting from the moment the counter comes down to its label and stays lit (:6451, lit
-   here by the same test at the max label). Nothing anywhere compares a label to a height --
-   a big label is first in order, not late (pinned by test_a_stage_label_is_order_not_height)
-   -- but a wide ladder is presses the player or the ascent law has to spend, which is #1018.
-
-   Deliberately warn-only. A refuse today would mostly punish content: --fleet-report prints
-   both counts live, and on today's catalogue it calls 6 of 42 hulls GROUNDED and 30 of the 42
-   are "testship" fixtures hidden from the picker (#950). The one rule that could become a
-   refuse is the root-part decoupler: it can never
-   split, and game.cpp already refuses it at the press and spends the label anyway (#541), so
-   the launch is not ruined -- but once #1011's window shows the part, a refuse there is the
-   better answer, and it is noted rather than decided here. */
+/* What a build's authored labels DO, as opposed to what computeStaging says they COST: a label
+   is order, not height (pinned by test_a_stage_label_is_order_not_height), and a wide ladder is
+   presses the ascent law has to spend (#1018). Warn-only by design -- a refuse would mostly
+   punish content; the root-part decoupler is the one shape that could become one. */
 std::vector<StagingLabel> stagingLabels(const BuildShip &ship) {
     /* Fewer entries than parts, ascending by label. A sorted vector probed in place beats a
-       map here: this runs on an editor edit and in an offline report, never per tick, and the
-       label count is small enough that the probe is a handful of compares. Pushing the index
-       rather than the part keeps the build's parent-before-child order inside a group, which
-       is what makes reading a group read like the rocket. */
+       map here: this runs on an editor edit and in an offline report, never per tick. Pushing
+       the index rather than the part keeps the build's parent-before-child order inside a
+       group, which is what makes reading a group read like the rocket. */
     std::vector<StagingLabel> labels;
     for(size_t i = 0; i < ship.parts.size(); i++) {
         const BuildPart &p = ship.parts[i];
@@ -1063,10 +861,9 @@ std::vector<StagingLabel> stagingLabels(const BuildShip &ship) {
         }
         it->parts.push_back((int)i);
         /* No null-def guard: stageRoles() answers 0 for a null def (shipdef.h:729), and a
-           part with no def still rides a label -- it just answers to nothing, which is
-           exactly what the group's `responds` is for. Labels themselves are 1..kMaxStage
-           for anything the loader or the VAB produces (shipdef.cpp:1192-1201 refuses the
-           rest), so the group edges need no clamping here. */
+           part with no def still rides a label -- it just answers to nothing, which is what
+           the group's `responds` is for. Labels are 1..kMaxStage for anything the loader or
+           the VAB produces, so the group edges need no clamping here. */
         it->responds |= stageRoles(p.def);
     }
     return labels;
@@ -1083,8 +880,8 @@ std::string stagingPressNote(int lo, int hi, int stage) {
 /* The parts under each part, keyed by index. A BuildShip is one tree for anything the loader
    produces (shipdef.cpp:1023 defaults a part's parent to the entry before it) but a forest in
    principle -- graftTree/detachSubtree hand out one-root views, the VAB grafts a loaded hull
-   into a bigger build, and tests build stacks directly -- so an out-of-range parent is simply
-   no edge, which is what makes a parentless part a root. */
+   into a bigger build, tests build stacks directly -- so an out-of-range parent is simply no
+   edge, which is what makes a parentless part a root. */
 static void childIndex(const BuildShip &ship, std::vector<std::vector<int>> &children) {
     const size_t n = ship.parts.size();
     children.assign(n, {});
@@ -1098,11 +895,9 @@ static void childIndex(const BuildShip &ship, std::vector<std::vector<int>> &chi
 /* Every part in parent-before-child order, entering from each part no edge points at. The
    GRAPH decides who hangs off whom, not the part index: an index pass would quietly call a
    part a root because its parent happens to sit later in the list, and the answer would then
-   disagree with the drop walk (Vehicle::droppedPartsAtStage walks this same graph). Each part
-   has one parent field, so each is pushed once and `order` holds each reachable part exactly
-   once. A part the walk never reaches sits on a parent chain that loops -- a self-parent, or
-   two parts parenting each other -- and is left out, which is how both callers spot one. The
-   stack is a vector rather than recursion because a 10000-deep chain is legal here. */
+   disagree with the drop walk (Vehicle::droppedPartsAtStage walks this same graph). A part
+   the walk never reaches sits on a parent chain that loops and is left out, which is how both
+   callers spot one. An explicit stack, not recursion: chain depth is unbounded. */
 static void treeOrder(const std::vector<std::vector<int>> &children, std::vector<int> &order,
                       std::vector<int> *depth) {
     const size_t n = children.size();
@@ -1130,8 +925,7 @@ static void treeOrder(const std::vector<std::vector<int>> &children, std::vector
 /* Parts under each part, itself included, filled by reading that order back-to-front. 0 marks
    a part the order never reached. This is what a decoupler's press takes: the press drops the
    decoupler WITH its stage (Vehicle::droppedPartsAtStage), so the subtree is rooted at the
-   decoupler. validateStaging's rule 3 and autoStage's refusal both ask the question the
-   extract itself asks (vehicle.cpp:5803-5810), so they read one shared definition. */
+   decoupler. validateStaging's rule 3 and autoStage's refusal read this one definition. */
 static void subtreeSizes(const std::vector<int> &order,
                          const std::vector<std::vector<int>> &children,
                          std::vector<size_t> &sizes) {
@@ -1144,9 +938,8 @@ static void subtreeSizes(const std::vector<int> &order,
     }
 }
 
-/* The grouping-taking form is static: the one reader that already had the groups on hand
-   was the VAB's staging window, and #1022 turned that window into a ladder that never calls
-   the checker. Anyone else asks the question cold, through the public entry below. */
+/* Static: the only caller that already has the groups on hand is validateStaging below;
+   anyone else asks the question cold, through the public entry in staging.h. */
 static void validateStagingGroups(const BuildShip &ship,
                                   const std::vector<StagingLabel> &labels,
                                   std::vector<std::string> &warns);
@@ -1164,22 +957,14 @@ static void validateStagingGroups(const BuildShip &ship,
     const int lo = labels.front().stage, hi = labels.back().stage;
     const int presses = hi > lo ? hi - lo : 0;
 
-    /* 1. Presses that do nothing: a label no part carries (a gap), or a label carried only by
-       parts that answer to nothing. Both cost a press, and #517's "a gap costs nothing" is
-       only about the preview's cost -- see #1018 for what the presses cost in flight. Listed
-       to a cap so a 1..10000 ladder cannot print 9998 lines. */
+    /* 1. Presses that do nothing: a label no part carries (a gap), or a label carried only
+       by parts that answer to nothing. Both cost a press: #517's "a gap costs nothing" is only
+       about the preview's cost. Both lists are capped so a huge ladder prints a few lines. */
     if(presses > 0) {
-        /* Two shapes of dead press, and they want different cures, so they are counted apart:
-           an integer NO PART carries (a gap in the ladder -- the author skipped a number), and
-           a label carried only by parts that answer to nothing (the author meant something
-           there and picked parts that do not respond). Runs of the first are compressed: a
-           ladder numbered 2..300 has 299 of them, and what a reader needs is the shape. */
-        /* Read the gaps off the labels that EXIST, not off a walk over every integer between
-           lo and hi. #517 deleted that walk from computeStaging for the same reason (#695's
-           10000-label ship), and it is also where the ranges went wrong: an integer walk left
-           a run open across a label that DOES carry parts, so a ship labelled 1/3/7 printed
-           "no part carries 2-6" and told the author to fix a label that was already right.
-           Two carried labels a < b with b > a + 1 delimit exactly one run, a + 1 .. b - 1. */
+        /* The two shapes want different cures, so they are counted apart; runs of a gap are
+           compressed because a reader needs the shape. Gaps are read off the labels that EXIST,
+           not off a walk over every integer between lo and hi: two carried labels a < b with
+           b > a + 1 delimit exactly one run, a + 1 .. b - 1. */
         constexpr int kRuns = 4;      // gap runs listed before "..."
         int gapCount = 0, gapRuns = 0;
         std::string gapText;
@@ -1225,19 +1010,13 @@ static void validateStagingGroups(const BuildShip &ship,
 
     /* 2. A DECOUPLER riding the LOWEST label of a multi-label ship. The press acts at the
        counter's current value and only THEN steps, so a ladder hi..lo spends its advancing
-       presses at hi, hi-1, ... lo+1 and the label at lo waits for one more press that no longer
-       moves anything. The player can still make that press; the ascent law cannot -- guidance
-       presses only while stagesLeft() > 0 (guidance.cpp:336-339) and stageIsDue() refuses to say
-       a stage is due there (vehicle.cpp:6373). So this is "the autopilot stops one short", not
-       "can never fire": flown by hand it works, flown by the law the stage below rides along.
+       presses at hi..lo+1 and the label at lo waits for one more: the player can make that
+       press, the ascent law cannot (guidance.cpp:336-339) -- "stops one short", not "never". */
 
-       A CHUTE on the floor label is deliberately NOT a warning. The chute is the part you want
-       at the end of the sequence, deployChutes fires at whatever label stands (game.cpp:2640),
-       and a human pressing once past the ladder to cut the chutes is normal play -- a
-       capsule-and-booster ship with the chute on the capsule's label is the correct way to
-       author it, and an orange verdict on correct work trains the player to ignore the window.
-       A single-label ship (hi == lo) is skipped for the same reason: there the FIRST press
-       stands on that label. #529 covers the preview side, where lo is the final period. */
+    /* A CHUTE on the floor label is deliberately NOT a warning: deployChutes fires at whatever
+       label stands (game.cpp:2640), and pressing once past the ladder to cut chutes is normal
+       play -- an orange verdict on correct work trains the player to ignore the window. A
+       single-label ship (hi == lo) is skipped for the same reason: the FIRST press stands there. */
     if(hi > lo) {
         for(const StagingLabel &l : labels) {
             if(l.stage != lo || !(l.responds & (unsigned)StageRole::Decoupler)) { continue; }
@@ -1249,19 +1028,10 @@ static void validateStagingGroups(const BuildShip &ship,
         }
     }
 
-    /* 3. A decoupler whose side is the WHOLE ship. extractSubtreeAsShip refuses exactly that
-       (droppedSet.size() == parts.size(), vehicle.cpp:5803-5810) while the press still steps
-       the counter, so the label is spent and the part is inert for the rest of the flight
-       (#541, e2e 541-booster-root-decoupler).
-
-       Count the side instead of asking "does it have a parent". They agree for every loaded
-       ship -- shipdef.cpp:1024 defaults a part's parent to the entry before it, so a file is
-       one tree and a --stage-dump of the fleet shows exactly one root row -- but a BuildShip is
-       a forest in principle (graftTree/detachSubtree hand out one-root views, the VAB grafts a
-       loaded hull into a bigger build, and tests build stacks directly), and the question that
-       stays true there is the one the extract asks: does THIS decoupler's side reach every
-       part? Counting also keeps the checker and the press from drifting apart, which is what
-       vehicle.cpp:5808's assert is for. */
+    /* 3. A decoupler whose side is the WHOLE ship: extractSubtreeAsShip refuses exactly that
+       while the press still steps the counter, so the label is spent and the part is inert for
+       the rest of the flight (#541, e2e 541-booster-root-decoupler). Counting the side rather
+       than asking "has a parent" is the question that stays true of a forest-shaped BuildShip. */
     {
         const size_t n = ship.parts.size();
         std::vector<std::vector<int>> children;
@@ -1272,9 +1042,8 @@ static void validateStagingGroups(const BuildShip &ship,
         subtreeSizes(order, children, sizes);
         if(order.size() != n) {
             /* A part no walk reaches is on a chain that loops, so nothing can ever separate
-               it. No writer produces one today (shipdef.cpp:1021-1038 requires a parent that
-               is already defined), and tests build self-parented shapes for other functions,
-               so say it in words rather than assert -- the shipped binary asserts. */
+               it. No writer produces one today, so say it in words rather than assert -- the
+               shipped binary asserts. */
             std::snprintf(buf, sizeof buf,
                           "warn: %d part(s) sit on a parent chain that loops -- nothing can "
                           "separate them", (int)(n - order.size()));
@@ -1294,35 +1063,10 @@ static void validateStagingGroups(const BuildShip &ship,
     }
 }
 
-/* Fuel link staging (#1031): rank every cut by the fuel its released stage still has to
-   supply, so the ladder can run the order the links say rather than the order the part tree
-   guesses. The rank of a cut is the FURTHEST leg out of its subtree: the maximum hop over the
-   fuel groups the stage releases to any engine OUTSIDE the stage. A serial stage burns its own
-   fuel, so its engines are inside and contribute nothing -- it ranks 0 and orders among the
-   other 0s by tree depth, exactly as it does with the switch off. A stage that feeds nothing
-   outside itself likewise ranks 0.
-
-   The hops are the ones flight drains through (rev = "who feeds whom", hop = link hops from the
-   engine's group), which is the whole argument for offering this: measured over res/ships, the
-   two hulls that carry links have their authors' cut numbers ALREADY equal to these ranks
-   (heavy_asp's chains sit 3/2/1 hops from engine_central and are authored 6/5/4; heavy_two's two
-   boosters share one hop and share one label), so the rule is derived rather than invented.
-
-   Furthest-leg is a PROXY for the drain order, not the drain order, and a stage that carries
-   other cut stages shows the difference: its rank counts fuel a nested cut will already have
-   thrown away, which delays cuts that should go earlier and drags their dry mass through the
-   biggest burn (measured on a 12-part stack: 1197 m/s ranked this way against 1284 with the
-   switch off and 1348 hand-numbered to the drain layers). On the two shipped hulls every cut
-   subtree holds one fuel group, so furthest and nearest coincide and nothing ships wrong today.
-   The quantity fuelgraph's "furthest layer drains first" actually implies is WHEN THE RELEASED
-   STAGE RUNS DRY -- a nearest-leg answer once nested cuts have taken their groups out -- and
-   that subtraction is a decision, not a tweak, so it is filed rather than guessed here. That a
-   containment clamp has to fire at all on those shapes is a symptom of the same thing.
-
-   Cost is one partition, one BFS per ENGINE FUEL GROUP (engines sharing a group see the same
-   chain), and O(1) subtree tests -- measured 0.08 ms at 482 parts, 0.68 ms at 1986 and 1.03 ms
-   at 3986, against 0.58 ms with the switch off. Marking each cut's subtree instead cost 6.3 ms
-   at 3986: the same quadratic this file already removed from the containment walks. */
+/* Fuel link staging (#1031): rank every cut by the fuel its released stage still has to supply,
+   so the ladder runs the order the links say rather than the order the part tree guesses. A cut's
+   rank is the FURTHEST leg out of its subtree -- the maximum hop over the fuel groups it releases
+   to any engine OUTSIDE it; a serial stage ranks 0 and orders by depth, as with the switch off. */
 static void fuelCutRanks(const BuildShip &ship, const std::vector<int> &order,
                          const std::vector<size_t> &sizes,
                          const std::vector<char> &isDec, const std::vector<char> &isEng,
@@ -1341,9 +1085,8 @@ static void fuelCutRanks(const BuildShip &ship, const std::vector<int> &order,
         return r <= p && p < r + (int)sizes[(size_t)root];
     };
 
-    /* The one wall rule (shipdef.h, #292): a fuel group is a stretch of tree a link can pour
-       across, and a decoupler is a wall -- which is precisely the boundary a cut releases, so
-       groups are the units this question is asked in. */
+    /* The one wall rule (shipdef.h, #292): a decoupler is a wall, which is precisely the
+       boundary a cut releases, so groups are the units this question is asked in. */
     std::vector<int> par(n);
     std::vector<bool> wall(n);
     for(size_t i = 0; i < n; i++) {
@@ -1351,8 +1094,8 @@ static void fuelCutRanks(const BuildShip &ship, const std::vector<int> &order,
         wall[i] = ship.parts[i].def != nullptr && ship.parts[i].def->isFuelBarrier();
         /* A group is a CONNECTED tree stretch, so it cannot straddle a cut as long as every cut
            is a wall -- and the parser forces fuel_barrier wherever it sees a decoupler
-           (shipdef.cpp:664). Everything below asks the inside/outside question per group rather
-           than per part, so a decoupler that was not a wall would quietly rank the wrong cuts. */
+           (shipdef.cpp:664). Everything below asks the inside/outside question per GROUP, so a
+           decoupler that was not a wall would quietly rank the wrong cuts. */
         assert(!isDec[i] || wall[i]);
     }
     std::vector<int> group;
@@ -1444,23 +1187,22 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
     std::vector<size_t> sizes;
     subtreeSizes(order, children, sizes);
 
-    /* authored[] is the numbering the plan reads as INTENT: the build's own, or -- under Stage
-       from scratch -- a pretend fresh build's, which is how that mode stands the authored cut
-       order, the pad-lit pin and the engine-order refusal down together (#1035). It is NOT a
-       snapshot of the ship. The build's real labels are read in exactly two more places: the
-       "would now light apart" count, which is a claim about the build, and the write loop that
-       records what each part was so Undo can put it back. */
+    /* authored[] is the numbering the plan reads as INTENT: the build's own, or -- under
+       Stage from scratch -- a pretend fresh build's, which is how that mode stands the
+       authored cut order, the pad-lit pin and the engine-order refusal down together (#1035).
+       It is NOT a snapshot of the ship. The build's real labels are read in exactly two more
+       places: the "would now light apart" count, and the write loop that records what each
+       part was so Undo can put it back. */
     std::vector<int> authored(n);
     std::vector<char> isDec(n, 0), isEng(n, 0), isChute(n, 0);
     std::vector<int> decs;
     for(size_t i = 0; i < n; i++) {
         /* "Stage from scratch" (#1035) is implemented HERE and nowhere else: a build the player
-           has just placed carries 1 on every part, so reading 1 everywhere is exactly "ignore the
-           numbers on the ship". The authored cut order, the pad-lit pin and the engine-order
-           refusal all hang off authored[], so they stand down together rather than each needing
-           their own exemption -- and there is no fourth thing later that quietly keeps reading the
-           real labels. What gets WRITTEN comes from the tree; plan.changes still reports the
-           build's real values, so Undo still puts the replaced numbers back. */
+           has just placed carries 1 on every part, so reading 1 everywhere is exactly "ignore
+           the numbers on the ship". The authored cut order, the pad-lit pin and the
+           engine-order refusal all hang off authored[], so they stand down together rather
+           than each needing their own exemption. What gets WRITTEN comes from the tree;
+           plan.changes still reports the build's real values, so Undo puts them back. */
         authored[i] = fromScratch ? 1 : ship.parts[i].stage;
         const unsigned roles = stageRoles(ship.parts[i].def);
         if(roles & (unsigned)StageRole::Decoupler) { isDec[i] = 1; decs.push_back((int)i); }
@@ -1470,10 +1212,8 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
 
     if(order.size() != n) {
         /* Parts on a chain that loops were skipped by the walk, so any label here would be a
-           guess about a stack that cannot be read. Said rather than asserted: the shipped
-           binary asserts, and a self-parented BuildShip is a shape the test suite builds for
-           other functions -- no loader produces one (shipdef.cpp:1021-1038 requires a parent
-           that is already defined), but autoStage now sits behind a mouse button (#1012). */
+           guess about a stack that cannot be read. Said rather than asserted: no loader
+           produces one, but autoStage now sits behind a mouse button (#1012). */
         std::snprintf(buf, sizeof buf,
                       "refuse: %d part(s) sit on a parent chain that loops -- the stack cannot "
                       "be read, let alone numbered", (int)(n - order.size()));
@@ -1482,10 +1222,10 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
     }
 
     if(decs.empty()) {
-        /* One label, and the checker has nothing to say about it. Assigning anything else
+        /* One label, and the checker has nothing to say about it: assigning anything else
            would invent presses that separate nothing. The kind is named because it is the
-           refusal a short banner would get WRONG: nothing is broken here, the ship is a
-           single stage, and this is 28 of the 35 shipped hulls (--fleet-report). */
+           refusal a short banner would get WRONG -- nothing is broken, the ship is a single
+           stage. */
         std::snprintf(buf, sizeof buf,
                       "refuse: no decoupler in the build -- one label is the answer, so there "
                       "is nothing to assign");
@@ -1507,32 +1247,15 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         return plan;
     }
 
-    /* Which cut fires first is not only a question about the tree (#1020) -- the rule is in
-       staging.h -- and two parts of it are worth the WHY here.
-
-       The author's number beats the tree's depth where EVERY cut carries one: heavy_asp's six
-       radial boosters hang at ONE tree depth and are authored 6/5/4 so opposite pairs drop
-       together as the fuel chain empties, and a depth-only sort loses that. EVERY, deliberately:
-       a placed part sits at the default label 1 until the player types over it, so a
-       half-numbered set has no order to keep and one untouched cut sends the ladder back to depth
-       -- which is also where the numbers are least trustworthy, having been typed before the edit
-       that made the ladder incomplete.
-
-       And no cut may fire AFTER a cut inside it: the press that separates an outer cut takes its
-       whole subtree, inner cut included (Vehicle::droppedPartsAtStage), so an authored order that
-       runs the other way across such a pair is a sequence the stack cannot fly. The outer number
-       is read down to the inner one, and the depth tie-break then puts the inner cut on the
-       higher label -- the only order that works. Reported, not fixed silently. Labels run dense
-       from hi down to 2, so the floor, 1, is never a cut (#1010 rule 2 made structural) and there
-       are no gaps (rule 1's gap check can never fire); dense is also how a stray 9 in the middle
-       of a ladder stops being seven dead presses (#1023). */
+    /* The rule is in staging.h; the WHY for its two halves is here: the author's number beats tree
+       depth where EVERY cut carries one, and no cut may fire AFTER a cut inside it -- the press that
+       separates an outer cut takes its whole subtree, inner cut included. Reported, not fixed. */
     bool authoredCuts = true;
     for(int d : decs) { if(authored[d] <= 1) { authoredCuts = false; break; } }
     /* nearDec[p] = the nearest decoupler at or above p, read in the same parent-before-child
-       order the label walk below uses. The containment clamp and the containment assert then cost
-       one step per part rather than a chain walk per cut: on a stack of serial cuts the walk
-       version is quadratic (measured: 4001 parts with a cut every other part, 16 ms for the two
-       walks against 0.29 ms at 501), and a hull only stays this big until the game scales up. */
+       order the label walk below uses. The containment clamp and the containment assert then
+       cost one step per part rather than a chain walk per cut, which is quadratic on a stack
+       of serial cuts. */
     std::vector<int> nearDec(n, -1);
     for(int p : order) {
         const int par = ship.parts[(size_t)p].parent;
@@ -1555,15 +1278,9 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         }
         for(int d : decs) { if(cutAuth[d] != authored[d]) { swallowed++; } }   // per cut, not per pair
     }
-    /* Fuel link staging (#1031), when the player asked for it -- and only where the ladder has
-       no order of its own. A number the player typed beats the chain's inference, exactly as it
-       beats tree depth (#1020): ranking ABOVE a typed number strands fuel the author meant to
-       burn, splits a ring the author deliberately left on one label, and can tip the engine-order
-       guard below into a refusal the player cannot trace back to a checkbox (measured: authored
-       6 on a rank-0 cut and 2 on a rank-2 cut comes out 6-on-the-last-press, and Auto-stage then
-       refuses the ship). So a fully-numbered ladder keeps its order and the switch says so; where
-       the chain earns its keep is the shape a player builds and never numbers, which is most of
-       what a VAB asparagus is. */
+    /* Fuel link staging (#1031), when the player asked for it -- and only where the ladder has no
+       order of its own: a typed number beats the chain's inference exactly as it beats tree depth,
+       so ranking above one would strand fuel and split a ring the author left together. */
     const bool rankCuts = fuelStaging && !authoredCuts;
     std::vector<int> fuelRank(n, 0), chainRank;
     int fuelRanked = 0;
@@ -1617,11 +1334,11 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         decLabel[cuts[j]] = hi - (int)rung;
     }
 
-    /* Every other part takes the label of the decoupler that separates it, which is the
-       nearest one walking up its parent chain. Reading the walk's ORDER makes that one pass
-       and correct whatever order the parts happen to be in: a parent is always earlier in
-       `order` than its child, which an index pass can only assume. A part with no decoupler
-       above it lands on the floor, with the hull it stays on to the end. */
+    /* Every other part takes the label of the decoupler that separates it, the nearest one
+       walking up its parent chain. Reading the walk's ORDER makes that one pass and correct
+       whatever order the parts happen to be in: a parent is always earlier in `order` than its
+       child, which an index pass can only assume. A part with no decoupler above it lands on
+       the floor, with the hull it stays on to the end. */
     std::vector<int> label(n, 1);
     int floorParts = 0;
     for(int p : order) {
@@ -1635,19 +1352,18 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         /* And a cut never rides a press inside its own ancestor's: pressing the ancestor would
            take the cut with it, leaving a label that answers to nothing in flight while the
            ladder says it does (#1020). Depth orders this for free; authored numbers have to be
-           clamped to, which is what the cutAuth pass above is. The nearest cut is enough to
-           check: the relation is transitive along the chain of nearest-cut links, and every link
-           gets checked by the cut at its foot. */
+           clamped to it, which is the cutAuth pass above. The nearest cut is enough to check:
+           the relation is transitive along the chain, and every link is checked by the cut at
+           its foot. */
         const int par = ship.parts[(size_t)d].parent;
         const int a = (par >= 0 && (size_t)par < n) ? nearDec[(size_t)par] : -1;
         assert(a < 0 || label[d] >= label[a]);
     }
     if(!floorParts) {
-        /* Every root is a decoupler, so no part would carry label 1 and the LOWEST label in
-           the build would be a cut -- which is what #1010 rule 2 reports, the counter never
-           standing there. A plan that applies must leave the checker with nothing to say, so
-           this shape is refused rather than numbered into a ship whose bottom cut needs a
-           press past the ladder. */
+        /* Every root is a decoupler, so no part would carry label 1 and the LOWEST label in the
+           build would be a cut -- what #1010 rule 2 reports, the counter never standing there.
+           A plan that applies must leave the checker with nothing to say, so this shape is
+           refused rather than numbered. */
         std::snprintf(buf, sizeof buf,
                       "refuse: every root of this build is a decoupler, so the lowest label "
                       "would carry a cut -- the counter never stands there (#1010 rule 2)");
@@ -1655,29 +1371,17 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         return plan;
     }
 
-    /* The tree says WHO separates and nothing about WHEN an engine was meant to light: an
-       engine lights when the counter steps down onto its label (vehicle.cpp:6451), so its
-       label IS its ignition. Where the build ordered two engines -- distinct labels -- that
-       order is authored intent, and if the tree implies the opposite the two readings of the
-       build disagree, so autoStage steps back rather than choose. Engines the build labelled
-       the same carry no order to keep: that is the default a placed part gets, not a
-       statement, and refusing on it would refuse every stack straight out of the VAB. What
-       the plan does to them is reported below instead. */
+    /* The tree says WHO separates and nothing about WHEN an engine was meant to light: an engine
+       lights when the counter steps down onto its label (vehicle.cpp:6451), so its label IS its
+       ignition. Two engines the build put on DISTINCT labels are authored intent -- if the tree
+       implies the opposite, autoStage steps back rather than choose. */
     std::vector<int> engs;
     for(size_t i = 0; i < n; i++) { if(isEng[i]) { engs.push_back((int)i); } }
 
-    /* An engine the build lights FROM THE PAD stays lit at the pad (#1020). The tree says when
-       a part FALLS and never when an engine STARTS, and those are two different rockets:
-       heavy_asp lights 'engine_central' at its top label and burns the core through all six
-       booster separations, while the cut that releases the core's tanks is three presses later.
-       Measured over res/ships, heavy_asp, heavy_two and mars_explorer_mk1 are all this shape.
-       The top of the build's own numbering is the one piece of ignition intent that cannot be
-       derived from the stack, so it is the one the plan keeps -- at the plan's hi, which is
-       where the counter starts, so re-spacing a gappy ladder does not dim it. Every other
-       engine follows the cut that releases its stage, and nothing is pinned where the build was
-       never numbered (every part one label), which is the case autoStage exists for and carries
-       no intent to contradict. Moving an engine the OTHER way -- onto launch -- stays allowed:
-       a group cut on the first press has to burn before that press or it never burns at all. */
+    /* An engine the build lights FROM THE PAD stays lit at the pad (#1020): the tree says when a
+       part FALLS and never when an engine STARTS, so the plan keeps the top of the build's own
+       numbering, at the plan's hi where the counter starts. Nothing is pinned where the build was
+       never numbered, and moving an engine the OTHER way -- onto launch -- stays allowed. */
     int authoredHi = authored[0], authoredLo = authored[0];
     for(int s : authored) {
         authoredHi = std::max(authoredHi, s);
@@ -1691,13 +1395,11 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
             /* A part that is ALSO a cut or a chute carries a label the plan owns for the other
                reason: lifting a combined engine+decoupler puts its separation at the pad, and
                lifting an engine+chute deploys the chute on the first press. No shipped def
-               carries two roles (measured over res/data/parts.json), so this is the cliff rather
-               than a live shape. */
+               carries two roles, so this is the cliff rather than a live shape. */
             if(isDec[e] || isChute[e]) { continue; }
-            /* Only a pin standing on the floor can hurt, and only one of them can hurt twice: the
-               floor has to keep ONE part, or the lowest label the build carries becomes a cut --
-               the #1010 rule 2 fault the refusal above exists to prevent. Pins standing anywhere
-               else are left alone, so giving up is per engine and not per plan. */
+            /* Only a pin standing on the floor can hurt, and only one of them can hurt twice:
+               the floor has to keep ONE part, or the lowest label the build carries becomes a
+               cut -- the #1010 rule 2 fault the refusal above exists to prevent. */
             if(label[e] == 1) {
                 if(floorPins + 1 >= floorParts) { floorPinsGivenUp++; continue; }
                 floorPins++;
@@ -1708,33 +1410,18 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
     for(int e : pin) { label[e] = hi; }
     const int litAtPad = (int)pin.size();
 
-    /* An engine the player left un-numbered lights as soon as the stack cuts it loose (#1033). The
-       tree knows THIS much about ignition, even though it knows nothing about when a numbered
-       engine was meant to start: an engine with no cut under it is free from the pad, and one with
-       cuts under it stops having a cut under it at the LAST of them, so its label is (smallest
-       label among the cuts strictly below it) - 1 -- minus one because a label L lights when the
-       counter steps ONTO L, which happens at the press that fires the cut labelled L+1 (game.cpp
-       steps the counter after the press, vehicle.cpp:3128). Measured over res/ships against
-       autoStage's own labels (tmp/night5/free_fleet.cpp): 27 engines are eligible, 25 of them
-       already carry the label this derives, and the rule changes 2 labels on 1 hull
-       (central_radial's central_engine and booster_engine, both off the floor and under nothing).
-       Where the player DID number an engine, 25 of 26 already sit on their free label and one does
-       not -- heavy_one's engine3, authored 3 in a ladder whose top is 4, a deliberate late start,
-       which is exactly why this runs only where the player said nothing about the engine.
-
-       Two things it must not do, both the pin's rules: it cannot re-sequence a pair the player DID
-       numbered (which would hand the ship to the engine-order guard's refusal over an inference the
-       player never made), and it cannot take the LAST part off the floor (#1010 rule 2 -- the
-       lowest label the build carries would then be a cut). Such an engine stays on the label its
-       stage carries, counted in a note under whichever limit stopped it. */
+    /* The -1 below: a label L lights when the counter steps ONTO L, at the press that fires the
+       cut labelled L+1 (vehicle.cpp:3128), so an engine lights one label under the LAST cut below
+       it. It cannot re-sequence a pair the player DID number, nor take the LAST part off the floor
+       (#1010 rule 2); such an engine keeps its stage's label and is counted in a note. */
     std::vector<int> minBelow(n, 0);   // smallest plan label among the cuts strictly below; 0 = none
     for(size_t k = order.size(); k-- > 0; ) {
         const int p = order[k];
         int best = 0;
         for(int c : children[(size_t)p]) {
             /* A cut child is strictly below p too, so its own label competes with the cuts under
-               it. Taking the smaller of the two rather than assuming containment keeps this right
-               if the containment rule asserted above ever loosens. */
+               it: taking the smaller of the two rather than assuming containment keeps this
+               right if the containment rule asserted above ever loosens. */
             const int under = minBelow[(size_t)c];
             const int cand = !isDec[c] ? under
                            : (under > 0 ? std::min(under, decLabel[c]) : decLabel[c]);
@@ -1750,11 +1437,9 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         assert(freeLabel >= 1);   // a cut never carries label 1, so "one below the last cut" cannot fall off
         /* authored[e] != 1 is intent, UNLESS the number is exactly what this rule would derive --
            writing it cannot contradict anyone. That exception is what makes a second Auto-stage a
-           fixed point: the first pass's labels come back as the ship's numbers, and without it the
-           second pass reads this rule's own inference as a player's instruction, then hands the
-           pair split it just made to the engine-order guard as a reversal (#1034). A part that is
-           also a cut or a chute carries a label the plan owns for the other reason, same as the pin
-           skips them. */
+           fixed point: without it the second pass reads this rule's own inference as a player's
+           instruction, then hands the pair split it just made to the engine-order guard as a
+           reversal (#1034). A cut or a chute carries a label the plan owns, as the pin skips them. */
         if((authored[e] != 1 && authored[e] != freeLabel) || isDec[e] || isChute[e]) { continue; }
         if(freeLabel == label[e]) { continue; }
         bool clashes = false;
@@ -1776,12 +1461,11 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         freeLit++;
     }
 
-    /* Engines, both remaining questions in one pass over the pairs. (a) A pair the build
-       ORDERS -- distinct labels -- is authored intent, and if the tree implies the opposite
-       then the two readings of the build disagree and the plan steps back. (b) A pair the
-       build labelled TOGETHER carries no order to keep (that is the default a placed part
-       gets, and refusing on it would refuse every stack straight out of the VAB), but pulling
-       it apart IS a behaviour change, so it is counted and reported rather than hidden. */
+    /* Engines, both remaining questions in one pass over the pairs. (a) A pair the build ORDERS
+       -- distinct labels -- is authored intent, and if the tree implies the opposite then the two
+       readings of the build disagree and the plan steps back. (b) A pair the build labelled
+       TOGETHER carries no order to keep (refusing on it would refuse every stack straight out of
+       the VAB), but pulling it apart IS a behaviour change, so it is counted and reported. */
     int splitA = -1, splitB = -1;
     size_t apart = 0;
     for(size_t a = 0; a < engs.size(); a++) {
@@ -1793,7 +1477,7 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
                    a pretend fresh build where every pair agrees, and counting on it would report
                    pairs the ship already lit apart -- while the split itself is just as real in
                    that mode, which is why this note is NOT skipped there. The refusal test below
-                   stays on authored[], where the mode's meaning is exactly "nothing to agree with". */
+                   stays on authored[], where the mode's meaning is "nothing to agree with". */
                 if(label[ea] != label[eb] &&
                    ship.parts[(size_t)ea].stage == ship.parts[(size_t)eb].stage) {
                     if(splitA < 0) { splitA = ea; splitB = eb; }
@@ -1839,9 +1523,9 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
     }
     plan.applied = true;
 
-    /* The plan's caveats, said once instead of left for the player to notice mid-flight. None
-       is a refusal: the numbering is right for the stack, and the stack is what the tree says
-       it is. All of them go to the log and --fleet-report, not to a toast (#1027). */
+    /* The plan's caveats, said once instead of left for the player to notice mid-flight. None is
+       a refusal: the numbering is right for the stack. All go to the log and --fleet-report,
+       not to a toast (#1027). */
     if(litAtPad > 0) {
         std::snprintf(buf, sizeof buf,
                       "note: %d engine(s) kept lit at the pad that the stack would have dimmed "
@@ -1886,9 +1570,9 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
         plan.notes.push_back(buf);
     }
     if(fuelRanked > 0) {
-        /* Only true because rankCuts means the ladder had no typed order to keep: with the
-           switch off these cuts order by depth alone, so naming that as the alternative is
-           naming what the code actually does. */
+        /* Only true because rankCuts means the ladder had no typed order to keep: with the switch
+           off these cuts order by depth alone, so naming that as the alternative is naming what
+           the code actually does. */
         std::snprintf(buf, sizeof buf,
                       "note: %d cut(s) ranked by the fuel chain, furthest leg first (#1031) -- "
                       "turn Fuel link staging off to order them by the part tree instead",
@@ -1897,8 +1581,8 @@ StagingPlan autoStage(BuildShip &ship, bool fuelStaging, bool fromScratch) {
     }
     if(fuelStaging && authoredCuts) {
         /* The checkbox looks dead here, so say why: the ladder is numbered right through, and a
-           typed number outranks the chain. Without this line a player who flips the switch on
-           heavy_asp gets no answer at all, and no way to tell "inert" from "broken". */
+           typed number outranks the chain. Without this line a player who flips the switch gets
+           no answer at all, and no way to tell "inert" from "broken". */
         std::snprintf(buf, sizeof buf,
                       "note: Fuel link staging ranked nothing -- every cut already carries a "
                       "number, and a typed number outranks the drain chain (#1031)");
@@ -1954,14 +1638,12 @@ size_t undoStagingEdit(BuildShip &ship, StagingUndo &undo,
     char buf[256];
     size_t done = 0;
     for(const StagingChange &c : edit.changes) {
-        /* By id, not c.part: the vector renumbers under the player whenever a part is
-           placed, deleted or detached, and a stale index would put the label back on a
-           different part. The recorded index is tried first because when it still names the
-           same id it is exact, where a scan is a search; the scan is what makes the entry
-           survive the renumbering, and it takes the LAST match so this function and
-           computeStaging cannot point at different parts of the same build. Linear is fine
-           here -- this runs on a button press, not a frame, and the editor's id->index memo
-           is keyed to a signature that the edit itself invalidates. */
+        /* By id, not c.part: the vector renumbers under the player whenever a part is placed,
+           deleted or detached, and a stale index would put the label back on a different part.
+           The recorded index is tried first because when it still names the same id it is exact;
+           the scan is what makes the entry survive the renumbering, and it takes the LAST match
+           so this and computeStaging cannot point at different parts of the same build. Linear
+           is fine -- a button press, not a frame. */
         size_t at = ship.parts.size();
         if(c.part >= 0 && (size_t)c.part < ship.parts.size()
            && ship.parts[(size_t)c.part].id == c.id) {

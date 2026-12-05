@@ -1,14 +1,10 @@
 #pragma once
 
 // part.h -- Part: one part INSTANCE of a ship, and its per-part state.
-//
 // Behavior (thruster / reaction wheel / RCS / capsule) is DERIVED from the
-// PartDef, not stored.
-//
-// Ownership: Part OWNS its Body; Vehicle owns the Part; the PartDef is
-// non-owning (the catalog outlives the ship). Containment is ownership:
-// ~Part deletes what it holds -- inventory items in `contents` and seat
-// suits in `seats`. There is no non-owning containment edge.
+// PartDef, not stored. Part OWNS its Body; the PartDef is non-owning (the
+// catalog outlives the ship). Containment is ownership: ~Part deletes what
+// it holds -- no non-owning containment edge.
 
 #include <atomic>
 #include <cassert>
@@ -26,25 +22,24 @@
 class Vehicle;   // Part::owner (the parts list it is attached to)
 struct Part;
 
-/* Process-wide monotonic counter for Part::uid. Atomic so a part-level job
-   later is not a data race. */
+/* Process-wide monotonic counter for Part::uid; atomic so concurrent part
+   creation is not a data race. */
 inline uint64_t nextPartUid() {
     static std::atomic<uint64_t> n{0};
     return ++n;
 }
 
 /* Parachute deployment state (Part::chute). Stowed: inert structure, no aero.
-   Deployed: def.chute_area joins the aero pass as an additive drag term at the
-   part (Vehicle::applyAeroForce). One-shot; a Semi state slots in here. */
+   Deployed: def.chute_area joins the aero pass as additive drag at the part
+   (Vehicle::applyAeroForce). */
 enum ChuteState {
     ChuteStowed = 0,
     ChuteDeployed = 1
 };
 
-/* A kerbal is a Part (its suit) at exactly one place: a capsule seat, a
-   walking Kerbal vehicle, or an unassigned suit standing on the home pad
-   (StaticBuilding::crew). Identity is OWNED by the suit: one person, one
-   profile, no roster lookup. */
+/* A kerbal is a Part (its suit) at exactly one place: a capsule seat, a walking
+   Kerbal vehicle, or an unassigned suit on the home pad (StaticBuilding::crew).
+   Identity is OWNED by the suit: one person, one profile, no roster lookup. */
 
 struct Part {
     Body *body;                 // OWNED (render assets are registry-shared)
@@ -52,23 +47,19 @@ struct Part {
     /* The engine shroud: NON-OWNING (the registries own them); null without one. */
     Mesh *shroud = nullptr;
     Texture *shroud_texture = nullptr;
-    /* The landing-strut sleeve (#1302): NON-OWNING, null without one. Vehicle::Draw
-       hangs it from the part's surface node down to the slid mesh top, so the strut
-       keeps touching the hull whatever its compression. */
+    /* The landing-strut sleeve (#1302): NON-OWNING, null without one. */
     Mesh *sleeve = nullptr;
     Texture *sleeve_texture = nullptr;
-    /* What Vehicle::Draw last hung at this part, in metres: the post's length, or -1 for
-       nothing drawn -- no sleeve art, no slide to fill, or the part was never drawn. Only
-       written while painting, so --no-paint leaves it at -1. --leg-log's sleeve= column
-       reads this rather than recomputing the draw rule, so a strut that stops wearing its
-       sleeve shows up as a number instead of as a missing column (#1302). */
+    /* Metres Vehicle::Draw last hung at this part (the post's length), -1 = nothing
+       drawn. Written only while painting, so --no-paint leaves -1. --leg-log's sleeve=
+       column reads this instead of recomputing the draw rule (#1302). */
     double sleeveDrawn = -1.0;
     /* The parachute canopy overlay: NON-OWNING, null for non-chute parts.
        Resolved at build/load, drawn while chute == ChuteDeployed. */
     Mesh *chute_mesh = nullptr;
     Texture *chute_texture = nullptr;
-    /* GLOBALLY unique instance identity. Distinct across every part of every
-       ship -- `id` below is NOT once ships merge. Never 0. */
+    /* GLOBALLY unique instance identity, distinct across every part of every
+       ship -- `id` below is NOT. Never 0. */
     uint64_t uid;
 
     /* The instance id from the ship def. Unique only WITHIN one ship def.
@@ -85,199 +76,91 @@ struct Part {
        Vehicle::applyThrustForce through the src/gimbal.h law. */
     double gimbal[2] = {0.0, 0.0};
     /* Control-surface deflection (rad, signed; positive = the torque the part's
-       control_axis steers, matching the aero law's sign flip). Transient like
-       gimbal (not saved): applyAeroForce zeroes it every substep and rewrites
-       it for each deflecting surface that substep reaches; goOnRails zeroes it
-       too (nothing runs there). Render-only -- the force uses the same number
-       locally; this field exists so Vehicle::Draw can swing the mesh. */
+       control_axis steers, matching the aero law's sign flip). Transient (not saved):
+       applyAeroForce zeroes and rewrites it every substep, goOnRails zeroes it.
+       Render-only -- Vehicle::Draw swings the mesh from it. */
     double controlDefl = 0.0;
     /* #1219: the hinge's REMEMBERED position (rad), and the fastest one-substep
-       movement it has made since the last [ctrl] row (deg/s). controlDefl above is a
-       per-substep column that zeroes with the rest of the aero pass, so it cannot say
-       where the surface was a substep ago -- which is exactly what a travel-time law
-       needs. Transient like controlDefl (not saved): applyAeroForce writes both from
-       drag.h::hingeSlew, and goOnRails zeroes both. The force and the mesh read the
-       slewed angle, so they cannot disagree about where the plate is. */
+       movement since the last [ctrl] row (deg/s). controlDefl zeroes each substep and
+       cannot say where the surface was a substep ago -- which a travel-time law needs.
+       Transient: applyAeroForce writes both from drag.h::hingeSlew; goOnRails zeroes. */
     double controlHinge = 0.0;
     double controlHingeRateMax = 0.0;
-    /* LANDING STRUT compression (m). Transient like controlDefl (not saved -- it is
-       implied by the hull pose and the contact, and a hull off the ground has none):
-       Vehicle::applyGroundForces writes it every substep for a gear wheel or a leg, zero
-       when that strut holds no load. Render-only -- Vehicle::Draw slides the mesh by
-       wheel::visualSlide() so the drawn wheel/footpad keeps its authored float above the
-       deck whatever the stroke (#1166). The ground law itself never reads it back.
-       NEGATIVE means NEVER COMPUTED, which is not the same thing as slack: a hull planted
-       pad-on-ground (build_ship) or one held paused has had no contact yet, and drawing it
-       fully extended would put its pads travel - float UNDER the deck. */
+    /* LANDING STRUT compression (m): applyGroundForces writes it every substep for a
+       gear wheel or a leg, zero when the strut holds no load. Render-only -- Draw slides
+       the mesh by wheel::visualSlide() (#1166); the ground law never reads it back.
+       NEGATIVE = NEVER COMPUTED, not slack: no contact yet, and drawing it extended
+       would put the pads under the deck. */
     double strutComp = -1.0;
-    /* TRIM (deg, #492): the standing command this control surface is held at when
-       nothing is asking it for travel. Saved with the part (ShipPart::trim authored
-       it, the part window edits it), unlike the deflection above, which is
-       per-substep. Applied in applyAeroForce, where it joins the solver's setpoint
-       (#426) in the same units -- fractions of this part's travel -- before
-       controlDeflection resolves the sign per instance, so a mirrored elevator pair
-       and a canard all take the SAME number here and still produce the same torque.
-       That is the whole point of putting trim next to the COMMAND rather than making
-       it another mount rotation like `roll`. Degrees of surface, so it means the same
-       on a 20 deg elevator and a 5 deg one; the sum of setpoint and trim is capped at
-       the part's own travel -- which since #426 means a plate already driven to its
-       stop by the solver has no travel left for trim (#603, filed not fixed). */
+    /* TRIM (deg of surface, #492): the standing command when nothing asks for travel;
+       saved with the part. Applied in applyAeroForce as fractions of this part's travel
+       beside the solver's setpoint (#426), before per-instance sign resolution -- a
+       mirrored pair and a canard take the same number and still produce the same torque.
+       Capped at travel: a plate at its stop has none left for trim (#603, filed not fixed). */
     double trimDeg = 0.0;
     /* Per-nozzle thrust (N) fired THIS RCS substep, indexed by
-       PartDef::rcsNozzleCount()/rcsNozzleDir() (the authored order).
-       Transient like controlDefl: applyRcsForce zeroes it every
-       substep and rewrites the nozzles that fired; goOnRails zeroes it.
-       Render-only -- the per-nozzle plumes (render.cpp). */
+       PartDef::rcsNozzleCount()/rcsNozzleDir() (authored order). Transient like
+       controlDefl: applyRcsForce zeroes and rewrites it each substep; goOnRails
+       zeroes it. Render-only -- the per-nozzle plumes (render.cpp). */
     double rcsFired[PartDef::kMaxRcsNozzles] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-    /* What the aero law read for THIS surface on the substep that last ran
-       (#485). Not what the SURFACE window's AoA says: since #453 the angle comes
-       from this part's own mount (incidence, dihedral, a rotated fin), and since
-       #483 from the flow AT ITS OWN OFFSET, so a rotating airframe gives every
-       surface a different alpha and a different q -- up to several degrees apart
-       across a twin pair mid-swing on the shipped jet. Degrees, and the Pa of the
-       flow standing at this part.
-       Diagnostic as shipped -- nothing in the law reads them TODAY, so they cannot
-       drift into being load-bearing. The field below is the first one written the
-       other way round. applyAeroForce clears aeroValid per
-       substep: an invalid part showed no usable flow (no air, a mount with no
-       usable axis, or a surface too edge-on to make lift), and a ship that never
-       ran the pass keeps whatever it last read -- which is why every reader goes
-       through aeroValid.
-       WHAT aeroValid GATES (#732): that this part met the aero pass this substep --
-       billed by the form-drag block, or measured by the lift/control loops. It used to
-       mean the second only, which put a hole in the closure claim on exactly the
-       attitudes where a surface bills most: a plate broadside to the flow has no usable
-       lift frame, so the pass quoted no row for it while surfaceFormCdA still charged
-       its planform as a flat plate. The angle is now gated separately below, so a row
-       can say "this part is paying" without inventing an incidence to go with it. */
+    /* What the aero law read for THIS surface on the substep that last ran: alpha
+       [deg] and the flow's Pa at this part's own mount. Diagnostic only -- no law
+       term reads them. aeroValid (#732): a skipped part keeps stale readings, so
+       every reader gates on it. */
     bool aeroValid = false;
     /* Whether aeroAlphaDeg means anything THIS substep. False for a mount the law
-       refuses -- flow along the plate's normal, a degenerate frame -- where alpha is
-       undefined rather than zero. The FLAG carries that refusal, never the number: the
-       readout helper still runs for such a part and still answers a bare 0.0, which is
-       indistinguishable from a fin that genuinely sits at zero (its own comment in
-       drag.h calls quoting that 0.0 "a lie"). q, Mach and the watts stay readable:
-       they need the flow, not the frame. Readers print a dash for the angle and keep
-       the rest of the row (#732). */
+       refuses (flow along the plate's normal, a degenerate frame): alpha is UNDEFINED
+       there, never zero -- the readout helper still answers a bare 0.0, so the flag
+       carries the refusal. q, Mach and the watts stay readable (they need the flow,
+       not the frame); readers dash the angle, keep the rest of the row (#732). */
     bool aeroAngleValid = false;
     float aeroAlphaDeg = 0.0f;
     float aeroQ = 0.0f;
-    /* Mach AT THIS SURFACE (#552 A3): the flow speed localFlow already measured,
-       over the sound speed the body's air implies. Printed on the [surface] row
-       beside a=/q= today, and unlike the two above it is written to be READ:
-       #543's flow-regime law and #487's damping are meant to take this number
-       rather than re-derive a speed the pass already has, so the log and the law
-       cannot drift into disagreeing about what Mach an airframe is flying. Same
-       lifetime caveat, same reason: a part this pass skipped keeps last substep's
-       value with aeroValid false, so a reader that wants it for a FORCE goes
-       through aeroValid too. */
+    /* Mach AT THIS SURFACE (#552 A3): the flow speed localFlow measured, over the
+       sound speed the body's air implies. Written to be READ -- #543's regime law
+       and #487's damping take it rather than re-derive a speed, so log and law
+       cannot drift. Same lifetime caveat: a skipped part keeps last substep's value
+       with aeroValid false, so a reader wanting it for a FORCE goes through aeroValid. */
     float aeroMach = 0.0f;
-    /* The watts the air is taking OFF this surface (#730): this surface's own q x its own
-       CdA x the flow speed at its own mount, for BOTH bills the aero pass charges it --
-       the form drag of #455 and the induced drag of #556, which lands at the same mount,
-       on the same q, anti-parallel to the same local flow. No authored material number
-       anywhere, which is the point: this is deliberately NOT a skin temperature, since a
-       T would want cp and eps per material class plus a time constant, and this game has
-       no failure that could spend them yet (#728). Most of these watts leave in the wake
-       rather than in the material, which is the honest reason the row cannot be a
-       temperature until something authors the share that does not.
-       Two bills are missing on purpose. The hull's silhouette (#461) is billed once,
-       ship-wide, at the cp and its flow -- not at this mount -- so it is NOT this field;
-       since #1090 its per-part SHARE lives in the form* trio below, as credits in that
-       one bill rather than a charge this part paid at its own place in the air. And a
-       deployed canopy's bill has no reader -- nothing prints a chute part today. Lift
-       itself moves no watts (perpendicular to the flow), but the price of making lift
-       IS the induced term, and that one is counted here.
-       Unlike the trio above, this is ZEROED each substep rather than left standing: a
-       reader could SUM it across a ship, and a stale wattage inside a sum is a wrong total
-       rather than a wrong detail. Readers still gate on aeroValid. goOnRails zeroes both
-       fields AND clears aeroValid together -- no aero substep runs on rails, and half a
-       reset is how a part window renders a stale figure against a zeroed peak.
-       The peak is the worst substep since the ship last went on rails -- so it does NOT
-       survive a warp or an atmosphere exit -- and it has no durable home yet (no
-       Flight Summary row); it is a live-panel figure. */
+    /* Watts the air is taking OFF this surface (#730): its own q x its own CdA x the
+       flow speed at its own mount, for BOTH bills the pass charges (form and induced);
+       lift itself moves no watts. ZEROED each substep, unlike the form trio: a reader
+       could SUM it across a ship, and a stale wattage inside a sum is a wrong total. */
     float aeroDragWatts = 0.0f;        // [W] this substep
     float aeroDragWattsPeak = 0.0f;    // [W] worst substep since the ship last went on rails
-    /* THE HULL'S FORM-DRAG PARTITION, per body part (#1090). A body part never pays
-       its own drag force -- the ship pays ONE bill on the union silhouette (#463) --
-       but #945's partition says which strips of that union are THIS part's, and these
-       are its columns: formVis is the visible area credited to it this substep (the
-       occluded part of a tank behind a capsule keeps nothing), formCdA is that area x
-       the part's cd as the flow faced it -- at the regime that flow is in, which is
-       the same hull-wide mix the ship's cd mean uses, never this part's own (#635) --
-       and formDragWatts splits the hull's drag power by that credit (flow at
-       the cp, not at this mount: an accounting share, not a local bill). Summed across
-       the body parts they are exactly lastDragArea, the cd numerator the force pays on
-       (mixAnchor'd between the two anchor sets, drag.h), and the hull's watts; a
-       lifting surface stays 0 in all three because it is not in the union.
-       Written EVERY billed substep, chart HIT included (blended from the cached
-       nodes' columns -- vehicle.h, SilhouetteMemo #1090) and zeroed when the
-       substep bills nothing or the ship goes on rails, so a reader never sees a
-       figure older than the pass that refused to have one. The part window's Form
-   row is the first consumer; a heating or stress law is the reason it exists. */
+    /* THE HULL'S FORM-DRAG PARTITION (#1090): the ship pays ONE bill on the union
+       silhouette, never per part; these credit strips of that union to parts. Summed
+       over body parts they equal lastDragArea and the hull's watts; lifting surfaces
+       stay 0. Written every billed substep; zeroed when none is billed or on rails. */
     float formVis = 0.0f;         // [m^2] credited visible silhouette area, this substep
     float formCdA = 0.0f;         // [m^2] visible x partCd at that flow AND regime (#635)
     float formDragWatts = 0.0f;   // [W] this part's credit share of the hull's drag power
-    /* #947's crossflow bill, by part (#1105) -- named for the ship's SideCdA=/SideCp=
-       pair, NOT for the form trio above: the crossflow force is not part of that bill
-       and cannot be, since two perpendicular lines of action cannot share one
-       CdA-weighted lever (vehicle.cpp, #947). sideRefused is the fraction of THIS
-       part's own shadow the union hid -- the discount that stops the axial and
-       crossflow bills charging one flank twice -- and sideCdA is the CdA that leaves
-       it to lever sideways this substep (drag_side mixed across the regime band,
-       drag.h::sideStripCdA). The two split where the law splits: refused is a
-       MEASUREMENT, kept even when nothing was billed, while sideCdA is written only
-       inside the gates that bill -- so summing it over the parts IS the ship's
-       SideCdA= column, exactly. A hidden part sliding along its own axis, or one with
-       no authored drag_side, therefore reads refused > 0 beside sideCdA 0.00 rather
-       than leaving a column that no longer adds up; the arm SideCp= weights them by is
-       the mount station. Same lifetime rule as the three columns above. */
+    /* The per-part crossflow bill (#1105) -- NOT in the form trio: perpendicular lines
+       of action cannot share one CdA-weighted lever. sideRefused is a MEASUREMENT kept
+       even when unbilled; sideCdA (drag.h::sideStripCdA) is written only inside the
+       billing gates, so summing it over parts IS the ship's SideCdA= column. */
     float sideRefused = 0.0f;     // [-] fraction of this part's shadow the union hid
     float sideCdA = 0.0f;         // [m^2] this part's crossflow normal-force CdA
-    /* #1113 first stamped the BILL's flow beside each part too; #1114 moved that
-       flow to the hull that owns it -- Vehicle::lastFormQ/lastFormMach/
-       lastFormWatts -- because a ship-level figure repeated per part only invited
-       two cards to hold two different frames of it. The arithmetic still closes
-       per part, formDragWatts == drag_cd x lastFormQ x |vp| x formCdA on every
-       billed substep, and the part window pairs each part's columns with the same
-       frame's flow through Vehicle::HullFlowPub. A mount-sampled q (the aeroQ the
-       surfaces carry, #483) could not multiply back into a cp-billed wattage.
-       formDragWattsPeak folds in the SAME loop as aeroDragWattsPeak (vehicle.cpp,
-       after both bills exist) and clears only on rails, not pass start -- it is a
-       per-flight peak-hold, not a summable this-substep figure. */
+    /* The flow that billed a form part is hull-owned (Vehicle::lastFormQ and friends):
+       a ship-level figure repeated per part invited two cards to hold two frames (#1114).
+       The arithmetic closes per part: formDragWatts == drag_cd x lastFormQ x |vp| x
+       formCdA; a mount-sampled q could not multiply back into a cp-billed wattage. */
     float formDragWattsPeak = 0.0f; // [W] worst billed substep since the ship last went on rails
-    /* THE AIR-BREATHING ENGINE'S OWN LEDGER (#1207). The hull's drag columns above
-       answer what the air does TO this part; these answer what the part does TO the
-       air, which is the other half of the same mouth and until now was readable only
-       as a diff between two flights. jetArmed* come off the one jetEngine call the
-       drain makes (vehicle.cpp:ApplyThrust) -- written whether or not the call led to
-       a burn, so an engine that is choked, starved or standing in a sky with no
-       oxidizer still reports WHY rather than holding its last productive figure.
-       Their lifetime is therefore the DRAIN's, not the aero pass's: a hull coasting
-       with the throttle shut keeps the reading from the tick it was last armed (which
-       is what a pilot wants beside a throttle lever), and jetArmedBound 0 means the
-       law has never been asked about this engine since it spawned.
-       jetMouthFrac is the other half, and it rides the aero pass with the form trio
-       (zeroed every pass, written by the same partition that credits formVis): the
-       share of this part's OWN shadow that the union let the flow reach, 1 exposed and
-       0 buried. It is a proxy and says so -- the union pass does not know WHERE on a
-       part the hole is, only whether the part is upwind-most -- but it is the number
-       #1207's bill needs: a 2 m jet's 0.35 m2 mouth bolted behind a fuel tank is
-       catching air the hull is standing in front of, and today it is credited the full
-       mouth at free-stream density whatever its neighbours do. */
+    /* THE AIR-BREATHING ENGINE'S LEDGER (#1207): what the part does TO the air.
+       jetArmed* come off the one jetEngine call the drain makes, written whether or
+       not it led to a burn -- a choked or starved engine reports WHY; their lifetime
+       is the DRAIN's, not the pass's. jetMouthFrac: 1 exposed / 0 buried, a proxy. */
     float jetArmedThrust = 0.0f;  // [N] the last drain tick's push, before the throttle
     float jetArmedBurn = 0.0f;    // [kg/s] of jetfuel that tick asked for
     float jetArmedAir = 0.0f;     // [kg/s] of air the duct moved that tick
     float jetArmedWake = 0.0f;    // [m/s] the stream left at (== airspeed if unburnt)
     unsigned char jetArmedBound = 0;   // drag.h JetBound; 0 = never asked this flight
     float jetMouthFrac = 0.0f;    // [-] of this part's shadow the flow reached, this pass
-    /* Which LIFTING SYSTEM this surface belongs to (#556/#555), as an index into
-       Vehicle::aeroSystems; -1 = not a lifting or steering surface. Written by
-       Vehicle::groupLiftingSystems at every geometry rebuild (the same fingerprint
-       the silhouette cache uses), so it follows docking, staging, part damage and
-       an in-field fit-out. The lift slope and the induced bill both read it, so a
-       stale value would be a wrong force -- the reason it is rebuilt rather than
-       computed in the aero pass. */
+    /* Which LIFTING SYSTEM this surface belongs to (#556/#555): an index into
+       Vehicle::aeroSystems, -1 = not a lifting or steering surface. Written by
+       Vehicle::groupLiftingSystems at every geometry rebuild, so it follows docking,
+       staging and part damage. The lift slope and induced bill read it -- a stale
+       value is a wrong force, hence rebuilt rather than computed in the aero pass. */
     int aeroSystem = -1;
     /* Parachute state (ChuteState); inert for non-chute parts. Set by
        Vehicle::deployChutes on the stage press; save-persisted. */
@@ -305,10 +188,9 @@ struct Part {
 
     /* Pose in the VEHICLE's frame S -- one S per Vehicle, anchored at its root
        part (Vehicle::rootPart), NOT at this part. Written at attach time; only
-       absorbShip / extractSubtreeAsShip re-base it later, moving a docked ship's
-       parts into the survivor's S and back on split. The world pose is DERIVED
-       from these (Vehicle::partWorldPose); the parent edge is topology, never a
-       pose frame. */
+       absorbShip / extractSubtreeAsShip re-base it later. The world pose is
+       DERIVED from these (Vehicle::partWorldPose); the parent edge is topology,
+       never a pose frame. */
     glm::dvec3 localPos = glm::dvec3(0.0);
     glm::dmat3 localRot = glm::dmat3(1.0);
 
@@ -342,23 +224,18 @@ struct Part {
     bool isFuelBarrier() const { return def != nullptr && def->isFuelBarrier(); }
     bool isCapsule() const { return def != nullptr && def->crew_capacity > 0; }
     bool isContainer() const { return def != nullptr && def->inventory_capacity > 0; }
-    /* How much of that resource the part can hold, straight off the def: it is
-       table data, not per-part state, so a copy here could only drift (#383).
-       A straight read -- the def table went double with the contents it bounds
-       (#379, #530), so there is no widening left to warn about. Every Part is
-       minted with a def (make_part), so a missing one is a bug, not a state to
-       survive. */
+    /* How much of that resource the part can hold, straight off the def: table
+       data, not per-part state, so a copy here could only drift (#383). The def
+       table went double with the contents it bounds, so there is no widening
+       left to warn about (#379, #530). Every Part is minted with a def
+       (make_part): a missing one is a bug, not a state to survive. */
     double capacityOf(int r) const { assert(def != nullptr); return def->capacity[r]; }
-    /* A PERSON that is being held: a kerbal-typed Part with a container. Named
-       for what it actually tests, because the predicate must NOT tighten to
-       `container->isCapsule()` (#291). The two edges mean different things:
-       `seats` is how a capsule holds a suit, `contents` is how anything holds
-       cargo, and this is the guard on the second one -- removeFromContainer
-       refuses on it, and checkContainmentTree reports "a person is not cargo"
-       through it. Both would stop firing for a kerbal part held by a part that
-       is not a capsule, which is exactly the state they exist to catch.
-       Derived from the def type and the hold edge, so it cannot drift from
-       either. */
+    /* A PERSON that is being held: a kerbal-typed Part with a container. Must
+       NOT tighten to `container->isCapsule()` (#291): `seats` is how a capsule
+       holds a suit, `contents` how anything holds cargo, and this guards the
+       second -- removeFromContainer and checkContainmentTree refuse through it.
+       Tightening would stop firing for a kerbal held by a non-capsule, exactly
+       the state it exists to catch. */
     bool isContainedPerson() const {
         return container != nullptr && def != nullptr && def->type == "kerbal";
     }
@@ -411,25 +288,16 @@ struct Part {
         return false;
     }
     /* a battery: EC storage (capacity[EC] > 0). isTank() is ALSO true for a
-       battery, so the fuel system seeds + fuel-groups it like any tank. The test
-       goes through PartDef::batteryWh() (#644), which is the same number the VAB's
-       `store` term sums -- which parts count as the pool and what the pool holds
-       must not be two spellings. */
+       battery, so the fuel system seeds and fuel-groups it like any tank. The
+       test goes through PartDef::batteryWh() (#644) -- the same number the VAB's
+       `store` term sums, so pool membership and pool contents stay one spelling. */
     bool isBattery() const {
         return def != nullptr && def->batteryWh() > 0.0;
     }
-    /* Top every resource up to the def's capacity -- UP only, never down. A
-       fresh ship and a fresh suit both start full, and it is one rule, not two:
-       only the contents are state, never the capacity (#383). A non-tank's
-       capacity is all zero, so this is a no-op there and callers need not ask
-       isTank() first.
-       The direction is load-bearing. A save may legitimately name MORE than
-       today's catalog holds -- save.cpp refuses negative contents but deliberately
-       lets an over-capacity tank through, because a rebalanced parts.json reaches
-       existing saves on purpose and a hull that was legal when it was written must
-       not brick the career (#389). So anything that fills a LIVE hull (Game::
-       refuelAtPad, #1276) must not silently delete the difference: an assign here
-       would turn a refuel into a loss of propellant and toast about it. */
+    /* Top every resource to the def's capacity -- UP only, never down: only the
+       contents are state, never the capacity (#383). The direction is load-bearing:
+       a save may name MORE than today's catalog holds, so filling a LIVE hull
+       (Game::refuelAtPad) with an assign turns a refuel into a loss. */
     void fillTanks() {
         for(int r = 0; r < (int)ResourceType::Num; r++) {
             const double cap = capacityOf(r);
@@ -467,21 +335,18 @@ struct Part {
     double wheelTorque() const { return def->torque; }    // N m, rated PER DRUM
     double rcsThrust() const { return def->rcs_thrust; }  // N, rated PER BELL (def->rcs_nozzles)
     double exhaustVelocity() const { return def->exhaust_velocity; }
-    /* Every electrical term comes from the PartDef accessor that owns it (#644), so a
-       live hull and the VAB's buildPower() row sum identical arithmetic: what a part
-       costs or makes is stated once, and the build screen and the flight log are two
-       printings of it rather than two sums. (Which PARTS are on the hull, the EC gate
-       and what the drums actually bill stay the sim's -- powerTick.) */
+    /* Every electrical term comes from the PartDef accessor that owns it (#644), so
+       a live hull and the VAB's buildPower() row sum identical arithmetic: what a
+       part costs or makes is stated once. (Which PARTS are on the hull, the EC gate
+       and what the drums bill stay the sim's -- powerTick.) */
     /* The housing's package figure, ungated: what one wheel block asks for when its
-       busiest drum works to its limit. Named apart from powerActiveW() below because
-       the #648 bill scales THIS figure by utilisation, while the gate below prices a
-       part only if it is a drum at all -- the two are easy to confuse and one of them
-       charges the pool wrongly. */
+       busiest drum works to its limit. NOT powerActiveW() below (which prices a part
+       only if it is a drum at all); the #648 bill scales THIS figure by utilisation
+       -- the two are easy to confuse and one of them charges the pool wrongly. */
     double powerPackageW() const { return def->power_draw; }
-    /* The same figure with the wheel gate inside it -- what a hull OWES the pool for its
-       drums, which is how a pod's built-in triad ends up billed like a bought block (#596).
-       Null-guarded like isWheel(), whose posture this replaced in wheelDemandWatts(): a
-       part with no def owes nothing rather than taking the sim down. */
+    /* The same figure with the wheel gate inside it -- what a hull OWES the pool for
+       its drums, so a pod's built-in triad is billed like a bought block (#596).
+       Null-guarded like isWheel(): a part with no def owes nothing, not a crash. */
     double powerActiveW() const { return def == nullptr ? 0.0 : def->powerActiveW(); }
     double powerDrawConstant() const { return def->powerConstW(); }  // W, all the time
     double powerGen() const { return def->powerGenW(); }             // W, constant source
@@ -506,25 +371,17 @@ struct Part {
 class Shader;   // make_part / make_suit build the Body's render assets with it
 
 /* The ship def a NEW suit is minted from (make_suit, via the crew pool). A save
-   does NOT write it: a seat's part entry names the catalog PART by name
-   (SavePart::part), and buildSeatParts resolves that against the parts file.
-   Only a WALKING kerbal has a defPath, and buildKerbalFromSave now refuses one
-   unless the def is a single kerbal part. */
+   does NOT write it: a seat's part entry names the catalog PART (SavePart::part),
+   resolved by buildSeatParts. Only a WALKING kerbal has a defPath;
+   buildKerbalFromSave refuses one unless the def is a single kerbal part. */
 constexpr const char *const kKerbalShipDef = "res/ships/kerbal.json";
 
-/* The ONE way a Part is minted from a catalog def (#278): render assets,
-   collision hull, id, resources, findings, the chute canopy and the engine
-   shroud. Everything the call sites used to differ in -- a save's own
-   hull_margin / fuel / findings vs the catalog's for a fresh part -- is an
-   argument, so a field added to Part lands in every path or none. `fuel` and
-   `experiments` may be null: a fresh part then takes capacity from the def,
-   nothing in it, and no findings. Callers keep their own refusals (the e2e
-   cases pin those messages), stage + chute deploy state, and identity.
-   Mass is deliberately NOT an argument (#389): it is catalog data, so a Part's
-   mass is always its def's and there is no path that mints a part weighing
-   something else. The save used to carry its own copy and win on load, which
-   froze a career ship's mass against a rebalanced catalog and let stale fixture
-   copies drift for months unnoticed. */
+/* The ONE way a Part is minted from a catalog def (#278), so a field added to
+   Part lands in every path or none. `fuel` and `experiments` may be null: a
+   fresh part then takes capacity from the def, nothing in it, and no findings.
+   Callers keep their own refusals (the e2e cases pin those messages), stage +
+   chute deploy state, and identity. Mass is deliberately NOT an argument
+   (#389): it is catalog data, so no path mints a part weighing something else. */
 Part *make_part(const PartDef &pd, double hull_margin,
                 const std::vector<double> *fuel,
                 const std::vector<Experiment> *experiments,
@@ -534,12 +391,7 @@ Part *make_part(const PartDef &pd, double hull_margin,
    created but never enters the physics world -- a seat's mass rides the
    containment edge through Part::effectiveMass. Tanks are seeded full like
    Vehicle::init does; a load overwrites the contents from the save.
-
-   Split from the load (#291): the crew pool mints one suit per roster entry, so
-   a single-call make_suit parsed res/ships/kerbal.json once per person (8 file
-   parses at boot, and again on every New Game). Load once with load_suit_def,
-   then mint as many suits as needed. `def` must come from load_suit_def: the
-   one-part / kerbal-type checks live there, so make_suit cannot be handed a
-   def that would mint a half-person. */
+   `def` must come from load_suit_def: the one-part / kerbal-type checks live
+   there (#291) -- make_suit cannot be handed a def that would mint a half-person. */
 ShipDef load_suit_def(const std::string &defPath, const PartsCatalog &cat);
 Part *make_suit(const ShipDef &def, Shader *partsshader);
