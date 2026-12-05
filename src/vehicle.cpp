@@ -124,21 +124,9 @@ void build_ship_structure(Vehicle *ship, const ShipDef &def, Shader *partsshader
         fflush(stdout);
     }
 
-    /* #1151: an AUTHORED pre-docked pair. A stack edge between two docking ports can
-       be a through-stack (the child's mating node points back at the parent's, so the
-       pair reads as one long adapter) or two ships that met nose to nose (the child's
-       mating node points the SAME way, so the solver turns the child end over end and
-       the two funnels meet face to face). The second is a dock that the def happens to
-       be carrying as one hull, and it has to survive as one: without a seam nothing can
-       cut it, so the player builds two vessels and gets one with no way back apart.
-
-       The test is the dock's own law rather than the node names, because the built tree
-       keeps no node names: the bores must be anti-parallel inside kDockAlign, and the
-       faces the ports present to each other (dockFace -- whichever end points at the
-       neighbour) must be within the distance the dock would have captured at. A
-       through-stack reads +1 on the bore test; a nose-to-nose pair the author gapped
-       apart fails the face test, and a seam would promise a split that the dock itself
-       would never have agreed to. */
+    /* #1151: an AUTHORED pre-docked pair -- two ships met nose to nose -- must
+       survive the build as one hull WITH a cuttable seam: without one the player
+       gets a single vessel with no way back apart. */
     /* #1151: a def can carry a dock. See Vehicle::noteAuthoredDockSeams. */
     std::map<std::string, std::string> seamNames;
     for(size_t i = 1; i < n; i++) {
@@ -989,21 +977,11 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
        it instead of pitching it (#451). No orbital bed cares about its roll, and
        its goldens were authored with whichever axis faceAlong preferred. */
     /* The nose goes along the AIR the hull flies through, not along its ground track: a
-       wind-crossed bed aimed at the ground velocity spawns in SIDESLIP and the aero law
-       spends the first seconds fighting it. Measured with the #688 fixture's 10 m/s row
-       turned to north: Beta reads -2.7 deg at t=0.9 s and +8.5 at t=1.9, with 1.3 kN m of
-       fin torque, while the launch AoA canary still prints +0.0 -- every AUTHORED row is
-       horizontal, so a wind moves Beta and not AoA. (WindLevel gained an `up` leg in #767;
-       no shipped body authors one yet, and the day one does, this sentence has to be
-       re-derived rather than trusted: a downdraft moves alpha, lift and the descent rate.)
-       Only a body with NO authored wind at all has flow == vel, so those beds aim exactly
-       as they always did -- and that is now the minority case: Kerbin, Shay, Laythe, Eve,
-       Duna and Jool all author rows, beside the eight in the corpus file.
-       Venus inverts what "the track" means:
-       a prograde orbit over a body with 177 deg of obliquity moves WESTWARD over its
-       ground, so the bed aims and flies west through the air while the authored air runs
-       east at 25 m/s at 16 km -- faster than the 6 m/s that hull can make -- and the
-       ground track comes out EAST, with the air (flight/688-venus-wind-outruns-the-hull). */
+       wind-crossed bed aimed at the ground velocity spawns in SIDESLIP -- flight/688-*
+       pins this, Venus's westward-ground-track case included. The "a wind moves Beta
+       and not AoA" argument holds only while every AUTHORED row is horizontal:
+       WindLevel has an `up` leg (#767) no shipped body authors yet, and the day one
+       does, re-derive rather than trust -- a downdraft moves alpha, lift, descent rate. */
     const glm::dvec3 flow = vel - wind_rot;
     const double askRoll = (place && !std::isnan(place->roll_deg)) ? place->roll_deg : 0.0;
     const double askYaw = (place && !std::isnan(place->yaw_deg)) ? place->yaw_deg : 0.0;
@@ -1029,38 +1007,25 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
     ship->placeShipAtCom(target, orient);
     ship->setVelocity(vel);
 
-    /* |v| is the authored start: the orbital speed for a circular/elliptical bed, and the
-       speed over the GROUND for a slow one -- which on a body with no authored wind (all
-       of them so far) is also its speed through the air, which is how one field came to
-       mean two things (#459). A LOAD-keyed bed (#693) authors the AIR speed instead, so
-       on a windy body the two come apart: the #688 fixture prints |v| 51.0 against
-       |v_air| 41.0 for a bed that asked for 41.
-       That one field meaning two things costs debugging sessions (#459): on
-       Kerbin flying-low |v| says 2412 m/s while the air only ever feels
-       2112-2251 m/s, because the atmosphere co-rotates. So an in-atmosphere bed
-       also prints the number the aero pass will actually use, from the same
-       helper applyAeroForce uses and after the ship is placed and its velocity
-       set -- so the two cannot drift apart. */
+    /* |v| is the authored start: the orbital speed for a circular/elliptical bed, the
+       speed over the GROUND for a slow one; a LOAD-keyed bed authors the AIR speed
+       instead, so on a windy body the two come apart -- one field meaning two things
+       has cost debugging sessions (#459). In-atmosphere beds therefore also print
+       |v_air|, the number the aero pass will actually use, from the same helper
+       applyAeroForce uses and after placement and velocity are set, so the readout
+       cannot drift from the law. */
     char air_txt[64] = "";
     if(sc.atmo_frac) {
         /* The launch angle of attack, from the law's own AeroFrame so a readout and
            the law cannot drift apart. Read it for what it is: it prints 0.0 for every
-           bed, shipped or not, BY CONSTRUCTION -- faceAlong() just above aims the nose
-           at the FLOW, so this is zero plus roundoff. That makes it a canary for the
-           aiming having gone wrong, never a trim diagnostic -- EXCEPT where the ask put
-           an incidence there on purpose: `aoa=` (#1223) is the one start ask that moves
-           this off zero, and it moves nothing else, so it reads back as asked. The other
-           hull-only asks (#1220) touch it cross-coupled at most: a banked sideslip tips
-           the flow into the pitch plane by sin(yaw) x sin(roll), while a lone yaw= moves
-           Beta and leaves AoA at zero. A wind cannot move it
-           either way, but only because every AUTHORED row is horizontal -- WindLevel has
-           an `up` leg (#767) and no shipped body uses it yet, so a downdraft would move
-           alpha and this canary with it. A wind ACROSS the track shows up as Beta in
-           --drag-log and never here, while a
-           wind ALONG it moves |v_air| and leaves this at +0.0 (e2e
-           flight/688-wind-bends-airspeed pins both halves). What decides whether a
-           flight bed is trimmed is the airframe's incidence/trim (#569,
-           res/ships/README.md step 3); the per-tick AoA is in --drag-log. */
+           bed BY CONSTRUCTION -- faceAlong() above aims the nose at the FLOW -- so it
+           is a canary for aiming having gone wrong, never a trim diagnostic; `aoa=`
+           (#1223) excepted: the one start ask that puts an incidence here on purpose,
+           and it moves nothing else. A wind cannot move it either, but only while
+           every AUTHORED row is horizontal: WindLevel's `up` leg is unauthored, and a
+           downdraft would move alpha and this canary with it. Wind ACROSS the track
+           shows up as Beta in --drag-log and never here; trim is the airframe's job
+           (res/ships/README.md). */
         const glm::dvec3 air = ship->airRelativeVel(target);
         const Part *ref = ship->attitudeRef();
         const AeroFrame fr = aeroFrame(air, ship->partAxis(ref, 0),
@@ -2440,17 +2405,9 @@ void Vehicle::groupLiftingSystems() {
     }
 }
 
-/* #556: the price of the lift held in aeroLiftSamples, billed per SYSTEM.
-
-   CL_sys = sum(|L_i| / q_i) / sum(S_i): the area-equivalent lift each member made,
-   over the wing's whole planform. Each part's own q, because a rotating airframe
-   gives its two tips different dynamic pressures (#483). Then
-
-       CDi = CL_sys^2 / (pi e AR_sys),   AR_sys = span_sys^2 / S_sys
-
-   once for the wing, and each surface pays drag_cd * q_i * S_i * CDi along the flow
-   IT feels, at its own mount -- so the total is exactly q S CDi when the qs agree,
-   the moment story #455 established is untouched, and a two-panel wing stops paying
+/* #556: the price of the lift held in aeroLiftSamples, billed per SYSTEM, not per
+   part: docs/aero.md carries the law (one CL_sys and one CDi for the whole system,
+   distributed to each panel's mount by its own q), so a two-panel wing stops paying
    twice for one vortex sheet. A sample whose system is unknown (a part that never
    grouped: no mesh, no area) is skipped rather than billed at AR 0. */
 void Vehicle::applyInducedDrag(Body *forceHull, double dragCd, glm::dvec3 &ftotal,
@@ -3131,20 +3088,13 @@ Vehicle::FuelDraw Vehicle::consumeResourceMass(enum ResourceType type, double am
        barrier, or a hull with no groups. */
     if(layers.layerStart.size() < 2) { return {false, 0.0}; }
     const size_t nLayers = layers.layerStart.size() - 1;
-    /* ONE totals pass, not two (#384). The drain-or-nothing gate and the drain loop
-       below want the same per-layer sums and each used to sweep every part of every
-       group in the engine's layers to get them: the gate through availableResourceMass
-       (the grand total), the drain loop layer by layer. A group lands in exactly one
-       layer (the BFS answers one hop distance per group), so draining layer li cannot
-       move layer lj's total: measuring them all up front stays identical, same order
-       and same fp sums. `avail` follows availableResourceMass' rule (every tank's
-       contents, whatever the sign) because that is what the gate compared before;
-       `layerTotals` follows the drain's (only positive, since a share of a negative
-       tank is not a thing).
-
-       Since #974 the tanks of a group come from memberStart_/memberOf_ rather than a
-       scan of the hull, so the pass is O(tanks reachable) not O(parts x groups); the
-       sums are unchanged because that table lists each group's tanks in `parts` order. */
+    /* ONE totals pass, not two (#384): the drain-or-nothing gate and the drain loop
+       below want the same per-layer sums, and a group lands in exactly one layer (the
+       BFS answers one hop distance per group), so draining layer li cannot move layer
+       lj's totals -- measuring them all up front stays identical, same order and same
+       fp sums. `avail` counts every tank's contents whatever the sign (the gate's
+       rule); `layerTotals` counts only positives (the drain's: a share of a negative
+       tank is not a thing). */
     static thread_local std::vector<double> layerTotals;
     layerTotals.assign(nLayers, 0.0);
     double avail = 0.0;
@@ -3435,19 +3385,16 @@ double Vehicle::feltAccel() {
 
 double Vehicle::wheelDemandWatts() const {
     /* What the wheels COST the hull: the rating sum behind the enable mask, commanded
-       or not. powerTick's gate asks this and never wheelDrawWatts(), because the billed
+       or not. powerTick's gate asks THIS and never wheelDrawWatts(), because the billed
        figure is that gate's own verdict -- asking it is what let the wheels re-arm the
-       substep after cutting them (#642). The stick stays out of it for the same reason
-       one layer down: a hull whose generator cannot pay its drums is short of power
-       whether or not anyone is steering, and a verdict that moves with the stick makes
-       the Power row promise authority that the next keypress refuses.
-       wheels_enabled is in here because a hull that has switched its drums off has no
-       unaffordable demand to brown out over (#425 D-2). isWheel() asks the torque rating,
-       not the part type, so a command pod's built-in drums are billed exactly like a
-       wheel block's: the bill follows the authority the hull spends rather than the
-       cosmetic choice of part (#596). What the catalog charges per N m of rating -- one
-       constant, WHEEL_DRAW_WATTS_PER_NM in utils/art/gen_parts.py -- and why it charges per
-       housing rather than per drum (#593) is said there, not here. */
+       substep after cutting them (#642). The stick stays out of it: a hull whose
+       generator cannot pay its drums is short of power whether or not anyone steers,
+       and a verdict that moves with the stick promises authority the next keypress
+       refuses. wheels_enabled is in here because a hull that switched its drums off
+       has no unaffordable demand to brown out over, and the bill follows the torque
+       RATING rather than the part type, so a command pod's built-in drums cost exactly
+       like a wheel block's. What the catalog charges per N m is said in gen_parts.py,
+       not here. */
     if(not wheels_enabled) { return 0.0; }
     double w = 0.0;
     for(Part *p : parts) {
@@ -3487,24 +3434,17 @@ void Vehicle::powerTick(double h) {
     }
     // No EC system -> ungated. Otherwise the wheels' bill has to be payable.
     const bool hasEC = ecSystemPresent(totalGen, constantDraw, ecCapacity);
-    /* The gate pays the WHEELS, not only life support (#642). It used to read
-       (gen > life support) || (charge > 0), so a capsule + rtg hull (298 W over
-       100 W) steered forever once its pool was empty: drainEC() has nothing to take
-       from a dry pool and the gate never noticed -- #418's other half, and the reason
-       #596's pod bill changed nothing on exactly the hulls with power to spare.
-       `cost` is what the drums COST, commanded or not (wheelDemandWatts): the billed
-       figure is this gate's own verdict, so a gate that reads it cuts the wheels and
-       then finds nothing to pay for, which re-arms them the very next substep.
-       Two thresholds, not one, so the boundary is a decision rather than a shudder:
-       the wheels drop once the pool cannot cover kWheelsCutS of commanding, and come
-       back once it banks kWheelsRecoverS of commanding -- or is half full, the backstop
-       for a store too small to ever bank a whole maneuver. Both are DURATIONS rather
-       than the caller's `h` because powerTick also runs for railed hulls (#647), where
-       `h` is a whole warp hop: a step-scaled threshold would be a duty cycle set by how
-       finely the sim happens to step, which is the thing this latch exists to prevent.
-       The latch only speaks for hulls that have an EC system at all, so it stays false
-       on the ungated hulls that a later readout (#649) would otherwise have to
-       explain. */
+    /* The gate pays the WHEELS, not only life support (#642). `cost` is what the drums
+       COST, commanded or not (wheelDemandWatts): the billed figure is this gate's own
+       verdict, so a gate that reads it cuts the wheels and then finds nothing to pay
+       for, which re-arms them the very next substep. Two thresholds, not one, so the
+       boundary is a decision rather than a shudder: drop once the pool cannot cover
+       kWheelsCutS of commanding, come back once it banks kWheelsRecoverS of it -- or
+       is half full, the backstop for a store too small to ever bank a whole maneuver.
+       Both are DURATIONS rather than the caller's `h` because powerTick also runs for
+       railed hulls, where `h` is a whole warp hop: a step-scaled threshold would be a
+       duty cycle set by how finely the sim happens to step, which is the thing this
+       latch exists to prevent. The latch only speaks for hulls that have an EC system. */
     const double cost = wheelDemandWatts();
     const bool genCovers = (totalGen > constantDraw + cost);
     if(hasEC) {
@@ -4216,37 +4156,30 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
            a bubble reads it through com_rot (#850). For body frames the two
            spellings are the same vector. */
         const SkyAtZenith sky = skyAtZenith(sv, rot_to_S * glm::normalize(com_rot));
-        /* An invalid sky is NOT midnight. cos_inc = 0 is a READING -- a sky measured to be dark;
-           an invalid one is "no measurement". Feeding it the 0 invents a specific insolation, and
-           the invented amount is not one number: Kerbin's ground swings to a 283.16 K night end, so
-           a false 0 lifts the air well above the profile at altitude (measured on the cruise bed:
-           prof_T 233.92 K against air_T 239.66 K, w = 0.33) and pulls it about 1.8 K BELOW the
-           profile at the datum, where the profile sits above that night end. Either way the speed
-           of sound the drag line below divides by comes off a sun nobody saw.
-           insolation.h's rule for the readouts is that an unmeasurable sky dashes the columns
-           rather than answering 0, and the air follows the same rule: stay on the profile.
-           In play this branch is nearly inert -- skyAtZenith goes invalid only when the star and
-           the body coincide (kSunMinDistance_m) or a hull sits at the body's exact centre. There
-           is no eclipse in this model, so a hull on the night side keeps a VALID sky at cos_inc
-           0.0 and keeps its midnight-coupled air: this guard is about the contract, not about dusk. */
+        /* An invalid sky is NOT midnight. cos_inc = 0 is a READING -- a sky measured
+           to be dark; an invalid one is "no measurement". Feeding it the 0 invents a
+           specific insolation, and the invented amount is not one number: it lifts the
+           coupled air above the profile at altitude and pulls it below the profile at
+           the datum, so the speed of sound the drag line below divides by comes off a
+           sun nobody saw. insolation.h's rule for the readouts is that an unmeasurable
+           sky dashes the columns rather than answering 0, and the air follows the same
+           rule: stay on the profile. Nearly inert -- skyAtZenith goes invalid only
+           when the star and the body coincide or the hull sits at the body's exact
+           centre; there is no eclipse in this model, so a night-side hull keeps a
+           VALID 0.0 sky. This guard is about the contract, not about dusk. */
         if(sky.valid) {
             const double anchor = groundAnchor_K(m_parent->surface.temperature,
                                                  airDatum_K(atm), 0.0);
             const double w = followWeight(lastAirP, atm.sea_level_pressure);
-            /* #793: the height term goes on the GROUND, and the height is the GROUND's -- the
-               elevation of the terrain under this hull, not this pass's own `alt`. The difference
-               is what keeps the law honest at cruise: cooling the ground by the lapse up to the
-               hull's altitude would make the "ground" a fictitious surface at flight level, so the
-               coupling would fade to nothing exactly where the real ground below is still a heat
-               source. It also leaves the air side alone, which is the double count worth avoiding:
-               the lapse is already inside lastAirT (groundtemp.h:coupledAirTemperature spells out
-               both halves).
-               The DIRECTION is in the body's rotating frame, not this hull's: the assertion at the
-               top of this pass allows an inertial frame (a railed hull), and GetTerrainHeight
-               answers for a point on the body (terrain.h) -- asking with inertial coordinates reads
-               the ground at a longitude the body has spun away from (render.cpp:139 makes the same
-               distinction for AGL). And the sample is gated on the body having a height term at
-               all, so a world whose air never lapses pays nothing for the zero. */
+            /* #793: the height term goes on the GROUND, and the height is the GROUND's
+               -- the terrain elevation under this hull, not this pass's `alt`, which
+               would make the "ground" a fictitious surface at cruise and fade the
+               coupling exactly where the real ground below is still a heat source. The
+               air side stays alone: the lapse is already inside lastAirT (groundtemp.h
+               spells both halves -- no double count). Query it in the BODY's rotating
+               frame: GetTerrainHeight answers for a point on the body, and inertial
+               coordinates read the ground at a longitude the body has spun away from
+               (render.cpp's AGL makes the same distinction). */
             double ground_relief = 0.0;
             /* The place under this hull, in the axes the body's geography lives in. Both the
                height term and #829's lagged forcing need it, and neither is worth a second
@@ -4257,20 +4190,16 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                     (double)m_parent->GetTerrainHeight(glm::normalize(here_rot()))
                     - m_parent->seaLevelRadius());
             }
-            /* #829: on a world that authored a phase lag, the ground this air leans on is the
-               lagged one -- the same number the surface map paints and the flight log prints.
-               Answering it with this instant's cosine while the map solves the lag gives one
-               instant two ground temperatures (measured at tau 1: 38.6 K apart due noon, 77 K at
-               hour angle +80, where the ground under a hull is the WARMER one because its
-               afternoon has not finished radiating; in the morning the split runs the other way).
-               The coupling takes a FORCING, not a cosine, so the signature does not move; and
-               where a file states no tau this stays `sky.cos_inc`, bit for bit.
-               Worth saying because it is luck rather than design: every body that authors a tau
-               today is airless (utils/gen_systems.py skips airs outright), so this branch and the
-               `followActive(atm.air_follow)` gate above have never run together on a shipped
-               world. If an air world ever gains a lag -- #728's question, not this one -- the
-               ground this column leans on becomes a lagged skin, and which of the two should win
-               is undecided. */
+            /* #829: on a world that authored a phase lag, the ground this air leans on
+               is the LAGGED one -- the same number the surface map paints and the
+               flight log prints; answering with this instant's cosine while the map
+               solves the lag gives one instant two ground temperatures. The coupling
+               takes a FORCING, not a cosine, so the signature does not move, and where
+               a file states no tau this stays `sky.cos_inc` bit for bit. Luck rather
+               than design: every body that authors a tau today is airless (gen_systems.py
+               skips airs outright), so this branch and the followActive gate above
+               have never run together; if an air world ever gains a lag, which forcing
+               should win is undecided. */
             const double forcing = lagTauActive(m_parent->surface.lag_tau)
                 ? groundForcingLagged(m_parent->surface.lag_tau, here_rot(),
                                       sv_rot.to_sun)
@@ -4677,21 +4606,15 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         }
         const double A_ship = lastDragAlphaValid ? bill.area : 0.0;
         lastDragArea = A_ship;
-        /* #945: the coefficient and the centre of pressure are weighted by the area
-           each part contributes to the UNION, not by each part's own projected area.
-           Crediting every strip of the silhouette to the upwind-most part that covers
-           it makes the credits a partition of the area, so the denominator here IS
-           the area the force is billed on.
-           #635: WHICH anchor set that air is actually paying for. The chart keeps two
-           bills per node -- cdNum at the subsonic anchors, cdNumSup at the
-           supersonic ones -- because it is keyed on flow DIRECTION and Mach is not a
-           direction. This is where the two become the one number the force bills,
-           over the same 0.75..1.25 band the slope law (#543 A5) and the surface wave
-           law (A5b) already own. The join is LINEAR, and the per-part columns below
-           take this same mix, which keeps SUM(part CdA) == cdNumShip at any
-           airspeed. The Mach is the free-stream one at the COM, NOT the cp's LOCAL
-           Mach (which #486's sweep can move): the hull bill is one number for one
-           body. */
+        /* #945: the coefficient and cp are weighted by the area each part contributes
+           to the UNION, not by its own projected area: the credits then partition the
+           area, so the denominator here IS the area the force bills (docs/aero.md
+           carries SUM(part CdA) == cdNumShip). The chart keeps two bills per node --
+           cdNum subsonic, cdNumSup supersonic -- because it is keyed on flow DIRECTION
+           and Mach is not a direction; this is where the two become the one number the
+           force bills, and the join is LINEAR -- the per-part columns below take the
+           same mix. The Mach is the free-stream one at the COM, NOT the cp's LOCAL
+           Mach (which the crossflow sweep can move): one body, one bill. */
         const double hullMix = regimeMix(lastAirV * invAirA);
         const double cdNumShip = mixAnchor(hullMix, bill.cdNum, bill.cdNumSup);
         lastDragCd = (A_ship > 0.0) ? (cdNumShip / A_ship) : 0.0;
@@ -4762,18 +4685,14 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         }
         /* #486: the hull answers to the flow AT ITS OWN PLACE. Wherever cp sits,
            this airframe's rotation carries it through the air at w x (cp - com),
-           and with the COM flow that sweep is invisible -- which left the largest
-           area on most ships (35 m2 broadside on the jet) unable to react to a
-           rotation at all. Rockets, capsules and cargo sleds are ALL hull, so this
-           was the only damping they could ever have had, and they had none. That
-           sweep term OPPOSES the rotation for either sign of the lever; what the
-           lever's sign decides is the other half -- hull drag at an angle of attack
-           pushes the nose back into the flow only with cp behind the COM (#454's
-           static margin).
-           The AREA stays keyed to the COM flow direction: #463's union needs one
-           projection plane for the whole ship, so a per-point silhouette is not
-           available here. That makes this a body-shape term with a local flow, not
-           a surface -- a surface gets both (see the lift and control loops). */
+           and with the COM flow that sweep is invisible. The sweep term OPPOSES the
+           rotation for either sign of the lever; what the lever's sign decides is the
+           other half -- hull drag at an angle of attack pushes the nose back into the
+           flow only with cp behind the COM (static margin). The AREA stays keyed to
+           the COM flow direction: the union needs one projection plane for the whole
+           ship, so a per-point silhouette is not available here. That makes this a
+           body-shape term with a local flow, not a surface -- a surface gets both
+           (see the lift and control loops). */
         const LocalFlow lfCp = localFlow(vrel, w, cp - com, rho);
         const glm::dvec3 fdrag = dragForce(da, drag_cd * lastDragCd, A_ship,
                                            alt, lfCp.vp);
@@ -4881,28 +4800,17 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                     p->jetMouthFrac = (float)frac;
                     jetCapture += frac * p->def->jet_intake_area;
                 }
-                /* #947: THE CROSSFLOW NORMAL FORCE. The union bill charges a part
-                   only where the air MEETS it; a body hidden behind another along
-                   the flow was billed nothing for the flank the air slides along
-                   (a cylinder in crossflow makes a normal force ~ L x D). This pays
-                   that missing half per part at the part's mount:
-                     F = cn x q x (side strip) x (fraction of its shadow refused)
-                   -- strip from the mesh box (drag.h::sideStripCdA), discounted by
-                   visible/ownProj from this pass's columns. The discount is the
-                   anti-double-count: an exposed part already paid its flank in the
-                   axial bill, so it nets nothing here (the cancellation survives a
-                   chart HIT because both columns come from the same polygons). The
-                   refused-fraction floor turns the ~1e-16 residue into nothing
-                   rather than a noise-sized bill. cn reuses the authored drag_side;
-                   the direction is the flow-perpendicular component of the part's own
-                   axis. Since #635 it reads that anchor MIXED across the regime band;
-                   the #1107 lift/drag pair stays quoted at the SUBSONIC anchors. It
-                   is NOT merged into CpL/FormCp: two perpendicular lines of action
-                   cannot share one CdA-weighted lever. Lateral occlusion is knowingly
-                   unmodeled. The block rides the hull's lastDragAlphaValid gate,
-                   which reads the flow at the COM, because the law needs a valid
-                   AeroFrame to exist; a hull tumbling fast in nearly still air damps
-                   through its surfaces but bills no hull normal force. */
+                /* #947: THE CROSSFLOW NORMAL FORCE -- the flank a part hidden along
+                   the flow never paid for (a cylinder in crossflow makes ~ L x D),
+                   paid per part at its mount: F = cn x q x sideStrip x refused-frac,
+                   strip from drag.h::sideStripCdA; cn is the regime-mixed drag_side,
+                   direction the part's own axis, flow-perpendicular. The
+                   visible/ownProj discount is the anti-double-count: an exposed part
+                   paid its flank axially and nets zero (survives a chart HIT -- same
+                   polygons). NOT merged into CpL/FormCp: perpendicular lines of
+                   action cannot share one CdA-weighted lever; lateral occlusion
+                   knowingly unmodeled. Rides lastDragAlphaValid (COM flow): tumbling
+                   fast in nearly still air bills no hull normal force. */
                 if(p->def == nullptr) { continue; }
                 const bool wantsSide = (aeroSilPartProj[i] > 1e-9)
                     && (aeroSilPartProj[i] - aeroSilPartVis[i]
@@ -4922,25 +4830,17 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                 if(!wantsSide && !wantsLift) { continue; }
                 const glm::dvec3 ri = partPosS(p) - com;
                 if(wantsLift) {
-                    /* #1097: THE HULL'S OWN NORMAL FORCE -- the Shuttle's reentry
-                       trim, the only lift a wingless hull can ever make. The law is
-                       drag.h::bodyLiftForce: magnitude q cl visible sin a cos a,
-                       zero axial, zero broadside, the authored SIGN picking the side
-                       against the part's +z. The direction is perpendicular to the
-                       FLOW -- deliberately NOT #947's perp, which is perpendicular
-                       to the AXIS -- and it gates on the VISIBLE fraction where the
-                       crossflow law gates on the REFUSED fraction: complementary
-                       gates, so a half-shielded opted-in part takes BOTH bills and
-                       that sum is a decision, not an accident. The kernel runs LIVE
-                       off the cached visible column because on a chart HIT
-                       projectSilhouette does not run.
-                       #1106: it acts at the part's PROJECTED CENTROID, not the
-                       bolt, and the flow sample moves with the force (#486's
-                       doctrine). The projection cannot recover the ALONG-FLOW
-                       component; #947's side force keeps its mount. The slope of
-                       this same vector law folds into CLa/SM below (hullSlope);
-                       Induced= and the #730 part stamps stay out -- body parts never
-                       join the SURFACE lift systems. */
+                    /* #1097: THE HULL'S OWN NORMAL FORCE -- the only lift a wingless
+                       hull can make; the law lives in drag.h::bodyLiftCdA:
+                       perpendicular to the FLOW (the crossflow law's perp is to the
+                       AXIS), the authored sign picking the side, gating on the
+                       VISIBLE fraction where that law gates on the REFUSED one -- a
+                       half-shielded part takes both by decision. Local: runs LIVE
+                       off the cached visible column (a chart HIT never runs
+                       projectSilhouette); acts at the part's PROJECTED CENTROID, not
+                       the bolt, flow sample moving along -- the along-flow component
+                       is unrecoverable, so the crossflow side force keeps its mount.
+                       Its slope folds into hullSlope below. */
                     const double vis = aeroSilPartVis[i];
                     const glm::dvec3 axisW = sRot * p->localRot[2];
                     /* wantsLift floors vis at 1e-9 m2, but it is the BLEND that
@@ -5751,22 +5651,16 @@ double Vehicle::strutGain() {
     return wheel::sizingFactor(getMass() * gLocal, sumK, shortest);
 }
 
-/* --ground-log (#1260): one row per contact per SUBSTEP, printed from inside the loops
-   that compute the force. --leg-log answers where a wheel is; this answers what it is
-   pushing with. arm= is the patch offset from the hull COM in attitudeBasis()'s
-   columns -- its first term is along the hull's +X, the pilot's LEFT, so
-   arm=[-0.78 ...] is the STARBOARD main, not the port one. Fn=/Ft= split the force
-   along the contact normal and the ground plane. t= is the SUBSTEP's clock (tick.cpp
-   tSub), not the frame's. roll=/pitch=/yaw= resolve that contact's torque on the
-   hull's OWN axes using the same vocabulary the [attlog] rate already uses (#571).
-   slip= is |contactVel| in the ground plane: the speed of the HULL at the patch, not
-   a skid meter. gap=/drawgap= are [leglog]'s two faces measured on the SAME ray the
-   force law used; gap= is RAW while comp= is not, so gap= keeps counting past solid
-   and drawgap= is what the player sees under the wheel (#1216). Two caveats, both
-   inherited from [leglog]: these run ALONG the strut -- the ray follows the part's
-   +Z -- so on a splayed mount neither is a vertical clearance, and the bottom here
-   is the AUTHORED wheel_radius/leg_foot the ray was aimed with, where [leglog]
-   measures from the collision hull's lowest vertex. */
+/* --ground-log (#1260): one row per contact per SUBSTEP, printed from inside the
+   force loops -- --leg-log answers WHERE a wheel is, this what it pushes with.
+   Traps: arm= is the patch offset from the COM in attitudeBasis()'s columns, and
+   +X is the pilot's LEFT, so a negative first term is the STARBOARD main; t= is
+   the SUBSTEP's clock, not the frame's; roll/pitch/yaw= are the contact's torque
+   on the hull's own axes ([attlog] vocabulary); slip= is the HULL's speed at the
+   patch, not a skid meter; gap= is RAW (counts past solid), drawgap= what the
+   player sees. Both gaps ride the force law's ray, which runs ALONG the strut
+   (+Z), so on a splayed mount neither is a vertical clearance, and the bottom is
+   the AUTHORED wheel_radius/leg_foot, not [leglog]'s collision-hull vertex. */
 static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
                              const glm::dvec3 &rel, const glm::dvec3 &n,
                              const glm::dvec3 &F, double compression, double slipM,
@@ -6761,19 +6655,17 @@ void Vehicle::drain_log(double time) {
     drainSpan_ = 0.0;
 }
 
-/* --dv-log: the running delta-v budget. dv_del and dv_rocket are two routes to
-   the same number -- the impulse the integrator was handed, and the Tsiolkovsky
-   cost of the propellant the engines drained -- so a burn that does not buy the
-   velocity it costs shows up as a gap between them. dv_along is the delivered
-   impulse projected onto the (non-rotating) velocity direction: on a prograde
-   burn it equals dv_del, and the shortfall is what the pointing threw away.
-   Both are read off losses_ rather than summed again here (#933): dv_del is
-   losses_.dv and dv_along is losses_.dv - losses_.steer, the identity losses.h
-   states. Below kConicSpeedFloor there is no velocity line to score against, so
-   such a substep charges its impulse to dv_del and nothing to dv_along.
-   `dv_left` is getDeltaV(), the coarse single-burn figure (#41); `dv_staged` is
-   the ship's own staged plan -- what the Vessel Info window shows and the number
-   that does not jump when a stage separates (#948). */
+/* --dv-log: the running delta-v budget. dv_del (the impulse the integrator was
+   handed) and dv_rocket (the Tsiolkovsky cost of the propellant the engines
+   drained) are two routes to the same number -- a burn that does not buy the
+   velocity it costs shows up as a gap between them. dv_along is dv_del projected
+   onto the (non-rotating) velocity direction: on a prograde burn it equals dv_del,
+   and the shortfall is what the pointing threw away. Both are read off losses_
+   rather than summed again here -- the identity is losses.h's to state. Below
+   kConicSpeedFloor there is no velocity line to score against: such a substep
+   charges its impulse to dv_del and nothing to dv_along. dv_left is the coarse
+   single-burn figure; dv_staged is the ship's own staged plan -- the number that
+   does not jump when a stage separates. */
 void Vehicle::dv_log(double time) {
     if(hull == nullptr) { return; }
     printf("[dv] t=%.3fs ship=\"%s\" mass=%.2f kg hullmass=%.2f kg "
@@ -6817,23 +6709,17 @@ void Vehicle::releaseControl() {
     clearRcs();
 }
 
-/* This walk has TWO siblings, and one stage press pays for all of them: Sim::droppedAt()
-   in staging.cpp answers the same question for the VAB preview before anything has
-   separated, and extractSubtreeAsShip below rebuilds this same parent->children table and
-   recomputes this same closure -- once per decoupler, so a press with three decouplers
-   rebuilds it 1 + 3 times (#541). Sharing one table across a press is tempting but is NOT
-   the free win it was for the preview: the preview walks per stage label every frame, which
-   is what justified #520/#533's CSR table, while this runs once per keypress.
-   Compared with Sim::droppedAt, this walk differs where the
-   two situations differ: no liveness test here (Part has no dead flag -- a part leaves a
-   Vehicle by moving to another one, so `parts` is exactly what is aboard), seeds on
-   isDecoupler() rather than a precomputed flag, and the result comes back sorted by part
-   ADDRESS -- an order that changes between runs of the same save, so it is a membership
-   key and never a sequence: stageIsDue() binary_searches it, and game.cpp goes through
-   stagedDecouplers below, which re-sorts by depth and does not stop at depth. Both walks
-   are iterative DFS over the same parent edges, and the `dropped` test above is what
-   keeps a malformed parent edge from looping -- staging's seenEpoch does the same
-   job. (#535, #942) */
+/* This walk has TWO siblings that one stage press pays for: Sim::droppedAt() in
+   staging.cpp answers the same question for the VAB preview before anything has
+   separated, and extractSubtreeAsShip below recomputes this same closure once per
+   decoupler. Where this walk differs from droppedAt: no liveness test -- a part
+   leaves a Vehicle by moving to another one (Part has no dead flag), so `parts`
+   is exactly what is aboard -- and it seeds on isDecoupler() rather than a
+   precomputed flag. The result comes back sorted by part ADDRESS: an order that
+   changes between runs of the same save, so it is a membership key and never a
+   sequence (stageIsDue() binary_searches it; stagedDecouplers below re-sorts by
+   depth). Iterative DFS like staging's; the `dropped` test is what keeps a
+   malformed parent edge from looping. */
 std::vector<Part *> Vehicle::droppedPartsAtStage(int stage) {
     /* Same graph, fewer allocations. The shape of this used to be a
        std::map<Part*, std::vector<Part*>> plus a std::set<Part*>: a red-black node
@@ -6901,19 +6787,13 @@ std::vector<Part *> Vehicle::droppedPartsAtStage(int stage) {
 }
 
 /* The decouplers of one stage, in the order their split ships get made (#540).
-   droppedPartsAtStage hands its drops back sorted by part ADDRESS, so that order
-   changes between runs of the same save; and decouplers that share a stage AND a
-   depth are shipped, not hypothetical. Sorting on depth alone leaves the tied ones
-   in address order, and that order decides which split ship keeps the bare name.
-   Build order -- index in `parts` -- breaks the tie because it is what a player
-   reasons about. Depth still outranks build order: an outer decoupler has to
-   separate before an inner one is reachable.
-   Only the stage's OWN decouplers, which are the walk's seeds. The walk also hands
-   back decouplers of OTHER stages that merely ride along in a dropped subtree, and
-   those are not split roots for this press: they stay aboard the ship that just
-   split off and separate on their own label. Re-walks the stage rather than taking
-   the caller's `dropped`: a stage press is a rare event, and passing the vector in
-   would be a second way for the two to drift. */
+   Depth outranks build order -- an outer decoupler has to separate before an
+   inner one is reachable -- but ties (a shared stage AND depth, which do ship)
+   break on build order, the index in `parts`: droppedPartsAtStage's address
+   order changes between runs of the same save, and it is that order which
+   decides which split ship keeps the bare name. Only the stage's OWN decouplers,
+   the walk's seeds: ones of other stages merely rode along in a dropped subtree,
+   stay aboard the ship that split off, and separate on their own label. */
 std::vector<Part *> Vehicle::stagedDecouplers(int stage) {
     std::vector<Part *> decs;
     for(Part *p : droppedPartsAtStage(stage)) {
@@ -7013,21 +6893,14 @@ double Vehicle::dockCaptureRange(const Part *pa, const Part *pb) {
     return std::max(kDockCaptureFrac * depth, 1.25 * dockStandoff(pa, pb));
 }
 
-/* #1151: a def can carry a DOCK. A stack edge between two docking ports is either a
-   through-stack (the child's mating node points back at the parent's) or two ships
-   that met nose to nose (the child's mating node points the SAME way, so the solver
-   turns the child end over end and the two funnels meet face to face). The second is
-   a dock the def is carrying as a single hull, and it has to survive as one: with no
-   seam nothing can cut it.
-   The test is the dock's OWN law, not the node names, because the built tree keeps no
-   node names: bores anti-parallel inside kDockAlign, and the faces the ports present
-   to each other (dockFace) within dockCaptureRange -- the same two gates a flight mate
-   has to pass. A through-stack reads +1 on the bore test and never becomes a seam; a
-   nose-to-nose pair the author gapped apart fails the distance test.
-   Construction order does the ordering: parents come before children, so the LAST seam
-   is the OUTERMOST pair, which is what undock peels -- absorbShip's rule, kept.
-   nameById comes from the def's "undock_as" (empty for a part that said nothing);
-   fallbackName is the def's name, used to name a split-off hull that was never named. */
+/* #1151: a def can carry a DOCK -- two hulls met nose to nose, carried as one,
+   and surviving as one because without a seam nothing can cut it. The seam test
+   is the dock's OWN law, not node names (the built tree keeps none): bores
+   anti-parallel inside kDockAlign, and the faces the ports present to each other
+   within dockCaptureRange -- the same two gates a flight mate has to pass.
+   Parents come before children in construction order, so the LAST seam is the
+   OUTERMOST pair, which is what undock peels. nameById maps a part to its def's
+   "undock_as"; fallbackName names a split-off hull that was never named. */
 void Vehicle::noteAuthoredDockSeams(const std::map<std::string, std::string> &nameById,
                                     const std::string &fallbackName) {
     for(size_t i = 1; i < parts.size(); i++) {
@@ -7222,19 +7095,13 @@ Vehicle::DockSit Vehicle::dockSituation() {
     return s;
 }
 
-/* The verdict's one-word token (what a test greps), its sentence (what a pilot reads), and
-   whether the world still draws an approach guide for it (#1146), in ONE table indexed by
-   Why -- the same reason #1026 gave for the table when it lived in the UI: two switches need
-   two fallbacks, and theirs disagreed (one said "go", one said nothing). It lives with the
-   enum now because a second reader arrived: the Docking window prints [dockwin] why= and
-   --dockhud-log prints why=, and those two must not spell the same refusal differently. The
-   guide column is here too because it is the same decision about the same verdict: show the
-   pilot a way in, or don't. A GEOMETRIC refusal shows one -- off-axis, too wide, too fast,
-   the mass door are what flying along the port's bore fixes. The rest do not: a hull on the
-   rails, a hull in another frame, an arm or target that is gone, ports at one point, mean
-   there is no mate to guide, and a 20 m ladder glowing while the window says the target is
-   on the rails is the bug this column exists to prevent. Each row names its enumerator
-   because the ORDER is the enum's order. */
+/* The verdict's one-word token (what a test greps), its sentence (what a pilot reads),
+   and whether the world still draws an approach guide for it (#1146), in ONE table
+   indexed by Why: the Docking window's [dockwin] why= and --dockhud-log's why= must
+   not spell the same refusal differently. GEOMETRIC refusals (off-axis, too wide, too
+   fast, the mass door) show a guide -- flying along the port's bore fixes them; state
+   refusals (rails, another frame, a gone arm or target, ports at one point) have no
+   mate to guide. The ORDER is the enum's order -- the static_assert below says so. */
 static const struct { const char *token; const char *sentence; bool guide; } kDockWhy[] = {
     {/*MyRails      */ "myrails",      "this hull is on the rails -- drop warp",         false},
     {/*NoArm        */ "noarm",        "no port armed on this hull",                    false},
@@ -7293,21 +7160,17 @@ void Vehicle::absorbShip(Vehicle *B, Part *portA, Part *portB, DockSnap *snap) {
     B->frameS(pB, RB);
     const glm::dmat3 T_rot = glm::transpose(RA) * RB;
     const glm::dvec3 T_pos = glm::transpose(RA) * (pB - pA);
-    /* #1153: SNAP THE SEAM SHUT, then weld. A capture is a decision that this pair is
-       joined, so what the player should see afterwards is the bolt closed, not the
-       moment of contact frozen in. The correction is ONE rigid motion, applied to the
-       donor only: A is the frame the merge is expressed in and the hull the pilot
-       flies, so it must not jump. It puts the two PRESENTED faces `dockStandoff()`
-       apart -- zero with the shipped hull margins, so faces touch -- with their bore
-       axes anti-parallel, pivoting on A's face.
-       NOT CORRECTED: the roll about the bore. A port is radially symmetric and nothing
-       downstream reads a docked pair's relative twist.
-       THE PAIR MUST BE ONE THE GATES WOULD MATE, and the assert below is that contract.
-       THE MOMENTUM SIDE, stated honestly: the merge's L bookkeeping below reads B as it
-       was MOVING, pre-snap; the snap then moves B's mass without moving its momentum,
-       so the weld carries an unmodelled impulse. #1167 owns whether to pay for it.
-       `portB == nullptr` -- the unit fixtures, and any caller with no measured pair --
-       keeps the old merge exactly: weld where they stood. */
+    /* #1153: SNAP THE SEAM SHUT, then weld: a capture decides the pair is joined,
+       so the player sees the bolt closed, not the contact frozen. One rigid motion,
+       the DONOR only -- A is the merge's frame and the flown hull, so it must not
+       jump -- putting the two PRESENTED faces `dockStandoff()` apart (zero with
+       the shipped margins: they touch), bores anti-parallel, pivoting on A's face.
+       Roll about the bore is NOT corrected: ports are radially symmetric, nothing
+       downstream reads a docked pair's twist. The pair must be one the gates would
+       mate -- the assert below is that contract. Momentum, honestly: L bookkeeping
+       reads B as it was moving, pre-snap, so the snap moves B's mass without its
+       momentum and the weld carries an unmodelled impulse; #1167 owns whether to
+       pay for it. `portB == nullptr` (no measured pair) welds where they stood. */
     glm::dmat3 snapRot(1.0);
     glm::dvec3 snapPos(0.0);
     double snapTurn = 0.0;
@@ -7651,18 +7514,13 @@ Vehicle * Vehicle::extractSubtreeAsShip(Part *root, const std::string &name, dou
         if(portIn && rootIn) { nvSeams.push_back(seams[k]); }
         else if(!portIn && !rootIn) { keepSeams.push_back(seams[k]); }
         else if(rootIn && seams[k].root == root) {
-            /* The seam is cut at ITS root end: the joint is this subtree's own root and
-               the port is left behind. Its frozen orders go to the hull that leaves
-               (#657), not to us -- the survivor was never flown on them. Copied, not
-               pointed at: `seams` is reassigned below.
-               The `root == root` test restates what the two flags already say, and that
-               is deliberate: absorbShip hangs seam.root directly off seam.port, and
-               `Part::parent` is written in only three places in src/ (Vehicle::attach,
-               absorbShip, and this function's own re-root of the split), so a dropped
-               subtree that holds a port always holds the child hung off it. A crossing
-               seam is therefore always a root-end cut. Said here because the alternative
-               is a reader enumerating four cases to work out that the fifth cannot
-               happen. */
+            /* The seam is cut at ITS root end: the joint is this subtree's own root
+               and the port is left behind. Its frozen orders go to the hull that
+               leaves (#657), not to us -- the survivor was never flown on them.
+               Copied, not pointed at: `seams` is reassigned below. The `root ==
+               root` redundancy is deliberate: absorbShip hangs seam.root directly
+               off seam.port, so a dropped subtree that holds a port always holds
+               the child hung off it -- a crossing seam cannot happen. */
             cut = seams[k];
             cutFound = true;
         }
