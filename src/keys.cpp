@@ -16,10 +16,7 @@ void KeyBindings::resetDefaults() {
     // Game (one-shot, events.cpp)
     add(Slot::WarpUp,        SDL_SCANCODE_PERIOD);
     add(Slot::WarpDown,      SDL_SCANCODE_COMMA);
-    /* Camera speed on -/= so it doesn't double-fire with the held RCS keys. It used
-       to sit on [/], which #1148 gave to fleet cycling: "back and forth" reads as
-       brackets, and one key doing two things at once is what the original comment
-       here was avoiding in the first place. */
+    // Camera speed on -/= so it doesn't double-fire with the held RCS keys.
     add(Slot::CamSpeedUp,    SDL_SCANCODE_EQUALS);
     add(Slot::CamSpeedDown,  SDL_SCANCODE_MINUS);
     add(Slot::ToggleCamMode, SDL_SCANCODE_C);
@@ -29,10 +26,8 @@ void KeyBindings::resetDefaults() {
     add(Slot::ToggleWindows, SDL_SCANCODE_TAB);
     add(Slot::DebugInfo,     SDL_SCANCODE_F1);
     add(Slot::Telemetry,     SDL_SCANCODE_F2);
-    /* Two keys step forward: F6 is what the fleet HUD's habit and the old
-       one-shot table use, ']' is the forward half of the #1148 bracket pair. A slot
-       backs a LIST of keys (ToggleFreeCam has always carried both shift sides), and
-       the Controls row prints all of them. */
+    // F6 (fleet HUD habit) and ']' (#1148 pair). A slot backs a LIST of keys;
+    // the Controls row prints all of them.
     add(Slot::NextShip,      SDL_SCANCODE_F6);
     add(Slot::NextShip,      SDL_SCANCODE_RIGHTBRACKET);
     add(Slot::PrevShip,      SDL_SCANCODE_LEFTBRACKET);
@@ -45,8 +40,7 @@ void KeyBindings::resetDefaults() {
     add(Slot::Porkchop,      SDL_SCANCODE_P);
     add(Slot::SurfaceMap,    SDL_SCANCODE_M);
     add(Slot::Wireframe,     SDL_SCANCODE_F11);
-    // F3 is the free function key next to the F1/F2 diagnostics: the overlay is
-    // wanted mid-burn, and Settings is three clicks away.
+    // F3: the overlay is wanted mid-burn, and Settings is three clicks away.
     add(Slot::ToggleOrbitPlane,SDL_SCANCODE_F3);
     // F4 sits beside it: the force arrows are wanted mid-burn too.
     add(Slot::ToggleForceOverlay,SDL_SCANCODE_F4);
@@ -56,23 +50,19 @@ void KeyBindings::resetDefaults() {
     add(Slot::GoFlight,      SDL_SCANCODE_2);
     add(Slot::GoTracking,    SDL_SCANCODE_3);
     add(Slot::GoVab,         SDL_SCANCODE_4);
-    /* The VAB's undo (#1013). Both ctrl sides, like ToggleFreeCam's shift: a binding names
-       one concrete side, so naming only the left one would make the right-hand chord do
-       nothing. No Ctrl+Y: autoStage is deterministic, so pressing it again IS the redo. */
+    /* VAB undo (#1013). Both ctrl sides: a binding names one concrete side, so
+       naming only the left would make the right-hand chord do nothing. */
     perSlot[(size_t)Slot::UndoStaging].push_back(KeyBind{SDL_SCANCODE_Z, SDL_KMOD_LCTRL});
     perSlot[(size_t)Slot::UndoStaging].push_back(KeyBind{SDL_SCANCODE_Z, SDL_KMOD_RCTRL});
-    /* The six fitted editor views (#1229). Plain keys, so --sim-press reaches them
-       (slotSimKey ignores a chord): a case can photograph the build without a
-       mouse. 5..0 because 1..4 are the scene keys above. */
+    /* The six fitted editor views (#1229). Plain keys, so --sim-press reaches
+       them (slotSimKey ignores a chord). */
     add(Slot::VabViewNose,   SDL_SCANCODE_5);
     add(Slot::VabViewTail,   SDL_SCANCODE_6);
     add(Slot::VabViewRight,  SDL_SCANCODE_7);
     add(Slot::VabViewLeft,   SDL_SCANCODE_8);
     add(Slot::VabViewDorsal, SDL_SCANCODE_9);
     add(Slot::VabViewBelly,  SDL_SCANCODE_0);
-    /* #1151: flip which stack end mates. Plain Z, which the editor has free (its
-       only key handler is vabKeyActions, so SlewPrograde never sees the press) and
-       which the issue asked for. */
+    // #1151: flip which stack end mates (plain Z is free in the editor).
     add(Slot::VabFlip,       SDL_SCANCODE_Z);
 
     // Flight (piloting: orbit / first person, tick.cpp)
@@ -89,33 +79,17 @@ void KeyBindings::resetDefaults() {
     add(Slot::KillRot,       SDL_SCANCODE_X);
     add(Slot::ThrottleUp,    SDL_SCANCODE_R);
     add(Slot::ThrottleDown,  SDL_SCANCODE_F);
-    // Brakes: B is retrograde slew, so a free plain key. Plain keys are the
-    // habit that matters here, not a harness limit -- a chord on a latching
-    // slot reaches the suite now (a scripted modifier held across the press
-    // puts the bit on the event, events.cpp's held_mods), but a chord on a
-    // HELD slot never does, because SlotProbe::held matches only a mods==0
-    // binding.
+    // Brakes: B is retrograde slew, so a free plain key.
     add(Slot::Brakes,        SDL_SCANCODE_O);
-    /* Stow the gear (#1305). Plain G, which the flight group has free -- but the
-       kerbal's grab (EvaGrab) is plain G too, and BOTH are handled inside
-       flightKeyActions, so the split is not the handler: each side gates on the
-       subject (EvaGrab wants isEva(), GearStow wants !isEva()). Without the second
-       gate every ladder grab toasts "carries no landing gear". The #498 note above
-       counts G as taken for that reason; it is taken by the KERBAL, not by the hull. */
+    /* Plain G, shared with EvaGrab: the split is the subject gate in
+       flightKeyActions (isEva() / !isEva()), not the handler (#1305). */
     add(Slot::GearStow,      SDL_SCANCODE_G);
     // A burn should not require opening a window and clicking a button mid-flight.
     add(Slot::SlewPrograde,  SDL_SCANCODE_Z);
     add(Slot::SlewRetrograde,SDL_SCANCODE_B);
-    /* Air-relative prograde (#498). Y is the last free plain letter in the flight
-       group (C is the camera, V the kerbal, U undock, P the porkchop, M the surface
-       map, G the gear latch (#1305) -- which shares plain G with the kerbal's grab and
-       splits from it on the isEva() gate, not on the handler -- and 1..0 are scene/editor keys), so air-prograde takes
-       it. Air-retrograde goes on Shift+Y the way ThrustLatch goes on Shift+T -- a chord
-       -- because there is no plain letter left. The chord is a LATCH (events.cpp's
-       toggleSlew), so --sim-press can drive it now: hold LSHIFT over a window that
-       covers the Y press and held_mods puts the bit on it. --autopilot
-       air-prograde | air-retrograde stays the better hook because it names the mode
-       without timing two scripted presses against each other. */
+    /* Air-relative prograde (#498): Y, the last free plain letter in the flight
+       group; air-retrograde takes Shift+Y (a chord) because none is left. The
+       chord is a LATCH (events.cpp's toggleSlew), so --sim-press can drive it. */
     add(Slot::SlewAirPrograde, SDL_SCANCODE_Y);
     perSlot[(size_t)Slot::SlewAirRetrograde].push_back(KeyBind{SDL_SCANCODE_Y, SDL_KMOD_LSHIFT});
     perSlot[(size_t)Slot::SlewAirRetrograde].push_back(KeyBind{SDL_SCANCODE_Y, SDL_KMOD_RSHIFT});
@@ -127,8 +101,7 @@ void KeyBindings::resetDefaults() {
     add(Slot::RcsDown,       SDL_SCANCODE_K);
     add(Slot::RcsLeft,       SDL_SCANCODE_J);
     add(Slot::RcsRight,      SDL_SCANCODE_L);
-    // Precision dim (#1164): Alt is a plain binding, not a modifier chord, so the
-    // held flight keys stay armed under it and --sim-press can drive it.
+    // Precision dim (#1164): a plain binding, so held flight keys stay armed.
     add(Slot::PrecisionDim,  SDL_SCANCODE_LALT);
     add(Slot::PrecisionDim,  SDL_SCANCODE_RALT);
 
@@ -151,20 +124,14 @@ void KeyBindings::resetDefaults() {
     add(Slot::EvaDown,       SDL_SCANCODE_F);
     add(Slot::EvaYawLeft,    SDL_SCANCODE_Q);
     add(Slot::EvaYawRight,   SDL_SCANCODE_E);
-    // G was the orbit-target cycle (#1073 gated the two, #1079 retired that
-    // slot) -- the grab is the only thing bound to G now.
     add(Slot::EvaGrab,       SDL_SCANCODE_G);
 }
 
 KeyBindings::KeyBindings() { resetDefaults(); }
 
-/* Exact-modifier rule: relevantMods(pressed) == binding. A plain binding (mods 0)
-   therefore fires only with no Shift/Ctrl held. Alt is NOT relevant (#1164): it is
-   the precision dim, so WASD/T/N/I stay armed while the pilot holds it. The cost is
-   that an Alt chord can never fire -- relevantMods takes Alt out of the value a
-   binding is compared against, so nothing can match one -- which is why settings_read
-   drops such an entry rather than leaving a slot bound to a key that will never
-   answer. */
+/* Exact-modifier rule: relevantMods(pressed) == binding, so a plain binding
+   fires with no Shift/Ctrl held. Alt is not relevant (#1164), so settings_read
+   drops an Alt chord rather than bind a key that can never answer. */
 Uint16 relevantMods(Uint16 mods) {
     return (mods & KMOD_RELEVANT) & ~KMOD_PRECISION;
 }
@@ -194,8 +161,6 @@ bool slotSimKey(Slot s, SDL_Scancode sc, const KeyBindings &kb) {
     return false;
 }
 
-/* The tick's held-path probe (keys.h): the same answer slotHeld gives a real player,
-   ORed with any --sim-press window still covering this tick. */
 bool SlotProbe::held(Slot s) const {
     if(slotHeld(s, keyState, mods, *binds)) { return true; }
     for(size_t i = 0; i < presses->size(); i++) {
@@ -228,8 +193,7 @@ const char *slotName(Slot s) {
         case Slot::Porkchop:       return "porkchop";
         case Slot::SurfaceMap:     return "surface_map";
         case Slot::Wireframe:      return "wireframe";
-        // Same word as the Settings checkbox and its settings.json key, so the
-        // overlay has one name across the UI, the key map and the save file.
+        // Same word as the Settings checkbox and its settings.json key.
         case Slot::ToggleOrbitPlane: return "orbital_plane";
         case Slot::ToggleForceOverlay: return "force_overlay";
         case Slot::ResetWindows:   return "reset_windows";

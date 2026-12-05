@@ -11,14 +11,11 @@
 #include <windows.h>
 #endif
 
-/* Windows documents that a GUI-subsystem process has invalid std handles "on
-   startup until AttachConsole is called", the exception being a parent that
-   passed handles to inherit -- redirection and pipes, which must be left
-   alone: reopening over a redirected handle sends the log to the screen
-   instead of the file. Started from Explorer there is no parent console,
-   AttachConsole fails, and no console is what we asked for.
-   The e2e harness runs the .exe under wine with piped handles, so the handles
-   are already there and this returns at the first check. */
+/* A GUI-subsystem process has invalid std handles "on startup until
+   AttachConsole is called" -- unless a parent passed handles to inherit
+   (redirection, pipes): reopening over a redirected handle sends the log to
+   the screen instead of the file. Explorer start: AttachConsole fails and no
+   console is what we asked for. */
 #ifdef _WIN32
 void reattach_console() {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);

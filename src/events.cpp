@@ -17,12 +17,9 @@
 #include "../middleware/imgui/imgui.h"
 #include "../middleware/imgui/backends/imgui_impl_sdl3.h"
 
-/* Which modifier bits a keysym stands for. SDL reports the bits on every key
-   event and imgui derives io.KeyMods from THOSE (imgui_impl_sdl3.cpp:371), not
-   from the keysym -- so a pushed LSHIFT with mod 0 lands in imgui's key array as
-   ImGuiKey_LeftShift and KeyMods never sees Shift at all. Anything in the UI that
-   reads a modifier (the VAB placement buttons' coarse step, #1047) then reads the
-   unmodified value under --sim-press, while it works on a real keyboard. */
+/* SDL reports modifier bits on every key event and imgui derives io.KeyMods
+   from THOSE (imgui_impl_sdl3.cpp:371), not from the keysym -- so a pushed
+   LSHIFT with mod 0 leaves KeyMods unmodified (#1047). */
 static Uint16 modBitsForKeysym(SDL_Keycode k) {
     switch(k) {
         case SDLK_LSHIFT: return SDL_KMOD_LSHIFT;
@@ -42,20 +39,11 @@ void emit_sim_events(Game &g) {
        same frame so one-shot actions fire on time. */
     if(!g.args.sim_presses.empty()) {
         const Uint32 now = g.schedClockMs();  // sim ms under --sim-steps (#472)
-        /* What is held when this event goes out, not just what this event is. A
-           real keyboard carries the live modifier bits on EVERY event, and imgui
-           ASSIGNS io.KeyMods from them (imgui_impl_sdl3.cpp:371) -- so an event
-           that reports 0 mid-hold wipes the modifier for everything downstream,
-           and a case that holds LSHIFT over a click loses it again as soon as any
-           other scripted key falls due inside that window. Built from the press
-           state rather than from the clock, so the order the case lists its
-           presses in is the order they physically went down: a press that has not
-           been sent yet is not under the finger. The release event skips itself,
-           which is what clears the bit. Ties go by that same order: presses fall
-           due as the case lists them and are never sorted, so two presses at one
-           identical timestamp need the modifier listed FIRST to count as held
-           under the other. Every case spaces them by hundreds of ms, which is the
-           honest way to write it. */
+        /* Events carry the modifiers HELD when they go out, not just this
+           event's: imgui ASSIGNS io.KeyMods from every event, so an event
+           reporting 0 mid-hold wipes the modifier downstream. Built from the
+           press state (case order = physical order); a release skips its own
+           bit, and ties at one timestamp go by case order. */
         auto held_mods = [&](const SimKeyPress &self, bool self_down) {
             Uint16 m = 0;
             for(const SimKeyPress &q : g.args.sim_presses) {
@@ -108,20 +96,11 @@ void emit_sim_events(Game &g) {
     };
 
     /* --ui-focus: park the simulated cursor on a named part. The case names the
-       PART; projectPixel turns it into the pixel the pick would hit there, so the
-       case carries no coordinate that only means something in one framing. It
-       pushes a real MOTION, so the cursor moves for imgui and the VAB hover
-       alike, and the raycast pick still decides what is under it -- an occluded
-       part selects its occluder, and the case sees that.
-       Bare PART_ID aims at the VAB build; SHIP/PART_ID aims at a part of a ship
-       in the world (the Flight scene's part windows are opened by RMB-picking a
-       part, so they need this too); PART_ID#NODE_ID aims at one of the build
-       part's STACK NODES, which is where a stacking click actually lands (#1245).
-       VAB part ids never contain '/' or '#'.
-       Deliberately emitted BEFORE --sim-mouse: a case aims at 1000 and clicks at
-       1100, and under a coarse --frame-cap both can fall due in one batch. The
-       MOTION has to be in that batch ahead of the click, or the click lands on
-       the stale cursor. */
+       PART; the aim turns it into pixels and the raycast pick still decides what
+       is under it (an occluded part selects its occluder). Bare PART_ID aims at
+       the VAB build, SHIP/PART at a ship part, PART#NODE at a build part's stack
+       node (#1245); VAB ids never contain '/' or '#'. Emitted BEFORE --sim-mouse
+       so a click in the same batch lands on the new cursor, not the stale one. */
     /* One aim computation, shared by the --ui-focus op and the CUR re-aim in
        --sim-mouse below. */
     auto aim_at = [&](const UiFocus &f, double &sx, double &sy) -> std::string {
@@ -139,10 +118,8 @@ void emit_sim_events(Game &g) {
         if(slash == std::string::npos) {
             return vabAimAtPart(g, f.part, sx, sy);
         }
-        /* Gate the scene here rather than inside the aim: these pixels only
-           mean ship parts in Flight, and from another scene they mean something
-           else entirely -- the aim would either lie about clickability or land
-           on an unrelated pixel. */
+        /* Gate the scene here: these pixels mean ship parts only in Flight;
+           from another scene the aim would lie or land on an unrelated pixel. */
         if(!sceneIs(g, SceneId::Flight)) { return "not in the flight scene"; }
         return flightAimAtPart(g, f.part.substr(0, slash),
                                f.part.substr(slash + 1), sx, sy,
@@ -281,19 +258,15 @@ void emit_sim_events(Game &g) {
         }
     }
 
-    /* --ui-click / --ui-list. The hook in uiinput.cpp, not this call, does the
-       work: it must run inside imgui's NewFrame, after the SDL3 backend has
-       queued the live cursor. */
+    /* --ui-click / --ui-list: the uiinput.cpp hook does the work -- it must run
+       inside imgui's NewFrame, after the backend queued the live cursor. */
     emit_ui_input(g);
 }
 
-/* Engage/disengage an Autopilot mode from a key. The mutually-exclusive,
-   held-until-toggled RULE is not here -- it lives in Command()'s Sas case, so the
-   keys, the Autopilot window and an autopilot law all mean the same thing by an
-   engage (#424). This site only reads the state back to say what happened.
-   Gated on isEva() because tick.cpp applies slewRequest only to ships -- a toast
-   there would promise a slew that never happens. Free cam is NOT a reason to
-   refuse: the ship still simulates. */
+/* Engage/disengage an Autopilot mode from a key. The held-until-toggled rule
+   lives in Command()'s Sas case, so keys, the window and a law all mean the same
+   engage (#424). Gated on isEva(): tick.cpp applies slewRequest only to ships.
+   Free cam is NOT a refusal -- the ship still simulates. */
 static void toggleSlew(Game &g, SlewMode m, const char *name) {
     Vehicle *ship = g.ship;
     if(ship == nullptr || ship->isEva()) { return; }
@@ -358,11 +331,8 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
             g.toast("Camera: free flight (Shift-C to leave)");
         }
     }
-    /* Fleet cycling (#1148): ']' -- and still F6 -- steps forward, '[' steps back,
-       both wrap. One-shot. The whole fleet is in play: every vehicle the walk
-       returns is flyable (a seated kerbal is a seat on its capsule Part, not a
-       vehicle -- part.h) and a walking kerbal still cycles. Narrowing the walk to
-       one body or to the camera's vicinity is the ticket's stated later. */
+    /* Fleet cycling (#1148): ']' / F6 forward, '[' back, both wrap, one-shot.
+       The whole fleet is in play: every vehicle the walk returns is flyable. */
     const bool shipFwd = slotFired(Slot::NextShip, ksc, kmod, g.binds);
     const bool shipBack = slotFired(Slot::PrevShip, ksc, kmod, g.binds);
     if((shipFwd || shipBack) && !repeat) {
@@ -383,11 +353,9 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         }
     }
     if(slotFired(Slot::Space, ksc, kmod, g.binds)) {
-        // EVA: space is the jump key (an edge the arm consumes; eva.h pressJump).
-        // Not from free cam: nothing arms a suit there, so the edge would sit in
-        // jumpPressed until the camera came back and then fire an unasked 2.5 m/s
-        // hop (#215, the same class as #578's landing hop). Pause is different on
-        // purpose -- there the press waits for the sim, like every held key.
+        // EVA: space is the jump key (edge the arm consumes). Not from free cam:
+        // the edge would sit in jumpPressed and fire an unasked hop on return
+        // (#215). Pause is different: there the press waits for the sim.
         if(!repeat && g.ship && g.ship->isEva() && g.camera->mode != CAM_FREE) {
             static_cast<Kerbal *>(g.ship)->pressJump();
         }
@@ -398,8 +366,8 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         }
     }
     if(slotFired(Slot::EvaGrab, ksc, kmod, g.binds)) {
-        // Ladder grab / let-go (#1073): an edge the arm consumes, like the
-        // jump. Same doors -- not from free cam (nothing arms a suit there).
+        // Ladder grab / let-go (#1073): an edge the arm consumes, like the jump;
+        // same doors (not from free cam).
         if(!repeat && g.ship && g.ship->isEva() && g.camera->mode != CAM_FREE) {
             static_cast<Kerbal *>(g.ship)->pressGrab();
         }
@@ -430,9 +398,8 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
             pushScene(g, SceneId::SpaceCenter);
         }
     }
-    /* One-key attitude-to-velocity: Z holds prograde, B holds retrograde. The
-       Autopilot window's toggles on keys -- opening a window to point the ship
-       mid-burn is the friction that makes transfers unusable. */
+    // One-key attitude-to-velocity: Z holds prograde, B holds retrograde --
+    // pointing the ship mid-burn without opening a window.
     if(slotFired(Slot::SlewPrograde, ksc, kmod, g.binds) && !repeat) {
         // Same words as the window's buttons, so the toast reads identically.
         toggleSlew(g, SlewPrograde, "Prograde");
@@ -440,11 +407,9 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     if(slotFired(Slot::SlewRetrograde, ksc, kmod, g.binds) && !repeat) {
         toggleSlew(g, SlewRetrograde, "Retrograde");
     }
-    /* The same two against the AIR (#498). Inside an atmosphere the conic pair above
-       aims at the ground's own motion -- Kerbin carries the sea-level surface ~175 m/s,
-       which swamps an 80 m/s airframe and puts a prograde hold 16 deg off a nose the
-       aero says is dead on the flow. bindingMatches compares mod masks exactly, so the
-       Shift+Y chord cannot also fire plain Y. */
+    /* The same two against the AIR (#498): inside an atmosphere the conic pair
+       aims at the ground's own motion. bindingMatches compares mod masks
+       exactly, so Shift+Y cannot also fire plain Y. */
     if(slotFired(Slot::SlewAirPrograde, ksc, kmod, g.binds) && !repeat) {
         toggleSlew(g, SlewAirPrograde, "Air prograde");
     }
@@ -470,16 +435,11 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         g.ship->brakesOn = !g.ship->brakesOn;
         g.toast("Brakes %s", g.ship->brakesOn ? "on" : "off");
     }
-    /* Stow or drop the whole hull's landing gear (#1305). The wheel leaves the
-       collision body, the drag silhouette and the ground law, so it is refused while
-       the hull is standing on it: a plane parked on the runway must not be allowed to
-       sink onto its own fuselage. Asking what the struts are doing -- not where the
-       hull is -- is what makes both directions work (#1309); the one other refusal is
-       a hull that has nowhere to fold to (#1310, below). [gear] is the row e2e reads:
-       the latch that landed, or why it did not.
-       The isEva() door is load-bearing, not tidiness: EvaGrab is plain G as well and
-       is handled in THIS function (not an EVA-only one), so a kerbal wearing no gear
-       would answer every ladder grab with "carries no landing gear". */
+    /* Stow/drop the landing gear (#1305). Refused while a strut bears the hull:
+       the wheel leaves the collision body and ground law, so a parked plane would
+       sink onto its fuselage -- asking what the struts do, not where the hull is,
+       makes both directions work (#1309). The isEva() door is load-bearing: this
+       handles the same G EvaGrab uses. [gear] is the row e2e reads. */
     if(slotFired(Slot::GearStow, ksc, kmod, g.binds) && !repeat && g.ship != nullptr
        && !g.ship->isEva()) {
         Vehicle *v = g.ship;
@@ -488,28 +448,16 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
             refused = "no_gear";
             g.toast("%s carries no landing gear", v->displayName().c_str());
         } else if(v->gearBearing()) {
-            /* One test, and it is the honest one: is a strut carrying the hull this
-               instant? Folding those would drop the fuselage onto the runway (#1305).
-               The old gate also refused anything inside isGrounded()'s ground band,
-               which is 100 m of ALTITUDE and under 3 m/s of speed, so a hull hovering
-               20 m up could not stow its gear, and a hull resting on its skin with its
-               gear folded inside it -- the one that needs the latch most -- got the
-               toast "is standing on its gear" from a latch that had nothing to stand
-               on (#1309). Both are the same mistake: asking where the hull is instead
-               of what the suspension is doing. The suspension answers for a rolling
-               takeoff run (which isGrounded() waves through above 3 m/s) and for a
-               belly-resting hull alike. */
+            /* One test, the honest one: is a strut carrying the hull this instant?
+               Folding those would drop the fuselage onto the runway (#1305); the
+               old ground-band gate asked where the hull is instead (#1309). */
             refused = "bearing";
             g.toast("%s is standing on its gear", v->displayName().c_str());
         } else if(!v->gearStowed && v->stowStrandsGear()) {
-            /* #1310: every ancestor of some strut is itself stowable, so the fold has
-               nowhere to put the wheel's kilograms except the wheel's own compound
-               entry. That is the fail-safe in vehicle.cpp: mass stays exact, but the
-               part keeps a collision hull while losing its mesh, its silhouette and its
-               ground law -- the ship then bumps into things on a collider nobody can
-               see. Decline the FOLD. Note the gearStowed test: releasing a latch is
-               never refused, so a hull that arrives folded (a save written before this
-               rule) can always put its gear down again. */
+            /* #1310: if every ancestor of some strut is itself stowable, the fold has
+               nowhere to put the wheel -- vehicle.cpp's fail-safe would leave an
+               invisible collider. Decline the FOLD; releasing a latch is never
+               refused, so a hull that arrives folded can always put its gear down. */
             refused = "no_host";
             g.toast("%s has nowhere to fold its gear", v->displayName().c_str());
         } else {
@@ -530,38 +478,23 @@ void vabKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     if(ImGui::GetIO().WantCaptureKeyboard) { return; }
     if(ksc == SDL_SCANCODE_Q) { vabRotate(g, -5.0); }
     if(ksc == SDL_SCANCODE_E) { vabRotate(g, +5.0); }
-    /* #1151: which stack end mates. A slot, not a fixed scancode like Q/E, so the
-       key map shows it and a player can move it. Plain Z is free in this handler --
-       the editor scene runs only vabKeyActions, so SlewPrograde (also plain Z) does
-       not see the press. */
+    /* #1151: which stack end mates. A slot, not a fixed scancode, so the key map
+       shows it; plain Z is free here -- the editor runs only vabKeyActions. */
     if(slotFired(Slot::VabFlip, ksc, kmod, g.binds) && !repeat) { vabFlip(g); }
-    /* The six fitted orthographic views (#1229), slots on 5,6,7,8,9,0 and fired
-       only here, in the editor: the same digits a player would reach for, with
-       the free-cam C below as the way back out. Not repeat-gated on purpose for
-       the views (a held digit is one view per frame, all the same view, and the
-       fit is cheap), and the toast says how to leave, because a view that changes
-       the whole picture with no visible key is alarming. */
+    /* The six fitted orthographic views (#1229), fired only in the editor. Not
+       repeat-gated: a held digit is the same view per frame, and the fit is cheap. */
     if(slotFired(Slot::VabViewNose, ksc, kmod, g.binds)) { vabSetView(g, VabView::Nose); }
     if(slotFired(Slot::VabViewTail, ksc, kmod, g.binds)) { vabSetView(g, VabView::Tail); }
     if(slotFired(Slot::VabViewRight, ksc, kmod, g.binds)) { vabSetView(g, VabView::Right); }
     if(slotFired(Slot::VabViewLeft, ksc, kmod, g.binds)) { vabSetView(g, VabView::Left); }
     if(slotFired(Slot::VabViewDorsal, ksc, kmod, g.binds)) { vabSetView(g, VabView::Dorsal); }
     if(slotFired(Slot::VabViewBelly, ksc, kmod, g.binds)) { vabSetView(g, VabView::Belly); }
-    /* C in the editor means "give me the normal camera back". flightKeyActions
-       owns that slot for a ship in flight; nothing else consumed it, and a free
-       orthographic view with no way back would be a trap. */
+    /* C in the editor gives the normal camera back: flightKeyActions owns the slot
+       in flight, and a free ortho view with no way back would be a trap. */
     if(slotFired(Slot::ToggleCamMode, ksc, kmod, g.binds) && !repeat) { vabResetView(g); }
-    /* Ctrl+Z (#1013), a Slot like the game's other one-shot edges rather than one of the
-       fixed editor scancodes above: the player has to be able to find it in the key map and
-       move it, and an undo is not VAB-scene-only for long. It still only fires here, in
-       vabKeyActions, because a staging edit only exists in the editor.
-
-       Reachable from --sim-press as a chord the case builds by hand: hold LCTRL over a
-       window that covers the Z press, and held_mods above puts the bit on that event so
-       slotFired sees Ctrl+Z. The e2e drives the Staging window's Undo button instead --
-       same vabUndoStaging, same reconciliation -- because that path does not depend on
-       two scripted presses lining up. No Ctrl+Y: autoStage is deterministic, so pressing
-       it again is the redo, and a single retype is still a retype. */
+    /* Ctrl+Z (#1013): a Slot like the other one-shot edges, so the key map shows
+       it; it still only fires here, because a staging edit only exists in the
+       editor. No Ctrl+Y: autoStage is deterministic, so re-running it IS the redo. */
     if(slotFired(Slot::UndoStaging, ksc, kmod, g.binds) && !repeat) { vabUndoStaging(g); }
     if((ksc == SDL_SCANCODE_DELETE || ksc == SDL_SCANCODE_X) && !repeat) {
         /* Del DETACHES the selected subtree (Shift+Del truly deletes). A
@@ -610,17 +543,14 @@ void hubKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
 void poll_events(Game &g) {
     SDL_Event ev;
 
-    /* lmbPressed lives exactly one frame: set here, consumed later in the same
-       loop iteration by vabClickAfterUI -- deliberately after the imgui frame,
-       so the gate is this frame's WantCaptureMouse. Clearing on entry is what
-       keeps a click made in another scene from placing a part when the VAB
-       next opens. */
+    /* lmbPressed lives exactly one frame: set here, consumed after the imgui
+       frame by vabClickAfterUI. Clearing on entry keeps a click made in another
+       scene from placing a part when the VAB next opens. */
     g.lmbPressed = false;
 
     /* Modality is decided ONCE per batch: answerQuestion() runs the card's
-       callback synchronously inside this loop, so re-reading g.question per
-       event would let a second event in the same batch reach the scene under a
-       card that is still up. */
+       callback synchronously, so re-reading g.question per event would let a
+       second event in the batch reach the scene under a card that is still up. */
     const bool modal = (g.question != nullptr);
 
     while (SDL_PollEvent(&ev)) {
@@ -636,11 +566,9 @@ void poll_events(Game &g) {
             g.postfx->Resize(ev.window.data1, ev.window.data2);
             check_gl_error();
 
-            /* A minimized window reports 0x0 and PostFX::Resize keeps its old
-               targets for that; the camera must do the same. w/h == 0 makes the
-               aspect inf or NaN, which builds a degenerate projection and
-               poisons the frustum angles the terrain cull reads -- the cull
-               silently stops culling until a real size arrives. */
+            /* A minimized window reports 0x0: the camera must keep its old
+               targets too -- w/h == 0 makes the aspect inf/NaN, which poisons
+               the frustum angles and silently stops the terrain cull. */
             if(ev.window.data1 > 0 && ev.window.data2 > 0) {
                 g.camera->setAspect((float)ev.window.data1 / (float)ev.window.data2);
                 // the terrain LOD (screen-px budget) reads the live one
@@ -648,19 +576,14 @@ void poll_events(Game &g) {
             }
             check_gl_error();
         }
-        /* A pending question card is modal (#234). imgui still receives every
-           event -- the scrim drawn under the card (drawQuestion) is what stops
-           clicks reaching the windows behind -- but the game's OWN key and
-           mouse handling stands down. Otherwise ESC popped a scene under a live
-           card and its callback then ran from a different scene (its [g]
-           captures outliving the scene that asked). */
+        /* A pending question card is modal (#234): imgui still receives every
+           event (the scrim stops clicks), but the game's OWN key/mouse handling
+           stands down -- otherwise ESC popped a scene under a live card and its
+           callback ran from a different scene. */
         if(modal) {
             /* Re-read g.question, do not trust the batch latch for the pointer:
-               answerQuestion() destroys the card (and a callback may open the
-               NEXT one), so a second ESC in the same batch dereferenced a null
-               unique_ptr -- two taps of ESC on a confirm card is a segfault. The
-               batch stays modal either way: swallowing the press beats letting it
-               reach the scene. */
+               answerQuestion() destroys the card (a callback may open the NEXT
+               one), so a second ESC in the batch would deref null. */
             if(ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat
                && ev.key.scancode == SDL_SCANCODE_ESCAPE
                && g.question != nullptr) {
@@ -668,11 +591,9 @@ void poll_events(Game &g) {
                 const int n = (int)g.question->labels.size();
                 if(n > 0) { g.answerQuestion(n - 1); }
             }
-            /* A camera drag that started before the card must not stay armed:
-               its release is swallowed here and neither flag is cleared
-               anywhere else, so the orbit would follow the mouse -- or, for
-               MMB, the aim would slide across the frame (#919) -- with no
-               button held. */
+            /* A camera drag armed before the card must not stay armed: its
+               release is swallowed here, so the orbit / MMB aim would follow the
+               mouse with no button held (#919). */
             g.rmbCam = false;
             g.mmbCam = false;
             continue;
@@ -685,9 +606,8 @@ void poll_events(Game &g) {
                 || (sc == SDL_SCANCODE_RCTRL)  || (sc == SDL_SCANCODE_LALT)
                 || (sc == SDL_SCANCODE_RALT);
             if(sc != SDL_SCANCODE_UNKNOWN && !modKey) {
-                /* Alt is not a bindable modifier (#1164): relevantMods strips it, so
-                   holding Alt mid-capture changes nothing rather than recording a
-                   chord that the matching rule can never fire. */
+                /* Alt is not a bindable modifier (#1164): relevantMods strips it,
+                   so no chord that the matching rule can never fire gets recorded. */
                 const Uint16 mods = relevantMods(ev.key.mod);
                 std::vector<KeyBind> &v =
                     g.binds.perSlot[(size_t)g.rebind_capture_slot];
@@ -697,21 +617,11 @@ void poll_events(Game &g) {
             }
         } else if(ev.type == SDL_EVENT_KEY_DOWN
                   && !ImGui::GetIO().WantTextInput) {
-        /* An imgui text field owns the keyboard (#114). The gate stands here
-           rather than in each handler so the scene-neutral one-shots AND the
-           scene's own key map share one rule: '.' and ',' are warp keys, ','
-           also pauses, TAB hides the windows and F5/F9 save and load -- all of
-           which fired mid-typing, in the same keystroke that put the character
-           in the field (ImGui_ImplSDL3_ProcessEvent runs first). Measured on the
-           New Game name field: '.' printed "[toast] Time accel: 10x".
-           WantTextInput, not WantCaptureKeyboard: the latter is also true while a
-           button or a combo holds the nav focus, which would swallow F1/TAB/ESC
-           after an ordinary click. The scene handlers keep their own, stricter
-           WantCaptureKeyboard bail (vabKeyActions, hubKeyActions) -- that is the
-           pre-existing "do not steer while a widget has the nav focus" rule, and
-           the gate here is only the floor beneath it. The rebind-capture branch
-           above is outside the gate on purpose: while a capture is armed, the
-           key the player presses IS the value being edited. */
+        /* An imgui text field owns the keyboard (#114). The gate stands here, not
+           per handler, so the scene-neutral one-shots and the key map share one
+           rule. WantTextInput, NOT WantCaptureKeyboard -- the latter also covers
+           nav focus, swallowing F1/TAB/ESC after a click. The rebind branch above
+           is outside the gate on purpose: the pressed key IS the value edited. */
             const SDL_Scancode ksc = ev.key.scancode;
             const Uint16 kmod = ev.key.mod;
             /* Scene-neutral slots: these work in flight AND in the editor. */
@@ -729,12 +639,9 @@ void poll_events(Game &g) {
                     g.poly_mode = false;
                 }
             }
-            /* The orbital-plane overlay is a render toggle like wireframe, but
-               the moment it is wanted is mid-burn -- so it flips the SAME flag
-               the Settings checkbox writes (Game::draw_orbit_plane), never a
-               second one that could disagree with the window. Scene-neutral:
-               arming it before a plane change is the point, and a flag with no
-               ship under it just sits there. */
+            /* Flips the SAME flag the Settings checkbox writes, never a second
+               one that could disagree. Scene-neutral: arming it before a plane
+               change is the point. */
             if(slotFired(Slot::ToggleOrbitPlane, ksc, kmod, g.binds)) {
                 if(!ev.key.repeat) {
                     g.draw_orbit_plane = !g.draw_orbit_plane;
@@ -742,11 +649,8 @@ void poll_events(Game &g) {
                             g.draw_orbit_plane ? "on" : "off");
                 }
             }
-            /* F4: the force overlay -- arrows for the engine/RCS/aero
-               forces the last simulated substep applied to the active ship
-               (debug aid, no Settings mirror). Recording is gated to
-               piloting scenes in tick.cpp, which also clears stale vectors
-               on the off edge. */
+            // F4: force-overlay arrows for the last substep (debug aid). Recording
+            // is gated to piloting scenes in tick.cpp, which clears stale vectors.
             if(slotFired(Slot::ToggleForceOverlay, ksc, kmod, g.binds)) {
                 if(!ev.key.repeat) {
                     g.show_force_overlay = !g.show_force_overlay;
@@ -759,11 +663,8 @@ void poll_events(Game &g) {
                     g.toggle_windows();
                 }
             }
-            /* F1 / F2: diagnostic overlays. Scene-neutral because GAME DEBUG is
-               in every scene set -- its dev options (the Load sheet's save
-               roots, save.h) are needed before a game exists, and F1 is how you
-               reach them. Still gated on the scene owning the window, which is
-               what keeps F2 (flight-only TELEMETRY) a no-op outside flight. */
+            // Scene-neutral, but still gated on the scene owning the window --
+            // which is what keeps F2 (flight-only TELEMETRY) a no-op elsewhere.
             if(slotFired(Slot::DebugInfo, ksc, kmod, g.binds)) {
                 if(!ev.key.repeat && winInScene(g, W_Debug)) {
                     setWinOpen(W_Debug, !winOpen(W_Debug));
@@ -818,11 +719,9 @@ void poll_events(Game &g) {
                 }
             }
 
-            /* Scene-switch shortcuts (1/2/3/4). Gated two ways here and one above:
-               gameRunning, and GoFlight needs an active ship + syncShipFocus
-               (enterFlight skips its enter when the base is already Flight).
-               Digits typed in a text field never reach here at all: the
-               WantTextInput gate on the branch covers the whole block. */
+            /* Scene-switch shortcuts. Gated on gameRunning; GoFlight needs an
+               active ship. Text-field digits never reach here: the branch's
+               WantTextInput gate covers the whole block. */
             if(!ev.key.repeat && gameRunning(g)) {
                 if(slotFired(Slot::GoSpaceCenter, ksc, kmod, g.binds)) {
                     goScene(g, SceneId::SpaceCenter);
@@ -866,9 +765,7 @@ void poll_events(Game &g) {
             if(ev.button.button == SDL_BUTTON_RIGHT) {
                 g.rmbCam = false;
                 /* A short, still RMB press is a CLICK; a moved one was the
-                   camera drag (RMB orbits in both scenes). Flight picks a part
-                   and opens its window; the VAB opens the same kind of dossier
-                   for the build part under the cursor. */
+                   camera drag. Flight picks a part, the VAB the build part. */
                 if(!ImGui::GetIO().WantCaptureMouse
                    && g.rmbMoved < kPickClickPx
                    && SDL_GetTicks() - g.rmbDownMs < kPickClickMs) {
@@ -885,11 +782,8 @@ void poll_events(Game &g) {
                 if(g.mmbCam && !ImGui::GetIO().WantCaptureMouse
                    && g.mmbMoved < kPickClickPx
                    && SDL_GetTicks() - g.mmbDownMs < kPickClickMs) {
-                    // Only say something if there was something to undo -- the
-                    // gesture is invisible until the subject is off-centre, and
-                    // a toast on every accidental click would be noise. (The
-                    // zero itself is unconditional: it also clears a framing
-                    // that a free-cam excursion is carrying.)
+                    // Toast only if there was something to undo; the reset itself
+                    // is unconditional -- it also clears a free-cam excursion's framing.
                     const bool panned = g.camera->mode == CAM_ORBIT
                         && (g.camera->panYaw != 0.0 || g.camera->panPitch != 0.0);
                     g.camera->resetPan();
@@ -919,24 +813,17 @@ void poll_events(Game &g) {
         }
         if(ev.type == SDL_EVENT_MOUSE_WHEEL) {
             if(!ImGui::GetIO().WantCaptureMouse) {
-                /* #1069: in FLIGHT the scroll wheel changes the FIELD OF VIEW
-                   where it has no other job. Orbit mode's wheel is the distance
-                   zoom (flight/876 pins it), so there FOV rides ALT; free and
-                   first cam had a dead wheel, so plain wheel serves. Transient
-                   by design: args.camFovDeg and settings.json never move, and
-                   leaving Flight puts the configured figure back on the shared
-                   camera (scene.cpp flightExit), so a scrolled flight cannot
-                   repaint the VAB, the hub scenes or the title. Zoom-in
-                   semantics follow the orbit zoom: wheel UP narrows the
-                   frustum; setFov clamps [10,120] deg (camera.cpp). */
+                /* #1069: in FLIGHT the wheel changes FOV where it has no other
+                   job; Orbit's wheel is the distance zoom, so there FOV rides
+                   ALT. Transient: leaving Flight restores the configured figure
+                   (scene.cpp flightExit). Wheel UP narrows the frustum. */
                 const bool flight = (curSceneId(g) == SceneId::Flight);
                 bool alt = false;
                 const bool *ks = SDL_GetKeyboardState(nullptr);
                 if(ks[SDL_SCANCODE_LALT] || ks[SDL_SCANCODE_RALT]) { alt = true; }
                 else {
-                    /* --sim-press keydowns go through the queue, which does NOT
-                       update SDL_GetKeyboardState (siminput.h), so the live
-                       windows are consulted the way SlotProbe::held does. */
+                    /* --sim-press keydowns do NOT update SDL_GetKeyboardState
+                       (siminput.h), so the live press windows are consulted too. */
                     for(const SimKeyPress &p : g.args.sim_presses) {
                         if(p.down_sent && !p.up_sent
                            && (p.sc == SDL_SCANCODE_LALT

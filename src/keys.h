@@ -1,7 +1,6 @@
-// keys.h -- the rebindable key map. A Slot is a logical action; a KeyBind is
-// a scancode + modifiers that must be EXACTLY present (plain binding = no
-// modifiers held; Alt is not a bindable modifier -- see KMOD_PRECISION).
-// The same physical key may back several slots (one per mode).
+// keys.h -- the rebindable key map. A Slot is a logical action; a KeyBind is a
+// scancode + modifiers that must be EXACTLY present (Alt is not bindable -- see
+// KMOD_PRECISION). One physical key may back several slots (one per mode).
 // Pure logic (SDL headers only), headless-testable.
 #pragma once
 
@@ -14,17 +13,13 @@
 #include <string>
 #include <vector>
 
-// LShift/RShift (and L/R Ctrl) are DISTINCT: a binding names the exact side.
-// SDL_KMOD_SHIFT is L|R -- a value no single press produces. Alt names no side of
-// anything any more: it is reserved for the precision dim below (#1164).
+// LShift/RShift (and L/R Ctrl) are DISTINCT: a binding names the exact side;
+// SDL_KMOD_SHIFT is L|R, a value no single press produces.
 static const Uint16 KMOD_RELEVANT = SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT;
 
-/* Alt (either side) is RESERVED for the precision dim (#1164), so it is stripped
-   from the pressed-modifier mask before the exact-modifier test. A binding names
-   the modifiers it wants, so an Alt chord would otherwise unarm every plain
-   flight key the moment the pilot reaches for precision. Alt reaches its own slot
-   as a plain key instead (Slot::PrecisionDim), which also makes it reachable from
-   --sim-press, where a modifier-based reading could not be. */
+/* Alt (either side) is RESERVED for the precision dim (#1164), so relevantMods()
+   strips it before the exact-modifier test -- an Alt chord would otherwise unarm
+   every plain flight key. Alt reaches Slot::PrecisionDim as a plain key. */
 static const Uint16 KMOD_PRECISION = SDL_KMOD_LALT | SDL_KMOD_RALT;
 
 // One rebindable control. SLOT_COUNT is the array bound.
@@ -59,28 +54,17 @@ enum class Slot {
     GoTracking,    // '3'  Tracking Station
     GoVab,         // '4'  VAB (the editor)
     UndoStaging,   // 'LCtrl+z' / 'RCtrl+z'  VAB only: take the last staging edit back (#1013)
-    /* VAB only (#1229): the six fitted orthographic views, one
-       per end of the ship's own axes, so an airframe can be read off the screen
-       without perspective lying about its proportions. They are slots rather
-       than fixed editor scancodes (like Q/E) because six keys a player cannot
-       find in the key map are six keys nobody finds. '1'..'4' were the natural
-       digits and are already the scene keys -- '2' is how you leave the editor to
-       test-fly -- so the views take the six digits that are free: 5,6,7,8,9,0.
-       'C' (ToggleCamMode) puts the editor's perspective turntable back; that slot
-       is only consumed by flightKeyActions today, so the editor gets it here
-       without either scene seeing the other's meaning. */
+    /* VAB only (#1229): the six fitted orthographic views on the digits that are
+       free ('1'..'4' are already the scene keys). Slots, not fixed scancodes, so
+       the key map shows them; C (ToggleCamMode) puts the turntable back. */
     VabViewNose,   // '5'
     VabViewTail,   // '6'
     VabViewRight,  // '7'
     VabViewLeft,   // '8'
     VabViewDorsal, // '9'
     VabViewBelly,  // '0'
-    /* VAB only (#1151): flip WHICH of the part's stack ends mates, so a docking port
-       can face another port instead of standing on it. Plain 'Z' — free here because
-       vabKeyActions is the only handler the editor scene runs, so SlewPrograde (also
-       plain Z) never sees the press. A slot rather than a fixed editor scancode like
-       Q/E because a key nobody can find in the key map is a key nobody uses, and this
-       one has no muscle memory behind it yet. */
+    /* VAB only (#1151): flip WHICH stack end mates, so a port can face a port.
+       A slot, not a fixed scancode: a key nobody can find is a key nobody uses. */
     VabFlip,       // 'z'
     // --- Flight: held commands while piloting (tick.cpp) -------------------
     PitchUp,
@@ -92,10 +76,9 @@ enum class Slot {
     Thrust,
     ThrustLatch,   // latch thrust to fire (toggle; a plain thrust release)
     Brakes,        // toggle the gear brakes (latching; B is retrograde slew)
-    /* Stow / drop the whole hull's landing gear (#1305). Latching like Brakes, and
-       plain G -- a key the kerbal's grab (EvaGrab) holds too. Both are answered
-       inside flightKeyActions, so what keeps one press meaning one thing is each
-       side's subject gate: EvaGrab asks isEva(), GearStow asks !isEva(). */
+    /* Stow / drop the landing gear (#1305). Latching like Brakes, and plain G --
+       a key EvaGrab holds too; flightKeyActions gates each side on its subject
+       (EvaGrab asks isEva(), GearStow asks !isEva()). */
     GearStow,
     KillRot,
     ThrottleUp,
@@ -163,20 +146,18 @@ bool slotFired(Slot s, SDL_Scancode sc, Uint16 mods, const KeyBindings &kb);
 // Held path (tick.cpp / eva.cpp): is slot s currently armed?
 bool slotHeld(Slot s, const bool *keyState, Uint16 mods, const KeyBindings &kb);
 
-/* The held path's --sim-press shim: a scripted press arms a slot here only if the
-   binding itself carries no modifiers, so a chord can never be HELD from the suite.
-   It is not a statement about the press's own modifiers -- those reach the edge path
-   (slotFired) on the event, from events.cpp's held_mods -- so a chord on a LATCHING
-   slot is reachable by script. */
+/* The held path's --sim-press shim: a scripted press arms a slot here only if
+   the binding carries no modifiers, so a chord can never be HELD from the suite
+   -- but a chord on a LATCHING slot is reachable via the edge path (slotFired),
+   from events.cpp's held_mods. */
 bool slotSimKey(Slot s, SDL_Scancode sc, const KeyBindings &kb);
 
 struct SimKeyPress;   // siminput.h; named through a pointer so keys.h never pulls it in
 
-/* The tick's held-path probe: real key state ORed with the --sim-press windows that
-   name the slot, because SDL_PushEvent does not update SDL_GetKeyboardState. A named
-   type rather than a std::function so handing the tick's probe to something costs
-   nothing: the closure captures more than libstdc++'s small-object buffer, so
-   type-erasing it heap-allocates once per tick (#581). */
+/* The tick's held-path probe: real key state ORed with the --sim-press windows
+   that name the slot (SDL_PushEvent does not update SDL_GetKeyboardState). A
+   named type, not std::function: type-erasing the closure heap-allocates once
+   per tick (#581). */
 struct SlotProbe {
     const bool *keyState;
     Uint16 mods;

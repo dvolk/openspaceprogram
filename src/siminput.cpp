@@ -8,13 +8,8 @@
 
 SDL_Keycode sim_parse_key(const std::string &s) {
     /* Names first, decimal second: a digit name must win over the decimal
-       escape, or "3" parses as keycode 3 and the digit keys are unreachable
-       from --sim-press (#108). A bare number is still accepted when it is not
-       a name.
-
-       The set below is what the Controls window can bind (keys.cpp's
-       scancode -> display-name table): every playable key must be nameable
-       here. Keep the two lists in step. */
+       escape or the digit keys are unreachable (#108). This set is what the
+       Controls window can bind (keys.cpp's name table) -- keep in step. */
     static const std::map<std::string, SDL_Keycode> names = {
         {"0", SDLK_0}, {"1", SDLK_1}, {"2", SDLK_2}, {"3", SDLK_3},
         {"4", SDLK_4}, {"5", SDLK_5}, {"6", SDLK_6}, {"7", SDLK_7},
@@ -64,8 +59,7 @@ SDL_Keycode sim_parse_key(const std::string &s) {
     if(it != names.end()) {
         return it->second;
     }
-    // Decimal SDL keycode escape, e.g. 32 = SPACE. Second, so a digit name
-    // above wins (see #108).
+    // Decimal SDL keycode escape (e.g. 32 = SPACE); second, so names win (#108).
     if(!s.empty()) {
         char *end = nullptr;
         const unsigned long v = strtoul(s.c_str(), &end, 10);

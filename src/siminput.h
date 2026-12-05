@@ -63,9 +63,7 @@ struct SimKeyPress {
 
 /* --sim-mouse: drag (button!=0, dur>0), click (button!=0, dur==0), move
    (button==0), wheel notch (button 4/5). (x,y) are absolute window pixels, or
-   the literal "CUR" to use wherever the simulated cursor already stands --
-   which is how a case clicks a part it aimed at with --ui-focus instead of
-   hardcoding a pixel that only means something in one camera framing. */
+   "CUR" to use wherever the simulated cursor already stands. */
 static const int kSimCurPos = -0x7fffffff;   // "not a pixel, use the cursor"
 struct SimMouseAction {
     Uint32 time_ms;   // action start
@@ -77,19 +75,16 @@ struct SimMouseAction {
     bool released;    // button-up emitted
 };
 
-/* --ui-focus: park the simulated cursor on a named part. The test says which
-   PART it means; the game projects it to a pixel with the same math the pick
-   uses. It is a teleport rather than a drag, but it lands on the real cursor
-   position, so the real raycast pick still runs -- if another part is in
-   front, that one gets selected and the case sees it. */
+/* --ui-focus: park the simulated cursor on a named part; the game projects it
+   to a pixel with the same math the pick uses. A teleport, but a real one: the
+   raycast pick still runs, so an occluder in front gets selected and seen. */
 struct UiFocus {
     Uint32 at_ms;      // when to aim
     std::string part;  // build part id
     bool done;         // aimed, or gave up (no such part / not the editor)
-    /* Set once the aim landed, cleared by the next --sim-mouse. The aim and the
-       click are separate ops, and the ship moves between them: a pixel that
-       selected the pod can sit over its neighbour 30 ms later (#327), so a CUR
-       click recomputes the pixel on the frame it is emitted. */
+    /* Set once the aim landed, cleared by the next --sim-mouse. The ship moves
+       between the two ops: a pixel that selected the pod can sit over its
+       neighbour 30 ms later (#327), so a CUR click recomputes on emission. */
     bool live = false;
 };
 
@@ -103,11 +98,9 @@ struct UiClick {
     bool up_sent;      // release queued
     bool done;         // clicked, or gave up
     bool waited = false;  // saw the item registered with no geometry (#1241)
-    /* --ui-type: text to enter once the click has focused this widget. Empty
-       for a plain --ui-click. It goes through imgui's own input queue (a
-       select-all, then the characters), so the widget's own filters, length cap
-       and commit path are what run -- only the OS-level key-to-text translation
-       is skipped. */
+    /* --ui-type: text to enter once the click focused this widget (empty for a
+       plain --ui-click). Goes through imgui's own input queue, so the widget's
+       filters, cap and commit path run -- only OS key-to-text is skipped. */
     std::string type_after;
 };
 

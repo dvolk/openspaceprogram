@@ -1,7 +1,5 @@
 #pragma once
 
-/* The window table: one entry per imgui window (layout + scene membership). */
-
 #include <cstddef>   // size_t
 #include <utility>   // std::forward
 
@@ -9,14 +7,12 @@
 
 struct Game;
 
-/* Bulk-op role. Transitions close nothing; a TAB-hide does not survive a
-   scene entry -- nav code closes its own menu before transitioning.
-
-   Root        the scene's identity; forced open every frame, excluded from
-               TAB and the panel. closable alone does NOT give this.
-   Chrome      scene furniture; hidden by TAB, not a TAB toggle or panel row.
-   Transient   modal-ish (Save/Load); open state is the nav code's job.
-   Persistent  everything else; TAB and the panel toggle it. */
+/* Bulk-op role. Transitions close nothing; a TAB-hide does not survive a scene
+   entry -- nav code closes its own menu before transitioning.
+   Root: scene identity, forced open every frame, excluded from TAB and the
+   panel (closable alone does NOT give this). Chrome: scene furniture, hidden
+   by TAB, no toggle or panel row. Transient: modal-ish (Save/Load), open state
+   is the nav code's job. Persistent: everything else; TAB and panel toggle it. */
 enum class WinRole : unsigned char { Root, Chrome, Transient, Persistent };
 
 // One id per window, game-wide. Draw order is the call order in gameui.cpp.
@@ -42,7 +38,7 @@ enum Win : int {
     // editor
     W_VabTopBar,
     W_Staging,   // the ladder: the parts that answer at each press, and moving them (#1022)
-    W_DeltaV,    // what each stage costs (#948); it used to share the ladder's window
+    W_DeltaV,    // what each stage costs (#948)
     W_Count
 };
 

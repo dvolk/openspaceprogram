@@ -1,10 +1,7 @@
-// uiinput.cpp -- see uiinput.h.
-//
-// With IMGUI_ENABLE_TEST_ENGINE defined (the Makefile defines it) imgui
-// reports every drawn item's id, bounding box and label through the
-// IMGUI_TEST_ENGINE_ITEM_* hooks. Implementing those hooks here, instead of
-// linking the Test Engine, is what makes a widget addressable by name rather
-// than by window pixel.
+// uiinput.cpp -- see uiinput.h. With IMGUI_ENABLE_TEST_ENGINE defined (the
+// Makefile defines it) imgui reports each drawn item through the
+// IMGUI_TEST_ENGINE_ITEM_* hooks; implementing those hooks here is what makes
+// a widget addressable by name rather than by window pixel.
 
 #include "uiinput.h"
 
@@ -27,17 +24,15 @@
 const char *uiWindowAtPixel(int px, int py) {
     ImGuiContext *gc = ImGui::GetCurrentContext();
     assert(gc != nullptr);
-    /* imgui.cpp:5546 sets WantCaptureMouse from `has_open_popup` alone, so while
-       anything is open NO world pixel is clickable -- report the popup instead of
-       the window whose rect happens to cover the pixel, which would send the
-       reader to move the wrong window. */
+    /* imgui.cpp:5546: WantCaptureMouse comes from has_open_popup alone, so
+       while any popup is open NO world pixel is clickable -- report the popup
+       instead of the window whose rect happens to cover the pixel. */
     if(gc->OpenPopupStack.Size > 0) {
         ImGuiWindow *top = gc->OpenPopupStack.back().Window;
         return top != nullptr ? top->Name : "an open popup";
     }
-    /* imgui's own hit-test rather than a copy of it: this is the function
-       UpdateHoveredWindowAndCaptureFlags calls, so the border padding, the z-order
-       and the flag exemptions cannot drift from it on an imgui bump. */
+    /* imgui's own hit-test, not a copy: UpdateHoveredWindowAndCaptureFlags
+       calls this, so padding/z-order/flags cannot drift on an imgui bump. */
     ImGuiWindow *hovered = nullptr;
     ImGui::FindHoveredWindowEx(ImVec2((float)px, (float)py), false, &hovered, nullptr);
     return hovered != nullptr ? hovered->Name : nullptr;
@@ -51,14 +46,12 @@ struct UiItem {
     ImRect visible;   // ... clipped to its window's clip rect when drawn
     std::string window;
     std::string label;
-    /* A BeginDisabled() item still registers, still gets a rect, and still
-       becomes HoveredId when pointed at (imgui.cpp:5078 -- "when disabled we'll
-       return false but still set HoveredId"). So a click aimed at it looks clean
-       and activates nothing. Record it and refuse. */
+    /* A BeginDisabled() item still registers and still becomes HoveredId
+       (imgui.cpp:5078), so a click on it looks clean and activates nothing.
+       Record it and refuse. */
     bool disabled = false;
-    /* A readout row drawn by uiText(). imgui gives Text no item id, so there is
-       nothing to hover and nothing to press: these rows are here to be READ, and
-       findMatches() and labelOf() skip them (#601). */
+    /* uiText() readout row: Text has no item id, nothing to hover or press, so
+       findMatches()/labelOf() skip it -- here to be READ (#601). */
     bool text = false;
 };
 
@@ -78,17 +71,15 @@ float g_press_y = 0.0f;
 // Park the cursor on the frame after a release (see uiInputFrame).
 bool g_park_next = false;
 
-/* The --ui-type whose field was just focused, and how far its typing has got.
-   Three frames: imgui's select-all shortcut is edge-triggered, so the press and
-   the release cannot share a frame, and the characters have to arrive after the
-   selection exists or they append instead of replacing. */
+/* The --ui-type whose field was just focused, and how far its typing got.
+   Three frames: select-all is edge-triggered (press and release cannot share a
+   frame), and the chars must arrive after the selection exists or they append. */
 UiClick *g_type = nullptr;
 enum { kTypeSelectDown, kTypeSelectUp, kTypeChars };
 int g_type_phase = kTypeSelectDown;
 
-// Run time allowed for a window to open and settle before a --ui-click gives
-// up. Measured on the schedule clock (Game::schedClockMs), so under --sim-steps
-// this is 2000 ms of TICKS -- 120 frames at 60 Hz.
+// Time allowed for a window to open and settle before --ui-click gives up, on
+// the schedule clock (Game::schedClockMs), so under --sim-steps it is TICKS.
 const Uint32 kUiClickRetryMs = 2000;
 
 // Wrap-safe form of `now >= at + kUiClickRetryMs` for a wrapping Uint32 clock.
@@ -96,47 +87,34 @@ bool pastDeadline(Uint32 now, Uint32 at) {
     return now >= at && now - at >= kUiClickRetryMs;
 }
 
-/* A rect with no interior. imgui clips an item that fell out of its window by
-   inverting an axis, and an item that drew nothing leaves Min == Max; either
-   way there is no point inside it for a click to land on. GetArea() cannot be
-   the test: a rect inverted on BOTH axes multiplies out POSITIVE. */
+/* A rect with no interior: imgui clips an out-of-window item by inverting an
+   axis, and an item that drew nothing leaves Min == Max. GetArea() cannot be
+   the test -- inverted on BOTH axes it multiplies out POSITIVE. */
 bool noInterior(const ImRect &r) {
     return r.Min.x >= r.Max.x || r.Min.y >= r.Max.y;
 }
 
-/* Compare a --ui-click path segment against a registered label EXACTLY.
-   imgui's "##id" / "###id" disambiguators are part of the registered label
-   and --ui-list prints them, so the dump is the source of truth. Stripping
-   them would collapse every suffixed row to one unaddressable name; a wrong
-   guess then fails loudly instead of hitting a lookalike. */
+/* Compare a path segment against a registered label EXACTLY: imgui's "##id"
+   disambiguators are part of the label and --ui-list prints them. Stripping
+   them would collapse suffixed rows into one unaddressable name. */
 bool exactEq(std::string_view a, std::string_view b) {
     return a == b;
 }
 
 /* A registered window name matches the window half of a path when it is that
-   segment exactly, or a deeper child of it. imgui names a BeginChild window
-   "Parent/child_XXXXXXXX", so the intuitive path into a child panel used to be
-   unreachable: --ui-click "Palette/Capsule (2m)##capsule" reported FAILED not
-   found for a row the dump itself printed under
-   window="Palette/palette_parts_7CAC8B23", which is why every palette case has
-   to aim with a bare label (e2e 278) and cannot say WHICH window it means.
-   The risk runs the other way: if a parent window and one of its children ever
-   carry the SAME label, a correctly qualified path now reports "ambiguous (2
-   matches)" instead of quietly picking one -- which is the loud failure this
-   module asks for, not a mis-click. */
+   segment exactly, or a deeper child of it: imgui names a BeginChild window
+   "Parent/child_XXXXXXXX", so a qualified path has to reach children. A
+   parent and child sharing a label report "ambiguous", not a quiet pick. */
 bool windowEq(std::string_view reg, std::string_view win) {
     if(exactEq(reg, win)) { return true; }
     return reg.size() > win.size() && reg.compare(0, win.size(), win) == 0
         && reg[win.size()] == '/';
 }
 
-/* The items matching `path`. A qualified "Window/Label" is tried at every '/'
-   in the path, rightmost first -- window names and labels both contain
-   slashes, so no single split rule works. Otherwise the whole path is the
-   label, in any window.
-   Readout rows (#601) are skipped: they exist to be dumped, not aimed at. A
-   --ui-click that names one reports "not found" exactly as it does for a
-   renamed button, which is the failure shape #601 asks to keep. */
+/* Items matching `path`: a qualified "Window/Label" is tried at every '/'
+   rightmost first (window names and labels both contain slashes), else the
+   whole path is the label. Readout rows are skipped -- aiming at one reports
+   "not found" like a renamed button (#601). */
 void findMatches(const std::string &path, std::vector<const UiItem *> &out) {
     out.clear();
     for(size_t slash = path.size(); slash-- > 0; ) {
@@ -159,19 +137,16 @@ void findMatches(const std::string &path, std::vector<const UiItem *> &out) {
 
 const char *labelOf(ImGuiID id) {
     for(const UiItem &it : g_done) {
-        /* A readout row has no id of its own, so it must never answer an id lookup:
-           when a click missed everything, HoveredId is 0, and naming some text row as
-           "what was hovered" would be an invented reason (#601). */
+        /* Text rows must never answer an id lookup: a missed click leaves
+           HoveredId 0, and naming a text row would invent a reason (#601). */
         if(it.text) { continue; }
         if(it.id == id && !it.label.empty()) { return it.label.c_str(); }
     }
     return nullptr;
 }
 
-/* The dump is one line per item and every consumer reads it by line -- an e2e
-   EXPECT, or a case counting rows. Readout rows (#601) carry game text, so escape
-   the two bytes that would break that contract: a quote closes the label="..."
-   field, a newline starts a second line. */
+/* The dump is one line per item, read by line; readout rows (#601) carry game
+   text, so escape the two bytes that break it: a quote and a newline. */
 std::string dumpField(const std::string &s) {
     std::string out;
     out.reserve(s.size());
@@ -192,9 +167,8 @@ void dumpUiItems(Uint32 now_ms) {
         // A clipped item's rect is not clickable: say so, rather than have
         // --ui-click refuse a rect the dump advertised as live.
         const bool clipped = noInterior(it.visible);
-        /* A readout row prints the text it drew, so a case can pin the number the
-           player reads -- and a row whose value moves is a row whose EXPECT moves.
-           ` text` marks it as not clickable (#601). */
+        // ` text` marks a readout row: printable for the harness, never
+        // clickable (#601).
         printf("[uilist] window=\"%s\" label=\"%s\" rect=%.0f,%.0f-%.0f,%.0f%s%s%s\n",
                dumpField(it.window).c_str(), dumpField(it.label).c_str(),
                it.rect.Min.x, it.rect.Min.y, it.rect.Max.x, it.rect.Max.y,
@@ -216,22 +190,16 @@ void failScroll(const UiScroll &s, Uint32 now_ms, const std::string &why) {
     fflush(stdout);
 }
 
-/* Where a --ui-scroll should put the cursor: an item's visible centre, else
-   its window's centre. A bare window name is a window target -- that is how a
-   combo popup, whose rows have labels but whose window does not, is scrolled.
-   Pos/Size rather than ClipRect: at NewFramePre a popup's clip rect can still
-   be the viewport. */
+/* Where --ui-scroll puts the cursor: an item's visible centre, else its
+   window's. A bare window name is a window target -- how a combo popup (rows
+   labelled, window not) is scrolled. Pos/Size not ClipRect: at NewFramePre a
+   popup's clip rect can still be the viewport. */
 bool scrollPoint(const std::string &target, float &x, float &y,
                  std::string &why, bool &fatal) {
     fatal = false;
-    /* A slash-free name that IS a live, scrollable window means that window, and
-       is asked for BEFORE the item scan. The order used to be the other way
-       round, so --ui-scroll 2500,"Controls",-10 resolved to the Title Menu's
-       "Controls" BUTTON, read the TITLE Menu's ScrollMax (0) and reported "not
-       scrollable" about a window the player never meant -- while the Controls
-       window was live with 1014px of scroll range. A name that is both a window
-       and a row is a coin flip today; the window is the reading that can scroll
-       anything. */
+    /* A slash-free name that IS a live, scrollable window means that window,
+       and is checked BEFORE the item scan: when a name is both a window and a
+       row, the window is the reading that can scroll anything. */
     if(target.find('/') == std::string::npos) {
         ImGuiWindow *named = ImGui::FindWindowByName(target.c_str());
         if(named != nullptr && named->Active && named->Size.x > 0.0f
@@ -293,13 +261,10 @@ bool scrollPoint(const std::string &target, float &x, float &y,
 // The NewFramePre hook this module installs (0 = not installed).
 ImGuiID g_hook = 0;
 
-/* One imgui frame's worth of work: rotate the registry, serve --ui-list, and
-   advance the click state machine.
-
-   A NewFramePre hook rather than the game loop because the SDL3 backend
-   queues mouse-position events of its own inside NewFrame, and events are
-   consumed in queue order -- NewFramePre runs ahead of them, so ours land
-   last. */
+/* One imgui frame's work: rotate the registry, serve --ui-list, advance the
+   click state machine. A NewFramePre hook rather than the game loop: the SDL3
+   backend queues its own mouse events inside NewFrame and they are consumed in
+   queue order, so ours must land last. */
 void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
     Game &g = *static_cast<Game *>(hook->UserData);
     ImGuiIO &io = ctx->IO;
@@ -310,9 +275,8 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
 
     const Uint32 now = g.schedClockMs();  // sim ms under --sim-steps (#472)
 
-    /* One dump per --ui-list time, each firing exactly once. Two times that
-       fall inside the same frame gap both dump here: a case then counts its
-       dumps instead of guessing the frame cadence. */
+    /* One dump per --ui-list time, each firing once; two times inside the same
+       frame gap both dump here, so cases count dumps not frame cadence. */
     for(int &ms : g.args.ui_list_ms) {
         if(ms >= 0 && now >= (Uint32)ms) {
             dumpUiItems(now);
@@ -320,9 +284,8 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
         }
     }
 
-    /* Park the cursor a frame AFTER a release, never on the release frame
-       itself: ButtonBehavior only reports pressed if the item is still
-       hovered when the button comes up. */
+    /* Park a frame AFTER a release, never on it: ButtonBehavior only reports
+       pressed if the item is still hovered when the button comes up. */
     if(g_park_next) {
         io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
         g_park_next = false;
@@ -330,11 +293,9 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
 
     if(g_press != nullptr) {
         UiClick &c = *g_press;
-        /* HoveredId here is last frame's (NewFrame rotates it after this
-           hook), so it is what we aimed at on the press frame. If it is not,
-           the window moved or another widget covers the point -- and imgui
-           will activate whatever IS there, so say so rather than log a clean
-           click. */
+        /* HoveredId here is last frame's -- what we aimed at on the press. If
+           it differs, the window moved or the point is covered, and imgui will
+           activate whatever IS there: say so, not a clean click. */
         bool failed = false;
         if(ctx->HoveredId != g_press_id) {
             const char *lab = labelOf(ctx->HoveredId);
@@ -357,9 +318,8 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
         c.up_sent = true;
         c.done = true;
         g_park_next = true;
-        /* A --ui-type only types if its click actually landed: typing goes to
-           whatever has keyboard focus, and after a failed click that is not the
-           field the case named. */
+        /* Only type if the click landed: typing goes to whatever has keyboard
+           focus, and after a failed click that is not the field the case named. */
         if(!failed && !c.type_after.empty()) {
             c.done = false;
             g_type = &c;
@@ -439,7 +399,7 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
             continue;
         }
         if(hits.size() > 1) {
-            /* Distinct candidates, in draw order: repeats of the same
+            /* Distinct candidates in draw order: repeats of the same
                window/label pair are one problem, not many. */
             std::vector<std::string> cands;
             for(const UiItem *it : hits) {
@@ -462,8 +422,7 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
             continue;
         }
         /* A --sim-mouse gesture may be holding the button; imgui filters a
-           duplicate press, so pressing now would log a click that never
-           reaches imgui. */
+           duplicate press, so pressing now would log a click that never lands. */
         if(io.MouseDown[0]) {
             if(pastDeadline(now, c.at_ms)) {
                 failClick(c, now, "blocked (the left button is already down --"
@@ -473,9 +432,8 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
             continue;
         }
         const UiItem &hit = *hits[0];
-        /* A disabled widget takes the click and does nothing with it, so a case
-           that clicks one reads as a clean press and fails three EXPECTs later.
-           Refuse here, where the reason is known. */
+        /* A disabled widget swallows the click and reads as a clean press,
+           failing later; refuse here, where the reason is known. */
         if(hit.disabled) {
             failClick(c, now, "disabled (the widget is greyed out -- the gate"
                               " that greys it is what this case should assert)");
@@ -483,21 +441,15 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
             continue;
         }
         /* ItemAdd fires before imgui's clip early-out, so an item scrolled out
-           of its window still registers -- with a rect that would land the
-           click on whatever is drawn there instead. A menu that has not finished
-           sizing registers the same way for a frame, which on a loaded machine
-           is a frame a click can land on: three docking cases went red only
-           during a parallel battery, on a row that is never out of view when
-           looked for by hand (#1241). The registry is rebuilt every frame, so a
-           zero-area rect is a wait, not a verdict. A row that really is scrolled
-           out still fails here, 2.0 s later, with the reason named. */
+           of its window registers with a rect that would land the click on
+           whatever is drawn there (#1241). The registry rebuilds every frame:
+           a zero-area rect is a wait, not a verdict. */
         if(hit.visible.GetArea() <= 0.0f) {
             if(pastDeadline(now, c.at_ms)) {
                 failClick(c, now, "clipped (the item is scrolled out of view)");
                 c.done = true;
             } else if(!c.waited) {
-                /* Once, so a run that goes red here says whether the wait
-                   branch ever fired at all. */
+                /* Once, so a red run says whether the wait branch fired. */
                 c.waited = true;
                 printf("[uiclick] loop=%.2fs path=\"%s\" waiting (registered"
                        " with no geometry this frame)\n",
@@ -535,11 +487,9 @@ void emit_ui_input(Game &g) {
     ImGuiContext *ctx = ImGui::GetCurrentContext();
     if(ctx == nullptr) { return; }
 
-    /* Armed only while work remains: the registry allocates per item per
-       frame, and a finished test should not pay it. Every --ui-list time is
-       spent once it fires, so once the last dump and the last click are done
-       imgui stops collecting items for us. (The hook itself stays installed --
-       what stops is the item collection it reads, not the callback.) */
+    /* Armed only while work remains: the registry allocates per item per frame
+       and a finished test should not pay it. The hook stays installed; what
+       stops is the item collection it reads. */
     bool pending = false;
     for(const int ms : g.args.ui_list_ms) {
         if(ms >= 0) { pending = true; break; }
@@ -561,17 +511,15 @@ void emit_ui_input(Game &g) {
     g_hook = ImGui::AddContextHook(ctx, &hook);
 }
 
-// The four symbols imgui's test-engine macros reference; all four must link
-// when imgui is built with IMGUI_ENABLE_TEST_ENGINE, including Log, which we
-// never call.
+// The four symbols imgui's test-engine macros reference; all must link when
+// imgui is built with IMGUI_ENABLE_TEST_ENGINE, including Log (never called).
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext *ctx, ImGuiID id, const ImRect &bb,
                                  const ImGuiLastItemData *item_data) {
     if(ctx == nullptr || ctx->CurrentWindow == nullptr) { return; }
     ImGuiWindow *w = ctx->CurrentWindow;
-    /* Begin() registers the window itself (id == w->ID, labelled with the
-       window's own name) and its title bar. Neither is a widget, and the
-       window-root entry would shadow -- and so ambiguise -- a button sharing
-       its window's name. */
+    /* Begin() registers the window itself and its title bar; neither is a
+       widget, and a window-root entry would shadow -- and so ambiguise -- a
+       button sharing the window's name. */
     if(id == 0 || id == w->ID || id == w->MoveId) { return; }
     UiItem it;
     it.id = id;
@@ -605,10 +553,7 @@ const char *ImGuiTestEngine_FindItemDebugLabel(ImGuiContext *ctx, ImGuiID id) {
 
 /* The id a combo is about to submit, or 0 when it will submit nothing.
    BeginCombo derives it with window->GetID(label), so asking the same question
-   BEFORE the call is exact -- asking which item is "last" afterwards is not,
-   because BeginCombo returns before its ItemAdd when the window is skipping
-   items (leaving LastItemData holding an unrelated widget), and because on the
-   frames where it returns true we are standing inside the popup window. */
+   BEFORE the call is exact; asking which item is "last" afterwards is not. */
 static ImGuiID comboItemID(const char *label) {
     ImGuiContext *ctx = ImGui::GetCurrentContext();
     if(ctx == nullptr || !ctx->TestEngineHookItems) { return 0; }
@@ -617,9 +562,9 @@ static ImGuiID comboItemID(const char *label) {
     return w->GetID(label);
 }
 
-/* Hand the registry the label imgui never reported. ItemAdd registered this id
-   earlier in the same pass with an empty label, and ITEM_INFO fills only an
-   empty one, so a widget that did name itself keeps its own name. */
+/* Hand the registry the label imgui never reported: ItemAdd registered this id
+   with an empty label and ITEM_INFO fills only empty ones, so a widget that
+   named itself keeps its own name. */
 static void labelComboItem(ImGuiID id, const char *label) {
     if(id == 0) { return; }
     ImGuiContext *ctx = ImGui::GetCurrentContext();
@@ -646,26 +591,24 @@ bool uiBeginCombo(const char *label, const char *preview_value,
                   ImGuiComboFlags flags) {
     const ImGuiID id = comboItemID(label);
     const bool open = ImGui::BeginCombo(label, preview_value, flags);
-    // Before the popup's own items are submitted, while the entry we want is
-    // still the newest one for this id.
+    // Before the popup's own items are submitted, while our entry is still the
+    // newest for this id.
     labelComboItem(id, label);
     return open;
 }
 
-/* Give the registry a row imgui never reported -- the one place that says why the
-   combo trick of #251 cannot work here. Text is submitted with ItemAdd(bb, 0): no
-   item id, and no IMGUI_TEST_ENGINE_ITEM_INFO anywhere in TextEx
-   (imgui_widgets.cpp:161), so there is no label to backfill after the fact. The
-   string that was drawn IS the label, and the rect is the one imgui just closed.
-   The id stays 0 and text is set, so the row dumps and is never aimed at. */
+/* Give the registry a row imgui never reported -- why the #251 combo trick
+   cannot work here: TextEx has no ITEM_INFO (imgui_widgets.cpp:161), so there
+   is no label to backfill. The drawn string IS the label; id stays 0 and text
+   is set, so the row dumps and is never aimed at. */
 static void registerTextRow(const char *beg, const char *end) {
     ImGuiContext *ctx = ImGui::GetCurrentContext();
     if(ctx == nullptr || !ctx->TestEngineHookItems) { return; }
     ImGuiWindow *w = ImGui::GetCurrentWindow();
     if(w == nullptr || w->SkipItems) { return; }   // nothing was drawn
-    /* The invariant the rect is borrowed on: TextEx closed that item, so it is the
-       one imgui holds. If a future wrapper ever registers after some other widget's
-       ItemAdd, this says so instead of labelling someone else's rect. */
+    /* TextEx closed that item, so it is the one imgui holds; a future wrapper
+       registering after another widget's ItemAdd trips this instead of
+       labelling someone else's rect. */
     assert(ctx->LastItemData.ID == 0);
     UiItem it;
     it.id = 0;
@@ -679,9 +622,8 @@ static void registerTextRow(const char *beg, const char *end) {
 }
 
 void uiText(const char *fmt, ...) {
-    /* Format into imgui's own temp buffer exactly as TextV does, then draw those
-       bytes: the row on screen and the registered label are the same text, and
-       neither pays for a copy nor inherits a length cap of our own. */
+    /* Format into imgui's temp buffer exactly as TextV does, then draw those
+       bytes: screen row and registered label are the same text, no copies. */
     va_list args;
     va_start(args, fmt);
     const char *beg, *end;
@@ -692,11 +634,9 @@ void uiText(const char *fmt, ...) {
 }
 
 void uiTextId(const char *shown, const char *id) {
-    /* Two strings, deliberately: what the player reads and what the harness aims at.
-       TextEx draws its argument verbatim -- the "##" a widget label hides is painted here
-       (imgui_widgets.cpp:191) -- so the id goes into the registry entry alone, and the
-       rect stays the drawn text's, which is what the clipping checks in the ui/ cases
-       measure (#1022 shipped this wrong: its rows read "Engine (2m)##eng_up" on screen). */
+    /* Two strings deliberately: TextEx draws verbatim, so a "##" in the shown
+       text would be painted on screen (#1022 shipped that wrong). The id goes
+       into the registry entry alone; the rect is the drawn text's. */
     ImGui::TextUnformatted(shown);
     std::string full(shown);
     full += "##";
@@ -710,8 +650,8 @@ void uiTextDisabled(const char *fmt, ...) {
     const char *beg, *end;
     ImFormatStringToTempBufferV(&beg, &end, fmt, args);
     va_end(args);
-    // TextEx takes the bytes straight (no re-formatting, so a '%' in the formatted text is
-    // just a character), under the style's own disabled colour.
+    // Bytes straight to TextEx (no re-formatting, so a '%' is just a character),
+    // under the style's own disabled colour.
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     ImGui::TextEx(beg, end);
     ImGui::PopStyleColor();
