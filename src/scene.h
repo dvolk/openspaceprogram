@@ -43,19 +43,15 @@ struct CameraSnapshot {
     double distance = 10.0;           // orbit radius
     double yaw = 0.0, pitch = 0.0;    // orbit angles
     double panYaw = 0.0, panPitch = 0.0;   // orbit aim offset (#919)
-    /* The pitch stops the pose was legal under. They ride the snapshot with it:
-       the camera is ONE object, and restoreCamera() calls ComputeView(), which
-       clamps -- so a hub or lab excursion (whose backdrop band is ±20 deg, #1301)
-       would otherwise snap a landed flight's deck-parked pitch to its own stop on
-       the way back in and lose it permanently. Defaults are the pole, what a
-       ship-focus frame writes. */
+    /* The pitch stops the pose was legal under; they ride the snapshot because the
+       camera is ONE object and restoreCamera() calls ComputeView(), which clamps --
+       a hub/lab excursion (±20 deg band, #1301) would otherwise snap a landed
+       flight's deck-parked pitch to its own stop and lose it. Default = the pole. */
     double downLimit = Camera::kPitchLimit;
     double upLimit = Camera::kPitchLimit;
-    float fov = 1.0471976f;           // RADIANS, Camera::fov's own unit -- the
-                                      // 60 deg this default spells is pre-clamp.
-                                      // #1069: a flight's scrolled frustum rides
-                                      // the snapshot, so Resume Flight keeps it
-                                      // and the hub never sees it.
+    float fov = 1.0471976f;           // RADIANS (Camera::fov's unit); 60 deg default
+                                      // is pre-clamp. #1069: a flight's scrolled
+                                      // frustum rides the snapshot; the hub never sees it.
     TerrainBody *focusBody = nullptr;
 };
 
@@ -116,8 +112,7 @@ void enterTitle(Game &g);
 // game, or a recovered / shipless game).
 void enterSpaceCenter(Game &g);
 /* Collapse to wherever this game belongs: [Flight] with an active vessel,
-   [SpaceCenter] without one. The rule a load or a boot --load used to spell
-   out at each call site. */
+   [SpaceCenter] without one. */
 void enterGameFloor(Game &g);
 // "Go to" a scene: pop down if on the stack, else push (the 1/2/3/4 shortcuts).
 // Unlike enterFlight, no collapse.

@@ -17,12 +17,10 @@
 
 using namespace std;
 
-/* PNG encoding of a 1080p frame costs ~200 ms (4x that at 4K), all of it
-   compression: doing it on the main thread froze the game for the whole write.
-   The grab itself stays on the GL thread (a sync we cannot avoid); the surface
-   is then handed here to be flipped and encoded. RGB, not RGBA: the alpha byte
-   of a read-back framebuffer is not meaningful and an alpha channel only slowed
-   compression and bloated the file. */
+/* PNG encoding of a frame is all compression -- on the main thread it froze the
+   game for the whole write. The grab stays on the GL thread (an unavoidable sync);
+   the surface is handed here to be flipped and encoded. RGB not RGBA: the alpha
+   byte of a read-back framebuffer is meaningless and only slowed compression. */
 class ScreenshotWriter
 {
 public:
@@ -58,8 +56,8 @@ public:
     }
 
 private:
-    // Three queued plus the one being encoded: 4 full frames resident (8 MB
-    // each at 1080p, 33 MB at 4K), plus the RGB copy IMG_SavePNG makes.
+    // Three queued plus the one being encoded: 4 full frames resident, plus the
+    // RGB copy IMG_SavePNG makes.
     static constexpr size_t kMaxPending = 3;
 
     void run() {
@@ -69,9 +67,8 @@ private:
             {
                 std::unique_lock<std::mutex> lk(mu_);
                 cv_.wait(lk, [this]{ return stop_ || !queue_.empty(); });
-                // stop_ with an empty queue: shutdown, unless shots are still
-                // queued (a user who pressed F12 just before quitting still
-                // gets the file).
+                // stop_ with empty queue: shutdown, unless shots are still queued
+                // (an F12 just before quitting still gets its file).
                 if(queue_.empty()) { return; }
                 surface = queue_.front().first;
                 path = std::move(queue_.front().second);
@@ -79,7 +76,7 @@ private:
             }
             const int w = surface->w, h = surface->h;
             // glReadPixels is bottom-up, the PNG top-down. Row swaps: cheap, but
-            // 33 MB at 4K, so not on the frame that took the shot.
+            // not on the frame that took the shot -- hence the worker.
             SDL_FlipSurface(surface, SDL_FLIP_VERTICAL);
             // IMG_SavePNG yields true or sets SDL_GetError.
             const bool ok = IMG_SavePNG(surface, path.c_str());
@@ -106,14 +103,11 @@ private:
 };
 
 /* Where the 3D pass renders (#263): multisampled RGBA8 colour over 32-bit FLOAT
-   depth, resolved into a sampleable texture. The float depth is the point. The
-   projection writes zNear/d (camera.cpp), which on the window's 24-bit unorm
-   buffer has a uniform 6e-8 LSB, so every body past ~1.7e7 m underflowed onto
-   the 0.0 clear value and occlusion fell back to g.sys.bodies order. Under
-   float, 1/d keeps 2^-24 *relative* precision at any distance.
-
-   The window never depth-tests again: it receives the resolved image plus the
-   UI, so the window's depth size and sample count stop mattering. */
+   depth, resolved into a sampleable texture. The float depth is the point: the
+   projection writes zNear/d (camera.cpp), and on a 24-bit unorm buffer its uniform
+   LSB underflows every distant body onto the 0.0 clear value (occlusion falls back
+   to g.sys.bodies order); float keeps 2^-24 *relative* precision at any distance.
+   The window never depth-tests again -- it gets the resolved image plus UI. */
 class SceneTarget
 {
 public:
@@ -350,10 +344,9 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
     }
 
     /* Own the swap interval rather than inherit the driver default. With vsync on,
-       SwapBuffers blocking IS the render clock, so the fixed physics tick can only
-       phase-lock to a rate we know; off, the --frame-cap sleep paces at
-       SDL_Delay's accuracy. After the exclusive-mode block: a CRTC change can
-       reset it. */
+       SwapBuffers blocking IS the render clock, so the fixed physics tick can
+       phase-lock to a known rate; off, --frame-cap paces at SDL_Delay's accuracy.
+       After the exclusive-mode block: a CRTC change can reset it. */
     m_vsync = vsync;
     applySwapInterval();
 
@@ -428,10 +421,9 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
             check_gl_error();
 
             GLuint unusedIds = 0;
-            /* count=0 + all-GL_DONT_CARE covers EVERY message, and the last argument
-               says whether to enable or DISABLE that set: false here silenced the
-               whole debug stream, so --gl-debug registered a callback that could
-               never fire. */
+            /* count=0 + all-GL_DONT_CARE covers EVERY message; the last argument
+               enables or DISABLES that set -- passing false here silences the whole
+               debug stream, so the callback below could never fire. */
             glDebugMessageControl(GL_DONT_CARE,
                                   GL_DONT_CARE,
                                   GL_DONT_CARE,
@@ -451,11 +443,11 @@ Renderer::~Renderer()
        A future SDL_GL_DestroyContext on the way out has to come AFTER the
        Renderer is gone. */
 
-    /* Exclusive fullscreen changed the CRTC; X11 keeps that mode when the
-       client disconnects. Leaving fullscreen re-applies the desktop mode SDL
-       saved at startup. Only exclusive is touched: leaving desktop fullscreen
-       here can raise a background window on macOS. Don't destroy the window
-       in this body, member destructors still need its context. */
+    /* Exclusive fullscreen changed the CRTC; X11 keeps that mode when the client
+       disconnects, so leaving fullscreen re-applies the desktop mode SDL saved at
+       startup. Only exclusive is touched (leaving desktop fullscreen can raise a
+       background window on macOS). Don't destroy the window here: member
+       destructors still need its context. */
     if(SDL_GetWindowFullscreenMode(m_window) != nullptr) {
         SDL_SetWindowFullscreen(m_window, false);
     }

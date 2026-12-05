@@ -1,11 +1,9 @@
 #pragma once
 
 /* glGetError() drains flush the command buffer on several drivers, serialising
-   the CPU against the GPU, and most call sites sit in the draw path -- so they
-   are gated on a runtime flag rather than always live. Compiled in always
-   (unlike a build-time define) so they can be enabled without a rebuild. Boot
-   sets it from --gl-debug / --gl-error-checks; the e2e runner turns it on for
-   cases that carry FORBID GL_. */
+   CPU against GPU, and most call sites sit in the draw path -- so gated on a
+   runtime flag, compiled in always (enable without a rebuild). Boot sets it from
+   --gl-debug / --gl-error-checks; e2e turns it on for cases carrying FORBID GL_. */
 void set_gl_error_checks(bool on);
 bool gl_error_checks_on();
 

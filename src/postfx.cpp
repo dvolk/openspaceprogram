@@ -14,12 +14,11 @@ static const float QUAD_VERTS[16] = {
 };
 
 // The composite must draw inside a *real* VAO: Mesa core profile answers
-// GL_INVALID_OPERATION to any draw in the default VAO 0. Explicit
-// position/uv vertices (not gl_VertexID) because the latter mis-mapped on AMD.
+// GL_INVALID_OPERATION to any draw in default VAO 0. Explicit position/uv
+// vertices (not gl_VertexID) because the latter mis-mapped on AMD.
 //
-// Built-in effects: all share the quad vertex shader and the `scene` input
-// (texture unit 0). `name` is requestable (aliases resolve to `canonical`);
-// `params` are settable.
+// Built-in effects share the quad vertex shader and the `scene` input (unit 0);
+// `name` is requestable (aliases resolve to `canonical`), `params` settable.
 static const FXParam COLOR_PARAMS[] = {
     { "gamma",       0.25f, 3.0f, 1.0f },
     { "brightness",  0.0f,  2.0f, 1.0f },

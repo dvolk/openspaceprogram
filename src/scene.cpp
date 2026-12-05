@@ -17,11 +17,10 @@ namespace {
 void floorEnter(Game &) {}
 void floorExit(Game &) {}
 
-/* #1069: the flight FOV scroll belongs to this flight, but the camera is ONE
-   object the scenes share. When Flight itself is POPPED (quit to title, a base
-   collapse), nothing else resets it -- this does. The push side (pushScene) and
-   the snapshot (CameraSnapshot::fov) cover the excursion round trip. Nothing
-   is ever written to settings.json; args.camFovDeg IS the configured figure. */
+/* #1069: the flight FOV scroll belongs to the flight, but the camera is ONE object
+   scenes share. When Flight is POPPED (quit to title, base collapse) nothing else
+   resets it -- this does. Nothing is written to settings.json; args.camFovDeg IS
+   the configured figure. */
 void flightExit(Game &g) {
     floorExit(g);
     if(g.camera != nullptr) {
@@ -135,12 +134,10 @@ void staffLoungeDrawUi(Game &g) {
    Designated initializers because update / refresh / paint share one signature,
    so a swapped pair would compile silently and paint with no state. */
 const SceneDef kScenes[(size_t)SceneId::COUNT] = {
-    // Title runs the sim + world so the backdrop moves behind the menu: the
-    // camera trails the body's spin at render.cpp's backdrop drift, so the
-    // surface creeps through the frame and the day/night boundary comes round
-    // with it (#1301 -- before that the camera corotated and one meridian
-    // stood still). Its key map is the flight one (vessel keys no-op with no
-    // vessel).
+    // Title runs the sim + world so the backdrop moves behind the menu: the camera
+    // trails the body's spin at render.cpp's backdrop drift, so the surface creeps
+    // through and the day/night boundary comes round (#1301). Key map is the flight
+    // one (vessel keys no-op with no vessel).
     { .name = "title", .pilot = false, .backdrop = Backdrop::Sky,
       .wins = kTitleWins, .enter = floorEnter, .exit = floorExit,
       .update = tick, .refresh = refreshWorld, .paint = paintWorld,
@@ -226,12 +223,10 @@ void restoreCamera(Game &g, const CameraSnapshot &s) {
        flight its scrolled FOV back on "Resume Flight" -- the push side put the
        configured figure on the shared camera for the excursion scene. */
     g.camera->setFov(s.fov);
-    /* The stops come back BEFORE the pose does: every branch below ends in
-       ComputeView(), which clamps orbitPitch to whatever the live stops are, and
-       the excursion scene just painted with its own (a backdrop band of ±20 deg,
-       #1301). Restoring the pose against the hub's band snapped a landed flight's
-       deck-parked pitch and kept the snapped value, so Resume Flight moved the
-       camera with no word about it. */
+    /* The stops come back BEFORE the pose: every branch below ends in ComputeView(),
+       which clamps orbitPitch to the live stops, and the excursion scene painted with
+       its own (±20 deg backdrop band, #1301). Restoring the pose against the hub's
+       band would snap a landed flight's deck-parked pitch and keep the snapped value. */
     g.camera->downLimit = s.downLimit;
     g.camera->upLimit = s.upLimit;
     if(s.mode == CAM_FREE) {
@@ -359,9 +354,8 @@ void enterSpaceCenter(Game &g) {
     setBaseScene(g, SceneId::SpaceCenter, "enterSpaceCenter");
 }
 
-/* The one place that says where a game belongs. A load and a boot --load each
-   used to spell the ternary, so changing the rule meant a hunt through
-   game.cpp and main.cpp. */
+/* The one place that says where a game belongs: [Flight] with a vessel,
+   [SpaceCenter] without one. */
 void enterGameFloor(Game &g) {
     if(g.ship != nullptr) { enterFlight(g); } else { enterSpaceCenter(g); }
 }

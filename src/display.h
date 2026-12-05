@@ -41,9 +41,8 @@ public:
     void EndScene();
     unsigned int sceneTexture() const;
     void onResize(int width, int height);
-    // Grab the back buffer now and encode the PNG on a worker thread: the grab
-    // still costs one GPU sync, but PNG compression (~200 ms at 1080p, 4x that
-    // at 4K) would otherwise stall the frame. true = queued; poll ShotState.
+    // Grab the back buffer now, encode the PNG on a worker thread (compression
+    // would otherwise stall the frame). true = queued; poll ShotState.
     bool SaveScreenshot(const char *filename);
     // A queued shot that finished since the last call.
     enum class ShotState { None, Saved, Failed };

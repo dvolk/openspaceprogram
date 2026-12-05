@@ -28,12 +28,10 @@
 #include "drag.h"     // airTemperature: the law for the air's own datum temperature
 
 namespace {
-// Advance just the parent chain of `f` to time t (single-node
-// UpdateOrbitRails): the solar-day measure must not walk the whole forest.
-// The root_* composition below is the BODY-chain spelling: it omits the
-// parent-spin transport term Frame::UpdateRootRelative carries, which is
-// zero for every body frame (orbiting frames have inertial parents, rotating
-// frames sit at pos = 0). A building node goes through its own law (#850).
+// Advance just the parent chain of `f` to time t: the solar-day measure must not walk
+// the whole forest. The root_* composition is the BODY-chain spelling -- it omits the
+// parent-spin transport term Frame::UpdateRootRelative carries, zero for every body
+// frame. A building node goes through its own law (#850).
 void updateChain(Frame *f, double t) {
     if(f == nullptr) { return; }
     updateChain(f->parent, t);
@@ -68,12 +66,10 @@ void updateChain(Frame *f, double t) {
     f->rail_time = t;
 }
 
-// Direction TOWARD the star in `body`'s rotating frame, at time t. False when there is
-// no terminator. The frame arithmetic lives in insolation.h; what this adds is the
-// advance, which is the only reason it is not the header's function verbatim: the
-// calendar asks what the frames hold at a time, while the map bakes whatever they hold.
-// (getRotFrame() is not nullable -- it falls back to the frame itself -- so the only
-// pointers guarded here are the two frames themselves.)
+// Direction TOWARD the star in `body`'s rotating frame, at time t; false when there is
+// no terminator. The frame arithmetic lives in insolation.h -- what this adds is the
+// advance (the calendar asks what the frames hold at a time; the map bakes whatever
+// they hold). getRotFrame() is not nullable, so only the two frames are guarded.
 bool subsolarLonAt(TerrainBody *body, TerrainBody *sun,
                    double t, double &lon) {
     if(sun == nullptr || body == sun || body->frame == nullptr
@@ -147,14 +143,10 @@ double measureSolarDay(Frame *root, TerrainBody *body, TerrainBody *sun) {
     return t_probe * twopi / std::fabs(sweep);
 }
 
-/* A checked [r, g, b] triple (sea_color, atmosphere.color, clouds.color). The call
-   sites used to guard only "is an array of >= 3" and then read c[0].get<float>()
-   straight, so a colour written as ["0.5", 1, 1] aborted the load with nlohmann's own
-   type_error -- which names no body, no key and no channel, the three things an author
-   needs to fix it (#515's rule, the same one the wind rows and the gas table already
-   follow). The caller has already checked the array shape; this only checks the
-   elements. Every colour in the shipped corpus is inside [0..1], and a channel outside
-   it is a colour no shader can show, so the range the message promises is checked. */
+/* A checked [r, g, b] triple (sea_color, atmosphere.color, clouds.color): the caller
+   checked the array shape, this checks the elements. A channel outside [0..1] is a
+   colour no shader can show; the message names body, key and channel -- the three
+   things an author needs (#515's rule: nlohmann's own type_error names none). */
 static glm::vec3 rgbFrom(const nlohmann::json &c, const std::string &body,
                          const std::string &what) {
     glm::vec3 out(0.0f);
@@ -171,16 +163,13 @@ static glm::vec3 rgbFrom(const nlohmann::json &c, const std::string &body,
     return out;
 }
 
-/* The optional BLOCKS below (surface, its atmosphere / clouds / rings, and a body's
-   inertial / rotating frames) are all read behind a `contains(key) && <shape>()` guard,
-   which used to make a wrong shape indistinguishable from no block at all. `"surface":
-   "Mun"` therefore deleted a planet's sea datum, air, palette, temperature and clouds
-   and the world loaded as a bare rock with no line anywhere (#762); `"rotating": []`
-   stops a world spinning, which reads as a day that never ends. Absent is an author's
-   choice and stays one; PRESENT-and-wrong is a typo, so it refuses, naming the body,
-   the key path and the JSON type actually found -- the three things an author needs.
-   Two entry points rather than a shape flag: at a call site `expectArrayBlock(rings,
-   ...)` says what the block is, where `..., true)` made a reader hunt the signature. */
+/* The optional BLOCKS below are read behind a `contains(key) && <shape>()` guard, which
+   used to make a wrong shape indistinguishable from no block at all: `"surface": "Mun"`
+   deleted a planet's sea datum, air, palette and clouds and the world loaded as a bare
+   rock with no line anywhere (#762). Absent is an author's choice; PRESENT-and-wrong is
+   a typo, so refuse, naming body, key path and the JSON type found. Two entry points
+   (expectObjectBlock / expectArrayBlock) rather than a shape flag: the call site says
+   what the block is. */
 [[noreturn]] static void refuseBlockShape(const nlohmann::json &v,
                                           const std::string &body,
                                           const std::string &key,
@@ -200,19 +189,14 @@ static void expectArrayBlock(const nlohmann::json &v, const std::string &body,
     refuseBlockShape(v, body, key, "array");
 }
 
-/* The KEY whitelist #760 decision 1 asked for, in the shape the wind rows already use
-   (#688). A key this loader never reads is a key that does nothing, and the likeliest
-   way to write one is a typo: `"surace"` costs a world its sea, air, palette and clouds,
-   `"rotaiting"` gives it a day that never ends, `"inertia"` parks it on its parent, and
-   every one of those loads green. Absent is an author's choice; PRESENT-and-unread is a
-   typo, so it refuses, naming the body, the key path and the keys that ARE read -- and
-   when the block is written one level off (`"atmosphere"` beside `surface` instead of
-   under it) the same table says which level does read it. An author's COMMENT key starts
-   with `_` (the shipped files carry `_comment`, `_air_comment`, `_lag_comment`,
-   `_air_follow_comment`, `_relief_comment`) and stays free at every level.
-   One table rather than a list per call site, so "not legal HERE" can name the level
-   where it IS legal without a second copy of every key. Adding a key means adding it
-   here and reading it below; both are needed, and that is the point. */
+/* The KEY whitelist #760 asked for. A key this loader never reads is a key that does
+   nothing, and the likeliest way to write one is a typo: `"surace"` costs a world its
+   sea, air, palette and clouds; `"rotaiting"` gives it a day that never ends; every one
+   loads green. Absent is an author's choice; PRESENT-and-unread refuses, naming body,
+   key path and the keys that ARE read. An author's COMMENT key starts with `_` and
+   stays free at every level. One table rather than a list per call site, so "not legal
+   HERE" can name the level where it IS legal. Adding a key means adding it here AND
+   reading it below; both are needed, and that is the point. */
 static const char *const kRootKeys[]
     = { "bodies", "home", "soi_law", "skybox", "belts", "world_buildings",
         "world_buildings_files", "epoch_year", "epoch_utc", "note" };
@@ -343,13 +327,11 @@ static void expectKnownKeys(const nlohmann::json &o, const KeyLevel &lvl,
 }
 
 /* A BLOCK with no rows at all, for the two blocks that SET THEIR OWN `enabled` flag
-   before reading anything. #762 made a wrong-TYPED block refuse; `{}` passes that check
-   and still changes the world: `"atmosphere": {}` gives a sky shell with no air behind it
-   (#726's rim-without-air shape) and `"clouds": {}` a deck painted from defaults, so for
-   these two the file's `{}` is NOT the author's "no" and the message has to say which of
-   the two was meant. `surface`, `inertial` and `rotating` are deliberately NOT refused:
-   with no rows they land on exactly the values an absent block lands on, and absent is an
-   author's choice by the rule above -- so `{}` there is untidy rather than a lie. */
+   before reading anything: `"atmosphere": {}` gives a sky shell with no air behind it
+   (#726's rim-without-air shape) and `"clouds": {}` a deck painted from defaults, so
+   for these two `{}` is NOT the author's "no". `surface`, `inertial` and `rotating`
+   are deliberately NOT refused: with no rows they land on exactly the values an absent
+   block lands on (#771). */
 static void expectBlockRows(const nlohmann::json &o, const std::string &who,
                             const char *path, const char *rows) {
     if(!o.empty()) { return; }
@@ -360,12 +342,10 @@ static void expectBlockRows(const nlohmann::json &o, const std::string &who,
                              + rows + " (#771)");
 }
 
-/* A numeric LEAF inside one of those blocks. Absent stays the default; present-but-not-a-
-   number used to die inside nlohmann with "type must be number, but is string", which
-   names no body and no key -- the #515 complaint. The clouds and rings lambdas below
-   (cnum/rnum) already do this; the frame blocks predate them, and #771's last fix idea
-   moved the surface, atmosphere and layer rows here too, so no leaf in the file can
-   escape with a message that names nothing. */
+/* A numeric LEAF inside one of those blocks. Absent stays the default; present-but-not-
+   a-number names body, key path and the JSON type found -- nlohmann's own message names
+   nothing (#515's complaint). No leaf in the file escapes with a message that names
+   nothing. */
 static std::string leafPath(const std::string &path, const char *key) {
     return path.empty() ? std::string(key) : path + "." + key;
 }
@@ -413,11 +393,10 @@ static bool windBandsOverlap(const WindLevel &A, const WindLevel &B) {
 }
 
 /* Do these rows answer for EVERY place on the body (#767)? atmo.h's lookup asserts an
-   answer exists, so the loader has to promise one -- and a table of bands alone leaves
-   gaps (the poles, the space between two belts) with nothing answering for them. Cut the
-   sphere along every latitude the rows mention; in each slice, the rows that span the
-   whole slice must cover every longitude. Exact for rectangles, and rows are capped at
-   64, so the cubic form costs nothing at load time. */
+   answer exists, so the loader has to promise one -- a table of bands alone leaves gaps
+   (the poles, the space between two belts). Cut the sphere along every latitude the
+   rows mention; in each slice, the rows that span the whole slice must cover every
+   longitude. Rows are capped at 64, so the cubic form costs nothing at load. */
 static bool windBandsCoverSphere(const std::vector<WindLevel> &rows) {
     struct Interval { double a, b; };
     std::vector<double> lats = {-90.0, 90.0};
@@ -584,13 +563,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         // leak nothing on a mid-build throw.
         sys.bodies.push_back(body);
 
-        /* A name is an address in this game: System::find answers with the FIRST body
-           matching one, and pads, beds, saves, scenario rails and the atlas all name
-           bodies that way. Two bodies under one name therefore is not a cosmetic clash
-           -- a pad authored on the second one stands on the first, and a save naming it
-           re-roots a ship onto the wrong world. Empty is the same failure one step
-           earlier: it matches nothing. And it has to be a STRING: read with .value() a
-           numeric name leaked nlohmann's type_error, which names no body and no key. */
+        /* A name is an address in this game: find() answers with the FIRST match, and
+           pads, beds, saves, scenario rails and the atlas all name bodies that way --
+           a duplicate name re-roots a save onto the wrong world, and an empty one
+           matches nothing. It has to be a STRING: .value() on a numeric name leaked
+           nlohmann's type_error, which names no body and no key (#515). */
         if(!bv.contains("name")) {
             throw std::runtime_error("system: body " + std::to_string(i + 1)
                                      + " authors no \"name\"");
@@ -625,11 +602,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         }
         const std::string type = bv.value("type", std::string("planet"));
         /* "planet" is the default because most bodies are one; an UNRECOGNISED spelling
-           is a typo, not a planet. The same policy the loader already applies to
-           "soi_law", the "ocean" mode and the wind keys: a wrong name there refuses, and
-           here a mistyped "Star" silently turns the sun's luminosity off (every body in
-           the system then dashes its temperatures) while "gas giant" hands a giant a
-           walkable ground and a collision shape. */
+           is a typo, not a planet. A mistyped "Star" silently turns the sun's
+           luminosity off while "gas giant" hands a giant a walkable ground -- same
+           refuse-a-wrong-name policy as "soi_law", "ocean" and the wind keys. */
         if(type == "star")        { body->type = BodyType::Star; }
         else if(type == "moon")   { body->type = BodyType::Moon; }
         else if(type == "planet") { body->type = BodyType::Planet; }
@@ -642,14 +617,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                      + "\" (expected \"star\", \"moon\", \"planet\","
                                        " \"asteroid\", \"dwarf_planet\" or \"comet\")");
         }
-        /* "radius" and "mass" are REQUIRED, and a missing or non-number row names the
-           body rather than throwing nlohmann's type_error, which names neither (#515).
-           They used to default -- 600000 m and 5e22 kg -- which was merely untidy while
-           a body ALSO typed its gravity, and is the rest of #708 now that it does not:
-           gravity is these two read at r, so a forgotten mass row is a world whose air
-           is weighed in a field no row of the file states. Every shipped body and every
-           e2e fixture already carries both, so this refuses authoring mistakes rather
-           than the catalogue. The SIGN is checked just below. */
+        /* "radius" and "mass" are REQUIRED: they used to default (600000 m, 5e22 kg),
+           which was merely untidy until #708 made gravity these two read at r -- a
+           forgotten mass row is a world whose air is weighed in a field no row of the
+           file states. The message names the body instead of nlohmann's type_error
+           (#515); the SIGN is checked just below. */
         if(!bv.contains("radius") || !bv["radius"].is_number()) {
             throw std::runtime_error("system: '" + body->name + "': \"radius\" is"
                                      " required, a number [m] -- the game derives"
@@ -684,25 +656,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         }
         body->radius       = (float)radius;
         body->mass         = (float)mass;
-        /* Surface gravity is DERIVED, never authored (#708). The game has one gravity
-           law -- point mass, `mu` two lines below, which is what applyGravity pulls
-           with and what every arc and the dossier's escape velocity answer to -- so g at
-           the mean radius is not a second fact, it is that fact read at r. Authoring it
-           stated one field twice, and the two only part company where it hurts: the air
-           column is weighed in g (#683) while a hull falling through that air is pulled
-           by mu, and the dossier printed the typed number two rows above an escape
-           velocity derived from mu, with nothing to arbitrate. Nothing in the shipped
-           corpus used the freedom -- every authored g was already the derived value or a
-           rounding of it (the catalogue's 56 "2-19% off" bodies all type g < 0.01, where
-           the dossier printed 0.00 either way) -- so the duplication cost a tolerance
-           constant, a loader comparison, a generator guard, and a silent 9.81 for any
-           body that forgot the row. The two rows that ARE gravity now refuse when they
-           are missing (above), which is #708 closed at the source rather than at the
-           readout. Keeping the cross-check: the fact sheets DO publish a
-           gravity row, and utils/atmo_units.py:check_scraped_gravity compares it against
-           G*mass/r^2 before a generated file is written. An authored "g" refuses rather
-           than being ignored, the same policy as an unknown wind key (#688) -- a dead key
-           in a data file is a typo nobody sees. */
+        /* Surface gravity is DERIVED, never authored (#708): the game has one gravity
+           law -- point mass, `mu` two lines below -- so g at the mean radius is that
+           fact read at r, not a second fact. Authoring it stated one field twice, and
+           the two only part company where it hurts: the air column is weighed in g
+           (#683) while a hull in that air is pulled by mu. An authored "g" refuses
+           rather than being ignored (the same policy as an unknown wind key, #688);
+           the fact sheets' gravity row is cross-checked by
+           utils/atmo_units.py:check_scraped_gravity before a generated file is
+           written. */
         if(bv.contains("g")) {
             throw std::runtime_error("system: '" + body->name + "': \"g\" is not a"
                                      " body key any more -- surface gravity is"
@@ -733,18 +695,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         /* Legacy flat fields act as defaults for the surface parameters. */
         Surface &s = body->surface;
         s.has_sea = boolLeaf(bv, "has_sea", body->name, "", false);
-        /* dd2f5c65 rewrote the height model from scratch and deleted the last two reads
-           of the terrain height exponent: `s.power = bv.value("power_scaler", 3)` and
-           `s.power = sv.value("power", s.power)`. The rows stayed in the files -- 539 in
-           res/systems, 12 more in the e2e fixtures -- only ever 1 or 3, which is why every
-           agent that met one assumed it was a knob that had stopped working (#723). It was
-           a knob once, on a model that no longer exists: the exponent in
-           `n *= pow(n / ref_height, t.surface.power)`, so there is nothing to re-author.
-           Refusing rather than ignoring is the same policy as
-           atmosphere.sea_level_density below (#739): a retired key is worse than an
-           unknown one, because a reader trusts it. The unknown-key whitelist (#771) nets
-           every level now, so a retired key is listed by hand only to buy this dated
-           message. */
+        /* dd2f5c65 rewrote the height model and deleted the last reads of the terrain
+           height exponent; the rows stayed in the files (only ever 1 or 3) and read
+           like a knob that stopped working (#723). It was a knob on a model that no
+           longer exists, so there is nothing to re-author. Refusing rather than
+           ignoring is the same policy as atmosphere.sea_level_density below (#739): a
+           retired key is worse than an unknown one, because a reader trusts it. */
         if(bv.contains("power_scaler")) {
             throw std::runtime_error("system: '" + body->name + "': \"power_scaler\""
                                      " is not a body key any more -- it scaled the"
@@ -775,11 +731,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             expectKnownKeys(sv, kSurfaceLevel, body->name);
             s.amplitude   = numLeaf(sv, "amplitude", body->name, "surface",
                                     s.amplitude);
-            /* A COUNT with a hard ceiling, so it is checked rather than defaulted: the
-               height model resolves ~13 octaves on the deepest mesh cell it can build, and
-               octave ~90's noise scale (2^91) overflows the float simplex into NaN. Before
-               this, "octaves": 100 loaded, printed nothing, and handed the mesh, the
-               palette and the collision shape NaN heights. */
+            /* A COUNT with a hard ceiling, checked rather than defaulted: the height
+               model resolves ~13 octaves, and octave ~90's noise scale (2^91) overflows
+               the float simplex into NaN. Before this, "octaves": 100 loaded silently
+               and handed the mesh, palette and collision shape NaN heights. */
             if(sv.contains("octaves")) {
                 if(!sv["octaves"].is_number()
                    || !std::isfinite(sv["octaves"].get<double>())
@@ -799,23 +754,19 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                     s.persistence);
             s.frequency   = numLeaf(sv, "frequency", body->name, "surface",
                                     s.frequency);
-            /* #687: the surface's thermal numbers, authored only where a source
-               states them. PRESENT-but-silly is a data bug, not a fallback: a
-               negative temperature is a typo that a T^4 would hide (the star would
-               light the whole system at the wrong flux), and an albedo outside
-               0..1 asks a body to reflect more light than falls on it. ABSENT is
-               fine and means "nobody sourced this" -- and it has its OWN spelling,
-               which is not any legal value: albedo defaults to kAlbedoUnauthored and
-               temperature to kThermalUnauthored (-1, authored.h #726/#729), because
-               0.0 is a READING in both cases -- a body that absorbs everything, and a
-               body at 0 K. So the bound here excludes the sentinel AND 0.0: a file can
-               never author its own absence, and a file that means "cold" can say 40 K.
-               A star authoring no temperature is not a crash and not a dark sun: it is
-               guarded at the one site that would divide by it, below. The bound here is a typo filter, not physics -- 1e6 K
-               admits any plausible sun and rejects a decimal-point mistake, and the
-               load-time `solar` audit line below is what catches a 10x error that
-               fits inside it, because that error moves the home world's flux by
-               10,000x and 1361 W/m^2 is a number a reader knows. */
+            /* #687: the surface's thermal numbers, authored only where a source states
+               them. PRESENT-but-silly is a data bug, not a fallback: a negative
+               temperature is a typo a T^4 would hide, and an albedo outside 0..1 asks
+               a body to reflect more light than falls on it. ABSENT means "nobody
+               sourced this" and has its OWN spelling that is not any legal value
+               (kAlbedoUnauthored / kThermalUnauthored, -1; authored.h #726/#729),
+               because 0.0 is a READING in both cases -- so the bound excludes the
+               sentinel AND 0.0: a file can never author its own absence. A star
+               authoring no temperature is guarded at the one site that would divide
+               by it, below. The bound is a typo filter, not physics: 1e6 K admits any
+               plausible sun and rejects a decimal-point mistake, and the load-time
+               `solar` audit below catches a 10x error inside it (1361 W/m^2 is a
+               number a reader knows). */
             if(sv.contains("temperature")) {
                 if(!sv["temperature"].is_number()) {
                     throw std::runtime_error("system: '" + body->name
@@ -851,15 +802,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            " author");
             }
             /* The provenance string is free text, and two readouts print it through FIXED
-               buffers that assert instead of truncating: atlasDossier's `char v[128]` under
-               "%.1f K  (%s)" and --solar-log's `char src_s[128]` under "\"%s\"". So the
-               bound lives here, where a refusal can name the field, instead of as an abort in
-               front of a player who authored a long sentence. 110 leaves both buffers room for
-               their wrapping at the widest number the loader admits (1e6 K prints 9 digits);
-               the longest shipped string is 106 chars (lag_playground.json).
-               A double quote is refused for the same kind of reason: --solar-log frames the
-               field with quotes and e2e/run.py reads it back as a quoted run, so one inside
-               the string takes the row -- and every CHECK on it -- away. */
+               buffers that assert instead of truncating (atlasDossier's `char v[128]`,
+               --solar-log's `char src_s[128]`), so the bound lives here, where a refusal
+               can name the field. 110 leaves both buffers room at the widest number the
+               loader admits. A double quote is refused too: --solar-log frames the field
+               with quotes and e2e reads it back as a quoted run, so one inside the string
+               takes the row -- and every CHECK on it -- away. */
             if(s.temperature_src.size() > 110) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.temperature_src\" is "
@@ -942,17 +890,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            "surface.even_share does not author");
             }
             /* #794: the ground's phase lag, in RADIANS OF PHASE, bounded by authored.h's
-               kLagTauMaxPhase -- and authored.h says why that bound moved off one rotation, in
-               measured numbers: at tau = 2 pi an equatorial row still swings 17 % of the
-               forcing's peak-to-trough with its peak 66 deg east of noon, while the row's own
-               flattening keeps buying past that (9 % at tau 11.5), which is what a cold fast
-               world's thermal parameter asks for. The peak never exceeds atan(tau), so no row
-               anywhere lags more than a quarter turn.
-               The units trap the old bound guarded -- a page stating "the daily max lands at
-               14:00" inviting someone to author the 14 -- is now guarded outright: every ACTIVE
-               lag must carry lag_tau_src, whatever its size, and authored.h carries the reason
-               the threshold version was not enough. Absent = no lag (the sentinel),
-               NOT a default. */
+               kLagTauMaxPhase (authored.h carries the measured reason the bound moved off
+               one rotation). The units trap is guarded outright: every ACTIVE lag must
+               carry lag_tau_src, whatever its size. Absent = no lag (the sentinel), NOT a
+               default. */
             if(sv.contains("lag_tau")) {
                 if(!sv["lag_tau"].is_number()) {
                     throw std::runtime_error("system: '" + body->name
@@ -982,12 +923,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                          + "': surface.lag_tau_src explains a knob that "
                                            "surface.lag_tau does not author");
             }
-            /* The units guard authored.h describes, applied to every authored lag rather than
-               only to the ones past one rotation: radians of phase is not a unit any fact page
-               states, and a typed `14` -- or a mistyped `5` -- is inside the numeric range and
-               would answer an afternoon nobody claimed. The sentence is cheap and its absence
-               is loud. A stated 0.0 is exempt: it says this ground peaks at noon, which is a
-               shape claim, not a response time. */
+            /* The units guard authored.h describes, applied to every authored lag: radians
+               of phase is not a unit any fact page states, and a typed `14` is inside the
+               numeric range and would answer an afternoon nobody claimed. A stated 0.0 is
+               exempt: it says this ground peaks at noon, a shape claim, not a response
+               time. */
             if(lagTauActive(s.lag_tau) && s.lag_tau_src.empty()) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': a surface.lag_tau needs surface.lag_tau_src --"
@@ -1001,17 +941,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                " [m, measured off the mean radius]");
                 }
                 const double sl = sv["sea_level"].get<double>();
-                /* The datum has to stay OUTSIDE the centre. seaLevelRadius() is what every
-                   altitude in the game measures from, and a body's near-field shell is
-                   datum + shellEdge(air top) in its ROTATING frame: a datum at or below the
-                   centre makes that shell enclose nothing (an "in space" test no hull can
-                   pass) and hands the air column's 1/r^2 weight a negative radius. A
-                   NEGATIVE sea_level is legitimate -- it is a basin below the datum, which
-                   is how a dry world gets its sea floor -- and only the impossible half of
-                   the range is refused. The test is on the FLOATS seaLevelRadius() actually
-                   adds, not on the doubles in the file: a big radius narrows on the way in,
-                   and 2.6e9 m with a -2.5999999e9 datum narrows to a datum exactly AT the
-                   centre, which is the thing this refuses. */
+                /* The datum has to stay OUTSIDE the centre: seaLevelRadius() is what every
+                   altitude in the game measures from, and a datum at or below the centre
+                   makes the near-field shell enclose nothing and hands the air column's
+                   1/r^2 weight a negative radius. A NEGATIVE sea_level is legitimate (a
+                   basin below the datum). The test is on the FLOATS seaLevelRadius()
+                   actually adds, not the doubles in the file: a big radius narrows on the
+                   way in, and 2.6e9 m with a -2.5999999e9 datum narrows to a datum AT the
+                   centre. */
                 if(!std::isfinite(sl) || !((float)sl > -(float)radius)) {
                     char sbuf[32], rbuf[32];
                     std::snprintf(sbuf, sizeof sbuf, "%g", sl);
@@ -1051,11 +988,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     ++stop_no;
                     const std::string at = " stop " + std::to_string(stop_no)
                                          + " of surface.palette";
-                    /* Checked rather than read, and refused rather than `continue`d. A
-                       dropped stop is a colour the ground never gets, which is a change to
-                       every palette on that body that nothing in play explains; and a
-                       mistyped element otherwise aborts with nlohmann's type_error, which
-                       names no body, no stop and no key (#515). */
+                    /* Checked rather than read, and refused rather than `continue`d: a
+                       dropped stop is a colour the ground never gets, and a mistyped
+                       element otherwise aborts with nlohmann's type_error, which names no
+                       body, no stop and no key (#515). */
                     if(!stop.is_array() || stop.size() < 2 || !stop[1].is_array()
                        || stop[1].size() < 3) {
                         throw std::runtime_error("system: '" + body->name + "'" + at
@@ -1094,29 +1030,23 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             s.detail_amplitude = numLeaf(sv, "detail_amplitude", body->name, "surface",
                                          s.detail_amplitude);
             s.bands = boolLeaf(sv, "bands", body->name, "surface", false);
-            /* A banded world has no radiating skin, so a lag there has nothing to slow.
-               groundtemp.h's pricing rule already skips air worlds outright and
-               utils/gen_systems.py refuses to hand one a tau, which leaves a hand-authored
-               `lag_tau` as the only way that number can land on a giant -- and the map WOULD
-               honour it (surfmap.h's tempLayerFor lets a banded world paint a temperature at
-               the 1 bar level), so the failure is silent: a dossier row calling a column's
+            /* A banded world has no radiating skin, so a lag there has nothing to slow --
+               and the map WOULD honour it silently (surfmap.h lets a banded world paint a
+               temperature at the 1 bar level), so the failure is a dossier row calling a
                phantom lag `level lag`. Refuse it; a giant's weather lag wants its own law.
                Checked against lagTauAuthored, not lagTauActive: a STATED 0.0 on a giant is
-               the loudest version of the same claim -- "this level peaks at noon" -- and the
-               sentinel test is what separates absence from a reading (#727), not a licence to
-               author the reading on a world with no surface. */
+               the loudest version of the same claim (#727). */
             if(s.bands && lagTauAuthored(s.lag_tau)) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.lag_tau\" on a banded world -- a"
                                            " column is not a radiating skin, so this lag has"
                                            " nothing to slow. Drop the lag or drop \"bands\"");
             }
-            /* And a lag needs the law it slows. lag_tau is the response knob of the SAME
-               one-knob law that even_share prices (groundtemp.h), so with no share there is
-               nothing for it to act on: the Surface Map refuses the layer, the air coupling
-               refuses, and the atlas prints no thermal block at all -- while --solar-log
-               (#837) would still print the number. A knob no reader of the game can observe
-               is exactly the silence those readouts exist to close. */
+            /* And a lag needs the law it slows: lag_tau is the response knob of the SAME
+               one-knob law that even_share prices (groundtemp.h), so with no share there
+               is nothing for it to act on -- the map, the air coupling and the atlas all
+               refuse, while --solar-log (#837) would still print the number. An
+               unobservable knob is the silence those readouts exist to close. */
             if(lagTauAuthored(s.lag_tau) && !evenShareAuthored(s.even_share)) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': a \"surface.lag_tau\" needs a"
@@ -1124,21 +1054,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            " the day/night law, and this body states none");
             }
             /* A SEA DATUM ON A BANDED WORLD (#843), refused for the same reason the lag
-               above is: a giant has no ground for a sea line to stand above. Nothing in
-               the shipped corpus authors it (no banded body sets has_sea / sea_level), so
-               this guards the hand-authored file rather than the catalogue -- and it is
-               worth the sentence because four readers disagree about what such a datum
-               MEANS, which is what makes the combination dangerous rather than merely
-               odd: the Surface Map says "no sea, it's a giant" (surfmap.cpp's want_elev,
-               #841), the 3-D ocean shell is built for any has_sea body with no bands
-               check (terrain.h), the atlas prints its sea row straight from
+               above is: a giant has no ground for a sea line to stand above. Four readers
+               disagree about what such a datum MEANS -- the Surface Map says "no sea,
+               it's a giant" (#841), the 3-D ocean shell is built for any has_sea body
+               with no bands check (terrain.h), the atlas prints its sea row straight from
                surface.has_sea, and biomeFromAltitude returns Biome::None for a banded
-               body before it ever looks at has_sea. One world, four pictures, and no
-               line in the file saying which one it asked for. Refusing at the load makes
-               the disagreement unreachable, which is cheaper than arbitrating four
-               readouts -- and the same policy the datum warning beside it already
-               states, which is gated on `!s.bands && s.has_sea` for exactly this
-               reason. */
+               body before it ever looks at has_sea. Refusing at the load makes the
+               disagreement unreachable. */
             if(s.bands && s.has_sea) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': a sea datum (\"has_sea\" or"
@@ -1152,16 +1074,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             if(sv.contains("band_count") && sv["band_count"].is_number_integer()) {
                 s.band_count = std::max(1, sv["band_count"].get<int>());
             }
-            /* A sea datum standing at or above the highest ground is not a place. The
-               Flat-sea clamp then makes the whole globe a sphere at the datum, and
-               max_height collapses to its 1 m floor, so the palette ramp loses every
-               colour break and the sky's rim floor loses its relief -- all silently. A
-               real ocean world authors its datum BETWEEN the floor and the peaks (Laythe,
-               Earth), so nothing in the shipped corpus looks like this; it is printed
-               rather than refused because the relief here is only an estimate (the
-               procedural peak is the amplitude, an authored map's is its own max), and
-               #719's deck-under-the-relief line set the precedent. This reads AFTER
-               `bands`, because a gas giant has no ground for a datum to stand above. */
+            /* A sea datum standing at or above the highest ground is not a place: the
+               Flat-sea clamp makes the whole globe a sphere at the datum and max_height
+               collapses to its 1 m floor, so the palette ramp and the sky's rim floor
+               lose their relief -- all silently. Printed rather than refused because the
+               relief here is only an estimate (#719's deck-under-the-relief precedent).
+               Reads AFTER `bands`, because a gas giant has no ground for a datum to
+               stand above. */
             if(!s.bands && s.has_sea && s.sea_level != 0.0f) {
                 const float peak = s.authoredPeak();
                 if(peak - s.sea_level <= 0.0f) {
@@ -1198,12 +1117,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                         "surface.atmosphere", 1.0);
                 // Physical drag (src/drag.h): both optional, 0 = no drag. A rim
                 // can exist without these, and vice versa.
-                /* #739: what a file AUTHORS about its air is the weight of the
-                   column at the datum, in Pa. The density every law in drag.h reads
-                   is resolved from it below, once the gas and this sphere's g are
-                   known. Same column, opposite direction of consequence: with the
-                   density authored, p0 = rho0 (R/M) T0 meant a warmer datum invented
-                   weight -- the wrong sign for anything diurnal or seasonal (#724). */
+                /* #739: what a file AUTHORS about its air is the weight of the column at
+                   the datum, in Pa; the density every law in drag.h reads is resolved
+                   from it below, once the gas and this sphere's g are known. Authoring
+                   density meant p0 = rho0 (R/M) T0, so a warmer datum invented weight --
+                   the wrong sign for anything diurnal or seasonal (#724). */
                 if(av.contains("sea_level_density")) {
                     throw std::runtime_error(
                         "system: " + body->name + ": atmosphere.sea_level_density is"
@@ -1218,11 +1136,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.atmosphere.scale_height =
                     numLeaf(av, "scale_height", body->name, "surface.atmosphere", 0.0);
                 /* #724 rung D: "air_follow" [0,1] -- how far the air nearest the ground
-                   follows the ground's temperature. Absent (the default) means no coupling:
-                   the profile is exactly what the file authored, which is every body except
-                   the two the generators price. Authoring 0.0 is allowed and means the
-                   opposite claim -- "this air does not follow its ground" -- which is why the
-                   sentinel is negative and the loader refuses to author it (#726). */
+                   follows the ground's temperature. Absent means no coupling (the profile
+                   is exactly what the file authored). Authoring 0.0 is allowed and means
+                   the OPPOSITE claim -- which is why the sentinel is negative and the
+                   loader refuses to author it (#726). */
                 if(av.contains("air_follow")) {
                     const double k = numLeaf(av, "air_follow", body->name,
                                              "surface.atmosphere", 0.0);
@@ -1239,13 +1156,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.atmosphere.height = numLeaf(av, "height", body->name,
                                               "surface.atmosphere", 0.0);
                 /* What the air is made of (#552 A4b, #630): "composition" as
-                   [{"gas": "CO2", "fraction": 0.9532}, ...], by MOLE. The three
-                   scalars the law reads -- molar_mass, gamma and oxidizer_share --
-                   are what that mix RESOLVES to (atmo.h:resolveMix), so they are not
-                   authorable any more: typing molar_mass beside the mix states one
-                   fact twice, and the two then drift apart exactly like an authored
-                   base_p would beside a temperature profile (atmo.h). A body with no
-                   composition keeps dry Earth air, the default constants.h spells. */
+                   [{gas, fraction}, ...], by MOLE. The three scalars the law reads --
+                   molar_mass, gamma, oxidizer_share -- are what that mix RESOLVES to
+                   (atmo.h:resolveMix), so they are not authorable: typing one beside the
+                   mix states one fact twice and the two then drift apart. A body with no
+                   composition keeps dry Earth air (constants.h). */
                 if(av.contains("molar_mass") || av.contains("gamma")) {
                     throw std::runtime_error(
                         "system: " + body->name + ": atmosphere.molar_mass /"
@@ -1253,14 +1168,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         " atmosphere.composition -- a list of { gas, fraction }"
                         " (N2, O2, CO2, H2, He, CH4, H2O, Ar). Author the mix.");
                 }
-                /* A published standard atmosphere states its rows at GEOPOTENTIAL
-                   heights; that unit is converted where such a table is written
-                   (utils/atmo_units.py, called by both generators) and the marker it
-                   travels with is dropped, because a system file speaks GEOMETRIC metres
-                   like every other altitude in it (#690). A file still carrying the key
-                   is claiming a unit this loader will not apply, and reading it
-                   geometric silently is exactly the mistake the marker was meant to
-                   prevent -- so refuse rather than ignore. */
+                /* A published standard atmosphere states its rows at GEOPOTENTIAL heights;
+                   the conversion happens where such a table is written
+                   (utils/atmo_units.py) and the marker is dropped, because a system file
+                   speaks GEOMETRIC metres like every other altitude in it (#690). A file
+                   still carrying the key claims a unit this loader will not apply --
+                   refuse rather than ignore. */
                 if(av.contains("heights")) {
                     throw std::runtime_error(
                         "system: " + body->name + ": atmosphere.heights is a generator"
@@ -1293,11 +1206,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                 " of { gas, fraction }");
                         }
                         expectKnownKeys(gm, kGasLevel, body->name);
-                        /* Checked rather than read with .value(): a mistyped entry
-                           ({"gas": 5}, {"fraction": "0.5"}) would otherwise throw
-                           nlohmann's type_error out of load_system with a message that
-                           names neither the body nor the key -- the two things an
-                           author needs to find the line. */
+                        /* Checked rather than read with .value(): a mistyped entry would
+                           otherwise throw nlohmann's type_error with a message that names
+                           neither the body nor the key. */
                         if(!gm.contains("gas") || !gm["gas"].is_string()) {
                             throw std::runtime_error(
                                 "system: " + body->name + ": atmosphere.composition"
@@ -1382,12 +1293,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 }
                 /* How the air MOVES (#688): [{alt, east, north}, ...], atmo.h:WindLevel.
                    A row is the air's OWN velocity RELATIVE TO THE GROUND at that
-                   geometric altitude -- never its velocity in some inertial frame,
-                   because then every spinning body would author its own spin into every
-                   row and a datum would change with the clock. airRelativeVel adds the
-                   co-rotation beside this, in the one place the flow is composed.
-                   Unknown keys are refused rather than ignored: {"easts": 5} reads as
-                   "no wind", which is the one silent outcome an author would never see. */
+                   geometric altitude -- never inertial, or every spinning body would
+                   author its spin into every row and a datum would change with the clock;
+                   airRelativeVel adds the co-rotation beside this, in the one place the
+                   flow is composed. Unknown keys are refused: {"easts": 5} reads as "no
+                   wind", the one silent outcome an author would never see. */
                 if(av.contains("wind")) {
                     if(!av["wind"].is_array()) {
                         throw std::runtime_error(
@@ -1401,10 +1311,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     }
                     /* THE GENERATOR (#775): "wind_gen": "rhines" means the rows below are
                        a vertical COLUMN and the loader expands them into latitude bands
-                       from the body's own spin. It is read here and APPLIED after the
-                       rotating block, because the spin is what the scaling needs and
-                       "rotating" is parsed later in this same body. The bands that come
-                       out are ordinary WindLevel rows and pass every check below -- the
+                       from the body's own spin. Read here but APPLIED after the rotating
+                       block, because the spin is what the scaling needs. The bands out
+                       are ordinary WindLevel rows and pass every check below -- the
                        generator is a row factory, not a second law of wind. */
                     if(av.contains("wind_gen")) {
                         if(!av["wind_gen"].is_string()) {
@@ -1440,10 +1349,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                 + at + "must be an object");
                         }
                         /* An unknown key is a typo, and a typo here reads as "no wind"
-                           -- the one silent outcome an author would never notice (the
-                           same net --startships got in #709). A MISSING key is the same
-                           trap from the other side: {"alt": 100} would otherwise load
-                           as a row of calm air. So all three, named, or refuse. */
+                           (the same net --startships got in #709). A MISSING key is the
+                           same trap from the other side: {"alt": 100} would load as a
+                           row of calm air. So the required keys, named, or refuse. */
                         for(const auto &kv : wv.items()) {
                             bool known = false;
                             for(const char *k : kWindKeys) {
@@ -1490,11 +1398,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                             W.up = wv["up"].get<double>();
                         }
                         /* A band is a pair of DEGREES, half-open UPWARD like every other
-                           row edge (atmo.h:WindLevel), so Jupiter's published "<30 deg"
-                           and ">30 deg" pair tiles with no overlap and no gap. lon is
-                           stored as a start plus an EASTWARD width, so a band that crosses
-                           the antimeridian is one row rather than two, and the whole
-                           sphere is width 360. */
+                           row edge (atmo.h:WindLevel), so Jupiter's published "<30" /
+                           ">30" pair tiles with no overlap and no gap. lon is stored as
+                           a start plus an EASTWARD width: a band crossing the
+                           antimeridian is one row, and the whole sphere is width 360. */
                         if(wv.contains("lat")) {
                             const nlohmann::json &lb = wv["lat"];
                             if(!lb.is_array() || lb.size() != 2
@@ -1532,14 +1439,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                             }
                             W.lon0 = wrapLonDeg(a);   // equirect.h: one wrap, at the parse
                             /* The width is eastward, so a reversed pair is a band that
-                               goes nearly all the way round -- [20, 10] is 350 deg wide
-                               with its hole between 10 and 20. That is legal and worth
-                               saying, because it is what an author gets when they write
-                               "10 to 20" the other way round. What is NOT legal is a
-                               span over a whole turn: fmod would fold it into a smaller
-                               band and the row would answer somewhere the author never
-                               pointed at. Exactly 360 is the whole sphere spelled out,
-                               and it means what it says rather than "nothing". */
+                               goes nearly all the way round -- [20, 10] is 350 deg wide.
+                               That is legal and worth saying. NOT legal is a span over a
+                               whole turn: fmod would fold it into a smaller band and the
+                               row would answer somewhere the author never pointed at.
+                               Exactly 360 is the whole sphere spelled out. */
                             const double raw = b - a;
                             if(!(raw <= 360.0)) {
                                 throw std::runtime_error(
@@ -1561,14 +1465,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         }
                         /* Bounds BEFORE the table rules: the rise and overlap checks only
                            compare rows, so a NaN alt would otherwise produce a "does not
-                           rise" message for a row that has no altitude at all. A wind feeds
-                           a Mach number, a dynamic pressure and every aero force, so it
-                           must be a finite, bounded horizontal speed -- PER COMPONENT
-                           (atmo.h:kWindMaxSpeed). The alt has no range here on purpose: a
-                           row below the datum is legal on a raised-sea world (#245), and
-                           above the air the file declares, the top() check further down
-                           refuses the row by name -- a magic 1e7 would be a third bound
-                           nothing derives from. */
+                           rise" message for a row with no altitude at all. Wind feeds a
+                           Mach number, a dynamic pressure and every aero force, so it must
+                           be finite and bounded PER COMPONENT (atmo.h:kWindMaxSpeed). The
+                           alt has no range on purpose: below the datum is legal on a
+                           raised-sea world (#245), and above the air the top() check
+                           refuses the row by name. */
                         if(!std::isfinite(W.alt)
                            || !(std::isfinite(W.east) && std::isfinite(W.north))
                            || !(std::fabs(W.east) <= kWindMaxSpeed)
@@ -1606,9 +1508,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                     " bottom-up)");
                             }
                         }
-                        /* Two rows at the SAME altitude may not answer for the same
-                           place -- which one wins would be a rule, not a fact. Different
-                           altitudes are fine: that is a base profile and an override, and
+                        /* Two rows at the SAME altitude may not answer for the same place
+                           -- which one wins would be a rule, not a fact. Different
+                           altitudes are fine: a base profile and an override, and
                            atmo.h's lookup picks the row nearest below and above, which
                            are unambiguous once no two rows share a place at one alt. */
                         for(const WindLevel &P : s.atmosphere.wind) {
@@ -1621,19 +1523,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                             }
                         }
                         /* Two DIFFERENT bands of EQUAL size that overlap have no winner
-                           either (#795). atmo.h's lookup hands a place to the NARROWEST
-                           covering band, and its comparison is exact: a narrower row
-                           clears the pair, a wider one is skipped, an equal one is
-                           neither -- so both stay in play and the place gets an
-                           interpolation between two rows that were never written as one
-                           profile, which is the sawtooth the narrowness rule exists to
-                           kill. The size is a lat/lon product, so the tie is easy to hit
-                           by accident: a wide belt and a half-sphere column cost the same
-                           degrees. Same-band rows are exempt -- a profile rising through
-                           one band is what the merge is FOR, and the rule above keeps it
-                           strictly rising -- and the comparison is ==, not a tolerance,
-                           because exact equality is precisely the case the reader cannot
-                           order. */
+                           either (#795): atmo.h's lookup hands a place to the NARROWEST
+                           covering band with an EXACT comparison, so an equal pair is
+                           neither narrower nor skipped -- both stay in play and the
+                           place gets an interpolation between two rows never written as
+                           one profile, the sawtooth the narrowness rule exists to kill.
+                           The size is a lat/lon product, so the tie is easy to hit by
+                           accident. Same-band rows are exempt (a profile rising through
+                           one band is what the merge is FOR), and the comparison is ==,
+                           not a tolerance. */
                         for(const WindLevel &P : s.atmosphere.wind) {
                             if(windSameBand(P, W)) { continue; }
                             if(!windBandsOverlap(P, W)) { continue; }
@@ -1667,13 +1565,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                             }
                         }
                     }
-                    /* Every place on the body needs an answer, and atmo.h's lookup
-                       asserts it. A table of bands alone leaves the gaps -- the poles, the
-                       space between two belts -- undefined. So the rows must COVER the
-                       sphere, which is what Jupiter's published shape actually is: three
-                       latitude bands at one altitude and no whole-sphere row at all.
-                       Split the sphere along every latitude the rows mention; in each
-                       slice, the rows spanning it must cover every longitude. */
+                    /* Every place on the body needs an answer, and atmo.h's lookup asserts
+                       it. A table of bands alone leaves the gaps -- the poles, the space
+                       between two belts -- undefined, so the rows must COVER the sphere:
+                       split it along every latitude the rows mention; in each slice the
+                       spanning rows must cover every longitude. */
                     if(!windBandsCoverSphere(s.atmosphere.wind)) {
                         throw std::runtime_error(
                             "system: " + body->name + ": atmosphere.wind leaves places"
@@ -1692,11 +1588,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         " {alt, east, north} rows into latitude bands, and there is"
                         " nothing here to expand (#775)");
                 }
-                /* A mistyped WIND key is the quiet kind of typo: "windgen" or "wind_gene"
-                   loads as a body with no generator, flies with the column unbanded, and
-                   says nothing. The atmosphere block now has a whole-block unknown-key net
-                   (#771, just below); this one stays because it names the wind FAMILY rather
-                   than every key, which is the sentence an author of a wind row wants. */
+                /* A mistyped WIND key is the quiet kind of typo: "windgen" loads as a
+                   body with no generator, flies with the column unbanded, and says
+                   nothing. The whole-block net (#771, just below) stays redundant with
+                   this on purpose: this names the wind FAMILY, which is the sentence an
+                   author of a wind row wants. */
                 for(const auto &kv : av.items()) {
                     const std::string k = kv.key();
                     if(k.rfind("wind", 0) == 0 && k != "wind" && k != "wind_gen") {
@@ -1711,19 +1607,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                    the wind family, so each keeps its own dated message. */
                 expectKnownKeys(av, kAtmoLevel, body->name);
                 /* THE ANCHOR (#739). p0 is authored; rho0 -- the number airDensity,
-                   airPressure's equation of state and the dossier all read -- is what
-                   it implies through the gas and this sphere's g.
-                   An exponential column needs NO gas constant to invert: its datum T is
-                   g H M / R (drag.h:airTemperature) and p0 = rho0 (R/M) T0, so M
-                   cancels and rho0 = p0 / (g H) -- which is also why the derived
-                   temperature cannot drift into being a third statement of one column.
-                   A layer table inverts through its own datum ideal gas.
-                   Both use TerrainBody::airGravity() -- mu / seaLevelRadius()^2, the
-                   SAME field dragAtm() hands drag.h per hull (#697) and the same one
-                   the level integration below uses, so the datum cannot step.
-                   Garbage is left to refuse below rather than divided through: if the
-                   profile is missing, or level 0 sits at 0 K, rho0 stays 0 and the
-                   profile guards fire with their own messages. */
+                   airPressure's equation of state and the dossier all read -- is what it
+                   implies through the gas and this sphere's g. An exponential column needs
+                   NO gas constant to invert: its datum T is g H M / R (drag.h:airTemperature)
+                   and p0 = rho0 (R/M) T0, so M cancels and rho0 = p0 / (g H). A layer table
+                   inverts through its own datum ideal gas. Both use TerrainBody::airGravity()
+                   -- the SAME field dragAtm() hands drag.h per hull (#697) -- so the datum
+                   cannot step. Garbage is left to refuse below rather than divided
+                   through. */
                 const double air_g = body->airGravity();
                 if(s.atmosphere.sea_level_pressure > 0.0) {
                     if(!s.atmosphere.layers.empty()) {
@@ -1744,13 +1635,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 // (render-only rim = neither). A rim can exist without either.
                 if(!s.atmosphere.layers.empty()) {
                     /* A layer table IS the density profile, so a scale_height beside it
-                       would ask which one rho() follows. It also needs an authored top:
-                       top()'s scale_height * kAtmoScaleHeights default is meaningless
-                       for a profile, and the last level's ceiling -- which
-                       resolveAtmoLevels must keep above 0 K -- IS that top. != rather
-                       than > because a NEGATIVE scale_height beside a table is not "no
-                       scale height": it is a dead number in the file that nothing reads
-                       and nobody would ever notice. */
+                       would ask which one rho() follows, and it needs an authored top: the
+                       last level's ceiling IS that top. != rather than > because a
+                       NEGATIVE scale_height beside a table is a dead number in the file
+                       that nothing reads and nobody would notice. */
                     if(!(s.atmosphere.sea_level_pressure > 0.0)
                        || !(s.atmosphere.height > 0.0)
                        || s.atmosphere.scale_height != 0.0) {
@@ -1758,11 +1646,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                             "system: " + body->name + ": atmosphere.layers needs"
                             " sea_level_pressure and height, and no scale_height");
                     }
-                    /* atmoLevel() scans the table linearly, once per aero sample per
-                       hull (drag.h), and no real profile is anywhere near this long --
-                       the 1976 standard atmosphere uses seven levels to 85 km. A table
-                       past the cap is a generator bug, and refusing it beats making
-                       every aero sample on that body a thousand-compare loop. */
+                    /* atmoLevel() scans the table linearly, once per aero sample per hull
+                       (drag.h), and no real profile is anywhere near this long -- the 1976
+                       standard atmosphere uses seven levels to 85 km. A table past the
+                       cap is a generator bug; refusing beats a thousand-compare loop on
+                       every aero sample on that body. */
                     if(s.atmosphere.layers.size() > 64) {
                         throw std::runtime_error(
                             "system: " + body->name + ": atmosphere.layers has too"
@@ -1779,14 +1667,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         "system: " + body->name + ": atmosphere needs "
                         "sea_level_pressure and scale_height (or neither)");
                 }
-                /* Wind needs air to move, and air that ends. A render-only rim has no
-                   air at all, and a row above top() sits in the vacuum the same file
-                   already declared -- drag.h cuts the density there, so such a row is a
-                   number nothing can ever reach. windAt() HOLDS the last row above the
-                   table, so the top row itself is fine and worth pinning.
-                   "Highest" is a max, not back(): since #767 each band rises on its own,
-                   so a table may list a belt at 30 km after a whole-sphere row at 60 km
-                   and back() would be neither the top nor an error. */
+                /* Wind needs air to move, and air that ends: a render-only rim has no air
+                   at all, and a row above top() sits in the vacuum the same file declared.
+                   windAt() HOLDS the last row above the table, so the top row itself is
+                   fine. "Highest" is a max, not back(): since #767 each band rises on its
+                   own, so back() would be neither the top nor an error. */
                 if(!s.atmosphere.wind.empty()) {
                     if(!s.atmosphere.physical()) {
                         throw std::runtime_error(
@@ -1807,16 +1692,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     }
                 }
                 /* The resolved gas feeds a divide and a sqrt, and g feeds all three
-                   thermodynamic reads, so a bad one is a LOAD error rather than a 0 K,
-                   a negative pressure or a NaN air reaching a Mach number several steps
-                   later. The !(a && b) shape is NaN-closed the way src/angmath.h
-                   requires. Since #630 the two gas numbers are not authored, so this is
-                   no longer advice an author could follow -- it is the species table's
-                   own invariant: every gas has a real molar mass (M < 1 kg/mol is the
-                   g/mol typo guard: 28.964 typed where 0.028964 was meant prints 188,000
-                   K for Kerbin) and a gamma inside [1, 2], and a mix of them cannot
-                   leave those bounds. If it ever trips, the fix is in atmo.h:gasSpecies,
-                   and naming the body is what points a reader there. */
+                   thermodynamic reads, so a bad one is a LOAD error rather than a NaN air
+                   reaching a Mach number several steps later. The !(a && b) shape is
+                   NaN-closed the way src/angmath.h requires. Since #630 the two gas
+                   numbers are not authored, so this is the species table's own invariant:
+                   every gas has a real molar mass (M < 1 kg/mol is the g/mol typo guard)
+                   and a gamma inside [1, 2]. If it trips, the fix is in atmo.h:gasSpecies. */
                 if(s.atmosphere.sea_level_pressure > 0.0) {
                     if(!(s.atmosphere.molar_mass > 0.0
                          && s.atmosphere.molar_mass < 1.0)
@@ -1827,17 +1708,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                             " species table gives (atmo.h:gasSpecies)");
                     }
                 }
-                /* Now the level table can be integrated: it needs the gas (Rs), the
-                   body's g, an anchored first level and a top, and it must stay above
-                   0 K all the way up (atmo.h's invariants). Filling base_p here -- and
-                   nowhere else -- is what keeps rho, p and T one column of air: the
-                   density at the datum is EXACTLY the one the anchor above resolved
-                   from the authored p0, because both directions are the same gas law.
-                   The sea-level radius rides along (#683): this column is weighed in
-                   the body's own 1/r^2 field, and it must be the SAME sphere the aero
-                   pass reads through dragAtm(), or the air steps at every level seam.
-                   The g rides along on that same sphere (#697): the file types it at
-                   the MEAN radius, the way an atlas publishes it. */
+                /* Now the level table can be integrated: it needs the gas (Rs), the body's
+                   g, an anchored first level and a top, and must stay above 0 K all the
+                   way up (atmo.h's invariants). Filling base_p here -- and nowhere else
+                   -- is what keeps rho, p and T one column of air: the datum density is
+                   EXACTLY the anchor's. The sea-level radius rides along (#683) and the g
+                   on that same sphere (#697) -- the SAME one the aero pass reads through
+                   dragAtm() -- or the air steps at every level seam. */
                 if(!s.atmosphere.layers.empty()
                    && !resolveAtmoLevels(s.atmosphere.layers,
                                          s.atmosphere.sea_level_pressure,
@@ -1851,30 +1728,24 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         " body's own gravity falloff (atmo.h:resolveAtmoLevels)");
                 }
                 /* #793: the ground's height term is THIS profile read at the terrain's
-                   elevation, so a file whose relief asks for more than the ground's own night
-                   end makes the law answer a negative kelvin at the summit. That is not a cold
-                   mountain, it is two authored numbers that do not fit -- a 0 K night end
-                   cannot carry any relief at all, and `even_share: 0` is legal (`Venus 1.000`
-                   is its mirror image). The readouts assert this while baking, so refuse it
-                   here by name rather than aborting in front of a player on the first pixel.
-                   Only the two rungs that need no star are checked: a derived black-body
-                   anchor is priced at the bake, and every body that can reach that rung has no
-                   air and therefore no relief. */
+                   elevation, so a file whose relief asks for more than the ground's own
+                   night end makes the law answer a negative kelvin at the summit -- two
+                   authored numbers that do not fit, not a cold mountain. The readouts
+                   assert this while baking, so refuse it here by name rather than aborting
+                   in front of a player. Only the two rungs that need no star are checked. */
                 if(s.reliefOn() && evenShareAuthored(s.even_share)) {
                     const double anchor = groundAnchor_K(s.temperature,
                                                          airDatum_K(s.atmosphere), 0.0);
                     if(anchor > 0.0) {
                         const double peak = (double)s.authoredPeak();
                         const double night = groundTemperature(anchor, s.even_share, 0.0);
-                        /* The COLDEST term anywhere in the terrain's reach, not the one on the
-                           highest ground. A warming level based below the peak puts that cold
-                           mid-slope, and the bake asserts against the colder number, so pricing
-                           this guard at the peak alone lets a file load and then abort on its
-                           first pixel -- which is the exact thing this guard exists to prevent
-                           (#828 fixed the palette, terragen.h:airProfileOffsetRange_K is the one
-                           kink sampling both readouts now use). Below the datum the term is 0 and
-                           relief_K(0) is 0, so [0, peak] answers the same interval whatever the
-                           noise's own floor turns out to be. */
+                        /* The COLDEST term anywhere in the terrain's reach, not the one on
+                           the highest ground: a warming level based below the peak puts
+                           that cold mid-slope, and the bake asserts against the colder
+                           number (#828; terragen.h:airProfileOffsetRange_K is the one kink
+                           sampling both readouts use). Below the datum the term is 0, so
+                           [0, peak] answers the same interval whatever the noise's floor
+                           turns out to be. */
                         double off_lo = 0.0, off_hi = 0.0;
                         airProfileOffsetRange_K(s.atmosphere.layers, s.atmosphere.top(),
                                                 0.0, peak, off_lo, off_hi);
@@ -1910,13 +1781,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     s.clouds.color = rgbFrom(cv["color"], body->name,
                                              "surface.clouds.color");
                 }
-                /* Absent means a sensible default; a value that is PRESENT and wrong is a
-                   typo, and these four feed a texture baked at load and two shader uniforms.
-                   coverage is a FRACTION of the globe (terragen.h:cloudCover interpolates on
-                   it, so 1.5 makes every pixel cloud and 0.0 a bare world), freq is a noise
-                   scale that also divides the deck's drift offset -- the deck's map bakes at
-                   2048x1024, so a scale above ~1000 is below its own sampling -- and height
-                   sits on the sea-level datum (#719), where a negative one is not a sky. */
+                /* Absent means a sensible default; PRESENT-and-wrong is a typo, and these
+                   four feed a texture baked at load and two shader uniforms. coverage is a
+                   FRACTION of the globe (1.5 makes every pixel cloud), freq is a noise
+                   scale that also divides the deck's drift offset (above ~1000 is below
+                   the deck's own sampling), and height sits on the sea-level datum (#719). */
                 auto cnum = [&](const char *key, float dflt, double lo, double hi) {
                     if(!cv.contains(key)) { return dflt; }
                     const double v = cv[key].is_number() ? cv[key].get<double>()
@@ -1944,12 +1813,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     ++band_no;
                     const std::string at = " band " + std::to_string(band_no)
                                          + " of surface.rings";
-                    /* Refused, not skipped -- the policy the belts above state, and the
-                       one #762 extended to whole blocks. A band that fails a check is a
-                       ring that is simply not there, and a mistyped number is the
-                       likeliest way to lose one -- Saturn's B-ring at "outer":
-                       "117500000" rendered as nothing at all, with no line anywhere
-                       saying why. */
+                    /* Refused, not skipped -- the policy the belts above state, and the one
+                       #762 extended to whole blocks. A band that fails a check is a ring
+                       that is simply not there, and a mistyped number is the likeliest way
+                       to lose one: Saturn's B-ring at "outer": "117500000" rendered as
+                       nothing, with no line saying why. */
                     if(!rv.is_object()) {
                         throw std::runtime_error("system: '" + body->name + "'" + at
                                                  + " must be an object");
@@ -2023,12 +1891,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         case BodyType::Asteroid:
         case BodyType::DwarfPlanet:
         case BodyType::Comet:
-            /* Airless rock, so the moon's colour path -- the palette in surface is what
-               decides the colour anyway; the split is only that a planet's path knows
-               about sea and cloud, which an asteroid never has. A dwarf planet is the
-               same kind of world, only big enough to be round. A comet nucleus is the
-               darkest neutral rock in the corpus (it draws on a C-type palette), but no
-               coma or tail is modelled yet, so it draws like the rock it is. */
+            /* Airless rock, so the moon's colour path -- the palette in surface decides
+               the colour anyway; a planet's path knows about sea and cloud, an asteroid
+               never does. A comet nucleus has no coma or tail modelled yet, so it draws
+               like the rock it is. */
             body->shader = terrainshader;
             body->colour_func = GetColourMoon;
             break;
@@ -2123,10 +1989,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         }
 
         // --- rotating (near-body) frame -------------------------------------
-        // Every body gets one. Its SOI is DERIVED (bodylimits.h shellEdge) so
-        // the air always fits inside the frame's enter band; an authored
-        // rotating.soi is ignored. No "rotating" section (e.g. the star) => a
-        // DUMMY frame with zero spin, so radii and frame switching still work.
+        // Every body gets one. Its SOI is DERIVED (bodylimits.h shellEdge) so the
+        // air always fits inside the frame's enter band; an authored rotating.soi
+        // is ignored. No "rotating" section => a DUMMY frame with zero spin, so
+        // radii and frame switching still work.
         const double shell = shellEdge(s.atmosphere.top());
         Frame *rf = new Frame;
         body->rot_frame = rf;              // owned by body from here on
@@ -2171,10 +2037,8 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             // #141: rail-longitude angles (see railAz for the convention).
             // tilt_azimuth = the direction the pole leans (default 0 = +X, the
             // ascending node). spin_phase0 = the epoch spin angle about the
-            // figure axis +Y; for an untilted body that is the rail longitude
-            // of surface lon 0, but that reading degrades past 90 deg of tilt
-            // -- the figure-axis angle is the sound meaning. Omitting them
-            // loads as pre-#141.
+            // figure axis +Y -- for an untilted body the rail longitude of
+            // surface lon 0, a reading that degrades past 90 deg of tilt.
             const double tilt_az = numLeaf(rot, "tilt_azimuth", body->name, "rotating", 0.0);
             const double phase0 = numLeaf(rot, "spin_phase0", body->name, "rotating", 0.0);
             if(axial_tilt != 0.0 || tilt_az != 0.0 || phase0 != 0.0) {
@@ -2202,13 +2066,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
 
         /* APPLY THE WIND GENERATOR (#775), here and not in the atmosphere block, because
            the scaling is Ro = U / (2 Omega R) and this is the first point in the body's
-           parse where Omega is known. What comes back is ordinary WindLevel rows, so the
-           one place wind is read (atmo.h:windAt) never learns a generator exists. The
-           coverage law and the row budget run on the OUTPUT: if the generator ever emits a
-           table with a gap or past the budget, this refuses the file instead of painting a
-           hole in the map. The row loop's other laws (overlap, rising altitudes, value
-           ranges) hold on the output by construction -- generation never touches `alt` and
-           every amplitude is <= 1 -- so they are asserted in windGenerate, not re-run. */
+           parse where Omega is known. What comes back is ordinary WindLevel rows, so
+           windAt never learns a generator exists. The coverage law and the row budget
+           run on the OUTPUT: a generator that emits a gap or past the budget refuses
+           the file instead of painting a hole in the map. */
         if(!body->surface.atmosphere.wind_gen_law.empty()) {
             WindGenInfo gi;
             const size_t anchors = body->surface.atmosphere.wind.size();
@@ -2235,9 +2096,8 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     " an authoring one (#775)");
             }
             /* A column this crowded leaves no room for even the three bands a belt needs,
-               so wind_gen would sit there doing nothing while the author asked for belts --
-               same register as the other keys-that-do-nothing refusals in this file. One
-               belt per hemisphere costs 3 rows per anchor. */
+               so wind_gen would sit there doing nothing while the author asked for belts
+               -- same register as the other keys-that-do-nothing refusals in this file. */
             if(gi.clamped && gi.bands <= 1) {
                 throw std::runtime_error(
                     "system: '" + body->name + "': wind_gen \""
@@ -2247,8 +2107,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                       " column (#775)");
             }
             /* The author asked for one thing and the budget granted another; a silent
-               reduction reads as "this body has 5 belts" in the dossier. Same register as
-               the other load-time warnings in this file. */
+               reduction reads as "this body has 5 belts" in the dossier. */
             if(gi.clamped) {
                 printf("Warning: %s: wind_gen's Rhines scale asked for %d belts per"
                        " hemisphere and the 64-row budget kept %d (%zu anchors)\n",
@@ -2265,8 +2124,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     // --- pass 2: wire the parent/child frame tree --------------------------
     // Every bv["inertial"] was shape-checked in pass 1 (#762), so the bare
     // bv.value("inertial", object()) reads below can only mean ABSENT -- they can
-    // never hand nlohmann a string/array to dig into. Keep that ordering if this
-    // loop ever moves.
+    // never hand nlohmann a string/array to dig into. Keep that ordering.
     // The root's authored universe bound (inertial.soi): the tripwire below
     // rejects orbits that do not fit inside it. 0 = not authored -> skipped.
     double root_soi_bound = 0.0;
@@ -2300,13 +2158,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 throw std::runtime_error("system: '" + body->name
                                          + "' cannot orbit itself");
             }
-            /* A cycle has to die HERE. Self-orbit was refused and the ring one was not,
-               so Mun<->Minmus loaded and the first walk up a parent chain after that
-               (measureSolarDay's) never came back: measured on the load, the game printed
-               nothing past the shaders, held one core at 100 %, ignored --timeout and
-               SIGTERM, and needed SIGKILL. Walking the new parent's own chain to the root
-               and refusing if it passes through this body catches a ring of any length,
-               for one short walk per link. */
+            /* A cycle has to die HERE: self-orbit was refused but the ring one was not,
+               so Mun<->Minmus loaded and the first walk up a parent chain never came
+               back (one core at 100 %, ignoring --timeout and SIGTERM). Walking the
+               new parent's own chain to the root and refusing if it passes through
+               this body catches a ring of any length, for one short walk per link. */
             for(Frame *up = parent->frame; up != nullptr; up = up->parent) {
                 if(up == body->frame) {
                     throw std::runtime_error("system: '" + body->name + "' orbits '"
@@ -2474,14 +2330,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         }
     }
 
-    /* #687: the star's output, derived ONCE here from its authored
-       surface.temperature so nothing downstream re-derives it or disagrees with
-       anything else about it (solar.h owns the law). Only a star lights anything: a
-       fixture that puts surface.temperature on a PLANET root would otherwise light
-       its whole system, so the derivation is gated on isStar() and the mistake is
+    /* #687: the star's output, derived ONCE here from its authored surface.temperature
+       so nothing downstream re-derives it (solar.h owns the law). Only a star lights
+       anything: a fixture that puts surface.temperature on a PLANET root would otherwise
+       light its whole system, so the derivation is gated on isStar() and the mistake is
        printed rather than carried. A star with no authored temperature lights nothing,
-       which is also said out loud: a system that loads with a dark sun and prints
-       dashes everywhere is a data bug worth an evening less than finding silently. */
+       said out loud. */
     /* #729: starLuminosity asserts a non-negative temperature (its fourth power is what
        lights the system), so the sentinel must never reach it. That is the whole guard --
        one rung, and the dark-sun warning below still fires. */
@@ -2493,12 +2347,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                "surface.temperature; nothing in this system receives insolation.\n",
                sys.root->name.c_str());
     }
-    /* Name the cause that is actually true, and print it once. The plain "star '%s'
-       authors no surface.temperature" line was FALSE for the commonest way a system ends
-       up dark: a root that is NOT a star (a typo'd "type", or a fixture) and DOES author a
-       temperature -- only a star's temperature derives a luminosity (solar.h, #687), and
-       the branch above already said that, so read together the two lines contradicted
-       each other and sent an author hunting the wrong key. */
+    /* Name the cause that is actually true, and print it once. The plain "authors no
+       surface.temperature" line was FALSE for the commonest way a system ends up dark:
+       a root that is NOT a star and DOES author a temperature -- the two lines read
+       together contradicted each other and sent an author hunting the wrong key. */
     const bool starred = sys.root->isStar();
     const bool stated = thermalAuthored(sys.root->surface.temperature);
     if(sys.root->star_luminosity <= 0.0 && (starred || !stated)) {
@@ -2517,24 +2369,17 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     }
 
     /* #687: the same audit for the ground. A system file can state the ground's
-       temperature twice -- once as the surface field, once as the air's datum
-       temperature -- and the two answer to different things: the first is what a
-       ground radiometer and a part's skin START at, the second is what the column
-       above weighs. When the generators read ONE published row for both (a sheet's
-       "Average temperature", or a giant's "Temperature at 1 bar", which is this
-       file's datum level -- #689) they ARE the same number and the line says so. When
-       the two rows differ the difference is PRINTED, because some do: Jupiter's authored
-       scale height implies a 1-bar level of 186.7 K while its sheet's own 1-bar row says
-       165 K, a 21.7 K gap that is #685's "the giants' sheet disagrees with itself" on a
-       new axis and #625's layer-table question in one number. It prints rather than
-       WARNINGs because a warning the shipped catalogue trips on every load is a warning
-       nobody reads. */
+       temperature twice -- once as the surface field (what a ground radiometer and a
+       part's skin START at), once as the air's datum temperature (what the column above
+       weighs). When the generators read ONE published row for both the line says so;
+       when the two rows differ the difference is PRINTED -- some do (Jupiter's sheet
+       disagrees with itself). It prints rather than WARNINGs because a warning the
+       shipped catalogue trips on every load is a warning nobody reads. */
     for(TerrainBody *b : sys.bodies) {
         /* What the air's datum temperature IS, by the only law that defines it:
            drag.h:airTemperature at alt 0 -- the first level's base_T for a layered
-           profile, g H M / R for a body that authors a scale height instead (#686).
-           Quoting the authored field instead would be a different number on half the
-           catalogue. */
+           profile, g H M / R for a scale-height body (#686). Quoting the authored field
+           instead would be a different number on half the catalogue. */
         const double airT = airTemperature(dragAtm(b->surface.atmosphere, *b), 0.0);
         const double groundT = b->surface.temperature;
         if(!(airT > 0.0) && !thermalAuthored(groundT)) {
@@ -2578,12 +2423,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
 
     /* #687: read the whole insolation chain back as one number a reader KNOWS. The
        star's temperature is a single authored figure, so no internal check can see it
-       move (the #684/#686 meta-law); the second statement lives in the generator's
-       --check against the published irradiance rows, and this is its load-time twin.
-       Kerbin and Earth both expect ~1361 W/m^2 at their own rails (utils/gen_systems.py,
-       utils/rss/html/earthfact.html), so a decimal-point mistake in a star's temperature
-       -- which a [0, 1e6] K bound happily admits -- shows up here as a home world
-       sitting in 13,610,000 W/m^2 of light. */
+       move (the #684/#686 meta-law); this is the load-time twin of the generator's
+       --check. Kerbin and Earth both expect ~1361 W/m^2 at their own rails, so a
+       decimal-point mistake in a star's temperature -- which a [0, 1e6] K bound
+       admits -- shows up here as a home world sitting in 13,610,000 W/m^2 of light. */
     if(sys.root->star_luminosity > 0.0 && sys.home && sys.home->frame) {
         const SunSample ss = sunSample(sys.root->star_luminosity,
                                        sys.root->frame->root_pos,

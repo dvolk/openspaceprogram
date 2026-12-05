@@ -25,11 +25,10 @@ struct FXDef {
     int n_params;
 };
 
-// Post-processing chain over the scene target's resolved texture: the enabled
-// effects ping-pong, and the last pass writes the window. No effects enabled
-// still means one copy pass, so the window is always covered. No depth
-// attachment: the scene depth lives in the Renderer's scene target (#263) and
-// nothing in here tests it.
+// Post-processing chain over the scene target's resolved texture: enabled effects
+// ping-pong, the last pass writes the window. No effects still means one copy pass
+// (the window is always covered). No depth attachment: scene depth lives in the
+// Renderer's scene target and nothing here tests it.
 class PostFX
 {
 public:
