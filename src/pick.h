@@ -52,42 +52,35 @@ bool pickShipPart(Game &g, int px, int py,
                   Vehicle *&ship, size_t &part, PickBodyHit &hit);
 
 /* The shared shape of "aim at a part": project pS to a pixel, then spiral
-   outward until a real pick confirms the part is actually reachable there.
-   Empty string = aimed and (sx,sy) is such a pixel; otherwise the reason, so a
-   case naming the wrong part fails loudly instead of clicking empty space.
-   Projecting the centre is not enough -- the pick keeps the nearest hit, so an
-   interior part usually sits behind whatever is in front of it along the view
-   ray. Nothing is faked: every candidate pixel is confirmed by verify(), which
-   must run the same pick a click would. If no pixel in the spiral confirms it,
-   the part really is hidden from this angle and the case has to orbit, exactly
-   as a player would. */
+   outward until a real pick confirms the part is reachable there. Empty string
+   = (sx,sy) is such a pixel; otherwise the reason, so a case naming the wrong
+   part fails loudly instead of clicking empty space. Projecting the centre is
+   not enough (the pick keeps the nearest hit, so an interior part sits behind
+   whatever is in front), and every candidate pixel must be confirmed by
+   verify() -- the same pick a click would run. Nothing confirms -> the part is
+   hidden from this angle and the case has to orbit, as a player would. */
 /* Who answers "which imgui window, if any, would take a click at this pixel?"
-   (uiinput.cpp's uiWindowAtPixel). The spiral needs it: io.WantCaptureMouse is
-   true whenever a window is under the cursor, and the game's own mouse halves
-   stand down on that, so a pixel that picks the right part UNDER a window is not
-   a clickable pixel -- tanker's engine_1 measured exactly that (the aim verified
-   at 960,647, the Staging window covered it, and four cases lost their
-   [vab] select downstream, #1132). Injected rather than called so the picking
-   layer stays free of imgui; required, because a spiral without it can only
-   verify pixels the game would refuse to click. */
+   (uiinput.cpp's uiWindowAtPixel). Required: io.WantCaptureMouse is true
+   whenever a window is under the cursor and the game's mouse halves stand
+   down, so a pixel that picks the right part UNDER a window is not clickable.
+   Injected rather than called so the picking layer stays free of imgui. */
 using UiCoverTest = const char *(*)(int, int);
 
 std::string aimAtPoint(Game &g, const glm::dvec3 &pS,
                        const std::function<bool(int, int)> &verify,
                        double &sx, double &sy, UiCoverTest covered);
 
-/* Where <partId> on the ship named <shipName> can be CLICKED, for --ui-focus.
-   Mirrors the VAB's vabAimAtPart. Precondition: the flight scene is live -- the
-   caller gates it, because these pixels only mean ship parts there (from the VAB
-   they mean the build tree, so an aim would either lie or hit something else). */
+/* Where <partId> on the ship named <shipName> can be CLICKED, for --ui-focus
+   (mirrors the VAB's vabAimAtPart). Precondition: the flight scene is live --
+   the caller gates it; from the VAB these pixels mean the build tree, so an
+   aim there would lie or hit something else. */
 std::string flightAimAtPart(Game &g, const std::string &shipName,
                             const std::string &partId, double &sx, double &sy,
                             UiCoverTest covered);
 
-/* The first vessel standing on a launch pad's deck, null if the deck is
-   clear. Rays go up the pad's own axis from below the deck, so a ship that
-   LANDED there counts like one placed there. Deliberately narrow: "is
-   something standing on this deck", not "is the pad safe". The vehicle list is
-   filtered to the pad's own SoI body before the rays are cast. */
+/* The first vessel standing on a launch pad's deck, null if clear. Rays go up
+   the pad's own axis from below the deck, so a ship that LANDED there counts.
+   Deliberately narrow: "is something standing on this deck", not "is the pad
+   safe". Vehicles are filtered to the pad's own SoI body first. */
 Vehicle *findPadOccupant(const StaticBuilding *site,
                          const std::vector<Vehicle *> &vehicles);

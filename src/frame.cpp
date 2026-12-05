@@ -100,20 +100,17 @@ void Frame::UpdateRootRelative() {
     }
 
     root_pos = parent->root_orient * orient * pos + parent->root_pos;
-    /* The origin rides the parent's spin too: a point at orient*pos in the
-       parent moves with omega_parent x (orient*pos). Zero for every body
-       frame (orbiting frames have inertial parents; rotating frames sit at
-       pos = 0), load-bearing for a building frame under a spinning body --
-       without it a bubble handoff is off by the parent's surface speed. */
+    /* The origin rides the parent's spin too. Zero for every body frame;
+       load-bearing for a building frame under a spinning body -- without it a
+       bubble handoff is off by the parent's surface speed. */
     root_vel = parent->root_vel
              + parent->root_orient * (orient * vel
                  + glm::cross(parent->omega_total, orient * pos));
     root_orient = parent->root_orient * orient;
     omega_total = omega() + glm::transpose(orient) * parent->omega_total;
-    /* Body frames: patched conics -- the origin's own orbit is not felt, and
-       the origin IS the body centre. A frame parented UNDER a building bubble
-       would need the composed accel/centre instead; none exists yet, and the
-       driven branch recurses into children, so say so loudly (#850). */
+    /* Body frames: patched conics -- the origin's own orbit is not felt and the
+       origin IS the body centre; a frame under a building bubble would need the
+       composed accel/gravity centre instead (#850). */
     assert(parent->building == nullptr
            && "a frame under a building bubble must compose accel/gravity centre");
     root_accel = glm::dvec3(0.0);

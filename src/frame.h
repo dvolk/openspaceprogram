@@ -27,9 +27,8 @@ struct Frame {
 
     /* The instant `pos`/`vel`/`orient`/`root_*` describe: the time of the last
        UpdateOrbitRails() on the TREE ROOT -- a subtree call would desync the
-       tree. Rails are a pure function of the clock, so this is the epoch they
-       came from, written down so a caller composing a ship's rail state can CHECK
-       it matches (Vehicle::rail_epoch). */
+       tree. Rails are a pure function of the clock; Vehicle::rail_epoch checks a
+       composed ship state matches this. */
     double rail_time = 0.0;
 
     /* relative to parent */
@@ -69,31 +68,24 @@ struct Frame {
     glm::dvec3 root_vel = glm::dvec3(0.0);
     glm::dmat3 root_orient = glm::dmat3(1.0);
 
-    /* Total angular velocity relative to the ROOT, in LOCAL axes: own spin
-       plus every ancestor's, composed in UpdateRootRelative. Equals omega()
-       for body frames (their ancestors are inertial); a building frame under
-       a spinning body carries both. Every stasis / angular-velocity /
-       fictitious reader uses THIS -- omega() alone is only the spin relative
-       to the parent, which was the whole story only while the tree was two
-       levels deep (#850). */
+    /* Total angular velocity relative to the ROOT, in LOCAL axes: own spin plus
+       every ancestor's, composed in UpdateRootRelative. Equals omega() for body
+       frames; a building frame under a spinning body carries both. Every stasis /
+       angular-velocity / fictitious reader uses THIS, not omega() alone (#850). */
     glm::dvec3 omega_total = glm::dvec3(0.0);
     /* The origin's inertial acceleration, ROOT axes. Zero for body frames
-       (patched conics: the body's own orbit about its parent is not felt --
-       the same convention as gravity ignoring the sun). A building frame
+       (patched conics: the body's own orbit is not felt). A building frame
        carries its pose law's centripetal acceleration plus the parent-spin
-       transport; the -A term it feeds is what makes a ship at rest in an
-       orbital station's frame weightless. */
+       transport; the -A term it feeds makes a ship at rest in an orbital
+       station's frame weightless. */
     glm::dvec3 root_accel = glm::dvec3(0.0);
     /* The body's centre in LOCAL axes. Zero for body frames (origin ==
        centre); a building frame's gravity points HERE, not at the origin. */
     glm::dvec3 gravity_center = glm::dvec3(0.0);
 
-    /* Non-null for a BUILDING frame (#850): the building whose pose law
-       drives this node. The node is a child of one of the body's own frames
-       (rot for air, inertial for orbital), body points at the parent body,
-       and rot_frame at the body's spin frame -- so getNonRotFrame() walks to
-       the body's inertial node and every body-centred consumer (conics,
-       terrain bands, the HUD) keeps working. */
+    /* Non-null for a BUILDING frame (#850): the building whose pose law drives
+       this node. Parented under one of the body's own frames, so getNonRotFrame()
+       walks to the body's inertial node and every body-centred consumer keeps working. */
     StaticBuilding *building = nullptr;
     /* The pose law hook, called by UpdateOrbitRails so a building clocks at
        the tree's instant for EVERY caller. std::function keeps frame.cpp
@@ -103,10 +95,9 @@ struct Frame {
 
     void UpdateRootRelative();
     void UpdateOrbitRails(double time);
-    /* Driven-frame state from the pose law, in PARENT axes (the law's own
-       output): compose root_* and the accumulated quantities. pos/vel are
-       stored in local axes for direct readers; root_* is authoritative.
-       The parent must already be clocked at the same instant. */
+    /* Driven-frame state from the pose law, in PARENT axes: pos/vel are stored
+       in local axes for direct readers, root_* is authoritative. The parent
+       must already be clocked at the same instant. */
     void SetDrivenState(const glm::dvec3 &p_parent, const glm::dvec3 &v_parent,
                         const glm::dvec3 &a_parent, const glm::dmat3 &orient_local,
                         const glm::dvec3 &omega_own_local);
@@ -143,12 +134,10 @@ struct Frame {
     /* The body's spin frame. Returns `this` when it has none of its own. */
     Frame *getRotFrame() { return rot_frame ? rot_frame : this; }
 
-    /* The body's spin axis (normal of its equatorial plane) in relTo's axes. The
-       ONE spelling of "the body's pole": an Equatorial map plane is this, NOT the
-       frame's +Y, which is the normal of the plane the body's own RAIL lives in
-       (#173). `orient` and `initial_orient` agree; we take orient because
-       GetOrientRelTo already relativizes. An untilted rot frame returns relTo's
-       +Y (the system plane) -- every shipped star lands here. */
+    /* The body's spin axis in relTo's axes: the ONE spelling of "the body's pole".
+       An Equatorial map plane is this, NOT the frame's +Y, which is the normal of
+       the plane the body's own RAIL lives in (#173). An untilted rot frame returns
+       relTo's +Y (the system plane). */
     glm::dvec3 spinAxisRelTo(Frame *relTo);
 
     // Spin angular velocity in LOCAL (body) axes. Positive rot_ang_speed is
@@ -168,18 +157,13 @@ struct Frame {
         return glm::cross(omega_total, pos);
     }
 
-    // Fictitious acceleration for a ship integrated IN this non-inertial
-    // frame so its INERTIAL trajectory stays physical:
+    // Fictitious acceleration for a ship integrated IN this non-inertial frame so
+    // its INERTIAL trajectory stays physical:
     //   a_fict = -A - 2*Omega x v - Omega x (Omega x p)
-    // with A the origin's inertial acceleration (root_accel, in local axes)
-    // and Omega the total spin. -A is what makes a ship at rest in an orbital
-    // station's frame weightless: the station's centripetal acceleration
-    // cancels gravity at the origin. For a body spin frame A = 0 and this is
-    // the old Coriolis + centrifugal pair. Zero for inertial frames.
-    // The Euler term (dOmega/dt x p) is absent: every driven pose law holds
-    // omega_total CONSTANT in local axes (circular LVLH, fixed-axis spin,
-    // zonal drift at fixed latitude). An eccentric body-fixed station would
-    // vary its orbit rate -- parse refuses that combination (#850).
+    // with A = root_accel (in local axes), Omega = omega_total. -A is what makes
+    // a ship at rest in an orbital station's frame weightless. The Euler term is
+    // absent: every driven pose law holds omega_total CONSTANT in local axes, and
+    // parse refuses an eccentric body-fixed station (#850). Zero for inertial frames.
     glm::dvec3 GetFictitiousAccel(const glm::dvec3 &pos, const glm::dvec3 &vel) {
         const glm::dvec3 w = omega_total;
         const glm::dvec3 a = glm::transpose(root_orient) * root_accel;
@@ -189,20 +173,12 @@ struct Frame {
 
 /* How much slack a frame-switch identity gets (#489). Both sides of the
    Vehicle::moveToFrame checks are ROOT-space quantities, so their absolute error
-   grows with the distance from the star: at the Kerbin->Kerbol offset of
-   1.36e10 m one ulp is 1.907e-6 m, which is finer than the flat 1e-6 these checks
-   used to demand. Out there a flat epsilon is not "a micron of slack", it is
-   bit-identical-or-abort, and the hull check aborted on exactly one bit.
-   The scale handed in is |p0|, the root distance, so kContinuityAbs -- what the
-   checks always demanded -- only binds within ~1e6 m of the tree root, which in a
-   star-rooted system is nowhere a ship ever is. That is deliberate, because none
-   of these identities is exactly zero in the field (HEAD, a same-body Kerbin
-   switch: comErr 0, velErr 0, hullErr 1.16415322e-10; pre-#483, the Kerbol switch:
-   hullErr 1.90736318e-06 against an ulp of 1.90734863e-06). kContinuityRel = 1e-12
-   leaves ~4.5e3 ulp for a single rounding (7160 measured at 1.36e10 m) while a
-   Kerbol-distance switch still only buys 1.4 cm of slack -- every defect worth
-   catching (a dropped stasis term, a wrong frame or part offset, a drifted
-   root_orient) misses by metres or kilometres, never centimetres. */
+   grows with the distance from the star: at Kerbol-range offsets one ulp exceeds
+   any flat micron epsilon, and the hull check aborted on a single bit. The scale
+   handed in is |p0|, so kContinuityAbs only binds near the tree root --
+   deliberate, because none of these identities is exactly zero in the field.
+   kContinuityRel leaves thousands of ulps for a single rounding, while defects
+   worth catching (a dropped stasis term, a wrong offset) miss by metres. */
 constexpr double kContinuityAbs = 1e-6;
 constexpr double kContinuityRel = 1e-12;
 inline double continuityTol(double scale) {
@@ -218,15 +194,12 @@ inline double continuityTol(double scale) {
 enum RefPlaneMode { kRefEquator = 0, kRefEcliptic = 1, kRefOrbit = 2,
                     kRefTarget = 3 };
 
-/* The reference plane of `focus` for a ship orbiting it, in the focus's
-   INERTIAL frame -- the frame a ship's orbit_pos/orbit_vel live in.
-   `h_hat` = normalize(orbit_pos x orbit_vel), used only by kRefOrbit.
-   `target_hat` = the transfer target's orbit normal about the SAME focus body
-   (the target list is bodies orbiting the body you orbit, plus other vessels in
-   its SOI), used only by kRefTarget.
-   With no target -- a degenerate vector -- kRefTarget measures against the
-   ecliptic instead and records that in RefPlane::mode, so nothing prints "tgt"
-   next to an ecliptic angle. */
+/* The reference plane of `focus` for a ship orbiting it, in the focus's INERTIAL
+   frame -- the frame a ship's orbit_pos/orbit_vel live in. `h_hat` is used only by
+   kRefOrbit; `target_hat` (the transfer target's orbit normal about the SAME
+   focus) only by kRefTarget. With no target, kRefTarget measures against the
+   ecliptic and records that in RefPlane::mode, so nothing prints "tgt" next to an
+   ecliptic angle. */
 RefPlane uiRefPlane(Frame *focus, const glm::dvec3 &h_hat,
                     const glm::dvec3 &target_hat, int mode);
 
@@ -235,17 +208,11 @@ RefPlane uiRefPlane(Frame *focus, const glm::dvec3 &h_hat,
 const char *refPlaneName(int mode);
 
 /* The frame-switch law in ONE spelling: a body's pos/vel, stored in `from` as
-   frame coordinates, in `to`. The stored velocity is frame-coordinate, so the
-   OLD frame's stasis is ADDED and the NEW frame's SUBTRACTED (see
-   Frame::GetStasisVelocity); the two halves gate together, or a same-frame call
-   comes out short by a stasis term. The spin is the same shape on omegas.
-   #946 was the cost of spelling this twice with one half missing:
-   Vehicle::comStateIn added the old stasis but not the new one, so converting
-   INTO a rotating frame kept the co-rotation. A railed hull -- which lives in
-   the body's INERTIAL node -- read its [surfinfo] hs at the inertial speed,
-   183 m/s of Kerbin's own spin too high, and the number jumped by exactly that
-   the moment it came off the rails. Both callers now go through here, and
-   test_frames.cpp pins this law against the root-space invariants. */
+   frame coordinates, in `to`. The stored velocity is frame-coordinate, so the OLD
+   frame's stasis is ADDED and the NEW frame's SUBTRACTED; the two halves gate
+   together, or a same-frame call comes out short by a stasis term (#946: this
+   law spelled twice with one half missing kept the co-rotation). test_frames.cpp
+   pins this law against the root-space invariants. */
 void switchFrameState(Frame *from, Frame *to, const glm::dvec3 &p,
                       const glm::dvec3 &v, glm::dvec3 &pt, glm::dvec3 &vt);
 glm::dvec3 switchFrameSpin(Frame *from, Frame *to, const glm::dvec3 &w);

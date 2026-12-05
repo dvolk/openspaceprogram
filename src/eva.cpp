@@ -28,9 +28,7 @@ static const double kYawRate     = 1.5;     // rad/s QE yaw about the view axis
 static const double kGroundBand  = 0.25;    // m above restAlt still "grounded"
 static const double kFloorDrop   = 0.4;     // m below restAlt -> snap back up
 // Ladder (#1073): the hang is a force servo, so imperfectly placed segments
-// compose -- the kerbal is PULLED to the line, and a transfer across a gap or
-// a lateral offset is a smooth slide, not a teleport. e2e pins the behavior
-// (climb direction/speed band, transfer, stable hang), not these numbers.
+// compose -- the kerbal is PULLED to the line; transfers are smooth slides.
 static const double kClimbSpeed    = 1.5;   // m/s the hold point travels along the segment
 static const double kLadderClear   = 0.08;  // m between the suit hull and the rails
 static const double kLadderP       = 200.0; // /s^2 position spring (gravity sag g/kP ~ 5 cm)
@@ -55,26 +53,19 @@ bool Kerbal::onDeck() const {
 }
 
 double Kerbal::restAlt() const {
-    /* The surface margin must be the one the contact actually uses: the
-       terrain's on the ground, the DECK's own effective margin in a platform
-       bubble. Reading terrainMargin there rests the suit a fraction of a
-       metre above the contact, and the floor guard fights the solver in a
-       bounce limit cycle (#850). Both helpers respect OSP_*_MARGIN. */
+    /* The surface margin must be the one the contact actually uses (terrain on
+       the ground, the deck's own in a platform bubble): reading terrainMargin
+       there rests the suit above the contact and the floor guard fights the
+       solver in a bounce limit cycle (#850). */
     const double surf = onDeck() ? effectiveHullMargin(frame->building->body)
                                  : terrainMargin();
     return parts[0]->def->height / 2.0 + hullMargin() + surf;
 }
 
 double Kerbal::ladderHoldOff(const PartDef *suit) {
-    /* Off the ladder LINE, measured along the ladder's `out` normal: the
-       suit's own hull half-width plus a working gap, so the body hangs at the
-       rails rather than in the air beside them (#1158).
-       0.45 used to be the number, and it was a MARGIN number -- the #1073 era
-       carried hull 0.1 + terrain 0.1, a 0.2 m skin that had to be stood off.
-       Both defaults went to 0 in #1152 and the constant stayed, leaving a
-       0.4 m wide kerbal half a metre off the ladder. The half-width is the
-       catalog radius -- the same def field restAlt reads the standing height
-       from, and the convex hull of kerbal.obj is +-0.199 m in x and y. */
+    /* Off the ladder LINE, along its `out` normal: the suit's hull half-width
+       plus a working gap, so the body hangs at the rails rather than in the
+       air beside them (#1158). */
     return suit->radius + kLadderClear;
 }
 
@@ -94,11 +85,10 @@ double Kerbal::groundAltAt(const glm::dvec3 &pos) const {
 }
 
 bool Kerbal::overDeck() const {
-    /* True when a ray straight down from the suit hits the platform deck:
-       over the footprint, not off the edge. The target sits a little below
-       the deck plane so a standing suit always reaches it; a suit fallen
-       past it is off the deck and must keep falling -- the floor is the
-       deck, not an infinite plane at z=0 (#850). */
+    /* True when a ray straight down from the suit hits the platform deck: over
+       the footprint, not off the edge. The target sits a little below the deck
+       plane so a standing suit always reaches it; a suit fallen past it is off
+       the deck and must keep falling (#850). */
     if(!onDeck()) { return false; }
     const glm::dvec3 pos = comPos();
     glm::dvec3 hit, n;
@@ -108,12 +98,10 @@ bool Kerbal::overDeck() const {
         && gb == frame->building->body;
 }
 
-/* The analytic half of armInput's contact test, without the Bullet query:
-   a hull freshly added by enterWorld has no manifolds to find, and the pose
-   already says everything. A kerbal loaded standing on a structure that rises
-   above the analytic surface reads "space" until the first tick's
-   BodyInContact flips it back -- except on a platform deck, whose bubble
-   knows its own floor (#850). */
+/* The analytic half of armInput's contact test, without the Bullet query: a
+   freshly added hull has no manifolds to find yet. A kerbal loaded on a
+   structure above the analytic surface reads "space" until the first tick's
+   BodyInContact flips it back -- except on a platform deck (#850). */
 void Kerbal::settleContact(const std::vector<Vehicle *> &vehicles) {
     assert(m_parent != nullptr && !parts.empty());
     /* A restored grip wins over any contact reading: the hang is a regime of
@@ -145,12 +133,11 @@ void Kerbal::updateContact() {
         && (BodyInContact(hull)
             || (alt < rest + kGroundBand && (!onDeck() || overDeck())));
     if(jumping) {
-        /* Release once the jump's outward kick is spent. Releasing on
-           contact-clear never fires for a hop that never leaves contact;
-           releasing on altitude never fires when the apex is under the band.
-           Either way the latch sticks and the kerbal is stuck in space mode,
-           where W burns suit RCS instead of walking. Gravity spends the kick
-           on any body. */
+        /* Release once the jump's outward kick is spent: releasing on
+           contact-clear never fires for a hop that never leaves contact, and
+           releasing on altitude never fires when the apex is under the band --
+           either way the latch sticks and the kerbal is stuck in space mode.
+           Gravity spends the kick on any body. */
         if(glm::dot(GetVel(), radial) > 0.0) { grounded = false; }
         else { jumping = false; }
     }
@@ -194,14 +181,9 @@ Part *Kerbal::nearestLadder(const std::vector<Vehicle *> &vehicles, double reach
 
 bool Kerbal::canRail() {
     /* A grip is a park the suit does not own: applyLadder steers it against the
-       hull it hangs from, and railsTick has no such law -- parked, the suit is a
-       frozen pose in mid-air, and the hull parked beside it takes the grip away
-       the next tick (resolveLadder's on-rails refusal, #1073). Letting the suit
-       rail is what made #1162's second face: switch ships while hanging and
-       select_vehicle() parks the suit itself -- isGrounded() counts a hang 34 m up
-       as "grounded around Kerbin", so the park is refused by nobody upstream
-       ("Ash frozen on rails"). Everything else rails as it always did: standing
-       on the pad, or weightless off-world. */
+       hull it hangs from, and railsTick has no such law -- parked, the suit is
+       a frozen mid-air pose and a hull parked beside it takes the grip away
+       (#1073). Everything else rails as it always did. */
     if(ladderUid != 0) { return false; }
     return Vehicle::canRail();
 }
@@ -240,16 +222,13 @@ bool Kerbal::resolveLadder(const std::vector<Vehicle *> &vehicles) {
     const glm::dvec3 u = glm::normalize(B - A);
     const double L = glm::length(B - A);
     const double s = ladderProject(A, u, L, partPos(controller));
-    /* Climbing DOWN off the bottom end onto GROUND: let go onto your feet.
-       Only while climbing down -- grabbing the bottom end while standing
-       keeps the grip (W climbs up from there). A ray, not BodyInContact or
-       the analytic altitude: at a capsule rim the suit touches the ship's
-       hull (not the ground), and on a raised pad the analytic terrain is
-       metres below the deck. Ground is terrain (no user pointer) or a
-       building (a Body, but not any vehicle's hull); a vehicle hull -- the
-       grabbed stack, another ship, another suit -- is not ground. The band is
-       a body length, not kLadderEndEps: the feet touch down while collision
-       still holds the COM above the end's hold point. */
+    /* Climbing DOWN off the bottom end onto GROUND: let go onto your feet --
+       only while climbing down; grabbing the bottom end while standing keeps
+       the grip. A ray, not BodyInContact or analytic altitude: at a capsule
+       rim the suit touches the ship's hull, and on a raised pad the analytic
+       terrain is metres below the deck. Ground is terrain or a building, never
+       a vehicle hull; the band is a body length, so the feet touch down while
+       collision still holds the COM above the end's hold point. */
     if(s < kLadderGroundEnd && climbDir < 0.0 && !inStationBubble()) {
         const glm::dvec3 pos = comPos();
         glm::dvec3 hit, nrm;
@@ -267,15 +246,12 @@ bool Kerbal::resolveLadder(const std::vector<Vehicle *> &vehicles) {
             }
         }
     }
-    /* At an end, another segment within reach takes over -- the generosity
-       that lets a capsule ladder meet a slightly misplaced tank ladder. Two
-       hysteresis gates, because a junction is the bottom of one segment and
-       the top of the next: the climb demand must push PAST this end (a
-       disarmed hang keeps its segment), and the suit must enter the NEXT
-       segment at its opposite end -- overlapping ladders (a part placed over
-       the hatch ladder) otherwise transfer into each other's end bands and
-       ping-pong every tick. The entry band is half the transfer reach: wide
-       enough for a sloppy gap, narrow enough to refuse a mid-segment entry. */
+    /* At an end, another segment within reach takes over. Two hysteresis gates,
+       because a junction is the bottom of one segment and the top of the next:
+       the climb demand must push PAST this end (a disarmed hang keeps its
+       segment), and the suit must enter the NEXT segment at its opposite end
+       -- overlapping ladders otherwise transfer into each other's end bands
+       and ping-pong every tick. */
     if((s > L - kLadderEndEps && climbDir > 0.0)
        || (s < kLadderEndEps && climbDir < 0.0)) {
         Part *next = nearestLadder(vehicles, kLadderTransfer, ladderUid);
@@ -316,16 +292,12 @@ void Kerbal::applyLadder(double h) {
     const glm::dvec3 u = glm::normalize(B - A);
     const glm::dvec3 pos = partPos(controller);
     const glm::dvec3 hold = ladderHold(A, u, ladderS, out, ladderHoldOff(parts[0]->def));
-    /* One position PD toward the hold point, all three axes: it pulls the
-       kerbal onto the line on grab, slides it across a transfer gap, holds
-       it against gravity (sag g/kLadderP ~ 5 cm) and tracks the climbing
-       hold point armInput advances. The damping is on the velocity RELATIVE
-       to the grabbed ship, not the frame: in a rotating frame an orbiting
-       hull carries ~km/s of frame-local velocity, and damping that brakes
-       the suit out of its orbit while the hold point races on. The ship's
-       COM velocity in the suit's frame stands in for the hold point's (the
-       ladder is rigid with the ship; the spin lever is a small disturbance
-       the spring absorbs). */
+    /* One position PD toward the hold point, all three axes. The damping is on
+       the velocity RELATIVE to the grabbed ship, not the frame: in a rotating
+       frame an orbiting hull carries ~km/s of frame-local velocity, and
+       damping that brakes the suit out of its orbit while the hold point
+       races on. The ship's COM velocity stands in for the hold point's (the
+       ladder is rigid with the ship). */
     glm::dvec3 shipPos, shipVel;
     ladderPart->owner->comStateIn(frame, shipPos, shipVel);
     glm::dvec3 a = kLadderP * (hold - pos)
@@ -374,8 +346,7 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
     const bool grabWanted = grabPressed;
     grabPressed = false;
     /* No toast here: the arm runs in the headless test tier too (TBASE has no
-       game.o), and the servo's pull-in is the player's feedback, as the jump's
-       silence is. The printf is the e2e oracle. */
+       game.o); the printf below is the e2e oracle. */
     if(grabWanted) {
         if(ladderUid != 0) {
             ladderUid = 0;
@@ -384,16 +355,14 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
         } else {
             Part *p = nearestLadder(g.vehicles, kLadderGrabRange, 0);
             if(p != nullptr) {
-                /* Only the uid: resolveLadder caches the part and, seeing the
-                   cache was empty, re-projects ladderS onto the NEW segment
-                   at the suit's current position. Setting the part here would
-                   skip that and fly the suit to the previous grip's arc
-                   length -- a teleport up the ladder. */
+                /* Only the uid: resolveLadder sees the empty cache and
+                   re-projects ladderS onto the NEW segment; setting the part
+                   here would fly the suit to the previous grip's arc length
+                   -- a teleport up the ladder. */
                 ladderUid = p->uid;
-                /* A fresh grip takes a fresh climb demand: walking on the ground never
-                   touches climbDir, so a stale -1 from the last descent would make
-                   resolveLadder()'s bottom-end release fire against this grip in the
-                   same tick it was taken. (#1095) */
+                /* A fresh grip takes a fresh climb demand: a stale -1 from the
+                   last descent would fire resolveLadder()'s bottom-end release
+                   against this grip in the same tick (#1095). */
                 climbDir = 0.0;
                 printf("[crew] t=%.1f Grab: '%s' on '%s' ladder\n",
                        g.time, displayName().c_str(),
@@ -416,17 +385,15 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
     } else {
         updateContact();
     }
-    /* Spend the jump edge whichever mode is running (#578). It used to be read only on
-       the ground branch, so a press during a spacewalk survived the tick and fired on
-       the next landing: SPACE is the staging key for every ship, so tapping it out of
-       habit while flying the suit collected an unasked 2.5 m/s hop on touchdown. */
+    /* Spend the jump edge whichever mode is running (#578): SPACE is the
+       staging key everywhere else, so a press that survived the tick fired an
+       unasked hop on the next landing. */
     const bool jumpWanted = jumpPressed;
     jumpPressed = false;
 
     if(mode == EVA_LADDER) {
-        /* W/S climb toward the segment's top/bottom end (ladder-relative,
-           like KSP); A/D idle in v1. The demand moves the hold TARGET; the
-           servo flies the suit to it (applyLadder). */
+        /* W/S climb toward the segment's top/bottom end (ladder-relative);
+           the demand moves the hold TARGET, the servo flies the suit to it. */
         climbDir = 0.0;
         if(active.held(Slot::EvaForward)) { climbDir += 1.0; }
         if(active.held(Slot::EvaBack)) { climbDir -= 1.0; }
@@ -434,10 +401,8 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
         armRcs(glm::dvec3(0.0));   // hanging, not flying
         glm::dvec3 A, B, out;
         ladderSegment(A, B, out);
-        /* The tick spans g.tickSim() of sim time (tick.cpp's substep loop), which
-           off rails is one dt whatever the warp; the hold target must advance on
-           the SAME clock or the climb crawls at physics warp while the ship's
-           physics runs full speed. */
+        /* The hold target must advance on the same clock as the physics
+           (g.tickSim()), or the climb crawls at physics warp. */
         ladderS = glm::clamp(ladderS + climbDir * kClimbSpeed * g.tickSim(),
                              0.0, glm::length(B - A));
         if(jumpWanted) {
@@ -483,14 +448,12 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
     }
 }
 
-/* A tick with no arm on this suit (#215). applyEva() runs per substep for every live
-   hull, and these fields are the only thing deciding what it does with them, so the
-   tick loop owes every kerbal it did NOT arm a neutral set -- the same rule that makes
-   the ships clearThrust/clearRotCmd/clearRcs every tick. The regime is re-derived
-   rather than kept: the constructor's defaults are "standing on the ground", which on
-   an orbital suit means the walk law's brake pulls 10 m/s^2 out of a 2.2 km/s orbit.
-   camBasis and viewYaw deliberately survive: they are the pose the suit was facing,
-   and the space law holds it instead of hunting for a view nobody is driving. */
+/* A tick with no arm on this suit (#215). applyEva() runs per substep for every
+   live hull, so the tick loop owes every kerbal it did NOT arm a neutral set:
+   the constructor's defaults are "standing on the ground", which on an orbital
+   suit means the walk law's brake pulls the orbit down. camBasis and
+   viewYaw deliberately survive: the space law holds that pose instead of
+   hunting for a view nobody is driving. */
 void Kerbal::disarm(const std::vector<Vehicle *> &vehicles) {
     if(resolveLadder(vehicles)) {
         grounded = false;
@@ -526,12 +489,11 @@ void Kerbal::applyEva(double h) {
     const glm::dvec3 radial = groundUp();
     const double rest = restAlt();
 
-    // Analytic floor guard: snap back to standing height where terrain meshes
-    // are not loaded. In a platform bubble the floor is the DECK, not an
-    // infinite plane at z=0: off the edge the suit keeps falling, and the
-    // space-mode laws below MUST still run (an early return here killed RCS
-    // and camera-facing mid-fall, #850). In a STATION bubble there is no floor
-    // -- weightless, and snapping would teleport the suit a planet away.
+    /* Analytic floor guard: snap back to standing height where terrain meshes
+       are not loaded. In a platform bubble the floor is the DECK, not an
+       infinite plane at z=0: off the edge the suit keeps falling, and the
+       space-mode laws below MUST still run (#850). A station bubble has no
+       floor -- weightless, snapping would teleport the suit a planet away. */
     if(!inStationBubble() && groundAltAt(pos) < rest - kFloorDrop
        && (!onDeck() || overDeck())) {
         const glm::dvec3 snap = onDeck()

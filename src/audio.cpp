@@ -7,8 +7,8 @@
 
 bool Audio::init() {
     if(mixer_ != nullptr) { return true; }
-    // AUDIO_DEBUG=1 is a session-wide trace needing no rebuild; --audio-log
-    // sets dbg_ before this runs, so OR the env in rather than overwrite it.
+    // --audio-log may already have set dbg_ before init(); OR the env in
+    // rather than overwrite it.
     if(getenv("AUDIO_DEBUG") != nullptr) { dbg_ = true; }
     if(!MIX_Init()) {
         printf("audio: unavailable (%s) -- running silent\n", SDL_GetError());
@@ -131,9 +131,8 @@ void Audio::setLoop(const char *path, bool active, float gain) {
     if(mixer_ == nullptr) { return; }
     if(!active) {
         /* Fade out (no mid-wave cut), once per playing track. update() clears
-           loopStopping_ when a fade lands so a later ignition keeps this warm
-           track, which means !loopStopping_ alone re-arms an already-silent
-           track every other frame while coasting. */
+           loopStopping_ when the fade lands and keeps the track warm, so
+           !loopStopping_ alone would re-arm an already-silent track. */
         if(loop_ == nullptr) { return; }
         if(!loopStopping_ && MIX_TrackPlaying(loop_)) {
             loopStopping_ = true;
@@ -160,9 +159,9 @@ void Audio::setLoop(const char *path, bool active, float gain) {
     }
     loopGain_ = gain;
     if(!MIX_TrackPlaying(loop_)) {
-        // A fresh track starts at the gain set below (a fade-in reads as a
-        // "click"). loops=-1: PlayTrack with no options would reset the loop
-        // count and the engine would cut out after one pass.
+        // loops=-1 is required: PlayTrack with no options resets the loop
+        // count and the engine would cut out after one pass. A fresh track
+        // must start at the gain set below (a fade-in reads as a "click").
         SDL_PropertiesID o = SDL_CreateProperties();
         SDL_SetNumberProperty(o, MIX_PROP_PLAY_LOOPS_NUMBER, -1);
         const bool ok = MIX_PlayTrack(loop_, o);
@@ -240,8 +239,7 @@ void Audio::update() {
             oneShots_.erase(oneShots_.begin() + (int)i);
         }
     }
-    // Stop-fade finished: keep the track warm (a fresh track would reallocate
-    // its mix buffers inside the real-time callback -- the "crack on a tap").
+    // Stop-fade finished: keep the track warm -- a fresh one cracks (see primeTrack).
     if(loopStopping_ && loop_ != nullptr && !MIX_TrackPlaying(loop_)) {
         if(dbg_) { printf("[aud] loop fade done -> kept warm\n"); fflush(stdout); }
         loopStopping_ = false;

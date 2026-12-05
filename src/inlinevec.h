@@ -1,41 +1,13 @@
 #pragma once
-/* inlinevec.h -- a vector whose first N elements live inside the object.
-
-   Why this exists (#668). The attitude authority rows (ActuatorRow plus the Part*
-   that owns each one) are rebuilt on every actuation substep and again once per
-   frame per open window, and the struct that carries them is a VALUE, so a
-   std::vector inside it can never keep its buffer between calls: pre-sizing it
-   with reserve() still means four fresh mallocs per walk. heaptrack 2026_11_06
-   measured that as the flight frame's single biggest allocator -- 85,386
-   allocations per 20 s of atmospheric flight, 65% of that run's whole
-   steady-state delta, and still 24,216 after the reserves landed. A row is 40
-   bytes (a dvec3, a double and a bool, padded -- measured) and a shipped hull
-   carries a handful of them, so the heap was being used to move ~100 bytes
-   around a few hundred times a second.
-
-   What this type promises:
-
-   - The first N elements cost ZERO allocations, and the common hull never
-     leaves that region. Overflow past N is allowed and honest: the vector moves
-     to the heap and keeps growing, so a 200-part hull gets the same answer as a
-     4-part one. There is no cap to silently truncate actuator rows and no
-     "not enough room" branch for a law to get wrong.
-   - reserve(n) for n <= N is free; for n > N it is exactly ONE allocation. That
-     is why the authority walk still counts its rows first rather than letting
-     push_back double its way there -- the count is what keeps a big hull at one
-     malloc instead of a chain.
-   - It stays a value: copy and move do the obvious thing, so AttitudeAuthority
-     can go on being returned by value and held in a local. That matters: the
-     rows are rebuilt per substep BY LAW (the comment above
-     Vehicle::attitudeAuthorityRows, from #649's review pass -- cheaper rows,
-     not a later read), and a value type is what lets that stay true without
-     anyone holding a reference into a buffer that a later call refills.
-   - T must be trivially copyable AND trivially destructible: this stores raw
-     slots and memcpy's them. A row that grows a std::string fails to compile
-     here rather than leaking at runtime.
-
-   Invariant: `heap_ != nullptr` exactly when `cap_ > N`. Nothing ever shrinks
-   cap_, so the two never drift; data() asserts it. */
+/* inlinevec.h -- a vector whose first N elements live inside the object (#668).
+   The first N cost ZERO allocations; overflow past N is allowed and honest (the
+   vector moves to the heap and keeps growing -- no silent truncation).
+   reserve(n <= N) is free, n > N is exactly ONE allocation: count the rows first
+   rather than letting push_back double its way there. It stays a value: copy and
+   move do the obvious thing, so a caller can hold it in a local while its rows
+   are rebuilt per substep. T must be trivially copyable AND trivially
+   destructible (raw slots, memcpy). Invariant: `heap_ != nullptr` exactly when
+   `cap_ > N`; nothing ever shrinks cap_, and data() asserts it. */
 
 #include <array>
 #include <cassert>
@@ -113,11 +85,9 @@ private:
             std::memcpy(heap_, o.heap_, o.n_ * sizeof(T));
         }
         else {
-            /* The invariant says an inline source holds at most N rows, but that is
-               an invariant, not something the compiler can see -- so copy through a
-               loop bounded by N rather than a memcpy whose length it has to guess at
-               (-Wstringop-overflow). Trivially copyable T, so it optimizes to the
-               same block move. */
+            /* The compiler cannot see the inline-source invariant, so copy
+               through a loop bounded by N rather than a memcpy whose length it
+               has to guess at (-Wstringop-overflow). Same block move. */
             heap_ = nullptr;
             for(size_t k = 0; k < N && k < n_; k++) { slot_[k] = o.slot_[k]; }
         }

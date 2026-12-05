@@ -13,8 +13,8 @@
 
 #include <glm/glm.hpp>
 
-/* A source's world position in the mixer's listener frame (+x right,
-   +y up, -z forward). Pure math, unit-testable without a mixer. */
+/* Source world position in the mixer's listener frame (+x right, +y up,
+   -z forward); unit-testable without a mixer. */
 inline glm::dvec3 listenerRelative(const glm::dvec3 &listener,
                                    const glm::dvec3 &listenerUp,
                                    const glm::dvec3 &listenerFwd,
@@ -40,26 +40,21 @@ public:
 
     bool enabled() const { return mixer_ != nullptr; }
 
-    // Device sample rate (0 when disabled); backends negotiate differently.
+    // Device sample rate (0 when disabled).
     int deviceRate() const;
 
     // One-shot SFX. `balance` trims a hot one-shot relative to the SFX master.
     void playOnce(const std::string &path, float balance = 1.0f);
 
     /* Looping SFX (engine hum). `path` is a C string to avoid per-frame
-       temporaries (called every frame in a pilot scene). Predecoded, which
-       puts it on SDL3_mixer's RAW decoder: that serves in-memory audio in
-       fixed 256-byte chunks, so a 44.1kHz stereo S16 loop costs a fresh
-       audio-queue track node every 1.45 ms (~580/s, #439). Measured as free --
-       transient, off the render thread -- so do not "fix" it by predecoding the
-       music as well; see setMusic. */
+       temporaries. Predecoded -> SDL3_mixer's RAW decoder (fresh audio-queue
+       node per chunk), measured free; do NOT predecode music too, see
+       setMusic (#439). */
     void setLoop(const char *path, bool active, float gain);
 
-    /* Ambient music: streams. Predecoding this one does NOT pay for itself:
-       res/audio/ville_seppanen-1_g.ogg is 600 s of 44.1kHz stereo F32, so a
-       decode-up-front lands ~212 MB, and it moves the music onto the same
-       256-byte RAW chunk path the hum uses -- 32 frames a put, ~1380/s. More
-       allocation AND more RAM, not less (#439). */
+    /* Ambient music: streams. Predecoding it costs more allocation AND more
+       RAM, not less: the decoded buffer dwarfs the hum's and rides the same
+       RAW-chunk path (#439). */
     void setMusic(const std::string &path);
     void stopMusic();
 

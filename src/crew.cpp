@@ -47,55 +47,17 @@ glm::vec3 hsv_rgb(float h, float s, float v) {
 }
 }
 
-/* Four dials on the cast's look, and only these:
-   kKerbalGreenMix  how much of the species green every suit wears -- the dial
-                    for "varied" against "all kerbal-green";
-   kKerbalHueArc    how much of the colour wheel that hue may draw from;
-   sat, val below   how colourful, how bright.
-   Hue is what tells two suits apart, so it gets as much of the wheel as the
-   mix can survive -- which is the whole question, because the mix has a cost
-   and the arc is what pays it.
-
-   The mix is a LERP weight, not a scale: 0 is the raw picked hue (reads as
-   candy), 1 is everyone in the texture's own green (reads as one clone). It is
-   what makes a crew look like one species with different complexions -- sage
-   and khaki, not neon. Its cost: a hue near the green's COMPLEMENT cancels
-   toward grey. The green sits at 120 degrees, so the danger band is centred on
-   300 and runs roughly 269-332 across these sat/val ranges. Given the whole
-   wheel at 0.35, id 3 (Corvin) lands on #7a7473 at chroma 0.056 -- a suit the
-   colour of concrete -- which is what the chroma floor in
-   tests/test_roster.cpp refuses.
-
-   The arc stops the draw at 288 degrees, which is 12 degrees SHORT of the
-   complement rather than clear of the band, so it buys range rather than
-   immunity: worst chroma measures 0.212 through id 64, 0.155 through 256,
-   0.102 through 1024, because {id*phi} is dense and walks back over the edge
-   (id 809). Skipping a band CENTRED on 300 instead -- hue = frac(0.933 + 0.8 *
-   unit(id*phi)) -- holds 0.24 out past id 4096 and separates the cast better
-   (0.17 against 0.14). It was not taken because it also lifts the cast's
-   WORST chroma from 0.23 to 0.48, which is the candy level the player backed
-   away from. Past a couple hundred named kerbals that trade is worth
-   revisiting; until then the floor is scoped to 64 ids, not to infinity. */
+/* kKerbalGreenMix is a LERP weight, not a scale: 0 = raw picked hue (candy),
+   1 = everyone in one clone green. kKerbalHueArc keeps the draw short of the
+   green's complement (~300 deg) where hue cancels toward grey; the chroma
+   floor in tests/test_roster.cpp covers the rest. */
 const float kKerbalGreenMix = 0.35f;
 const float kKerbalHueArc = 0.8f;
 
-/* The three picks come from a Kronecker sequence -- the fractional parts of id
-   times three irrationals. Roster ids are small and consecutive, and a hash of
-   them still lands some pairs a hair apart in every channel; this sequence
-   spreads consecutive integers near-optimally, so 8 kerbals leave 0.14 of
-   channel separation, a 32-kerbal cast 0.06 and a 64-kerbal one 0.02. Being
-   pure arithmetic, a shade is reproducible from the id alone: nothing to carry
-   through the roster file, the save, or a rebuilt world -- though only within
-   one -march setting, since the arithmetic below contracts to an FMA on avx2
-   targets. The float32 result never changes the printed byte (checked for ids
-   1..500), so that is a note, not a hazard.
-
-   Hue takes the phi axis, so it gets the best-spread sequence. Saturation and
-   value stay in narrow bands: below 0.45 a suit reads as grey concrete, above
-   0.9 as a neon sticker, and the shader's dark side (min_light 0.15) crushes a
-   low-value suit into the background. Past id ~2^51 the products leave the
-   double's exact range and the fraction collapses to zero, so a hand-edited
-   roster could invent a duplicate shade. */
+/* Picks come from a Kronecker sequence (fractional parts of id times
+   irrationals), so consecutive ids spread apart and the shade is reproducible
+   from the id alone -- nothing to store. Sat/val bands keep suits clear of
+   grey-concrete and neon; ids past ~2^51 collapse the fraction to zero. */
 glm::vec3 kerbal_complexion(uint64_t id) {
     const double d = (double)id;
     auto unit = [](double x) { return x - std::floor(x); };   // 0..1
@@ -106,9 +68,8 @@ glm::vec3 kerbal_complexion(uint64_t id) {
     return pick * (1.0f - kKerbalGreenMix) + kKerbalBaseGreen * kKerbalGreenMix;
 }
 
-/* The suit texture is one flat green, so the tint is whatever turns that green
-   into the complexion -- which is why a blue or a crimson kerbal costs the
-   shader a multiplier over 3 on one channel and under 0.3 on another. */
+/* The tint turns the flat green into the complexion; off-green hues push one
+   shader channel far above 1 and another below it. */
 glm::vec3 kerbal_tint(uint64_t id) {
     return kerbal_complexion(id) / kKerbalBaseGreen;
 }
@@ -147,8 +108,8 @@ CrewRoster load_crew_roster(const char *path) {
         }
 
         KerbalProfile p;
-        /* Type-checked, not value(): a number or object under "name" raises
-           nlohmann's own type_error, which names neither the file nor the entry. */
+        /* Type-checked, not value(): a non-string "name" would otherwise raise
+           nlohmann's type_error, which names neither the file nor the entry. */
         if(!pv.contains("name") || !pv["name"].is_string()) {
             throw std::runtime_error("kerbals: entry " + std::to_string(i)
                                      + " of " + path + ": \"name\" must be a string");
@@ -160,9 +121,8 @@ CrewRoster load_crew_roster(const char *path) {
         }
         const std::string ctx = "kerbals: " + p.name + ": ";
 
-        /* The id is explicit, not the row number: a save names these, so
-           inserting or reordering a row must not silently re-point an existing
-           save at a different person. */
+        /* The id is explicit, not the row number: saves name these, so
+           inserting or reordering rows must not re-point a save at another person. */
         if(!pv.contains("id") || !pv["id"].is_number_unsigned()
            || pv["id"].get<uint64_t>() == 0) {
             throw std::runtime_error(ctx + "\"id\" must be a positive integer");
@@ -182,9 +142,9 @@ CrewRoster load_crew_roster(const char *path) {
         for(int s = 0; s < NumSkills; s++) {
             if(!pv.contains(kSkillKeys[s])) { continue; }
             const nlohmann::json &sv = pv[kSkillKeys[s]];
-            /* 3.5 or "five" is a typo in a data file, and value(key, 3) would
-               answer it with nlohmann's type_error instead of our message. A
-               number too wide for int lands outside 1..5 either way. */
+            /* value(key, 3) would answer a typo with nlohmann's type_error
+               instead of our message; a number too wide for int lands outside
+               1..5 either way. */
             if(!sv.is_number_integer()) {
                 throw std::runtime_error(ctx + std::string("\"") + kSkillKeys[s]
                                          + "\" must be an integer 1..5");

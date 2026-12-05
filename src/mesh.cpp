@@ -47,7 +47,7 @@ bool Mesh::AssImpFromFile(const std::string& pFile, bool copyData)
     aiMesh *aim = scene->mMeshes[0];
 
     if(!aim->HasNormals()) {
-        // Normal-less meshes used to segfault here; render flat instead.
+        // Normal-less meshes render flat (zero normals).
         printf("warning: %s has no vertex normals\n", pFile.c_str());
     }
 

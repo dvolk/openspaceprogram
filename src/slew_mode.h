@@ -1,14 +1,7 @@
-/* slew_mode.h -- which DIRECTION an autopilot hold points the nose at, and what each
-   one is CALLED. It was an enum in the middle of vehicle.h until #498 grew it from seven
-   modes to nine in four separate places at once: the trace's name switch, --autopilot's
-   help prose, --autopilot's CLI::IsMember list and main.cpp's word->mode if-chain. Two of
-   those (the save door and restoreSlewRequest) had already been folded into slewModeOk()
-   for exactly that reason, and the word set was the remaining pair that would drift. So
-   the enum, its names and its range now live here, and the command line reads one table.
-
-   Its own header rather than a block in vehicle.h for the same reason as sas_policy.h:
-   test_cli links cli.o alone, so the spellers must be inline here, and cli.cpp should
-   not have to swallow the Vehicle class to know which words it accepts. */
+/* slew_mode.h -- which DIRECTION an autopilot hold points the nose at, and what
+   each one is CALLED (#498: the enum, its names and its range live here so the
+   word lists cannot drift). Its own header for the same reason as sas_policy.h:
+   test_cli links cli.o alone, so the spellers must be inline here. */
 #pragma once
 
 #include <cstring>
@@ -23,33 +16,26 @@ enum SlewMode {
     SlewRadialIn,    /* align nose toward the SOI body */
     SlewNormal,      /* align nose with the orbital-plane normal (r x v) */
     SlewAntiNormal,  /* align nose against it */
-    /* Steer at a direction a LAW named, rather than one the class invented (#606).
-       The six above are names this class resolves itself; this one is resolved from
-       the aim vector that ShipCmd(Aim, dir) carries, because a guidance law can
-       MEASURE a turn through pointingTo() but until now could not ASK for one --
-       slewDemand()/slewTargetDir() are protected, so the only channels were the six
-       names plus the stick, and a pitch-program law had to re-implement the slew law
-       outside the class that owns it. */
+    /* Steer at a direction a LAW named, rather than one the class invented (#606):
+       resolved from the aim vector ShipCmd(Aim, dir) carries, because a guidance
+       law can MEASURE a turn through pointingTo() but could not ASK for one --
+       slewDemand()/slewTargetDir() are protected. */
     SlewFree,
     SlewKillRot,     /* kill the spin */
-    /* The AIR's velocity rather than the conic's (#498). Inside an atmosphere on a
-       rotating body the conic's velocity is mostly the GROUND's own motion -- Kerbin
-       carries the sea-level surface ~175 m/s -- so a prograde hold aims an 80 m/s
-       airframe 16 deg off a nose the aero says is dead on the flow, and never
-       converges. These two aim at the vector the forces themselves use
-       (airRelativeVel), which is what render.cpp draws as the air prograde marker.
-       Appended rather than inserted: the latched mode is saved as an int (save.cpp),
-       so a new mode must not move the numbers an older save already wrote. */
+    /* The AIR's velocity rather than the conic's (#498): inside an atmosphere on
+       a rotating body the conic's velocity is mostly the GROUND's own motion, so
+       a conic prograde hold on a slow airframe never converges. These aim at the
+       vector the forces use (airRelativeVel). Appended, never inserted: save.cpp
+       stores the latched mode as an int. */
     SlewAirPrograde,
     SlewAirRetrograde
 };
 
-/* The last enumerator, spelled as a NUMBER, because the reason it must stay last is a
-   number: save.cpp stores the latched mode as an int, so appending is safe and INSERTING
-   one silently relabels what an older save wrote (kill-rot would load as the mode slid in
-   underneath it, and slewModeOk below would still wave it through). test_authority pins
-   one past the end; this pins where the end is. If this trips, an insert is almost
-   certainly the bug -- if the change really was an append, bump it and say which mode. */
+/* save.cpp stores the latched mode as an int: appending is safe, INSERTING silently
+   relabels what an older save wrote (slewModeOk would still wave it through).
+   test_authority pins one past the end; this pins where the end is. If this trips,
+   an insert is almost certainly the bug -- if it really was an append, bump it and
+   say which mode. */
 static_assert((int)SlewAirRetrograde == 10,
               "SlewMode changed shape: append, never insert (a save stores these ints)");
 
@@ -76,21 +62,19 @@ inline const char *slewModeName(SlewMode m) {
     return "slew";   // an int outside the enum, which Command() cannot produce
 }
 
-/* Is an int read from OUTSIDE the sim a mode at all? Two doors take one as a plain
-   number -- the save loader's stored latch and restoreSlewRequest() -- and both have
-   to ask the same question, so it lives here rather than spelled twice against the
-   last enumerator (which is what let the pair drift when a mode was added). */
+/* Is an int read from OUTSIDE the sim a mode at all? The save loader's stored latch
+   and restoreSlewRequest() both ask this, so it lives here rather than spelled twice
+   against the last enumerator (which is what let the pair drift). */
 inline bool slewModeOk(int m) {
     return m >= (int)SlewNone && m <= (int)SlewAirRetrograde;
 }
 
-/* The words --autopilot accepts, and the mode behind each (#498). This is ONE list,
-   consumed by both CLI::IsMember and main.cpp's parse, because until now they were two
-   hand-written sets that each had to be edited whenever a mode landed. It is deliberately
-   NOT slewModeName()'s set: the trace says "killrot" while the flag says "kill-rot", and
-   e2e cases pin both spellings, so the two lists may differ -- they just may no longer
-   disagree about WHICH MODES EXIST. SlewNone and SlewFree are absent by design: a command
-   line cannot carry the aim vector a free latch needs, and "none" is what no flag means. */
+/* The words --autopilot accepts, and the mode behind each (#498): ONE list consumed
+   by both CLI::IsMember and main.cpp's parse. Deliberately NOT slewModeName()'s set:
+   the trace says "killrot" while the flag says "kill-rot" and e2e pins both -- the
+   two lists may differ but may not disagree about WHICH MODES EXIST. SlewNone and
+   SlewFree are absent by design: the command line cannot carry a free latch's aim
+   vector, and "none" is what no flag means. */
 struct SlewModeWord {
     const char *word;   // null on the terminator row
     SlewMode mode;

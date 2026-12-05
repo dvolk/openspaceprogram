@@ -1,10 +1,7 @@
-// science.h -- experiments, the career score, and the value model.
-// Header-only (types + pure value model) so tests pin the curve without the
-// game; the family TABLE is data: res/data/experiments.json.
-//
-// Experiment identity = type + body + situation (+ biome where the family is
-// biome-specific); provenance is extra data that == ignores. Recovering
-// scores via scoreOf, halved per earlier bank of the same key (floor 1).
+// science.h -- experiments, the career score, and the value model. Header-only
+// so tests pin the curve without the game; the family TABLE is data
+// (res/data/experiments.json). == compares type + body + situation (+ biome
+// where specific) only; scoreOf halves per earlier bank of the key (floor 1).
 
 #pragma once
 
@@ -36,11 +33,9 @@ struct ExperimentDef {
     int base_value = 10;                      // the base of scoreOf
     std::vector<SciSituation> valid_in;         // situations it can RUN in
     std::vector<SciSituation> biome_specific_in; // where the biome is part of the identity
-    /* What the family MEASURES, "" when nothing does (#665). A family is a
-       measurement only when an instrument part is behind it: a kerbal's
-       "observation" happens in the air but nobody in it read a gauge, so the
-       run carries no number. Data, so adding an instrument stays a res/ edit;
-       the loader rejects anything but the two names below. */
+    /* What the family MEASURES, "" when nothing does (#665): a measurement only
+       when an instrument part is behind it. The loader accepts only "" |
+       "pressure" | "temperature". */
     std::string measures;                     // "" | "pressure" | "temperature"
     bool validIn(SciSituation s) const {
         return std::find(valid_in.begin(), valid_in.end(), s) != valid_in.end();
@@ -51,10 +46,9 @@ struct ExperimentDef {
     }
 };
 
-// The loaded family table, set once at startup by loadExperimentDefs
-// (science.cpp) -- adding an instrument is a res/ edit, not a recompile.
-// Unknown families fall back through the helpers below: base 10,
-// biome-specific + valid everywhere.
+// Loaded family table, set once at startup by loadExperimentDefs. Unknown
+// families fall back through the helpers below: base 10, biome-specific,
+// valid everywhere.
 inline std::vector<ExperimentDef> &experimentDefs() {
     static std::vector<ExperimentDef> defs;
     return defs;
@@ -84,18 +78,11 @@ inline bool experimentValidIn(const std::string &type, SciSituation s) {
 }
 
 /* What an instrument part read at the moment of the run (#665). PROVENANCE, not
-   identity: == ignores it, so a barometer run at 12 kPa and one at 20 kPa are
-   still the same finding and still dedup to one bank. If a measured number ever
-   wants to be worth something, the family table is where that gets said (a
-   spread on base_value), not here.
-   `has` is not the same question as `pressure == 0.0`: vacuum IS 0 Pa, and a
-   family that measures nothing (a kerbal observation) has no reading at all.
-   ALL of it is stored together even though a barometer prints only its half --
-   the air state is one measurement at one instant, and a reading with no place
-   attached is not repeatable. lon/lat are the near body's ROTATING-frame
-   azimuth (equirect.h, the same convention the surface map uses), so a bank log
-   can be plotted. A hull in orbit moves, which is why the pair is ran_at +
-   lon/lat rather than lon/lat alone. */
+   identity: == ignores it, so two readings of one finding dedup to one bank.
+   `has` is not `pressure == 0.0`: vacuum IS 0 Pa, and a family that measures
+   nothing has no reading at all. ALL of it is stored together -- the air state
+   is one measurement at one instant. lon/lat are the near body's ROTATING-frame
+   azimuth (equirect.h); a hull in orbit moves, hence ran_at + lon/lat. */
 struct Measurement {
     bool has = false;
     double pressure = 0.0;      // Pa, at the part's own altitude
@@ -178,12 +165,9 @@ inline std::string experimentName(const Experiment &e) {
     return n;
 }
 
-/* The recorded number, as ONE spelling every reader prints: the part window's
-   finding rows, the Lab's provenance line, the Flight Summary and the [science]
-   log. SI only (kPa, K) because a log line gets parsed and a second unit in a
-   field is a parser's bad day -- the same rule --drag-log's air columns follow.
-   A window that wants a Celsius gloss adds its own. Answers an empty string for
-   a family that measures nothing, so a caller prints the finding name alone. */
+/* The recorded number as ONE spelling every reader prints (part window, Lab,
+   Flight Summary, [science] log). SI only: log lines get parsed, and a second
+   unit in a field is a parser's bad day. "" for a family that measures nothing. */
 inline void formatMeasurement(const Experiment &e, char *buf, size_t n) {
     if(buf == nullptr || n == 0) { return; }
     buf[0] = '\0';
@@ -193,19 +177,15 @@ inline void formatMeasurement(const Experiment &e, char *buf, size_t n) {
     if(what == "pressure") {
         snprintf(buf, n, "%.1f kPa", e.meas.pressure / 1000.0);
     } else if(what == "temperature" && e.meas.temperature > 0.0) {
-        /* 0 K is not a reading: drag.h:airTemperature answers 0.0 wherever the
-           profile says there is no air at all, so the run recorded "no air here",
-           not the coldest number in the game. Print nothing instead -- the same
-           distinction --drag-log makes by dashing T= (--drag-log's T=- row).
-           A barometer keeps printing 0.0 kPa in vacuum: that IS its reading. */
+        /* 0 K is not a reading: airTemperature answers 0.0 where there is no
+           air at all, so print nothing. A barometer still prints 0.0 kPa in
+           vacuum: that IS its reading. */
         snprintf(buf, n, "%.1f K", e.meas.temperature);
     }
 }
 
-/* The same reading with a gap in front of it, for a line that already ends in the
-   finding's name ("... on Kerbin  89.3 kPa"), and "" when the family measured
-   nothing -- so every reader (the [science] log, the part window, the Lab, the
-   Flight Summary) appends ONE string and none of them can drift. */
+/* The same reading with a gap in front ("... on Kerbin  89.3 kPa"), or "" when
+   nothing was measured -- so every reader appends ONE string and cannot drift. */
 inline std::string measured(const Experiment &e) {
     char buf[64];
     formatMeasurement(e, buf, sizeof buf);
@@ -419,10 +399,8 @@ struct AtlasRow {
 
 // #1334: which row CLASSES the System Atlas list shows, and therefore which ones
 // --atlas-dump prints (both read the one pre-built list, so they cannot disagree).
-// Earth hangs 34 ground sites under one body, which buries the two stations #886 put
-// here to be found, and the tree had no other filter. All shown by default.
 // This chooses which ROWS are there, not what the game knows: a body row's
-// stations=/sites= counts stay the full truth with the rows hidden, and the dump
+// stations=/sites= counts stay the full truth with rows hidden, and the dump
 // prints `hidden=` so a filtered view is never mistaken for an empty system.
 struct AtlasFilter {
     bool moons = true;      // bodies authored "type": "moon" (their subtree goes too)
@@ -450,8 +428,7 @@ inline std::vector<LabEntry> labEntries(const std::vector<Experiment> &recovered
             r.line1 += "  ";
         }
         r.line1 += experimentName(e);
-        // What the instrument read, when the family had one (#665). It rides the
-        // name line because a Lab full of findings is a table you scan for numbers.
+        // The instrument's reading (#665), appended to the name line.
         r.line1 += measured(e);
         if(e.ran_at > 0.0 &&
            fmt_cal_compact(cal, e.ran_at, stamp, sizeof stamp)) {
@@ -478,9 +455,7 @@ inline std::vector<LabEntry> labEntries(const std::vector<Experiment> &recovered
 // Low/high ORBIT cut [m ASL]: the near-body shell edge plus a margin. `soi` is
 // the NEAR-BODY (rotating-frame) SoI, not the inertial orbital sphere (that
 // would make high-orbit nearly unreachable); `sea_level_radius` is the body's
-// seaLevelRadius() -- the loader puts the shell on that sphere (system.cpp),
-// so the cut sits at the same datum as every other altitude. The shell always
-// contains the atmosphere (bodylimits.h shellEdge), so no atmoTop term is needed.
+// seaLevelRadius() -- the loader puts the shell on that sphere (system.cpp).
 inline double orbitCutAlt(double soi, double sea_level_radius) {
     // Both args are double, so a swap compiles and makes the cut hugely
     // negative (everything reads HighOrbit). The SoI is always outside the body.
@@ -488,9 +463,8 @@ inline double orbitCutAlt(double soi, double sea_level_radius) {
     return (soi - sea_level_radius) + kOrbitCutMargin;
 }
 
-/* Situation from live state: grounded -> Landed; air -> FlyingLow/High; above
-   atmo -> Low/HighOrbit. Purely altitude-based (no "falling" situation).
-   Edge: isGrounded() is a tolerance, so a slow low-hover reads as Landed. */
+/* Purely altitude-based (no "falling" situation). Edge: isGrounded() is a
+   tolerance, so a slow low-hover reads as Landed. */
 inline SciSituation situationFor(bool grounded, double altAsl, double atmoTop,
                                  double orbitCut) {
     if(grounded) { return SciSituation::Landed; }

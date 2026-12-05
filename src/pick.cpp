@@ -42,13 +42,11 @@ PickRay pickRay(const Camera &cam, int W, int H, int px, int py) {
     };
 }
 
-// Render-frame point -> window pixel, the inverse of pickRay's unprojection.
-// The same -renderOrigin shifts cancel, so p_render maps straight as
-// v = R * (pS - pos). false if behind the camera.
-// pickRay reads the projection's w-row Z coefficient (cam.projection[2][3])
-// rather than assuming it; this inverts the specific value that coefficient
-// has for every camera here (camera.cpp builds it as -1), which is what lets
-// the -v.z divide stand in for it.
+// Render-frame point -> window pixel, the inverse of pickRay's unprojection:
+// the same -renderOrigin shifts cancel, so p_render maps straight as
+// v = R * (pS - pos). false if behind the camera. The -v.z divide stands in
+// for the projection's w-row Z coefficient, which camera.cpp builds as -1 for
+// every camera here.
 bool projectPixel(const Game &g, const glm::dvec3 &pS, double &px, double &py) {
     const Camera &cam = *g.camera;
     const glm::dmat3 R(cam.view);
@@ -251,10 +249,9 @@ std::string flightAimAtPart(Game &g, const std::string &shipName,
 
 /* One deck holds one ship: two grounded ships wake and torque each other, so an
    occupied pad is a collision, not a cosmetic stack (#231). Rays go up the pad's
-   axis on a grid across the hull's deck box; the 0 samples are load-bearing (the
-   VAB parks a ship dead centre). Not exhaustive by design -- parts between sample
-   lines and ships clear of or hovering over the deck are missed. Only ship parts
-   are cast, so the rays' trip through pad and ground is free. */
+   axis on a grid across the deck box; the 0 samples are load-bearing (the VAB
+   parks a ship dead centre). Not exhaustive by design: ships clear of or
+   hovering over the deck are missed. */
 Vehicle *findPadOccupant(const StaticBuilding *site,
                          const std::vector<Vehicle *> &vehicles) {
     if(site == nullptr || site->parent == nullptr) { return nullptr; }
@@ -287,11 +284,10 @@ Vehicle *findPadOccupant(const StaticBuilding *site,
     for(Vehicle *s : vehicles) {
         btCompoundShape *cs = s->compoundShape();
         if(cs == nullptr) { continue; }
-        // The same-SoI filter a body-side list used to give for free.
+        // Keep only ships in this pad's own SoI body.
         if(s->m_parent != hb) { continue; }
-        /* A seated kerbal is never in this list -- it is a seat on its capsule's
-           Part (part.h), with no Body in the world. A walking kerbal can be, and
-           is a genuine obstruction. */
+        /* A seated kerbal is never in this list (a seat Part with no Body); a
+           walking one can be, and is a genuine obstruction. */
         // Cheap reject before the frame hop: only one ship is near a given pad.
         const glm::dvec3 comRot = s->frame->GetOrientRelTo(rot)
                                 * s->get_center_of_mass()

@@ -2,15 +2,9 @@
 //
 // A card is answered on a LATER frame, so onAnswer must capture IDENTITY (a
 // name, an id), never a pointer -- the subject can be gone by then. Two rules
-// make that safe, and both used to be reachable only through a test hook that
-// acted while a card was modal (every key is swallowed, so no click can):
-//
-//   drop    -- a world teardown drops the card (issue #304). The card cannot
-//              outlive the world its subject lived in (case 258).
-//   answer  -- the card closes BEFORE onAnswer runs, so the callback may open
-//              the next one. A callback that re-finds its subject by name then
-//              finds nobody rather than dereferencing a freed pointer
-//              (case 265).
+// keep that safe: drop -- a world teardown drops the card (#304); answer --
+// the card closes BEFORE onAnswer runs, so the callback may open the next one
+// and re-finds its subject by name rather than dereferencing a freed pointer.
 #pragma once
 
 #include <cstdio>

@@ -1,10 +1,7 @@
-// docktest.cpp -- the --dock-test pair builder (see docktest.h).
-// Two single-stage r1.0 ships, nose-to-nose along the station's prograde,
-// co-moving on the same circular orbit, each carrying the same seven parts --
-// except `stale-target`, where the station wears two more (a decoupler and a port
-// under its tail, and THAT far port is the targeted one, so a stage press on that
-// hull walks the targeted port off into a new ship: #1062).
-// The probe is the active ship; its engine thrusts along +Z toward the station.
+// docktest.cpp -- the --dock-test pair builder (see docktest.h). Two single-stage
+// r1.0 ships, nose-to-nose along the station's prograde, co-moving on the same
+// circular orbit; the probe is the active ship, its engine thrusting +Z toward
+// the station. Each mode's semantics are documented at its assignment below.
 #include "docktest.h"
 
 #include <cmath>
@@ -23,10 +20,8 @@ DockTestShips build_dock_test_ships(const std::string &mode,
 {
     const PartDef *defPort = part_catalog.find("docking_port_r1");
     const PartDef *defCap  = part_catalog.find("capsule");
-    /* rcs_box stacked where the round pod (#1120) used to sit: this fixture only
-       needs the pair to carry a ring, and the port arc below is recomputed from
-       the built hull's COM-to-port distance, so the box being 5 cm taller than
-       the pod it replaces moves the pair rather than skewing it. */
+    /* This fixture only needs the pair to carry a ring; the port arc below is
+       recomputed from the built hull, so the exact part moves the pair, not skews it. */
     const PartDef *defRcs  = part_catalog.find("rcs_box");
     const PartDef *defMono = part_catalog.find("mono_tank_r1");
     const PartDef *defRw   = part_catalog.find("reaction_wheel");
@@ -40,23 +35,16 @@ DockTestShips build_dock_test_ships(const std::string &mode,
                                  "missing from the parts catalog");
     }
 
-    /* Port CENTRE spacing along the orbit arc. The arc is built from each hull's
-       COM-to-port distance, so it holds for their stacks as built, not for a yawed one
-       (see the banner below). The FACES sit half a port depth closer on each side: two
-       25 cm r1 ports at a 1.0 m centre gap read a 0.75 m face gap, measured.
-       #1152 retuned these spacings, because the r1 pair now captures inside 0.10 m of
-       face gap rather than 1.5 m: a fixture that is meant to mate has to start inside
-       its own gate. The refusal fixtures keep their 1 m spacing on purpose -- at 0.05 m
-       a 40 deg yaw would drive the two port meshes through each other and the fixture
-       would be testing the contact solver as well. */
+    /* Port CENTRE spacing along the orbit arc; the arc is built from each hull's
+       COM-to-port distance. The FACES sit half a port depth closer on each side.
+       A fixture meant to mate must start inside the 0.10 m capture gate (#1152);
+       the refusal fixtures keep the 1 m spacing because at 0.05 m a 40 deg yaw
+       would drive the port meshes through each other and test the contact solver. */
     double gap = 0.30;
-    /* The scripted closing rate, m/s, added along the line joining the two hulls in
-       their shared rotating frame (both sit at rest in it as placed, so this IS the
-       relative speed the gate measures). #1152: the approach fixture used to fire the
-       50 kN engine for 30 ms, which arrives at 0.51 m/s -- over three times the capture
-       cap, and at 0.0091 m/s^2 of RCS authority no player could have flown that legally.
-       A scripted rate has no key timing in it, so the case cannot flake on how many
-       substeps a wall-clock press happened to cover (#47's old comment). */
+    /* The scripted closing rate, m/s, along the line joining the two hulls in their
+       shared rotating frame (both sit at rest in it, so this IS the relative speed
+       the gate measures). Scripted, not engine-fired: a wall-clock press arrives
+       over the capture cap and the case cannot flake on substeps a press covered. */
     double closeV = 0.0;
     /* #1026: yaw the probe off the line to the station so the two port axes leave the
        kDockAlign cone. The Docking window's end-to-end case needs a pair the gate refuses
@@ -71,21 +59,16 @@ DockTestShips build_dock_test_ships(const std::string &mode,
        ship hands that port to a new vessel and the probe's intent points at a hull that
        no longer carries it. */
     bool shedTarget = false;
-    /* #1042: 4 deg/s of roll about the probe's own bore. A roll about the bore leaves the
-       cone and both distance gates exactly as they were, so the case measures spin and
-       nothing else. The fixture used to supply that spin by accident -- the authored
-       velocity was a few cm/s off, which drove the two port meshes through each other and
-       let the contact torques tumble the pair. With the pair now co-moving as the world
-       measures it, nothing is spinning unless a mode asks for it. */
+    /* #1042: 4 deg/s of roll about the probe's own bore. A roll about the bore leaves
+       the cone and both distance gates exactly as they were, so the case measures
+       spin and nothing else. */
     double spinDeg = 0.0;
     if(mode == "approach") { gap = 0.55; closeV = 0.09; }
-    /* #1153: approach's geometry with the probe's bore 4 deg off the joining line, which
-       is INSIDE the cone (cos 4 deg = 0.9976 >= kDockAlign 0.9962), so the pair still
-       mates -- and the snap has ~4 deg and ~0.1 m of seam to take up. No other fixture can
-       measure that: `misaligned` is refused at 40 deg and `approach` arrives with nothing
-       to straighten, so a snap that never ran would pass both. The angle is deliberately
-       most of the cone rather than a token 1 deg, so the turn= figure clears a print step
-       and the case cannot go vacuous if the cone is ever retuned. */
+    /* #1153: approach's geometry with the probe's bore 4 deg off the joining line,
+       still inside the kDockAlign cone so the pair mates -- the snap has ~4 deg and
+       ~0.1 m of seam to take up. No other fixture can measure the snap, and the
+       angle is most of the cone rather than a token 1 deg so the case cannot go
+       vacuous if the cone is retuned. */
     else if(mode == "tilt") { gap = 0.55; closeV = 0.09; yawDeg = 4.0; }
     /* A pair 8 m apart, aligned and at rest, for a terminal approach flown by hand:
        RCS forward is N, up I, right L, and the Docking window's dial is the instrument.
@@ -132,9 +115,8 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     station->attachDown(stCap);
     station->attachDown(stPort);   // port on the tail (-Z), facing the probe
     /* The port the probe TARGETS. In stale-target the station wears one more stack
-       below its own tail port -- decoupler then port -- and that far one is the
-       targeted half, so a stage press on THIS hull hands it to a new vessel while the
-       station keeps the port the arc spacing below is built from. */
+       below its own tail port (decoupler then port) and that far one is the targeted
+       half, so a stage press on THIS hull hands it to a new vessel. */
     Part *stTarget = stPort;
     if(shedTarget) {
         Part *stDec  = makePart(defDec);   // stage 1, like every part here
@@ -170,15 +152,11 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     probe->attachDown(prRw);
     probe->attachDown(prTank);
     probe->attachDown(prEng);      // engine at the rear, thrusting +Z
-    /* #1040: the ARMED half of the intent rides a stage that leaves. A second port, hung
-       under a decoupler at the tail, is the port this mode arms -- so one stage press
-       hands it to a new vessel (Game::stageVehicle -> extractSubtreeAsShip) while this
-       hull keeps the nose port it was built with. Vehicle::dockSituation() then answers
-       ArmGone, and what Game::updateDocking() does with that (drop the arm, keep the
-       target) is readable on [dockwin]: the rows after the press blame the arm while b=
-       still names dockstation.
-       The nose port is deliberately left alone: the arc spacing below is built from it,
-       and 1026's pair is the fixture this one borrows. */
+    /* #1040: the ARMED half of the intent rides a stage that leaves. A second port,
+       hung under a decoupler at the tail, is the one this mode arms -- one stage
+       press hands it to a new vessel while this hull keeps the nose port, and
+       Vehicle::dockSituation() then answers ArmGone. The nose port is left alone:
+       the arc spacing below is built from it. */
     Part *prArm = prPort;
     if(shedArm) {
         Part *prDec  = makePart(defDec);   // stage 1, like every part here
@@ -218,14 +196,11 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     const glm::dmat3 Rinv = glm::transpose(station->frame->GetOrientRelTo(inert));
     const glm::dvec3 pOff = station->frame->GetPositionRelTo(inert);
     glm::dvec3 rP = Rinv * (rP_i - pOff);
-    /* The docking reference is the PORT, so the spacing is authored at the port and the
-       probe's COM is shifted until its port lands exactly on the station's port axis.
-       The arc maths above is only the neighbourhood: it leaves centimetres of slop, and
-       #1152's gate has no room for that -- at a 0.10 m capture distance and a 5 deg cone
-       the entire lateral budget is 9 mm, and a 4 cm offset reads 16 deg of misalignment by
-       the time a 0.2 m gap closes (measured, and the reason the approach fixture used to
-       jam on its own port rims instead of mating). Place, read where the port went, place
-       again shifted by the difference: COM to port is a translation, so one pass is exact. */
+    /* The docking reference is the PORT, so the spacing is authored at the port and
+       the probe's COM is shifted until its port lands on the station's port axis:
+       the arc maths leaves centimetres of slop and the gate has no room for it --
+       at a 0.10 m capture distance the entire lateral budget is 9 mm. Place, read
+       where the port went, place again: COM to port is a translation, one pass exact. */
     const glm::dvec3 portB = station->partPos(stPort);
     const glm::dvec3 axisOut = glm::normalize(portB - rS);   // out of the station's tail
     const glm::dvec3 want = portB + gap * axisOut;           // the probe's port belongs here
@@ -234,23 +209,13 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     /* Face the station: the probe's port is on its +Z, so aim +Z down the port axis
        for a clean aligned dock. */
     const glm::dvec3 faceDir = -axisOut;
-    /* "misaligned" yaws that aim off the line, and takes the yaw AROUND THE PORT rather
-       than around the COM: this is a seven-part stack whose port sits metres out from its
-       own centre of mass, so a yaw about the COM swings the port more than a metre
-       sideways -- which would fail the distance gates as well as the cone one and leave
-       the fixture testing two things at once. Place, read where the port went, place
-       again shifted by the difference.
-       The angle is 40 deg, not the 6 that would clear the cone: this fixture owns the
-       angle and the gate owns the cone, and a slim margin here means a retune of the cone
-       can quietly turn the end-to-end case into one that measures nothing.
-       The pair used to drift out of any band one could name -- the fixture's authored
-       velocity was a few cm/s off, so the panel's first line read a 1.2 m face gap and
-       its last a 4.2 m one (separating at 1.2 m/s) while the misalignment wandered from
-       38 to 46 deg. #1152 fixed that velocity: the same 3 s run now prints align=37.4
-       with the faces at 0.78 m on every row, so the verdict is no longer a race against
-       drift and the 40 deg is only a margin. The verdict stays `misaligned` through all
-       of it because the gate asks the axis question before the distance one -- the same
-       order tests/test_dock.cpp pins. */
+    /* "misaligned" yaws the aim off the line AROUND THE PORT, not the COM: the port
+       sits metres out from its own COM, so a COM yaw swings the port sideways enough
+       to fail the distance gates too -- two things tested at once. The angle is 40
+       deg, not the 6 that would clear the cone: the fixture owns the angle and the
+       gate owns the cone, and a slim margin lets a cone retune quietly empty the
+       case. The gate asks the axis question before the distance one (the order
+       tests/test_dock.cpp pins). */
     probe->placeShipAtCom(rP, faceAlong(faceDir));      // the aligned pose
     if(yawDeg != 0.0) {
         const glm::dvec3 port0 = probe->partPos(prPort);    // where its port belongs
@@ -260,20 +225,15 @@ DockTestShips build_dock_test_ships(const std::string &mode,
         probe->placeShipAtCom(rP + (port0 - port1), faceAlong(aim));
     }
     probe->enterWorld();
-    /* Co-moving means what the world measures, not what the arc maths implies: the probe
-       takes the station's own hull velocity plus the scripted closing rate down the port
-       axis. Deriving it instead as a rotated copy of the station's inertial state -- the
-       textbook way onto the same circular orbit one phase angle behind -- left a relative
-       velocity of about 0.04 m/s, almost all of it "up": the first panel line reads
-       drift=-0.01,-0.04 and 8 s later the ports sit 0.35 m apart sideways at an 8 m range.
-       The old 1.5 m gate hid that completely; at 0.10 m and 5 deg it is the entire
-       lateral budget, and the approach fixture spent its closure jammed against the
-       station's port rim instead of mating. */
+    /* Co-moving means what the world measures: the probe takes the station's own
+       hull velocity plus the scripted closing rate down the port axis. Deriving it
+       as a rotated copy of the station's inertial state leaves a small mostly-
+       "up" relative velocity the old wide gate hid and the 0.10 m one does not. */
     probe->setVelocity(GetVelocity(station->hull) + closeV * faceDir);
     if(spinDeg != 0.0) {
-        /* Roll about the bore: that axis IS the probe's port axis, so the cone and both
-           distance gates read exactly the figures they would at rest and the only thing the
-           dial gains is twist= -- |w_a - w_b|, measured against a station that sits still. */
+        /* Roll about the bore: that axis IS the probe's port axis, so the cone and
+           both distance gates read exactly the figures they would at rest and the
+           only thing the dial gains is twist= (|w_a - w_b|). */
         SetAngVelocity(probe->hull, faceDir * (spinDeg * std::numbers::pi / 180.0));
     }
 
@@ -286,11 +246,10 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     probe->dockTargetShip = station;
     probe->dockTargetPort = stTarget;
 
-    /* The banner says what the FIXTURE asked for, not what the ports ended up at: the arc
-       is built for the aligned stacks, so a yawed probe's face gap is whatever the yaw
-       leaves (the Docking window prints the measured figure, and for `misaligned` it is
-       not this number). Naming the yaw here is what keeps the two from looking like a
-       contradiction in one log. */
+    /* The banner says what the FIXTURE asked for, not what the ports ended up at:
+       a yawed probe's face gap is whatever the yaw leaves (the Docking window
+       prints the measured figure). Naming the yaw keeps the two from looking like
+       a contradiction in one log. */
     if(yawDeg == 0.0) {
         printf("Dock-test (%s): station '%s' + probe '%s', arc gap %.2f m, "
                "closing %.2f m/s, |v| = %.1f m/s\n",
@@ -302,25 +261,21 @@ DockTestShips build_dock_test_ships(const std::string &mode,
                mode.c_str(), station->name.c_str(), probe->name.c_str(),
                gap, yawDeg, glm::length(GetVelocity(station->hull)));
     }
-    /* A second line for stale-arm, naming the mechanism rather than the geometry: in
-       this mode the question is not where the ports are, it is which half of the intent
-       a stage press cuts off. What the gate then DOES with the half-left-over is the
-       [dockwin] column's business, not this banner's. */
+    /* A second line for stale-arm, naming the mechanism rather than the geometry:
+       which half of the intent a stage press cuts off. */
     if(shedArm) {
         printf("Dock-test (stale-arm): the armed port rides a stage-1 decoupler, so one "
                "press cuts it off this hull\n");
     }
-    /* stale-target names the same mechanism one hull over, and says which hull has to
-       be flying when the press comes: the gate only ever weighs the ACTIVE ship's
-       intent, so the probe's rows reappear once control is handed back to it. */
+    /* stale-target names the same mechanism one hull over, and says which hull has
+       to be flying when the press comes: the gate only weighs the ACTIVE ship's intent. */
     if(shedTarget) {
         printf("Dock-test (stale-target): the targeted port rides %s's stage-1 decoupler, "
                "so a press on that hull cuts it away from the intent\n",
                station->name.c_str());
     }
-    /* And the spin, named the same way: what the FIXTURE asked for. The dial's twist= row
-       is the measured half, and a case that wants to know the pair was ever spinning reads
-       this line rather than inferring it from a nonzero figure (#1042). */
+    /* The spin, named the same way: what the FIXTURE asked for; the dial's twist=
+       row is the measured half (#1042). */
     if(spinDeg != 0.0) {
         printf("Dock-test (%s): the probe rolls at %.0f deg/s about its own bore\n",
                mode.c_str(), spinDeg);

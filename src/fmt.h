@@ -23,15 +23,10 @@ inline char *fmt_dist(double meters, char *buf, size_t n) {
     return buf;
 }
 
-// A speed: km/s above 1 km/s; below that, m/s -- and below 1 m/s two more rungs, which the
-// real asteroid catalogue needs. The catalogue now has bodies a metre across (2020 CD3,
-// 2024 PT5: Earth co-orbitals the corpus states at a metre and two metres), and "%.0f m/s"
-// printed their escape velocity and low-orbit speed as "0 m/s" -- the same lie fmt_accel was
-// written for below. A minimoon's escape velocity IS its interesting number (the speed a boot
-// or a grappling hook has to beat), so a row reading "0 m/s" about a body that still pulls on
-// a lander tells the player the rock has none. The mm/s cut is fmt_accel's 1e-1 for the same
-// digit reason (0.0211 m/s is one significant figure, 21.10 mm/s is four), and the m/s tier
-// splits at 10 because "%.0f" would spend all its digits on the whole part again.
+// A speed: km/s above 1 km/s; below that m/s, with mm/s and 1e-5 m/s rungs for
+// metre-class asteroids whose escape velocity IS the interesting number (a
+// "0 m/s" row reads as no gravity). The m/s tier splits at 10 so "%.0f" does
+// not spend all its digits on the whole part.
 inline char *fmt_speed(double m_s, char *buf, size_t n) {
     const double a = m_s < 0.0 ? -m_s : m_s;
     if(!(a > 0.0))      { snprintf(buf, n, a == 0.0 ? "0 m/s" : "-"); }
@@ -43,15 +38,11 @@ inline char *fmt_speed(double m_s, char *buf, size_t n) {
     return buf;
 }
 
-// A surface gravity. A fixed "%.2f" prints every small moon as "0.00 m/s2" --
-// 151 of the 240 bodies in solar_system_full -- which reads as "no gravity"
-// about a body whose lander still answers to it. Two decades down the ladder is
-// mm/s2, and the cut sits at 1e-1 rather than where the digits run out: 0.0123
-// m/s2 is one significant figure where 12.30 mm/s2 is four. Below 1e-5 mm needs
-// three digits, so it goes scientific -- as does above 1e6, which keeps the whole
-// ladder inside the 32-char buffers every call site passes. A NaN prints "-", not
-// "0": "no gravity" is a fact about a world and "could not be computed" is a bug in
-// this program, and the dossier must not print the first about the second.
+// A surface gravity: mm/s2 rungs below 0.1 m/s2 (fixed "%.2f" printed every
+// small moon as "0.00", which reads as no gravity), scientific below 1e-5 mm
+// (needs three digits) and above 1e6 (keeps the ladder inside the 32-char
+// buffers every call site passes). NaN prints "-" not "0": "no gravity" is a
+// fact about a world, "-" is a bug in this program.
 inline char *fmt_accel(double m_s2, char *buf, size_t n) {
     const double a = m_s2 < 0.0 ? -m_s2 : m_s2;
     if(!(a > 0.0))      { snprintf(buf, n, a == 0.0 ? "0 m/s2" : "-"); }

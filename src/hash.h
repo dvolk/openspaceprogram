@@ -1,21 +1,17 @@
 #pragma once
 
-// hash.h -- one FNV-1a 64-bit mixer. Byte at a time, so a value never depends on
-// endianness: that matters now that a hash is WRITTEN TO DISK (a save's part
-// geometry fingerprint, #456) and not just lived inside one process (the staging
-// table cache, staging.cpp).
+// hash.h -- one FNV-1a 64-bit mixer. Byte at a time, so a value never depends
+// on endianness: hashes are WRITTEN TO DISK (a save's part geometry fingerprint,
+// #456), not just lived inside one process.
 
 #include <cstdint>
 #include <string>
 
 namespace fnv {
 
-/* FNV-1a 64's offset basis, the canonical 14695981039346656037.
-   Anything already hashed with a different start is stale by definition: the
-   staging signature is a per-session cache key (nothing notices), and a part
-   geometry fingerprint is stamped into saves, so changing this is exactly what
-   shipdef.cpp's kGeomEpoch says a geometry-invalidator is for. Do not "fix" it
-   quietly. */
+/* FNV-1a 64's canonical offset basis. Part geometry fingerprints are stamped
+   into saves, so changing this is exactly what shipdef.cpp's kGeomEpoch says a
+   geometry-invalidator is for. Do not "fix" it quietly. */
 inline uint64_t start() { return 14695981039346656037ull; }
 
 // Eight mixes, low byte first.
@@ -26,10 +22,8 @@ inline void mix(uint64_t &h, uint64_t v) {
 }
 
 /* A double's exact bytes, in address order: the same value on the same file
-   means the same hash on any host, which mixDouble-by-way-of-uint64 would not
-   give (it mixes the integer's low byte first, and that is the high address on
-   a big-endian machine). Same order as `mix` on the little-endian hosts that
-   write today's saves, so this changes no stored value. */
+   hashes the same on any host (mixing via the uint64 would not). Same byte
+   order as `mix` on the little-endian hosts that write saves today. */
 inline void mixDouble(uint64_t &h, double d) {
     const unsigned char *b = reinterpret_cast<const unsigned char *>(&d);
     for(size_t i = 0; i < sizeof(d); i++) {
