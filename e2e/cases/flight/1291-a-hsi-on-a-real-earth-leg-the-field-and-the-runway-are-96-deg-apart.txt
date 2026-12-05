@@ -1,59 +1,30 @@
 NAME hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart
 CLAIM A hull flying toward Frankfurt from Heathrow gets an HSI card whose place mark rides the top index while its course line sits 96 deg away 653 km out, and whose ground track is read in the hull's own plane, so the dot sits beside the mark rather than degrees off it.
 KIND invariant
-# #1291, and the ticket is right on both counts. Four comments in this tree (src/hsi.h,
-# gameui.cpp twice) quote the same headline pair -- the approached end flown at **196.6** with
-# the field lying at **99.9**, 97 deg apart on the Heathrow -> Frankfurt leg -- and until this
-# case NOTHING in the test tree produced either number. Every HSI bed was Kerbin at KSC's lat
-# 0.34, where sin(lat) is 0.006 and the two frames a bearing can be taken in sit 0.002 deg
-# apart. A mark rebuilt from the deck's plane, or a designation taken in the wrong frame, kept
-# all of them green.
+# #1291: a hull flying from Heathrow to Frankfurt gets an HSI whose two marks sit 96 deg
+# apart -- the strip's LINE at 196.6, the place mark at 100.7 under the index, the hull
+# flying at 100. Four comments in this tree quote that headline pair and until this case
+# NOTHING in the test tree produced either number: every HSI bed was Kerbin at KSC's lat
+# 0.34, where the two frames a bearing can be taken in sit 0.002 deg apart, so a mark
+# rebuilt from the deck's plane kept every bed green. This bed is the latitude where
+# meridian convergence is real: a 653 km leg at lat 51.
 #
-# THE BED, and one correction to the ticket's own repro: its combo path is stale. The site
-# rows carry #1282's prefixes, so the click is `##Combo_00/[runway] Frankfurt`, and no
-# --ui-scroll is needed -- the combo opens tall enough that Frankfurt is at its own rect
-# (758,754-1017,772 in the --ui-list dump). Pasting the ticket's `##Combo_00/Frankfurt` gives
-# thirteen rows of `why=notarget`, which is how I know: that is what the first attempt printed.
-# The EXPECT on the window label below is what stops this failing quietly again -- a combo path
-# that lands on nothing still produces a perfectly shaped log full of refusals.
+# The bed, with one correction to the ticket's repro: the site rows carry #1282's prefixes,
+# so the click is `##Combo_00/[runway] Frankfurt` (the ticket's path gives thirteen rows of
+# why=notarget), --system must name solar_system.json (the default's 18 bodies have no
+# Earth), and 8000 m is the floor -- Earth's relief under this bed is 6531 m and the loader
+# refuses a lower flying-low. The EXPECT on the window label is what stops a stale combo
+# path failing quietly again.
 #
-# So: a hull in the air at 8000 m over Heathrow (lat 51.47, lon -0.4668), nose at 100,
-# Frankfurt picked. 653 km of England, France and Germany in between, at the latitude where
-# meridian convergence is real rather than a rounding. Why 8000 m: Earth's relief under this
-# bed is 6531 m, and the loader says so rather than letting a `flying-low` bed fly through the
-# mountains -- `error: alt 3000 m is under Earth's relief (6531 m above the datum)`. And the
-# system has to be named: the default is ksp_system, whose 18 bodies do not include Earth, so
-# forget --system and the run dies at `unknown body 'Earth'` and every CHECK below walks an
-# empty hsi list.
+# The vertical half is pinned as REFUSED (#1341), and the horizontal half refuses for the
+# end-designation's reason: at 653 km the card is asked to name a threshold on a difference
+# finer than the hair it already refuses to resolve. The raw above=/path= keep printing
+# because they measure the plane -- refusing the advice is not deleting the measurement.
 #
-# WHAT THE CARD SAYS ON EVERY MEASURED TICK, which is the point of the whole thing. The strip's
-# LINE is at 196.6, the place mark is at 100.7 -- and the hull is flying at 100, so the lozenge
-# sits under the index, at the top of the card, where the pilot is already looking. Two marks,
-# 96 deg apart, one of them answering "which way is the airport" and the other "which way would
-# a landing be flown". On Kerbin no bed can show both at once: flight/1243-b is straight in, so
-# its two answers ARE the same number, and flight/1286-a is 5.2 km to the side. Note the word
-# LINE: the ticket's headline pair is a heading, and a heading is a property of the whole strip.
-# Which END of it this hull would land on is a separate question, and 653 km out it has no
-# answer -- that is #1287, pinned with the localizer's below.
-#
-# THE VERTICAL HALF IS PINNED AS REFUSED, which is what #1341 changed. These rows used to read
-# `glide=-26294`, `cdig=-1.00`, `osgn=4` -- a hull at 8000 m, 25.6 km BELOW a runway's tangent
-# plane, bar pegged, four chevrons of emphasis about an error that does not exist. An authored
-# funnel is a plane laid through the threshold, and a plane tangent to a sphere stands off
-# rather than hugging it: 653 km out that plane is 33.5 km in the AIR. "25.6 km below the path"
-# was a report about where the plane left the ground, not about the hull. hsi.h's reach rule
-# answers while the plane's stand-off stays inside ONE full-scale deflection at this distance
-# -- `along * tan(kGlideCdiDeg)` -- which on the centreline crosses at 222 km on Earth and 21 km
-# on Kerbin, and a good deal sooner off to one side, since being to the side shrinks `along`
-# without shrinking the stand-off. Out here the axis is struck. The raw figures `above=-25609`,
-# `path=-62.94` still print, because they measure that plane and the plane is still the plane it
-# is; what stops printing is the advice built out of them. Every horizontal answer on the row is
-# still right, and this case still pins those.
-#
-# Not pinned here either, because tests/test_hsi.cpp reaches it better: that bearDeg is the
-# great circle's initial bearing, and the hull/deck frame gap in degrees. What this case buys
-# is that the gap is absent from a FIGURE THE GAME PRINTS -- see the trk pin, whose bound is
-# inside the ~7 deg the deck's plane would have added.
+# Not pinned here because tests/test_hsi.cpp reaches it better: bearDeg is the great
+# circle's initial bearing, and the hull/deck frame gap in degrees. What this case buys is
+# that the gap is absent from a FIGURE THE GAME PRINTS -- the trk pin's bound is inside the
+# ~7 deg the deck's plane would have added.
 ARGS --system res/systems/solar_system.json --hsi-log --time-accel 1 --timeout 8 --startship racer,res/ships/racer.json,Earth,flying-low,lat=51.47,lon=-0.4668,alt=8000,speed=90,heading=100
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
@@ -64,86 +35,72 @@ EXPECT [uilist] window="HSI" label="racer -> Frankfurt"
 EXPECT [uilist] window="Target" label="HSI"
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 CHECK all(r["pad"] == "Frankfurt" for r in hsi if r["why"] == "measured")
-# Range pins, not tick pins: the sim is not tick-reproducible at 2 Hz, and the hull is covering
-# ~113 m of the 653 km every second (clos= prints +116.7 falling to +112.8). Measured 653318.8
-# m at the first measured row and 652794.4 at the last.
+# Range pins, not tick pins: the sim is not tick-reproducible at 2 Hz, and the hull covers
+# ~113 m of the 653 km every second. Measured 653318.8 m at the first measured row, 652794.4
+# at the last.
 CHECK all(650000.0 < r["dist"] < 656000.0 for r in hsi if r["why"] == "measured")
-# The strip: its own heading. 196.6 on every tick, because a runway's heading is a property of
-# the runway (#1289 kept it in the deck's plane for exactly this reason). This is the figure the
-# four quoted comments call 196.6. Its DESIGNATION is a different matter -- it names an END, and
-# 653 km out there is no end to name; that law is pinned with the localizer's, below.
+# The strip's own heading: 196.6 on every tick, because a runway's heading is a property of
+# the runway (#1289 kept it in the deck's plane). Its DESIGNATION names an END, and 653 km out
+# there is no end to name -- that law is pinned with the localizer's, below.
 CHECK all(abs(r["hdg"] - 196.6) < 0.1 for r in hsi if r["why"] == "measured")
-# The place. 100.7 with the hull 1.5 km east of the named spot; 99.9 for a hull parked at the
-# Heathrow spawn the ticket quoted, which is why this is a band rather than a figure. The band
-# is 1.5 deg wide and the two marks are 96 apart, so it cannot hide the claim.
+# The place: 100.7 with the hull 1.5 km east of the named spot (99.9 for a hull parked at the
+# Heathrow spawn the ticket quoted -- hence a band). The band is 1.5 deg wide and the two
+# marks are 96 apart, so it cannot hide the claim.
 CHECK all(100.0 < r["bear"] < 101.5 for r in hsi if r["bear"] is not None)
 CHECK all(abs((r["bear"] - r["hdg"] + 180.0) % 360.0 - 180.0) > 90.0 for r in hsi if r["bear"] is not None)
-# The lozenge's pixels (#1253's rule: a case is blind to a mark it cannot read a pixel for).
-# On the ring at 0.86 of the card radius, and at the TOP: measured place=+2,-175 at rad=204, so
-# the mark sits 0.010 radii right of the vertical axis and 0.858 radii above the centre. rel =
-# bear - viewhdg = +0.6 deg, because the bed's heading was chosen to point at the field, and a
-# pilot flying at an airport 653 km away sees the airport mark under the index -- the one mark
-# on this card that answers the question a cross-country pilot is actually asking.
+# The lozenge's pixels (#1253's rule: a case is blind to a mark it cannot read a pixel
+# for): on the 0.86 ring at the TOP -- measured place=+2,-175 at rad=204, so 0.010 radii
+# right of vertical and 0.858 above centre. rel = bear - viewhdg = +0.6 deg because the bed's
+# heading points at the field: the one mark answering what a cross-country pilot asks.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
 CHECK all(abs(r["place"][0]) < 0.06 * r["rad"] and r["place"][1] < -0.80 * r["rad"] for r in hsi if r["place"] is not None)
-# The ground track, and the one pin here that has #1289 behind it. The bed asks heading 100 and
-# Earth's wind puts the hull's track at 97.3-97.4, so trk sits 2.7-2.8 deg off viewhdg and the
-# bound is 4.0. Read in the DECK's plane -- which is where this figure lived until #1289 -- it
-# lands ~7 deg round the other way, outside that bound: convergence on 653 km at lat 51, the
-# same ~7 deg tests/test_hsi.cpp pins in degrees. So this is the in-game half of that pin: a
-# regression that puts the dot back in the airport's frame goes red here, at the range where it
-# matters, on the figure the card actually plots its drift dot from.
+# The ground track, read in the HULL's plane: the bed asks heading 100, Earth's wind puts the
+# track at 97.3-97.4, so trk sits 2.7-2.8 off viewhdg inside a 4.0 bound. Read in the DECK's
+# plane it lands ~7 deg round the other way, outside that bound -- convergence on 653 km at
+# lat 51, the same ~7 deg tests/test_hsi.cpp pins in degrees. A regression that puts the dot
+# back in the airport's frame goes red here, at the range where it matters, on the figure the
+# card plots its drift dot from.
 CHECK all(r["trk"] is not None and abs(r["trk"] - r["viewhdg"]) < 4.0 for r in hsi if r["why"] == "measured")
-# And the two marks agree with each other where they should: a hull flying AT the field has its
-# drift dot beside the field's mark. Measured trk 97.3 against bear 100.7 -- 3.4 deg, which is
-# the wind's doing, not the frame's. The pixels say the same thing from the other direction:
-# place=+2,-175 against crab=-8,-159, 19 px apart on a 204 px rose.
+# And the two marks agree where they should: a hull flying AT the field has its drift dot
+# beside the field's mark -- trk 97.3 against bear 100.7, 3.4 deg, the wind's doing, not the
+# frame's. The pixels say the same: place=+2,-175 against crab=-8,-159, 19 px apart on a
+# 204 px rose.
 CHECK all(abs(r["trk"] - r["bear"]) < 5.0 for r in hsi if r["trk"] is not None and r["bear"] is not None)
 CHECK all((r["place"][0] - r["crab"][0]) ** 2 + (r["place"][1] - r["crab"][1]) ** 2 < (0.15 * r["rad"]) ** 2 for r in hsi if r["place"] is not None and r["crab"] is not None)
-# The localizer, REFUSED -- and this bed is the shape #1287 was filed for. The wedge is stated on
-# the law's own yardstick: `out`, the along-distance about the deck's CENTRE, is 13.5 km against a
-# range of 653.3 km -- 1.19 deg, and hsi::kEndChoiceDeg is 2 deg. (The row's own `along=` reads
-# 13.08 km because it is taken from the near threshold: 450 m shorter, Frankfurt's half-deck. That
-# gap is why hsi.h warns against re-deriving the wedge from a log figure -- I did, and got the edge
-# half a deck off.) So the card is being asked to name a threshold on a difference finer than the
-# hair it already refuses to resolve, and the sign that names one is exactly the thing #1287 caught
-# walking over mid-flight. These rows used to read `rwy=20`, `cdil=-1.00`, `latx=-61`, `osln=4`: a
-# bar pegged to one edge with four chevrons of emphasis, asking for the opposite correction the
-# instant the sign flipped. Now the bar, its latch and its chevrons all refuse, and the dash
-# follows the DRAW rather than the flag -- which is why latx= dashes alongside cdil=.
-# The off-course figure keeps printing at +88.85 on every tick, 44 full scales of it: that is what
-# the bar was built out of, and the row is not claiming the strip's ruler has gone anywhere, only
-# that its END has. Its SIGN is end-relative, exactly like across= -- that is the mechanism the
-# refusal exists for -- which is why this case pins latx=, the drawn pixel, and never the sign of
-# off=.
+# The localizer, REFUSED -- this bed is the shape #1287 was filed for. The wedge on the law's
+# own yardstick: `out`, the along-distance about the deck's CENTRE, is 13.5 km against a range
+# of 653.3 km -- 1.19 deg against kEndChoiceDeg's 2. (The row's along= reads 13.08 km from the
+# near threshold, 450 m shorter -- Frankfurt's half-deck -- which is why hsi.h warns against
+# re-deriving the wedge from a log figure.) These rows used to read rwy=20, cdil=-1.00,
+# latx=-61, osln=4: a bar pegged to one edge asking for the opposite correction the instant the
+# sign flipped. Now bar, latch and chevrons refuse, and the dash follows the DRAW. The
+# off-course figure keeps printing at +88.85, 44 full scales -- the row is not claiming the
+# strip's ruler went anywhere, only that its END has -- and off='s SIGN is end-relative like
+# across=, so this case pins latx=, the drawn pixel, and never the sign of off=.
 CHECK all(r["off"] > 85.0 and r["off"] < 92.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["end"] == "abeam" for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 0 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdil"] is None and r["latx"] is None for r in hsi if r["why"] == "measured")
 CHECK all(r["oslax"] is None and r["osln"] is None for r in hsi if r["why"] == "measured")
-# The vertical half, REFUSED rather than answered (#1341). Frankfurt authors a 3 deg funnel --
-# it is a RUNWAY, so funnel= is not "none" -- and the plane it authored stopped reaching this
-# hull a very long way back. Read as the ratio hsi.h uses: 13.1 km of along gives a full scale
-# of 13.1 * tan(1 deg) = 229 m, while the plane stands 33.5 km off the ground out here -- 146
-# of them. So the axis is struck: no glide=, no cdig=, no bar pixel, and no chevrons about a
-# 26 km error that is the plane's curvature rather than the hull's altitude. Before this the
-# same rows read `glide=-26294`, `cdig=-1.00`, `osgn=4`, which is the picture the ticket was
-# filed from.
+# The vertical half, REFUSED rather than answered (#1341): Frankfurt authors a 3 deg funnel --
+# it is a RUNWAY -- and the plane it authored stopped reaching this hull long ago: 13.1 km of
+# along gives a full scale of 229 m while the plane stands 33.5 km off the ground, 146 of them.
+# So the axis is struck: no glide=, no cdig=, no bar pixel, no chevrons about a 26 km "error"
+# that is the plane's curvature. Before, the rows read glide=-26294, cdig=-1.00, osgn=4 -- the
+# picture the ticket was filed from.
 CHECK all(r["funnel"] == "outofreach" for r in hsi if r["why"] == "measured")
 CHECK all(r["glide"] is None and r["cdig"] is None and r["glidy"] is None for r in hsi if r["why"] == "measured")
 CHECK all(r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
-# TWO REFUSALS THAT STAY TOLD APART. This bed now strikes both axes, and the row says which is
-# which in words rather than by the absence of a figure: funnel=outofreach for the vertical (a
-# plane that stopped reaching) and end=abeam for the horizontal (a strip with no nearer end). The
-# pair used to be one answered and one refused, and that combination is pinned where it still
-# happens -- flight/1286-a, 7.7 km out, where the localizer reads cdil=-1.00 / latx=-61 / osln=4
-# while cdig=/glidy=/osgn= dash under funnel=outofreach. If a later change sweeps both axes away
-# together, or answers an axis the card has struck, 1286-a goes red on the answer and this case
-# goes red on the refusal.
-# And the raw plane figures stay printed, because refusing the advice is not deleting the
-# measurement: measured above -25609.5 .. -25794.2 and path -62.94 .. -63.07 across the run's
-# 10 measured rows. A case reading those with funnel=outofreach knows what they are worth.
+# TWO REFUSALS THAT STAY TOLD APART: the row says which axis is which in words --
+# funnel=outofreach for the vertical, end=abeam for the horizontal. The pair used to be one
+# answered and one refused, and that combination is pinned where it still happens --
+# flight/1286-a, 7.7 km out. A change that sweeps both axes away together, or answers an axis
+# the card has struck, reddens 1286-a on the answer and this case on the refusal.
+#
+# The raw plane figures stay printed, because refusing the advice is not deleting the
+# measurement: measured above -25609.5..-25794.2 and path -62.94..-63.07 across the run's 10
+# measured rows. A case reading those with funnel=outofreach knows what they are worth.
 CHECK all(-26000.0 < r["above"] < -25000.0 and -64.0 < r["path"] < -62.0 for r in hsi if r["why"] == "measured")
 FORBID error:
 FORBID FAILED

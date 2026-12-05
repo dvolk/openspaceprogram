@@ -1,72 +1,29 @@
 NAME xr2-takes-off-and-holds-its-line
 CLAIM The XR-2 releases its brakes, rolls 21 s down the runway and leaves it at 130.4 m/s, and with its lever held at 0.4 it crests at 3016 m, holds an angle of attack inside 2.70..2.90 deg on every row from t=60 on, and GLIDES: its altitude swing over its second hundred seconds is 628 m and over its last 101 s 348 m while its mean falls 721 m, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine.
 KIND golden
-# WHERE THE ENVELOPE ACTUALLY IS (#1332). Two bars in this case went red and stayed red, so
-# #1332 asked which half was dishonest -- the envelope or the case. Bisected with this exact rig
-# (deterministic: --sim-steps, no wall clock), floor predicate min(alt) for t>=120 > 2000:
+# #1332's question, answered by bisect: two bars went red when wheel_travel went 0.15 -> 0.4 m
+# -- the hull rotates ON the deck before the deck lets go (AoA 1.70 -> 3.90 deg at t=8, 11 m/s
+# down by t=12, 430 m off the crest, everything downstream ~440 m lower), and the intake row
+# that broke the other CHECK is the same pose (JetA 0.000 -> 0.007 m2 at t=8.0, the nacelle
+# lifting out of the pod's shadow). The numbers were stale, not the physics.
 #
-#   first bad  7f395330  "A gentle landing stands on its nose strut, not over it" (#1254),
-#                        which authored wheel_travel 0.15 -> 0.4 m
-#   last good  4a028ce2  (its parent)          min after t=120: 2390.9 m, crest 3416.4 m
-#   7f395330                                   min after t=120: 1923.1 m, crest 2985.4 m
-#   master                                     min 1952.7 m at t=400.0, crest 3016.3 m at t=112
-#                                            (tmp/night14/bisect1332.log)
 #
-# The mechanism is in the ground roll, in one row each side of the change: at t=8 the hull sits
-# at AoA 1.70 deg before and 3.90 deg after -- with 0.4 m of strut it rotates ON the deck before
-# the deck lets go -- and at t=12 it is 102.3 m/s before and 90.9 m/s after, off the deck at
-# t=20 before and t=22 after. Airspeed at rotation is what buys the climb, so 11 m/s at t=12 is
-# 430 m at the crest, and everything downstream rides ~440 m lower. The intake row that broke the
-# other CHECK is the same nose-high attitude: JetA is 0.000 on all 400 rows before, and 0.007
-# m2 at exactly t=8.0 after, the row where the nacelle lifts out of the pod's shadow.
+# What is NOT settled: at lever 0.4 this hull does not hold altitude -- the swing decays but
+# the mean falls ~350 m per hundred seconds over 1200 s and the hull is on the ground by
+# t~950. The engine law explains it: implied lever exactly 0.400, 30.1 kN at 2.97 km against
+# ~39.3 kN of weight -- a 0.35 m2 mouth at 40% is near-weight thrust only near the sea. The
+# filed FormCp diagnosis was wrong on both counts: the +0.68 m static margin wins on every
+# row, and what is actually bad is the THROTTLE, not the trim -- at the default lever the hull
+# (and the whole spaceplane class) yo-yos 2.5 km, sweeping the trim does not reach it, and
+# only the lever fixes it. The envelope decision -- mouth area, hull drag, or the expectation
+# that a 4 t spaceplane should loiter at all -- stays open. The pins are deliberately in two
+# halves: a CHECK on the shrinking swing alone passes a gliding hull, one on the floor alone
+# passes a hull that settles then falls.
 #
-# So the numbers were stale, not the physics, and they are re-pinned here. What is NOT settled is
-# the thing the two bars were pointing at: this hull at lever 0.4 does not hold altitude. Over
-# 1200 s at the same lever (tmp/night14/xr2_long.log) the swing decays but the MEAN falls ~350 m
-# every hundred seconds -- 2835, 2483, 2122, 1784, 1453, 1133, 828, 533 -- and the hull is back
-# on the ground by t~950 s. The engine law explains it: the implied lever is exactly 0.400 on
-# every row, so thrust is 30.1 kN at 2.97 km, 33.3 kN at 1.95 km, 38.8 kN at 376 m against
-# ~39.3 kN of weight. A 0.35 m2 mouth at 40% is near-weight thrust only near the sea, so the
-# hull trades height for speed all the way down. Levers 0.5/0.6/0.7 are worse, not better (they
-# end the 1200 s run at AoA 17.5, -168 and +128..175 -- tumbling, not flying); lever 1.0 crests
-# ~3.4 km and is back at 1.5 km by t=1200. #1332 stays open on the decision -- mouth area, hull
-# drag (Cd 0.44 x 5.6 m2), or the shipped expectation that a 4 t spaceplane should loiter at all.
-# WHY THIS CASE EXISTS. #1236 filed the XR-2 as a hull that "dives, climbs 5 km and nearly
-# stalls instead of flying level", blamed FormCp = +2.6..+3.7 m (the along-flow push landing
-# metres in FRONT of the balance point, the #1203 shape) and asked for trim or shape to fix
-# it. Measured here with the engine actually running, that diagnosis is wrong on both counts
-# and this case is the bar the corrected one needs:
-#
-#   THE SWING DECAYS; THE MEAN DOES NOT. The phugoid's amplitude decays monotonically -- the
-#   altitude band over everything from t=60 on is 1026 m, from t=200 on 723 m, from t=300 on
-#   382 m -- and that is the fact that first read as "settles". Over 1200 s it is only half a
-#   fact: the hull holds a steady ~3.5 m/s descent with that decaying wobble riding on it, so
-#   the band shrinks while the altitude does. The pins below are deliberately in two halves: one
-#   on the shrinking swing, one on the falling mean, because a CHECK on either alone passes a
-#   hull that settles OR a hull that glides. From the flying bed at the same lever it is tighter
-#   still (36 m of spread over the last minute at 7.7 km) -- the bed starts where the runway rig
-#   has not yet arrived. FormCp +3.3 m is real and it is not the blocker: the lift system's
-#   +0.68 m static margin wins on every row.
-#
-#   WHAT IS ACTUALLY BAD IS THE THROTTLE, NOT THE TRIM. At the spawn default (lever 1.0) the
-#   same hull has 105.0 kN of static thrust against 39.7 kN of weight -- T/W 2.65 -- and
-#   hands-off it yo-yos 2.5 km, from the runway or from the air, and the spaceplane (also one
-#   2 m jet, 4061 kg) yo-yos 2.5 km too, so it is the class, not this airframe. Sweeping the
-#   authored elevator trim 4/8/12/16/18 changes that band by at most 500 m and puts the hull
-#   in the ground at some settings (trim 4 dives through the deck; trim 8 at lever 0.6 ends
-#   up, down and underground), so neither of #1236's fix ideas -- mass forward, real trim --
-#   reaches it. Engine/hull matching is its own decision and its own ticket; the lever does
-#   fix it (band 333 m for the spaceplane at 0.4, 382 m here), which is why the sane setting
-#   is what deserves pinning while #1236 stays open on the full-lever case.
-#
-# THE RIG, because three measurements in a row were wrong without it. Brakes latch on at
-# spawn, so O has to be pressed or nothing ever moves (measured: v 0.00 for 400 s). Thrust is
-# a HELD command: the engine burns only while ShipCmd(Thrust) is being sent, so a --sim-press
-# window that closes mid-flight turns every later row into a glide -- which is exactly how a
-# 90 s press read as a "4.8 km limit cycle" and a 0.5 s one as "cannot hold level flight at
-# 0.3 throttle". T is therefore held past the end of the run. R/F move the lever at 0.6 per
-# second from its 1.0 default, so one 1 s F press lands it on 0.4004 (the rows below read
-# 0.11% off the 0.4 law at t=4 s).
+# THE RIG, because three measurements in a row were wrong without it: brakes latch at spawn
+# (O must be pressed); thrust is a HELD command -- the engine burns only while ShipCmd is
+# being sent, so T is held past the end of the run; R/F move the lever 0.6 per second, so a
+# 1 s F press lands on 0.4004.
 ARGS --time-accel 1 --startship xr2,res/ships/xr2.json,Kerbin,pad,ksc_runway
 ARGS --sim-steps 24000 --drag-log --drain-log --mass-log --no-paint
 ARGS --sim-press 500,0,O
@@ -79,88 +36,65 @@ EXPECT [mass]
 # or half-parsed list is true (#653).
 CHECK len(drag) >= 380
 CHECK len(drainlog) >= 760
-# THE ROLL. The hull starts on the deck at rest and the deck run is short: about twenty
-# one-second rows below 300 m, the last of them at ~130 m/s of air. Both halves matter -- a
-# hull that lifts off at 40 m/s is a wheel-walk and one that needs 200 m/s has no runway -- so
-# the window is on the rotation speed, not just on "it got up".
+# THE ROLL: the deck run is short -- about twenty one-second rows below 300 m, the last at
+# ~130 m/s of air. Both halves matter: a hull that lifts off at 40 m/s is a wheel-walk, one
+# that needs 200 m/s has no runway -- so the window is on the rotation speed, not "got up".
 CHECK all(d["v"] < 1.0 for d in drag if d["t"] <= 1)
-# A band, not an equality. The count is how many 1 s log ticks land before the hull has
-# climbed through 300 m, so it reads a log-tick boundary rather than a law: #1219's hinge
-# delay moved the rotation instant by ~0.1 s and 20 became 19, with the t=19 row at 277.9 m
-# and the next tick already over the line. What the check is for is two lines down -- a deck
-# run of ~20 s that rotates at ~130 m/s.
+# A band, not an equality: the count reads a log-tick boundary rather than a law (a hinge-
+# delay change once moved rotation ~0.1 s and 20 became 19). What the check is for is two
+# lines down -- a ~20 s deck run that rotates at ~130 m/s.
 CHECK 18 <= len([d for d in drag if d["alt_asl"] < 300 and d["t"] < 60]) <= 22
 CHECK 125 < max(d["v"] for d in drag if d["alt_asl"] < 300) < 140
-# THE LAW AT A SET LEVER (#1206). --drag-log prints one row per second and --drain-log one
-# per half second, so drainlog[1::2] carries drag[i]'s own second. Rows before t=4 are
-# excluded because the F press is still ramping there (t=2 reads the 1.0 default). What the
-# sim arms must be lever x 1/2 rho A (v_e^2 - v^2) for the authored 0.35 m2 mouth -- and this
-# is the only case that runs the jet PART-OPEN: every other jet pin runs the lever at its
-# 1.0 default, so a lever that ignored the throttle would pass all of them.
+# THE LAW AT A SET LEVER: drainlog[1::2] carries drag[i]'s own second; rows before t=4 are
+# excluded (the F press is still ramping). What the sim arms must be lever x 1/2 rho A
+# (v_e^2 - v^2) for the authored 0.35 m2 mouth (v_e 700 m/s) -- and this is the only case
+# running the jet PART-OPEN: a lever that ignored the throttle would pass every full-lever
+# pin and fails here.
 CHECK all(abs(x["thrust"] - 0.4*0.5*d["rho"]*0.35*(490000.0 - d["v"]*d["v"])) < 0.025*x["thrust"] for d,x in zip(drag, drainlog[1::2]) if d["t"] >= 4)
-# HOLDS A LINE. Over the last hundred seconds the hull's altitude swings 348 m and its speed
-# 137.5..142.6 m/s at Mach 0.43 -- a phugoid riding on a glide, not the 2.5 km yo-yo #1236
-# describes. 450 m leaves room for an aero change of a few percent and still reddens anything
-# like the full-lever band. The two windows also pin the DAMPING, which is the part of the claim
-# the flat band alone would not: measured 627.6 m across t=60..120 against 347.7 m across
-# t=300..400, so the first window swings nearly twice the last.
+# HOLDS A LINE: over the last hundred seconds the altitude swings 348 m at Mach 0.43 -- a
+# phugoid riding on a glide, not the 2.5 km yo-yo. 450 m leaves room for an aero change of a
+# few percent and still reddens anything like the full-lever band. The two windows also pin
+# the DAMPING: 627.6 m across t=60..120 against 347.7 m across t=300..400.
 CHECK max(d["alt_asl"] for d in drag if d["t"] >= 300) - min(d["alt_asl"] for d in drag if d["t"] >= 300) < 450
 CHECK (max(d["alt_asl"] for d in drag if 60 <= d["t"] < 120) - min(d["alt_asl"] for d in drag if 60 <= d["t"] < 120)) > 600
 CHECK max(d["alt_asl"] for d in drag if d["t"] >= 300) - min(d["alt_asl"] for d in drag if d["t"] >= 300) < max(d["alt_asl"] for d in drag if 60 <= d["t"] < 120) - min(d["alt_asl"] for d in drag if 60 <= d["t"] < 120)
 # And it is FLYING while it does that: never stalled (the authored trim holds alpha at
-# 2.70..2.90 deg through the whole arc, so the wing is nowhere near its stall angle), never
-# near the 700 m/s nozzle wall the engine stops at, and still above the deck at the end of the
-# window.
+# 2.70..2.90 deg, nowhere near the stall angle), never near the 700 m/s nozzle wall, still
+# above the deck at the end of the window.
 CHECK all(2.4 < d["aoa"] < 3.3 for d in drag if d["t"] >= 60)
 CHECK max(d["mach"] for d in drag) < 0.55
-# The floor moved 2000 -> 1900 deliberately, and #1254 is why: authored wheel_travel 0.15 ->
-# 0.4 m lets the hull rotate on its struts while the deck still holds it (AoA 1.70 -> 3.90 deg
-# at t=8), which costs 11.4 m/s by t=12 and 430 m at the crest. Measured here: 1952.7 m at
-# t=400.0, the lowest row of the whole window because the hull is descending (see the next
-# CHECK), not because a phugoid bottomed out. 1900 is 53 m under the measurement: enough room
-# for an aero change of a few percent, still tight enough that a hull which cannot clear the
-# deck after rotation reddens it.
+# The floor moved 2000 -> 1900 deliberately, and #1254 is why: the taller struts rotate the
+# hull on the deck while it still holds (see the header). Measured 1952.7 m at t=400 -- the
+# lowest row of the window because the hull is descending, not because a phugoid bottomed
+# out. 1900 is 53 m under the measurement: room for a few percent of aero change, still
+# tight enough that a hull which cannot clear the deck after rotation reddens it.
 CHECK min(d["alt_asl"] for d in drag if d["t"] >= 120) > 1900
-# THE OTHER HALF OF "SETTLES". The swing shrinks (above) AND the mean falls: the mean of
-# t=150..200 is 2753.6 m and of t=350..400 it is 2033.1 m, so the hull loses 721 m in 200 s at
-# a constant AoA and a constant ~140 m/s -- a steady 3.6 m/s glide, which over 1200 s puts it
-# back on the ground (#1332, tmp/night14/xr2_long.log). A CHECK on the shrinking swing alone
-# passes a hull that glides; a CHECK on the altitude floor alone passes a hull that settles once
-# and then falls. Both together are the honest statement of what this pairing does, and if
-# #1332 ever decides the XR-2 should loiter, THIS is the CHECK that goes red first -- which is
-# the point of pinning the descent rather than only the trough.
-# And to keep #1254 blameless about it: the same two windows at 4a028ce2, the last commit whose
-# floor held, measure 3237.4 and 2494.2, a drop of 743.1 m. The glide was never new -- this case
-# had a CHECK on the swing and a CHECK on the trough and none on the mean, so "SETTLES" survived
-# four years of months in the log line without anything reading it.
+# THE OTHER HALF OF "SETTLES": the swing shrinks (above) AND the mean falls -- 2753.6 m at
+# t=150..200 against 2033.1 at t=350..400, a steady 3.6 m/s glide at constant AoA and ~140
+# m/s (band 500..950 m over 200 s; measured 721). The glide was never new -- the same two
+# windows at the pre-strut commit measured a 743.1 m drop -- but nothing read the mean until
+# now. If the envelope issue ever decides the XR-2 should loiter, THIS is the CHECK that goes
+# red first.
 CHECK (lambda m1,m2: 500 < m1 - m2 and m1 - m2 < 950)((lambda lo,hi: sum(d["alt_asl"] for d in drag if lo <= d["t"] < hi)/len([d for d in drag if lo <= d["t"] < hi]))(150,200),(lambda lo,hi: sum(d["alt_asl"] for d in drag if lo <= d["t"] < hi)/len([d for d in drag if lo <= d["t"] < hi]))(350,401))
-# Its teeth, measured on the same rig with only the lever press changed (one 1 s F press is
-# 0.6 of travel; 500 ms is 0.7, 1250 ms is 0.5; no F press is the 1.0 default):
-#   lever 0.5  mean 1256.1 -> 665.7, drop 590.5   GREEN
-#   lever 0.7  mean 1969.4 -> 1518.3, drop 451.1  RED (under 500 -- a hull that nearly holds)
-#   lever 1.0  mean 2226.9 -> 3181.8, drop -954.9 RED (the mean RISES: climbing, not gliding)
-# So the CHECK is not satisfied "whatever the sim does at 400 s": it picks out this pairing's
-# steady descent and reddens on either side of it. tmp/night14/xr2_lev{0.5,0.7,1.0}.log
-# The floor is 115, not 120: with #1219's hinge delay in the trim loop the bottom of the
-# phugoid measured 119.7 m/s (129.0 before the hinge), i.e. the old floor sat on the measured
-# minimum. 115 keeps the check's teeth -- a hull that trades speed for altitude the way a
-# stalled plate does drops far below it -- without reddening on a tenth of a m/s.
+# Its teeth, measured with only the lever press changed (1 s of F is 0.6 of travel): lever
+# 0.5 drops 590.5 GREEN, 0.7 drops 451.1 RED (under 500 -- a hull that nearly holds), 1.0
+# RISES -954.9 RED (climbing, not gliding) -- the CHECK picks out this pairing's steady
+# descent and reddens on either side of it. The floor is 115, not 120: with the hinge delay
+# in the trim loop the phugoid bottom measured 119.7 m/s (129.0 before), i.e. the old floor
+# sat ON the measured minimum; 115 keeps the teeth without reddening on a tenth of a m/s.
 CHECK all(115 < d["v"] < 160 for d in drag if d["t"] >= 120)
-# THE VAB's static margin, carried from the roll through the climb: +0.68..+0.71 m. The row
-# that dashes it is the one at rest on the deck (alt 251.5 m), where there is no flow to
-# measure a lifting system against.
+# The VAB's static margin, carried from the roll through the climb: +0.68..+0.71 m. The row
+# that dashes it is the one at rest on the deck, where there is no flow to measure against.
 CHECK all(0.66 < d["sm"] < 0.73 for d in drag if d.get("sm") is not None)
-# THE MOUTH THE AIR CAN REACH (#1207), pinned on the runway rig rather than the bed: the
-# nacelle sits behind pod, tanks and nose the whole time, so the exposure column reads 0.00
-# even as the hull rotates and climbs. This is the number an inlet bill would have to move,
-# and the 41 kN the rows above pin is metered against the whole authored mouth regardless.
-# In flight that stays exactly true: every row from the moment the deck lets go is 0.000.
+# THE MOUTH THE AIR CAN REACH (#1207), pinned on the runway rig: the nacelle sits behind pod,
+# tanks and nose the whole time, so the exposure column reads 0.00 even as the hull rotates
+# and climbs -- the number an inlet bill would have to move, while the 41 kN above is metered
+# against the whole authored mouth regardless. In flight every row from deck-release on is
+# 0.000.
 CHECK all(d.get("jetA") == 0.0 for d in drag if d["t"] >= 10)
-# One row in 400 is not zero, and it is worth its own CHECK rather than a widened threshold,
-# because it is a fact about the pose and not noise: at t=8.0 s, still on the deck, the hull
-# sits at AoA 3.90 deg (1.70 deg before #1254's strut travel went 0.15 -> 0.4 m) and the nacelle
-# lifts out of the pod's shadow for 0.007 m2 -- 2% of the mouth. Before that commit the column
-# read 0.000 on all 400 rows, so the row IS the taller-strut rotation, visible from the intake.
+# One row in 400 is not zero, and it is a fact about the pose, not noise: at t=8.0 s, still on
+# the deck at AoA 3.90 (1.70 before #1254's strut travel went 0.15 -> 0.4 m), the nacelle
+# lifts out of the pod's shadow for 0.007 m2 -- 2% of the mouth.
 CHECK len([d for d in drag if d.get("jetA", 0.0) > 0]) == 1 and 0.0 < max(d["jetA"] for d in drag if d.get("jetA", 0.0) > 0) <= 0.02
 # The hull those numbers are quoted for: 27 parts, 4044.24 kg with both tanks full, no crew.
 CHECK any(m["ship"] == "xr2" and m["parts"] == 27 and abs(m["mass"] - 4044.24) < 1.0 for m in mass)

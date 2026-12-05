@@ -2,71 +2,53 @@ NAME a-17-megametre-leg-is-measured-over-the-ground-not-through-the-planet
 CLAIM A leg long enough for the straight line to the field to run under the surface carries two ranges on one row, shows the ground one, and counts an ETA in the hours the flight takes rather than the hours the chord implies.
 KIND invariant
 # #1285 is a player's complaint: "HSI distance for heathrow -> sydney: 12.4 Mn. Google maps
-# says 16900 km. use haversine distance?" They were right, and the number was not off by a
-# rounding -- Read::dist is glm::length(hullPos - ref), a straight line, and between two
-# ground points a straight line goes through the planet. Heathrow (lat 51.3726, lon -0.4375)
-# and Sydney (-33.8732, 151.1036) stand 153.01 deg of central angle apart, so on the shipped
-# Earth's 6,371 km radius the arc is 6371000 * 153.01 * pi/180 = 17,013.7 km while the chord
-# is about 2 * 6377600 * sin(76.505 deg) = 12,393 km -- the 12.4 Mm the player read, 27 %
-# short of the figure they expected. This bed puts a hull at the first field and points it at
-# the second, and the row now says both: dist=12396504.6 (the line, still what the wedge and
-# the tangent-plane reach test want) and arc=17013491.5 (the ground). What the corner PAINTS
-# is one of them, and the row carries that string too: disttxt="17.0 Mm" is what the card drew,
-# so the choice is witnessed rather than inferred -- the line would have drawn "12.4 Mm", the
-# number this ticket is about. The hand-computed figures land within 0.03 % of the row's --
-# the residual is the terrain under each field and a central angle quoted to two decimals --
-# and the ratio 1.3724 is the same on all thirteen rows, which is geometry rather than
-# anything the flight can move.
-#   The ETA was the half nobody thought to check. #1347 shipped it as the distance over the
-# rate that distance shrinks, and at 153 deg that was 12.40 Mm over the 69.21 m/s the CHORD
-# closes at on the first row -- an arrival 179,114 s (49.8 h) out for a leg that at 230 m/s
-# takes 20.5 h. The chord closes at a third of the ship's speed because it dips under the
-# planet, so the old corner was wrong by the same 27 % as the distance and in the same
-# direction. The fix pairs each range with the rate OF that range: gclo=+237.90 is the ground
-# rate, and the corner printed eta=71516.4 s, 19.9 h, against the 20.5 h the leg takes at a
-# constant 230 m/s. gclo is not the airspeed and should not be read as one: speed= is through
-# the AIR, Earth authors east 5 m/s at the surface rising to 40 m/s at 11 km (26.0 at this
-# bed's 6.6 km), which puts the hull over the ground at 253.0 m/s -- and the closure along the
-# great circle sits under that because the bed holds the INITIAL bearing of 60.67 deg while the
-# bearing to Sydney keeps turning east as the hull advances. That is also why the corner drifts:
-# gclo falls +237.90 -> +192.60 m/s across the thirteen rows (t=1.5 s to t=7.6 s) and eta rises
-# 71,516 -> 88,328 s, i.e. 19:51 to 00:32+1 on the card's clock, while the chord's answer falls
-# 179,114 -> 115,086 s. The CHECKs therefore hold the new figure as a ratio (0.3 to 0.95 of the
-# chord's answer, measured 0.40 to 0.77) rather than as one number, and the day suffix on the
-# last two rows is 1347-b's law, not this case's.
-#   One thing this bed CANNOT see, stated so nobody assumes it covered: the arc's rate has two
-# terms in measure() -- the hull's, scaled by deckR/hullR, and the DECK's own motion, which
-# rides unscaled because it already lives on the sphere the arc is written on. Every bed in this
-# family targets a strip bolted to the ground, where hsi.cpp leaves Runway::vel at 0 and only
-# the hull's term runs. The deck's term is pinned in tests/test_hsi.cpp instead, against the
-# definition (diffing the arc the instrument reports): on a 600 km body with an 86.29 m/s
-# drifting deck that is +175.22 m/s flying in and +85.96 parked, where reading the drift through
-# the hull's direction -- the single-term version -- says +164.07 and +74.81, and a hull keeping
-# station over the platform reads exactly zero against the single-termer's phantom 11.1 m/s of
-# opening.
-#   What did NOT change is any approach, and that is deliberate: the arc is not the distance
-# to go when the hull is above the field (flight/1347-a's dive has 2.36 km of ground under it
-# and 6.17 km of sky to fly), so the card shows the LARGER of the two ranges -- the chord on
-# every landing, the ground past where the straight line stops being a route. On Earth the
-# two cross near 1000 km at airliner altitude, and they cross EQUAL, so there is no step in
-# the corner: solving R*theta = chord(theta, h) on the shipped Earth gives 406 km of ground
-# distance at 2 km up, 737 km at this bed's 6.6 km, and 951 km at 11 km. flight/1291-a's
-# 650 km Heathrow -> Frankfurt leg sits on the chord side of that, 650.2 km of line against
-# 650.0 km of ground, so its card says what it always said -- and 1347-a and 1347-b still show
-# dist=/clos= winning, which is why their arithmetic CHECKs select the pair from the row
-# instead of naming one.
-#   The direction half is already pinned (flight/1291-a, and #1290 for taking a bearing at the
-# hull), so this case only notes that bear=+60.7 -- the great circle's initial bearing, which
-# is where the bed points the hull -- survives the 17 Mm, and that the vertical half still
-# refuses out here: funnel=outofreach and no glide= on any row, so the arc is a nav figure
-# and not a claim that a 3 deg path reaches across a quarter of a planet.
-#   What this bed kills, measured by mutating the shipped code and re-running it: the card
-# printing h.dist instead of the shown range reddens the disttxt CHECKs; the ETA dividing the
-# arc by the chord's rate reddens the tie, the ratio and the hours CHECKs; arcLonger() stuck
-# false reddens this case and six unit checks. The OPPOSITE swap -- eta always on the ground
-# pair -- is invisible HERE, because this bed is already in the ground regime; tests/test_hsi.cpp
-# kills it with its 30 s and 33.541 s rows and flight/1347-a kills it with its tie, which is why
-# those two stayed arithmetic instead of becoming prose about a number they cannot see.
+# says 16900 km." They were right, and the number was not off by a rounding -- Read::dist is
+# glm::length(hullPos - ref), a straight line, and between two ground points a straight line
+# goes through the planet: 153.01 deg of central angle is 17,013.7 km of arc on the shipped
+# Earth's 6,371 km radius and 12,393 km of chord, 27 % short. This bed puts a hull at the
+# first field and points it at the second, and the row says both -- dist= (the line, still
+# what the wedge and the tangent-plane reach test want) and arc= (the ground) -- and what the
+# corner PAINTS, disttxt="17.0 Mm", is witnessed rather than inferred: the line would have
+# drawn "12.4 Mm", the number this ticket is about. Hand-computed figures land within 0.03 %
+# of the row's, and the ratio 1.3724 is the same on all thirteen rows: geometry, not flight.
+#
+# The ETA was the half nobody thought to check: #1347 shipped it as the distance over the rate
+# that distance shrinks, and at 153 deg that was the chord's 69.21 m/s -- 179,114 s (49.8 h)
+# for a leg that at 230 m/s takes 20.5 h. The chord closes at a third of the ship's speed
+# because it dips under the planet, so the old corner was wrong by the same 27 %. The fix
+# pairs each range with the rate OF that range: gclo=+237.90 m/s of ground closure,
+# eta=71,516 s = 19.9 h. gclo is not the airspeed: speed= is through the AIR (Earth authors
+# east 5 m/s rising to 40 at 11 km, 26.0 here -- the hull over the ground at 253.0 m/s) and
+# the closure sits under that because the bed holds the INITIAL bearing while the bearing to
+# Sydney keeps turning east. The corner drifts (gclo +237.90 -> +192.60, eta 71,516 ->
+# 88,328 s, the chord's answer falling 179,114 -> 115,086), so the CHECKs hold the new figure
+# as a ratio of the chord's answer (0.3 to 0.95, measured 0.40 to 0.77), not one number; the
+# day suffix on the last two rows is 1347-b's law, not this case's.
+# One thing this bed CANNOT see: the arc's rate has two terms in measure() -- the hull's,
+# scaled by deckR/hullR, and the DECK's own motion, which rides unscaled. Every bed here
+# targets a strip bolted to the ground (Runway::vel stays 0), so the deck's term is pinned in
+# tests/test_hsi.cpp against the definition: on a 600 km body with an 86.29 m/s drifting deck
+# the arc says +175.22 flying in / +85.96 parked, the single-termer +164.07 / +74.81, and a
+# hull keeping station reads zero against the single-termer's phantom 11.1 m/s.
+#
+# What did NOT change is any approach, deliberately: above the field the arc is not the
+# distance to go (1347-a's dive has 2.36 km of ground and 6.17 km of sky to fly), so the card
+# shows the LARGER of the two ranges -- the chord on every landing, the ground past where the
+# straight line stops being a route. On Earth they cross near 1000 km at airliner altitude and
+# they cross EQUAL, so there is no step in the corner (406 km of ground distance at 2 km up,
+# 737 at this bed's 6.6 km, 951 at 11 km); 1291-a's 650 km leg sits on the chord side (650.2
+# vs 650.0), so its card says what it always said.
+#
+# The direction half is already pinned (flight/1291-a, #1290 for taking a bearing at the hull);
+# this case only notes that bear=+60.7 -- the initial great-circle bearing, where the bed points
+# the hull -- survives the 17 Mm, and that the vertical half still refuses (funnel=outofreach,
+# no glide=): the arc is a nav figure, not a claim that a 3 deg path reaches a quarter planet.
+#
+# What this bed kills, measured by mutating the shipped code: printing h.dist instead of the
+# shown range reddens the disttxt CHECKs; the ETA dividing the arc by the chord's rate reddens
+# the tie, the ratio and the hours CHECKs; arcLonger() stuck false reddens this case and six
+# unit checks. The OPPOSITE swap -- eta always on the ground pair -- is invisible HERE (this
+# bed is already in the ground regime); tests/test_hsi.cpp and flight/1347-a kill it.
 ARGS --system res/systems/solar_system.json --hsi-log --time-accel 1 --timeout 8 --startship racer,res/ships/racer.json,Earth,flying-low,lat=51.3726,lon=-0.4375,alt=6600,speed=230,heading=60.67
 ARGS --transfer-target "Sydney"
 ARGS --ui-click 1200,"Windows/Target"
@@ -102,8 +84,8 @@ CHECK all(60000 < r["eta"] < 110000 for r in hsi if r["why"] == "measured" and r
 # the ship's airspeed meter says it is spending, and out here those are very different sums.
 CHECK all(r["gclo"] > 150.0 and r["gclo"] < 260.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["closing"] < 120.0 for r in hsi if r["why"] == "measured")
-# The rose still points the way: 60.67 deg is the initial great-circle bearing from Heathrow
-# to Sydney, computed from the two airfields' lat/lon independently of this file, and the bed
+# The rose still points the way: 60.67 deg is the initial great-circle bearing from Heathrow to
+# Sydney, computed from the two airfields' lat/lon independently of this file, and the bed
 # points the hull at it.
 CHECK all(r["bear"] is not None and abs(r["bear"] - 60.7) < 1.0 for r in hsi if r["why"] == "measured")
 # The vertical half stays refused: an arc across a quarter of a planet is a nav figure, not a

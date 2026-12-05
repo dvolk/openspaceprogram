@@ -1,35 +1,22 @@
-# airDensity() used to answer VACUUM at or below a body's sea-level datum, and that
-# one answer took drag, lift and jet thrust off a hull together (#245). The datum is
-# radius + the authored sea_level (terrain.h). No shipped system authors a non-zero
-# sea_level, so there it is the bare radius -- and relief is SIGNED about the radius
-# (terragen.h:terrainRelief, whose noise floor is -amplitude/3) with only ocean_mode
-# "flat" clamping it, so Kerbin's sea beds sit under its datum and so do the valleys of
-# the DRY air bodies: Eve (amplitude 5000, rho0 1.7), Mars, Titan. Sub-datum flight was
-# never a future-authoring problem, and no test could see it.
-# e2e/fixtures/systems/245-kerbin-sea.json raises Kerbin's sea_level to 600 m, which
-# puts the space port itself 336 m UNDER the datum: alt_asl 263.8 -> -336.2 while
-# alt_agl stays 8.6, and bme flips to "ocean" (terragen.h: has_sea and alt <= 0 reads
-# as Ocean). This case parks the skiff there and asks what the air is. Before the fix
-# every [drag] row read rho=0.0, |F|=0.00 N, |L|=0.00 N and the jet printed
-# thrust=0.0N -- a plane at the densest point of the model's atmosphere, in vacuum.
-# --sim-steps, not --timeout: the hull's post-ignition tumble is chaotic, so a
-# wall-clock log gate samples it at a different phase each run (measured: the same ARGS
-# sampled max |F| 3.1 kN one way and 12.4 kN another). Logic-tick gating puts the rows
-# at t=1..15 s identically, run to run.
-# Tick gating fixes the SAMPLING PHASE, not the TRAJECTORY. This is a pad-start run, so
-# the ground the hull pushes off is built by the camera and handed back by worker threads
-# at machine-dependent times (#475), and whether that ground is under the hull at t=8
-# changes what the hull DOES. Eighteen runs of one binary with one ARGS list print THE SAME
-# FIRST SEVEN ROWS to the digit -- |F| = 8.19, 59.41, 177.58, 366.33, 731.78, 1341.60,
-# 1497.51 N -- and then split at the eighth: 11 runs climb on through 4286, 8235 ...
-# 19168.82 N and dive to -424.3 m at 78.64 m/s, while 7 collapse to 34, 17, 6, 0 N as the
-# hull settles at -345.0 m, max |v| 22.13 m/s. Same seven seconds, different flight: the
-# divergence is in the physics, not in when the log happened to sample it.
-# So the first 7 s of a pad start replay exactly and the 8th second is where the collider
-# set decides -- which is what #475 is for, and when it lands this case can be pinned row
-# by row instead. Until then every TRAJECTORY band is set from the mildest flight seen,
-# with room. The AIR bands (rho, T, p, a) are world facts and hold on all 18 flights,
-# which is what this case is actually about.
+# #245: airDensity() used to answer VACUUM at or below a body's sea-level datum, and that
+# one answer took drag, lift and jet thrust off a hull together. The datum is radius + the
+# authored sea_level, and relief is SIGNED about the radius, so Kerbin's sea beds and the
+# valleys of the dry-air bodies (Eve, Mars, Titan) sit under their datums -- sub-datum
+# flight was never a future-authoring problem. The fixture raises Kerbin's sea_level to
+# 600 m, putting the space port 336 m UNDER the datum (alt_asl -336.2 at alt_agl 8.6, bme
+# "ocean"); pre-fix, every row read rho=0.0, |F|=0.00, |L|=0.00 and thrust=0.0N -- a plane
+# at the densest point of the model's atmosphere, in vacuum.
+#
+# --sim-steps, not --timeout: the post-ignition tumble is chaotic, so a wall-clock log gate
+# samples it at a different phase each run (measured: max |F| 3.1 kN one way, 12.4 another).
+# Tick gating fixes the SAMPLING PHASE, not the TRAJECTORY -- this is a pad start, and the
+# ground is built by camera and handed back by worker threads at machine-dependent times
+# (#475). Eighteen runs of one binary print THE SAME FIRST SEVEN ROWS to the digit, then
+# split at the eighth: 11 climb through 19168.82 N and dive to -424.3 m at 78.64 m/s, 7
+# collapse to 0 N settling at -345.0 m (max |v| 22.13 m/s). So every TRAJECTORY band below
+# is set from the mildest flight seen, with room; the AIR bands (rho, T, p, a) are world
+# facts and hold on all 18 flights -- that is what this case is about. When #475 lands this
+# case can be pinned row by row instead.
 NAME air-below-datum
 CLAIM At or below a body's sea-level datum the air is its sea-level density, flat: a hull under the datum gets rho0, its drag, its lift and its jet thrust.
 KIND invariant
@@ -44,102 +31,70 @@ EXPECT [drag]
 CHECK len(drag) == 15
 CHECK len(drainlog) >= 15
 CHECK len(surf) == 15
-# THE WORLD: the space port sits under the datum on this fixture (it parks at alt_asl
-# 264.0 on the shipped Kerbin, whose datum is the bare radius). No row of this run gets
-# near the datum where the two laws nearly agree -- the highest altitude measured in 18
-# runs is -299.3 m, still 300 m under it -- so the band says < -100 rather than the -300
-# that one of those runs stepped over. These two are the only rows that describe the
-# WORLD rather than the air, and they are the two the pre-fix binary still passes.
+# THE WORLD: the port sits under the datum on this fixture; no row gets near the datum
+# where the two laws nearly agree (highest measured in 18 runs: -299.3 m), so the band says
+# < -100 rather than the -300 one run stepped over. These two rows describe the WORLD, not
+# the air -- pre-fix binaries pass them.
 CHECK all(s["alt_asl"] < -100.0 for s in surf)
 CHECK all(s["bme"] == "ocean" for s in surf)
-# THE LAW: rho == the datum density the authored 101,325 Pa resolves to, on every row,
-# and never ABOVE it. #739 moved which of the two the file states, so the number this
-# pins is now a computed one: 101,325 Pa through dry air's mix (0.028964958 kg/mol once
-# resolveMix normalizes the four fractions by their own total) at a 288.15 K datum is
-# 1.2250018 kg/m3, NOT the 1.225 an author used to type. Getting that figure wrong is
-# the whole reason the ceiling below is 1.2250018 + one print resolution rather than
-# 1.225 + 1e-9: the fixture's air genuinely sits ABOVE the old rounding now, and a
-# ceiling written against the rounding would be satisfied by luck: --drag-log prints
-# rho at %.5g, which strips the trailing zero and prints 1.225, so a pin of
-# `rho <= 1.225 + 1e-9` was true of the PRINT while the physics had walked past it.
-# Flat, not the profile continued downward. Since #686 Kerbin wears a level table, so the
-# thing being refused is level 0's lapse continued down: 1.265 kg/m3 at this hull's -336 m
-# and 1.276 at its -424 m (against 1.225 measured). On the pre-#686 exponential the same
-# extrapolation read 1.302 and 1.321, and 115 kg/m3 at the -25 km the unit test pins --
-# that part of the argument is the same whichever profile a body wears. The 1e-3 band is a
-# 0.08% tolerance, which rejects that 3% error here (thin on purpose relative to
-# tests/test_drag.cpp, which owns the deep case).
-# What this row can SEE: the print is 1.225, so its resolution is +/-5e-4 and any
-# tolerance tighter than that (5e-5 here) is only reachable by an error over ~0.04%.
-# A datum 1% wrong is 0.012 kg/m3, 240x wider than the band, and reddens; the tenth
-# digit of this density is owned by tests/test_scenarios.cpp, which pins the resolved
-# figure at 1e-9 rather than through a printf.
+# THE LAW: rho == the datum density the authored 101,325 Pa resolves to (1.2250018 kg/m3
+# through dry air's mix at a 288.15 K datum -- #739 moved which of the two the file
+# states), on every row and never ABOVE it. The ceiling is 1.2250018 + one print
+# resolution, not 1.225 + 1e-9: --drag-log prints rho at %.5g, which strips the trailing
+# zero, so a pin against the old rounding was true of the PRINT while the physics had
+# walked past it. Flat, not the profile continued downward -- what is refused is level 0's
+# lapse continued down: 1.265 at -336 m and 1.276 at -424 m against 1.225 measured (the
+# pre-level exponential read 1.302/1.321, and 115 kg/m3 at the -25 km the unit test pins).
+# The band rejects that 3% error and is thin on purpose relative to tests/test_drag.cpp,
+# which owns the deep case. What this row can SEE: the print is 1.225, so its resolution
+# is +/-5e-4; a datum 1% wrong is 0.012 kg/m3, 240x wider than the band, and reddens. The
+# tenth digit is owned by tests/test_scenarios.cpp at 1e-9, not through a printf.
 CHECK all(abs(d["rho"] - 1.2250018) < 5e-5 for d in drag)
 CHECK all(d["rho"] <= 1.2250018 + 5e-5 for d in drag)
-# IT PUSHES: 5.6 kN of fan thrust drives the hull through that air, and the bill
-# follows. The pre-fix law reads 0.00 N on every row, so these three floors are 0.00 vs
-# 1.5 kN+ measured, not 5 kN vs 19 kN: whether the hull keeps flying or settles at t=8 moves
-# max |F| over a 13x range and sum |F| over 28x (#475, numbers in the header). The travel
-# claim is relative to the run's own first row for the same reason -- 8.8 m deep on a run
-# that settles, 88 m on one that flies -- and it still goes red under the pre-fix law,
-# because a hull whose fan never lights never leaves the pad at all.
+# IT PUSHES: 5.6 kN of fan thrust drives the hull through that air. Pre-fix reads 0.00 N
+# on every row, so the floors are 0.00 vs 1.5 kN+ measured, not 5 kN vs 19 kN -- whether
+# the hull flies or settles at t=8 moves max |F| over 13x and sum over 28x (#475). The
+# travel claim is relative to the run's own first row for the same reason (8.8 m deep on a
+# settling run, 88 m on a flying one) and still goes red pre-fix: a hull whose fan never
+# lights never leaves the pad.
 CHECK max(d["F"] for d in drag) > 500.0
 CHECK sum(d["F"] for d in drag) > 1000.0
 CHECK max(d.get("L", 0.0) for d in drag) > 500.0
 CHECK abs(min(s["alt_asl"] for s in surf) - surf[0]["alt_asl"]) > 1.0
-# IT BREATHES: jetIntakeGate reads the air against the engine's rating intake
-# (constants.h:kAirSeaLevelDensity = 1.225 kg/m3), so the same answer starved the
-# engine. This fixture authors exactly that datum, and authors no composition so it gets
-# dry air's oxidizer: the gate is 1.0 here, and the air's oxygen leaves the 0.07 kg/s pump
-# alone. The r0.25h1 fan is rated 5625 N at full gate; at -336 m it runs at full gate. The
-# ram term is what makes the peak move with the flight -- 6571.6 N on the wild one,
-# 5946.7 N on the mild one -- so the floor sits under BOTH with room rather than
-# brushing the top of the rating.
+# IT BREATHES: jetIntakeGate reads the air against the rating intake (kAirSeaLevelDensity
+# = 1.225), so the same answer starved the engine. This fixture authors exactly that datum
+# and no composition, so the gate is 1.0 here and the r0.25h1 fan (rated 5625 N at full
+# gate) runs at full gate at -336 m. The ram term moves the peak with the flight -- 6571.6
+# N wild, 5946.7 N mild -- so the floor sits under BOTH with room, not brushing the rating.
 CHECK max(r["thrust"] for r in drainlog) > 4000.0
-# IT IS THE SAME AIR THE ATLAS PRINTS (#552 A3): --drag-log now carries the T/p/a the
-# body's authored profile states, through the same dragAtm seam the dossier uses, so the
-# two cannot mean different airs. Under this datum p is FLAT (the #618 call), so every
-# row reads the datum's own p0 beside T0 and the sound speed those two imply. Kerbin has
-# worn a level table since #686, so p0 is not rho0 g H at all: since #739 the fixture
-# AUTHORS p0 -- US76's own 101,325 Pa row -- and the loader resolves the density from it
-# (1.2250018 kg/m3, above the 1.225 the standard rounds that pair to). The printed row carries one decimal (T=288.1,
-# a=340.5), so the bands below are pinned to the PRINT: they redden if the datum moves,
-# not if the rounding does. Mach divides the AIR-relative speed at the COM, NOT the |v|=
-# this line prints -- that one is the FRAME speed, and on a spinning body the air itself
-# moves (#97). This hull never leaves Kerbin's rot frame, where the air is at rest, so on
-# this run the two are the same speed; they still read a little apart because |v|= is live
-# at print time while the air numbers are what the last aero pass left behind (t=1: |v|=0.64
-# against Mach 0.002 x 340.5 = 0.68 m/s). A surface's mach= is that ratio at its own
-# mount, so it lands within 0.001 of the hull's rather than equal to it -- and that spread
-# is the omega x r of a tumbling hull. The pad row reads 0.002; the post-ignition peak
-# depends on which flight the run gets (0.23 on this one), and either way this hull
-# nowhere approaches compressible flow. Before A3 none of this was measurable from the
-# harness at all: the only way to check it was to read the source.
-# Until #686 these three read 188.0 K / 66095 Pa / 275.0 m/s, because this fixture copied
-# the then-shipped Kerbin's one 5500 m scale height and the trio lock turns that into a
-# temperature. That is the trap in a fixture like this one: the fixture stayed green for
-# two days after #683 while the world it claims to copy moved under it.
+# IT IS THE SAME AIR THE ATLAS PRINTS (#552 A3): --drag-log carries the T/p/a the body's
+# authored profile states, through the same dragAtm seam the dossier uses, so the two
+# cannot mean different airs. Under this datum p is FLAT, so every row reads the datum's
+# own p0 beside T0 and the sound speed those imply; the fixture AUTHORS p0 -- US76's
+# 101,325 Pa row -- and the loader resolves the density from it. Bands are pinned to the
+# PRINT (T=288.1, a=340.5): they redden if the datum moves, not if the rounding does. Mach
+# divides the AIR-relative speed at the COM, NOT the |v|= this line prints -- that one is
+# FRAME speed, and on a spinning body the air itself moves; this hull never leaves the rot
+# frame, where the air is at rest, so the two read a little apart only because |v|= is
+# live at print time while the air numbers are what the last aero pass left behind. A
+# surface's mach= is the ratio at its own mount, within 0.001 of the hull's -- the spread
+# is the omega x r of a tumbling hull. Before A3 these read 188.0 K / 66095 Pa / 275.0 m/s
+# (the fixture copied the then-shipped one-scale-height Kerbin and the trio lock turned
+# that into a temperature -- it stayed green two days after the world moved under it), and
+# none of this was measurable from the harness at all.
 CHECK all(abs(d["airT"] - 288.1) < 0.05 for d in drag)
 CHECK all(abs(d["airP"] - 101325.0) < 1.0 for d in drag)
 CHECK all(abs(d["airA"] - 340.5) < 0.05 for d in drag)
 CHECK all(0.0 <= d["mach"] < 0.6 for d in drag)
-# Mach x a is the AIR-relative speed, so on a hull that never leaves its body's rot frame
-# it has to track the |v|= column on the same rows whatever the trajectory does: fastest
-# row 22.0 vs 22.1 m/s loaded, 78.6 vs 78.6 solo. Half a speed is enough headroom for the
-# tumble to shrink again without going red, and a Mach column that never woke up (0.000
-# all the way, or absent, as pre-A3) still goes red.
+# Mach x a is the AIR-relative speed, so on a hull that never leaves its rot frame it has
+# to track the |v|= column on the same rows whatever the trajectory does (fastest row 22.0
+# vs 22.1 m/s loaded, 78.6 vs 78.6 solo). Half a speed is headroom for the tumble to shrink
+# without going red, and a Mach column that never woke up still goes red.
 CHECK max(d["mach"] * d["airA"] for d in drag) > 0.5 * max(d["v"] for d in drag)
-# MUTATION: airDensity() back to `alt <= 0.0 -> 0.0` (the #245 law, with this fix's
-# vehicle.cpp early-out already gone, so drag.h is the whole question). Six checks go
-# red together -- rho, max |F|, sum |F|, |L|, thrust, and the travel, because with no
-# air the jet never lights and the hull never leaves the pad. The two WORLD checks stay
-# green: the datum, the biome and the pad's altitude never moved, only the air's answer
-# did. That is the shape this case is built to have.
-# tmp/aero/n245b_e2e_mut.log (mutant binary tmp/aero/osp_mut1).
-# That mutant predates the five A3 checks, so they are not in that count. Read off the
-# code rather than re-run: all five go red too, but not because the law moved the air
-# numbers -- with rho answering 0 the line takes its DASHED branch (the gate is
-# lastDragRho > 0), so the four keys are simply absent from the row. T/p/a themselves
-# are set above the density floor and would print unchanged if the row printed them at
-# all; max Mach goes red for the same indirect reason thrust does, because a hull whose
-# fan never lights never leaves the pad.
+# MUTATION: airDensity() back to `alt <= 0.0 -> 0.0` (the #245 law) -- six checks go red
+# together: rho, max |F|, sum |F|, |L|, thrust and the travel, because with no air the jet
+# never lights and the hull never leaves the pad. The two WORLD checks stay green: the
+# datum, the biome and the pad's altitude never moved, only the air's answer did. The five
+# A3 checks go red too, but indirectly: with rho answering 0 the row takes its DASHED
+# branch (gate lastDragRho > 0), so T/p/a are absent rather than wrong, and max Mach goes
+# red the way thrust does.

@@ -1,35 +1,29 @@
-# THE MIDDLE OF THE POINTING DIAL (#1126). #1124 shipped one number, rcs_attitude_frac,
-# that is supposed to cover four things at once: the readouts, the ask, the solve's bounds
-# and the kilograms of hydrazine. Its two ends are pinned. flight/1124-d pins 0 % -- no
-# torque, no gram, and a ring that is present-but-unallowed rather than absent -- and
-# flight/677 pins 100 % on this very fixture (138 N m, 0.056 kg/s). Three cases run the dial
-# at 50 % (1124-a, 1124-b, 1067-a) and NOT ONE OF THEM READS A SPEND COLUMN: they pin rows,
-# budgets and readouts. What the applier spends in the middle rested on one line,
+# THE MIDDLE OF THE POINTING DIAL (#1126). The dial's number is supposed to cover four
+# things at once -- the readouts, the ask, the solve's bounds and the kilograms of
+# hydrazine. Its two ends are pinned (0 % in flight/1124-d, a ring present-but-unallowed
+# rather than absent; 100 % -- 138 N m, 0.056 kg/s -- in flight/677 on this very fixture),
+# and three cases run the dial at 50 % (1124-a, 1124-b, 1067-a) while NOT ONE OF THEM READS
+# A SPEND COLUMN: they pin rows, budgets and readouts. What the applier spends in the middle
+# rested on one line: `assert(rset[i] <= a.rcs[i].limit * (1 + 1e-9))` -- a BOUND, not a
+# proportion (an applier anywhere under it passes), gone in any NDEBUG build -- an open
+# question whether that is true here.
 #
-#     assert(rset[i] <= a.rcs[i].limit * (1 + 1e-9))
-#
-# which is a BOUND, not a proportion -- an applier sitting anywhere under it passes -- and is
-# gone in any NDEBUG build (#1065 is the open question about whether that is true here).
-#
-# So: flight/677's fixture and press at 50 %, run with --sim-steps 720 rather than
-# --timeout 12 so the whole thing is step-identical (#472) -- six concurrent copies of these
-# ARGS print the same numbers to the last digit, and the case costs 0.5 s instead of 12.4.
-# Measured on the pristine binary at three dials (this case pins the middle row):
+# So: flight/677's fixture and press at 50 %, run with --sim-steps 720 rather than --timeout
+# 12 so the whole thing is step-identical -- six concurrent copies print the same numbers to
+# the last digit, and the case costs 0.5 s instead of 12.4. Measured on the pristine binary
+# at three dials (this case pins the middle row):
 #
 #   frac   peak |w| rad/s   slope d|w|/dt    max tau_spent   max hold ask   drain max   integral
 #   1.0    1.2589           2.0978           138 N m         12561 N m      0.056 kg/s  0.0895
 #   0.5    0.6296           1.0488           69 N m           6282 N m      0.028 kg/s  0.0450
 #   0.25   0.3149           0.5244            35 N m          3143 N m      0.014 kg/s  0.0225
 #
-# Everything halves: the torque, the propellant, and the ANGULAR ACCELERATION the pilot
-# feels (1.0488 = half of the 2.0978 that flight/1067-c pins at full authority). The 0.25 row
-# is prose, not a pin -- nothing below reads it.
-#
-# The slope is what gets pinned rather than the peak, because the slope IS the claim -- half
-# authority is a hull that picks up rate at half the pace -- and it is the figure that survives
-# the press timing: a wall-clock press release moves the peak (slope x hold), which is why 677
-# and 1067-c only dare pin bands on their ~1.05 and 2.098. The hull still stops dead (tail rows
-# print 0.000 kg/s and |w| 0.0000).
+# Everything halves: the torque, the propellant, and the ANGULAR ACCELERATION the pilot feels
+# (1.0488 = half of the 2.0978 flight/1067-c pins at full authority). The 0.25 row is prose,
+# not a pin. The slope is what gets pinned rather than the peak, because the slope IS the
+# claim -- half authority is a hull that picks up rate at half the pace -- and it survives
+# the press timing a wall-clock release would move (slope x hold): 677 and 1067-c only dare
+# pin bands on their ~1.05 and 2.098. The hull still stops dead (tail rows 0.000 kg/s, |w| 0.0000).
 #
 # The SHAPE is the other half of the claim -- the dial cuts the demand and caps the hardware,
 # it does not dim nozzles after the ask:
@@ -40,15 +34,14 @@
 # The tap's rows ask exactly what the dimmed rows ALLOW and spend all of it, because the
 # stick's demand is budgeted from the authority rows (#1130). The hold's rows ask 91x what
 # they get: kill-rot budgets from I*(-w)/h, so the demand towers while the dimmed ceiling
-# answers it. That is 1124-d's ask>0 / spent=0 reading at half height.
+# answers it -- 1124-d's ask>0 / spent=0 reading at half height.
 #
-# [steerlog] is on so the ratio is inside this one run rather than only across three cases:
-# rcs=138/69/69 is the live authority a law plans against and rcs_hw=276/138/138 is what the
-# ring is worth (1124-a's split, on this hull), and the spend below lands on the first of
-# them. The bill is read off --drain-log rather than [fuel] for the reason 677 spells out:
-# [fuel] prints one decimal and this maneuver costs under 0.1 kg -- at EVERY dial the tank
-# printed 78.0/78.0 from start to finish, so the fuel-pin shape the ticket suggested
-# (first-vs-last > 0.05) could not have been read here at all.
+# [steerlog] is on so the ratio is inside this one run: rcs=138/69/69 is the live authority
+# a law plans against and rcs_hw=276/138/138 what the ring is worth (1124-a's split, on this
+# hull), and the spend lands on the first. The bill is read off --drain-log rather than
+# [fuel] for the reason 677 spells out: [fuel] prints one decimal and this maneuver costs
+# under 0.1 kg -- at EVERY dial the tank printed 78.0/78.0 start to finish, so the fuel-pin
+# shape the ticket suggested could not have been read here at all.
 NAME half-dialed-ring-spends-half
 CLAIM At half pointing authority this ring spends half of what flight/677 spends at full on the same press: 69 N m of torque at 1.05 rad/s^2 and 0.028 kg/s of hydrazine (#1126).
 KIND invariant
@@ -66,9 +59,9 @@ CHECK len(slew) >= 15
 CHECK all(s["mode"] == "killrot" for s in slew if s["t"] > 6.0)
 CHECK sum(1 for s in slew if s["mode"] == "stick") >= 4
 # --- the dial is where the player left it, in every row. The live figure is what the spend
-# below has to match, so it is the one pinned row-by-row; the rcs_hw= figure is pinned by the
-# EXPECT above only, because its yaw print moves 138 -> 139 once the tap has burned fuel and
-# shifted the COM (0.7% of a 138 N m ring), and that is the geometry being honest, not a pin.
+# below has to match, so it is pinned row-by-row; rcs_hw= is pinned by the EXPECT above only,
+# because its yaw print moves 138 -> 139 once the tap has burned fuel and shifted the COM
+# (0.7% of a 138 N m ring) -- the geometry being honest, not a pin.
 CHECK all("att_lim=50%" in l and "rcs=138/69/69" in l for l in out.splitlines() if "[steerlog]" in l)
 # THE TAP SPENDS THE DIMMED CEILING, in full. Equality of the two columns is the point: the
 # ask was cut before it reached the ring, so nothing is left on the table. +-1 because both

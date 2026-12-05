@@ -1,55 +1,45 @@
 # THE OTHER HALF OF SHORTENING THE STRUT (#1158). 1158-a and 1158-b buy a smaller visible
 # float by cutting leg_travel from 0.4 to 0.15, and at the time the same number was the whole
-# landing stroke: compression is clamped to travel. This case lands on the shortened strut hard
-# enough to find out what that costs, because "it stands lower" is worthless if the hull then
-# bottoms out and tips. (#1166 has since un-welded the two, so the float no longer has to be
-# bought with stroke. #1254 then replaced the hard clamp at travel with a bump-stop BAND --
-# kStopStart 1.0, kStopMax 1.25, kStopScale 4.0 in src/wheel.h -- so spending the whole stroke is
-# now a stiffer buffer rather than a wall; what this case pins is still how much stroke a 6 m/s
+# landing stroke: compression is clamped to travel. This case lands on the shortened strut
+# hard enough to find out what that costs, because "it stands lower" is worthless if the hull
+# then bottoms out and tips. (#1166 un-welded float from stroke, and spending the whole stroke
+# is now a stiffer bump-stop band -- kStopStart 1.0, kStopMax 1.25, kStopScale 4.0 in
+# src/wheel.h -- rather than a wall; what this case pins is still how much stroke a 6 m/s
 # arrival spends.)
 #
-# Stage after 0.5 s, throttle for 500 ms (T; the keys are SIM-clocked under --sim-steps,
-# #472): the racer_legs hull reaches alt 12.0 m and comes back at 6.38 m/s (t=2.5). It does
-# not tip -- worst nose.z 0.9875 through the rebound -- and it settles (|w| under 0.026
-# after t=5, 0.0000 by the end, |v| 0.00 at the last row). That settling line is the part that
-# was RED: with the leg authored at leg_damp 8000 N s/m the hull still rocked at |w| 0.1423 at
-# t=5.2 and did not fall under the 0.05 band until t=5.4, with every footpad planted (11226 of
-# 11266 late [grndlog] rows carry Fn > 0, |Ft|/Fn mean 0.030, peak 0.902 against kGrip 0.9). The
-# rock is a TILT -- |wx| dominates, |wz| mean 0.0018 -- on a ~0.80 s period, and its envelope is
-# driven rather than ringing: successive peak ratios are 0.84 / 0.41 / 0.33, so no single damping
-# ratio describes it. #1257 raised leg_damp 8000 -> 10000 and the late peak is now 0.0255, green
-# inside the gate. What actually changed is the EXCITATION, not the decay: max |wx| after t=3.4 s
-# goes 0.2987 -> 0.0126. And the transient gets worse on the way -- peak |w| over the whole run
-# 0.4941 -> 0.6572 at warp 1, and 1.2274 -> 2.8957 at warp 4 -- which nothing in this file checks,
-# because every check below is at t > 5 or on compression. That asymmetry is #1266's, not this
-# case's; the numbers here are what it starts from. The honest cost, which this case does not paper over: peak compression is
-# 0.1440 of the 0.15 stroke, so a
-# 6 m/s arrival uses 96% of the landing stroke and leaves 6 mm before kStopStart -- the stop band
-# then runs on to 1.25 x travel = 0.1875 m. This line claimed 0.138 and "12 mm" for a while, which
-# was 4x too much slack; the pin near the end of this file is what stops that drifting again
-# (#1264).
+# Stage after 0.5 s, throttle 500 ms (SIM-clocked keys under --sim-steps): the racer_legs
+# hull reaches alt 12.0 m and comes back at 6.38 m/s (t=2.5), does not tip (worst nose.z
+# 0.9875 through the rebound) and settles (|w| under 0.026 after t=5, 0.0000 by the end).
+# That settling line is the part that was RED: with leg_damp 8000 the hull still rocked at
+# |w| 0.1423 at t=5.2, every footpad planted (11226 of 11266 late [grndlog] rows Fn > 0,
+# |Ft|/Fn mean 0.030, peak 0.902 vs kGrip 0.9), the rock a TILT on a ~0.80 s period, driven
+# rather than ringing (peak ratios 0.84 / 0.41 / 0.33, no single damping ratio describes it).
+# #1257 raised leg_damp 8000 -> 10000 and the late peak is now 0.0255, green inside the gate
+# -- but what changed is the EXCITATION, not the decay: max |wx| after t=3.4 s 0.2987 ->
+# 0.0126. The transient gets worse on the way (peak |w| 0.6572 at warp 1, 2.8957 at warp 4),
+# which nothing here checks -- every check is t > 5 or on compression.
+#
+# The honest cost, not papered over: peak compression is 0.1440 of the 0.15 stroke -- a
+# 6 m/s arrival uses 96% of the landing stroke, 6 mm before kStopStart, the band then running
+# on to 0.1875 m. This line claimed 0.138 and "12 mm" for a while (4x too much slack); the
+# pin near the end stops that drifting again (#1264).
 #
 # The burn is 500 ms, not the 600 ms this case was written with, because the PREMISE is a
-# 6 m/s arrival and the hull got lighter under it: #1171 began weighing parts off their own
-# mesh and racer_legs went 2926.63 -> 2270.09 kg (#1181). At 600 ms the same ship now leaves
-# the pad and arrives at 9.03 m/s (a 5.2 m climb, apex 13.6 m), and that result is worth
-# recording even though it is not this case's: the hull dips to nose.z 0.9732 and spins up to
-# |w| 0.166 rad/s, still rocking at t=5.4, settling only by t=7. Same strut, same legs,
-# 3 m/s more. Shortening the burn keeps this case testing what its CLAIM says, instead of
-# loosening the bands around a different experiment.
+# 6 m/s arrival and #1171 weighed the hull lighter (racer_legs 2926.63 -> 2270.09 kg). At
+# 600 ms the same ship arrives at 9.03 m/s (apex 13.6 m), dips to nose.z 0.9732 and spins
+# up to |w| 0.166 rad/s, still rocking at t=5.4 -- worth recording, but not this case's:
+# shortening the burn keeps it testing what its CLAIM says instead of loosening the bands
+# around a different experiment.
 #
-# At travel 0.2 the 6 m/s arrival used to peak at 0.186 of 0.20 -- nearly spent too -- while
-# the hull kept bouncing: |w| over the t > 5 rows reached 0.074 instead of 0.032, which is
-# what reddened this case at the old travel. That comparison was measured on the heavier hull
-# and has not been re-run since #1171, so treat it as history rather than a pin. This is a
-# tuning pin, not an invariant: it pins the stroke that leaves the hull rock-free after a hop.
+# At travel 0.2 the 6 m/s arrival used to peak at 0.186 of 0.20 while the hull kept bouncing
+# (|w| to 0.074 instead of 0.032) -- history, measured on the heavier hull, not re-run since.
+# This is a TUNING pin, not an invariant: it pins the stroke that leaves the hull rock-free.
 #
-# And stroke length is NOT what saves a genuinely bad landing: measured arrivals of 15.7 m/s
-# tip the hull (nose.z goes to -0.35..-0.42, |w| peaks 1.5..2.0 rad/s) at travel 0.20, 0.15 and
-# 0.13 alike -- again on the pre-#1171 hull, and the 9 m/s row above points the same way on the
-# current one. What a landing needs is a strut that stays spring-borne, not a shorter one --
-# which is why #1166 un-welded the drawn float from the stroke: now travel can grow without the
-# hull appearing to stand on stilts, and this case's premise stops being a trade-off.
+# And stroke length is NOT what saves a genuinely bad landing: 15.7 m/s arrivals tip the hull
+# (nose.z -0.35..-0.42, |w| 1.5..2.0 rad/s) at travel 0.20, 0.15 and 0.13 alike. What a
+# landing needs is a strut that stays spring-borne, not a shorter one -- which is why the
+# drawn float was un-welded from the stroke: travel can grow without stilts, and this case's
+# premise stops being a trade-off.
 NAME short-strut-catches-a-hop
 CLAIM A legged hull that hops off its pads and comes down at 6 m/s does not reach its bump stops, tip, or keep bouncing.
 KIND golden
@@ -86,8 +76,8 @@ CHECK all(r["comp"] < r["travel"] for r in leglog)
 # much softer reddens here too: the case would stop testing a nearly-spent landing.
 CHECK 0.14 < max(r["comp"] for r in leglog) < 0.15
 # ... and the two columns are the real thing, not a degenerate read: the mesh pin is 1158-a's,
-# repeated here because this case is the one that asserts a comp MAGNITUDE, and a logger whose
-# mesh read collapsed to 0 would report comp ~0.07 and pass a bare `comp < travel`.
+# repeated here because this case asserts a comp MAGNITUDE, and a logger whose mesh read
+# collapsed to 0 would report comp ~0.07 and pass a bare `comp < travel`.
 CHECK all(abs(r["mesh"] - 0.05) < 0.005 for r in leglog)
 CHECK max(r["comp"] for r in leglog) > 0.05
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)

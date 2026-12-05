@@ -1,119 +1,61 @@
-# The Recorder readout (#990): a point on the graph becomes a number.
+# The Recorder readout (#990): a point on the graph becomes a number. The window
+# normalises every visible channel onto its OWN min..max, so a line's height carries shape
+# and timing but no value (and implot hashes the whole plot-item label -- kRecChans spells
+# that trap), so the value belongs to a SAMPLE: click the graph and the window prints that
+# sample's readings through the one formatter that also draws the rows -- which is what
+# makes a dash a dash here exactly as it is a dash in the file. ONE sampler feeds both
+# sinks (#966), so the numbers are the trace's, printed %.6g. The four claims, all about
+# the number rather than the pixels: the click lands on the sample the pointer is over on
+# the MISSION clock (not the file's t= column, so a warp coast keeps the pointer
+# proportional); a toggled-on channel appears in the pinned line, so the print and the
+# picture agree about what is drawn; Unpin releases it; and a DRAG does not pin anything --
+# a press that never travelled parks the pin, one that travelled was handed to implot to
+# pan (the drag at 9400 ms prints fit=off, the pin count stays 1, and it runs AFTER the
+# numbered claims so a drifting view cannot move asserted digits).
 #
-# The window normalises every visible channel onto its OWN min..max, so a line's
-# height carries shape and timing but no value, and no label can carry one either
-# -- implot hashes the whole plot-item label, which is what made the first version
-# of this window churn colours and grow its item pool every frame (kRecChans spells
-# that trap). So the value belongs to a SAMPLE instead: click the graph and the
-# window prints that sample's readings, through the one formatter that also draws
-# the rows -- which is what makes a dash a dash here exactly as it is a dash in the
-# file.
+# Release is a BUTTON because the window cannot promise what a pixel means once the pilot
+# has taken the view: measured, after one scripted pan two clicks in the SAME pixel 600 ms
+# apart pinned t=29.00 and then t=22.00, because implot's x range moved between frames.
+# Unpin is greyed while nothing is pinned, exactly like Pause. The click is scripted with
+# --sim-mouse pixels because the plot is not a widget: the pixel comes from the at=/size=
+# the window prints at appearing time, and the Pause at 8000 ms makes it deterministic --
+# a live ring keeps growing, so the sample a pixel means moves under the cursor. Hover
+# prints nothing, so it is the eye's business; pinning is the half that leaves evidence.
 #
-# Four claims, all of them about the number rather than the pixels:
+# WHAT THE PINNED ROW IS: the sample sits at mission t=22.95 s with the stager parked on the
+# pad at alt_asl 267.591 m -- a figure that moved 0.4 m when the collision skins came off by
+# default (the row's altitude IS the rest height: the hull's margin plus the terrain's) and
+# again, 268.069 -> 267.591, when engine.obj was rebuilt -- new mesh, new lowest point, new
+# rest height. Of the other columns, two are Kerbin's authored air and two are the hull's own
+# residue: q=20.1976 is 1/2 rho tas^2 with the deck wind (~5.8 m/s at this altitude, from the
+# 5-to-40 m/s ramp) standing in the hull, not a hull moving at 20 m/s -- a pure ramp reads
+# 20.33 and the hull's residue takes ~0.13 off by standing in the wind; aoa=-89.9462 is that
+# same flow arriving broadside at a nose-up hull; v and gamma are integrator residue at the
+# 1e-2 m/s scale -- the two columns that move when anything in the aero or contact law moves.
+# The exact digits are a snapshot of jitter standing in wind; the CHECKs are the claim.
 #
-#   1. The click lands on the sample the pointer is over, on the MISSION clock:
-#      t=23.00 s sits inside the ring's 19 s span, the same x axis the plot pins to.
-#      Not the file's t= column (recorder.h shouts about that in capitals), so a
-#      warp coast keeps the pointer proportional.
-#
-#   2. The numbers are the ring's own, and therefore the trace's: ONE sampler feeds
-#      both sinks (#966/#972's rule), so alt_asl=268.069 v=0.0174538 here is the row
-#      the flight log wrote at that moment, not a second reading taken for the
-#      picture. They print as %.6g, enough digits to tell 45210 from 45211.
-#
-#   3. A channel toggled on appears in the pinned line -- gamma= is here because the
-#      click came after the toggle. The toggle is the same hud.rec_chan state the
-#      checkboxes set, so the printed line and the picture agree about what is drawn:
-#      the readout lists the visible subset, in table order.
-#
-#   4. Unpin releases it, and a DRAG does not pin anything. Both halves begin as the
-#      same gesture, so the window has to tell them apart: a press that never
-#      travelled parks the pin, a press that travelled has already been handed to
-#      implot to pan the graph with. The drag at 9400 ms proves the second half -- it
-#      prints fit=off, which is what a real pan prints, and the pin count stays at 1.
-#      It runs AFTER the numbered claims above so a view that drifts under a scripted
-#      drag cannot move the digits asserted there.
-#
-# Release is a button rather than a second click because this window cannot promise
-# what a pixel means once the pilot has taken the view. Measured in
-# tmp/night5/probe_990j.log: after one scripted pan, two clicks in the SAME pixel
-# 600 ms apart pinned t=29.00 and then t=22.00, because the x range implot holds
-# moved between those frames. A pin that appears to refuse to let go is worse than
-# one extra button, and Unpin is greyed while nothing is pinned, exactly like Pause.
-#
-# The click is scripted with --sim-mouse pixels rather than --ui-click because the
-# plot is not a widget, so there is no label to name. The pixel comes from the
-# at=/size= the window prints at appearing time (at=496,372 size=560,340), which is
-# also what pins its anchor; 776,620 is inside the plot frame the window measures
-# for its own wheel/drag test. The Pause at 8000 ms is what makes the click
-# deterministic: a live ring keeps growing, so the x range -- and so the sample that
-# pixel means -- moves under the cursor between frames.
-#
-# Why not assert the hover readout instead of the pinned one: hover draws the same
-# rows but prints nothing, so it is the eye's business. Pinning is the half that
-# leaves evidence, and it is the half a pilot uses to move the pointer away.
-#
-# WHAT THE PINNED ROW IS (#1132 family D, re-minted 2026_11_24, again 2026_11_26),
-# column by column, because
-# this one broke and the digits are worth reading rather than swapping. The sample sits at
-# mission t=23.00 s with the stager parked on the pad at alt_asl 267.591 m. That figure did
-# move, by 0.4 m, when #1152 took the collision skins off by default: a hull used to stop
-# its own margin plus the terrain's away from the ground it stands on, and the row's
-# altitude IS that rest height (a stager on the pad reads alt_agl 11.006 now, 11.206 with
-# OSP_HULL_MARGIN=0.1 OSP_TERRAIN_MARGIN=0.5). It moved again, 268.069 -> 267.591, and the
-# second move is the art: stager's lowest parts are its engines, a flying hull's shape is a
-# btCompoundShape of its parts' mesh hulls (vehicle.cpp:1559 and
-# reports/physics-vs-bullet2026_11_25), and engine.obj was rebuilt on 2026-11-25 (451d7093).
-# New mesh, new lowest point, new rest height -- which is the argument for the digits below
-# being a snapshot while the CHECKs are the claim.
-# Of the other four columns, two are Kerbin's authored air and two are the hull's own residue:
-#   q=20.1976 is 1/2 rho tas^2 with rho ~1.194 and tas ~5.82 m/s -- the deck wind read at
-#     this altitude (5 m/s at 0 ramping to 40 m/s at 11205 m), not a hull moving at 20 m/s.
-#     The pure ramp at 267.591 m would bill 20.33, so the hull's own residue takes ~0.13 off
-#     q by standing in the wind; a still hull pointing into ~5.8 m/s is the whole story.
-#   aoa=-89.9462 is that same flow arriving broadside at a nose-up hull.
-#   v=0.0377566 and gamma=0.00117666 are the integrator's residue: the hull is standing
-#     still, so the speed and flight-path angle are noise at the 1e-2 m/s scale, and they are
-#     the two columns that move when anything in the aero or contact law moves. The previous
-#     row read 0.0174538 and -0.00132029 for the same still hull; gamma changed sign again,
-#     which is what a residue that small does.
-# So the exact digits are a snapshot of jitter standing in 5.8 m/s of wind, and this file is
-# where that fact gets re-minted, not argued: flight/395-surface-aoa-readout is the case that
-# pins the wind's numbers as laws. The row is byte-identical across standalone runs of ONE
-# build, so it is reproducible even though its v and gamma columns are residue -- the same
-# schedule on the same build gives the same residue.
-#
-# WHICH IS NOT THE SAME AS THE SAME RESIDUE ACROSS BUILDS, and this is where that cost got
-# paid. The row re-minted on 2026-11-27 reads
-# `t=23.00 alt_asl=267.591 v=0.0377566 q=20.1976 aoa=-89.9462 gamma=0.00117666`: every column
-# except alt_asl moved (v 0.0219759 -> 0.0377566, q 20.1541 -> 20.1976, aoa -90.0268 ->
-# -89.9462, gamma 0.000121824 -> 0.00117666), all of it inside the bands below, all of it with
-# no Recorder code touched and the rest height byte-identical. An EXPECT carrying those digits
-# is therefore a golden case wearing an invariant label: it reddens on any aero, mass or
-# contact change -- which is exactly how it went red (#1201's list). So the EXPECT now pins
-# what the case is actually for, the sample identity on the mission clock (t=22.95), and the
-# numbers below carry the claims as bands. The t= digit itself moved 23.00 -> 22.95 under
-# #1269: off rails a tick is one 1/--physics-hz slice at any warp, so the recorder's gate
-# fires on a 1/60 s grid instead of a 4/60 s one at warp 4, and the click lands on the
-# neighbouring sample. Still a law-shaped claim -- which sample, on the mission clock -- but
-# the digit carries the tick rate, so it moves when the tick rate moves.
-# Three of the columns are one number, and the CHECKs below say so without pinning the jitter:
-#     sqrt(2 q / rho) = sqrt(2 x 20.1541 / 1.1941) = 5.8095 m/s of air over the hull, while the
-#     authored ramp (5 m/s at 0, 40 m/s at 11205 m) reads 5.8359 at alt_asl 267.591 m. The
-#     ~0.026 difference is the hull's own residue, pointing into the wind, in the third
-#     decimal.
-# So q and aoa are pinned as bands -- what the air makes, within the jitter of a still hull --
-# and only the EXPECT line above pins the digits. A hull moving at 20 m/s would bill ~240, so
-# the q band is a claim about the air; aoa within half a degree of -90 is a claim about the
-# nose being up and the flow being horizontal.
+# The same residue across BUILDS is not the same row: re-minted, every column except
+# alt_asl moved (v 0.022 -> 0.038, q 20.154 -> 20.198, aoa -90.03 -> -89.95, gamma
+# 0.00012 -> 0.00118) with no Recorder code touched and the rest height byte-identical -- an
+# EXPECT carrying those digits is a golden wearing an invariant label, which is exactly how
+# it went red (#1201's list). So EXPECT now pins what the case is for: the sample identity on
+# the mission clock (t=22.95 -- the digit itself moved from 23.00 when the recorder's gate
+# started firing on a 1/60 s grid off rails instead of a 4/60 s one at warp 4; WHICH sample
+# is law-shaped, the digit carries the tick rate), and the numbers below carry the claims as
+# bands: sqrt(2 q / rho) reads 5.8095 m/s of air over the hull while the authored ramp reads
+# 5.8359 -- the ~0.026 difference is the hull's own residue pointing into the wind.
+# flight/395 is the case that pins the wind's numbers as laws; this row is byte-identical
+# across standalone runs of ONE build, even though v and gamma are residue.
+# q and aoa as bands -- what the air makes, within the jitter of a still hull. A hull moving
+# at 20 m/s would bill ~240, so the q band is a claim about the AIR; aoa within half a degree
+# of -90 is the nose being up and the flow horizontal.
 CHECK (lambda m: 20.0 < float(m.group(4)) < 20.8 and abs(float(m.group(5)) + 90.0) < 0.5)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+) v=([-\d.e+]+) q=([-\d.e+]+) aoa=([-\d.e+]+)", out))
 # The other two columns, banded rather than trusted to the EXPECT: v and gamma are what a
 # still hull's integrator leaves behind, so the claim is "standing still", not the digits.
 CHECK (lambda m: abs(float(m.group(3))) < 0.05 and abs(float(m.group(6))) < 0.005)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+) v=([-\d.e+]+) q=([-\d.e+]+) aoa=([-\d.e+]+) gamma=([-\d.e+]+)", out))
-# And the rest height the mesh moves: a band, so a hull that starts half a metre lower
-# or a metre and a half higher reddens here instead of only breaking the digit line.
-# Deliberately that loose: the digits above are the pin, and every art pass over the
-# engines moves this figure by decimetres (451d7093 moved it 0.478).
+# The rest height the mesh moves: a band, deliberately loose -- every art pass over the
+# engines moves this figure by decimetres (one rebuild moved it 0.478), so a hull that
+# starts half a metre lower or higher reddens here instead of only breaking the digit line.
 CHECK (lambda m: 267.0 < float(m.group(2)) < 269.0)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+)", out))
 NAME recorder-readout-puts-numbers-back
 CLAIM Clicking the Recorder graph pins a readout of that sample's readings on the mission clock, a toggled-on channel appears in it, Unpin releases it, and a drag pans without pinning.
@@ -130,8 +72,8 @@ ARGS --ui-click 9000,"Recorder/Unpin"
 ARGS --sim-mouse 9400,600,700,560,1
 ARGS --sim-mouse 9600,0,950,560,0
 # Claim 1, the mission clock: the pinned sample is t=22.95 s, not the file's t= column.
-# This is the part of the row that is a LAW, so it is the part the EXPECT carries. The
-# digits that used to sit behind it do not belong here -- see the snapshot note above.
+# This is the part of the row that is a LAW, so it is the part the EXPECT carries; the
+# digits that used to sit behind it are a snapshot (see the header).
 EXPECT [recwin] pin t=22.95
 EXPECT [recwin] unpin
 EXPECT [recwin] fit=off

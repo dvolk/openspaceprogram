@@ -1,108 +1,51 @@
-# A lifting stack still brakes its own rotation, at every attitude (#1380, #1377)
+# A lifting stack still brakes its own rotation, at every attitude (#1380): 1377-a pinned
+# rate damping on the frame with NO lifting system (heavy_asp, -3.72e5 N m per rad/s from
+# per-part crossflow alone); this is the sign on content that DOES lift, which R1 step 2's
+# exit criterion asks for -- dtauP/drate <= 0 on every row a lifting family can reach. The
+# frame is res/ships/two_hulls.json (196 kg, two lifting hulls), the first arrangement whose
+# hull terms carry a LEVER: a lone liftbody contributes nothing (dtauP/drate -0.0 at every
+# alpha and hull-lift scale -- a single part has no lever about its own pivot), so the
+# margin and the brake belong to the ARRANGEMENT, not to a def, and there is no per-family
+# guard to write.
 #
-# #1377's instrument (--sweep-rate, the rate_ask column) made rate damping measurable,
-# and 1377-a pins it on the frame that has NO lifting system at all (heavy_asp:
-# dtauP/drate = -3.72e5 N m per rad/s at zero alpha, from per-part crossflow alone).
-# What R1 step 2's exit criterion asks for beside it is the sign on the content that DOES
-# lift: "dtauP/drate stays <= 0 -- net damping, not net pump -- on every row the family
-# opt-in can reach". Until this case nothing quoted or gated NET damping on a lifting
-# frame.
+# Measured at 8500 m, Mach 0.3, rate -0.2/0/+0.2 rad/s: dtauP/drate runs -134.1 N m/rad/s
+# at alpha 0 to -27.2 at 80 -- DAMPING ON EVERY ROW, weakening steadily as the bill moves
+# toward the pivot. That weakening is the number coverage work has to watch: damping is the
+# SECOND moment of the force distribution while 1380-a polices the FIRST, and it is the
+# second moment that shrinks as the force moves toward the pivot.
 #
-# The frame is res/ships/two_hulls.json (1380-a's fixture): two lifting hulls, 196 kg.
-# Not the repo's first lifting arrangement -- res/ships/liftbody.json has been committed
-# since #1097 -- but the first where the hull terms carry a LEVER, since a lone hull's
-# own terms sit at its lever-zero (see "THE SAME METHOD ON ONE HULL" below).
-#
-# Measured at 8500 m, Mach 0.3, rate -0.2 / 0 / +0.2 rad/s:
-#
-#   asked alpha   tauP N m at -0.2 / 0 / +0.2        dtauP/drate
-#          0          28.66 /   1.83 /  -25.00          -134.1
-#         30        2116.37 / 2096.63 / 2076.92          -98.6
-#         45        2788.70 / 2773.31 / 2757.96          -76.8
-#         60        3554.73 / 3544.02 / 3533.32          -53.5
-#         80        4252.37 / 4246.92 / 4241.49          -27.2
-#
-# DAMPING ON EVERY ROW, weakening steadily as the hull goes broadside. That weakening is
-# the number coverage work has to watch, not a curiosity: damping is a SECOND moment of
-# the force distribution while the margin 1380-a polices is the FIRST, and it is the
-# second moment that shrinks as the bill moves toward the pivot.
-#
-# WHERE THE KERNEL'S PUMP ACTUALLY IS. #1377 reported that the hull-lift kernel's OWN
-# share of this slope turns positive past ~60 deg -- bodyLiftForce's sin a cos a inverts
-# beyond its 45 deg peak and the law has no stall shape -- on a scratch catalogue with
-# body_lift authored onto families that do not have it. That catalogue was not
-# re-derivable from the repo, so here it is again, and the crossover is real:
-#
-#   python3 - <<'PY'
-#   import json
-#   d = json.load(open('res/data/parts.json'))
-#   skip = {'wing','rudder','elevator','aileron','wheel','leg','kerbal','chute','crew'}
-#   for p in d['parts']:
-#       if p.get('type','?') not in skip and 'body_lift' not in p: p['body_lift'] = 0.65
-#   json.dump(d, open('tmp/bl_all.json','w'), indent=2)
-#   PY
-#   for s in 0 1 2; do SDL_VIDEODRIVER=offscreen ./osp --parts tmp/bl_all.json \
-#     --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep \
-#     --sweep-alt=8500 --sweep-mach=0.3 \
-#     --sweep-alpha=0,45,60,80 --sweep-rate=-0.2,0,0.2 --hull-lift-scale $s --no-paint \
-#     --sweep-out tmp/asp_bl_s$s.csv; done
-#
-# 70 of 86 defs opted in at 0.65, on heavy_asp; the hull's share is scale 2 minus scale 1:
-#
-#   asked alpha   net at 0 / 1 / 2           hull's share per unit scale
-#          0     -372424 / -428912 / -485400      -56488   damping
-#         45     -369474 / -396804 / -424134      -27330   damping
-#         60     -360836 / -363118 / -365400       -2282   almost nothing
-#         80     -272321 / -260902 / -249482      +11420   THE PUMP
-#
-# so the pump exists, and it crosses between 60 and 80 deg, and the net at 80 deg is still
-# damping by a factor of 23. This case pins the NET on shipped content; it deliberately
-# does NOT pin the hull's SHARE, which would freeze a scratch catalogue R1 has not
-# authored. #1377's question -- bound the kernel, accept the pump and name its band, or
-# wait for R3's stall shape -- stays open, and this file is where a future opt-in reddens
-# if it answers by accident.
-#
-# THE SAME METHOD ON ONE HULL says a lone liftbody contributes essentially NOTHING to rate
-# damping: dtauP/drate -0.0 at every alpha, at every hull-lift scale (tmp/liftbody_rate_s*.csv).
-# A single part has almost no lever about its own pivot, so both facts this pair of cases
-# pins -- the margin and the brake -- belong to the ARRANGEMENT, not to a def. That is the
-# shape of #1380, and it is why there is no per-family guard to write.
+# WHERE THE KERNEL'S PUMP ACTUALLY IS: the hull-lift kernel's OWN share of this slope turns
+# positive past ~60 deg (bodyLiftForce's sin a cos a inverts beyond its 45 deg peak and the
+# law has no stall shape) -- measured on a scratch catalogue with body_lift authored onto
+# families that do not have it, crossing between 60 and 80 deg where the net is still
+# damping by a factor of 23. This case pins the NET on shipped content; it deliberately does
+# NOT pin the hull's SHARE, which would freeze a scratch catalogue R1 has not authored.
+# #1377's question -- bound the kernel, accept the pump and name its band, or wait for R3's
+# stall shape -- stays open, and this file is where a future opt-in reddens if it answers by
+# accident.
 #
 # One asymmetry worth recording rather than pinning: on heavy_asp the drag is EXACTLY even
-# in the rate (1377-a pins D(+0.2) == D(-0.2), and both above the steady row). On this
-# chined stack it is monotone instead -- D falls with +rate at every alpha, by 0.016 N at
-# zero alpha and 35.5 N at 80 deg, i.e. under 0.2% either way. Same chin that makes
-# #1369's single hull bias; it is a content property, so the check below bounds its size
-# rather than its parity.
+# in the rate; on this chined stack it is monotone instead -- D falls with +rate at every
+# alpha, by 0.016 N at zero alpha and 35.5 N at 80 deg, under 0.2% either way. A content
+# property, so the check below bounds its SIZE, not its parity.
 #
-# WHICH CHECKS ARE CEILINGS AND WHICH ARE WITNESSES. The ceiling is the SHAPE, and it is
-# what the case is KIND-invariant about: the sign of dtauP/drate on every attitude, its
-# monotone weakening with alpha, the odd symmetry about the steady row, and the fact that
-# turning wakes crossflow the steady rows never bill. Those four cannot move without the
-# physics moving.
+# WHICH CHECKS ARE CEILINGS AND WHICH ARE WITNESSES: the ceiling is the SHAPE -- the sign
+# of dtauP/drate on every attitude, its monotone weakening with alpha, the odd symmetry
+# about the steady row, and turning waking crossflow the steady rows never bill -- those
+# cannot move without the physics moving, which is why KIND stays invariant. The magnitudes
+# witness, and every absolute bound has a measured binding row: the level band at alpha 0
+# (-134.1, 2.9% headroom), the broadside band at 80 (-27.2, 8.5%), the odd-parity residual
+# at alpha 30 (0.0382 N m; 0.08 is 2.1x), the drag rate share at alpha 30 (0.00169; 0.004
+# is 2.4x), monotone weakening 21.4/10.9 at 60 vs 80 (~2x). R1 step 5 re-fits drag anchors,
+# so these bands are expected to move deliberately: when one reddens, re-run the ARGS line,
+# write the new number, and keep the headroom where it is -- a band quietly widened is how
+# "measured" figures end up untraceable.
 #
-# The magnitudes are witnesses, and every absolute bound in this file has a measured
-# binding row, written here so that a future change re-derives it instead of widening it:
-#
-#   bound                       binding row   measured    headroom
-#   dtauP/drate level band      alpha 0       -134.1      2.9%
-#   dtauP/drate broadside band  alpha 80      -27.2       8.5%
-#   odd-parity residual         alpha 30      0.0382 Nm   2.1x
-#   drag rate share < 0.004 D   alpha 30      0.00169     2.4x
-#   monotone weakening          60 vs 80 deg  21.4/10.9   ~2x
-#
-# R1 step 5 re-fits drag anchors, so these bands are expected to move deliberately at some
-# point. When one reddens, re-run the ARGS line, write the new number here, and leave the
-# headroom about where it is; a band quietly widened is how #1377's "measured" figures ended
-# up untraceable. KIND stays invariant because the case exists for the shape; if the numbers
-# are what a future author needs to watch, that is what the report table and #1377 are for.
-#
-# MUTATION. Dropping glm::cross(w, r) from drag.h::localFlow -- so every part sees the
-# steady flow whatever the hull's spin -- reddens exactly five checks, all of them the rate
-# signal itself: the tauP ordering, both dtauP/drate bands, the monotone-weakening check,
-# and "SideCdA > 0 on the rate rows" (no omega x r, no crossflow to bill). Measured
-# 2026-12-03; the odd-parity and drag-share checks stay green under it, which is why they
-# are NOT the guard -- they bound the residual, not the effect.
+# MUTATION: dropping glm::cross(w, r) from drag.h::localFlow -- every part sees the steady
+# flow whatever the hull's spin -- reddens exactly five checks, all of them the rate signal
+# itself: the tauP ordering, both dtauP/drate bands, the monotone-weakening check, and
+# "SideCdA > 0 on the rate rows". The odd-parity and drag-share checks stay green under it:
+# they bound the residual, not the effect, so they are NOT the guard.
 NAME a-lifting-stack-brakes-its-own-rotation-at-every-attitude
 CLAIM --aero-sweep with --sweep-rate over res/ships/two_hulls.json -- two lifting hulls, 196 kg -- dtauP/drate is negative on every row from 0 to 80 deg angle of attack (-134.1 to -27.2 N m per rad/s) and weakens monotonically with alpha, the rate term is odd in the rate about the steady row to 0.08 N m, and the drag's own rate dependence stays under 0.4% of the drag.
 KIND invariant
@@ -123,26 +66,25 @@ CHECK all(a["alpha_ask"] < b["alpha_ask"] for a, b in zip(asweep[0::3], asweep[3
 CHECK all(abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)
 # THE BRAKE: negative dtauP/drate on all five attitudes.
 CHECK all(pos["tauP"] < zero["tauP"] < neg["tauP"] for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
-# Its size at the two ends of the grid: -134.1 N m per rad/s level, -27.2 broadside.
-# Bands are ~3% and ~9% wide, not tight: they witness a measurement, they do not gate it.
+# Its size at the two ends of the grid: -134.1 level, -27.2 broadside. Bands ~3% and ~9%
+# wide: they witness a measurement, they do not gate it.
 CHECK -138.0 < (first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["tauP"]) / 0.4 < -130.0
 CHECK -29.5 < (first([r for r in asweep if r["alpha_ask"] == 80.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 80.0 and r["rate_ask"] == -0.2])["tauP"]) / 0.4 < -24.5
 # And it weakens MONOTONICALLY across the grid -- the shape coverage work has to keep.
 CHECK all(abs(p1["tauP"] - n1["tauP"]) > abs(p2["tauP"] - n2["tauP"]) for (n1, p1), (n2, p2) in zip(zip(asweep[0::3], asweep[2::3]), zip(asweep[3::3], asweep[5::3])))
-# The brake sits in the moment, not in added drag: the moment is odd in the rate about
-# the steady row, and the drag's own rate dependence is under 0.4% of the drag. Binding
-# row for both is alpha 30: residual 0.0382 N m, drag share 0.00169.
+# The brake sits in the moment, not in added drag: the moment is odd in the rate about the
+# steady row, the drag's own rate dependence under 0.4%. Binding row for both: alpha 30
+# (residual 0.0382 N m, drag share 0.00169).
 CHECK all(abs((pos["tauP"] - zero["tauP"]) - (zero["tauP"] - neg["tauP"])) < 0.08 for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
 CHECK all(abs(pos["D"] - neg["D"]) < 0.004 * zero["D"] for neg, zero, pos in zip(asweep[0::3], asweep[1::3], asweep[2::3]))
 # Turning is what wakes the crossflow the steady rows never book: at alpha 0 the steady
 # row bills none, and either sense of the spin bills some.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["SideCdA"] == 0.0
 CHECK all(r["SideCdA"] > 0.0 for r in asweep if r["rate_ask"] != 0.0)
-# #1373's RESIDUE FLOOR, caught on shipped content rather than in a fixture. That alpha 0
-# steady row's BodyCdA is 1.71458782e-16 -- sum-order dust off the projection, not a hull
-# lifting anything -- and its torque-over-force quotient is 0.1506 m, a lever out of
-# nothing. It dashes. The count on the next line is what keeps this from being a dead
-# column: the other 14 rows each lift something and each get a number.
+# #1373's RESIDUE FLOOR on shipped content: the alpha 0 steady row's BodyCdA is 1.7e-16 --
+# sum-order dust off the projection, not a hull lifting -- and its torque-over-force
+# quotient 0.1506 m, a lever out of nothing. It dashes; the count keeps the column alive
+# (the other 14 rows each lift something and each get a number).
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["BodyArm"] is None
 CHECK len([r for r in asweep if r["BodyArm"] is not None]) == 14
 FORBID error:

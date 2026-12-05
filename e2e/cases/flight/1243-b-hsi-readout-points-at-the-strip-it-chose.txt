@@ -1,69 +1,19 @@
 NAME hsi-readout-points-at-the-strip-it-chose
 CLAIM A hull that selects a ground building as its target gets an HSI card whose needles point at the strip it chose, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over.
 KIND invariant
-# #1243's readout, pinned the way #1026 pinned the docking dial: while the window is
-# drawn it publishes one [hsi] row per instrument tick carrying the figures it drew, so
-# a case asserts what a pilot read rather than a log twin of it. The figures themselves
-# come from hsi::measure() (src/hsi.h), which tests/test_hsi.cpp pins against
-# hand-computed geometry; what THIS case owns is the chain a unit test cannot reach --
-# a building def's heading_deg arriving as a compass number, the selection being made
-# in the TARGET window's combo -- the one row that both marks the strip on the map and
-# feeds the HSI, because #1243 folded the two pickers into one and two answers to "what
-# am I aiming at" can only disagree with each other -- and the hull's state arriving in
-# the frame the strip stands in (a hull in an atmosphere on a rotating world rides
-# 175 m/s over the ground it is being measured against, and a panel that used the
-# conic's velocity instead of the ground-relative one would say so in `clos=`).
-#
-# #1253 split the panel that carried both instruments, and the split is pinned here
-# rather than left to the window table: both windows are open, the ground pick lands in
-# the middle of the run, and each keeps printing its own line. Before the pick the HSI
-# window refuses with why=notarget and pad="" -- an empty instrument reads as a broken
-# instrument -- and the docking panel is unbothered. After it, the HSI rows name the
-# strip. The old case pinned the OPPOSITE shape (the panel handed itself over, so
-# [dockwin] stopped the moment [hls] started), which is exactly the behaviour the split
-# removed; if a future change re-merges the two windows, the why=notarget prefix and the
-# surviving [dockwin] rows both go.
-#
-# The bed is a flying-low circular bed set 6000 m up -- the lowest Kerbin allows, since
-# the game refuses an air bed under its 5000 m of relief rather than spawning one inside
-# a mountain -- at 90 m/s, placed 5 km out along the EXTENDED CENTRELINE of the KSC
-# runway. That line is not due east: the shipped strip's heading_deg 5 puts its axis at
-# azimuth 085/265, which is the number the panel itself prints, so the point is 4980 m
-# east and 436 m north of the deck and the heading asked is 265. Flying the extension
-# then reads on course, which is the whole point of the instrument: across stays inside
-# a few tens of metres, off course inside a fraction of a degree, and the two figures
-# keep the same sign. A panel that mixed up the ends, the basis, or which way a pilot's
-# right hand points cannot produce that.
-#
-# What is NOT pinned as exact is the flight: at 90 m/s out of 6 km the skiff is well
-# above trim, so it trades height for speed -- sink grows +30 -> +100 m/s and closing
-# with it. Those are pinned as signs and as a decreasing distance, not as numbers.
-#
-# The ruler starts at the THRESHOLD, not at the point the site is centred on. The bed's
-# lat/lon lies ~5000 m along the axis from the deck's MIDDLE (4982 m of longitude plus
-# 436 m of latitude, and the strip runs 085), and ksc_runway authors length_m 900
-# (#1246), so the first measured tick reads ~4400 m out. Without the authored span the
-# same flight reads ~4840 -- half a kilometre of runway the hull has not reached, which
-# is the state the along= pin below refuses to accept.
-#
-# #1253 then turned that readout into a COMPASS CARD, and a card is drawn with ImDrawList,
-# which is hit-tested by nothing: --ui-click cannot reach a needle, so a case would be
-# blind to it unless the window said what it drew. Hence cdil=/cdig=/trk=/viewhdg= on the
-# [hsi] line -- the bars as drawn (fractions of the deviation box's half-width), the ground
-# track as a bearing (where the crab dot sits) and the angle the rose is turned by. The
-# free text came DOWN to the two lines the ticket asked for: the pair's names in the window
-# and the distance inside the card. The sentences that used to sit under them ("runway 27:
-# fly 265 deg", "%s out, %+.1f deg off course", "closing/sinking") are FORBIDden below, so
-# the window cannot quietly grow its readout back.
-#
-# What is NOT pinned here is the bank pointer's side, because pinning it needs the hull
-# rolled, which would wreck the straight-in geometry this case is built on. That half of
-# the card lives in flight/1253-a.
-#
-# ARGS carries --hsi-log because the [hsi] row is opt-in rather than riding on the window
-# being open: it carries figures the window no longer says in words (#1253 took the
-# sentences out), so it is a witness for a case rather than an echo for a pilot. Drop the
-# flag and this case has no rows at all, which is the loud way to notice.
+# #1243: a hull that picks a ground building as its target gets an HSI card whose needles
+# point at the strip it chose; the window refuses with why=notarget/pad="" until a strip
+# is picked, and the docking panel keeps answering about ports beside it (#1253's split --
+# re-merging the two windows reddens the notarget prefix and the surviving [dockwin] rows).
+# The [hsi] log row carries the drawn figures because an ImDrawList card is hit-tested by
+# nothing: --ui-click cannot reach a needle. hsi::measure()'s geometry is pinned at unit
+# level in tests/test_hsi.cpp; this case owns the chain a unit test cannot reach: the def's
+# heading_deg arriving as compass 265 (the strip runs 085/265, designation 27 -- a wrong
+# end reads 09/085), the pick made in the TARGET combo, and the hull's ground-relative
+# state in the frame the strip stands in. along= starts at the threshold, not the deck's
+# middle: ~5000 m along the axis minus half the authored 900 m span. The flight itself is
+# pinned only by signs and a decreasing distance -- above trim the skiff trades height for
+# speed. The bank pointer's side needs a rolled hull and lives in flight/1253-a.
 ARGS --dock-log --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1600,"Target/Docking"
@@ -71,22 +21,19 @@ ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
 ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
 ARGS --ui-list 4200
-# "[runway] KSC runway" since #1282 tagged every site row with its kind: the click path is
-# what imgui hit-tests, so a row that loses its tag stops existing to this line instead of
-# quietly selecting something else.
+# The row keeps its kind tag (#1282): imgui hit-tests the click path, so a row that loses
+# the tag stops existing to this line instead of quietly selecting something else.
 EXPECT path="##Combo_00/[runway] KSC runway" window="##Combo_00" label="[runway] KSC runway"
-# Two instrument windows, and their switches on the row of the window that picks what
-# they read -- beside Porkchop's -- rather than in the Windows panel. The merged
-# "Dock/HLS" name is gone for good, and so is the panel row that carried it (#1253).
+# Both instrument windows are open, switches on the picking window's row beside Porkchop's
+# rather than in the Windows panel; the merged "Dock/HLS" name and its row are gone (#1253).
 EXPECT [uilist] window="Target" label="Docking"
 EXPECT [uilist] window="Target" label="HSI"
 EXPECT [uilist] window="Windows" label="Target"
-# The panel offers neither instrument: one home per switch, and these two belong to a
-# target rather than to the hub.
+# One home per switch: the instruments belong to a target, not to the hub.
 FORBID [uilist] window="Windows" label="Docking"
 FORBID [uilist] window="Windows" label="HSI"
-# The one row of words the card leaves in the window: which hull, which strip. The
-# distance is drawn inside the card, and the card itself is below the log line.
+# The card's one row of words in the window: which hull, which strip; the distance is
+# drawn inside the card.
 EXPECT [uilist] window="HSI" label="skiff -> KSC runway"
 CHECK len(hsi) >= 8
 # Opened before anything was picked, so it said so: no pad named, nothing measured.
@@ -95,129 +42,90 @@ CHECK sum(1 for r in hsi if r["why"] == "notarget") >= 1
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 CHECK all(r["pad"] == "KSC runway" for r in hsi if r["why"] == "measured")
 CHECK all(r["ship"] == "skiff" for r in hsi)
-# The def's heading_deg, arriving through the panel: the strip runs 085/265, and the
-# hull sits east of it, so the end it is approaching is the one flown towards 265 --
-# designation 27. Get the end wrong and this reads 09/085.
+# heading_deg arriving through the panel: the hull sits east of the strip, so the end
+# approached is the one flown towards 265 (designation 27); a wrong end reads 09/085.
 CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 27 for r in hsi if r["why"] == "measured")
-# On course, by both spellings of the needle, and inside the kCourseDeg band.
+# On course by both needle spellings, inside the kCourseDeg band; off and across keep
+# the same sign.
 CHECK all(abs(r["off"]) < 1.0 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["across"]) < 50.0 for r in hsi if r["why"] == "measured")
 CHECK all((r["off"] < 0.0) == (r["across"] < 0.0) for r in hsi if r["why"] == "measured")
-# Measured from the threshold, on the first MEASURED tick (the run flies ~700 m inward
-# after it): ~5000 m from the strip's middle minus half its authored 900 m deck. A site
-# that stops authoring length_m reads 4800 here (#1246).
+# Measured from the threshold, not the deck's middle: ~5000 m minus half the authored
+# 900 m deck; a site that stops authoring length_m reads 4800 here (#1246).
 CHECK 4200.0 < [r for r in hsi if r["why"] == "measured"][0]["along"] < 4450.0
-# And it is closing, monotonically: every measured tick nearer than the last.
+# Closing monotonically: every measured tick nearer than the last, closing>0.
 CHECK all(a["dist"] > b["dist"] for a, b in zip([r for r in hsi if r["why"] == "measured"], [r for r in hsi if r["why"] == "measured"][1:]))
 CHECK all(r["closing"] > 0.0 for r in hsi if r["why"] == "measured")
-# The row is self-consistent: glide= is above= minus the 3 deg funnel at this distance
-# (tan 3 deg = 0.0524078), so the metres and the angle cannot come from different laws.
+# Self-consistency: glide= is above= minus the 3 deg funnel (tan 3 deg = 0.0524078), so
+# metres and angle cannot come from different laws.
 CHECK all(abs(r["glide"] - (r["above"] - r["along"] * 0.0524078)) < 1.0 for r in hsi if r["why"] == "measured")
-# 6 km up at 4.8 km out is nowhere near a 3 deg path, and the panel says so rather than
-# calling it an approach: ~5.4 km high on the funnel, path ~50 deg.
+# Nowhere near a 3 deg path at 6 km up: the panel says so instead of calling it an
+# approach (~5.4 km high on the funnel, path ~50 deg).
 CHECK all(r["glide"] > 4000.0 for r in hsi if r["why"] == "measured")
 CHECK all(45.0 < r["path"] < 55.0 for r in hsi if r["why"] == "measured")
-# A hull at 90 m/s has a heading to compare with the extension (the track floor), and
-# it is holding it to within a couple of degrees.
+# A hull at 90 m/s holds the extension's heading to within a couple of degrees; sink>0
+# (the skiff trades height for speed above trim).
 CHECK all(r["track"] is not None and abs(r["track"]) < 5.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["sink"] > 0.0 for r in hsi if r["why"] == "measured")
-# The card's own geometry. cdil= is the localizer needle as hsi.h deflected it: a fraction
-# of the deviation box's half-width, on hsi::kCourseDeg (2 deg = the bar on the edge of its
-# box), signed by FLY TO THE NEEDLE -- a hull left of the centreline (off < 0) draws its bar
-# RIGHT of centre, so that steering at the bar closes the error instead of doubling it.
-# 0.01 of tolerance is the two %.2f roundings, not slack in the law.
+# cdil= is the localizer needle as hsi.h deflected it: a fraction of the deviation box's
+# half-width on kCourseDeg (2 deg = bar on the box edge), signed FLY TO THE NEEDLE; 0.01
+# is the two %.2f roundings, not slack in the law.
 CHECK all(abs(r["cdil"] - max(-1.0, min(1.0, -r["off"] / 2.0))) < 0.01 for r in hsi if r["why"] == "measured")
-# The glidescope needle on hsi::kGlideCdiDeg: 1 deg off the authored path is the edge of
-# the box, so a hull 5.2 km over the funnel holds its bar pinned at the bottom of the box
-# for the whole flight. That is the point of the tighter constant -- using the path's own
-# 3 deg as the scale pins the bar just as hard AND leaves the last metres unreadable. Both
-# scales are pinned in BOTH directions by tests/test_hsi.cpp; this flight only ever
-# saturates the glidescope, so what the case owns is that the saturation reaches the card.
+# cdig= on kGlideCdiDeg (1 deg = box edge), so a hull 5.2 km over the funnel holds its bar
+# pinned at 1.0 all flight; test_hsi.cpp pins both scales, this case that the saturation
+# reaches the card.
 CHECK all(abs(r["cdig"] - max(-1.0, min(1.0, r["path"] - 3.0))) < 0.01 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdig"] == 1.0 for r in hsi if r["why"] == "measured")
-# oslax=/osgly= are the OUTERMOST apex of the off-scale chevron stack (#1255): drawn when a
-# bar is on its box's edge because it was CLAMPED there, which is the one thing cdil=/cdig=
-# cannot say -- they read +-1 for an honest full-scale deflection too. osln=/osgn= are the
-# counts, so a case pins the mark's length rather than inferring it from the apex pixel.
-# This flight is the two halves of that sentence in one card: localizer inside the 2 deg
-# scale (off under a degree), so NO mark on either spelling of it; glidescope ~50 deg past a
-# 1 deg scale from the first tick to the last, so four marks on every tick -- the ladder's
-# cap -- outside the box (0.30 * rad) rather than on its edge, and short of the cardinal
-# letters (0.62). That is the situation the ticket complains about -- the horizontal bar has
-# sat on the bottom edge of the box for the whole approach -- and the card now says "past
-# the edge" instead of "on the edge". Four marks down that centre line is also what moved
-# the distance readout out of the dial's bottom-centre and into the card's bottom-left
-# corner: the stack ran through the number, being drawn after it.
+# oslax=/osgly= are the off-scale chevron apex and osln=/osgn= its count (#1255): a bar
+# CLAMPED at its box edge, which cdil=/cdig= cannot say (+-1 also means honest full-scale).
+# Localizer inside the 2 deg scale -> no mark; glidescope ~50 deg past a 1 deg scale ->
+# four marks (the ladder's cap) outside the box (0.30*rad), short of the cardinals (0.62).
 CHECK all(r["oslax"] is None for r in hsi if r["why"] == "measured")
 CHECK all(r["osln"] is None for r in hsi if r["why"] == "measured")
 CHECK all(r["osgn"] == 4 for r in hsi if r["why"] == "measured")
 CHECK all(0.30 * r["rad"] + 1.0 < abs(r["osgly"]) < 0.62 * r["rad"] for r in hsi if r["why"] == "measured")
 CHECK all((r["osgly"] > 0.0) == (r["glidy"] > 0.0) for r in hsi if r["why"] == "measured")
-# And now the PIXELS, which is the half that cannot be pinned any other way. An ImDrawList
-# is hit-tested by nothing -- --ui-click cannot reach a bar -- so a mirrored card is
-# invisible to a case unless the line says where the bar LANDED. latx=/glidy=/crab= are the
-# offsets from the card's centre that the AddLine/AddCircleFilled calls were handed, not a
-# formula about them; rad= is the card radius and the deviation box is 0.30 of it. Flip the
-# sign of a draw call or of hsiAt()'s sin and these move while every bearing above holds.
-# 1.0 px is the %.0f rounding on both sides of the product, nothing more.
+# The pixels are the half no other pin reaches: latx=/glidy=/crab= are the offsets the
+# draw calls were handed, not a formula about them; flipping a draw-call sign or hsiAt()'s
+# sin moves these while every bearing above holds. 1.0 px is the %.0f rounding both sides.
 CHECK all(abs(r["latx"] - 0.30 * r["rad"] * r["cdil"]) <= 1.0 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["glidy"] - 0.30 * r["rad"] * r["cdig"]) <= 1.0 for r in hsi if r["why"] == "measured")
-# The SIDE, not only the distance from centre: a hull left of the centreline has its bar
-# right of centre, and a hull above the authored path has its bar BELOW it (screen y grows
-# down). The |latx| > 1 floor is the rounding floor, not slack -- a sub-pixel bar cannot
-# name a side.
+# Side, not just distance: left-of-centre draws the bar right of centre, above the path
+# draws it below (screen y grows down); |latx| > 1 is the rounding floor, not slack.
 CHECK all((r["latx"] > 0.0) == (r["off"] < 0.0) for r in hsi if r["why"] == "measured" and abs(r["latx"]) > 1.0)
 CHECK all((r["glidy"] > 0.0) == (r["path"] > 3.0) for r in hsi if r["why"] == "measured")
-# The whole dial, not just its centre, stays inside the frame a player can drag.
-# instrumentRadius() picks R from the window precisely so this holds; measured 54..282 of an
-# 8..328 window and 346..574 of a 300..590 one.
+# The whole dial stays inside the draggable frame; instrumentRadius() picks R for this.
 CHECK all(r["ctr"][0] - r["rad"] >= r["at"][0] - 1.0 and r["ctr"][0] + r["rad"] <= r["at"][0] + r["size"][0] + 1.0 and r["ctr"][1] - r["rad"] >= r["at"][1] - 1.0 and r["ctr"][1] + r["rad"] <= r["at"][1] + r["size"][1] + 1.0 for r in hsi if r["ctr"] is not None)
-# A refusal draws no card, so it has no geometry at all to report -- not a bar parked
-# mid-box, not a centre, not a radius (the dash convention, kept as None).
+# A refusal draws no card: every geometry field stays None (the dash convention).
 CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["oslax"] is None and r["osgly"] is None and r["osln"] is None and r["osgn"] is None and r["bear"] is None and r["place"] is None for r in hsi if r["why"] != "measured")
-# The crab dot's bearing against the nose's OWN compass heading, which comes from
-# render.cpp's surface frame rather than from hsi::measure() -- two independent readings of
-# which way the hull is going, agreeing within a few degrees. A dot plotted from an offset
-# instead of a bearing, or in a frame the rose does not use, is what this catches.
-# 4.0, where it used to be 10.0 (#1289): with the track now taken in the hull's own
-# horizontal plane there is no frame term left to allow for, and what remains is the wind
-# crab -- the difference between where the nose points and where the hull comes over the
-# ground in Kerbin's 31.5 m/s deck wind. Measured across this run's 18 measured rows:
-# 2.0 to 2.4 deg, every row left of the nose. On Kerbin the frame term was only ever
-# 0.002 deg, so this pin is about the sim's drift, not about the sphere; the sphere is
-# pinned in tests/test_hsi.cpp, on a 6371 km body at lat 51, where it is degrees.
+# trk= against viewhdg= are two independent readings of the hull's direction (render.cpp's
+# surface frame vs hsi::measure()); a dot plotted from an offset instead of a bearing, or in
+# a frame the rose does not use, is what this catches. 4.0 is the wind crab in Kerbin's
+# 31.5 m/s deck wind, measured 2.0-2.4 deg over this run (was 10.0 before the frame term
+# went, #1289); the sphere itself is pinned in tests/test_hsi.cpp.
 CHECK all(abs(r["trk"] - r["viewhdg"]) < 4.0 for r in hsi if r["why"] == "measured" and r["trk"] is not None)
-# Where that dot landed: it rides at 0.78 of the card radius, on the side of the top index
-# the track is on. This flight tracks a couple of degrees left of the nose, so the dot sits
-# left of top-dead-centre and all but on the ring -- measured crab=-5,-159 at rad=204, where
-# 0.78*204 = 159.1. (No sin in a CHECK's allowlist, so the ring pin is only taken while the
-# dot is nearly under the index, where its y IS the radius.)
+# The crab dot rides at 0.78 of the card radius; this flight tracks a couple of degrees
+# left of the nose, so the dot sits nearly under the index and its y IS the ring (no sin
+# in a CHECK's allowlist, so the ring pin is only taken there).
 CHECK all(abs(r["crab"][1] + 0.78 * r["rad"]) <= 1.5 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0)
 CHECK all((r["crab"][0] > 0.0) == (((r["trk"] - r["viewhdg"] + 180.0) % 360.0) - 180.0 > 0.0) for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0)
-# The place mark (#1286): the bearing from the hull to the point dist= measures to, and the
-# lozenge the card drew at it. On THIS bed the two directional answers the card gives
-# coincide -- the hull sits on the strip's extended centreline flying 265, so the way to the
-# deck and the way a landing at the approached end is flown are the same number. That is
-# precisely why one mark was enough for an approach and was not enough across a country;
-# flight/1286-a owns the geometry where the two come apart.
+# The place mark (#1286): the bearing to the point dist= measures to, and the lozenge drawn
+# there. On THIS bed the two directional answers coincide -- the hull is on the extended
+# centreline flying 265; flight/1286-a owns the geometry where they come apart.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs(r["bear"] - r["hdg"]) < 1.0 for r in hsi if r["bear"] is not None)
-# Dead ahead, so the lozenge sits on the index at top-dead-centre: its y IS the rose ring
-# (0.86 of the card radius) above the centre, and x is only the drift off the index -- 0.05 of
-# the radius is under 4 deg out there. This is also the one state where the mark meets the
-# index triangle (which reaches 0.905), and the three reading as one line -- nose, strip,
-# place -- is the point of an approach card.
+# Dead ahead: the lozenge sits on the index at top-dead-centre, y = the 0.86 rose ring, x
+# only the drift off the index (0.05 of the radius is under 4 deg out there).
 CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
 CHECK all(abs(r["place"][0]) < 0.05 * r["rad"] for r in hsi if r["place"] is not None)
-# The other window is still a docking panel: it kept answering about ports the whole
-# way through, including after the strip was picked.
+# The other window is still a docking panel, answering about ports all the way through.
 CHECK len(dockwin) >= 4
 CHECK any(r["why"] != "measured" for r in dockwin)
 FORBID window="Dock/HLS"
 FORBID [hls]
-# The sentences the card replaced (#1253). A window that grows its readout back into text
-# trips these; the figures themselves are still on the [hsi] line above.
+# The sentences the card replaced (#1253): a window that grows its readout back into text
+# trips these; the figures stay on the [hsi] line.
 FORBID runway 27: fly
 FORBID deg off course
 FORBID vs the 3.0 deg funnel

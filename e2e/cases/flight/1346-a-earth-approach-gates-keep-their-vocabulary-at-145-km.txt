@@ -1,71 +1,55 @@
 NAME earth-approach-gates-keep-their-vocabulary-at-145-km
 CLAIM A hull 145 km out from an Earth airfield, sitting on its 3 deg path, gets the full ten-gate ladder -- 20 km rungs, 4 x 2 km squares, the rung 13.8 % of its range, and its lit gate 2.6 half-widths away, which is the same picture (42 deg) a Kerbin hull sees at 2.6 half-widths -- so the ladder's self-similarity is in ratio, measured in flight rather than from a probe.
 KIND invariant
-# #1346 asked whether the approach ladder should stop growing on Earth, because the
-# #1345 work found its far end is the BODY'S RADIUS rather than a range anyone chose:
-# planeReaches() (#1341's inequality) scales with the sphere, so the same law that ends
-# the ladder at ~21 km on Kerbin ends it at ~222 km on Earth, and the ticket's number
-# -- "20 km rungs and 4 km x 2 km squares, ten of them, out to 200 km" -- came from
-# tmp/night14/probe_reach.cpp, not from a flight. This case is the flight.
+# #1346 asked whether the approach ladder should stop growing on Earth: the far end of the
+# ladder is the BODY'S RADIUS rather than a range anyone chose -- planeReaches() scales with
+# the sphere, so the law that ends it at ~21 km on Kerbin ends it at ~222 km on Earth. The
+# ticket's numbers came from a probe, not from a flight; this case is the flight.
 #
-# THE BED. Frankfurt's deck (res/data/earth_airfields.json: lat 50.0184, lon 8.5406,
-# heading_deg 80) prints a strip line of 196.6/016.6 -- the figure flight/1291-a carries.
-# 145 km back out the 016.6 line is lat 51.2697, lon 9.1391, nose 196.6, 180 m/s.
+# THE BED: Frankfurt's deck (res/data/earth_airfields.json) prints a strip line of
+# 196.6/016.6 -- the figure flight/1291-a carries. 145 km back out the 016.6 line is
+# lat 51.2697, lon 9.1391, nose 196.6, 180 m/s.
 #
-# WHY alt 9330 m, and the trap in it. The funnel's height is measured above the deck's
-# TANGENT PLANE, and on a sphere that plane stands further and further above the ground as
-# you go out: R*(1 - cos(along/R)) = 1650 m at 145 km on Earth's 6371 km. So a hull that
-# sits ON the 3 deg path is along*tan(3) + that sag + the deck's own ~85 m = 7599 + 1650 + 85
-# ~= 9330 m of altitude (that last figure is implied by the row: alt 9330 - above 7595.5 -
-# sag 1650). The obvious arithmetic -- alt = along*tan(3) = 7599 m -- puts the
-# hull 1.65 km UNDER the path, and an earlier cut of this bed at alt 8000 read exactly that:
-# path=+2.36 glide=-1671.1, the bar 64 % down its box. The rows now read path=+3.00 and
-# glide=+4.1 at spawn. (9330 m also clears Earth's relief, which the loader insists on:
-# `error: alt 3000 m is under Earth's relief (6531 m above the datum)`.)
+# WHY alt 9330 m, and the trap in it: the funnel's height is measured above the deck's
+# TANGENT PLANE, and on a sphere that plane stands further above the ground as you go out --
+# R*(1 - cos(along/R)) = 1650 m at 145 km on Earth's 6371 km. A hull sitting ON the 3 deg
+# path is along*tan(3) + that sag + the deck's own ~85 m = 7599 + 1650 + 85 ~= 9330 m. The
+# obvious arithmetic -- alt = along*tan(3) = 7599 m -- puts the hull 1.65 km UNDER the path;
+# an earlier cut at alt 8000 read exactly that (path=+2.36, glide=-1671.1, the bar 64 % down
+# its box). 9330 m also clears Earth's relief, which the loader insists on.
 #
-# WHAT THE ROWS SAY. gatehud, at t=0.7s:
-#   along=145028.5 m step=20000.0 m wide=4000.0 m tall=2000.0 m out=145227.7 m near=7
-#   laid=10 drawn=1
-# hsi, the same hull's card: path=+3.00 glide=+4.1 at t=1.8s, and the unpowered hull sinks
-# to path=+2.92 glide=-193.5 by t=7.8s -- 8 % of the glidescope bar's box (cdig=-0.08). It
-# is a flown approach, not a hovering one; nothing here needs it to be trimmed.
-# Note along= and out= are two measures and this row shows both: the card counts along the
-# deck, the ladder counts down the slanted line, ratio 1.00137 = 1/cos(3 deg).
+# WHAT THE ROWS SAY: gatehud at t=0.7 s reads along=145028.5 step=20000.0 wide=4000.0
+# tall=2000.0 out=145227.7 near=7 laid=10 drawn=1; the card reads path=+3.00 glide=+4.1 at
+# t=1.8 s and sinks to path=+2.92 glide=-193.5 by t=7.8 s (8 % of the glidescope box) -- a
+# flown approach, not a hovering one. along= and out= are two measures of the same row: the
+# card counts along the deck, the ladder down the slanted line, ratio 1.00137 = 1/cos(3 deg).
 #
 # THE DECISION this case exists to inform, and the call: LEAVE IT (the ticket's option 1).
-# The ladder is self-similar in RATIO -- hsi.h's own words at the rung, "not in angular
-# size ... emphatically NOT a constant subtense" -- and the ratio holds at Earth's scale:
-#   Kerbin (flight/1345-a): out 4868.2 m, step 500 m  -> rung 10.3 % of range; lit gate
-#            gate 10 at 5000 m, 131.8 m off the hull = 2.64 half-widths -> 41.4 deg across
-#   Earth  (this case):     out 145227.7 m, step 20 km -> rung 13.8 % of range; lit gate
-#            gate 7 at 140 km, 5227.7 m off the hull = 2.61 half-widths -> 41.8 deg across
-# The two beds happen to sit at the same phase inside their rung, so at that moment the
-# squares really are the SAME SIZE on screen: 4 km is an enormous square only in ground
-# metres. As the hull closes on gate 7 the Earth subtense grows (2.61 -> 2.07 half-widths
-# across the run, 42 deg -> 52 deg), which is the non-constant subtense hsi.h warns about,
-# not a new problem. What a player gets on Earth is therefore the same instrument at the
-# same angular scale, 30x further along the ground -- and Earth needs it: its airfields are
-# hundreds of km apart, while Kerbin's are 300.
+# The ladder is self-similar in RATIO -- hsi.h's own words at the rung, "not in angular size
+# ... emphatically NOT a constant subtense" -- and the ratio holds at Earth's scale: Kerbin
+# (flight/1345-a) out 4868.2 m, step 500 m -> rung 10.3 % of range, lit gate 2.64 half-
+# widths -> 41.4 deg; Earth out 145227.7 m, step 20 km -> rung 13.8 %, lit gate 2.61
+# half-widths -> 41.8 deg. The two beds happen to sit at the same phase inside their rung,
+# so at that moment the squares really are the SAME SIZE on screen; as the hull closes on
+# gate 7 the Earth subtense grows (2.61 -> 2.07 half-widths, 42 -> 52 deg), which is the
+# non-constant subtense hsi.h warns about. Earth needs the instrument: its airfields are
+# hundreds of km apart, Kerbin's 300.
 #
-# Option 2 (cap the rung) is not the free knob it looks like. Mutation put a 2 km ceiling on
-# gateStep() and the game aborted on gateLadder()'s assert(n <= kGateCount) (hsi.h:579): the
-# rung is DEFINED as the smallest 1-2-5 step whose ten gates reach the hull, so a ceiling
-# that keeps laying gates is not a ladder. The coherent version of option 2 is the ticket's
-# own wording -- cap it and STOP the ladder past ~20 km -- and then Earth has no approach
-# instrument for 88 % of the range where crossing a country is the thing being flown.
-# Mutation pass on this case: rung cap, wide = step*0.05, and nearGate + 1 all die; the
-# per-gate reach cut CANNOT be seen at 145 km (no gate is beyond it here) -- that stretch is
-# flight/1345-b's, which pins gates=4 step=5000 in flight already.
+# Option 2 (cap the rung) is not the free knob it looks like: mutation put a 2 km ceiling on
+# gateStep() and the game aborted on gateLadder()'s assert(n <= kGateCount) -- the rung is
+# DEFINED as the smallest 1-2-5 step whose ten gates reach the hull, so a ceiling that keeps
+# laying gates is not a ladder. The coherent version caps it and STOPS the ladder past ~20 km,
+# and then Earth has no approach instrument for 88 % of the range where crossing a country is
+# the thing being flown. Mutation pass: rung cap, wide = step*0.05 and nearGate + 1 all die;
+# the per-gate reach cut cannot be seen at 145 km -- that stretch is flight/1345-b's.
 #
-# THE FAR EDGE, found on the way and left to #1350 rather than changed. Same probe
-# (tmp/night14/probe_gate_earth.cpp, hsi.h only, a hull on the 3 deg path over an
-# Earth-radius deck), stated in ladder-native figures:
-#   truncation begins exactly at out = 10 * step -- 200.0 km on Earth, 20.0 km on Kerbin --
-#   because that is where the rung jumps (20 km -> 50 km, 2 km -> 5 km);
-#   refusal (planeReaches) at 222.3 km on Earth, 20.13 km on Kerbin;
-#   so Earth has a 22 km stretch of four 10 x 5 km gates all standing INBOARD of the hull,
-#   and Kerbin a ~270 m one that flight/1345-b has been pinning since #1345.
-# Not Earth's bug; Earth's band is just wide enough to fly through.
+# THE FAR EDGE, found on the way and left to #1350 rather than changed (probe, hsi.h only,
+# hull on the 3 deg path over an Earth-radius deck): truncation begins exactly at out =
+# 10 * step -- 200.0 km on Earth, 20.0 km on Kerbin -- because that is where the rung jumps
+# (20 km -> 50 km, 2 km -> 5 km); refusal (planeReaches) at 222.3 km on Earth, 20.13 km on
+# Kerbin. Earth thus has a 22 km stretch of four 10 x 5 km gates standing INBOARD of the
+# hull, Kerbin a ~270 m one flight/1345-b has been pinning. Not Earth's bug; its band is
+# just wide enough to fly through.
 ARGS --system res/systems/solar_system.json --hsi-log --gatehud-log --time-accel 1 --timeout 8 --startship racer,res/ships/racer.json,Earth,flying-low,lat=51.2697,lon=9.1391,alt=9330,speed=180,heading=196.6 --transfer-target "Frankfurt"
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
@@ -93,10 +77,10 @@ CHECK all(0.13 < r["step"] / r["out"] and r["step"] / r["out"] < 0.145 for r in 
 # and 130 km, so this bed sits mid-rung with 4.8 km of margin on either side of `near`.
 CHECK all(r["near"] == 7 for r in gatehud if r["why"] == "measured")
 CHECK all(r["near"] * r["step"] < r["out"] and r["out"] < (r["near"] + 1) * r["step"] for r in gatehud if r["why"] == "measured")
-# 1.5..3 half-widths from the lit gate (measured 2.61 -> 2.07), which is 67 deg down to
-# 37 deg of picture. Kerbin's 1345-a hull sits at 2.64 half-widths, inside the same band:
-# that is the "same instrument, same angular scale, 30x along the ground" claim, and CHECK
-# cannot call atan, so distance IN HALF-WIDTHS is what is pinned.
+# 1.5..3 half-widths from the lit gate (measured 2.61 -> 2.07), which is 67 deg down to 37
+# deg of picture. Kerbin's 1345-a hull sits at 2.64 half-widths, inside the same band: the
+# "same instrument, same angular scale, 30x along the ground" claim -- and CHECK cannot call
+# atan, so distance IN HALF-WIDTHS is what is pinned.
 CHECK all(1.5 < abs(r["out"] - r["near"] * r["step"]) / (0.5 * r["wide"]) and abs(r["out"] - r["near"] * r["step"]) / (0.5 * r["wide"]) < 3.0 for r in gatehud if r["why"] == "measured")
 FORBID error:
 FORBID FAILED

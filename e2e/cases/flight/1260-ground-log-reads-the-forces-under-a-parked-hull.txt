@@ -29,76 +29,65 @@ FORBID error:
 # Per SUBSTEP, so this outruns --leg-log's per-frame cadence by the substep count.
 CHECK len(grndlog) >= 300
 CHECK len(grndlog) > 3 * len(leglog)
-# The skiff is geared, not legged, and it has exactly three wheels (nose_gear + main_l +
-# main_r in res/ships/skiff_gear.json). uid values follow spawn order, so the count is
-# pinned and the ids are not.
+# The skiff is geared, not legged, with exactly three wheels (nose_gear + main_l + main_r in
+# res/ships/skiff_gear.json); uid values follow spawn order, so the count is pinned, the ids are not.
 CHECK all(r["kind"] == "gear" for r in grndlog)
 CHECK len(set(r["uid"] for r in grndlog)) == 3
 # Once the hull has settled (it drops the last few mm onto its struts in the first second),
-# every substep sees all three contacts. A substep that sees one tyre while the other two
-# read zero load is #1259's unloaded-main collapse, and this is the only case that can see
-# it at all: the geometry logs cannot tell a loaded wheel from an empty one.
+# every substep sees all three contacts. A substep that sees one tyre while the other two read
+# zero load is #1259's unloaded-main collapse, and this is the only case that can see it at
+# all: the geometry logs cannot tell a loaded wheel from an empty one.
 CHECK all(len(set(r["uid"] for r in grndlog if r["t"] == t)) == 3 for t in set(r["t"] for r in grndlog if r["t"] > 1.0))
 # THE NORMAL. The deck is flat and level, so the contact normal is local up to four decimals
-# (measured n=[0.001 0.006 1.000]) -- which holds HERE only because ksc_runway sits on
-# Kerbin's equator. n= prints in the body's equatorial frame, so the same flat deck at a
-# mid-latitude site reads n.y = sin(latitude): parked at Earth's JFK the spaceplane reports
-# n=[0.212 0.651 0.729], and 0.651 is 40.66 deg of latitude, not a 43 deg slope (#1328).
-# Port this CHECK somewhere else and the bound moves with the site's own up.
-# n= tracks the SURFACE, not the strut: the ray that finds the ground is what this column
-# reports, so a wheel whose strut is leaning still reads the
-# deck's own normal, and a wheel that has run off the end of the deck reports whatever face
-# it hit instead. Measured on #1254's landing hull: the normals stay 1.0000 through the whole
-# tip-over, and the one row that is not is a main whose ray has come off the deck's edge and
-# hit its vertical side face -- n=[-0.087 0.996 -0.006], Fn=0. Pinning the flat-deck value
-# here is what makes that row readable at all.
+# (measured n=[0.001 0.006 1.000]) -- HERE only because ksc_runway sits on Kerbin's equator:
+# n= prints in the body's equatorial frame, so a mid-latitude deck reads n.y = sin(latitude)
+# (parked at Earth's JFK: n=[0.212 0.651 0.729], 0.651 being 40.66 deg of latitude, #1328).
+# Port this CHECK elsewhere and the bound moves with the site's own up.
+#
+# n= tracks the SURFACE, not the strut: a leaning strut still reads the deck's normal, a wheel
+# off the deck's end reports the face it hit -- measured on #1254's landing hull, the normals
+# stay 1.0000 through the whole tip-over except one main whose ray hit the deck's vertical
+# side face (n=[-0.087 0.996 -0.006], Fn=0). Pinning the flat-deck value is what makes it readable.
 CHECK all(r["nz"] > 0.9999 and abs(r["nx"]) < 0.005 and abs(r["ny"]) < 0.02 for r in grndlog)
 # THE LOAD PATH. Measured 2638 N on the nose and 1943/1841 N on the mains -- the 41/29/29 %
 # share 1158-b pins from the geometry side -- summing to 6422 N against a hull weight of
 # 658.11*9.81 = 6456 N. The 0.5 % shortfall is not a wheel: the wheel law is the only thing
-# this log sees, so a hull-against-deck contact (the #1247 path) or a clamp would carry it
-# and read as a deficit here. 2 % of band, not 0.5 %, until something can name the last
-# 34 N. Every tyre loaded, none pulling: the never-pull rule in wheel.h is a
-# one-sided law and a sign error in it is exactly what this reads.
+# this log sees, so a hull-against-deck contact (#1247) or a clamp would carry it and read as
+# a deficit here; 2 % of band until something can name the last 34 N. Every tyre loaded, none
+# pulling: the never-pull rule in wheel.h is one-sided and a sign error reads exactly here.
 CHECK all(r["Fn"] > 1000.0 for r in grndlog if r["t"] > 1.0)
 CHECK all(abs(sum(r["Fn"] for r in grndlog if r["t"] == t) - 658.11 * 9.81) < 0.02 * 658.11 * 9.81 for t in set(r["t"] for r in grndlog if r["t"] > 1.0))
 # THE TIRE. Zero airspeed, brakes held from spawn: a parked hull scrubs nothing. Measured
-# max |Ft| = 16 N and slip = 0.00 once rung down. The gate is t > 2.0, same as the moments
-# below: #1254's travel 0.4 parks the hull 0.25 m higher, so the drop onto the struts rings
-# down longer (|Ft| 95 N at 1.0-1.5 s, 16 N by 1.5 s) -- the transient is the hull's own, not
-# scrub. This is the line that would have killed the "the tires side-loaded the hull over"
-# reading of #1254 before anyone spent an hour on it, and the column that will measure
-# #1258's mystery ~115 N sideways force when that is chased.
+# max |Ft| = 16 N and slip = 0.00 once rung down. The gate is t > 2.0 because the drop onto
+# the struts rings down longer (|Ft| 95 N at 1.0-1.5 s, 16 N by 1.5 s) -- the transient is
+# the hull's own, not scrub. This is the line that would have killed the side-loading
+# reading of the landing-flip ticket, and the column that will chase #1258's ~115 N sideways force.
 CHECK all(abs(r["Ft"]) < 60.0 and abs(r["slip"]) < 0.02 for r in grndlog if r["t"] > 2.0)
-# THE MOMENTS, which is the half the geometry logs cannot see at all. A hull that is not
-# tipping is a moment balance: per substep the three contacts sum to roll 0, pitch +14,
-# yaw -8 N m once the hull has rung down. The gate is t > 2.0 because the drop-off onto the
-# struts is not instantaneous -- the pitch sum reads 110 N m at 1.0 s and 14 by 2.0 s, which
-# is the hull's own transient, and is the first thing this flag shows that a per-frame log
-# cannot: the substep is the interval the law is integrated over, so the ring-down is
-# measurable rather than averaged away. The bands stay absolute and generous (a tipping hull
-# runs to tens of kN m, and #1254's flip needed no ground moment at all) because what is
-# pinned is that the sum goes to ~0, not its value.
+# THE MOMENTS, the half the geometry logs cannot see: a hull that is not tipping is a moment
+# balance -- per substep the three contacts sum to roll 0, pitch +14, yaw -8 N m once rung
+# down. The gate is t > 2.0 because the drop-off onto the struts rings down (the pitch sum
+# reads 110 N m at 1.0 s and 14 by 2.0 s) -- the hull's own transient, measurable rather than
+# averaged away only at substep resolution. Bands stay absolute and generous (a tipping hull
+# runs to tens of kN m) because what is pinned is that the sum goes to ~0, not its value.
 CHECK all(abs(sum(r["roll"] for r in grndlog if r["t"] == t)) < 50.0 for t in set(r["t"] for r in grndlog if r["t"] > 2.0))
 CHECK all(abs(sum(r["pitch"] for r in grndlog if r["t"] == t)) < 50.0 for t in set(r["t"] for r in grndlog if r["t"] > 2.0))
 CHECK all(abs(sum(r["yaw"] for r in grndlog if r["t"] == t)) < 50.0 for t in set(r["t"] for r in grndlog if r["t"] > 2.0))
 # The roll a main carries is its lateral arm times its load, and nothing else: the mains sit
-# at armx = -0.50 / +0.50 (angle 250 / 290 on the tank), the nose gear at armx = 0, so
-# arm x Fn reads -971 / +920 / 0 against measured -962 / +943 / 17. This is the column
-# pair that makes a rolling hull legible as arm-times-force rather than as a mystery, and it
-# is why the axes have to be named the way [attlog] names them.
+# at armx = -0.50 / +0.50, the nose gear at armx = 0, so arm x Fn reads -971 / +920 / 0
+# against measured -962 / +943 / 17. This is the column pair that makes a rolling hull
+# legible as arm-times-force, and why the axes are named the way [attlog] names them.
 CHECK all(abs(r["roll"] - r["armx"] * r["Fn"]) < 30.0 for r in grndlog if r["t"] > 1.0)
-# All three patches hang below the COM (arm y = -1.49 for the mains, -1.66 for the nose gear,
-# in hull axes), which is what makes Fn x arm a restoring roll at all. The arms grew 0.25 m
-# deeper when #1254 restored wheel_travel 0.4: static compression is travel-independent (W/k),
-# so the hull parks 0.25 m higher and rel = hit - com shifts by exactly that. The drawn wheel
-# still sits at wheel_float 0.02 (#1166 telescopes it); only the collision patch arm moves.
+# All three patches hang below the COM (arm y = -1.49 mains, -1.66 nose gear, hull axes),
+# which is what makes Fn x arm a restoring roll at all. The arms grew 0.25 m deeper when
+# wheel_travel 0.4 was restored: static compression is travel-independent (W/k), so the hull
+# parks 0.25 m higher and rel = hit - com shifts by exactly that. The drawn wheel still sits
+# at wheel_float 0.02 (#1166 telescopes it); only the collision patch arm moves.
 CHECK all(-1.85 < r["army"] < -1.0 for r in grndlog if r["t"] > 1.0)
-# THE TWO LOGS AGREE. leglog probes the strut from the drawn mesh bottom, grndlog takes the
+# THE TWO LOGS AGREE: leglog probes the strut from the drawn mesh bottom, grndlog takes the
 # compression the force law itself used, and they run in different places (the log gate after
-# the substeps, the applier inside them). Measured identical to the printed 3 decimals:
-# 0.106 / 0.078 / 0.074. If these ever split, one of the two is measuring a strut the
-# integrator is not using -- which is how #1166's drawn-vs-collision split got missed.
+# the substeps, the applier inside them). Measured identical to the printed 3 decimals (0.106
+# / 0.078 / 0.074). If these ever split, one is measuring a strut the integrator is not using
+# -- how #1166's drawn-vs-collision split got missed.
 CHECK all(abs(g["comp"] - l["comp"]) < 0.002 for l in leglog if l["comp"] is not None and l["t"] > 1.0 for g in grndlog if g["uid"] == l["uid"] and abs(g["t"] - l["t"]) < 0.006)
 # The mass the weight band above is derived from (same guard as 1158-b: a decoupler or a
 # def change moves the load and this line says so before the force bands look arbitrary).

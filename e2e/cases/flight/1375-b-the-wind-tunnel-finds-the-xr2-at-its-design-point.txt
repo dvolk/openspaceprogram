@@ -1,80 +1,59 @@
-# One number per shipped airframe: the XR-2 at two Mach numbers (#1375, roadmap R0)
+# One number per shipped airframe: the XR-2 at two Mach numbers (#1375, roadmap R0). The
+# skiff's design point is written down in res/ships/README.md; the XR-2's is written in a
+# test -- flight/1211 flies the hull for 1200 steps and reads, once its authored elevator
+# trim takes over: AoA 3.1 to a tenth of a degree, Cd 0.444 on A 4.79 m2, Profile 0.40,
+# Induced 0.50, L/D 2.06..2.16, SM 0.68. Those are the design numbers, and they cost a
+# flight to measure; this case poses the same hull and gets all of them in two seconds.
 #
-# The skiff's design point is written down in res/ships/README.md; the XR-2's is written
-# down in a test. e2e flight/1211-held-alpha-polar-of-the-xr2 flies the hull for 1200
-# steps and reads, once its authored elevator trim takes over: it HOLDS AoA 3.1 to a
-# tenth of a degree, Cd 0.444 on A 4.79 m2, Profile 0.40 m2, Induced 0.50 m2, L/D
-# 2.06..2.16, SM 0.68. Those are the airframe's design numbers, and they cost a flight to
-# measure. This case poses the same hull and gets all of them in about two seconds.
-#
-# THE DESIGN POINT, one per slice. tauP crossing zero is where the hull's own trim puts it,
-# and the grid carries the two rows that straddle each crossing:
-#
-#   M 0.30  tauP -75.64 N m at +2.96, +9.29 N m at +2.98   ->  crossing inside (2.96, 2.98)
-#   M 0.45  tauP -181.61 N m at +3.00, +20.57 N m at +3.02 ->  crossing inside (3.00, 3.02)
-#
-# The crossing MOVES with Mach, and one shared pose proves it without interpolating: at
-# +2.98 the moment is +9.29 N m in the slow slice and -383.79 N m in the fast one. That is
-# not noise. Compressibility raises the surfaces' lift slope by 6.8% (below) while the
-# trim's lever does not follow, so a hull trimmed for one speed is a different airframe at
-# another. flight/1211 holds 3.1 +- 0.2 at 220 m/s; both crossings sit inside that band, and
-# nothing in the suite said the band is speed-dependent until this case had to bracket it.
+# THE DESIGN POINT, one per slice: tauP crossing zero is where the hull's own trim puts it,
+# and the grid carries the two rows that straddle each crossing -- M 0.30: -75.64 N m at
+# +2.96, +9.29 at +2.98; M 0.45: -181.61 at +3.00, +20.57 at +3.02. The crossing MOVES
+# with Mach, and one shared pose proves it without interpolation: at +2.98 the moment is
+# +9.29 N m in the slow slice and -383.79 in the fast one. Compressibility raises the
+# surfaces' lift slope by 6.8% while the trim's lever does not follow, so a hull trimmed
+# for one speed is a different airframe at another; flight/1211 holds 3.1 +- 0.2 at 220 m/s
+# and both crossings sit inside that band.
 #
 # THE DESIGN ROW is (M 0.45, +3.02) -- 152.7 m/s, the slice nearest 1211's speed. Against
-# the flown rows:
+# the flown rows five of six agree to a couple of percent (L/D 2.0796, Cd 0.4426 on
+# 4.7872, Profile 0.3947, margin +0.6779, hull form 2.5426). Induced is 5% low and the
+# reason is speed, not law: 1211 flies 220 m/s (M ~0.72 here) against this slice's 152.7,
+# and induced drag pays for the lift the surfaces are actually making -- PG puts that 6.8%
+# higher up there and the bill squares it. The band on this pin is drawn around the tunnel's
+# reading: a claim about the pose, not that a posed row equals a flown row at any speed.
+# 1211 stays: it is the case that says the hull really does sit there.
 #
-#   ratio     1211: L/D 2.06..2.16 as the airspeed bleeds.   tunnel: 2.0796.
-#   Cd x A    1211: 0.444 on 4.79 m2.                       tunnel: 0.4426 on 4.7872.
-#   Profile   1211: 0.40 m2.                                tunnel: 0.3947.
-#   Induced   1211: 0.50 m2.                                tunnel: 0.4725.
-#   margin    1211: +0.68 m.                                tunnel: +0.6779.
-#   hull form 1211: 1.2 x 0.444 x 4.79 = 2.55 m2.           tunnel: 1.2 x 0.4426 x 4.7872 = 2.5426.
-#
-# Five of six agree to a couple of percent. Induced is 5% low and the reason is speed, not
-# law: 1211 flies 220 m/s (M ~0.72 here), this slice 152.7 m/s, and induced drag pays for
-# the lift the surfaces are actually making -- Prandtl-Glauert puts that 6.8% higher up
-# there and the bill squares it. So the band on this pin is drawn around the tunnel's
-# reading, which is a claim about the pose, not a claim that a posed row equals a flown row
-# at any speed. 1211 stays: it is the case that says the hull really does sit there.
-#
-# WHY THE HULL SHARE IS PINNED AS 1.2 x Cd x A AND NOT AS A SUBTRACTION. On the skiff the
+# WHY THE HULL SHARE IS PINNED AS 1.2 x Cd x A AND NOT AS A SUBTRACTION: on the skiff the
 # bill closes exactly -- CdA = 1.2 Cd A + Profile + Induced + SideCdA x |sin aoa| to under
-# 1e-5, on every row (flight/1375-a, and the same on the brick stack of 1375-c). On the
-# XR-2 it does not: at the design row the same subtraction leaves 0.044 m2, 1.3% of its
-# bill, unattributed -- and up to 0.195 m2, 4.6%, at -4 deg. CdA - Profile - Induced, which
-# is the quantity e2e can write, is therefore 2.656 m2 -- 4.4% above the hull-form term.
-# This case pins the term the law computes: hull form 2.54 of a 3.52 m2 bill, 72% of the
-# drag, against 1211's prose figure of 74%. The missing percent and a half is #1376: it is
-# identical in the M 0.3 and M 0.45 slices at a given angle, so it is not a compressibility
-# term, and it stays unpinned rather than pinned wrong -- which is also why "the hull is
-# three quarters of the drag" is quoted here from the term rather than from the residual.
+# 1e-5, on every row (flight/1375-a, and on 1375-c's brick stack) -- but on the XR-2 the same
+# subtraction leaves 0.044 m2, 1.3% of the bill, unattributed at the design row and up to
+# 0.195 m2 (4.6%) at -4 deg, so CdA - Profile - Induced reads 2.656 m2, 4.4% above the
+# hull-form term. This case pins the term the law computes: hull form 2.54 of a 3.52 m2
+# bill, 72% of the drag. The missing percent and a half is #1376 -- identical in both Mach
+# slices at a given angle, so not a compressibility term -- and stays unpinned rather than
+# pinned wrong.
 #
 # WHAT THE SECOND MACH SLICE IS FOR -- an invariant no single-slice polar can state. Pair
-# the slices row by row:
-#
-#   CLa      every pair 1.06820683 = sqrt((1-0.3^2)/(1-0.45^2)): Prandtl-Glauert on a WHOLE
-#            airframe, not just the single surface test_drag.cpp's closed forms check (#543
-#            A5), to the last printed digit (worst pair off by 1e-8).
-#   Induced  every pair with |alpha| >= 2 pays 1.141066 = PG^2 -- induced drag is billed
-#            force/q, so the lift factor is charged twice.
-#   SM       identical between slices, byte for byte (diff 0.0). Every surface's slope
-#            scales by the same number, so the neutral point cannot move. A regime blend
-#            that treated fins differently from wings breaks THIS pin, not the CLa pin.
-#   A, Cd    identical between slices: subsonic, neither the silhouette nor its form
-#            coefficient cares. Wave drag (#1361) changes both and reddens here first.
+# the slices row by row: CLa -- every pair 1.06820683 = sqrt((1-0.3^2)/(1-0.45^2)),
+# Prandtl-Glauert on a WHOLE airframe (worst pair off by 1e-8), beyond the single-surface
+# closed forms test_drag.cpp checks; Induced -- every pair with |alpha| >= 2 pays
+# 1.141066 = PG^2, because induced drag is billed force/q so the lift factor is charged
+# twice; SM -- identical byte-for-byte (diff 0.0), every surface's slope scaling by the
+# same number so the neutral point cannot move (a regime blend that treated fins
+# differently from wings breaks THIS pin, not the CLa pin); A, Cd -- identical, subsonic;
+# wave drag (#1361) changes both and reddens here first.
 #
 # At alpha 0 the Induced column breaks the PG^2 pattern -- 0.0290 m2 at M 0.3 against
-# 0.1158 m2 at M 0.45, a factor of 4 where every other row pays 1.141 -- and the same
-# column reads 0.5949 at both +4 and -4 although the signed lift bills there are -12.56 and
-# +9.63. Both are #1367: the induced bill is not the price of the lift the row is labelled
-# with. So nothing about induced drag at alpha 0 is pinned here, and the polar rows that
-# show it are the evidence.
+# 0.1158 at M 0.45, a factor of 4 where every other row pays 1.141 -- and reads 0.5949 at
+# both +4 and -4 although the signed lift bills there are -12.56 and +9.63. Both are #1367:
+# the induced bill is not the price of the lift the row is labelled with, so nothing about
+# induced drag at alpha 0 is pinned here and the polar rows that show it are the evidence.
 #
 # THE CURVE in each slice: lift rises strictly; drag has its minimum at 0 deg (the skiff's
-# sits at +2 -- different airframes, different floors) and rises after it; L/D turns over at
-# +8, interior to the grid, under a 3.1 ceiling; the fin bill grows with angle; BodyCdA is
-# 0.000 on every row -- no part on this airframe declares hull lift, so if a body_lift
-# anchor lands on its fuselage, this is where it gets noticed.
+# sits at +2 -- different airframes, different floors) and rises after it; L/D turns over
+# at +8, interior to the grid, under a 3.1 ceiling; the fin bill grows with angle; BodyCdA
+# is 0.000 on every row -- no part declares hull lift, so a body_lift anchor landing on
+# this fuselage gets noticed here.
 NAME the-wind-tunnel-finds-the-xr2-at-its-design-point
 CLAIM --aero-sweep over res/ships/xr2.json at 8500 m brackets the zero pitch moment inside +2.96..+2.98 deg at Mach 0.3 and +3.00..+3.02 deg at Mach 0.45 -- the angle flight/1211 holds in a flown polar -- and reads L/D 2.08, Cd 0.4426 on 4.787 m2, 0.395 m2 of profile, 0.472 m2 of induced, 2.54 m2 of hull form and static margin +0.678 at its design row; pairing the slices gives Prandtl-Glauert on the lift slope and PG-squared on induced drag to the last digit while the static margin, silhouette and form coefficient do not move at all.
 KIND invariant

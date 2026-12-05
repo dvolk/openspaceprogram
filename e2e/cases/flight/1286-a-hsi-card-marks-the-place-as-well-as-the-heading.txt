@@ -1,7 +1,7 @@
 NAME hsi-card-marks-the-place-as-well-as-the-heading
 CLAIM A hull sitting off to the side of its strip gets an HSI card that marks the way to the deck as well as the way a landing at the approached end is flown: the lozenge rides the rose ring at the bearing to the deck, some 87 deg from the course line, and the two figures cannot be mistaken for one another.
 KIND invariant
-# #1286, from the cockpit rather than the arithmetic. A player flew Heathrow -> Frankfurt by
+# #1286, from the cockpit rather than the arithmetic: a player flew Heathrow -> Frankfurt by
 # the green square out the window -- east-and-slightly-south, correct -- and the card's yellow
 # stroke pointed north-and-slightly-east, 97 deg away. That stroke is not wrong: it is
 # landHdgDeg, the heading a landing at the approached end is FLOWN, which is what a localizer
@@ -9,38 +9,36 @@ KIND invariant
 # a ground target, the one sitting on an instrument looked most like a pointer and was the one
 # that isn't.
 #
-# So the fix is a second mark, and this case is the geometry where the two marks disagree --
-# because flight/1243-b, which owns the rest of the card, is built straight in on the strip's
-# extended centreline, where the way to the deck and the way a landing is flown are the SAME
-# number. That coincidence is exactly what hid the problem: at 4 km on approach one mark is
-# enough, and it looks like it is telling the truth even when it is answering a different
-# question.
+# So the fix is a second mark, and this case is the geometry where the two disagree --
+# flight/1243-b, which owns the rest of the card, is built straight in on the strip's extended
+# centreline, where the way to the deck and the way a landing is flown are the SAME number.
+# That coincidence hid the problem: at 4 km on approach one mark is enough, and it looks like
+# it is telling the truth even when it is answering a different question.
 #
-# THE BED. ksc_runway's deck stands at lat 0.34377, lon 270.03819 with its axis at azimuth
-# 085/265 (heading_deg 5 through faceAlong's pick -- see res/data/ksp_launch_sites.json). The
-# bed sits ~5.2 km from the deck at azimuth 005 and asks heading 275, which puts the way to
-# the field near a right angle left of the nose. Both numbers are chosen, not found: with the
-# mark that far round, its offset from the card's centre is nearly the whole rose radius, so
-# the ring pin below can be named without a sine -- and the allowlist has none.
+# THE BED: ksc_runway's deck stands at lat 0.34377, lon 270.03819 with its axis at azimuth
+# 085/265 (heading_deg 5 through faceAlong's pick). The bed sits ~5.2 km from the deck at
+# azimuth 005 and asks heading 275, putting the way to the field near a right angle left of
+# the nose. Both numbers are chosen, not found: with the mark that far round, its offset from
+# the card's centre is nearly the whole rose radius, so the ring pin can be named without a
+# sine -- and the allowlist has none.
 #
 # What the bed's lat/lon does NOT buy is an exact bearing, and the case does not pretend it
-# does. The first tick reads 177.8 rather than the 185 the deck's middle sits at, for two
-# honest reasons: a flying-low bed puts the hull somewhere on its circle rather than exactly
-# at the named coordinate (a couple hundred m here), and the mark answers the THRESHOLD, which
-# is 450 m along the strip toward the hull -- 448 m east and 39 m north of the middle, on a
-# strip that runs east-west. The pins below are ranges for the bearing and an exact pin for
-# the radius, which does not depend on any of that.
+# does: the first tick reads 177.8 rather than the 185 the deck's middle sits at, because a
+# flying-low bed puts the hull somewhere on its circle rather than exactly at the named
+# coordinate (a couple hundred m here), and the mark answers the THRESHOLD, 450 m along the
+# strip toward the hull (448 m east and 39 m north of the middle, on a strip that runs
+# east-west). The pins below are ranges for the bearing and an exact pin for the radius.
 #
-# Why azimuth 005 rather than dead abeam (azimuth 355, the strip's own abeam line): 5.2 km at
-# az 005 leaves `out` = 705 m, clear of the deck's authored half of 450 m, so measure()
-# commits to the 265 end and prints RWY 27. A hull exactly abeam sits on the line where that
-# choice is a coin flip -- #1287, which this case deliberately does not step on.
+# Why azimuth 005 rather than dead abeam (355, the strip's own abeam line): 5.2 km at az 005
+# leaves `out` = 705 m, clear of the deck's authored half of 450 m, so measure() commits to
+# the 265 end and prints RWY 27. A hull exactly abeam sits on the line where that choice is a
+# coin flip -- #1287, which this case deliberately does not step on.
 #
-# What the card is therefore saying on every tick: the strip's LINE at 265 (up and a little
-# right of the nose), the localizer pegged hard left with four off-scale chevrons because the
-# hull is 5.2 km off the centreline, the crab dot near the index because the hull is flying
-# 275, and the green lozenge on the ring due LEFT because that is where the airport is. Four
-# marks, four different answers, and the one that points at the place is the new one.
+# What the card says on every tick: the strip's LINE at 265 (up and a little right of the
+# nose), the localizer pegged hard left with four off-scale chevrons because the hull is 5.2 km
+# off the centreline, the crab dot near the index because the hull is flying 275, and the green
+# lozenge on the ring due LEFT because that is where the airport is. Four marks, four different
+# answers, and the one that points at the place is the new one.
 #
 # Not pinned here, because a unit test reaches it better: that bearDeg is the great circle's
 # initial bearing rather than a flat-Earth azimuth (tests/test_hsi.cpp does that on a 6371 km
@@ -82,26 +80,23 @@ CHECK all(r["track"] is not None and abs(r["trk"] - 275.0) < 5.0 for r in hsi if
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
 # On the LEFT of the card, and just the little bit below its horizontal axis: rel = bear -
-# viewhdg runs -97.2 to -100.1 deg: sin is -0.99, cos -0.125 to -0.175, and hsiAt()'s y arm is
-# -cos, so the arms come out x nearly the whole radius to the LEFT and y a tenth to a seventh
-# of one DOWN (measured place[1]/rad: 0.108 to 0.152). Those two arms are the sides a case
-# can name without a sine, and they are the sides that would flip if the mark were drawn at
-# the strip's heading instead.
+# viewhdg runs -97.2 to -100.1 deg, so hsiAt()'s arms come out x nearly the whole radius to
+# the LEFT and y a tenth to a seventh of one DOWN (measured place[1]/rad: 0.108 to 0.152).
+# Those two arms are the sides a case can name without a sine, and the sides that would flip
+# if the mark were drawn at the strip's heading instead.
 CHECK all(r["place"][0] < -0.70 * r["rad"] for r in hsi if r["place"] is not None)
 CHECK all(0.0 < r["place"][1] < 0.20 * r["rad"] for r in hsi if r["place"] is not None)
 # Not the crab dot: that one sits under the index (the hull flies nearly along the strip), so
 # the two marks are more than half a card apart. Round one and square one in different colours
 # is only a fix if a case can see they are not the same mark.
 CHECK all(abs(r["place"][0] - r["crab"][0]) > 0.5 * r["rad"] for r in hsi if r["place"] is not None and r["crab"] is not None)
-# And the localizer is still the localizer: 5.2 km off the centreline and 255 m along it is 87
-# deg of course error, so its bar is pinned at the left edge of its box with the off-scale stack
-# outside it. The place mark answers "which way to the strip"; the localizer answers "would a
-# landing on this strip be flown from here", and neither quietly replaced the other.
-# The GLIDESCOPE does not answer at this bed, and that is #1341 rather than a regression: 255 m
-# of along is a full scale of 4.4 m, while the 3 deg plane laid out from a strip 5.2 km to one
-# side stands ~22 m off the ground it is over. A hull abeam a runway has never had a glidescope
-# to fly -- pathDeg is near 90 deg there -- and this bed is 87 deg off the localizer for the same
-# reason. Pinned so a later change to the reach rule cannot quietly hand this bed a bar, or take
+# And the localizer is still the localizer: 5.2 km off the centreline and 255 m along it is
+# 87 deg of course error, so its bar is pinned at the left edge of its box with the off-scale
+# stack outside it. The place mark answers "which way to the strip"; the localizer answers
+# "would a landing on this strip be flown from here". The GLIDESCOPE does not answer at this
+# bed, and that is #1341 rather than a regression: 255 m of along is a full scale of 4.4 m,
+# while the 3 deg plane from a strip 5.2 km to one side stands ~22 m off the ground it is
+# over. Pinned so a later change to the reach rule cannot quietly hand this bed a bar, or take
 # the localizer's stack away with the glidescope's.
 CHECK all(r["off"] > 80.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
