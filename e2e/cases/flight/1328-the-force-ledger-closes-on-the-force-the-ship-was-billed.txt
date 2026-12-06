@@ -1,37 +1,10 @@
-# The force ledger closes on the force the ship was billed (#1328).
-#
-# F4 draws an arrow per force; arrows cannot be added up. --force-log prints the same list as
-# text with a header that sums the AIR half and names the mismatch against the force and
-# torque the ship actually got (dF=/dTau=), which is the only way #1328's question -- can the
-# air pay for a 3.5 kN wheel swap? -- can be answered at all. Answered here, on the shipped
-# hull the issue measured, and answered NO: the air's side of the ledger is complete.
-#
-# tests/test_aerosweep.cpp's test_the_force_list_closes_on_the_aero_columns pins the same
-# closure in doubles, on a bench rig built to bill all eight aero kinds. What a bench cannot
-# do is bill the hull through the hidden-body strips (#947) that a hand-built hull has none
-# of, so a sum that closes there would still close if the strip pass were dropped from the
-# record. This case asks it on a real spaceplane at rest in real wind, where 39 of 42 billed
-# forces are air and 16 of those are strips.
-#
-# The header's own dF= is computed by the same loop that computed the sum it is compared to,
-# so this case re-adds the printed per-force rows in Python and compares against the printed
-# header. That is the only independent closure the log offers, and it is what replaces the
-# first version's `aero + other == vecs` CHECK, which an adversarial pass
-# (tmp/night14/forcelog-review.md) showed is a tautology of the printer: the loop counts each
-# element into exactly one of the two and prints their total.
-#
-# Five claims, no tuned bands:
-#   1. Every force the header counts also prints: one row per counted vector, at the same t.
-#   2. The header's air/non-air SPLIT is the kind names on those rows -- which is what
-#      Vehicle::forceKindIsAero claims, and no arithmetic in the printer can fake it.
-#   3. The air rows sum, in Python, to the force and torque the header says the air billed
-#      (0.1 N per row printed, 42 rows, so a 5 N band; a dropped strip is ~17 N and a dropped
-#      control tab ~11 N, both far outside it).
-#   4. The header's own dF=/dTau= are 0 to 0.01 N -- five orders below the ~500 N the row
-#      carries. #1328 asked for this by name: "does sum(cross(r_i, F_i)) . right equal
-#      lastAeroTorque . right exactly?" It does.
-#   5. The air's total is the SAME number [drag] prints for the same hull at the same second
-#      -- two printers, two code paths, no shared summation.
+# Force ledger closes (#1328): F4 arrows cannot add up. --force-log prints list + header summing
+# AIR half, names mismatch (dF=/dTau=). Bench (test_aerosweep.cpp) pins closure in doubles but
+# cannot bill hull through hidden-body strips (#947). Case asks on real spaceplane: 39/42 forces
+# are air, 16 are strips. Header dF= computed by same loop, so case re-adds rows in Python vs
+# printed header (only independent closure). Five claims: (1) every counted force prints, (2) split
+# is kind names not arithmetic, (3) air rows sum to header (5 N band, 0.1 N/row * 42 rows),
+# (4) dF=/dTau= 0-0.01 N (five orders below ~500 N), (5) air total matches [drag] same hull/second.
 NAME force-ledger-closes-on-the-force-the-ship-was-billed
 CLAIM --force-log bills every force the last substep applied, splits it into air and non-air by kind, and its aero subset sums -- both in the printer's doubles and in a Python re-add of the printed rows -- to the force and torque the hull was billed, on a shipped hull whose aero includes the hidden-body strips the unit bench has none of.
 KIND invariant
@@ -40,26 +13,13 @@ ARGS --force-log --drag-log --timeout 6 --no-paint
 EXPECT [force]
 FORBID error:
 CHECK len([f for f in forcelog if f["vecs"] > 0]) >= 3
-# 1. A counted force is a printed force. Without this the closure checks below could be
-#    comparing a header against a ledger that stopped printing.
 CHECK all(sum(1 for r in forcelogrow if r["t"] == f["t"]) == f["vecs"] for f in forcelog)
-# 2. The split is the kinds, not the arithmetic. Rows that are not tyres have to be exactly
-#    the `aero` the header claims, so dropping a kind out of forceKindIsAero reddens here
-#    even though the C++ dF= would merely move the force into the unsummed half.
 CHECK all(sum(1 for r in forcelogrow if r["t"] == f["t"] and r["kind"] != "ground (wheel)") == f["aero"] for f in forcelog)
 CHECK all(sum(1 for r in forcelogrow if r["t"] == f["t"] and r["kind"] == "ground (wheel)") == f["other"] for f in forcelog)
-# 3. Re-add the rows and compare against the printed header, on every axis. The force
-#    columns are (right, up, nose) and the moment columns are roll-about-nose,
-#    pitch-about-port, yaw-about-up -- the same triple [drag] prints.
 CHECK all(max(abs(sum(r[a] for r in forcelogrow if r["t"] == f["t"] and r["kind"] != "ground (wheel)") - f[a]) for a in ("fr", "fu", "fn")) < 5.0 for f in forcelog)
 CHECK all(max(abs(sum(r[a] for r in forcelogrow if r["t"] == f["t"] and r["kind"] != "ground (wheel)") - f[a]) for a in ("taur", "taup", "tauu")) < 5.0 for f in forcelog)
-# 4. The printer's own closures.
 CHECK all(f["dF"] < 0.01 for f in forcelog)
 CHECK all(f["dTau"] < 0.01 for f in forcelog)
-# 5. Same hull, same second, different printer. The len() guard comes first because all()
-#    over no pairs is a pass, not a proof (#653).
 CHECK len([(d, f) for d in drag for f in forcelog if d["t"] == f["t"] and "force_right" in d]) >= 3
 CHECK all(abs(d["force_right"] - f["fr"]) < 0.2 and abs(d["tau_roll"] - f["taur"]) < 0.2 for d in drag for f in forcelog if d["t"] == f["t"] and "force_right" in d)
-# The hull half of the air is strips, not one merged vector: 16 hidden-body surfaces a
-# second, which is the count the unit bench cannot reach.
 CHECK len([r for r in forcelogrow if r["kind"] == "crossflow normal (at the hidden body)"]) >= 40

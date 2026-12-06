@@ -1,28 +1,8 @@
-# THE WHEELS OF A GEARED HULL, SAME QUESTION AS 1158-a (#1158). A plane on the runway looked
-# like it sat on invisible tyres: gear.obj draws a wheel whose bottom is 0.35 m below the part
-# origin (matching wheel_radius = 0.35, so the DRAWN wheel is right), yet the hull rested ~0.3
-# m higher than that. The gap was wheel_travel = 0.4 -- the contact face rides at the drawn
-# radius and the strut holds the hull up by the unused part of its stroke, so the hull's
-# clearance was travel - W/(n*k) exactly (src/wheel.h "RIDE HEIGHT") and the drawn tyre sat at
-# the top of all of it. Since #1166 the mesh slides down that unused stroke and the player sees
-# wheel_float = 0.02 instead; gap= below is now the collision clearance, drawgap= is the rubber.
-#
-# The runway hull is where the trade-off bites, because a gear spring is soft (25000 N/m
-# against a leg's 60000) and the tyres carry the whole 658.11 kg skiff. At 0.4 the loaded
-# wheel compresses 0.103 m of its 0.4, so this hull has ~3.8x of load left before that wheel
-# reaches its bump stop -- under the even three-way share (n*k*travel/g = 3.06 t), because
-# the three wheels carry 40/30/29 % of the hull -- measured off rest comp x 25000 over the hull
-# weight (0.103 / 0.078 / 0.076 m at 25 kN/m against 658.11 kg x 9.81). The loaded one is not a
-# main: --ground-log's contact arms are uid 22 [0.00, -1.41, +1.43], uid 23 [-0.56, -1.41, -1.12]
-# and uid 24 [+0.56, -1.41, -1.12] (right, down, along-nose), so uid 22 is a gear_nose part and the
-# two mains sit aft at 29 % each. They did not when this case was written: on
-# the 658.65 kg pre-#1171 hull the nose took 42% on a third of the wheels and the ceiling was
-# only ~0.91 t; #1171 took 122 kg out and #1204's pod allowance put it back, which is why
-# the share reads 40% again. #1181 is the record of that mass change moving the float column;
-# the mass is pinned below so the next one says so here instead.
-#
-# 850-runway-rest already pins that the hull does not sink or slide here; this pins where the
-# drawn rubber meets the deck.
+# Geared hull on runway: gear.obj draws a wheel 0.35 m below origin; hull rests ~0.3 m higher
+# because gap = travel - W/(n*k) (src/wheel.h "RIDE HEIGHT"). Since #1166 the mesh slides down
+# unused stroke so drawgap = 0.02 is the visible rubber-to-deck. gap = collision clearance.
+# Mass pinned so future mass changes show up here. Soft gear spring (25 kN/m vs 60 kN/m legs)
+# carries 658.11 kg on three wheels (40/30/29 % share); loaded wheel compresses ~0.10 of 0.4.
 NAME gear-stands-close-on-the-runway
 CLAIM A geared hull's drawn tyres sit 0.03 m off the runway, with suspension stroke left over.
 KIND golden
@@ -32,41 +12,17 @@ LIMIT 20
 EXPECT [leglog]
 FORBID error:
 CHECK len(leglog) >= 12
-# The mass the bands below are derived from (see 1158-a for why this is pinned).
 CHECK len(mass) >= 4
 CHECK all(m["ship"] == "skiffgear" and abs(m["mass"] - 658.11) < 1.0 for m in mass)
-# Three wheels (two mains + nose gear), all of them on the deck.
 CHECK all(r["kind"] == "gear" and r["gap"] is not None for r in leglog if r["t"] > 1.0)
-# travel - W/(n*k) = 0.400 - 658.11*9.81/75000 = 0.314 m on an even share, and the least
-# loaded tyre gives the worst clearance. Measured 0.29..0.33 m at travel 0.4 (restored by
-# #1254; it read 0.041..0.077 at the short 0.15). The band is looser than the legs' because
-# the gear spring is soft and the hull is light, not because the measurement is softer. Since
-# #1166 this is stroke left over for a landing, not the visible float -- see drawgap= below.
+# gap < 0.35: travel - W/(n*k) = 0.314 on even share; measured 0.29..0.33 at travel 0.4.
 CHECK max(r["gap"] for r in leglog if r["t"] > 1.0) < 0.35
-# The drawn bottom is the drawn tyre: gear.obj spans z -0.35..0.65, wheel_radius = 0.35. This
-# is what ties the gap column to the mesh rather than to the part origin.
+# mesh = 0.35 ties gap column to gear.obj (z -0.35..0.65, wheel_radius = 0.35).
 CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
 CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["comp"] > 0)
-# Loaded (0.075..0.104 m in today) and nowhere near the bump stop -- the load-headroom guard, see
-# 1158-a. The most loaded wheel (uid 22, the nose gear -- see the arm note above) has ~0.30 m of its
-# 0.4 stroke left. CHECK all(0.03 < comp < travel - 0.02) was this guard, and it reserved far less
-# than it looked like: 0.02 m of droop, reddening only at comp 0.38 -- a hull that has already spent
-# 95% of its stroke standing up, which is the exact failure #1259 was filed to catch (a corner at
-# full extension stops pulling, the support polygon drops to a line, and the hull has no roll
-# stiffness left). It now reserves what the issue asked for: half the stroke as droop. For this hull
-# that is 0.20*25000/(9.81*0.40) = 1274 kg before it bites, against the old guard's 2421 kg -- 10x
-# the droop for 1.9x the mass headroom. Measured worst wheel is 0.104 of 0.400, so the gate has ~2x
-# of margin over today's hull. It does catch the catalogue this was all about: this case's own
-# command run against a parts file with wheel_travel 0.15 parks the three wheels at comp
-# 0.106 / 0.077 / 0.075 of 0.150 -- #1259's numbers, reproduced -- and all three sit at or past half
-# stroke, so every row reddens here where the old line passed them.
+# Half-stroke droop guard (#1259): measured comp ~0.10 of 0.40, gate has 2x margin. Reddens if
+# wheel_travel is shortened (e.g. 0.15 puts all three wheels at/past half stroke).
 CHECK all(0.03 < r["comp"] < r["travel"] * 0.5 for r in leglog if r["t"] > 1.0)
-# THE DRAWN TYRE (#1166): slide= is (travel - comp) - wheel_float, so drawgap= -- rubber to
-# deck -- is the authored 0.020 m on all three wheels whatever the load. Measured 0.020 on both
-# mains and the nose gear while gap= reads 0.297/0.322/0.324 at the restored 0.4 travel (it read
-# 0.044/0.073/0.076 under the short 0.15 that #1254 replaced -- the numbers a reader here is most
-# likely to remember, so they are written down rather than left implied). This is the half of #1158
-# that stroke tuning could never reach: a deep strut used to LOOK like invisible tyres, which
-# is precisely what a soft landing needs.
+# drawgap = 0.02 is the authored wheel_float (#1166); this is the visible rubber-to-deck.
 CHECK all(abs(r["drawgap"] - 0.02) < 0.002 for r in leglog if r["comp"] > 0)
 CHECK all(abs(r["slide"] - (r["travel"] - r["comp"] - 0.02)) < 0.002 for r in leglog if r["comp"] > 0)

@@ -1,26 +1,10 @@
-# #1318 gave the RUNWAY branch of the spawn a gate: a def with no part of type `gear` is not laid
-# down onto the deck, because a site may yaw a hull but cannot invent a stance it has nothing to
-# hold. #1327 asked the next question -- parts.json gives LANDING LEGS their own type, so should a
-# leg'd def be laid down too? Measured both ways with the shipped `racer_legs` (capsule + reaction
-# wheel + fuel tank + engine + 4 `leg` bolted around the tank at z=-0.75) at ksc_runway, same
-# command, one code edit either side (tmp/night14/1327_ship_racer_legs.log, 1327_mut_ksc_runway.log):
-#
-#   gear only (shipped)  pitch 89.8324..89.8747 deg across 15 s, alt_agl 3.92222 m in every row,
-#                        |hs| down to 4.2e-5 m/s, and all four legs COMPRESSED 0.086..0.098 m of
-#                        their 0.150 m travel with gap 0.052..0.064 m. It stands on its legs.
-#   legs count as gear   alt_agl 1.685..1.812 m (2.1 m under the standing pose), pitch anywhere in
-#                        0.05..53.23 deg across the fifteen seconds -- it is going over, not
-#                        settling -- |hs| peaking at 0.78 m/s, and every leg row prints
-#                        comp=0.000 with gap 0.751..4.575 m: the legs miss the deck entirely. The
-#                        hull is on its engine bell. At antipodal_airstrip the same edit reads
-#                        pitch -52.69..-0.41, alt_agl 1.805..1.932, |hs| up to 0.58 m/s.
-#
-# Those legs are stack legs: they point along the hull's -Z, so they only reach the ground in the
-# pose the pad already gives this def. Laid flat, the same hull does exactly what #1318 was filed
-# about -- resting and turning on its skin -- which is why the gate stays `gear`-only and why this
-# decision now has a number next to it. The counterfactual stays open on purpose: a def with an
-# undercarriage whose legs reach a deck in the flat pose is a different question, and this case is
-# the thing that would have to change, deliberately, if such a def ships.
+# #1318 gates the RUNWAY spawn: a def with no `gear` part is not laid onto the deck (a site may
+# yaw a hull but cannot invent a stance). #1327 asked whether `leg` should count too; measured with
+# the shipped racer_legs -- its legs are stack legs pointing along hull -Z, so they reach the deck
+# only in the pad pose, and laid flat the hull rests on its skin. MUTATION: vehicle.cpp's gate scan
+# takes `leg` as well as `gear` -> the hull goes over onto its engine bell, four of five CHECKs go
+# red, sit stays green, and flight/1318-a passes under the same edit. Blind spot: a def whose legs
+# DO reach the deck in the flat pose is a different question this case would have to change for.
 NAME a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip
 CLAIM A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.922 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it.
 KIND invariant
@@ -30,30 +14,12 @@ ARGS --info-log --leg-log --no-paint
 EXPECT [surfinfo]
 EXPECT [leglog]
 FORBID FAILED
-# Vertical to a tenth of a degree. pitch is the oracle here and roll is not, for the reason
-# flight/1318-a records: with the nose on the local vertical the Euler pair is degenerate.
+# pitch is the oracle, roll is not: nose on the local vertical makes the Euler pair degenerate.
 CHECK all(s["pitch"] > 89.5 for s in surf)
-# The deck-to-hull height of the standing pose, pinned to the micrometre because the run is
-# deterministic with --no-paint: a laid-down hull sits 2.11 m under this line.
+# 3.92222 m is the deterministic standing pose (--no-paint); a laid-down hull sits 2.11 m under.
 CHECK all(abs(s["alt_agl"] - 3.92222) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
-# It is standing on LEGS, not on something else: every printed leg row carries compression
-# (0.086..0.098 m of 0.150) and a foot that is essentially touching (gap 0.052..0.064 m). Under
-# the widened gate both halves of this go red at once -- comp 0.000 and gap 0.752..4.575 m --
-# which is the measurement that answers #1327.
+# Standing on LEGS: measured comp 0.086..0.098 of 0.150 travel, gap 0.052..0.064 m.
 CHECK len(leglog) >= 4 and all(r["comp"] > 0.05 for r in leglog) and all(r["gap"] < 0.1 for r in leglog)
-# And it does not creep along the strip while it stands: after the spawn settle, ground speed is
-# under 0.01 m/s (measured max 4.2e-5). The laid-down version peaked at 0.78 m/s -- a hull on its
-# skin slides.
+# No creep after the spawn settle; measured max 4.2e-5 m/s (laid-down hull peaked at 0.78).
 CHECK max(abs(s["hs"]) for s in surf if s["t"] >= 5) < 0.01
-# MUTATION (measured: one code edit, vehicle.cpp's gate scan takes `leg` as well as `gear`, and
-# both cases run against that binary). Four of this case's five CHECKs go red --
-#   CHECK failed: all(s["pitch"] > 89.5 for s in surf)
-#   CHECK failed: all(abs(s["alt_agl"] - 3.92222) < 0.01 for s in surf)
-#   CHECK failed: len(leglog) >= 4 and all(r["comp"] > 0.05 ...) and all(r["gap"] < 0.1 ...)
-#   CHECK failed: max(abs(s["hs"]) for s in surf if s["t"] >= 5) < 0.01
-# and the fifth, sit == "landed", stays green: the game is happy, which is the same reason
-# flight/1318-a's own mutation left sit green -- a hull resting on its skin is still resting.
-# flight/1318-a PASSES under that same edit (7.0 s), which is the point of having both: 1318-a
-# pins a def with NOTHING under it, this one pins a def with something under it that does not
-# reach. Neither case alone would notice this edit.

@@ -1,29 +1,7 @@
-# #1225 IN WORDS: which side of the pilot the wind is on. Beta is the only readout that
-# answers that question, and a sign nobody can check is a sign that drifts -- three files
-# used to state two conventions here, and the readout ended up telling a pilot to trim INTO
-# the slip. So this case says the sentence out loud and pins it against geometry.
-#
-# A PARKED HULL IS THE ONLY CLEAN WAY TO ASK. A flying bed aims the hull THROUGH the air, so
-# the hull's own velocity swamps any wind: the ticket's dead end was spaceplane in
-# flying-cruise,speed=120 with the wind asked +-30 east, which reads tas 116.7 and beta -0.0
-# in BOTH directions. Parked, the hull has no velocity of its own, so the flow IS the
-# authored wind -- and the direction the air ARRIVES FROM is literally the opposite of the
-# direction it blows TOWARD.
-#
-# Kerbin's deck-level wind is due east (the row prints wind_east 5.04, wind_north 0.0), so
-# the air blows toward the east and arrives from the WEST -- compass azimuth 270. This hull
-# stands on the northern airstrip with its nose at hdg 323.9, which is 53.9 deg CLOCKWISE of
-# the direction the air comes from, and clockwise on a compass is to the pilot's LEFT. Beta
-# must therefore read MINUS that angle, and it reads -53.9. flight/1225-b asks the same
-# question at a strip turned the other way (equator_airstrip, hdg 195.4: the air arrives
-# 74.6 deg COUNTERclockwise of the nose, i.e. on the pilot's RIGHT) and reads +74.6. Two
-# cases, both signs, so neither can be satisfied by dropping the sign.
-#
-# The magnitude is pinned too, and by the row's own facts: 270 comes from the wind columns,
-# hdg is the nose, and beta - (270 - hdg) stays inside 0.3 deg. Before #1225 the law measured
-# beta against the hull's +X, which faceAlong builds on the pilot's LEFT, so these two rows
-# printed the pair the other way round (+53.9 here, -74.6 there) while every force stayed
-# exactly where it was.
+# Beta sign convention (#1225): parked hull on north_airstrip (hdg 323.9), wind from west (270 deg).
+# Air arrives 53.9 deg clockwise = pilot's LEFT, so beta must be -53.9. Before fix: law measured
+# against +X (faceAlong builds on pilot's left), printed +53.9. Mutation (flip shipRot sign) prints
+# +53.9 here and +74.6 at 1225-b (equator strip, hdg 195.4), both go red on sign while magnitude green.
 NAME wind-on-the-pilots-left-reads-beta-negative
 CLAIM A hull parked on Kerbin's northern airstrip prints a negative Beta, because the authored east wind arrives from the west and the west is 54 deg to the pilot's left.
 KIND invariant
@@ -32,37 +10,15 @@ ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=north_airstrip
 EXPECT [surfinfo]
 CHECK len(surf) >= 4
 CHECK all(s["sit"] == "landed" for s in surf)
-# THE FLOW IS THE WIND, and the wind is due east: no north leg, 5.0 m/s at the deck (Kerbin
-# authors 5 m/s at alt 0; this strip's deck is 11.9 m ASL), and tas -- the airspeed a parked
-# hull reads, #717 -- says the same. Nothing else is moving the air, so the arrival direction
-# below really is 270 and not something the hull made.
 CHECK all(4.9 < s["wind_east"] < 5.2 for s in surf)
 CHECK all(s["wind_north"] == 0.0 for s in surf)
 CHECK all(4.9 < s["tas"] < 5.3 for s in surf)
-# A PARKED HULL STILL HAS A SIDESLIP, which is the half #787 is careful about: the flow is
-# nowhere near the hull's up axis here, so beta prints rather than dashes -- a number every
-# time the row settles.
+# Parked hull still has sideslip (#787), beta prints a number.
 CHECK all(s["beta"] is not None for s in surf)
 CHECK all(322.0 < s["hdg"] < 325.0 for s in surf)
-# THE CONVENTION, AS ARITHMETIC. beta = 270 - hdg, to a third of a degree: the compass
-# difference between the direction the air arrives from and the direction the nose points,
-# signed clockwise-positive because that is the pilot's right. Skipped rows: t < 1.5, still
-# settling onto the gear, where hdg itself wobbles 0.8 deg (560's lesson -- pin the settled
-# rows and say which they are).
+# Convention: beta = 270 - hdg (tolerance 0.3). Skip t < 1.5 (hdg settles).
 CHECK all(abs(s["beta"] - (270.0 - s["hdg"])) < 0.3 for s in surf if s["t"] >= 1.5)
-# AND AS WORDS: the wind is on the LEFT, so the number is negative. #1225's bug printed
-# +53.9 in this window, which is a positive Beta with the air on the left -- the sign a
-# pilot would trim the wrong way on.
+# Wind on left -> negative Beta. Bug printed +53.9.
 CHECK all(s["beta"] < -52.0 for s in surf if s["t"] >= 1.5)
-# Not a fluke of one heading: the angle also shows up as the air-prograde offset the same row
-# prints, which is unsigned, so the pair says the hull sits 54 deg off the air and Beta says
-# which side.
 CHECK all(abs(s["aprg"]) - abs(s["beta"]) < 0.6 for s in surf if s["t"] >= 1.5)
 FORBID error:
-# MUTATION. vehicle.cpp's aero pass passing +shipRot[0] instead of -shipRot[0] (the pre-#1225
-# spelling) prints +53.9 here and +74.6 at flight/1225-b: both cases go red on the sign CHECK
-# while their magnitude CHECKs stay green, which is the point of splitting the two. Site
-# north_airstrip -> ksc_runway moves hdg to ~85 and the air arrives 175 deg off the nose
-# instead (beta -174.9), so the hdg band and the arithmetic CHECK both move -- the case is
-# about this geometry, not about any parked hull. A ship with no gear would spawn the hull
-# below the deck and the sit/landed pin goes red first.

@@ -1,40 +1,10 @@
-# A HULL THAT CAME DOWN ON ITS SKIN CAN PUT ITS GEAR DOWN AGAIN (#1309).
-# The complaint is one line of output that says two wrong things: after a gear-up
-# touchdown, G answered "no -- rl is standing on its gear" to a hull whose gear was
-# folded INSIDE it. The refusal is the bug the player feels (a bad landing is
-# unrecoverable short of flying again); the toast is the bug the player learns from
-# (it names a load that is not there, teaching that the gear is holding something up
-# when the fuselage is).
-#
-# The gate was `isGrounded() || gearBearing()`. isGrounded() is the orbit-handoff
-# question -- COM inside kShipGroundBand = 100 m of the surface AND |v| under
-# kShipGroundSpeed = 3 m/s -- and it was doing two jobs badly. It refused the press
-# #1309 wants, and it refused plenty of legitimate ones: the stow below is pressed at
-# 10.2 m over the strip at 1.6 m/s, well inside that band, so a hull holding a 2 m
-# hover could not stow its gear either. Both are the same mistake -- asking WHERE the
-# hull is instead of WHAT THE SUSPENSION IS DOING. So the gate is gearBearing() alone:
-# any gear wheel or leg with strutComp > 0 refuses to be folded, and every other press
-# -- in either direction -- answers. The toast now matches the only reason there is.
-#
-# Measured, four presses in one 15 s run at warp 1 (racer_legs, hop from the pad):
-#   0.5s parked on four legs     refused=bearing, comp 0.097..0.111 of 0.150 m stroke.
-#   1.3s mid-hop, 10.2 m, 1.6 m/s  stowed=1. The ground band above would have refused.
-#        The hull then falls onto its structure (vs -5.35 at the last sample before it
-#        stops) and while the gear is folded NEITHER log prints a row for it -- the
-#        struts ride as cargo (#1305) -- so the only thing holding it is its own skin,
-#        0.2 m under its standing height, at rest for 1.2 s.
-#   3.5s on the skin             stowed=0, no refusal. [leglog] resumes: the lift
-#        crushes the struts to 0.188 m, PAST the 0.150 m stroke (so the hull gets a
-#        shove, not a gentle hoist), and it settles standing: after 8 s every leg row
-#        reads comp 0.086..0.098 with 0.052..0.064 m of gap, and [grndlog] carries
-#        5171..5879 N through the legs.
-#   6.0s                         refused=bearing again -- the gear carries it now, so
-#        the #1305 rule still holds, proven in the same run it amends.
-#
-# The latch is not a winch. How much weight comes back depends on how the arrival left
-# the hull: the same script with a 900 ms burn arrives at vs -14.7, tips to pitch -15.8,
-# and then the deployed struts hang UNLOADED (comp 0) while the hull rests 2.2 m under
-# its standing height. That split is undesigned, not fixed here.
+# Gear-up landing recoverable (#1309): gate was isGrounded() || gearBearing(). isGrounded() asked
+# WHERE hull is (COM 100 m of surface AND |v| < 3 m/s), not WHAT SUSPENSION IS DOING. It refused
+# stow at 10.2 m/1.6 m/s and refused deploy on skin. Now: gearBearing() alone -- any gear with
+# strutComp > 0 refuses fold, else answers. Measured (racer_legs, hop): 0.5s parked refused=bearing;
+# 1.3s mid-hop stowed=1 (old ground band would refuse); falls onto structure (vs -5.35); 3.5s deploy
+# resumes leglog (comp 0.086..0.098, grndlog 5171..5879 N); 6.0s refused=bearing again. Latch not
+# winch: weight depends on arrival (900 ms burn arrives vs -14.7, struts hang UNLOADED).
 NAME hull-that-came-down-on-its-skin-can-put-its-gear-down
 CLAIM G folds gear that carries nothing and refuses gear that carries the hull, so a hull that lands gear-up can stand back up on its gear.
 KIND golden
@@ -48,31 +18,21 @@ EXPECT [leglog]
 EXPECT [grndlog]
 FORBID error:
 FORBID does NOT reproduce
-# Four presses, four decisions, in the order the header lists them.
 CHECK len(gear) == 4
 CHECK gear[0]["refused"] == "bearing" and gear[0]["stowed"] == 0 and gear[0]["bearing"] == 1
 CHECK gear[1]["refused"] is None and gear[1]["stowed"] == 1 and gear[1]["bearing"] == 0
 CHECK gear[2]["refused"] is None and gear[2]["stowed"] == 0 and gear[2]["bearing"] == 0
 CHECK gear[3]["refused"] == "bearing" and gear[3]["bearing"] == 1
 CHECK all(g["legs"] == 4 and g["wheels"] == 0 for g in gear)
-# The stow below sits inside the old ground band, so this press is the clause's own
-# funeral: 100 m of altitude and under 3 m/s of speed used to mean "grounded".
 CHECK all(r["alt_agl"] < 100 and r["v"] < 3.0 for r in rec if 1.2 <= r["t"] <= 1.4)
-# Folded struts are cargo: no row for them at all between the stow and the deploy.
 CHECK sum(1 for r in leglog if 1.5 <= r["t"] < 3.4) == 0
 CHECK sum(1 for r in grndlog if 1.5 <= r["t"] < 3.4) == 0
-# It really came down: the last sample before it stops is falling at 5 m/s.
 CHECK min(r["vs"] for r in rec if 1.5 < r["t"] < 2.0) < -5.0
-# And what caught it was its own skin -- 0.2 m under standing height, at rest.
 CHECK all(abs(r["alt_agl"] - 8.2) < 0.05 for r in rec if 2.2 <= r["t"] <= 3.2)
 CHECK max(abs(r["vs"]) for r in rec if 2.2 <= r["t"] <= 3.2) < 0.1
-# The deploy puts the hull back on its legs: standing height again, and every strut
-# compressed under it rather than dangling.
 CHECK all(abs(r["alt_agl"] - 8.4) < 0.05 for r in rec if r["t"] >= 7)
 CHECK sum(1 for r in leglog if r["t"] >= 6 and r["comp"] > 0.05) >= 2000
 CHECK min(r["comp"] for r in leglog if r["t"] >= 8) > 0.08
 CHECK max(r["comp"] for r in leglog if r["t"] >= 8) < 0.11
-# The ground answers through the legs, not through the skin.
 CHECK min(r["Fn"] for r in grndlog if r["t"] >= 8) > 5000
-# The hoist overshoots the bump stop once, which is the hull being shoved up.
 CHECK 0.15 < max(r["comp"] for r in leglog) < 0.2

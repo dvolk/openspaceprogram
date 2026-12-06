@@ -1,29 +1,11 @@
-# #1322 opened as "a parked hull twitches on a random tick, and only when the frame is painted".
-# It is neither the paint nor a twitch -- it is the GROUND ARRIVING. The terrain LOD builds on one
-# async worker and Bullet collision meshes exist only on its max-depth leaves (terrain.cpp), so the
-# colliders under a resting hull appear on whichever tick the worker happens to finish on. Measured
-# on this rig at one binary, each pair `--sim-steps 1500` apart (tmp/night14/1322_*.log):
-#   painted, default --terrain-px: collision= goes 0 -> 4 at t=7 s, 4 -> 8 at t=8, ... -> 44 by t=20;
-#     two such runs first differ in a [drag] row at t=7.0 -- the second the first leaf landed.
-#   painted vs --no-paint: unpainted, the tree never reaches max depth inside the run (deepest=8,
-#     collision=0 in all 25 rows), so the hull stands on the analytic surface throughout and does
-#     not twitch. Paint is only the lever that changes the frame rate the builder races against.
-#   onset across four pairs: always the second the first leaf lands (t=7, t=8, t=8, t=8).
-# A per-substep contact dump over the same runs (probe since removed; numbers in the #1322 comment)
-# shows the hull resting on 5 pad colliders and gaining 13 more at t=6.289 in one run and t=6.022 in
-# the other -- broadphase pairs carrying ZERO contact points. The resting contact is what notices.
-#
-# --terrain-sync builds each patch in the frame that asked for it, which makes the tree a function of
-# the camera history alone. That is what this case pins:
-#   * the collision hull is FINISHED before the first [terrain] row and never changes mid-run;
-#   * the hull settles and then stays at exactly 0.00 m/s -- four runs (3 painted + 1 --no-paint)
-#     printed byte-identical [drag] rows, so the twitch is gone rather than tolerated;
-#   * and on #1262's own ground-roll repro the flag turns three answers into one: 31745 [grndlog]
-#     rows identical across all three runs (final roll -2.0146 each, against -2.53759 / -2.34598 /
-#     -2.55864 without it). That is the "run one scenario twice and diff it" pin #1262 asked for.
-# What this does NOT settle: off --sim-steps the shipped game still edits the ground under a parked
-# hull whenever the builder catches up. Whether the physics ground should stop being the render LOD's
-# is #1262's decision; this case only proves the knob closes the hole when it is on.
+# Ground arriving on random tick (#1322): terrain LOD builds async, Bullet collision meshes only on
+# max-depth leaves (terrain.cpp). Colliders under resting hull appear when worker finishes. Paint
+# changes frame rate builder races against, not the bug itself. --terrain-sync builds each patch in
+# asking frame, making tree function of camera history alone. Case pins: collision hull FINISHED
+# before first [terrain] row, never changes mid-run; hull settles then 0.00 m/s exactly (four runs
+# byte-identical [drag] rows). #1262 ground-roll repro: flag turns three answers into one (31745
+# [grndlog] rows identical, final roll -2.0146 each vs -2.54/-2.35/-2.56 without). Does NOT settle
+# whether physics ground should stop being render LOD's (#1262 decision).
 NAME the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick
 CLAIM With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s.
 KIND invariant
@@ -33,32 +15,11 @@ ARGS --sim-steps 1500
 LIMIT 60
 EXPECT [terrain]
 EXPECT [drag]
-# The tree, not just the hull: collision bodies exist only where deepest == max_depth, so the count
-# going nonzero at the first row is the same fact as "the ground was there before the hull needed it".
 CHECK len(terrain) >= 10
 CHECK terrain[0]["deepest"] == terrain[0]["max_depth"]
 CHECK terrain[0]["collision"] > 0
-# The claim in one line: the collision world does not change while the run is in it. Under the async
-# builder this same rig walks 0 -> 4 -> 8 -> 12 -> 16 -> 24 -> 32 -> 44 and the hull answers with a
-# 0.01 m/s row on a tick nobody can predict.
 CHECK all(t["collision"] == terrain[0]["collision"] for t in terrain)
 CHECK all(t["deepest"] == terrain[0]["deepest"] for t in terrain)
-# THE HULL. The settle is the spawn drop (2.45 m/s at t=1), and it is finished by the fifth row; the
-# tail is then pinned EXACTLY, which is only honest because the run is deterministic -- four runs of
-# this rig (3 painted + 1 --no-paint, tmp/night14/1322_sync_p1..3.log, 1322_sync_nop.log) print
-# identical [drag] rows, and the 3600-frame #1262 rig prints identical [surfinfo] AND [grndlog] rows.
-# flight/560 pins the same hull the loose way (<= 0.03 m/s, "at most 4 rows a hundredth") because it
-# runs the shipped async ground, where an exact-zero tail is a coin flip on a random tick.
 CHECK len(drag) >= 20
 CHECK first([d["t"] for d in drag if d["v"] == 0.0]) <= 5.0
 CHECK all(d["v"] == 0.0 for d in drag[5:])
-# MUTATIONS, all run. (1) Drop --terrain-sync: five CHECKs go red -- the tree is still at deepest=1
-# with collision=0 at t=1, walks 0 -> 4 (t=6) -> 12 -> 16 -> 20 -> 24 -> 32 -> 44 (t=19), so both
-# "settled before the first row" and both all-equal pins fail, and the settle finishes at t=6 rather
-# than t=5. Note which pin did NOT fail in that particular run: the exact-zero tail. The same command
-# put a 0.01 m/s row at t=9 in another run and none at all in a third, and flight/560 recorded them
-# at t=17, t=20 and t=23 -- a twitch on an unpredictable tick cannot be the witness, which is why the
-# tree pins carry this case. (2) --terrain-px 1024 WITH the flag stays green: coarser tree
-# (collision= 12, not 44) and still static, which is the actual claim -- the sim stops editing the
-# ground mid-run, whatever depth it settles at. (3) Tightening the settle pin to <= 4.0 s goes red:
-# under the flag the fifth row is the first that reads 0.00.

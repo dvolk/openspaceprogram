@@ -1,50 +1,8 @@
-# #919: MMB drags the camera's AIM, so the ship can sit off-centre in frame.
-# The turntable keeps its position exactly -- distance, yaw, pitch and camh are
-# untouched -- and only the look direction rotates, by an angle offset applied
-# in the turntable's own basis. --cam-log's pan= is that offset in rad and aim=
-# is where it leaves the focus on screen (deg off the view line, +x right, +y
-# up). The window is pinned at 800x600 and --fov 60 because both readings depend
-# on the view: the drag rate is the SCREEN's scale, px per rad =
-# (viewport_h/2)/tan(fov/2) = 300/0.5774 = 519.6, and the frame is +-30 deg
-# vertically, +-37.6 deg horizontally (atan(tan(30 deg) x 4/3)).
-# Gestures: park the cursor; MMB-drag +200,+100 px; MMB-drag +2000,+2400 px
-# (both axes over the edge); an RMB orbit of +200 px (pure yaw); a 0-duration
-# MMB press; the same +200,+100 drag again. (The case used to end on G, the
-# orbit-target cycle -- #1079 retired that key; the "new subject recentres"
-# half of the claim now rides flight/06-ship-switch, which carries a pan drag
-# across an F6 hull switch. And the whole case stays on ONE start ship: a
-# fixture fleet relocates the pads, and the up basis over different terrain
-# flips the turntable's roll after a pure yaw -- the pixel pins below are the
-# single-pad world's.)
-#
-#   pan=[+0.38490 +0.19245] = exactly 200 and 100 px at 519.6 px/rad, so a
-#     swallowed or truncated drag shows up immediately, and the two axes carry
-#     the same rate (the drag was 2:1, the pan came out 2:1).
-#   aim=[+22.4 -11.0]: the ship went RIGHT and DOWN under a right-and-down
-#     drag. That sign is the whole feel of the feature ("grab the image"), so it
-#     is pinned numerically rather than left to someone's eye.
-#   The over-reaching stroke lands ON the corner, not past it: pan stops at
-#     +0.58800 / +0.52360 and aim reads +37.6 / -30.0 -- the frame's own half
-#     angles. Yaw's stop is the horizontal half-angle SCALED BY cos(panPitch),
-#     because yaw is applied to a look line already tilted by pitch, so the aim
-#     lands at atan(tan(panYaw)/cos(panPitch)); clamping yaw to the raw
-#     half-angle put the focus 41.6 deg out of a 37.6 deg frame. Vertical needs
-#     no such correction, which is why aim_y == -panPitch exactly.
-#   yaw/pitch/dist/camh unchanged across both pan gestures: panning moves no
-#     part of the position, which is also why #876's deck stop still governs the
-#     camera. fwd does change -- it is the look line, not the place.
-#   After the pure-yaw RMB orbit (yaw -1.00000, fwd -0.8001 -0.3227 +0.5056 ->
-#     -0.7048 +0.5022 +0.5010) aim is STILL +37.6 -30.0. That is the angular
-#     model over the translated-aim alternative: the subject holds its PIXEL
-#     place while the world orbits behind it. A translated aim point would drift
-#     it back toward centre.
-#   roll stays 0 through all of it, including pinned at the corner: the up still
-#     comes from ref projected off the panned forward, so an aim offset never
-#     rolls the image.
-#   The 0-duration MMB press at t=4000 zeroes pan and aim: a tap is a recentre,
-#     using the same still-and-brief test as an RMB pick (kPickClickPx 6 px /
-#     kPickClickMs 400 ms). The drag after it pans again -- a tap does not latch
-#     the gesture off.
+# MMB pans camera's AIM (#919): turntable position (yaw/pitch/dist/camh) untouched, only look
+# direction rotates by pan offset. Frame is +-30 deg vertical, +-37.6 horizontal at fov 60, 800x600.
+# Drag rate = 519.6 px/rad. Gesture sequence: park; drag +200,+100 px; drag +2000,+2400 (clamps);
+# RMB orbit +200 px (pure yaw); tap (0-duration MMB recenters); drag again. Pins: pan/aim values,
+# frame-edge clamping, yaw unchanged during pan, roll stays 0, tap recenters then drag works.
 NAME mmb-pan-off-centre
 CLAIM An MMB drag pans the camera's aim without moving the camera: the focus sits off-centre at the cursor's rate, stops on the frame edge, holds that place in frame across an orbit, and a tap recentres it.
 KIND invariant
@@ -58,16 +16,13 @@ ARGS --sim-mouse 4500,600,3500,3100,MMB
 EXPECT [camlog]
 CHECK all(r["mode"] == "orbit" and r["pan"] is not None and r["aim"] is not None for r in cam)
 CHECK all(abs(r["pan"][0]) < 1e-9 and abs(r["pan"][1]) < 1e-9 and abs(r["aim"][0]) < 0.1 for r in cam if r["t"] < 1.25)
-# The gate was armed for the stroke, or the case would be watching nothing.
 CHECK all(r["mmb"] == 1 for r in cam if 1.35 < r["t"] < 1.75)
 CHECK all(abs(r["pan"][0] - 0.384900) < 1e-4 and abs(r["pan"][1] - 0.192450) < 1e-4 for r in cam if 1.35 < r["t"] < 2.00)
 CHECK all(abs(r["aim"][0] - 22.4) < 0.2 and abs(r["aim"][1] + 11.0) < 0.2 for r in cam if 1.35 < r["t"] < 2.00)
-# Over-reaching BOTH axes lands on the corner of the frame, in the pan's own
-# numbers too: 0.52360 = fov/2, and 0.58800 = atan(tan(37.59 deg) * cos 30 deg).
+# Overreach lands on corner: pan_x = 0.5880 = atan(tan(37.6) * cos 30), pan_y = 0.5236 = fov/2.
 CHECK all(abs(r["pan"][1] - 0.523599) < 1e-4 and abs(r["pan"][0] - 0.588003) < 1e-4 for r in cam if 2.15 < r["t"] < 4.05)
 CHECK all(abs(r["aim"][0] - 37.6) < 0.2 and abs(r["aim"][1] + 30.0) < 0.2 for r in cam if 2.15 < r["t"] < 4.05)
-# And never past the edge on ANY row: 37.59 deg horizontal, 30 deg vertical at
-# this pinned lens and window. The bug this bounds read 41.6 deg.
+# Never past frame edge (37.7, 30.1 tolerance). Bug had aim_x reading 41.6.
 CHECK all(abs(r["aim"][0]) <= 37.7 and abs(r["aim"][1]) <= 30.1 for r in cam)
 CHECK all(abs(r["yaw"]) < 1e-9 and abs(r["pitch"]) < 1e-9 and abs(r["dist"] - 10.0) < 1e-6 for r in cam if r["t"] < 3.00)
 CHECK max(r["camh"] for r in cam if r["t"] < 3.0) - min(r["camh"] for r in cam if r["t"] < 3.0) < 1e-3
