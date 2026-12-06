@@ -25,69 +25,17 @@ CHECK len([1 for a, b in zip(drag, drag[1:]) if a["aoa"] * b["aoa"] < 0.0]) >= 2
 CHECK max(abs(d["aoa"]) for d in drag if d["t"] >= 30.0) < 0.6 * max(abs(d["aoa"]) for d in drag if d["t"] <= 12.0)
 FORBID error:
 
-# The angled half of #1384's witness: the head-on half (flight/1384-hull-terminal-drop) reads
-# SideCdA 0.00..0.08 because the flow is on the axis, and the ticket ranks that cd as the FIRST
-# of its two tuning surfaces. NOT "nothing witnesses the crossflow cd" -- 947-a pins SideCdA at
-# scale (peak 41.7 m2, floor 20 m2) and its sign on an ascent, 1211 in a +-3% band (1.28..1.36
-# m2) at held +3.1 deg, 1366-a rising with sideslip -- but none of them prices a TANK-LED hull
-# at a LARGE angle. This is that bed: no guidance, no engine, no chute, air and gravity alone.
+# Angle-dependent crossflow (SideCdA) witness for the tanker hull: the head-on half
+# (flight/1384-hull-terminal-drop) reads SideCdA ~0, so only this bed prices a tank-led hull at a
+# LARGE angle. No guidance, no engine, no chute -- air and gravity alone. Pose: pitch=-90 + aoa=90
+# (#1223) -> hull spawns horizontal and falls sideways; first row AoA 88.6 deg.
 #
-# THE POSE: pitch=-90 takes nose and flight path straight down together (AoA 0) and aoa= adds
-# incidence without moving the path (#1223), so the hull spawns horizontal and falls sideways
-# through it; the first row reads AoA 88.6 deg.
+# Tolerances (three runs agreed to 0.1%): SideCdA peak 22..27 (meas 24.33..24.34); >30 deg bills
+#   >6, <10 deg bills <3; SideCp<0 on rows >=5 m2; Cd 1.00..1.12 past 55 deg; F/q 65..78; |v|<130.
+# Warp: --timeout is wall clock and [drag] prints ~1 Hz, so row COUNTS are box-dependent -> slack
+#   floors (>=12 rows, last t>=30 s), gates on d["t"] not a row index, crossings floor ">=2".
 #
-# WHAT EACH PIN WEIGHS (all numbers from these ARGS; three runs agreed to 0.1%):
-#   * SideCdA peak 22..27 m2 (measured 24.33..24.34) while the union silhouette is 32.4 m2 at
-#     that angle. The law is `drag_cd x drag_side x sideStripCdA x refused` (vehicle.cpp), so
-#     24.3 is 1.2 x 1.1 x 18.4 m2 of un-shadowed strip -- NOT 75% of the silhouette; `refused`
-#     is the part of its own shadow the union will not credit to that part.
-#   * Angle dependence, both ways: >30 deg bills >6 m2 (measured min 7.5..8.5), <10 deg bills
-#     <3 (max 1.84). The sin lives in the geometry, so a law dropping the crossflow at a fixed
-#     angle, or losing the sin and charging the full strip head-on, reddens here.
-#   * SideCp < 0 on every row worth >= 5 m2 (15 such rows, -0.93..-0.04 m): the normal force
-#     lands AFT of the COM, which weathervanes the hull back onto its flow. 947-a pins the same
-#     sign at <= 7 deg; at 30..90 deg off the flow it was unmeasured.
-#   * Cd 1.00..1.12 past 55 deg (measured 1.043..1.076): partCd's blend over the union, near
-#     drag_side 1.1 at cos ~ 0. It is NOT the pin separating the two anchors (it answers to
-#     both); that is SideCdA staying at 24.34 when drag_forward is doubled.
-#   * F/q -- the whole aero force per unit dynamic pressure -- 65..78 m2 (measured 70.9..71.0)
-#     against the ~38 head-on flight/1384-hull-terminal-drop pins. A transient, not a settled
-#     level: at the peak F is 135 kN against W ~ 167 kN (the run's largest F, 183 kN, brakes
-#     harder than gravity pulls). The player-facing comparison: the same hull at ~7 km flies
-#     118.9 m/s head-on and 102.7 m/s max broadside.
-#   * Drag-limited, not ballistic: |v| never passes 130 m/s (max 102.7); the run falls 8920 ->
-#     4887 m, where a body in vacuum would reach ~284 m/s.
-#   * It weathervanes and damps: |aoa| inside 10 deg (measured 1.7..2.4), the sign flips at least
-#     twice -- swinging THROUGH its flow -- and by SIM TIME (not row index, a wall-clock
-#     artifact) the worst angle at t >= 30 s is under 0.6x the worst at t <= 12 s (33.5 vs 88.6).
-#
-# WARP: --timeout is wall clock and [drag] prints on a ~1 Hz wall gate, so row COUNTS are a
-# property of the box, not of the physics (three runs: 23 rows spanning t 1.7..46.2 s; a loaded
-# CI runner gets fewer). Hence the slack floors (>= 12 rows, last t >= 30 s) and aggregates
-# filtered on d["t"], never a row index. Shape numbers are warp-stable (peak 24.29/24.34/24.34 at
-# time-accel 1/2/4) but the PHASE is not, so nothing asserts when a crossing happens; the
-# crossings floor is ">= 2", not the measured 11-12.
-#
-# MUTATION is re-derivable with utils/aero_mutate.py, which reads this file's ARGS and CHECK
-# lines, rebuilds parts.json with one anchor scaled and evaluates THESE SAME CHECKS: the
-# crossflow pins die on the crossflow anchor in both directions (drag_side x0.5 kills peak,
-# coupling, Cd blend and F/q; x2 kills peak, Cd blend and F/q), while drag_forward x2 leaves
-# SideCdA at 24.34 -- the separation that matters -- killing only Cd blend and F/q. Halving
-# drag_side also lifts the fall speed 102.7 -> 110.5 m/s. The x2 mutant does NOT kill the >6 m2
-# coupling floor (it rises with the cd); only the x0.5 direction can test a floor.
-#
-# THE --parts TRAP, because a first mutation pass printed all-green: editing the def NAMED
-# fuel_tank changes nothing -- tanker.json is five tank_r1.5h3, a capsule and an engine, and
-# the hammer has to select by def `type` (what utils/aero_who_pays.py groups by). The game
-# loads such a mutant happily and prints a bit-identical column when the edited def is not
-# aboard, with no warning; aero_mutate.py prints how many defs each mutant moved and refuses
-# a mutant that moved none.
-#
-# WHAT IT DOES NOT PIN: the swing's period (~7.2 s, envelope 59.9 -> 11.6 deg over 68 s, ~16% of
-# the amplitude per cycle, damping ratio near 0.027) -- the envelope pin is a RATIO, so every cd
-# anchor moves restoring and damping together and it stayed green under all three mutants;
-# nothing in the catalogue changes pitch damping alone. Anything supersonic (max Mach 0.310,
-# regimeMix at 0, the `*_sup` crossflow anchors never priced). The occlusion the law does not
-# model: this hull is an asparagus bundle and #1101 is open -- the crossflow strip ignores
-# SIDEWAYS cover, so a flank buried beside another booster bills full, and the 24.3 m2 pinned
-# here carries that known gap. No sideslip or roll: pitch-only.
+# Mutation (utils/aero_mutate.py): drag_side x0.5 kills peak/coupling/Cd/F-q; x2 kills
+#   peak/Cd/F-q; drag_forward x2 leaves SideCdA at 24.34 -- the separation that matters.
+# Blind: swing period; anything supersonic (max Mach 0.31); sideways occlusion (#1101 open);
+#   no sideslip or roll (pitch-only).
