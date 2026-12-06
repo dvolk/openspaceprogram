@@ -76,6 +76,9 @@ fi
 git submodule update --init
 git -C middleware/sdl3-image submodule update --init external/libpng external/zlib
 
+# core.hooksPath is per-clone, so a fresh clone has no commit gates until this runs.
+git config core.hooksPath utils/git-hooks
+
 echo "=== building bullet3 (static, double precision, Release) ==="
 # POLICY_VERSION_MINIMUM: bullet3 declares a pre-3.5 cmake policy (cmake 4 rejects).
 cmake -S middleware/bullet3 -B "$MWROOT/bullet3" \
