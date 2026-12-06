@@ -47,41 +47,27 @@ from atmo_units import semimajor_axis, SIGMA_SB   # the loader's rail and sigma,
 
 G = 6.674e-11      # m^3/kg/s^2 -- the same literal both generators and the loader use
 
-# [1] How far the PREDICTED day end may sit from a stated one before this module refuses to
-# author the swing. Not a physics tolerance: the model's day end is the SUBSOLAR point, the
-# hottest place a body can have, while a fact sheet's maximum is a station's afternoon at
-# one latitude and season (Mars's is explicitly "Viking 1 Lander site"). Comparing those is
-# comparing two different places, so a fit is authored only while the two agree to within
-# this share of T0. Bodies outside it are printed with their residual and left without a
-# swing, which the dossier then dashes (#727).
+# [1] How far the PREDICTED day end may sit from a stated one before authoring is refused.
+# Not physics: the model's day end is the subsolar point, a fact sheet's maximum is a
+# station's afternoon -- two different places. Outside the gate: printed residual, no
+# swing, dossier dashes (#727).
 DAY_PREDICTION_GATE = 0.08
 
 
-# [#724 rung D] How far the air nearest the ground follows the ground's temperature.
-# THE CORPUS STATES NO SUCH NUMBER, so this is ours and both generators print it as ours.
-# What it is calibrated to is the shape of a day: a world with air reports its ground and its
-# near-surface air a few kelvin apart over the day, not the tens of kelvin an airless body
-# swings (the Moon's own ends, 95-390 K, are why the knob cannot be 1.0 anywhere with air).
-# 0.35 puts Kerbin's sea-level air at ~286.4 K at night and ~292.8 K at noon under a ground
-# that runs 283.2-301.8 K, which moves the speed of sound under 1% -- small enough that the
-# air is still the air the profile describes, large enough that a player's air-temperature row
-# moves with the day. Absent (-- the default in C++) means no coupling at all: every body this
-# table does not name keeps its authored profile exactly as #625 left it.
+# [#724 rung D] How far near-ground air follows the ground's temperature. THE CORPUS
+# STATES NO SUCH NUMBER; both generators print it as ours. Calibrated to the shape of a
+# day: air keeps ground and near-surface air a few K apart, an airless body swings tens,
+# so the knob cannot be 1.0 anywhere with air. Absent (C++ default) = no coupling.
 AIR_FOLLOW = 0.35
 
-# [1] The default when a body states no diurnal range at all: no swing, a uniform surface at
-# the anchor. The behaviour is Venus's (isothermal) on purpose -- the AIR mass decides that
-# -- but the STATE is kept apart: a body that authors f prints it, a body that does not
-# dashes the row, so "the source says the range is zero" and "the source says nothing" stay
-# two different facts (#726/#727's law, which a shared default value erases only if the
-# presence of the number is not also visible).
+# [1] Default when a body states no diurnal range: no swing, uniform surface at the
+# anchor. Kept apart from "the range IS zero" on purpose -- a body that authors f prints
+# it, one that does not dashes the row (#726/#727).
 EVEN_SHARE_NO_SWING = 1.0
 
 
-# [kPa] "Thick enough that a bare-rock swing is a contradiction." Chosen at the order of
-# Earth's sea level: a body at or above that is not an airless rock whatever its source's
-# night number says. This is a printed flag, not a refusal -- the pair and the air are two
-# sources making two claims, and the file keeps both visible.
+# [kPa] "Thick enough that a bare-rock swing is a contradiction" -- Earth sea-level order.
+# A printed flag, not a refusal: the pair and the air are two sources making two claims.
 THICK_AIR_KPA = 50.0
 
 
@@ -173,21 +159,17 @@ def even_share_from_day(T0, T_day):
     return (4.0 - (T_day / T0) ** 4.0) / 3.0
 
 
-# What the authored knob's provenance string says, and what the dossier prints beside the
-# number. A DEFAULT announces itself the way a DERIVED anchor does (#722): the file holds one
+# Provenance strings for surface.even_share_src; they go into the system files and print
+# in the dossier, so they stay short. A DEFAULT announces itself (#722): the file holds one
 # number, so the marker has to travel with it.
-# These strings go INTO the system files (surface.even_share_src) and the atlas prints one
-# beside the two ends it explains, so they are kept short enough to read in a dossier row. The
-# long argument for each is in the note the generators print, not here.
 SRC_PAIR_NIGHT = 'fitted from the night end'
 SRC_PAIR_DAY   = 'fitted from the DAY end'
 SRC_NO_RANGE   = 'stated: no range'
 SRC_AIR_RULE   = 'DEFAULT air-mass rule'
 SRC_AIRLESS    = 'DEFAULT airless floor'
 SRC_PAIR_LEAST = 'least-squares fit to the pair'
-# The range that priced BOTH numbers (pair_solve): the knob and the anchor arrive together, so
-# neither is a fit to the other and the pair is not a test of anything. What tests it is the
-# derived black-body, which pair_anchor_check weighs beside this line rather than using.
+# Knob and anchor arrived together (pair_solve): the pair is not a test of anything --
+# pair_anchor_check weighs the derived black-body beside it instead.
 SRC_PAIR_BOTH  = 'solved from a stated range'
 
 
@@ -240,18 +222,11 @@ def fit_even_share_pair(T0, T_night, T_day, gate=DAY_PREDICTION_GATE):
                     % (fd, pred_n, T_night, resid_n, 100.0 * resid_n / T0))
     else:
         note_day = 'the day end is off the top of the law: f would be %.3f' % fd
-    # Neither end alone survives the gate, and that is a statement about the SOURCE, not about
-    # the knob: one knob plus the stated mean forces a day/night RATIO, and Mars's stated pair
-    # (184-242 K) implies a mean of ~203 K while its own sheet states 214 K. No single knob can
-    # honour all three. Take the least-squares fit to the PAIR (both ends miss, by about the
-    # same amount) rather than honouring one end exactly and inventing the other, and print
-    # both residuals -- so the row reads as close-but-not-equal to the page, not as a
-    # contradiction at one end, and not as an air-mass default that matches neither.
-    # Least squares is only honest for a real night/day pair, and a pair is only real if the
-    # mean sits BETWEEN its ends. The corpus's KSP-style rows are (record low, average): their
-    # day end IS the mean, so fitting that pair would invent a day end the source never stated
-    # -- which is why the single-end fitter refused them (#742) and why this fallback refuses
-    # them too, by the same test rather than by a special case.
+    # Both ends missing the gate is a statement about the SOURCE: one knob plus the stated
+    # mean forces a day/night RATIO, and no single knob can honour all three. Take the
+    # least-squares fit to the PAIR and print both residuals. Least squares is only honest
+    # for a real night/day pair -- the anchor must sit BETWEEN the ends -- so KSP-style
+    # (record low, average) rows are refused here too, by the same test (#742).
     if not (T_night < T0 < T_day):
         return None, None, ('%s; %s; the anchor is not inside the pair, so the pair is not a '
                             'night and a day -> no knob from it' % (note_night, note_day))
@@ -306,14 +281,10 @@ def calibration_from_fitted(fitted, pressures_pa):
     # Each candidate implies its own p_ref; the ONE with a real column is the reference.
     implied = {n: -pressures_pa[n] / math.log(1.0 - air[n]) for n in air}
     name = max(implied, key=implied.get)
-    # Exactly ONE, deliberately -- and the assert is about COLUMNS, not about the presence of
-    # a pressure key. Pluto has an atmosphere row and 1.3 Pa at its datum; its implied p_ref
-    # (1.8 Pa) is four and a half orders under Earth's (37,622 Pa), and default_even_share
-    # would answer a body at that pressure with the FLOOR's name, so letting it calibrate the
-    # air rule would be letting a vacuum set a constant. FOUR orders, not two: Earth's implied
-    # p_ref is only two orders under Venus's, and Earth is not anyone's trace. Two bodies
-    # closer than that are two airs, and which p_ref wins would still be dict order -- that
-    # still raises, which is the whole point of the assert.
+    # The assert is about COLUMNS, not the presence of a pressure key: letting a trace air
+    # (Pluto, 1.3 Pa) calibrate would be letting a vacuum set a constant. FOUR orders, not
+    # two -- Earth sits only two under Venus -- because two bodies closer than that are two
+    # real airs and which p_ref wins would be dict order.
     traces = sorted(n for n in implied if n != name
                     and implied[n] < 1e-4 * implied[name])
     real = sorted(n for n in implied if n != name and implied[n] >= 1e-4 * implied[name])
@@ -401,25 +372,11 @@ def parse_kelvin_range(text):
     return parse_diurnal_pair(text)
 
 
-# ---------------------------------------------------------------------------
-# A STATED RANGE WITH NO STATED MEAN: the range itself prices BOTH unknowns.
-#
-# Everything above takes the anchor as given and fits the one knob, which is what makes a
-# stated pair a TEST (one knob, two ends). But two of this corpus's bodies state a range and
-# NO mean -- the Moon's "Diurnal temperature range (equator): 95 K to 390 K" and Pluto's
-# "Surface temperature: 24 - 38 K" -- and the anchor ladder would otherwise answer for them
-# with a derived black-body (the Moon) or an air's datum (Pluto, whose 1 Pa sheet of gas is
-# not a thermal object). With no mean, the two ends are no longer over-determined: they are
-# exactly two equations for the two unknowns, and the answer is exact rather than fitted:
-#
-#     T_night^4 = T0^4 f            T_day^4 = T0^4 (4 - 3f)
-#     r = (T_day/T_night)^4  =>  f = 4/(3+r)  and  T0 = T_night / f^(1/4)
-#
-# What that loses is the test, and what it gains is a BETTER one: the derived black-body, no
-# longer needed as the anchor, becomes the check instead (pair_anchor_check). It is worth
-# reading that the Moon's solved 276.50 K sits 2.3% from the 270.33 K this system derives from
-# the Sun's authored temperature and a scraped albedo -- two numbers with nothing in common
-# except that both are about the Moon.
+# A STATED RANGE WITH NO STATED MEAN (the Moon, Pluto): two unknowns, two equations, so
+# the answer is EXACT, not fitted:
+#     r = (T_day/T_night)^4  =>  f = 4/(3+r),  T0 = T_night / f^(1/4)
+# What that loses is the test, and what it gains is a better one: the derived black-body
+# becomes the CHECK instead (pair_anchor_check below).
 def pair_solve(T_night, T_day):
     """[(1, K)] The knob and the anchor a stated night/day range prices exactly, for a body
     that states no mean. Asserts the range is a range; a pair this cannot read is a pair about
@@ -432,13 +389,9 @@ def pair_solve(T_night, T_day):
     return f, T_night / f ** 0.25
 
 
-# [1] How far a pair-solved anchor may sit BELOW the black-body the starlight implies before
-# this module refuses the range. ONE-SIDED on purpose: sitting ABOVE it is internal heat, a
-# real and published property (Jupiter radiates more than it receives; Laythe's whole #738
-# question is that its air is warmer than its sunlight), while sitting BELOW it means the
-# stated range cannot be a day/night range at all -- no ground this model knows can be colder
-# on its night side than equilibrium allows. 2% is loose against the ~0.2% the irradiance rows
-# are good to, because the albedo is the soft number in the black-body, not the flux.
+# [1] ONE-SIDED: a pair-solved anchor ABOVE the black-body is internal heat (real,
+# published); BELOW it the stated range cannot be a day/night range at all. 2% is loose
+# because the albedo is the soft number in the black-body, not the flux.
 PAIR_ANCHOR_BAND = 0.02
 
 
@@ -460,37 +413,17 @@ def pair_anchor_check(T0, derived_bb, band=PAIR_ANCHOR_BAND):
                   "starlight are two independent readings of one world" % (100.0 * frac))
 
 
-# ---------------------------------------------------------------------------
-# INVENTED ALBEDOS -- the layer that costs 209 worlds their dash and buys them a temperature.
-#
-# The RSS satellite pages for the giant swarms state a radius, a mass and an orbit and stop:
-# no albedo row, so the black-body rung of the anchor ladder cannot fire, and 209 of the 239
-# solar bodies print "nothing anchors this world's ground". That is a gap in what the sources
-# happen to have measured, not a claim that these worlds have no temperature, so the value is
-# INVENTED -- and named, in the function, in the constant, and in the src string that travels
-# into the file, exactly the way KSP_AIR_FOLLOW's value and the air-mass rule's constants are
-# invented. What is NOT done here is dressing a made-up number in an analogue's clothes: a
-# swarm moon is not "via the Moon", it is this table.
-#
-# How much the invention can be wrong, exactly: T goes as (1 - A)^(1/4), so any albedo in
-# [0.05, 0.5] moves a derived anchor by at most 17%. That is the whole cost, and it buys the
-# difference between a number and a dash on 87% of the catalogue.
-#
-# What the values ARE: each is what that family's surface is made of, read from the family's
-# OWN stated moons and from who orbits close in. Jupiter's four stated moons are ice-rich
-# Galileans (0.13-0.46) but its inner swarm and its captured hundreds are dark rock, so the
-# family value is dark. Saturn's ring-region moons are water ice -- its own stated rows run
-# 0.41-0.68 -- while its captured swarm is not. Uranus' and Neptune's small inner moons are
-# dark (their stated big ones are 0.14-0.49 and Triton 0.49). Pluto's is its only stated moon.
+# INVENTED ALBEDOS: the RSS pages for the giant swarms state no albedo, so 209 of 239
+# solar bodies had nothing to anchor. The value is INVENTED and NAMED -- never dressed as
+# an analogue's ("via the Moon" is forbidden). Cost of being wrong is bounded: T goes as
+# (1-A)^(1/4), so A in [0.05, 0.5] moves a derived anchor at most 17%. Values are each
+# family's surface material, read from the family's OWN stated moons; Saturn's ring-region
+# moons are water ice, the other inner swarms dark rock.
 INVENTED_ALBEDO_FAMILY = {"Jupiter": 0.05, "Saturn": 0.50, "Uranus": 0.07,
                           "Neptune": 0.07, "Pluto": 0.25}
 INVENTED_ALBEDO_CAPTURED = 0.05     # anything this far out was captured, not built here
 INVENTED_ALBEDO_LOOSE = 0.11        # the Moon's, for a body with no family to read
-INVENTED_CAPTURED_PARENT_RADII = 100.0   # the line between a family's regular swarm and
-                                         # its captured one, in parent radii. One number,
-                                         # and it sorts the corpus the way the solar system
-                                         # does: Metis 1.8 R_J and Pan 2.3 R_S in, Himalia
-                                         # 164, Phoebe 222, Sycorax 480, Nereid 224 out.
+INVENTED_CAPTURED_PARENT_RADII = 100.0   # family-vs-captured split, in parent radii
 
 
 def invent_albedo_value(body, by_name):
@@ -558,76 +491,32 @@ def anchor_note(stated_T0, derived_T0):
             % derived_T0)
 
 
-# ---------------------------------------------------------------------------------------------
-# #794 step 5: authoring the ground's PHASE LAG, priced by one material number.
+# #794 step 5: authoring the ground's PHASE LAG. The knob is radians of phase, so it is
+# priced by the classical thermal parameter:
+#     tau_phase = Gamma sqrt(2 omega_solar) / (4 eps sigma T0^3)
+# with Gamma = sqrt(rho cp kappa) the thermal inertia and eps = 1.0 FORCED: groundtemp.h
+# radiates sigma T^4 with no emissivity term, so inventing one here would mint a second
+# surface law (#636). Limits the formula must keep: omega_solar 0 -> tau 0 (a
+# star-synchronous sun does not move); tau grows as 1/T0^3 (cold+fast is where a lag
+# lives). ONE dial buys flattening AND shift (damping 1/sqrt(1+tau^2), peak atan(tau)
+# after noon), so a body cannot be smoothed without being dragged into the afternoon --
+# which is why gen_systems.py:share_lag_conflict refuses to author onto a share that was
+# already carrying that flattening. This prices the PARAMETER and hands it to a one-pole
+# row; it is not a subsurface model.
 #
-# src/groundtemp.h solves what a lag DOES (the periodic closed form, its anchor theorem, its
-# damping); this is the part that says what to WRITE in a file. The knob is radians of phase, so
-# the same ground wants a different number on each world: a response time in seconds has to be
-# multiplied by that world's own solar rate. Guessing per body does not scale to 1500 of them,
-# and a guess cannot be re-derived when someone fixes a rotation period.
-#
-# THE DERIVATION, in three steps, all standard.
-#   1. Linearise the skin's radiation. A layer of areal heat capacity C [J m^-2 K^-1] under a
-#      star radiating eps sigma T^4 relaxes toward its anchor in
-#          tau_time = C / (4 eps sigma T0^3)
-#      seconds -- the derivative of sigma T^4 at T0, which is why the response time is so much
-#      longer on a cold world: 4 sigma T^3 at 100 K is a twenty-seventh of what it is at 300 K.
-#   2. How deep does one rotation reach? The skin depth of a body driven at frequency omega is
-#      sqrt(2 alpha / omega), and C = rho cp d. Writing Gamma = sqrt(rho cp kappa) for the
-#      THERMAL INERTIA -- one measured figure a fact page can state, where rho, cp and kappa are
-#      three it never does -- collapses that to C = sqrt(2) Gamma / sqrt(omega).
-#   3. Author it in the unit the loader wants: tau_phase = omega tau_time, so
-#          tau_phase = Gamma sqrt(2 omega_solar) / (4 eps sigma T0^3)
-#      which is the classical thermal parameter -- not merely up to a factor: measured against
-#      this law's own airless day end T_ss = 4^(1/4) T0, the group above IS Gamma sqrt(omega) /
-#      (eps sigma T_ss^3) exactly, because sqrt(2) * 4^(3/4) / 4 = 1. Its limits are the ones the
-#      field already agrees on, and they are the reason this is worth a formula rather than a
-#      table:
-#        * omega_solar 0 -> tau 0. A body star-synchronous has a sun that does not move, so a
-#          diurnal lag is inert and the honest authored value is no value at all.
-#        * it grows as 1/T0^3: cold and fast is where a lag lives (Dres, priced at its mean-orbit
-#          156 K under a 9.7 h day, 48 deg), hot and slow is where it does not (Moho, 440 K under
-#          a 740 h day, 0.3 deg).
-#        * ONE dial buys both flattening and shift: the FILTER's damping is 1/sqrt(1 + tau^2) and
-#          its peak sits atan(tau) after noon. Read those as what they are -- exact for a polar-day
-#          row, a few per cent off for a day/night row, where the floored cosine and the
-#          terminator-anchored homogeneous term add harmonics (Dres measures 0.70 where the filter
-#          says 0.67, and 42.6 deg where it says 47.8; groundtemp.h quotes both). The point that
-#          survives is the LOCK: a body cannot be smoothed without also being dragged into the
-#          afternoon, and the flattening a fact page implies is what `even_share` was already
-#          carrying. gen_systems.py:share_lag_conflict refuses to author onto a share that was
-#          fitted off a slow world for exactly this reason.
-#
-# One caveat about the model rather than the number: a semi-infinite skin does not answer as a
-# first-order filter -- its gain keeps falling as omega^-1/2 and its phase stays near 45 deg. This
-# prices the thermal PARAMETER and hands it to a one-pole row, which is one knob on a law the game
-# already runs, not a subsurface model. #636's one-quantity rule, said out loud.
-#
-# eps stays 1.0 and is not a knob: src/groundtemp.h radiates sigma T^4 with no emissivity term
-# anywhere, so inventing one here would be minting a second surface law (#636).
-#
-# [W m^-2 K^-1 s^-0.5] Lunar regolith, the measured figure (Apollo's surface readings, and the
-# value asteroid beaming fits land in the same decade for bare rock). ONE value for every airless
-# body this repo authors, deliberately: the corpus has no thermal-inertia measurement for any of
-# them, so a per-body Gamma would be three digits of invention per world dressed as data. It is
-# INVENTED and its provenance string says so in the file, beside the number it priced.
+# [W m^-2 K^-1 s^-0.5] Lunar regolith, ONE value for every airless body: the corpus has no
+# thermal-inertia measurement for any of them, so a per-body Gamma would be invention
+# dressed as data. INVENTED, and the provenance string says so in the file.
 GAMMA_REGOLITH = 50.0
 
-# [rad] Below this, do not author. The criterion is the DAMPING the invented Gamma cannot
-# resolve: 0.2 rad flattens the diurnal swing by 2 %, a factor five inside the +/-factor-2 error
-# bar on Gamma itself, while every authored knob costs a file line, a provenance string and an
-# audit entry. Be honest about what the floor does NOT buy back: at 0.2 rad the peak has already
-# moved 11 deg of phase, which is ~8 columns of a 256-wide map, so declining Gilly (0.137 rad,
-# 7.8 deg) and the Mun (0.105, 6.0 deg) leaves those worlds painted closer to noon than this
-# formula thinks they are. That is the smaller error of the two, and it is a chosen one.
+# [rad] Below this, do not author: 0.2 rad flattens the swing 2%, inside the factor-of-2
+# error bar on the invented Gamma. Chosen cost: bodies under the floor keep up to ~11 deg
+# of phase error (painted closer to noon than the formula says).
 LAG_AUTHOR_FLOOR = 0.2
 
-# [damping] A borrowed even share is only safe to pair with a phase lag if the world it was
-# fitted on is one this formula leaves mostly undamped. Below this the share is not a bare rock's
-# day/night pair -- gen_systems.py:share_lag_conflict refuses the borrow rather than billing the
-# same flattening twice. 0.5 puts Pluto (0.025) and Triton (0.072) on the refuse side and the
-# Moon (0.9997), Mercury (1.0000) and Callisto (0.9296) on the safe one.
+# [damping] A borrowed even share is only safe beside a lag if the world it was fitted on
+# is one this formula leaves mostly undamped (>= 0.5); below that share_lag_conflict
+# refuses the borrow rather than billing the same flattening twice.
 LAG_BORROW_DAMP_FLOOR = 0.5
 
 # These strings go into the system files (surface.lag_tau_src) and the atlas prints one beside
@@ -689,12 +578,9 @@ def _self_test():
     cmean = 0.5 * (math.pi / n) * s
     check(abs(cmean - 0.25) < 1e-5, "<cos_inc> over the sphere is 1/4 (got %.6f)" % cmean)
 
-    # The ARITHMETIC mean of T, which is NOT conserved -- this is the number the header quotes at
-    # three rungs of f, and it was quoted wrong for years (the Moon rung said 35 %, the quadrature
-    # says 26 %), which is why it is checked here rather than left as prose. Same area measure as
-    # above: mu = cos zenith is uniform over the sphere. An equirectangular pixel grid WITHOUT the
-    # cos(lat) weight lands elsewhere again (30 % at the Moon's f) -- that is the map's grid, not
-    # the sphere, and the map's own T^4 mean is area-weighted for exactly this reason (#745).
+    # The ARITHMETIC mean of T is NOT conserved -- this is the number the header quotes, and
+    # it was quoted wrong for years, so it is checked here. An equirectangular pixel grid
+    # without the cos(lat) weight lands elsewhere again (#745).
     for f, want_pct in ((0.9323431643529773, 0.07),     # Earth's authored knob
                         (0.013935832091621402, 26.2),   # the Moon's
                         (0.0, 43.4)):                   # local radiative balance
@@ -797,10 +683,9 @@ def _self_test():
     except AssertionError as ex:
         check("ONE fitted air" in str(ex) or "ONE fitted air body" in str(ex),
               "two fitted airs raise rather than being chosen by dict order")
-    # Pluto IS fitted this run (its range pair-solves a knob) and DOES have an atmosphere row,
-    # at 1.3 Pa. It must not calibrate the air rule -- an implied p_ref of 1.8 Pa would make
-    # every air in the catalogue saturate -- and it must not raise either, because the corpus
-    # has one air and one vacuum, not two airs. So: Earth's p_ref, and the note says which.
+    # Pluto IS fitted and DOES have an atmosphere row (1.3 Pa): it must not calibrate the air
+    # rule (an implied p_ref of 1.8 Pa would saturate every air) and must not raise either --
+    # the corpus has one air and one vacuum, not two airs.
     tr = calibration_from_fitted({"Earth": 0.9323, "Moon": 0.0139, "Pluto": 0.4308},
                                  {"Earth": 101325.0, "Moon": 0.0, "Pluto": 1.3})
     check(abs(tr[0] + 101325.0 / math.log(1.0 - 0.9323)) < 1e-6,
@@ -827,10 +712,8 @@ def _self_test():
           "no air, no note")
 
     # ---- #794 step 5: the phase lag the generators author ---------------------------------
-    # The scaling laws the whole authoring pass stands on. A cold world's radiative damping is
-    # weak, so a colder anchor MUST lengthen the response by the CUBE of the temperature; twice
-    # the solar rate is sqrt(2), not 2 (a deeper skin at a slower drive). A derivation with a
-    # stray omega, or sigma applied twice, breaks these long before it breaks a shipped number.
+    # The scaling laws the authoring pass stands on: 1/T0^3 (radiation's derivative) and
+    # sqrt(omega) (skin depth). A stray omega or a doubled sigma breaks these first.
     t_cold = lag_phase(GAMMA_REGOLITH, 2e-4, 156.0)
     check(abs(lag_phase(GAMMA_REGOLITH, 2e-4, 312.0) - t_cold / 8.0) < 1e-12,
           "the lag scales 1/T0^3 -- the derivative of sigma T^4")
