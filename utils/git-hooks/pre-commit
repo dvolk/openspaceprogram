@@ -1,0 +1,68 @@
+#!/bin/sh
+# Reject a run of more than 3 whole-line comments when those lines are new in this commit.
+# Only added lines count and a block at the top of the file is exempt: those are the case
+# headers QWEN.md allows; the essays it does not are inline. .md is skipped (# = heading).
+
+MAX=3
+
+diff=$(git diff --cached -U0)
+[ -n "$diff" ] || exit 0
+
+printf '%s\n' "$diff" | awk -v max="$MAX" '
+    function flushrun() {
+        # A block that opens the file is a header, not an inline essay. Under a shebang
+        # it opens the file at line 2; line 1 is only knowable when it is an added line.
+        if (run > max && !(runstart == 1 || (runstart == 2 && sheb))) {
+            shown++
+            if (shown <= 10) {
+                printf "  %s:%d  %d-line comment (max %d):\n", file, runstart, run, max
+                for (i = 1; i <= run && i <= 12; i++) printf "      %s\n", seg[i]
+                if (run > 12) printf "      ... %d more\n", run - 12
+            }
+        }
+        run = 0
+    }
+    /^@@/ {
+        flushrun()
+        # "@@ -old,+new @@" -- only the new-file line numbers matter here.
+        split(substr($0, index($0, "+") + 1), a, ",")
+        newln = a[1] + 0
+        next
+    }
+    /^--- / { next }
+    /^\+\+\+ /{
+        flushrun()
+        file = substr($0, 7)
+        sub(/\t.*$/, "", file)
+        skip = (file ~ /\.(md|markdown)$/)
+        sheb = 0
+        next
+    }
+    skip { next }
+    /^\+/ {
+        t = substr($0, 2)
+        sub(/^[ \t]+/, "", t)
+        if (newln == 1 && t ~ /^#!/) sheb = 1
+        # A #! shebang is not part of a comment run.
+        if ((t ~ /^(\/\/|\/\*|\*[^\/]|#)/) && !(t ~ /^#!/)) {
+            if (run == 0) runstart = newln
+            run++
+            seg[run] = t
+        } else {
+            flushrun()
+        }
+        newln++
+        next
+    }
+    /^[-+]{3} / { next }
+    !/^\+/ { flushrun() }
+    END { flushrun(); exit (shown > 0) ? 1 : 0 }
+'
+
+if [ "$?" -ne 0 ]; then
+    echo "commit rejected (utils/git-hooks/pre-commit)"
+    echo "  comments are $MAX lines or fewer (QWEN.md): keep the constraint, cut the essay"
+    exit 1
+fi
+
+exit 0

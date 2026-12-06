@@ -7,7 +7,7 @@
 - Create issues if anything looks odd, buggy or poorly designed. Issues can be speculative/future investigative work.
 - When making issues keep the title 'ELI5' level and in the body include, if appropriate, how to repro, expected, impact on player, fix ideas. Close issues when they're done.
 - Performance is very important as we might scale up the game a lot later.
-- Write concise comments: the constraint or the trap, <=4 lines, one #issue cite at most. Measured numbers and design history go ONCE into docs/<area>.md (or the commit/issue) - not into code comments, and not repeated per e2e case. A comment a change makes wrong is fixed or deleted in that same commit.
+- Write concise comments: the constraint or the trap, <=3 lines (utils/git-hooks/pre-commit rejects longer new inline runs; file-header blocks and docstrings are not gated), one #issue cite at most. Measured numbers and design history go ONCE into docs/<area>.md (or the commit/issue) - not into code comments, and not repeated per e2e case. A comment a change makes wrong is fixed or deleted in that same commit.
 - e2e case headers <= ~20 lines: which mutation reddens it, where each tolerance came from, what the bed is blind to.
 - Upon completing your work: spawn a subagent to do a full adversarial quality pass through it for any remaining bugs, code smells, issues or QoL improvements.
 - Always run subagents and commands in the foreground / wait for them to finish.
