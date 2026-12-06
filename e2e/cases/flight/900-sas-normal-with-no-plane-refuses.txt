@@ -1,39 +1,12 @@
-# SAS Normal on a vertical climb: the state has a velocity, a radius and no PLANE. The normal
-# is cross(pos, vel), h = r |v| sin(gamma), so a near-radial state clears any SPEED floor with
-# a large |v| and a vanishing sin(gamma) while the whole angular momentum of the "plane" is
-# the residue of the last sideways cm/s. #891 closed the prograde half with a speed floor;
-# the normal pair answers a different question a speed floor does not. Measured pre-fix: of
-# 27 consecutive target= pairs, 10 jumped by more than 90 deg (worst 174.0), while [orbinfo]
-# called the conic radial (ecc 1, peri_r 3e-4 m at r 599 681) and never slow -- SAS spent up
-# to 4.04e6 N m of drum ask on a heading that reversed between frames.
-#
-# The floor is orbit.h's kConicNormalFloor on h/r -- tangential speed, refused below 0.1 m/s.
-# Both ends measured: the pad's residue sits at 6.8e-4 m/s and the climb runs 1.4e-2..7.6e-2,
-# while the slowest tangential speed a conic bound to any shipped body reaches is 1.48 m/s
-# (Eeloo, the tightest; Kerbin 24.4) -- reusing kConicSpeedFloor (1e-2) would NOT have
-# refused the climbing rows. Below the floor the target is the zero vector, which
-# pointingTo() already fails closed on, so the row prints no-target. What is pinned here is
-# that SAS and the DRAWN normal refuse TOGETHER: both were tests for exactly zero, which is
-# nowhere the noise starts, so [planelog]'s nrm= dashes the same rows the bill refuses.
-#
-# From ~4.5 s rows resolve, and it is NOT the player steering (no steering key is pressed;
-# R is throttle, T is thrust): the law turns the hull, the hull earns tangential velocity,
-# h/r clears the floor, and the plane is a consequence of steering the floor refused earlier.
-# The mode also flaps across the floor on the way (three transitions in 0.3 s); #905 tracks
-# that and the wind-driven resolution. THE AIR GIVES THE CLIMB A PLANE: Kerbin's 5-6 m/s of
-# east air pushes a nose-up hull sideways, and sideways velocity IS angular momentum -- A/B
-# against the same fixture with its wind table deleted: winded, peri_r climbs 6.8e-10 ->
-# 0.82-1.58 m and 38-39 of 52 rows refuse; windless, peri_r stays ~2e-6 and 53 of 53 refuse.
-# So "genuinely near-radial" is a statement about the first five seconds, not the whole run;
-# the windless half stays out of the battery because #900's law is already pinned numerically
-# in tests/test_orbit.cpp.
-#
-# The pad is authored, not shipped: the fixture is the shipped Kerbin verbatim with one pad
-# at lat 90 -- the shipped polar_pad moved 12.6 km off the pole (#1007), and a launch from
-# there starts with ~3.6 m/s of sideways motion, a different climb; same body and air, so
-# the bands carry over. And [planelog] prints from drawOrbitPlane(), which returns early for
-# a grounded hull, so the marker rows start at ~3.4 s (liftoff): the pad's residue window is
-# pinned by the BILL (10 Hz from t=0.017), not by the marker.
+# SAS Normal on a vertical climb: the state has a velocity, a radius and no PLANE -- h is the
+# residue of the last sideways cm/s. #891 closed the prograde half with a speed floor; this
+# answers a different question. Mutation: delete the conicNormal() guard and every row
+# resolves (out.count ~6, len(slew) ~53) with the target reversing frame to frame; pre-fix,
+# 10 of 27 target= pairs jumped >90 deg (worst 174.0) while SAS spent up to 4.04e6 N m on a
+# heading that reversed. Floor: orbit.h's kConicNormalFloor on h/r, refused below 0.1 m/s
+# tangential (pad residue 6.8e-4; tightest shipped conic 1.48 m/s on Eeloo). Blind: Kerbin's
+# wind gives the climb a plane -- "near-radial" is true of the first five seconds only; the
+# windless half stays out of the battery because test_orbit.cpp pins the law numerically.
 NAME sas-normal-with-no-plane-refuses
 CLAIM SAS normal on a near-radial Kerbin climb refuses instead of steering at a plane made of residue, and the drawn normal dashes on the same rows -- until the authored wind hands the climb sideways velocity of its own and the plane stops being residue.
 KIND invariant
@@ -47,45 +20,26 @@ EXPECT [planelog]
 EXPECT mode=normal no-target
 EXPECT nrm=-
 FORBID error:
-# The premise, pinned from the readout rather than assumed: this is NOT a slow-hull case -- the
-# hull is genuinely moving (21.2-21.9 m/s by the cutoff) and genuinely near-radial for the
-# refused part (peri_r 1.4-1.7 mm at r ~599,700 while climbing at 14.5 m/s says h itself is
-# microscopic), which is what makes "no plane" the honest answer rather than "slow". The window
-# is cut by VELOCITY, not time: rows under 16 m/s run peri 6.8e-10..1.7e-3 m across three runs;
-# the 21-22 m/s row that follows is 0.82-1.58 m.
+# Premise, pinned from the readout: NOT a slow hull -- 21.2-21.9 m/s by the cutoff, and peri_r
+# 1.4-1.7 mm at r ~599,700 says h is microscopic. The window is cut by VELOCITY, not time.
 CHECK len(orbinfo) >= 3
 CHECK any(o["vel"] > 10.0 for o in orbinfo)
 CHECK all(o["peri_r"] < 1.0 for o in orbinfo if o["vel"] < 16.0)
 CHECK all(o["r"] > 5.9e5 and o["r"] < 6.1e5 for o in orbinfo)
-# And the plane really does arrive -- the other half of why the pin above is a window: last row
-# peri 0.82-1.58 m against the pad's own residue (parked rows, peri 1.65e-7..9.47e-7 m), a ratio
-# of 1664..5.2e6, while a windless Kerbin keeps it under 5. So 100x is the pin: sixteen times
-# clear of the worst measured run, twenty times clear of the windless one. The ratio pin is
-# itself a wind witness.
+# The plane really does arrive: last-row peri 0.82-1.58 m against pad residue 1.65e-7..9.47e-7
+# m -- the 100x pin is 16x clear of the worst run, 20x of windless; itself a wind witness.
 CHECK last(orbinfo)["peri_r"] > 100.0 * max(o["peri_r"] for o in orbinfo if o["vel"] < 0.01)
-# Refusal for most of the latched run, not one lucky tick: [slew] runs 10 Hz over 6 s and the
-# mode is latched the whole time. The margin is not laziness: --sim-press is WALL-clock timed,
-# so keys land a step or two apart between runs (measured: refused 38/39/38 of 52 rows) and the
-# state sits right ON the floor around 4.5-4.7 s, where accepted rows flicker -- any count pin
-# is a flaky case.
+# Refusal for most of the latched run, not one lucky tick: --sim-press is WALL-clock timed, so
+# keys land a step or two apart (refused 38/39/38 of 52) and accepted rows flicker at the floor.
 CHECK out.count("mode=normal no-target") >= 30
-# And the other direction: a floor set absurdly HIGH passes every other CHECK here (every row
-# refuses, all() over zero rows is vacuously true, every nrm dashed) -- three rows is the keep
-# end. The numeric bracket itself (~1.48 m/s on Eeloo, the tightest shipped body) lives in
-# tests/test_orbit.cpp.
+# The keep-end: a floor set absurdly HIGH passes every other CHECK vacuously -- three rows is it.
 CHECK len(slew) >= 3
-# The accepted minority stays small -- the half a mutation would blow up: delete the
-# conicNormal() guard and every row resolves (out.count drops to ~6, len(slew) climbs to ~53)
-# with the target reversing frame to frame.
+# The accepted minority stays small: with the conicNormal() guard deleted every row resolves.
 CHECK len(slew) <= 20
 CHECK all(s["mode"] == "normal" for s in slew)
-# The marker and the autopilot cannot claim different planes: render.cpp and slewTargetDir()
-# ask the same conicNormalOk. Held on the FIRST marker row (liftoff -- the state the bill has
-# refused since t=0.017) and on a dashed row existing (measured 1 of 3 in every run; resolve
-# lands 4.5-4.7 s, marker cadence 1 s from liftoff -- the old ratio pin reddened on sampling
-# phase alone, which is not a law). Take conicNormalOk out of render.cpp and every row draws
-# one -- dot(h_hat, h_hat) > 0.5 is an exactly-zero test -- reddening EXPECT and the dashed
-# pin together; the windless fixture keeps all three dashed, so dashing everything fails too.
+# Marker and autopilot cannot claim different planes -- both ask conicNormalOk. First marker
+# row is liftoff (refused since t=0.017); one dashed row of three per run (resolve lands
+# 4.5-4.7 s -- the old ratio pin reddened on sampling phase alone). Out of render.cpp: all draw.
 CHECK len(plane) >= 2
 CHECK sum(1 for p in plane if p["nrm"] is None) >= 1
 CHECK plane[0]["nrm"] is None

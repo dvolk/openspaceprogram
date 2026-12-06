@@ -1,19 +1,8 @@
-# A hull parked on Kerbin's pad used to dash its own AoA (AeroFrame found no usable direction)
-# while charging a SWING of INDUCED DRAG against a 0.00 N force -- pre-fix Induced= read
-# 1.442 m2 at |v|=0.02 m/s and 0.473 m2 at rest. The culprit is not the direction, it is a
-# DIVISION: applyInducedDrag scores a lifting system by CL_sys = sum(L_i/q_i) / sum(S_i), and
-# L_i and q_i BOTH vanish with the flow, so the ratio survives the jitter and the printed CdA
-# is area x that coefficient with no q left in it to shrink it back; the force is fine (it
-# re-multiplies by q, hence 0.00 N). Induced= now dashes with the direction-derived fields, but
-# this row no longer reaches that state: Kerbin's air moves (#688) -- 5 m/s of east air at alt 0
-# ramping to 40 m/s at 11205 m, and the pad at 260.8 m stands a resting hull in 5.80 m/s --
-# which has a direction, so the wind's numbers print and the bill closes against the row's own
-# columns. The dash half of that rule lives in flight/395-angles-dash-above-the-air.
-#
-# HOW THIS CASE WENT RED: eight more CHECKs -- every one `all(... if d.get("aoa") is None)` --
-# passed VACUOUSLY once no row had a dashed aoa any more (#653's trap, in the other direction:
-# a filter that selects nothing tests nothing). A re-pinned case has to say which rows it is
-# talking about, so the filter below selects by time, not by absence.
+# A hull parked on Kerbin's pad used to dash its own AoA while charging a SWING of INDUCED DRAG
+# against 0.00 N -- pre-fix Induced= read 1.442 m2 at |v|=0.02 m/s, 0.473 m2 at rest. Culprit is
+# DIVISION: CL_sys = sum(L_i/q_i)/sum(S_i); L_i and q_i vanish with the flow, so the ratio survives.
+# Kerbin's air moves (#688): the pad's 5.80 m/s wind gives the row a direction. Eight `all(... if
+# aoa is None)` CHECKs passed vacuously once nothing dashed (#653 reversed) -- filters select by time.
 NAME parked-hull-bills-nothing
 CLAIM A hull at rest on the ground is still standing in the air the file authors, and its bill is the wind's: the flow-derived columns print rather than dash, the force the row charges closes against its own q, Cd, area and shape bill, and the air's own readings (rho, T, p, a) print beside them.
 KIND invariant
@@ -22,76 +11,36 @@ ARGS --drag-log
 ARGS --sim-steps 1500
 LIMIT 60
 EXPECT [drag]
-# THE STATE, by the TAIL of the log rather than by one wall time (#856): the gate used to say
-# "t >= 5 s" because the settle is chaotic for the first three seconds (|v| 0.6 to 2.4 m/s as
-# the gear takes the hull, the t=4 s row still carrying 0.02 m/s and a different bill, 33.28 N)
-# -- a bet on which tick the settle finishes on, and the settle moved: at HEAD the hull is at
-# rest from t=6, so the case went red over a hundredth of a metre per second while every physics
-# claim stayed true. The settled rows are now the last 15 the run logs (t=11..25), and
-# --sim-steps not --timeout: a wall-clock gate samples the chaotic settle at a different phase
-# each run.
+# THE STATE is the log's TAIL, not wall time (#856): settle moved (rest from t=6); --sim-steps not --timeout.
 CHECK len(drag) >= 10
-# THE SETTLE, named: the hull first reads 0.00 m/s at t=6 and the pin gives it 8, but it does not
-# STAY there -- #945 leaves the parts behind others out of the cd vote, so a parked hull's Cd
-# falls 1.100 -> 0.389 at the SAME billed area (A= prints 0.81 before and 0.82 after) and the
-# wind's force drops 31.0 -> 17.2 N; less force, less damping of the gear settle, and the tail
-# creeps. What creeps is measured, not assumed: three identical runs put a 0.01..0.02 m/s row at
-# t=17, t=20 and t=23, the twitch landing on a DIFFERENT TICK each run -- so the tail is pinned
-# by MAGNITUDE: nothing past the settle carries more than 0.03 m/s (half the wind's own 5.8),
-# and at most 4 rows in the last 15 carry a hundredth or more.
+# THE SETTLE: #945 drops parts-behind-others from the cd vote, so Cd falls 1.100 -> 0.389 at the
+# SAME area; the tail twitch lands on a different tick each run, so it is pinned by MAGNITUDE.
 CHECK first([d["t"] for d in drag if d["v"] == 0.0]) <= 8.0
 CHECK all(d["v"] <= 0.03 for d in drag[-15:])
 CHECK len([d for d in drag[-15:] if d["v"] >= 0.01]) <= 4
-# And the tail the other CHECKs weigh must start after the settle whatever the row rate: if the
-# log ever prints more rows per second, drag[-15] moves toward the end (still settled); if it
-# prints FEWER, this fails loudly instead of letting a settling row pose as a settled one.
+# The weighed tail must start after the settle at any row rate: drag[-15] fails loudly if rows thin.
 CHECK drag[-15]["t"] >= 9.0
-# (The old exact-zero `d["v"] == 0.0` tail pin is gone rather than widened: the tolerance pin
-# above says what is true, and an exact-zero pin on a random-tick twitch is a coin flip.)
-# WHAT THE FLOW IS: the row's |v| is the hull over the ground (0.00) and its Mach is over the
-# air (tick.cpp says so explicitly), so Mach x a is the air coming at a parked hull. Measured
-# 5.80 m/s against the authored 5.82 the profile implies at 260.8 m -- which is the wind feature
-# arriving in the drag log through the door the [surfinfo] line already had (tas=, wind_east=).
+# The old exact-zero tail pin is gone, not widened: on a random-tick twitch it was a coin flip.
+# WHAT THE FLOW IS: |v| is hull over ground, Mach over air; Mach x a is the air at the hull, 5.80 vs 5.82.
 CHECK all(5.6 < d["mach"] * d["airA"] < 6.0 for d in drag[-15:])
-# THE BILL CLOSES -- two-sided since #947. q = 0.5 rho v_air^2 = 20.1 Pa; ALONG the flow the
-# force is q x (1.2 Cd A + Profile) -- 1.2 because the hull product is charged at that multiplier
-# while A=/Cd= print raw, and Profile because the lifting parts pay their shape bill outside the
-# hull union. PERPENDICULAR the body pays for its own side: the hull's strip is shielded by the
-# parts ahead of it and refuses to swallow that shadow, adding q x SideCdA x cdSide of normal
-# force the axial bill never carried. F= is the MAGNITUDE of the sum, so what closes is the
-# triangle: measured 17.6 N between 16.8 (axial alone) and 20.4 (both bills added).
+# THE BILL CLOSES, two-sided since #947: q = 20.1 Pa; ALONG is q x (1.2 Cd A + Profile), PERPENDICULAR
+# adds q x SideCdA x cdSide; F= is the MAGNITUDE, so the triangle closes: 17.6 N between 16.8 and 20.4.
 CHECK all(abs(d["F"] - 0.5 * d["rho"] * (d["mach"] * d["airA"]) ** 2 * (1.2 * d["cd"] * d["a"] + d["profile"])) <= 0.5 * d["rho"] * (d["mach"] * d["airA"]) ** 2 * d["sidecda"] + 0.5 for d in drag[-15:])
-# #947's normal force EXISTS here -- this is the case that proves the ticket's claim that a parked
-# hull paid for nothing but its silhouette. SideCdA 0.18 m2 on a hull of A 0.82, every settled row.
+# #947's normal force EXISTS here: SideCdA 0.18 m2 on a hull of A 0.82, every settled row.
 CHECK all(d["sidecda"] is not None and d["sidecda"] > 0.05 for d in drag[-15:])
-# THE FLOW HAS A DIRECTION, and a fixed one: the pad holds the hull at one attitude, so the wind
-# arrives along the hull's line from behind on every settled row -- AoA -177.2, Beta -179.4.
-# Pinned to a degree and a half, which is slack for the settle's residual, not for the wind.
+# Fixed direction: wind from behind each row (AoA -177.2, Beta -179.4); 1.5 deg slack is settle residual.
 CHECK all(174.0 < abs(d["aoa"]) <= 180.0 for d in drag[-15:])
 CHECK all(176.0 < abs(d["beta"]) <= 180.0 for d in drag[-15:])
-# #560'S ACTUAL FIX, now checkable on non-empty rows: Induced= is 0.000 because the wings are
-# genuinely unloaded, not because the ratio had nothing to divide by. The distinction the dash
-# exists for -- 0.000 = unloaded, "-" = never measured -- is why this row must print a zero and
-# not a dash now that there is flow: a dash would claim the aero pass did not run.
+# #560'S ACTUAL FIX: Induced= is 0.000 because the wings are genuinely unloaded, not because the
+# ratio had nothing to divide -- 0.000 = unloaded, "-" = never measured, so a dash would misclaim.
 CHECK all(d["induced"] == 0.0 for d in drag[-15:])
 CHECK all(d["profile"] is not None and d["formcp"] is not None for d in drag[-15:])
-# Ld= used to print 0.00: along-flow drag to divide by, nothing across it. Since #947 the
-# across-flow leg is the hull's own normal force, so Ld is exactly SideCdA over the axial CdA --
-# the only two legs (wings unloaded, chute stowed). Measured 0.21 = 0.18 / (1.2 x 0.389 x 0.82
-# + 0.469). A parked skiff has an L/D; that IS the point.
+# Ld= was 0.00 (no across-flow leg); since #947 it is SideCdA over axial CdA -- a parked skiff has an L/D.
 CHECK all(abs(d["ld"] - d["sidecda"] / (1.2 * d["cd"] * d["a"] + d["profile"])) < 0.05 for d in drag[-15:])
-# WHAT STILL PRINTS, and why unchanged: rho and the body's air are not read off a direction.
-# Kerbin's pad air is 1.1945 kg/m3 at 260.8 m; the thermometer reads 289.6 K, not the 286.5 K the
-# profile alone answers there -- Kerbin authors air_follow 0.35 (#724 rung D), so the air nearest
-# the deck is pulled toward the ground under it: prof_T 286.49 + 0.35 x w 0.9695 x (underfoot_T
-# 295.62 - 286.49) = 289.59, and the sound speed follows the SAME temperature the readout prints
-# (a= 341.3, not the profile's 339.3). Band 286-292 rather than a digit: underfoot_T moves with
-# the star's elevation, so pinning the deck reading to a tenth bets on where the sim's sun sits.
+# WHAT STILL PRINTS is not read off a direction: pad rho 1.1945 kg/m3; T reads 289.6 K not 286.5 because
+# air_follow 0.35 (#724) pulls deck air down; the 286-292 band is wide because underfoot_T tracks the star.
 CHECK all(d["rho"] > 1.10 for d in drag[-15:])
 CHECK all(d["chute"] == 0.0 for d in drag[-15:])
 CHECK all(286.0 < d["airT"] < 292.0 for d in drag[-15:])
 CHECK all(338.0 < d["airA"] < 342.0 for d in drag[-15:])
-# The Mach number is small -- 0.017 over 341.3 m/s -- because the flow is 5.8 m/s, not because
-# the hull is not moving through anything: the reading that used to be 0.000 for an at-rest hull
-# (#717's TAS row in the Surface window says the same).
 CHECK all(d["mach"] < 0.05 for d in drag[-15:])

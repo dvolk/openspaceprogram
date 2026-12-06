@@ -1,86 +1,45 @@
+# #485: the [surface] row quotes each part's own alpha and flow q; a mirrored twin pair reads
+# alike, the -5 deg tail mount shows as a 4.9-6.0 deg gap, the fin's angle IS the sideslip it
+# weathervanes against. Reddened by a stride reordering or by per-part flow collapsing to one
+# number. Tolerances: per-check below (measured bands plus slack). Blind: the sign pairing is
+# a convention, not a law; time-windowed checks bet a band on where one sample lands.
 NAME skiff-per-surface-alpha
 CLAIM The [surface] row #485 adds quotes all ten lifting or steering parts of the skiff on every --drag-log sample -- each one's own angle of attack signed into SHIP axes plus the dynamic pressure of the flow standing at it -- so a mirrored twin pair reads alike (wing_l and wing_r within 0.3 deg while the airframe is in the flow), the tailplane's -5 deg mount incidence shows as a 4.9-6.0 deg gap between tail and wing, the fin's angle IS the sideslip it is weathervaning against (within 1.2 deg of Beta on rows over 4 deg), and each part's q matches 0.5*rho*v^2 inside 8%.
 KIND golden
 ARGS --time-accel 1 --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
-# --no-paint: every assertion parses [drag]/[surface] rows, so the 3D pass buys nothing and
-# costs 95% of the frame (#666).
+# --no-paint: every assertion parses [drag]/[surface] rows, so the 3D pass buys nothing and costs 95% of the frame (#666).
 ARGS --sim-steps 3000 --drag-log --no-paint
 ARGS --sim-press 500,3000,R,500,20000,T,25000,1000,A
 EXPECT [surface]
-# One [surface] line per [drag] line, all ten surfaces on each: the aero pass finds a usable
-# frame for each at this attitude, so the line length is fixed and the checks read parts by
-# stride in the shipdef's part order. (Ten, not eight: the aileron pair is steering too.)
+# Ten surfaces on every [drag] line (the aileron pair is steering too); the checks read parts by stride in the shipdef's part order.
 CHECK len(drag) >= 40
 CHECK len(surface) == 10 * len(drag)
 CHECK set(s["name"] for s in surface) == {"wing_l","wing_r","tail_l","tail_r","fin","elev_l","elev_r","rudder","ail_l","ail_r"}
-# ...and in that ORDER, position by position: every check below reads by stride, so a
-# reordering would pair a wing with a rudder and still print plausible angles.
+# Every check below reads by stride, so a reordering would pair a wing with a rudder and still print plausible angles.
 CHECK all(s["name"] == n for s, n in zip(surface, (["wing_l","wing_r","tail_l","tail_r","fin","elev_l","elev_r","rudder","ail_l","ail_r"] * len(drag))))
-# THE TWIN PROBLEM #485 EXISTS FOR: wing_l/wing_r are the same plate at attach angle 0 and
-# 180, so their RAW alphas are equal and opposite while their forces are identical -- signed
-# into ship axes the pair agrees (wings and tailplanes to 0.1 deg where |Beta| < 0.6; band 0.3).
+# THE TWIN PROBLEM #485 EXISTS FOR: wing_l/wing_r are the same plate at attach angle 0 and 180 -- RAW alphas equal and opposite, forces identical -- signed into ship axes the pair agrees (measured 0.1 deg where |Beta| < 0.6; band 0.3).
 CHECK max(abs(a-b) for a,b,g in zip([s["a"] for s in surface][0::10],[s["a"] for s in surface][1::10],[d["beta"] for d in drag]) if abs(g) < 0.6) < 0.3
 CHECK max(abs(a-b) for a,b,g in zip([s["a"] for s in surface][2::10],[s["a"] for s in surface][3::10],[d["beta"] for d in drag]) if abs(g) < 0.6) < 0.3
-# The ailerons are the same mirrored pair, so they pass the twin test too -- measured worst
-# 0.2 deg on quiet rows; the 0.3 band is 0.1 away, so re-measure rather than widen it.
 CHECK max(abs(a-b) for a,b,g in zip([s["a"] for s in surface][8::10],[s["a"] for s in surface][9::10],[d["beta"] for d in drag]) if abs(g) < 0.6) < 0.3
-# WHAT THE READOUT IS FOR: the angles the forces come from. The tailplane is bolted at -5 deg
-# and the elevators at 0, so a quiet run shows the tail ABOUT 5 deg BELOW the wing --
-# measured 4.9..6.0 (band 4.5..6.2). The widening from the old 4.5..5.5 is not the mount
-# drifting: a part's local flow carries the rigid-body sweep term omega x r (#483), which is
-# an ANGLE -- the same metre per second at the tail is atan(1/25) not atan(1/78), and this
-# run's AIR-relative speed (25.3..82.6) runs below its inertial |v| (54.8..108.5) because the
-# exchange runs deeper now. Same law, lower airspeed, wider noise around a mount still 5.0.
+# The tailplane is bolted at -5 deg and the elevators at 0, so a quiet run shows the tail ABOUT 5 deg BELOW the wing -- measured 4.9..6.0 (band 4.5..6.2).
+# The widening from the old 4.5..5.5 is not the mount drifting: a part's local flow carries the rigid-body sweep term omega x r (#483), an ANGLE -- and this run's AIR-relative speed (25.3..82.6) runs below its inertial |v| (54.8..108.5) because the exchange runs deeper now.
 CHECK all(4.5 < w - t < 6.2 for w,t,g in zip([s["a"] for s in surface][0::10],[s["a"] for s in surface][2::10],[d["beta"] for d in drag]) if abs(g) < 0.6)
-# Elevators ride 1.9 deg UNDER the wing at the worst row, never above by more than 0.1 (band
-# -2.2..0.4). The gap is not the mount -- a tab flat to its parent meets the flow at the
-# parent's own angle -- it is the wing's downwash arriving angled down, tracking the wing's
-# lift coefficient. The floor moves with the arc, not the mount: a 35% cheaper hull (#945)
-# runs a deeper arc, and the deep row is the slow one (t=26, mid-kick, sweep term again),
-# where the same tab answers more of the wing's downwash -- -1.9 measured, 0.3 of slack.
+# The gap is not the mount -- a tab flat to its parent meets the flow at the parent's own angle -- it is the wing's downwash arriving angled down, tracking the wing's lift coefficient; the floor moves with the arc (a deeper arc, #945, answers more of it: -1.9 measured, 0.3 of slack).
 CHECK all(-2.2 < e - w < 0.4 for e,w in zip([s["a"] for s in surface][5::10],[s["a"] for s in surface][0::10]))
-# A tab bolted flat to a wing meets the flow at the wing's own angle, so each aileron is
-# compared with the wing it hangs on, NOT across the hull -- sideslip makes wing_l and
-# wing_r disagree (0.3 deg, all on the kick rows) and ail_r vs wing_l would sample that
-# instead of the mount. Measured -0.7/-0.8 deg off their wings through the kick, never
-# above; the 1.0 ceiling (not 0.5) is the sweep angle at a wing tip growing as the
-# airspeed falls -- the arc now falls 4.7 m/s lower.
+# Each aileron is compared with the wing it hangs on, NOT across the hull -- sideslip makes wing_l and wing_r disagree (0.3 deg, all on the kick rows); the 1.0 ceiling (not 0.5) is the wing-tip sweep angle growing as the airspeed falls -- measured -0.7/-0.8 off their wings through the kick, never above.
 CHECK all(-1.0 < x - w < 0.4 for x,w in zip([s["a"] for s in surface][8::10],[s["a"] for s in surface][0::10]))
 CHECK all(-1.0 < x - w < 0.4 for x,w in zip([s["a"] for s in surface][9::10],[s["a"] for s in surface][1::10]))
-# THE WEATHERVANE, mechanism not just outcome: one 1 s rudder press at 25 s, never held --
-# the ship yaws away and the fin meets the flow at the angle it weathervanes through
-# (Beta +4.2 -> fin +4.6; +5.2 -> +5.0). The rudder nobody touches reads the same as the fin
-# behind which it hangs (worst 0.2 deg) -- how a player tells a deflecting surface from one
-# carried through the air. The sign pairing is a convention, not a law: partAero() measures
-# against each part's own axes, while ship-wide Beta's call site now uses the pilot's right
-# (#1225 flipped it off the hull's +X); if either axis moves again this CHECK goes red and
-# says which half moved.
+# One 1 s rudder press at 25 s, never held -- the ship yaws away and the fin meets the flow at the angle it weathervanes through (Beta +4.2 -> fin +4.6; +5.2 -> +5.0); the rudder nobody touches reads the same as the fin behind which it hangs (worst 0.2 deg).
+# The sign pairing is a convention, not a law: partAero() measures against each part's own axes, while ship-wide Beta's call site uses the pilot's right (#1225 flipped it off the hull's +X); if either axis moves again this CHECK goes red and says which half moved.
 CHECK all(abs(f - g) < 1.2 for f,g in zip([s["a"] for s in surface][4::10],[d["beta"] for d in drag]) if abs(g) > 4.0)
 CHECK all(abs(f - r) < 0.6 for f,r in zip([s["a"] for s in surface][4::10],[s["a"] for s in surface][7::10]))
-# A sideslip is not allowed to leak into pitch: the wings stay 2.2..3.6 deg through the kick
-# (the signal measures 2.40..3.40 -- the hull's aft crossflow normal force trims the arc
-# ~0.1 deg nose-down, so 0.2 of slack each side; the leak this pins is a fraction of that),
-# and the fin reads 0 again once the ship points into the flow -- every settled row from
-# t=44 s prints 0.0/-0.0, so the 0.3 band is slack for phase, not a measured margin. The
-# window is time-based because a Beta filter bets a band on where one sample lands inside
-# the oscillation. The fin's residual -0.6 deg mid-swing is #483's sweep term: the fin
-# stands 2.2 m aft of the COM and the yaw rate drags ~0.5-0.7 m/s of air sideways across it
-# while the hull still turns. (Those row numbers predate the denser bed air, which moved
-# the whole swing along the phugoid -- re-read the rows before quoting them.)
+# The wings stay 2.2..3.6 deg through the kick (the signal measures 2.40..3.40 -- the hull's aft crossflow normal force trims the arc ~0.1 deg nose-down, so 0.2 of slack each side); the fin reads 0 again once the ship points into the flow (every settled row from t=44 s prints 0.0/-0.0).
+# The window is time-based because a Beta filter bets a band on where one sample lands inside the oscillation. The fin's residual -0.6 deg mid-swing is #483's sweep term: the fin stands 2.2 m aft of the COM and the yaw rate drags ~0.5-0.7 m/s of air sideways across it while the hull still turns.
 CHECK all(2.2 < a < 3.6 for a in [s["a"] for s in surface][0::10])
 CHECK max(abs(f) for f,t in zip([s["a"] for s in surface][4::10],[d["t"] for d in drag]) if t >= 44.0) < 0.3
-# q is the pressure of the flow AT the surface (#483), not one ship-wide number: the widest
-# wing-tip split is 10 Pa and it FLIPS SIGN with the yaw -- omega x r across a 16 m span,
-# while the row spans 18 Pa across all ten parts (quiet rows within 3 Pa). The split is a
-# pressure DIFFERENCE, rho*v_air*(omega x r): the same turn at half the AIRSPEED pays half
-# the split (it measured 35 Pa in the old fast arc), so the floor moved with the arc down to
-# 8 -- measured 10.0 now, 20% of slack -- and the sign flip cannot happen at all if the flow
-# stops being per-part. The shared band 0.92..1.08 is against the air's OWN speed rebuilt
-# from the row's Mach x airA (measured 0.95..1.04 over all 500 values): since #688 the air
-# moves, and 0.5*rho*|v|^2 on the inertial |v| is a factor 2.5 off at this cruise.
-# (Sandbox has no range(); the comprehension repeats each drag row once per part.)
+# q is the pressure of the flow AT the surface, not one ship-wide number: the widest wing-tip split is 10 Pa and it FLIPS SIGN with the yaw -- omega x r across a 16 m span; the same turn at half the AIRSPEED pays half the split (35 Pa in the old fast arc), so the floor is 8 -- measured 10.0 now, 20% of slack.
+# The shared band 0.92..1.08 is against the air's OWN speed rebuilt from the row's Mach x airA (measured 0.95..1.04 over all 500 values): since #688 the air moves, and 0.5*rho*|v|^2 on the inertial |v| is a factor 2.5 off at this cruise. (Sandbox has no range(); the comprehension repeats each drag row once per part.)
 CHECK all(0.92 < sp["q"] / (0.5 * d["rho"] * (d["mach"] * d["airA"]) ** 2) < 1.08 for d, sp in zip([r for r in drag for _ in surface[0:10]], surface))
-# ...and the twins disagree where they should: the wing pair's q is not one number -- 10 Pa
-# measured against the 8 Pa floor, reddening if per-part flow stops being per-part.
+# The wing pair's q is not one number -- 10 Pa measured against the 8 Pa floor, reddening if per-part flow stops being per-part.
 CHECK max(abs(l["q"] - r["q"]) for l, r in zip(surface[0::10], surface[1::10])) > 8.0
 FORBID error:

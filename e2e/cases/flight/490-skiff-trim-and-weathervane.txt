@@ -4,25 +4,12 @@ KIND golden
 # #490 pins the skiff's trim and weathervane as ONE flight: full throttle 20 s from 80 m/s
 # and 8.5 km, then hands-off -- one phugoid, AoA held inside +2.4..+3.1, SM +0.55, and the
 # hull's along-flow bill BEHIND its balance point on every row (a FormCp sign band, because
-# a COM walking forward reddens it).
-#
-# #1203 is why that sign is a claim: mesh-true part masses took 122 kg off the pod, walked
-# the COM forward and flipped FormCp to +0.17 -- drag in FRONT of the balance point,
-# leversing alpha instead of weathervaning.
-#
-# #1204's POD_OUTFIT_KG -- a declared 121.87 kg allowance for the seat, panel, life support
-# and drums a closed shell mesh cannot enclose -- put the mass, margin and sign back, so the
-# 20 s burn is back and the balanced hull stays attached all 50 s (Mach <= 0.26, 16.9 deg
-# clear of the wing's 20.05 deg stall peak). On the 446 kg hull the same throttle levers
-# AoA -6.2..58.4: bands over a departure are a run, not a law.
-#
-# #1206 moved the WHEN: its single-stream engine meters thrust against captured air, so the
-# arc bottoms out near t=26 instead of t=34 and the rudder kick lands on a 60 m/s hull --
-# q 0.44 of what it was; the settle window sits one row later, pinned from t=37.
+# a COM walking forward reddens it: #1203's mesh-true masses flipped FormCp to +0.17; the
+# outfit allowance put the sign back). A metering engine move shifted the WHEN: the arc
+# bottoms near t=26 and the settle window is pinned from t=37. Tolerances per-check below;
+# on the 446 kg hull the same throttle levers AoA -6.2..58.4 -- bands over a departure are a run, not a law.
 ARGS --time-accel 1 --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
-# --no-paint: this case reads [drag] rows, never pixels, and a scripted frame
-# without the 3D pass costs 0.12 ms rather than 3.08 (#666). The rows are the
-# same either way; the run is 5x cheaper.
+# --no-paint: this case reads [drag] rows, never pixels; a scripted frame without the 3D pass costs 0.12 ms rather than 3.08 (#666).
 ARGS --sim-steps 3000 --drag-log --mass-log --no-paint
 ARGS --sim-press 500,3000,R
 ARGS --sim-press 500,20000,T
@@ -30,87 +17,40 @@ ARGS --sim-press 25000,1000,A
 EXPECT [drag]
 EXPECT [mass]
 CHECK len(drag) >= 40
-# Trim held: a wing station and a wing-loading, not a stick -- pinned where the hull has
-# stopped exchanging energy (t >= 40): measured +2.4..+2.5 inside a 2.2..2.8 band; the
-# ~31 m/s wind column still matters (a weathervane's null attitude moves with the air).
 CHECK all(2.2 < d["aoa"] < 2.8 for d in drag if d["t"] >= 40.0 and d["aoa"] is not None)
-# Over ALL rows, 15 deg clear of the wing's stall peak (stall_angle 0.35 rad = 20.05 deg);
-# measured 2.4..3.1, the 3.1 at the 60 m/s bottom of the exchange. This envelope notices if
-# the exchange runs away -- the 446 kg hull read 18.5 (kick) and 58.4 (no press) here.
+# 15 deg clear of the wing's stall peak (stall_angle 0.35 rad = 20.05 deg); measured 2.4..3.1, the 3.1 at the 60 m/s bottom of the exchange.
 CHECK all(2.0 < d["aoa"] < 5.0 for d in drag if d["aoa"] is not None)
-# The exchange, once: measured 60.0 m/s at the 8905 m apex (t=26) to 107.0 at the bottom
-# (t=41), damping to 88..107 m/s inside 8421..8458 over the last ten rows. Both floors
-# guard the exchange running away further still.
 CHECK min(d["v"] for d in drag) > 50.0
 CHECK max(d["v"] for d in drag) < 115.0
-# The bed, not the airframe: flying-cruise spawns at 0.1 x the air top (#682 moved Kerbin's
-# 70 -> 85 km, spawn row 8501 m), so the floor is spawn less the 50 m the hull may fall
-# before its wings answer -- a 70 km top reddens it. Not a sink measurement: this bed spawns
-# above trim and climbs (lowest early row 8470 m).
+# flying-cruise spawns at 0.1 x the air top (#682 moved Kerbin's 70 -> 85 km, spawn row 8501 m), so the floor is spawn less the 50 m the hull may fall before its wings answer.
 CHECK min(d["alt_asl"] for d in drag if d["t"] <= 20.0) > 8400.0
-# Over the whole 50 s the phugoid stays inside 485 m of the bed (measured 8421..8905); the
-# ceiling reddens if the exchange trades the hull up into thinner air.
 CHECK min(d["alt_asl"] for d in drag) > 8400.0
 CHECK max(d["alt_asl"] for d in drag) < 9050.0
-# Static margin positive and steady: +0.55 on all 50 rows (buildStability() on the shipped
-# file with one suit answers +0.5532). The band separates no-crew's +0.3714 -- one suit adds
-# 0.18 m -- from a rig that diverges.
+# +0.55 on all 50 rows (buildStability() on the shipped file with one suit answers +0.5532); the band separates no-crew's +0.3714 -- one suit adds 0.18 m -- from a rig that diverges.
 CHECK all(d.get("sm") is not None for d in drag)
 CHECK all(0.51 < d["sm"] < 0.59 for d in drag if d.get("sm") is not None)
-# The kick: 5.2 deg of sideslip one second after the press, inside 0.2 deg from t=37. The
-# peak depends on where in the phugoid it lands (here 60 m/s, top of the arc), so the band
-# is wide; the claim is the shrinking oscillation after it -- Beta crossing zero seven times
-# with the weathervane winning (CpL +0.71..+0.83, SideCp -1.19..-1.22 on those rows).
+# The peak depends on where in the phugoid the press lands (here 60 m/s, top of the arc), so the band is wide; the claim is the shrinking oscillation after it.
 CHECK 4.0 < max(abs(d["beta"]) for d in drag if d.get("beta") is not None) < 8.0
-# "Inside 0.2 deg" is the assertion: measured max 0.20 over the fourteen rows from t=37, so
-# the ceiling sits at 0.35 -- 1.75x the measurement, still 6x under the peak. A 1.5 ceiling
-# would let a barely-settling hull pass while contradicting the sentence. #1206's metering
-# moved the arc eight seconds earlier; the ceiling did not move.
+# Measured max 0.20 over the fourteen rows from t=37, so the ceiling sits at 0.35 -- 1.75x the measurement, still 6x under the peak; a 1.5 ceiling would let a barely-settling hull pass.
 CHECK all(abs(d["beta"]) < 0.35 for d in drag if d["t"] >= 37.0)
-# The bill, cruise rows: the union reads 0.80..0.81 m2, which is the POD's frontal disc
-# alone (the silhouette union credits each strip to the upwind-most part) -- tank and
-# engine sit in its shadow and vote for nothing. The
-# predicate must say which rows ARE cruise: |Beta| <= 6 admits all fifty (this arc never
-# exceeds 5.2 deg sideslip or 3.1 alpha), so |Beta| <= 1.0 excludes exactly the four kick
-# rows, which present the stack at 0.82-0.85 and get their own ceiling. Count pin first:
-# all() over an empty selection passes (#653), and Beta never settling empties it. 46 of 50.
+# The union 0.80..0.81 m2 is the POD's frontal disc alone; |Beta| <= 1.0 excludes exactly the four kick rows (0.82-0.85, own ceiling); count pin first: all() over an empty selection passes (#653).
 CHECK len([d for d in drag if abs(d["aoa"]) <= 6 and abs(d["beta"]) <= 1.0]) >= 35
 CHECK all(0.78 < d["a"] < 0.83 for d in drag if d.get("a") and abs(d["aoa"]) <= 6 and abs(d["beta"]) <= 1.0)
 CHECK all(d["a"] < 0.90 for d in drag if d.get("a"))
-# The CLAIM's Cd pair beside the area it weights: 0.368..0.376 on cruise rows (0.565..0.601
-# while the whole stack voted); off-cruise up to 0.415. Pinning Cd without A leaves half the
-# claim untestable -- how this row stayed green through a 1.44x change in the air.
+# 0.368..0.376 on cruise rows (0.565..0.601 while the whole stack voted); pinning Cd without A leaves half the claim untestable.
 CHECK all(0.36 < d["cd"] < 0.40 for d in drag if abs(d["aoa"]) <= 6 and abs(d["beta"]) <= 1.0)
 CHECK all(d["cd"] < 0.45 for d in drag)
-# Wings at 0.010 profile: 0.45..0.47 m2 on cruise rows, 0.49 on the kick's rows where the
-# hull is turned across its own line.
 CHECK all(0.43 < d["profile"] < 0.50 for d in drag if d.get("profile") is not None and abs(d["aoa"]) <= 6 and abs(d["beta"]) <= 1.0)
 CHECK all(d["profile"] < 0.60 for d in drag if d.get("profile") is not None)
-# None-guarded: #560 made Induced= dashable, so a comprehension can yield None. Floor 0.08
-# says "the wing is billed at all" (smallest measured 0.096 at t=1 s, 81 m/s, wing barely
-# loaded); a ceiling-only row stays green if the law stops charging. Cruise ceiling 0.16
-# catches the other direction (cruise rows print 0.096..0.123); 0.50 overall -- worst row
-# is the kick at 0.447, the rudder's own side force being paid for.
+# #560 made Induced= dashable, so a comprehension can yield None. Floor 0.08 says "the wing is billed at all" (smallest measured 0.096); cruise ceiling 0.16; 0.50 overall (kick row 0.447).
 CHECK all(d["induced"] > 0.08 for d in drag if d.get("induced") is not None)
 CHECK all(d["induced"] < 0.16 for d in drag if d.get("induced") is not None and abs(d["aoa"]) <= 6 and abs(d["beta"]) <= 1.0)
 CHECK all(d["induced"] < 0.50 for d in drag if d.get("induced") is not None)
-# The L/D ratio on the rows the glide language rests on: 4.56..6.40 whole run, 5.65..6.40
-# cruise. A lift/drag band is where the wing's and hull's bills must agree, so it reddens
-# when either side's authored number moves on its own.
 CHECK all(4.5 < d["ld"] < 8.0 for d in drag if d.get("ld") is not None)
-# The sign, not just the magnitude: the along-flow push must stay BEHIND the COM or the hull
-# levers alpha instead of weathervaning -- mesh-true masses put it in front (+0.17 m) once,
-# and the outfit allowance puts it back (measured -0.06..-0.10 on all 50 rows, the pod's
-# frontal disc just aft of the balance point). The margin under the floor reddens if the COM
-# walks forward again; SideCp= carries the perpendicular push beside this.
+# The along-flow push must stay BEHIND the COM or the hull levers alpha instead of weathervaning; measured -0.06..-0.10 on all 50 rows, the margin under the floor reddens if the COM walks forward again.
 CHECK all(-0.20 < d["formcp"] < 0.0 for d in drag if d.get("formcp") is not None)
-# #947's crossflow normal force on the airframe it was written against: the hull flies a
-# degree or two off its line, its strip is half-shielded by the pod, and the force lands
-# aft doing weathervane work FormCp alone could not. Measured 0.11..0.32 m2 at -1.16..-1.22
-# m; the band guards the SIGN -- the one lever that did NOT flip when the COM walked.
+# Measured 0.11..0.32 m2 at -1.16..-1.22 m; the band guards the SIGN -- the one lever that did NOT flip when the COM walked (#947).
 CHECK all(d["sidecda"] is not None and d["sidecda"] > 0.05 for d in drag)
 CHECK all(-1.4 < d["sidecp"] < -0.95 for d in drag if d.get("sidecp") is not None)
-# The cause of every move above, pinned where it can be seen: 568.11 kg, of which the pod's
-# own 215.59 (93.72 of shell + 121.87 of outfit).
 CHECK any(m["ship"] == "skiff" and m["parts"] == 13 and abs(m["mass"] - 568.11) < 1.0 for m in mass)
 FORBID error:

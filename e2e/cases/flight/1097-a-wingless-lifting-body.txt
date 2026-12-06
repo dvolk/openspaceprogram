@@ -1,18 +1,13 @@
-# #1097: a one-part hull with an authored body_lift (liftbody_4m), no wings, tails or
-# pilot, spawned prograde into 8.5 km air, flies on its own body. Pins: |BodyCdA| above
-# rounding, sign following cos(AoA); SideCdA exactly 0.00; surface |L| 0 (no lifting
-# surface aboard); Ld under a flat plate's ceiling; the sink far short of ballistic; both
-# arm prints millimetre-bounded yet diverging on all three torque axes -- nothing in game
-# damps rates, so the hull is not attitude-holdable.
-# Tolerances: the anchor pair (cl 0.65, cdForward 0.1, cdSide 1.0) was re-fitted together
-# against a flat plate's 1.17-1.28 broadside cd and its ~1:1 glide (#1107); swept-
-# projection arm ceilings are 0.0437 m in-plane / 0.0225 m along-nose; %.2f print quanta
-# set the floors. Blind spots: the laws are pinned at 1e-9 in tests/test_aerosweep.cpp;
-# no rate damping exists in-game; a one-part hull cannot speak for the split's hidden half.
+# #1097: a one-part hull with an authored body_lift (liftbody_4m), no lifting surfaces,
+# spawned prograde into 8.5 km air, flies on its own body (SideArm dashes for want of a family).
+# Tolerances: anchor pair (cl 0.65, cdForward 0.1, cdSide 1.0) re-fitted against a flat
+# plate's 1.17-1.28 broadside cd and its ~1:1 glide (#1107); swept-projection arm ceilings
+# 0.0437 m in-plane / 0.0225 m along-nose; %.2f print quanta set the floors.
+# Blind spots: laws pinned at 1e-9 in tests/test_aerosweep.cpp; no rate damping exists
+# in-game; a one-part hull cannot speak for the split's hidden half.
 # Mutation: move one section vertex (-2.0,-0.05)->(-2.0,+0.05) -- point-symmetric hull,
-# same anchors, same bill (BodyCdA 0.13..3.04, |F| 1450..1692 N), arm reads 0.00: exactly
-# five pins go red (|AoA|>90, the tau_pitch/roll/yaw floors, the arm floor) while the bill
-# carries on.
+# same anchors, same bill: five pins go red (|AoA|>90, the tau_pitch/roll/yaw floors,
+# the arm floor) while the bill carries on.
 NAME wingless-lifting-body
 CLAIM A chined hull section with an authored body_lift and no lifting surfaces flies on its own body -- |BodyCdA| above rounding on every row, its sign following cos(AoA), while SideCdA stays 0.00 (and SideArm dashes for want of a family), the surface-lift column |L| stays 0 -- Ld never beats a flat plate's ceiling, the sink stays far short of ballistic, and both prints of the arm that eventually tumbles the hull (BodyCp= its component along the nose, BodyArm= its own length) stay millimetres bounded by the section's own projection rather than a fabricated metre, enough to turn the hull on all three torque axes.
 KIND golden
@@ -22,57 +17,34 @@ LIMIT 90
 EXPECT [drag]
 FORBID error:
 CHECK len(drag) >= 10
-# The bill exists well above rounding (peak |3.04| measured); the 0.05 floor is 5 %.2f
-# print quanta and a quarter of the smallest measured |value| on a sign-changing column.
+# 0.05 floor = 5 %.2f print quanta and a quarter of the smallest measured |value|.
 CHECK all(abs(d["bodycda"]) >= 0.05 for d in drag if d.get("bodycda") is not None)
 CHECK max(abs(d["bodycda"]) for d in drag if d.get("bodycda") is not None) >= 2.0
-# Sign flips exactly where the hull passes broadside, cross-checked against the log's own
-# AoA column; rows within 1 deg of 90 are skipped because the %.2f column prints 0.00
-# there (no sign to check) -- the nearest measured row sits 6.3 deg from the boundary.
+# Rows within 1 deg of 90 are skipped: the %.2f column prints 0.00 there (no sign to check).
 CHECK all((abs(d["aoa"]) < 90.0) == (d["bodycda"] > 0.0) for d in drag if d.get("aoa") is not None and d.get("bodycda") is not None and abs(abs(d["aoa"]) - 90.0) > 1.0)
-# Exposed half: a fully exposed hull is refused nothing by the axial union, so SideCdA is
-# pinned exactly 0.00; the split's hidden half belongs to test_aerosweep.
 CHECK all(d["sidecda"] == 0.0 for d in drag if d.get("sidecda") is not None)
-# No lifting surface aboard: |L| stays 0.00 while Ld is positive -- the perpendicular
-# force is the hull's own and shows up only in Ld's split, never in a wing's lift sum.
 CHECK all(d["L"] == 0.0 for d in drag)
-# Perpendicular force reads as Ld>0 with no wings aboard; measured 1.01 at t=3.9.
 CHECK all(d["ld"] > 0.0 for d in drag if d.get("ld") is not None)
 CHECK any(d["ld"] >= 0.9 for d in drag if d.get("ld") is not None and d["t"] <= 8.0)
-# Pair's ceiling from flight: closed form cl/(2 sqrt(cdSide x cdForward)) = 1.03 at
-# 17.5 deg (measured max 1.01); wingless Ld above ~1.05 would glide better than a plate.
+# Closed form cl/(2 sqrt(cdSide x cdForward)) = 1.03 at 17.5 deg (measured max 1.01).
 CHECK max(d["ld"] for d in drag if d.get("ld") is not None) <= 1.05
-# Bookkeeping identity Ld x 1.2 x Cd x A == |BodyCdA|, read in MAGNITUDE (Ld= is a ratio
-# of force magnitudes, BodyCdA keeps the cos sign); 5% tolerance = %.2f rounding at Ld 0.2
-# (worst measured gap 1.63%); the bench pins the same quotient at 1e-9 in test_aerosweep.
+# Ld x 1.2 x Cd x A == |BodyCdA| in MAGNITUDE; 5% tolerance = %.2f rounding at Ld 0.2.
 CHECK all(abs(d["ld"] * 1.2 * d["cd"] * d["a"] - abs(d["bodycda"])) <= 0.05 * abs(d["bodycda"]) for d in drag if d.get("ld") is not None and d["ld"] >= 0.2 and d.get("a") is not None and d.get("bodycda") is not None and d["bodycda"] != 0.0)
-# cdSide 1.0 is the blend's max over alpha for this def, so no row may pass it; the 0.99
-# floor only says the tumbling arc still brushes cdSide (closest row prints 0.996).
+# cdSide 1.0 is the blend's max over alpha, so no row may pass it (closest row 0.996).
 CHECK all(d["cd"] <= 1.0005 for d in drag)
 CHECK max(d["cd"] for d in drag) >= 0.99
-# The arm is geometry, not a metre: the swept projection caps this section at 0.0225 m
-# along-nose / 0.0437 m in-plane, so 0.03 sits above the ceiling with a print step spare
-# yet still catches a wrong-axis or invented half-metre fold (measured peak +0.02).
+# Swept projection caps this section at 0.0225 m along-nose / 0.0437 m in-plane; 0.03 catches a wrong-axis or invented half-metre fold.
 CHECK all(abs(d["bodycp"]) <= 0.03 for d in drag if d.get("bodycp") is not None)
-# BodyArm= is the family's torque over its own force (#1373): ceiling = swept 0.0437 m
-# plus a thousandth, floor 0.02 one print step under the measured 0.03 peak and two above
-# the mutant's zero -- an arm read off the bolt prints 0.00 and fails the floor.
+# BodyArm= is torque over its own force: ceiling 0.045 = swept 0.0437 m + a thousandth; floor 0.02 catches the mutant's zero arm.
 CHECK max(d["bodyarm"] for d in drag if d.get("bodyarm") is not None) <= 0.045
 CHECK max(d["bodyarm"] for d in drag if d.get("bodyarm") is not None) >= 0.02
-# Cp and BodyArm are not one number: on peak-lift rows the printed component is smaller
-# than the arm it stands for (smallest gap clearing this pin 0.015 m, widest measured 0.03).
+# On peak-lift rows the printed component is smaller than the arm (clearing gap 0.015 m).
 CHECK any(d["bodyarm"] >= abs(d["bodycp"]) + 0.015 for d in drag if d.get("bodyarm") is not None and d.get("bodycp") is not None)
-# SideCdA stays 0.00, so SideArm is DASHED rather than borrowing 0.00 for an absence; the
-# unfiltered all() cannot go vacuous -- len(drag) >= 10 is pinned above.
 CHECK all(d.get("sidearm") is None for d in drag)
-# Untrimmed and saying so: |AoA| passes 90 deg on 6 of 13 rows and pitch torque reaches
-# 15.0 Nm where the arm-zeroed hull reads 0.0 everywhere -- no -k x omega law exists (#1369).
 CHECK max(abs(d["aoa"]) for d in drag if d.get("aoa") is not None) > 90.0
 CHECK max(abs(d["tau_pitch"]) for d in drag if d.get("tau_pitch") is not None) >= 12.0
-# The arc's biggest bill is ROLL (92.1 Nm at t=31.9); pinning each axis separately stops a
-# pitch fix from masking an undamped roll/yaw. Zero the arm and all three print 0.0.
+# Each torque axis is pinned separately so a pitch fix cannot mask an undamped roll/yaw.
 CHECK max(abs(d["tau_roll"]) for d in drag if d.get("tau_roll") is not None) >= 40.0
 CHECK max(abs(d["tau_yaw"]) for d in drag if d.get("tau_yaw") is not None) >= 20.0
-# Glide bounded: 48 s of flying lose 1801 m (measured); free fall from this bed hits the
-# ground at 41.6 s, so the -3000 m floor is 8.5 km of air with room for the transient.
+# 48 s of flying lose 1801 m (measured); free fall from this bed hits the ground at 41.6 s.
 CHECK drag[-1]["alt_asl"] - drag[0]["alt_asl"] > -3000.0

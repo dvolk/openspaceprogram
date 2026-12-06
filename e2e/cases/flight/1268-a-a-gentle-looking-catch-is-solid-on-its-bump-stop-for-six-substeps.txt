@@ -1,53 +1,12 @@
-# THE SAME LANDING AT THE RATE IT HAPPENS (#1268). Same hull, schedule, flight as
-# flight/1216-a -- the green case that promises "held by its springs". Watched once every
-# 0.333 s (--leg-log, what 1216-a passes) the catch is gentle: peak comp 0.131 of the 0.400 m
-# stroke, clearance +0.269 m, nothing near the 1.25 x travel = 0.500 m ceiling. Watched every
-# SUBSTEP (--ground-log, 1/180 s) it is not: the nose strut is solid on its bump stop and its
-# nominal face is under the surface -- 1216-a is not wrong, its gate simply cannot see an
-# event that lasts 150 ms.
-#
-# Per substep (all three legs compress together, not equally -- arm= says which: armz +3.9,
-# armx ~0 is the nose): nose max comp 0.500 / gap -0.118 / drawgap +0.002 / Fn 595506 (~15x
-# the hull's weight on the first solid row), mains 0.497/-0.097/+0.020 and 0.408/-0.008/+0.020.
-# 34 rows over 28 instants and 0.150 s (t=26.589..26.739) sit below ground; 6, all the nose,
-# read comp exactly at the clamp.
-#
-# WHY THE TWO DEPTH COLUMNS BOTH EXIST: comp= arrives already clamp'ed to kStopMax x travel
-# (src/wheel.h's constant, #1254), so at 0.500 it can no longer say how far PAST the stop
-# the strut went -- exactly the regime where the drawn wheel could be inside the deck. gap=
-# is the same ray unclamped: 0.500 on the clamp pairs with gap -0.118, real stroke 0.518.
-#
-# drawgap= is that face minus the strut's visual slide, computed from the CLAMPED compression
-# because that is what the mesh is drawn at (#1166). Both columns measure ALONG THE STRUT (the
-# ray runs down the part's +Z): the nose is mounted straight down so its +0.002 is a true
-# vertical; the mains are splayed 20 deg, so their +0.020 is long the strut and a 0.35 m
-# tyre's lowest point sits ~22 mm lower. [leglog] measures the same way.
-#
-# WHAT IT SAYS ABOUT THE PICTURE: in THIS flight nothing drawn goes under -- worst of 16721
-# rows is +0.002 m (nose, t=26.633/26.639). While the stop is not solid drawgap IS the
-# authored wheel_float (0.020); once solid it dips by the real stroke past 0.520 m, and the
-# nose reached 0.518 -- 2 mm of margin, pinned below. NOT a law: flight/1268-b is the witness
-# -- one rung harder (sink -20.81 m/s) the stroke reaches 0.694 m and drawgap reads -0.174 on
-# 25 rows, so "the drawing absorbs it" holds only inside the stop band.
-#
-# THE IDENTITY CHECKS BELOW ARE ALGEBRA, NOT PHYSICS (flight/1158-a's standard: an identity
-# catches a slipped printf argument, not a wrong extent): they prove the print is coherent,
-# NOT that the renderer still telescopes -- if the wheel stopped sliding, every drawgap row
-# would still read 0.020 and these lines would stay green; 1158-b/1158-c watch what is drawn.
-#
-# NOT A FIX, A RECORD (KIND golden, deliberately): whether a 12.5 m/s sink SHOULD beat the
-# struts is a design call and #1268 is still open on it; this case does not vote. If that call
-# changes the arrest curve, 1216-a's arrival (-12.53 m/s, apex 23.98 m) and these numbers are
-# updated together -- a retune cannot quietly redefine "this catch"; the solid-row count is
-# pinned exactly (== 6) for the same reason.
-#
-# DETERMINISM: --hold-jobs 0,100000000 makes three runs identical apart from two wall-clock
-# lines, so whole-stream min/max are pinnable; unheld, the catch numbers agree but the rolling
-# tail diverges (17095/17442 rows against the held 16721, first difference t=61.3..62.7 s) --
-# the #475 job-pool finding, not this one. The flag skips game.jobs.poll(): no terrain collider
-# is published, so every row answers the ANALYTIC surface while unheld tail rows answer a
-# collider-shaped normal (t=61.339: n=[0.006 0.007 1.000] held vs [0.043 0.072 0.996] unheld).
-# No clip is hidden: the unheld stream also has no drawgap < 0 in this flight.
+# THE SAME LANDING AT THE RATE IT HAPPENS (#1268): flight/1216-a samples this catch as
+# gentle (peak comp 0.131, clearance +0.269 m) but per substep the nose strut is solid on
+# its bump stop -- nominal face 0.118 m under -- while the drawn face stays clear by 2 mm.
+# 1216-a is not wrong; its 0.333 s gate cannot see an event lasting 150 ms. NOT A FIX, A
+# RECORD: #1268 is still open on whether a 12.5 m/s sink SHOULD beat the struts; this votes
+# no. Mutations: swap a printf argument or move an authored bottom and the identity lines
+# redden -- but they are ALGEBRA: a wheel that stopped sliding still draws 0.020, green
+# (1158-b/c watch what is drawn). Blind: "drawing absorbs it" holds only inside the stop
+# band (1268-b: -20.81 m/s sink, stroke 0.694, drawgap -0.174 on 25 rows).
 NAME a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps
 CLAIM The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke.
 KIND golden
@@ -65,39 +24,27 @@ CHECK len(leglog) >= 60
 # The same flight as 1216-a, so "this catch" below means the same touchdown.
 CHECK -13.0 < min(s["vs"] for s in surf) < -12.0
 CHECK max(s["alt_agl"] for s in surf) > 23.0
-# THE BLINDNESS, at the catch -- 1216-a's own two thresholds restated on the stream it checks
-# (measured 0.131 and +0.269); a run satisfying both is a run whose strut went solid. Scoped
-# after liftoff (leg gap over 5 m): the whole-run leglog extrema are NOT the catch -- a
-# deck-roll row at t=0.183 reads comp 0.221, gap 0.179, so unfiltered these witness taxiing.
+# THE BLINDNESS: 1216-a's thresholds restated (measured 0.131/+0.269); scoped after liftoff --
+# a deck-roll row at t=0.183 reads comp 0.221, so unfiltered these witness taxiing.
 CHECK max(r["comp"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] > 5.0)) < 0.2
 CHECK min(r["gap"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] > 5.0)) > 0.2
-# THE RECORD. comp= saturates at 1.25 x travel, so "0.500 on several rows" means the strut was
-# solid on its stop rather than merely deep.
+# THE RECORD: comp= saturates at 1.25 x travel, so "0.500" means solid on the stop, not deep.
 CHECK abs(max(r["comp"] for r in grndlog) - 0.500) < 1e-9
 CHECK sum(1 for r in grndlog if r["comp"] >= 0.4995) == 6
-# One leg, not the group: the nose gear takes it. (Pinned as a set of uids rather than a
-# literal 25, which is a spawn-order accident waiting to happen.)
+# One leg, not the group -- the nose gear takes it (a set of uids, not a spawn-order literal).
 CHECK len({r["uid"] for r in grndlog if r["comp"] >= 0.4995}) == 1
-# gap= keeps counting where comp= stopped: the nominal face is under the surface for 34
-# contact rows -- 28 instants spanning 0.150 s -- about 0.12 m deep.
+# gap= keeps counting where comp= stopped: 34 rows over 28 instants, 0.150 s, ~0.12 m deep.
 CHECK sum(1 for r in grndlog if r["gap"] < 0.0) >= 20
 CHECK -0.13 < min(r["gap"] for r in grndlog) < -0.10
-# And gap= is not comp= in a different dress. If gap had been derived from the clamped
-# compression it would read exactly 0.400 - 0.500 = -0.100 on every solid row; the six real
-# rows disagree with each other (-0.102 to -0.118), which is only possible off the ray.
+# gap= is not comp= in a different dress: the six solid rows disagree (-0.102..-0.118), only possible off the ray.
 CHECK len({r["gap"] for r in grndlog if r["comp"] >= 0.4995}) >= 2
 CHECK max(r["gap"] for r in grndlog if r["comp"] >= 0.4995) < -0.1005
-# THE PLAYER BOUND for this flight. Strict > 0.0 on purpose: drawgap prints at three decimals,
-# so a true -0.0004 arrives as "-0.000", which float() reads as -0.0 and >= 0.0 would accept.
-# The upper bound keeps the 2 mm margin a measured margin rather than a surprise.
+# drawgap > 0.0 strict (three decimals: -0.0004 prints "-0.000"); the upper 0.02 is the measured 2 mm margin.
 CHECK min(r["drawgap"] for r in grndlog) > 0.0
 CHECK min(r["drawgap"] for r in grndlog) < 0.02
-# ALGEBRA, not physics (see the header): below the clamp gap == travel - comp exactly and the
-# drawn face sits at the authored ride height; measured error is float round-off (5.6e-17 and
-# 0.0), so 1e-6 is a rounding allowance, not a band. What reddens is a swapped argument or a
-# part whose authored bottom is not what the ray uses.
+# ALGEBRA not physics: below the clamp gap == travel - comp exactly; 1e-6 is round-off (measured
+# 5.6e-17). What reddens: a swapped argument or an authored bottom the ray does not use.
 CHECK all(abs(r["gap"] - (0.400 - r["comp"])) < 1e-6 for r in grndlog if 0.0 < r["comp"] < 0.4995)
 CHECK all(abs(r["drawgap"] - 0.020) < 1e-6 for r in grndlog if 0.0 < r["comp"] < 0.4995)
-# The stop is carrying real load, so "solid" is not a rounding artefact: ~15x the hull's
-# weight on the first solid substep.
+# The stop carries real load: ~15x the hull's weight (Fn 595506) on the first solid substep.
 CHECK max(r["Fn"] for r in grndlog) > 400000.0

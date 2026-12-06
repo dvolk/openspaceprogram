@@ -1,25 +1,14 @@
-# #631: the first hull through Earth's LAYERED air (#552 A4 replaced one scale height with
-# an altitude/temperature profile, but every air case flew exponentials). The skiff spawns
-# in the flying-slow bed at 8.5 km and ~630 m/s, enters supersonic, trades speed for ~800 m
-# of climb through the -6.5 K/km level and comes back down -- an 814-831 m tour an
-# exponential cannot do. Since #543 A5 it is also the only case carrying lifting surfaces
-# through the sound bar, so the printed CLa slope and Profile= CdA run the whole law across
-# Mach 1 (measured 0.55x..1.46x the authored 168.0).
+# #631: the first hull through Earth's LAYERED air (#552 A4; #543 A5 made it the only case
+# carrying lifting surfaces through the sound bar) -- an 814-831 m tour an exponential cannot do.
 # Tolerances: quoted from Earth's file, not the law -- lapse -0.00648878 K/m is geometric
-# where the 1976 standard is per geopotential metre (#690), so the residual is 0, not half
-# the 0.2 K band; rho's 2e-4 is the printed columns' rounding; a's 0.01 is anchored on the
-# 340.3 m/s datum; the wave windows come from the corpus t/c band 0.044..0.086 (0.5x thin
-# floor .. waveCd(0.086) ceiling, 2e-4 slack). Bands are law bands, not trajectory
-# goldens: repeat runs agree to 0.1 K / 0.1 kPa on the air columns, ~15 m / ~12 m/s on the
-# hull's, and every band has more room than the arc's spread.
+# where the 1976 standard is per geopotential metre (#690), so the residual is 0; rho's 2e-4
+# is the printed columns' rounding; a's 0.01 is anchored on the 340.3 m/s datum; the wave
+# windows come from the corpus t/c band 0.044..0.086 (law bands, not trajectory goldens).
 # Blind spots: the level pins live in tests/test_scenarios.cpp; science/125 pins the dashed
-# seam; the gas-law tie, hydrostatic ordering and sqrt(T) shape are profile-shape
-# independent -- an exponential obeys them too.
-# Mutation: Earth back to its pre-A4 def (scale_height 8500, no layers; tmp/aero/
-# mut_eval_631.py evaluates this file's CHECKs against it): THREE of nineteen go red --
-# the lapse law (one constant 290.8 K), the sound-bar spread (a constant 341.8 m/s, so
-# max-min 0.0) and the pressure band -- while sixteen stay green on shape. The rho band no
-# longer bites (the mutated arc sits lower and lands inside it), so it is a soft detector.
+# seam; the gas-law tie, hydrostatic ordering and sqrt(T) shape are profile-shape independent.
+# Mutation: Earth back to its pre-A4 def (scale_height 8500, no layers;
+# tmp/aero/mut_eval_631.py evaluates this file's CHECKs against it): THREE of nineteen go red
+# -- lapse law, sound-bar spread, pressure band; sixteen stay green on shape, rho band no longer bites.
 NAME earth-air-in-flight
 CLAIM A hull flying through a body that authors atmosphere.layers gets that profile -- T, p and a change with altitude, stay mutually consistent, bill drag, and move both the hull's own lift slope and its airframe's profile CdA across Mach 1.
 KIND invariant
@@ -29,88 +18,30 @@ ARGS --drag-log --timeout 12 --time-accel 1
 LIMIT 60
 EXPECT [drag]
 CHECK len(drag) == 12
-# Every row carries its own T/p/a rather than the dashed branch (science/125 pins the
-# other side of that seam).
 CHECK all("airT" in d and "airP" in d and "airA" in d for d in drag)
-# Profile quoted from Earth's file (level 0: 288.15 K, lapse -0.00648878 K/m to 11 km),
-# not the law: the standard's -0.0065 is per GEOPOTENTIAL metre and the file speaks
-# geometric ones (#690), so the residual is 0 instead of half the 0.2 K band. Every row
-# sits inside that level; the pre-A4 body's single 290.8 K misses the measured 227.1-232.5 K
-# by 58-64 K -- red by arithmetic, not tuning. The case is not the guard:
-# tests/test_scenarios.cpp's level pins are.
+# Profile quoted from Earth's file (level 0: 288.15 K, lapse -0.00648878 K/m to 11 km); the pre-A4 body's single 290.8 K misses the measured 227.1-232.5 K by 58-64 K -- red by arithmetic.
 CHECK all(abs(d["airT"] - (288.15 - 0.00648878 * d["alt_asl"])) < 0.2 for d in drag)
-# One column of air, not three numbers that agree by luck: rho = p/(Rs T) with Rs resolved
-# from Earth's authored dry-air mix (#630), not typed -- a base_p from another body or a T
-# seam breaks it at a boundary. 2e-4 is the PRINTED columns' rounding (worst residual 1.1e-4).
+# rho = p/(Rs T) with Rs resolved from Earth's authored dry-air mix (#630), not typed -- a base_p from another body or a T seam breaks it at a boundary.
 CHECK all(abs(d["rho"] - d["airP"] / (287.062 * d["airT"])) < 2e-4 for d in drag)
-# Hydrostatic without anything authoring p: any lower row has higher pressure than any
-# higher one (the column reads 28.9-32.8 kPa over the 814-831 m).
 CHECK all(a["airP"] > b["airP"] for a in drag for b in drag if a["alt_asl"] < b["alt_asl"])
-# The sound bar MOVES -- the reason airSoundSpeed() takes an alt. Measured 302.1-305.7 m/s;
-# an exponential prints one constant (the old H 8500: 341.8 m/s), so its spread is 0.0.
 CHECK max(d["airA"] for d in drag) - min(d["airA"] for d in drag) > 2.0
-# ...and the way a temperature profile says: a goes as sqrt(T) for one gas, anchored on the
-# 340.3 m/s the dossier pins at Earth's datum.
 CHECK all(abs(d["airA"] / 340.3 - (d["airT"] / 288.15) ** 0.5) < 0.01 for d in drag)
-# It bills: 178.6-181.4 kN on the entry row (Mach 1.53-1.57) against the 568.11 kg hull
-# (flight/454 and 490 pin it) -- a 32 g start, what the flying-slow bed is known to do
-# (#451). The floor sits far under the peak so a lighter entry still pays for the air.
+# 178.6-181.4 kN on the entry row (Mach 1.53-1.57) against the 568.11 kg hull -- a 32 g start, what the flying-slow bed is known to do (#451).
 CHECK max(d["F"] for d in drag) > 100000.0
 CHECK all(d["F"] > 10000.0 for d in drag)
-# One hull through Mach 1 (entry 1.53-1.57 easing to 0.48), so the sound bar crossed is a
-# real altitude's -- and since #543 A5 the aero law notices it.
 CHECK max(d["mach"] for d in drag) > 1.3
 CHECK min(d["mach"] for d in drag) < 0.7
-# The printed slope IS the law at the printed Mach, row by row -- a wiring pin, not a band:
-# above 1.25 thin airfoil 4/sqrt(M^2-1), below 0.75 Prandtl-Glauert, a linear join between.
-# All 36 rows agree to 0.16% (residue: printed-Mach rounding). The pre-A5 binary is red at
-# every row -- it printed 167.84-167.85 from Mach 0.505 to 1.618, one slope for every Mach.
+# The printed slope IS the law at the printed Mach, row by row: above 1.25 thin airfoil 4/sqrt(M^2-1), below 0.75 Prandtl-Glauert, a linear join between (all 36 rows agree to 0.16%).
 CHECK all(abs(d["cla"] / (168.0 * (1.0 / (1.0 - d["mach"] ** 2) ** 0.5 if d["mach"] <= 0.75 else ((1.5118579 + (0.8888889 - 1.5118579) * (d["mach"] - 0.75) / 0.5) if d["mach"] < 1.25 else (4.0 / 6.0) / (d["mach"] ** 2 - 1.0) ** 0.5))) - 1.0) < 0.02 for d in drag if d.get("cla") is not None and d.get("mach") is not None)
-# The correction is BIG, not a rounding footnote: 1.47x the authored slope above and 0.56x
-# on the entry row, so a call site that forgot or doubled it breaks the pins above.
 CHECK max(d["cla"] for d in drag if d.get("cla") is not None) > 235.0
-# The same band bills WAVE DRAG (#543 A5b): Profile= is the airframe's form CdA (ten
-# surfaces, each cd 0.01, --drag-cd 1.2 on top) and no longer one number for the arc --
-# below kTransonicMach it is the authored cd alone (0.449-0.451 under M 0.75), above it
-# each surface pays waveCd for its own t/c and the column climbs, peaking just under
-# kSupersonicMach because Ackeret's 4(t/c)^2/sqrt(M^2-1) falls once the band is behind it.
-# (Three printed decimals as of A5b: at two, the bill just inside the band rounds away.)
-# Windows are law-shaped: the corpus t/c band is 0.044..0.086 (test_shipload pins it), so
-# added cd cannot exceed waveCd(0.086) at the row's own Mach; the floor is HALF of
-# waveCd(0.044) because the bill divided by the subsonic floor also carries the broadside/
-# edge shares the wave law does not touch -- a tighter floor would redden on a yaw, not on
-# the law. Rows within ~0.05 Mach of the band's low edge are out (the bill is under one
-# printed digit); the ratio pins cover them. Pre-A5b the column read 0.45 at every row:
-# the floor and ratio pins go red above M 0.8 while the ceiling stays green -- a vanished
-# bill reddens the floor, a doubled bill or one landed on the broadside share reddens the
-# ceiling. In the lambdas: c4 is Ackeret's 4(t/c)^2; 0.75 = sqrt(1.25^2-1) is its value at
-# the band's high edge; 0.5 is the band's width; 2e-4 is ~20 of the printed digits' worst.
+# Profile= is the airframe's form CdA: below kTransonicMach the authored cd alone, above it
+# each surface pays waveCd for its own t/c. Windows are law-shaped: ceiling waveCd(0.086) +
+# 2e-4, floor HALF of waveCd(0.044) -- the bill also carries broadside/edge shares the wave
+# law does not touch; rows within ~0.05 Mach of the band's low edge are out. Pre-A5b: 0.45 everywhere.
 CHECK max(d["profile"] for d in drag if d.get("profile") is not None and d.get("mach") is not None and d["mach"] < 0.75) < 1.06 * min(d["profile"] for d in drag if d.get("profile") is not None and d.get("mach") is not None and d["mach"] < 0.75)
 CHECK max(d["profile"] for d in drag if d.get("profile") is not None) > 1.8 * min(d["profile"] for d in drag if d.get("profile") is not None)
 CHECK (lambda wave: all((d["profile"] / min(x["profile"] for x in drag if x.get("profile") is not None and x.get("mach") is not None and x["mach"] < 0.75) - 1.0) * 0.01 <= wave(d["mach"], 4.0 * 0.086 ** 2) + 2e-4 for d in drag if d.get("profile") is not None and d.get("mach") is not None and d["mach"] > 0.8))(lambda m, c4: c4 / (m * m - 1.0) ** 0.5 if m >= 1.25 else c4 / 0.75 * (m - 0.75) / 0.5)
 CHECK (lambda wave: all((d["profile"] / min(x["profile"] for x in drag if x.get("profile") is not None and x.get("mach") is not None and x["mach"] < 0.75) - 1.0) * 0.01 >= 0.5 * wave(d["mach"], 4.0 * 0.044 ** 2) - 2e-4 for d in drag if d.get("profile") is not None and d.get("mach") is not None and d["mach"] > 0.8))(lambda m, c4: c4 / (m * m - 1.0) ** 0.5 if m >= 1.25 else c4 / 0.75 * (m - 0.75) / 0.5)
-# The air stays where the profile says (measured 0.444-0.491 kg/m3, 28.9-32.8 kPa); the
-# exponential Earth used to carry reads 0.53 and 36.6 at 9 km -- 20% and 27% apart -- so a
-# body quietly falling back to one exponential goes red here.
+# Measured 0.444-0.491 kg/m3 and 28.9-32.8 kPa; the exponential Earth used to carry reads 0.53 and 36.6 at 9 km -- 20% and 27% apart.
 CHECK all(0.40 < d["rho"] < 0.52 for d in drag)
 CHECK all(28000.0 < d["airP"] < 34000.0 for d in drag)
-# MUTATION, measured rather than asserted: Earth back to its pre-A4 def -- same file,
-# layers and height dropped, scale_height 8500 put back (tmp/aero/631-exp-earth.json; the
-# driver is tmp/aero/mut_eval_631.py, which runs the same ARGS against that system and
-# evaluates THIS file's CHECK lines, so the two cannot drift). THREE of the nineteen checks
-# go red: the lapse law (T is one constant 290.8 K against the 227.1-232.5 K this run
-# needs), the sound-bar spread (a is one constant 341.8 m/s, so max-min is 0.0 against a
-# 2.0 floor) and the pressure band (33.9-37.4 kPa against 28.9-32.8). SIXTEEN stay green,
-# and that is the right split: the gas-law tie, the hydrostatic ordering, the sqrt(T)
-# shape of a anchored on the datum, the force floors, the Mach range, both slope pins
-# (the entry row bleeds to Mach 1.382 and prints 117.24, which the law predicts to 0.15%)
-# and all four wave pins (the same bill shape: 0.989 m2 at M 1.382, 0.854 at M 1.045,
-# 0.595 at M 0.856, 0.450-0.451 below M 0.75) are profile-SHAPE independent -- an
-# exponential obeys them too. What the layer table buys is the altitude dependence, and
-# that is exactly what reddens.
-# What stopped biting is worth recording: the rho world band used to redden here (the
-# exponential read 0.399-0.446 against a 0.40 floor). Now that A5b brakes the entry
-# harder, the mutated arc sits lower and rho lands at 0.406-0.448 -- inside the band.
-# A band this close to a trajectory's spread is a soft detector; the p band, the lapse
-# law and the sqrt(T) shape are the ones doing the work, and tightening rho's floor to
-# ~0.45 would trade a real detector for a flaky one.
