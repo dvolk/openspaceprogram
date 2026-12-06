@@ -1,23 +1,21 @@
-// science.h -- experiments, the career score, and the value model. Header-only
-// so tests pin the curve without the game; the family TABLE is data
-// (res/data/experiments.json). == compares type + body + situation (+ biome
-// where specific) only; scoreOf halves per earlier bank of the key (floor 1).
+// science.h -- experiments, career score, value model. Header-only; the family
+// table is data (res/data/experiments.json).
 
 #pragma once
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <cstdio>    // snprintf (formatMeasurement, #665)
+#include <cstdio>    // snprintf (#665)
 #include <map>
 #include <string>
 #include <vector>
 
-#include "calendar.h"   // Calendar + fmt_cal_compact (the Lab row's stamps)
+#include "calendar.h"   // Calendar + fmt_cal_compact
 #include "constants.h"  // kFlyingLowFrac, kOrbitCutMargin
 
-/* Where the experiment happens. FlyingLow/FlyingHigh split the atmosphere at
-   kFlyingLowFrac; LowOrbit/HighOrbit split at orbitCutAlt. Altitude-based. */
+/* FlyingLow/High split the atmosphere at kFlyingLowFrac; orbit splits at
+   orbitCutAlt. Altitude-based. */
 enum class SciSituation : unsigned char {
     Landed,
     FlyingLow,
@@ -26,17 +24,14 @@ enum class SciSituation : unsigned char {
     HighOrbit,
 };
 
-/* An experiment family: value, situations it runs in, and where the biome is
-   part of the identity (only where you can tell biomes apart). */
 struct ExperimentDef {
     std::string type;                        // "observation", "materials study"
     int base_value = 10;                      // the base of scoreOf
     std::vector<SciSituation> valid_in;         // situations it can RUN in
-    std::vector<SciSituation> biome_specific_in; // where the biome is part of the identity
-    /* What the family MEASURES, "" when nothing does (#665): a measurement only
-       when an instrument part is behind it. The loader accepts only "" |
-       "pressure" | "temperature". */
-    std::string measures;                     // "" | "pressure" | "temperature"
+    std::vector<SciSituation> biome_specific_in; // where biome is part of identity
+    /* What it MEASURES, "" when nothing does (#665); the loader accepts only
+       "" | "pressure" | "temperature". */
+    std::string measures;
     bool validIn(SciSituation s) const {
         return std::find(valid_in.begin(), valid_in.end(), s) != valid_in.end();
     }
@@ -46,15 +41,13 @@ struct ExperimentDef {
     }
 };
 
-// Loaded family table, set once at startup by loadExperimentDefs. Unknown
-// families fall back through the helpers below: base 10, biome-specific,
+// Set once at startup; unknown families fall back to base 10, biome-specific,
 // valid everywhere.
 inline std::vector<ExperimentDef> &experimentDefs() {
     static std::vector<ExperimentDef> defs;
     return defs;
 }
-// Throws std::runtime_error naming the file + offending field on any
-// bad/missing data.
+// Throws std::runtime_error naming the file + offending field.
 void loadExperimentDefs(const char *path);
 inline const ExperimentDef *defFor(const std::string &type) {
     for(const ExperimentDef &d : experimentDefs()) {
@@ -77,18 +70,16 @@ inline bool experimentValidIn(const std::string &type, SciSituation s) {
     return (d == nullptr) || d->validIn(s);
 }
 
-/* What an instrument part read at the moment of the run (#665). PROVENANCE, not
-   identity: == ignores it, so two readings of one finding dedup to one bank.
-   `has` is not `pressure == 0.0`: vacuum IS 0 Pa, and a family that measures
-   nothing has no reading at all. ALL of it is stored together -- the air state
-   is one measurement at one instant. lon/lat are the near body's ROTATING-frame
-   azimuth (equirect.h); a hull in orbit moves, hence ran_at + lon/lat. */
+/* What an instrument read at the run (#665). Provenance, not identity: ==
+   ignores it. `has` is not pressure == 0: vacuum IS 0 Pa, while a family that
+   measures nothing has no reading at all. lon/lat are the near body's
+   rotating-frame angles (equirect.h). */
 struct Measurement {
     bool has = false;
-    double pressure = 0.0;      // Pa, at the part's own altitude
+    double pressure = 0.0;      // Pa, at the part's altitude
     double temperature = 0.0;   // K
-    double alt_asl = 0.0;       // m above the body's sea-level datum
-    double lon = 0.0;           // rad in [0, 2pi) -- equirect.h
+    double alt_asl = 0.0;       // m above the sea-level datum
+    double lon = 0.0;           // rad in [0, 2pi)
     double lat = 0.0;           // rad in [-pi/2, pi/2]
 };
 
@@ -105,8 +96,7 @@ struct Experiment {
     std::string ship;          // "" = free EVA
     Measurement meas;          // what the instrument read, if any (#665)
 
-    // == is key-only on purpose: two runs of the same observation dedup to
-    // one bank. Biome is in the key only where the family is biome-specific.
+    // Key-only on purpose: repeats of one observation dedup to one bank.
     bool operator==(const Experiment &o) const {
         if(type != o.type || body != o.body || situation != o.situation) {
             return false;
@@ -154,8 +144,7 @@ inline std::string capitalizeFirst(std::string s) {
     return s;
 }
 
-// "Landed observation of Midlands on Mun" -- "of <Biome>" only where the
-// family is biome-specific and the finding has a biome.
+// "Landed observation of Midlands on Mun" -- "of <Biome>" only where specific.
 inline std::string experimentName(const Experiment &e) {
     std::string n = capitalizeFirst(situationName(e.situation)) + " " + e.type;
     if(biomeSpecificIn(e.type, e.situation) && !e.biome.empty()) {
@@ -165,9 +154,9 @@ inline std::string experimentName(const Experiment &e) {
     return n;
 }
 
-/* The recorded number as ONE spelling every reader prints (part window, Lab,
-   Flight Summary, [science] log). SI only: log lines get parsed, and a second
-   unit in a field is a parser's bad day. "" for a family that measures nothing. */
+/* One spelling every reader prints (part window, Lab, Summary, [science] log).
+   SI only: log lines get parsed, and a second unit in a field is a parser's bad
+   day. "" for a family that measures nothing. */
 inline void formatMeasurement(const Experiment &e, char *buf, size_t n) {
     if(buf == nullptr || n == 0) { return; }
     buf[0] = '\0';
@@ -177,24 +166,22 @@ inline void formatMeasurement(const Experiment &e, char *buf, size_t n) {
     if(what == "pressure") {
         snprintf(buf, n, "%.1f kPa", e.meas.pressure / 1000.0);
     } else if(what == "temperature" && e.meas.temperature > 0.0) {
-        /* 0 K is not a reading: airTemperature answers 0.0 where there is no
-           air at all, so print nothing. A barometer still prints 0.0 kPa in
-           vacuum: that IS its reading. */
+        /* 0 K is not a reading (no air); a barometer still prints 0.0 kPa in
+           vacuum. */
         snprintf(buf, n, "%.1f K", e.meas.temperature);
     }
 }
 
-/* The same reading with a gap in front ("... on Kerbin  89.3 kPa"), or "" when
-   nothing was measured -- so every reader appends ONE string and cannot drift. */
+/* The reading with a leading gap ("... on Kerbin  89.3 kPa"), or "" -- so every
+   reader appends one string and cannot drift. */
 inline std::string measured(const Experiment &e) {
     char buf[64];
     formatMeasurement(e, buf, sizeof buf);
     return buf[0] != '\0' ? std::string("  ") + buf : std::string();
 }
 
-// How a part stores findings (PartDef.experiment_storage). Capacity is per
-// experiment FAMILY: Instrument = producer (own family, 1), Courier = 1 per
-// family, Container = unlimited, None = nothing.
+// Capacity is per FAMILY: Instrument = own family, 1; Courier = 1 per family;
+// Container = unlimited; None = nothing.
 enum class ExpStorage : unsigned char { None, Instrument, Courier, Container };
 
 inline bool holdsExperiment(const std::vector<Experiment> &v,
@@ -212,7 +199,7 @@ inline bool addExperiment(std::vector<Experiment> &v, const Experiment &e) {
     return true;
 }
 
-// Count of the same key in a log (== is key-only) -- the diminishing-returns prevCount.
+// The key's frequency in a log -- the diminishing-returns prevCount.
 inline int countKey(const std::vector<Experiment> &v, const Experiment &e) {
     int n = 0;
     for(const Experiment &x : v) {
@@ -221,7 +208,7 @@ inline int countKey(const std::vector<Experiment> &v, const Experiment &e) {
     return n;
 }
 
-// How many findings of the same FAMILY a part holds -- the per-family ceiling.
+// The per-family ceiling helper.
 inline int countFamily(const std::vector<Experiment> &v,
                        const std::string &type) {
     int n = 0;
@@ -231,8 +218,7 @@ inline int countFamily(const std::vector<Experiment> &v,
     return n;
 }
 
-// Can a part with `role` (and, for an instrument, its own `ownFamily`) accept
-// finding `e`? Pure so the ceiling is testable without a Part.
+// Pure, so the ceiling is testable without a Part.
 inline bool canHoldFinding(ExpStorage role, const std::string &ownFamily,
                            const std::vector<Experiment> &held,
                            const Experiment &e) {
@@ -249,7 +235,7 @@ inline bool canHoldFinding(ExpStorage role, const std::string &ownFamily,
     }
     if(holdsExperiment(held, e)) { return false; }      // no exact duplicate
     if(role == ExpStorage::Container) { return true; }  // unlimited per family
-    return countFamily(held, e.type) < 1;               // Instrument/Courier: 1 per family
+    return countFamily(held, e.type) < 1;               // Instrument/Courier: 1
 }
 
 // ---- the value model ------------------------------------------------------
@@ -265,15 +251,14 @@ inline double situationWeight(SciSituation s) {
     return 1.0;
 }
 
-// Body weight = TerrainBody::science_mult (system JSON, hand-editable).
-// Unknown body -> 1.0 (home baseline).
+// Body weight = TerrainBody::science_mult; unknown body -> 1.0 (home baseline).
 inline double bodyWeightOf(const std::map<std::string, double> &bodyMult,
                            const std::string &body) {
     auto it = bodyMult.find(body);
     return (it != bodyMult.end()) ? it->second : 1.0;
 }
 
-/* scoreOf: full value on first recovery, each repeat halves it (floor 1). */
+// Full value on first recovery; each repeat halves it (floor 1).
 inline int scoreOf(const Experiment &e, int prevCount, double bodyWeight) {
     int v = (int)std::lround(baseValue(e.type) * situationWeight(e.situation)
                              * bodyWeight);
@@ -282,8 +267,8 @@ inline int scoreOf(const Experiment &e, int prevCount, double bodyWeight) {
     return v;
 }
 
-/* Career: score + append-only bank log. `version` is bumped on EVERY mutation
-   so derived caches (the Lab's rows) can detect staleness. */
+/* `version` bumps on EVERY mutation so derived caches (Lab rows) can spot
+   staleness. */
 struct Career {
     int score = 0;
     std::vector<Experiment> recovered;
@@ -299,14 +284,13 @@ struct Career {
         return gained;
     }
 
-    // Bulk write (a Load) -- one entry point so the version bump is not forgotten.
+    // Bulk write (a Load): one entry point, so the bump is not forgotten.
     void setFrom(int newScore, std::vector<Experiment> newLog) {
         score = newScore;
         recovered = std::move(newLog);
         ++version;
     }
 
-    // New Game / unload: clears + bumps so a Lab cache is detected stale.
     void reset() {
         score = 0;
         recovered.clear();
@@ -314,16 +298,15 @@ struct Career {
     }
 };
 
-/* One recovery outcome: points split into fresh vs repeat, for the Flight Summary. */
+// Points split fresh vs repeat, for the Flight Summary.
 struct RecoverSummary {
     int gained = 0;
     int repeat = 0;
     std::vector<Experiment> fresh;
 };
 
-/* Deduped by key first, so ONE observation held by N kerbals banks ONCE
-   (without this, N crew = a farming exploit).
-   bodyMult: body name -> science_mult (see bodyWeightOf). */
+/* Deduped by key first: one observation held by N kerbals must bank ONCE, or N
+   crew is a farming exploit. bodyMult: body -> science_mult. */
 inline RecoverSummary recoverMany(Career &c, const std::vector<Experiment> &loot,
                                   const std::map<std::string, double> &bodyMult,
                                   double now) {
@@ -334,13 +317,13 @@ inline RecoverSummary recoverMany(Career &c, const std::vector<Experiment> &loot
     }
     for(const Experiment &e0 : uniq) {
         Experiment e = e0;
-        e.recovered_at = now;   // stamp the bank time on the logged entry
+        e.recovered_at = now;   // stamp the bank time
         const double bw = bodyWeightOf(bodyMult, e.body);
         const bool isNew = !holdsExperiment(c.recovered, e);
         const int g = c.recover(e, bw);
         out.gained += g;
         if(isNew) {
-            out.fresh.push_back(e);   // the new key, as banked
+            out.fresh.push_back(e);
         } else {
             out.repeat += g;
         }
@@ -349,14 +332,14 @@ inline RecoverSummary recoverMany(Career &c, const std::vector<Experiment> &loot
 }
 
 // ---- the Lab display ------------------------------------------------------
-// Pre-built Research Lab row (two lines: name + dimmed provenance).
+
+// Two lines: name + dimmed provenance.
 struct LabEntry {
     std::string line1;
     std::string line2;
 };
 
-// The body's research weight (science_mult) as a plain-english tier; the
-// exact value stays available (AtlasRow::valueExact) for a tooltip.
+// Science_mult as a plain-english tier; valueExact stays for the tooltip.
 inline const char *valueWord(double v) {
     if(v < 1.1) { return "routine"; }
     if(v < 1.3) { return "modest"; }
@@ -368,43 +351,39 @@ inline const char *valueWord(double v) {
     return "extraordinary";
 }
 
-// One System Atlas dossier line (see buildAtlasRows): a label/value pair, or
-// a section title when header is set. Pre-built as display strings, so
-// --atlas-dump and the window cannot disagree.
+// A label/value pair, or a section title when header is set.
 struct AtlasFact {
     std::string label;
     std::string value;
     bool header = false;
 };
 
-// One pre-built System Atlas row (the lab renders these; see buildAtlasRows
-// for the discovered% definition and its limits). A body row is followed by one
-// row per station hanging off that body (#886) and one per site standing on it
-// (#1294): same list, same dump, so a station cannot be in one face and not the other.
+/* One pre-built Atlas row; a body row is followed by its station (#886) and
+   site (#1294) sub-rows -- same list, same dump, so the two faces cannot
+   disagree. */
 struct AtlasRow {
-    std::string rawName;      // selection key: a body name, or a sub-row's building id
-    std::string title;        // the dossier heading: body name, or a sub-row's display name
+    std::string rawName;      // a body name, or a sub-row's building id
+    std::string title;        // dossier heading
     std::string name;         // indented + "(home)"/"(S)" marker (display)
-    std::string valueWord;    // "notable" etc. (a sub-row leaves this empty)
+    std::string valueWord;    // a sub-row leaves this empty
     double valueExact = 0.0;  // the raw science_mult (tooltip)
-    long dv = 0;              // approach Δv (rounded to 50), or 0
+    long dv = 0;              // approach delta-v (50-rounded), or 0
     int discovered = 0;       // 0-100
-    bool station = false;     // a station sub-row: no research tier, no approach, no %
-    bool site = false;        // a ground sub-row (strip / pad): likewise, and not map-marked
-    std::string stationKind;  // a sub-row: "orbit" / "air" (#872) or "runway" / "pad" (#1282)
-    int stations = 0;         // a body row: how many station rows follow it (the "(S)" marker)
-    int sites = 0;            // a body row: how many ground rows follow it (#1294)
+    bool station = false;     // station sub-row: no tier/approach/%
+    bool site = false;        // ground sub-row: likewise, and not map-marked
+    std::string stationKind;  // "orbit"/"air" (#872) or "runway"/"pad" (#1282)
+    int stations = 0;         // body row: station rows that follow
+    int sites = 0;            // body row: ground rows that follow (#1294)
     std::vector<AtlasFact> facts;
 };
 
-// #1334: which row CLASSES the System Atlas list shows, and therefore which ones
-// --atlas-dump prints (both read the one pre-built list, so they cannot disagree).
-// This chooses which ROWS are there, not what the game knows: a body row's
-// stations=/sites= counts stay the full truth with rows hidden, and the dump
-// prints `hidden=` so a filtered view is never mistaken for an empty system.
+/* #1334: which row CLASSES the Atlas and --atlas-dump show. It picks ROWS, not
+   knowledge: a body's stations=/sites= counts stay full with rows hidden, and
+   the dump prints hidden= so a filtered view is not mistaken for an empty
+   system. */
 struct AtlasFilter {
-    bool moons = true;      // bodies authored "type": "moon" (their subtree goes too)
-    bool stations = true;   // driven buildings -- orbit and air platforms (#886)
+    bool moons = true;      // authored "type": "moon" (subtree included)
+    bool stations = true;   // driven buildings (#886)
     bool runways = true;    // ground strips (#1294)
     bool pads = true;       // ground sites that are not strips
     bool allShown() const { return moons && stations && runways && pads; }
@@ -414,7 +393,7 @@ inline bool operator==(const AtlasFilter &a, const AtlasFilter &b) {
            a.runways == b.runways && a.pads == b.pads;
 }
 
-// One entry per bank. A 0 calendar degrades to name-only.
+// One entry per bank; a 0 calendar degrades to name-only.
 inline std::vector<LabEntry> labEntries(const std::vector<Experiment> &recovered,
                                         const Calendar &cal) {
     std::vector<LabEntry> out;
@@ -428,7 +407,6 @@ inline std::vector<LabEntry> labEntries(const std::vector<Experiment> &recovered
             r.line1 += "  ";
         }
         r.line1 += experimentName(e);
-        // The instrument's reading (#665), appended to the name line.
         r.line1 += measured(e);
         if(e.ran_at > 0.0 &&
            fmt_cal_compact(cal, e.ran_at, stamp, sizeof stamp)) {
@@ -452,19 +430,16 @@ inline std::vector<LabEntry> labEntries(const std::vector<Experiment> &recovered
 
 // ---- the situation classifier --------------------------------------------
 
-// Low/high ORBIT cut [m ASL]: the near-body shell edge plus a margin. `soi` is
-// the NEAR-BODY (rotating-frame) SoI, not the inertial orbital sphere (that
-// would make high-orbit nearly unreachable); `sea_level_radius` is the body's
-// seaLevelRadius() -- the loader puts the shell on that sphere (system.cpp).
+/* Cut [m ASL] = near-body (rotating-frame) SoI edge + margin; the inertial
+   sphere would make high orbit nearly unreachable. */
 inline double orbitCutAlt(double soi, double sea_level_radius) {
-    // Both args are double, so a swap compiles and makes the cut hugely
-    // negative (everything reads HighOrbit). The SoI is always outside the body.
+    // A swap compiles and makes the cut hugely negative; the SoI is outside.
     assert(soi >= sea_level_radius);
     return (soi - sea_level_radius) + kOrbitCutMargin;
 }
 
-/* Purely altitude-based (no "falling" situation). Edge: isGrounded() is a
-   tolerance, so a slow low-hover reads as Landed. */
+/* Altitude only (no "falling" situation). isGrounded() has a tolerance, so a
+   slow low hover reads as Landed. */
 inline SciSituation situationFor(bool grounded, double altAsl, double atmoTop,
                                  double orbitCut) {
     if(grounded) { return SciSituation::Landed; }

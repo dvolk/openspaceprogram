@@ -1,6 +1,5 @@
 #pragma once
-// orbitmap.h -- orthographic top-down projection + drawing for the orbital map.
-// Drops the out-of-plane component, so inclined orbits look squashed.
+// orbitmap.h -- orthographic top-down map; drops the out-of-plane component.
 
 #include <algorithm>
 #include <cassert>
@@ -13,43 +12,32 @@
 #include <imgui.h>
 
 struct OrbitMap {
-    double cx = 200.0, cy = 200.0;  // screen position of the focus
-    double scale = 6000.0;          // meters per pixel
-    // Map plane in the focus's inertial frame; default is the body-rail plane.
+    double cx = 200.0, cy = 200.0;  // focus, screen px
+    double scale = 6000.0;          // m per px
+    // Map plane in the focus frame; default is the rail plane.
     glm::dvec3 n  = glm::dvec3(0.0, 1.0, 0.0);
     glm::dvec3 e1 = glm::dvec3(1.0, 0.0, 0.0);
     glm::dvec3 e2 = glm::dvec3(0.0, 0.0, 1.0);
 
-    // `x_axis` (optional) pins the screen-x direction INSIDE the plane: every
-    // combo slot passes the focus frame's +X, so flipping the plane combo tilts
-    // the picture instead of rotating it (#173, #185). Zero length derives it
-    // from the node line. A direction along the normal can never define an east,
-    // so the 1e-9 floor below is a NaN guard, not a conditioning choice.
-    // Handedness, same on all three paths: e2 = e1 x n, so e1 x e2 = -n and a
-    // prograde body sits counter-clockwise on screen (#181; test_orbitmap pins).
+    // x_axis pins screen-x in-plane (zero -> node line), so a plane flip tilts
+    // rather than rotates (#173). e1 x e2 = -n on every path: prograde CCW (#181).
     void setPlane(const glm::dvec3 &normal,
                   const glm::dvec3 &x_axis = glm::dvec3(0.0)) {
         n = glm::normalize(normal);
         const glm::dvec3 t = x_axis - glm::dot(x_axis, n) * n;  // in-plane part
-        // t == 0 when x_axis is collinear with n (including the zero default),
-        // where normalize would return NaN; those go to the branches below.
+        // t == 0 (collinear, incl. the zero default) -> normalize would NaN.
         if(glm::length(t) > 1e-9) {
             e1 = glm::normalize(t);
             e2 = glm::cross(e1, n);
             return;
         }
         if(glm::abs(glm::dot(n, glm::dvec3(0.0, 1.0, 0.0))) > 0.99) {
-            // Only reachable with no usable x_axis, where the derived basis
-            // degenerates (|Y x n| -> 0). Fixed screen basis, with e2 following
-            // the sign of n so e1 x e2 = -n still holds -- that sign matters for
-            // any normal below the rail plane (#181). Branching on the sign can
-            // never mirror mid-slew: +Y to -Y passes the derived branch first.
+            // Derived basis degenerates; fixed basis, e2's sign keeps e1 x e2 = -n.
             e1 = glm::dvec3(1.0, 0.0, 0.0);
             e2 = n.y < 0.0 ? glm::dvec3(0.0, 0.0, -1.0)
                            : glm::dvec3(0.0, 0.0, 1.0);
         } else {
-            // Derived basis: the node line between the plane and the rail
-            // plane as screen-x. Same e2 = e1 x n as the paths above (#181).
+            // Node line with the rail plane.
             e1 = glm::normalize(glm::cross(glm::dvec3(0.0, 1.0, 0.0), n));
             e2 = glm::cross(e1, n);
         }
@@ -65,15 +53,13 @@ struct OrbitMap {
         return ImVec2(float(q.x), float(q.y));
     }
 
-    // `start` rotates the point order so a caller can begin/end at a marker
-    // between two samples.
+    // start rotates the point order to begin/end at a marker.
     void drawOrbit(ImDrawList *dl, const std::vector<glm::dvec3> &pts,
                    ImU32 col, float thickness = 1.0f, bool closed = true,
                    size_t start = 0) const {
         const size_t n = pts.size();
         if(n < 2) { return; }
-        // Reused: hundreds of orbits per frame made the per-call vector
-        // measurable allocator traffic.
+        // Reused: per-call vectors were measurable allocator traffic.
         thread_local std::vector<ImVec2> sp;
         sp.clear();
         sp.reserve(n);
@@ -88,7 +74,7 @@ struct OrbitMap {
         dl->AddCircleFilled(px(p), r_px, col);
     }
 
-    // Floored at min_px so a body stays visible when zoomed out to sub-pixel.
+    // Floored so a body stays visible when zoomed out to sub-pixel.
     float bodyRadiusPx(double radius_m, float min_px) const {
         return fmaxf(min_px, (float)(radius_m / scale));
     }
@@ -98,14 +84,12 @@ struct OrbitMap {
         dl->AddCircleFilled(px(pos), bodyRadiusPx(radius_m, min_px), col);
     }
 
-    // A sphere projects to a circle of the same radius in any plane.
     void drawRing(ImDrawList *dl, const glm::dvec3 &center, double radius_m,
                   ImU32 col, float thickness = 1.0f) const {
         dl->AddCircle(px(center), float(radius_m / scale), col, 0, thickness);
     }
 
-    // Direction arrow of fixed pixel length; out-of-plane component dropped.
-    // Nothing drawn if the direction is purely out of plane.
+    // Fixed-pixel arrow; nothing drawn if the direction is purely out of plane.
     void drawArrow(ImDrawList *dl, const glm::dvec3 &origin,
                    const glm::dvec3 &dir, float len_px, ImU32 col,
                    float thickness = 1.5f) const {
@@ -126,14 +110,13 @@ struct OrbitMap {
     }
 };
 
-// Near-black or near-white that contrasts with the window background
-// (Rec. 709 luminance, 0.5 threshold).
+// Near-black or near-white, whichever contrasts with bg (Rec. 709, 0.5).
 inline ImU32 contrastingColor(const ImVec4 &bg,
                               const ImVec4 &dark  = ImVec4(0.08f, 0.08f, 0.08f, 1.0f),
                               const ImVec4 &light = ImVec4(0.95f, 0.95f, 0.95f, 1.0f)) {
     const float lum = 0.2126f * bg.x + 0.7152f * bg.y + 0.0722f * bg.z;
     const ImVec4 c = (lum > 0.5f) ? dark : light;
-    // Pack 0xAABBGGRR directly so this stays usable in the link-free unit test.
+    // Packed by hand to stay usable in the link-free unit test.
     const int r = (int)(c.x * 255.0f + 0.5f);
     const int g = (int)(c.y * 255.0f + 0.5f);
     const int b = (int)(c.z * 255.0f + 0.5f);
@@ -142,15 +125,12 @@ inline ImU32 contrastingColor(const ImVec4 &bg,
                    ((g & 0xFF) << 8) | (r & 0xFF));
 }
 
-// Gray `v` of luminance OFF THE CANVAS, always away from it: bg + v on a dark
-// canvas, bg - v on a light one, so a quiet rail is equally quiet on either
-// theme -- a hardcoded gray vanishes on one. Returns an ImVec4 instead of
-// packing it, so the caller's GetColorU32 applies style.Alpha like every other
-// map colour.
+// Gray v away from the canvas, so a quiet rail stays quiet on either theme.
+// Returns ImVec4; the caller's GetColorU32 applies style.Alpha.
 inline ImVec4 quietRgba(const ImVec4 &bg, float v) {
     assert(v >= 0.0f);
     const float lum = 0.2126f * bg.x + 0.7152f * bg.y + 0.0722f * bg.z;
-    const float d = (lum > 0.5f) ? -v : v;   // away from the canvas: down on light, up on dark
+    const float d = (lum > 0.5f) ? -v : v;
     const auto ch = [d](float c) {
         const float x = c + d;
         return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);
@@ -159,10 +139,7 @@ inline ImVec4 quietRgba(const ImVec4 &bg, float v) {
 }
 
 // --- Map names ------------------------------------------------------------------
-// A name waiting to be placed: marker position, text extent (the caller
-// measures -- there is no font here), and priority when space is contested.
-// Separated from the drawing so the placement rules are testable without a
-// window, font atlas or Game.
+// A name waiting to be placed; the caller measures the text (no font here).
 struct MapLabelCand {
     ImVec2 dot;       // the marker the name belongs to
     ImVec2 size;      // text extent
@@ -171,17 +148,11 @@ struct MapLabelCand {
 };
 struct MapLabelPlaced { int cand; ImVec2 at; };   // index into items; top-left to draw at
 
-// Pass this as placeMapLabelsInto()'s (or placeMapLabels()'s) must_fit_tier for the
-// pure drop rule: no name gets a second side. It is outside every real tier, which
-// are 0..10 in gameui.cpp -- the tier ladder is why the placement order is built by
-// counting 256 buckets rather than sorted.
+// must_fit_tier with no backup slot; real tiers are 0..10 in gameui.cpp.
 constexpr unsigned char kMapLabelNoBackup = 255;
 
-// The four slots around a marker: right, left, below, above; which one a name
-// may USE is mapLabelSlot()'s call (plus mapLabelOpposite()'s, for names too
-// important to lose). The vertical slots start clear of the horizontal ROW, not
-// just the marker: a centred name reaches half its height below the dot and a
-// below slot measured from the marker alone would sit on the right-hand name.
+// Slots: right, left, below, above. Vertical ones clear the horizontal row, not
+// just the marker, or they land on the side name.
 inline void mapLabelSlots(const MapLabelCand &c, float pad, ImVec2 out[4]) {
     const float g = c.r_px + pad;
     out[0] = ImVec2(c.dot.x + g,              c.dot.y - c.size.y * 0.5f);
@@ -190,13 +161,8 @@ inline void mapLabelSlots(const MapLabelCand &c, float pad, ImVec2 out[4]) {
     out[3] = ImVec2(c.dot.x - c.size.x * 0.5f, c.dot.y - g - c.size.y * 1.5f);
 }
 
-// A name gets exactly ONE slot: the side pointing away from `focus` (the map's
-// centre) along the marker's dominant axis. Depends only on (marker - focus),
-// which a pan leaves untouched and a zoom only scales, so names hold their
-// place while the map moves and one that does not fit is DROPPED, not moved
-// (#808: any fallback order lets established names flip as space is claimed).
-// Near-side slots go unused either way: a name between its dot and the centre
-// reads as belonging to whichever dot is nearest.
+// Outward side along the dominant axis. Depends only on (marker - focus), which
+// pan and zoom preserve, so a name that does not fit is dropped, not moved (#808).
 inline int mapLabelSlot(const MapLabelCand &c, const ImVec2 &focus) {
     const float dx = c.dot.x - focus.x;
     const float dy = c.dot.y - focus.y;   // screen y grows DOWN
@@ -204,19 +170,11 @@ inline int mapLabelSlot(const MapLabelCand &c, const ImVec2 &focus) {
     return dy >= 0.0f ? 2 : 3;           // below / above
 }
 
-// The near-side slot of the same axis. Only mapLabelBackup() ever uses it, for a name
-// the map cannot afford to lose and whose outward slot the clip rect would cut.
+// The near-side slot of the same axis.
 inline int mapLabelOpposite(int slot) { return slot ^ 1; }   // right<->left, below<->above
 
-// Only one name may sit on a patch of map, and no name may sit on a marker at
-// least as important as itself: candidates claim space in priority order --
-// whole, inside `view`, at most max_drawn -- and the rest are DROPPED, never
-// slid to a free row (a name a line from its marker, or on its near side, reads
-// as belonging to the wrong dot). `items` may be any type carrying `.cand`; the
-// result indexes `items`.
-// `cell` bounds the overlap tests with a coarse occupancy grid: ~670 bodies and
-// climbing, where every-box-against-every-other is ~0.4M comparisons per
-// window per frame.
+// Claims space in priority order; the rest are dropped, never slid off their
+// marker. The grid bounds overlap tests to the cells a box touches.
 class LabelGrid {
 public:
     void reset(const ImVec4 &view, float cell) {
@@ -226,10 +184,8 @@ public:
         heads_.assign((size_t)cols_ * rows_, -1);
         nodes_.clear();
     }
-    // True if a name of priority `prio` may sit in this box; only the cells the
-    // box touches are walked, so cost follows how crowded that corner is.
-    // Another NAME always blocks. A MARKER blocks only names no more important
-    // than itself: a 1 px moon dot must not veto "Earth".
+    // Another NAME always blocks; a MARKER blocks only names no more important
+    // than itself, so a 1 px moon dot cannot veto "Earth".
     bool freeBox(const ImVec4 &b, unsigned char prio) const {
         const int cx0 = clampCol(b.x), cx1 = clampCol(b.z);
         const int cy0 = clampRow(b.y), cy1 = clampRow(b.w);
@@ -245,13 +201,11 @@ public:
         }
         return true;
     }
-    // A placed name: blocks every other name.
     void claimName(const ImVec4 &b) { claim(b, 0, false); }
-    // A marker's own disc: blocks the names that are not more important than it.
     void claimDisc(const ImVec4 &b, unsigned char prio) { claim(b, prio, true); }
     void claim(const ImVec4 &b, unsigned char prio, bool disc) {
-        // Fully off the map: nothing that can be drawn overlaps it. (A partially off
-        // box is clamped, which is what keeps an edge marker's dot free of names.)
+        // Fully off the map: nothing drawable overlaps it. A partly off box is
+        // clamped, which keeps an edge marker's dot free of names.
         if(b.z < x0_ || b.x > x0_ + (float)cols_ * cell_ ||
            b.w < y0_ || b.y > y0_ + (float)rows_ * cell_) { return; }
         const int cx0 = clampCol(b.x), cx1 = clampCol(b.z);
@@ -280,11 +234,8 @@ private:
     std::vector<Node> nodes_;     // one node per (box, cell) pair
 };
 
-// `must_fit_tier` is the one exception to "dropped": a candidate at or below
-// that priority gets the opposite side of its dot when the outward slot falls
-// off the map. Pass 255 for the pure drop rule.
-// `out` is FILLED, not returned -- a fresh vector was a third of the allocations
-// a drawn frame cost (#964); it is cleared here so callers reuse it and capacity.
+// must_fit_tier: at or below that priority a clipped name takes the opposite
+// side; 255 -> pure drop. `out` is filled, not returned, so callers reuse it.
 template <class Item>
 inline void placeMapLabelsInto(std::vector<MapLabelPlaced> &out,
                                const std::vector<Item> &items,
@@ -295,12 +246,8 @@ inline void placeMapLabelsInto(std::vector<MapLabelPlaced> &out,
                                float gap = 1.0f, float pad = 4.0f,
                                float cell = 32.0f,
                                unsigned char must_fit_tier = 255) {
-    // Order is BUILT by counting, not sorted: tiers are a small fixed ladder
-    // (gameui.cpp's kLabel* enum), counting drops stable_sort's per-frame
-    // temporary allocation (#964), and iterating i ascending lands bodies in
-    // catalogue order inside a tier -- the stability #808 wanted, so which name
-    // wins a contest does not chatter as bodies drift. The result indexes the
-    // caller's items, which stay where they are.
+    // Counting a fixed tier ladder beats sorting: no per-frame allocation, and
+    // catalogue order is kept within a tier.
     static thread_local std::vector<int> order;
     unsigned counts[256] = {};
     for(const Item &it : items) { counts[(unsigned char)it.cand.prio]++; }
@@ -313,13 +260,10 @@ inline void placeMapLabelsInto(std::vector<MapLabelPlaced> &out,
         order[at[(unsigned char)items[i].cand.prio]++] = (int)i;
     }
 
-    // Reused across frames and both map windows (one thread, one Item type; a
-    // second type would instantiate its own grid and quietly stop the sharing).
-    // reset() is what re-fits it to this window.
+    // Shared across frames and both map windows; reset() re-fits it.
     static thread_local LabelGrid grid;
     grid.reset(view, cell);
-    // Markers first, before any name: a body keeps its own dot even when the map has
-    // no room for its name.
+    // Markers first so a body keeps its dot even when its name does not fit.
     for(const Item &it : items) {
         const MapLabelCand &c = it.cand;
         grid.claimDisc(ImVec4(c.dot.x - c.r_px - gap, c.dot.y - c.r_px - gap,
@@ -338,20 +282,15 @@ inline void placeMapLabelsInto(std::vector<MapLabelPlaced> &out,
         const MapLabelCand &c = items[(size_t)idx].cand;
         mapLabelSlots(c, pad, slot);
         int chosen = mapLabelSlot(c, focus);
-        // A name the window's clip rect would cut must not claim space -- it
-        // would cost the map a name that fits. Negated form so a NaN marker
-        // fails the test too (every NaN comparison is false; else a name prints
-        // at NaN).
+        // Negated so a NaN marker fails too, or a name prints at NaN.
         ImVec4 box(slot[chosen].x - gap, slot[chosen].y - gap,
                    slot[chosen].x + c.size.x + gap,
                    slot[chosen].y + c.size.y + gap);
         const bool fits = (box.x >= view.x && box.z <= view.z &&
                            box.y >= view.y && box.w <= view.w);
         if(!fits && must_fit_tier != kMapLabelNoBackup && c.prio <= must_fit_tier) {
-            // A name the player needs in order to fly gets its near side rather
-            // than disappearing. The one place the rule allows a move: within a
-            // name's width of the border, never mid-map where #813's flips were
-            // distracting.
+            // The one allowed move: a name the player needs, within a width of
+            // the border -- not mid-map, where flips were distracting (#813).
             chosen = mapLabelOpposite(chosen);
             box = ImVec4(slot[chosen].x - gap, slot[chosen].y - gap,
                          slot[chosen].x + c.size.x + gap,
@@ -367,10 +306,7 @@ inline void placeMapLabelsInto(std::vector<MapLabelPlaced> &out,
     }
 }
 
-// The by-value shape: for a caller that wants a list of its own (the fixtures), not
-// a scratch it keeps. Same answers, one more allocation the first time it grows.
-// Keep the parameter list in sync with placeMapLabelsInto -- a default carried by
-// only one of the two makes the fixtures pin a different map than the game draws.
+// By-value shape for fixtures; keep its parameters in sync with the above.
 template <class Item>
 inline std::vector<MapLabelPlaced> placeMapLabels(const std::vector<Item> &items,
                                                   const std::vector<MapLabelCand> &blocks,
