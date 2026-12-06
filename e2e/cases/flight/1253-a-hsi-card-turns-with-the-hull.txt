@@ -1,42 +1,18 @@
 NAME hsi-card-turns-with-the-hull
 CLAIM The HSI card is heading-up rather than roll-up: a hard right roll moves its bank pointer to the right of the index and caps it at the end of its scale, while the compass rose stays put on the nose.
 KIND invariant
-# #1253 made the landing readout a compass CARD. A card is drawn with ImDrawList, which is
-# hit-tested by nothing -- --ui-click cannot reach a needle, and there is no widget to
-# EXPECT -- so the window prints the geometry it drew next to the figures it measures, and
-# this case reads that. flight/1243-b owns the needle that points at the strip; this one
-# owns the two marks that describe the HULL, which need the hull moving in a way that
-# would wreck 1243-b's straight-in geometry.
-#
-# WHY THE SIGN MATTERS AND WHERE IT CAME FROM. A roll pointer on the wrong side is the
-# classic silent mirror: every number stays plausible, the card looks like an instrument,
-# and the pilot is told to bank into the sky that is going the wrong way. The game's sign
-# was measured before this case was written -- a hull held on the E key (Slot::RollRight)
-# runs roll=+4.7 -> +29.0 -> +76.0 deg on [surfinfo], so + is rolled right -- and the card
-# draws its pointer at the bearing +roll, i.e. clockwise from the top index, because
-# hsiAt() puts 0 deg at screen-up and grows it toward the right. Both halves of that chain
-# are pinned below: the key makes roll positive, and the drawn bearing (rollptr=) is the
-# SAME signed number rather than its mirror.
-#
-# THE CAP. The bezel is ruled to +-60 of bank and the pointer travels to 70 (kRollLimit-
-# Deg): past a steep bank an attitude indicator is not what you are flying by any more, and
-# a pointer that ran the whole circle would come back round onto the index at 360 and read
-# as wings level. The hold below runs the bank past the cap, through the +-180 wrap, and back
-# toward level, so BOTH caps engage and neither cap pin is vacuous. The wrapped rows are the
-# interesting ones: a hull that has rolled past 180 to the right is banked LEFT, so the
-# pointer has to sit at -70, not +70. The sampled ticks move a few degrees between runs -- at
-# 2 Hz the bank integration is not tick-reproducible -- so every pin below is a bound rather
-# than a quoted figure.
-#
-# HEADING-UP, NOT ROLL-UP. The rose is turned by g.hud.view.heading alone, so rolling does
-# not spin the card: while the bank runs through its whole scale, wraps and comes back, the
-# nose's compass heading moves by well under a degree off the 265 the bed asked for. That is
-# the claim the viewhdg CHECK makes -- if the card were drawn from the banked frame, the rose
-# would swing with the roll and the numbers would say so.
-#
-# Not pinned here, and worth knowing: the card's own pixels -- that the letters sit where
-# the bearings say they do, that the bars are the thickness and colour claimed -- are only
-# checkable by looking. The numbers they are drawn FROM are all pinned here or in 1243-b.
+# #1253 made the landing readout a compass CARD, drawn with ImDrawList and hit-tested by
+# nothing, so the window prints the geometry it drew next to the figures it measures.
+# flight/1243-b owns the needle at the strip; this owns the two marks describing the HULL.
+# Sign: E (Slot::RollRight) runs roll=+4.7 -> +76.0 deg, so + is rolled right, and hsiAt()
+# puts 0 deg at screen-up growing right -- the drawn bearing (rollptr=) must be the SAME
+# signed number, not its mirror (the silent mirror keeps every figure plausible). The bezel
+# is ruled +-60 but the pointer travels to 70 (kRollLimitDeg); a full-circle pointer would
+# read as wings level at 360. The hold runs the bank past the cap, through the +-180 wrap
+# and back, so BOTH caps engage (wrapped rows: past 180 right = banked LEFT, pointer -70).
+# The rose turns by g.hud.view.heading alone -- a banked-frame card would swing with the
+# roll. Not pinned: the card's pixels (checkable only by looking); at 2 Hz the bank
+# integration is not tick-reproducible, so every pin below is a bound, not a figure.
 ARGS --hsi-log --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
@@ -45,15 +21,14 @@ ARGS --ui-click 3200,"##Combo_00/[runway] KSC runway"
 ARGS --sim-press 5000,600,E
 ARGS --ui-list 4500
 EXPECT [uilist] window="HSI" label="skiff -> KSC runway"
-# Opened from the Target window's own row (#1253): the strip this card draws is picked
-# in that window, so its switch sits beside the Porkchop one rather than in the panel.
+# Opened from the Target window's own row: the strip is picked there, so the switch sits
+# beside the Porkchop one rather than in the panel.
 EXPECT [uilist] window="Target" label="HSI"
 # The strip is picked mid-run, so the window's first ticks are the refusal.
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 8
-# A refusal invents no geometry: with no card on screen there is no bar to place and no
-# pointer to swing, so every drawn figure is absent rather than parked mid-box (the dash
-# convention, kept as None). The hull's own heading and bank still print -- they are
-# measurements of the hull, not marks the card made.
+# A refusal invents no geometry: drawn figures are absent (dash convention, None), not
+# parked mid-box; the hull's heading and bank still print -- measurements of the hull,
+# not marks the card made.
 CHECK all(r["cdil"] is None and r["cdig"] is None and r["ctr"] is None and r["rad"] is None and r["latx"] is None and r["glidy"] is None and r["rollptr"] is None and r["rollx"] is None and r["crab"] is None and r["bear"] is None and r["place"] is None for r in hsi if r["why"] != "measured")
 CHECK all(r["cdil"] is not None and r["cdig"] is not None for r in hsi if r["why"] == "measured")
 # Wings level until the key lands, and hard after it: the hold carries the hull past 150 deg
@@ -61,44 +36,33 @@ CHECK all(r["cdil"] is not None and r["cdig"] is not None for r in hsi if r["why
 CHECK max(r["roll"] for r in hsi) > 150.0
 CHECK min(r["roll"] for r in hsi) < -100.0
 CHECK abs([r for r in hsi if r["why"] == "measured"][0]["roll"]) < 0.5
-# The pointer's bearing IS the bank, same sign, capped at the end of its scale (the
-# kRollLimitDeg in drawHsiCard) -- and the cap engaged in both directions, so neither of
-# those clauses is vacuous. Only rows that drew a pointer are read here: the refusal rows
-# above have none.
+# rollptr IS the bank, same sign, capped at kRollLimitDeg in both directions so neither cap
+# pin is vacuous; only rows that drew a pointer are read (the refusal rows have none).
 CHECK all(r["rollptr"] == max(-70.0, min(70.0, r["roll"])) for r in hsi if r["rollptr"] is not None)
 CHECK sum(1 for r in hsi if r["rollptr"] == 70.0) >= 1
 CHECK sum(1 for r in hsi if r["rollptr"] == -70.0) >= 1
 CHECK all((r["rollptr"] > 0.0) == (r["roll"] > 0.0) for r in hsi if r["rollptr"] is not None and abs(r["roll"]) > 0.05)
-# The pointer's PIXELS rather than its bearing, because a bearing on the right side still
-# draws on the wrong one: the triangle's tip was handed hsiAt(centre, R, rollptr, 0.83), so
-# its offset from the centre is a known distance on a known side. A CHECK's allowlist has no
-# sin, so the exact figure is taken where the bearing is known exactly -- the capped rows,
-# where 0.83 * sin(70 deg) = 0.78 of the card radius (measured: rad=204, rollx=+159 at
-# rollptr=+70.0, and -159 at -70.0; 0.78 * 204 = 159.1). 1.5 px is the roundings on both.
+# The pointer's PIXELS, because a bearing on the right side still draws on the wrong one.
+# The CHECK allowlist has no sin, so the exact figure is taken where the bearing is exact:
+# capped rows, 0.83 * sin(70 deg) = 0.78 of the radius (measured rad=204, rollx=+159; -159
+# at -70). 1.5 px is the roundings on both.
 CHECK all(abs(abs(r["rollx"]) - 0.78 * r["rad"]) <= 1.5 for r in hsi if r["rollptr"] is not None and abs(r["rollptr"]) == 70.0)
 CHECK all(abs(r["rollx"]) <= 0.83 * r["rad"] + 1.0 for r in hsi if r["rollx"] is not None)
 CHECK all((r["rollx"] > 0.0) == (r["rollptr"] > 0.0) for r in hsi if r["rollx"] is not None and abs(r["rollptr"]) > 1.0)
-# And the rose did not come with it: through all of that bank the card's heading figure
-# stays within 5 deg of the 265 the bed asked for.
+# And the rose did not come with it: through all of that bank the heading figure stays
+# within 5 deg of the 265 the bed asked for.
 CHECK all(abs(r["viewhdg"] - 265.0) < 5.0 for r in hsi)
 CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
-# The place mark (#1286) holds still while the hull falls over. The bearing to the deck is a
-# fact about where the deck is, so while the bank runs to its cap, wraps and comes back the
-# figure stays on the 265 the bed asked for -- and the lozenge stays on the index at
-# top-dead-centre: 0.86 of the radius ABOVE the centre (placeY is a y-down offset, so -175 at
-# rad=204), within 2 px of that ring on every tick, while the rose turns under it. What this pins is a mark that came round with the bank; that it marks
-# the DECK rather than the strip's line is 1286-a's pin, because this bed is straight in,
-# where those two answers are the same number and no card can tell them apart.
+# The place mark (#1286) holds still while the hull falls over: bearing stays on the 265 the
+# bed asked for, lozenge stays top-dead-centre at 0.86 of the radius ABOVE centre (placeY is
+# y-down: -175 at rad=204), within 2 px. That it marks the DECK rather than the strip's line
+# is 1286-a's pin -- this bed is straight in, where the two answers are the same number.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 8
 CHECK all(abs(r["bear"] - 265.0) < 2.0 for r in hsi if r["bear"] is not None)
 CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 2.0 for r in hsi if r["place"] is not None)
 CHECK all(abs(r["place"][0]) < 0.12 * r["rad"] for r in hsi if r["place"] is not None)
-# WHY --hsi-log IS ON THE ARGS LINE. The [hsi] row is opt-in (#1255 put it behind the flag),
-# and this case reads nothing but that row, so without the flag the table is empty: the counts
-# below go to zero and the all()s pass vacuously. The flag went missing from this ARGS line for
-# three commits and nobody noticed, because no run of this case happened in that window -- its
-# two EXPECTs are about the window table and pass whatever the flag does, which is how a
-# partial run looks fine around a case that is reading nothing. Noted so the next
-# window-behind-a-flag case does not repeat it.
+# WHY --hsi-log IS ON THE ARGS LINE: the [hsi] row is opt-in (#1255) and without the flag
+# every all() below passes vacuously on an empty table. The flag went missing for three
+# commits once -- noted so the next window-behind-a-flag case does not repeat it.
 FORBID error:
 FORBID FAILED

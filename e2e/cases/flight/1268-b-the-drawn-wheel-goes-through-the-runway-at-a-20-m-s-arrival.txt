@@ -1,49 +1,18 @@
-# THE DRAWN TYRE DOES GO THROUGH THE RUNWAY -- 32 SCRIPTED MS FURTHER ALONG THE SAME
-# CURVE (#1216, #1268, #1254, #1166). This is flight/1216-b's flight, hold 552 instead of
-# 520, sink -20.81 m/s against -12.53, run with --ground-log so the depth can be read per
-# SUBSTEP. 1216-b is red by declaration on a --leg-log row of -0.264 m; this case is the
-# same arrival measured with the instrument #1268 asked for, and it is where the answer to
-# "does the player see it?" stops being a nice one: drawgap reaches -0.174 m.
-#
-# WHY THIS CASE EXISTS NEXT TO 1268-a. At 12.5 m/s the drawn wheel stays above the deck by
-# 2 mm and it is tempting to write that off as #1166's telescoping doing its job. It is not
-# a property of the law, only of staying inside the stop band. The arithmetic is exact:
-#
-#   while comp < kStopMax x travel, drawgap == wheel_float (0.020) identically -- the drawn
-#   face is welded to its authored ride height no matter what the strut is doing;
-#   once comp is at the ceiling, drawgap == wheel_float - (realStroke - 1.25 x travel), so
-#   the drawn face starts sinking the moment the real stroke passes 0.500 + 0.020 = 0.520 m.
-#
-# At 12.5 m/s the real stroke peaked at 0.518 (2 mm of stroke of margin, flight/1268-a). At
-# this arrival it reaches 0.694 m = 1.74 x travel, and the drawn face is 0.174 m inside the
-# ground -- 25 rows, 24 instants, t=29.800..29.928, on the nose gear (uid 25, armz +3.9) and
-# the left main (uid 26). The nominal face goes to -0.294 (51 rows). The worst contact
-# carries 1063782 N, ~27x the hull's weight, with the strut pinned at its ceiling: the model
-# is asking for everything it is allowed to give and the hull keeps coming.
-#
-# So #1268's player-impact claim -- "a gear face goes under the surface, the same visual
-# complaint #1216 was filed with" -- is not a speculation about this hull any more. It has a
-# number, a scenario and a column that prints it. #1216-b's prose already says "the player
-# sees a plane sunk into the runway"; that sentence now has its measurement, and it is worse
-# per substep (-0.174 drawn, -0.294 nominal) than the 0.333 s gate can show (-0.144 drawn,
-# -0.264 nominal), because the gate lands after the deepest instant.
-#
-# The strut geometry caveat carries over from 1268-a: gap=/drawgap= run ALONG the strut, so
-# for the two mains -- splayed 20 deg off vertical in the shipped hull -- the vertical depth
-# of the tyre's lowest point is a little less than the column says. The nose gear (angle 270)
-# is a true vertical, and it is the one holding the -0.174.
-#
-# GREEN, AND THAT IS NOT AN ENDORSEMENT. Every check below describes today's behaviour, so
-# this case passes -- it is a RECORD of a bug, deliberately opposite in shape to 1216-b, which
-# asserts the behaviour we WANT and sits red to prove it. Two witnesses of one arrival would
-# double the noise: the runner has no expected-fail concept, so `make e2e-all` counts any FAIL
-# alongside a real regression and 1216-b already carries that load for this flight.
-#
-# The useful direction is therefore: a fix for #1216 (stroke, a firmer stop, or the sim
-# declining the arrival) reddens THIS case, because the depth numbers here are what it has to
-# move. When it does, rewrite these checks as the promise -- `sum(drawgap < 0) == 0` -- and say
-# in the prose which decision earned it. Do not green a fix by relaxing a band here without
-# naming the decision that changed.
+# THE DRAWN TYRE DOES GO THROUGH THE RUNWAY -- 32 SCRIPTED MS FURTHER ALONG THE SAME CURVE
+# (#1216, 1268). This is flight/1216-b's flight (hold 552, sink -20.81 m/s) with --ground-log
+# so depth reads per SUBSTEP: drawgap reaches -0.174 m where 1216-b's 0.333 s gate shows
+# -0.144. The arithmetic is exact: while comp < kStopMax x travel the drawn face is welded to
+# its authored ride height (drawgap == wheel_float == 0.020); once comp is at the ceiling,
+# drawgap = wheel_float - (realStroke - 1.25 x travel), so the face sinks the moment real
+# stroke passes 0.520 m -- at 12.5 m/s stroke peaked at 0.518, 2 mm of margin, which is 1166's
+# telescoping staying inside the stop band, not a property of the law. Here stroke reaches
+# 0.694 m (1.74 x travel), worst contact 1063782 N (~27x hull weight), strut pinned at its
+# ceiling. Caveat: gap=/drawgap= run ALONG the strut, so the mains (splayed 20 deg) are a
+# little less deep vertically; the nose gear (angle 270) holds the -0.174. GREEN IS NOT AN
+# ENDORSEMENT: this RECORDS the bug, opposite in shape to 1216-b (which asserts the behaviour
+# we WANT and sits red); two witnesses of one arrival double the noise, and the runner has no
+# expected-fail concept. A fix for 1216 reddens THIS case -- then rewrite the checks as the
+# promise (sum(drawgap < 0) == 0) and name the decision; do not green a fix by relaxing a band.
 NAME the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival
 CLAIM At the 20.8 m/s arrival the per-substep drawgap reaches -0.174 m on 25 rows (nominal face -0.294 m on 51), i.e. the drawn tyre is inside the ground, and the strut is pinned at its 0.500 m ceiling while asking for 1.06 MN.
 KIND golden
@@ -59,22 +28,21 @@ FORBID error:
 CHECK len(grndlog) > 10000
 # The same arrival as 1216-b, so "this" means that burial and not a neighbour on the ladder.
 CHECK -21.2 < min(s["vs"] for s in surf) < -20.4
-# THE RECORD OF THE BUG. The drawn face is under the surface, so this is #1216's visual
-# complaint measured rather than asserted. Two independent statements of it: some rows go
-# under, and the depth is centimetres rather than a rounding hair.
+# THE RECORD OF THE BUG: some rows go under, and the depth is centimetres, not a rounding
+# hair. Measured -0.174 on 25 rows (t=29.800..29.928); the band is that +/-0.025.
 CHECK sum(1 for r in grndlog if r["drawgap"] < 0.0) >= 10
 CHECK -0.20 < min(r["drawgap"] for r in grndlog) < -0.15
-# The strut is at the ceiling of #1254's band while the ground keeps coming: comp= is clamped
-# at 0.500, gap= keeps counting to -0.294, so the real stroke is 0.694 m = 1.74 x travel.
+# The strut is at the ceiling of 1254's band while the ground keeps coming: comp= clamps at
+# 0.500 (real stroke 0.694 = 1.74 x travel), gap= keeps counting to -0.294.
 CHECK abs(max(r["comp"] for r in grndlog) - 0.500) < 1e-9
 CHECK sum(1 for r in grndlog if r["comp"] >= 0.4995) >= 10
 CHECK -0.32 < min(r["gap"] for r in grndlog) < -0.27
 # Two legs, not one: the nose and the left main both go under. (Sets of uids, never literals.)
 CHECK len({r["uid"] for r in grndlog if r["drawgap"] < 0.0}) >= 2
-# The load says this is the arrest, not a graze: ~27x the hull's weight with the stop solid.
+# The load says this is the arrest, not a graze: measured 1063782 N, ~27x the hull's weight
+# with the stop solid.
 CHECK max(r["Fn"] for r in grndlog) > 900000.0
-# The gate 1216-b uses sees the same burial but shallower: -0.264 nominal, -0.144 drawn,
-# because its 0.333 s rows land after the deepest instant. Pinned so the two streams'
-# relationship -- gate shallower than substep, always -- stays checkable.
+# The gate 1216-b uses sees the same burial but shallower, because its 0.333 s rows land
+# after the deepest instant -- gate shallower than substep, always, stays checkable.
 CHECK -0.29 < min(r["gap"] for r in leglog) < -0.24
 CHECK -0.16 < min(r["drawgap"] for r in leglog) < -0.12

@@ -1,58 +1,19 @@
-# --aero-sweep: a wind tunnel over a shipped hull, with no harness (#1366, roadmap R0 item 2)
-#
-# The unit bench (tests/test_aerosweep.cpp, printing [sweep]) has always swept alpha,
-# beta and Mach -- through a hand-built hull in a made-up airmass. Every polar over a
-# SHIPPED hull came out of e2e/aoa_polar.py: a harness that trims an elevator, waits for
-# the hull to settle, and reads [drag] rows. That answers the FLOWN question (what angle
-# does this airframe hold). The other question -- what does the hull bill at an angle I
-# chose -- needs no harness at all: pose the hull once level, then move the air through
-# it. One applyAeroForce() per (mach, beta, alpha) point, 45 points, ~2 s, and the polar
-# lands as a CSV.
-#
-# A tool that prints a curve is only worth pinning if the curve cannot be wrong quietly,
-# so the instrument carries its own audit and this case reads all of it:
-#
-#   1. ASK AND READ, AT ANY BETA. Each row prints the law's OWN aoa=/beta_ readback
-#      beside the asked angle. Not ceremony: on the first run it read aoa=+0.0 against
-#      alpha=+12.0 and exposed a rad->deg conversion written backwards in the printer.
-#      The sweep aims the flow with drag.h's flowDirection() -- the inverse of the two
-#      angles AeroFrame scores -- rather than a hand-built vector, and that only matters
-#      once beta is nonzero: a composition that yaws the nose by beta then tilts the flow
-#      by alpha read aoa=+23.0 for an asked 12 at beta 60, with every magnitude still
-#      plausible. beta_ask spans -8..+8 here and beta_read is signed, so #1225's trap --
-#      flip which lateral axis the law is handed and the whole polar mirrors while
-#      nothing looks wrong -- fails this check by name rather than by luck.
-#   2. THE ROW DESCRIBES AIR, NOT GROUND. q == 1/2 rho (mach_read x airA)^2 per row,
-#      against that row's own rho, mach_read and airA columns, which the file took from
-#      the pass rather than from what was asked. In those four numbers it is an identity,
-#      and that is the point: it can only fail if a column is mislabelled, so it pins the
-#      labels. The air-relativity itself is the mach_read ~= mach check -- flying-low
-#      moves 2412 m/s over a spinning Kerbin while the air only ever feels 2112-2251, so
-#      a sweep aiming at the ground speed would bill q from the wrong number and still
-#      print a smooth curve. Holds to 6e-9, which is why the band is 1e-6 and not
-#      something roomier.
-#   3. THE LEDGER CLOSES: dF/dTau against the per-force list the pass recorded, and
-#      aero_vecs == force_vecs with both > 0 -- the polar is billed through the same
-#      per-force record --force-log prints and F4 draws, not a private path. The sweep
-#      first skipped the beginForceRecordSubstep() boundary the tick loop opens every
-#      substep, so the list accumulated across the grid: dF read 38 kN on row 2 and
-#      2038 kN on row 15, caught before any of it was believed.
-#   4. THE CURVE IS A CURVE. ClA strictly rises with alpha inside every (mach, beta)
-#      slice -- 36 consecutive pairs, strict rather than merely sorted -- and L changes
-#      sign inside every slice. lastFlowLift -- the --drag-log's L -- is a MAGNITUDE, and
-#      printed into a polar it folds the curve into a V at zero alpha, which is exactly
-#      how the first version read. L here is signed along drag.h's liftDirection(), the
-#      same direction each surface's lift is billed against, so the curve crosses zero at
-#      the airframe's zero-lift angle instead of bouncing off it.
-#   5. BETA BITES. SideCdA is larger at beta -8 than at beta 0 for every (mach, alpha)
-#      -- the fin bill moves -- and the roll and yaw torques reverse sign between beta -8
-#      and beta +8. A sweep that aimed the flow wherever beta said without the hull's
-#      lateral axis would print a polar of exactly the right shape and fail here.
-#
-# POSED, not trimmed: the hull is not holding these angles and no row implies anything
-# about stability. The banner and the CSV header both say so, because the two kinds of
-# polar answer different questions and a reader who confuses them will fly something
-# that does not exist.
+# --aero-sweep: a wind tunnel over a shipped hull, with no harness (#1366, roadmap R0 item 2).
+# e2e/aoa_polar.py answers the FLOWN question (what angle does this airframe hold); the sweep
+# answers "what does the hull bill at an angle I chose" -- pose once level, move the air
+# through it, one applyAeroForce() per point. A tool that prints a curve is only worth pinning
+# if the curve cannot be wrong quietly, so the instrument carries its own audit and this case
+# reads all of it: ask-vs-read at any beta (a backwards rad->deg conversion and a yaw-then-tilt
+# composition were both caught this way; 1225's axis-flip trap mirrors the whole polar while
+# nothing looks wrong, so it fails by name); the q identity against the row's OWN
+# rho/mach_read/airA (it can only fail on mislabelled columns -- aiming at ground speed
+# instead of air-relative would still print a smooth curve); the ledger closing on the
+# per-force record (skipping the substep boundary once accumulated dF to 2038 kN by row 15);
+# ClA strictly rising and L crossing zero in every slice (the --drag-log L is a MAGNITUDE and
+# folds the curve into a V); and beta biting the fin bill while the mirror torques reverse.
+# The bands: ask-vs-read 0.05 deg / 0.005 mach, q 1e-6 (the identity holds to 6e-9), ledger
+# residual < 0.01; the 36-pair and 15-pair counts are grid geometry (5 alpha x 3 x 3). POSED,
+# not trimmed: no row implies anything about stability -- the banner and CSV header say so.
 NAME wind-tunnel-prints-a-polar-for-a-shipped-hull
 CLAIM --aero-sweep poses one shipped hull, moves the air through it, and writes a polar file with no harness -- every row answering the angle it was asked through the law's own measurement at any sideslip, every row closing on the force the pass billed, q equal to half rho v-squared at the asked air-relative Mach, the lift curve strictly rising with alpha in every slice and crossing zero in every slice, and sideslip loading the fin bill while the mirror torques reverse.
 KIND invariant

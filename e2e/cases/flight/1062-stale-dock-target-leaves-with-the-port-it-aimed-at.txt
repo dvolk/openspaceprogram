@@ -1,51 +1,18 @@
 # Game::updateDocking() (src/game.cpp) ACTS on a stale docking intent, and TargetGone is
-# the half #1040 could not reach: it clears dockTargetShip AND dockTargetPort and keeps
-# the arm, so a re-target retries with the pilot's own port still armed. Nothing pinned
-# that. tests/test_dock.cpp pins which state Vehicle::dockSituation() NAMES and #1040
-# pinned the ArmGone policy. Mass, the third, has no end-to-end pin and cannot get one --
-# a running game cannot make a pair heavy enough, as the comment on that branch explains.
-# #1062.
-#
-# The route is a player's, not surgery. Game::stage() stages the ACTIVE hull only
-# (stageVehicle(ship)), so the targeted port leaves the OTHER hull only while that hull
-# is flying: open the Ship List, take the station, press SPACE, take the probe back. The
-# fixture is --dock-test stale-target -- misaligned's geometry plus a decoupler-and-port
-# stack hung under the station, and THAT far port is the one the probe targets.
-#
-#   [dockwin] a="dockprobe"   b="dockstation" why=misaligned   both halves live
-#   [dockwin] a="dockstation" b=""            why=noarm        control moved
-#   Stage: dropped 1 ship(s) / 2 part(s)                       the targeted port leaves
-#   [dockwin] a="dockprobe"   b=""            why=notarget     the gate dropped both
-#
-# There is no `why=targetgone` row, for #1040's same reason: updateDocking() runs before
-# the panel draws, so the panel shows what the gate DID rather than the verdict it gave.
-# And the surviving half shows up by absence: dockSituation() asks about the arm FIRST, so
-# a row that blames the target is only possible while the arm is still armed.
-#
-# Both wrong policies are caught. Clearing the arm as well -- or all three, the Mass
-# policy -- prints why=noarm, which the last CHECK refuses. Clearing nothing leaves the
-# panel naming targetgone (the FORBID), and leaves the gate pointing at a hull that no
-# longer carries the port it is aiming at.
-#
-# The window opens at 500 ms, not 800: [dockwin] rows carry no timestamp, so this case can
-# only reason about ORDER, and the opening row has to be clear of the control hand-off at
-# 1500 ms. At 800 that was one 0.5 s print bucket of margin; at 500 there are two rows
-# before the hand-off, and the first one pins the fixture's own verdict (misaligned) rather
-# than a "not one of the bad ones" negative that also passes on toofast or myrails.
-#
-# This is the one docking case that no longer runs at 1280x720, and the reason is the
-# window layout rather than the claim. The Docking switch lives on the Target window now
-# (#1253), so the Target window has to be opened to reach it -- and closed again before the
-# Ship List is used, because its 420x328 body sits on top of the Ship List's rows at any
-# size (measured at 1920x1080: the "dockstation" row lands at 844,550, inside the Target
-# window's 750..1170 x 376..704, and the click reports "nothing was hovered at release").
-# Closing it again means clicking its row in the Windows panel, and at 1280x720 that panel
-# sits UNDER the open Docking window (panel rows 1153..1264 x 220..504 inside the Docking
-# frame 821..1272 x 144..614), so the case cannot undo the step that made the switch
-# reachable. At the default 1920x1080 the panel's Target row (1793..1861, y 640..660) is
-# below the Docking window's bottom edge at 614, so the sequence is possible. The other six
-# docking cases keep the 720-tall layout and its at= pin; this one pins the 1920 anchor
-# instead, which is the same claim about hanging below Resources.
+# the half #1040 could not reach: it clears dockTargetShip AND dockTargetPort and keeps the
+# arm, so a re-target retries with the pilot's own port still armed. tests/test_dock.cpp
+# pins which state dockSituation() NAMES; Mass, the third policy, can never get an e2e pin
+# (a running game cannot make a pair heavy enough). The route is a player's: stage() stages
+# the ACTIVE hull only, so take the station, press SPACE, take the probe back -- the
+# targeted port leaves while that hull is still flying. Fixture: --dock-test stale-target,
+# misaligned's geometry plus a decoupler-and-port stack under the station; THAT far port is
+# what the probe targets. There is no why=targetgone row (updateDocking runs before the
+# panel draws); the surviving half shows by absence, dockSituation() asking about the arm
+# FIRST. Both wrong policies are caught: clearing the arm prints why=noarm (the last CHECKs
+# refuse), clearing nothing leaves the panel naming targetgone (the FORBID). The one docking
+# case that does not run at 1280x720: the Target window (now owning the Docking switch,
+# 1253) covers the Ship List rows, and undoing it needs the Windows panel -- which at 720
+# sits UNDER the Docking window. This case pins the 1920 anchor instead.
 NAME stale-dock-target-leaves-with-the-port-it-aimed-at
 CLAIM Switching to the target hull and staging it drops both halves of the docking target and keeps the armed port.
 KIND invariant
@@ -57,21 +24,23 @@ ARGS --ui-click 700,"Windows/Target"
 ARGS --ui-click 1500,"Ship List/dockstation"
 ARGS --sim-press 3000,0,SPACE
 ARGS --ui-click 4200,"Ship List/dockprobe"
+# The window opens at 500 ms, not 800: [dockwin] rows carry no timestamp, so this case can
+# only reason about ORDER, and the opening row must be clear of the 1500 ms control
+# hand-off -- at 500 there are two rows before it, the first pinning the fixture's own
+# verdict (misaligned) rather than a negative that also passes on toofast or myrails.
 EXPECT Dock-test (stale-target)
-# The part count is the half that says WHICH hull staged: the probe carries no decoupler in
-# this fixture, so "2 part(s)" is the station's decoupler-and-port stack coming off -- the
-# targeted port with it.
+# The part count says WHICH hull staged: the probe carries no decoupler here, so "2 part(s)"
+# is the station's decoupler-and-port stack coming off -- the targeted port with it.
 EXPECT Stage: dropped 1 ship(s) / 2 part(s)
 EXPECT [dockwin] a="dockprobe" b="" why=notarget at=1461,144 size=451,470
 CHECK len(dockwin) >= 10
-# Both halves were live to begin with: the row names the target and blames neither half
-# of the intent. (If the fixture never targeted anything, the rows below prove nothing
-# about what a stale target costs.)
+# Both halves were live to begin with -- if the fixture never targeted anything, the rows
+# below prove nothing about what a stale target costs.
 CHECK dockwin[0]["a"] == "dockprobe"
 CHECK dockwin[0]["b"] == "dockstation"
 CHECK dockwin[0]["why"] == "misaligned"
-# The control hand-off really happened -- the panel prints the ACTIVE ship, so a station
-# row means the Ship List click reached select_vehicle rather than missing its row.
+# The panel prints the ACTIVE ship, so a station row means the Ship List click reached
+# select_vehicle rather than missing its row.
 CHECK any(r["a"] == "dockstation" for r in dockwin)
 # And back on the probe: no target, arm still armed.
 CHECK dockwin[-1]["a"] == "dockprobe"
@@ -79,9 +48,8 @@ CHECK dockwin[-1]["b"] == ""
 CHECK dockwin[-1]["why"] == "notarget"
 FORBID why=targetgone
 FORBID [dock] t=
-# The other route to these same two rows: if the press ever RETIRED the station,
-# Game::dropVehicleRefs() clears both halves of the intent as well (game.cpp) and every row
-# above still prints identically. The claim is that the target LOST THE PORT while still
-# flying -- so the station staying in the world is part of what this case pins.
+# If the press ever RETIRED the station, dropVehicleRefs() clears both halves too and every
+# row above prints identically -- the claim is that the target LOST THE PORT while still
+# flying, so the station staying in the world is part of what this case pins.
 FORBID [vehicle] retired: 'dockstation'
 FORBID FAILED

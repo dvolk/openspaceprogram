@@ -1,40 +1,11 @@
-# #1262 asks for exactly one thing this suite could not have before #1326: "run one scenario
-# twice in a test and compare a hash of its [surfinfo] and [grndlog] rows, so a future
-# order-dependent change is caught by CI rather than by a human noticing a number moved".
-# This is that case, kept red on purpose with KNOWN-RED (#1330) until the ground stops moving.
-#
-# WHAT THE SHIPPED (ASYNC) GROUND DOES WITH THIS COMMAND. Two boots, same machine, same tree,
-# the harness's own flags (--gl-error-checks, scratch --data-dir), compared with the harness's
-# own compare_runs() (tmp/night14/1262_m_tl_{1,2}.log):
-#   * compared 33,269 lines, 8,951 of them differ, and the runs print different NUMBERS of
-#     lines -- 26,096 vs 33,270 -- because the hull stops touching the ground differently;
-#   * the first disagreement is not the hull, it is the ground: line 1342, a [terrain] row at
-#     t=2.1 s reading patches=10 deepest=2 in one boot and patches=6 deepest=1 in the other.
-#     The case's own run says the same thing one second earlier -- runs 2 and 3 each differ
-#     from run 1 in 11,423 and 11,814 of 33,264 lines, starting at a [terrain] row at t=1.8 s
-#     (patches=6 deepest=1 vs patches=10 deepest=2), while an earlier boot's first difference
-#     was a [grndlog] row at t=36.2 s;
-#   * peak speed is shared to the digit (33.431 m/s, and it was 33.431 in every one of the
-#     eleven boots taken for this file), while max |roll| is 122.3 in one and 174.8 in the
-#     other -- across all eleven async boots it lands anywhere from 122 to 177 deg, and #1262's
-#     own table had the flip second at t=32.80 / 34.60 / 34.50.
-# So the event is real and its shape is not measurable. That is what the case pins: not which
-# way it falls, but that a second boot must not answer differently.
-#
-# WHAT --terrain-sync DOES HERE IS MORE THAN MAKE IT REPRODUCIBLE, and that is the part the
-# ticket needs. Two boots under the flag agree in all 29,009 compared lines -- but the world
-# they agree about is not the world above (tmp/night14/1262_m_tl_sync_{3,4}.log):
-#     [terrain] t=60.0s  patches=222 / 202   collision=16      (async, the two boots)
-#     [terrain] t=60.0s  patches=522 / 522   collision=56      (--terrain-sync, both boots)
-#     max |roll|         122.3 / 174.8                         (async: onto its back)
-#     max |roll|          10.846 / 10.846                      (--terrain-sync: stays upright)
-# The flag is not a neutral instrument. Building each patch in the frame that asked for it
-# leaves ~2.5x as many patches and ~3.5x as many collision-bearing leaves under a hull that has
-# been rolling for 34 s, and with that ground the hull does not fall over at all. That points
-# at #1262's first candidate -- how much of the tree exists when the hull needs it, which is a
-# function of worker throughput and therefore of the machine -- rather than at container order
-# or Bullet's solver order, and it is why this case asserts only that two boots agree, never
-# what they agree on.
+# #1262 wants one scenario run twice with identical [surfinfo]/[grndlog] rows. Kept RED on
+# purpose (KNOWN-RED) until the ground stops moving: on the shipped async ground the boots
+# disagree from t=2.1 s (8,951 of 33,269 lines; first diff is a [terrain] row), peak speed is
+# shared to the digit (33.431 m/s in 11 boots) while max |roll| lands anywhere in 122..177 deg.
+# The event is real, its shape is not measurable -- so this case pins only that boots agree,
+# never what they agree on. --terrain-sync is not a neutral instrument: it builds every patch
+# in the asking frame (222->522 patches, 16->56 collision leaves at t=60 s) and the hull never
+# tips over there (max |roll| 10.846) -- the async build depends on worker throughput, the machine.
 NAME the-same-ground-roll-twice-gives-two-different-runs
 CLAIM Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands.
 KIND invariant
@@ -49,47 +20,22 @@ EXPECT [grndlog]
 EXPECT [surfinfo]
 EXPECT [terrain]
 FORBID FAILED
-# THE CLAIM, in one line: the same command, three boots, and no line may disagree. This rig is
-# run twice for the claim and a third time because a witness that is only sometimes a witness is
-# worse than none -- its green reads as "fixed". Measured: without --terrain-log in ARGS, a
-# two-boot case came back identical 1 time in 7 and then red 6 times running; with the [terrain]
-# rows in the comparison (they are what disagrees first), six consecutive case runs came back
-# red, and adding --terrain-sync to the same case made it go clean, as mutation 1 below shows.
+# Three boots, no line may disagree; the third run guards against a witness that is only
+# sometimes a witness. [terrain] rows disagree first: without them a two-boot case came back
+# identical 1 time in 7, with them it is red every run.
 CHECK run_diffs == 0
-# The comparison's own evidence, so the line above cannot be satisfied by a comparison that
-# looked at nothing: this rig prints ~30,000 lines per boot and RUNS 3 compares two of them
-# against run 1, so a determinism claim has to say it read ~60,000 (#1326 exposes the counts
-# for exactly this).
+# ~30,000 lines per boot, RUNS 3 compares two against run 1 -- the claim must have read ~60,000
+# (1326 exposes the counts), so this cannot pass on a comparison that looked at nothing.
 CHECK runs == 3 and run_lines > 50000
-# What the boots DO agree about, pinned so the red is known to be one hull doing one real thing
-# rather than two unrelated runs. Peak ground speed is 33.431 m/s in every boot measured --
-# eleven of them -- which is #1262's own observation ("the peak speed and the end state are
-# stable") and the reason the flip second is so odd.
+# What the boots DO agree on, so the red is one hull doing one real thing: peak hs 33.431 m/s
+# in every boot measured (11 of them); the band is that +/-0.5.
 CHECK len(surf) == 1200 and 33.0 < max(s["hs"] for s in surf) and max(s["hs"] for s in surf) < 34.0
-# The tree had collision-capable leaves by the last row, so the disagreement is not "the ground
-# was missing entirely" -- it is that the ground that WAS there arrived in a different shape and
-# quantity each time (222 vs 202 patches at t=60 s, both deepest == max_depth).
+# Collision-capable leaves exist by the last row: the ground that WAS there arrives in a
+# different shape each time (222 vs 202 patches at t=60 s), not missing.
 CHECK terrain[-1]["deepest"] == terrain[-1]["max_depth"] and terrain[-1]["collision"] > 0
-# What is deliberately NOT a CHECK: the tip-over. Every async boot measured rolls past vertical
-# (122..177 deg) while the same command under --terrain-sync never passes 10.9, so a roll pin
-# would be an assertion about the async world rather than about reproducibility, and if #1262 is
-# fixed by making the sync path the shipped one, this case would stay red on that pin instead of
-# going stale and telling anyone. The roll range lives in the header, where it can be read.
-# MUTATIONS, both run.
-# (1) Add --terrain-sync to ARGS: the comparisons go clean -- the run says
-#   #note RUNS 3: 58018 line(s) compared against run 1, identical (#1326)
-# (10.1 s, against 5.1-6.0 s async) -- every CHECK above passes, and the case fails as
-# KNOWN-RED STALE: "#1262 now passes -- remove the keyword or close the ticket". Read with the
-# patch counts in the header, that is not a green result: it is the same command describing a
-# different ground, three boots agreeing on 58,018 lines of a world where the hull never leaves
-# the ground (max |roll| 10.846, measured in three boots by hand). If someone fixes #1262 by
-# making the shipped path agree with itself, the same thing happens and the fix is to delete the
-# keyword and keep the CHECK.
-# (2) Move the shared-peak-speed band to > 40 m/s: the expected red is reported with two CHECK
-# verdicts instead of one ("(2/4 checks)"), which is what shows the world pins are live rather
-# than decoration. The comparison lines stay in the report either way.
-# Deliberately NOT pinned anywhere: the count of differing lines, which line differs first, the
-# flip second, or the final roll. Measured spread -- one run of the case diff'd 11,423 and 11,814
-# of 33,264 lines starting at t=1.8 s; a by-hand pair diff'd 8,951 of 33,269 starting at t=2.1 s;
-# a pair booted without --terrain-log first disagreed only at t=36.2 s. A CHECK on any of those
-# numbers is a pin that only reddens on Tuesdays.
+# The tip-over is deliberately NOT a CHECK: async rolls 122..177 deg, sync never passes 10.9,
+# so a roll pin would assert about the async world and stay red on a reproducibility fix.
+# MUTATIONS, both run: (1) add --terrain-sync -> comparisons go clean (58,018 identical lines)
+# and the case fails as KNOWN-RED STALE -- the fix is to delete the keyword, keep the CHECK.
+# (2) move the hs band to > 40 m/s -> two CHECK verdicts instead of one, showing the world pins
+# are live. NOT pinned anywhere: diff-line counts, first differing line, flip second, final roll.

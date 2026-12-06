@@ -1,61 +1,18 @@
-# Two lifting hulls, one stack: nothing checks WHERE the lift lands (#1380)
-#
-# This is the third gate the aero roadmap says is missing (`reports/
-# aerodynamics-roadmap2026_12_02/README.md` §3.6). The two gates that exist answer how
-# MUCH a hull may lift: the L/D pair (`body_lift / (2 sqrt(cdSide x cdForward)) <= 1.05`,
-# pinned per def by tests/test_aerosweep.cpp::test_the_lifting_body_pair_is_fitted) and
-# the loader's refusal of `body_lift` beside `lift_area`/`control_area` on the SAME def
-# (src/shipdef.cpp:946). Neither one can see stability, and the case that hurts is a
-# MULTI-PART arrangement, which no per-def check ever inspects.
-#
-# The stack is two parts the palette sells, unedited (res/ships/two_hulls.json, a
-# testship so it stays out of the Load picker): `liftbody_4m` with `liftbody_2m` bolted
-# below it. 196.02 kg.
-#
-# Measured here at 8500 m, Mach 0.3, q = 2176.96 Pa:
-#
-#   asked alpha   tauP N m     SM m         BodyCdA    SideCdA    CdA      A
-#        -30      -2045.05     +0.016747    2.3311     0.6403     3.0119   6.90
-#          0         +1.83     -0.183333    0.0000     0.0000     0.2376   1.98
-#        +30      +2096.63     -0.003838    2.3362     0.6272     3.0112   6.92
-#
-# AT LEVEL FLIGHT THE STACK IS DIVERGING: SM -0.183 m against the -9.8e-13 of the single
-# hull it is built from -- eleven orders of magnitude, and the comparison is qualitative
-# rather than arithmetic: the lone hull is not "nearly stable", it is arithmetically
-# neutral, because its lift acts at its own centroid, which IS its lever-zero. That is the
-# shape of this ticket: the margin is an ARRANGEMENT property, so no per-def ceiling can
-# police it, and the gate has to be asked of the airframe.
-#
-# THE 2 kN m IS NOT THE HULL LIFTING, and that fact is why this case exists before any
-# guard does. --hull-lift-scale 0 (#1378) bills no hull lift at all; on this same stack it
-# changes tauP only from -2045.05 to -2023.75 at -30 and +2096.63 to +2061.18 at +30, i.e.
-# the hull's lifting anchor carries 1.0-1.7% of the couple, and NOTHING at alpha 0 or 90
-# where sin a cos a vanishes while tauP still reads 1.83 and 4214.59. SideCdA, CdA, D, A
-# and FormCp come back BIT-IDENTICAL at scale 0 and scale 1: the couple is form drag
-# across the combined silhouette, which any stack of bluff bodies pays. Gating that away
-# would be wrong physics, so this case does not try.
-#
-# What hull lift owns is the sign of the margin, and the difficulty dial cannot wash it
-# out: at scale 0 CLa is 0 in every row and SM DASHES (the pair refuses to quote a centre
-# for a hull that bills nothing), and at 1x and 2x SM reads the SAME -0.183333. That
-# invariance is specific to this fixture: its ONLY slope terms are the hulls', so the dial
-# multiplies every term of LiftSlopeSum by one k and the weighted centre cannot move. On a
-# hull that also carries surfaces the dial does walk the margin -- it scales only the hull
-# subset -- which tests/test_aerosweep.cpp::test_hull_lift_dial_walks_the_margin_with_surfaces
-# pins (+1.666667 at 0x, +1.639477 at 1x, +1.613017 at 2x). Either way it is not an escape
-# hatch: it moves the number, it does not sign-flip a diverging stack. Geometry is the
-# lever. Couple as fuel, margin as ignition.
-#
-# WHAT THIS CASE PINS. The lift kernel's shape (no force at alpha 0, all the slope), the
-# couple's carrier (SideCdA/CdA up at broadside, and tauP near-antisymmetric -- a couple
-# from crossflow, not a camber bias), and the ONE number a fix has to move: SM at level
-# flight. It is red today, and it is the fix criterion, so it goes GREEN the day the
-# geometry changes -- incidence/trim, a smaller anchor, a section change, or the family
-# refusing this mount -- which is when #1380 closes.
-#
-# What it does NOT pin: the couple's magnitude. 2045 N m at 30 deg on 3.01 m2 of bill is
-# a form-drag statement about two hulls in crossflow, and pinning it here would freeze an
-# answer about #1141's silhouette question that this ticket does not own.
+# Two lifting hulls, one stack: nothing checks WHERE the lift lands (#1380). The gates that
+# exist answer how MUCH a hull may lift (the L/D pair in test_aerosweep.cpp, the loader's
+# refusal of body_lift beside lift_area on the same def); neither sees stability, and no
+# per-def check inspects a MULTI-PART arrangement. Stack: liftbody_4m with liftbody_2m
+# below, shipped unedited, 196 kg. At 8500 m, M 0.3, LEVEL FLIGHT IS DIVERGING -- SM -0.183 m
+# against the -9.8e-13 of the single hull it is built from (the lone hull is arithmetically
+# neutral: lift acts at its own centroid, its lever-zero). Margin is an ARRANGEMENT
+# property: the fix criterion is SM >= 0 at level flight, RED until the geometry changes
+# (incidence/trim, smaller anchor, section change, family refusing the mount) -- when 1380
+# closes. The 2 kN m couple is NOT hull lift: --hull-lift-scale 0 moves tauP only 1.0-1.7%
+# and leaves SideCdA/CdA/D/A bit-identical -- form drag across the combined silhouette,
+# which any stack of bluff bodies pays. NOT pinned: the couple's magnitude (1141's silhouette
+# question, not this ticket's). The dial cannot sign-flip this fixture: its only slope terms
+# are the hulls', so SM reads the SAME -0.183333 at 0x/1x/2x (with surfaces it walks --
+# test_aerosweep pins that).
 NAME stacking-two-shipped-hulls-diverges-at-level-flight
 CLAIM --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes.
 KIND invariant
@@ -68,22 +25,19 @@ FILE sweeps/pin_two_hulls_polar.csv "mach,alpha_ask,beta_ask,mach_read,aoa_read,
 CHECK len(asweep) == 3
 # Both hulls opted in, so the stack has a lifting system: CLa answers on every row.
 CHECK all(r["CLa"] > 0.0 for r in asweep)
-# The kernel bills no FORCE at alpha 0 (sin a cos a vanishes) while holding all of its
-# SLOPE there -- the same asymmetry test_aerosweep pins for one hull, now on a stack.
-# Not exactly zero: 1.7e-16, the sin of a float-rotated flow. `heavy_asp` (1375-c) prints
-# a true 0 there because it has no hull lift at all, which is the difference worth noting.
+# The kernel bills no FORCE at alpha 0 (sin a cos a vanishes) while holding all of its SLOPE
+# there. Not exactly zero: 1.7e-16, the sin of a float-rotated flow; heavy_asp (1375-c)
+# prints a true 0 because it has no hull lift at all.
 CHECK abs(first([r["BodyCdA"] for r in asweep if r["alpha_ask"] == 0.0])) < 1e-12
 CHECK first([r["CLa"] for r in asweep if r["alpha_ask"] == 0.0]) > 1.5
-# The 2 kN m couple is real, big, and near-antisymmetric -- a crossflow couple, not a
-# camber bias. Its magnitude is NOT pinned; only "big" and "no bias" is.
+# The 2 kN m couple is real, big and near-antisymmetric -- a crossflow couple, not a camber
+# bias. Magnitude NOT pinned; only "big" and "no bias" is.
 CHECK all(abs(r["tauP"]) > 1500.0 for r in asweep if abs(r["alpha_ask"]) == 30.0)
 CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == -30.0]) + first([r["tauP"] for r in asweep if r["alpha_ask"] == 30.0])) < 100.0
-# ... and it rides the form drag, which is why touching body_lift cannot fix it: the
-# broadside rows carry the bill that turns the stack.
+# ... and it rides the form drag, which is why touching body_lift cannot fix it.
 CHECK all(r["SideCdA"] > 0.5 and r["CdA"] > 2.9 and r["A"] > 6.5 for r in asweep if abs(r["alpha_ask"]) == 30.0)
-# THE FIX CRITERION (#1380). Level flight has to be restoring, not diverging. Measured
-# 2026-12-03: -0.183333 m. The single liftbody on the same pose reads -9.8e-13 there, so
-# this is what stacking did, not what either part does alone.
+# THE FIX CRITERION: level flight has to be restoring, not diverging. Measured -0.183333 m;
+# the single liftbody on the same pose reads -9.8e-13, so this is what stacking did.
 CHECK first([r["SM"] for r in asweep if r["alpha_ask"] == 0.0]) >= 0.0
 FORBID error:
 KNOWN-RED #1380

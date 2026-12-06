@@ -1,30 +1,15 @@
 NAME too-far-out-the-approach-gates-refuse-with-the-cards-own-word
 CLAIM Flying in from 21 km, the approach-gate ladder refuses until the HSI card can answer for the strip, then comes on at that strip's own reach -- first on the 5 km rung with only four of its ten gates standing on answered ground, then on the 2 km rung with all ten -- and never draws a square the card has refused.
 KIND invariant
-# #1341 established that a runway's funnel is not infinite: hsi::measure() stops answering
-# where a plane tangent to the body at the threshold stops being a thing this hull could be
-# measured against, because past that the 3 deg line the card would quote is arithmetic about
-# a place the hull cannot reach. #1345's gates hang off that same line, so a painter that laid
-# squares regardless would put them where the card beside them prints a struck-out bar -- the
-# illusion this project has had to un-draw several times now. The law itself (the reach
-# inequality, and the fact that the ladder is cut at the first GATE that falls outside it, not
-# merely at the hull) is pinned to the metre in tests/test_hsi.cpp -- 20073 m of `along` for a
-# hull 600 m up flown on-axis over a 900 m deck. What the probe (tmp/night14/probe_reach.cpp)
-# adds is the body scaling: a hull flown ALONG the funnel is answered to 20.5 km on a 600 km
-# body and 222.7 km on Earth, and note that figure is distance down the funnel, not the along=
-# these rows print -- the two differ by the tilt and by the hull's height.
-#   What THIS case owns is the switch, in the field, at the strip's own numbers: the same
-# TARGET row, the same hull state, gates=0 for the first half of the flight and a full ladder
-# for the second, with funnel=outofreach on the refused rows and funnel=authored after, and
-# why=measured throughout -- the strip was never the problem, the range was. The rows also
-# carry the card's along= on both arms, which is what makes "where" answerable rather than only
-# "whether": the switch lands in a band around the ~20 km reach this strip has on a 600 km
-# body, and a painter with a limit of its own (2 km, 50 km, none) cannot land there.
-#   The bed is 1243-b's flown further out: lon 272.0461 instead of 270.51374, which is ~21 km
-# along the same extended centreline rather than ~5 km, same 6000 m, same 90 m/s, heading 265.
-# It starts past the reach, so it starts refused; the hull closes at tens of m/s (the skiff is
-# well above trim at 6 km and is bleeding speed, not thrusting), so the crossing lands in the
-# middle of a 40 s run rather than in its first second.
+# #1341: a runway's funnel is not infinite -- hsi::measure() stops answering where a plane
+# tangent to the body at the threshold stops being something this hull could be measured
+# against. The reach inequality and the ladder cut are pinned to the metre in test_hsi.cpp
+# (20073 m of `along` for a hull 600 m up over a 900 m deck); the probe adds body scaling
+# (20.5 km on a 600 km body, 222.7 on Earth). What THIS case owns is the switch in the field,
+# at the strip's own numbers: one TARGET row, gates=0 then a full ladder, funnel=outofreach
+# then authored, why=measured throughout -- a painter with a limit of its own (2 km, 50 km,
+# none) cannot land in the band. Bed: 1243-b's flown ~21 km out, so it starts refused and
+# the crossing lands mid-run (the skiff bleeds speed, closing at tens of m/s).
 ARGS --gatehud-log --time-accel 1 --timeout 40 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=272.0461,alt=6000,speed=90,heading=265 --transfer-target "KSC runway"
 # Both arms reach stdout: a refusal is an answer, not silence (#873's lesson).
 EXPECT [gatehud] t=
@@ -33,66 +18,50 @@ CHECK all(r["site"] == "KSC runway" for r in gatehud)
 # It refused, and it answered, in one flight.
 CHECK sum(1 for r in gatehud if r["drawn"] == 0) >= 8
 CHECK sum(1 for r in gatehud if r["drawn"] == 1) >= 8
-# Flying inward, so the answer never goes back: a row that laid gates is followed only by rows
-# that laid gates. A flip-flop here is a reach test that depends on the camera or on which
-# frame happened to paint, not on the geometry.
+# Flying inward, so the answer never goes back: a flip-flop is a reach test that depends on
+# the camera or the painting frame, not the geometry.
 CHECK all(a["drawn"] <= b["drawn"] for a, b in zip(gatehud, gatehud[1:]))
-# The refusal is the CARD's refusal, in the card's vocabulary (hsi::funnelToken / whyToken --
-# the same tables the [hsi] line prints), and it names the strip. A gate painter with its own
-# vocabulary could disagree with the card and both would look fine on screen.
+# The refusal is the CARD's refusal, in the card's own vocabulary (the same tables [hsi]
+# prints) -- a painter with its own could disagree and both look fine on screen.
 CHECK all(r["why"] == "measured" and r["funnel"] == "outofreach" for r in gatehud if r["drawn"] == 0)
 CHECK all(r["why"] == "measured" and r["funnel"] == "authored" for r in gatehud if r["drawn"] == 1)
-# A refused row carries no placement: gates=0 is the count, and the step/base/dir/out/near of
-# a ladder that was never laid read None rather than a stale or zeroed number.
+# A refused row carries no placement: step/base/dir/out/near read None, not stale numbers.
 CHECK all(r["gates"] == 0 and r["step"] is None and r["wide"] is None and r["tall"] is None and r["base"] is None and r["dir"] is None and r["out"] is None and r["near"] is None for r in gatehud if r["drawn"] == 0)
-# The card's along= IS printed on a refused row -- the strip is measured, only the funnel is
-# out of reach -- and it is dashed, not zero, when there is no strip measured at all
-# (render/1345-c pins that arm).
+# The card's along= IS printed on a refused row (the strip is measured, only the funnel is out
+# of reach); it dashes when no strip is measured at all (render/1345-c pins that arm).
 CHECK all(r["along"] is not None for r in gatehud)
-# WHERE it switches, in the two figures this row prints. The rows either side of it are
-# along=20153.1 refused and along=20101.2 laid, so the switch is inside ~52 m of the
-# boundary tests/test_hsi.cpp pins at 20073 m for a hull 600 m up (this hull is 6 km up on a
-# circular bed, whose height above the deck plane falls away with range). Refused rows sit
-# beyond the band, laid rows inside it: a painter with a limit of its own -- 2 km, 50 km, none
-# -- cannot satisfy both lines. 199 m of room at the tight end (`along < 20300` against a
-# first laid row at 20101.2), which is deliberate: the crossing IS the claim, so an aero change
-# that moves it by 200 m should redden this case rather than slide under it.
+# WHERE it switches: the rows either side are along=20153.1 refused and 20101.2 laid, inside
+# ~52 m of the 20073 m boundary test_hsi.cpp pins for a hull 600 m up (this hull is 6 km up on
+# a circular bed, whose height above the deck falls away with range). The 199 m of room at the
+# tight end is deliberate: the crossing IS the claim, so an aero change moving it 200 m should
+# redden this case rather than slide under it.
 CHECK all(r["along"] > 19500.0 for r in gatehud if r["drawn"] == 0)
 CHECK all(r["along"] < 20300.0 for r in gatehud if r["drawn"] == 1)
-# And it comes on at the rung the range asks for -- and the rung CHANGES mid-flight, which is
-# what makes this a stepped ruler rather than a slide. out= crosses 20 km during the run: at
-# 20119 m the ladder is on the 5000 m rung (squares 1000 m by 500 m, the size of a town), and
-# at 19975 m it drops to the 2000 m rung (400 m by 200 m).
+# The rung CHANGES mid-flight -- out= crosses 20 km: at 20119 m the 5000 m rung, at 19975 m
+# the 2000 m rung. A stepped ruler, not a slide.
 CHECK set(r["step"] for r in gatehud if r["drawn"] == 1) == {2000.0, 5000.0}
 CHECK all(abs(r["wide"] - 0.2 * r["step"]) < 0.05 and abs(r["tall"] - 0.1 * r["step"]) < 0.05 for r in gatehud if r["drawn"] == 1)
 CHECK all(r["wide"] > r["tall"] for r in gatehud if r["drawn"] == 1)
-# THE CUT, in the field. Those first three answered rows are on the 5 km rung, and only FOUR
-# of its ten gates stand on ground the funnel answers for: gate 5 would be 25 km out, past the
-# reach, so it is not laid -- even though the HULL itself is inside the reach at 20.1 km. A
-# ladder sized off the covering rung and drawn blindly would put 5 km squares where the card
-# beside it says outofreach, which is the false statement #1341 was written to stop.
+# THE CUT, in the field: on the 5 km rung only FOUR of its ten gates stand on answered ground
+# -- gate 5 would be 25 km out, past the reach, though the HULL is inside it at 20.1 km. A
+# blindly drawn ladder is the false statement #1341 was written to stop.
 CHECK sum(1 for r in gatehud if r["drawn"] == 1 and r["gates"] < 10) >= 2
 CHECK all(r["gates"] < 10 and r["gates"] * r["step"] < r["out"] for r in gatehud if r["drawn"] == 1 and r["gates"] < 10)
-# gates= is the law's count; laid= counts the Draw calls the painter's loop actually made.
-# Holding them equal is the only way this battery can see the LOOP bound: before laid= existed,
-# a painter that walked the rung's ten instead of the cut -- drawing squares on refused ground,
-# which is the exact bug the paragraph above is about -- passed all three 1345 cases green.
+# gates= is the law's count; laid= counts the Draw calls the loop actually made. Holding them
+# equal is the only way to see the LOOP bound: before laid= existed, a painter walking the
+# rung's ten instead of the cut passed all three 1345 cases green.
 CHECK all(r["gates"] == r["laid"] for r in gatehud)
 CHECK sum(1 for r in gatehud if r["laid"] == 4) >= 2
-# A full ladder always covers the hull; a cut one falls short by design, and the hull is level
-# with its LAST gate -- so near= names the far end of what was actually laid, not the rung.
+# A full ladder always covers the hull; a cut one falls short by design -- near= names the far
+# end of what was ACTUALLY laid, not the rung.
 CHECK all(10 * r["step"] >= r["out"] for r in gatehud if r["drawn"] == 1 and r["gates"] == 10)
 CHECK all(r["near"] == r["gates"] for r in gatehud if r["drawn"] == 1 and r["gates"] < 10)
-# The lit gate is inside the ladder that was laid, and the hull is nearly at its far end --
-# which is the point of sizing the rung off the hull instead of covering a fixed 1 km.
+# The lit gate is inside the ladder that was laid, hull nearly at its far end -- the point of
+# sizing the rung off the hull instead of a fixed 1 km.
 CHECK all(1 <= r["near"] <= r["gates"] for r in gatehud if r["drawn"] == 1)
 CHECK all(r["near"] * r["step"] > r["out"] - r["step"] for r in gatehud if r["drawn"] == 1)
-# Flying inward, the ladder never loses gates: a rung change can only add the ones it cut.
 CHECK all(a["gates"] <= b["gates"] for a, b in zip([r for r in gatehud if r["drawn"] == 1], [r for r in gatehud if r["drawn"] == 1][1:]))
-# Closing throughout, including across the switch: the funnel distance the ladder is sized by
-# falls on every answered row.
 CHECK all(a["out"] > b["out"] for a, b in zip([r for r in gatehud if r["drawn"] == 1], [r for r in gatehud if r["drawn"] == 1][1:]))
-# A gate is not a docking rung: the orbital ladder keeps its own ten rungs and its own
-# verdicts, and the two never share state. Nothing here asked for a docking target, so
-# [dockhud] stays silent while [gatehud] talks.
+# A gate is not a docking rung: the two never share state, so [dockhud] stays silent while
+# [gatehud] talks.
 FORBID [dockhud]

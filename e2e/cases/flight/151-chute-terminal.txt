@@ -6,72 +6,51 @@ ARGS --timeout 16 --drag-log --att-log
 ARGS --sim-press 2000,0,SPACE
 EXPECT [chute] t=
 CHECK any(d.get("chute", 0) > 0 for d in drag)
-# flying-low is a circular-orbit bed: the ship enters at ~1.2 km/s, the
-# deployed chute (deployment-limited, kChuteAccelLimit) drags it to chute
-# terminal velocity (~48 m/s analytic at this mass/density; hull-only
-# terminal would stay >200 m/s). min() over the deployed rows, not last():
-# the log samples on wall-clock, so "last" depends on whether the sim
-# keeps up with --time-accel.
+# A deployed chute reaches CHUTE terminal, not hull terminal: flying-low is a circular-orbit
+# bed, the ship enters at ~1.2 km/s, and the deployment-limited chute (kChuteAccelLimit) drags
+# it to ~48 m/s analytic at this mass/density (hull-only terminal stays >200). The case also
+# carries the suite's only FLIGHT-level coverage of the back hemisphere (#504: a flow from
+# behind lands past +-90 in BOTH AeroFrame angles at once and the pair must wrap by 180
+# together; 503 stopped shipped airframes tumbling there, leaving the flight path unpinned) --
+# the canopy is above the COM, so the ship flips through 90 deg and settles nose-UP (AoA ->
+# 180) in clean air. NOT pinned, measured: the pair-fold itself -- mutating
+# SilhouetteMemo::fold to clamp leaves this case GREEN while tests/test_drag.cpp dies on it
+# (4 checks): a flight substep answers a chart MISS with the exact union it just projected,
+# and a mis-keyed cell only bites when already filled; the chute crosses the back hemisphere
+# in about a second, too fast to fill what it would hit.
 CHECK min(d["v"] for d in drag if d.get("chute", 0) > 0) < 60
 CHECK min(d["v"] for d in drag if d.get("chute", 0) > 0) > 10
-# the ship must HANG under the canopy, not tumble: the harness damping
-# (omega x r at the canopy anchor) makes the rotation DECAY. The old bug
-# (no sweep term) left |w| ~78 rad/s SUSTAINED forever; a settled ship
-# ends sub-1 rad/s. Peak |w| is not pinned: the hull's own weathervane
-# at Mach 3.5 legitimately whips the ship tens of rad/s pre-deploy.
+# min() over the deployed rows, not last(): the log samples on wall-clock, so "last" depends
+# on whether the sim keeps up with --time-accel.
+# The ship must HANG under the canopy, not tumble: harness damping (omega x r at the anchor)
+# makes the rotation DECAY -- the old bug (no sweep term) left |w| ~78 rad/s sustained, a
+# settled ship ends sub-1 rad/s. Peak |w| is not pinned: the weathervane at Mach 3.5
+# legitimately whips tens of rad/s pre-deploy.
 CHECK last(att)["wnorm"] < 1
-# #504: this case is also the suite's only FLIGHT-level coverage of the back
-# hemisphere. AeroFrame's two angles share atan2's denominator, so a flow from
-# behind lands past +-90 in BOTH at once and the pair has to wrap by 180 together
-# (#463); #503 stopped the shipped airframes tumbling into that hemisphere, which
-# left the FLIGHT PATH unpinned. It hangs here: the canopy is above the COM, so the
-# ship flips through 90 deg and settles nose-UP (AoA -> 180), and it does it in
-# clean air at a few tens of m/s rather than in a ground-contact jitter.
-# What the agreement check used to pin is the invariant a projected silhouette really has: it is
-# symmetric in its view direction, so the nose-on rows before the flip and the nose-up hang after
-# it are the SAME flow line and must report the same area. #945 removed the nose-on half of that
-# pair, and why it did is itself a finding: the hull's cp lever reads -0.06 m on the first logged
-# row (Mach 2.26) and +1.09 m by the time the chute is full, so the ship weathervanes through
-# 90 deg inside the FIRST logged second -- t=1.7 is already AoA 107.9 and no row lands within a
-# degree of nose-on. The symmetry statement therefore stays pinned where it was always also
-# pinned, tests/test_drag.cpp; what this case guards is the half the flight path still produces,
-# that the HANG reports the axial area rather than a broadside one. The hang is sampled once every
-# 2 s of wall clock, so which rows exist depends on load; what does not change is the settled part.
-# Over the rows where the canopy is FULL (Chute=25.00) and |AoA| >= 170, both an unloaded and a
-# loaded sweep read 3.12..3.20 m2. The mid-flip rows read 3.67..4.40 depending on where the sample
-# lands (one run caught AoA -126 at 4.40, another caught -73.9 at 3.67), and the row where the
-# canopy is still paying out reads 3.32 -- which is why the filter asks for a full canopy rather
-# than merely a deployed one. Report an angle but apply a different flow's area -- clamp where it
-# should fold, a sign error in the frame, a mis-keyed chart cell -- and the hang answers the wider
-# figure, 23% off the settled band at the closest and 39% at the widest. The count is pinned first
-# so the band cannot pass by selecting nothing (#653).
-# What it does NOT pin, measured rather than assumed: the pair-fold itself.
-# Mutating SilhouetteMemo::fold to clamp instead of wrap leaves this case GREEN
-# while tests/test_drag.cpp dies on it (4 checks), because a flight substep answers
-# a chart MISS with the exact union of the polygons it just projected, and a
-# mis-keyed cell only bites when that cell was already filled. The chute crosses
-# the back hemisphere in about a second, too fast to fill what it would then hit.
-# So the fold's guard stays the unit test; what this case guards is what the flight
-# path reports once the angle is past 90, which until now nothing did.
+# The symmetry fact the back hemisphere rests on: a projected silhouette is symmetric in its
+# view direction, so nose-on rows and the nose-up hang must report the SAME area. 945 removed
+# the nose-on half -- the cp lever reads -0.06 m on the first logged row and +1.09 by
+# chute-full, so the ship weathervanes through 90 deg inside the FIRST logged second -- and
+# the symmetry statement stays pinned in tests/test_drag.cpp. This case guards the half the
+# flight path still produces: the HANG reports the axial area, not a broadside one. Over
+# full-canopy (Chute=25.00) rows at |AoA| >= 170, sweeps read 3.12..3.20 m2; mid-flip rows
+# read 3.67..4.40 by where the sample lands and a paying-out canopy 3.32 -- hence the
+# FULL-canopy filter. A different flow's area answers 23-39% off the settled band. Count
+# pinned first so the band cannot pass by selecting nothing (653).
 CHECK any(d.get("aoa") is not None and abs(d["aoa"]) > 90 for d in drag)
 CHECK all(d.get("a", 0.0) > 0 for d in drag if d.get("aoa") is not None and abs(d["aoa"]) > 90)
 CHECK len([d for d in drag if d.get("aoa") is not None and abs(d["aoa"]) > 170 and d.get("chute", 0) > 20.0]) >= 8
-# A full canopy is not a settled hull. #1171 halved `capsule` (1149.82 -> 499.82 kg in
-# 2cf8364f), so this hull now swings longer and the sampler lands inside the swing: the row
-# at AoA 178.5 reads 3.32 with Chute already at 25.00, which is exactly the case the filter
-# used to assume it had excluded ("the row where the canopy is still paying out reads 3.32").
-# It is not excluded, and a band over a swing is a sampling result. So the tight band keys on
-# the hang proper -- within 0.2 deg of nose-up, where eleven rows read 3.12..3.15 -- and the
-# swing gets its own ceiling rather than the tight band stretched until it only says "not the
-# mid-flip 4.40".
-# The cut and the count are both chosen against the sampler, not the airframe. [drag] rows are
-# gated on WALL clock (g.logDue(kGateDrag, now_ms, ...) in src/tick.cpp) under a wall --timeout,
-# so how many rows exist is machine speed: this box runs ~2.0x and gets 16 rows to sim t=31.9.
-# The |AoA| >= 8 hang-row count above already fixes that floor, so this one only has to stop the
-# settled band passing on an empty selection (#653) -- four, not six, because a six needed 1.5x
-# average rate and would turn a slow box into a FAIL about parachutes. And the cut is 0.2 deg,
-# not 0.5, because the reading moves ~0.06 m2 per half degree of AoA: at 179.5 the worst settled
-# row is 3.18, only 0.02 under a 3.20 ceiling, which is a sampling-phase pin, not an airframe one.
+# A full canopy is not a settled hull: #1171 halved `capsule`, so this hull swings longer and
+# the sampler lands inside the swing -- a row at AoA 178.5 reads 3.32 with Chute already at
+# 25.00, the case the filter used to assume it had excluded. So the tight band keys on the
+# hang proper (within 0.2 deg of nose-up, where eleven rows read 3.12..3.15) and the swing
+# gets its own ceiling. Cut and count are chosen against the SAMPLER, not the airframe:
+# [drag] rows gate on WALL clock under --timeout, so row count is machine speed (this box
+# ~2.0x, 16 rows to sim t=31.9). The >= 8 count fixes that floor; this one only stops the
+# band passing on an empty selection -- four, not six, because six needed 1.5x average rate
+# and would turn a slow box into a FAIL about parachutes. The cut is 0.2 deg, not 0.5,
+# because the reading moves ~0.06 m2 per half degree: at 179.5 the worst settled row is 3.18,
+# 0.02 under a 3.20 ceiling -- a sampling-phase pin, not an airframe one.
 CHECK len([d for d in drag if d.get("aoa") is not None and abs(d["aoa"]) >= 179.8 and d.get("chute", 0) > 20.0]) >= 4
 CHECK all(3.05 < d["a"] < 3.20 for d in drag if d.get("aoa") is not None and abs(d["aoa"]) >= 179.8 and d.get("chute", 0) > 20.0)
 CHECK all(d["a"] < 3.40 for d in drag if d.get("aoa") is not None and abs(d["aoa"]) > 170 and d.get("chute", 0) > 20.0)

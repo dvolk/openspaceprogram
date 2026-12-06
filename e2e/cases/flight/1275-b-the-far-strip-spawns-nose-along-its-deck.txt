@@ -1,51 +1,16 @@
-# The five Kerbin airstrips #1275 added stand 320 to 1563 km from the space port
-# (327/320/419/1070/1563, north through antipodal; from ksc_runway it is
-# 326/320/417/1069/1564), and antipodal_airstrip is the far end of that: lon 90.2865
-# is the meridian on the other side of the planet from main_space_port's 270.2865,
-# 1563 km out on a 600 km radius (the antipode itself is -0.3438/90.0382, 1885 km
-# away). A site that far from home is only worth shipping if a hull can actually
-# stand on it, so this is the door for the strip half of the data: spawn there and
-# read the ground back.
-#
-# What ksc_runway cannot pin is the pose at a DIFFERENT site. RUNWAY is what makes a
-# spawn horizontal (vehicle.cpp stands a hull nose-along-deck, wings level) and the
-# shipped runway cases all use ksc_runway, so a new strip that loads but never reaches
-# that path -- a flag typo, a type/flag disagreement -- would still leave every
-# existing case green.
-#
-# The probe used to be the gearless `racer`, which made this case read a belly rather
-# than a deck. A strip can only lay a hull down onto wheels, and #1318 stopped it
-# laying down a hull that has none, so a wheelless def at a RUNWAY site now stands
-# vertical and says nothing about the strip under it. Here it is skiff_gear -- the same
-# 2 wheels + 2 legs the ksc_runway cases stand on -- so the pose is the deck's and the
-# suspension gets to answer back.
-#
-# Measured, five rows over 5 s (--timeout 5 --info-log --orbit-interval 1, no
-# --sim-steps): sit="landed" every row, alt_agl 2.18469 falling to 2.18341 m and alt_asl
-# 84.3722 to 84.3709 m, lat -30.999974 / lon 90.286613. roll stays inside a degree the whole
-# run (-0.247 at the first row, settling to -0.703) -- that is faceAlong keeping the wings
-# level on the strip's long axis, and it is the figure the racer's walk used to hide, so it is
-# now a CHECK. pitch reads 4.346 at the first row (t=0.9, mid-settle: the true peak is earlier
-# than the first sample) and settles to 4.061 nose-up, which is NOT the site: the spawn puts
-# the airframe level on the deck and the gear stance decides the rest (#1293 is the sizing
-# question behind that tilt). The deck itself is close to flat -- test_buildings measures
-# 0.26 m across antipodal_airstrip's whole footprint, the flattest of the five new strips.
-#
-# hdg= carries the heading lesson the site table's note warns about. heading_deg
-# spins the mesh's long axis about local up, and faceAlong picks which world axis
-# that lands on -- so the same number means a different compass bearing at another
-# site. Measured: ksc_runway authors heading_deg 5 and spawns at hdg 84.9996 (90 - 5,
-# five degrees north of east), while this row authors 15 and spawns at hdg 255.0 (270 -
-# 15: the axis pick put local +X along WEST here). Both are the ship and the mesh
-# agreeing, because the spawn reads the building basis rather than the number. Pinning
-# the figure here is what keeps that flip from becoming a surprise. It is a BAND, not
-# a point, for two reasons: a hull on wheels turns slowly on its tyres, and the first row is
-# sampled a second after the spawn, mid-settle. Measured creep: hdg 255.019 at t=0.9 rising to
-# 256.013 at t=4.9, so +0.247 deg/s -- the same weathervane #1321 measured on north_airstrip.
-# That puts the tight end of the band at the BOTTOM: the lower bound 254.7 sits 0.32 deg from
-# the first sample while the upper 257.5 keeps 1.5 deg even after four seconds of drift. A
-# spawn that noses a third of a degree left on the way down is a red case here, not a physics
-# change.
+# The five Kerbin airstrips #1275 added stand 320..1563 km from the space port;
+# antipodal_airstrip is the far end (lon 90.2865, opposite main_space_port's 270.2865, 1563 km
+# out on a 600 km radius). A site that far is only worth shipping if a hull can stand on it:
+# spawn there and read the ground back. ksc_runway cannot pin the pose at a DIFFERENT site --
+# RUNWAY is what makes a spawn horizontal (vehicle.cpp stands a hull nose-along-deck, wings
+# level), and a new strip that loads but never reaches that path would leave every existing
+# case green. The probe is skiff_gear (2 wheels + 2 legs): a strip can only lay a hull onto
+# wheels, and since 1318 a wheelless def stands vertical here and says nothing about the
+# strip under it. Mutations, both measured: heading_deg 15 -> 95 reddens the hdg CHECK
+# (test_buildings too: deck steps 2.88 m, pad 1.22 m below ground); 15 -> 195 is the edit
+# ONLY this door can see -- the footprint is symmetric (runway.obj x +-450), grading
+# bit-identical, test_buildings green, hdg= 74.83 and the hdg CHECK goes red alone. A strip
+# can point its threshold at the sky and still be perfectly flat.
 NAME far-strip-spawns-nose-along-its-deck
 CLAIM A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1563 km from home, nose along the strip.
 KIND invariant
@@ -56,30 +21,19 @@ CHECK len(surf) >= 3
 CHECK all(abs(s["lat"] + 31.0) < 0.01 for s in surf)
 CHECK all(abs(s["lon"] - 90.2865) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
+# roll < 1 deg is faceAlong keeping the wings level on the strip's long axis (measured -0.247
+# settling to -0.703); pitch 3.9..4.5 is the GEAR STANCE, not the site (4.346 mid-settle at
+# t=0.9, settling to 4.061 nose-up; 1293 is the sizing question); the alt bands bracket the
+# measured settle (2.1847->2.1834 m agl, 84.3722->84.3709 asl).
 CHECK all(abs(s["roll"]) < 1.0 for s in surf)
 CHECK all(3.9 < s["pitch"] < 4.5 for s in surf)
 CHECK all(2.15 < s["alt_agl"] < 2.22 for s in surf)
 CHECK all(84.2 < s["alt_asl"] < 84.5 for s in surf)
+# hdg= is a BAND, not a point: heading_deg spins the mesh's long axis about local up and
+# faceAlong picks the world axis, so authoring 15 here spawns hdg 255.0 (local +X along WEST)
+# while ksc_runway's 5 spawns 84.9996. Creep is +0.247 deg/s (weathervane, 1321), so the
+# tight end sits at the BOTTOM -- 0.32 deg from the first sample -- and the upper keeps 1.5 deg
+# after four seconds of drift.
 CHECK all(254.7 < s["hdg"] < 257.5 for s in surf)
 FORBID error:
 FORBID FAILED
-# MUTATION (measured, one data edit at a time -- and the first attempt was the wrong
-# probe, so both figures are here). Author antipodal_airstrip heading_deg 15.0 -> 95.0:
-# hdg= moves to 175.03 and this case goes red on the hdg CHECK alone. But test_buildings
-# catches that edit too, and for three different reasons -- a strip turned 80 deg at that
-# site crosses 2.71 m of ground instead of 0.26 m, so it prints "strip
-# 'antipodal_airstrip' deck steps 2.88 m ... over the 1.00 m a strip may have", "pad
-# 'antipodal_airstrip' deck sits 1.2156 m BELOW the ground across its footprint" and the
-# line that quotes the site note. Two doors, both red (3 FAILED, rc=1).
-#
-# The edit only THIS door can see is heading_deg 15.0 -> 195.0: the runway footprint is
-# symmetric about its centre (runway.obj is x +-450, y +-15), so half a turn samples the
-# same ground and the deck grading is bit-identical -- test_buildings comes back with 0
-# FAILs, rc=0 -- while the hull noses the other way, hdg= 74.83, and the hdg CHECK goes
-# red alone. A strip can point its threshold at the sky and still be perfectly flat.
-#
-# The pair of CHECKs that separate a wheeled airframe from a belly is alt_agl + pitch,
-# and the other def at this exact site supplies the witness: the gearless `racer` here
-# (the rig #1318 measured) sits alt_agl 3.836 m with the nose vertical, because with no
-# wheels the strip lays nothing down. Same deck, same spawn point, 1.65 m and 86 deg of
-# pitch apart -- hdg alone would not notice.

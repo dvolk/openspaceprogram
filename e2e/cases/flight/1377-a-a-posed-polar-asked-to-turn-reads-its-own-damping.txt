@@ -1,48 +1,14 @@
 # A posed polar can ask the hull to TURN, and reads the brake that is already there
-# (#1377, roadmap R1 step 2)
-#
-# Every part's flow has always been the centre-of-mass flow plus that part's own sweep
-# through the air, w x r (drag.h::localFlow, #483). The consequence is aerodynamic RATE
-# damping -- a turning hull presents each part a tilted flow, fore and aft tilt
-# opposite, and the moment that follows opposes the rotation. The unit bench has a rate
-# column and pins it (#655's test_rate_column). The WIND TUNNEL did not: it cleared the
-# arrival spin and never asked for one, so not one polar row in the project could show
-# the term. --sweep-rate adds that axis and a rate_ask column to the polar file.
-#
-# heavy_asp is the frame to pin it on: 51 parts, no lifting or steering surface anywhere,
-# spread fore and aft. Damping is a SECOND moment of the force distribution
-# (sum cdA x^2) while static margin is a FIRST moment (sum clA x), which is why this
-# stack -- no lift system, dashed SM column (flight/1375-c) -- still brakes its own
-# rotation hard:
-#
-#   alpha   0, rates -0.2 / 0 / +0.2 rad/s -> tauP +74484.8697 / -3.6e-06 / -74484.8697
-#   alpha  45, same rates                  -> tauP 356170.139 / 282494.967 / 208380.678
-#
-# i.e. dtauP/drate = -3.72e5 N m per rad/s at zero alpha and -3.69e5 at 45 deg. Both
-# oppose the rate. What §3.2's departure of this stack (AoA walking to 29.5 deg) is short
-# of is STATIC stability, not damping, and the two must not be confused.
-#
-# The rows say the mechanism outright, and that is what this case pins rather than the
-# magnitude:
-#   * at zero alpha the steady brick bills exactly ONE aero force vector (the ship-wide
-#     union drag resultant) and exactly zero lift; ask 0.2 rad/s and the ledger holds 39
-#     -- the rotation wakes 38 per-part forces a straight-flying symmetric hull never
-#     books -- and 227.5 N of lift appears on a hull that makes NONE without the spin,
-#     opposite for the two senses of the spin;
-#   * the pitch moment is ODD in the rate and the drag is EVEN in it: D(+0.2) ==
-#     D(-0.2) == 153732.001 N, both above the steady 153720.108 N, because the sweep
-#     raises each part's |vp| whichever way the hull turns. A rate that only added drag
-#     would be a loss, not a brake; the odd half of the moment is the brake.
-#   * the slope is the same to within 2% at 0 deg and at 45 deg, which is what a
-#     drag-dominated second moment looks like -- the geometry damps, the angle does not.
-#
-# WHAT THIS CASE DELIBERATELY DOES NOT PIN. The absolute slope (-3.72e5) belongs to this
-# file's part list, so adding a tank should not redden it; the pins are the SHAPE --
-# sign, parity in the rate, the odd/even split between moment and drag, and the ratio
-# between two angles. And #1377 measured that hull lift ADDS to this damping at cruise
-# alpha while its own share turns into a pump past ~60 deg; pinning THAT needs a
-# catalogue with body_lift authored on families that do not have it yet, which is R1's
-# coverage work and not something this run can honestly assert.
+# (#1377, roadmap R1 step 2). Every part's flow has always been the COM flow plus its own
+# sweep w x r (drag.h::localFlow, 483), so a turning hull brakes its own rotation; the unit
+# bench pins that term (655) but the wind tunnel never asked for a rate until --sweep-rate.
+# heavy_asp is the frame: 51 parts, no lifting or steering surface, so damping (a SECOND
+# moment of the force distribution) is all it has -- it brakes hard despite the dashed SM
+# column; measured dtauP/drate -3.72e5 N m per rad/s at alpha 0, -3.69e5 at 45. The case
+# pins the SHAPE, not the magnitude: sign, parity, the odd/even moment-drag split, the slope
+# ratio -- adding a tank should not redden it. NOT pinned: hull lift ADDS to this damping at
+# cruise alpha and pumps past ~60 deg (R1 catalogue work); §3.2's departure of this stack is
+# short of STATIC stability, not damping -- do not confuse the two.
 NAME a-posed-polar-asked-to-turn-reads-its-own-damping
 CLAIM --aero-sweep with --sweep-rate over the unwinged heavy_asp stack brakes its own rotation at both zero and 45 deg angle of attack: dtauP/drate is negative at each angle and the two slopes agree within 2%, the pitch moment is exactly odd in the rate while the drag is exactly even and higher than the steady row, and a 0.2 rad/s spin wakes 39 ledger forces and 227 N of lift on a hull that books one force and zero lift flying straight -- and on those spinning rows the crossflow family DASHES its Arm (4.25 m2 billed, 74 485 N m, no line of action) while the axial family numbers 0.072 m beside a 5.79 m station, up from 3.59e-11 m at rate 0.
 KIND invariant
@@ -53,25 +19,22 @@ EXPECT rate=[-0.2,0,0.2]
 FILE sweeps/pin_rate_polar.csv "mach,alpha_ask,beta_ask" ",dF,dTau,rate_ask" "0.3,0,0,"
 CHECK len(asweep) == 6
 CHECK sorted(set(r["rate_ask"] for r in asweep)) == [-0.2, 0.0, 0.2]
-# The asked rate does not move the hull's own angle: aoa is a COM quantity and the sweep
-# term lives underneath it, at the parts (#483).
+# aoa is a COM quantity and the sweep term lives underneath it, at the parts (483).
 CHECK all(abs(r["aoa_read"] - r["alpha_ask"]) < 0.05 for r in asweep)
-# THE BRAKE: a negative dtauP/drate -- the moment falls as the nose-up rate rises -- at
-# zero alpha and again at 45 deg.
+# The brake: a negative dtauP/drate at zero alpha and again at 45 deg.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["tauP"] < first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["tauP"]
 CHECK first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == 0.2])["tauP"] < first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == -0.2])["tauP"]
-# And the SAME brake at both angles (-3.72e5 against -3.69e5 N m per rad/s). A
-# first-moment effect would not look like this; a second moment of the drag distribution
-# does.
+# The same brake at both angles; the 2% band is the measured -3.72e5 vs -3.69e5. A
+# first-moment effect would not look like this; a drag second moment does.
 CHECK 0.98 < abs((first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == -0.2])["tauP"]) / (first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["tauP"] - first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["tauP"])) < 1.02
-# Monotone across the zero. At 45 deg this stack holds a big nose-up STATIC moment
-# (+282 kN m) and the rate term brackets it from both sides rather than riding one way.
+# Monotone across the zero: at 45 deg the stack holds a big nose-up STATIC moment (+282 kN m)
+# and the rate term brackets it from both sides rather than riding one way.
 CHECK first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == 0.2])["tauP"] < first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == 0.0])["tauP"] < first([r for r in asweep if r["alpha_ask"] == 45.0 and r["rate_ask"] == -0.2])["tauP"]
 # ODD in the rate for the pitch moment, EVEN for the drag.
 CHECK abs(first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["tauP"] + first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["tauP"]) < 1e-4
 CHECK abs(first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["D"] - first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["D"]) < 1e-6
-# The rotation costs drag either way, so the moment's odd half is what does the braking
-# rather than a free lunch: each part's |vp| rises whichever way it sweeps.
+# The rotation costs drag either way (|vp| rises whichever way it sweeps), so the moment's
+# odd half is the brake, not a free lunch.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["D"] > first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["D"]
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["D"] > first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["D"]
 # A brick flying straight: one resultant, no lift. Turning is what itemises it, and the
@@ -83,21 +46,14 @@ CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["L"] < -100.0
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["L"] > 100.0
 CHECK abs(first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["L"] + first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["L"]) < 1e-4
-# WHICH FAMILY CAN BE MULTIPLIED BACK INTO THAT TORQUE. A 0.2 rad/s spin bills this hull
-# 4.2476 m2 of crossflow -- real force, and 74 485 N m of pitch with the sign flipped by the
-# spin's direction -- and the row DASHES SideArm: the swept parts push against each other, so
-# there is no single line of action to quote, and 1373's rule is to print nothing rather than
-# a quotient over a net force that is cancelling (#1373 caught one such row arming about
-# nothing at 8.39 m). SideCp= still numbers itself, because a STATION survives the cancellation
-# that a LEVER cannot. Same rows, the axial family numbers both: CpL 5.79299928 m of station
-# against a 0.0720566077 m lever. So of the two families this row's torque is split between,
-# only one of them has a column that times its bill reproduces its share.
+# A 0.2 rad/s spin bills 4.25 m2 of crossflow and 74 485 N m of pitch, and the row DASHES
+# SideArm: the swept parts push against each other (1373's rule -- a quotient over a
+# cancelling net force prints nothing; SideCp still numbers itself, a STATION survives the
+# cancellation a LEVER cannot). Axial numbers both: CpL 5.79 m station against a 0.072 m lever.
 CHECK all(r["SideCdA"] > 4.0 and r["SideArm"] is None and r["SideCp"] is not None and abs(r["tauP"]) > 40000.0 for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] != 0.0)
 CHECK all(r["CpL"] > 5.0 and 0.05 < r["CpLArm"] < 0.1 and r["CpLArm"] == r["FormArm"] for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] != 0.0)
-# AND THE AXIAL LEVER IS BOUGHT ENTIRELY BY THE RATE: at rate 0 the same pose prints
-# 3.59e-11 m -- not a dash, a reading, "this family levers nothing against its own force" --
-# against 0.0720566077 m at either spin direction. That difference, per rad/s, IS the hull's
-# rate damping in a column that can be subtracted, which is what #1369/#1380 have had to
-# infer from a decaying oscillation until now.
+# The axial lever is bought entirely by the rate: 3.59e-11 m at rate 0 (a reading, not a
+# dash) against 0.072 m at either spin -- the subtractable form of the damping 1369/1380
+# infer from a decaying oscillation.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["CpLArm"] < 1e-9
 FORBID error:

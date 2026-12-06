@@ -1,55 +1,22 @@
 NAME air-prograde-hold-versus-the-orbital-hold
 CLAIM Latched to the AIR's prograde, a skiff spawned 8 deg off the wind puts its nose on the air and holds it there (Beta within half a degree on every row past t = 6 s, slew error 0.0025 rad); pressing Z at 20 s hands the same hull to the ORBIT's prograde and it settles 5.6 deg off the wind and stays there for a minute -- two holds, two aims, and only one of them is the direction a plane flies.
 KIND invariant
-# WHY THIS CASE EXISTS. #498's first half -- an air-relative marker and readout -- landed
-# months ago (flight/498-surface-prograde pins aprg= against prg=). The half that stayed
-# open was the HOLD: Z/B latch the CONIC's velocity, and inside an atmosphere on a rotating
-# body that vector is mostly the ground's own motion. Kerbin carries the sea-level surface
-# ~175 m/s, so a 48 m/s airframe's conic prograde points where the ground is going -- 31 deg
-# off a nose the aero law says is dead on the flow -- and the autopilot pulls the plane
-# sideways to chase it. This adds SlewAirPrograde / SlewAirRetrograde (Y, and Shift+Y; the
-# --autopilot hook names them air-prograde / air-retrograde) and pins what they do against
-# what Z does, in ONE run, on one hull, with one key press between them.
-#
-# WHY THE CONTRAST AND NOT JUST CONVERGENCE. The skiff is statically stable in yaw
-# (SideCp -2.28 m), so a skiff spawned 8 deg off the wind weathervanes to Beta = 0 on its
-# own in under 10 s with nothing latched -- on this hull, so does the XR-2. A case that only
-# asserted "Beta reaches 0" would pass with the new mode deleted, and a case that only
-# asserted "the latch has a target" would pass on the conic one. What is NOT vacuous here is
-# the pair: the air hold keeps the nose ON the air while tracking its own target to 0.0025
-# rad, and the conic hold takes the same hull OFF the air by 5.6 deg and still sits 44 deg
-# from its own target, because the aerodynamic weathervane and the latch disagree and the
-# drums are caught in between. That disagreement is the defect the ticket is about; the
-# air-relative latch is what removes it.
-#
-# MEASURED (this build, under the harness; Beta from [drag], E = the nose-to-target angle
-# from [slew], 200 air-prograde rows and 500 prograde rows):
-#   air-prograde  t= 0.1..20.0   E 0.1330 -> 0.0025 rad      Beta +4.2 at t=1, 0.0 (+-.4) from t=6
-#   Z pressed at t=20.0
-#   prograde      t=20.1..70.0   E 0.7719 -> 0.3427 -> 0.8043   Beta +5.5..+6.4 from t=22 on
-# The signs are the #1225 convention (+Beta = the air arriving from the pilot's right),
-# which is why they read positive where this case first quoted them negative. The magnitudes
-# did not move: the flip is at the ship's call site, and the hull was doing the same flying.
-# The conic hold's E does not converge either way: the hull swings toward the target for a
-# few seconds (0.77 -> 0.34 by t=21), then the target -- which is the ground's motion, not
-# the plane's -- walks back off it (0.44 at t=30, 0.76 at t=45, 0.8043 at t=70 and still
-# rising). That is the "no convergence" the ticket measured as E 0.279 -> 0.919 over 4
-# minutes, on a shallower version of the same spawn.
-#
-# A row printed as `mode=air-prograde no-target` does not parse into [slew] at all, so the
-# row counts below double as "the air hold had a direction on every tick of its window" --
-# which is the gate render.cpp uses for the yellow marker (air at the COM, and an airspeed
-# at least kAoAFlowFloor), deliberately the same one so the icon and the hold cannot
-# disagree about whether there is a direction to point at.
+# #498's open half was the HOLD: Z/B latch the CONIC's velocity, which in an atmosphere on a
+# rotating body is mostly the ground's own motion -- Kerbin's surface carries ~175 m/s, so a
+# 48 m/s airframe's conic prograde points 31 deg off the flow and the autopilot chases it.
+# The air-prograde/air-retrograde latch (Y, Shift+Y) is pinned against Z in ONE run on one
+# hull. Not vacuous as a pair: the skiff weathervanes to Beta 0 on its own, so "Beta reaches
+# 0" would pass with the mode deleted -- what is pinned is the air hold keeping the nose ON
+# the air (E to 0.0025 rad) while the conic hold takes the same hull 5.6 deg OFF the air and
+# never gets inside 0.34 rad of its own target, which walks back off it (E 0.44 t=30 -> 0.80
+# t=70). Beta signs use the 1225 convention (+ = air from the pilot's right); a `no-target`
+# row does not parse into [slew], so the counts below double as "a direction every tick".
 ARGS --time-accel 1 --startship skiff_trim,res/ships/skiff_trim.json,Kerbin,flying-cruise,yaw=8
 ARGS --sim-steps 4200 --drag-log --slew-log --no-paint --autopilot air-prograde
 ARGS --sim-press 20000,0,Z
 EXPECT [slew]
-# Not vacuous (#653): every all() below selects on a mode or a Beta that exists, so each
-# needs its own count in front of it -- and the counts are PER WINDOW, not per run, because
-# a whole-run count would still pass if the filtered window went empty. Measured under the
-# harness: 200 air-prograde rows (141 of them at t >= 6), 500 prograde rows (491 at
-# t >= 21, 101 at t >= 60, 51 in 21..26), 70 Beta rows (14 in 6..19, 49 at t >= 22).
+# Per-window counts: a whole-run count would still pass if the filtered window went empty.
+# Measured: 200 air-prograde rows (141 at t >= 6), 500 prograde, 70 Beta rows.
 CHECK len([s for s in slew if s["mode"] == "air-prograde"]) >= 150
 CHECK len([s for s in slew if s["mode"] == "prograde"]) >= 300
 CHECK len([d for d in drag if d.get("beta") is not None]) >= 40
@@ -59,41 +26,19 @@ CHECK len([s for s in slew if s["mode"] == "prograde" and 21 <= s["t"] <= 26]) >
 CHECK len([s for s in slew if s["mode"] == "prograde" and s["t"] >= 60]) >= 60
 CHECK len([d for d in drag if d.get("beta") is not None and 6 <= d["t"] <= 19]) >= 10
 CHECK len([d for d in drag if d.get("beta") is not None and d["t"] >= 22]) >= 30
-# The air hold: nose on the air by t = 6 s and there ever after, and the law's own error
-# against the air-relative target down in the milliradians. The 0.02 rad ceiling on E is 8x
-# the measured figure and still 17x tighter than the conic hold's best, so it reddens if the
-# air target drifts off toward the conic one.
-# Beta here is the player-visible half: how far sideways the hold lets the hull fly.
-# --drag-log prints it to 0.1 deg, so this band is quantised at that resolution. The old
-# ceiling was 0.4 because that is what the pre-#1219 hull did in this window; #1219 put
-# ~0.03 s of actuator lag into a loop that had none and the worst row of the walk moved to
-# 0.4, i.e. onto the ceiling itself. Re-derived at 0.8: 2x the worst row measured in the
-# window, still 7x inside the 5.6 deg the orbital hold settles at, so a hull that actually
-# starts sideslipping reddens this. Held longer (no Z press, same rig, tmp/hinge_beta_
-# noswitch.txt) the walk is BOUNDED -- max 0.6 deg through t=70, on a ~10 s cycle -- so the
-# band is not covering a divergence; the cycle itself is #1242.
+# E < 0.02 rad: 8x the measured 0.0025, 17x tighter than the conic hold's best. Beta band 0.8
+# = 2x the worst row measured in 6..19 (the old 0.4 was the pre-1219 hull's worst row); the
+# long-hold walk stays bounded (max 0.6 deg, ~10 s cycle = 1242), so no divergence is covered.
 CHECK all(abs(d["beta"]) < 0.8 for d in drag if d.get("beta") is not None and 6 <= d["t"] <= 19)
 CHECK all(s["E"] < 0.02 for s in slew if s["mode"] == "air-prograde" and s["t"] >= 6 and s["E"] is not None)
-# The orbit hold, same hull, one key press later: it puts the nose 5.6 deg off the wind and
-# holds it there, while never getting inside 0.34 rad of the thing it is aiming at. The Beta
-# floor is the player-visible half -- a plane whose autopilot makes it fly sideways -- and
-# 4.0 is 1.5 deg inside the measured +5.5..+6.4, so a hull that stopped sideslipping reddens
-# this rather than quietly proving the two holds had collapsed into one. The SIGN is the
-# #1225 convention: positive means the air arrives from the pilot's right, i.e. the orbital
-# hold has the nose left of its own flight path. The sign test in words, with the wind as the
-# only air motion and no ship velocity to confuse the frame, lives in flight/1225-a/b.
+# Beta floor 4.0 is 1.5 deg inside the measured +5.5..+6.4, so a hull that stopped sideslipping
+# reddens instead of collapsing the two holds into one; the sign test lives in flight/1225-a/b.
 CHECK all(d["beta"] > 4.0 for d in drag if d.get("beta") is not None and d["t"] >= 22)
-# The hold never acquires its target: 0.3427 rad is the closest it ever comes, and 0.25
-# leaves 27% of room under that rather than the 12% a 0.3 floor would. The trough sits at
-# t = 21.8, so a window cut that moves by a second does not decide which sample owns it.
+# 0.25 leaves 27% under the closest approach ever measured (0.3427 at t=21.8); a one-second
+# window shift does not decide which sample owns the trough.
 CHECK all(s["E"] > 0.25 for s in slew if s["mode"] == "prograde" and s["t"] >= 21 and s["E"] is not None)
-# And it gets WORSE, which is the half a floor cannot say: the target -- the ground's own
-# motion, not the plane's -- walks off, so after the transient the nose is further from
-# where it is pointed than it ever was during the transient. Measured min over t >= 60 is
-# 0.7943 against a transient worst of 0.4399, so this leaves 0.35 rad (80%) of room instead
-# of pinning the 0.76 figure at the first sample of a window. A tuned absolute band on a
-# 50-second trajectory is what reddens on unrelated mass or drag work; the ordering is what
-# the ticket actually claims. If the ordering ever does flip, re-measure and say why rather
-# than widening the number above.
+# And it gets WORSE -- the half a floor cannot say: min E over t >= 60 (measured 0.7943) must
+# exceed the transient worst (0.4399). The ordering is the claim; an absolute band on a 50 s
+# trajectory reddens on unrelated mass/drag work. If it flips, re-measure rather than widen.
 CHECK min(s["E"] for s in slew if s["mode"] == "prograde" and s["t"] >= 60 and s["E"] is not None) > max(s["E"] for s in slew if s["mode"] == "prograde" and 21 <= s["t"] <= 26 and s["E"] is not None)
 FORBID error:
