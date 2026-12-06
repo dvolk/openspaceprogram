@@ -39,19 +39,12 @@ SMALL_BODY_RHO = 2000.0        # kg/m^3, nominal small-moon density for estimate
 SUN_MASS   = 1.989e30   # kg
 SUN_RADIUS = 6.9634e8   # m
 
-# IAU Working Group on Cartographic Coordinates and Rotational Elements,
-# 2015 report (Archinal et al.), Table 1 (Pluto from Table 3) -- vendored
-# at utils/rss/WGCCRE2015reprint1.pdf. Rotational elements:
-#   alpha0/delta0: ICRF equatorial coords of the IAU north pole at J2000;
-#   W0: prime meridian angle at the standard epoch (2000 Jan 1 12h TDB);
-#   dW deg/day: rotation sense (negative = retrograde; the IAU north pole
-#     is then opposite the angular-momentum pole our +Y represents).
-# Periodic (amp, phase_deg) terms are evaluated at T = d = 0 -- NOT
-# negligible for Mars (0.42 deg / 1.59 deg / 0.58 deg); the fact sheets'
-# pole rows are these same expressions evaluated at epoch. The 2015
-# report dropped Earth; its row is IERS: W0 is GMST at J2000.0, measured
+# IAU WGCCRE 2015 report Table 1 (Pluto from Table 3; PDF vendored at
+# utils/rss/WGCCRE2015reprint1.pdf). Fields: (alpha0, a_sinterms, delta0,
+# d_costerms, W0, w_sinterms, dW deg/day; negative dW = retrograde).
+# Periodic terms are evaluated at T = d = 0 -- NOT negligible for Mars.
+# Earth's row is IERS, not the 2015 report: W0 is GMST at J2000.0, measured
 # from the vernal equinox (not from node Q like the others).
-# Fields: (alpha0, a_sinterms, delta0, d_costerms, W0, w_sinterms, dW).
 WGCCRE = {
     'Mercury': (281.0103, [], 61.4155, [], 329.5988,
                 [(0.01067257, 174.7910857), (-0.00112309, 349.5821714),
@@ -380,79 +373,22 @@ def parse_planet(page):
 # ---------------------------------------------------------------------------
 # the air a fact sheet states in PROSE (#685)
 # ---------------------------------------------------------------------------
-# A scale-height column hangs on ONE authored number: since #739 the file states
-# sea_level_pressure, and the loader resolves the rest of it -- rho0 = p0/(g H), and
-# through H = R T/(M g) the datum temperature, the sound speed and every density aloft.
-# A mistyped datum is still invisible to every refusal we have: all those numbers agree
-# with the wrong one perfectly. That is how #684 shipped, with Venus's datum written 92
-# -- its surface PRESSURE in bar, typed into the density field the file used to author --
-# which made the whole column 42% too fat and its dossier read 129 atm. #739 does not
-# make that class of typo impossible on a scale-height body (the sheets publish a datum
-# DENSITY, so this catalogue still starts from one and converts), but it does make the
-# pressure the stated figure rather than a consequence -- which is the half the
-# temperature field needs (#724). A guard has to compare two statements, and
-# the second one is already on disk: the same fact sheets this generator scrapes
-# for mass, radius and gravity state the air a few lines below the bulk table,
-# in PROSE rather than a table, so section_values() never sees it.
-#
-# Bands, and what makes them that wide:
-#   density 30%   three sheets state a SURFACE density (Venus ~65., Earth 1.217,
-#                 Mars ~0.016 +/- 0.006 -- the sheet's own error bar is +/-37%)
-#                 and four more state a density at their 1-bar level, which is
-#                 these giants' datum (fact_air reads whichever the sheet has).
-#                 The slip this catches measured +42%; before the 1-bar row was
-#                 parsed, Saturn and Neptune sat -47% and +100% invisible (#700).
-#   pressure 40%  p0 here is DERIVED (rho0 g H), so it carries two authored
-#                 numbers. Mars sat +35% here until #698 fixed its column; the row
-#                 reads +3.2% now. Mars's sheet also states its pressure as
-#                 "variable from 4.0 to 8.7 mb depending on season" -- a 37%
-#                 spread on the sheet's own side.
-#   scale height 10%  a directly published figure, authored here in metres. This
-#                 is the tight one: every shipped body is inside it, the widest
-#                 reading being Saturn +0.8%. FACT_AIR_KNOWN, which used to hold
-#                 two waivers, is empty. Quote the printed rows, not this comment
-#                 -- they move when an authored number moves, and this line is a
-#                 snapshot of one run.
-#   base temp 10% a layered table's first row against the sheet's "Average
-#                 temperature", which is a global mean rather than a sea-level
-#                 datum. Earth reads +0.1%.
-#   mass 30%     the sheet's "Total mass of atmosphere" row against 4 pi R^2 p0 / g
-#                 -- the same column weighed from a second direction, which is the
-#                 only way this guard can see p0, radius and g disagree rather than
-#                 merely disagree with one number. Mars sat +33% here, which is what
-#                 filed #698; that row reads +1.6% since the column was fixed.
-#
-# Skipped, with the reason kept beside the code so a future widening is a
-# decision rather than a drift:
-#   the giants' surface pressure -- their sheets say ">>1000 bars" while our
-#   datum is the 1-bar level (Jupiter's column reads 112 kPa, ~1.12 bar).
-#   Comparing those compares two different definitions of "surface";
-#   any body that authors no density (Mercury, the Moon) -- nothing to contradict;
-#   any body with no *fact.html (Titan comes from the giant-planet satellite
-#   tables, which carry no air rows);
-#   a layered body's mass row (Earth) -- this guard derives p0 from rho0 x g x H,
-#   and a layer table authors no H; its datum is pinned in tests/test_scenarios;
-#   and every world in gen_systems.py, whose air is a design with no sheet to
-#   disagree with it.
+# Cross-check guard: the authored air numbers against the prose the fact sheets
+# state below the bulk table, which section_values() never sees -- a mistyped
+# datum is invisible to every other refusal, because all derived numbers agree
+# with the wrong datum perfectly (#684). Band width = how loosely the sheet
+# states that quantity; skips are each for a stated reason so a widening is a
+# decision.
 FACT_AIR_BANDS = {'density': 0.30, 'p0': 0.40, 'scale_height': 0.10,
                   'base_T': 0.10, 'mass': 0.30}
 
 # (body, quantity) -> (the authored value this waiver was written against, why).
 # A waiver covers THAT number, not that body forever: change the authored value by
-# more than WAIVER_TOL and the guard refuses again, with a message saying the waiver
-# predates it. That matters most where a body has few guarded numbers -- a giant's
-# sheet states a scale height, a 1-bar density and a molecular weight but no surface
-# pressure, so such a world can have exactly two figures this guard can read.
+# more than WAIVER_TOL and the guard refuses again. Anything new names the authored
+# number it argues about.
 WAIVER_TOL = 0.02
-# Empty, and it was not always. The only two waivers here were Uranus's scale height
-# and its 1-bar density, and both were written against one unmade decision -- what a
-# giant's air top IS (#682). They said "a world change, filed as #695 rather than made
-# at 11 pm"; #695 is that change, taken once the top was authored beside it, so this
-# row now agrees with its sheet instead of arguing with it. Note what made the pair
-# landable together: authoring `height` decouples the top from H, so H 20 -> 27.7 km
-# no longer drags the rot frame, the spawn beds and the atlas disk behind it.
-# Anything new that needs a waiver names the authored number it argues about, in the
-# same breath as the number.
+# Empty: the only two waivers (Uranus's scale height and 1-bar density) were
+# resolved by #695, which authored what a giant's air top IS (#682).
 FACT_AIR_KNOWN = {}
 
 AIR_PRESSURE_UNITS = {'bar': 1e5, 'bars': 1e5, 'mb': 1e2, 'millibar': 1e2,
@@ -521,14 +457,10 @@ def sheet_quantity(text, want):
         f = 1.0 if u == 'K' else None
     if f is None:
         return None
-    # A stated RANGE is "19.1 - 20.3 km" -- spaces around the dash, because
-    # Mercury's "Average temperature: 440 K (167 C) (590-725 K, sunward side)"
-    # has a hyphenated range in a parenthetical that is NOT the stated value.
-    # Read the pair from the matched text rather than from vals[1], or a second
-    # number anywhere in the line becomes the upper bound. (The value itself is
-    # still the first number on the line and the unit the first recognised one:
-    # these sheets are consistent, and a line like "10 miles (16 km)" would
-    # parse wrong here. Nothing in utils/rss/html does that today.)
+    # A stated RANGE is "19.1 - 20.3 km" -- spaces around the dash, so a
+    # hyphenated parenthetical range is not mistaken for the stated value. Read
+    # the pair from the matched text rather than vals[1], or a second number
+    # anywhere in the line becomes the upper bound.
     rng = re.search(r'(\d+(?:\.\d+)?)\s+-\s+(\d+(?:\.\d+)?)', t)
     lo = float(rng.group(1)) if rng else vals[0]
     hi = float(rng.group(2)) if rng else vals[0]
@@ -573,10 +505,8 @@ def fact_air(page):
                               ('base_T', ('Average temperature:', 'Temperature at 1 bar:',
                                           'Surface temperature:'), 'K'),
                               ('upper_T', ('Temperature at 0.1 bar:',), 'K'),
-                              # The weight of the whole column stated in kg instead
-                              # of Pa. Five sheets say it, three of them on bodies
-                              # that have air here. See check_fact_air for why this
-                              # is the row worth adding (#698).
+                              # The column's weight in kg instead of Pa; the row
+                              # that ties p0, radius and g together (#698).
                               ('mass', ('Total mass of atmosphere:',), 'kg')):
         for label in labels:
             q = sheet_quantity(sheet_line(h, label), want)
@@ -599,25 +529,19 @@ def check_fact_air(planets, parsed, verbose=True):
         authored = {}
         rho0 = atmo.get('sea_level_density')      # nothing authors this since #739
         H = atmo.get('scale_height')
-        # #739: what the FILE states is the datum PRESSURE. The sheets still state a
-        # datum DENSITY (plus a "Surface pressure" row and a "Total mass of
-        # atmosphere" row), so the guard keeps weighing all three -- on a scale-height
-        # column the density falls back out of the pressure with no gas constant at
-        # all, because the datum T that H implies is g H M / R and p0 = rho0 (R/M) T0,
-        # so rho0 = p0 / (g H). A LAYER TABLE is the one comparison this guard loses:
-        # it has no H to divide by, and recovering a density from its pressure needs
-        # the molar mass, which utils/gas_mixes.py deliberately keeps in C++. Earth's
-        # datum is pinned in tests/test_scenarios.cpp instead.
+        # #739: the file states datum PRESSURE, the sheets datum DENSITY. On a
+        # scale-height column rho0 falls back out of the pressure with no gas
+        # constant: rho0 = p0 / (g H). A LAYER TABLE is the comparison this guard
+        # loses (no H; the molar mass lives in C++); Earth's datum is pinned in
+        # tests/test_scenarios.cpp instead.
         p0_file = atmo.get('sea_level_pressure')
         if p0_file is not None:
             authored['p0'] = p0_file
         if rho0 is not None and p0_file is None:
             authored['density'] = rho0
-        # The field this body's air is weighed in: G*M/R^2, which is what the loader
-        # derives now that a file states gravity once (#708). The sheet's OWN gravity row
-        # is not used here -- four sheets head that column "Gravity (mean, 1 bar)" and
-        # leave that scrape None anyway -- it is weighed AGAINST this arithmetic by
-        # check_scraped_gravity instead.
+        # Weigh against G*M/R^2, what the loader derives (#708) -- not the sheet's
+        # own gravity row, which four sheets head "Gravity (mean, 1 bar)" and which
+        # check_scraped_gravity weighs against this arithmetic instead.
         body = parsed.get(name) or {}
         g = (G * body['mass_kg'] / (body['radius_m'] * body['radius_m'])
              if body.get('mass_kg') and body.get('radius_m') else None)
@@ -628,30 +552,17 @@ def check_fact_air(planets, parsed, verbose=True):
                 p0 = rho0 * g * H
             if p0 is not None and g:
                 # Invert with the SAME g the file's pressure was converted with:
-                # anchor_sea_level_pressure weighs the column on the DATUM sphere
-                # (#697), and this guard's g is the mean-radius figure. Every catalogue
-                # body authors sea_level 0 today so
-                # the two are one number -- but the moment one does not, an uncorrected
-                # g here misses the density by exactly the (mean/datum)^2 factor, which
-                # is the split #697 exists to prevent.
+                # the column is weighed on the DATUM sphere (#697); an uncorrected
+                # mean-radius g misses the density by exactly (mean/datum)^2.
                 sea = float((surface or {}).get('sea_level', 0.0) or 0.0)
                 rr = body.get('radius_m')
                 g_at = g if (sea <= 0.0 or not rr) else g * (rr / (rr + sea)) ** 2
                 authored['density'] = p0 / (g_at * H)
                 authored['p0'] = p0
-                # The sheet's "Total mass of atmosphere" row is the SAME statement
-                # as its pressure row -- the weight of the column per unit area IS
-                # the surface pressure -- written in kg and spread over the whole
-                # body. So it is the only published air number that ties our three
-                # independent quantities together: p0 (from rho0 and H), the radius
-                # and g. Mars is what it catches: its density row is 25% and its
-                # pressure row 35% off, and its mass row says +33% -- three sheet
-                # rows, one authored number, all three disagreeing the same way
-                # (#698). Venus's three statements land inside 0.3% of each other,
-                # which is what a healthy row looks like. Earth's mass row is out of
-                # this guard's reach: it authors a layer table, so there is no
-                # authored scale height to derive p0 from and its datum pressure is
-                # pinned in tests/test_scenarios.cpp instead.
+                # The sheet's mass row is its pressure row re-stated in kg over the
+                # whole body -- the only published number that ties p0, radius and
+                # g together, so one authored number cannot disagree with three
+                # sheet rows in isolation (#698).
                 if body.get('radius_m'):
                     authored['mass'] = (4.0 * math.pi * body['radius_m'] ** 2
                                         * p0 / g)
@@ -659,12 +570,9 @@ def check_fact_air(planets, parsed, verbose=True):
         if layers:
             authored['base_T'] = layers[0]['T']
         if not authored:
-            # A rim and nothing else: the file draws an atmosphere shell but
-            # authors no density and no height, so there is no column here for the
-            # sheet to disagree with. Pluto is the case -- its sheet states 1.3 Pa
-            # and a ~18 km scale height, and this catalogue ignores both. Print it
-            # rather than dropping the row: an ignored air is a decision, and it
-            # should look like one in the table.
+            # Atmosphere shell but no authored density/height (Pluto): no column
+            # for the sheet to disagree with. Print it rather than dropping the
+            # row -- an ignored air should look like a decision in the table.
             says = ', '.join('%s %.3g' % (k, v[0]) for k, v in sorted(sheet.items()))
             rows.append('%-9s no column authored; sheet states %s'
                         % (name, says or 'nothing'))
@@ -685,10 +593,9 @@ def check_fact_air(planets, parsed, verbose=True):
                 # stating zero states nothing; say so rather than divide.
                 cells.append('%s -' % key)
                 continue
-            # Compare against the NEAREST bound of what the sheet states. A point
-            # estimate has lo == hi, so this stays the plain percentage; a stated
-            # range ("19.1 - 20.3 km") reads 0% while we sit inside it, which is
-            # what the verdict below already means.
+            # Compare against the NEAREST bound of what the sheet states: a point
+            # estimate stays the plain percentage; a stated range reads 0% while
+            # we sit inside it.
             near = lo if v < lo else (hi if v > hi else v)
             off = (v - near) / near
             inside = (v >= lo * (1.0 - band) and v <= hi * (1.0 + band))
@@ -697,14 +604,8 @@ def check_fact_air(planets, parsed, verbose=True):
                 continue
             known = FACT_AIR_KNOWN.get((name, key))
             # A waiver covers the value it was written against, not the pair
-            # forever. Move the authored number past WAIVER_TOL and the waiver is
-            # stale: refuse, and name the value it pinned. A giant's sheet guards a
-            # scale height and, since #700, a 1-bar density; the scale height is the
-            # one that decides where their air ends, so it stays guarded -- an
-            # argument filed against 20 km must not shelter a future 200 km typo.
-            # FACT_AIR_KNOWN has been empty since #695 closed the only two waivers,
-            # which is the goal rather than the default: an empty table only means
-            # something because of this rule.
+            # forever: move the authored number past WAIVER_TOL and it is stale --
+            # refuse, naming the value it pinned.
             if known is not None and abs(v - known[0]) <= WAIVER_TOL * known[0]:
                 cells[-1] += ' (waived)'
                 waived.append('%s %s: %s' % (name, key, known[1]))
@@ -728,39 +629,18 @@ def check_fact_air(planets, parsed, verbose=True):
     return bad
 
 
-# WIND: the prose row #685 left unparsed, which is the half #688 names as its own
-# prerequisite ("Wind has no published source in utils/rss/ at all... Fix that first").
-# Six of the sheets that carry air state a wind, right beside the density and
-# scale-height rows fact_air() already reads. None of them reached the generator, so
+# WIND: the prose row #685 left unparsed (#688's named prerequisite). Six sheets
+# state a wind beside the rows fact_air() reads; none reached the generator, so
 # every authored wind row was a number nothing could argue with.
-#
-# What the pages state is not one shape, and the guard has to know that:
-#   Venus   "Wind speeds: 0.3 to 1.0 m/s (surface)"                a level, a range
-#   Mars    "Wind speeds: 2-7 m/s (summer), 5-10 m/s (fall),
-#            17-30 m/s (dust storm) (Viking Lander sites)"         three ranges, one level
-#   Earth   "Wind speeds: 0 to 100 m/s"                            a range, no level
-#   Uranus  "Wind speeds: 0-250 m/s"                               a range, no level
-#   Neptune "Wind speeds: 0-580 m/s"                               a range above the
-#                                                                  loader's own net
-#   Jupiter "Wind speeds" then "Up to 150 m/s (<30 degrees latitude)"
-#           "Up to 40 m/s (>30 degrees latitude)"
-#   Saturn  "Wind speeds" then "Up to 400 m/s (<30 degrees latitude)"
-#           "Up to 150 m/s (>30 degrees latitude)"
-#           a LATITUDE split, which #767's lat bands can hold -- and the reason a
-#           GENERATED belt field is refused outright under these two sheets
-# So the one comparison that is honest across all six is a CEILING: no component this
-# file authors anywhere may exceed the fastest speed that body's own sheet states. That
-# is the same class of slip as #684 typing a surface pressure in bar into a density
-# field, and unlike the loader's flat 500 m/s net it is per body -- Earth's column would
-# happily carry 500 m/s, which is 5x what Earth's sheet states.
-#
-# What is deliberately NOT checked, with the reason:
-#   authored vs published MINIMUM -- a wind row is a steady profile, not a weather
-#     forecast, and a body whose sheet states "0 to 100" is not claiming the air stops;
-#   a body that states wind and authors none -- that is the gap the printed table keeps
-#     visible rather than a refusal, because authoring a row owes an e2e case that pins
-#     what it does (tests/test_scenarios.cpp's kWindsAuthored) and half these worlds have
-#     no flight case to re-run yet.
+# The sheets state it in different shapes -- levels, ranges, and (Jupiter, Saturn)
+# a ceiling PER LATITUDE BAND, which is why a generated belt field (#775) is
+# refused outright under those two. The one comparison honest across all six is a
+# CEILING: no component this file authors anywhere may exceed the fastest speed
+# that body's own sheet states. Per body, unlike the loader's flat 500 m/s net.
+# Deliberately NOT checked: the published MINIMUM (a wind row is a steady profile,
+# not a forecast); a body that states wind and authors none (the printed table
+# keeps the gap visible -- authoring a row owes an e2e case that pins what it does,
+# and half these worlds have no flight case to re-run yet).
 FACT_WIND_KNOWN = {
     # (body, row altitude) -> (the component this waiver was written against, why).
     # Same staleness rule as FACT_AIR_KNOWN: move the row past WAIVER_TOL and the
@@ -770,15 +650,11 @@ FACT_WIND_KNOWN = {
                                 "published Venus climatology -- see the block that "
                                 "authors it, and note the deck this file renders is "
                                 "at 55 km, not 65 km (#714)"),
-    # Titan is the other side of the same coin: not one row above a ceiling, but a whole
-    # table under a page that states nothing. altitude None means "this body's whole
-    # table", and the pinned figure is then its FASTEST row -- there is no sheet to weigh
-    # a row against, so a waiver keyed on one row would cover the others by accident. The
-    # first version of that branch asked about the first row written, and a probe showed
-    # what that meant: reorder the table, or add a 900 m/s row, and it rode through on a
-    # waiver written for the deck (the loader's only net is atmo.h:kWindMaxSpeed, a flat
-    # 1000 m/s). It stays a waiver rather than a rule change because the next body to do
-    # this should have to say why too.
+    # Titan: a whole table under a page that states nothing. altitude None means
+    # "this body's whole table" and the pinned figure is its FASTEST row -- a
+    # waiver keyed on one row would cover the others by accident (the first
+    # version asked about the first row written; a probe showed a reordered or
+    # added row rode through on the deck's waiver).
     ('Titan', None): (100.0, "no page in this corpus states a wind for Titan -- it has no "
                              "fact page of its own, and the satellite sheet its air comes "
                              "from has no wind line. All three rows are published "
@@ -789,43 +665,28 @@ FACT_WIND_KNOWN = {
 # A range ("0 to 100 m/s", "2-7 m/s") and a ceiling ("Up to 150 m/s") all end the same
 # way, so one pattern reads the top of each, which is all a ceiling guard needs.
 FACT_WIND_LABEL = 'wind speeds'
-# A number the way these pages write one. The thousands comma is not cosmetic: with the
-# old ([\d.]+) group, "Up to 1,000 m/s" matched only the "000", so the sheet's OWN ceiling
-# parsed as 0 m/s and every authored row looked over it (#779). Grouped as triples rather
-# than "digits and commas" so a stray "1,23" is not read as a thousands separator; the
-# sheet parser above (sheet_quantity) already strips separators the same way, which is why
-# the wind patterns were the odd ones out. The comma is stripped in _num rather than left
-# in the pattern because every reader of a match wants a float. The leading lookbehind is
-# what makes "grouped as triples" mean anything: without it a mis-grouped "1,23 m/s" fell
-# through to the bare alternative and read as 23 m/s (#854), which is a wrong ceiling on a
-# page that states a ceiling. ".5" is refused the same way -- the bare alternative would
-# read it as 5. A number this pattern refuses now matches NOTHING, and parse_wind_text
-# says out loud that it refused, because a silently empty sheet is the same shape either
-# way.
+# A number the way these pages write one. Thousands commas matter: "Up to 1,000 m/s"
+# once matched only the "000", so the sheet's own ceiling parsed as 0 (#779).
+# Grouped as triples, with a leading lookbehind, so a mis-grouped "1,23" is not
+# read as 23 (#854) and ".5" is refused likewise. A refused number matches NOTHING
+# and parse_wind_text says so out loud: a silently empty sheet is the same shape
+# either way.
 _NUM = r'(?<![\d,.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?'
 WIND_MPS = re.compile(r'(' + _NUM + r')\s*m/s')
-# A run of digits sitting where a speed belongs, whether or not this file can read it.
-# Compared against _NUM WHOLE (below) it separates "the page states no speed" from "the
-# page states one I cannot read", which #854 is about. The whitespace alternative is what
-# catches a SPACE-grouped separator: "Up to 1 000 m/s" otherwise hands WIND_MPS the trailing
-# "000", which is not "no ceiling" but a ceiling of 0 m/s -- worse than the mis-grouped comma
-# this net already catches, because every authored row then argues against it while the sheet
-# looks legible. It excludes newlines so two numbers on adjacent lines cannot be glued into
-# one. No dash is allowed between the runs on purpose: "2-7 / 5-10 / 17-30 m/s" is the
-# corpus's own range spelling, its top IS readable, and flagging it would be crying wolf.
-# A run may START with a separator, which is how ".5 m/s" -- a speed written without a
-# leading zero, refused by _NUM's lookbehind -- still gets named here.
+# A run of digits sitting where a speed belongs, whether or not this file can read
+# it: compared against _NUM WHOLE it separates "the page states no speed" from "the
+# page states one I cannot read" (#854). The whitespace alternative catches a
+# SPACE-grouped "1 000" that would otherwise hand WIND_MPS a ceiling of 0; newlines
+# are excluded; no dash between runs (the corpus's range spelling is readable on
+# purpose). A run may START with a separator, which is how ".5 m/s" gets named.
 _TOKRUN = r'[0-9.,]*[0-9]'
-# Two runs are ONE number when only whitespace or a spaced comma sits between them: that is
-# how a scrape mangles "1,000" into "1 000" or "1, 000", and both would otherwise hand
-# WIND_MPS the trailing group. A comma glued to digits is already inside a run. The cost is
-# that a list-shaped line ("10, 20 m/s") gets named too -- acceptable here, because this
-# guard weighs ONE ceiling and cannot read a list either.
+# Two runs are ONE number when only whitespace or a spaced comma sits between them (a
+# scrape mangles "1,000" into "1 000"/"1, 000"). List-shaped lines get named too --
+# acceptable: this guard weighs ONE ceiling.
 _TOKSEP = r'(?:[^\S\r\n]*,[^\S\r\n]*|[^\S\r\n]+)'
 WIND_MPS_TOKEN = re.compile(r'(' + _TOKRUN + r'(?:' + _TOKSEP + _TOKRUN + r')*)\s*m/s')
-# Scientific notation is the other spelling whose digits _NUM reads from the wrong end: in
-# "1.2e3 m/s" no digits-and-separators run names 1200, so the bare alternative picks up the
-# "3" of the exponent. This file cannot read that number either way, so it joins the same net.
+# In "1.2e3 m/s" the bare alternative picks up the exponent's "3"; this file cannot
+# read that number either way, so it joins the same net.
 WIND_MPS_EXP = re.compile(r'([0-9][0-9.,]*[eE][-+]?[0-9]+)\s*m/s')
 _NUM_FULL = re.compile(_NUM)
 
@@ -846,58 +707,35 @@ def _lat(txt):
     return float(re.sub(r'[,\sNSns]', '', txt))
 
 
-# Jupiter and Saturn do not state ONE wind: they state a ceiling PER LATITUDE BAND
-# ("Up to 150 m/s (<30 degrees latitude) Up to 40 m/s (>30 degrees latitude)"). That is
-# latitude structure -- and the thing a generated belt field (#775) would replace with
-# derived numbers. Named separately so the guard can tell "the page gave us a range" from
-# "the page gave us a map".
-# A band is (speed_mps, op, lat_lo, lat_hi): lat_hi is None for a comparison ("<30",
-# ">= 30") and a number for a range ("30-60"), which is how a page bounds a belt rather
-# than a hemisphere. #779 widened this past the one spelling Jupiter happens to use -- a
-# spaced operator ("( < 30 deg. latitude)"), an abbreviated "deg." with its period, an
-# en-dash range, a hemisphere letter -- because a pattern shaped for one page goes
-# quietly deaf at the next scrape, and a guard that stops firing looks exactly like a
-# guard that found nothing.
+# Jupiter and Saturn state a ceiling PER LATITUDE BAND -- the structure a generated
+# belt field (#775) would replace. A band is (speed_mps, op, lat_lo, lat_hi); lat_hi
+# is None for a comparison ("<30") and a number for a range ("30-60").
+# Trap: a pattern shaped for one page goes quietly deaf at the next scrape, and a
+# guard that stops firing looks exactly like a guard that found nothing (#779).
 WIND_MPS_LAT = re.compile(r"(?i)up to (" + _NUM + r")\s*m/s\s*\(\s*(?:"
                           r"([<>]=?)\s*(" + _LAT + r")"
                           r"|(" + _LAT + r")\s*[-\u2013]\s*(" + _LAT + r")"
                           r")\s*(?:degrees|deg)?\.?\s*latitude\s*\)")
 
-# The loud half of #779. The parse above turns a stated bound into numbers it can weigh;
-# this only has to notice that the page bounded its wind by LATITUDE in words at all,
-# because the action -- do not let a generated field sit under a published map -- is the
-# same either way. Deliberately coarser, and deliberately aimed at the wind_gen refusal
-# alone: weighing a HAND-authored table against a bound this file cannot put numbers on
-# would need a waiver path that does not exist here, and the authored side is already
-# weighed whenever the page was legible.
-# "poleward"/"equatorward" are the shape a sheet reaches for when it names a bound
-# without a number ("strong poleward of 60 deg"), which is the case this net exists for.
+# The loud half of #779: notices a page bounded its wind by latitude in words at all
+# (the action -- refuse a generated field under a published map -- is the same either
+# way), aimed at the wind_gen refusal alone. "poleward"/"equatorward" is the shape a
+# sheet reaches for when it names a bound without a number.
 WIND_LAT_WORDS = re.compile(r'(?i)\b(equatorward|poleward|latitude|equator|equatorial'
                             r'|polar|pole|hemisphere)s?\b')
 
-# A parenthesised span sitting where a band belongs: right after a speed, and carrying a
-# number plus "deg"/"lat". Compared against the bands WIND_MPS_LAT actually parsed (#855),
-# because a latitude this file cannot read does NOT shift a band edge -- the whole band fails
-# to parse, `latbands` comes back empty, and the block that weighs an authored file's band
-# edges against the published ones stops running while the sheet still prints a ceiling.
-# "Up to 150 m/s (3,0-60 degrees latitude)" is that case: a mis-grouped latitude, measured
-# identical before and after #854, and invisible either way until now.
-#
-# Two limits, both deliberate. The span must sit after "m/s", so a bound written elsewhere on
-# the page ("0-30 degrees latitude: up to 100 m/s") is still missed, and nested parens hide the
-# inner span (`([^()]*)` stops at the first ')'), so "(near the equator (0-60 degrees latitude))"
-# produces neither a band nor a refusal. Widening the capture to nest was tried and is WRONG:
-# a greedy version swallows Jupiter's and Saturn's two bands into ONE span and then flags the
-# shipped corpus. If a real page ever nests one, that page needs its own pin.
+# A parenthesised span where a band belongs: after a speed, carrying a number plus
+# "deg"/"lat". Compared against the bands WIND_MPS_LAT actually parsed (#855): an
+# unreadable latitude does NOT shift a band edge -- the band fails to parse, `latbands`
+# comes back empty, and the band-edge weighing silently stops.
+# Two deliberate limits: the span must sit after "m/s" (a bound elsewhere on the page
+# is missed), and nested parens hide the inner span. Widening to nest was tried and is
+# WRONG -- a greedy capture swallows Jupiter's and Saturn's two bands into ONE span
+# and flags the shipped corpus.
 WIND_LAT_SPAN = re.compile(r'm/s\s*\(([^()]*)\)')
 
-# What makes a captured span a LATITUDE rather than prose. Word boundaries on both ends, or
-# "later", "lateral" and "degenerate" read as a bound: the corpus dodges that today only because
-# its prose parens hold no digits ("(summer)", "(dust storm)", "(surface)"), and the failure mode
-# is not a quiet one -- a bogus bad_latbands aborts generation with advice that cannot be acted
-# on, since there was no bound to teach a pattern. Prose that DOES say "latitude" beside a digit
-# still flags; that residual is acceptable, because the page then really does bound its wind by
-# latitude somewhere this file read as nothing.
+# Word boundaries on both ends, or "later"/"lateral"/"degenerate" read as a bound and a
+# bogus bad_latbands aborts generation with advice that cannot be acted on.
 WIND_LAT_WORD = re.compile(r'(?i)\b(?:lat|latitude|deg|degrees)\b')
 
 
@@ -1041,15 +879,10 @@ def check_fact_wind(planets, verbose=True, parsed=None, sheets=None):
                        ('%g m/s, %d rows%s'
                         % (top, len(comps), ' [%s]' % gen if gen else ''))
                        if comps else 'none'))
-        # The page wrote digits where a speed belongs and _NUM could not read them whole.
-        # That has to be louder than an empty sheet, not shaped like one: #779 stopped this
-        # pattern returning the last digits of "1,23" as a ceiling, which is correct but
-        # leaves a mis-scraped page reading as "the page bounds nothing". A parse failure is
-        # a failure of THIS file, so it fails the check rather than printing quietly beside
-        # a waiver (#854). The sentence has to match which half broke, though: with a ceiling
-        # in hand the rows are NOT unweighed -- they are weighed against a ceiling that may
-        # have silently dropped the bigger number on the line, which is the shape that sends
-        # someone to edit res/systems/*.json when the bug is in the pattern.
+        # A mis-scraped number must not read as "the page bounds nothing": a parse failure
+        # is a failure of THIS file, so it fails the check (#854). The sentence has to match
+        # which half broke -- with a ceiling in hand the rows ARE weighed, against a ceiling
+        # that may have silently dropped the bigger number on the line.
         if sheet.get('bad_numbers'):
             if sheet.get('max') is None:
                 harm = ('the sheet gives no ceiling, so this body\'s rows are unweighed')
@@ -1061,13 +894,9 @@ def check_fact_wind(planets, verbose=True, parsed=None, sheets=None):
                        ' Fix the number\'s grouping or teach _NUM the spelling; do not add'
                        ' a waiver, which would weigh nothing'
                        % (name, page, ', '.join(sheet['bad_numbers']), sheet['text'], harm))
-        # The same failure one field over (#855), and a quieter one: an unreadable SPEED
-        # changes what the guard weighs, while an unreadable LATITUDE deletes a whole band,
-        # so the band-edge weighing further down (`if sheet.get('latbands')`) skips itself and
-        # the sheet still prints a plausible ceiling beside it. That is how moving Jupiter's
-        # +/-30 deg split to +/-45 could go green: the rows stay under the top, and nothing is
-        # left to say where the page put the edge. Same rule as #854 -- a parse failure is a
-        # failure of THIS file, so it fails the check rather than printing beside a waiver.
+        # An unreadable LATITUDE deletes a whole band: the band-edge weighing skips itself and
+        # the sheet still prints a plausible ceiling beside it, so a moved split could go
+        # green. Same rule as #854 -- a parse failure fails the check (#855).
         if sheet.get('bad_latbands'):
             harm = ('so the band edges of %s\'s rows were never weighed against the published'
                     ' map' % name if comps else
@@ -1079,17 +908,11 @@ def check_fact_wind(planets, verbose=True, parsed=None, sheets=None):
                        % (name, page, '" "'.join(sheet['bad_latbands']),
                           len(sheet['latbands']),
                           len(sheet['latbands']) + len(sheet['bad_latbands']), harm))
-        # A GENERATED column is still bounded by this guard, for a reason worth stating:
-        # windGenerate scales every belt by amp <= 1 and the equatorial belt carries the
-        # anchors' own values, so the widest wind in the emitted table IS the column's top
-        # row, weighed here. What the ceiling cannot weigh is WHERE a speed lands, and a
-        # sheet that bounds wind BY LATITUDE says more than a generated field may claim.
-        # #779: the page can say that in two legibilities. With numbers, the bands come back
-        # parsed and the authored half of this guard can weigh a file against them; with
-        # words ("near the equator", "30-60 degrees latitude" in a shape the pattern does
-        # not know), it cannot -- but the refusal is the same, and the words case is exactly
-        # the one that used to go quiet at a re-scrape, because a guard that stops firing
-        # prints just like a guard that found nothing.
+        # A generated column is still bounded here: windGenerate scales every belt by
+        # amp <= 1 and the equatorial belt carries the anchors' values, so the widest
+        # emitted wind IS the column's top row. What the ceiling cannot weigh is WHERE a
+        # speed lands -- a sheet that bounds wind BY LATITUDE refuses a generated field,
+        # in numbers or in words (#779).
         if gen and (sheet.get('latbands') or sheet.get('lat_words')):
             if sheet.get('latbands'):
                 said = 'states wind per latitude band (%s)' % '; '.join(
@@ -1101,13 +924,10 @@ def check_fact_wind(planets, verbose=True, parsed=None, sheets=None):
                        ' the published bands (#767/#772/#779), because a generated field'
                        ' puts derived numbers inside a latitude bound the page set: "%s"'
                        % (name, said, quote))
-        # #775's diagnostic, printed and never enforced: what the rotation-based scaling
-        # says about the latitudinal structure this body's air can hold. The table on #775
-        # shows it tracks Venus (no belts at all), Jupiter and Saturn and overpredicts Mars
-        # and the ice giants, so it is a hint for whoever authors a wind -- not a law the
-        # loader may act on. ASKED, not shipped: atmo.h:windGenerate caps the count at the
-        # 64-row budget and nowhere else now that the amplitude is normalized over whatever
-        # count survives, so this number is the raw Rhines ask.
+        # #775's diagnostic, printed and never enforced: a hint for whoever authors a
+        # wind, not a law the loader may act on (it overpredicts Mars and the ice
+        # giants). The count is the raw Rhines ask; windGenerate caps it at its 64-row
+        # budget.
         if comps and parsed is not None:
             d = parsed.get(name) or {}
             R, per = d.get('radius_m'), d.get('rot_s')
@@ -1127,12 +947,10 @@ def check_fact_wind(planets, verbose=True, parsed=None, sheets=None):
         if not comps:
             continue
         if sheet.get('max') is None:
-            # Nothing published to weigh a row against -- either the page never names wind
-            # or it names it without a number -- so this waiver is per BODY and covers the
-            # whole table: its pinned figure is the fastest row it was written for, and a
-            # row past that reddens the check. Keying it on one row's altitude -- which is
-            # what the first version did -- let a reordered table, or a 900 m/s row nobody
-            # argued for, ride through on a waiver written for the deck.
+            # Nothing published to weigh against, so this waiver is per BODY and covers the
+            # whole table: the pinned figure is the fastest row it was written for, and a
+            # row past that reddens the check. Keying it on one row's altitude let a
+            # reordered or added row ride through on a waiver written for the deck.
             said = ('states no wind at all' if not sheet
                     else 'states a wind speed this file cannot read (%s)'
                          % ', '.join(sheet['bad_numbers'])
@@ -1152,14 +970,11 @@ def check_fact_wind(planets, verbose=True, parsed=None, sheets=None):
             waived.append('%s (%d rows, at most %g m/s): %s'
                           % (m, len(comps), top, known[1]))
             continue
-        # A sheet that bounds wind BY LATITUDE says more than how fast: it says WHERE, and the
-        # ceiling loop below cannot see that. Moving Jupiter's or Saturn's +/-30 deg split out
-        # to +/-45 keeps every row under the published top and loads fine -- the split is what
-        # the page found, so weigh the band EDGES against it too (#772). Two refusals:
-        #   structure erased -- the table answers for the whole sphere where the page did not;
-        #   structure moved -- a band edge sitting nowhere the page puts one.
-        # A whole-sphere row sharing a table with banded rows is legal: banding the deck and
-        # leaving a high level global is authoring, not erasing.
+        # A sheet that bounds wind BY LATITUDE says WHERE, which the ceiling loop cannot
+        # see: weigh the band EDGES against it too (#772). Two refusals: structure erased
+        # (the table answers for the whole sphere where the page did not) and structure
+        # moved (an edge nowhere the page puts one). A whole-sphere row beside banded rows
+        # is legal authoring, not erasing.
         if sheet.get('latbands'):
             pub = sorted(set(abs(edge) for b in sheet['latbands']
                              for edge in latband_edges(b)))
@@ -1519,37 +1334,24 @@ def self_test_fact_wind():
     return fails
 
 
-# #625 (roadmap rung A, the catalogue half): seven of this file's airs stated a SCALE
-# HEIGHT, and the trio lock (#686) had already spent it -- T0 = g H M / R, so Jupiter's
-# H 27 km read 186.73 K beside its sheet's own 165 K, Saturn's 60 km read 173.51 K
-# beside 134 K, and the load-time thermal audit printed "two rows, -39.51 K apart"
-# (#738's family). A scale height cannot state a temperature profile, so no later rung
-# can vary one. What the sheets state instead is better than what we were typing:
-#   * the giants state a PAIR -- "Temperature at 1 bar" and "Temperature at 0.1 bar" --
-#     beside a scale height. A pair of temperatures ten times apart in pressure IS a
-#     profile, so the lapse and the seam altitude below are derived from those three
-#     rows, not invented (author_air_profile, just after this guard);
-#   * Venus and Mars state one temperature and a pressure. The profile's SHAPE is then
-#     ours, and each one's is argued where it is authored;
-#   * Pluto's rows already agree with each other (its ~18 km scale height at N2 and its
-#     own gravity is 37.6 K, the warm end of its stated 24 - 38 K) -- converting it is
-#     the no-op that proves the rule rather than the exception.
-# Datum pressure: the sheet's "Surface pressure" row where it states one; otherwise the
-# 1 bar level, which is what a giant's density, gravity and temperature rows are all
-# stated AT (the sheets head their gravity column "Gravity (mean, 1 bar)"). That is a
-# convention, not a measurement, and it replaces what used to be a plucked rho0 x g x H.
-# The ceiling is the band gate's answer, not the sheet's -- a sheet's air top is a
+# #625 (roadmap rung A, the catalogue half): a scale height cannot state a temperature
+# profile, so airs here state one instead (the trio lock #686 already spent the H --
+# measured numbers and the audit rows live on #625/#738). What the sheets state:
+#   * the giants state a PAIR of temperatures ten times apart in pressure, which IS a
+#     profile -- lapse and seam are derived from those rows, not invented;
+#   * Venus and Mars state one temperature and a pressure; the profile's SHAPE is ours,
+#     argued where it is authored below;
+#   * Pluto's rows already agree, so converting it is a no-op that proves the rule.
+# Datum pressure: the sheet's "Surface pressure" row where it states one, else the
+# 1 bar level the giants' rows are stated AT -- a convention, not a measurement.
+# The ceiling is the band gate's answer, not the sheet's: a sheet's air top is a
 # rendering limit, and #682's gate is what makes an orbit decay somewhere (#702).
 SOLAR_AIR_SHAPE = {
-    # Venus: -7.8 K/km to a 65 km tropopause at 230 K. Not in utils/rss/ (our Venus
-    # sheet stops at its surface rows) -- it is the published Venus profile, cited the
-    # same way the 100 m/s superrotation row at 65 km already is, and the two now
-    # describe the same deck instead of a 737 K floor under it.
+    # Venus: -7.8 K/km to a 65 km tropopause at 230 K. The published Venus profile,
+    # cited like the 100 m/s superrotation row at 65 km, so the two describe one deck.
     'Venus':   {'lapse': -0.0078, 'trop': 65000.0, 'lid_T': 230.0, 'top': 116000.0},
-    # Mars: -4.0 K/km, a lid at 148 K. Its own convective limit is g/cp = 4.5 K/km, and
-    # 148 K is where CO2 deposits at its own 636 Pa -- so the column stops cooling
-    # before it can snow its own air out, the same argument #700 used against Duna's
-    # old 61.6 K sky.
+    # Mars: -4.0 K/km, a lid at 148 K -- where CO2 deposits at its own 636 Pa, so the
+    # column stops cooling before it can snow its own air out (the argument #700 used).
     'Mars':    {'lapse': -0.0040, 'trop': 16500.0, 'top': 60000.0},
     # The four giants: no authored shape at all -- the seam comes from their two
     # temperature rows and their own scale height row.
@@ -1557,21 +1359,17 @@ SOLAR_AIR_SHAPE = {
     'Saturn':  {'top': 400000.0},
     'Uranus':  {'top': 250000.0},
     'Neptune': {'top': 200000.0},
-    # Pluto: one isothermal level. Its sheet's SECOND scale-height row ("~50 km above
-    # 30 km") is a mesosphere that starts above this body's ceiling, so it is left
-    # unread rather than turned into a 100 K lid at 1.3 Pa; the warm end of its stated
-    # 24 - 38 K is the end its own 18 km row supports.
+    # Pluto: one isothermal level. The sheet's SECOND scale-height row is a mesosphere
+    # above this ceiling, left unread; the warm end of the stated 24 - 38 K is the end
+    # its own 18 km row supports.
     'Pluto':   {'lapse': 0.0, 'top': 20000.0, 'T_end': 'hi'},
 }
 
 # The airs that keep a scale height, named so the only way to get one is to say why.
 SOLAR_AIR_EXPONENTIAL = {
-    # The one air in the catalogue with no *fact.html to read (it comes from the
-    # giant-planet satellite pages, which state no air rows). Its H 20 km implies 90.54 K
-    # at this N2/CH4 mix and its own 1.354 m/s2, which is inside the published 94 K
-    # neighbourhood, so nothing absurd is being said -- but its temperature, its datum
-    # pressure and its ceiling (the defaulted 10 H = 200 km) are one invented number, and
-    # that makes it the last body in the catalogue where an H is a thermometer.
+    # The one air with no *fact.html to read. Its implied ~90 K sits inside the
+    # published 94 K neighbourhood, but temperature, datum and ceiling are one invented
+    # number: the last body where an H is a thermometer.
     'Titan': 'no fact page; its implied 90.5 K is already a sane air',
 }
 
@@ -1633,11 +1431,9 @@ def author_air_profile(name, page, surface, data, verbose=True):
         'surface block must state neither scale_height, layers, nor height' % name)
     sheet = fact_air(page)
     bad = []
-    # Which rows a body needs depends on how its shape is got. A FITTED body (the four
-    # giants) takes its lapse from the sheet's scale-height row; a body whose shape is
-    # authored (Venus, Mars, Pluto) never reads that row, so refusing for want of it would
-    # be a guard naming a number it does not use -- and a re-scraped page that dropped the
-    # row would stop Venus building with a message that is false about Venus.
+    # Only a FITTED body (the four giants) reads the sheet's scale-height row; an
+    # authored shape never does, so demanding the row would guard a number this body
+    # does not use.
     fitted = 'lapse' not in shape
     for key in ['base_T'] + (['scale_height'] if fitted else []):
         if sheet.get(key) is None:
@@ -1656,32 +1452,16 @@ def author_air_profile(name, page, surface, data, verbose=True):
         T0 = hi if end == 'hi' else lo
     else:
         T0 = lo
-    # The sheet's own scale height (averaged over its stated span) is what sets the lapse:
-    # L = (T0 / H_mid) ln(Tu/T0) / ln(10), which is the lapse a column would have if that H
-    # were the datum's isothermal scale height (H = Rs T0 / g). The seam then follows from
-    # the two temperatures: seam = (Tu - T0) / L = ln(10) H_mid (T0-Tu)/(T0 ln(T0/Tu)),
-    # 1.84-2.02 x H_mid across the four giants -- NOT ln(10) H_mid, which is where an
-    # ISOTHERMAL level would put a decade of pressure. And on these four columns the decade
-    # does not land at the seam at all, because the emitted column's scale height comes from
-    # the authored mix and is shorter than the sheet's H. This is a FIT, and its error is
-    # exactly the sheet's own internal inconsistency, measured (utils/atmo_profile.py
-    # reading the emitted file): where our column reaches the sheet's stated cold
-    # temperature it is at 9.1 kPa on Uranus and 10.9 kPa on Neptune -- 9% either side, the
-    # closest in the catalogue, because their H rows agree with their own T/M/g to a few
-    # percent -- but 7.4 kPa on Jupiter (-26%) and 5.2 kPa on Saturn (-48%), whose H rows
-    # imply 186 K and 172 K rather than the 165 K and 134 K their temperature rows state.
-    # Filed as #740; the clean derivation needs the resolved molar mass on this side of the
-    # boundary, which utils/gas_mixes.py deliberately keeps in C++. What is NOT a fit: the
-    # two temperatures and the 1 bar datum, which are rows.
+    # Fitted: lapse L = (T0/H_mid) ln(Tu/T0)/ln(10) from the sheet's scale height, seam
+    # = (Tu - T0)/L. This is a FIT whose error is the sheet's own internal inconsistency
+    # (Jupiter/Saturn's H rows imply different temperatures than their T rows state);
+    # measured numbers and the clean derivation are on #740. The two temperatures and
+    # the 1 bar datum are rows, not a fit.
     H = sheet['scale_height']
     Hmid = 0.5 * (H[0] + H[1])
-    # Datum pressure: the sheet's own surface-pressure row where it states one. The four
-    # giants state "Surface pressure: >>1000 bars", which is the deep interior and not the
-    # level this file's datum is, so the parser leaves it unparsed and the 1 bar level --
-    # the level the giants' density, gravity and temperature rows are all stated at, and
-    # what their gravity column header says ("Gravity (mean, 1 bar)") -- is what this
-    # defaults to. Named in the print, because a default and a reading that print the same
-    # number are indistinguishable in the log and not in the file.
+    # Datum: the sheet's surface-pressure row where it states one, else the 1 bar level
+    # (the giants state ">>1000 bars", which is the deep interior). Named in the print,
+    # because a default and a reading print the same number indistinguishably.
     p0row = sheet.get('p0')
     if p0row:
         p0, p0how = p0row[0], "the sheet's surface-pressure row"
@@ -2199,17 +1979,12 @@ MOON_COLORS = {
     'Charon':    ([0.50, 0.50, 0.50], [0.70, 0.70, 0.72]),
 }
 
-# WHAT THE AIR IS MADE OF (#552 A4b, #630), by MOLE. A body authors its mix and the
-# loader resolves molar mass, gamma and the oxidizer share a jet gate reads from it
-# (src/atmo.h:resolveMix), so 'molar_mass'/'gamma' are no longer authorable keys --
-# the mix is the fact and those two are its consequences. Fractions need not sum to 1;
-# they are normalized by their own total. The species names must exist in the game's
-# gas table (atmo.h:gasSpecies): N2, O2, CO2, H2, He, CH4, H2O, Ar.
-# A named mix that the OTHER system generator could also invent is imported from
-# utils/gas_mixes.py, so there is one of each (#636); a mix only this catalogue
-# measures stays here. Suffixes are load-bearing: the solar system's Uranus and
-# gen_systems' Jool are both H2/He/CH4 skies with different fractions, so they are
-# two names, not one name twice.
+# WHAT THE AIR IS MADE OF (#552 A4b, #630), by MOLE. A body authors its mix; the
+# loader resolves molar mass, gamma and the oxidizer share (src/atmo.h:resolveMix),
+# so those are consequences, not authorable keys. Species must exist in atmo.h's
+# gas table; fractions normalize by their own total. A mix the OTHER generator
+# could also invent is imported from utils/gas_mixes.py so there is one of each
+# (#636); suffixes are load-bearing -- same species, different fractions, two names.
 from gas_mixes import DRY_AIR, CO2_HEAVY, H2_HE, H2_HE_CH4_SOLAR
 N2_METHANE = [{'gas': 'N2', 'fraction': 0.984},
               {'gas': 'CH4', 'fraction': 0.014},
@@ -2229,27 +2004,13 @@ MOON_ATMOS = {
                # burn: nitrogen, methane, a trace of hydrogen, no free oxygen at all. Venus
                # carries twelve times more air at its own datum; this is not the heavy sky.
                'composition': N2_METHANE,
-               # Wind (#772). No page in this corpus states a wind for Titan -- it has no
-               # fact page of its own and its data comes from the giant-planet satellite
-               # sheet, which has no wind line -- so all three figures are climatology and
-               # FACT_WIND_KNOWN carries the waiver that says so. The shape is the one
-               # Titan's published climatology agrees on: a near-calm boundary layer under
-               # stratospheric flow an order of magnitude faster.
-               # Weighing it matters more here than on the giants because of the density:
-               # 5.3 kg/m3 at the datum is 4x Earth's sea level, so 100 m/s of deck wind
-               # would be 26.5 kPa. A m/s there is 3 Pa; 30 m/s at 20 km is 0.88 kPa in
-               # 1.96 kg/m3; the 100 m/s at 60 km sits in 0.28 kg/m3 for 1.4 kPa, Mach 0.51
-               # on the 195 m/s sound speed this column implies (its derived 90.5 K datum
-               # temperature, the one SOLAR_AIR_EXPONENTIAL above exists to allow).
-               # Those aloft figures come out of drag.h's GEOPOTENTIAL depth, R h/(R+h) --
-               # 58.6 km of it at 60 km on this body -- rather than alt/H, which would say
-               # 0.264 kg/m3 and 1.3 kPa and be 7% away from what the game computes.
-               # NO wind_gen, and this is the case the rotation scaling was never for:
-               # Titan is tidally locked, so at this column's own U = 100 m/s its Rossby
-               # number is 4.26 and its Rhines scale is 127 deg of latitude -- wider than
-               # the hemisphere, and past the Ro ~2.14 at which atmo.h says the ask is
-               # simply zero belts, which is where windGenerate returns the anchors
-               # unchanged (bands 1). Author the column plainly instead.
+               # Wind (#772): no page in this corpus states a wind for Titan, so all
+               # three figures are published climatology (FACT_WIND_KNOWN carries the
+               # waiver) -- a near-calm boundary layer under stratospheric flow an
+               # order faster. Worth weighing because of density: 5.3 kg/m3 at the
+               # datum is 4x Earth's sea level, so 100 m/s there is 26.5 kPa.
+               # NO wind_gen: Titan is tidally locked, its Rhines scale is wider than
+               # the hemisphere, and windGenerate returns the anchors unchanged.
                'wind': [{'alt': 0, 'east': 1.0, 'north': 0.0},
                         {'alt': 20000, 'east': 30.0, 'north': 0.0},
                         {'alt': 60000, 'east': 100.0, 'north': 0.0}]},
@@ -2305,71 +2066,33 @@ def build_base(verbose_air=False):
          {'amplitude': 2000, 'palette': [[0.0, [0.80, 0.65, 0.40]],
                                          [1.0, [0.90, 0.80, 0.55]]],
           # the whole planet sits under a thick sulfuric-acid haze
-          # The sheet's density row, converted to the pressure the file states
-          # (#739): 65 kg/m3 at g 8.87 on H 16 km is 9.22 MPa, which is
-          # Venus's real 92 BAR (91 atm), the value utils/rss/html/venusfact.html
-          # states beside the mass and radius this tuple scrapes. 92 -- that
-          # pressure in BAR -- sat in this field for a while and made the dossier
-          # read 129 atm, because the pair was two statements of one column
-          # (#684). H 16 km and the CO2 mix already give the right 742 K.
+          # The sheet's density row converted to pressure (#739): 65 kg/m3 at
+          # g 8.87 on H 16 km is 92 bar, the value venusfact.html states beside
+          # the mass and radius. The field once held that "92" in BAR and read
+          # as 92 MPa -- two statements of one column (#684).
           'atmosphere': {'color': [0.90, 0.75, 0.45], 'thickness': 30000,
                          'power': 3.0, 'intensity': 0.8,
-                         # #625: SOLAR_AIR_SHAPE emits this air's table -- a 737 K datum
-                         # (the sheet's own "Average temperature", the same row its
-                         # SURFACE temperature comes from, so the load-time audit now
-                         # prints "one published row states both" where it used to print
-                         # "two rows, -4.64 K apart"), -7.8 K/km to a 230 K lid at 65 km,
-                         # ceiling 116 km. The datum pressure is the sheet's "92 bars" row
-                         # itself rather than rho0 x g x H, and what it resolves -- 65.2
-                         # kg/m3 -- is the sheet's "~65 kg/m3" to 0.3%. The lid is the
-                         # published Venus tropopause, cited the way the 100 m/s wind row
-                         # at the same 65 km already is; with it, the deck sits in 0.2 kg/m3
-                         # of air instead of 1.1, so the superrotation row finally pushes on
-                         # a hull at about the pressure Venus's cloud tops actually feel.
-                         # The band gate is no longer waived here: 116 km is 275 Pa of
-                         # orbital q, inside 10..1000, where the isothermal 16 km column
-                         # left 99.8 kPa at 160 km and an excuse instead of a ceiling.
-                         # Near-pure CO2 with nitrogen on top. Venus has the densest
-                         # air a jet could swallow in this catalogue and no oxidizer
-                         # in any of it (#630).
+                         # #625: SOLAR_AIR_SHAPE authors this air's profile (737 K
+                         # datum, -7.8 K/km to a 230 K lid at 65 km, ceiling 116 km,
+                         # the published Venus tropopause); datum pressure is the
+                         # sheet's "92 bars" row. 116 km sits inside the band
+                         # gate's 10..1000 Pa orbital-q window.
+                         # Near-pure CO2 with nitrogen on top: the densest air a jet
+                         # could swallow here, and no oxidizer in any of it (#630).
                          'composition': [{'gas': 'CO2', 'fraction': 0.965},
                                          {'gas': 'N2', 'fraction': 0.035}],
-                         # The first body in this catalogue to author wind (#688).
-                         # Two rows, each with a different source, and the branch
-                         # between them is ours:
-                         #  * 1 m/s at the datum is venusfact.html's "Wind speeds:
-                         #    0.3 to 1.0 m/s (surface)" -- the top of its range,
-                         #    because the WHOLE range is 3..33 Pa of dynamic pressure
-                         #    in 65 kg/m3 of air, against the 3.3 kPa a hull at 10 m/s
-                         #    bills in the same air. Nothing the player can feel.
-                         #  * 100 m/s at 65 km is the cloud-top superrotation: the
-                         #    deck laps the planet in ~4 days, ~60x faster than the
-                         #    ground. NOT in utils/rss/ -- our Venus sheet stops at
-                         #    the surface row, so this figure is cited from published
-                         #    Venus climatology and is the number that makes Venus
-                         #    worth flying in: our column puts rho ~1.1 kg/m3 at 65
-                         #    km, so 100 m/s of air is ~5.6 kPa of dynamic pressure,
-                         #    6x what a hull at 40 m/s there is fighting. Reality's
-                         #    column is ~10x thinner at 65 km, so this model bills the
-                         #    deck harder than Venus does -- that is the single
-                         #    exponential (#686), not the wind's doing.
-                         # "Cloud top" is reality's deck, NOT this file's: the clouds
-                         # shell below sits 5000 m above the highest ground, ~6 km up,
-                         # and its drift is a pattern-units creep nothing links to
-                         # these rows (#714). Do not read this row as "where the
-                         # rendered clouds are".
-                         # Signs: these rows are GROUND-relative and positive east =
-                         # the sense the body's own spin carries the ground, which is
-                         # what superrotation is. Every popular account calls it
-                         # "westward", meaning sun-relative on a retrograde rotator
-                         # (Venus obliquity 177 deg, so its sun rises in the west);
-                         # authoring those words verbatim would point the whole deck
-                         # backwards. A linear branch from 1 to 100 m/s is a stub for
-                         # a real circulation profile -- it puts ~25 m/s at 16 km,
-                         # where the real stagnation region below the deck is calmer.
-                         # A third row around 30 km is the fix once someone has a
-                         # source for it; e2e flight/688-venus-wind-outruns-the-hull
-                         # spawns at that height and will move when it lands.
+                         # The first body here to author wind (#688). 1 m/s at the
+                         # datum is the top of venusfact.html's "0.3 to 1.0 m/s
+                         # (surface)" range (3..33 Pa -- nothing a player can
+                         # feel); 100 m/s at 65 km is the cloud-top superrotation,
+                         # cited from published Venus climatology -- the number
+                         # that makes Venus worth flying in.
+                         # "Cloud top" is reality's deck, not this file's (#714).
+                         # Signs are GROUND-relative, positive east = the body's
+                         # spin sense (the popular "westward" is sun-relative on a
+                         # retrograde rotator -- verbatim it would point the deck
+                         # backwards). The linear branch is a stub until a third
+                         # row near 30 km has a source (e2e flight/688).
                          'wind': [{'alt': 0, 'east': 1.0, 'north': 0.0},
                                   {'alt': 65000, 'east': 100.0, 'north': 0.0}]},
           # Deck on the DATUM axis like the air profile (#719), at 55 km -- reality's
@@ -2400,42 +2123,21 @@ def build_base(verbose_air=False):
                       [0.82, [0.60, 0.58, 0.55]],
                       [1.0, [0.95, 0.95, 0.97]]],
           # Earth is the one body that authors a LAYER TABLE instead of a scale height
-          # (#552 A4): the 1976 standard atmosphere's altitude/temperature levels, with
-          # the lapse rate in K/m (the standard states K/km). Since #739 the datum
-          # pressure IS authored -- the standard's own 101,325 Pa row, with the density
-          # 1.2250018 that pair resolves to rather than the 1.225 the table rounds it to.
-          # Each level's base pressure above the first is still NOT authored: the loader
-          # integrates them hydrostatically (atmo.h:resolveAtmoLevels).
-          # Troposphere to 11 km, isothermal tropopause to 20, stratosphere to 47,
-          # isothermal stratopause to 51, mesosphere to the top. The standard's 85 km row
-          # (186.87 K) needs no level of its own: that row is 85 km of GEOPOTENTIAL, which
-          # on this body is 86,149 m geometric -- above the top the body states. Its air
-          # stops at 85 km GEOMETRIC = 83,881 m of geopotential, and the last level lands
-          # there on 188.888 K, which is what the standard says at that same height. height
-          # keeps the top at 85 km, exactly what the old scale_height 8500 derived (x10), so
-          # no science band or rotating frame moves. The composition is written rather than
-          # defaulted because the profile's pressures are only right for the gas they
-          # were measured in, and DRY_AIR is that gas: it resolves to 0.0289650
-          # kg/mol, which puts the datum at 101,324.9 Pa -- 0.1 Pa off the standard's
-          # own 101,325, because that figure IS dry air at 1.225 kg/m3 and 288.15 K.
-          # #690: the alts AND lapse rates below are the standard's OWN numbers, and both are
-          # stated per GEOPOTENTIAL height, while a system file's altitudes are geometric metres
-          # -- so the table says 'heights': 'geopotential' and resolve_layer_heights() converts
-          # them at emit time, against this body's radius. The written file therefore speaks one
-          # unit: 11 km becomes 11,019.0 m, 51 km becomes 51,411.6 m, and the 20 km level's
-          # 0.001 K/m becomes 0.00099185 K/m (0.99185 of it, as a chord across the span that
-          # level lapses through). On Earth the altitudes move a few hundred metres; the same
-          # rows on a 600 km world would move by kilometres, which is why the conversion is here
-          # and not left to whoever pastes a table in. base_T stays the published temperature
-          # either way, so the dossier rows and the test pins keep reading standard numbers.
+          # (#552 A4): the 1976 standard atmosphere's levels, lapse rates in K/m (the
+          # standard states K/km). Base pressures above the datum are NOT authored --
+          # the loader integrates them hydrostatically (atmo.h:resolveAtmoLevels).
+          # The composition is written rather than defaulted because the profile's
+          # pressures are only right for the gas they were measured in.
+          # #690: the standard's alts and lapse rates are per GEOPOTENTIAL height while
+          # a system file's altitudes are geometric -- 'heights': 'geopotential' makes
+          # resolve_layer_heights() convert them at emit time, against this body's
+          # radius. On a 600 km world the same rows would move by kilometres, which is
+          # why the conversion lives here.
           'atmosphere': {'color': [0.30, 0.50, 1.00], 'thickness': 15000,
                          'power': 4.0, 'intensity': 0.7,
                          # US76's own sea-level pair: 101,325 Pa at 288.15 K. The
-                         # 1.225 kg/m3 every table rounds from it is the CONSEQUENCE,
-                         # so the file states the pair and the loader resolves the
-                         # density (#739). Converting the rounded number back would
-                         # need the gas table on this side of the C++ boundary, which
-                         # utils/gas_mixes.py keeps there on purpose.
+                         # 1.225 kg/m3 every table rounds from it is the CONSEQUENCE
+                         # and the loader resolves it (#739).
                          'sea_level_pressure': 101325.0, 'height': 85000,
                          'composition': DRY_AIR,
                          'heights': 'geopotential',
@@ -2447,34 +2149,17 @@ def build_base(verbose_air=False):
                              {'alt': 47000, 'T': 270.65, 'lapse': 0.0},
                              {'alt': 51000, 'T': 270.65, 'lapse': -0.0028},
                              {'alt': 71000, 'T': 214.65, 'lapse': -0.002}],
-                         # Wind (#688). earthfact.html states "Wind speeds: 0 to 100
-                         # m/s" -- a range with NO level attached to it, which is why
-                         # the profile below is ours and every row says what it is
-                         # standing on:
-                         #  * 5 m/s at the datum is the everyday surface flow over
-                         #    ocean, where friction is what holds a wind down. A fifth
-                         #    of the sheet's top, and the sheet's top is not a surface
-                         #    figure.
-                         #  * 40 m/s at 11 km is a mid-latitude jet core, NOT the sheet's
-                         #    100 m/s. That 100 is the extreme end of a weather range --
-                         #    an upper-level current in a storm -- and authoring it as a
-                         #    permanent global flow would put 1.8 kPa of dynamic pressure
-                         #    on every hull at this body's own 10.5 km cloud deck
-                         #    (0.36 kg/m3 there), six times what a hull at 40 m/s through
-                         #    the same air is already fighting. The jet is the number
-                         #    worth having; check_fact_wind keeps either row from ever
-                         #    exceeding the page.
-                         # Signs: +east, the sense a mid-latitude jet runs. Earth's table
-                         # carries no latitude bands -- #767 gave WindLevel that axis and
-                         # nobody has used it on this body -- so this row is eastward over
-                         # the equator too, where the trade winds blow the other way.
-                         # That is a stub, not a claim. Jupiter and Saturn are what
-                         # authoring the split looks like when the source states one, and
-                         # Earth's own split is the row-set still missing here.
-                         # Above 11 km the table holds 40 m/s to the 85 km top, which is
-                         # windAt()'s documented rule (the air thins out, it does not calm
-                         # down) and is under 0.05 Pa of dynamic pressure by the
-                         # stratopause.
+                         # Wind (#688). earthfact.html states "0 to 100 m/s" with NO
+                         # level, so the profile below is ours. 5 m/s at the datum is
+                         # everyday ocean surface flow; 40 m/s at 11 km is a mid-
+                         # latitude jet core, NOT the sheet's 100 -- that is a storm
+                         # extreme, and as permanent global flow it would put 1.8 kPa
+                         # of dynamic pressure on every hull at the 10.5 km cloud deck.
+                         # Signs +east, the sense a jet runs; no latitude bands, so the
+                         # row is eastward over the equator too, where trades blow the
+                         # other way -- a stub, not a claim (Jupiter/Saturn show what
+                         # authoring the split looks like). Above 11 km windAt() holds
+                         # 40 m/s to the top: the air thins out, it does not calm down.
                          'wind': [{'alt': 0, 'east': 5.0, 'north': 0.0},
                                   {'alt': 11000, 'east': 40.0, 'north': 0.0}]},
           # 10.5 km ASL: reality's tropopause deck, and the same height the old
@@ -2487,100 +2172,54 @@ def build_base(verbose_air=False):
                                          [1.0, [0.80, 0.55, 0.40]]],
           'atmosphere': {'color': [0.85, 0.55, 0.35], 'thickness': 12000,
                          'power': 4.0, 'intensity': 0.5,
-                         # #625: SOLAR_AIR_SHAPE emits this air's table from the sheet:
-                         # a 214 K datum (its "Average temperature"), -4.0 K/km to a lid
-                         # at 16.5 km where the lid's 148 K is CO2's frost point at this
-                         # body's own 636 Pa, ceiling 60 km (86 Pa of q at a circular
-                         # orbit -- Kerbin's edge is 97.8). The datum pressure is the
-                         # sheet's "Surface pressure: 6.36 mb" row itself, and the
-                         # density -- 0.0155 kg/m3, inside the sheet's 0.016 +/- 0.006 --
-                         # is what the loader resolves from it.
-                         # #698, and the first row the mass check decided: this file used
-                         # to author 0.020 kg/m3 on an 11.5 km scale height -- datum 858 Pa
-                         # and an air of 3.32e16 kg. The sheet's own rows (0.016 +/- 0.006,
-                         # 11.0 km, 6.1-6.3 mb, ~2.5e16 kg) agree with each other and with
-                         # what this now authors: datum 636 Pa, an air of 2.46e16 kg (-1.5%),
-                         # T0 214 K. The old pair was 25% heavy on density, 35% heavy on
-                         # pressure and 33% heavy on mass -- one authored number, three
-                         # published statements, all three saying the same thing.
+                         # #625: SOLAR_AIR_SHAPE authors this air from the sheet --
+                         # 214 K datum, -4.0 K/km to a lid at 16.5 km (CO2's frost
+                         # point at this body's own 636 Pa), ceiling 60 km. The datum
+                         # pressure is the sheet's "Surface pressure: 6.36 mb" row;
+                         # #698's mass check decided the old hand-typed density was
+                         # 25-35% heavy against the sheet's own agreeing rows.
                          # Thin CO2 with a 0.13% oxygen trace -- enough to measure,
                          # not enough to run a turbine on.
                          'composition': CO2_HEAVY,
-                         # Wind (#688). marsfact.html is the only sheet in this corpus
-                         # that states a wind AT A LEVEL: "2-7 m/s (summer), 5-10 m/s
-                         # (fall), 17-30 m/s (dust storm) (Viking Lander sites)". Those
-                         # are lander-site readings, so this row is the datum row, and
-                         # 10 m/s is the top of the two non-storm ranges -- the sheet's
-                         # 30 m/s is a dust storm, which is weather rather than the
-                         # steady profile a wind table states, and is available to author
-                         # later if the game ever grows seasons.
-                         # What it does NOT do is push: 0.0155 kg/m3 at 10 m/s is 0.8 Pa
-                         # of dynamic pressure, a twentieth of what a hull at 20 m/s
-                         # through this air already pays. The row is still worth authoring
-                         # because a wind is a velocity, not a force (#688) -- a hull
-                         # trimmed at 20 m/s of AIRSPEED here tracks 30 m/s over the
-                         # ground, and that is what the surface map, the airspeed tape and
-                         # a landing approach all read.
-                         # One row, so windAt() holds 10 m/s all the way to the 60 km
-                         # ceiling. Reality's Mars has faster air aloft (and westward
-                         # trades near the ground); the sheet says nothing above the
-                         # landers, so neither do we.
+                         # Wind (#688). marsfact.html is the only sheet that states a
+                         # wind AT A LEVEL: lander-site readings, so this is the datum
+                         # row at 10 m/s, the top of the two non-storm ranges (the
+                         # 30 m/s is a dust storm -- weather, not the steady profile a
+                         # wind table states). It barely pushes (0.8 Pa), but a wind is
+                         # a velocity, not a force (#688): airspeed here reads ground-
+                         # relative. One row, held to the 60 km ceiling -- the sheet
+                         # says nothing above the landers, so neither do we.
                          'wind': [{'alt': 0, 'east': 10.0, 'north': 0.0}]}},
          False),
         # gas giants: band ramp dark (pole/edge) -> light (equator/centre)
-        # Their air is authored by what it is made of: H2/He for the giants, and the
-        # ice giants the same mix with a methane crown. Note what that corrects: these
-        # bodies used to type molar_mass 0.023 for the ice giants, which is not what
-        # H2/He/CH4 means -- 2.3% methane by MOLE barely moves a 0.0026 kg/mol
-        # mixture, and 0.023 implied an air 9x heavier than an ice giant has. The
-        # derived temperature is linear in that number, so Uranus read 498 K in the
-        # atlas (#625's complaint) and now reads 57 K. See #625 for the scale heights.
+        # Their air is authored by what it is made of: H2/He for the giants, the ice
+        # giants the same mix with a methane crown. They used to type molar_mass
+        # 0.023 for the ice giants, which is not what H2/He/CH4 means and read 498 K
+        # in the atlas (#625).
         ('jupiterfact.html', 'Jupiter', 5.0,
          {'bands': True, 'band_count': 11,
           'palette': [[0.0, [0.50, 0.40, 0.32]], [1.0, [0.85, 0.78, 0.65]]],
           'atmosphere': {'color': [0.85, 0.78, 0.65], 'thickness': 90000,
                          'power': 3.0, 'intensity': 0.6,
-                         # #625: SOLAR_AIR_SHAPE emits this table from three rows of
-                         # the sheet -- 165 K at 1 bar, 112 K at 0.1 bar, H 27 km -- so
-                         # the lapse (-1.03 K/km) and the seam (51,542 m) are fitted
-                         # through the sheet's own rows -- see author_air_profile for what
-                         # that fit costs this body (7.4 kPa where the sheet reads 10). The datum is
-                         # the 1 bar level, which is what its density, gravity and
-                         # temperature rows are all stated at; that resolves 0.1617 kg/m3,
-                         # the sheet's 0.16 to 1%. What was here -- 0.16 with H 27 km --
-                         # read a 186.73 K datum, 13% off its own sheet, under a 1.12 bar
-                         # barometer. Ceiling 245 km is the band gate's answer (108.6 Pa
-                         # of q at a circular orbit, beside Kerbin's 97.8): a lapsing
-                         # column thins faster aloft than the isothermal one #682 tuned,
-                         # so the ceiling comes in from 390 km and shellEdge 468 -> 294 km.
-                         # A giant's ceiling is where the game draws its one hard zero,
-                         # not where its envelope ends (#701).
+                         # #625: SOLAR_AIR_SHAPE authors this table from three sheet
+                         # rows (165 K at 1 bar, 112 K at 0.1 bar, H 27 km); the fit's
+                         # cost for this body is on #740. The datum is the 1 bar level
+                         # the sheet's rows are stated at. Ceiling 245 km is the band
+                         # gate's answer; a giant's ceiling is where the game draws its
+                         # one hard zero, not where its envelope ends (#701).
                          # Jupiter keeps its sheet's 0.16 even though the trio lock
-                         # wants 0.143 at the 1-bar level (H 27 km, the sheet's own
-                         # "Gravity (mean, 1 bar)" 25.92, which is our g to four
-                         # digits). That leaves the datum barometer at 1.12 bar, a 12%
-                         # miss where Saturn's sheet disagreed with itself by 28% and
-                         # we chose the column there: inside the guard's 30% band, so
-                         # source fidelity wins and --check prints the difference.
+                         # wants 0.143: inside the guard's 30% band, so source
+                         # fidelity wins and --check prints the difference.
                          'composition': H2_HE,
-                         # Wind (#772). jupiterfact.html is one of the two sheets in this
-                         # corpus that states wind PER LATITUDE BAND: "Up to 150 m/s (<30
-                         # degrees latitude) Up to 40 m/s (>30 degrees latitude)". That
-                         # pair is exactly what #767's lat bands were cut for -- both halves
-                         # are half-open upward, so [-90,-30), [-30,30), [30,90] tile the
-                         # globe with no gap and no overlap, and the loader's coverage error
-                         # spells out that very tiling (system.cpp).
-                         # These rows carry the page's numbers at THIS body's datum, the
-                         # 1-bar level: 150 m/s over 0.162 kg/m3 is 1.8 kPa of dynamic
-                         # pressure, and Mach 0.16 on the 936 m/s sound speed this mix and
-                         # 165 K give (sqrt(gamma Rs T), drag.h). Both are inside the band
-                         # the aero law is pinned in -- a hull at Kerbin cruise already
-                         # pays 1.6 kPa -- so a Jupiter wind moves the flow without
-                         # reaching the transonic blend at Mach 0.75. The two outer rows
-                         # cost a fourteenth of that: 40 m/s in 0.162 kg/m3 is 130 Pa.
-                         # NO wind_gen here, and check_fact_wind refuses it by name: the
-                         # page says WHERE the speed lives, and a Rhines-scale field would
-                         # put derived numbers inside a latitude bound the sheet set.
+                         # Wind (#772). jupiterfact.html states wind PER LATITUDE BAND
+                         # ("Up to 150 m/s (<30 deg latitude), 40 above"), which is what
+                         # #767's lat bands were cut for; the three rows tile the globe
+                         # with no gap and no overlap, the tiling the loader's coverage
+                         # error spells out (system.cpp). 150 m/s over the datum's
+                         # 0.162 kg/m3 is 1.8 kPa, Mach 0.16 -- inside the band the aero
+                         # law is pinned in, so the wind moves the flow without reaching
+                         # the transonic blend. NO wind_gen: the page says WHERE the
+                         # speed lives (check_fact_wind refuses it by name).
                          'wind': [{'alt': 0, 'east': 150.0, 'north': 0.0,
                                    'lat': [-30.0, 30.0]},
                                   {'alt': 0, 'east': 40.0, 'north': 0.0,
@@ -2593,57 +2232,25 @@ def build_base(verbose_air=False):
           'palette': [[0.0, [0.62, 0.52, 0.38]], [1.0, [0.90, 0.82, 0.65]]],
           'atmosphere': {'color': [0.90, 0.82, 0.65], 'thickness': 90000,
                          'power': 3.0, 'intensity': 0.6,
-                         # #625 closes #705 by accident. This body authored 0.15 kg/m3
-                         # on H 60 km, and the comment here explained why the sheet's
-                         # 0.19 was ignored: the trio lock says a 1-bar datum with that H
-                         # weighs 0.149, and the sheet's rows disagreed by 28%. They
-                         # disagree because of the 173.5 K that H implied. Take the
-                         # sheet's OWN temperature at 1 bar (134 K) and its 0.19 falls out
-                         # of 1 bar and this mix to 1.5%: the datum reads 1.000 bar and
-                         # resolves 0.1929 kg/m3, and the argument has nothing left to
-                         # waive. Profile from its three rows (134 K, 84 K at 0.1 bar,
-                         # H 59.5 km): -0.46 K/km to a seam at 109,462 m. Ceiling 400 km
-                         # (257 Pa of q); the 800 km #682 chose against an isothermal
-                         # column now reads 1e-6 Pa there. Same caveat as the other
-                         # giants (#701).
+                         # #625 closes #705: the old 0.15-on-H-60km comment waived the
+                         # sheet's 0.19 against the trio lock's 0.149, but the two
+                         # disagreed only because of the 173.5 K that H implied --
+                         # take the sheet's OWN 134 K at 1 bar and its 0.19 falls out
+                         # to 1.5%. Profile from its three rows; ceiling 400 km, same
+                         # caveat as the other giants (#701).
                          # Saturn's envelope is the most H2-rich of them (0.963), but
                          # H2 with no oxidizer is a fuel store, not a jet air.
-                         # 0.15, not the sheet's 0.19: this file's datum IS the 1-bar
-                         # level (the same convention its gravity row states -- "mean,
-                         # 1 bar" -- and that #689's gravity fallback assumes), and the
-                         # trio lock says rho at 1 bar is p0/(g H) = 0.149 here. The
-                         # sheet's own density row disagrees with its own H 60 km,
-                         # T 173.5 K and M 2.15 g/mol by 28%, which is #685's measured
-                         # finding that the giants' sheets are 4-19% self-inconsistent;
-                         # of its three statements we honour the two that fix the
-                         # column, so the barometer at this datum reads 1.007 bar.
-                         # check_fact_air still prints the -21% against the density row
-                         # (inside its 30% band) rather than hiding it. (#700)
                          'composition': [{'gas': 'H2', 'fraction': 0.963},
                                          {'gas': 'He', 'fraction': 0.032},
                                          {'gas': 'CH4', 'fraction': 0.005}],
                          # Wind (#772). saturnfact.html states the same latitude
-                         # split Jupiter's page does, with faster numbers:
-                         # "Up to 400 m/s (<30 degrees latitude) Up to 150
-                         # m/s (>30 degrees latitude)". Both halves at the
-                         # 1-bar datum, tiled the way #767 tiles them.
-                         # This is the most energetic wind in the
-                         # catalogue: 400 m/s over 0.193 kg/m3 is 15.4 kPa
-                         # of dynamic pressure at the deck -- about four
-                         # times what a hull at Kerbin cruise already pays
-                         # (1.6-3.8 kPa) and eight times Jupiter's row.
-                         # Mach 0.47 on the 853 m/s this mix gives at 134 K,
-                         # so the lift law stays on its subsonic branch and
-                         # under the transonic blend at Mach 0.75; a hull
-                         # that adds its own 150 m/s to a 400 m/s headwind
-                         # is at 29 kPa and Mach 0.64 before any gust, which
-                         # is why #716 (nothing caps an aero impulse) wants
-                         # settling before anyone flies fast in this air.
-                         # The two outer rows cost an order of magnitude
-                         # less: 150 m/s in the same air is 2.2 kPa.
-                         # No wind_gen: the sheet bounds wind by latitude,
-                         # and check_fact_wind refuses a generated field
-                         # under such a sheet.
+                         # split as Jupiter's page, with faster numbers, tiled the
+                         # way #767 tiles them. The most energetic wind in the
+                         # catalogue: 400 m/s is 15.4 kPa and Mach 0.47 -- a
+                         # hull adding its own 150 m/s to that is Mach 0.64
+                         # before any gust, which is why #716 (nothing caps an
+                         # aero impulse) wants settling first. No wind_gen: the
+                         # sheet bounds wind by latitude.
                          'wind': [{'alt': 0, 'east': 400.0, 'north': 0.0,
                                    'lat': [-30.0, 30.0]},
                                   {'alt': 0, 'east': 150.0, 'north': 0.0,
@@ -2656,49 +2263,22 @@ def build_base(verbose_air=False):
           'palette': [[0.0, [0.40, 0.65, 0.70]], [1.0, [0.70, 0.85, 0.88]]],
           'atmosphere': {'color': [0.70, 0.85, 0.88], 'thickness': 90000,
                          'power': 3.0, 'intensity': 0.6,
-                         # #695, landing with the giants' air tops: the sheet's own PAIR,
-                         # 0.42 kg/m^3 at its 1-bar level and 27.7 km. Those two are one
-                         # statement, not two -- rho g H = 0.42 x 9.007 x 27.7e3 =
-                         # 104.8 kPa, i.e. a 1.048 bar datum, which is the level this
-                         # file's datum IS. The old 0.60 / 20 km was what was left beside
-                         # the typed molar_mass 0.023 that #630 removed; it read a 57 K
-                         # datum where the sheet's own M 2.64 and H 27.7 km say 79 K.
-                         # It could not land before the top decision, because on a body
-                         # with no authored height the scale height IS the top: H 27.7 km
-                         # moves 10 H from 200 to 277 km and with it the rot frame, every
-                         # spawn bed and the atlas disk. Both FACT_AIR_KNOWN waivers named
-                         # that one decision, so both are gone now.
-                         # #625: 76 K at 1 bar, 53 K at 0.1 bar and H 27.7 km make this
-                         # table -- -0.43 K/km to a seam at 53,552 m -- and the 1 bar
-                         # datum resolves 0.4179 kg/m3 against the sheet's 0.42. The old
-                         # pair read 79.24 K, 4% over its own sheet. Ceiling 250 km
-                         # (174 Pa of q), in from 370 km because a lapsing column thins
-                         # faster aloft; shellEdge 444 -> 300 km (#701's caveat again).
+                         # #695/#625: authored from the sheet's own pair -- 0.42 kg/m^3
+                         # at its 1-bar level and 27.7 km, one statement -- plus 76 K
+                         # and 53 K. Ceiling 250 km from the band gate (#701's caveat).
+                         # The old 0.60 / 20 km beside a typed molar_mass 0.023 read
+                         # 57 K against the sheet's own 79.
                          # Uranus's own H2/He/CH4 proportions, not gen_systems' Jool
                          # (#636: same three gases, a different sky).
                          'composition': H2_HE_CH4_SOLAR,
-                         # Wind (#772). uranusfact.html states one bare range -- "0-250
-                         # m/s" -- with no latitude structure and no level, so the two
-                         # ends of that range become this column's two rows and the
-                         # latitude structure is the generator's (#775).
-                         # The page's 250 m/s is not put at the deck: the two air tables
-                         # this file already has (Earth's jet at 11 km, Venus's
-                         # superrotation at 65 km) both put their fast flow above the
-                         # surface, and a steady profile is not a forecast (#688), so the
-                         # deck takes the low end and the ceiling goes to 30 km. What
-                         # that costs the aero law: 100 m/s over 0.418 kg/m3 is 2.1 kPa
-                         # at the datum (Mach 0.17 on the 584 m/s this mix gives at 76 K),
-                         # 250 m/s over 0.146 kg/m3 is 4.6 kPa at 30 km (Mach 0.47) --
-                         # the same order as a Kerbin cruise, so no transonic blend.
-                         # THE GENERATOR, allowed here because the sheet says nothing
-                         # about latitude: with this body's 17.24 h day and 25,362 km
-                         # radius, U = 250 m/s gives Ro 0.049 and a Rhines scale of 13.6
-                         # deg at 30 deg latitude, so 6 belts per hemisphere -> 13 bands x
-                         # 2 anchors = 26 rows, inside the loader's 64. --check prints
-                         # that row. #775's own table says this scaling overpredicts the
-                         # ice giants (and Uranus rolls at 98 deg obliquity, which the
-                         # generator cannot represent), so the belts are layout, not
-                         # another fact the page states.
+                         # Wind (#772). uranusfact.html states a bare "0-250 m/s" with
+                         # no level and no latitude structure, so the deck takes the
+                         # low end and the fast row sits at 30 km (a steady profile is
+                         # not a forecast, #688; both ends stay under a Kerbin cruise
+                         # in dynamic pressure). wind_gen is allowed because the sheet
+                         # says nothing about latitude -- and #775's table says this
+                         # scaling overpredicts the ice giants, so the belts are
+                         # layout, not another fact the page states.
                          'wind': [{'alt': 0, 'east': 100.0, 'north': 0.0},
                                   {'alt': 30000, 'east': 250.0, 'north': 0.0}],
                          'wind_gen': 'rhines'}},
@@ -2708,43 +2288,23 @@ def build_base(verbose_air=False):
           'palette': [[0.0, [0.18, 0.35, 0.75]], [1.0, [0.50, 0.65, 0.90]]],
           'atmosphere': {'color': [0.50, 0.65, 0.90], 'thickness': 90000,
                          'power': 3.0, 'intensity': 0.6,
-                         # #625: 72 K at 1 bar, 55 K at 0.1 bar, and a sheet that
-                         # states its scale height as a RANGE (19.1-20.3 km) -- the seam sits
-                         # where that lapse meets 55 K, 39,766 m, and the datum
-                         # resolves 0.4345 kg/m3 against the sheet's 0.45. Ceiling 200 km
-                         # (324 Pa of q); shellEdge 324 -> 240 km (#701).
-                         # Neptune's sheet states 0.45 kg/m^3 at its 1-bar level and
-                         # that IS what its own H 19.1-20.3 km implies at our g
-                         # (1e5 / (11.274 x 20000) = 0.443), so this row needed no
-                         # judgement -- the old 0.90 was simply wrong, and #700 could
-                         # only name it by hand because check_fact_air had no eyes for
-                         # a "Density at 1 bar" row. It now reads +1.4% and the datum
-                         # barometer says 1.015 bar.
+                         # #625: 72 K at 1 bar, 55 K at 0.1 bar, H as a RANGE (19.1-
+                         # 20.3 km); the datum resolves 0.4345 against the sheet's
+                         # 0.45, which its own H implies -- no judgement needed. The
+                         # old 0.90 was simply wrong (#700 named it by hand;
+                         # check_fact_air now has eyes for the row). Ceiling 200 km
+                         # (#701).
                          'composition': [{'gas': 'H2', 'fraction': 0.80},
                                          {'gas': 'He', 'fraction': 0.19},
                                          {'gas': 'CH4', 'fraction': 0.015}],
-                         # Wind (#772). neptunefact.html gives a bare range like Uranus's:
-                         # "0-580 m/s" -- no latitude structure, so the column is authored
-                         # and the belts come from the generator (#775).
-                         # 580 m/s is NOT authored anywhere, and that is a deliberate cap
-                         # under the sheet's ceiling -- which the guard allows (it only
-                         # refuses exceeding it; Earth's row does the same, 40 m/s at 11 km
-                         # rather than its sheet's 100). The reason is what the number costs
-                         # at this body's 1-bar datum: 580 m/s over 0.434 kg/m3 is 73 kPa of
-                         # dynamic pressure and Mach 1.01 on the 574 m/s sound speed this
-                         # mix gives at 72 K, i.e. the lift law sits in the middle of its
-                         # transonic blend (kTransonicMach 0.75 to kSupersonicMach 1.25),
-                         # and #716 has nothing capping an aero impulse -- the blow-up it
-                         # documents happened at 810 kPa. A row that starts a hull off at
-                         # Mach 1 in dense air is a physics statement the aero law has not
-                         # earned yet, so the fast row goes 300 m/s at 25 km: 6.1 kPa and
-                         # Mach 0.57, twice a Kerbin cruise and still subsonic. The deck
-                         # takes the range's low end, 120 m/s = 3.1 kPa, Mach 0.21.
-                         # The generator over this column asks for 6 belts per hemisphere
-                         # (Ro 0.056, Rhines scale 14.6 deg at 30 deg latitude on a 16.11 h
-                         # day), so 13 bands x 2 anchors = 26 rows -- under the loader's 64,
-                         # and the widest wind in that table is still the 300 m/s authored
-                         # here, because windGenerate scales belts by amp <= 1.
+                         # Wind (#772). neptunefact.html gives a bare "0-580 m/s", no
+                         # latitude structure, so the column is authored and the belts
+                         # come from the generator (#775). 580 m/s is NOT authored: it
+                         # would be 73 kPa and Mach 1.01 at the datum, landing the lift
+                         # law mid-transonic-blend while #716 caps nothing. The fast
+                         # row is 300 m/s at 25 km (Mach 0.57, subsonic); the deck
+                         # takes the range's low end. windGenerate scales belts by
+                         # amp <= 1, so the widest wind is still this row.
                          'wind': [{'alt': 0, 'east': 120.0, 'north': 0.0},
                                   {'alt': 25000, 'east': 300.0, 'north': 0.0}],
                          'wind_gen': 'rhines'}},
@@ -2755,40 +2315,17 @@ def build_base(verbose_air=False):
                                          [1.0, [0.85, 0.82, 0.78]]],
           'atmosphere': {'color': [0.70, 0.75, 0.85], 'thickness': 8000,
                          'power': 5.0, 'intensity': 0.3,
-                         # Pluto's air is AUTHORED now, not a painted haze (#700). Every
-                         # number below it is the sheet's own: "Surface Pressure: ~13
-                         # microbar", "Scale height: ~18 km lower atmosphere", "99% molecular
-                         # nitrogen, 0.5% methane". Its 0.05% CO has no entry in
-                         # atmo.h::GASES, so the two gases we CAN name are authored as
-                         # written and the trace is left out rather than folded into them.
-                         # Density is the one figure the sheet cannot hand us: a system file
-                         # the datum pressure below is this density's consequence (#739)
-                         # (#684) and it is derived -- 1.3 Pa / (0.62 x 18000) = 1.164e-4.
-                         # check_fact_air then weighs OUR p0 against the published 1.3 Pa
-                         # instead of printing "no column authored", and weighs the 18 km
-                         # scale height against its own row.
-                         # The trio (#686) closes on the sheet's numbers instead of against
-                         # them: 18 km of N2 at g 0.62 implies T0 = g H M / R = 37.5 K,
-                         # inside its published 24-38 K and 1.3% under its top.
-                         # The ceiling is 20 km, NOT the 30 km where the sheet says that 18 km
-                         # scale height stops applying: #682's band wants 10..1000 Pa of q on
-                         # a circular orbit just under the top, and this column gives ~14 Pa at
-                         # 20 km but ~8 Pa at 30 km -- under the floor, i.e. air that could
-                         # never push on anything a rail puts through it. The band gate
-                         # (utils/check_atmo_band.py) prints the row; measure, do not quote
-                         # this comment.
-                         # Nothing else moves: shellEdge = max(kMinShell 100 km, 1.2 x 20 km)
-                         # is the 100 km floor airless Pluto already had, so its rot frame,
-                         # SOI, spawn bands and atlas disk are what they were. What it gains is
-                         # flying beds, and 1.16e-4 of air 20 km up brakes about as hard as
-                         # nothing at all.
-                         # #625: the conversion that changes nothing, which is the
-                         # point -- the sheet's 1.3 Pa, its ~18 km and its warm-end 38 K
-                         # are already one consistent column (0.000115 kg/m3 resolved
-                         # against the 1.164e-4 this used to type). One isothermal level
-                         # at 38 K under a 20 km ceiling; its sheet's second scale-height
-                         # row ("~50 km above 30 km") is a mesosphere above this top and
-                         # is left unread rather than invented.
+                         # Pluto's air is AUTHORED, not a painted haze (#700), every
+                         # figure the sheet's own: ~13 microbar, ~18 km, 99% N2 /
+                         # 0.5% CH4 (its 0.05% CO has no atmo.h::GASES entry and is
+                         # left out rather than folded in). Density is derived from
+                         # the sheet's p0 (#739); the trio (#686) closes on the
+                         # sheet's own numbers -- the conversion that changes
+                         # nothing, which is the point.
+                         # Ceiling 20 km, NOT the sheet's 30 km: #682's band wants
+                         # 10..1000 Pa of q just under the top, and this column
+                         # drops under the floor at 30 km. Measure, do not quote
+                         # comments -- check_atmo_band.py prints the row.
                          'composition': [{'gas': 'N2', 'fraction': 0.99},
                                          {'gas': 'CH4', 'fraction': 0.005}]}}, False),
     ]
@@ -2818,15 +2355,13 @@ def build_base(verbose_air=False):
                                 surface=surface, seed=seed, has_sea=has_sea,
                                 rings=rings_by_name.get(name)))
     # The star's output is ONE authored number every body's flux derives from, so
-    # nothing internal can see it go wrong -- the #684/#686 meta-law again. Author it
-    # from a row the corpus DOES state: Earth's 'Solar irradiance 1361.0 W/m^2', read
-    # at Earth's own rail and inverted through solar.h's L = 4 pi R^2 sigma T^4.
-    # check_fact_surface() then weighs what that one temperature implies at every
-    # OTHER body against that body's own irradiance row: one authored number, eight
-    # published cross-checks. The KSP catalogue's Kerbol row (utils/ksp_bodies.csv:
-    # 4014.95 - 9621.2 K) disagrees with this by design -- that world's rail is no AU and
-    # its wiki "temperature" pair is a photosphere-to-corona range, not a surface (#687).
-    # gen_systems prints its own version of that disagreement instead of resolving it.
+    # nothing internal can see it go wrong (#684/#686 meta-law). Author it from a row
+    # the corpus DOES state -- Earth's 'Solar irradiance 1361.0 W/m^2', inverted
+    # through solar.h's L = 4 pi R^2 sigma T^4 -- and check_fact_surface() weighs
+    # that one temperature at every OTHER body against its own irradiance row: one
+    # authored number, eight published cross-checks. The KSP catalogue's Kerbol row
+    # disagrees by design (no AU rail, photosphere-to-corona temperatures, #687);
+    # gen_systems prints that disagreement instead of resolving it.
     earth = next(b for b in bodies if b['name'] == 'Earth')
     assert sheets['Earth']['irradiance'], 'no Earth irradiance row to fix the star by'
     a_earth = semimajor_axis(G * SUN_MASS, earth['inertial']['orb_ang_speed'])
@@ -3275,21 +2810,14 @@ def build_moon(m, parent_body=None, home_body=None, sat_sheets=None):
     # orientation (raan/omega) isn't in the fact sheets; epoch anomaly
     # spread stashed by main()'s add() (the Pluto/Charon lock reads it too)
     nu0 = m['nu0']
-    # SOIs are derived by the loader (soi_law hill + the nesting lift, which
-    # is what makes the tiniest moons landable).
-    # #144: every regular moon is tidally locked (the fact sheets' rotation
-    # column says "Synchronous"), so spin at the mean motion with the near
-    # side facing the parent at t=0: the longitude-0 point must sit at the
-    # ANTIPODE of the parent's position longitude (arg_peri + nu0 = nu0
-    # here), hence -pi. A uniform spin on an eccentric Kepler rail
-    # reproduces the first-order physical libration (~+-2e rad) for free.
-    # tilt_azimuth stays omitted: node-locked is exactly the Cassini state
-    # these moons sit in. The e < 0.1 gate keeps captured irregulars (Phoebe,
-    # Nereid, the retrograde swarms) unspun as before; Hyperion (e=0.12) is
-    # left unspun on purpose -- its rotation is chaotic, not synchronous. The
-    # Moon's 1.5 deg equator-to-orbit tilt is omitted (the fact sheet's
-    # 6.7 deg is referred to the ecliptic, not our rail; #143 covers
-    # real tilts once the moon rows carry them).
+    # SOIs are derived by the loader (soi_law hill + the nesting lift).
+    # #144: every regular moon is tidally locked ("Synchronous" in the sheets),
+    # so spin at the mean motion with the near side facing the parent at t=0 --
+    # the longitude-0 point sits at the ANTIPODE of the parent's longitude,
+    # hence -pi. A uniform spin on an eccentric rail reproduces the first-
+    # order physical libration for free. The e < 0.1 gate keeps captured
+    # irregulars unspun; Hyperion (e=0.12) is unspun on purpose -- its
+    # rotation is chaotic, not synchronous.
     sync = m['period_s'] and m['e'] is not None and m['e'] < 0.1
     data = dict(radius_m=radius_m, mass_kg=mass_kg, w=w,
                 e=m['e'], omega=0.0, i=m['i'], raan=0.0, nu0=nu0,
@@ -3822,21 +3350,14 @@ def load_asteroids(q, existing_names, verbose=True):
                          named=bool(row.get('number')
                                     or (name and not name[0].isdigit()))))
 
-    # The bottom rung of the ladder is CURATED, not a size threshold. With 419 rows the old
-    # "visited or 100 km across" rule let every mined 100+ km Kuiper object walk in -- 123 of
-    # 419, so the smallest file was 30% of the biggest and the ladder had no bottom rung left
-    # to climb. What makes a body stand in for its category is that the corpus already sorts
-    # them: `sections` ARE the categories, and the biggest member of a category is the one a
-    # player would name if asked for it. So the smallest variant is: every body a spacecraft
-    # has flown to, every dwarf planet, and the CATEGORY_DEPTH biggest members of each
-    # category. The deeper rungs stay what they were -- measured size or mass, then anything
-    # with a number or a name -- so the ladder reads ~50 / 210 / 291 / 419.
-    #
-    # LADDER_CATEGORIES is the sampling list, and it deliberately leaves out the sections that
-    # say where a row came from rather than what it is ('size_page') and the axis buckets that
-    # re-sort bodies already filed under another category ('coorbital_close' -- its members are
-    # in 'coorbital' too). Ranking is per category by radius, so a category's rank-1 body is
-    # inside every deeper cut and the tiers nest by construction.
+    # The bottom rung of the ladder is CURATED, not a size threshold: the old "visited or
+    # 100 km across" rule let 123 of 419 rows in and left the ladder no bottom rung to
+    # climb. The corpus already sorts -- `sections` ARE the categories, and a category's
+    # biggest member is the one a player would name. So the smallest variant is: every
+    # body flown to, every dwarf planet, and the CATEGORY_DEPTH biggest members of each
+    # category; deeper rungs stay measured size/mass. LADDER_CATEGORIES leaves out
+    # 'size_page' (provenance, not a population) and 'coorbital_close' (re-sorts bodies
+    # already in 'coorbital'); ranking is per category by radius, so the tiers nest.
     CATEGORY_DEPTH = 2
     LADDER_CATEGORIES = {'brightest', 'largest', 'massive', 'landmark', 'inclined',
                          'retrograde', 'fast_rot', 'slow_rot', 'comets', 'bright',
@@ -3958,22 +3479,17 @@ def fmt_km(m):
     return ('%.3g km' % (m / 1000.0)) if m >= 1000 else ('%.0f m' % m)
 
 
-# The comet roster, by MPC identity. Comets are deliberately NOT sampled by category the
-# way 419 asteroids are: the authorable pool is 17 rows (of 49 that state a size), and a
-# long-period rail can put a body most of the way to the universe bound or under the star it
-# orbits -- C/2006 P1 (McNaught) reaches 4,893 AU of the Sun's 6,684 AU SOI, and C/2011 W3
-# (Lovejoy) has a perihelion of 0.00448 AU against the Sun's own 0.00466 AU radius, i.e.
-# inside the star. Which of them fly is a design call, so it is written out rather than
-# derived from a size ranking.
+# The comet roster, by MPC identity. Comets are deliberately NOT sampled by category:
+# the authorable pool is 17 rows, and a long-period rail can put a body most of the way
+# to the universe bound or INSIDE the star it orbits (C/2011 W3's perihelion is under
+# the Sun's own radius). Which fly is a design call, so it is written out.
 #
-# Seven in the core file, one per kind of play (reports/comets2026_11_12): 29P, whose e
-# 0.043 makes it the only comet reachable without a transfer window; 252P, a 300 m rock to
-# land on; 67P, a nucleus both sized and weighed in the same table; 1P, retrograde at
-# i 162 deg, which is what makes a player care about inclination; C/1995 O1, a 30 km
-# destination at 10 AU rather than an absurd one; C/1965 S1, a sungrazer that passes at 2.2
-# solar radii; and C/1811 F1, the deepest thing the file places anywhere at the catalogue
-# epoch (254 AU, against Sedna's 91 AU -- Sedna reaches further at apoapsis but is not there
-# in 2000). The four flyby comets (9P, 19P, 81P, 103P) join the deeper rungs only.
+# Seven in the core file, one per kind of play (reports/comets2026_11_12): 29P (the
+# only one reachable without a transfer window), 252P (a 300 m rock to land on), 67P
+# (sized and weighed), 1P (retrograde at i 162 deg -- the inclination case),
+# C/1995 O1 (a 30 km destination at 10 AU), C/1965 S1 (a sungrazer at 2.2 solar
+# radii), C/1811 F1 (the deepest placement at catalogue epoch). The four flyby
+# comets join the deeper rungs only.
 COMET_CORE = frozenset({'1P', '29P', '67P', '252P', 'C/1995 O1', 'C/1965 S1', 'C/1811 F1'})
 COMET_DEEPER = frozenset({'9P', '19P', '81P', '103P'})
 
@@ -4292,18 +3808,13 @@ def emit(base_bodies, moons, pred, out_path, label, sheets, dry=False, asteroids
            # plane.
            'belts': [{'name': 'asteroid belt', 'inner': AU * 2.1, 'outer': AU * 3.3},
                      {'name': 'Kuiper belt', 'inner': AU * 30.0, 'outer': AU * 50.0}],
-           # Launch pads. The real sites live in ONE table --
-           # res/data/earth_launch_sites.json is a "world_buildings" fragment
-           # the loader merges (src/buildings.cpp) -- so a coordinate has one
-           # home instead of four copies, one per solar_system variant. The
-           # merged list's first VAB_LAUNCH_PAD is the game's default site, so
-           # the table's order is deliberate: Baikonur, and the airfields table
-           # joins AFTER it rather than ahead of it. The airfields fragment
-           # (res/data/earth_airfields.json, #1275) is not authored here: like
-           # the launch table it is data the generator only references, and
-           # tests/test_buildings.cpp counts both. The Venus fragment carries
-           # the air-relative cloud platform (src/buildingair.h); it is Venus's
-           # own default -- Earth's is untouched, the lookup is per body.
+           # Launch pads. The real sites live in ONE table -- a "world_buildings"
+           # fragment the loader merges (src/buildings.cpp) -- so a coordinate has
+           # one home instead of four copies. The table's order is deliberate: the
+           # first VAB_LAUNCH_PAD is the game's default site (Baikonur), and the
+           # airfields fragment (#1275) joins AFTER it. The Venus fragment carries
+           # the air-relative cloud platform (src/buildingair.h) -- Venus's own
+           # default; the lookup is per body.
            'world_buildings_files': ['res/data/earth_launch_sites.json',
                                      'res/data/earth_airfields.json',
                                      'res/data/venus_launch_sites.json'],
