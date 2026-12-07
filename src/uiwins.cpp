@@ -28,11 +28,9 @@ static void surfaceMapSize(ImGuiSizeCallbackData *d) {
         + (text + isp);        // caption row: cursor readout
 }
 
-/* A content-fit window has no height of its own, so imgui never runs the
-   size-constraint pass for it (AlwaysAutoResize) and an over-tall window gets no
-   scroll range: lower rows stay unreachable forever, --ui-click answers "not
-   found" for them. This is a MAXIMUM -- pair it with a bounded initial_size so
-   the cap bites and the overflow becomes a scrollbar (#116's one-way door). */
+/* A MAXIMUM on whatever size the window asks for, including a content fit: imgui
+   applies constraints after auto-fit, so this is what turns an over-tall window's
+   overflow into a scroll range instead of rows off the bottom (#116, #1395). */
 static void capToWorkArea(ImGuiSizeCallbackData *d) {
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     const float margin = ui::Manager::Get().margin.y;
@@ -49,9 +47,9 @@ const WinDef kWins[W_Count] = {
        the Windows panel cannot become a second menu. */
     [W_Settings] = {
         .name = "Settings", .label = "Settings",
-        /* Bounded height, not content-fit: content-fit makes the window taller
-           than the viewport with no scroll range, losing the DPI slider and
-           Save/Back (#116's one-way door). */
+        /* Bounded seed, not max_size: the frame stays 1000 tall however little it
+           holds. capToWorkArea keeps the overflow scrollable either way (#116's
+           one-way door; #1395 has the fit-up-to-a-ceiling form). */
         .opts = { .slot = ui::Slot::BottomCenter,
                   .initial_size = ImVec2(600.0f, 1000.0f),
                   .size_cb = &capToWorkArea, .closable = true,
@@ -70,11 +68,10 @@ const WinDef kWins[W_Count] = {
     },
     [W_Debug] = {
         .name = "Game Debug", .label = "Game Debug",
-        /* Content outgrew one screen (#1388): bounded size + capToWorkArea, like
-           Settings/Controls. Width is a real constraint too -- a bounded frame cuts
-           text and --ui-list does NOT flag the cut (#1391); 620 fits the widest
-           measured row. */
-        .opts = { .slot = ui::Slot::TopCenter, .initial_size = ImVec2(620.0f, 760.0f),
+        /* Content-fit up to 620x760 + the work area: a bounded seed left a dead
+           760px frame over the title/hub menus, and a cut width is not flagged by
+           --ui-list (#1391, #1395). Full-height rows need the wheel (#1388). */
+        .opts = { .slot = ui::Slot::TopCenter, .max_size = ImVec2(620.0f, 760.0f),
                   .size_cb = &capToWorkArea, .closable = true,
                   .default_open = false },
         // F1: diagnostics overlay AND dev-only options (save.h roots). In every

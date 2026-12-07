@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <imgui_internal.h> // ImGuiWindow, FindWindowByName
 
+#include <cassert>
 #include <cstddef>
 #include <float.h>
 #include <string>
@@ -36,6 +37,11 @@ struct Options {
 
     // Initial size on layout; (-1, -1) = fit to content.
     ImVec2 initial_size = ImVec2(-1.0f, -1.0f);
+
+    // Fit the frame to its content EVERY frame, clamped to this ceiling. A bounded
+    // initial_size stays that big however little it holds, and the empty half of it
+    // swallows clicks meant for whatever is behind the window (#1395).
+    ImVec2 max_size = ImVec2(-1.0f, -1.0f);
 
     // Fixed width in font-size units (tracks font/DPI); height auto-fits.
     float fixed_width = -1.0f;
@@ -227,6 +233,20 @@ static void FixedWidthCallback(ImGuiSizeCallbackData* d) {
         static_cast<float>(reinterpret_cast<std::size_t>(d->UserData));
 }
 
+// Size-constraint callback for max_size windows: clamp the content fit to the
+// ceiling (authored at reference DPI, like initial_size), then hand the window to
+// the table's own size_cb so it can still clamp to the viewport.
+static void FitCapCallback(ImGuiSizeCallbackData* d) {
+    const Options* o = static_cast<const Options*>(d->UserData);
+    if (o == nullptr)
+        return;
+    const float s = Manager::Get().seed_scale;
+    if (d->DesiredSize.x > o->max_size.x * s) d->DesiredSize.x = o->max_size.x * s;
+    if (d->DesiredSize.y > o->max_size.y * s) d->DesiredSize.y = o->max_size.y * s;
+    if (o->size_cb != nullptr)
+        o->size_cb(d);
+}
+
 // Draw a window with the wrapper's open state and layout. True if drawn.
 template <typename Body>
 bool Window(const char* name, const Options& o, Body&& body) {
@@ -245,6 +265,12 @@ bool Window(const char* name, const Options& o, Body&& body) {
     // fixed / fixed_width windows auto-fit every frame (user cannot resize).
     if (o.fixed || o.fixed_width > 0.0f)
         flags |= ImGuiWindowFlags_AlwaysAutoResize;
+    const bool fit_content =
+        !o.fixed && o.max_size.x > 0.0f && o.max_size.y > 0.0f;
+    if (fit_content)
+        flags |= ImGuiWindowFlags_AlwaysAutoResize;
+    // max_size owns the size every frame; a seed would only fight it.
+    assert(!(fit_content && o.initial_size.x > 0.0f && o.initial_size.y > 0.0f));
 
     // First layout of this generation -- or every frame for fixed windows.
     const bool relayout = o.fixed || st.applied_generation != m.generation;
@@ -293,11 +319,14 @@ bool Window(const char* name, const Options& o, Body&& body) {
             FixedWidthCallback,
             reinterpret_cast<void*>(
                 static_cast<std::size_t>(o.fixed_width * ImGui::GetFontSize())));
-    } else if (o.size_cb != nullptr) {
+    } else if (fit_content || o.size_cb != nullptr) {
         // Applied on initial size and on every user resize (size-constraint pass).
+        // FitCapCallback reads its ceiling through UserData, valid until Begin().
         ImGui::SetNextWindowSizeConstraints(
             ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX),
-            o.size_cb, o.size_cb_data);
+            fit_content ? &FitCapCallback : o.size_cb,
+            fit_content ? const_cast<void*>(reinterpret_cast<const void*>(&o))
+                        : o.size_cb_data);
     }
 
     bool* p_open = o.closable ? &st.open : nullptr;

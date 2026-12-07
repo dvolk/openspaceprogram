@@ -1,9 +1,8 @@
-# The aero block is ~200 px of content in a window that used to be content-fit, and a
-# content-fit window has no height of its own, so imgui runs no size-constraint pass for it and
-# -- far enough out -- no scroll range at all: the rows stop being bringable-back, and
-# --ui-click answers "not found" for a widget no player can see either (#116's one-way door,
-# which Settings and Controls already guard against). W_Debug now declares initial_size 520x760
-# + capToWorkArea. What matters to a pilot at a short viewport is that the rows sit behind a
+# The aero block is ~200 px of content in a window that used to be content-fit, and an
+# uncapped content fit has no height of its own, so far enough out its lower rows land off the
+# screen where no wheel can reach them and --ui-click answers "not found" for a widget no
+# player can see either (#116's one-way door, which Settings and Controls already guard
+# against). W_Debug caps itself instead: max_size 620x760 + capToWorkArea (#1395). What matters to a pilot at a short viewport is that the rows sit behind a
 # FOLD rather than a WALL, and that is what this pins.
 # MEASURED at 600 high (window rect 520x584, cap binding against a 584 work area, imgui
 # ScrollMaxY 111 -- six rows at 18 px): at rest 6 aero rows clip, y=591..695 against a client

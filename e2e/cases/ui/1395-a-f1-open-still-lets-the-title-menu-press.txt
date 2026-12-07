@@ -1,0 +1,21 @@
+# F1 (Game Debug) auto-fits its frame, so it cannot leave a dead region over the
+# title menu that eats a click meant for a button (#1395).
+#
+# Mutation that reddens it: give kWins[W_Debug] a bounded initial_size instead of
+# max_size. The frame goes back to 620x760 centered over the menu, and the click
+# prints `FAILED MISMATCH nothing was hovered at release`.
+#
+# No tolerance here: the bed is the uiclick verdict, not a rect -- run.py has no
+# [uilist] parser, so this file cannot say how tall the frame got (#1432).
+#
+# Blind to: the hub (Esc) menu, which the same frame used to cover. No case
+# reaches it with F1 open, and a title-only bed is cheaper to keep.
+NAME f1-open-still-lets-the-title-menu-press
+CLAIM With Game Debug open, a Title Menu button still takes the click.
+KIND invariant
+ARGS --no-paint --timeout 6
+ARGS --sim-press 1000,0,F1
+ARGS --ui-click 3000,"Title Menu/Quit game"
+EXPECT path="Title Menu/Quit game"
+CHECK any(r["ok"] and r.get("window") == "Title Menu" and r.get("label") == "Quit game" for r in uiclick)
+FORBID FAILED
