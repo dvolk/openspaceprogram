@@ -46,10 +46,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <numbers>
 #include <string>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "drag.h"
 #include "equirect.h"  // the east/north basis a wind row is authored in (#688)
@@ -3053,8 +3057,8 @@ static void test_unionArea() {
                "collinear polygon -> 0");
 
     /* The #1409 guard releases: a full walk and the no-polygons walk both leave the
-       flag clear, so the next walk does not assert. That is all this bed can see --
-       the nesting refusal itself has no pin, since the assert kills the binary. */
+       flag clear, so the next walk does not assert. The refusal itself needs a dead
+       child to see it -- test_unionNestRefusal(), right after this one. */
     CHECK_TRUE(!silhouetteWalkBusy(), "no walk in progress between walks");
     unionProjectedArea({ rect(0.0, 0.0, 1.0, 1.0) });
     CHECK_TRUE(!silhouetteWalkBusy(), "a finished walk releases the guard");
@@ -3094,6 +3098,35 @@ static void test_unionArea() {
         CHECK_REL(unionProjectedArea(stack), 4.0, 1e-12,
                    "a stack charges one face, not three");
     }
+}
+
+/* The nesting refusal in forEachSilhouetteSlab is an assert, so no in-process check can
+   see it: weigh it from outside, by re-execing this binary as a child that nests a walk
+   and confirming it died of SIGABRT (#1439). Delete the guard in src/drag.h -> red. */
+static void test_unionNestRefusal() {
+    printf("== nesting a silhouette walk: the guard refuses out of process ==\n");
+    pid_t kid = fork();
+    CHECK_TRUE(kid >= 0, "fork the nesting probe");
+    if(kid == 0) {
+        [[maybe_unused]] FILE *quiet = freopen("/dev/null", "w", stderr);
+        execl("/proc/self/exe", "test_drag", "--nest-probe", (char *)nullptr);
+        _exit(127);
+    }
+    int st = 0;
+    CHECK_TRUE(waitpid(kid, &st, 0) == kid, "wait for the nesting probe");
+    CHECK_TRUE(WIFSIGNALED(st) && WTERMSIG(st) == SIGABRT,
+               "a walk nested inside a walk aborts rather than corrupting the outer one");
+}
+
+static void runNestProbe() {
+    const std::vector<std::vector<glm::dvec2>> polys{ rect(0.0, 0.0, 1.0, 1.0) };
+    forEachSilhouetteSlab(polys, [&](double x0, double x1,
+                                     const std::vector<SilhouetteBand> &bands) {
+        (void)x0; (void)x1; (void)bands;
+        forEachSilhouetteSlab(polys, [](double, double,
+                                        const std::vector<SilhouetteBand> &) {});
+    });
+    _exit(0);  // reached only if the guard stopped refusing
 }
 
 /* silhouetteBill(polys, atts): which part each strip of the silhouette belongs to
@@ -4742,7 +4775,9 @@ static void test_wind_generate() {
     CHECK_TRUE(shifted, "so two bodies with one seed and one spin do not get one planet");
 }
 
-int main() {
+int main(int argc, char **argv) {
+    if(argc > 1 && std::strcmp(argv[1], "--nest-probe") == 0)
+        runNestProbe();
     test_density();
     printf("\n");
     test_densityTop();
@@ -4785,6 +4820,8 @@ int main() {
     test_zeroTolerance();
     printf("\n");
     test_unionArea();
+    printf("\n");
+    test_unionNestRefusal();
     printf("\n");
     test_silhouetteBill();
     printf("\n");
