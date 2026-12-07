@@ -156,6 +156,10 @@ RUNS_MAX = 4
 # them: they say how the PROCESS ran, not what the world did. Everything else --
 # every row, in order -- must match, which is the point of the keyword.
 RUNS_SKIP_RE = re.compile(r"^\[perf\]|startup took |bake_ms=|\bin [\d.]+ s of wall\b")
+# Cost columns that live INSIDE a world row (#1450): [surfmap]'s sweep_ms= and [porkchop]'s
+# sweep= are milliseconds the machine spent, printed beside relief= and elev_cache=. Only the
+# value is blanked -- a whole-line skip would drop the half worth comparing.
+RUNS_COST_RE = re.compile(r"\b(sweep_ms|sweep)=[-\d.]+")
 # How many differing line pairs one diagnostic prints; the count travels with them.
 RUNS_DIFF_MAX = 3
 # Truncation for echoed rows: a [grndlog] line runs past 300 characters.
@@ -3309,7 +3313,10 @@ def compare_runs(out1, out2):
     keep = lambda ln: not RUNS_SKIP_RE.search(ln)
     a = [ln for ln in out1.splitlines() if keep(ln)]
     b = [ln for ln in out2.splitlines() if keep(ln)]
-    diffs = [(i, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    # Compared with the cost fields blanked, echoed as printed (#1450): a diff a case has to
+    # read should show the numbers the game really printed, not the runner's placeholders.
+    diffs = [(i, x, y) for i, (x, y) in enumerate(zip(a, b))
+             if RUNS_COST_RE.sub(r"\1=-", x) != RUNS_COST_RE.sub(r"\1=-", y)]
     if len(a) != len(b):
         # A run that died early is exactly the disagreement this asks about, so the shortfall
         # is a difference like any other, with the missing line spelled out.
@@ -4188,6 +4195,29 @@ def self_test():
     n, diffs = compare_runs(real1, real1.splitlines()[0])
     if n != 2 or len(diffs) != 1 or "<run 2 has no line 2>" not in diffs[0][1] + diffs[0][2]:
         fails.append("a run that came back short is not a difference: %r" % (diffs,))
+    # #1450: a cost column inside a world row is the machine's day, not the world's. The
+    # value is blanked for the comparison and the row stays in it -- two honest runs print
+    # different sweep_ms=/sweep= while agreeing on every figure the case asked about.
+    surf_a = ('[surfmap] t=308.3s body="AltoFrio" 256x128 map=temperature level=ground '
+              'elev_cache=miss relief=[-528 2201 0.00 -14.31] temp_mean4=238.51 '
+              'sweep_ms=29.6')
+    surf_b = surf_a.replace("sweep_ms=29.6", "sweep_ms=61.2")
+    n, diffs = compare_runs(surf_a, surf_b)
+    if n != 1 or diffs:
+        fails.append("a [surfmap] run pair differing only in sweep_ms was reported "
+                     "different: %r" % (diffs,))
+    pork_a = ('[porkchop] t=3.1s target="Mun" 40x40 dv_min=1144.16 m/s '
+              'tof_min=85576.3 s sweep=74.7 ms')
+    n, diffs = compare_runs(pork_a, pork_a.replace("sweep=74.7", "sweep=188.4"))
+    if n != 1 or diffs:
+        fails.append("a [porkchop] run pair differing only in sweep= was reported "
+                     "different: %r" % (diffs,))
+    # And the row is not being skipped: a real column on the same line still has to be
+    # named, with the numbers the game printed rather than the blanked ones.
+    n, diffs = compare_runs(surf_a, surf_a.replace("temp_mean4=238.51", "temp_mean4=240.00"))
+    if n != 1 or len(diffs) != 1 or "238.51" not in diffs[0][1] or "240.00" not in diffs[0][2]:
+        fails.append("a [surfmap] temp_mean4 disagreement hidden behind the cost blank: "
+                     "%r" % (diffs,))
     # An expected red: the case's own failure lines stay visible, marked with the issue, and
     # the diag becomes note-only so notes_only() keeps telling the truth.
     ok, marked = known_red_verdict("#1216", ["EXPECT missing: [x] hull settled",
@@ -5078,7 +5108,10 @@ def self_test():
           "carrying -nan reads as None instead of a float that compares false to "
           "every CHECK that touches it; no row reader in the table keeps a "
           "newline-capable separator, and a [powerlog] row whose write split "
-          "mid-line is refused instead of finished on the next line (#1451)")
+          "mid-line is refused instead of finished on the next line (#1451); a "
+          "RUNS pair whose only difference is a cost column (sweep_ms=, sweep=) "
+          "agrees, while a real column on that same row still names both printed "
+          "figures (#1450)")
     return 0
 
 
