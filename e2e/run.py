@@ -214,12 +214,12 @@ ASCENT_RE = rowRE(
     r"(?:\s+accel=([-\d.e+]+) m/s2\s+g=([-\d.e+]+) m/s2)?"
     r"\s+why=\"([^\"]*)\""
     # The ascent profile the autopilot flies by (#675). APPENDED after why=, never
-    # inserted mid-line: CHECKs read these rows by group ORDER. Optional whole, so
-    # a pre-#675 row still parses and a CHECK that wants a reading fails loudly.
-    r"(?:\s+alt_asl=([-\d.e+]+) m\s+v_orb=([-\d.e+]+) m/s\s+q=([-\d.e+]+) Pa\s+"
+    # inserted mid-line: CHECKs read these rows by group ORDER. Mandatory: tick.cpp's one
+    # printf emits all nine columns on every row, so a row without them is a lost column.
+    r"\s+alt_asl=([-\d.e+]+) m\s+v_orb=([-\d.e+]+) m/s\s+q=([-\d.e+]+) Pa\s+"
     r"(?:gamma=([-\d.e+]+) deg|gamma=-)"
     r"\s+dv=([-\d.e+]+) m/s\s+grav=([-\d.e+]+) m/s\s+drag=([-\d.e+]+) m/s"
-    r"\s+steer=([-\d.e+]+) m/s\s+burns=(\d+))?"
+    r"\s+steer=([-\d.e+]+) m/s\s+burns=(\d+)"
 )
 
 MAP_RE = re.compile(
@@ -479,22 +479,20 @@ ATT_RE = rowRE(
     r"w=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]\s+"
     r"\|w\|=([-\d.]+) rad/s"
     # #1056: WHICH model wrote the row -- 0 Bullet integrated it, 1 it coasted on its
-    # conic, 2 it is a frozen park (pose pinned to the node, rate left over from the
-    # world it left). Optional, so the pre-marker grammar still parses and a case that
-    # does not care reads None.
-    r"(?:\s+railed=(\d))?"
+    # conic, 2 it is a frozen park (pose pinned to the node, rate left over from the world
+    # it left). Mandatory: vehicle.cpp prints it on every row, so a row without it is a bug.
+    r"\s+railed=(\d)"
 )
 EVA_RE = rowRE(
     r"\[evalog\]\s+t=([\d.]+)s\s+mode=(\w+)\s+grounded=(\d)\s+"
     r"pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"face=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+alt=([-\d.]+) m"
-    r"(?:\s+viewyaw=([-\d.]+))?(?:\s+rcs=(\d+))?(?:\s+mass=([-\d.]+)kg)?"
-    # #1073: the grabbed ladder part's uid (0 = not on a ladder). Optional, so
-    # the pre-ladder grammar still parses.
-    r"(?:\s+ladder=(\d+))?"
+    # Mandatory from viewyaw= through ladder=: tick.cpp's single printf emits all four on
+    # every row, so a row missing one is the printer losing a column, not an older log.
+    r"\s+viewyaw=([-\d.]+)\s+rcs=(\d+)\s+mass=([-\d.]+)kg\s+ladder=(\d+)"
     # #1158: how far off the grabbed ladder's line the body actually hangs, along
-    # the ladder's out normal (ladder rows only). Optional, same reason.
+    # the ladder's out normal. Optional because only ladder rows print it at all.
     r"(?:\s+hangoff=([-\d.]+) m)?"
 )
 # --leg-log (#1158): one row per suspension element -- a gear wheel or a leg footpad -- and
@@ -812,8 +810,8 @@ CAM_RE = rowRE(
     r"aim=(?:\[([-+\d.]+) ([-+\d.]+)\]|-)\s+"
     r"pin=(hi|lo|-)\s+rmb=(\d)\s+mmb=(\d)\s+cap=(\d)"
     # #1069: fov (deg) -- the frustum angle, so the flight scroll (events.cpp) is pinnable.
-    # Optional: a log written before the field existed still parses.
-    r"(?:\s+fov=([-\d.]+))?"
+    # Mandatory: render.cpp prints it on every row.
+    r"\s+fov=([-\d.]+)"
 )
 TERRAIN_RE = re.compile(
     r"\[terrain\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+patches=(\d+)\s+"
@@ -4242,11 +4240,13 @@ def self_test():
     # #894 moved [ascent]'s missing numbers onto the dash, which flips this row's half of the
     # #408 question: a nan there is now a row nobody can read, so it must be NAMED. Both rows
     # pin all four arms -- a typo in one alternative is invisible in a single-shape sample.
+    prof_tail = (' alt_asl=129.8 m v_orb=35.50 m/s q=0.0 Pa gamma=87.50 deg'
+                 ' dv=1128.5 m/s grav=188.6 m/s drag=0.0 m/s steer=12.4 m/s burns=1')
     asc_num = ('[ascent] t=32.3s phase=pad lever=1.00 pitch=87.5 deg peri_asl=-250000 m '
                'apo_asl=129.753 m inc_eq=0.286474 deg node_r=1.2e+05 m accel=18.08 m/s2 '
-               'g=2.69 m/s2 why=""')
+               'g=2.69 m/s2 why=""' + prof_tail)
     asc_dash = ('[ascent] t=32.3s phase=pad lever=1.00 pitch=87.5 deg peri_asl=- '
-                'apo_asl=- inc_eq=- node_r=- accel=18.08 m/s2 g=2.69 m/s2 why=""')
+                'apo_asl=- inc_eq=- node_r=- accel=18.08 m/s2 g=2.69 m/s2 why=""' + prof_tail)
     for tag, ln, want in (("all-numeric", asc_num,
                            (-250000.0, 129.753, 0.286474, 120000.0)),
                           ("all-dashed", asc_dash, (None, None, None, None))):
@@ -4255,12 +4255,10 @@ def self_test():
         if got != list(want):
             fails.append("the %s [ascent] line parsed as %r, expected %r"
                          % (tag, got, want))
-    # #675 appended the ascent profile after why=. Pinned here because the tail is what every
-    # future flight CHECK walks: a full row, a dashed gamma, and -- the one that catches a
-    # regression in the OTHER direction -- that pre-#675 rows report NO profile, not zeros.
-    asc_prof = (asc_num + ' alt_asl=129.8 m v_orb=35.50 m/s q=0.0 Pa'
-                ' gamma=87.50 deg dv=1128.5 m/s grav=188.6 m/s drag=0.0 m/s'
-                ' steer=12.4 m/s burns=1')
+    # #675 appended the ascent profile after why=, and every flight CHECK walks it: a full
+    # row, a dashed gamma, and a row missing the whole profile -- now a refusal rather
+    # than "fields are None", since tick.cpp emits nine columns in one printf.
+    asc_prof = asc_num
     got = parse_ascent(asc_prof)
     want = (129.8, 35.5, 0.0, 87.5, 1128.5, 188.6, 0.0, 12.4, 1)
     if len(got) != 1 or tuple(got[0][k] for k in ("alt_asl", "v_orb", "q", "gamma",
@@ -4270,13 +4268,12 @@ def self_test():
     got = parse_ascent(asc_prof.replace("gamma=87.50 deg", "gamma=-"))
     if len(got) != 1 or got[0]["gamma"] is not None or got[0]["alt_asl"] != 129.8:
         fails.append("a [ascent] row carrying gamma=- parsed as %r" % (got,))
-    for tag, ln in (("all-numeric", asc_num), ("all-dashed", asc_dash)):
-        got = parse_ascent(ln)
-        if len(got) != 1 or any(got[0][k] is not None for k in
-                                ("alt_asl", "v_orb", "q", "gamma", "dv_exp", "grav",
-                                 "drag", "steer", "burns")):
-            fails.append("the %s [ascent] line reported a #675 profile it does not "
-                         "carry: %r" % (tag, got))
+    for tailless in (asc_num.replace(prof_tail, ""), asc_dash.replace(prof_tail, "")):
+        got = parse_ascent(tailless)
+        if got:
+            fails.append("an [ascent] row missing #675's whole profile parsed as %r" % got)
+        if dropped_unreadable_rows(ASCENT_RE, [tailless]) != [tailless]:
+            fails.append("an [ascent] row missing the profile was not named as unread")
     for was, now in (("peri_asl=-250000 m", "peri_asl=nan m"),
                      ("apo_asl=129.753 m", "apo_asl=nan m"),
                      ("inc_eq=0.286474 deg", "inc_eq=nan deg"),
@@ -4286,8 +4283,8 @@ def self_test():
             fails.append("ASCENT_RE still parses a [ascent] line carrying %s" % now)
         if dropped_nonfinite_rows(ASCENT_RE, [bad]) != [bad]:
             fails.append("an [ascent] row carrying %s was not named as dropped" % now)
-    # #1390 overturns the choice this block used to pin: a blow-up inside the tail degraded the
-    # row to "no profile", which is what a launch that never armed the profile prints. Refused
+    # #1390 overturns the choice this block used to pin: a blow-up inside the tail degraded
+    # the row to "no profile", which is how a row with no profile at all read too. Refused
     # now, and #408's dropped-row report has to say so.
     for was, now in (("q=0.0 Pa", "q=nan Pa"), ("grav=188.6 m/s", "grav=-inf m/s"),
                      ("burns=1", "burns=nan")):
@@ -4339,23 +4336,25 @@ def self_test():
     if any(dashed[0][k] is None for k in ("q", "mach", "watts")):
         fails.append("the dashed-angle [surface] item lost its own figures: %r" % (dashed[0],))
 
-    # #1056: [attlog] grew a railed= column saying WHICH model produced the row. Both
-    # spellings parse: a case wants to read the marker, and older cases print none.
+    # #1056: [attlog] grew a railed= column saying WHICH model produced the row (2 is a
+    # frozen park, whose row prints a rate nothing is spending). Mandatory since #1390: the
+    # printer writes it on every row, so a row without it is a lost column, not a shape.
     att_row = ('[attlog] t=85.000s nose=[+1.0000 -0.0000 +0.0000] '
                'right=[+0.0000 +1.0000 -0.0000] up=[-0.0000 +0.0000 +1.0000] '
                'w=[-0.0001 +0.0003 +0.0001] |w|=0.0003 rad/s railed=1')
     marked = parse_att(att_row)
     if len(marked) != 1 or marked[0]["railed"] != 1:
         fails.append("an [attlog] row carrying railed=1 parsed as %r" % (marked,))
-    # 2 is a frozen park, whose row prints a rate nothing is spending.
     frozen = parse_att(att_row.replace("railed=1", "railed=2"))
     if len(frozen) != 1 or frozen[0]["railed"] != 2:
         fails.append("an [attlog] row carrying railed=2 parsed as %r" % (frozen,))
-    unmarked = parse_att(att_row.replace(" railed=1", ""))
-    if len(unmarked) != 1 or unmarked[0]["railed"] is not None \
-            or abs(unmarked[0]["wnorm"] - 0.0003) > 1e-12:
-        fails.append("an [attlog] row WITHOUT railed= parsed as %r; the column is "
-                     "optional, not part of the row" % (unmarked,))
+    unmarked = att_row.replace(" railed=1", "")
+    if parse_att(unmarked):
+        fails.append("an [attlog] row WITHOUT railed= parsed as %r; the column is on every "
+                     "row the game prints, so losing it is a refusal, not a None"
+                     % parse_att(unmarked))
+    if dropped_unreadable_rows(ATT_RE, [unmarked]) != [unmarked]:
+        fails.append("an [attlog] row missing railed= was not named as unread")
 
     # #870: a hull resting on a world that does not turn has no conic prograde and no plane
     # normal, so both files print "-". The parse must answer None -- so a case can pin
@@ -4488,11 +4487,12 @@ def self_test():
         ("ATT_RE", ATT_RE, '[attlog] t=3.083s nose=[+0.0050 +0.0050 +1.0000] '
          'right=[-0.0015 +1.0000 -0.0050] up=[-1.0000 -0.0014 +0.0050] '
          'w=[+0.0000 +0.0000 -0.0000] |w|=0.0000 rad/s railed=0',
-         [("railed=0", "railed=-nan"), ("railed=0", "railed=abc")]),
+         [("railed=0", "railed=-nan"), ("railed=0", "railed=abc"), ("railed=0", "")]),
         ("EVA_RE", EVA_RE, '[evalog] t=0.0s mode=space grounded=0 pos=[3001.2 3001.2 600245.5] '
          'vel=[0.00 -0.00 -0.16] face=[-1.000 -0.005 0.005] alt=5.41 m viewyaw=0.000 '
          'rcs=0 mass=97.050kg ladder=0',
-         [("ladder=0", "ladder=-nan"), ("ladder=0", "ladder=abc")]),
+         [("ladder=0", "ladder=-nan"), ("ladder=0", "ladder=abc"),
+          (" ladder=0", "")]),
         ("GEAR_RE", GEAR_RE, '[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
          'bearing=0 refused=no_host',
          [("refused=no_host", "refused=-nan")]),
@@ -4502,7 +4502,7 @@ def self_test():
          'pole=+0.0 deg spin=- lon=- ax1=+90.0 deg gf=+1.000 camh=-0.0 m hi=+0.80608 rad '
          'lo=-1.52000 rad pan=[+0.00000 +0.00000] aim=[-0.0 +0.0] pin=- rmb=0 mmb=0 cap=0 '
          'fov=60.0',
-         [("fov=60.0", "fov=-nan"), ("fov=60.0", "fov=abc")]),
+         [("fov=60.0", "fov=-nan"), ("fov=60.0", "fov=abc"), ("fov=60.0", "")]),
         ("PORKCHOP_RE", PORKCHOP_RE, '[porkchop] t=3.1s target="Mun" 40x40 dep=[0,138984]s '
          'tof=[60,416952]s dv_min=1144.16 m/s dv_hi=4203.06 m/s t_dep_min=32073.2 s '
          'tof_min=85576.3 s sweep=74.7 ms',
@@ -4522,7 +4522,9 @@ def self_test():
             continue
         for was, miss in plants:
             if rx.match(clean.replace(was, miss, 1)) is not None:
-                fails.append("%s still parsed a row carrying %s" % (name, miss))
+                fails.append("%s still parsed a row %s"
+                             % (name, "with %r deleted" % was if not miss
+                                else "carrying %r" % miss))
         if rx.match(clean + " NewestColumn=1.0") is not None:
             fails.append("%s swallowed a column it does not read" % name)
     # #1449: a guarded parser that could not read a row has to say so, and say WHICH kind.
@@ -4962,7 +4964,7 @@ def self_test():
           "[ascent]'s dashed fields parsed as None while its nan row is named too; "
           "[surface]'s dashed angle parsed as an absence that keeps its row and the "
           "other figures on it; [attlog]'s railed= column read as the model that "
-          "produced the row, and its absence read as absence; "
+          "produced the row, and a row that lost that column refused and named; "
           "every world-scoped row stamped with the vessel that was active when it "
           "printed, in line order, and [mass]'s own ship= kept; a scripted UI action "
           "the game never reported, and a FAILED line with no EXPECT behind it, both "
