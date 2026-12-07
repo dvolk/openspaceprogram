@@ -57,7 +57,11 @@ e2e/run.py today, and every one is silent until the file it aims at changes shap
 point the comment describes a different line than the author saw. What gets named is the dead
 anchor and the file it was aimed at; fixing it means naming the symbol instead, which is what
 the comment should have said anyway. Only live code is scanned: docs/ and reports/ are dated
-prose, and a snapshot whose numbers have gone stale is still the snapshot (QWEN.md).
+prose, and a snapshot whose numbers have gone stale is still the snapshot (QWEN.md). Vendored
+names (VENDORED_CITES) are weighed against the submodule copy under middleware/ when it is
+checked out; on the lint runner, which fetches none of it, those cites are reported as
+unweighed rather than dead -- a runner that cannot see a file has no evidence about it, and 16
+honest cites into imgui once turned that into a red CI that no local run could reproduce.
 
 The secret gate is a hairwire, not an audit: credential SHAPES (a labelled assignment, a
 key block, a provider token shape, an env assignment whose name says secret) so the thing
@@ -291,11 +295,23 @@ def line_count(path):
     return n
 
 
+# Vendored names our comments cite, resolved from middleware/ on disk. A CI checkout fetches
+# none of the middleware, so on the runner a cite into one of these is unverifiable rather than
+# dead; a new such cite reddens CI with this list named in its message, and joins it here.
+VENDORED_CITES = ("ObjFileParser.cpp", "btCompoundShape.cpp", "imgui.cpp",
+                  "imgui_impl_sdl3.cpp", "imgui_widgets.cpp", "implot.cpp",
+                  "implot_items.cpp")
+
+
 def cite_index(files):
     """basename -> paths. Ours from the index; vendored names from middleware/ on disk, so a
     cite into imgui is weighed against the copy the build actually uses rather than called
     unknown. A name cited twice under middleware keeps every copy: the cite passes if any of
-    them is long enough, which is the loosest reading that still catches a dead anchor."""
+    them is long enough, which is the loosest reading that still catches a dead anchor.
+
+    Returns (by_name, unweighed): unweighed lists the VENDORED_CITES names the disk walk did not
+    supply, which is all of them on a runner that fetched no submodules (the lint runner fetches
+    nothing -- 590 MB for a gate that compiles nothing)."""
     by_name = {}
     for path in files:
         by_name.setdefault(os.path.basename(path), []).append(path)
@@ -303,7 +319,7 @@ def cite_index(files):
         for root, _dirs, names in os.walk("middleware"):
             for name in names:
                 by_name.setdefault(name, []).append(os.path.join(root, name))
-    return by_name
+    return by_name, tuple(n for n in VENDORED_CITES if n not in by_name)
 
 
 def cite_applies(path):
@@ -314,7 +330,7 @@ def cite_applies(path):
         and path.endswith((".cpp", ".h", ".hpp", ".py")))
 
 
-def cite_findings(text, by_name):
+def cite_findings(text, by_name, unweighed=()):
     """(line, cite, why) for `name.ext:NNNN` cites that no longer land.
 
     Only the first number of a range is weighed -- `tick.cpp:308/:328`, `guidance.cpp:336-339`
@@ -322,7 +338,11 @@ def cite_findings(text, by_name):
     file fails on the first number too. A name that is nowhere is a finding: a renamed file
     leaves every cite to it dangling, which is worse than a stale number and just as silent.
     docs/ and reports/ are out of scope on purpose -- those are dated prose, not live anchors.
-    """
+
+    A name in `unweighed` is the one case where the runner has NO evidence: the file is vendored
+    and its submodule was not checked out here, so the anchor can be neither live nor dead. Skip
+    it and let the summary say which names went unweighed; every other unknown name stays a
+    finding, so a typo of one of OUR files is still caught on the runner."""
     hits = [(m.group(1), int(m.group(2)), m.start()) for m in CITE_RE.finditer(text)]
     if not hits:
         return []
@@ -331,8 +351,12 @@ def cite_findings(text, by_name):
     for name, num, pos in hits:
         cands = by_name.get(name)
         if not cands:
-            out.append((bisect.bisect_right(starts, pos), "%s:%d" % (name, num),
-                        "no tracked file named " + name))
+            if name in unweighed:
+                continue
+            why = "no tracked file named " + name
+            if unweighed:
+                why += " -- vendored? name it in VENDORED_CITES, utils/ci_lint.py"
+            out.append((bisect.bisect_right(starts, pos), "%s:%d" % (name, num), why))
         elif max(line_count(p) for p in cands) < num:
             out.append((bisect.bisect_right(starts, pos), "%s:%d" % (name, num),
                         "%s has %d lines" % (cands[0], max(line_count(p) for p in cands))))
@@ -357,7 +381,7 @@ def json_error(text):
     return None
 
 
-def scan_file(path, text, finds, by_name=None):
+def scan_file(path, text, finds, by_name=None, unweighed=()):
     """The content gates over one already-read file.
 
     Split out of the loop so --self-test can pin the WIRING, not just the predicates: the
@@ -376,7 +400,8 @@ def scan_file(path, text, finds, by_name=None):
     for rule, line in secret_findings(text):
         finds["secret"].append("secret: %s:%d %s" % (name, line, rule))
     if cite_applies(path):
-        for line, cite, why in cite_findings(text, by_name if by_name is not None else {}):
+        for line, cite, why in cite_findings(text, by_name if by_name is not None else {},
+                                             unweighed):
             finds["cite"].append("cite: %s:%d %s -> %s" % (name, line, cite, why))
 
 
@@ -397,7 +422,7 @@ def run_gates():
     """finds maps gate -> list of printable findings."""
     files, submodules = tracked_files()
     finds = {gate: [] for gate in GATES}
-    by_name = cite_index(files)
+    by_name, unweighed = cite_index(files)
 
     for path in files:
         try:
@@ -425,9 +450,9 @@ def run_gates():
                                      % show_path(path))
             continue
 
-        scan_file(path, text, finds, by_name)
+        scan_file(path, text, finds, by_name, unweighed)
 
-    return finds, len(files), len(submodules)
+    return finds, len(files), len(submodules), unweighed
 
 
 def self_test():
@@ -540,6 +565,20 @@ def self_test():
         bad.append("cite gate missed an anchor past the end of its file")
     if cite_findings("see probe.cp" + "p:2\n", probe):
         bad.append("cite gate fired on an anchor inside its file")
+    # The vendored rule, in both directions: on a runner with no submodules the name is
+    # unweighable and must not be called dead, and with nothing unweighed the same cite IS a
+    # finding. A vendored name that is present gets its anchor weighed either way.
+    vend = "probe.cp" + "p"
+    if cite_findings("see " + vend + ":99999\n", {}, (vend,)):
+        bad.append("cite gate called a vendored name dead on a runner without submodules")
+    if len(cite_findings("see " + vend + ":99999\n", {}, ())) != 1:
+        bad.append("cite gate stopped naming an unknown file while weighing everything")
+    if len(cite_findings("see " + vend + ":99999\n", probe, (vend,))) != 1:
+        bad.append("a vendored name that IS on disk stopped having its anchor weighed")
+    f = cite_findings("see nowhere.cp" + "p:12\n", {}, (vend,))
+    if len(f) != 1 or "VENDORED_CITES" not in f[0][2]:
+        bad.append("an unknown name on a no-submodule runner is not pointed at the list "
+                   "that would excuse it: %r" % (f,))
 
     # Index parsing: gitlinks out (by mode, not by open() failing), a conflicted path once
     # rather than once per stage, and names that contain a tab or non-ASCII intact.
@@ -624,7 +663,12 @@ def main():
     if top:
         os.chdir(top)
 
-    finds, nfiles, nsub = run_gates()
+    finds, nfiles, nsub, unweighed = run_gates()
+    if unweighed:
+        # Say what the runner could NOT weigh, so a green lint is not mistaken for "every
+        # anchor was checked". This is the state of any checkout without submodules.
+        print("ci_lint: %d vendored cite names unweighed (no submodule checkout): %s"
+              % (len(unweighed), " ".join(unweighed)))
     # Hygiene is capped because it is the one gate that can produce hundreds of lines of
     # near-duplicates. Size, json, secret and unread are capped far above what we ever see
     # so the reason a build broke is never cut off -- a global cap once buried the one
