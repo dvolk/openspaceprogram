@@ -164,6 +164,30 @@ RUNS_ECHO_CHARS = 160
 GUARD_PLAIN = {}  # guarded pattern -> the same pattern minus the tail, for #1449's naming
 
 
+def rowSrc(*parts):
+    """Rewrite a row regex so its separators cannot cross a newline. They are a space-or-tab
+    class here, never the whitespace class, which also eats a newline: a row could take its
+    tail from the NEXT line (an interleaved or truncated write) and rowRE's guard would then
+    be checking that other line (#1451). The rewrite is mechanical and safe because the game
+    never emits a tab."""
+    src = re.sub(r"\\s([*+])", lambda m: "[ \\t]" + m.group(1), "".join(parts))
+    # The rewrite IS the claim, so check it: a `\s?` or `[\s]` added later would reintroduce
+    # the newline hole with nothing else saying so. 326 such separators were live across the
+    # parsers that compiled straight from re.compile.
+    if re.search(r"(?<!\\)\\s", src):
+        raise ValueError("rowRE: a newline-capable separator survived the rewrite")
+    return src
+
+
+def rowPat(*parts):
+    """A row reader with rowSrc's separator rewrite and NO tail guard (#1451). Every parser in
+    ROW_PARSERS compiles through this or rowRE: a raw re.compile is how a truncated line stayed
+    a whole row with its last columns lifted off the next line. The guard waits until a tag's
+    other shapes -- the ones its parser deliberately skips, like [force]'s per-vector rows or
+    [porkchop]'s no-solution line -- have arms of their own."""
+    return re.compile(rowSrc(*parts))
+
+
 def rowRE(*parts):
     """Compile a row reader that refuses a row rather than reading half of it (#1390). The
     columns are optional, so a malformed value only stops its OWN group matching and the match
@@ -174,16 +198,9 @@ def rowRE(*parts):
     inf or nan. Group numbers are unaffected (the tail captures nothing) and a new column has to
     join its pattern in the same commit that prints it. A shape whose printer emits columns the
     parser does not know yet ([surfmap], [porkchop]) must not take this until those columns are
-    IN the pattern, or every real row of it drops.
-
-    Separators here are a space-or-tab class, never the whitespace class, which also eats a
-    newline: a row could take its tail from the NEXT line (an interleaved or truncated write)
-    and the guard would check that line."""
-    src = re.sub(r"\\s([*+])", lambda m: "[ \\t]" + m.group(1), "".join(parts))
-    # The rewrite IS the claim, so check it: a `\s?` or `[\s]` added to a guarded pattern later
-    # would reintroduce the newline hole with nothing else saying so.
-    if re.search(r"(?<!\\)\\s", src):
-        raise ValueError("rowRE: a newline-capable separator survived the rewrite")
+    IN the pattern, or every real row of it drops. GUARD_PLAIN keeps the unlookahead'd form so
+    a refused row can be told from a row this file has no shape for at all."""
+    src = rowSrc(*parts)
     rx = re.compile(src + r"(?![^\n]*\S)")
     GUARD_PLAIN[rx] = re.compile(src)
     return rx
@@ -231,7 +248,7 @@ ASCENT_RE = rowRE(
     r"\s+steer=([-\d.e+]+) m/s\s+burns=(\d+)"
 )
 
-MAP_RE = re.compile(
+MAP_RE = rowPat(
     r"\[mapdump\]\s+t=([\d.]+)s\s+slot=(\w+)\s+"
     r"n=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
     r"e1=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
@@ -240,14 +257,14 @@ MAP_RE = re.compile(
     # Optional so a dump without them still parses.
     r"(?:\s+an=(\S+)\s+dn=(\S+))?"
 )
-DBG_RE = re.compile(
+DBG_RE = rowPat(
     r"\[dbg\]\s+t=([\d.]+)s\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"alt=([-\d.]+) m\s+vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+\|v\|=([-\d.]+) m/s"
 )
 # --dbg-log's orbital buildings (src/tick.cpp): each driven pose in the body's
 # inertial frame, so a CHECK can pin that a station actually propagates (r stays
 # on its conic, pos advances) rather than sitting still.
-BLDG_RE = re.compile(
+BLDG_RE = rowPat(
     r"\[bldg\]\s+t=([\d.]+)s\s+id=(\S+)\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"r=([-\d.]+) m\s+live=(\d)"
 )
@@ -255,7 +272,7 @@ BLDG_RE = re.compile(
 # geometry, so this is the only witness a marker exists. pts=0 on an air platform is
 # the feature (no conic to draw); pos vs anchor differ only by placement pose, so
 # their distance catches a marker frozen at placement; drawn says a window drew it.
-MAPBLDG_RE = re.compile(
+MAPBLDG_RE = rowPat(
     r"\[mapbldg\]\s+t=([\d.]+)s\s+focus=(\S+)\s+id=(\S+)\s+kind=(\w+)\s+"
     r"r=([-\d.]+)\s+pts=(\d+)\s+peri_r=([-\d.]+)\s+gate_r=([-\d.]+)\s+"
     r"pos=([-\d.]+),([-\d.]+),([-\d.]+)\s+anchor=(none|[-\d.]+,[-\d.]+,[-\d.]+)\s+"
@@ -265,7 +282,7 @@ MAPBLDG_RE = re.compile(
 # overlay drew, in the RENDER frame, plus the dihedral between them and the
 # prograde / normal flight markers as placed, so a marker that leaves the plane
 # it belongs on fails a CHECK instead of only looking wrong.
-PLANE_RE = re.compile(
+PLANE_RE = rowPat(
     r"\[planelog\]\s+t=([\d.]+)s\s+frame=(\w+)\s+plane=(\w+)\s+inc=([-\d.]+)\s+deg\s+"
     r"n_orb=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
     r"n_ref=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
@@ -297,7 +314,7 @@ XFER_RE = rowRE(
 # were placed FROM (#873). Billboards in a 3D pass leave no other witness that a
 # target of a given KIND reached that code; tgt_v is the target's speed in the
 # shared inertial frame, so a CHECK can test the NUMBER against its own conic.
-RELVEL_RE = re.compile(
+RELVEL_RE = rowPat(
     r"\[relvel\]\s+t=([\d.]+)s\s+target=\"([^\"]*)\"\s+kind=(\w+)\s+"
     r"rel_spd=([-\d.e+]+) m/s\s+tgt_v=([-\d.e+]+) m/s\s+"
     r"rel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]"
@@ -306,7 +323,7 @@ RELVEL_RE = re.compile(
 # (#1145) -- a billboard leaves no other face. r_f is the target's distance from the
 # FOCUS body's centre, the authored number a case can hold it to. dir DASHES when
 # drawn=0, so an absence parses as an absence, not the stale vector from last frame.
-TGTMARK_RE = re.compile(
+TGTMARK_RE = rowPat(
     r"\[tgtmark\]\s+t=([\d.]+)s\s+target=\"([^\"]*)\"\s+kind=(\w+)\s+"
     r"com=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\] m\s+r_f=([-\d.e+]+) m\s+"
     r"cam=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\] m\s+dist=([-\d.e+]+) m\s+"
@@ -388,7 +405,7 @@ SURFMARK_RE = rowRE(
 # lines use, which is why a hull parked on the deck prints hs=0.00. hdg and arrow= dash when
 # no arrow was drawn; arrow= is the pixel length after surfTrackArrow's clamps, so the floor
 # and ceiling the player sees are testable without reading pixels.
-SURFV_RE = re.compile(
+SURFV_RE = rowPat(
     r"\[surfv\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+east=([-\d.]+) m/s\s+"
     r"north=([-\d.]+) m/s\s+hs=([-\d.]+) m/s\s+hdg=([-\d.]+|-) deg\s+arrow=([-\d.]+) px"
     r"\s+nose=([-\d.]+) deg"
@@ -397,7 +414,7 @@ SURFV_RE = re.compile(
 # under the hull. A dashed albedo or bb_T is NOT a zero -- that body authors no bond
 # albedo (#722). Also the only end-to-end read of src/solar.h, so a CHECK can re-derive
 # the black-body balance and fail if the C++ spells sigma or the /4 differently.
-SOLAR_RE = re.compile(
+SOLAR_RE = rowPat(
     r"\[solar\]\s+t=([\d.]+)s\s+star=\"([^\"]*)\"\s+dist=([-\d.e+]+|-) m\s+"
     r"flux=([-\d.e+]+|-) W/m2\s+elev=([-\d.]+|-) deg\s+flat=([-\d.e+]+|-) W/m2\s+"
     r"body=\"([^\"]*)\"\s+albedo=([-\d.]+|-)\s+ground_T=([-\d.]+|-) K\s+bb_T=([-\d.]+|-) K"
@@ -420,7 +437,7 @@ SOLAR_RE = re.compile(
 # ground's motion shows up as a target sitting off the plane. stick= is the manual keys'
 # demand, -1..1, printed whether or not a law is latched -- under a latched law the hand is
 # still an asker (#1137).
-SLEW_RE = re.compile(
+SLEW_RE = rowPat(
     r"\[slew\]\s+t=([\d.]+)\s+mode=(\S+)\s+stick=\[([-+\d. ]+)\]\s+E=([-\d.]+)\s+rad\s+\([-\d.]+ deg\)\s+"
     # #421: the rate split on the frame the law drives -- the axis that closes the error, the
     # nose axis (an uncommanded roll), and the third. "The actuators MOVED the hull" cannot be
@@ -467,7 +484,7 @@ PERF_KEYS = ("t", "win", "frames", "fps", "work", "events", "logic", "jobs",
              "imgui_gl", "tail", "ticks", "ms_per_tick", "idled",
              "draws", "worst", "over")
 PERF_INT_KEYS = ("frames", "ticks", "idled", "over")
-PERF_RE = re.compile(
+PERF_RE = rowPat(
     r"\[perf\]\s+t=([\d.]+)s\s+win=([\d.]+)s\s+frames=(\d+)\s+fps=([-\d.]+)\s+"
     r"work=([-\d.]+)ms\s+events=([-\d.]+)ms\s+logic=([-\d.]+)ms\s+"
     r"jobs=([-\d.]+)ms\s+refresh=([-\d.]+)ms\s+render=([-\d.]+)ms\s+"
@@ -479,7 +496,7 @@ PERF_RE = re.compile(
 # Game::toast mirrors every on-screen message to stdout ("the on-screen toast is transient,
 # the log is not"), so a hotkey that only changes a flag still leaves an observable line.
 # Parsed as plain strings: what a case wants is which messages appeared and in what order.
-TOAST_RE = re.compile(r"\[toast\] (.*)")
+TOAST_RE = rowPat(r"\[toast\] (.*)")
 ATT_RE = rowRE(
     r"\[attlog\]\s+t=([\d.]+)s\s+"
     r"nose=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]\s+"
@@ -510,7 +527,7 @@ EVA_RE = rowRE(
 # authored stroke, k= and c= the rates the ground pass is actually USING, which strut sizing
 # raises past a designed ride (#1215). A row from the airborne branch (gap=air, no comp=) does
 # not match, so every parsed row has a real gap and comp.
-LEGLOG_RE = re.compile(
+LEGLOG_RE = rowPat(
     r'\[leglog\]\s+t=([\d.]+)s\s+ship="(.+?)"\s+(leg|gear)\s+uid=(\d+)\s+'
     r"mesh=([-\d.]+) m\s+gap=([-\d.]+) m\s+"
     r"comp=([-\d.]+) m\s+travel=([-\d.]+)\s+"
@@ -530,7 +547,7 @@ LEGLOG_RE = re.compile(
 # applyGroundForces, so once a strut is solid on its stop that column stops telling the truth
 # about depth. gap= keeps counting (travel minus the UNCLAMPED stroke) and drawgap= is the face
 # the player sees; both run ALONG the strut rather than vertically.
-GRNDLOG_RE = re.compile(
+GRNDLOG_RE = rowPat(
     r'\[grndlog\]\s+t=([\d.]+)s\s+ship="(.+?)"\s+(leg|gear)\s+uid=(\d+)\s+'
     r"arm=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"n=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
@@ -538,7 +555,7 @@ GRNDLOG_RE = re.compile(
     r"roll=([-\d.]+) pitch=([-\d.]+) yaw=([-\d.]+)\s+"
     r"comp=([-\d.]+) gap=([-\d.]+) drawgap=([-\d.]+) slip=([-\d.]+)"
 )
-DRAINLOG_RE = re.compile(
+DRAINLOG_RE = rowPat(
     r"\[drainlog\]\s+t=([\d.]+)s\s+dt=([\d.]+)s\s+ship=\"([^\"]*)\"\s+"
     r"thrust=([-\d.]+)N\s+(.*)"
 )
@@ -547,7 +564,7 @@ DRAINLOG_RE = re.compile(
 # reaction wheels, so no power means no attitude control. charge MOVES by
 # (gen - const_draw - active) x dt, so active= is that third term printed rather than
 # inferred (#643) -- wheelDrawWatts(), what the hull is BILLING this substep.
-POWER_RE = re.compile(
+POWER_RE = rowPat(
     r"\[powerlog\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+powered=(\d+)\s+"
     r"gen=([-\d.]+)W\s+solar=([-\d.]+)W\s+sunlit=(\d)\s+"
     r"const_draw=([-\d.]+)W\s+charge=([-\d.]+)Wh\s+"
@@ -567,7 +584,7 @@ POWER_RE = re.compile(
 # only past kMassRebuildFrac -- they differ BY DESIGN, so pin the band, not a tolerance. A
 # case takes the DIFFERENCE between two rows: that is one burn. dv_left is the coarse
 # one-burn getDeltaV() (#41); dv_staged is the staged plan (#948), monotone under a stage press.
-DV_RE = re.compile(
+DV_RE = rowPat(
     r"\[dv\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+mass=([-\d.]+)\s*kg\s+"
     r"hullmass=([-\d.]+)\s*kg\s+thrust=([-\d.]+)N\s+dv_del=([-\d.]+)\s+"
     r"dv_along=([-\d.]+)\s+dv_rocket=([-\d.]+)\s+prop=([-\d.]+)\s*kg\s+"
@@ -577,7 +594,7 @@ DV_RE = re.compile(
 # adds up -- a decoupler hands its subtree to a new Vehicle, so the active ship's rows alone
 # cannot show whether a split kept the mass it moved (#367). hullmass is absent for a hull out
 # of the world, and railed= is printed on every row so its absence stays a stated fact.
-MASS_RE = re.compile(
+MASS_RE = rowPat(
     r"\[mass\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+parts=(\d+)\s+"
     r"mass=([-\d.]+)\s*kg(?:\s+hullmass=([-\d.]+)\s*kg)?\s+railed=(\d)"
 )
@@ -588,7 +605,7 @@ MASS_RE = re.compile(
 # follows the FOCUS body: rows either side of an SoI handoff sit in different frames. t is
 # printed to microseconds because a case divides a position delta by a time delta, and
 # millisecond rounding on t alone is worth ~1000 m^2 of residual at 2 km/s.
-FLEET_RE = re.compile(
+FLEET_RE = rowPat(
     r"\[fleet\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+active=(\d)\s+rails=(\d)\s+"
     r"frame=\"([^\"]*)\"\s+node=\"([^\"]*)\"\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
@@ -603,7 +620,7 @@ FLEET_RE = re.compile(
 # and the tidal gravity torque. #1305 needs the pair: stowing gear re-homes mass inside the
 # compound, and a gravity law pulling at the authored mounts bills thousands of N m for a hull
 # nobody touched. Each regex stays inside one line; parse_spin pairs them by order.
-SPIN_RE = re.compile(
+SPIN_RE = rowPat(
     r"\[spin\]\s+t=([\d.]+)s\s+ship=(\S+)\s+parts=(\d+)\s+mass=([-\d.]+)\s*kg\s+"
     r"com=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+railed=(\d)"
     r"(?:\s+\|v\|=([-\d.]+) m/s)?"
@@ -724,7 +741,7 @@ DRAG_RE = rowRE(
 # list I can inspect IS the list the ship was pushed by" (#1328). The header prints every force's
 # sum, the rows under it the individual forces. Both carry t= and a QUOTED hull="%s": a hull
 # named with a space would otherwise make `\S+` swallow the wrong word and read zero rows.
-FORCELOG_RE = re.compile(
+FORCELOG_RE = rowPat(
     r"\[force\] t=([-\d.]+)s hull=\"([^\"]*)\" vecs=(\d+) aero=(\d+) other=(\d+)"
     r" aeroSum F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N"
     r" tau\(R/P/Y\)=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] Nm"
@@ -737,7 +754,7 @@ FORCELOG_RE = re.compile(
 # one part's (#1353). A checker needs these because the header's dF= is computed by the same
 # code that computes the sum it is checked against: re-summing the rows in python is the only
 # independent closure the log offers.
-FSROW_RE = re.compile(
+FSROW_RE = rowPat(
     r"\[force\] t=([-\d.]+)s\s+(.+?)\s+part=(\S+)\s+arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
     r" F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N \|F\|=([-\d.]+)"
     r" tauR=([-+\d.]+) tauP=([-+\d.]+) tauY=([-+\d.]+) Nm"
@@ -749,7 +766,7 @@ FSROW_RE = re.compile(
 # banned (#1058). The why= text is the whole point, so it is captured rather than matched: a
 # route's sentence may be reworded, its being named at all may not. No $ here because these
 # lines are matched inside one big string, and without re.MULTILINE $ means only the end of it.
-SILENT_RE = re.compile(
+SILENT_RE = rowPat(
     r"\[force\] t=([-\d.]+)s\s+no bill of its own\s+part=(\S+)\s+"
     r"arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
     r" cdA=([-\d.]+) refused=([-\d.]+) why=(.*)"
@@ -784,7 +801,7 @@ SURFACE_ITEM_RE = re.compile(
     # rather than reading a 0 that was never printed.
     r"(?: watts=(\d+(?:\.\d+)?))?"
 )
-SHAKE_RE = re.compile(
+SHAKE_RE = rowPat(
     r"\[shakelog\]\s+t=([\d.]+)s\s+a=([-\d.]+) m/s2\s+"
     r"amp=([-\d.]+) m\s+off=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]"
 )
@@ -826,7 +843,7 @@ CAM_RE = rowRE(
     # Mandatory: render.cpp prints it on every row.
     r"\s+fov=([-\d.]+)"
 )
-TERRAIN_RE = re.compile(
+TERRAIN_RE = rowPat(
     r"\[terrain\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+patches=(\d+)\s+"
     r"deepest=(\d+)\s+max_depth=(\d+)\s+collision=(\d+)\s+"
     r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m"
@@ -837,7 +854,7 @@ TERRAIN_RE = re.compile(
 # project onto the hull's nose-right plane (constants.h:kBetaIllCondDeg), so a row can carry
 # aoa and dash beta -- a flow straight up a hull's mast. Nothing may select rows on beta being
 # present and then be satisfied by selecting none; a case that does says so explicitly.
-SURF_RE = re.compile(
+SURF_RE = rowPat(
     r"\[surfinfo\]\s+t=([\d.]+)s\s+alt_agl=([-\d.e+]+) m\s+"
     r"alt_asl=([-\d.e+]+) m\s+vs=([-\d.e+]+) m/s\s+hs=([-\d.e+]+) m/s\s+"
     r"lat=([-\d.e+]+) deg\s+lon=([-\d.e+]+) deg\s+pitch=([-\d.e+]+) deg\s+"
@@ -867,7 +884,7 @@ SURF_RE = re.compile(
 # target, a hull on the rails, a pair in different frames -- prints its why token alone because
 # there is no port-to-port line to plot (#1026-b). The optional group IS that split, so a case
 # reading twist= sees None on a refused row rather than losing the row.
-DOCKWIN_RE = re.compile(
+DOCKWIN_RE = rowPat(
     r"\[dockwin\] a=\"([^\"]*)\" b=\"([^\"]*)\" why=([a-z]+)"
     r"(?:\s+align=([-\d.e+]+),([-\d.e+]+)\s+turn=([-\d.e+]+),([-\d.e+]+)"
     r"\s+push=([-\d.e+]+),([-\d.e+]+)\s+drift=([-\d.e+]+),([-\d.e+]+)"
@@ -881,7 +898,7 @@ DOCKWIN_RE = re.compile(
 # hull's nav target. The figures come from hsi::measure() (hsi.h), the same pure answer
 # tests/test_hsi.cpp pins, so a case reads what the panel showed rather than re-deriving it.
 # track= is ABSENT rather than dashed when the hull is too slow to have a ground heading.
-HSI_RE = re.compile(
+HSI_RE = rowPat(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     # Two spellings of the range and of the rate along it (#1285): dist is the straight line and
     # clos its rate, arc the ground distance the card prints and gclo the rate along that ground
@@ -946,7 +963,7 @@ HSI_RE = re.compile(
 # laid= and along= are on BOTH arms: gates=0 makes a refusal a number, laid= counts the Draw
 # calls the painter made (so gates= cannot disagree with the loop), along= pins WHERE the
 # ladder switches on instead of only that it did.
-GATEHUD_RE = re.compile(
+GATEHUD_RE = rowPat(
     r"\[gatehud\]\s+t=([\d.]+)s\s+site=\"([^\"]*)\"\s+why=([a-z]+)\s+funnel=([a-z]+)"
     r"(?:\s+end=([a-z]+))?"          # #1287: "abeam" is a laid-ladder refusal
     r"\s+gates=(\d+)\s+along=(?:([-\d.e+]+) m|-)\s+"
@@ -961,7 +978,7 @@ GATEHUD_RE = re.compile(
 # treatment; the peri_* trio and period print whatever the conic says and go through num(),
 # which reads an open conic's inf or nan as None -- left as a float it would slip into a
 # CHECK and make every comparison with it quietly false (#901).
-ORBINFO_RE = re.compile(
+ORBINFO_RE = rowPat(
     r"\[orbinfo\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+vel=([-\d.e+]+) m/s\s+"
     r"r=([-\d.e+]+) m\s+"
     r"(?:apo_r=([-\d.e+]+) m|apo_r=-)\s+"
@@ -985,10 +1002,10 @@ SIM_DROPPED_RE = re.compile(r"catch-up cap \([^\)]*\) discarded another ([\d.]+)
 # A scene CHANGE only. The two refusal lines ("already in X -- push refused",
 # "X is the floor -- pop refused") name no from/to pair, so they are not rows:
 # a refused transition must not anchor anything.
-SCENE_RE = re.compile(r"\[scene\]\s+(\w+) -> (\w+)\s+\((\w+)\)\s+t=([\d.]+)s")
+SCENE_RE = rowPat(r"\[scene\]\s+(\w+) -> (\w+)\s+\((\w+)\)\s+t=([\d.]+)s")
 
 DRAINLOG_RATE_RE = re.compile(r"g(\d+)=([-\d.]+)")
-FUEL_RE = re.compile(
+FUEL_RE = rowPat(
     r"\[fuel\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+(.*)"
 )
 # Unit repeat cannot cross into the next group: it requires `:` after the
@@ -4557,6 +4574,24 @@ def self_test():
                                 else "carrying %r" % miss))
         if rx.match(clean + " NewestColumn=1.0") is not None:
             fails.append("%s swallowed a column it does not read" % name)
+    # #1451: rowSrc()'s rewrite is only a claim until something checks the whole table -- 30
+    # parsers were compiled straight from re.compile, and a truncated [powerlog] row below
+    # finished itself on the NEXT line. rowPat() is the fix; this is what keeps it.
+    for name, rx, fed in ROW_PARSERS:
+        if re.search(r"(?<!\\)\\s", rx.pattern):
+            fails.append("row parser %s still has a newline-capable separator (#1451)"
+                         % name)
+    # The straddle shape: one [powerlog] row whose write split mid-line, so no single line
+    # holds a whole row. '\s+' eats the newline and hands back a row anyway.
+    split_row = ('[powerlog] t=16.7s ship="ctlprobe" powered=1 \n'
+                 'gen=1200.0W solar=1200.0W sunlit=1 const_draw=25.9W charge=294.1Wh '
+                 'capacity=300.0Wh active=0.0W net=1174.1W')
+    if parse_power(split_row):
+        fails.append("parse_power read a row that no line contains: %r -- its columns came "
+                     "from either side of a newline (#1451)" % (parse_power(split_row),))
+    if len(parse_power(split_row.replace("\n", " "))) != 1:
+        fails.append("parse_power refused the same row once it was on one line -- the "
+                     "#1451 rewrite changed what a real row looks like")
     # A cost column printed as a dash -- the printers never do it today, which is why the arm is
     # loose -- must read as no cost, not as float("-") raising in the middle of the parse.
     dashed = parse_surfmap(good_surfmap_row.replace("sweep_ms=29.6", "sweep_ms=-"))
@@ -5041,7 +5076,9 @@ def self_test():
           "rect as numbers and its clipped/cut/disabled/text tail as flags, and a dump "
           "that declares items and parses none raises; a --aero-sweep CSV cell "
           "carrying -nan reads as None instead of a float that compares false to "
-          "every CHECK that touches it")
+          "every CHECK that touches it; no row reader in the table keeps a "
+          "newline-capable separator, and a [powerlog] row whose write split "
+          "mid-line is refused instead of finished on the next line (#1451)")
     return 0
 
 
