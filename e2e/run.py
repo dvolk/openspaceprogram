@@ -102,6 +102,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -2936,7 +2937,9 @@ def parse_sweep_csv(path):
     the file's own header line (the first that is not a '#'), so adding a column to
     the polar needs no change here -- the same reason #662's trace carries its channel
     list. A '-' column reads as None: the file keeps the #726 absence spelling exactly
-    as stdout does, and a CHECK that wants to treat it as a number should say so."""
+    as stdout does, and a CHECK that wants to treat it as a number should say so. A
+    printed inf/nan reads as None through num() too (#1389): a float NaN is false in
+    every direction, so the CHECK that should fail would merely not apply."""
     rows = []
     header = None
     with open(path, "r", errors="replace") as f:
@@ -2952,7 +2955,7 @@ def parse_sweep_csv(path):
                 continue          # a torn line: skip it, and let the count say so
             row = {}
             for k, val in zip(header, vals):
-                row[k] = None if val.strip() == "-" else float(val)
+                row[k] = num(val)
             rows.append(row)
     return rows
 
@@ -4231,6 +4234,21 @@ def self_test():
     for word in ("inf", "-nan", "INF", "prg=+nan deg", "eta=inf s", "hdg=nan,"):
         if not NONFINITE_RE.search(word):
             fails.append("NONFINITE_RE missed %r" % word)
+    # #1389: the --aero-sweep CSV reader was the LAST row reader that carried a non-finite
+    # token home as a float. It goes through num() like the rest, so a CHECK against that
+    # cell fails or raises instead of quietly applying to nothing.
+    with tempfile.TemporaryDirectory() as td:
+        polar = os.path.join(td, "polar.csv")
+        with open(polar, "w") as f:
+            f.write("# polar\nalpha,Cd,CpLArm\n0.5,0.02,-nan\n1.0,0.03,-\n")
+        swept = parse_sweep_csv(polar)
+    if (len(swept) != 2 or swept[0]["Cd"] != 0.02
+            or swept[0]["CpLArm"] is not None):
+        fails.append("a --aero-sweep cell carrying -nan parsed as %r; a non-finite cell "
+                     "must read as None, not a float" % (swept,))
+    if len(swept) != 2 or swept[1]["CpLArm"] is not None:
+        fails.append("the dashed --aero-sweep column stopped reading as absence: %r"
+                     % (swept,))
     # #732 put a dash in the [surface] ANGLE ("a=-") for a part whose law has no lift frame.
     # It must parse as an absence rather than vanish: flight/485 and flight/730 walk these
     # items BY POSITION, so one unparseable token misaligns every pairing after it.
@@ -4781,7 +4799,9 @@ def self_test():
           "entry added or dropped -- above all the \"error:\" that is deliberately "
           "absent -- has to be written down there as well; a [uilist] row keeps its "
           "rect as numbers and its clipped/disabled/text tail as flags, and a dump "
-          "that declares items and parses none raises")
+          "that declares items and parses none raises; a --aero-sweep CSV cell "
+          "carrying -nan reads as None instead of a float that compares false to "
+          "every CHECK that touches it")
     return 0
 
 
