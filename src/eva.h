@@ -7,7 +7,6 @@
 
 #include "keys.h"                // Slot, SlotProbe (the arm signature)
 #include "vehicle.h"             // Vehicle
-#include "evamath.h"             // the pure control-law geometry
 
 struct Game;
 

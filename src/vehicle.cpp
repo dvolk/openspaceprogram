@@ -17,6 +17,7 @@
 #include "angmath.h"   // acosUnit: the one acos(clamp) spelling (#622)
 #include "crew.h"      // CrewRoster (the names a vehicle may not take)
 #include "eva.h"       // Kerbal (a kerbal-rooted def builds this subclass)
+#include "evamath.h"
 #include "game.h"      // Game (the parts catalog, the part shader, the star)
 #include "inventory.h" // inventorySetOwner (the suit's pockets ride its vehicle)
 #include "resdir.h"    // resdir::path
