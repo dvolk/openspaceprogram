@@ -3588,6 +3588,14 @@ int main() {
               "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
               "\"crew_capacity\": -3000000000 } ] }",
               "parts: x in /tmp/test_shipload_numfield.json: \"crew_capacity\" is outside the range" },
+            /* A kerbal-typed part is the SUIT, and what hangs off a suit is pockets.
+               Seats belong to a capsule, so capacity on the suit is a shape nothing
+               counts: the inventory walks contents only and under-counts (#1423). */
+            { "{ \"parts\": [ { \"name\": \"x\", \"type\": \"kerbal\", "
+              "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
+              "\"crew_capacity\": 2 } ] }",
+              "parts: x in /tmp/test_shipload_numfield.json: \"crew_capacity\" is not "
+              "allowed on a \"kerbal\" part" },
             { "{ \"parts\": [ { \"name\": \"x\", \"type\": \"command\", "
               "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
               "\"inventory_capacity\": 2.5 } ] }",
