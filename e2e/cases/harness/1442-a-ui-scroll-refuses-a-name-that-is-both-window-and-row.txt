@@ -1,0 +1,22 @@
+# --ui-scroll "Settings" refuses instead of guessing: at a short enough viewport the name
+# is both a live, scrollable window and a Title Menu row, which is the shape the ambiguity
+# guard in src/uiinput.cpp is written for (#1442). 1422-a's "Vessel Info" cannot reach it --
+# that window has no scroll range -- and the refusal had no bed until this case.
+# Two arms, not one: the slash arm asks for the same window by the reading the refusal
+# offers, so a window that simply stopped being scrollable reddens BOTH arms and the pair
+# says which fact moved. No coordinate is pinned -- the centre is layout.
+# REDDENS WHEN the row scan inside the window branch is neutered (`if(false &&
+# !rows.empty())`): the bare name then aims the window and no ambiguous line prints.
+# Blind to: --ui-click's own ambiguity, and the Windows-panel row reading (1422-a).
+NAME ui-scroll-refuses-a-name-that-is-both-window-and-row
+CLAIM --ui-scroll "Settings" refuses as ambiguous when a scrollable Settings window and a same-named row are both up, and "Settings/" aims the window.
+KIND harness
+ARGS --no-paint --width 900 --height 700 --timeout 8
+ARGS --ui-click 3000,"Title Menu/Settings"
+ARGS --ui-scroll 4200,"Settings",2
+ARGS --ui-scroll 4800,"Settings/",2
+EXPECT path="Title Menu/Settings"
+EXPECT target="Settings" FAILED ambiguous
+CHECK any(r["path"] == "Title Menu/Settings" and r["ok"] for r in uiclick)
+CHECK any(r["path"] == "Settings/" and r["ok"] and "window" not in r for r in uiscroll)
+FORBID FAILED not found

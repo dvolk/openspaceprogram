@@ -12,9 +12,9 @@
 # centre is layout -- so its CHECK weighs the READING: a scroll that landed with no
 # window=/label= came from the window itself.
 #
-# Blind to: the AMBIGUOUS refusal itself. No shipped window is both scrollable
-# and shadowed by a same-named row, so no viewport reaches it; that refusal is a
-# guard for the day one is.
+# Blind to: the AMBIGUOUS refusal itself. No name in this dock-test viewport is both a
+# scrollable window and a same-named row; the title's "Settings" is, and harness/1442-a
+# is that bed.
 NAME ui-scroll-window-name-vs-row-name
 CLAIM A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row.
 KIND harness

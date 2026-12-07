@@ -8,9 +8,9 @@ kind says how much weight the assertions carry.
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 588 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
-| `harness` | CLI/test-engine plumbing, not game spec | 22 |
+| `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **698** |
+| | **total** | **699** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -744,7 +744,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1324-a-seam-site-answers-the-cursor-on-both-copies.txt` | invariant | A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site. |
 | `render/1345-c-a-parked-skiff-lays-no-gates-for-either-strip.txt` | invariant | A skiff parked on the KSC runway lays no gate squares whichever ground row the TARGET window picks: with nothing picked the row dashes the distance and says none for the funnel, pointed at its own runway it says authored but the ruler has run out of span, and pointed at the launch pad a real distance away it has a real reading and still no gates, because a pad authors no funnel. |
 
-## harness (22)
+## harness (23)
 
 | case | kind | pins |
 |---|---|---|
@@ -770,3 +770,4 @@ witness that stopped witnessing asserts nothing.
 | `harness/1406-a-key-map-from-a-newer-build-says-so.txt` | invariant | settings.json with a keybinds_version above the current one prints that this build does not know it. |
 | `harness/1422-a-ui-scroll-window-name-vs-row-name.txt` | harness | A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row. |
 | `harness/1431-a-missed-path-names-its-neighbours.txt` | harness | A --ui-click that finds nothing names the closest live rows, and stays quiet when nothing is close. |
+| `harness/1442-a-ui-scroll-refuses-a-name-that-is-both-window-and-row.txt` | harness | --ui-scroll "Settings" refuses as ambiguous when a scrollable Settings window and a same-named row are both up, and "Settings/" aims the window. |
