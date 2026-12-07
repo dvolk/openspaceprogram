@@ -38,7 +38,6 @@ CHECK [r["elev_cache"] for r in surfmap] == ["miss", "hit", "hit"]
 CHECK all(r["relief"] is not None for r in surfmap)
 CHECK (lambda r0: all(r["relief"] == r0["relief"] for r in surfmap[1:]))(surfmap[0])
 CHECK len(set(r["temp"][2] for r in surfmap)) == 3 and len(set(r["temp"][1] for r in surfmap)) == 3
-# sweep_ms= is the log's own cost column and is not parsed into the row dict, so it is read off
-# the line: three numbers, first one the sampling bake.
-CHECK (lambda ms: len(ms) == 3 and float(ms[0]) > 5.0 * float(ms[1]) and float(ms[0]) > 5.0 * float(ms[2]))(re.findall(r"sweep_ms=([\d.]+)", out))
+# sweep_ms is in the row dict since #1448, so the ratio compares parsed columns, not the line.
+CHECK (lambda ms: len(ms) == 3 and ms[0] > 5.0 * ms[1] and ms[0] > 5.0 * ms[2])([r["sweep_ms"] for r in surfmap])
 FORBID error:
