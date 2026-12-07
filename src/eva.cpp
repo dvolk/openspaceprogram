@@ -53,6 +53,10 @@ bool Kerbal::onDeck() const {
 }
 
 double Kerbal::restAlt() const {
+    /* One part, and it is the suit (setRoot at EVA start; build_ship of the
+       one-part kerbal def at load). The height below is the SUIT's, so a
+       reordered or multi-part walker is wrong here, not merely odd (#1426). */
+    assert(parts.size() == 1 && parts[0]->def != nullptr);
     /* The surface margin must be the one the contact actually uses (terrain on
        the ground, the deck's own in a platform bubble): reading terrainMargin
        there rests the suit above the contact and the floor guard fights the
@@ -525,6 +529,9 @@ void Kerbal::applyEva(double h) {
 
         // Feet are frictionless (Kerbal ctor) so the COM steering force cannot
         // tip the capsule; overwriting the pose would stall translation instead.
+        // Asserted at its consumer: every build path runs that ctor, but a hull
+        // assembled elsewhere would silently re-add the tip couple (#1426).
+        assert(hullFriction == 0.0);
         const glm::dvec3 faceHint = (glm::length2(walkDir) > 0.0)
             ? walkDir : partAxis(controller, 1);
         slewTo(evaStandTarget(radial, faceHint), h, kGroundTorque);
