@@ -14,12 +14,17 @@ MAX=79
 msg="$1"
 [ -f "$msg" ] || exit 0 # no message file: nothing to check
 
-awk -v max="$MAX" '
+# A `#` line is only a comment on the EDITOR path, where git writes its template
+# into this file and strips it later. A `#` typed with -m/-F is committed verbatim,
+# so skipping it there loses a real subject line (a "#1426: ..." title).
+if grep -q '^# Please enter the commit message' "$msg"; then tmpl=1; else tmpl=0; fi
+
+awk -v max="$MAX" -v tmpl="$tmpl" '
     BEGIN { subject = 0; blank = 1; lcount = 0; lshown = 0; noblank = 0 }
     {
         line = $0
         sub(/\r$/, "", line)                  # CRLF checkout: do not count \r
-        if (line ~ /^#/) next                 # git strips these before committing
+        if (tmpl && line ~ /^#/) next         # the editor template, stripped later
         n = length(line)
 
         if (n > max) {
