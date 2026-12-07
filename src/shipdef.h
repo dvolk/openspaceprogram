@@ -385,6 +385,9 @@ struct PartDef {
        +X (the face opposite its surface mount). The watts are NOT authored: they are
        flux x this x cos(+X, to_sun), zeroed by the hull's shadow record. */
     double solar_area;
+    /* What the cells make of the light the face catches, 0..1 (#1455). Flat silicon is about
+       0.3; concentrating light onto a panel is more area, not an efficiency over 1. */
+    double solar_eff;
     /* The TERMS of a hull's electrical balance, defined once here (#644). The VAB sums
        these over the assembly on the buildPower() row and Vehicle::powerTick() sums the
        same ones over the live parts, so what a part costs or makes has one spelling
@@ -400,6 +403,9 @@ struct PartDef {
     /* Deliberately NOT a watt accessor: buildPower() sums watts on the pad, and a panel's
        watts need a sky. It reports the aperture; Vehicle::syncInsolation() mints the W. */
     double solarAreaM2() const { return solar_area; }
+    /* Cells, not geometry (#1455): 1.0 stays honest for a part that authors an aperture
+       and no cell term, which is every part but the panel. */
+    double solarEff() const { return solar_eff; }
     double powerConstW() const { return power_draw_constant; }
     double powerActiveW() const { return torque > 0.0 ? power_draw : 0.0; }
     /* capacity[EC] is watt-hours, not kilograms (see the capacity note below). */

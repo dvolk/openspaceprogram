@@ -2098,6 +2098,7 @@
       "radius": 1.0,
       "height": 2.0,
       "solar_area": 4,
+      "solar_eff": 0.3,
       "nodes": [
         {
           "id": "srf",

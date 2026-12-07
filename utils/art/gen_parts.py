@@ -120,10 +120,11 @@ WHEEL_TORQUE_PER_M = 2000.0
 WHEEL_DRAW_WATTS_PER_NM = 0.5
 RTG_WATTS_PER_M3       = 380.0    # W per m^3 (r1 -> ~300 W)
 RTG_DENSITY            = 150.0    # kg/m^3, fuel + thermoelectrics + housing
-# Solar panel (#1050): the part authors an APERTURE (m^2 of lit face), never watts -- the
-# watts need a sky, a direction and a shadow, so src/vehicle.cpp mints them. Mass is per
-# m^2 because a panel's mass IS its area; there is no cell-efficiency term yet.
+# Solar panel (#1050): the part authors an APERTURE (m^2 of lit face) plus what its cells
+# make of the light, never watts -- the watts need a sky, a direction and a shadow, so
+# src/vehicle.cpp mints them. Mass is per m^2 because a panel's mass IS its area (#1455).
 SOLAR_MASS_PER_M2      = 10.0     # kg per m^2, cells + substrate + frame + packaging
+SOLAR_CELL_EFF         = 0.30     # of the light the face catches, the part that becomes current
 BATTERY_ACTIVE_DENSITY = 1000.0   # kg/m^3, Li-ion pack bulk density
 BATTERY_WATTS_PER_KG   = 200.0    # Wh/kg, modern space Li-ion (per kg of cells)
 BATTERY_DRY_DENSITY    = 100.0    # kg/m^3, hull + BMS + wiring overhead
@@ -1195,6 +1196,7 @@ def generate(name, ptype, mesh, texture):
         e["radius"] = radius
         e["height"] = height
         e["solar_area"] = clean(face)
+        e["solar_eff"] = SOLAR_CELL_EFF
     elif ptype == "battery":
         active = volume * BATTERY_ACTIVE_DENSITY
         dry = volume * BATTERY_DRY_DENSITY

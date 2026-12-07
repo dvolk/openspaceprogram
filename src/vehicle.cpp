@@ -3449,7 +3449,8 @@ void Vehicle::syncInsolation(TerrainBody *star) {
     for(Part *p : parts) {
         const double area = p->def->solarAreaM2();
         if(area <= 0.0) { continue; }
-        solar_gen_w_ += area * incidentFlux(ss.flux, toRoot * p->localRot[0], ss.to_sun);
+        solar_gen_w_ += area * p->def->solarEff()
+                     * incidentFlux(ss.flux, toRoot * p->localRot[0], ss.to_sun);
     }
 }
 
