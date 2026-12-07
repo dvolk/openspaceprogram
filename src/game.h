@@ -25,7 +25,7 @@
 #include "display.h"  // Renderer
 #include "flightlog.h"
 #include "guidance.h" // AscentLaw (the ascent autopilot)
-#include "hsi.h"      // OffScale: the HSI card's latched off-scale marks (#1272)
+#include "hsi_offscale.h"  // OffScale: the HSI card's latched off-scale marks (#1272)
 #include "job.h"      // JobRunner
 #include "orbit.h"    // OrbitElements, RefPlane, PlaneAngles
 #include "postfx.h"   // PostFX
@@ -249,10 +249,9 @@ struct HudState {
        because #1253 split Dock/HLS into two windows that can both be open in the
        same frame: one stamp would starve whichever draws second to silence. */
     double hsi_next_read = 0.0;
-    /* #1272: the HSI card's off-scale marks, latched. A mark comes out a full
-       scale out and releases a tenth back inside (hsi.h::kOffScaleReleaseFrac):
-       a pilot hand-flying the localizer sits ON that edge and an unbanded mark
-       blinks. State lives here, not a program-wide static; hsi_off_nav is whose. */
+    /* #1272: the HSI card's off-scale marks, latched -- a mark releases a tenth back
+       inside full scale (hsi_offscale.h::kOffScaleReleaseFrac), because a pilot hand-
+       flying the localizer sits ON that edge. State here, not a static; hsi_off_nav is whose. */
     hsi::OffScale hsi_off_lat, hsi_off_glide;
     StaticBuilding *hsi_off_nav = nullptr;
 };

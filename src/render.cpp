@@ -13,6 +13,7 @@
 #include "billboard.h"
 #include "constants.h"  // kNodeAnRgb/kNodeDnRgb (the plane overlay's node ticks)
 #include "gimbal.h"     // gimbalRot (the plume swings with the gimballed thrust)
+#include "hsi.h"        // approach(): the strip figures the HSI card and gate ladder share (#1243)
 #include "mesh.h"
 #include "orbit.h"
 #include "physics.h"   // debug_draw

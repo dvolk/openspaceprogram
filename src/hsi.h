@@ -23,6 +23,7 @@
 #include <glm/glm.hpp>
 
 #include "equirect.h"  // equirectEast/North, wrapSignedDeg: the one lon/lat law
+#include "hsi_offscale.h"  // the card's off-scale mark, which game.h also needs (#1424)
 #include "orbit.h"     // projectVecOntoPlane, wrapAngleToPositive
 
 class Vehicle;
@@ -456,46 +457,8 @@ inline double deflectGlide(const Read &r) { return (r.pathDeg - kGlideDeg) / kGl
 inline double needleLat(const Read &r) { return std::clamp(deflectLat(r), -1.0, 1.0); }
 inline double needleGlide(const Read &r) { return std::clamp(deflectGlide(r), -1.0, 1.0); }
 
-/* Off scale (#1255): the bar is on its box's edge because it was CLAMPED there, not
-   because the error is that size -- on a real CDI full-scale deflection is itself the
-   signal. chevronCount is the whole mark law (0 = no mark, n = n chevrons outside the
-   box); [hsi] logs oslax=/osgly= and osln=/osgn= so a case pins the mark, not pixels.
-   Strictly past full scale: at exactly 1.0 the bar is legitimately on the edge.
-   PRECONDITION: about the two angles only -- a Read that measured no strip still
-   carries pathDeg 0, which reads off-scale; gate on the verdict first. */
-/* One chevron per doubling of the error past full scale (log, not one-per-scale:
-   63 deg off is 31.5 localizer scales), capped at 4 -- what the card has room for
-   before the cardinal letters, and a dragged-smaller window fits fewer (the painter
-   caps too). The count lives HERE, not the painter, so tests/test_hsi.cpp pins it. */
-inline int chevronCount(double deflection) {
-    const double d = std::fabs(deflection);
-    if(d <= 1.0) { return 0; }
-    return std::min(4, 1 + (int)std::floor(std::log2(d)));
-}
-
-/* #1272: where the off-scale mark lets go. Entering stays at chevronCount's own edge;
-   leaving happens a tenth back inside it -- a band, so the mark does not blink at
-   the control loop's period while hand-flying ON the edge. A fraction of the scale,
-   not an angle: one law serves both axes. */
-inline constexpr double kOffScaleReleaseFrac = 0.9;
-
-/* #1272: the mark's memory, in a struct the card owns -- chevronCount answers "how
-   off scale is THIS reading" frame by frame and must stay latch-free; the instrument
-   is what remembers. Deliberately not a filter: leaving the band changes the mark on
-   the frame it arrives, and the count keeps following deflection. */
-struct OffScale {
-    bool out = false;
-    void reset() { out = false; }
-    /* While latched but no longer past the line, the count floors at one: the claim
-       is "past the edge", and one is the smallest honest version of it. */
-    int mark(double defl) {
-        const double d = std::fabs(defl);
-        if(!out) { out = d > 1.0; }
-        else if(d <= kOffScaleReleaseFrac) { out = false; }
-        if(!out) { return 0; }
-        return std::max(1, chevronCount(defl));
-    }
-};
+/* The off-scale mark -- chevronCount, kOffScaleReleaseFrac, OffScale -- lives in
+   hsi_offscale.h, included above: game.h needs that struct and none of this file (#1424). */
 
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
    state into measure()'s frame, and answer the two questions only the world can.
