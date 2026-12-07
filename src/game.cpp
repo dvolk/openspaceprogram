@@ -34,6 +34,27 @@
 #include "equirect.h" // equirectLonLat (where a measurement was taken, #665)
 #include "uiwins.h"   // setWinOpen (W_FlightSummary)
 #include "calendar.h" // fmt_cal_duration
+#include "question.h"
+
+Game::~Game() = default;
+
+Game::Game(Renderer &display, PostFX *postfx, CrewRoster &roster,
+           System &sys,
+           TerrainBody *sun, TerrainBody *home, GameArgs &args,
+           Uint32 sim_win_id)
+    : display(display), postfx(postfx), roster(roster),
+      sys(sys),
+      sun(sun), home(home), args(args), sim_win_id(sim_win_id),
+      xferPlanner(*this)
+{
+    /* Never empty: curSceneId reads back() unguarded. Seeded Title because no
+       game is in charge until main.cpp puts one in charge -- a ship boot logs
+       its way in ("title -> flight"), a shipless one stays: no phantom flight. */
+    sceneStack.reserve(4);
+    sceneStack.push_back(SceneFrame{.id = SceneId::Title});
+    // --surfmap-noshade (CLI) mirrors the Surface Map "Sun shading" box.
+    surfmap.shade = !args.surfmap_noshade;
+}
 
 /* Register a headless test hook (see HookPhase). Boot-time only: fireHooks
    walks the table by index, so an act() that added a hook would either fire

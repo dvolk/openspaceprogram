@@ -33,6 +33,7 @@
 #include "version.h"     // VERSION
 #include "physics.h"     // GetAngVelocity
 #include "postfx.h"
+#include "question.h"
 #include "siminput.h"    // the --sim-press / --sim-mouse queues
 #include "uiinput.h"     // uiCombo: a Combo --ui-click can otherwise not name (#251)
 #include "fmt.h"         // fmt_dist / fmt_time

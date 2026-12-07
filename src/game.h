@@ -38,7 +38,6 @@
 #include "system.h"   // System
 #include "terrain.h"  // TerrainBody
 #include "transferplanner.h"
-#include "question.h"   // Question, dropPendingQuestion, answerPendingQuestion
 #include "seatplan.h"   // SeatAssign, pruneSeatPlan, seatPlanProblem
 #include "ui.h"       // ui::Options
 #include "eva.h"      // Kerbal
@@ -49,6 +48,7 @@
 struct Billboard;
 struct Mesh;
 class PostFX;
+struct Question;
 struct Shader;
 struct Skybox;
 struct Texture;
@@ -1294,23 +1294,12 @@ struct Game {
        every new game, once the parts catalog and the pad exist. */
     void mintCrewPool();
 
+    ~Game();
+
     Game(Renderer &display, PostFX *postfx, CrewRoster &roster,
          System &sys,
          TerrainBody *sun, TerrainBody *home, GameArgs &args,
-         Uint32 sim_win_id)
-        : display(display), postfx(postfx), roster(roster),
-          sys(sys),
-          sun(sun), home(home), args(args), sim_win_id(sim_win_id),
-          xferPlanner(*this)   // borrows the Game it is a member of
-    {
-        /* Never empty: curSceneId reads back() unguarded. Seeded Title because no
-           game is in charge until main.cpp puts one in charge -- a ship boot logs
-           its way in ("title -> flight"), a shipless one stays: no phantom flight. */
-        sceneStack.reserve(4);
-        sceneStack.push_back(SceneFrame{.id = SceneId::Title});
-        // --surfmap-noshade (CLI) mirrors the Surface Map "Sun shading" box.
-        surfmap.shade = !args.surfmap_noshade;
-    }
+         Uint32 sim_win_id);
 };
 
 // RMB-click entry point (events.cpp). The [pick] log line is what the e2e cases

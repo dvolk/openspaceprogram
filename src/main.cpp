@@ -63,6 +63,7 @@
 #include "gameui.h"
 #include "vab.h"
 #include "save.h"
+#include "question.h"
 #include "datadir.h"
 #include "resdir.h"
 #include "console.h"
