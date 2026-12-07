@@ -10,6 +10,9 @@
 # Readme starts open at the title and sits left_of the menu, so the 4000 ms click CLOSES it;
 # the clicks are there to prove the menu's rows take input, not to open windows. Blind to the
 # hub (Esc) menu, same cause, no bed.
+# Overlaps ui/1395-a on purpose (#1441): a bounded initial_size on W_Debug reddens this rect
+# CHECK as well as 1395-a's click, so the regression has two signals and the 6s one names the
+# seed. Two boots of the title scene is the price of that, accepted rather than merged.
 NAME f1-open-keeps-the-title-menu-clear
 CLAIM With Game Debug open at the title, its rows sit above the Title Menu's, and the menu's middle rows still take clicks.
 KIND invariant

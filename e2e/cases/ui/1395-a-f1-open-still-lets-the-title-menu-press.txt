@@ -10,6 +10,9 @@
 #
 # Blind to: the hub (Esc) menu, which the same frame used to cover. No case
 # reaches it with F1 open, and a title-only bed is cheaper to keep.
+# Overlaps ui/1434-a on purpose (#1441): the bounded-initial_size mutation above also
+# reddens that case's rect CHECK. Kept apart because this is the 6s signal that names the
+# seed, and 1434-a is the 8s signal that says where the panel landed.
 NAME f1-open-still-lets-the-title-menu-press
 CLAIM With Game Debug open, a Title Menu button still takes the click.
 KIND invariant
