@@ -637,9 +637,11 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "AT_MS,TARGET,NOTCHES. NOTCHES > 0 scrolls up, < 0 down "
                    "(|NOTCHES| <= 100). TARGET is a window name (e.g. "
                    "##Combo_00, the popup --ui-list reports) or a visible "
-                   "WINDOW/LABEL item; labels are tried first when TARGET has "
-                   "no slash. A row below a popup's fold has no label until "
-                   "it is scrolled into view, so target the popup window "
+                   "WINDOW/LABEL item. With no slash, a window that can scroll "
+                   "wins over a same-named row, and matching both prints "
+                   "ambiguous; a trailing / asks for the window reading even in "
+                   "a WINDOW/LABEL path. A row below a popup's fold has no label "
+                   "until it is scrolled into view, so target the popup window "
                    "first. TARGET may contain commas -- NOTCHES is the last "
                    "field. Repeat the flag, or space-separate the values.")
         ->expected(-1);

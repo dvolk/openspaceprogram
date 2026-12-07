@@ -3,22 +3,22 @@
 # "Vessel Info" is the one name in the shipped UI that is both a Windows-panel row
 # and a window, so it is the bed for the two readings.
 #
-# Mutation that reddens it: delete the windowOnly early-out in scrollPoint() and the
-# "/" target falls through to the row, printing `aimed` where the case expects the
-# refusal. Second arm, second mutation: drop `&& named->Active` and the third target
-# answers "not scrollable" -- imgui keeps the window object after it closes, so a
-# closed window and an open one with nothing to scroll are not the same answer.
+# Three mutations, one per arm: drop the windowOnly early-out and `Vessel Info/` aims the row;
+# drop `&& named->Active` and the closed Game Debug answers "not scrollable" (imgui keeps the
+# window object after it closes); require a slash-free target and `Windows/Vessel Info/` scrolls.
 #
 # 471,169 is not tuned: it is the centre of the row's rect, which --ui-list dumps as
-# rect=419,159-523,179 at this viewport.
+# rect=419,159-523,179 at this viewport. The last arm pins no coordinate -- a window's
+# centre is layout -- so its CHECK weighs the READING: a scroll that landed with no
+# window=/label= came from the window itself.
 #
-# Blind to: the new AMBIGUOUS refusal itself. No shipped window is both scrollable
+# Blind to: the AMBIGUOUS refusal itself. No shipped window is both scrollable
 # and shadowed by a same-named row, so no viewport reaches it; that refusal is a
 # guard for the day one is.
 NAME ui-scroll-window-name-vs-row-name
 CLAIM A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row.
 KIND harness
-ARGS --dock-test misaligned --width 560 --height 240 --timeout 5
+ARGS --dock-test misaligned --width 560 --height 240 --timeout 9
 ARGS --ui-scroll 700,"Vessel Info",2
 ARGS --ui-scroll 1500,"Vessel Info/",2
 # Open Game Debug, then close it: only then does imgui hold a window object that is
@@ -26,7 +26,14 @@ ARGS --ui-scroll 1500,"Vessel Info/",2
 # for the wrong reason.
 ARGS --sim-press 1000,0,F1,2000,0,F1
 ARGS --ui-scroll 2600,"Game Debug/",2
+# Qualified path plus the slash: the slash asked for that path's WINDOW, not its row.
+# --timeout 9 rather than 5: the scroll schedule is wall-clock while loop= is sim, and in
+# this dock-test scene the last action lands at ~4.6s of sim -- too near a 5s cap to trust.
+ARGS --ui-scroll 3100,"Windows/Vessel Info/",2
 EXPECT target="Vessel Info" at=471,169 aimed
 EXPECT target="Vessel Info/" FAILED not scrollable
 EXPECT target="Game Debug/" FAILED not found
+# The row reading would print window="Windows" label="Vessel Info"; the window reading
+# prints a bare centre.
+CHECK any(r["path"] == "Windows/Vessel Info/" and r["ok"] and "window" not in r for r in uiscroll)
 FORBID error:

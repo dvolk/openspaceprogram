@@ -101,13 +101,12 @@ bool noInterior(const ImRect &r) {
     return r.Min.x >= r.Max.x || r.Min.y >= r.Max.y;
 }
 
-/* Partly outside the window's clip rect on EITHER axis. Half of #1394: a row whose
-   tail is cut reads as a full-width rect unless someone asks. The half-pixel slack is
-   because --ui-list prints whole pixels. */
+/* Wider than the window holding it -- half of #1394: a cut row reads as a full-width
+   rect unless someone asks, and the half-pixel slack is because --ui-list prints whole
+   pixels. X only: a row leaving the BOTTOM of a scroll list is what scrolling is. */
 bool cutByClip(const ImRect &item, const ImRect &clip) {
     const float e = 0.5f;
-    return item.Min.x < clip.Min.x - e || item.Max.x > clip.Max.x + e
-        || item.Min.y < clip.Min.y - e || item.Max.y > clip.Max.y + e;
+    return item.Min.x < clip.Min.x - e || item.Max.x > clip.Max.x + e;
 }
 
 /* Compare a path segment against a registered label EXACTLY: imgui's "##id"
@@ -223,13 +222,15 @@ const char *labelOf(ImGuiID id) {
     return nullptr;
 }
 
-/* The dump is one line per item, read by line; readout rows (#601) carry game
-   text, so escape the two bytes that break it: a quote and a newline. */
+/* The dump is one line per item, read by line; readout rows (#601) carry game text, so
+   escape what the parser has to read back. Backslash FIRST, or the escapes are not
+   decodable -- and a label ending in one used to swallow the rest of the row. */
 std::string dumpField(const std::string &s) {
     std::string out;
     out.reserve(s.size());
     for(const char c : s) {
-        if(c == '"') { out += "\\\""; }
+        if(c == '\\') { out += "\\\\"; }
+        else if(c == '"') { out += "\\\""; }
         else if(c == '\n') { out += "\\n"; }
         else { out += c; }
     }
@@ -283,11 +284,14 @@ bool scrollPoint(const std::string &targetIn, float &x, float &y,
     const bool windowOnly = !targetIn.empty() && targetIn.back() == '/';
     const std::string target = windowOnly
                              ? targetIn.substr(0, targetIn.size() - 1) : targetIn;
-    /* A slash-free name that IS a live, scrollable window means that window,
-       and is checked BEFORE the item scan: when a name is both a window and a
-       row, the window is the reading that can scroll anything. */
-    if(target.find('/') == std::string::npos) {
-        ImGuiWindow *named = ImGui::FindWindowByName(target.c_str());
+    /* A live, scrollable window is checked BEFORE the item scan: when a name is both a
+       window and a row, the window is the reading that can scroll anything. With a
+       path plus the slash, the path's WINDOW part is what the slash asked for. */
+    const size_t slash = target.find_last_of('/');
+    const std::string winPart = slash == std::string::npos
+                              ? target : target.substr(0, slash);
+    if(windowOnly || slash == std::string::npos) {
+        ImGuiWindow *named = ImGui::FindWindowByName(winPart.c_str());
         if(named != nullptr && named->Active && named->Size.x > 0.0f
            && named->Size.y > 0.0f && !named->Collapsed
            && !(named->Flags & ImGuiWindowFlags_NoScrollWithMouse)

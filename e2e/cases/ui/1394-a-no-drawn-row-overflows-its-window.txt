@@ -1,7 +1,8 @@
 # A row that draws WIDER than its window used to print a full rect with no flag at all: the
 # dump's ` clipped` only fires when the item is scrolled fully out, so #1391's audit had one
-# axis and nothing on the other (#1394). ` cut` is that other half: the item's rect leaves the
-# window's clip rect on any axis, while part of it still draws.
+# axis and nothing on the other (#1394). ` cut` is that other half: the item's rect leaves its
+# window's clip rect SIDEWAYS while part of it still draws. Vertical is out -- a row straddling
+# the bottom of a scroll list is what scrolling looks like, and Y keys the bed to the wheel.
 # REDDENS WHEN a window is made narrower than its own text: kWins[W_Debug] with
 # `.max_size = ImVec2(240, 760)` puts "Dev vehicles in the VAB picker" at x848..1090 and the
 # Clock row at x848..1211 against a frame ending near x=1080 -- both print ` cut`, no

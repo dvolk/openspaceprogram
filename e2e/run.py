@@ -2613,6 +2613,12 @@ UILIST_ITEM_RE = re.compile(r'^\[uilist\] window="((?:[^"\\]|\\.)*)" '
                             r' rect=(-?\d+),(-?\d+)-(-?\d+),(-?\d+)(.*)$')
 
 
+def unescape_dump(s):
+    """dumpField escapes backslash, quote and newline. Undo it, or a CHECK that names a
+    label compares the escapes instead of the text the player reads."""
+    return re.sub(r'\\(["\\n])', lambda m: {'n': '\n'}.get(m.group(1), m.group(1)), s)
+
+
 def parse_uilist(out):
     """Every imgui item a --ui-list dump saw, tagged with its dump's time in seconds.
     Text rows are included -- the trailing ` text` marks them as not clickable, but
@@ -2621,30 +2627,33 @@ def parse_uilist(out):
     flow/watts rows are drawn through uiText."""
     rows = []
     t = None
-    declared, seen = None, 0
+    declared, seen, rowish = None, 0, 0
 
     def close_dump():
-        # The dump header states how many items the registry held; the printer draws a subset
-        # (unlabelled entries are skipped), so the counts cannot be compared. They CAN say "the
-        # registry had items and I parsed none" -- what a rect-format change would do. Loud.
-        if declared and declared > 0 and seen == 0:
+        # The header counts every registered item; the printer skips unlabelled entries, so
+        # the counts cannot be compared. What CAN be said: row-shaped lines arrived and none
+        # parsed -- a frame of only decorations is a scene, a dropped row is a format break.
+        if declared and declared > 0 and seen == 0 and rowish:
             raise ValueError(
-                f"uilist dump at t={t}s declared {declared} items and the parser read none"
-                " -- the dump format changed and every row is being dropped")
+                f"uilist dump at t={t}s declared {declared} items, printed {rowish} row(s), "
+                "and the parser read none -- the dump format changed")
 
     for line in out.splitlines():
         m = UILIST_HEAD_RE.match(line)
         if m:
             close_dump()
             t = float(m.group(1))
-            declared, seen = int(m.group(2)), 0
+            declared, seen, rowish = int(m.group(2)), 0, 0
             continue
         m = UILIST_ITEM_RE.match(line)
+        if t is not None and line.startswith("[uilist] window="):
+            rowish += 1
         if m and t is not None:
             seen += 1
             # The rect, as numbers: where a row sits is itself a fact worth pinning -- #745's
             # chooser asks for two dropdowns ON THE SAME LINE as the buttons, i.e. same y.
-            rows.append({"t": t, "window": m.group(1), "label": m.group(2),
+            rows.append({"t": t, "window": unescape_dump(m.group(1)),
+                         "label": unescape_dump(m.group(2)),
                          "rect": (int(m.group(3)), int(m.group(4)),
                                   int(m.group(5)), int(m.group(6))),
                          "clipped": " clipped" in m.group(7),
@@ -4570,6 +4579,9 @@ def self_test():
         '[uilist] window="Game Debug" label="Time: 3.08" rect=778,551-880,565 text',
         '[uilist] window="Game Debug" label="Gimbal torque: 0 / 9657 N m" '
         'rect=708,594-1281,608 cut',
+        # A readout row can carry anything the game prints, so the dump escapes quote,
+        # backslash and newline. The label has to come back as the player reads it.
+        '[uilist] window="Notes" label="Say \\"hi\\" \\\\ end" rect=10,20-30,40 text',
     ]))
     if [(r["label"], r["rect"], r["clipped"], r["cut"], r["disabled"], r["text"])
             for r in ul_rows] != [
@@ -4578,15 +4590,24 @@ def self_test():
             ("Apply DPI", (800, 900, 940, 920), False, False, True, False),
             ("Time: 3.08", (778, 551, 880, 565), False, False, False, True),
             ("Gimbal torque: 0 / 9657 N m", (708, 594, 1281, 608),
-             False, True, False, False)]:
-        fails.append("the [uilist] rows are not the four the dump printed: %r"
+             False, True, False, False),
+            ('Say "hi" \\ end', (10, 20, 30, 40), False, False, False, True)]:
+        fails.append("the [uilist] rows are not what the dump printed: %r"
                      % (ul_rows,))
     try:
         parse_uilist('[uilist] loop=1.00s items=2\n'
                      '[uilist] window="W" label="L" rect=nowhere\n')
-        fails.append("a dump declaring 2 items and parsing none did not raise")
+        fails.append("a dump declaring 2 items and printing rows that did not parse "
+                     "did not raise")
     except ValueError:
         pass
+    # The other side of that raise: a frame whose registered items are all unlabelled
+    # decorations prints a header and no rows. That is a scene, not a format break.
+    try:
+        if parse_uilist('[uilist] loop=1.00s items=3\n') != []:
+            fails.append("a rowless uilist dump returned rows")
+    except ValueError as e:
+        fails.append("a rowless uilist dump raised %s" % (e,))
 
     # #860: the game reports every scripted UI action. Two ways that hid a run that never
     # did the thing the CHECKs weigh: an action the game never reported at all, and a

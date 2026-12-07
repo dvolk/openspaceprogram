@@ -100,12 +100,23 @@ docstring; this section covers the easy-to-get-wrong part: clicking the game's
 own widgets instead of using a headless hook.
 
 Discover the address first. `--ui-list MS` prints every clickable item as
-`window="..." label="..." rect=... [disabled]`, and `--ui-click MS,"Window/Label"`
-matches that pair exactly, imgui's `##` disambiguator included. A path that
-guesses at a label fails with `not found`; a path that matches two items fails
-as `ambiguous`. `--ui-list` is the source of truth, not the source code. Repeat
-the flag for a dump at each time given: a case that toggles something wants one
-dump on each side of the click, or it is only proving the after picture (#649).
+`window="..." label="..." rect=... [clipped] [cut] [disabled] [text]`, and
+`--ui-click MS,"Window/Label"` matches that pair exactly, imgui's `##`
+disambiguator included. `clipped` means nothing of the item is visible; `cut` means
+it is wider than the window holding it, which is the failure mode a wide row in a
+narrow window has (#1394). A path that guesses at a label fails with `not found`; a
+path that matches two items fails as `ambiguous`. `--ui-list` is the source of truth,
+not the source code. Repeat the flag for a dump at each time given: a case that
+toggles something wants one dump on each side of the click, or it is only proving the
+after picture (#649).
+
+`--ui-scroll MS,TARGET,NOTCHES` turns the wheel (NOTCHES > 0 scrolls up, < 0 down).
+TARGET uses the same address with one twist: a slash-free name reads as the WINDOW of
+that name when that window can actually scroll, and as a row otherwise, while `Name/`
+demands the window reading even where a row wears the same name (#1422). A slash-free
+name that matches BOTH prints `ambiguous` rather than guessing. Scroll the popup
+window itself when a combo's list is longer than its fold: rows below the fold have no
+label until they are scrolled into view.
 
 A long job's in-between state is reachable: `--hold-jobs FROM_MS,TO_MS` skips
 `JobRunner::poll()` inside a span on the same schedule clock `--ui-click` uses.
