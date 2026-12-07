@@ -28,21 +28,19 @@ public:
 
     // Enqueue a job. `body` runs OFF the main thread and RETURNS the main-thread
     // continuation; it must be pure (snapshot inputs only). `priority` reorders
-    // the queue (highest first, FIFO among equals); NaN maps to 0.0 because NaN
-    // in a comparator breaks the heap's strict-weak ordering (UB, not wrong order).
+    // the queue (highest first, FIFO among equals); a NaN priority is REFUSED at
+    // the post -- NaN in a comparator breaks the heap's strict-weak ordering (UB).
     template <class Body>
     void post(const std::string &label, Body &&body, double priority = 0.0) {
-        // The clamp below is what a release build ships; debug catches the caller
-        // that COMPUTED a NaN at the call, not three layers from where it was born.
+        // Refused here rather than clamped: the caller that COMPUTED the NaN is the
+        // one to find, and asserts are live in every build this project makes.
         assert(!std::isnan(priority));
         std::function<std::function<void()>()> fn(std::forward<Body>(body));
         {
             std::lock_guard<std::mutex> lk(mu_);
             // A heap over a deque, not std::priority_queue: run() MOVES the top
             // task out, and priority_queue::top() only gives a const reference.
-            tasks_.push_back(Task{label, std::move(fn),
-                                  std::isnan(priority) ? 0.0 : priority,
-                                  ++seq_});
+            tasks_.push_back(Task{label, std::move(fn), priority, ++seq_});
             std::push_heap(tasks_.begin(), tasks_.end(), UrgentFirst());
             in_flight_++;
         }
