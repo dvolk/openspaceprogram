@@ -120,6 +120,10 @@ WHEEL_TORQUE_PER_M = 2000.0
 WHEEL_DRAW_WATTS_PER_NM = 0.5
 RTG_WATTS_PER_M3       = 380.0    # W per m^3 (r1 -> ~300 W)
 RTG_DENSITY            = 150.0    # kg/m^3, fuel + thermoelectrics + housing
+# Solar panel (#1050): the part authors an APERTURE (m^2 of lit face), never watts -- the
+# watts need a sky, a direction and a shadow, so src/vehicle.cpp mints them. Mass is per
+# m^2 because a panel's mass IS its area; there is no cell-efficiency term yet.
+SOLAR_MASS_PER_M2      = 10.0     # kg per m^2, cells + substrate + frame + packaging
 BATTERY_ACTIVE_DENSITY = 1000.0   # kg/m^3, Li-ion pack bulk density
 BATTERY_WATTS_PER_KG   = 200.0    # Wh/kg, modern space Li-ion (per kg of cells)
 BATTERY_DRY_DENSITY    = 100.0    # kg/m^3, hull + BMS + wiring overhead
@@ -283,6 +287,11 @@ DRAG_CD = {
     # near-edge-on along its own length.
     "ladder":         {"drag": 0.7, "drag_forward": 0.8, "drag_side": 1.0,
                        "drag_backward": 0.8},
+    # Solar panel (#1050): the ladder's flat box, 2 x 2 m. Broadside is a plate at rest,
+    # 1.1 over its own shadow and inside the 1.35 flat-disc cap; along its own length the
+    # shadow is only thickness x width, and the box is midplane-symmetric. No SUP row yet.
+    "solar_panel":    {"drag": 1.0, "drag_forward": 0.2, "drag_side": 1.1,
+                       "drag_backward": 0.2},
 }
 
 # Per-part Cd overrides on top of the type's family: rcs_box is a flush cube
@@ -474,6 +483,9 @@ BODY_LIFT_REFUSAL = {
     "barometer":      "#1141: a 0.05 m stick, -0.354/rad; the same reason it is absent from DRAG_CD_SUP",
     "thermometer":    "#1141: a 0.05 m stick, -0.354/rad",
     "ladder":         "#1383; -1.425/rad (0.5 m) to -0.354 (2 m), and EVA furniture no one stacks for lift; ceiling 1.878",
+    # A panel's broadside is a brake, not a wing: 6 cm thick, mounted off-axis on a hull
+    # that would roll from any lift it did make, and it wants to face the sky, not the flow.
+    "solar_panel":    "#1050; bluff flat box, no lifting surface claimed",
     "chute":          "#559: a deployed chute bills its own chute_area CdA, not hull lift; -1.185/rad folded flat",
     "fuel_link":      "virtual: no mesh, so the silhouette law has nothing to project",
 }
@@ -612,6 +624,10 @@ PARTS = [
     ("ladder",           "ladder",         "meshes/ladder.obj",                   "textures/ladder.png"),
     ("ladder_1m",        "ladder",         "meshes/ladder_1m.obj",                "textures/ladder.png"),
     ("ladder_0.5m",      "ladder",         "meshes/ladder_0.5m.obj",              "textures/ladder.png"),
+    # Solar panel (#1050): the ladder's flat-box family (gen_ladder.py) turned 2 x 2 m and
+    # 6 cm thin, surface-mounted with its face -- the part's +X -- off the hull. It authors
+    # an aperture; the watts follow from the sky, so they are the sim's (src/vehicle.cpp).
+    ("solar_panel",      "solar_panel",    "meshes/solar_panel.obj",              "textures/solar_panel.png"),
     ("fuel_link",        "fuel_link",      None,                           None),
     # The hull family that opts in to body lift (#1097), flown by flight/1097-a. A
     # chined lifting-body SECTION -- flat bottom, chined shoulders, ends alike --
@@ -830,6 +846,13 @@ EXTRA_FIELDS["ladder"] = {"mass": 5.0, "nodes": ladder_nodes(2.0)}
 EXTRA_FIELDS["ladder_1m"] = {"mass": 2.5, "nodes": ladder_nodes(1.0)}
 EXTRA_FIELDS["ladder_0.5m"] = {"mass": 1.25, "nodes": ladder_nodes(0.5)}
 
+# The panel mounts FLAT on its 2 x 2 m face, not on an edge: the node is the -X face at
+# mid-length, x = -thick/2 (gen_ladder.py --thick 0.06). A synthesized node would sit at
+# -radius, and this part's radius is half its WIDTH -- the mount would hang in the air.
+EXTRA_FIELDS["solar_panel"] = {
+    "nodes": [{"id": "srf", "pos": [-0.03, 0.0, 0.0], "dir": [-1.0, 0.0, 0.0],
+               "surface": True}]}
+
 # every overlay-art path in the table must name its own asset directory
 for _n, _f in EXTRA_FIELDS.items():
     for _k, _pfx in (("shroud", "meshes/"), ("shroud_texture", "textures/"),
@@ -998,6 +1021,7 @@ DISPLAY_BASE = {
     "gear":           "Landing Gear",
     "leg":            "Landing Leg",
     "ladder":         "Ladder",
+    "solar_panel":    "Solar Panel",
     "fuel_link":      "Fuel Link",
 }
 
@@ -1160,6 +1184,17 @@ def generate(name, ptype, mesh, texture):
         e["mass"] = clean(EXTRA_FIELDS[name]["mass"])
         e["radius"] = radius
         e["height"] = height
+    elif ptype == "solar_panel":
+        # The ladder's flat box, wider. X is the thickness, so the lit face is Y x Z and
+        # the part's +X is the collecting normal src/vehicle.cpp dots against the beam.
+        # Get the axis wrong and solar_area stops describing the face that sees the sky.
+        assert extents[0] < extents[1] and extents[0] < extents[2], (
+            name, mesh, "a panel is an X-thin box, like the ladder")
+        face = extents[1] * extents[2]
+        e["mass"] = clean(face * SOLAR_MASS_PER_M2)
+        e["radius"] = radius
+        e["height"] = height
+        e["solar_area"] = clean(face)
     elif ptype == "battery":
         active = volume * BATTERY_ACTIVE_DENSITY
         dry = volume * BATTERY_DRY_DENSITY

@@ -2089,6 +2089,37 @@
       "drag_backward": 0.8
     },
     {
+      "name": "solar_panel",
+      "type": "solar_panel",
+      "display_name": "Solar Panel (2m)",
+      "mesh": "meshes/solar_panel.obj",
+      "texture": "textures/solar_panel.png",
+      "mass": 40,
+      "radius": 1.0,
+      "height": 2.0,
+      "solar_area": 4,
+      "nodes": [
+        {
+          "id": "srf",
+          "pos": [
+            -0.03,
+            0.0,
+            0.0
+          ],
+          "dir": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "surface": true
+        }
+      ],
+      "drag": 1.0,
+      "drag_forward": 0.2,
+      "drag_side": 1.1,
+      "drag_backward": 0.2
+    },
+    {
       "name": "fuel_link",
       "type": "fuel_link",
       "display_name": "Fuel Link",

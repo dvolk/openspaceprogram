@@ -90,6 +90,13 @@ PINS = [
     ("gen_ladder.py", ["--length", "1", "--name", "ladder_1m"], ["meshes/ladder_1m.obj"]),
     ("gen_ladder.py", ["--length", "0.5", "--name", "ladder_0.5m"],
      ["meshes/ladder_0.5m.obj"]),
+    # The solar panel (#1050) is the ladder's flat box turned 2 x 2 m and 6 cm thin: one
+    # art family for both, since neither has anything a box does not already say. Its
+    # fill is a canvas of its own rather than borrowing ladder.png's grey.
+    ("gen_ladder.py", ["--thick", "0.06", "--wide", "2", "--length", "2",
+                       "--name", "solar_panel"], ["meshes/solar_panel.obj"]),
+    ("gen_flat_tex.py", ["--rgb", "26", "34", "66", "--size", "8"],
+     ["textures/solar_panel.png"]),
     ("gen_kerbal.py",   [], ["meshes/kerbal.obj", "textures/kerbal.png"]),
     ("gen_platform.py", [], ["meshes/balloon_platform.obj",
                              "meshes/balloon_platform_deck.obj"]),
@@ -736,7 +743,8 @@ STYLE_OK.update({("meshes/%s.obj" % n): ("no uv field",)
 # list when gen_lathe.py took them over: 32 wall quads, an island each, real area on
 # every one. The fuselages left it with the family (#1211).
 STYLE_OK.update({("meshes/%s.obj" % n): ("no uv field",)
-                 for n in ("ladder", "ladder_0.5m", "ladder_1m")})
+                 for n in ("ladder", "ladder_0.5m", "ladder_1m",
+                           "solar_panel")})   # the panel is the same box (#1050)
 # #1176, and only where a generator is responsible. The lofted family left this list in
 # Stage 2: every island is now congruent to its face and all share one scale, so density is
 # equal by construction rather than an operator's approximation of it.
