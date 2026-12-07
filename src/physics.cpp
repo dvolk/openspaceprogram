@@ -515,16 +515,6 @@ void MakeKinematic(Body *body) {
     rb->setActivationState(DISABLE_DEACTIVATION);
 }
 
-
-
-// TODO this seems like it would be useful
-// double angleFacing(Body *body, glm::dvec3 dir) {
-//   return getRelAxis(body, 2).angle(btVector3(dir.x, dir.y, dir.z));
-// }
-
-
-
-
 bool BodyInContact(Body *body) {
     return physics->BodyInContact(body);
 }

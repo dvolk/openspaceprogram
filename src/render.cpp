@@ -1602,8 +1602,6 @@ void paintWorld(Game &g) {
         }
     }
     }
-    // horizon_indicator->pos = groundHed;
-    // horizon_indicator->Draw(camera, std::numbers::pi);
 
     if(g.args.cam_gizmo) {
         glLineWidth(3);
