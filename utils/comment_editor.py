@@ -137,6 +137,8 @@ def extract(text, lexer):
                 line_end = starts[line1 + 1] if line1 + 1 < len(starts) else len(text)
                 unit["standalone"] = standalone and not text[end:line_end].strip()
                 flat, style = block_flat(body[2:-2])
+                style["open_indent"] = text[starts[line0]:idx].lstrip("\ufeff") \
+                    if standalone else ""
                 unit.update(kind="block", text=flat, block=style)
         elif "\n" in body or body.endswith("\\"):
             # Backslash-continued // comment. With CRLF the lexer stops at the \r, so
@@ -181,6 +183,11 @@ def render(unit, text, eol):
     kind = unit["kind"]
     if kind == "block":
         st = unit["block"]
+        # An edit reflows continuation under the first text char, off the opening's
+        # indent; an unchanged save preserves the file's own style byte for byte.
+        changed = text.replace("\r\n", "\n") != unit["text"]
+        cont = st["open_indent"] + " " * (2 + len(st["lead"])) \
+            if changed and st["first"] and unit["standalone"] else st["cont"]
         lines = text.replace("\r\n", "\n").split("\n")
         if st["first"]:
             out = "/*" + st["lead"] + lines[0].strip()
@@ -190,7 +197,7 @@ def render(unit, text, eol):
             rest = lines
         for l in rest:
             l = l.rstrip()
-            out += "\n" + (st["cont"] + l if l else "")
+            out += "\n" + (cont + l if l else "")
         return (out + st["suffix"] + "*/").replace("\n", eol)
     if kind == "raw":
         return text.replace("\r\n", "\n").replace("\n", eol).rstrip("\r\n")
@@ -348,6 +355,13 @@ def selftest():
                                            extract(src, cpp)[0]["text"]), src)
     src = "/* text\n   */\n"
     eq("closing style kept", apply_edit(src, extract(src, cpp)[0], "text"), src)
+
+    src = "    /* a\n b */\n"
+    eq("misaligned continuation heals", apply_edit(src, extract(src, cpp)[0], "x\ny"),
+       "    /* x\n       y */\n")
+    src = "int /* a\n   b */ x;\n"
+    eq("inline block keeps its cont", apply_edit(src, extract(src, cpp)[0], "p\nq"),
+       "int /* p\n   q */ x;\n")
 
     src = "int x; //!< member doc\n"
     us = extract(src, cpp)
