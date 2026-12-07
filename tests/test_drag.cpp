@@ -3973,6 +3973,13 @@ static void test_crossflow_strip() {
     // A part's own axis still strips to zero whatever its section.
     CHECK_REL(sideStripCdA(0.5, 0.25, 1.0, glm::dvec3(0.0, 0.0, 1.0)), 0.0, 1.0,
               "any section, axial flow: zero");
+    /* A zero half-extent is a flat panel, not a refusal: hx=0 drops the x-normal
+       pair (2hx x 2hz) and keeps the y-normal one, which is what the formula does
+       and what the #1410 guard leaves alone -- only a NEGATIVE extent is refused. */
+    CHECK_REL(sideStripCdA(0.0, 0.25, 1.0, glm::dvec3(1.0, 0.0, 0.0)), 1.0, 1e-12,
+              "hx=0 flat panel: the face pair it still has");
+    CHECK_REL(sideStripCdA(0.0, 0.25, 1.0, glm::dvec3(0.0, 1.0, 0.0)), 0.0, 1.0,
+              "hx=0 flat panel: nothing facing y");
 }
 
 /* #1097: the BODY LIFT kernel -- cl x visible x cos(a), the perpendicular-force
