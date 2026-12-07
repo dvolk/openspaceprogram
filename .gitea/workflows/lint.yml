@@ -1,12 +1,13 @@
 # The CI runner for this forge is a small box, while the game's middleware submodules are
 # 590 MB between them. So this workflow compiles NOTHING and fetches no submodules: it
-# runs `make test-gen`, which depends on `make lint`. That is the whole guard set needing
-# only the stdlib -- hygiene, file size, JSON parseability and secret shapes
-# (utils/ci_lint.py), then the generator pins that keep res/systems/*.json honest, #682's
-# atmosphere band, the e2e index plus the case-file schema, the usage_record segment fold
-# behind utils/qwenstats (#1382, synthetic fixtures -- no ~/.qwen and no tabulate), and the
-# paintability of the committed meshes. Measured: ~1.5 s of work, plus 0.03 s for the mesh
-# topology table.
+# runs `make test-gen`, which depends on `make lint`. That is the whole guard set that
+# needs no system package at all -- hygiene, file size, JSON parseability and secret
+# shapes (utils/ci_lint.py), then the generator pins that keep res/systems/*.json honest,
+# #682's atmosphere band, the e2e index plus the case-file schema, the usage_record
+# segment fold behind utils/qwenstats (#1382, synthetic fixtures -- no ~/.qwen and no
+# tabulate), and the paintability of the committed meshes. Measured: ~1.5 s of work, plus
+# 0.03 s for the mesh topology table. The one exception is the commit gate's lexer
+# (#1460), which needs the apt step below.
 #
 # Nothing heavier belongs here. `make test` builds every translation unit against SDL3,
 # bullet and assimp, and the e2e battery boots the game with GL -- those need a bigger
@@ -34,6 +35,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # The commit gate (#1460) asks pygments what a comment is, and test-gen runs it
+      # through real commits. The runner image does not ship pygments; apt, not pip --
+      # a system-python pip install is refused by PEP 668.
+      - run: apt-get install -y --no-install-recommends python3-pygments
       # One gate step: test-gen takes lint as a prerequisite, so the log shows both and
       # nothing runs twice.
       - run: make test-gen
