@@ -2646,6 +2646,8 @@ def parse_uilist(out):
             rows.append({"t": t, "window": m.group(1), "label": m.group(2),
                          "rect": (int(m.group(3)), int(m.group(4)),
                                   int(m.group(5)), int(m.group(6))),
+                         "clipped": " clipped" in m.group(7),
+                         "disabled": " disabled" in m.group(7),
                          "text": " text" in m.group(7)})
     close_dump()
     return rows
@@ -4538,6 +4540,30 @@ def self_test():
     if parse_shipswitch("[toast] Active ship: racer, warp 10x"):
         fails.append("a toast that merely names the active ship read as a handoff")
 
+    # --ui-list gives a CHECK numeric rects; the flag tail is what says a rect is dead
+    # rather than merely off-screen (#1432). The header also feeds the raise below.
+    ul_rows = parse_uilist("\n".join([
+        "[uilist] loop=3.01s items=4",
+        '[uilist] window="Windows" label="Vessel Info" rect=419,159-523,179',
+        '[uilist] window="Game Debug" label="Acc:" rect=778,700-880,714 clipped',
+        '[uilist] window="Settings" label="Apply DPI" rect=800,900-940,920 disabled',
+        '[uilist] window="Game Debug" label="Time: 3.08" rect=778,551-880,565 text',
+    ]))
+    if [(r["label"], r["rect"], r["clipped"], r["disabled"], r["text"])
+            for r in ul_rows] != [
+            ("Vessel Info", (419, 159, 523, 179), False, False, False),
+            ("Acc:", (778, 700, 880, 714), True, False, False),
+            ("Apply DPI", (800, 900, 940, 920), False, True, False),
+            ("Time: 3.08", (778, 551, 880, 565), False, False, True)]:
+        fails.append("the [uilist] rows are not the four the dump printed: %r"
+                     % (ul_rows,))
+    try:
+        parse_uilist('[uilist] loop=1.00s items=2\n'
+                     '[uilist] window="W" label="L" rect=nowhere\n')
+        fails.append("a dump declaring 2 items and parsing none did not raise")
+    except ValueError:
+        pass
+
     # #860: the game reports every scripted UI action. Two ways that hid a run that never
     # did the thing the CHECKs weigh: an action the game never reported at all, and a
     # FAILED line the case did not ask for. The opt-in is an EXPECT of the line.
@@ -4753,7 +4779,9 @@ def self_test():
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
           "legend not mistakable for a case; the DEFAULT_FORBID set pinned, so any "
           "entry added or dropped -- above all the \"error:\" that is deliberately "
-          "absent -- has to be written down there as well")
+          "absent -- has to be written down there as well; a [uilist] row keeps its "
+          "rect as numbers and its clipped/disabled/text tail as flags, and a dump "
+          "that declares items and parses none raises")
     return 0
 
 
