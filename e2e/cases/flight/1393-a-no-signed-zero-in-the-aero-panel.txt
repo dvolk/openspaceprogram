@@ -10,9 +10,11 @@
 # tuned: `-0(?:\.0+)?(?![.\d])` matches -0, -0.0, -0.00 and refuses -0.06, which is
 # a real sign. No threshold in this file, no DPI dependence.
 #
-# Blind to: the --drag-log and --aero-sweep columns, which print raw values on purpose.
+# Blind to: the --drag-log / --aero-sweep columns (raw values on purpose) and the plus
+# sign -- `%+` cells (Srf, SM, BodyCp) print `+0.00` and the word beside SM carries the
+# direction. CHECK 2 covers every row of the window, not just aero: same defect anywhere.
 NAME no-signed-zero-in-the-aero-panel
-CLAIM Nothing in the Game Debug aero readout prints a zero with a sign it did not earn.
+CLAIM No row in the Game Debug window prints a rounded zero wearing a minus sign.
 KIND invariant
 ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
 ARGS --time-accel 1 --timeout 6 --no-paint

@@ -319,7 +319,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1388-b-the-aero-readout-paints-in-game-debug.txt` | invariant | The flight-state aero rows register inside Game Debug, none is clipped, the window stays inside the viewport, and none of them sits in the Telemetry plot window. |
 | `flight/1388-c-a-lifting-hull-puts-a-real-number-in-the-body-row.txt` | invariant | On a hull that actually lifts, the Game Debug Body row prints the log's BodyCdA beside a VALID (not dashed) BodyArm, and swapping the CdA and Cp cells or turning a real 0.00 into a dash reddens it. |
 | `flight/1388-d-game-debug-folds-the-aero-block-and-the-wheel-brings-it-back.txt` | invariant | At a short viewport Game Debug's lower aero rows start clipped and the wheel brings them into the client area painted, with none of them lost. |
-| `flight/1393-a-no-signed-zero-in-the-aero-panel.txt` | invariant | Nothing in the Game Debug aero readout prints a zero with a sign it did not earn. |
+| `flight/1393-a-no-signed-zero-in-the-aero-panel.txt` | invariant | No row in the Game Debug window prints a rounded zero wearing a minus sign. |
 
 ## crew (43)
 
