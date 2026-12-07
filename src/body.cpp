@@ -3,6 +3,13 @@
 #include <cstdio>    // the PRECDBG precision instrument below
 #include <cstdlib>
 
+#include <GL/glew.h>
+
+#include "camera.h"
+#include "mesh.h"
+#include "shader.h"
+#include "texture.h"
+
 void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *texture,
                  const glm::dmat4 &modelMat, glm::vec3 &sunlightVec, float shadow,
                  const glm::dmat4 &xform, const DrawOpts &opts)

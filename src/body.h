@@ -1,14 +1,18 @@
 #pragma once
 
+#include <vector>
+
+#include <glm/glm.hpp>
+
 // Bullet types are forward-declared only: this header stays free of Bullet
 // includes. Complete types come from btcommon.h.
 class btRigidBody;
 class btCollisionShape;
 
-#include "camera.h"
-#include "mesh.h"
-#include "shader.h"
-#include "texture.h"
+class Camera;
+class Mesh;
+class Shader;
+struct Texture;
 
 /* Per-draw appearance overrides for the physics-free authoring path. */
 struct DrawOpts {
