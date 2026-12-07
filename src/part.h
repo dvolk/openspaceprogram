@@ -202,33 +202,34 @@ struct Part {
     }
 
     /* --- derived behavior (field-driven; checks are independent) --- */
+    /* These all deref def: make_part is the only factory and sets it before the Part
+       escapes, so a null def here is a bug, not a state (#1414). BuildPart/ShipPart
+       may hold one -- the catalog lost a part -- and they guard, not these. */
     bool isThruster() const {
-        return def != nullptr
-            && def->totalPropellantRate() > 0.0 && def->exhaust_velocity > 0.0;
+        return def->totalPropellantRate() > 0.0 && def->exhaust_velocity > 0.0;
     }
     /* an air-breathing thruster (a jet engine): burns jet fuel only (air is
        the free oxidizer). Dead in vacuum. */
     bool isJet() const { return isThruster() && def->jet; }
-    bool isWheel() const { return def != nullptr && def->torque > 0.0; }
+    bool isWheel() const { return def->torque > 0.0; }
     // Landing gear, NOT a reaction wheel (isWheel above is torque). The ground
     // law (Vehicle::applyGroundForces) rolls these on the surface.
-    bool isGearWheel() const { return def != nullptr && def->isGearWheel(); }
+    bool isGearWheel() const { return def->isGearWheel(); }
     // Landing leg: the same ground law stands these with the brake held on.
-    bool isLeg() const { return def != nullptr && def->isLeg(); }
+    bool isLeg() const { return def->isLeg(); }
     // Ladder: the EVA kerbal can climb this part (PartDef's ladder segment).
-    bool isLadder() const { return def != nullptr && def->isLadder(); }
-    bool isRcs() const { return def != nullptr && def->rcs_thrust > 0.0; }
-    bool isDecoupler() const { return def != nullptr && def->decoupler; }
-    bool isDockingPort() const { return def != nullptr && def->docking_port; }
-    bool isChute() const { return def != nullptr && def->chute_area > 0.0; }
-    bool isFuelBarrier() const { return def != nullptr && def->isFuelBarrier(); }
-    bool isCapsule() const { return def != nullptr && def->crew_capacity > 0; }
-    bool isContainer() const { return def != nullptr && def->inventory_capacity > 0; }
+    bool isLadder() const { return def->isLadder(); }
+    bool isRcs() const { return def->rcs_thrust > 0.0; }
+    bool isDecoupler() const { return def->decoupler; }
+    bool isDockingPort() const { return def->docking_port; }
+    bool isChute() const { return def->chute_area > 0.0; }
+    bool isFuelBarrier() const { return def->isFuelBarrier(); }
+    bool isCapsule() const { return def->crew_capacity > 0; }
+    bool isContainer() const { return def->inventory_capacity > 0; }
     /* How much of that resource the part can hold, straight off the def: table
        data, not per-part state, so a copy here could only drift (#383). The def
        table went double with the contents it bounds, so there is no widening
-       left to warn about (#379, #530). Every Part is minted with a def
-       (make_part): a missing one is a bug, not a state to survive. */
+       left to warn about (#379, #530). */
     double capacityOf(int r) const { assert(def != nullptr); return def->capacity[r]; }
     /* A PERSON that is being held: a kerbal-typed Part with a container. Must
        NOT tighten to `container->isCapsule()` (#291): `seats` is how a capsule
@@ -237,7 +238,7 @@ struct Part {
        Tightening would stop firing for a kerbal held by a non-capsule, exactly
        the state it exists to catch. */
     bool isContainedPerson() const {
-        return container != nullptr && def != nullptr && def->type == "kerbal";
+        return container != nullptr && def->type == "kerbal";
     }
     /* Seats taken (non-null slots). `def->crew_capacity` is the ceiling. */
     int seatCount() const {
@@ -245,11 +246,10 @@ struct Part {
         for(const Part *s : seats) { if(s != nullptr) { n++; } }
         return n;
     }
-    /* Size `seats` to crew_capacity once the def is known (Part is default-
-       constructed, then def is assigned). Null slots are empty seats; the
-       index is stable for IVA (seat 0 stays seat 0). */
+    /* Size `seats` to crew_capacity. Null slots are empty seats; the index is
+       stable for IVA (seat 0 stays seat 0). The only caller is addSeat, on a
+       capsule that already carries its def. */
     void ensureSeats() {
-        if(def == nullptr) { return; }
         const size_t cap = (def->crew_capacity > 0) ? (size_t)def->crew_capacity : 0;
         if(seats.size() < cap) { seats.resize(cap, nullptr); }
         assert(seats.size() == cap);
@@ -281,7 +281,6 @@ struct Part {
         return nullptr;
     }
     bool isTank() const {
-        if(def == nullptr) { return false; }
         for(size_t i = 0; i < def->capacity.size(); i++) {
             if(def->capacity[i] > 0.0) { return true; }
         }
@@ -292,7 +291,7 @@ struct Part {
        test goes through PartDef::batteryWh() (#644) -- the same number the VAB's
        `store` term sums, so pool membership and pool contents stay one spelling. */
     bool isBattery() const {
-        return def != nullptr && def->batteryWh() > 0.0;
+        return def->batteryWh() > 0.0;
     }
     /* Top every resource to the def's capacity -- UP only, never down: only the
        contents are state, never the capacity (#383). The direction is load-bearing:
@@ -309,7 +308,6 @@ struct Part {
        (shipdef.h ExpStorage)? Never the exact same finding twice; the role sets
        the ceiling. */
     bool canHold(const Experiment &e) const {
-        if(def == nullptr) { return false; }
         return canHoldFinding(def->experiment_storage, def->experiment_family,
                               experiments, e);
     }
@@ -324,9 +322,8 @@ struct Part {
     /* Can this part RECEIVE a finding by transfer? Courier and Container
        take findings in; an Instrument only PRODUCES its own. */
     bool canReceive() const {
-        return def != nullptr
-            && (def->experiment_storage == ExpStorage::Courier
-                || def->experiment_storage == ExpStorage::Container);
+        return def->experiment_storage == ExpStorage::Courier
+            || def->experiment_storage == ExpStorage::Container;
     }
 
     /* --- derived behavior values (read straight off the def) --- */
@@ -345,9 +342,9 @@ struct Part {
        -- the two are easy to confuse and one of them charges the pool wrongly. */
     double powerPackageW() const { return def->power_draw; }
     /* The same figure with the wheel gate inside it -- what a hull OWES the pool for
-       its drums, so a pod's built-in triad is billed like a bought block (#596).
-       Null-guarded like isWheel(): a part with no def owes nothing, not a crash. */
-    double powerActiveW() const { return def == nullptr ? 0.0 : def->powerActiveW(); }
+       its drums, so a pod's built-in triad is billed like a bought block (#596). The
+       gate is the wheel test, not a def test: see the block note above. */
+    double powerActiveW() const { return def->powerActiveW(); }
     double powerDrawConstant() const { return def->powerConstW(); }  // W, all the time
     double powerGen() const { return def->powerGenW(); }             // W, constant source
 
