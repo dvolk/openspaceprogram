@@ -4,6 +4,7 @@
 // the station. Each mode's semantics are documented at its assignment below.
 #include "docktest.h"
 
+#include <cassert>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -169,9 +170,10 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     probe->init();
 
     /* --- place the probe on the station's orbit, trailing in phase --- */
-    if(probe->frame != station->frame) {
-        probe->moveToFrame(station->frame, 0.0);   // t=0: the test boots at epoch
-    }
+    /* Both hulls sit in home->rot_frame, and the probe maths below reads
+       station->frame directly -- so assert that, instead of the moveToFrame branch
+       that used to sit here never running (#1425). */
+    assert(probe->frame == station->frame);
     Frame *inert = station->frame->getNonRotFrame();
     glm::dvec3 rS_i, vS_i;
     station->comStateIn(inert, rS_i, vS_i);
