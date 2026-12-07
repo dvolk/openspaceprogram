@@ -428,8 +428,10 @@ void tick(Game &g) {
                of a step, but retiring takes it out of the live list first, so the next
                step's walk simply stops seeing it. The free waits for the frame's sweep. */
 
-            // SOI owner before this tick's frame bookkeeping (handoff drops
-            // warp to 1x).
+            /* SOI owner before this tick's frame bookkeeping (handoff drops
+               warp to 1x). The handoff print reads it unguarded, so pin what it
+               assumes: a live ship is always placed (see Vehicle::setSoi). */
+            assert(g.ship == nullptr || g.ship->m_parent != nullptr);
             TerrainBody *soiOwner = g.ship ? g.ship->m_parent : nullptr;
 
             // Proximity wakes ships near the active ship. Runs BEFORE

@@ -164,7 +164,9 @@ public:
        Pinned in tests/test_dock.cpp (both halves of the split filter). */
     std::vector<Part *> parts;
 
-    // SoI placement: setSoi is the one writer. Null until placed (off-map).
+    // SoI placement: setSoi is the one writer, and null only between the ctor
+    // and placement -- spawn, load and every split have a parent by the time a
+    // tick sees the ship (#1466 asserts it in tick.cpp).
     // m_parent is the AUTHORITATIVE "which body": the vehicles are one flat list
     // (Game::vehicles), so a same-body query filters this rather than reading a
     // body-side index that would be a second copy of the same fact.
