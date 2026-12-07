@@ -49,13 +49,22 @@ def cxxflags():
 def run_tu(flags, tu):
     outdir = os.path.join(REPO, "tmp", "iwyu")
     os.makedirs(outdir, exist_ok=True)
-    proc = subprocess.run([IWYU_BIN] + flags + [tu],
-                          capture_output=True, text=True, cwd=REPO)
+    # A .h handed to the clang driver is C unless told otherwise, and then
+    # -std=c++20 is rejected outright: analyze headers as C++.
+    cmd = [IWYU_BIN] + flags + (["-x", "c++"] if tu.endswith(".h") else []) + [tu]
+    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=REPO)
     raw = proc.stdout + proc.stderr
     with open(os.path.join(outdir, os.path.basename(tu) + ".txt"), "w",
               encoding="utf-8") as fh:
         fh.write(raw)
     return tu, raw
+
+
+def failed(raw):
+    """An IWYU run that never parsed reports 'nothing to remove', which reads
+    exactly like a clean file. It is not."""
+    return re.search(r"fatal error:|error: invalid argument|"
+                     r"expected exactly one compiler job", raw)
 
 
 def summarise(tu, raw):
@@ -125,12 +134,20 @@ def main():
         results = list(pool.map(lambda t: run_tu(flags, t), tus))
 
     all_removes, all_fwd = [], []
+    any_fail = False
     for tu, raw in results:
-        removes, adds, fwd = summarise(tu, raw)
         print(f"\n=== {tu}")
         if args.raw:
             print(raw)
             continue
+        err = failed(raw)
+        if err:
+            any_fail = True
+            print("  FAILED to parse -- output below is not a verdict")
+            print("  " + err.group(0) + " | " +
+                  " / ".join(l for l in raw.splitlines() if "error" in l)[:300])
+            continue
+        removes, adds, fwd = summarise(tu, raw)
         print("  remove: " + ("; ".join(removes) if removes else "nothing"))
         print("  add:    " + ("; ".join(adds) if adds else "nothing"))
         print("  fwd-decl: " + (" ".join(fwd) if fwd else "none suggested"))
@@ -138,6 +155,8 @@ def main():
             print("  (clean)")
         all_removes += removes
         all_fwd += fwd
+    if any_fail:
+        sys.exit(1)
 
     cuts = {}
     for r in all_removes:
