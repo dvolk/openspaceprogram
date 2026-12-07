@@ -15,6 +15,9 @@
 # button clickable in 1022-b rather than an ambiguous "Staging/v".
 #
 # No --width/--height: a small window stops the VAB top bar taking clicks (#1017).
+# The rect CHECKs read parse_uilist rows (r["rect"], r["text"], r["clipped"]) rather than the
+# printed line: the hand-scrape was a second, untested parser (#1443). Both forms give the
+# same numbers on one real log -- 6 text rows, 939/1036 at the column gap, widest 116, 0 cut.
 NAME the-staging-window-is-a-ladder-of-labels
 CLAIM The Staging window lists the labels the build carries in rocket order and the parts that answer at each, and the cost table is its own window.
 KIND invariant
@@ -53,20 +56,20 @@ CHECK len(re.findall(r'window="Staging" label="label \d+"', out)) == 2
 # Two rungs plus the four parts that answer at a press, and nothing else. The other four
 # parts of this hull (capsule, wheel, two tanks) answer to nothing: their rows used to be
 # dimmed here, and now they are not drawn at all.
-CHECK len([ln for ln in out.splitlines() if 'window="Staging"' in ln and ' text' in ln]) == 6
+CHECK len([r for r in uilist if r["window"] == "Staging" and r["text"]]) == 6
 # Nothing ran past its column: the widest name must stay left of the step buttons, which sit
 # in the next column of the same row (rect= is "x,y-x,y"). --ui-list prints the RAW text
 # extent, and its ` cut`/` clipped` tags weigh the WINDOW rather than this column, so the word
 # EXPECTs above cannot catch a name
 # that stops mid-word -- the review pass on #1011 measured one at 1029 px inside a 560-px
 # window, which is why the slim ladder gets this check instead of a wide table.
-CHECK max(int(ln.split('rect=')[1].split(' ')[0].split('-')[1].split(',')[0]) for ln in out.splitlines() if 'window="Staging"' in ln and ' text' in ln) <= min(int(ln.split('rect=')[1].split(' ')[0].split('-')[0].split(',')[0]) for ln in out.splitlines() if 'window="Staging"' in ln and ('"^##' in ln or '"v##' in ln))
-CHECK len([ln for ln in out.splitlines() if 'window="Staging"' in ln and ' clipped' in ln]) == 0
+CHECK max(r["rect"][2] for r in uilist if r["window"] == "Staging" and r["text"]) <= min(r["rect"][0] for r in uilist if r["window"] == "Staging" and r["label"].startswith(("^##", "v##")))
+CHECK len([r for r in uilist if r["window"] == "Staging" and r["clipped"]]) == 0
 # The id must stay OFF the screen. The registry label above carries "##dec_pod" on purpose,
 # but a text row's rect is what was DRAWN, and imgui's TextEx paints its argument verbatim
 # ("we don't hide text after ## in this end-user function", imgui_widgets.cpp:191) -- so a
 # row built by uiText("%s##%s", ...) would show the id and measure much wider. "Radial
 # Decoupler" draws 116 px here; the same row with "##dec_pod" painted measured 182 px.
-CHECK max(int(ln.split('rect=')[1].split(' ')[0].split('-')[1].split(',')[0]) - int(ln.split('rect=')[1].split(' ')[0].split('-')[0].split(',')[0]) for ln in out.splitlines() if 'window="Staging"' in ln and ' text' in ln) < 140
+CHECK max(r["rect"][2] - r["rect"][0] for r in uilist if r["window"] == "Staging" and r["text"]) < 140
 FORBID error:
 FORBID FAILED
