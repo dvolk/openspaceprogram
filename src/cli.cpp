@@ -1069,10 +1069,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_flag("--power-log", args.power_log,
                  "Print the ship's electrical balance to stdout every 0.5s of "
-                 "wall time, paused or not -- generation (W), constant draw "
+                 "wall time, paused or not -- generation (W, solar included, and "
+                 "solar= beside it), whether a body hides the star, constant draw "
                  "(W), stored charge (Wh) and the wheel gate -- the instrument "
                  "for 'is the ship losing power?' (life support + the active "
-                 "wheels drain the battery; an RTG charges it)");
+                 "wheels drain the battery; an RTG charges it, solar panels only "
+                 "in sunlight and only facing it)");
 
     app.add_flag("--steering-log", args.steer_log,
                  "Print the ship's attitude bill to stdout every 0.5s of wall "

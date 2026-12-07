@@ -2483,10 +2483,12 @@ BuildStability buildStability(const BuildShip &bs, double occupantMass,
     return out;
 }
 
-/* The four electrical terms over the pad's PART DEFS: every term is PartDef's own
-   accessor, which is what powerTick() sums over the live parts (#575's rule). The
-   pad is not the flown hull, so this answers the build question, not the flight
-   one. Null defs (unresolved catalog entries) are skipped, as in buildStability. */
+/* The electrical terms over the pad's PART DEFS: every WATT term is PartDef's own
+   accessor, which is what powerTick() sums over the live parts (#575's rule). The one
+   term the pad cannot price in watts is a solar panel (#1050): powerTick() pays the
+   hull's star sample, not a part sum, so the build row carries the APERTURE and says
+   the dark verdicts are dark. Null defs (unresolved catalog entries) are skipped, as
+   in buildStability. */
 BuildPower buildPower(const BuildShip &bs) {
     BuildPower out;
     for(const BuildPart &bp : bs.parts) {
@@ -2495,6 +2497,7 @@ BuildPower buildPower(const BuildShip &bs) {
         out.constW += bp.def->powerConstW();
         out.wheelRatingW += bp.def->powerActiveW();
         out.storeWh += bp.def->batteryWh();
+        out.apertureM2 += bp.def->solarAreaM2();
     }
     return out;
 }

@@ -412,9 +412,12 @@ void tick(Game &g) {
            gate and brown-out latch this refreshes are DURATIONS, not the caller's step,
            so a paused call reaches the first unpaused substep's verdict a frame early. */
         if(g.time_accel == 0 && g.ship) {
-            /* The star sample first, so a paused Systems window and --power-log print
-               this hull's light rather than the last moving tick's (#1050). */
-            g.ship->syncInsolation(g.sun);
+            /* Sync every hull's star, but bill only the active one. Vehicle::Draw()
+               reads sunlit() for every hull on screen, and a load opens paused, so a
+               hull that never synced would paint full sun on the night side (#1050).
+               powerTick stays g.ship-only: it carries the brown-out latch, and a
+               stopped world bills the hull nobody is reading about. */
+            for(auto *s : vehicles) { s->syncInsolation(g.sun); }
             g.ship->powerTick(0.0);
         }
         if(g.time_accel != 0) {

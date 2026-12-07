@@ -3254,8 +3254,10 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("Power");
         /* The test powerTick itself runs (Vehicle::ecSystemPresent): a hull with no
            generator, no constant draw and no store has no EC system at all -- say that
-           instead of printing zeroes that read like a fault. */
-        if(!Vehicle::ecSystemPresent(gen, constDraw, capacity)) {
+           instead of printing zeroes that read like a fault. The aperture goes in as
+           hardware: gen here holds the hull's LAST star sample, so a panel-only hull
+           would answer this differently at night than at noon (#1050). */
+        if(!Vehicle::ecSystemPresent(gen, constDraw, capacity, ship->solarApertureM2())) {
             uiText("No EC system -- nothing to pay, nothing to cut");
         } else {
             // Active draw: attitude actuators while a command is live. Since #648 that
@@ -3285,6 +3287,12 @@ void drawUIReadouts(Game &g) {
                    net, net >= 0.0 ? "charging" : "draining");
             uiText("Charge:     %.1f / %.1f Wh", charge, capacity);
             uiText("Generation: %.1f W", gen);
+            /* Solar sits inside that total. Print it apart, or a panelled hull at
+               midnight -- where the total is honest and the panels are simply dark --
+               reads like a fault (#1050). Only asked when the hull carries panels. */
+            if(const double ap = ship->solarApertureM2(); ap > 0.0) {
+                uiText("  solar part: %.1f W  (%.1f m^2)", ship->solarGenW(), ap);
+            }
             uiText("Const draw: %.1f W   (life support)", constDraw);
             uiText("Active:     %.1f W   (actuators, while commanding)",
                    activeDraw);
@@ -7794,14 +7802,22 @@ void drawVabUI(Game &g) {
     /* #644: the electrical counterpart of the Aero row -- buildPower() sums the
        same accessors powerTick() does (#575), so a term is never stated two ways.
        Rows stay near the Aero row's length: the window opens 340px and imgui
-       clips rather than wraps. The presence test is Vehicle::ecSystemPresent's. */
+       clips rather than wraps. The presence test is Vehicle::ecSystemPresent's.
+       One term has no watt spelling on the pad: a solar panel's watts are the hull's
+       star sample, which the VAB does not have, so it shows as an aperture (#1050). */
     {
         const BuildPower pw = buildPower(g.vab.build);
-        if(Vehicle::ecSystemPresent(pw.genW, pw.constW, pw.storeWh)) {
+        if(Vehicle::ecSystemPresent(pw.genW, pw.constW, pw.storeWh, pw.apertureM2)) {
             /* Whole watts: this is a build-time estimate, and quoting the debug block's
                decimals would only invite reading the two printings as one. */
             uiText("EC: gen %.0f W  const %.0f W  store %.0f Wh",
                    pw.genW, pw.constW, pw.storeWh);
+            if(pw.apertureM2 > 0.0) {
+                /* Says "no sun here" because both verdicts below are struck without it:
+                   a panelled hull may well pay all of that in flight, and the pad cannot
+                   know which way it will point. */
+                uiText("EC: solar %.1f m^2 (no sun on the pad)", pw.apertureM2);
+            }
             /* Rated, and saying so: #642's gate weighs the rating, while the bill is
                whatever the drums deliver, which no build screen can know. */
             uiText("EC: wheels %.0f W rated", pw.wheelRatingW);

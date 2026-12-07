@@ -948,6 +948,10 @@ struct BuildPower {
     double constW = 0.0;       // W, always-on draws (life support)
     double wheelRatingW = 0.0; // W, the wheel housings' rated draw (#642's gate figure)
     double storeWh = 0.0;      // Wh of battery on board
+    /* [m^2] Solar aperture on the build (#1050). Deliberately not watts: the pad has no
+       sky to point at, and a panel's watts are where the hull is and how it turns. This
+       is why the two rows that price the balance say "in the dark" when it has one. */
+    double apertureM2 = 0.0;
 };
 BuildPower buildPower(const BuildShip &bs);
 

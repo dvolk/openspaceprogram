@@ -550,8 +550,10 @@ public:
     AscentLosses losses_;
     const AscentLosses &ascentLosses() const { return losses_; }
 
-    /* The star sample syncInsolation() writes: see its declaration for the contract
-       (one per hull per tick, read by renderer + panels + powerTick). */
+    /* What syncInsolation() measured over this hull, last time it ran. A hull that has
+       never synced reads (lit, 0 W) -- the picture says sun, the panels say nothing,
+       which is the split #1050 exists to close. Same never-ticked caveat as
+       net_power_w_ below it. */
     bool sunlit_ = true;
     double solar_gen_w_ = 0.0;
 
@@ -1473,8 +1475,11 @@ public:
        light is: the renderer's sun term, the solar panels, and later anything that
        wants flux (heating, glare). The renderer used to run its own shadow march per
        drawn frame; reading sunlit() instead means the picture and the battery cannot
-       disagree about a hull behind its body, and the march costs one per tick rather
-       than one per frame.
+       disagree about a hull behind its body.
+
+       The march is now per TICK rather than per drawn frame, which under warp is MORE
+       often, not less (one frame owes --time-accel ticks). That is the price of the
+       shared record; what keeps it cheap is inside ComputeTerrainShadow, not here.
 
        Call it BEFORE powerTick(): a railed hull is billed once per warp hop inside
        railsTick(), and that bill already documents its verdict as the charge at the
@@ -1491,6 +1496,8 @@ public:
     /* [W] What this hull's solar panels delivered at that same sample. */
     double solarGenW() const { return solar_gen_w_; }
 
+    /* [m^2] The panels this hull CARRIES, whatever the sky is doing (#1050). */
+    double solarApertureM2() const;
     /* --- electrical (KSP-style EC) ---------------------------------------
        A shared pool across the batteries. powerTick runs per substep, BEFORE
        applyControlForces: gates the wheels, balances RTG generation against the
@@ -1531,9 +1538,14 @@ public:
        nothing to cut" rather than printing a column of zeroes that reads like a fault
        (#649), and the VAB prices an assembly before launch (#644). The caller hands over
        the figures it has ALREADY summed -- getPower() for a live hull, buildPower() for a
-       build on the pad -- so the rule has one home without adding a part walk. */
-    static bool ecSystemPresent(double gen, double constDraw, double capacity) {
-        return capacity > 0.0 || gen > 0.0 || constDraw > 0.0;
+       build on the pad -- so the rule has one home without adding a part walk.
+       It is a HARDWARE question, so it never reads a delivered watt: the fourth term is a
+       panel's APERTURE, not solarGenW(), whose watts go to zero every night and every time
+       the hull turns (#1050). A hull of panels and no store would otherwise flip in and out
+       of "no EC system" as it tumbles -- #649's exact complaint. */
+    static bool ecSystemPresent(double gen, double constDraw, double capacity,
+                                double solarApertureM2) {
+        return capacity > 0.0 || gen > 0.0 || constDraw > 0.0 || solarApertureM2 > 0.0;
     }
 
     /* --power-log. */

@@ -335,7 +335,9 @@ struct Part {
     /* Every electrical term comes from the PartDef accessor that owns it (#644), so
        a live hull and the VAB's buildPower() row sum identical arithmetic: what a
        part costs or makes is stated once. (Which PARTS are on the hull, the EC gate
-       and what the drums bill stay the sim's -- powerTick.) */
+       and what the drums bill stay the sim's -- powerTick.) One term is not a part
+       sum: a solar panel's watts need a sky, a direction and a shadow, so the def
+       carries its aperture and Vehicle::syncInsolation mints the watts (#1050). */
     /* The housing's package figure, ungated: what one wheel block asks for when its
        busiest drum works to its limit. NOT powerActiveW() below (which prices a part
        only if it is a drum at all); the #648 bill scales THIS figure by utilisation

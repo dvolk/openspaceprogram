@@ -54,7 +54,7 @@ its rules are now false.
   spanwise edge share, because those are not a section meeting the flow chordwise.
 - A body's cd **does** read Mach: a second per-axis anchor set (`drag_forward_sup`, `drag_side_sup`,
   `drag_backward_sup`) joined to the subsonic one by `regimeMix` over the same band in every law
-  (#635, 2026-11-26). 62 of the 85 catalogued parts author it. An anchor of 0 means **unauthored —
+  (#635, 2026-11-26). 62 of the 87 catalogued parts author it. An anchor of 0 means **unauthored —
   inherit the subsonic anchor**, never "no drag at speed".
 - What stays refused is an **invented multiplier** on the subsonic anchors, and a lifting or steering
   part may not author `*_sup` at all (`load_parts_catalog`) — a parsed-and-stored number nothing
@@ -217,8 +217,9 @@ labels which question each def is asking; a law of lr is silent about the slabs 
 The face probe prints both
 ends: `make aero-faceprobe`, then `build/linux-v2-znver3/tools/aero_faceprobe --part NAME` gives
 the `fwd` (flow → −Z, i.e. α 0) and `side` (flow → −X, α 90) `proj` silhouette columns. Across
-the 85 defs that carry a mesh `fwd/side` runs **0.050** (`ladder`: 0.04 m² head-on against 0.80
-broadside) to **6.24** (every r1.5-and-up disc — `nose_cap`, `mono_tank_r1.5`, `decoupler_r1.5`),
+the 86 defs that carry a mesh `fwd/side` runs **0.030** (`solar_panel`: 0.12 m² edge-on against
+4.00 broadside, #1453; `ladder` was 0.050) to **6.24** (every r1.5-and-up disc — `nose_cap`,
+`mono_tank_r1.5`, `decoupler_r1.5`),
 so no single plate coefficient prices both. Re-billing on the broadside was the other option and
 is the worse one: it would move each part's bill by `side/fwd`, which runs 0.16 on the discs to
 **20 on a ladder** — the biggest lift bills would land on the thinnest parts, which carry the

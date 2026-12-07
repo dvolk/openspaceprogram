@@ -3422,10 +3422,10 @@ double Vehicle::wheelDrawWatts() const {
 }
 
 /* One shadow march and one flux sample per hull per tick, shared by the renderer, the
-   panels and powerTick (#1050). The march early-rejects when the ray misses the body
-   sphere, so its expensive case (up to 128 height samples) is exactly the case where it
-   answers "in shadow". One call per hull per tick replaces the per-drawn-frame march
-   the renderer used to run here. */
+   panels and powerTick (#1050). ComputeTerrainShadow early-rejects when the sun ray
+   misses the body's datum sphere or lies above its tangent horizon, and a SHADOWED
+   answer returns at the first blocked sample -- the whole 8..128-sample budget goes to
+   the LIT answer over a long chord, so the march's worst case is day, not night. */
 void Vehicle::syncInsolation(TerrainBody *star) {
     assert(m_parent != nullptr && m_parent->frame != nullptr && frame != nullptr
            && "a hull with no frame has no place to be lit at");
@@ -3438,25 +3438,35 @@ void Vehicle::syncInsolation(TerrainBody *star) {
                               ? star->frame->root_pos : glm::dvec3(0.0);
     const SunSample ss = sunSample(lum, starRoot, GetRootPos());
     if(!ss.valid) { return; }
+    /* ONE basis solve for the hull (partAxis() re-runs frameS on every call, and this
+       loop is per part per tick). The collecting face is the part's own +X, the face
+       opposite its surface mount -- the panel mesh keeps gen_ladder.py's frame, thin
+       along X with the hull-side face at -X. partAxis() answers in the Bullet world's
+       axes; root_orient is the hoist into the star's, where ss.to_sun lives. */
+    glm::dvec3 sPos; glm::dmat3 sRot;
+    frameS(sPos, sRot);
+    const glm::dmat3 toRoot = frame->root_orient * sRot;
     for(Part *p : parts) {
         const double area = p->def->solarAreaM2();
         if(area <= 0.0) { continue; }
-        /* The collecting face is the part's own +X, the face opposite its surface
-           mount (the panel mesh keeps gen_ladder.py's frame: thin along X, the
-           hull-side face at -X). partAxis() answers in the Bullet world's axes;
-           root_orient is the hoist into the star's, where ss.to_sun lives. */
-        const glm::dvec3 n = frame->root_orient * partAxis(p, 0);
-        solar_gen_w_ += area * incidentFlux(ss.flux, n, ss.to_sun);
+        solar_gen_w_ += area * incidentFlux(ss.flux, toRoot * p->localRot[0], ss.to_sun);
     }
 }
 
+double Vehicle::solarApertureM2() const {
+    double a = 0.0;
+    for(const Part *p : parts) { a += p->def->solarAreaM2(); }
+    return a;
+}
+
 void Vehicle::powerTick(double h) {
-    double totalGen = 0.0, constantDraw = 0.0;
+    double partGen = 0.0, constantDraw = 0.0, aperture = 0.0;
     double ecCharge = 0.0, ecCapacity = 0.0;
     for(size_t i = 0; i < parts.size(); i++) {
         Part *p = parts[i];
-        totalGen += p->powerGen();
+        partGen += p->powerGen();
         constantDraw += p->powerDrawConstant();
+        aperture += p->def->solarAreaM2();
         if(p->isBattery()) {
             ecCharge += p->resources.current[(int)ResourceType::EC];
             ecCapacity += p->capacityOf((int)ResourceType::EC);
@@ -3466,9 +3476,9 @@ void Vehicle::powerTick(double h) {
        comes from the tick's one star sample (syncInsolation) -- the same reading the
        renderer paints, so the picture and the battery cannot disagree (#1050). The
        brown-out latch already tolerates a source that varies. */
-    totalGen += solar_gen_w_;
+    const double totalGen = partGen + solarGenW();
     // No EC system -> ungated. Otherwise the wheels' bill has to be payable.
-    const bool hasEC = ecSystemPresent(totalGen, constantDraw, ecCapacity);
+    const bool hasEC = ecSystemPresent(partGen, constantDraw, ecCapacity, aperture);
     /* The gate pays the WHEELS, not only life support (#642). `cost` is what the drums
        COST, commanded or not (wheelDemandWatts): the billed figure is this gate's own
        verdict, so a gate that reads it cuts the wheels and then finds nothing to pay
@@ -3568,7 +3578,7 @@ void Vehicle::getPower(double *gen, double *constDraw, double *charge, double *c
     }
     /* Same one-sample solar term powerTick() pays, so gen= in --power-log and the Systems
        window stay the terms the balance was struck on (#659). */
-    g += solar_gen_w_;
+    g += solarGenW();
     if(gen) { *gen = g; }
     if(constDraw) { *constDraw = c; }
     if(charge) { *charge = q; }
@@ -3585,11 +3595,10 @@ void Vehicle::power_log(double time) {
     const double active = wheelDrawWatts();
     /* solar= and sunlit= are the #1050 star sample, printed rather than inferred: gen=
        already contains solar, so a case can weigh the variable term on its own, and
-       sunlit= separates "the body is between me and the star" from "my panels face the
-       wrong way" -- which solar= alone cannot tell apart. */
+       sunlit= is the only way to tell an eclipse from a panel facing the wrong way. */
     printf("[powerlog] t=%.1fs ship=\"%s\" powered=%d gen=%.1fW solar=%.1fW sunlit=%d "
            "const_draw=%.1fW charge=%.1fWh capacity=%.1fWh active=%.1fW net=%.1fW\n",
-           time, displayName().c_str(), (int)powered_, gen, solar_gen_w_, (int)sunlit_,
+           time, displayName().c_str(), (int)powered_, gen, solarGenW(), (int)sunlit(),
            constDraw, charge, capacity, active, netPowerW());
     fflush(stdout);
 }
@@ -7630,9 +7639,10 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
     /* One star reading per hull per sim tick, not one per drawn frame (#1050):
        syncInsolation() owns the march, the panels pay by it, and the picture reads the
        same answer -- so a hull behind its body cannot look sunlit while its battery
-       says otherwise. #119's one-test-per-ship-not-per-part still holds, and is now
-       cheaper by a whole frame's worth of tests. */
-    const float shadow = sunlit_ ? 1.0f : 0.0f;
+       says otherwise. #119's one-test-per-ship-not-per-part still holds. Under warp the
+       tick runs faster than the frame, so this is not a cheaper march: it is the same
+       march asked once instead of twice. */
+    const float shadow = sunlit() ? 1.0f : 0.0f;
 
     /* Deflected fins swing on their VISUAL hinge (controlSurfaceVisualRot):
        the mesh tips the same way its own force bends. A surface hinges along
