@@ -161,6 +161,9 @@ RUNS_DIFF_MAX = 3
 # Truncation for echoed rows: a [grndlog] line runs past 300 characters.
 RUNS_ECHO_CHARS = 160
 
+GUARD_PLAIN = {}  # guarded pattern -> the same pattern minus the tail, for #1449's naming
+
+
 def rowRE(*parts):
     """Compile a row reader that refuses a row rather than reading half of it (#1390). The
     columns are optional, so a malformed value only stops its OWN group matching and the match
@@ -172,7 +175,9 @@ def rowRE(*parts):
     join its pattern in the same commit that prints it. A shape whose printer emits columns the
     parser does not know yet ([surfmap], [porkchop]) must not take this until those columns are
     IN the pattern, or every real row of it drops."""
-    return re.compile("".join(parts) + r"(?![^\n]*\S)")
+    rx = re.compile("".join(parts) + r"(?![^\n]*\S)")
+    GUARD_PLAIN[rx] = re.compile("".join(parts))
+    return rx
 
 
 ORBIT_RE = rowRE(
@@ -1050,6 +1055,36 @@ def dropped_unreadable_rows(rx, printed):
 # Parsers whose every printed row is meant to be read, so a refusal is a bug in this
 # file or in the printer and has to be named even when it is not an inf/nan row.
 STRICT_ROW_TAGS = {"[drag]"}
+
+
+def guard_refusal_diag(name, tag, rx, printed, blown):
+    """The lines naming rows that ONLY rowRE's tail guard refused (#1449). Every half of
+    the question is asked: a row the pattern also fails WITHOUT the lookahead is a shape
+    this parser skips on purpose -- [porkchop]'s no-solution line, a header row, an old
+    grammar -- and stays out. What is left is the guard's own doing: the row read up to a
+    column and stranded the rest of it, so the case sees a shorter list and nothing else
+    says why. Tags already covered by STRICT_ROW_TAGS are skipped to avoid naming twice.
+    Expected to be empty against a tree where printer and parser agree; it exists for the
+    commit where they stop agreeing."""
+    if tag in STRICT_ROW_TAGS:
+        return []
+    plain = GUARD_PLAIN.get(rx)
+    if plain is None:
+        return []
+    blown_s = set(blown)
+    refused = [ln for ln in printed
+               if ln not in blown_s and plain.match(ln) and not rx.match(ln)]
+    out = []
+    for ln in refused[:2]:
+        out.append("%s: the row below was refused by this file's tail guard, not by the "
+                   "game: it parses up to a column and leaves the rest unread, so %s reads "
+                   "%d row(s) where the world printed more. Either the printer grew a "
+                   "column this regex has not met or a value stopped matching one: %s"
+                   % (name, name, len(refused), ln))
+    if len(refused) > 2:
+        out.append("%s: ... %d more %s row(s) refused by the tail guard"
+                   % (name, len(refused) - 2, name))
+    return out
 
 
 def strict_refusal_diag(name, tag, rx, printed, read_n, blown):
@@ -3571,6 +3606,9 @@ def run_case(case):
         # The same disagreement when it does not spell inf or nan. Only asked of parsers
         # that refuse a row rather than parsing it with a hole in it (#1387).
         diag.extend(strict_refusal_diag(name, tag, rx, printed, len(ns[name]), blown))
+        # A refusal the tail guard caused, for every guarded parser at once (#1449) -- the
+        # strict set above stays for parsers that read every row of their tag by choice.
+        diag.extend(guard_refusal_diag(name, tag, rx, printed, blown))
     # 3d) #860: the UI actions the case scheduled versus the ones the game admitted to. A
     # click that never happened was invisible; only cases carrying `FORBID FAILED` turned
     # a missed click red, and then for the wrong reason (the substring, not the story).
@@ -4417,12 +4455,13 @@ def self_test():
     # #1390: the tail guard [drag] carried since #1387 now covers every row reader the probe
     # found the hole in. Each plant sits in that shape's own optional tail; the 427k real rows
     # in tmp/e2e/runs are what say the guard refuses none of THEM, only the planted ones.
+    good_orbit_row = ('[orbitlog] t=0.9s frame="Kerbin (inertial)" r=727500 m '
+                      'v=2203.37 m/s sma=727500 m ecc=2.16585e-08 peri_r=727500 m '
+                      'peri_asl=127500 m apo_r=727500 m apo_asl=127500 m inc=6.0000 deg '
+                      'T=2074.56 s ttAp=1035.2 s ttPe=2072.48 s |h|=1602948309.210253 m2/s '
+                      'E=-2427409.484536 J/kg plane=tgt lan=- lpe=-')
     for name, rx, clean, plants in (
-        ("ORBIT_RE", ORBIT_RE, '[orbitlog] t=0.9s frame="Kerbin (inertial)" r=727500 m '
-         'v=2203.37 m/s sma=727500 m ecc=2.16585e-08 peri_r=727500 m peri_asl=127500 m '
-         'apo_r=727500 m apo_asl=127500 m inc=6.0000 deg T=2074.56 s ttAp=1035.2 s '
-         'ttPe=2072.48 s |h|=1602948309.210253 m2/s E=-2427409.484536 J/kg '
-         'plane=tgt lan=- lpe=-',
+        ("ORBIT_RE", ORBIT_RE, good_orbit_row,
          [("plane=tgt", "plane=-nan"), ("lpe=-", "lpe=abc"),
           ("lan=-", "lan=-nan")]),
         ("ASCENT_RE", ASCENT_RE, '[ascent] t=49.8s phase=ascent lever=1.00 pitch=26.2 deg '
@@ -4478,6 +4517,21 @@ def self_test():
                 fails.append("%s still parsed a row carrying %s" % (name, miss))
         if rx.match(clean + " NewestColumn=1.0") is not None:
             fails.append("%s swallowed a column it does not read" % name)
+    # #1449: the row that ONLY the tail guard refused has to be named to the case; a row the
+    # parser never read at all -- [porkchop]'s no-solution line, an old grammar -- must not
+    # join it, or the line shouts about shapes this file skips on purpose.
+    named = guard_refusal_diag("orbit", "[orbitlog]", ORBIT_RE,
+                               [good_orbit_row, good_orbit_row + " NewestColumn=1.0"], [])
+    if len(named) != 1 or "NewestColumn" not in named[0]:
+        fails.append("guard_refusal_diag() did not name the row only the tail guard "
+                     "refused: %r" % (named,))
+    if guard_refusal_diag("orbit", "[orbitlog]", ORBIT_RE,
+                          [good_orbit_row, "[orbitlog] t=1.0s nope"], []):
+        fails.append("guard_refusal_diag() named a row the pattern never matched at all")
+    if guard_refusal_diag("drag", "[drag]", DRAG_RE, [good_drag_row], []):
+        fails.append("guard_refusal_diag() double-named a STRICT_ROW_TAGS parser")
+    if guard_refusal_diag("perf", "[perf]", PERF_RE, ["[perf] anything"], []):
+        fails.append("guard_refusal_diag() invented a refusal for an unguarded parser")
     # Three things have to hold at once: the finite malformed row gets a line, the inf/nan
     # row is not named twice, and a parser that is NOT all-or-nothing stays quiet about the
     # shapes it skips on purpose.
