@@ -658,8 +658,8 @@ struct SilhouetteBand {
    polygon-pair edge crossing, so within a slab no edges cross and the midpoint rule is EXACT,
    not a sample. Scratch is thread_local; `bands` is reused per slab, so do not keep it. */
 /* The slab walk's scratch is ONE walk's, not a stack: a callback that walks slabs
-   again clears the outer walk mid-stride. Nothing nests today, so this is a contract
-   rather than a bug fix; the assert is the law, release keeps walking (#1409). */
+   again clears the outer walk mid-stride. Nothing nests today, so this is a contract,
+   not a bug fix -- the assert is the whole law and the guard is its memory (#1409). */
 inline bool &silhouetteWalkBusy() { static thread_local bool busy = false; return busy; }
 struct SilhouetteWalkGuard {
     SilhouetteWalkGuard() { assert(!silhouetteWalkBusy()); silhouetteWalkBusy() = true; }
@@ -1442,10 +1442,9 @@ inline double mixAnchor(double mix, double sub, double sup) {
    a round body's bounding square over-bills when the flow cuts the section diagonally. */
 inline double sideStripCdA(double hx, double hy, double hz, const glm::dvec3 &dhatPart) {
     /* The siblings refuse inputs that are not geometry; this one took the extents on
-       faith (#1410). The catalog refuses a negative extent, so one here is a code bug
-       (assert); a zero extent is a flat panel and bills its face pairs honestly. */
+       faith (#1410). A negative extent is a code bug (the catalog refuses one); a zero
+       extent is a flat panel that still bills its faces, so zero is not refused. */
     assert(hx >= 0.0 && hy >= 0.0 && hz >= 0.0);
-    if(hx < 0.0 || hy < 0.0 || hz < 0.0) { return 0.0; }
     return 4.0 * hz * (hy * std::fabs(dhatPart.x) + hx * std::fabs(dhatPart.y));
 }
 
