@@ -280,7 +280,8 @@ bool Window(const char* name, const Options& o, Body&& body) {
         /* Trap: relayout is EVERY frame for a fixed window, so this pins its
            scroll to the top every frame -- the wheel is erased before render.
            Harmless for today's chrome; a window with more content than the
-           viewport must follow Controls instead (initial_size + capToWorkArea). */
+           viewport must follow Controls instead (initial_size + capToWorkArea,
+           #1421). */
         ImGui::SetNextWindowScroll(ImVec2(0.0f, 0.0f));
     }
 
