@@ -493,6 +493,16 @@ static void attach_bubble_frame(StaticBuilding *sp, TerrainBody *hb,
     sp->tickFrame(0.0);
 }
 
+/* The two driven branches land the same way: out of the world, pose evaluated at t=0,
+   then the bubble node hung off that pose (#1418). The ground branch is deliberately
+   NOT this -- a parked hull never moves and carries no bubble. */
+static void attach_driven_building(StaticBuilding *sp, TerrainBody *hb,
+                                   const WorldBuilding &w) {
+    RemoveBody(sp->body);
+    sp->tickPose(0.0);
+    attach_bubble_frame(sp, hb, w);
+}
+
 std::string dedupBuildingName(std::vector<std::string> &taken,
                               const std::string &base) {
     std::string nm = base;
@@ -577,9 +587,7 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
             // out of the world until the proximity gate adds it. Deliberately NOT
             // MakeKinematic: a teleported kinematic body did not block the ship in this
             // Bullet build.
-            RemoveBody(sp->body);
-            sp->tickPose(0.0);
-            attach_bubble_frame(sp, hb, w);
+            attach_driven_building(sp, hb, w);
         } else if(w.air) {
             /* A balloon platform: rides the zonal wind at its anchor, in the body's
                ROTATING frame. The drift rate is sampled ONCE here -- exact advection only
@@ -600,9 +608,7 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
             sp->airDriftRate = buildingair::driftRate(wv.x, sp->airR, sp->airLat);
             /* The deck keeps ordinary friction: a parked ship rides the platform's
                bubble (#850), where the deck IS static. */
-            RemoveBody(sp->body);
-            sp->tickPose(0.0);
-            attach_bubble_frame(sp, hb, w);
+            attach_driven_building(sp, hb, w);
         } else {
             const glm::dvec3 up = w.dir();
             sp->dir = up;
