@@ -59,6 +59,13 @@ struct SettingsData {
     KeyBindings keybinds;
 };
 
+/* Key-map schema version. The writer emits kKeybindsVersionCurrent; #1148's slot move
+   landed in kKeybindsVersionKeyMove, so `kbv < that` is the legacy gate; a file with no
+   field predates the move -- the reader's default is NOT the current one (#1406). */
+inline constexpr int kKeybindsVersionCurrent = 2;
+inline constexpr int kKeybindsVersionKeyMove = 2;
+inline constexpr int kKeybindsVersionUnversioned = 1;
+
 // Fill j with s; overwrite s's fields from j, skipping absent/mistyped keys.
 void settings_write(const SettingsData &s, nlohmann::json &j);
 void settings_read(const nlohmann::json &j, SettingsData &s);

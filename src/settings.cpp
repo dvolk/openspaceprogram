@@ -73,7 +73,7 @@ void settings_write(const SettingsData &s, nlohmann::json &j) {
     /* The key map has a version because keys MOVE (see settings_read): a file
        predating a move would be replayed against defaults assuming the new
        layout. 2 = #1148, the brackets to fleet cycling. */
-    j["keybinds_version"] = 2;
+    j["keybinds_version"] = kKeybindsVersionCurrent;
 }
 
 void settings_read(const nlohmann::json &j, SettingsData &s) {
@@ -206,11 +206,18 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
        when the file predates the move -- replaying a v1 file would put '[' on
        both the camera ladder and fleet cycling, so one press did both. Those
        slots keep their defaults; everything else survives. */
-    int kbv = 1;
+    int kbv = kKeybindsVersionUnversioned;
     if(j.contains("keybinds_version") && j["keybinds_version"].is_number_integer()) {
         kbv = j["keybinds_version"].get<int>();
     }
-    const bool kb_moved = kbv < 2;
+    if(kbv > kKeybindsVersionCurrent) {
+        /* A file from a newer build. The layout matches far enough to keep what it
+           holds, so read it -- but say the map may mean something this build does not. */
+        printf("[settings] key map version %d is newer than this build knows (%d):"
+               " reading it as far as the layout matches\n", kbv,
+               kKeybindsVersionCurrent);
+    }
+    const bool kb_moved = kbv < kKeybindsVersionKeyMove;
     bool kb_moved_said = false;
     if(j.contains("keybinds") && j["keybinds"].is_object()) {
         const nlohmann::json &kbo = j["keybinds"];

@@ -211,15 +211,25 @@ int main() {
     assert(!hasBind(old1.keybinds, Slot::Thrust, SDL_SCANCODE_T, 0));
 
     nlohmann::json v2 = v1;
-    v2["keybinds_version"] = 2;
+    v2["keybinds_version"] = kKeybindsVersionCurrent;
     SettingsData now;
     settings_read(v2, now);
     assert(hasBind(now.keybinds, Slot::CamSpeedUp, SDL_SCANCODE_RIGHTBRACKET, 0)); // honoured, not reset
     assert(!hasBind(now.keybinds, Slot::CamSpeedUp, SDL_SCANCODE_EQUALS, 0));
+    /* A NEWER file than this build knows (#1406): the #1148 gate must not fire
+       backwards, so its slots stay as written while settings_read prints that it is
+       reading past what it knows -- pinned in e2e harness/1406-a. */
+    nlohmann::json future = v1;
+    future["keybinds_version"] = kKeybindsVersionCurrent + 1;
+    SettingsData fut;
+    settings_read(future, fut);
+    assert(hasBind(fut.keybinds, Slot::CamSpeedUp, SDL_SCANCODE_RIGHTBRACKET, 0));
+    assert(!hasBind(fut.keybinds, Slot::CamSpeedUp, SDL_SCANCODE_EQUALS, 0));
     // And a file written by this build round-trips its own version forward.
     nlohmann::json wj;
     settings_write(SettingsData(), wj);
-    assert(wj.contains("keybinds_version") && wj["keybinds_version"].get<int>() == 2);
+    assert(wj.contains("keybinds_version")
+           && wj["keybinds_version"].get<int>() == kKeybindsVersionCurrent);
 
     // 6) a hand-edited cam_shake outside the 0-3 range is clamped (the
     //    CLI range guard does not reach the file path).

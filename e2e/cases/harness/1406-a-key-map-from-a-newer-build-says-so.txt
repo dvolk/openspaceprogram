@@ -1,0 +1,21 @@
+# A keybinds_version NEWER than this build says so instead of parsing silently (#1406).
+#
+# The writer emits kKeybindsVersionCurrent (2) while the reader's default is 1 on
+# purpose -- an unversioned file predates #1148's slot move, and replaying it against
+# the new layout is what flight/1148-b pins. What was silent is the other end: a v99
+# file took the `kbv < kKeybindsVersionKeyMove` gate as "modern", bound the file's
+# slots, and never said the map might mean something this build has no idea about.
+#
+# Mutation that reddens it: delete the newer-version printf in settings_read
+# (src/settings.cpp). The EXPECT below then has nothing to match.
+#
+# The binding-kept half lives in tests/test_settings.cpp (reading a v3 file keeps
+# cam_speed_up as written), where the parsed SettingsData is inspectable.
+NAME key-map-from-a-newer-build-says-so
+CLAIM settings.json with a keybinds_version above the current one prints that it is newer and does not take the legacy-slot path.
+KIND invariant
+WRITE settings.json {"keybinds_version": 99, "keybinds": {"thrust": [{"sc": 74, "mods": 0}]}}
+ARGS --timeout 4 --no-paint
+EXPECT [settings] key map version 99 is newer than this build knows (2)
+FORBID predates #1148
+FORBID error:
