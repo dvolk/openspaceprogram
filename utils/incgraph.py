@@ -92,9 +92,14 @@ def tu_lists(objdir):
     out = collections.defaultdict(set)
     for df in glob.glob(os.path.join(objdir, "*.d")):
         tu = os.path.basename(df)
+        # -MP emits each header as its own target; a .d whose source is gone is not a TU
+        if not os.path.exists(os.path.join(REPO, "src", tu[:-2] + ".cpp")):
+            continue
         with open(df, encoding="utf-8", errors="replace") as fh:
             txt = fh.read().replace("\\\n", " ")
         for tok in set(txt.split()):
+            if tok.endswith(":"):
+                continue
             if tok.startswith("src/"):
                 out[tok].add(tu)
     return out
@@ -111,7 +116,9 @@ def cmd_blast(args):
     else:
         rows = [(n, h) for n, h in rows if n >= args.min]
     rows.sort(reverse=True)
-    total = len(glob.glob(os.path.join(args.objdir or find_objdir(), "*.d")))
+    total = len([f for f in glob.glob(os.path.join(args.objdir or find_objdir(), "*.d"))
+                 if os.path.exists(os.path.join(REPO, "src",
+                                                os.path.basename(f)[:-2] + ".cpp"))])
     print(f"# TUs in this build: {total}")
     for n, h in rows:
         print(f"{n:4d}  {h}")
@@ -145,6 +152,8 @@ def cmd_snapshot(args):
     files = glob.glob(os.path.join(objdir, "*.d"))
     for f in files:
         shutil.copy(f, dst)
+    with open(os.path.join(dst, "objdir.txt"), "w", encoding="utf-8") as fh:
+        fh.write(objdir + "\n")
     print(f"snapshot: {len(files)} .d from {objdir} -> {dst}")
 
 
@@ -152,12 +161,21 @@ def cmd_diff(args):
     src = args.dir or os.path.join(REPO, "tmp", "incgraph_before")
     if not glob.glob(os.path.join(src, "*.d")):
         sys.exit(f"no .d in {src} -- run `incgraph snapshot` before the edit")
+    after_dir = args.objdir or find_objdir()
+    tag = os.path.join(src, "objdir.txt")
+    taken = ""
+    if os.path.exists(tag):
+        with open(tag, encoding="utf-8") as fh:
+            taken = fh.read().strip()
+        if taken and taken != after_dir:
+            print(f"# WARNING: snapshot is from {taken}, measuring {after_dir}")
     before = tu_lists(src)
-    after = tu_lists(find_objdir())
+    after = tu_lists(after_dir)
     rows = [(before[h] - after.get(h, set()), h, len(before[h]),
              len(after.get(h, set()))) for h in before]
     rows = [(d, h, b, a) for d, h, b, a in rows if d]
     rows.sort(key=lambda r: -len(r[0]))
+    print(f"# before {src}{f' ({taken})' if taken else ''} / after {after_dir}")
     print("# header: TUs freed (before -> after)")
     for d, h, b, a in rows:
         print(f"{len(d):4d}  {b:4d} -> {a:4d}  {h}")
@@ -178,6 +196,7 @@ def main():
     s.add_argument("dir", nargs="?")
     d = sub.add_parser("diff", help="compare a snapshot with the current build")
     d.add_argument("dir", nargs="?")
+    d.add_argument("--objdir")
     args = ap.parse_args()
     {"blast": cmd_blast, "edges": cmd_edges,
      "snapshot": cmd_snapshot, "diff": cmd_diff}[args.cmd](args)
