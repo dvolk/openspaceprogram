@@ -180,6 +180,10 @@ def rowRE(*parts):
     newline: a row could take its tail from the NEXT line (an interleaved or truncated write)
     and the guard would check that line."""
     src = re.sub(r"\\s([*+])", lambda m: "[ \\t]" + m.group(1), "".join(parts))
+    # The rewrite IS the claim, so check it: a `\s?` or `[\s]` added to a guarded pattern later
+    # would reintroduce the newline hole with nothing else saying so.
+    if re.search(r"(?<!\\)\\s", src):
+        raise ValueError("rowRE: a newline-capable separator survived the rewrite")
     rx = re.compile(src + r"(?![^\n]*\S)")
     GUARD_PLAIN[rx] = re.compile(src)
     return rx
@@ -1837,8 +1841,9 @@ def parse_porkchop(out):
             "tof_lo": float(tof_lo), "tof_hi": float(tof_hi),
             "dv_min": float(dv_min), "dv_hi": float(dv_hi),
             "t_dep_min": float(t_dep_min), "tof_min": float(tof_min),
-            # What the grid cost, so a case can put a ceiling on the planner's own work.
-            "sweep_ms": float(sweep),
+            # What the grid cost, so a case can put a ceiling on the planner's own work. The
+            # arm takes a bare "-", so num(): a dashed cost reads None, not a crashed parser.
+            "sweep_ms": num(sweep),
         })
     return rows
 
@@ -1915,7 +1920,7 @@ def parse_surfmap(out):
             # all (a banded body, a refused field, a temperature map on air whose profile does not
             # lapse). A string, not None-or-bool: the three states are different news.
             "elev_cache": elev_cache,
-            "sweep_ms": float(sweep_ms),
+            "sweep_ms": num(sweep_ms),
             # #769: "wind" is what the sweep painted over the ground; "wind_ends" is what the
             # body's file states at its rows; "wind_ramp" is the span the PICTURE runs over. The
             # gap between ends and ramp is the information: no ground stands in either row.
@@ -4366,8 +4371,10 @@ def self_test():
     split_att = att_row.replace(" railed=1", "\n railed=1")
     if ATT_RE.match(split_att) is not None:
         fails.append("ATT_RE read a [attlog] row across a newline")
-    if dropped_unreadable_rows(ATT_RE, [split_att]) != [split_att]:
-        fails.append("a [attlog] row split across a newline was not named as unread")
+    # ...and through the parse path, where the damage actually landed: the wrapped pair used to
+    # read as one whole row, with nothing left to name the truncated head.
+    if parse_att(split_att):
+        fails.append("parse_att() read a [attlog] row wrapped across two lines as a row")
 
     # #870: a hull resting on a world that does not turn has no conic prograde and no plane
     # normal, so both files print "-". The parse must answer None -- so a case can pin
@@ -4454,7 +4461,7 @@ def self_test():
     cpl_at = DRAG_RE.pattern.index("CpLArm=(")
     cpl_group = 1 + DRAG_RE.pattern[:cpl_at].count("(") - DRAG_RE.pattern[:cpl_at].count("(?")
     extended = re.compile(DRAG_RE.pattern.replace(
-        r"(?![^\n]*\S)", r"(?:\s+Newest=([-\d.]+) m)?(?![^\n]*\S)"))
+        r"(?![^\n]*\S)", r"(?:[ \t]+Newest=([-\d.]+) m)?(?![^\n]*\S)"))
     if extended.match(bare + " Newest=1.0 m") is None \
             or extended.match(bare + " Newest=1.0 m").group(cpl_group) != "0.09":
         fails.append("a dashed FormArm stopped parsing (or took CpLArm down with it) once "
@@ -4481,6 +4488,14 @@ def self_test():
                       'peri_asl=127500 m apo_r=727500 m apo_asl=127500 m inc=6.0000 deg '
                       'T=2074.56 s ttAp=1035.2 s ttPe=2072.48 s |h|=1602948309.210253 m2/s '
                       'E=-2427409.484536 J/kg plane=tgt lan=- lpe=-')
+    good_surfmap_row = ('[surfmap] t=308.3s body="AltoFrio" 256x128 '
+                        'map=temperature level=ground albedo=- shaded=- shade=on ocean=off '
+                        'sites=0 temp=[99.19 215.85 316.53] temp_ends=[113.49 336.18] '
+                        'temp_ramp=[99.19 316.53] lag_tau=1.0000 peak_deg=+42.64 '
+                        'sun_lon=12.20 relief=[-528 2201 0.00 -14.31] relief_terms=[-14.31 0.00] '
+                        'temp_mean4=238.51 datum_mean4=240.00 anchor=240.00 anchor_src='
+                        '"INVENTED: the fixture\'s stated ground again, so the anchor stays off '
+                        'the rail even with an air on the body" elev_cache=miss sweep_ms=29.6')
     for name, rx, clean, plants in (
         ("ORBIT_RE", ORBIT_RE, good_orbit_row,
          [("plane=tgt", "plane=-nan"), ("lpe=-", "lpe=abc"),
@@ -4522,13 +4537,7 @@ def self_test():
          'tof=[60,416952]s dv_min=1144.16 m/s dv_hi=4203.06 m/s t_dep_min=32073.2 s '
          'tof_min=85576.3 s sweep=74.7 ms',
          [("tof_min=85576.3 s", "tof_min=nan s"), ("dv_min=1144.16 m/s", "dv_min=abc m/s")]),
-        ("SURFMAP_RE", SURFMAP_RE, '[surfmap] t=308.3s body="AltoFrio" 256x128 '
-         'map=temperature level=ground albedo=- shaded=- shade=on ocean=off sites=0 '
-         'temp=[99.19 215.85 316.53] temp_ends=[113.49 336.18] temp_ramp=[99.19 316.53] '
-         'lag_tau=1.0000 peak_deg=+42.64 sun_lon=12.20 relief=[-528 2201 0.00 -14.31] '
-         'relief_terms=[-14.31 0.00] temp_mean4=238.51 datum_mean4=240.00 anchor=240.00 '
-         'anchor_src="INVENTED: the fixture\'s stated ground again, so the anchor stays '
-         'off the rail even with an air on the body" elev_cache=miss sweep_ms=29.6',
+        ("SURFMAP_RE", SURFMAP_RE, good_surfmap_row,
          [("lag_tau=1.0000", "lag_tau=nan"), ("peak_deg=+42.64", "peak_deg=x42.64")]),
     ):
         if rx.match(clean) is None:
@@ -4542,6 +4551,11 @@ def self_test():
                                 else "carrying %r" % miss))
         if rx.match(clean + " NewestColumn=1.0") is not None:
             fails.append("%s swallowed a column it does not read" % name)
+    # A cost column printed as a dash -- the printers never do it today, which is why the arm is
+    # loose -- must read as no cost, not as float("-") raising in the middle of the parse.
+    dashed = parse_surfmap(good_surfmap_row.replace("sweep_ms=29.6", "sweep_ms=-"))
+    if len(dashed) != 1 or dashed[0]["sweep_ms"] is not None:
+        fails.append("a dashed [surfmap] sweep_ms read as %r" % (dashed,))
     # #1449: a guarded parser that could not read a row has to say so, and say WHICH kind.
     # A row the tail guard alone refused (a column this regex has not met) and a row the
     # pattern has no arm for at all are different bugs with different fixes.
