@@ -1049,7 +1049,10 @@ def strict_refusal_diag(name, tag, rx, printed, read_n, blown):
     the world printed. `blown` is what the inf/nan naming above already said."""
     if tag not in STRICT_ROW_TAGS:
         return []
-    unread = [ln for ln in dropped_unreadable_rows(rx, printed) if ln not in blown]
+    # A set: `blown` is every inf/nan row of the run and `printed` every line this
+    # parser was offered, so a list membership test here is O(rows x lines) (#1427).
+    blown_s = set(blown)
+    unread = [ln for ln in dropped_unreadable_rows(rx, printed) if ln not in blown_s]
     out = []
     for ln in unread[:2]:
         out.append("%s: the %s parser read %d of the %d %s lines the game printed -- the "
@@ -4660,6 +4663,14 @@ def self_test():
             fails.append("CHECK namespace lets a case reach %r" % barred)
         except NameError:
             pass
+    # The default FORBID list, pinned so a case author cannot assume "error:" is in
+    # it -- a clean boot refusal prints that on purpose, and a case wanting it says
+    # so itself (#1429). Moving the list means moving the three lines below too.
+    if sorted(DEFAULT_FORBID) != sorted(["GL_", "Segmentation", "Assertion",
+                                         "terminate called", "Error compiling shader",
+                                         "Error linking shader program"]):
+        fails.append("DEFAULT_FORBID changed: %r -- a case author reading the case "
+                     "format docs needs to meet that change here too" % (DEFAULT_FORBID,))
     # A selector is an intent (#1061). Temp files rather than the real battery, so this pin
     # cannot be satisfied or broken by what e2e/cases happens to hold today.
     with tempfile.TemporaryDirectory() as d:
@@ -4740,7 +4751,9 @@ def self_test():
           "after a column is appended after them; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
-          "legend not mistakable for a case")
+          "legend not mistakable for a case; the DEFAULT_FORBID set pinned, so any "
+          "entry added or dropped -- above all the \"error:\" that is deliberately "
+          "absent -- has to be written down there as well")
     return 0
 
 
