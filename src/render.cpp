@@ -16,6 +16,7 @@
 #include "hsi.h"        // approach(): the strip figures the HSI card and gate ladder share (#1243)
 #include "mesh.h"
 #include "orbit.h"
+#include "part.h"
 #include "physics.h"   // debug_draw
 #include "shader.h"
 #include "skybox.h"

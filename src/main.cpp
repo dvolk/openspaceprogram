@@ -52,6 +52,7 @@
 #include "terrain.h"
 #include "system.h"
 #include "vehicle.h"
+#include "part.h"
 #include "radialtest.h"
 #include "docktest.h"
 #include "aerosweep.h"

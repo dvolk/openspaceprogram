@@ -48,7 +48,8 @@
 #include <cstdio>
 #include <deque>
 
-#include "vehicle.h"   // Vehicle + Part (inline)
+#include "vehicle.h"   // Vehicle
+#include "part.h"      // Part (vehicle.h only names it)
 #include "inventory.h"
 #include "tchecks.h"
 

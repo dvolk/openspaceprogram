@@ -56,6 +56,7 @@
 #include <deque>
 
 #include "vehicle.h"  // #400: Vehicle::producedThrust / availableThrust / availableAccel
+#include "part.h"     // Part (vehicle.h only names it)
 #include "terrain.h"  // and the body whose air a jet breathes
 #include <glm/gtc/constants.hpp>  // glm::radians, for an engine with a gimbal cone
 #include "tchecks.h"

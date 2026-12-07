@@ -86,6 +86,7 @@
 #include <glm/glm.hpp>   // length2, on the #599 delivery record's vectors
 
 #include "vehicle.h"   // Vehicle + PartDef + ResourceContent (inline)
+#include "part.h"      // Part (vehicle.h only names it)
 #include "timestep.h"  // kMaxSubStep, which kWheelsCutS deliberately equals
 #include "tchecks.h"
 

@@ -68,7 +68,8 @@
 #include "drag.h"      // flowDirection, liftCurve, liftSlopeMach, waveCd, kSupersonicMach
 #include "shipdef.h"   // load_parts_catalog: #1107 reads the shipped anchors, no copy
 #include "physics.h"   // SetAngVelocity: the rate column
-#include "vehicle.h"   // Vehicle + Part (inline); pulls in Bullet (btcommon.h)
+#include "vehicle.h"   // Vehicle; pulls in Bullet (btcommon.h)
+#include "part.h"      // Part (vehicle.h only names it)
 #include "cli.h"       // GameArgs (the shipped --drag-cd default, pinned below)
 #include "terrain.h"   // TerrainBody: the air this hull flies in
 #include "tchecks.h"

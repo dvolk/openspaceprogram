@@ -34,7 +34,8 @@
 #include <deque>
 #include <vector>
 
-#include "vehicle.h"   // Vehicle + Part (inline); pulls in Bullet (btcommon.h)
+#include "vehicle.h"   // Vehicle; pulls in Bullet (btcommon.h)
+#include "part.h"      // Part (vehicle.h only names it)
 #include "tfueltable.h"   // the group-table-vs-scan check (#984)
 #include "tchecks.h"
 

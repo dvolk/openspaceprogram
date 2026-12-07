@@ -12,6 +12,7 @@
 #include "evamath.h"
 #include "game.h"      // Game (the active kerbal, the clock)
 #include "inventory.h" // inventoryDrain (the pocket draw, phase 4.5)
+#include "part.h"
 #include "physics.h"   // BodyInContact, ApplyCentralForce, ApplyTorque, ...
 
 // --- tuning -----------------------------------------------------------

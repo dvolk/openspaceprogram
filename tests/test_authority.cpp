@@ -44,7 +44,8 @@
 #include <glm/glm.hpp>
 #include <glm/geometric.hpp>
 
-#include "vehicle.h"   // Vehicle + Part (inline); pulls in Bullet (btcommon.h)
+#include "vehicle.h"   // Vehicle; pulls in Bullet (btcommon.h)
+#include "part.h"      // Part (vehicle.h only names it)
 
 #include "terrain.h"   // #426 handover test: a body with an atmosphere under it
 #include "tchecks.h"

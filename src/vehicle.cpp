@@ -21,6 +21,7 @@
 #include "evamath.h"
 #include "game.h"      // Game (the parts catalog, the part shader, the star)
 #include "inventory.h" // inventorySetOwner (the suit's pockets ride its vehicle)
+#include "part.h"
 #include "resdir.h"    // resdir::path
 #include "system.h"    // System (spawn_vehicle resolves the home body's SOI)
 #include "drag.h"      // the drag law (airDensity / dragForce / soundSpeedFromT)

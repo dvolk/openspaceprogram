@@ -6,6 +6,7 @@
 // is also the fall-through guard).
 
 #include "keys.h"                // Slot, SlotProbe (the arm signature)
+#include "part.h"                // Part::kerbal (profile() reads the suit)
 #include "vehicle.h"             // Vehicle
 
 struct Game;

@@ -11,6 +11,7 @@
 #include "eva.h"                 // Kerbal::armInput (the kerbal's controls)
 #include "drag.h"                // formatAlphaDeg: the one spelling of a refused AoA (#1058)
 #include "orbit.h"               // OrbitElements, computeOrbitElements
+#include "part.h"                // Part (the force and fuel rows)
 #include "solar.h"               // sunSample: the --solar-log flux (#687)
 #include "insolation.h"          // skyAtZenith: the --solar-log elevation and cosine (#724)
 #include "groundtemp.h"          // groundTemperature / groundAnchor_K: the surf_T column (#724)

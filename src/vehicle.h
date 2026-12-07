@@ -35,10 +35,12 @@
 #include "rcs.h"      // the RCS nozzle allocator + per-substep Scratch
 #include "shipdef.h"
 #include "staging.h"  // StageRow / StagingSeed: the staged plan for a live ship (#948)
-#include "part.h"
 #include "terrain.h"
 #include "frame.h"
 #include "orbit.h"
+
+struct Part;
+struct CrewRoster;
 
 /* The ONE authored-atmosphere -> drag.h conversion (#552 A2), shared by the aero
    pass and any air T/p/a readout. Takes the BODY, not a gravity: the column is

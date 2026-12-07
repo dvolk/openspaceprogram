@@ -32,7 +32,8 @@
 #include <string>
 #include <vector>
 
-#include "vehicle.h"   // Vehicle + Part (inline); pulls in Bullet (btcommon.h)
+#include "vehicle.h"   // Vehicle; pulls in Bullet (btcommon.h)
+#include "part.h"      // Part (vehicle.h only names it)
 #include "tchecks.h"
 
 /* A hand-built ship. `defs` is a deque, not a vector: push_back on a vector

@@ -17,6 +17,7 @@
 
 #include "tchecks.h"
 #include "vehicle.h"
+#include "part.h"      // Part::def / fuel rows (vehicle.h only names Part)
 
 inline void checkFuelTableMatchesScan(const Vehicle *v, const char *when) {
     int listed = 0;

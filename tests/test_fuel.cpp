@@ -64,6 +64,7 @@
 #include <vector>
 
 #include "vehicle.h"   // Vehicle + PartDef + ResourceContent (inline)
+#include "part.h"      // Part (vehicle.h only names it)
 #include "tchecks.h"
 #include "tfueltable.h"   // the same table-vs-scan check the merge and split tests make
 
