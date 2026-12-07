@@ -1,7 +1,7 @@
 // gameui.h -- the ImGui UI pass: readout windows, orbital map, menus.
 #pragma once
 
-#include "game.h"
+struct Game;
 
 void drawUIReadouts(Game &g);
 void drawPartWindows(Game &g);

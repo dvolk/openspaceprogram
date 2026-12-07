@@ -16,6 +16,7 @@
 #include <sstream>
 #include <vector>
 
+#include "game.h"        // g.* everywhere: gameui.h only names Game, so this TU asks.
 #include "calendar.h"    // CalTime
 #include "constants.h"   // kSurfaceModeAlt (the HUD's surface/orbital flip), map zoom bounds
 #include "drag.h"        // airTemperature/airPressure/airSoundSpeed (the world-info air rows)
@@ -27,8 +28,8 @@
 #include "groundtemp.h"  // groundTemperature/groundAnchor_K: the dossier's ground-swing row
                          // (#724 rung C), the same law utils/ground_model.py authored f with.
 #include "vehicle.h"     // dragAtm: the same AtmosphereParams -> DragAtmosphere seam the
-                         // flight model uses. It reached here through gameui.h -> game.h;
-                         // say it out loud, or a header shuffle breaks the atlas rows.
+                         // flight model uses. Say it out loud, or a header shuffle breaks
+                         // the atlas rows.
 #include "angmath.h"     // acosUnit: the one acos(clamp) spelling (#622)
 #include "version.h"     // VERSION
 #include "postfx.h"
