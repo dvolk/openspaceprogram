@@ -25,7 +25,7 @@ LIMIT 60
 # The press happened, so the FORBIDs below are about a press and not about a flight
 # that never staged at all.
 EXPECT autopilot press: staged
-EXPECT Stage: dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
+EXPECT dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
 FORBID Close approach
 FORBID warp CAPPED
 # And the flight is still a flight: the cap was never the thing holding it up.

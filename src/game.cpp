@@ -2563,7 +2563,8 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
         if(p->seatCount() > 0) { crewOnStage = true; }
     }
     if(crewOnStage) {
-        printf("Stage: refused -- crew aboard the capsule (EVA them first)\n");
+        printf("[stage] t=%.1fs refused -- crew aboard the capsule (EVA them first)\n",
+               time);
         toast("Cannot stage -- EVA the capsule's crew out first");
         return Out::CrewRefused;
     }
@@ -2628,23 +2629,23 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
     auto refuseNote = [&]() {
         const std::string what = refusedPart.empty() ? std::string("(unnamed part)")
                                                     : refusedPart;
-        printf("Stage: %s on stage %d cannot separate -- it is this ship's root part, "
-               "so its side is the whole ship; now on stage %d of %d\n",
-               what.c_str(), st, a->activeStage(), a->numStages());
+        printf("[stage] t=%.1fs %s on stage %d cannot separate -- it is this ship's "
+               "root part, so its side is the whole ship; now on stage %d of %d\n",
+               time, what.c_str(), st, a->activeStage(), a->numStages());
         toast("Stage %d cannot separate -- %s is this ship's root part", st,
               what.c_str());
     };
     if(ships > 0) {
         // Part windows index parts, which just shifted: drop them.
         dropPartWindowsFor(a);
-        printf("Stage: dropped %d ship(s) / %d part(s); now on stage %d of %d\n",
-               ships, parts, a->activeStage(), a->numStages());
+        printf("[stage] t=%.1fs dropped %d ship(s) / %d part(s); now on stage %d of %d\n",
+               time, ships, parts, a->activeStage(), a->numStages());
         toast("Staged -- dropped %d ship(s)", ships);
         if(refused) { refuseNote(); }   // a partial press still says which
         return Out::Staged;
     }
     if(refused) { refuseNote(); return Out::RootRefused; }
-    printf("Stage: nothing left to separate\n");
+    printf("[stage] t=%.1fs nothing left to separate\n", time);
     /* Not a hang and not a failure: the counter stepped, so the lower stages are
        no further away than they were (#545 is the case where a fired decoupler is
        still listed and this keeps happening). A law that asked has its answer. */

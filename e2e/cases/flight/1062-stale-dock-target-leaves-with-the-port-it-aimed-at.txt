@@ -31,7 +31,7 @@ ARGS --ui-click 4200,"Ship List/dockprobe"
 EXPECT Dock-test (stale-target)
 # The part count says WHICH hull staged: the probe carries no decoupler here, so "2 part(s)"
 # is the station's decoupler-and-port stack coming off -- the targeted port with it.
-EXPECT Stage: dropped 1 ship(s) / 2 part(s)
+EXPECT dropped 1 ship(s) / 2 part(s)
 EXPECT [dockwin] a="dockprobe" b="" why=notarget at=1461,144 size=451,470
 CHECK len(dockwin) >= 10
 # Both halves were live to begin with -- if the fixture never targeted anything, the rows

@@ -10,8 +10,9 @@ ARGS --time-accel 1 --timeout 12 --startship stager,res/ships/stager.json,Kerbin
 ARGS --sim-press 2000,100,SPACE
 ARGS --sim-press 6000,100,SPACE
 ARGS --mass-log
-EXPECT Stage: dropped
-EXPECT Stage: nothing left to separate
+EXPECT [stage] t=
+EXPECT dropped
+EXPECT nothing left to separate
 EXPECT [mass]
 FORBID error:
 # Split made 2 vehicles: 7 parts -> 4 + 3.

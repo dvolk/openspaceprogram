@@ -25,7 +25,7 @@ ARGS --sim-steps 6000 --timeout 200 --no-paint
 LIMIT 60
 # The press happened, so the absence of a cut below is about a dropped stage.
 EXPECT autopilot press: staged
-EXPECT Stage: dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
+EXPECT dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
 FORBID [cull]
 FORBID Cut loose
 # And the neighbour is still in the world while live. It matters that it is

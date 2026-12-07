@@ -14,7 +14,7 @@ ARGS --sim-steps 6000 --timeout 200 --no-paint
 LIMIT 60
 EXPECT Autopilot: ascent armed on 'stager'
 EXPECT autopilot press: staged
-EXPECT Stage: dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
+EXPECT dropped 1 ship(s) / 3 part(s); now on stage 1 of 2
 FORBID autopilot press: refused
 FORBID phase=failed
 CHECK len(mass) >= 4

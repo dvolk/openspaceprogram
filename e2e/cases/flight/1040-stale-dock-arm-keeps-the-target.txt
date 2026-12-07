@@ -14,7 +14,7 @@
 # fixture arms. So the sequence is a player's, not a surgery:
 #
 #   [dockwin] ... why=misaligned ...      both halves live; the gate refuses on geometry
-#   Stage: dropped 1 ship(s) / 2 part(s)  a SPACE press cuts the decoupler and its port
+#   [stage] t=NN.N dropped 1 ship(s) / 2 part(s)  a SPACE press cuts the decoupler and its port
 #   [dockwin] ... why=noarm ...           the gate dropped the half that went
 #   [dockwin] a="dockprobe" b="dockstation"  ...and still names the target it kept
 #
@@ -38,7 +38,7 @@ ARGS --ui-click 200,"Windows/Target"
 ARGS --ui-click 300,"Target/Docking"
 ARGS --sim-press 2500,0,SPACE
 EXPECT Dock-test (stale-arm)
-EXPECT Stage: dropped 1 ship(s)
+EXPECT dropped 1 ship(s)
 # at=/size= is the anchor pin (as in 1026-a/b): this window hangs below Resources, and a
 # lost anchor centres it silently.
 EXPECT [dockwin] a="dockprobe" b="dockstation" why=noarm at=821,144 size=451,470

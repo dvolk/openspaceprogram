@@ -23,7 +23,7 @@ ARGS --sim-press 1500,0,SPACE
 ARGS --ui-click 3500,"Tracking Ship List/stager Decoupler (2m)"
 ARGS --ui-click 4500,"Tracking Ship List/x##rm_stager Decoupler (2m)"
 ARGS --ui-click 6500,"Tracking Ship List/x##rm_stager Decoupler (2m)"
-EXPECT Stage: dropped 1 ship(s)
+EXPECT dropped 1 ship(s)
 EXPECT Removed 'stager Decoupler (2m)'; active ship 1 of 1: stager
 EXPECT path="Tracking Ship List/x##rm_stager Decoupler (2m)" FAILED not found
 FORBID FAILED ambiguous
