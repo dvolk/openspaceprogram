@@ -174,9 +174,14 @@ def rowRE(*parts):
     inf or nan. Group numbers are unaffected (the tail captures nothing) and a new column has to
     join its pattern in the same commit that prints it. A shape whose printer emits columns the
     parser does not know yet ([surfmap], [porkchop]) must not take this until those columns are
-    IN the pattern, or every real row of it drops."""
-    rx = re.compile("".join(parts) + r"(?![^\n]*\S)")
-    GUARD_PLAIN[rx] = re.compile("".join(parts))
+    IN the pattern, or every real row of it drops.
+
+    Separators here are a space-or-tab class, never the whitespace class, which also eats a
+    newline: a row could take its tail from the NEXT line (an interleaved or truncated write)
+    and the guard would check that line."""
+    src = re.sub(r"\\s([*+])", lambda m: "[ \\t]" + m.group(1), "".join(parts))
+    rx = re.compile(src + r"(?![^\n]*\S)")
+    GUARD_PLAIN[rx] = re.compile(src)
     return rx
 
 
@@ -4355,6 +4360,13 @@ def self_test():
                      % parse_att(unmarked))
     if dropped_unreadable_rows(ATT_RE, [unmarked]) != [unmarked]:
         fails.append("an [attlog] row missing railed= was not named as unread")
+    # rowRE() compiles [ \t] separators rather than \s: \s eats a newline, so a row whose tail
+    # landed on the next line would read as one row and the guard would police that other line.
+    split_att = att_row.replace(" railed=1", "\n railed=1")
+    if ATT_RE.match(split_att) is not None:
+        fails.append("ATT_RE read a [attlog] row across a newline")
+    if dropped_unreadable_rows(ATT_RE, [split_att]) != [split_att]:
+        fails.append("a [attlog] row split across a newline was not named as unread")
 
     # #870: a hull resting on a world that does not turn has no conic prograde and no plane
     # normal, so both files print "-". The parse must answer None -- so a case can pin
