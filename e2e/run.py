@@ -1057,33 +1057,38 @@ def dropped_unreadable_rows(rx, printed):
 STRICT_ROW_TAGS = {"[drag]"}
 
 
-def guard_refusal_diag(name, tag, rx, printed, blown):
-    """The lines naming rows that ONLY rowRE's tail guard refused (#1449). Every half of
-    the question is asked: a row the pattern also fails WITHOUT the lookahead is a shape
-    this parser skips on purpose -- [porkchop]'s no-solution line, a header row, an old
-    grammar -- and stays out. What is left is the guard's own doing: the row read up to a
-    column and stranded the rest of it, so the case sees a shorter list and nothing else
-    says why. Tags already covered by STRICT_ROW_TAGS are skipped to avoid naming twice.
-    Expected to be empty against a tree where printer and parser agree; it exists for the
-    commit where they stop agreeing."""
+def guarded_unread_diag(name, tag, rx, printed, read_n, blown):
+    """Name every row a GUARDED parser could not read (#1449). The guard means the rows this
+    file reads are whole rows, so an unread row of a guarded tag is a disagreement between
+    this regex and the printer, and the case walking the list is quietly shorter. The plain
+    half of the pattern says which kind: it matched and only the lookahead refused (the
+    printer grew a column this regex has not met, or a value stopped matching one), or it
+    never matched at all (a row shape with no arm here, like [porkchop]'s no-solution line).
+    [drag] is skipped -- STRICT_ROW_TAGS already names it."""
     if tag in STRICT_ROW_TAGS:
         return []
     plain = GUARD_PLAIN.get(rx)
     if plain is None:
         return []
     blown_s = set(blown)
-    refused = [ln for ln in printed
-               if ln not in blown_s and plain.match(ln) and not rx.match(ln)]
+    unread = [ln for ln in printed if ln not in blown_s and not rx.match(ln)]
+    if not unread:
+        return []
+    head = ("%s: the %s parser read %d of the %d %s line(s) it was offered"
+            % (name, name, read_n, len(printed), tag))
+    by_guard = [ln for ln in unread if plain.match(ln)]
+    by_shape = [ln for ln in unread if not plain.match(ln)]
     out = []
-    for ln in refused[:2]:
-        out.append("%s: the row below was refused by this file's tail guard, not by the "
-                   "game: it parses up to a column and leaves the rest unread, so %s reads "
-                   "%d row(s) where the world printed more. Either the printer grew a "
-                   "column this regex has not met or a value stopped matching one: %s"
-                   % (name, name, len(refused), ln))
-    if len(refused) > 2:
-        out.append("%s: ... %d more %s row(s) refused by the tail guard"
-                   % (name, len(refused) - 2, name))
+    for kind, rows, why in (
+        ("refused by this file's tail guard", by_guard,
+         "it parses up to a column and strands the rest, so the printer grew a column this "
+         "regex has not met or a value stopped matching one"),
+        ("unread in every form", by_shape,
+         "this regex has no arm for the shape the printer emitted")):
+        for ln in rows[:2]:
+            out.append("%s: the row below was %s -- %s: %s" % (head, kind, why, ln))
+        if len(rows) > 2:
+            out.append("%s: ... %d more %s row(s)" % (head, len(rows) - 2, kind))
     return out
 
 
@@ -1211,7 +1216,10 @@ def parse_shipswitch(text):
 # WARNING: ...", "[mapdump] no active ship", "[porkchop] ... no-solution", "[scene] ... push
 # refused"). The empty-list guard counts printed rows, so it must not count these: a case
 # whose list is legitimately empty would be told its regex and the printer disagree.
-NOTE_WORDS = re.compile(r"\b(WARNING|FAILED|refused|no-solution|no active ship)\b")
+# A word that IS a column name is not a note: [gear] prints refused=<why> and [force] prints
+# refused=<number>, and treating those rows as notes hid them from every dropped-row pass
+# (#1449). The prose notes this filter exists for never put an = after the word.
+NOTE_WORDS = re.compile(r"\b(WARNING|FAILED|refused|no-solution|no active ship)\b(?!\s*=)")
 # A number that blew up prints "inf" or "-nan", and every number field in the parsers above
 # is [-\d.e+]+ -- it takes the sign and stops at the letters, so the field never closes, the
 # whole row fails to match and disappears: len(<list>) comes up short, last() is an older row,
@@ -3608,7 +3616,7 @@ def run_case(case):
         diag.extend(strict_refusal_diag(name, tag, rx, printed, len(ns[name]), blown))
         # A refusal the tail guard caused, for every guarded parser at once (#1449) -- the
         # strict set above stays for parsers that read every row of their tag by choice.
-        diag.extend(guard_refusal_diag(name, tag, rx, printed, blown))
+        diag.extend(guarded_unread_diag(name, tag, rx, printed, len(ns[name]), blown))
     # 3d) #860: the UI actions the case scheduled versus the ones the game admitted to. A
     # click that never happened was invisible; only cases carrying `FORBID FAILED` turned
     # a missed click red, and then for the wrong reason (the substring, not the story).
@@ -4517,21 +4525,42 @@ def self_test():
                 fails.append("%s still parsed a row carrying %s" % (name, miss))
         if rx.match(clean + " NewestColumn=1.0") is not None:
             fails.append("%s swallowed a column it does not read" % name)
-    # #1449: the row that ONLY the tail guard refused has to be named to the case; a row the
-    # parser never read at all -- [porkchop]'s no-solution line, an old grammar -- must not
-    # join it, or the line shouts about shapes this file skips on purpose.
-    named = guard_refusal_diag("orbit", "[orbitlog]", ORBIT_RE,
-                               [good_orbit_row, good_orbit_row + " NewestColumn=1.0"], [])
-    if len(named) != 1 or "NewestColumn" not in named[0]:
-        fails.append("guard_refusal_diag() did not name the row only the tail guard "
+    # #1449: a guarded parser that could not read a row has to say so, and say WHICH kind.
+    # A row the tail guard alone refused (a column this regex has not met) and a row the
+    # pattern has no arm for at all are different bugs with different fixes.
+    named = guarded_unread_diag("orbit", "[orbitlog]", ORBIT_RE,
+                                [good_orbit_row, good_orbit_row + " NewestColumn=1.0"],
+                                1, [])
+    if len(named) != 1 or "NewestColumn" not in named[0] or "tail guard" not in named[0]:
+        fails.append("guarded_unread_diag() did not name the row only the tail guard "
                      "refused: %r" % (named,))
-    if guard_refusal_diag("orbit", "[orbitlog]", ORBIT_RE,
-                          [good_orbit_row, "[orbitlog] t=1.0s nope"], []):
-        fails.append("guard_refusal_diag() named a row the pattern never matched at all")
-    if guard_refusal_diag("drag", "[drag]", DRAG_RE, [good_drag_row], []):
-        fails.append("guard_refusal_diag() double-named a STRICT_ROW_TAGS parser")
-    if guard_refusal_diag("perf", "[perf]", PERF_RE, ["[perf] anything"], []):
-        fails.append("guard_refusal_diag() invented a refusal for an unguarded parser")
+    named = guarded_unread_diag("orbit", "[orbitlog]", ORBIT_RE,
+                               [good_orbit_row, "[orbitlog] t=1.0s nope"], 1, [])
+    if len(named) != 1 or "no arm" not in named[0]:
+        fails.append("guarded_unread_diag() missed or mislabelled a row of a shape it has "
+                     "no arm for: %r" % (named,))
+    # The row #408 already named for inf/nan must not be named twice, and the counts in the
+    # line are the parser's read/offer figures, not the refusal count.
+    bad_nan = good_orbit_row.replace(" r=727500 m", " r=-nan m")
+    if guarded_unread_diag("orbit", "[orbitlog]", ORBIT_RE, [good_orbit_row, bad_nan],
+                           1, [bad_nan]):
+        fails.append("guarded_unread_diag() named an inf/nan row a second time")
+    if guarded_unread_diag("drag", "[drag]", DRAG_RE, [good_drag_row], 1, []):
+        fails.append("guarded_unread_diag() double-named a STRICT_ROW_TAGS parser")
+    if guarded_unread_diag("perf", "[perf]", PERF_RE, ["[perf] anything"], 0, []):
+        fails.append("guarded_unread_diag() invented a refusal for an unguarded parser")
+    # #1449's review finding: a column NAMED refused= is data, not a note. The note filter
+    # used to swallow every [gear] row saying why gear would not come down, which blinded
+    # both #408 and the naming above to exactly the rows the gear cases assert on.
+    if NOTE_WORDS.search('[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
+                         'bearing=0 refused=no_host'):
+        fails.append("NOTE_WORDS hid a [gear] row that carries a refused= column")
+    for note in ('[toast] Launch refused: fuel links form a cycle',
+                 '[vab] fuel link refused (a loop cannot drain): a->b',
+                 '[solar] WARNING: no body in this system receives any insolation',
+                 '[porkchop] t=3.1s target="Mun" no-solution dep=[0,1]s tof=[60,1]s'):
+        if not NOTE_WORDS.search(note):
+            fails.append("NOTE_WORDS stopped matching the note %r" % note)
     # Three things have to hold at once: the finite malformed row gets a line, the inf/nan
     # row is not named twice, and a parser that is NOT all-or-nothing stays quiet about the
     # shapes it skips on purpose.
