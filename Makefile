@@ -933,6 +933,10 @@ test-gen: lint
 # forced at a path that does not exist so the gate proves it needs no real logs (CI
 # has no ~/.qwen), and it must stay runnable without tabulate, which CI also lacks.
 	QWEN_DIR=/nonexistent-qwen python3 utils/qwenstats --self-test
+# The two commit gates (#1444): which comment run is an inline essay and which is a header,
+# and when a `#` line in a message is git's template rather than text being committed. Neither
+# rule was tested until one rejected three honest case headers.
+	utils/git-hooks/selftest.sh
 
 # Which of the optional modules are MISSING (empty = all present).
 PY_MISSING = $(shell python3 -c "import importlib.util as u; print(' '.join(m for m in ('trimesh','numpy','PIL') if u.find_spec(m) is None))" 2>/dev/null)
