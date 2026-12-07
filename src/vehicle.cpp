@@ -14,6 +14,7 @@
 #include <stdexcept>
 
 #include "buildings.h" // find_launch_site, buildingOrient (a pad's own axes)
+#include "buildingair.h"
 #include "angmath.h"   // acosUnit: the one acos(clamp) spelling (#622)
 #include "crew.h"      // CrewRoster (the names a vehicle may not take)
 #include "eva.h"       // Kerbal (a kerbal-rooted def builds this subclass)

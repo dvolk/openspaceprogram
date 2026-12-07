@@ -8,6 +8,7 @@
 
 #include "eva.h"        // Kerbal
 #include "pick.h"       // flightAimAtPart (--ui-focus SHIP/PART)
+#include "postfx.h"
 #include "siminput.h"   // SimKeyPress, SimMouseAction
 #include "uiinput.h"    // emit_ui_input
 #include "gldebug.h"    // check_gl_error()

@@ -21,6 +21,7 @@
 #include "part.h"     // load_suit_def / make_suit (the crew pool's suits)
 #include "physics.h"  // AddPhysicsBody, RemoveBody, setPosRot
 #include "pick.h"     // pickShipPart (pickAt)
+#include "postfx.h"
 #include "save.h"     // load_game (Game::loadFrom)
 #include "settings.h" // SettingsData
 #include "datadir.h"  // settings.json's location

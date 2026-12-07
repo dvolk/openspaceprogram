@@ -18,6 +18,7 @@
 
 #include "vehicle.h"   // Vehicle (Part::owner is a Vehicle*)
 #include "part.h"      // Part (complete type: ~StaticBuilding deletes parked suits)
+#include "buildingair.h"
 
 // mesh + cloud texture are the body's; the shader is shared.
 static void free_shell(TerrainBody::Shell *s) {

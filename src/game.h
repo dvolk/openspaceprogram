@@ -28,7 +28,6 @@
 #include "hsi_offscale.h"  // OffScale: the HSI card's latched off-scale marks (#1272)
 #include "job.h"      // JobRunner
 #include "orbit.h"    // OrbitElements, RefPlane, PlaneAngles
-#include "postfx.h"   // PostFX
 #include "recorder.h"  // RecSample / recRow (the flight recorder's row grammar)
 #include "scene.h"    // SceneId, SceneFrame, Backdrop
 #include "science.h"  // Experiment
@@ -49,6 +48,7 @@
 // Render resources (render.cpp draws with them; main owns their lifetime).
 struct Billboard;
 struct Mesh;
+class PostFX;
 struct Shader;
 struct Skybox;
 struct Texture;

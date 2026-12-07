@@ -23,7 +23,6 @@
 #include "calendar.h"
 #include "job.h"
 #include "buildingorbit.h"   // orbital-building pose (pure math)
-#include "buildingair.h"     // balloon-platform drift/pose (pure math)
 
 class btRigidBody;
 
