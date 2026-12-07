@@ -165,8 +165,8 @@ std::vector<std::string> wordsOf(const std::string &s) {
 }
 
 /* A missed click path is usually the other name column: the Windows panel draws
-   WinDef::label while a path names a window by WinDef::name, and the two differ
-   for HUD / Orbital / Surface / Orbital Map / Save-Load (#1431). */
+   WinDef::label while a path names a window by WinDef::name (#1431, uiwins.h
+   carries which windows differ). */
 std::string nearMissNote(const std::string &path) {
     const size_t slash = path.find_last_of('/');
     const std::string win = slash == std::string::npos
@@ -292,15 +292,19 @@ bool scrollPoint(const std::string &targetIn, float &x, float &y,
            && named->Size.y > 0.0f && !named->Collapsed
            && !(named->Flags & ImGuiWindowFlags_NoScrollWithMouse)
            && named->ScrollMax.y > 0.0f) {
-            std::vector<const UiItem *> rows;
-            findMatches(target, rows);
-            if(!rows.empty() && !windowOnly) {
-                why = "ambiguous (\"" + target + "\" is both a live, scrollable "
-                    "window and " + std::to_string(rows.size()) + " row(s)) -- "
-                    "scroll the window as \"" + target + "/\", or name a row as "
-                    "Window/Label";
-                fatal = true;
-                return false;
+            if(!windowOnly) {
+                // Only a bare name can be ambiguous; `Name/` already chose this
+                // reading, so the row scan would be thrown away.
+                std::vector<const UiItem *> rows;
+                findMatches(target, rows);
+                if(!rows.empty()) {
+                    why = "ambiguous (\"" + target + "\" is both a live, scrollable "
+                        "window and " + std::to_string(rows.size()) + " row(s)) -- "
+                        "scroll the window as \"" + target + "/\", or name a row as "
+                        "Window/Label";
+                    fatal = true;
+                    return false;
+                }
             }
             x = named->Pos.x + named->Size.x * 0.5f;
             y = named->Pos.y + named->Size.y * 0.5f;
@@ -316,9 +320,9 @@ bool scrollPoint(const std::string &targetIn, float &x, float &y,
         if(windowOnly) {
             /* The slash asked for THIS reading: do not fall through and scroll a
                row that happens to wear the name. */
-            why = named == nullptr
-                ? "not found (no such window; --ui-list dumps what is)"
-                : "not scrollable (the target has no vertical scroll range)";
+            why = named != nullptr && named->Active
+                ? "not scrollable (the target has no vertical scroll range)"
+                : "not found (no such window open; --ui-list dumps what is)";
             return false;
         }
     }

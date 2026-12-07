@@ -5,7 +5,9 @@
 #
 # Mutation that reddens it: delete the windowOnly early-out in scrollPoint() and the
 # "/" target falls through to the row, printing `aimed` where the case expects the
-# refusal.
+# refusal. Second arm, second mutation: drop `&& named->Active` and the third target
+# answers "not scrollable" -- imgui keeps the window object after it closes, so a
+# closed window and an open one with nothing to scroll are not the same answer.
 #
 # 471,169 is not tuned: it is the centre of the row's rect, which --ui-list dumps as
 # rect=419,159-523,179 at this viewport.
@@ -19,6 +21,12 @@ KIND harness
 ARGS --dock-test misaligned --width 560 --height 240 --timeout 5
 ARGS --ui-scroll 700,"Vessel Info",2
 ARGS --ui-scroll 1500,"Vessel Info/",2
+# Open Game Debug, then close it: only then does imgui hold a window object that is
+# not Active. A never-opened window has no object at all and would read `not found`
+# for the wrong reason.
+ARGS --sim-press 1000,0,F1,2000,0,F1
+ARGS --ui-scroll 2600,"Game Debug/",2
 EXPECT target="Vessel Info" at=471,169 aimed
 EXPECT target="Vessel Info/" FAILED not scrollable
+EXPECT target="Game Debug/" FAILED not found
 FORBID error:
