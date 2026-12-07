@@ -120,7 +120,7 @@ inline glm::dvec2 surfBearingImage(double bearingDeg) {
 }
 
 inline void equirectLonLat(const glm::vec3 &d, float &lon, float &lat) {
-    lat = std::asin(glm::clamp(d.y, -1.0f, 1.0f));
+    lat = asinUnit(d.y);
     lon = std::atan2(-d.z, d.x);
     if(lon < 0.0f) { lon += 2.0f * std::numbers::pi_v<float>; }
 }

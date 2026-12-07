@@ -11,6 +11,9 @@
 //   limb, equirect's latitude), and the two are pinned against each other: they are
 //   complements, so one being the wrong inverse cannot hide behind the other.
 //
+//   One law, both widths (#1416): float answers float, so equirect.h's float side
+//   uses asinUnit instead of a private clamp+asin.
+//
 //   It is NOT a guard, and this pins that too: a NaN cosine comes back NaN -- never
 //   0, never pi, never the confident end of acos' range. glm::clamp is
 //   min(max(x,lo),hi) and std::clamp is the same comparison shape; every relational
@@ -31,6 +34,7 @@
 #include <cstdio>
 #include <limits>
 #include <numbers>
+#include <type_traits>
 
 #include "angmath.h"
 #include "tchecks.h"
@@ -94,6 +98,28 @@ static void test_the_sine_twin() {
     CHECK_TRUE(std::isnan(asinUnit(nan)), "and the NaN law is the same one");
 }
 
+/* --- the same law at float width (#1416) ------------------------------------- */
+static void test_one_law_both_widths() {
+    printf("== the pair at float width ==\n");
+    /* Types before values: the old float delete existed to stop a silent widening,
+       and a float caller quietly handed a double is that same bug back. */
+    static_assert(std::is_same_v<decltype(asinUnit(0.5f)), float>);
+    static_assert(std::is_same_v<decltype(acosUnit(0.5f)), float>);
+    const float pif = (float)std::numbers::pi;
+    const float one_up = std::nextafter(1.0f, 2.0f);
+    CHECK_TRUE(one_up > 1.0f, "a float dot lands past 1 just like a double one");
+    CHECK_TRUE(std::isnan(std::asin(one_up)), "and unclamped it is a NaN just the same");
+    CHECK_REL(asinUnit(one_up), pif / 2.0f, 1e-6, "clamped, 90 deg");
+    CHECK_REL(asinUnit(-one_up), -pif / 2.0f, 1e-6, "and -90 on the mirror");
+    CHECK_REL(acosUnit(one_up), 0.0f, 0.0, "acosUnit reads 0 deg, not NaN");
+    for(const float x : {0.3f, -0.7f, 0.999999f}) {
+        CHECK_REL(acosUnit(x) + asinUnit(x), pif / 2.0f, 1e-6,
+                  "still complements at float width");
+    }
+    const float nanf = std::numeric_limits<float>::quiet_NaN();
+    CHECK_TRUE(std::isnan(asinUnit(nanf)), "the NaN law is the same law at both widths");
+}
+
 /* --- what the clamp is NOT: a guard ----------------------------------------- */
 static void test_a_nan_walks_through() {
     printf("== the clamp cannot see a NaN ==\n");
@@ -129,6 +155,7 @@ int main() {
     test_drift_and_range();
     test_the_angle_itself();
     test_the_sine_twin();
+    test_one_law_both_widths();
     test_a_nan_walks_through();
     test_the_laundering_step();
     printf("test_angmath: %d checks, %d failures\n", g_checks, g_failures);

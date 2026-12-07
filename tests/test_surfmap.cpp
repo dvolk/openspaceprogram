@@ -1332,6 +1332,20 @@ int main() {
         check(near_d(lat, M_PI / 6, 1e-9), "lonlat: latitude 30 deg N");
     }
 
+    // 2b. The FLOAT overload carries the same bounded-ratio law as the double one
+    //     (#1416): terragen's sampler feeds it a float dot, which lands a hair past 1.
+    {
+        float lon = 0.0f, lat = 0.0f;
+        const float up = std::nextafter(1.0f, 2.0f);
+        check(up > 1.0f, "lonlat float: the bed input really is out of asin's domain");
+        equirectLonLat(glm::vec3(0.0f, up, 0.0f), lon, lat);
+        check(!std::isnan(lat) && near_d(lat, M_PI / 2.0, 1e-6),
+              "lonlat float: a y past 1 -> +90 deg, not NaN");
+        equirectLonLat(glm::vec3(0.0f, -up, 0.0f), lon, lat);
+        check(!std::isnan(lat) && near_d(lat, -M_PI / 2.0, 1e-6),
+              "lonlat float: and -90 on the mirror");
+    }
+
     // 3. Round-trip: direction -> (lon, lat) -> pixel -> direction
     //    recovers the original (within one pixel cell).
     {

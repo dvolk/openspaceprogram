@@ -16,9 +16,10 @@
    ratio is ever formed, and make the closed answer the small one. THESE TAKE A
    RATIO, NOT A VECTOR -- nothing normalises, so normalise (or refuse) at the
    door. Where out-of-domain is not drift, assert the precondition at the site.
-   Float is DELETED, not widened: a silent promotion moves bits two lines from
-   where the author meant them. */
+   ONE LAW PER RATIO, AT BOTH WIDTHS (#1416): float answers float, so a float
+   pipeline (terragen's heightmap sample) never spells its own clamp+asin as a
+   second law to drift. Integers are ambiguous here, i.e. refused. */
 inline double acosUnit(double c) { return std::acos(std::clamp(c, -1.0, 1.0)); }
 inline double asinUnit(double s) { return std::asin(std::clamp(s, -1.0, 1.0)); }
-inline double acosUnit(float) = delete;
-inline double asinUnit(float) = delete;
+inline float acosUnit(float c) { return std::acos(std::clamp(c, -1.0f, 1.0f)); }
+inline float asinUnit(float s) { return std::asin(std::clamp(s, -1.0f, 1.0f)); }
