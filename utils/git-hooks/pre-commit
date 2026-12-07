@@ -2,38 +2,47 @@
 # Reject a run of more than 3 whole-line comments when those lines are new in this commit.
 # Only added lines count. A run inside the file's LEADING comment block is exempt -- QWEN.md
 # gates the inline essay, not the case header or file header it explicitly allows. .md skipped.
+#
+# A run is counted in comment STATE, not by line prefix alone (#1458): the interior lines of
+# a /* ... */ block start with prose, so a prefix-only test read a six-line block as one line
+# and the rule never fired on the spelling most of src/ actually writes.
+#
+#   utils/git-hooks/pre-commit              gates the staged diff
+#   utils/git-hooks/pre-commit --self-test  checks the gate; run it from make test
 
 MAX=3
 
-diff=$(git diff --cached -U0)
-[ -n "$diff" ] || exit 0
-
-# For every staged file, the line its leading comment block ends before (0 = all comments).
-# Derived from the STAGED blob, so an edit that lengthens a header cannot hide behind it.
-map=$(mktemp) || exit 1
-trap 'rm -f "$map"' EXIT
-git diff --cached --name-only --diff-filter=ACM | while IFS= read -r f; do
-    fc=$(git show ":$f" 2>/dev/null | awk '
+# stdin: a file's content. Prints the line its leading comment block ends before, or 0 when
+# the file is nothing but comments. Block state carries across the interior lines, so a C
+# header does not "end" at its first prose line.
+firstcode() {
+    awk '
         { t = $0; sub(/^[ \t]+/, "", t)
           if (code) next
-          if (t != "" && !((NR == 1 && t ~ /^#!/) || t ~ /^(#|\/\/|\/\*|\*[^\/])/)) {
-              print NR; code = 1
-          } }
-        END { if (!code) print 0 }')
-    printf '%s\t%s\n' "$f" "${fc:-0}" >> "$map"
-done
+          if (inblk) { if (t ~ /\*\//) inblk = 0; next }
+          if (t == "") next
+          if (NR == 1 && t ~ /^#!/) next
+          if (t ~ /^(#|\/\/|\/\*|\*[^\/])/) {
+              if (t ~ /\/\*/ && t !~ /\*\//) inblk = 1
+              next
+          }
+          print NR; code = 1 }
+        END { if (!code) print 0 }'
+}
 
-printf '%s\n' "$diff" | awk -v max="$MAX" -v mapfile="$map" '
+# stdin: nothing -- $diff is the unified diff (-U0) and $map the "file<TAB>firstcode" rows.
+scan() {
+    printf '%s\n' "$diff" | awk -v max="$MAX" -v mapfile="$map" '
     BEGIN {
         while ((getline ln < mapfile) > 0) {
             i = index(ln, "\t")
-            if (i > 0) firstcode[substr(ln, 1, i - 1)] = substr(ln, i + 1) + 0
+            if (i > 0) fc[substr(ln, 1, i - 1)] = substr(ln, i + 1) + 0
         }
     }
     function flushrun() {
         # Inside the leading block (or a file that is nothing but comments) = a header.
-        fc = firstcode[file] + 0
-        if (run > max && fc != 0 && runstart >= fc) {
+        c = fc[file] + 0
+        if (run > max && c != 0 && runstart >= c) {
             shown++
             if (shown <= 10) {
                 printf "  %s:%d  %d-line comment (max %d):\n", file, runstart, run, max
@@ -56,6 +65,8 @@ printf '%s\n' "$diff" | awk -v max="$MAX" -v mapfile="$map" '
         file = substr($0, 7)
         sub(/\t.*$/, "", file)
         skip = (file ~ /\.(md|markdown)$/)
+        inblk = 0                     # block state belongs to one file
+        newln = 0
         next
     }
     skip { next }
@@ -63,21 +74,85 @@ printf '%s\n' "$diff" | awk -v max="$MAX" -v mapfile="$map" '
         t = substr($0, 2)
         sub(/^[ \t]+/, "", t)
         # A #! shebang is not part of a comment run.
+        if (inblk) {
+            if (run == 0) runstart = newln
+            run++
+            seg[run] = t
+            if (t ~ /\*\//) inblk = 0
+            newln++
+            next
+        }
         if ((t ~ /^(\/\/|\/\*|\*[^\/]|#)/) && !(t ~ /^#!/)) {
             if (run == 0) runstart = newln
             run++
             seg[run] = t
+            if (t ~ /\/\*/ && t !~ /\*\//) inblk = 1
         } else {
             flushrun()
         }
         newln++
         next
     }
-    /^[-+]{3} / { next }
     !/^\+/ { flushrun() }
     END { flushrun(); exit (shown > 0) ? 1 : 0 }
 '
+}
 
+# Fixtures are built with printf rather than heredocs: the gate reads this file line by line,
+# so a block of comment-looking data lines here would be an inline run in the hook itself.
+# Each case is (name, expected verdict); the diff is synthesized as one all-added file.
+selftest() {
+    dir=$(mktemp -d) || return 1
+    fails=0
+    printf 'int f(void);\n// one\n// two\n// three\nint g(void);\n' > "$dir/ok_slash.c"
+    printf 'int f(void);\n// one\n// two\n// three\n// four\nint g(void);\n' > "$dir/red_slash.c"
+    printf 'int f(void);\n/* one\n   two\n   three\n   four */\nint g(void);\n' > "$dir/red_block.c"
+    printf '/* why this file exists, in nine lines of preamble nobody calls an essay.\n   Line three of a header is prose, not a comment marker: a prefix-only test\n   would read the file header as an inline run and reject every edit to it.\n*/\nint f(void);\n' > "$dir/ok_header.c"
+    printf '# Heading\none\ntwo\nthree\nfour\nfive\n' > "$dir/ok_doc.md"
+    for f in ok_slash.c red_slash.c red_block.c ok_header.c ok_doc.md; do
+        want=0
+        case "$f" in red_*) want=1 ;; esac
+        printf -- '--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%s @@\n' "$f" "$(wc -l < "$dir/$f")" \
+            > "$dir/d.diff"
+        sed 's/^/+/' "$dir/$f" >> "$dir/d.diff"
+        printf '%s\t%s\n' "$f" "$(firstcode < "$dir/$f")" > "$dir/map"
+        diff=$(cat "$dir/d.diff"); map="$dir/map"
+        out=$(scan 2>&1); got=$?
+        if [ "$got" -ne "$want" ]; then
+            fails=$((fails + 1))
+            if [ "$want" -eq 1 ]; then echo "SELFTEST: $f should be rejected, was accepted"
+            else echo "SELFTEST: $f should be accepted, was rejected"; fi
+            printf '%s\n' "$out"
+        fi
+    done
+    rm -rf "$dir"
+    if [ "$fails" -ne 0 ]; then
+        echo "pre-commit self-test FAILED ($fails of 5)"
+        return 1
+    fi
+    echo "pre-commit self-test ok: a 4-line // run and a 4-line /* */ block (prose interiors)"
+    echo "  are both refused, a 3-line run and a file's own multi-line header are accepted,"
+    echo "  and .md stays skipped"
+    return 0
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+    selftest
+    exit $?
+fi
+
+diff=$(git diff --cached -U0)
+[ -n "$diff" ] || exit 0
+
+# For every staged file, the line its leading comment block ends before (0 = all comments).
+# Derived from the STAGED blob, so an edit that lengthens a header cannot hide behind it.
+map=$(mktemp) || exit 1
+trap 'rm -f "$map"' EXIT
+git diff --cached --name-only --diff-filter=ACM | while IFS= read -r f; do
+    printf '%s\t%s\n' "$f" "$(git show ":$f" 2>/dev/null | firstcode)" >> "$map"
+done
+
+scan
 if [ "$?" -ne 0 ]; then
     echo "commit rejected (utils/git-hooks/pre-commit)"
     echo "  comments are $MAX lines or fewer (QWEN.md): keep the constraint, cut the essay"

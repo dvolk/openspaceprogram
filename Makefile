@@ -828,8 +828,15 @@ geom-strict: tests
 # the per-test "N checks, M failures" lines scroll away over 52 tests. No dependency on
 # the game binary: no unit test spawns ./osp (they link the code they test), and e2e
 # passes --game the binary it asked for.
+# The commit gate's own rule, checked before the tests: a comment run over 3 lines is
+# refused whether it is spelled with // or as a /* */ block whose interiors are prose
+# (#1458). Stdlib sh + awk, no build.
+.PHONY: test-hooks
+test-hooks:
+	@sh utils/git-hooks/pre-commit --self-test
+
 .PHONY: test
-test: test-gen test-parts test-art $(addprefix $(TESTDIR)/,$(TESTS))
+test: test-gen test-parts test-art test-hooks $(addprefix $(TESTDIR)/,$(TESTS))
 	@fail=""; n=0; \
 	for t in $(TESTS); do \
 	  n=`expr $$n + 1`; \
