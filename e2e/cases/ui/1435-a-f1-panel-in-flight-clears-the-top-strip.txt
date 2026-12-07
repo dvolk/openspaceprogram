@@ -1,14 +1,16 @@
 # F1's panel lands in the middle in flight and on the top strip at the title (#1435).
 # #1434 authored TopCenter because the title/hub root menu owns the middle; in flight the
 # strip along the top is the HUD's, so the draw site (src/gameui.cpp) overrides the slot
-# when the scene owns W_Hud. MEASURED at 1920x1080 in flight, rows of window="Game Debug":
-# y 36..731 with the authored slot, 202..897 with the override -- hence the bed at 120,
-# between the two answers and outside either content-growth case (a 760-tall panel, the
-# max_size cap, still starts at 160).
-# REDDENS WHEN the flight override is removed: the top row goes back to 36.
-# Blind to: --ui-list registers no HUD row (no flight row above y=119), so this weighs the
-# panel's own band rather than an overlap. At 1366x768 the panel fills the work area
-# (46..741) and no slot lifts it off the strip -- #1445, no bed.
+# when the scene owns W_Hud.
+# The CHECK is relative -- the strip's bottom row against the panel's top row -- and it
+# depends on the HUD's readouts being registered, which is why they are uiText now (#601's
+# rule: a plain Text row is invisible to --ui-list, so this bed used to weigh the panel
+# alone against a measured constant -- 36 with the authored slot, 202 with the override).
+# REDDENS WHEN the flight override is removed: the panel's first row lands at 36, inside
+# the HUD's 16..62 band.
+# Blind to: a short viewport, where the panel fills the work area (46..741 at 1366x768) and
+# no slot lifts it clear -- #1445, and the reason the case pins --width/--height instead of
+# inheriting the display.
 NAME f1-panel-in-flight-clears-the-top-strip
 CLAIM With Game Debug open in flight, its rows start below the top strip instead of on it.
 KIND invariant
@@ -18,5 +20,6 @@ ARGS --sim-press 1000,0,F1
 ARGS --ui-list 4000
 EXPECT Beta:
 CHECK [r for r in uilist if r["window"] == "Game Debug"] != []
-CHECK min(r["rect"][1] for r in uilist if r["window"] == "Game Debug") > 120
+CHECK [r for r in uilist if r["window"] == "HUD"] != []
+CHECK max(r["rect"][3] for r in uilist if r["window"] == "HUD") < min(r["rect"][1] for r in uilist if r["window"] == "Game Debug")
 FORBID FAILED

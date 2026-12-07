@@ -1032,8 +1032,10 @@ void drawUIReadouts(Game &g) {
             ImGui::PushFont(g.bigger);
             // fmt_dist, not a fixed unit: at Oort distances a meter count is 16 digits wide.
             char spd_s[32], alt_s[32];
-            ImGui::Text("%s/s   %s", fmt_dist(spd, spd_s, sizeof spd_s),
-                        fmt_dist(alt, alt_s, sizeof alt_s));
+            // uiText, not Text: the strip these rows make is what a layout case has to
+            // weigh another window against, and a Text row is invisible to --ui-list.
+            uiText("%s/s   %s", fmt_dist(spd, spd_s, sizeof spd_s),
+                   fmt_dist(alt, alt_s, sizeof alt_s));
             ImGui::PopFont();
         }
         if(sys.home) {
@@ -1041,7 +1043,7 @@ void drawUIReadouts(Game &g) {
             if(fmt_cal_time(sys.home->cal, time, line, sizeof line)) {
                 ImGui::SetCursorPosX((ImGui::GetWindowWidth()
                     - ImGui::CalcTextSize(line).x) * 0.5f);
-                ImGui::TextUnformatted(line);
+                uiText("%s", line);
             }
         }
     });

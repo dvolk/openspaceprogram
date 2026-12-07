@@ -1,12 +1,14 @@
-# A window that a scene re-slots has to be re-placed, not just at its first open: ui::Window
-# lays out once per generation and a CLOSED window never lays out, so a Game Debug panel
-# opened at the hub kept the hub's TopCenter after returning to flight (#1435). The flight
-# branch of the draw site asks for Center; ui.h now treats a slot change as a pending layout.
+# A window that a scene re-slots has to be re-placed, not only at its first open: ui::Window
+# lays out once per generation and a scene change does not bump the generation, so a Game
+# Debug panel laid out at the hub kept the hub's TopCenter after returning to flight (#1435).
+# The flight branch of the draw site asks for Center; ui.h now treats a changed slot as a
+# pending layout, and that is what this bed weighs -- not the override itself, which is
+# ui/1435-a's mutation and stays green when this one goes red.
 # MEASURED at 1920x1080: ESC to the hub, F1 there, ESC back to flight, dumped at 6000 ms --
-# top row 36 without the rule, 202 with it. Bed at 120, the same gap as ui/1435-a.
+# panel top row 36 without the rule, 202 with it, against an HUD strip at 16..62.
 # REDDENS WHEN `st.applied_slot != o.slot` leaves the relayout condition in src/ui.h.
 # Blind to a window the player dragged: a re-slot moves it, which is the point, and no bed
-# says the drag survives an unrelated scene change.
+# says a drag survives an unrelated scene change.
 NAME f1-panel-opened-at-the-hub-re-slots-in-flight
 CLAIM Opening Game Debug at the hub and returning to flight moves its rows off the top strip.
 KIND invariant
@@ -16,5 +18,6 @@ ARGS --sim-press 1000,0,ESCAPE,2000,0,F1,3500,0,ESCAPE
 ARGS --ui-list 6000
 EXPECT spacecenter -> flight (pop)
 CHECK [r for r in uilist if r["window"] == "Game Debug"] != []
-CHECK min(r["rect"][1] for r in uilist if r["window"] == "Game Debug") > 120
+CHECK [r for r in uilist if r["window"] == "HUD"] != []
+CHECK max(r["rect"][3] for r in uilist if r["window"] == "HUD") < min(r["rect"][1] for r in uilist if r["window"] == "Game Debug")
 FORBID FAILED
