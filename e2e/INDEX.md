@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 586 |
+| `invariant` | a behaviour or a player route the game must keep | 588 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
 | `harness` | CLI/test-engine plumbing, not game spec | 22 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **696** |
+| | **total** | **698** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -530,7 +530,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (94)
+## ui (96)
 
 | case | kind | pins |
 |---|---|---|
@@ -628,6 +628,8 @@ witness that stopped witnessing asserts nothing.
 | `ui/1394-a-no-drawn-row-overflows-its-window.txt` | invariant | In flight with Game Debug open, no registered row that still draws sticks out of its own window. |
 | `ui/1395-a-f1-open-still-lets-the-title-menu-press.txt` | invariant | With Game Debug open, a Title Menu button still takes the click. |
 | `ui/1434-a-f1-open-keeps-the-title-menu-clear.txt` | invariant | With Game Debug open at the title, its rows sit above the Title Menu's, and the menu's middle rows still take clicks. |
+| `ui/1435-a-f1-panel-in-flight-clears-the-top-strip.txt` | invariant | With Game Debug open in flight, its rows start below the top strip instead of on it. |
+| `ui/1435-b-f1-panel-opened-at-the-hub-re-slots-in-flight.txt` | invariant | Opening Game Debug at the hub and returning to flight moves its rows off the top strip. |
 
 ## render (108)
 

@@ -69,6 +69,10 @@ public:
         bool default_open = true;
         bool fixed = false;          // from options: re-laid-out every frame
         int applied_generation = 0; // layout applied for this generation?
+        /* Which slot that layout used. A scene may author a different slot for the same
+           window (#1435), and a window that is closed does not relayout, so without this
+           a panel opened at the title keeps the title's slot once you fly. */
+        Slot applied_slot = Slot::Center;
         int wait_frames = 0;        // frames spent waiting for a source rect
         int layout_frame = 0;       // imgui frame of the last relayout
         bool has_rect = false;      // measured on screen rect, this frame
@@ -280,8 +284,10 @@ bool Window(const char* name, const Options& o, Body&& body) {
        size_cb with the Options as UserData -- not the entry's size_cb_data. */
     assert(!(fit_content && (o.fixed_width > 0.0f || o.size_cb_data != nullptr)));
 
-    // First layout of this generation -- or every frame for fixed windows.
-    const bool relayout = o.fixed || st.applied_generation != m.generation;
+    // First layout of this generation -- or every frame for fixed windows -- or when
+    // the scene asks for a different slot.
+    const bool relayout = o.fixed || st.applied_generation != m.generation ||
+                          st.applied_slot != o.slot;
 
     if (relayout) {
         // Closed-by-default windows open centered. An authored
@@ -297,6 +303,7 @@ bool Window(const char* name, const Options& o, Body&& body) {
             return false;
         st.wait_frames = 0;
         st.applied_generation = m.generation;
+        st.applied_slot = o.slot;
         st.layout_frame = (int)ImGui::GetFrameCount();
 
         if (o.initial_size.x > 0.0f && o.initial_size.y > 0.0f) {

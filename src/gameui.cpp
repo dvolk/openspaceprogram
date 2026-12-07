@@ -2542,7 +2542,12 @@ void drawUIReadouts(Game &g) {
         }
     });
 
-    drawWin(g, W_Debug, [&] {
+    /* #1435: the strip along the top of the flight screen belongs to the HUD, so here the
+       panel summoned with F1 takes the middle -- where it sat before #1434 pinned it to the
+       strip it would bury. Title/hub/lab scenes have no such dock and keep TopCenter. */
+    ui::Options dbgOpts = kWins[W_Debug].opts;
+    if(winInScene(g, W_Hud)) dbgOpts.slot = ui::Slot::Center;
+    drawWin(g, W_Debug, dbgOpts, [&] {
         /* --- dev-only options ---
            These change what OTHER windows offer, so the window is in every scene
            set: it must be reachable before a game is running. The fixtures box

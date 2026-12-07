@@ -1,0 +1,22 @@
+# F1's panel lands in the middle in flight and on the top strip at the title (#1435).
+# #1434 authored TopCenter because the title/hub root menu owns the middle; in flight the
+# strip along the top is the HUD's, so the draw site (src/gameui.cpp) overrides the slot
+# when the scene owns W_Hud. MEASURED at 1920x1080 in flight, rows of window="Game Debug":
+# y 36..731 with the authored slot, 202..897 with the override -- hence the bed at 120,
+# between the two answers and outside either content-growth case (a 760-tall panel, the
+# max_size cap, still starts at 160).
+# REDDENS WHEN the flight override is removed: the top row goes back to 36.
+# Blind to: --ui-list registers no HUD row (no flight row above y=119), so this weighs the
+# panel's own band rather than an overlap. At 1366x768 the panel fills the work area
+# (46..741) and no slot lifts it off the strip -- #1445, no bed.
+NAME f1-panel-in-flight-clears-the-top-strip
+CLAIM With Game Debug open in flight, its rows start below the top strip instead of on it.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --time-accel 1 --no-paint --timeout 8
+ARGS --sim-press 1000,0,F1
+ARGS --ui-list 4000
+EXPECT Beta:
+CHECK [r for r in uilist if r["window"] == "Game Debug"] != []
+CHECK min(r["rect"][1] for r in uilist if r["window"] == "Game Debug") > 120
+FORBID FAILED
