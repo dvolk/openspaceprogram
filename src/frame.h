@@ -9,7 +9,7 @@
 #include "orbit.h"
 
 struct TerrainBody;
-struct StaticBuilding;
+class StaticBuilding;
 
 struct Frame {
     std::string name;

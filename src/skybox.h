@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-struct Camera;
-struct Shader;
+class Camera;
+class Shader;
 
 // The star field. The unit-cube geometry is system-independent; the cubemap
 // belongs to the running system, so a system switch reloads it.

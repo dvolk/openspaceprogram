@@ -4,7 +4,7 @@
 
 class Camera;
 class Shader;
-class Texture;
+struct Texture;
 
 struct Billboard {
     ~Billboard() { delete mesh; }   // texture is registry-shared

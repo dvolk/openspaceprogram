@@ -4,7 +4,7 @@
 #include <vector>
 
 class Mesh;
-class Body;
+struct Body;
 class btDefaultCollisionConfiguration;
 class btCollisionDispatcher;
 class btBroadphaseInterface;

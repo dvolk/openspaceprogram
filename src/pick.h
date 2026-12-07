@@ -11,7 +11,7 @@
 
 #include <glm/glm.hpp>
 
-struct Camera;
+class Camera;
 struct Body;
 struct Game;
 class StaticBuilding;

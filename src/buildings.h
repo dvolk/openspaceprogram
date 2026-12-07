@@ -14,7 +14,7 @@
 
 struct System;
 class Shader;
-class TerrainBody;
+struct TerrainBody;
 class StaticBuilding;
 
 // One building TYPE (catalog entry; instances reference it by name).

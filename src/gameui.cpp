@@ -31,7 +31,6 @@
                          // say it out loud, or a header shuffle breaks the atlas rows.
 #include "angmath.h"     // acosUnit: the one acos(clamp) spelling (#622)
 #include "version.h"     // VERSION
-#include "physics.h"     // GetAngVelocity
 #include "postfx.h"
 #include "question.h"
 #include "siminput.h"    // the --sim-press / --sim-mouse queues

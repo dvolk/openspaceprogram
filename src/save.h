@@ -31,7 +31,7 @@
 
 struct Game;   // save_game / load_game take one; keeps game.h out of this header
 struct System;         // system.h; only needed by reference below
-class TerrainBody;     // terrain.h; LoadWorld holds two
+struct TerrainBody;     // terrain.h; LoadWorld holds two
 struct PartsCatalog;   // shipdef.h; only needed by reference below
 struct CrewRoster;     // crew.h; only needed by reference below
 

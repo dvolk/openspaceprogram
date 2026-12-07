@@ -18,7 +18,6 @@
 #include "angmath.h"   // acosUnit: the one acos(clamp) spelling (#622)
 #include "crew.h"      // CrewRoster (the names a vehicle may not take)
 #include "eva.h"       // Kerbal (a kerbal-rooted def builds this subclass)
-#include "evamath.h"
 #include "game.h"      // Game (the parts catalog, the part shader, the star)
 #include "inventory.h" // inventorySetOwner (the suit's pockets ride its vehicle)
 #include "part.h"
@@ -27,7 +26,7 @@
 #include "drag.h"      // the drag law (airDensity / dragForce / soundSpeedFromT)
 #include "insolation.h" // starFromBody / skyAtZenith: the star over THIS hull (#724 D)
 #include "solar.h"      // sunSample / incidentFlux: what the panels collect (#1050)
-#include "groundtemp.h" // groundTemperature / followAirTemperature (#724 C, #724 D)
+#include "groundtemp.h" // groundAnchor_K (#724 C)
 #include "equirect.h"  // equirectDir: the game's ONE (lat,lon) -> direction law
 #include "gimbal.h"    // the engine-gimbal law (gimbalDir / gimbalStep)
 #include "rcs.h"       // the RCS nozzle allocator (rcsAllocate)

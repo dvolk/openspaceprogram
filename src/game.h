@@ -38,16 +38,16 @@
 #include "terrain.h"  // TerrainBody
 #include "transferplanner.h"
 #include "seatplan.h"   // SeatAssign, pruneSeatPlan, seatPlanProblem
-#include "ui.h"       // ui::Options
+#include "ui.h"       // ImVec2, ImFont (ui.h pulls in imgui.h)
 #include "vehicle.h"  // Vehicle
 #include "keys.h"     // KeyBindings
 
 // Render resources (render.cpp draws with them; main owns their lifetime).
 struct Billboard;
-struct Mesh;
+class Mesh;
 class PostFX;
 struct Question;
-struct Shader;
+class Shader;
 struct Skybox;
 struct Texture;
 
