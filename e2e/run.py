@@ -161,7 +161,21 @@ RUNS_DIFF_MAX = 3
 # Truncation for echoed rows: a [grndlog] line runs past 300 characters.
 RUNS_ECHO_CHARS = 160
 
-ORBIT_RE = re.compile(
+def rowRE(*parts):
+    """Compile a row reader that refuses a row rather than reading half of it (#1390). The
+    columns are optional, so a malformed value only stops its OWN group matching and the match
+    ends there: the line still counts as read while every column behind it silently vanishes and
+    a CHECK over them asserts an absence the player never had. Plant plane=-nan in an [orbitlog]
+    row and lan=/lpe= disappear -- 276 of 9936 such plants did exactly that before this existed.
+    No non-space may survive the match, so the row is refused and #408 names it when it spells
+    inf or nan. Group numbers are unaffected (the tail captures nothing) and a new column has to
+    join its pattern in the same commit that prints it. A shape whose printer emits columns the
+    parser does not know yet ([surfmap], [porkchop]) must not take this until those columns are
+    IN the pattern, or every real row of it drops."""
+    return re.compile("".join(parts) + r"(?![^\n]*\S)")
+
+
+ORBIT_RE = rowRE(
     r"\[orbitlog\]\s+t=([\d.]+)s\s+frame=\"([^\"]*)\"\s+r=([-\d.e+]+) m\s+"
     r"v=([-\d.e+]+) m/s\s+sma=([-\d.e+]+) m\s+ecc=([-\d.e+]+)\s+"
     # Units live in the key names (#404): *_r is a radius from the body CENTRE,
@@ -172,14 +186,15 @@ ORBIT_RE = re.compile(
     r"inc=([-\d.e+]+) deg\s+"
     r"T=([-\d.e+]+) s\s+ttAp=([-\d.e+]+) s\s+ttPe=([-\d.e+]+) s\s+"
     r"\|h\|=([-\d.e+]+) m2/s\s+E=([-\d.e+]+) J/kg"
-    # Plane angles (#171) trail the line; optional so nothing else breaks.
-    # lan/lpe are either a number followed by " deg" or a bare "-".
-    r"(?:\s+plane=(\w+)\s+lan=(\S+)(?: deg)?\s+lpe=(\S+)(?: deg)?)?"
+    # Plane angles (#171) trail the line; optional so nothing else breaks. The value class is
+    # the whole alphabet the printer has ever emitted here -- 272k numbers and 86k bare dashes
+    # in the log corpus. `\S+` read a printed `lan=-nan` as a value instead of a bug.
+    r"(?:\s+plane=(\w+)\s+lan=([-\d.]+)(?: deg)?\s+lpe=([-\d.]+)(?: deg)?)?"
 )
 # --ascent-log (src/tick.cpp): the ascent law's own state, one row per log tick.
 # phase is the law's side of the contract with the player -- read it, do not grep
 # for the orbit it wanted.
-ASCENT_RE = re.compile(
+ASCENT_RE = rowRE(
     r"\[ascent\]\s+t=([\d.]+)s\s+phase=(\w+)\s+lever=([-\d.e+]+)\s+pitch=([-\d.e+]+) deg\s+"
     # Dashed fields mean "no such number this tick" and carry NO unit
     # (`node_r=-`, never `node_r=- m`); that is what keeps the two-arm forms below
@@ -250,7 +265,7 @@ PLANE_RE = re.compile(
     # the hull always exists, so a row without it is a printer that regressed.
     r"rdl=\(([-\d.]+),([-\d.]+),([-\d.]+)\)"
 )
-XFER_RE = re.compile(
+XFER_RE = rowRE(
     r"\[xferlog\]\s+t=([\d.]+)s\s+target=\"([^\"]*)\"\s+"
     # The hull the plan was solved FROM (#809). The line used to name only the
     # target, so a plan belonging to a hull the player had left behind was
@@ -344,7 +359,7 @@ SURFMAP_RE = re.compile(
 # lon/lat are the degrees the mark's pixel comes from, not the pixel (lon unwraps to
 # [0, 360)); kind= is the glyph, label= what happened to its name, side= which patch it
 # took -- the only part of the declutter a log can show.
-SURFMARK_RE = re.compile(
+SURFMARK_RE = rowRE(
     r"\[surfmark\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+marks=(\d+)"
     r"(?:\s+id=\"([^\"]*)\"\s+kind=\"([^\"]*)\"\s+label=\"([^\"]*)\"\s+side=\"([^\"]*)\""
     r"\s+twin=(\d)\s+lon=([-\d.]+) deg\s+lat=([-\d.]+) deg)?"
@@ -447,7 +462,7 @@ PERF_RE = re.compile(
 # the log is not"), so a hotkey that only changes a flag still leaves an observable line.
 # Parsed as plain strings: what a case wants is which messages appeared and in what order.
 TOAST_RE = re.compile(r"\[toast\] (.*)")
-ATT_RE = re.compile(
+ATT_RE = rowRE(
     r"\[attlog\]\s+t=([\d.]+)s\s+"
     r"nose=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]\s+"
     r"right=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]\s+"
@@ -460,7 +475,7 @@ ATT_RE = re.compile(
     # does not care reads None.
     r"(?:\s+railed=(\d))?"
 )
-EVA_RE = re.compile(
+EVA_RE = rowRE(
     r"\[evalog\]\s+t=([\d.]+)s\s+mode=(\w+)\s+grounded=(\d)\s+"
     r"pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
@@ -576,12 +591,12 @@ SPIN_RE = re.compile(
     r"(?:\s+\|w\|=([-\d.e+]+) rad/s)?"
 )
 SPIN_TAU_RE = re.compile(r"\[spin\]\s+tidal gravity torque \|tau\|=([-\d.e+]+)")
-GEAR_RE = re.compile(
+GEAR_RE = rowRE(
     r"\[gear\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+stowed=(\d)\s+"
     r"wheels=(\d+)\s+legs=(\d+)\s+bearing=(\d)"
     r"(?:\s+refused=(\w+))?"
 )
-DRAG_RE = re.compile(
+DRAG_RE = rowRE(
     r"\[drag\]\s+t=([\d.]+)s\s+alt_asl=([-\d.]+) m\s+rho=([-\d.e+]+) kg/m3\s+"
     r"\|v\|=([-\d.]+) m/s\s+\|F\|=([-\d.]+) N"
     r"(?:\s+\|L\|=([-\d.]+) N)?(?:\s+L_up=([-\d.]+) N)?(?:\s+Up=([-\d.]+))?"
@@ -680,15 +695,8 @@ DRAG_RE = re.compile(
     # columns can be far apart. CpLArm is the hull union's axial force alone, FormArm that force
     # plus every surface's own planform drag. Same dash machinery as the pair above. Printed last.
     r"(?:\s+(?:CpLArm=([-\d.]+) m|CpLArm=-)\s+(?:FormArm=([-\d.]+) m|FormArm=-))?"
-    # No non-space may survive the match: the row is read whole or it is refused. Every column
-    # above is optional, so a group that fails does not fail the LINE -- it stops participating
-    # and the match ends early, leaving the rest of the row unread. That is how a malformed value
-    # hides: "SideArm=-nan m" matches neither arm, so SideArm reads as an absence AND the columns
-    # behind it vanish, while #408's dropped-row guard stays silent because the line did match.
-    # A new [drag] column has to join this pattern in the same commit that prints it: the row
-    # drops rather than parsing without the new field. No column needs a hand-written dash arm,
-    # which matters because "printed last" is a temporary property.
-    r"(?![^\n]*\S)"
+    # rowRE's tail guard is why no column above needs a hand-written dash arm and why "printed
+    # last" is not a rule here: a column that fails to match drops the ROW, named by #408.
 )
 # --force-log's header row (src/tick.cpp): what the aero pass billed, and whether the per-force
 # list it billed adds up to the force and torque the ship actually got. dF=/dTau= are the
@@ -765,7 +773,7 @@ SHAKE_RE = re.compile(
 # the camera at all -- a part window under the cursor eats the drag. hi=/lo= never dash: they are
 # the turntable's live stops that pin= compares against, and pitch never lands outside [lo, hi]
 # because ComputeView() pulls it back. A body focus narrows both to the backdrop band (#1301).
-CAM_RE = re.compile(
+CAM_RE = rowRE(
     r"\[camlog\]\s+t=([\d.]+)s\s+mode=(\w+)\s+focus=\"([^\"]*)\"\s+"
     r"yaw=([-+\d.]+) rad\s+pitch=([-+\d.]+) rad\s+dist=([-+\d.]+) m\s+"
     r"fwd=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]\s+"
@@ -4225,17 +4233,20 @@ def self_test():
             fails.append("ASCENT_RE still parses a [ascent] line carrying %s" % now)
         if dropped_nonfinite_rows(ASCENT_RE, [bad]) != [bad]:
             fails.append("an [ascent] row carrying %s was not named as dropped" % now)
-    # A blow-up inside the tail is NOT #408-named, and that is a choice: the tail is optional
-    # whole, so an unreadable value degrades the row to "no profile" and the CHECK fails
-    # against None. What must not happen is the reverse -- a broken tail reading as a profile.
+    # #1390 overturns the choice this block used to pin: a blow-up inside the tail degraded the
+    # row to "no profile", which is what a launch that never armed the profile prints. Refused
+    # now, and #408's dropped-row report has to say so.
     for was, now in (("q=0.0 Pa", "q=nan Pa"), ("grav=188.6 m/s", "grav=-inf m/s"),
                      ("burns=1", "burns=nan")):
-        got = parse_ascent(asc_prof.replace(was, now))
-        if len(got) != 1 or any(got[0][k] is not None for k in
-                                ("alt_asl", "v_orb", "q", "gamma", "dv_exp", "grav",
-                                 "drag", "steer", "burns")):
-            fails.append("a [ascent] row carrying %s parsed as %r; the tail must "
-                         "either read clean or not at all" % (now, got))
+        bad = asc_prof.replace(was, now)
+        got = parse_ascent(bad)
+        if got:
+            fails.append("a [ascent] row carrying %s parsed as %r; a row whose profile "
+                         "is unreadable has to be refused, not read as no-profile"
+                         % (now, got))
+        if dropped_nonfinite_rows(ASCENT_RE, [bad]) != [bad]:
+            fails.append("an [ascent] row carrying %s was refused but not named as "
+                         "dropped" % now)
     # A word that merely starts with these letters is not a blow-up, and the two
     # spellings glibc prints have to be caught however they sit in the line.
     for word in ("--info-log", "information", "inflight", "nano.png", "format inf_"):
@@ -4396,6 +4407,58 @@ def self_test():
                                                                "Profile=abc m2", 1)]) \
             != [good_drag_row.replace("Profile=0.30 m2", "Profile=abc m2", 1)]:
         fails.append("dropped_unreadable_rows() missed a finite malformed [drag] row")
+    # #1390: the tail guard [drag] carried since #1387 now covers every row reader the probe
+    # found the hole in. Each plant sits in that shape's own optional tail; the 427k real rows
+    # in tmp/e2e/runs are what say the guard refuses none of THEM, only the planted ones.
+    for name, rx, clean, plants in (
+        ("ORBIT_RE", ORBIT_RE, '[orbitlog] t=0.9s frame="Kerbin (inertial)" r=727500 m '
+         'v=2203.37 m/s sma=727500 m ecc=2.16585e-08 peri_r=727500 m peri_asl=127500 m '
+         'apo_r=727500 m apo_asl=127500 m inc=6.0000 deg T=2074.56 s ttAp=1035.2 s '
+         'ttPe=2072.48 s |h|=1602948309.210253 m2/s E=-2427409.484536 J/kg '
+         'plane=tgt lan=- lpe=-',
+         [("plane=tgt", "plane=-nan"), ("lpe=-", "lpe=abc"),
+          ("lan=-", "lan=-nan")]),
+        ("ASCENT_RE", ASCENT_RE, '[ascent] t=49.8s phase=ascent lever=1.00 pitch=26.2 deg '
+         'peri_asl=-223156 m apo_asl=87320 m inc_eq=0.286473 deg node_r=- accel=16.62 m/s2 '
+         'g=2.43 m/s2 why="" alt_asl=13575.7 m v_orb=594.46 m/s q=0.0 Pa gamma=54.2396 deg '
+         'dv=758.8 m/s grav=122.9 m/s drag=0.0 m/s steer=42.6 m/s burns=1',
+         [("q=0.0 Pa", "q=-nan Pa"), ("burns=1", "burns=nan")]),
+        ("XFER_RE", XFER_RE, '[xferlog] t=0.9s target="Minmus" ship="racer" '
+         'dv_dep=908.331 m/s dv_cap=241.82 m/s total=1150.15 m/s tof=802606 s '
+         'v_inf=313.448 m/s r_cap=160000 m r_cap_asl=100000 m '
+         'burn=[891.8394 -50.8890 164.6124] retrograde=0 rev=1',
+         [("rev=1", "rev=-nan"), ("rev=1", "rev=abc")]),
+        ("SURFMARK_RE", SURFMARK_RE, '[surfmark] t=3.2s body="Earth" marks=36 id="baikonur" '
+         'kind="pad" label="hidden" side="-" twin=0 lon=63.3052 deg lat=45.9646 deg',
+         [("twin=0", "twin=-nan"), ("lon=63.3052 deg", "lon=abc deg")]),
+        ("ATT_RE", ATT_RE, '[attlog] t=3.083s nose=[+0.0050 +0.0050 +1.0000] '
+         'right=[-0.0015 +1.0000 -0.0050] up=[-1.0000 -0.0014 +0.0050] '
+         'w=[+0.0000 +0.0000 -0.0000] |w|=0.0000 rad/s railed=0',
+         [("railed=0", "railed=-nan"), ("railed=0", "railed=abc")]),
+        ("EVA_RE", EVA_RE, '[evalog] t=0.0s mode=space grounded=0 pos=[3001.2 3001.2 600245.5] '
+         'vel=[0.00 -0.00 -0.16] face=[-1.000 -0.005 0.005] alt=5.41 m viewyaw=0.000 '
+         'rcs=0 mass=97.050kg ladder=0',
+         [("ladder=0", "ladder=-nan"), ("ladder=0", "ladder=abc")]),
+        ("GEAR_RE", GEAR_RE, '[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
+         'bearing=0 refused=no_host',
+         [("refused=no_host", "refused=-nan")]),
+        ("CAM_RE", CAM_RE, '[camlog] t=0.117s mode=orbit focus="ship" yaw=+0.00000 rad '
+         'pitch=+0.00000 rad dist=10.000 m fwd=[-1.0000 +0.0000 +0.0050] '
+         'up=[+0.0050 +0.0050 +1.0000] lv=[+0.0050 +0.0050 +1.0000] roll=+0.0 deg '
+         'pole=+0.0 deg spin=- lon=- ax1=+90.0 deg gf=+1.000 camh=-0.0 m hi=+0.80608 rad '
+         'lo=-1.52000 rad pan=[+0.00000 +0.00000] aim=[-0.0 +0.0] pin=- rmb=0 mmb=0 cap=0 '
+         'fov=60.0',
+         [("fov=60.0", "fov=-nan"), ("fov=60.0", "fov=abc")]),
+    ):
+        if rx.match(clean) is None:
+            fails.append("%s refused its own clean row -- the tail guard or a regex edit "
+                         "broke a row the game really prints" % name)
+            continue
+        for was, miss in plants:
+            if rx.match(clean.replace(was, miss, 1)) is not None:
+                fails.append("%s still parsed a row carrying %s" % (name, miss))
+        if rx.match(clean + " NewestColumn=1.0") is not None:
+            fails.append("%s swallowed a column it does not read" % name)
     # Three things have to hold at once: the finite malformed row gets a line, the inf/nan
     # row is not named twice, and a parser that is NOT all-or-nothing stays quiet about the
     # shapes it skips on purpose.
@@ -4819,7 +4882,10 @@ def self_test():
           "refused whole rather than parsed with a hole where that column and everything "
           "after it used to be, that refusal is named to the case rather than left as a "
           "shorter row list, and the row's own dash columns still parse -- before and "
-          "after a column is appended after them; "
+          "after a column is appended after them; the same refusal on the eight row "
+          "shapes the #1390 probe measured the hole in ([orbitlog] [ascent] [xferlog] "
+          "[surfmark] [attlog] [evalog] [gear] [camlog]), each with one real row that has "
+          "to keep parsing; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
           "legend not mistakable for a case; the DEFAULT_FORBID set pinned, so any "
