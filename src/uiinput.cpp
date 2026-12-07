@@ -49,6 +49,10 @@ struct UiItem {
     ImRect visible;   // ... clipped to its window's clip rect when drawn
     std::string window;
     std::string label;
+    /* Drawn, but with part of it outside the window's clip rect: the tail of a long
+       row in a frame too narrow for it. Different from an item with no visible
+       interior -- that one is gone, this one hides a piece of itself (#1394). */
+    bool cut = false;
     /* A BeginDisabled() item still registers and still becomes HoveredId
        (imgui.cpp:5078), so a click on it looks clean and activates nothing.
        Record it and refuse. */
@@ -95,6 +99,15 @@ bool pastDeadline(Uint32 now, Uint32 at) {
    the test -- inverted on BOTH axes it multiplies out POSITIVE. */
 bool noInterior(const ImRect &r) {
     return r.Min.x >= r.Max.x || r.Min.y >= r.Max.y;
+}
+
+/* Partly outside the window's clip rect on EITHER axis. Half of #1394: a row whose
+   tail is cut reads as a full-width rect unless someone asks. The half-pixel slack is
+   because --ui-list prints whole pixels. */
+bool cutByClip(const ImRect &item, const ImRect &clip) {
+    const float e = 0.5f;
+    return item.Min.x < clip.Min.x - e || item.Max.x > clip.Max.x + e
+        || item.Min.y < clip.Min.y - e || item.Max.y > clip.Max.y + e;
 }
 
 /* Compare a path segment against a registered label EXACTLY: imgui's "##id"
@@ -233,11 +246,13 @@ void dumpUiItems(Uint32 now_ms) {
         // --ui-click refuse a rect the dump advertised as live.
         const bool clipped = noInterior(it.visible);
         // ` text` marks a readout row: printable for the harness, never
-        // clickable (#601).
-        printf("[uilist] window=\"%s\" label=\"%s\" rect=%.0f,%.0f-%.0f,%.0f%s%s%s\n",
+        // clickable (#601). ` cut` says the rect is wider/taller than the window,
+        // so the printed rect is not all the player sees (#1394).
+        printf("[uilist] window=\"%s\" label=\"%s\" rect=%.0f,%.0f-%.0f,%.0f%s%s%s%s\n",
                dumpField(it.window).c_str(), dumpField(it.label).c_str(),
                it.rect.Min.x, it.rect.Min.y, it.rect.Max.x, it.rect.Max.y,
-               clipped ? " clipped" : "", it.disabled ? " disabled" : "",
+               clipped ? " clipped" : "", it.cut ? " cut" : "",
+               it.disabled ? " disabled" : "",
                it.text ? " text" : "");
     }
     fflush(stdout);
@@ -617,6 +632,7 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext *ctx, ImGuiID id, const ImRect &bb
     it.rect = item_data != nullptr ? item_data->Rect : bb;
     it.visible = it.rect;
     it.visible.ClipWith(w->ClipRect);
+    it.cut = cutByClip(it.rect, w->ClipRect);
     it.window = w->Name ? w->Name : "";
     it.disabled = item_data != nullptr
                && (item_data->ItemFlags & ImGuiItemFlags_Disabled) != 0;
@@ -704,6 +720,7 @@ static void registerTextRow(const char *beg, const char *end) {
     it.rect = ctx->LastItemData.Rect;
     it.visible = it.rect;
     it.visible.ClipWith(w->ClipRect);
+    it.cut = cutByClip(it.rect, w->ClipRect);
     it.window = w->Name ? w->Name : "";
     it.label.assign(beg, end);
     it.text = true;

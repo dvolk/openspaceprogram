@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 585 |
+| `invariant` | a behaviour or a player route the game must keep | 586 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
 | `harness` | CLI/test-engine plumbing, not game spec | 22 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **695** |
+| | **total** | **696** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -530,7 +530,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (93)
+## ui (94)
 
 | case | kind | pins |
 |---|---|---|
@@ -625,6 +625,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1334-b-atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest.txt` | invariant | --atlas-hide hides a row class from the dump exactly as from the window, and hides only that class: sites go while stations and moons stay, the body list is untouched, and a body row keeps its true stations=/sites= counts. |
 | `ui/1334-c-a-typo-in-atlas-hide-refuses-the-boot.txt` | harness | --atlas-hide refuses an unknown word (or an empty one) with a non-zero exit instead of silently hiding nothing, and refuses before the atlas prints anything. |
 | `ui/1378-c-newgame-sheet-reaches-start-at-scaled-dpi.txt` | invariant | With ui_scale 1.4 from settings.json, the New Game sheet draws every row including Start, and clicking Start starts the game. |
+| `ui/1394-a-no-drawn-row-overflows-its-window.txt` | invariant | In flight with Game Debug open, no registered row that still draws sticks out of its own window. |
 | `ui/1395-a-f1-open-still-lets-the-title-menu-press.txt` | invariant | With Game Debug open, a Title Menu button still takes the click. |
 | `ui/1434-a-f1-open-keeps-the-title-menu-clear.txt` | invariant | With Game Debug open at the title, its rows sit above the Title Menu's, and the menu's middle rows still take clicks. |
 

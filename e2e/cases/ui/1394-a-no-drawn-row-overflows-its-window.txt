@@ -1,0 +1,25 @@
+# A row that draws WIDER than its window used to print a full rect with no flag at all: the
+# dump's ` clipped` only fires when the item is scrolled fully out, so #1391's audit had one
+# axis and nothing on the other (#1394). ` cut` is that other half: the item's rect leaves the
+# window's clip rect on any axis, while part of it still draws.
+# REDDENS WHEN a window is made narrower than its own text: kWins[W_Debug] with
+# `.max_size = ImVec2(240, 760)` puts "Dev vehicles in the VAB picker" at x848..1090 and the
+# Clock row at x848..1211 against a frame ending near x=1080 -- both print ` cut`, no
+# ` clipped`, and this CHECK goes red.
+# No tolerance: the flag is a boolean, and the bed asks only about rows that still draw. Rows
+# scrolled fully out are ` clipped` (see flight/1388-d for those), and are deliberately NOT
+# this case's business.
+# Blind to: every window this scene leaves closed -- Docking, HSI, the VAB's part cards -- which
+# are the declared-size ones most likely to cut. Counting in those needs the routes #1391 lists.
+NAME no-drawn-row-overflows-its-window
+CLAIM In flight with Game Debug open, no registered row that still draws sticks out of its own window.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --width 900 --height 600
+ARGS --time-accel 1 --timeout 10
+ARGS --sim-press 1000,0,F1
+ARGS --ui-list 4000
+EXPECT [uilist]
+CHECK [r for r in uilist if r["window"] == "Game Debug"] != []
+CHECK len([r for r in uilist if r["cut"] and not r["clipped"]]) == 0
+FORBID FAILED

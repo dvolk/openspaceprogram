@@ -2648,6 +2648,7 @@ def parse_uilist(out):
                          "rect": (int(m.group(3)), int(m.group(4)),
                                   int(m.group(5)), int(m.group(6))),
                          "clipped": " clipped" in m.group(7),
+                         "cut": " cut" in m.group(7),
                          "disabled": " disabled" in m.group(7),
                          "text": " text" in m.group(7)})
     close_dump()
@@ -4559,20 +4560,25 @@ def self_test():
         fails.append("a toast that merely names the active ship read as a handoff")
 
     # --ui-list gives a CHECK numeric rects; the flag tail is what says a rect is dead
-    # rather than merely off-screen (#1432). The header also feeds the raise below.
+    # rather than merely off-screen (#1432), partly outside its window (#1394), disabled,
+    # or a readout row that cannot be clicked at all.
     ul_rows = parse_uilist("\n".join([
-        "[uilist] loop=3.01s items=4",
+        "[uilist] loop=3.01s items=5",
         '[uilist] window="Windows" label="Vessel Info" rect=419,159-523,179',
         '[uilist] window="Game Debug" label="Acc:" rect=778,700-880,714 clipped',
         '[uilist] window="Settings" label="Apply DPI" rect=800,900-940,920 disabled',
         '[uilist] window="Game Debug" label="Time: 3.08" rect=778,551-880,565 text',
+        '[uilist] window="Game Debug" label="Gimbal torque: 0 / 9657 N m" '
+        'rect=708,594-1281,608 cut',
     ]))
-    if [(r["label"], r["rect"], r["clipped"], r["disabled"], r["text"])
+    if [(r["label"], r["rect"], r["clipped"], r["cut"], r["disabled"], r["text"])
             for r in ul_rows] != [
-            ("Vessel Info", (419, 159, 523, 179), False, False, False),
-            ("Acc:", (778, 700, 880, 714), True, False, False),
-            ("Apply DPI", (800, 900, 940, 920), False, True, False),
-            ("Time: 3.08", (778, 551, 880, 565), False, False, True)]:
+            ("Vessel Info", (419, 159, 523, 179), False, False, False, False),
+            ("Acc:", (778, 700, 880, 714), True, False, False, False),
+            ("Apply DPI", (800, 900, 940, 920), False, False, True, False),
+            ("Time: 3.08", (778, 551, 880, 565), False, False, False, True),
+            ("Gimbal torque: 0 / 9657 N m", (708, 594, 1281, 608),
+             False, True, False, False)]:
         fails.append("the [uilist] rows are not the four the dump printed: %r"
                      % (ul_rows,))
     try:
@@ -4798,7 +4804,7 @@ def self_test():
           "legend not mistakable for a case; the DEFAULT_FORBID set pinned, so any "
           "entry added or dropped -- above all the \"error:\" that is deliberately "
           "absent -- has to be written down there as well; a [uilist] row keeps its "
-          "rect as numbers and its clipped/disabled/text tail as flags, and a dump "
+          "rect as numbers and its clipped/cut/disabled/text tail as flags, and a dump "
           "that declares items and parses none raises; a --aero-sweep CSV cell "
           "carrying -nan reads as None instead of a float that compares false to "
           "every CHECK that touches it")
