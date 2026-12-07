@@ -830,10 +830,10 @@ geom-strict: tests
 # passes --game the binary it asked for.
 # The commit gate's own rule, checked before the tests: a comment run over 3 lines is
 # refused whether it is spelled with // or as a /* */ block whose interiors are prose
-# (#1458). Stdlib sh + awk, no build.
+# (#1458). It asks pygments what is a comment; no pygments means a loud red, not a pass.
 .PHONY: test-hooks
 test-hooks:
-	@sh utils/git-hooks/pre-commit --self-test
+	@python3 utils/git-hooks/pre-commit --self-test
 
 .PHONY: test
 test: test-gen test-parts test-art test-hooks $(addprefix $(TESTDIR)/,$(TESTS))

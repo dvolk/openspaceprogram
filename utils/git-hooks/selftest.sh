@@ -15,6 +15,9 @@ git -C "$work" init -q .
 git -C "$work" config user.email selftest@invalid
 git -C "$work" config user.name selftest
 git -C "$work" config core.hooksPath "$hooks"
+# A gate that cannot run exits 1, which looks exactly like a correct refusal: without
+# this, every "want fail" shape below could pass for the wrong reason.
+python3 "$hooks/pre-commit" --self-test || { echo "gate cannot run: see above" >&2; exit 1; }
 fails=0
 printf 'subject\n\nbody line, short enough.\n' > "$msgf"
 

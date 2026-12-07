@@ -1,163 +1,397 @@
-#!/bin/sh
-# Reject a run of more than 3 whole-line comments when those lines are new in this commit.
-# Only added lines count. A run inside the file's LEADING comment block is exempt -- QWEN.md
-# gates the inline essay, not the case header or file header it explicitly allows. .md skipped.
-#
-# A run is counted in comment STATE, not by line prefix alone (#1458): the interior lines of
-# a /* ... */ block start with prose, so a prefix-only test read a six-line block as one line
-# and the rule never fired on the spelling most of src/ actually writes.
+#!/usr/bin/env python3
+# Reject runs of more than 3 whole-line comments when those lines are new in this commit
+# (QWEN.md). A run inside the file's leading comment block is a header and stays exempt;
+# .md is skipped.
 #
 #   utils/git-hooks/pre-commit              gates the staged diff
 #   utils/git-hooks/pre-commit --self-test  checks the gate; run it from make test
+#
+# A lexer says what IS a comment, the staged diff says what is NEW, the rule is their
+# intersection. No comment state is rebuilt inside the diff, so #1458's bug class is
+# gone; #1460 names lexers for the types pygments guesses wrong (.fs is Forth to it).
 
-MAX=3
+import os
+import subprocess
+import sys
 
-# stdin: a file's content. Prints the line its leading comment block ends before, or 0 when
-# the file is nothing but comments. Block state carries across the interior lines, so a C
-# header does not "end" at its first prose line.
-firstcode() {
-    awk '
-        { t = $0; sub(/^[ \t]+/, "", t)
-          if (code) next
-          if (inblk) { if (t ~ /\*\//) inblk = 0; next }
-          if (t == "") next
-          if (NR == 1 && t ~ /^#!/) next
-          if (t ~ /^(#|\/\/|\/\*|\*[^\/])/) {
-              if (t ~ /\/\*/ && t !~ /\*\//) inblk = 1
-              next
-          }
-          print NR; code = 1 }
-        END { if (!code) print 0 }'
-}
+try:
+    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
+    from pygments.token import Comment, String
+    from pygments.util import ClassNotFound
+except ImportError:
+    sys.stderr.write(
+        "commit rejected: the comment gate needs pygments\n"
+        "  python3 -m pip install pygments   (or: sudo apt install python3-pygments)\n"
+        "  a missing dependency is not a pass -- the gate cannot read the diff\n")
+    raise SystemExit(1)
 
-# stdin: nothing -- $diff is the unified diff (-U0) and $map the "file<TAB>firstcode" rows.
-scan() {
-    printf '%s\n' "$diff" | awk -v max="$MAX" -v mapfile="$map" '
-    BEGIN {
-        while ((getline ln < mapfile) > 0) {
-            i = index(ln, "\t")
-            if (i > 0) fc[substr(ln, 1, i - 1)] = substr(ln, i + 1) + 0
-        }
-    }
-    function flushrun() {
-        # Inside the leading block (or a file that is nothing but comments) = a header.
-        c = fc[file] + 0
-        if (run > max && c != 0 && runstart >= c) {
-            shown++
-            if (shown <= 10) {
-                printf "  %s:%d  %d-line comment (max %d):\n", file, runstart, run, max
-                for (i = 1; i <= run && i <= 12; i++) printf "      %s\n", seg[i]
-                if (run > 12) printf "      ... %d more\n", run - 12
-            }
-        }
-        run = 0
-    }
-    /^@@/ {
-        flushrun()
-        # "@@ -old,+new @@" -- only the new-file line numbers matter here.
-        split(substr($0, index($0, "+") + 1), a, ",")
-        newln = a[1] + 0
-        next
-    }
-    /^--- / { next }
-    /^\+\+\+ /{
-        flushrun()
-        file = substr($0, 7)
-        sub(/\t.*$/, "", file)
-        skip = (file ~ /\.(md|markdown)$/)
-        inblk = 0                     # block state belongs to one file
-        newln = 0
-        next
-    }
-    skip { next }
-    /^\+/ {
-        t = substr($0, 2)
-        sub(/^[ \t]+/, "", t)
-        # A #! shebang is not part of a comment run.
-        if (inblk) {
-            if (run == 0) runstart = newln
-            run++
-            seg[run] = t
-            if (t ~ /\*\//) inblk = 0
-            newln++
-            next
-        }
-        if ((t ~ /^(\/\/|\/\*|\*[^\/]|#)/) && !(t ~ /^#!/)) {
-            if (run == 0) runstart = newln
-            run++
-            seg[run] = t
-            if (t ~ /\/\*/ && t !~ /\*\//) inblk = 1
-        } else {
-            flushrun()
-        }
-        newln++
-        next
-    }
-    !/^\+/ { flushrun() }
-    END { flushrun(); exit (shown > 0) ? 1 : 0 }
-'
-}
+MAX = 3
+SKIP = (".md", ".markdown")
+MARGIN = 12  # self-test fixtures are written flush to this column (see fixture())
 
-# Fixtures are built with printf rather than heredocs: the gate reads this file line by line,
-# so a block of comment-looking data lines here would be an inline run in the hook itself.
-# Each case is (name, expected verdict); the diff is synthesized as one all-added file.
-selftest() {
-    dir=$(mktemp -d) || return 1
-    fails=0
-    printf 'int f(void);\n// one\n// two\n// three\nint g(void);\n' > "$dir/ok_slash.c"
-    printf 'int f(void);\n// one\n// two\n// three\n// four\nint g(void);\n' > "$dir/red_slash.c"
-    printf 'int f(void);\n/* one\n   two\n   three\n   four */\nint g(void);\n' > "$dir/red_block.c"
-    printf '/* why this file exists, in nine lines of preamble nobody calls an essay.\n   Line three of a header is prose, not a comment marker: a prefix-only test\n   would read the file header as an inline run and reject every edit to it.\n*/\nint f(void);\n' > "$dir/ok_header.c"
-    printf '# Heading\none\ntwo\nthree\nfour\nfive\n' > "$dir/ok_doc.md"
-    for f in ok_slash.c red_slash.c red_block.c ok_header.c ok_doc.md; do
-        want=0
-        case "$f" in red_*) want=1 ;; esac
-        printf -- '--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%s @@\n' "$f" "$(wc -l < "$dir/$f")" \
-            > "$dir/d.diff"
-        sed 's/^/+/' "$dir/$f" >> "$dir/d.diff"
-        printf '%s\t%s\n' "$f" "$(firstcode < "$dir/$f")" > "$dir/map"
-        diff=$(cat "$dir/d.diff"); map="$dir/map"
-        out=$(scan 2>&1); got=$?
-        if [ "$got" -ne "$want" ]; then
-            fails=$((fails + 1))
-            if [ "$want" -eq 1 ]; then echo "SELFTEST: $f should be rejected, was accepted"
-            else echo "SELFTEST: $f should be accepted, was rejected"; fi
-            printf '%s\n' "$out"
-        fi
-    done
-    rm -rf "$dir"
-    if [ "$fails" -ne 0 ]; then
-        echo "pre-commit self-test FAILED ($fails of 5)"
-        return 1
-    fi
-    echo "pre-commit self-test ok: a 4-line // run and a 4-line /* */ block (prose interiors)"
-    echo "  are both refused, a 3-line run and a file's own multi-line header are accepted,"
-    echo "  and .md stays skipped"
+# A filename guess that misses does not complain, it un-gates a file type in silence:
+# pygments reads .fs as FORTH and knows nothing at all about .vs. Shaders and the
+# extensionless hook files are the ones that matter here, so name their lexers.
+LEXER_BY_EXT = {".vs": "glsl", ".fs": "glsl", ".vert": "glsl", ".frag": "glsl",
+                ".geom": "glsl", ".comp": "glsl", ".glsl": "glsl"}
+SHEBANG_LEXER = (("python", "python"), ("bash", "bash"), ("ksh", "bash"),
+                 ("zsh", "bash"), ("sh", "bash"), ("perl", "perl"))
+
+
+def sh(*args):
+    return subprocess.run(args, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace").stdout
+
+
+def lexer_for(path, text):
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        if ext in LEXER_BY_EXT:
+            return get_lexer_by_name(LEXER_BY_EXT[ext])
+        if ext:
+            return get_lexer_for_filename(path, text)
+        head = text.split("\n", 1)[0].lower()
+        if head.startswith("#!"):
+            for word, name in SHEBANG_LEXER:
+                if head.rstrip().endswith(word):
+                    return get_lexer_by_name(name)
+    except ClassNotFound:
+        pass
+    return None
+
+
+def spansets(text, lexer):
+    """(comment, notcode) line sets. `comment` is what the rule counts; `notcode` is what
+    a leading header block may hold -- comments, a leading docstring, the shebang -- so the
+    exemption boundary lands on the first line of real code, not past the #include list."""
+    cmask, nmask = bytearray(len(text)), bytearray(len(text))
+    for idx, tok, val in lexer.get_tokens_unprocessed(text):
+        if tok in Comment and tok not in Comment.Preproc:
+            cmask[idx:idx + len(val)] = b"\x01" * len(val)
+        elif tok in Comment.Hashbang or tok in String.Doc:
+            nmask[idx:idx + len(val)] = b"\x01" * len(val)
+    comments, notcode, pos = set(), set(), 0
+    for n, line in enumerate(text.splitlines(keepends=True), 1):
+        cspan, nspan = cmask[pos:pos + len(line)], nmask[pos:pos + len(line)]
+        whole = all(c or m or ch.isspace() for c, m, ch in zip(cspan, nspan, line))
+        if any(cspan) and whole:
+            comments.add(n)
+        if all(ch.isspace() for ch in line) or (any(cspan) and whole):
+            notcode.add(n)
+        pos += len(line)
+    return comments, notcode
+
+
+def firstcode(text, notcode):
+    """Line the leading comment block ends before; 0 when the file has no code."""
+    for n in range(1, len(text.splitlines()) + 1):
+        if n not in notcode:
+            return n
     return 0
-}
 
-if [ "${1:-}" = "--self-test" ]; then
-    selftest
-    exit $?
-fi
 
-diff=$(git diff --cached -U0)
-[ -n "$diff" ] || exit 0
+def added_lines(diff):
+    """path -> set of new-file line numbers the -U0 diff adds."""
+    files, path, ln, prev = {}, None, 0, ""
+    for line in diff.splitlines():
+        if line.startswith("+++ ") and prev.startswith("--- "):
+            p = line[4:].split("\t", 1)[0]
+            path = None if p == "/dev/null" else p.removeprefix("b/")
+            if path is not None:
+                files.setdefault(path, set())
+        elif line.startswith("@@"):
+            # "@@ -old,+new @@", and git drops the ",count" when the count is 1.
+            hunk = line.split("+", 1)[1].split(" ", 1)[0]
+            ln = int(hunk.split(",", 1)[0])
+        elif line.startswith("+") and path is not None:
+            files[path].add(ln)
+            ln += 1
+        prev = line
+    return files
 
-# For every staged file, the line its leading comment block ends before (0 = all comments).
-# Derived from the STAGED blob, so an edit that lengthens a header cannot hide behind it.
-map=$(mktemp) || exit 1
-trap 'rm -f "$map"' EXIT
-git diff --cached --name-only --diff-filter=ACM | while IFS= read -r f; do
-    printf '%s\t%s\n' "$f" "$(git show ":$f" 2>/dev/null | firstcode)" >> "$map"
-done
 
-scan
-if [ "$?" -ne 0 ]; then
-    echo "commit rejected (utils/git-hooks/pre-commit)"
-    echo "  comments are $MAX lines or fewer (QWEN.md): keep the constraint, cut the essay"
-    echo "  a run inside the file's leading comment block is a header and stays exempt"
-    exit 1
-fi
+def runs(lines):
+    """Maximal consecutive runs, as (start, length)."""
+    out = []
+    for n in sorted(lines):
+        if out and n == out[-1][0] + out[-1][1]:
+            out[-1] = (out[-1][0], out[-1][1] + 1)
+        else:
+            out.append((n, 1))
+    return out
 
-exit 0
+
+def check(diff, blob, emit):
+    """blob(path) -> staged content. Returns the number of offending runs."""
+    shown = 0
+    for path, added in added_lines(diff).items():
+        if not added or path.endswith(SKIP):
+            continue
+        text = blob(path)
+        lexer = lexer_for(path, text)
+        if lexer is None:
+            continue  # no lexer for this language: no verdict
+        comments, notcode = spansets(text, lexer)
+        fc = firstcode(text, notcode)
+        if fc == 0:
+            continue
+        src = text.splitlines()
+        for start, length in runs(added & comments):
+            if length <= MAX or start < fc:
+                continue
+            shown += 1
+            if shown <= 10:
+                emit(f"  {path}:{start}  {length}-line comment (max {MAX}):")
+                for l in src[start - 1:start - 1 + min(length, 12)]:
+                    emit(f"      {l.strip()}")
+                if length > 12:
+                    emit(f"      ... {length - 12} more")
+    return shown
+
+
+def fixture(text, margin=MARGIN):
+    """A case's file, written the way it would sit on disk. The left margin is fixed, not
+    the common indent, so indentation that matters (a C comment's continuation) survives."""
+    lines = []
+    for line in text.split("\n"):
+        if not line.strip():
+            lines.append("")
+        else:
+            assert line.startswith(" " * margin), f"fixture line off margin: {line!r}"
+            lines.append(line[margin:])
+    return "\n".join(lines).strip("\n") + "\n"
+
+
+def whole_file_diff(name, text):
+    lines = text.splitlines()
+    return (f"--- /dev/null\n+++ b/{name}\n@@ -0,0 +1,{len(lines)} @@\n"
+            + "".join("+" + l + "\n" for l in lines))
+
+
+def insert_diff(name, start, added):
+    """A -U0 diff that inserts `added` at new-file line `start` and nothing else."""
+    lines = added.splitlines()
+    return (f"--- a/{name}\n+++ b/{name}\n@@ -{start - 1},0 +{start},{len(lines)} @@\n"
+            + "".join("+" + l + "\n" for l in lines))
+
+
+def cases():
+    # Each case is the staged file itself, then what this commit adds to it. "red" must be
+    # rejected, "ok" accepted, so a fixture that stops testing anything still says so.
+    # With no add= the whole file is new.
+    return [
+        ("ok", "ok_slash.c", None, '''
+            int f(void);
+            // one
+            // two
+            // three
+            int g(void);
+        '''),
+        ("red", "red_slash.c", None, '''
+            int f(void);
+            // one
+            // two
+            // three
+            // four
+            int g(void);
+        '''),
+        ("red", "red_block.c", None, '''
+            int f(void);
+            /* one
+               two
+               three
+               four */
+            int g(void);
+        '''),
+        # A run inside the file's leading comment block is a header. A prefix-only test
+        # reads every file header as an inline run and rejects every edit to it. The red
+        # twin is the same block one line lower, which is the essay the rule is for.
+        ("ok", "ok_header.c", None, '''
+            /* why this file exists, in nine lines of preamble nobody calls an essay.
+               Line three of a header is prose, not a comment marker: a prefix-only test
+               would read the file header as an inline run and reject every edit to it.
+            */
+            int f(void);
+        '''),
+        ("red", "red_after_header.c", None, '''
+            int f(void);
+            /* why this function exists, in four lines of preamble that belong in the
+               issue tracker: line three of an inline run is what the rule counts, and
+               nothing about being first in the file excuses it once there is code.
+            */
+            int g(void);
+        '''),
+        # .md is skipped: a doc that quotes python quotes comments too, and markdown's own
+        # lexer reports the snippet's offsets relative to the snippet, so any verdict it
+        # gives would be built from a mask that lands on the wrong lines anyway.
+        ("ok", "ok_doc.md", None, '''
+            # Why the eclipse band is wide
+
+            Some prose, then a snippet the doc is quoting:
+
+            ```python
+            # one
+            # two
+            # three
+            # four
+            ```
+
+            More prose.
+        '''),
+        # The same four lines where they are not documentation.
+        ("red", "red_hash.py", None, '''
+            def f():
+                # one
+                # two
+                # three
+                # four
+                return 1
+        '''),
+        # What the prefix regex used to get wrong:
+        ("ok", "ok_preproc.c", None, '''
+            /* h */
+            int f(void);
+            #if defined(FOO)
+            #define A 1
+            #define B 2
+            #endif
+        '''),
+        ("ok", "ok_string.py", None, '''
+            S = """
+            # one
+            # two
+            # three
+            # four
+            """
+        '''),
+        ("ok", "ok_trailing.c", None, '''
+            int f(void);
+            /* a */ int x;
+            /* b */ int y;
+            /* c */ int z;
+            /* d */ int w;
+        '''),
+        # Only added lines count. Growing an old comment by 4 lines is a new run; adding
+        # 2 lines beneath 2 lines that were already there is not.
+        ("red", "red_grow_block.c", (3, '''
+               two
+               three
+               four
+               five */
+        '''), '''
+            int f(void);
+            /* one
+               two
+               three
+               four
+               five */
+            int g(void);
+        '''),
+        ("ok", "ok_partial.c", (4, '''
+            // three
+            // four
+        '''), '''
+            int f(void);
+            // one
+            // two
+            // three
+            // four
+            int g(void);
+        '''),
+        # #1460: file types pygments cannot name from the filename -- .fs is Forth, and an
+        # extensionless script is nothing at all.
+        ("red", "red_shader.vs", None, '''
+            void main() {
+            // one
+            // two
+            // three
+            // four
+             gl_FragColor = vec4(1.0);
+            }
+        '''),
+        ("red", "red_hookfile.sh", None, '''
+            #!/bin/sh
+            MAX=3
+            # one
+            # two
+            # three
+            # four
+            git diff
+        '''),
+        # The gate's own kind of file: shebang, comment block, docstring. None of that is
+        # code, so the header exemption has to reach past the docstring to the imports.
+        ("ok", "ok_py_header.py", None, '''
+            #!/usr/bin/env python3
+            # one
+            # two
+            # three
+            # four
+            # five
+            """The usage line lives here, along with a second paragraph.
+
+            None of it is an inline essay.
+            """
+            import sys
+        '''),
+        ("red", "red_after_import.py", None, '''
+            #!/usr/bin/env python3
+            """Usage, in a docstring that is not an inline run."""
+            import sys
+            # one
+            # two
+            # three
+            # four
+            # five
+            sys.exit(0)
+        '''),
+    ]
+
+
+def selftest():
+    fails = 0
+    table = cases()
+    for want, name, add, text in table:
+        text = fixture(text)
+        if add is None:
+            diff = whole_file_diff(name, text)
+        else:
+            start, addtext = add
+            added = fixture(addtext)
+            at = text.splitlines()[start - 1:start - 1 + len(added.splitlines())]
+            if at != added.splitlines():
+                print(f"SELFTEST: {name}: add= is not line {start} of the file")
+                fails += 1
+                continue
+            diff = insert_diff(name, start, added)
+        reject = 1 if check(diff, lambda p, t=text: t, lambda s: None) else 0
+        if reject != (want == "red"):
+            fails += 1
+            verdict = {0: "accepted", 1: "rejected"}
+            print(f"SELFTEST: {name} should be {verdict[want == 'red']}, "
+                  f"was {verdict[reject]}")
+    if fails:
+        print(f"pre-commit self-test FAILED ({fails} of {len(table)})")
+        return 1
+    print(f"pre-commit self-test ok: {len(table)} cases, paired ok/red for each law:")
+    print("  a 4-line run, a block's interior, a file header vs the same block after code,")
+    print("  a quoted snippet in .md vs the same in .py, preprocessor directives, a")
+    print("  docstring, /* x */ code on one line, partial adds, a .vs shader, a hook file")
+    return 0
+
+
+def main():
+    if sys.argv[1:] == ["--self-test"]:
+        return selftest()
+    diff = sh("git", "-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-color")
+    if not diff:
+        return 0
+    if check(diff, lambda p: sh("git", "show", f":{p}"), print):
+        print("commit rejected (utils/git-hooks/pre-commit)")
+        print(f"  comments are {MAX} lines or fewer (QWEN.md): keep the constraint, cut the essay")
+        print("  a run inside the file's leading comment block is a header and stays exempt")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
