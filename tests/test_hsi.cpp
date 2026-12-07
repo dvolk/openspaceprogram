@@ -17,6 +17,7 @@
 
 #include "equirect.h"
 #include "hsi.h"
+#include "hsi_offscale.h"  // chevronCount, kOffScaleReleaseFrac: the off-scale mark law (#1272)
 #include "tchecks.h"
 
 using namespace hsi;

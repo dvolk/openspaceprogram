@@ -23,7 +23,6 @@
 #include <glm/glm.hpp>
 
 #include "equirect.h"  // equirectEast/North, wrapSignedDeg: the one lon/lat law
-#include "hsi_offscale.h"  // the card's off-scale mark, which game.h also needs (#1424)
 #include "orbit.h"     // projectVecOntoPlane, wrapAngleToPositive
 
 class Vehicle;
@@ -458,7 +457,7 @@ inline double needleLat(const Read &r) { return std::clamp(deflectLat(r), -1.0, 
 inline double needleGlide(const Read &r) { return std::clamp(deflectGlide(r), -1.0, 1.0); }
 
 /* The off-scale mark -- chevronCount, kOffScaleReleaseFrac, OffScale -- lives in
-   hsi_offscale.h, included above: game.h needs that struct and none of this file (#1424). */
+   hsi_offscale.h: game.h and tests/test_hsi.cpp include it there, and this file uses none of it. */
 
 /* The game-side entry (#1243): resolve one building's pose law and one hull's COM
    state into measure()'s frame, and answer the two questions only the world can.
