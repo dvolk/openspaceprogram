@@ -11,6 +11,7 @@
 # gone; #1460 names lexers for the types pygments guesses wrong (.fs is Forth to it).
 
 import os
+import re
 import subprocess
 import sys
 
@@ -29,11 +30,12 @@ MAX = 3
 SKIP = (".md", ".markdown")
 MARGIN = 12  # self-test fixtures are written flush to this column (see fixture())
 
-# A filename guess that misses does not complain, it un-gates a file type in silence:
-# pygments reads .fs as FORTH and knows nothing at all about .vs. Shaders and the
-# extensionless hook files are the ones that matter here, so name their lexers.
+# A filename guess that misses un-gates a file type in silence: pygments reads .fs as
+# FORTH, .h as C (our headers are C++20, raw strings and all), and knows nothing about
+# .vs. Name the lexers for the types that matter here: shaders, headers, hook files.
 LEXER_BY_EXT = {".vs": "glsl", ".fs": "glsl", ".vert": "glsl", ".frag": "glsl",
-                ".geom": "glsl", ".comp": "glsl", ".glsl": "glsl"}
+                ".geom": "glsl", ".comp": "glsl", ".glsl": "glsl",
+                ".h": "cpp", ".hpp": "cpp"}
 SHEBANG_LEXER = (("python", "python"), ("bash", "bash"), ("ksh", "bash"),
                  ("zsh", "bash"), ("sh", "bash"), ("perl", "perl"))
 
@@ -52,9 +54,16 @@ def lexer_for(path, text):
             return get_lexer_for_filename(path, text)
         head = text.split("\n", 1)[0].lower()
         if head.startswith("#!"):
-            for word, name in SHEBANG_LEXER:
-                if head.rstrip().endswith(word):
-                    return get_lexer_by_name(name)
+            # env-style shebangs name the interpreter last, possibly versioned
+            # (python3.11); a whole-line endswith() never saw those.
+            for tok in head.split()[1:]:
+                if tok.startswith("-"):
+                    continue
+                base = os.path.basename(tok)
+                for word, name in SHEBANG_LEXER:
+                    if re.match(word + r"[\d.]*$", base):
+                        return get_lexer_by_name(name)
+                break
     except ClassNotFound:
         pass
     return None
@@ -318,6 +327,27 @@ def cases():
             # four
             git diff
         '''),
+        # pygments reads .h as C, and CLexer does not know C++11 raw strings: the
+        # // lines inside R"(...)" would count as a comment run. Our headers are C++20.
+        ("ok", "ok_raw_string.h", None, '''
+            auto s = R"(line one
+            // one
+            // two
+            // three
+            // four
+            line two)";
+        '''),
+        # env-style shebang with a versioned interpreter: endswith('python') missed
+        # it, so the file had no lexer and no verdict at all.
+        ("red", "red_env_python.py", None, '''
+            #!/usr/bin/env python3
+            import sys
+            # one
+            # two
+            # three
+            # four
+            sys.exit(0)
+        '''),
         # The gate's own kind of file: shebang, comment block, docstring. None of that is
         # code, so the header exemption has to reach past the docstring to the imports.
         ("ok", "ok_py_header.py", None, '''
@@ -375,7 +405,8 @@ def selftest():
     print(f"pre-commit self-test ok: {len(table)} cases, paired ok/red for each law:")
     print("  a 4-line run, a block's interior, a file header vs the same block after code,")
     print("  a quoted snippet in .md vs the same in .py, preprocessor directives, a")
-    print("  docstring, /* x */ code on one line, partial adds, a .vs shader, a hook file")
+    print("  docstring, /* x */ code on one line, partial adds, a .vs shader, a hook")
+    print("  file, a C++ raw string in .h, an env-python3 shebang")
     return 0
 
 

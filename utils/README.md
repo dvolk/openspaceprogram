@@ -30,6 +30,18 @@ outside `reports/`. Renaming or moving a script breaks seam documentation, not j
 you can reproduce here. Packaging: `make appimage` / `make deb`, which build first and then call
 `make_appimage.sh`, `make_deb.sh` and `debian/`.
 
+## Trimming comments by hand
+
+`comment_editor.py` is a local Flask workbench for the second comment pass: the file
+with its comments highlighted, an editor that splices just the comment text back into
+the source (Save / Delete / one-level Undo), and a prompt box that sends one comment to
+a llama.cpp server (`--llm-url`, default `http://localhost:8080`) for a lazy trim.
+Comment spans come from the pre-commit gate's own lexer (shebangs excepted), so the
+tool and the gate agree on language and spans. Run `python3 utils/comment_editor.py`
+and open http://127.0.0.1:5000; needs flask and pygments (`--self-test` needs only
+pygments). Writes are atomic and refused when the file changed on disk since loading;
+reports/, e2e/fixtures/, docs/ and vendored trees are read-only.
+
 ## Measuring an aero anchor (#1214)
 
 `aero_faceprobe.cpp` is the Newtonian face integral over a shipped hull mesh: the
