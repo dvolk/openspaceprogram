@@ -17,10 +17,9 @@
 
 using namespace std;
 
-/* PNG encoding of a frame is all compression -- on the main thread it froze the
-   game for the whole write. The grab stays on the GL thread (an unavoidable sync);
-   the surface is handed here to be flipped and encoded. RGB not RGBA: the alpha
-   byte of a read-back framebuffer is meaningless and only slowed compression. */
+/* PNG encoding on the main thread froze the frame; the grab stays on the GL
+   thread and the surface is flipped + encoded here. RGB not RGBA: read-back
+   alpha is meaningless and only slowed compression. */
 class ScreenshotWriter
 {
 public:
@@ -36,8 +35,7 @@ public:
     ScreenshotWriter(const ScreenshotWriter &) = delete;
     ScreenshotWriter &operator=(const ScreenshotWriter &) = delete;
 
-    // Takes ownership of the surface (bottom-up as read); it is flipped, encoded
-    // and freed on the worker. False when the queue is full.
+    // Takes ownership of the surface (bottom-up as read). False when the queue is full.
     bool push(SDL_Surface *surface, std::string path) {
         {
             std::lock_guard<std::mutex> lk(mu_);
@@ -56,8 +54,6 @@ public:
     }
 
 private:
-    // Three queued plus the one being encoded: 4 full frames resident, plus the
-    // RGB copy IMG_SavePNG makes.
     static constexpr size_t kMaxPending = 3;
 
     void run() {
@@ -67,18 +63,15 @@ private:
             {
                 std::unique_lock<std::mutex> lk(mu_);
                 cv_.wait(lk, [this]{ return stop_ || !queue_.empty(); });
-                // stop_ with empty queue: shutdown, unless shots are still queued
-                // (an F12 just before quitting still gets its file).
+                // stop_ still drains queued shots (an F12 before quitting gets its file).
                 if(queue_.empty()) { return; }
                 surface = queue_.front().first;
                 path = std::move(queue_.front().second);
                 queue_.pop_front();
             }
             const int w = surface->w, h = surface->h;
-            // glReadPixels is bottom-up, the PNG top-down. Row swaps: cheap, but
-            // not on the frame that took the shot -- hence the worker.
+            // glReadPixels is bottom-up, the PNG top-down.
             SDL_FlipSurface(surface, SDL_FLIP_VERTICAL);
-            // IMG_SavePNG yields true or sets SDL_GetError.
             const bool ok = IMG_SavePNG(surface, path.c_str());
             if(ok) {
                 printf("Screenshot saved: %s (%dx%d)\n", path.c_str(), w, h);
@@ -102,12 +95,9 @@ private:
     std::thread worker_;
 };
 
-/* Where the 3D pass renders (#263): multisampled RGBA8 colour over 32-bit FLOAT
-   depth, resolved into a sampleable texture. The float depth is the point: the
-   projection writes zNear/d (camera.cpp), and on a 24-bit unorm buffer its uniform
-   LSB underflows every distant body onto the 0.0 clear value (occlusion falls back
-   to g.sys.bodies order); float keeps 2^-24 *relative* precision at any distance.
-   The window never depth-tests again -- it gets the resolved image plus UI. */
+/* Where the 3D pass renders (#263): multisampled RGBA8 over 32-bit FLOAT depth.
+   The float depth is the point: on a 24-bit unorm buffer the uniform LSB
+   underflows every distant body onto the 0.0 clear value. */
 class SceneTarget
 {
 public:
@@ -135,8 +125,7 @@ public:
 
         bool ok = Build();
         if(!ok && m_samples > 0) {
-            // Some drivers refuse a multisampled float-depth renderbuffer.
-            // Losing the AA is survivable; losing the depth is not.
+            // Some drivers refuse MSAA on float depth: losing AA is survivable, losing the depth is not.
             fprintf(stderr, "scene target: %d-sample incomplete; retrying "
                             "without MSAA\n", m_samples);
             Destroy();
@@ -153,8 +142,7 @@ public:
         glViewport(0, 0, m_width, m_height);
     }
 
-    // MSAA colour -> the resolve texture. A no-op without MSAA, where the
-    // texture is the colour attachment itself.
+    // MSAA colour -> the resolve texture; no-op without MSAA.
     void Resolve()
     {
         if(m_samples == 0) { return; }
@@ -194,8 +182,7 @@ private:
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                       GL_RENDERBUFFER, m_colorRB);
         } else {
-            // No MSAA: draw straight into the resolve texture, so Resolve()
-            // costs nothing instead of a full-screen copy.
+            // No MSAA: draw into the resolve texture so Resolve() costs nothing.
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                    GL_TEXTURE_2D, m_resolveTex, 0);
         }
@@ -230,13 +217,11 @@ private:
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         m_depthBits = bits;
         /* A driver that silently demotes 32F puts us back on the 1/d collapse
-           with no symptom until a moon draws through its planet. */
+           with no symptom. */
         assert(m_depthBits >= 32);
         check_gl_error();
         if(m_samples == 0) { return true; }   // the texture IS the draw target
 
-        // The blit destination. Only MSAA needs one: with no MSAA the scene
-        // already draws into m_resolveTex, and Resolve() is a no-op.
         glGenFramebuffers(1, &m_resolveFbo);
         glBindFramebuffer(GL_FRAMEBUFFER, m_resolveFbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -252,8 +237,7 @@ private:
         return true;
     }
 
-    // Leaves the dimensions and sample count alone: Resize's no-MSAA retry
-    // rebuilds at the size it already recorded.
+    // Leaves dimensions/samples alone: the no-MSAA retry rebuilds at the recorded size.
     void Destroy()
     {
         if(m_fbo != 0) glDeleteFramebuffers(1, &m_fbo);
@@ -290,21 +274,17 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
         // SDL3's creation-time SDL_WINDOW_FULLSCREEN IS the desktop (borderless) mode.
         window_flags |= SDL_WINDOW_FULLSCREEN;
     } else if (mode == WindowMode::Exclusive) {
-        // The creation flag alone only gets desktop mode; exclusive is requested
-        // after context creation (below).
+        // Exclusive is requested after context creation (below).
         window_flags |= SDL_WINDOW_FULLSCREEN;
     }
     char window_title[] = "Open Space Program";
     m_screen_width = width;
     m_screen_height = height;
 
-    // No check_gl_error() before a context exists: wine's WGL answers glGetError
-    // with a spurious INVALID_OPERATION.
+    // No check_gl_error() before a context exists: wine's WGL returns a spurious INVALID_OPERATION.
     SDL_Init(SDL_INIT_VIDEO);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    /* No SDL_GL_DEPTH_SIZE or MSAA here: the scene renders into SceneTarget
-       (float depth, FBO multisampling), so the window is only where the
-       composite and the UI land. It needs neither. */
+    // No depth/MSAA attributes: the scene renders into SceneTarget; the window needs neither.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, gl_major);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gl_minor);
     if(gl_core == true)
@@ -328,7 +308,7 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
 
     if (mode == WindowMode::Exclusive) {
         // Request the display mode now the context exists (X11 CRTC change; the
-        // GL context survives it). Falls back to the closest mode.
+        // context survives it); falls back to the closest mode.
         SDL_DisplayMode closest;
         if (SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
                                                 m_screen_width,
@@ -343,17 +323,15 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
         check_gl_error();
     }
 
-    /* Own the swap interval rather than inherit the driver default. With vsync on,
-       SwapBuffers blocking IS the render clock, so the fixed physics tick can
-       phase-lock to a known rate; off, --frame-cap paces at SDL_Delay's accuracy.
-       After the exclusive-mode block: a CRTC change can reset it. */
+    /* Own the swap interval: with vsync on, SwapBuffers blocking IS the render
+       clock for the fixed physics tick. After the exclusive-mode block: a CRTC
+       change can reset it. */
     m_vsync = vsync;
     applySwapInterval();
 
     GLenum glew_status = glewInit();
     check_gl_error();
-    // SDL offscreen creates an EGL context: glewInit's GLX pass returns
-    // GLEW_ERROR_NO_GLX_DISPLAY, but the core GL entry points are already filled in.
+    // Offscreen EGL: glewInit's GLX pass fails, but core entry points are filled in.
     if (glew_status == GLEW_ERROR_NO_GLX_DISPLAY && GLEW_VERSION_4_5)
         {
             printf("GLEW: no GLX display (EGL/offscreen); core GL ok\n");
@@ -372,8 +350,7 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
         printf("GL renderer: %s\n", (const char*)r);
     }
 
-    // Trust the drawable size the compositor gave us (the WM may have clamped a
-    // windowed size). Everything downstream reads these.
+    // Trust the drawable size the compositor gave us (the WM may have clamped).
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     if (w > 0 && h > 0) {
@@ -387,20 +364,17 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
     printf("window: %dx%d (%s)\n", m_screen_width, m_screen_height,
            mode_names[static_cast<size_t>(mode)]);
 
-    // The scene target exists before the first frame, so nothing has to ask
-    // whether it has been built yet.
     m_msaa = msaa_samples;
     m_scene = std::make_unique<SceneTarget>();
     m_scene->Resize(m_screen_width, m_screen_height, m_msaa);
-    // Pinned by e2e 33: the sample count and depth width the scene actually got.
     printf("MSAA: %d sample(s), %d-bit depth\n",
            m_scene->samples(), m_scene->depthBits());
 
     check_gl_error();
     glEnable(GL_DEPTH_TEST);
     check_gl_error();
-    // Reverse-Z: clip depth 1.0 (near) -> 0.0 (far). GEQUAL (not GREATER) so
-    // a far body at depth 0.0 still passes against the 0.0-cleared buffer.
+    // Reverse-Z: clip depth 1.0 (near) -> 0.0 (far). GEQUAL (not GREATER) so a
+    // far body at depth 0.0 still passes against the 0.0-cleared buffer.
     glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
     check_gl_error();
     glDepthFunc(GL_GEQUAL);
@@ -422,8 +396,8 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
 
             GLuint unusedIds = 0;
             /* count=0 + all-GL_DONT_CARE covers EVERY message; the last argument
-               enables or DISABLES that set -- passing false here silences the whole
-               debug stream, so the callback below could never fire. */
+               enables or DISABLES that set -- passing false silences the whole
+               debug stream. */
             glDebugMessageControl(GL_DONT_CARE,
                                   GL_DONT_CARE,
                                   GL_DONT_CARE,
@@ -438,16 +412,11 @@ Renderer::Renderer(int width, int height, WindowMode mode, int msaa_samples,
 
 Renderer::~Renderer()
 {
-    /* m_scene deletes GL objects, so this relies on the context still being
-       current: main never destroys it (and nothing before here does either).
-       A future SDL_GL_DestroyContext on the way out has to come AFTER the
-       Renderer is gone. */
+    // m_scene deletes GL objects, so the context must still be current here.
 
-    /* Exclusive fullscreen changed the CRTC; X11 keeps that mode when the client
-       disconnects, so leaving fullscreen re-applies the desktop mode SDL saved at
-       startup. Only exclusive is touched (leaving desktop fullscreen can raise a
-       background window on macOS). Don't destroy the window here: member
-       destructors still need its context. */
+    /* Exclusive fullscreen changed the CRTC and X11 keeps it after disconnect,
+       so re-apply the desktop mode. Only exclusive is touched. Don't destroy
+       the window: member destructors still need its context. */
     if(SDL_GetWindowFullscreenMode(m_window) != nullptr) {
         SDL_SetWindowFullscreen(m_window, false);
     }
@@ -466,8 +435,7 @@ void Renderer::onResize(int width, int height) {
 
 void Renderer::BeginScene()
 {
-    // The 3D pass never touches the window's framebuffer (#263): it needs float
-    // depth, and the window's depth is whatever the visual happened to give.
+    // The 3D pass never touches the window's framebuffer: it needs float depth (#263).
     assert(m_scene);
     m_scene->Bind();
 }
@@ -476,7 +444,6 @@ void Renderer::EndScene()
 {
     assert(m_scene);
     m_scene->Resolve();
-    // Hand the window back: postfx composites into it and the UI draws on top.
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, m_screen_width, m_screen_height);
     check_gl_error();
@@ -498,14 +465,12 @@ void Renderer::setMsaaSamples(int samples)
     if(!m_scene) { return; }
     m_msaa = samples;
     m_scene->Resize(m_screen_width, m_screen_height, samples);
-    // The scene target is an FBO, not the window's visual, so this is live.
     printf("MSAA: %d sample(s), %d-bit depth\n",
            m_scene->samples(), m_scene->depthBits());
 }
 
 void Renderer::setWindowMode(WindowMode mode, int width, int height) {
     if(mode == WindowMode::Windowed || mode == WindowMode::Borderless) {
-        // Leave fullscreen first (X11: restore the previous display mode).
         SDL_SetWindowFullscreen(m_window, false);
         SDL_SetWindowBordered(m_window, mode == WindowMode::Windowed);
         SDL_SetWindowSize(m_window, width, height);
@@ -526,8 +491,7 @@ void Renderer::setWindowMode(WindowMode mode, int width, int height) {
         }
     }
     check_gl_error();
-    // Trust the drawable the compositor gave (WM may clamp; exclusive may have
-    // fallen back). The SIZE_CHANGED event finishes the resize.
+    // Trust the drawable the compositor gave (WM may clamp; exclusive may have fallen back).
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     if(w > 0 && h > 0) {
@@ -540,13 +504,10 @@ void Renderer::setWindowMode(WindowMode mode, int width, int height) {
                                        "fullscreen", "exclusive"};
     printf("display mode: %dx%d (%s)\n", m_screen_width, m_screen_height,
            mode_names[static_cast<size_t>(mode)]);
-    // The SIZE_CHANGED event normally gets here first; this covers a mode change
-    // the WM answers without an event.
+    // Covers a mode change the WM answers without a SIZE_CHANGED event.
     if(m_scene) { m_scene->Resize(m_screen_width, m_screen_height, m_msaa); }
     check_gl_error();
-    // A mode change resets the swap interval, and the panel rate can change with
-    // it (the Settings dropdown lists "%dx%d @ %dHz"), so re-apply rather than
-    // leave the startup line stale.
+    // A mode change resets the swap interval; re-apply.
     applySwapInterval();
     check_gl_error();
 }
@@ -561,7 +522,7 @@ std::vector<Resolution> Renderer::displayModes() {
             const SDL_DisplayMode &dm = *modes[i];
             if(dm.w > 0 && dm.h > 0) {
                 const Resolution r{dm.w, dm.h, (int)dm.refresh_rate};
-                // Dedup (the driver may list the same mode more than once).
+                // Dedup: the driver may list the same mode more than once.
                 bool have = false;
                 for(size_t j = 0; j < out.size(); j++) {
                     if(out[j].width == r.width && out[j].height == r.height
@@ -575,8 +536,7 @@ std::vector<Resolution> Renderer::displayModes() {
         }
         SDL_free(modes);
     }
-    // Some stacks keep the current mode out of the list; the dropdown must
-    // always offer what the display is actually running.
+    // Some stacks keep the current mode out of the list; always offer what is running.
     const SDL_DisplayMode *cur = SDL_GetCurrentDisplayMode(did);
     if(cur != NULL && cur->w > 0 && cur->h > 0) {
         bool have = false;
@@ -591,7 +551,7 @@ std::vector<Resolution> Renderer::displayModes() {
             }
         }
         if(!have) {
-            // Some stacks report refresh as 0; don't add a duplicate-looking entry.
+            // Some stacks report refresh as 0; don't add a dup-looking entry.
             out.push_back(Resolution{cur->w, cur->h,
                                      (int)cur->refresh_rate
                                      ? (int)cur->refresh_rate
@@ -608,9 +568,7 @@ std::vector<Resolution> Renderer::displayModes() {
 }
 
 void Renderer::applySwapInterval() {
-    // The driver may not grant the request: read back what it gave. A failed
-    // read-back gets its own sentinel -- -1 is a legitimate value (adaptive
-    // vsync), so it cannot double as "unknown".
+    // Read back what the driver granted; -1 is legitimate (adaptive vsync), so failure needs its own sentinel.
     if(!SDL_GL_SetSwapInterval(m_vsync)) {
         printf("vsync: SDL_GL_SetSwapInterval(%d) failed (%s)\n",
                m_vsync, SDL_GetError());
@@ -618,9 +576,7 @@ void Renderer::applySwapInterval() {
     const int kSwapUnknown = -999;
     int granted = kSwapUnknown;
     if(!SDL_GL_GetSwapInterval(&granted)) { granted = kSwapUnknown; }
-    // A granted interval > 0 only means SwapBuffers BLOCKS where there is a
-    // retrace to wait for: the headless/offscreen EGL path reports 1 and then
-    // never waits. Claim the wait only when a panel rate is actually known.
+    // Granted > 0 only means SwapBuffers blocks where a retrace exists: headless EGL reports 1, never waits.
     const int hz = currentRefresh();
     printf("vsync: requested %d, granted %s (%s); display %s\n",
            m_vsync,
@@ -664,29 +620,23 @@ void Renderer::SwapBuffers()
 
 bool Renderer::SaveScreenshot(const char *filename)
 {
-    /* No lazy-init guard here: SDL_image 3 has no IMG_Init, and its libpng
-       loader initializes on first use without a lock. It is already loaded by
-       then -- texture.cpp/skybox.cpp IMG_Load at startup, on this thread. */
+    /* No lazy-init guard: SDL_image's libpng loader initializes on first use
+       without a lock; it is already loaded by then (startup IMG_Load). */
     if(!m_shots) { m_shots = std::make_unique<ScreenshotWriter>(); }
 
     const int w = m_screen_width;
     const int h = m_screen_height;
-    /* GL_BGRA is the framebuffer's native byte order: B,G,R,A in memory.
-       SDL3's packed names run high bit to low bit, so the format naming THAT
-       memory layout is XRGB8888 (its little-endian bytes are B,G,R,X). X =
-       unused alpha: the framebuffer's alpha is meaningless, and an RGB PNG is
-       quicker to encode and smaller than RGBA. */
+    /* XRGB8888 names the framebuffer's actual memory layout (B,G,R,X in
+       little-endian); framebuffer alpha is meaningless and an RGB PNG encodes
+       faster. */
     SDL_Surface *surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_XRGB8888);
     if(!surface) { return false; }
-    // Read straight into the surface: no second full-frame buffer, no per-pixel
-    // copy. Safe because pitch is 4-aligned and a 4-byte pixel row always is.
+    // Read straight into the surface; safe because pitch is 4-aligned.
     assert(surface->pitch == w * 4);
     glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, surface->pixels);
     check_gl_error();
 
     if(!m_shots->push(surface, filename)) {
-        // F12 spam against a slow encoder: the game reports the shot as failed,
-        // say why on the console.
         printf("Failed to save screenshot %s: encoder still busy\n", filename);
         SDL_DestroySurface(surface);
         return false;

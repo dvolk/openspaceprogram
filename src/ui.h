@@ -13,8 +13,7 @@
 
 namespace ui {
 
-// Set to true from anywhere to request a full UI reset; consumed by the
-// next Window() call of the frame.
+// Request a full UI reset; consumed by the next Window() call of the frame.
 inline bool& ResetFlag() { static bool f = false; return f; }
 inline void  ResetGui() { ResetFlag() = true; }
 
@@ -24,13 +23,11 @@ enum class Slot {
     BottomLeft, BottomCenter, BottomRight,
 };
 
-// Per-window options; defaults give plain behavior.
 struct Options {
     Slot slot = Slot::Center;            // where to place the window
     ImVec2 offset = ImVec2(0.0f, 0.0f);  // pixel nudge from the slot anchor
 
-    // The source must be drawn earlier in the frame; if closed, the slot
-    // placement stands.
+    // The source must be drawn earlier in the frame; if closed, the slot placement stands.
     const char* left_of = nullptr;
     const char* right_of = nullptr;
     const char* below = nullptr;
@@ -38,30 +35,27 @@ struct Options {
     // Initial size on layout; (-1, -1) = fit to content.
     ImVec2 initial_size = ImVec2(-1.0f, -1.0f);
 
-    // Fit the frame to its content EVERY frame, clamped to this ceiling. A bounded
-    // initial_size stays that big however little it holds, and the empty half of it
-    // swallows clicks meant for whatever is behind the window (#1395).
+    // Fit the frame to content EVERY frame, clamped to this ceiling. A bounded
+    // initial_size leaves a dead half that swallows clicks (#1395).
     ImVec2 max_size = ImVec2(-1.0f, -1.0f);
 
     // Fixed width in font-size units (tracks font/DPI); height auto-fits.
     float fixed_width = -1.0f;
 
-    // Per-frame size-constraint callback (SetNextWindowSizeConstraints).
     ImGuiSizeCallback size_cb = nullptr;
     void *size_cb_data = nullptr;
 
     bool fixed = false;      // no move, no resize; re-placed every frame
     bool closable = false;   // show the X close button (the menu windows)
     bool default_open = true; // open state a reset restores
-    /* A summoned window appears under the eye at Center, whatever its slot. False
-       keeps the authored slot, so a panel available in EVERY scene (F1) does not land
-       on the root menu's rows and kill three buttons (#1434). */
+    /* A summoned window appears Center whatever its slot; false keeps the
+       authored slot so an every-scene panel (F1) does not land on the root
+       menu's rows (#1434). */
     bool open_centered = true;
 
     ImGuiWindowFlags flags = 0; // extra raw imgui flags (e.g. NoTitleBar)
 };
 
-// Per-window state plus the layout generation it belongs to.
 class Manager {
 public:
     struct WinState {
@@ -69,9 +63,8 @@ public:
         bool default_open = true;
         bool fixed = false;          // from options: re-laid-out every frame
         int applied_generation = 0; // layout applied for this generation?
-        /* The slot that layout used. A scene may ask for a different one (#1435) and a
-           scene change does not bump the generation, so without this a window that has
-           been laid out once keeps its old slot forever. Only the slot is tracked. */
+        /* A scene may re-slot a window (#1435) without bumping the generation,
+           so track the applied slot or it keeps the old one forever. */
         Slot applied_slot = Slot::Center;
         int wait_frames = 0;        // frames spent waiting for a source rect
         int layout_frame = 0;       // imgui frame of the last relayout
@@ -86,13 +79,10 @@ public:
     float spacing = 8.0f;               // gap used by left_of / right_of / below
     int max_wait = 8;                   // frames to wait for a late source
     int generation = 1;
-    /* initial_size in uiwins.cpp is authored in reference-DPI pixels while the
-       rows inside scale with "Apply DPI", so an unscaled seed drifts and its
-       bottom rows stop being drawn. Game::apply_ui_style sets this next to
-       ScaleAllSizes; 1.0 leaves every window as it was. */
+    /* initial_size is authored in reference-DPI pixels while the rows scale with
+       "Apply DPI"; Game::apply_ui_style sets this next to ScaleAllSizes. */
     float seed_scale = 1.0f;
 
-    // State for a window, created on first use (open = default_open).
     WinState& state(const char* name, const Options& o) {
         auto it = states.find(name);
         if (it == states.end()) {
@@ -111,7 +101,7 @@ public:
         return it == states.end() ? nullptr : &it->second;
     }
 
-    // Set open state without touching default_open (state() would overwrite it).
+    // Does not touch default_open (state() would overwrite it).
     void set_open(const char* name, bool open) {
         auto it = states.find(name);
         if (it == states.end()) {
@@ -122,7 +112,6 @@ public:
         it->second.open = open;
     }
 
-    // Full reset: new generation, default open states, layout pending.
     void reset_now() {
         generation++;
         for (auto& kv : states) {
@@ -141,8 +130,7 @@ public:
             reset_now();
     }
 
-    // Record the on-screen rect after a window's End(), for later windows'
-    // left_of / right_of / below.
+    // Record the on-screen rect after End(), for later windows' left_of / right_of / below.
     void cache_rect(const char* name) {
         WinState* st = find(name);
         if (st == nullptr)
@@ -157,8 +145,6 @@ public:
             st->first_rect_frame = (int)ImGui::GetFrameCount();
     }
 
-    // Slot anchor point + the window pivot that pins the window there:
-    // TopLeft = (work_min, pivot 0,0), Center = (work_center, 0.5,0.5).
     static void slot_anchor(Slot slot, const ImVec2& m,
                             ImVec2& pos, ImVec2& pivot) {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -183,8 +169,7 @@ public:
         }
     }
 
-    // Resolve this window's layout position. False while waiting for a
-    // source window's rect; after max_wait frames the slot placement stands.
+    // False while waiting for a source rect; after max_wait frames the slot placement stands.
     bool resolve(const Options& o, WinState& self,
                  ImVec2& pos, ImVec2& pivot) {
         slot_anchor(o.slot, margin, pos, pivot);
@@ -210,9 +195,8 @@ private:
                 return false; // source declared later this frame: wait
             return true;      // it never showed up: slot placement stands
         }
-        // imgui applies a window's content-fit size only on the NEXT frame's
-        // Begin, so a first-appearance rect is not yet real. Wait one frame (also
-        // after a re-layout of a non-fixed source).
+        // imgui applies a content-fit size only on the NEXT frame's Begin, so a first-appearance
+        // rect is not yet real. Wait one frame.
         if (s->first_rect_frame >= (int)ImGui::GetFrameCount()) {
             if (++self.wait_frames < max_wait)
                 return false;
@@ -235,15 +219,12 @@ private:
     std::unordered_map<std::string, WinState> states;
 };
 
-// Size-constraint callback for fixed_width windows (width via UserData).
 static void FixedWidthCallback(ImGuiSizeCallbackData* d) {
     d->DesiredSize.x =
         static_cast<float>(reinterpret_cast<std::size_t>(d->UserData));
 }
 
-// Size-constraint callback for max_size windows: clamp the content fit to the
-// ceiling (authored at reference DPI, like initial_size), then hand the window to
-// the table's own size_cb so it can still clamp to the viewport.
+// Clamps the content fit to max_size (seed_scale-adjusted), then chains to the table's size_cb.
 static void FitCapCallback(ImGuiSizeCallbackData* d) {
     const Options* o = static_cast<const Options*>(d->UserData);
     if (o == nullptr)
@@ -255,7 +236,6 @@ static void FitCapCallback(ImGuiSizeCallbackData* d) {
         o->size_cb(d);
 }
 
-// Draw a window with the wrapper's open state and layout. True if drawn.
 template <typename Body>
 bool Window(const char* name, const Options& o, Body&& body) {
     Manager& m = Manager::Get();
@@ -270,7 +250,6 @@ bool Window(const char* name, const Options& o, Body&& body) {
     ImGuiWindowFlags flags = o.flags | ImGuiWindowFlags_NoSavedSettings;
     if (o.fixed)
         flags |= ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
-    // fixed / fixed_width windows auto-fit every frame (user cannot resize).
     if (o.fixed || o.fixed_width > 0.0f)
         flags |= ImGuiWindowFlags_AlwaysAutoResize;
     const bool fit_content =
@@ -279,19 +258,15 @@ bool Window(const char* name, const Options& o, Body&& body) {
         flags |= ImGuiWindowFlags_AlwaysAutoResize;
     // max_size owns the size every frame; a seed would only fight it.
     assert(!(fit_content && o.initial_size.x > 0.0f && o.initial_size.y > 0.0f));
-    /* Two more couplings the callbacks cannot state: fixed_width owns the constraint
-       slot, so max_size would be silently dropped, and FitCapCallback chains into
-       size_cb with the Options as UserData -- not the entry's size_cb_data. */
+    /* fixed_width owns the constraint slot, so max_size would be silently
+       dropped; FitCapCallback chains into size_cb via the Options as UserData,
+       not the entry's size_cb_data. */
     assert(!(fit_content && (o.fixed_width > 0.0f || o.size_cb_data != nullptr)));
 
-    // First layout of this generation -- or every frame for fixed windows -- or when
-    // the scene asks for a different slot.
     const bool relayout = o.fixed || st.applied_generation != m.generation ||
                           st.applied_slot != o.slot;
 
     if (relayout) {
-        // Closed-by-default windows open centered. An authored
-        // open_centered=false, a left_of/right_of/below anchor, or fixed keeps the slot.
         Options o2 = o;
         if (!o2.default_open && o2.open_centered && !o2.fixed &&
             o2.left_of == nullptr && o2.right_of == nullptr &&
@@ -307,26 +282,21 @@ bool Window(const char* name, const Options& o, Body&& body) {
         st.layout_frame = (int)ImGui::GetFrameCount();
 
         if (o.initial_size.x > 0.0f && o.initial_size.y > 0.0f) {
-            // Scale the authored seed (Manager::seed_scale).
             ImGui::SetNextWindowSize(ImVec2(o.initial_size.x * m.seed_scale,
                                             o.initial_size.y * m.seed_scale),
                                      ImGuiCond_Always);
         } else {
-            // One-shot content fit: re-triggers AlwaysAutoResize so the
-            // user can resize freely from frame two on.
+            // One-shot content fit: the user can resize freely from frame two on.
             flags |= ImGuiWindowFlags_AlwaysAutoResize;
         }
         ImGui::SetNextWindowPos(pos, ImGuiCond_Always, pivot);
         ImGui::SetNextWindowCollapsed(false, ImGuiCond_Always);
         /* Trap: relayout is EVERY frame for a fixed window, so this pins its
-           scroll to the top every frame -- the wheel is erased before render.
-           Harmless for today's chrome; a window with more content than the
-           viewport must follow Controls instead (initial_size + capToWorkArea,
-           #1421). */
+           scroll to the top -- the wheel is erased before render. A window with
+           more content than the viewport must follow Controls instead (#1421). */
         ImGui::SetNextWindowScroll(ImVec2(0.0f, 0.0f));
     }
 
-    // Width constraint is per-frame (NextWindowData): height tracks content.
     if (o.fixed_width > 0.0f) {
         // GetFontSize() includes the DPI scale, so width follows "Apply DPI".
         ImGui::SetNextWindowSizeConstraints(
@@ -335,8 +305,7 @@ bool Window(const char* name, const Options& o, Body&& body) {
             reinterpret_cast<void*>(
                 static_cast<std::size_t>(o.fixed_width * ImGui::GetFontSize())));
     } else if (fit_content || o.size_cb != nullptr) {
-        // Applied on initial size and on every user resize (size-constraint pass).
-        // FitCapCallback reads its ceiling through UserData, valid until Begin().
+        // FitCapCallback's UserData (the Options) is valid until Begin().
         ImGui::SetNextWindowSizeConstraints(
             ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX),
             fit_content ? &FitCapCallback : o.size_cb,
@@ -354,7 +323,6 @@ bool Window(const char* name, const Options& o, Body&& body) {
     return visible;
 }
 
-// Open-state access (checkboxes and the like).
 inline bool IsOpen(const char* name) {
     const Manager::WinState* st = Manager::Get().find(name);
     return st != nullptr && st->open;

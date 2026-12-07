@@ -2,20 +2,16 @@
 
 #include <stdio.h>
 
-/* The one TU that includes windows.h. It leaks TEXT/ERROR/IN/OUT/OPTIONAL/
-   TRUE/far/near/INFINITE into whatever else is in the file, so it stays here
-   rather than in main.cpp. WIN32_LEAN_AND_MEAN trims the GDI/winsock half;
-   NOMINMAX already comes from libstdc++'s mingw os_defines.h. */
+/* The one TU that includes windows.h: it leaks TEXT/ERROR/IN/OUT/OPTIONAL/
+   TRUE/far/near/INFINITE into the whole file, so it stays out of main.cpp. */
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
 
-/* A GUI-subsystem process has invalid std handles "on startup until
-   AttachConsole is called" -- unless a parent passed handles to inherit
-   (redirection, pipes): reopening over a redirected handle sends the log to
-   the screen instead of the file. Explorer start: AttachConsole fails and no
-   console is what we asked for. */
+/* Std handles are invalid in a GUI-subsystem process until a console is
+   attached -- but do NOT reopen over inherited/redirected handles: the log
+   would go to the screen instead of the file. */
 #ifdef _WIN32
 void reattach_console() {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -24,9 +20,8 @@ void reattach_console() {
     const bool err_gone = (err == nullptr || err == INVALID_HANDLE_VALUE);
     if(!out_gone && !err_gone) { return; }
 
-    /* A launcher that attached a console but handed over NULL handles gets
-       ERROR_ACCESS_DENIED here -- the console exists, so CONOUT$ is still
-       openable. GetConsoleWindow() separates that from the no-console case. */
+    /* A console exists but NULL handles gives ERROR_ACCESS_DENIED;
+       GetConsoleWindow() separates that from the no-console case. */
     if(!AttachConsole(ATTACH_PARENT_PROCESS) && GetConsoleWindow() == nullptr) {
         return;
     }

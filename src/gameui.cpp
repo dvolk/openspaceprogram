@@ -60,8 +60,7 @@
 #include <glm/gtx/vector_angle.hpp>
 
 namespace {
-/* Viridis colormap: 11 anchor stops, linearly interpolated. t in [0,1]
-   -> 0xAARRGGBB. */
+/* Viridis colormap: 11 stops, linearly interpolated; returns 0xAARRGGBB. */
 const unsigned char kViridis[11][3] = {
     { 68,   1,  84}, { 72,  40, 120}, { 62,  74, 137}, { 49, 104, 142},
     { 38, 130, 142}, { 33, 145, 140}, { 31, 160, 136}, { 53, 183, 121},
@@ -82,16 +81,13 @@ unsigned int ramp_color(float t) {
 }
 } // namespace
 
-/* Part card's physical lines, shared by flight and VAB windows: size and role.
-   Mass and contents stay with the callers -- flight reads the live Part, the VAB
-   reads the def plus its launch fill. */
+// Physical rows shared by the flight and VAB part cards; mass/contents stay
+// with the callers (live Part vs def + launch fill).
 static void drawPartPhysique(const PartDef &def) {
-    /* uiText for the whole card (#333): a plain Text row is invisible to
-       --ui-list, so tests cannot see deleted lines. */
+    // uiText, not Text: plain Text rows are invisible to --ui-list (#333).
     uiText("Size: %.1fm dia x %.1fm", def.radius * 2.0, def.height);
     if(def.torque > 0.0) {
-        /* The rating is PER DRUM and the housing says how many it holds (#593):
-           quoting one number hides the triad-vs-single-drum difference. */
+        // Rating is per drum and the housing says how many it holds (#593).
         uiText("Torque: %.0fN m%s (reaction wheel)", def.torque,
                def.wheel_axes == 3 ? " per drum x3" : "");
     }
@@ -100,9 +96,8 @@ static void drawPartPhysique(const PartDef &def) {
                " (%.2fkg/s jet fuel there, intake %.2fm^2, %.0fm/s exhaust)",
                def.jet_fan_thrust, def.propellant_rate[(int)ResourceType::JetFuel],
                def.jet_intake_area, def.exhaust_velocity);
-        /* #1207: the mouth is what the single-stream burn law meters against, so show
-           its share of the frontal disc; and past exhaust_velocity thrust is zero --
-           the stream cannot overtake the hull, so the rating is the envelope. */
+        // The mouth is what the single-stream burn law meters (#1207); past
+        // exhaust_velocity thrust is zero, so the rating is the envelope.
         const double disc = glm::pi<double>() * def.radius * def.radius;
         if(def.jet_intake_area > 0.0) {
             uiText("Intake: mouth is %.0f%% of its %.2fm2 disc; thrust falls to nothing"
@@ -115,10 +110,6 @@ static void drawPartPhysique(const PartDef &def) {
         uiText("Thrust: %.0fN (%.1fkg/s @ %.0fm/s)",
                def.fullThrust(), def.totalPropellantRate(), def.exhaust_velocity);
     }
-    /* Electrical (#644), in the terms the flight balance prints. The wheel row is the
-       HOUSING's package figure stated as a peak (#593): since #648 the housing bills
-       what its drums DELIVER, so this is one drum at full demand, not a standing
-       charge. Command pods show it too -- the rule is the torque, not the type (#596). */
     if(const double act = def.powerActiveW(); act > 0.0) {
         uiText("Power: %.0f W while commanding (one drum at full demand)", act);
     }
@@ -170,13 +161,11 @@ static void drawOrbitThroughBody(ImDrawList *dl, const OrbitMap &map,
     const size_t start = (glm::dot(dkp, dkp) < glm::dot(dkm, dkm))
                              ? (k + 1) % n
                              : k;
-    // Reused across bodies: one buffer for the whole map pass.
     static thread_local std::vector<glm::dvec3> cpts;
     cpts.clear();
     cpts.reserve(n + 1);
     cpts.push_back(cpos_p);
     for(size_t j = 0; j < n; j++) { cpts.push_back(cpts_p[(start + j) % n]); }
-    // Transform parent -> focus in one pass; index 0 is the body, then the walk.
     static thread_local std::vector<glm::dvec3> cpts_f;
     cpts_f.clear();
     cpts_f.reserve(n + 1);
@@ -184,19 +173,16 @@ static void drawOrbitThroughBody(ImDrawList *dl, const OrbitMap &map,
     map.drawOrbit(dl, cpts_f, col, thickness, /*closed=*/true, /*start=*/0);
 }
 
-// How far the quiet rails sit from the canvas (see quietRgba): #17 on the black
-// Tracking map, #26 on the dark theme's 0.06 canvas, #D9 on the light style's 0.94.
-// One knob for both map windows; the live look is what sets it.
+// How far quiet rails sit from the canvas (see quietRgba); the live look on both
+// map windows sets it (#17, #26, #D9).
 static constexpr float kMinorQuiet = 0.090f;
 
 // On-screen radius (px) at which a body's disc hides a name: below it a dot only
 // blocks names that do not outrank it, above it blocks every name.
 constexpr float kDiscBlocksNamesPx = 10.0f;
 
-// Which name wins a contested patch of map (lower wins): the plan the player is making
-// first, then the bodies they plan AROUND, then the body they are orbiting, then the
-// rest of the catalogue by type, rocks last. Same catalogue weight the rails use for
-// quiet-vs-bright.
+// Label priority, lower wins contested map patches: plan legs first, then focus,
+// own craft, then catalogue by type (rocks last).
 enum : unsigned char {
     kLabelXfer   = 0,   // the transfer leg's arrival note
     kLabelTarget = 1,   // the body the plan points at
@@ -223,10 +209,9 @@ static unsigned char labelPriority(const TerrainBody *b, bool selected, bool foc
     }
 }
 
-// Map text is COLLECTED and flushed after all lines: rails draw in body order, so
-// inline text gets painted over by later bodies' rails. The arena copy outlives
-// the call (transfer labels are stack buffers). One name per patch, claimed in
-// priority order; kMaxMapLabels caps the pile, dropping the least important first.
+// Map text is collected and flushed after all lines -- inline text would be painted
+// over by later bodies' rails. Names live in an arena copy because callers pass
+// stack buffers; kMaxMapLabels caps the pile, dropping the least important first.
 static constexpr size_t kMaxMapLabels = 160;
 struct MapLabelPass {
     struct Item {
@@ -236,13 +221,12 @@ struct MapLabelPass {
     };
     std::vector<Item> items;
     std::vector<char> arena;
-    // Discs the map draws that are not label candidates -- the player's own marker
-    // above all -- so a name cannot print across them.
+    // Non-candidate discs (above all the player's marker): names must not print
+    // across them.
     std::vector<MapLabelCand> blocked;
-    // Opaque body discs, held back so the orbit lines go DOWN first. A body is solid
-    // and nearer than any line crossing it, so a rail drawn over the sun reads as a
-    // gap in the sun. The catalogue is walked star -> planets -> moons and the focus is
-    // queued last, which is the order they must land in.
+    // Opaque body discs held back so orbit lines go under first: a body is solid and
+    // nearer, so a rail painted over the sun reads as a gap in it. Queue order (star
+    // -> planets -> moons, focus last) is the order they must land in.
     struct Disc { ImVec2 at; float r_px; ImU32 col; };
     std::vector<Disc> discs;
 
@@ -252,12 +236,11 @@ struct MapLabelPass {
         // Item::off is uint16_t: drop the name rather than wrap into another's.
         if(arena.size() + len + 1 > 0xFFFFu) { return; }
         const uint16_t off = (uint16_t)arena.size();
-        arena.insert(arena.end(), text, text + len + 1);   // the NUL travels too
+        arena.insert(arena.end(), text, text + len + 1);
         items.push_back({{dot, ImGui::CalcTextSize(text), r_px, prio}, col, off});
     }
-    // A marker that is not a label candidate. A name crosses it only when it
-    // outranks `prio` (LabelGrid::freeBox); tier 0 blocks every name. No default
-    // on purpose: every call site says which.
+    // A non-candidate marker: names cross it only when they outrank `prio`
+    // (tier 0 blocks every name). No default -- every call site says which.
     void block(const ImVec2 &dot, float r_px, unsigned char prio) {
         blocked.push_back({ dot, ImVec2(0.0f, 0.0f), r_px, prio });
     }
@@ -276,9 +259,8 @@ struct MapLabelPass {
     void flush(ImDrawList *dl, const MapViewRect &view, const ImVec2 &focus) {
         assert(discs.empty() && "map discs must be flushed before the names");
         const ImVec4 rect(view.l, view.t, view.r, view.b);
-        // kLabelTarget: the transfer note and the target's name get the map's other
-        // side rather than disappearing off its edge. Everything below that tier is
-        // dropped when its one slot does not fit.
+        // kLabelTarget and above get the map's other side rather than vanishing off
+        // its edge; lower tiers are dropped when their one slot does not fit.
         // Scratch reused across the two map windows (#964): safe because they draw
         // in turn on one thread and this is consumed before flush() returns.
         static thread_local std::vector<MapLabelPlaced> placed;
@@ -293,16 +275,14 @@ struct MapLabelPass {
     }
 };
 
-// --- Flight map legend (mode 0) -------------------------------------------------
-// Legend glyph shapes: each one is the shape the map actually draws for that kind (see
-// the drawing lambda in drawUIMap), not a generic chip.
+// Legend glyphs: each is the shape drawUIMap actually draws for that kind, not a
+// generic chip.
 enum LegSwatch : unsigned char { kLegDot, kLegRing, kLegRingDot, kLegLine };
 // 8 px across: the dot and ring glyph width (r = 4); see legendItemW.
 static constexpr float kLegSwatchPx = 8.0f;
-// Colors live in the window palette (leg_col in drawUIMap), resolved by index --
-// the row-width pass and the drawing cannot drift apart. No entry for the faint
-// asteroid/comet rails: same rail as "body" at a lower tier, and its colour is a
-// small offset off the canvas, so a chip of it would be unreadable (#911).
+// Colours resolve by index from leg_col[] in drawUIMap. No entry for the faint
+// asteroid/comet rails: their colour is a hair off the canvas, unreadable as a
+// chip (#911).
 static const struct { const char *label; LegSwatch kind; } kMapLegend[] = {
     { "you",     kLegRingDot },
     { "ship",    kLegDot },
@@ -314,21 +294,16 @@ static const struct { const char *label; LegSwatch kind; } kMapLegend[] = {
     { "DN",      kLegRing },
 };
 constexpr size_t kMapLegendN = sizeof(kMapLegend) / sizeof(kMapLegend[0]);
-// leg_col[] in drawUIMap is bound to this table by ORDER alone, so a new entry with no
-// palette slot would silently draw a black swatch. Tripwire it instead.
 static_assert(kMapLegendN == 8, "add the matching colour to leg_col in drawUIMap");
 
-// The station marker, shared by both map windows, the legend and the --map-dump row:
-// cyan, so it reads as neither your own conic (green) nor another hull (orange) (#872).
+// Cyan reads as neither your own conic (green) nor another hull (orange) (#872).
 static constexpr ImVec4 kStationRgba(0.35f, 0.78f, 0.86f, 1.0f);
 
-// imgui does NOT wrap a SameLine row -- it lays items past the work rect and the
-// window clips them -- so the legend's width must be known before drawing: the map
-// reserves exactly the rows the legend needs.
+// imgui does NOT wrap a SameLine row -- it clips overflow -- so the map must
+// reserve the legend's rows before drawing it.
 static float legendItemW(const char *label) {
-    // Swatch, the inner gap that attaches the label to it (imgui uses ItemInnerSpacing
-    // for a label beside its widget, not ItemSpacing), and the text. The gap to the
-    // NEXT item is ItemSpacing.x, which legendRowsFor adds between items.
+    // imgui puts ItemInnerSpacing between a label and its widget, not ItemSpacing;
+    // legendRowsFor adds ItemSpacing.x between items.
     return kLegSwatchPx + ImGui::GetStyle().ItemInnerSpacing.x
          + ImGui::CalcTextSize(label).x;
 }
@@ -344,9 +319,9 @@ static int legendRowsFor(float avail_w) {
     return rows;
 }
 
-// One visible body's map geometry, computed once per frame. The rails then draw in two
-// passes -- quiet first, bright second -- and the discs, rings and names come after
-// both, so the pass order is what the eye needs instead of catalogue order.
+// One visible body's map geometry, computed once per frame. Rails draw quiet-then-
+// bright and discs/rings/names come after: pass order serves the eye, not the
+// catalogue.
 struct BodyRail {
     const std::vector<glm::dvec3> *pts;   // this body's orbit_caches entry (stable:
                                           // std::map, and each cache is sampled once)
@@ -363,9 +338,8 @@ struct BodyRail {
     bool selected;   // the transfer target: bright, and never culled
 };
 
-// Sampled from each rail's IMMUTABLE epoch state (not the live rail -- that is
-// what makes the cache hit), then rotated into the focus's frame. Labels go to
-// `labels`: the caller flushes them after the ship's orbit and transfer leg.
+// Samples each rail's immutable epoch state (not the live rail -- that is what
+// makes the cache hit). Labels go to `labels` for the caller to flush later.
 static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
                                  const OrbitMap &map, ImDrawList *dl,
                                  const MapViewRect &view, double map_scale,
@@ -410,8 +384,8 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
         orbitConicSize(epos_p, evel_p, mu_c, sma, apo);
         const glm::dmat3 O = parent->GetOrientRelTo(focus->frame); // parent -> focus
         const glm::dvec3 P = parent->GetPositionRelTo(focus->frame);
-        // The ellipse sits within apoapsis of the parent, so a miss on that disc skips
-        // the body.
+        // The ellipse sits within apoapsis of the parent, so a miss on that disc
+        // skips the body.
         const glm::dvec3 cpos_p = b->frame->GetPositionRelTo(parent); // parent frame
         const glm::dvec3 cpos_f = O * cpos_p + P;
         const ImVec2 parent_px = map.px(P);
@@ -435,10 +409,9 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
                          labelPriority(b, selected, b == focus),
                          /*faint=*/ minor && !selected, selected});
     }
-    /* Asteroid and comet rails are BACKGROUND: drawn FIRST (same-width lines drawn
-       last read as gaps in the planet's orbit) and a shade closer to the canvas --
-       near-parabolic comets otherwise needle across any map, since the cull is an
-       apoapsis disc. Dots, rings and labels stay at full prominence. */
+    /* Asteroid/comet rails are BACKGROUND: drawn first and a shade closer to the
+       canvas -- same-width lines drawn last read as gaps in the planet's orbit, and
+       near-parabolic comets otherwise needle across any map. */
     for(const BodyRail &r : rails) {
         if(r.faint) {
             drawOrbitThroughBody(dl, map, *r.pts, r.O, r.P, r.cpos_p,
@@ -453,9 +426,8 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
     }
     for(const BodyRail &r : rails) {
         const ImU32 ccol = r.selected ? col_sel : col_child;
-        // Disk at the body's TRUE radius, floored so it stays visible zoomed out.
-        // Queued, not drawn: the rails of every body in the catalogue are down by now,
-        // and a disc sitting on top of them is what makes a body look solid.
+        // Queued disc at the body's true radius (floored when zoomed out): all
+        // catalogue rails are down by now, and a disc on top makes it look solid.
         labels.disc(r.body_px, r.body_r_px, ccol);
         // A dot blocks only lower-ranked names; a disc this wide is not a dot and
         // blocks every name (ink-on-grey is unreadable).
@@ -463,8 +435,7 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
         if(r.selected) {
             dl->AddCircle(r.body_px, r.body_r_px + 4.0f, ccol, 0, 1.0f);
         }
-        // The dot on screen is enough: MapLabelPass picks the side and drops a name
-        // whose every slot would hang off the clipped map.
+        // MapLabelPass picks the name's side and drops it if no slot fits the map.
         if(view.contains(r.body_px.x, r.body_px.y, r.body_r_px)) {
             labels.add(r.body_px, r.body_r_px, ink, r.name, r.prio);
         }
@@ -475,9 +446,8 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
             }
         }
     }
-    // A focus with no rail never got a name from the loop above -- the star has no
-    // parent, and a body whose SOI is under 10 px is LOD-cut. The map is centred on it,
-    // so the one body the player is orbiting would be the only unlabelled thing on it.
+    // A focus with no rail (star: no parent; SOI under 10 px: LOD-cut) would be the
+    // only unlabelled thing on a map centred on it -- name it here.
     if(focus && focus->frame && !focus_rail) {
         labels.add(map.px(glm::dvec3(0.0, 0.0, 0.0)),
                    map.bodyRadiusPx(focus->radius, 4.0f),
@@ -485,17 +455,14 @@ static void drawSystemBodyOrbits(Game &g, TerrainBody *focus,
     }
 }
 
-/* Stations a map should mark: the DRIVEN buildings (#872) the Surface Map refuses
-   (a driven building has no fixed ground place). One collector feeds both map
-   windows and --map-dump, so the pinned case cannot drift from the player's view.
+/* Stations a map should mark: the DRIVEN buildings (#872) the Surface Map refuses.
    Air platforms drift with the wind: no conic, marker and name only. The returned
    reference is valid only until the next call. */
 struct MapStationMark {
     const StaticBuilding *b;
     glm::dvec3 pos;                            // the focus's frame, i.e. map space
     const std::vector<glm::dvec3> *conic;      // null for an air platform
-    double peri_r = 0.0;                       // |conic[0]|: where the sample starts,
-                                               // i.e. periapsis (0.0 with no conic)
+    double peri_r = 0.0;                       // |conic[0]|, i.e. periapsis
     double gate_r = 0.0;                       // the ring's widest radius, else |pos|
 };
 
@@ -516,8 +483,8 @@ static const std::vector<MapStationMark> &collectMapStations(TerrainBody *focus)
         /* orbMu because it is the mu tickPose integrates the pose with: the ring
            and the pose cannot be divided between two bodies. */
         if(b->orbital && b->orbMu > 0.0) {
-            /* Checked rather than asserted: this sits on a per-frame draw path with
-               no NDEBUG build, and losing one ring beats aborting mid-pan. */
+            // Checked, not asserted: per-frame draw path with no NDEBUG build;
+            // losing one ring beats aborting mid-pan.
             if(ef == focus->frame->getNonRotFrame()) {
                 const glm::dvec3 epos = ef->GetOrientRelTo(focus->frame) * b->epochPos
                                       + ef->GetPositionRelTo(focus->frame);
@@ -542,9 +509,9 @@ static void drawMapStations(Game &g, TerrainBody *focus, const OrbitMap &map,
     const ImU32 col = ImGui::GetColorU32(kStationRgba);
     int marked = 0;
     for(const MapStationMark &m : collectMapStations(focus)) {
-        /* One size gate for the ring AND the dot: at system zoom the 64 points
-           smear a hairline over the disc, and an ungated dot lands inside the
-           focus disc and its name gets dropped -- unexplained cyan specks. */
+        // One size gate for ring AND dot: at system zoom the 64 points smear a
+        // hairline, and an ungated dot lands inside the focus disc with its name
+        // dropped -- unexplained cyan specks.
         if(m.gate_r / map_scale < 4.0f) { continue; }
         ++marked;
         if(m.conic) {
@@ -555,16 +522,12 @@ static void drawMapStations(Game &g, TerrainBody *focus, const OrbitMap &map,
         dl->AddCircleFilled(px, 3.0f, col);
         labels.add(px, 3.0f, col, m.b->display_name.c_str(), kLabelStation);
     }
-    /* Counted for --map-dump so a case can pin that a map WINDOW marks stations.
-       Counts what passed the size gate, NOT what fit the viewport: pan and window
-       size are the player's. */
+    // Counted for --map-dump: what passed the size gate, NOT what fit the viewport
+    // (pan and window size are the player's).
     g.map.station_marks = marked;
     g.map.station_marks_frame = ImGui::GetFrameCount();
     g.map.station_marks_focus = focus;
 }
-
-// Sim-clock calendar formatting (fmt_cal_time / fmt_cal_compact /
-// fmt_cal_duration) lives in calendar.h.
 
 // Debris belts (JSON root "belts") as flat annuli, Tracking map only.
 static const ImVec4 kBeltCols[] = {
@@ -573,9 +536,8 @@ static const ImVec4 kBeltCols[] = {
 };
 constexpr size_t kBeltColsN = sizeof(kBeltCols) / sizeof(kBeltCols[0]);
 
-// A FLAT ring in the star's equatorial plane, so it must be sampled in world
-// space and projected -- OrbitMap::drawRing draws a screen-space circle, correct
-// only for spheres.
+// A FLAT ring in the star's equatorial plane: sample in world space and project --
+// OrbitMap::drawRing draws a screen-space circle, correct only for spheres.
 static void drawDebrisBelts(Game &g, TerrainBody *focus, const OrbitMap &map,
                             ImDrawList *dl, const MapViewRect &view,
                             double map_scale) {
@@ -591,7 +553,6 @@ static void drawDebrisBelts(Game &g, TerrainBody *focus, const OrbitMap &map,
     const glm::dvec3 u = glm::normalize(glm::cross(n, ref));
     const glm::dvec3 v = glm::cross(n, u);
     constexpr int N = 96;
-    // Reused across bands and frames.
     thread_local std::vector<ImVec2> pi, po;
     pi.reserve(N); po.reserve(N);
     for(size_t bi = 0; bi < g.sys.belts.size(); bi++) {
@@ -612,8 +573,8 @@ static void drawDebrisBelts(Game &g, TerrainBody *focus, const OrbitMap &map,
             t = std::min(t, (float)qo.y); b = std::max(b, (float)qo.y);
         }
         if(r < view.l || l > view.r || b < view.t || t > view.b) { continue; }
-        // Quad list between the two projected loops: imgui has no annulus primitive,
-        // and a mid-loop stroke would not foreshorten.
+        // Quad list between the loops: imgui has no annulus primitive, and a stroke
+        // would not foreshorten.
         const ImU32 fill = ImGui::GetColorU32(col);
         const ImVec2 uv(0.0f, 0.0f);
         dl->PrimReserve(6 * N, 6 * N);
@@ -634,7 +595,6 @@ static void drawDebrisBelts(Game &g, TerrainBody *focus, const OrbitMap &map,
     }
 }
 
-// --- Telemetry window ---
 struct TeleSeriesDef { const char *name; const char *yaxis; };
 static const TeleSeriesDef kSeries[8] = {
     {"specific orbital energy", "J/kg"},
@@ -669,8 +629,8 @@ static void draw_telemetry_cell(Game &g, int idx) {
     const char *items[kNumSeries];
     for(int i = 0; i < kNumSeries; i++) { items[i] = kSeries[i].name; }
     ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x);
-    /* All four cells use "##series": a bare --ui-click "##series" is ambiguous,
-       cases must name the window (the harness rejects it). */
+    // All four cells use "##series": a bare --ui-click path is ambiguous, so cases
+    // must name the window.
     uiCombo("##series", &g.hud.telemetry_sel[idx], items, kNumSeries);
     ImGui::PopItemWidth();
 
@@ -691,47 +651,41 @@ static void draw_telemetry_cell(Game &g, int idx) {
     }
 }
 
-/* g.hud.view is the state pass's snapshot; the imgui pass can switch ships
-   mid-pass, so later windows would read another ship's snapshot -- or zeros,
-   which sent the HUD to NaN (#235). Re-take on a stamp mismatch. */
+/* g.hud.view is the state pass's snapshot and the imgui pass can switch ships
+   mid-pass: later windows would read another ship's snapshot, or zeros (#235).
+   Re-take on a mismatch. */
 static void syncShipView(Game &g) {
     if(g.ship != nullptr && g.hud.view.ship != g.ship) { updateShipView(g); }
 }
 
-/* Rough ascent price (#615): orbital speed plus ~1.7x of losses, measured on
-   Moho. A veto, not a bill: it SHRINKS as the ask grows, so the window's SoI
-   guard is what stops an absurd ask reading as affordable. Priced from the
-   pad -- never shown over a ship already in orbit (#661). */
+/* Rough ascent price (#615): orbital speed plus ~1.7x of losses. A veto, not a
+   bill: it SHRINKS as the ask grows, so the SoI guard is what stops an absurd ask
+   reading as affordable. Priced from the pad; never shown over a ship in orbit. */
 static double ascentDvNeed(const TerrainBody &b, double apo_asl) {
     return 1.7 * std::sqrt(b.mu / (b.seaLevelRadius() + std::max(apo_asl, 0.0)));
 }
 
-/* How far above the measured terrain an ask must sit to be armable (#614): the
-   law flies a pitch schedule, not terrain-following. `surface.max_height` says
-   nothing about pads, buildings, or where a pad's DECK lands (generated terrain
-   sampled at the pad's dir, not surveyed). The margin stands in for all of it;
-   test_buildings prints each shipped pad's deck as [padalt]. */
+/* How far above measured terrain an ask must sit to be armable (#614): the law flies
+   a pitch schedule, not terrain-following, and surface.max_height says nothing about
+   pads or where a pad's deck lands. The margin stands in for all of it. */
 static constexpr double kGuidanceTerrainMargin = 500.0;
 
-/* What the Guidance window can arm, in the order its "type" combo lists them
-   (#612). Keep the enum and kGuidanceTypeItems in the same order -- imgui hands
-   back an index into that string. Only Ascent has a law today. */
+/* Guidance types, in the order the "type" combo lists them (#612): keep the enum and
+   kGuidanceTypeItems in the same order -- imgui hands back an index into that string. */
 enum GuidanceType { kGuideAscent, kGuideDescent, kGuideTransfer };
 static const char *kGuidanceTypeItems = "Ascent\0Descent\0Transfer\0";
-/* Adding a law is a three-place edit (enum, item list, Go branch) and only the
-   last fails to compile by itself; this catches the other two. */
+// Adding a law edits three places and only the Go branch fails to compile alone;
+// this catches the other two.
 static_assert(kGuideTransfer == 2, "add the new GuidanceType to kGuidanceTypeItems");
 
-/* Rows every Guidance section reserves, in framed rows not pixels: the window
-   content-fits, so a variable section would move the buttons under the player
-   (#612). Rows not pixels because ui_scale and DPI grow rows -- a pixel reserve
-   stops applying on a scaled display. */
+/* Rows every Guidance section reserves, in framed rows not pixels: a variable section
+   would move the buttons under the player (#612), and a pixel reserve stops applying
+   on a scaled display. */
 static constexpr float kGuidanceSectionRows = 4.0f;
 
-/* The Guidance window (#612). Drawn just after the Autopilot window that owns
-   its checkbox: the layout anchors on that one. The combo picks what to arm
-   NEXT (the flying law knows its own kind), and the fields edit ascent_ask,
-   which a flying law does NOT read -- it holds its own copy. */
+/* The Guidance window (#612), drawn just after the Autopilot window that owns its
+   checkbox. The combo picks what to arm NEXT (a flying law knows its own kind), and
+   the fields edit ascent_ask, which a flying law does NOT read -- it holds its own. */
 static void drawGuidanceWindow(Game &g) {
     drawWin(g, W_Guidance, [&] {
         AscentAsk &ask = g.ascent_ask;
@@ -747,21 +701,19 @@ static void drawGuidanceWindow(Game &g) {
         auto refuse = [&](bool bad, const std::string &why) {
             if(!bad) { return; }
             blocked = true;
-            /* Printed only when no mission flies: these fields are then the NEXT
-               mission's settings, and a red line would read as a verdict on the
-               flight in progress. */
+            // Printed only when no mission flies: a red line would read as a verdict
+            // on the flight in progress.
             if(!flying) { ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", why.c_str()); }
         };
-        /* One mission at a time: all three types steer aim and throttle, so a
-           second Go would fight the first (guidance.h). Gates Go only, never
-           Cancel -- greying Cancel would leave no way to stop a mission. Drawn
-           inside the padded section so arming does not move the buttons. */
+        // One mission at a time: all three types steer aim and throttle, so a second
+        // Go would fight the first. Gates Go only, never Cancel -- greying Cancel
+        // would leave no way to stop a mission.
         auto oneMission = [&] {
             if(!flying) { return; }
             blocked = true;
             ImGui::TextDisabled("one mission at a time -- Cancel it first");
         };
-        /* One section at a time, each padded to the same row budget (#612). */
+        // One section at a time, each padded to the same row budget (#612).
         auto section = [&](auto &&body) {
             const float want = kGuidanceSectionRows
                              * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
@@ -773,8 +725,8 @@ static void drawGuidanceWindow(Game &g) {
 
         section([&] {
             if(type != kGuideAscent) {
-                /* A section with no law yet greys Go and says so, rather than
-                   showing fields that would do nothing (#612). */
+                // No law yet: grey Go and say so rather than show fields that would
+                // do nothing (#612).
                 blocked = true;
                 ImGui::TextDisabled(type == kGuideDescent
                     ? "no descent law yet: nothing lands from here"
@@ -782,10 +734,9 @@ static void drawGuidanceWindow(Game &g) {
                 oneMission();   // still says so under a type with no law: Cancel is shared
                 return;
             }
-            /* Fields are in km (the player's scale); AscentAsk stays in metres --
-               widgets read a local and write back. The format is load-bearing:
-               InputScalar with no step buttons applies its buffer on ANY deactivation
-               and scans "%lf", so "%.0f" would silently round the ask. */
+            // Fields are in km (the player's scale); AscentAsk stays in metres. The
+            // format is load-bearing: InputScalar applies its buffer on ANY
+            // deactivation and scans "%lf", so "%.0f" would silently round the ask.
             double peri_km = ask.peri_asl / 1000.0;
             double apo_km = ask.apo_asl / 1000.0;
             ImGui::PushItemWidth(96.0f);
@@ -796,48 +747,43 @@ static void drawGuidanceWindow(Game &g) {
             if(ImGui::InputDouble("ApA (km)", &apo_km, 0.0, 0.0, "%.1f")) {
                 ask.apo_asl = apo_km * 1000.0;
             }
-            /* Whether a plane was asked is a checkbox, not a magic field value:
-               inclination is 0..180 deg, so no value means "none" (#610). Off keeps
-               the field drawn greyed so the frame does not change size. */
+            // Whether a plane was asked is a checkbox, not a magic field value:
+            // inclination is 0..180 deg, so no value means "none" (#610). Off keeps
+            // the field greyed so the frame does not change size.
             ImGui::Checkbox("plane", &ask.ask_inc);
             ImGui::SameLine();
             ImGui::BeginDisabled(!ask.ask_inc);
             ImGui::InputDouble("Inc (deg)", &ask.inc_deg, 0.0, 0.0, "%.1f");
             ImGui::EndDisabled();
             ImGui::PopItemWidth();
-            // InputDouble has no range of its own, and --ascent refuses an
-            // inclination outside this one: the window must not say otherwise. glm
-            // passes a NaN straight through, so the range refusal below still bites.
+            // InputDouble has no range of its own; --ascent refuses inclinations
+            // outside this one, and glm passes NaN through so the refusal below bites.
             ask.inc_deg = glm::clamp(ask.inc_deg, 0.0, 180.0);
 
             const bool in_sky = b != nullptr && b->frame != nullptr;
-            /* #948: the staged plan, not getDeltaV() -- the same model the VAB's
-               table runs. Two different "delta-v" figures for one hull told the
-               player an ask was unaffordable by a figure they were not shown. */
+            // #948: the staged plan, not getDeltaV() -- the same model the VAB's table
+            // runs. Two "delta-v" figures for one hull read as contradictory.
             const double dv = ship->stagedDeltaV();
             const double need = in_sky ? ascentDvNeed(*b, ask.apo_asl) : 0.0;
             if(in_sky) {
-                // The row is the readout; the pad-priced estimate is not shown
-                // mid-flight, where it reads as a bill and is wrong. The estimate
-                // still refuses: see the ask guards below (#661).
+                // The row is the readout; the pad-priced estimate reads as a bill
+                // mid-flight and is wrong there. It still refuses (#661).
                 snprintf(v, sizeof v, "%.0f", dv);
                 ImGui::Text("delta-v: %s m/s", v);
             }
-            /* The ask guards stand between a typed value and AscentLaw's ordering
-               assert, which aborts in every build (no NDEBUG). InputDouble filters
-               nothing: the buffer is scanned with %lf, which parses "nan" and
-               "inf", so a typed word is a reachable state. */
+            // The ask guards stand between a typed value and AscentLaw's ordering
+            // assert, which aborts in every build. InputDouble filters nothing: %lf
+            // parses "nan" and "inf", so a typed word is a reachable state.
             if(!in_sky) {
                 refuse(true, "this ship is not inside a body's sky to fly from");
             } else {
-                /* Every comparison here is written so a NaN fails CLOSED, and the
-                   inclination field is range-tested as well as clamped. */
+                // Every comparison here is written so a NaN fails CLOSED, and the
+                // inclination field is range-tested as well as clamped.
                 refuse(!(ask.peri_asl > 0.0), "periapsis must be above the datum");
                 refuse(!(ask.apo_asl >= ask.peri_asl),
                        "apoapsis must be at or above periapsis: the climb needs a ceiling");
-                /* The ceiling the delta-v line can never supply: that estimate gets
-                   CHEAPER as the ask grows. Past the SoI there is no mission to fly
-                   -- the law steers inside one body's frame. */
+                // The ceiling the delta-v line can never supply (that estimate gets
+                // CHEAPER as the ask grows); past the SoI there is no mission to fly.
                 const double soi_asl = b->frame->soi - b->seaLevelRadius();
                 refuse(!(ask.apo_asl < soi_asl),
                        "apoapsis is past this body's sky (SoI "
@@ -856,8 +802,8 @@ static void drawGuidanceWindow(Game &g) {
             oneMission();
         });
 
-        /* One pair of buttons for every type: they act on the mission, not the
-           selection, so switching type cannot strand a flying mission. */
+        // One pair of buttons for every type: they act on the mission, not the
+        // selection, so switching type cannot strand a flying mission.
         ImGui::BeginDisabled(blocked);
         if(ImGui::Button("Go")) {
             switch(type) {
@@ -874,10 +820,9 @@ static void drawGuidanceWindow(Game &g) {
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        /* Cancel means "give the hull back", so it is for a mission that still
-           holds the hull. Greyed after a verdict: the law has already let go,
-           and calling releaseAscent on a finished mission would close a throttle
-           lever the player set themselves since. */
+        // Cancel means "give the hull back", so it is for a mission that still holds
+        // the hull; calling releaseAscent on a finished mission would close a throttle
+        // lever the player set themselves since.
         ImGui::BeginDisabled(!(g.ascent && g.ascent->active()));
         if(ImGui::Button("Cancel")) {
             g.cancelAscent();
@@ -885,19 +830,17 @@ static void drawGuidanceWindow(Game &g) {
         }
         ImGui::EndDisabled();
 
-        /* What a mission is doing, in the same four rows whatever happens: the
-           window sizes itself to its content when it first opens, so rows that
-           come and go move the frame under the player (playtest note). Anything
-           that does not apply prints '-'. */
+        // The same four rows whatever happens: the window sizes itself to its content
+        // when it first opens, so rows that come and go move the frame under the
+        // player. Anything that does not apply prints '-'.
         ImGui::Separator();
         auto num = [](char *buf, size_t n, const char *fmt, double x) -> const char * {
             snprintf(buf, n, fmt, x);
             return buf;
         };
         const AscentLaw *law = g.ascent ? &*g.ascent : nullptr;
-        /* The law speaks for one hull, and it may not be the one being viewed
-           (#610 review): the apsides are altitudes over ITS body's datum, so
-           every number below is this-hull-or-dash. */
+        // The law may speak for another hull (#610): apsides are altitudes over ITS
+        // body's datum, so every number below is this-hull-or-dash.
         const bool here = law != nullptr && g.ascent_ship == ship && b != nullptr;
         ImGui::Text("status: %s%s", law ? law->phaseName() : "-",
                     law && !here ? " (another ship)" : "");
@@ -917,12 +860,12 @@ static void drawGuidanceWindow(Game &g) {
     });
 }
 
-/* Which way a wind row points: air velocity is GROUND-relative (#688), so "east"
-   is the way the air crosses the ground, not the way a hull feels it. Octant names
-   over a signed pair on purpose (#717): "east -32" makes the reader do a flip. */
+/* Which way a wind row points: air velocity is GROUND-relative (#688), so "east" is
+   the way the air crosses the ground, not the way a hull feels it. Octant names over
+   a signed pair on purpose (#717): "east -32" makes the reader do a flip. */
 static const char *windToward(double east, double north) {
-    /* Calm, in the same decimal place every caller prints to: a wind of 0.04 m/s prints
-       "0.0 m/s east", which is a zero wearing a direction the file never gave (#727). */
+    // Calm at the decimal place callers print to: a wind of 0.04 m/s would otherwise
+    // print "0.0 m/s east" -- a zero wearing a direction (#727).
     if(std::hypot(east, north) < 0.05) { return "calm"; }
     static const char *const kNames[] = {"east", "north-east", "north", "north-west",
                                          "west", "south-west", "south", "south-east"};
@@ -931,9 +874,8 @@ static const char *windToward(double east, double north) {
 }
 
 /* What KIND of ground a site row names (#1282): the RUNWAY flag decides whether a
-   spawned hull can roll off the deck, and a bare name does not say. nullptr for
-   driven sites (they read as themselves). Display text ONLY -- row identity stays
-   the plain display_name that selectors and saves match on. */
+   spawned hull can roll off the deck, and a bare name does not say. Display text
+   ONLY -- row identity stays the plain display_name selectors and saves match on. */
 static const char *siteKindTag(const StaticBuilding &p) {
     if(p.driven()) { return nullptr; }
     return p.isRunway() ? "runway" : "pad";
@@ -964,9 +906,8 @@ void drawUIReadouts(Game &g) {
     float &ui_scale = g.ui_scale;
     float &sfx_volume = g.sfx_volume;
     float &music_volume = g.music_volume;
-    // The DPI slider edits this; "Apply DPI" commits it to ui_scale. It is
-    // seeded from ui_scale every time the Settings window opens (see below), so
-    // the draft can never be a number the game is not running (#116).
+    // The DPI slider edits this; "Apply DPI" commits it to ui_scale. Seeded from
+    // ui_scale on every Settings open so the draft is never a stale number (#116).
     static float dpi_pending = 1.0f;
     // The Settings window writes these; the 3D pass (render.cpp) reads.
     bool &physics_debug_drawing = g.physics_debug_drawing;
@@ -985,10 +926,9 @@ void drawUIReadouts(Game &g) {
     syncShipView(g);
     ShipView &view = g.hud.view;
     glm::dvec3 &pos = view.pos;
-    /* The conic's velocity in this frame: the DEBUG window prints it beside the
-       orbital speed and energy, all three of which come from the same state. In
-       the rotating surface frame view.vel is the ground-relative one and matches
-       none of them. */
+    // The conic's velocity in this frame: DEBUG prints it beside orbital speed and
+    // energy, all from the same state. In the rotating surface frame view.vel is
+    // ground-relative and matches none of them.
     glm::dvec3 &marker_vel = view.marker_vel;
     OrbitElements &o = view.o;
     double &distance = view.distance;
@@ -1048,9 +988,8 @@ void drawUIReadouts(Game &g) {
         }
     });
 
-    /* Window list: straight from the uiwins.cpp table, so it can never offer a
-       toggle for a window not drawn here. inList=false entries are toggled from
-       their parent; Root/Chrome are not rows. */
+    // Window list straight from the uiwins.cpp table, so it can never offer a toggle
+    // for a window not drawn here. inList=false entries are toggled from their parent.
     drawWin(g, W_Windows, [&] {
         ImGui::Spacing();
         const WinSet &set = curScene(g).wins;
@@ -1067,15 +1006,14 @@ void drawUIReadouts(Game &g) {
 
     // Settings: the render/physics debug toggles.
     drawWin(g, W_Settings, [&] {
-        /* Seeded per window visit, not once: loading ui_scale 2.0 must open the
-           slider at 2.00x with "Apply DPI" greyed, not offer to write 1.0 over
-           the saved setting (#116). */
+        // Seeded per window visit, not once: loading ui_scale 2.0 must open the slider
+        // at 2.00x, not offer to write 1.0 over the saved setting (#116).
         if(ImGui::IsWindowAppearing()) { dpi_pending = ui_scale; }
         {
             static const char *const mode_names[] =
                 {"windowed", "borderless", "fullscreen", "exclusive"};
-            /* displayModes() mallocs, dedups (O(n^2)) and sorts the whole array: refresh at
-               ~1 Hz while the window is open, not per frame. */
+            // displayModes() is O(n^2): refresh at ~1 Hz while the window is open,
+            // not per frame.
             static const double kModeRefreshSec = 1.0;
             static double nextModeRefresh = 0.0;
             static std::vector<Resolution> modes;
@@ -1164,9 +1102,8 @@ void drawUIReadouts(Game &g) {
                                 "none\0" "2x\0" "4x\0" "8x\0")) {
                     args.msaa_samples = aa_values[sel];
                     g.display.setMsaaSamples(args.msaa_samples);
-                    // Report the grant, not the request: a driver that clamps
-                    // 8x to 4x (or refuses the multisampled float depth) would
-                    // otherwise leave the menu claiming something is on.
+                    // Report the grant, not the request: a driver that clamps 8x to
+                    // 4x would otherwise leave the menu claiming something is on.
                     const int granted = g.display.grantedMsaaSamples();
                     if(granted == args.msaa_samples) {
                         g.toast("Antialiasing: %s", aa_names[sel]);
@@ -1182,10 +1119,8 @@ void drawUIReadouts(Game &g) {
         ImGui::Checkbox("World draw", &world_drawing);
         ImGui::Checkbox("Starfield", &draw_starfield);
         ImGui::Checkbox("Reference circles", &draw_ref_circles);
-        // render.cpp drawOrbitPlane: the orbit plane (cyan), the orbit map's
-        // reference plane (yellow) and a tick where they cross (white), so Inc
-        // reads as an angle and the plane-change burn direction is on screen.
-        // F3 (Slot::ToggleOrbitPlane) mirrors this from anywhere, mid-burn.
+        // Orbit plane (cyan), map reference plane (yellow), cross tick (white): Inc
+        // reads as an angle. F3 mirrors this from anywhere, mid-burn.
         ImGui::Checkbox("Orbital plane", &draw_orbit_plane);
         // Prototype (render.cpp skyGain): how far stars fade while the sun is in view
         // and the camera is in sunlight.
@@ -1250,9 +1185,8 @@ void drawUIReadouts(Game &g) {
         if(ImGui::Button("Apply DPI")) {
             ui_scale = dpi_pending;
             g.apply_ui_style();
-            // TODO(dpi): windows don't re-fit / re-place at the new scale. A relayout attempt
-            // refit them, but the first pass used the PREVIOUS size's font advances; suspect the
-            // imgui 1.92 per-size font bakes (ImFont::GetFontBaked).
+            // Known issue: windows don't re-fit at the new scale; a relayout attempt's
+            // first pass uses the PREVIOUS size's font advances (suspect imgui font bakes).
         }
         ImGui::EndDisabled();
         if(ImGui::SliderFloat("FOV", &args.camFovDeg, 10.0f, 120.0f, "%.0f°")) {
@@ -1262,10 +1196,9 @@ void drawUIReadouts(Game &g) {
         // #1069: this slider is the PERSISTED figure; in flight the wheel only
         // nudges the frustum for that flight (scene.cpp flightExit restores it).
         ImGui::TextDisabled("In flight: scroll (free/first cam) or Alt+scroll nudges FOV\nfor that flight only; leaving Flight restores this. (Alt\nalso drops RCS authority to a third while it is\nheld, #1164 -- the keys keep working, gentler.)");
-        // Terrain LOD: a patch subdivides while it projects wider than args.terrain_px
-        // [real screen px]. The budget is per patch, so a low value explodes the
-        // patch count and the async builder never reaches max_depth -- where the
-        // collision meshes live (terrain.cpp).
+        // Terrain LOD: a patch subdivides while it projects wider than args.terrain_px.
+        // The budget is per patch, so a low value explodes the patch count and the
+        // async builder never reaches max_depth -- where the collision meshes live.
         {
             constexpr int terrain_px_table[] = { 1024, 512, 256, 128 };
             constexpr int nlevels = 4;
@@ -1288,14 +1221,12 @@ void drawUIReadouts(Game &g) {
         // Controls: invert a manual attitude axis away from the default (see tick.cpp).
         ImGui::Separator();
         ImGui::Text("Controls");
-        /* Who gets an axis when a held key and a latched autopilot law both ask
-           for it (#421); applies to every ship. The item order IS the enum order
-           (sas_policy.h asserts). No key names in labels: the Controls window
-           prints every binding, so a label here is a second place to keep true. */
+        // Which ask wins an axis when a held key and a latched law both want it (#421).
+        // Item order IS the enum order (sas_policy.h asserts). No key names in labels:
+        // the Controls window prints every binding -- a second place to keep true.
         int sas = (int)g.sas_policy;
-        // uiCombo, not ImGui::Combo: imgui never reports a combo's label to the
-        // test-engine hooks, so a raw one has no name in the click registry and
-        // --ui-click cannot reach it (uiinput.cpp).
+        // uiCombo, not ImGui::Combo: imgui never reports a combo's label to the test
+        // hooks, so a raw one is unreachable by --ui-click (uiinput.cpp).
         if(uiCombo("SAS mode", &sas,
                    "Steering owns the axis\0SAS keeps its ask\0")) {
             g.sas_policy = (sas == SasKeepsAsk) ? SasKeepsAsk : SasStickOwnsAxis;
@@ -1316,9 +1247,9 @@ void drawUIReadouts(Game &g) {
         }
     });
 
-    // Target selection + transfer planner: parent->child transfers (with
-    // capture) and same-body intercepts. The solution is computed in the 3D
-    // pass, so this window is readout + inputs only.
+    // Target selection + transfer planner: parent->child transfers (with capture)
+    // and same-body intercepts. The solution is computed in the 3D pass; this
+    // window is readout + inputs only.
     drawWin(g, W_Target, [&] {
         if(xferTargets.empty()) {
             ImGui::Text("No transfer targets: no child bodies, stations or ships here.");
@@ -1326,9 +1257,8 @@ void drawUIReadouts(Game &g) {
         }
         const TransferPlanner::XferTarget *sel = xferTarget();
         const char *cur = (sel != nullptr) ? sel->name : "none";
-        /* HeightLarge, not the default: imgui's regular combo popup is eight rows
-           tall and the target list is bodies + vessels + every building, so the
-           default silently hides the bottom -- stations sort last (#1275). */
+        // HeightLarge: imgui's default combo popup is eight rows, and this list is
+        // bodies + vessels + every building, so the bottom hides silently (#1275).
         if(uiBeginCombo("Target", cur, ImGuiComboFlags_HeightLarge)) {
             // "none" is a real entry so the target can be cleared from here.
             if(ImGui::Selectable("none", sel == nullptr)) {
@@ -1338,10 +1268,9 @@ void drawUIReadouts(Game &g) {
                 // PushID: a body, a vessel and a station can share a name, and
                 // imgui needs an id or the second row steals the first's.
                 ImGui::PushID(i);
-                /* A GROUND row says what kind of place it is (#1282) -- the same tag the
-                   VAB picker and the surface map use, so one vocabulary covers "which of
-                   these is a strip" wherever the player asks. The name the planner matches
-                   on stays undecorated. */
+                // A GROUND row says what kind of place it is (#1282) -- the same tag the
+                // VAB picker and surface map use. The name the planner matches on stays
+                // undecorated.
                 std::string ground;
                 if(xferTargets[i].site != nullptr) {
                     ground = siteRowLabel(*xferTargets[i].site);
@@ -1349,8 +1278,7 @@ void drawUIReadouts(Game &g) {
                 if(ImGui::Selectable(ground.empty() ? xferTargets[i].name
                                                     : ground.c_str(),
                                      planner.isTarget(xferTargets[i]))) {
-                    // Identity AND kind: a body, a vessel and a station can
-                    // share a name.
+                    // Identity AND kind: names can repeat across kinds.
                     planner.selectTarget(xferTargets[i].name,
                                          xferTargets[i].kind());
                 }
@@ -1358,16 +1286,9 @@ void drawUIReadouts(Game &g) {
             }
             ImGui::EndCombo();
         }
-        /* Four checkboxes, one row, in the order they act (#1253). Docking/HSI/
-           Porkchop read this window's selection, so their toggles live here:
-           one home for a switch. They re-read winOpen/setWinOpen every frame,
-           so a checkbox can never disagree with its window. */
-        /* A target is worth selecting even with no plan: its orbit is on the
-           map. Off means nothing solves, so the HUD burn marker, the map arc
-           and everything below go quiet together. Turning it off drops an armed
-           porkchop plan -- the countdown needs a live solution; "Send best"
-           turns planning back on. It rides above the "no target yet" return
-           because it is a mode. */
+        // Four checkboxes, one row, in the order they act (#1253); the windows they toggle
+        // re-read winOpen every frame, so a checkbox can never disagree with its window.
+        // Compute-transfer is a mode -- on with no plan; off drops an armed porkchop plan.
         if(ImGui::Checkbox("Compute transfer", &xfer_compute) && !xfer_compute) {
             planner.clearPorkchopPlan();
         }
@@ -1390,9 +1311,8 @@ void drawUIReadouts(Game &g) {
            changed the selection, and the row it names is this frame's. */
         const TransferPlanner::XferTarget *t = xferTarget();
         if(t == nullptr) { return; }
-        /* A GROUND row (#1243) is picked to be flown AT, not planned to, and its
-           answer does not depend on the Compute transfer box. What a ground row
-           is for is drawn in the HSI window. */
+        // A GROUND row (#1243) is picked to be flown AT, not planned to; its answer
+        // does not depend on the Compute transfer box.
         if(!t->plannable()) { return; }
         if(!xfer_compute) {
             /* Not a bare return: the window must say WHY there is no plan, and
@@ -1400,9 +1320,8 @@ void drawUIReadouts(Game &g) {
             uiTextDisabled("no plan: turn on Compute transfer above");
             return;
         }
-        /* Only a BODY has a capture leg. A vessel and an orbital station are
-           both state pairs about the focus body, so the plan ends at a
-           rendezvous with no second burn (#873). */
+        // Only a BODY has a capture leg: a vessel or orbital station is a state pair
+        // about the focus body, so the plan ends at a rendezvous (#873).
         const bool can_capture = t->body != nullptr;
         if(!can_capture) {
             ImGui::TextDisabled("%s target: intercept only, no capture burn",
@@ -1433,17 +1352,16 @@ void drawUIReadouts(Game &g) {
         }
         if(ImGui::Checkbox("Auto ToF (min dv)", &xfer_auto) && !xfer_auto
            && xfer.valid) {
-            // Seed manual mode from what auto just recommended; the stored
-            // default (1 h) solves for no planet.
+            // Seed manual mode from what auto recommended; the stored default
+            // (1 h) solves for no planet.
             xfer_tof_log = (float)std::log10(xfer.sol.tof);
         }
         if(!xfer_auto) {
             // The human ToF rides on the slider row: the solution block below
             // already prints a ToF line; a second row read as two answers.
-            /* The band is the target's own ToF range and must NOT follow the
-               current value: imgui maps the pointer to an absolute fraction of
-               the band every held frame, so a band whose end IS the value decays
-               toward the floor while held. Ceiling is transferplanner.h's own. */
+            // The band is the target's own ToF range and must NOT follow the current
+            // value: imgui maps the pointer to an absolute fraction of the band every
+            // held frame, so a band whose end IS the value decays while held.
             ImGui::PushItemWidth(150.0f);
             ImGui::SliderFloat("log10(ToF s)", &xfer_tof_log,
                                1.7782f,   // log10(60 s)
@@ -1455,10 +1373,9 @@ void drawUIReadouts(Game &g) {
                                                tof_s, sizeof tof_s));
             ImGui::PopItemWidth();
         }
-        /* Pair on the target's IDENTITY, not on valid alone: xfer.valid outlives
-           a combo change by a frame, and skipping this shows the old target's
-           numbers under the new label (#405). The SUBJECT is half of the
-           identity too (#809) -- a plan is a pair of states. */
+        // Pair on the target's IDENTITY, not on valid alone: xfer.valid outlives a
+        // combo change by a frame, so skipping this shows the old target's numbers
+        // under the new label (#405). The SUBJECT is half of the identity too (#809).
         if(!xfer.valid || xfer.target != planner.xfer_sel || xfer.subject != g.ship) {
             ImGui::Text("No transfer solution for this target / ToF.");
             return;
@@ -1467,9 +1384,8 @@ void drawUIReadouts(Game &g) {
         char dist_s[32], time_s[40];
         ImGui::Text("dv depart:  %08.1f m/s", sol.dv_departure);
         if(can_capture) {
-            /* sol.r_cap is a capture periapsis RADIUS, so the readout subtracts
-               the TARGET's sea level (#405). Body-only: a station has no sea
-               level and no capture shell. */
+            // sol.r_cap is a capture periapsis RADIUS, so the readout subtracts the
+            // TARGET's sea level (#405). Body-only: a station has no sea level.
             assert(t->body != nullptr && sol.r_cap > 0.0);
             ImGui::Text("dv capture: %08.1f m/s @ %s", sol.dv_capture,
                         fmt_dist(sol.r_cap - t->body->seaLevelRadius(),
@@ -1480,9 +1396,8 @@ void drawUIReadouts(Game &g) {
             }
         }
         ImGui::Text("total dv:   %08.1f m/s", sol.total_dv);
-        // The revolution count rides on the ToF line because that is the
-        // number it explains: a ToF that looks absurd next to the target's
-        // own orbit is a phasing leg, not a bug (#136).
+        // The revolution count rides on the ToF line because that is the number it
+        // explains: an absurd ToF is a phasing leg, not a bug (#136).
         ImGui::Text("ToF:        %s (revolutions: %d)",
                     fmt_time(sol.tof, time_s, sizeof time_s), sol.revolutions);
         ImGui::Text("v_inf:      %08.1f m/s", sol.v_inf);
@@ -1512,8 +1427,8 @@ void drawUIReadouts(Game &g) {
         }
         const char *tn = t->name;
 
-        // The grid sweep runs on the background worker (g.jobs), so this is a one-shot
-        // button, not a per-frame re-sweep.
+        // The grid sweep runs on the background worker (g.jobs): a one-shot button,
+        // not a per-frame re-sweep.
         const bool pc_busy = planner.pc_in_flight > 0;
         if(pc_busy) { ImGui::BeginDisabled(); }
         if(ImGui::Button("Compute  (P)")) {
@@ -1554,9 +1469,8 @@ void drawUIReadouts(Game &g) {
             planner.pcDepHi = pc.valid ? (float)pc.t_dep_hi : (float)period;
         }
         if(planner.pcCustomDep) {
-            // The slider prints the raw seconds (drag with it, ctrl+click to
-            // type); the human time goes beside it, since 1.8e+08 s means
-            // nothing to anyone planning a launch.
+            // The slider prints raw seconds; the human time goes beside it, since
+            // 1.8e+08 s means nothing to anyone planning a launch.
             ImGui::PushItemWidth(150.0f);
             ImGui::SliderFloat("start (dep)", &planner.pcDepLo, 0.0f,
                                dep_max, "%.3g s");
@@ -1672,8 +1586,6 @@ void drawUIReadouts(Game &g) {
             }
             tex_rev = rev;
         }
-        // The fill indexes total_dv as w x h and the Image derefs the texture: both must
-        // match the grid on screen.
         assert(pc.total_dv.size() == (size_t)w * h && pc_tex
                && tex_w == w && tex_h == h);
         // The color bar: a 1 x 64 viridis strip, lo at the bottom.
@@ -1694,10 +1606,9 @@ void drawUIReadouts(Game &g) {
         const ImVec2 img_tl = ImGui::GetCursorScreenPos();
         ImGui::Image((ImTextureID)(std::intptr_t)pc_tex->id,
                      ImVec2(img_sz, img_sz), ImVec2(0, 1), ImVec2(1, 0));
-        /* Overlays. Data -> pixel: x is delay from the grid's POST instant
-           (pc_computed_at), y is ToF, and the flipped uv pair puts tof_lo at the
-           BOTTOM. Both spans are guarded: the sliders can be dragged flat
-           (lo == hi), which would divide by zero. */
+        // Overlays. Data -> pixel: x is delay from the grid's POST instant
+        // (pc_computed_at), y is ToF; the flipped uv pair puts tof_lo at the BOTTOM.
+        // Both spans are guarded: the sliders can be dragged flat (lo == hi).
         const double dep_span = pc.t_dep_hi - pc.t_dep_lo;
         const double tof_span = pc.tof_hi - pc.tof_lo;
         if(dep_span > 0.0 && tof_span > 0.0) {
@@ -1752,7 +1663,6 @@ void drawUIReadouts(Game &g) {
             }
         }
         ImGui::SameLine();
-        // Colorbar: hi at the top, lo at the bottom, labels aligned to the bar.
         ImGui::BeginGroup();
             ImGui::Text("%.0f", hi);
             ImGui::Image((ImTextureID)(std::intptr_t)bar_tex->id,
@@ -1771,14 +1681,11 @@ void drawUIReadouts(Game &g) {
         ImGui::TextDisabled("bar: dv in m/s (top = max)   gray: no solution");
     });
 
-    /* Surface Map: the chosen body's surface as an equirectangular 2-D map with the
-       ship's position + orbit overlaid. The pixel buffer is computed on demand on the
-       background worker and cached. */
+    // Surface Map: the chosen body's surface as an equirectangular 2-D map with the
+    // ship's position + orbit overlaid; pixels computed on demand on a worker, cached.
     drawWin(g, W_SurfaceMap, [&] {
         // Body to map: item 0 = "active ship's body" (surfmap.body == nullptr, the
-        // map follows the ship). The list is rebuilt every frame, so the vector and
-        // the item-0 label are static: sm_items never outlives the bytes it points
-        // at. (Whether a 659-row combo is a usable widget: #797.)
+        // map follows the ship).
         static std::vector<const char *> sm_items;
         static char sm_active[160];
         if(ship && ship->m_parent) {
@@ -1808,16 +1715,14 @@ void drawUIReadouts(Game &g) {
             return;
         }
 
-        // Pan/zoom view of the map (the orbital map's idiom): sm_scale = 1 fits the
-        // viewport, >1 zooms in; sm_pan offsets the image's top-left from the
-        // viewport's. Persists across body switches; Reset view clears it.
+        // Pan/zoom view: sm_scale = 1 fits the viewport, >1 zooms in; sm_pan offsets
+        // the image's top-left. Persists across body switches; Reset view clears it.
         static ImVec2 sm_pan = ImVec2(0.0f, 0.0f);
         static float sm_scale = 1.0f;
 
-        // Auto-compute when there is no map yet, it was computed for a different body, or
-        // it is the wrong PICTURE: px holds one base at a time, so a map-type change re-bakes
-        // rather than relabelling the previous type's pixels (#745).
-        // Not mid-sweep: the last one lands for the body it was posted for.
+        // Auto-compute when there is no map, a different body's map, or the wrong
+        // PICTURE: px holds one base at a time, so a type change re-bakes rather than
+        // relabelling (#745). Not mid-sweep: the last one lands for its posted body.
         if(g.surfmap.in_flight == 0 &&
            (!g.surfmap.valid || g.surfmap.body_name != sm_body->name
             || g.surfmap.baked_type != g.surfmap.map_type
@@ -1839,17 +1744,15 @@ void drawUIReadouts(Game &g) {
             sm_scale = 1.0f;
         }
         ImGui::SameLine();
-        /* Which picture (#745): both choosers read the table in surfmap.h, so a new
-           map type is one row there and no new widget here. Changing the type
-           re-bakes -- the base is one buffer -- so it is disabled mid-sweep like
-           Refresh, and the level follows the type's first level. */
+        // Which picture (#745): both choosers read the table in surfmap.h, so a new
+        // map type is one row there and no new widget here. Changing the type
+        // re-bakes, so it is disabled mid-sweep like Refresh.
         static const char *sm_types[kMapTypeCount];
         for(int i = 0; i < kMapTypeCount; i++) { sm_types[i] = kSurfMapTypes[i].name; }
         if(sm_busy) { ImGui::BeginDisabled(); }
-        /* Narrow on purpose: the window's default item width is the whole content
-           region, at which the map type cannot share a line with Refresh/Reset.
-           The level stays a COMBO even with one option -- a label would be a
-           second kind of widget in a space built for one. */
+        // Narrow on purpose: the default item width is the whole content region, at
+        // which the map type cannot share a line with Refresh/Reset. The level stays
+        // a COMBO even with one option -- a label would be a second widget kind here.
         ImGui::PushItemWidth(126.0f);
         int sm_type = g.surfmap.map_type;
         if(uiCombo("Map", &sm_type, sm_types, kMapTypeCount)) {
@@ -1877,17 +1780,15 @@ void drawUIReadouts(Game &g) {
         ImGui::PopItemWidth();
         if(sm_busy) { ImGui::EndDisabled(); }
         // Overlay-only: the terminator is pre-baked as a separate texture, so toggling
-        // is a free show/hide -- no re-bake, no disable mid-sweep. It reads over any
-        // base, including a temperature map (#745).
+        // is a free show/hide -- no re-bake, no disable mid-sweep (#745).
         bool shade = g.surfmap.shade;
         if(ImGui::Checkbox("Sun shading", &shade)) { g.surfmap.shade = shade; }
         ImGui::SameLine();
         // Overlay-only: no re-bake, so no need to disable it mid-sweep.
         bool sml = g.surfmap.site_labels;
         if(ImGui::Checkbox("Site labels", &sml)) { g.surfmap.site_labels = sml; }
-        /* The map is a SNAPSHOT (#746): nothing redraws it while the sim runs, and a
-           frozen temperature field reads like stopped weather. Print the bake instant,
-           also while a fresh bake is in flight. Same number --surfmap-log prints as t=. */
+        // The map is a SNAPSHOT (#746): nothing redraws it while the sim runs, so a
+        // frozen temperature field reads like stopped weather -- print the bake instant.
         if(g.surfmap.valid) {
             ImGui::SameLine();
             uiTextDisabled("   baked t=%.1fs", g.surfmap.baked_t);
@@ -1944,10 +1845,9 @@ void drawUIReadouts(Game &g) {
             sm_shade_tex_rev = g.surfmap.rev;
         }
 
-        // The map fills the window's content width (2:1 equirectangular). Buffer row 0 is
-        // the north pole and GL row 0 the drawn rect's top, so the default uv draws it
-        // unflipped (the Porkchop heatmap flips).
-        // ImMax: this imgui's GetContentRegionAvail is not clamped to 0.
+        // The map fills the content width (2:1 equirectangular). Buffer row 0 is the
+        // north pole and GL row 0 the rect's top, so the default uv draws it unflipped
+        // (the Porkchop heatmap flips). ImMax: GetContentRegionAvail is not clamped to 0.
         const float sm_img_w = ImMax(0.0f, ImGui::GetContentRegionAvail().x);
         const float sm_img_h = sm_img_w * 0.5f;
         const ImVec2 sm_p0 = ImGui::GetCursorScreenPos();
@@ -2049,8 +1949,8 @@ void drawUIReadouts(Game &g) {
                 // Open arc: the map spans the whole body, so cap it a couple of ship radii out.
                 const double r_cap =
                     std::max(4.0 * o.periapsis_r, o.distance) * 2.0;
-                // Same per-ship entry: no key to hit, but the buffer reuse
-                // keeps the per-frame redraw off the malloc path.
+                // Same per-ship entry: no key to hit, but buffer reuse keeps the
+                // per-frame redraw off the malloc path.
                 pts = &orbit_caches[(const void *)ship].sampleOpen(
                     orbit_pos, orbit_vel, mu, N, r_cap);
             }
@@ -2123,12 +2023,9 @@ void drawUIReadouts(Game &g) {
 
         dl->PopClipRect();
 
-        /* StaticBuilding::dir is a unit up in the body's ROTATING frame -- the very frame
-           the map's pixels are baked in (equirect.h) -- so a site's pixel is equirectLonLat
-           straight, no transform. */
-        /* The glyph's radius, needed before the marks exist: the seam test below asks
-           whether a glyph touches an edge, so the size is a property of the mark list,
-           not of the paint loop. */
+        // StaticBuilding::dir is unit-up in the body's ROTATING frame -- the frame the
+        // map's pixels are baked in -- so a site's pixel is equirectLonLat straight.
+        // sr comes first: the seam test asks if a glyph touches an edge, pre-marks.
         const float sr = 5.0f;
         struct SiteMark { ImVec2 px; const std::string *name; const std::string *id;
                           double lon, lat; bool runway; bool twin; };
@@ -2140,9 +2037,8 @@ void drawUIReadouts(Game &g) {
         site_marks.reserve(sm_body->pads.size() * 2);
         for(const StaticBuilding *p : sm_body->pads) {
             if(!p->hasFlag("VAB_LAUNCH_PAD")) { continue; }
-            // Driven sites have no FIXED surface lat/lon: an orbital pin would land
-            // on the default dir (the pole). Both live on the orbital and Tracking
-            // maps now (drawMapStations, #872).
+            // Driven sites have no FIXED surface lat/lon: an orbital pin would land on
+            // the default dir (the pole). They live on the orbital/Tracking maps (#872).
             if(p->driven()) { continue; }
             double lon, lat;
             equirectLonLat(p->dir, lon, lat);
@@ -2165,10 +2061,9 @@ void drawUIReadouts(Game &g) {
                 }
             }
         }
-        /* The MARKS, published by the code that DRAWS them: the bake's sites= can stay
-           green while this loop draws nothing (#1133). One marks=0 row when the body
-           has none, so a vanishing set cannot hide behind earlier frames. Degrees, not
-           pixels: a case that reddens on resize pins nothing (#872). */
+        // The MARKS, published by the code that DRAWS them: the bake's sites= can stay
+        // green while this loop draws nothing (#1133). One marks=0 row when the body
+        // has none. Degrees, not pixels: a case that reddens on resize pins nothing.
         const bool sm_pub_due = g.args.surfmap_log
                              && g.logDue(kGateSurfMark, g.logClockMs(), 1000);
         if(sm_pub_due && site_marks.empty()) {
@@ -2179,9 +2074,8 @@ void drawUIReadouts(Game &g) {
         if(!site_marks.empty()) {
             const ImU32 site_fill =
                 ImGui::GetColorU32(ImVec4(0.95f, 0.72f, 0.20f, 1.0f));
-            /* A STRIP gets its own mark (#1284): apex down and cool where a pad points
-               up in amber -- same offsets mirrored, one shape family, two channels
-               differing so a strip reads as a strip without the label. */
+            // A STRIP gets its own mark (#1284): apex down and cool where a pad points
+            // up in amber, so a strip reads as a strip without the label.
             const ImU32 strip_fill =
                 ImGui::GetColorU32(ImVec4(0.45f, 0.80f, 0.95f, 1.0f));
             const ImU32 site_edge =
@@ -2198,11 +2092,9 @@ void drawUIReadouts(Game &g) {
                 dl->AddTriangleFilled(a, b, c, fill);
                 dl->AddTriangle(a, b, c, site_edge, 1.0f);
             };
-            /* #1319: name placement is decided BEFORE painting, in BACKWARDS loop order
-               (glyphs paint last-wins, so forward claiming gives a later triangle an
-               earlier name). A name without clean ground is DROPPED -- the triangle
-               always paints. The log prints label=drawn/hidden/off and side=right/left;
-               kind= is what a case can read (#1284). Buffers reused every frame. */
+            // #1319: name placement is decided BEFORE painting, in BACKWARDS loop order
+            // (glyphs paint last-wins, so forward claiming gives a later triangle an
+            // earlier name). A name without clean ground is DROPPED; the triangle paints.
             static std::vector<SurfLabelRect> sm_want;
             static std::vector<char> sm_named;   // 0 dropped, 1 on the right, 2 on the left
             static SurfLabelBoard sm_board;
@@ -2210,9 +2102,8 @@ void drawUIReadouts(Game &g) {
             sm_named.assign(site_marks.size(), 0);
             sm_board.claimed.clear();
             sm_board.claimed.reserve(site_marks.size());
-            // With Site labels unticked nothing claims and nothing draws, so sm_named stays all
-            // zero and the rows print label="off" side="-" rather than describing a name that the
-            // player asked not to see.
+            // With Site labels unticked nothing claims and nothing draws, so the log rows
+            // print label="off" rather than describing a name the player asked not to see.
             if(g.surfmap.site_labels) {
               /* Two passes, both backwards: every site at home first, then the seam
                  copies (#1324). The home pixel is the mark the player panned to and
@@ -2227,20 +2118,18 @@ void drawUIReadouts(Game &g) {
                                                m.px.x + sr + 3.0f + ts.x, ty + ts.y };
                     const SurfLabelRect left{ m.px.x - sr - 3.0f - ts.x, ty,
                                               m.px.x - sr - 3.0f, ty + ts.y };
-                    // Four tiers (fit right, fit left, overlap right, overlap left) and
-                    // the VIEWPORT as the bound, both decided in SurfLabelBoard::place --
-                    // #1324 and the unit pins in tests/test_surfmap.cpp.
+                    // Four tiers and the VIEWPORT bound are decided in SurfLabelBoard::place
+                    // (#1324; unit pins in tests/test_surfmap.cpp).
                     const bool took = sm_board.place(right, left, sm_p0.x, sm_vp_max.x,
                                                      sm_want[i]);
                     if(took) {
-                        // Which face the name REALLY landed on, not which one was preferred: a
-                        // site by the map's edge prefers its left, and the column that says
-                        // "right" for a name painted to its glyph's left is a lie. The two x0
-                        // differ by more than 2*(sr + 3), so the compare is exact, not tolerant.
+                        // Which face the name REALLY landed on, not which was preferred: a
+                        // column saying "right" for a name painted left of its glyph is a lie.
+                        // The two x0 differ by more than 2*(sr + 3), so the compare is exact.
                         sm_named[i] = (sm_want[i].x0 == right.x0) ? 1 : 2;
                     }
-                    // No else: a dropped name draws nothing, so sm_want[i] is not read
-                    // again this frame. label="hidden" is the row's whole report.
+                    // No else: a dropped name draws nothing; label="hidden" is the row's
+                    // whole report.
                 }
               }
             }
@@ -2248,8 +2137,7 @@ void drawUIReadouts(Game &g) {
             for(size_t i = 0; i < site_marks.size(); ++i) {
                 const SiteMark &m = site_marks[i];
                 const ImU32 fill = m.runway ? strip_fill : site_fill;
-                // No seam special case: the wrapped copy is its own SiteMark (#1324),
-                // so it behaves exactly like the copy at home.
+                // No seam special case: the wrapped copy is its own SiteMark (#1324).
                 tri(m.px, m.runway, fill);
                 const char *nm = m.name->c_str();
                 const SurfLabelRect &want = sm_want[i];
@@ -2293,10 +2181,8 @@ void drawUIReadouts(Game &g) {
                 double lon, lat;
                 equirectLonLat(sp / sl, lon, lat);
                 const ImVec2 p = map_px(lon, lat);
-                /* #1283: ground-track arrow from the dot. view.surf_vel is the COM's velocity
-                   in THIS body's rotating frame, so a parked hull reads ~0 and falls inside
-                   surfTrackArrow's deadband. The length scale is fixed px per m/s, NOT
-                   sm_scale: zooming in must not make the hull faster. */
+                // #1283: ground-track arrow from the dot. The length scale is fixed px per
+                // m/s, NOT sm_scale: zooming in must not make the hull faster.
                 const glm::dvec3 up = sp / sl;
                 const glm::dvec3 east = equirectEast(up);
                 const glm::dvec3 north = equirectNorth(up, east);
@@ -2320,10 +2206,9 @@ void drawUIReadouts(Game &g) {
                                     sm_ship, 2.0f);
                     }
                 };
-                /* #1321: a NOSE tick for a hull the arrow will not draw -- attitude, not
-                   speed, so the deadband does not apply; on a windy body a parked hull's
-                   nose still moves. Only where the arrow is absent: two directions from one
-                   dot would be two answers to one question. */
+                // #1321: a NOSE tick where the arrow will not draw -- attitude, not speed, so
+                // the deadband does not apply. Only where the arrow is absent: two directions
+                // from one dot would be two answers to one question.
                 const glm::dvec2 sm_nose
                     = surfBearingImage(view.heading * 180.0 / std::numbers::pi);
                 auto noseAt = [&](const ImVec2 &q) {
@@ -2352,10 +2237,9 @@ void drawUIReadouts(Game &g) {
                     trackAt(p2);
                     noseAt(p2);
                 }
-                /* Published on the same gate as the site marks: the figures the arrow is
-                   built from, so a case can hold the wiring still. hdg= is dashed when the
-                   arrow is not drawn -- the bearing of physics jitter is not a heading
-                   (#1283), and dash-for-absence is this log's shared spelling. */
+                // Published on the same gate as the site marks: the figures the arrow is built
+                // from. hdg= is dashed when the arrow is not drawn -- the bearing of physics
+                // jitter is not a heading (#1283); dash-for-absence is the log's shared spelling.
                 if(sm_pub_due) {
                     char hdg_s[16];
                     if(ar.len > 0.0) {
@@ -2365,9 +2249,8 @@ void drawUIReadouts(Game &g) {
                     } else {
                         snprintf(hdg_s, sizeof hdg_s, "-");
                     }
-                    /* nose= is the hull's bearing, printed whether or not an arrow was drawn
-                       (#1321) -- the same figure the Surface window's Hdg row carries, so a
-                       case can hold the map's tick against the number the pilot reads. */
+                    // nose= is the hull's bearing, printed whether or not an arrow was drawn
+                    // (#1321) -- the same figure the Surface window's Hdg row carries.
                     printf("[surfv] t=%.1fs body=\"%s\" east=%.2f m/s north=%.2f m/s "
                            "hs=%.2f m/s hdg=%s deg arrow=%.1f px nose=%.2f deg\n",
                            g.time, sm_body->name.c_str(), vE, vN,
@@ -2388,17 +2271,15 @@ void drawUIReadouts(Game &g) {
         const bool sm_on_map = sm_hover && sm_u >= 0.0 && sm_u <= 1.0
                             && sm_v >= 0.0 && sm_v <= 1.0;
         if(sm_on_map) {
-            /* The hovered point inverts map_px -- the overlay law lives in equirect.h (#845).
-               The direction feeds GetTerrainHeight straight (same rotating frame); "elev" is
-               above SEA LEVEL. The line answers for the exact point under the mouse, not the
-               pixel centre, so its figures are self-consistent. */
+            // The hovered point inverts map_px -- the overlay law lives in equirect.h (#845).
+            // "elev" is above SEA LEVEL; the line answers for the exact point under the mouse,
+            // not the pixel centre, so its figures are self-consistent.
             double lon = 0.0, lat = 0.0;
             equirectOverlayLonLat(sm_u, sm_v, lon, lat);
             const glm::vec3 dir = equirectDir(lon, lat);
             char elev_s[32];
-            /* Height above the sea-level datum -- the wind profile's key (#688) as well as
-               the number the line prints. Hoisted: a second GetTerrainHeight call would be
-               a second answer. */
+            // Height above the sea-level datum -- the wind profile's key (#688) too. Hoisted:
+            // a second GetTerrainHeight call would be a second answer.
             const double sm_elev = (double)sm_body->GetTerrainHeight(dir)
                                  - sm_body->seaLevelRadius();
             // The nearest site under the cursor, so a marker is still identifiable with the
@@ -2414,10 +2295,9 @@ void drawUIReadouts(Game &g) {
                 const float d2 = dx * dx + dy * dy;
                 if(d2 < best) { best = d2; near = &m; }
             }
-            /* #1319: who else stands under that mark -- a dropped name is only a fair trade
-               if the name can still be had. Measured MARK to MARK, not mouse to mark: the
-               sentence is "these sites stand in one glyph". The count is all of them; the
-               line names the two nearest. */
+            // #1319: who else stands under that mark -- a dropped name is only a fair trade
+            // if the name can still be had. Measured MARK to MARK, not mouse to mark. The
+            // count is all of them; the line names the two nearest.
             const SiteMark *u0 = nullptr, *u1 = nullptr;
             float u0d = kHereR2, u1d = kHereR2;
             int under_n = 0;
@@ -2454,8 +2334,8 @@ void drawUIReadouts(Game &g) {
                                   u1 ? u1->name->c_str() : "",
                                   under_n > 2 ? ", ..." : "");
                 }
-                // A cut line loses the SECOND name, which is the point of the suffix:
-                // the two sites would read as one again (#726).
+                // A cut line loses the SECOND name -- the two sites would read as one
+                // again (#726).
                 assert(sn > 0 && sn < (int)sizeof site_s);
             }
             /* #745: the number UNDER THE CURSOR, not a legend row -- every extra row costs
@@ -2463,19 +2343,17 @@ void drawUIReadouts(Game &g) {
                under, never a fresh sample of a moved sun (#687). Celsius here (it is
                weather); log and atlas rows stay kelvin. */
             char gt_s[48] = "";
-            /* A body pick posts a re-bake but keeps drawing the old pixels, while this line's
-               lat/lon/elev come from the body NOW on screen: quoting the new body's anchor
-               against the old colours prints a number that belongs to neither. While the two
-               disagree the line dashes (#687's two instants). */
+            // A body pick posts a re-bake but keeps drawing the old pixels, while this line's
+            // lat/lon/elev come from the body NOW on screen: quoting the new body's anchor
+            // against the old colours belongs to neither. While they disagree, dash.
             const bool sm_bake_here = g.surfmap.body_name == sm_body->name;
             if(g.surfmap.baked_type == kMapTemperature) {
                 if(!sm_bake_here) {
                     snprintf(gt_s, sizeof gt_s, "  ground - (rebaking)");
                 } else if(g.surfmap.temp_ok && g.surfmap.baked_sun_valid) {
-                    /* #793: the cursor asks with the LIVE terrain height under the mouse; the
-                       bake stored a FLOAT elevation per pixel, so over a ridge the number can
-                       outrun the swatch (one profile, relief_K decides it exists). #794: a LAGGED
-                       bake means a lagged cursor -- the only difference between the two calls. */
+                    // #793: the cursor asks with the LIVE terrain height; the bake stored a
+                    // FLOAT elevation per pixel, so over a ridge the number can outrun the
+                    // swatch. #794: a LAGGED bake means a lagged cursor.
                     const double relief = sm_body->surface.relief_K(sm_elev);
                     const double gt = lagTauActive(g.surfmap.temp_lag_tau)
                         ? groundTemperatureAt(g.surfmap.temp_anchor_K, g.surfmap.temp_knob,
@@ -2485,9 +2363,8 @@ void drawUIReadouts(Game &g) {
                                               relief)
                         : surfmapGroundT(g.surfmap.temp_anchor_K, g.surfmap.temp_knob,
                                          glm::dvec3(dir), g.surfmap.baked_sun_dir, relief);
-                    /* ...and the ONE WORD saying which rung priced the anchor (#858): it names
-                       the ANCHOR's source, not this pixel's sample -- the number beside it is
-                       this pixel's temperature under the bake's star. */
+                    // ...and the ONE WORD saying which rung priced the anchor (#858): it names
+                    // the ANCHOR's source, not this pixel's sample.
                     char rung_s[24] = "";
                     if(!g.surfmap.temp_rung.empty()) {
                         snprintf(rung_s, sizeof rung_s, " (%s)", g.surfmap.temp_rung.c_str());
@@ -2495,7 +2372,7 @@ void drawUIReadouts(Game &g) {
                     const int gn = snprintf(gt_s, sizeof gt_s, "  ground %+.1f C%s",
                                             celsiusOf(gt), rung_s);
                     // Same reason as the wind row's assert: a truncated line drops the
-                    // RUNG WORD (#858). Unreachable at 5 bytes of word today.
+                    // RUNG WORD (#858).
                     assert(gn > 0 && gn < (int)sizeof gt_s);
                 } else {
                     // Which absence, in words: a bare dash would merge "no ground" and
@@ -2505,10 +2382,9 @@ void drawUIReadouts(Game &g) {
                                                           : g.surfmap.temp_block.c_str());
                 }
             }
-            /* #769: on a wind map, the air OVER THE PIXEL under the cursor, through the profile
-               the picture was BAKED with at this point's elevation. Same sample-vs-swatch caveat
-               as the ground line above; dashed with the reason, because "no air" and "no wind
-               stated" are different news (#726). */
+            // #769: on a wind map, the air OVER THE PIXEL under the cursor, through the profile
+            // the picture was BAKED with. Dashed with the reason: "no air" and "no wind stated"
+            // are different news (#726).
             char wind_s[48] = "";
             if(g.surfmap.baked_type == kMapWind) {
                 int wn;
@@ -2530,9 +2406,8 @@ void drawUIReadouts(Game &g) {
                 // #726's kept-apart absences could silently merge again.
                 assert(wn > 0 && wn < (int)sizeof wind_s);
             }
-            /* Wrap at the window: the payload of a crowded readout is its TAIL -- the
-               "(+N here: ...)" names are the only way to find a mark the declutter board
-               dropped (#1319). A second line only in the crowded case. */
+            // Wrap at the window: the payload of a crowded readout is its TAIL -- the
+            // "(+N here: ...)" names are the only way to find a mark the board dropped (#1319).
             ImGui::PushTextWrapPos(0.0f);
             uiTextDisabled("cursor: lat %+.1f  lon %.1f  elev %s%s%s%s",
                            glm::degrees(lat), glm::degrees(lon),
@@ -2544,23 +2419,19 @@ void drawUIReadouts(Game &g) {
         }
     });
 
-    /* The top strip belongs to a dock -- the HUD in flight, the VAB bar -- so the panel
-       summoned with F1 takes the middle there rather than burying rows the dock owns
-       (#1435). The hub menu also owns the middle and draws last, so no slot is clean there. */
+    // The top strip belongs to a dock -- the HUD in flight, the VAB bar -- so the F1 panel
+    // takes the middle there rather than burying rows the dock owns (#1435).
     ui::Options dbgOpts = kWins[W_Debug].opts;
     if(winInScene(g, W_Hud) || winInScene(g, W_VabTopBar)) dbgOpts.slot = ui::Slot::Center;
     drawWin(g, W_Debug, dbgOpts, [&] {
-        /* --- dev-only options ---
-           These change what OTHER windows offer, so the window is in every scene
-           set: it must be reachable before a game is running. The fixtures box
-           makes the e2e save roots loadable by hand instead of with --load. */
+        // Dev-only options: these change what OTHER windows offer, so the window is in
+        // every scene set -- it must be reachable before a game is running.
         bool fixtures = std::find(g.extra_save_roots.begin(),
                                   g.extra_save_roots.end(),
                                   kFixtureRoot)
                      != g.extra_save_roots.end();
-        /* kFixtureRoot is cwd-relative on purpose (save.h): outside a repo
-           checkout there is nothing to add, so the box is disabled rather than
-           lying. */
+        // kFixtureRoot is cwd-relative on purpose (save.h): outside a repo checkout
+        // there is nothing to add, so the box is disabled rather than lying.
         const bool fixturesHere = std::filesystem::exists(kFixtureRoot);
         ImGui::BeginDisabled(!fixturesHere);
         if(ImGui::Checkbox("Load e2e fixture saves", &fixtures)) {
@@ -2599,9 +2470,8 @@ void drawUIReadouts(Game &g) {
                             ct.day, ct.hh, ct.mm, ct.ss,
                             sys.home->name.c_str());
             }
-            // Solar time at surface lon 0 (#202): the subsolar point is local noon, and the
-            // hours follow from an east-positive longitude (#200). Geometric, not a mean-time
-            // table; solarSecOfDay() is the same arithmetic tests/test_solar.cpp pins.
+            // Solar time at surface lon 0 (#202): the subsolar point is local noon; the hours
+            // follow from an east-positive longitude (#200). Geometric, not a mean-time table.
             if(g.sun && g.sun != sys.home && sys.home->frame && g.sun->frame) {
                 const StarFromBody sv = starFromBody(
                     sys.home->frame->root_pos, g.sun->frame->root_pos,
@@ -2673,31 +2543,24 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("Vel: %.3fm/s", speed);
         ImGui::Text("xyz(%0.f, %0.f, %0.f)",
                     marker_vel.x, marker_vel.y, marker_vel.z);
-        /* Specific orbital energy, J/kg -- the parent's mu is part of the number, so name
-           the body (it jumps at an SOI handoff). Redundant with Orbit Info's SMa
-           (energy = -mu/2a), hence debug-only: as raw state it is a live integrator check,
-           though drag and the per-part gravity-gradient exchange move it too. */
+        // Specific orbital energy, J/kg: the parent's mu is part of the number, so name the
+        // body (it jumps at an SOI handoff).
         ImGui::Text("Orb energy (%s): %.6g J/kg", ship->m_parent->name.c_str(),
                     o.energy);
 
-        /* The power BALANCE moved to the Systems window (#649): the EC verdict is a
-           player readout; what stays on this overlay is the anatomy behind it --
-           which channel is worth what and what the hull asked of it. */
+        // The power balance lives in the Systems window (#649).
 
-        /* The steering anatomy: what each channel is WORTH, SPENT and ASKED of it.
-           Vehicle::AttitudeDelivery (vehicle.h) is the one place that says what each
-           channel measures. uiText rows a test can read (#601); --steering-log prints
-           the same set with no window open. */
+        // The steering anatomy: what each channel is WORTH, SPENT and ASKED of it.
+        // Vehicle::AttitudeDelivery (vehicle.h) says what each channel measures.
         ImGui::Separator();
         ImGui::Text("Steering");
         {
             const Vehicle::AttitudeAuthority auth = ship->attitudeAuthority();
             const glm::dmat3 ax = ship->attitudeBasis();
             const Vehicle::AttitudeDelivery del = ship->attitudeDelivery();
-            /* Wheel authority as the flight model bills it RIGHT NOW, gated by power
-               exactly as the laws gate them (#418: a dead ship reads dead), quoted PER
-               SHIP AXIS because a drum levers along its own axis only (#576). The spend
-               beside it (#599) turned the hull last substep: a gap is hardware refusing. */
+            // Wheel authority as the flight model bills it RIGHT NOW, gated by power exactly
+            // as the laws gate them (#418), quoted PER SHIP AXIS (#576). The spend beside it
+            // (#599) turned the hull last substep: a gap is hardware refusing.
             const std::array<double, 3> wh = torqueRpY(del.wheels, ax);
             const std::array<double, 3> wr = actuatorRpY(auth.wheels, ax);
             uiText("Wheel torque (R/P/Y): %.0f / %.0f / %.0f N m, spent %.0f / %.0f / %.0f",
@@ -2709,34 +2572,30 @@ void drawUIReadouts(Game &g) {
                 uiText("Gimbal torque, pitch/yaw (this tick / full throttle): %.0f / %.0f N m, spent %.0f / %.0f",
                        auth.tvcTorque, auth.tvcTorqueAvailable, tv[1], tv[2]);
             }
-            /* What the hull's fins are WORTH (#426), per ship axis. The spend beside the
-               rating is the air's answer: 0 in vacuum, drooping past stall_angle (#494)
-               or under a swept plate (#483). */
+            // What the hull's fins are WORTH (#426), per ship axis. The spend is the air's
+            // answer: 0 in vacuum, drooping past stall_angle (#494).
             if(!auth.surfaces.empty()) {
                 const std::array<double, 3> sh = torqueRpY(del.surfaces, ax);
                 const std::array<double, 3> sr = actuatorRpY(auth.surfaces, ax);
                 uiText("Surface torque (R/P/Y): %.0f / %.0f / %.0f N m, spent %.0f / %.0f / %.0f",
                        sr[0], sr[1], sr[2], sh[0], sh[1], sh[2]);
             }
-            /* The ring (#595). The rating is what the bells have LEFT: a held
-               translation key owns them first (rcsPlan runs before the capability
-               walk), so the row shrinks while strafing -- the priority, visible. The
-               spend is the ATTITUDE share of the firing only. */
+            // The ring (#595): the rating is what the bells have LEFT -- a held translation
+            // key owns them first, so the row shrinks while strafing. The spend is the
+            // ATTITUDE share of the firing only.
             if(!auth.rcs.empty()) {
                 const std::array<double, 3> rh = torqueRpY(del.rcs, ax);
                 const std::array<double, 3> rr = actuatorRpY(auth.rcs, ax);
                 uiText("RCS torque (R/P/Y): %.0f / %.0f / %.0f N m, spent %.0f / %.0f / %.0f",
                        rr[0], rr[1], rr[2], rh[0], rh[1], rh[2]);
             }
-            /* THE ASK (#599), shown even at zero: a law handed no authority asks
-               nothing, so nothing is spent and the hull drifts. */
+            // THE ASK (#599), shown even at zero: a law handed no authority asks nothing.
             const std::array<double, 3> ak = torqueRpY(del.asked, ax);
             uiText("Steering asked (R/P/Y): %.0f / %.0f / %.0f N m",
                    ak[0], ak[1], ak[2]);
-            /* The air-relative pair (#498): a reference-frame diagnostic, not a flight
-               readout -- inside an atmosphere on a rotating body the conic prograde is
-               mostly the ground's own motion, so both can be right and differ. Dashed
-               on kAoAFlowFloor: a parked hull's jitter has no heading (#787). */
+            // The air-relative pair (#498): a reference-frame diagnostic, not a flight readout
+            // -- the conic prograde is mostly the ground's own motion, so both can be right
+            // and differ. Dashed below the flow floor: a parked hull's jitter has no heading.
             if(view.air_dir_valid) {
                 uiText("Prg (air): %.2f", glm::degrees(glm::angle(facing_dir, view.air_dir)));
                 uiText("Rtg (air): %.2f", glm::degrees(glm::angle(facing_dir, -view.air_dir)));
@@ -2751,24 +2610,21 @@ void drawUIReadouts(Game &g) {
            the screen (#601); --drag-log / --steering-log print the same figures with no
            window open. */
         if(ship) {
-            /* A sign on this panel means direction, not "smaller than the display"
-               (#1393, like #560's dash for a lever with none). half_step is that cell's
-               last printed digit, so a rounded zero prints without one. */
+            // A sign here means direction, not "smaller than the display" (#1393). half_step
+            // is that cell's last printed digit, so a rounded zero prints without one.
             auto zsign = [](double v, double half_step = 0.005) {
                 return std::fabs(v) < half_step ? 0.0 : v;
             };
-            /* #450: Beta, the yaw-plane half of the AoA pair, and the number #463's
-               silhouette cache is keyed on next to AoA. Dashed on lastDragBetaValid:
-               a parked hull in wind has plenty of flow and still no sideslip (#787). */
+            // Beta, the yaw-plane half of the AoA pair (#450). Dashed on lastDragBetaValid:
+            // a parked hull in wind has plenty of flow and still no sideslip (#787).
             if(ship->lastDragBetaValid) {
                 uiText("Beta: %.2f", zsign(glm::degrees(ship->lastDragBeta)));
             } else {
                 uiText("Beta: -");
             }
-            /* #485: AoA is ONE attitude number; the law acts on per-surface angles, so
-               show the SPREAD and the count -- on a rotating airframe the spread is the
-               point. Neutral surfaces count only while something wants them (F4,
-               --drag-log, an open part window, #492): the SPREAD can move, not a bug. */
+            // #485: AoA is ONE attitude number; the law acts on per-surface angles, so show
+            // the SPREAD and the count. Neutral surfaces count only while something wants
+            // them (F4, --drag-log, an open part window, #492): the SPREAD can move.
             float amin = 0.0f, amax = 0.0f;
             int nsurf = 0;
             for(const Part *p : ship->parts) {
@@ -2788,16 +2644,14 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("Srf: -");
             }
-            /* #499: CLa is what one radian of AoA buys; SM is where the change sits, metres
-               BEHIND the COM, + = restoring. CLa prints always -- SM can look healthy while
-               a stall droop collapses stiffness (#487). Outside an atmosphere both dash;
-               the VAB's buildStability is defs-only, so an all-hull build dashes on the pad. */
+            // #499: CLa is what one radian of AoA buys; SM is where the change sits, metres
+            // BEHIND the COM, + = restoring. CLa prints always -- SM can look healthy while a
+            // stall droop collapses stiffness (#487). Outside an atmosphere both dash.
             if(ship->lastDragRho > 0.0) {
                 uiText("CLa: %.1f m2/rad", zsign(ship->lastLiftSlope, 0.05));
                 if(ship->lastStaticValid) {
-                    /* The word matches what the number DISPLAYS: "(restoring)" beside a
-                       printed +0.00 tells a trimming pilot nothing. Near zero is
-                       neutral -- a symmetric lifting hull with its cp at the pivot. */
+                    // The word matches what the number DISPLAYS: "(restoring)" beside a
+                    // printed +0.00 tells a trimming pilot nothing.
                     const double sm = zsign(ship->lastStaticMargin);
                     uiText("SM:  %+.2f m %s", sm,
                            sm > 0.0 ? "(restoring)"
@@ -2808,10 +2662,8 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("CLa: -   SM: -");
             }
-            /* #1106 (fields from #947/#1097): SideCdA is the crossflow bill -- the share
-               of each part's shadow the axial union REFUSED -- SideCp its weighted arm;
-               BodyCdA/BodyCp the hull's own normal force and arm (+ = ahead of the pivot,
-               the part's PROJECTED CENTROID since #1106, not its bolt). Zeros stay honest. */
+            // #1106: SideCdA is the crossflow bill the axial union REFUSED, SideCp its
+            // weighted arm; BodyCdA/BodyCp the hull's own normal force and arm.
             /* One spelling for "a lever, or a refusal to measure one" so the three Arm
                cells cannot drift apart (an absence is a dash, not a zero, #560).
                Caller-owned buffers: these run every frame the window is open. */
@@ -2821,16 +2673,15 @@ void drawUIReadouts(Game &g) {
             };
             uiText("Arm = length the torque was bought with; - = none to measure");
             if(ship->lastDragAlphaValid) {
-                /* #1388: the Arm column is the family's LEVER (|torque| over its force,
-                   both per unit q); SideCp/BodyCp are the signed STATION, dot(r, nose).
-                   Neither bounds the other (#1373, #1387): a symmetric hull prints
-                   SideCp +0.00 while its Arm DASHES. uiText so --ui-list reads it (#601). */
+                // #1388: Arm is the family's LEVER (|torque| over its force); SideCp/BodyCp
+                // are the signed STATION. Neither bounds the other: a symmetric hull prints
+                // SideCp +0.00 while its Arm DASHES.
                 char sideArm[16], bodyArm[16];
                 armCell(sideArm, sizeof sideArm, ship->lastSideArmValid, ship->lastSideArm);
                 armCell(bodyArm, sizeof bodyArm, ship->lastBodyArmValid, ship->lastBodyArm);
-                /* The two areas disagree about sign on purpose: SideCdA is a magnitude whose
-                   direction lives in its force vector, BodyCdA folds sin(AoA) in so q x it is
-                   the signed force the hull takes (vehicle.cpp:4869, #1097; asked in #1438). */
+                // The two areas disagree about sign on purpose: SideCdA is a magnitude whose
+                // direction lives in its force vector; BodyCdA folds sin(AoA) in so q x it is
+                // the signed force the hull takes (#1097).
                 uiText("SideCdA: %.2f m2   SideCp: %+.2f m   SideArm: %s",
                        zsign(ship->lastSideCdA), zsign(ship->lastSideCpLever), sideArm);
                 uiText("BodyCdA: %+.2f m2   BodyCp: %+.2f m   BodyArm: %s",
@@ -2838,10 +2689,9 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("SideCdA: -   BodyCdA: -");
             }
-            /* #455: where the airframe's FORM drag pushes, weighted by the CdA each part
-               pays. SM does not cover this: fins holding a ship straight in a sideslip
-               are form drag at an arm. Sign is the other way round from SM -- measured
-               AHEAD of the COM: negative = behind = restoring. */
+            // #455: where the airframe's FORM drag pushes, weighted by each part's CdA. Sign
+            // is the other way round from SM -- measured AHEAD of the COM: negative = behind
+            // = restoring.
             if(ship->lastDragAlphaValid) {
                 /* A FormCp under the row's own display step prints 0.00, so the word has to
                    match it: 0 is nothing charged, never "neutral" (#1393). FormArm joins
@@ -2856,19 +2706,17 @@ void drawUIReadouts(Game &g) {
             } else {
                 uiText("FormCp: -");
             }
-            /* #694: the air's force SPLIT ABOUT THE FLOW, perpendicular over along it;
-               a settled engines-off glide covers v/sink = this. Not a stability margin:
-               SM/FormCp say whether the hull holds a direction, this says what direction
-               costs. Gate shared with --drag-log's Ld= so they cannot drift. */
+            // #694: the air's force SPLIT ABOUT THE FLOW, perpendicular over along it; a
+            // settled engines-off glide covers v/sink = this. Not a stability margin: SM/
+            // FormCp say whether the hull holds a direction, this says what costs.
             double ld = 0.0;
             if(ship->flowLd(ld)) {
                 uiText("Ld:  %.2f", zsign(ld));
             } else {
                 uiText("Ld:  -  (no flow to score)");
             }
-            /* #699: what the air is holding the hull up with, wings and control surfaces
-               together -- so comparing this against what the hull weighs is comparing the
-               right sum. The --drag-log's |L| and L_up are these same two numbers. */
+            // #699: what the air is holding the hull up with, wings and control surfaces
+            // together -- comparing this against the hull's weight compares the right sum.
             /* No zsign on the first cell: glm::length is a magnitude, so it has no sign to
                earn -- the guard belongs on lastLiftVert, which can point either way (#1438). */
             uiText("L:   %.0f N (%.0f N up)", glm::length(ship->lastLiftForce),
@@ -2884,13 +2732,11 @@ void drawUIReadouts(Game &g) {
                     ship->frame->building ? 'B'
                         : (ship->frame->isRotFrame() ? 'R' : 'I'));
         ImGui::Text("Vel: %.1fm/s", speed);
-        /* Two datums on purpose: R/SMa are RADII from the focus, ApA/PeA HEIGHTS above
-           mean sea level -- the two never share a word (#404, #405). PeA negative =
-           "this arc comes back down". A ship resting on the ground is NOT covered:
-           its elements are near-radial fiction, PeA reads underground (#404). */
+        // Two datums on purpose: R/SMa are RADII from the focus, ApA/PeA HEIGHTS above mean
+        // sea level -- the two never share a word (#404, #405). PeA negative = "this arc
+        // comes back down"; a ship resting on the ground is NOT covered (#404).
         ImGui::Text("  R: %s", fmt_dist(distance, dist_s, sizeof dist_s));
-        /* Every line below is always present; "-" = the quantity does not exist for
-           this orbit class. */
+        // Every line below is always present; "-" = it does not exist for this orbit class.
         const double sea_r = ship->m_parent->seaLevelRadius();
         const bool circular = o.traj == TrajectoryClass::Elliptic
                             && (o.apoapsis_r - o.periapsis_r) < 10e3;
@@ -2903,16 +2749,15 @@ void drawUIReadouts(Game &g) {
         else { ImGui::Text("PeT: -"); }
         if(o.period > 0.0) { ImGui::Text("  T: %.1fs", o.period); }
         else { ImGui::Text("  T: -"); }
-        /* Plane angles, measured in the plane the orbit map is showing -- the label names it,
-           because the number is meaningless without it (#171). In the Orbital view the plane
-           IS the orbit: Inc reads 0 by construction, and LAN/LPe dash (no node, no chosen
-           zero longitude). */
+        // Plane angles, measured in the plane the orbit map is showing -- the label names it,
+        // because the number is meaningless without it (#171). In the Orbital view the plane
+        // IS the orbit: Inc reads 0 by construction, and LAN/LPe dash.
         ImGui::Text("Inc: %.2f (%s)", glm::degrees(view.plane.inc),
                     refPlaneName(view.ref_plane.mode));
         ImGui::Text("Ecc: %f", o.ecc);
         ImGui::Text("SMa: %s", fmt_dist(o.semi_major, dist_s, sizeof dist_s));
-        // LAN needs both a node line and a chosen zero longitude: the Target-orbit
-        // slot has the former and not the latter.
+        // LAN needs both a node line and a chosen zero longitude; Target-orbit has only
+        // the former.
         if(view.plane.node_ok && view.plane.lon_ok) { ImGui::Text("LAN: %.2f", glm::degrees(view.plane.lan)); }
         else { ImGui::Text("LAN: -"); }
         if(view.plane.lpe_ok) { ImGui::Text("LPe: %.2f", glm::degrees(view.plane.lpe)); }
@@ -2921,11 +2766,8 @@ void drawUIReadouts(Game &g) {
 
     // Initial size comes from o_telemetry.initial_size: content-fit would clip a 2x2 grid.
     drawWin(g, W_Telemetry, [&] {
-        /* Four plots and NOTHING else (#1388): a window sized for the grid cannot host text
-           appended after cells positioned with SetCursorPos -- it starts below the client
-           area and is never painted. The aero readout moved to Game Debug. */
-        // Cells positioned explicitly (SetCursorPos) so the grid stays a clean 2x2.
-        // GetContentRegionAvail is the whole client area here.
+        // Four plots and NOTHING else (#1388): a window sized for the grid cannot host text
+        // appended after SetCursorPos cells -- it starts below the client area, unpainted.
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         const float gap = ImGui::GetStyle().ItemSpacing.x;
         const float cw = (avail.x - gap) * 0.5f;
@@ -2950,8 +2792,7 @@ void drawUIReadouts(Game &g) {
         char dist_s[32];
         const TerrainBody *b = ship->m_parent;
         const double altAsl = view.alt_asl;
-        // Bme/Sit: the science identity of this pose (game.h poseSituation). "-" when there
-        // is no biome to name.
+        // Bme/Sit: the science identity of this pose (game.h poseSituation).
         const PoseSituation ps = poseSituation(
             b, glm::normalize(glm::vec3(view.surf_pos)), altAsl, ship->isGrounded());
         ImGui::Text("Bme: %s", ps.biome != Biome::None
@@ -2962,19 +2803,16 @@ void drawUIReadouts(Game &g) {
         ImGui::Text("ASL: %s", fmt_dist(altAsl, dist_s, sizeof dist_s));
         ImGui::Text(" Vs: %.2fm/s", ver_speed);
         ImGui::Text(" Hs: %.2fm/s", hor_speed2);
-        /* #717: the frame split. Hs is speed over the GROUND; Tas is speed through the AIR --
-           the magnitude the drag law, Mach gate and jet intake answer to (Vehicle::
-           airRelativeVel). Tas is 3D, so it is not Hs plus/minus the Wind row. Dashed on
-           kAoAFlowFloor rather than printing 0.0001 for a parked hull. */
+        // #717: Hs is speed over the GROUND; Tas is speed through the AIR -- the magnitude the
+        // drag law, Mach gate and jet intake answer to. Tas is 3D, so it is not Hs +/- Wind.
         if(view.air_dir_valid) {
             ImGui::Text("Tas: %.2fm/s", glm::length(view.air_vel));
         } else {
             ImGui::Text("Tas: -");
         }
-        /* The body's own wind at THIS altitude and place, interpolated the way the aero law
-           does (#688); lat/lon are part of the question (#767). Ground-relative, NOT the
-           Hs-Tas difference. Always drawn (#968), two absences kept apart (#726), and a
-           NUMBER only where there is air (#788: the wind table has no ceiling row). */
+        // The body's own wind at THIS altitude and place, interpolated the way the aero law
+        // does (#688). Ground-relative, NOT the Hs-Tas difference; two absences kept apart
+        // (#726), and a NUMBER only where there is air (#788).
         if(airDensity(dragAtm(b->surface.atmosphere, *b), altAsl) > 0.0) {
             if(b->surface.atmosphere.has_wind()) {
                 const glm::dvec3 wnd = windAt(b->surface.atmosphere.wind, altAsl,
@@ -2992,12 +2830,9 @@ void drawUIReadouts(Game &g) {
         ImGui::Text(" Pt: %.2f", glm::degrees(pitch));
         ImGui::Text("  R: %.2f", glm::degrees(roll));
         ImGui::Text("Hdg: %.2f", glm::degrees(yaw));
-        /* No Prg/Rtg here: the AIR-relative prograde is a reference-frame question, printed
-           as Prg (air)/Rtg (air) in the Game Debug window; [surfinfo]'s aprg= carries it
-           whether the window is open or not (#498). */
-        /* AoA: the AIRFRAME's attitude reading (drag.h AeroFrame), not what any one surface
-           feels -- each part works out its own alpha from its mount and the flow at its own
-           offset (#453, #483). Same number --drag-log prints; none outside an atmosphere. */
+        // No Prg/Rtg here: those live in Game Debug as Prg (air)/Rtg (air) (#498).
+        // AoA: the AIRFRAME's attitude reading (drag.h AeroFrame), not what any one surface
+        // feels -- each part works out its own alpha from its mount (#453, #483).
         if(ship->lastDragAlphaValid) {
             ImGui::Text("AoA: %.2f", glm::degrees(ship->lastDragAlpha));
         } else {
@@ -3005,9 +2840,8 @@ void drawUIReadouts(Game &g) {
         }
     });
 
-    /* --info-log: the quantities ORBITAL and SURFACE display plus the energy the
-       DEBUG window shows, raw SI (the instrument-log convention in fmt.h that e2e
-       CHECK parses). Independent of whether the windows are open. */
+    // --info-log: the quantities ORBITAL and SURFACE display, raw SI (the instrument-log
+    // convention in fmt.h that e2e CHECK parses). Independent of the windows being open.
     if(args.info_log && ship) {
         const Uint32 now_ms = g.logClockMs();
         if(g.logDue(kGateInfo, now_ms, g.orbit_log_interval_ms)) {
@@ -3024,10 +2858,9 @@ void drawUIReadouts(Game &g) {
             else { snprintf(lan_s, sizeof lan_s, "-"); }
             if(view.plane.lpe_ok) { snprintf(lpe_s, sizeof lpe_s, "%.6g deg", glm::degrees(view.plane.lpe)); }
             else { snprintf(lpe_s, sizeof lpe_s, "-"); }
-            /* prg/rtg: nose to the CONIC's prograde/retrograde, exactly where the HUD
-               billboards exist (#870). Dashed when prograde_ok is false: a parked hull's
-               conic speed is contact-solver residue, and glm::angle against a zeroed
-               vel_dir answers 90 deg rather than NaN, so the flag is the only honest test. */
+            // prg/rtg: nose to the CONIC's prograde/retrograde (#870). Dashed when
+            // prograde_ok is false: glm::angle against a zeroed vel_dir answers 90 deg
+            // rather than NaN, so the flag is the only honest test.
             char prg_s[32], rtg_s[32];
             const int prg_n = view.prograde_ok
                 ? snprintf(prg_s, sizeof prg_s, "%.6g deg",
@@ -3039,9 +2872,8 @@ void drawUIReadouts(Game &g) {
                 : snprintf(rtg_s, sizeof rtg_s, "-");
             assert(prg_n > 0 && prg_n < (int)sizeof prg_s);
             assert(rtg_n > 0 && rtg_n < (int)sizeof rtg_s);
-            /* _r apsides are RADII from the focus, _asl ones HEIGHTS above mean sea
-               level (#404). An OPEN conic's apo_* keys print "-", not a -1 sentinel:
-               two dumps of one orbit must not disagree about "no apoapsis". */
+            // _r apsides are RADII from the focus, _asl ones HEIGHTS above mean sea level
+            // (#404). An OPEN conic's apo_* keys print "-", not a -1 sentinel.
             const double sea_r = b->seaLevelRadius();
             char apo_s[96];
             if(o.traj == TrajectoryClass::Elliptic) {
@@ -3065,37 +2897,31 @@ void drawUIReadouts(Game &g) {
                    refPlaneName(view.ref_plane.mode), lan_s, lpe_s,
                    prg_s, rtg_s,
                    o.energy);
-            /* aoa: the airframe's attitude reading (see the SURFACE window). "-" when
-               there is no flow to have an angle to, like [orbinfo]'s apo_*. */
+            // aoa: the airframe's attitude reading (see SURFACE); "-" when there is no flow.
             char aoa_s[32];
             const int aoa_n = ship->lastDragAlphaValid
                 ? snprintf(aoa_s, sizeof aoa_s, "%.6g deg",
                            glm::degrees(ship->lastDragAlpha))
                 : snprintf(aoa_s, sizeof aoa_s, "-");
             assert(aoa_n > 0 && aoa_n < (int)sizeof aoa_s);
-            /* #450: beta=, the yaw-plane half of the pair, dashed one test STRICTER than
-               aoa=: a flow along the hull's up axis has no yaw however fast (#787). It keys
-               the silhouette cache alongside aoa (#463); past +-75 deg the cache refuses
-               the direction, so a dashed beta there costs no billing. */
+            /* #450: beta=, the yaw-plane half; dashed one test STRICTER than aoa= -- a flow
+               along the hull's up axis has no yaw however fast (#787). */
             char beta_s[32];
             const int beta_n = ship->lastDragBetaValid
                 ? snprintf(beta_s, sizeof beta_s, "%.6g deg",
                            glm::degrees(ship->lastDragBeta))
                 : snprintf(beta_s, sizeof beta_s, "-");
             assert(beta_n > 0 && beta_n < (int)sizeof beta_s);
-            /* #498: aprg= is the nose to AIR-relative prograde (the Game Debug window's
-               Prg (air)), dashed on the same flow-floor test as aoa=/beta=; prg= is the
-               CONIC's. Together the two keys are the gap this issue is about. */
+            /* #498: aprg= is the nose to AIR-relative prograde (prg= is the CONIC's);
+               dashed on the same flow-floor test as aoa=/beta=. */
             char aprg_s[32];
             const int aprg_n = view.air_dir_valid
                 ? snprintf(aprg_s, sizeof aprg_s, "%.6g deg",
                            glm::degrees(glm::angle(facing_dir, view.air_dir)))
                 : snprintf(aprg_s, sizeof aprg_s, "-");
             assert(aprg_n > 0 && aprg_n < (int)sizeof aprg_s);
-            /* #499: cla/sm are the SURFACE window's stability pair. Dash cla with no air
-               to have a lift slope in; dash sm ALONE when the surfaces stop agreeing --
-               the same rule drag.h::LiftSlopeSum::usable applies, for the same reason
-               (#454). */
+            /* #499: cla/sm are the SURFACE window's stability pair; cla dashes with no air,
+               sm ALONE when the surfaces disagree (drag.h::LiftSlopeSum::usable, #454). */
             char cla_s[32], sm_s[32];
             const int cla_n = ship->lastDragRho > 0.0
                 ? snprintf(cla_s, sizeof cla_s, "%.6g m2/rad", ship->lastLiftSlope)
@@ -3105,10 +2931,9 @@ void drawUIReadouts(Game &g) {
                 : snprintf(sm_s, sizeof sm_s, "-");
             assert(cla_n > 0 && cla_n < (int)sizeof cla_s);
             assert(sm_n > 0 && sm_n < (int)sizeof sm_s);
-            /* #717: tas= is |airRelativeVel|, hs= the GROUND speed -- the split
-               flight/688 pins. wind_east/north= are the table at THIS hull's alt_asl;
-               dashed with no wind (0 would claim calm); wind_up= prints though every
-               table answers 0 (#767). Above the air all dash (#788), on airDensity's test. */
+            /* #717: tas= is |airRelativeVel|, hs= the GROUND speed. wind_east/north= are the
+               table at THIS hull's alt_asl, dashed with no wind (0 would claim calm);
+               above the air all dash, on airDensity's test. */
             char tas_s[32], we_s[32], wn_s[32], wu_s[32];
             const int tas_n = view.air_dir_valid
                 ? snprintf(tas_s, sizeof tas_s, "%.6g m/s", glm::length(view.air_vel))
@@ -3328,8 +3153,6 @@ void drawUIReadouts(Game &g) {
                    ship->ecPowersWheels() ? "no reaction wheels on this hull"
                                           : "no EC power to spend");
         } else {
-            // The state, then what the group is worth (hardware value; where it is
-            // spent live is in Vessel Info and Game Debug).
             const std::array<double, 3> hwv = actuatorRpY(hw.wheels, ax);
             uiText("  %-3s  %.0f / %.0f / %.0f N m (R/P/Y)",
                    ship->wheels_enabled ? "on" : "off", hwv[0], hwv[1], hwv[2]);
@@ -3337,10 +3160,8 @@ void drawUIReadouts(Game &g) {
         bool fins = ship->surfaces_enabled;
         if(ImGui::Checkbox("Aero surfaces", &fins)) { ship->surfaces_enabled = fins; }
         if(hw.surfaces.empty()) {
-            /* Two empty answers: hasSurfaces is the BUILD fact (recorded whatever the
-               gate decided, #649); empty WITH plates is the summary row for everything
-               that makes a plate worth nothing this substep (#495). It does NOT blame
-               the switch -- the hardware question ignores it. */
+            /* Two empties: hasSurfaces is the BUILD fact; empty WITH plates = everything
+               makes a plate worth nothing this substep (#495). Never blames the switch. */
             uiText("  %-3s  %s", ship->surfaces_enabled ? "on" : "off",
                    hw.hasSurfaces ? "nothing to push against"
                                   : "no aero surfaces on this hull");
@@ -3352,9 +3173,8 @@ void drawUIReadouts(Game &g) {
         bool ring = ship->rcs_attitude_enabled;
         if(ImGui::Checkbox("RCS thrusters", &ring)) { ship->rcs_attitude_enabled = ring; }
         if(hw.rcs.empty()) {
-            /* The same two empties as the fins, one level up: no pods is a build fact
-               (hasRcs), pods with nothing to burn is a flight fact. Never blames the
-               switch; an empty ring can ALSO mean every bell levers nothing. */
+            /* Same two empties as the fins, one level up: hasRcs is the build fact, an
+               empty ring is a flight fact. Never blames the switch. */
             uiText("  %-3s  %s", ship->rcs_attitude_enabled ? "on" : "off",
                    hw.hasRcs ? "no hydrazine for them to burn"
                              : "no thruster pods on this hull");
@@ -3363,34 +3183,24 @@ void drawUIReadouts(Game &g) {
             uiText("  %-3s  %.0f / %.0f / %.0f N m (R/P/Y)",
                    ship->rcs_attitude_enabled ? "on" : "off", hwv[0], hwv[1], hwv[2]);
         }
-        /* How much of the ring this hull may spend on POINTING (#1124), riding the
-           leftover the translation keys leave (#595). Unlike #678's SAS dial it dims
-           the manual stick too. A poisoned field SHOWS 100 % here while the sim reads
-           zero authority -- main.cpp and save.h refuse that value at the door. */
+        /* How much of the ring this hull may spend on POINTING (#1124); unlike the SAS
+           dial it dims the manual stick too. A poisoned field SHOWS 100 % while the sim
+           reads zero authority -- main.cpp and save.h refuse that value at the door. */
         double a = ship->rcs_attitude_frac;
         float apct = (a >= 0.0 && a <= 1.0) ? (float)a * 100.0f : 100.0f;
         if(ImGui::SliderFloat("RCS attitude limit", &apct, 0.0f, 100.0f, "%.0f %%")) {
             ship->rcs_attitude_frac = (double)std::lroundf(apct) / 100.0;
         }
-        /* How hard the RCS KEYS may shove this hull (#1067) -- a different door from the
-           pointing limit above; dialing the keys DOWN makes pointing stronger (#595). A
-           FRACTION not newtons: the ceiling is per-direction (#1119). Nozzles keep their
-           ratings; only rcsPlan's demand shrinks. 0 turns the keys off. */
-        /* The widget is PERCENT (the player's question), the field a fraction (what rcsPlan
-           multiplies). SliderFloat formats the value it is handed: a 0..1 range wearing
-           "%.0f %%" prints 0 % and 1 %, so the dial runs 0..100 and divides on the way in.
-           std::clamp does NOT reject NaN; a broken field reads as FULL authority, not 0 %. */
+        /* How hard the RCS KEYS may shove (#1067) -- a different door from the pointing limit;
+           0 turns the keys off. Widget is PERCENT, field a FRACTION: divides on the way in.
+           NaN reads as FULL authority, not 0. */
         double f = ship->rcs_thrust_frac;
         float pct = (f >= 0.0 && f <= 1.0) ? (float)f * 100.0f : 100.0f;
         if(ImGui::SliderFloat("RCS translation limit", &pct, 0.0f, 100.0f, "%.0f %%")) {
-            /* This imgui has no step argument, so the snap to whole percent lives
-               here: the figure printed on the slider is the figure rcsPlan uses. */
             ship->rcs_thrust_frac = (double)std::lroundf(pct) / 100.0;
         }
-        /* #1164: Alt's precision dim is a key held RIGHT NOW, not a setting, so this
-           line only exists while the key is held. Name it from the slot's bindings:
-           the line is rebindable, and a readout naming the wrong key is one players
-           stop trusting. */
+        /* #1164: Alt's precision dim is a key held RIGHT NOW, not a setting, so this line
+           only exists while held; name it from the slot's bindings (the row is rebindable). */
         if(ship->precisionDim() != 1.0) {
             const auto &pd = g.binds.perSlot[(size_t)Slot::PrecisionDim];
             ImGui::TextColored(ImVec4(0.55f, 0.85f, 1.0f, 1.0f),
@@ -3398,17 +3208,15 @@ void drawUIReadouts(Game &g) {
                                pd.empty() ? "Precision key" : bindLabel(pd[0]).c_str(),
                                ship->precisionDim() * 100.0);
         }
-        /* The fourth door (#768): the nozzles. It closes a DOOR in the capability model --
-           attitudeAuthorityRows emits no TVC figures and the nozzles walk back to neutral
-           instead of sticking. Thrust is untouched. The figure is a DISK, not a triple:
-           a nozzle levers nothing about the stack (#425), so pitch and yaw share one. */
+        /* The fourth door (#768): the nozzles. Closes a DOOR in the capability model --
+           no TVC figures, nozzles walk back to neutral; thrust untouched. The figure is a
+           DISK, not a triple: a nozzle levers nothing about the stack (#425). */
         bool tvc = ship->tvc_enabled;
         if(ImGui::Checkbox("Thrust vectoring", &tvc)) { ship->tvc_enabled = tvc; }
         if(hw.tvcTorqueAvailable <= 0.0) {
-            /* The same shape as the fins and the ring: hasGimbals is the BUILD fact, a
-               zero figure with the fitting present is a FLIGHT fact (stage unlit, a JET
-               where there is no air, or the one gimbal at the COM). The caption stays
-               neutral because this row cannot tell the three apart. */
+            /* Same shape as the fins/ring: hasGimbals is the BUILD fact, zero with the
+               fitting present is a FLIGHT fact (unlit stage, JET with no air, gimbal at
+               COM); the caption stays neutral, the row cannot tell them apart. */
             uiText("  %-3s  %s", ship->tvc_enabled ? "on" : "off",
                    hw.hasGimbals ? "no thrust to vector with"
                                  : "no gimballed engines on this hull");
@@ -3416,10 +3224,9 @@ void drawUIReadouts(Game &g) {
             uiText("  %-3s  %.0f N m (pitch/yaw disk)",
                    ship->tvc_enabled ? "on" : "off", hw.tvcTorqueAvailable);
         }
-        /* How fast an attitude LAW may swing this hull (#678) -- what the autopilot may
-           ask, not the stick (#425). The top slot means UNLIMITED and stores 0 (storing
-           10 would cap every hull); the floor is 0.5 deg/s because prograde/normal are
-           moving aims -- a law slower than their drift follows with permanent lag. */
+        /* How fast an attitude LAW may swing the hull (#678) -- the autopilot's ask, not
+           the stick. Top slot means UNLIMITED and stores 0; the 0.5 deg/s floor keeps the
+           law ahead of prograde/normal drift, which are moving aims. */
         static constexpr double kSasRateMin = 0.5;   // deg/s: see the drift above
         static constexpr double kSasRateMax = 10.0;  // deg/s == no ceiling
         float rate = ship->sas_turn_rate > 0.0
@@ -3432,9 +3239,8 @@ void drawUIReadouts(Game &g) {
     });
     drawWin(g, W_Controls, [&] {
         ImGui::Text("Click rebind, then press a key (or Shift/Ctrl + key) to bind it.");
-        /* Alt is off the menu: the matcher ignores it as a modifier so holding it leaves
-           every plain flight key armed (#1164) -- a chord written with Alt would never
-           fire, and settings_read drops such bindings. */
+        /* Alt is off the menu: the matcher ignores it as a modifier (#1164), so an Alt
+           chord would never fire and settings_read drops such bindings. */
         ImGui::TextDisabled("Alt is reserved for the precision dim: rebind that row's key, "
                             "but Alt itself binds nothing.");
         ImGui::Spacing();
@@ -3450,16 +3256,14 @@ void drawUIReadouts(Game &g) {
             ImGui::Separator();
             for(size_t i = 0; i < (size_t)Slot::SLOT_COUNT; i++) {
                 if(slotGroup((Slot)i) != grp) { continue; }
-                // PushID keeps the row's imgui id stable across label edits.
                 ImGui::PushID((int)i);
                 const std::vector<KeyBind> &v = g.binds.perSlot[i];
                 ImGui::AlignTextToFramePadding();
                 ImGui::Text("%s", slotLabel((Slot)i));
                 ImGui::SameLine(215.0f);
-                /* Print EVERY key the slot backs: a row that hides one of two is a row
-                   a player cannot trust (#1148). Modifier-side variants print as two
-                   labels -- they ARE different keys. SameLine does not wrap, so wrap
-                   at the column's width. uiText so the harness can pin the row (#601). */
+                /* Print EVERY key the slot backs (#1148); modifier-side variants ARE
+                   different keys. SameLine does not wrap, so wrap at the column's width;
+                   uiText so the harness can pin the row (#601). */
                 std::string shown;
                 for(const KeyBind &b : v) {
                     if(!shown.empty()) { shown += " / "; }
@@ -3472,10 +3276,9 @@ void drawUIReadouts(Game &g) {
                 ImGui::PopStyleColor();
                 ImGui::SameLine(365.0f);
                 const bool capturing = (g.rebind_capture_slot == (int)i);
-                /* The ## suffix is invisible but makes the row addressable: PushID
-                   gives unique imgui ids, but --ui-click matches the LABEL, and every
-                   bare "rebind"/"clear" was an ambiguous match (#165). slotName() is
-                   the stable id settings.json stores, so case paths cannot rot. */
+                /* The ## suffix makes the row addressable: --ui-click matches the LABEL
+                   and bare "rebind"/"clear" were ambiguous (#165). slotName() is the
+                   stable id settings.json stores, so case paths cannot rot. */
                 const char *slot = slotName((Slot)i);
                 assert(slot != nullptr);   // every i here is < SLOT_COUNT
                 const std::string tag = slot;
@@ -3518,9 +3321,8 @@ void drawUIReadouts(Game &g) {
     });
 
     drawWin(g, W_Autopilot, [&] {
-        // Click a mode to engage, click again to release. The RULE (mutually
-        // exclusive, held until toggled) is Command's, not this window's: the Z/B
-        // keys, --autopilot and an autopilot law all engage the same way (#424).
+        // Click to engage, click again to release. The mutual-exclusion rule is
+        // Command's, not this window's: Z/B keys and --autopilot engage the same way (#424).
         auto toggle = [&](SlewMode m, const char *label) {
             const bool engaged = (ship->slewRequestMode() == m);
             if(engaged) {
@@ -3533,9 +3335,8 @@ void drawUIReadouts(Game &g) {
             }
             if(ImGui::Button(label)) {
                 ship->Command(ShipCmd(Sas, m), true);   // latch is state; tick.cpp gates the effect
-                /* Read the state back rather than assuming the toggle went my way.
-                   Toast it: an engaged autopilot keeps turning the ship with no key held, so it must
-                   be visible outside this window (Z/B engage the same state). */
+                /* Read the state back rather than assuming the toggle went my way; toast
+                   it -- an engaged autopilot keeps turning the ship with no key held. */
                 g.toast("Autopilot: %s %s", label,
                         ship->slewRequestMode() == m ? "engaged" : "off");
             }
@@ -3549,10 +3350,9 @@ void drawUIReadouts(Game &g) {
         toggle(SlewRadialIn, "Radial-in");
         toggle(SlewNormal, "Normal");
         toggle(SlewAntiNormal, "Anti-normal");
-        /* The air pair (#498): the same hold against the AIR. view.air_dir_valid is
-           render.cpp's own answer (air at the COM AND an airspeed at least
-           kAoAFlowFloor) -- a density-only test would call this row live on a parked
-           hull where the latch refuses and the marker is not drawn. */
+        /* The air pair (#498): the same hold against the AIR. view.air_dir_valid needs
+           air at the COM AND airspeed >= kAoAFlowFloor -- a density-only test would call
+           this row live on a parked hull. */
         toggle(SlewAirPrograde, "Air prograde");
         toggle(SlewAirRetrograde, "Air retrograde");
         if(!view.air_dir_valid) {
@@ -3561,10 +3361,9 @@ void drawUIReadouts(Game &g) {
         ImGui::Spacing();
         toggle(SlewKillRot, "Kill rotation");
 
-        /* The mission half (#612): a mission owns aim AND throttle, driven through
-           the SlewFree latch which has no row above to light up -- hence one line.
-           The checkbox only opens the window: a mission is a state of the SHIP, so
-           closing this does not cancel one (unlike Target's "Compute transfer"). */
+        /* The mission half (#612): a mission owns aim AND throttle via the SlewFree latch.
+           The checkbox only opens the window -- a mission is a state of the SHIP, so
+           closing this does not cancel it. */
         ImGui::Separator();
         if(g.ascent) {
             const AscentLaw &law = *g.ascent;
@@ -3593,8 +3392,7 @@ void drawUIReadouts(Game &g) {
     drawGuidanceWindow(g);
 
     drawWin(g, W_Resources, [&] {
-        // Aggregate across the active ship's parts; only types with capacity show.
-        // Display order: fuels first, then life support (independent of enum order).
+        // Display order: fuels first, then life support -- independent of enum order.
         static constexpr ResourceType resOrder[] = {
             ResourceType::Hydrogen, ResourceType::LOX, ResourceType::JetFuel,
             ResourceType::Hydrazine, ResourceType::EC, ResourceType::Oxygen,
@@ -3622,17 +3420,15 @@ void drawUIReadouts(Game &g) {
     });
 }
 
-/* One channel of a kerbal's complexion (crew.h) as an 8-bit byte. Rounds, not
-   truncates: the framebuffer rounds too, so truncating prints a byte darker
-   than the suit draws. */
+/* One complexion channel as an 8-bit byte. Rounds, not truncates: the framebuffer
+   rounds too, so truncating prints a byte darker than the suit draws. */
 static int shade8(float v) {
     return (int)(glm::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
 }
 
-/* The dot that makes a roster row read as a person: a seated or parked suit is
-   never drawn (#359), so these rows are where who-is-who is legible. Four places
-   draw one -- all fill and outline it the same way. The outline is neutral ink,
-   not a darkened fill: the fills run most of the colour wheel (crew.cpp). */
+/* The dot that makes a roster row read as a person: suits are never drawn (#359).
+   The outline is neutral ink, not a darkened fill: the fills run most of the
+   colour wheel (crew.cpp). */
 static void shadeDot(ImDrawList *dl, const ImVec2 &c, float r,
                      const glm::vec3 &comp) {
     dl->AddCircleFilled(c, r, IM_COL32(shade8(comp.r), shade8(comp.g),
@@ -3647,17 +3443,15 @@ static glm::vec3 suitComplexion(const Part *suit) {
          ? suit->kerbal->complexion() : kKerbalBaseGreen;
 }
 
-/* One watts cell, ALWAYS 9 characters: "%6.1f" plus a 2-char unit, the decade
-   chosen PER VALUE (#644: one unit under two readings printed a live 40 W as
-   "0.0 kW"). The width stops words walking; the mono font makes it a column.
-   Assert = domain claim: the field grows past ~1e13 W, the game's worst ~1e11. */
+/* One watts cell, ALWAYS 9 characters, decade chosen PER VALUE (#644: one unit
+   under two readings printed a live 40 W as "0.0 kW"). Assert = domain claim:
+   the field grows past ~1e13 W, the game's worst ~1e11. */
 static const double kReadSec = 0.5;    // the part window's instrument cadence (#734)
 
 static void wattCell(double w, char *cell, bool valid = true) {
     if(!valid) {
-        /* The dash keeps the field's width, and it keeps it HERE: a hand-padded
-           literal at a call site is a second, drifting source for the width
-           (#1058/#1113/#1098). */
+        /* The dash keeps the field's width HERE: a hand-padded literal at a call site
+           is a second, drifting source for the width (#1058/#1113/#1098). */
         snprintf(cell, 16, "%6s   ", "-");
     }
     else if(w >= 1e9) { snprintf(cell, 16, "%6.1f GW", w * 1e-9); }
@@ -3673,10 +3467,9 @@ constexpr int kFormVisCellChars = 6;
 static const char kFormVisDash[] = "------";
 static_assert(sizeof(kFormVisDash) - 1 == kFormVisCellChars,
               "the Form vis dash must hold the live cell's width");
-/* #1105's two crossflow cells, same discipline: one constant per cell, its dash
-   static_asserted to it. That ties the DASH to the width but cannot bound a
-   VALUE, so the print site asserts each cell's character count: `hides` is a
-   percentage (0..100, five chars), `side` a CdA in m2 (six chars = 999.99). */
+/* #1105's two crossflow cells, same discipline. The DASH is static_asserted to the
+   width but a VALUE is not bounded -- the print site asserts each cell's character
+   count: `hides` a percentage (0..100, five chars), `side` a CdA in m2 (six = 999.99). */
 constexpr int kFormHideCellChars = 5;
 static const char kFormHideDash[] = "-----";
 static_assert(sizeof(kFormHideDash) - 1 == kFormHideCellChars,
@@ -3686,10 +3479,9 @@ static const char kFormSideDash[] = "------";
 static_assert(sizeof(kFormSideDash) - 1 == kFormSideCellChars,
               "the Form side dash must hold the live cell's width");
 
-/* The part cards' flow and power rows, spelled ONCE so the live and gated-off
-   branches cannot drift (#1113). flowOk=false is "no flow measured"; angleOk is
-   #732's refused frame. The peak is ALWAYS a number: a dash there would mean
-   "no answer", which the model cannot give -- zero is the answer. */
+/* The part cards' flow and power rows, spelled ONCE so the live and gated-off branches
+   cannot drift (#1113); angleOk is #732's refused frame. The peak is ALWAYS a number:
+   zero IS the answer -- a dash would mean "no answer", which the model cannot give. */
 static int partFlowRow(char *row, size_t n, const char *tag, bool angleOk, double deg,
                        bool flowOk, double q, double mach) {
     char ang[8];
@@ -3707,9 +3499,9 @@ static int partPowerRow(char *row, size_t n, bool curOk, double cur, double peak
     return snprintf(row, n, "Drag power: %s (peak %s)", cw, pw);
 }
 
-/* One plain imgui window per part right-clicked in the 3D view (g.part_sels, opened
-   by pickAt). Plain Begin/End -- user-placed popups, NOT slot-layout windows. Staging
-   that drops the part leaves the entry stale (dropped, not re-pointed). */
+/* One plain imgui window per part right-clicked in the 3D view (g.part_sels, opened by
+   pickAt). Plain Begin/End -- user-placed popups, NOT slot-layout windows. Staging that
+   drops the part leaves the entry stale (dropped, not re-pointed). */
 void drawPartWindows(Game &g) {
     std::vector<Vehicle *> &vehicles = g.vehicles;
     for(int i = (int)g.part_sels.size() - 1; i >= 0; i--) {
@@ -3726,17 +3518,15 @@ void drawPartWindows(Game &g) {
         // Catalog display_name; falls back to the machine id for older catalogs.
         const char *disp = def->label().c_str();
 
-        /* The "##suffix" is a hidden window id unique per (ship, part): --ui-click
-           matches labels and a bare one is ambiguous. Spawn dedups ship names, so
-           the part index alone is unique -- but LOAD does not: a hand-authored
-           save with two same-named ships merges their part windows (#315). */
+        /* The "##suffix" is a hidden window id unique per (ship, part): --ui-click matches
+           labels and a bare one is ambiguous. Spawn dedups ship names, but LOAD does not:
+           a hand-authored save with two same-named ships merges their part windows (#315). */
         char name[256];
         snprintf(name, sizeof(name), "%s > %s##%zu",
                  ship->displayName().c_str(), disp, part);
-        /* Placement, every frame rather than once: the size is unknown until
-           auto-fit counts down, and the content CHANGES (rows appear and the
-           window grows into neighbours or off the edge). A window whose Pos is
-           not where we asked is the player's own -- we stop moving it. */
+        /* Placement, every frame rather than once: the size is unknown until auto-fit
+           counts down and the content CHANGES. A window whose Pos is not where we asked
+           is the player's own -- we stop moving it. */
         ImGuiWindow *win = ImGui::FindWindowByName(name);
         const bool sized = win != nullptr && win->AutoFitFramesX <= 0
                         && win->AutoFitFramesY <= 0;
@@ -3751,15 +3541,13 @@ void drawPartWindows(Game &g) {
         const float xlo = (float)vp->WorkPos.x, ylo = (float)vp->WorkPos.y;
         const float xhiW = xlo + (float)vp->WorkSize.x;
         const float yhiW = ylo + (float)vp->WorkSize.y;
-        /* Adjacent parts sit tens of px apart, so a second window lands on the
-           first and buries its buttons: try the asked-for spot, then steps
-           away, first that clears every other. Others are measured against
-           where they WILL be this frame -- stepping into each other's moves is
-           how a one-pass layout oscillates. */
+        /* Adjacent parts sit tens of px apart, so a second window lands on the first: try the
+           asked-for spot, then steps away. Others are measured against where they WILL be this
+           frame -- stepping into each other's moves is how a one-pass layout oscillates. */
         struct Rect { float x, y, w, h; };
-        /* Collected once per window per frame, not inside the candidate loop:
-           a user-moved rect costs a name rebuild plus FindWindowByName, and
-           there are 12 candidates. Reused buffer: this runs every frame. */
+        /* Collected once per window per frame, not inside the candidate loop: a
+           user-moved rect costs a name rebuild plus FindWindowByName, and there are
+           12 candidates. Reused buffer: this runs every frame. */
         static std::vector<Rect> others;
         others.clear();
         for(const PartSel &other : g.part_sels) {
@@ -3788,15 +3576,15 @@ void drawPartWindows(Game &g) {
             }
             return false;
         };
-        // Right first (the screen is wide and a part window is tall), then down,
-        // then left. Falls through on the last candidate if none is clear.
+        // Right first (the screen is wide, a part window tall), then down, then left;
+        // falls through on the last candidate if none is clear.
         static const int kx[] = {0, 1, 2, 3, 4, 5, -1, -2, 0, 0, 0, 0};
         static const int ky[] = {0, 0, 0, 0, 0, 0,  0,  0, 1, 2, 3,-1};
         auto place = [&](float x0, float y0, float cw, float ch,
                          float &ox, float &oy) {
-            /* A viewport smaller than the window leaves an empty clamp range
-               (hi < lo is UB, and silently yields a negative coordinate), so keep
-               the range non-empty: such a window just sits at the work origin. */
+            /* A viewport smaller than the window leaves an empty clamp range (hi < lo is
+               UB, silently negative), so keep the range non-empty: such a window just
+               sits at the work origin. */
             const float xhi = std::max(xlo, xhiW - cw);
             const float yhi = std::max(ylo, yhiW - ch);
             ox = x0; oy = y0;
@@ -3807,7 +3595,6 @@ void drawPartWindows(Game &g) {
             }
         };
         if(!live.placed) {
-            // Open near the mouse (the part was picked there), flipping sides when there is no room.
             float x = (float)live.mx + gap;
             float y = (float)live.my + gap;
             if(x + resw > xhiW) { x = (float)live.mx - gap - resw; }
@@ -3825,12 +3612,10 @@ void drawPartWindows(Game &g) {
             } else if(sized && (clashes(win->Pos.x, win->Pos.y, win->Size.x, win->Size.y)
                                 || win->Pos.x + win->Size.x > xhiW
                                 || win->Pos.y + win->Size.y > yhiW)) {
-                // It grew into a neighbour, or hangs off the viewport: move it.
                 float px, py;
                 place(win->Pos.x, win->Pos.y, win->Size.x, win->Size.y, px, py);
-                /* A window taller than the work area cannot be moved into fit:
-                   only ask when the spot actually changed, or every frame pays
-                   for a no-op. */
+                /* Only ask when the spot actually changed, or every frame pays for a
+                   no-op (a window taller than the work area cannot be moved into fit). */
                 if(std::abs(px - win->Pos.x) > 0.5f
                    || std::abs(py - win->Pos.y) > 0.5f) {
                     ImGui::SetNextWindowPos(ImVec2(px, py), ImGuiCond_Always);
@@ -3839,21 +3624,17 @@ void drawPartWindows(Game &g) {
                 }
             }
         }
-        /* From here a button can delete a vehicle, and dropPartWindowsFor erases
-           from part_sels -- an erase SHIFTS what this index points at. The body
-           below re-reads live.ship/live.part and compares them against the
-           (ship, part) it resolved, instead of trusting the reference. */
+        /* From here a button can delete a vehicle, and dropPartWindowsFor erases from part_sels
+           -- an erase SHIFTS what this index points at (a pickup can too). The body re-reads
+           live.ship/live.part and compares against the (ship, part) it resolved, not the ref. */
         bool open = true;
-            /* A successful pickup may have dropped an EARLIER part_sels entry, shifting what
-               this loop indexes. */
             bool worldChanged = false;
-        /* #1265: the undock button below is drawn where the port's other rows are, but the
-           cut itself waits until the body is done -- it moves parts OUT of this hull's list,
-           and every section under the port card indexes ship->parts[part]. */
+        /* #1265: the undock button is drawn with the port's other rows, but the cut waits
+           until the body is done -- it moves parts OUT of this hull's list, and every
+           section under the port card indexes ship->parts[part]. */
         Part *undockHere = nullptr;
-        /* AlwaysAutoResize is not cosmetic: imgui FREEZES the size after the first
-           auto-fit, and the content outgrows it (Board/Store rows, findings). The
-           overflow scrolls, but --ui-click cannot scroll -- a clipped row does not
+        /* AlwaysAutoResize is not cosmetic: imgui FREEZES the size after the first auto-fit
+           and the content outgrows it; --ui-click cannot scroll, so a clipped row does not
            exist to it. Cost: no resize grip; the layout pass above positions them. */
         if(ImGui::Begin(name, &open, ImGuiWindowFlags_NoSavedSettings
                                    | ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -3878,11 +3659,9 @@ void drawPartWindows(Game &g) {
                             def->capacity[r],
                             resourceUnit((ResourceType)r));
             }
-            /* THE ENGINE ANSWERING FOR ITSELF (#1207): the figures the drain's own
-               jetEngine call left behind (Part::jetArmed*), so card and fuel gauge cannot
-               disagree; the last field names the ceiling that won. Dashes until asked --
-               an invented answer would be a prediction. The mouth row is the silhouette's
-               share of the shadow; the law still meters the authored mouth. */
+            /* THE ENGINE ANSWERING FOR ITSELF (#1207): the figures the drain's own jetEngine call
+               left behind (Part::jetArmed*), so card and fuel gauge cannot disagree. Dashes until
+               asked -- an invented answer would be a prediction. */
             if(def->jet) {
                 const Part *jp = ship->parts[part];
                 if(jp->jetArmedBound != 0) {
@@ -3896,11 +3675,9 @@ void drawPartWindows(Game &g) {
                 uiText("Mouth: %.2fm2 authored, %.0f%% of it reaching the flow",
                        def->jet_intake_area, 100.0 * jp->jetMouthFrac);
             }
-            // --- aerodynamic surface (this part lifts, steers, or both) --------
-            /* #497: the AoA row belongs to EVERY surface with one; deflection and trim
-               stay steering-only (a wing has no travel). TRIM (#492) is the standing
-               command when the stick is free -- the same number on both halves of a
-               mirrored pair; the law resolves the sign per instance (controlCommandFrac). */
+            /* #497: the AoA row belongs to EVERY surface with one; deflection and trim stay
+               steering-only (a wing has no travel). TRIM (#492) is the same number on both
+               halves of a mirrored pair; the law resolves the sign per instance. */
             if(def->lift_area > 0.0 || def->isControlSurface()) {
                 ImGui::Separator();
                 if(def->isControlSurface()) {
@@ -3909,20 +3686,16 @@ void drawPartWindows(Game &g) {
                     ImGui::Text("Defl: %+.1f deg",
                                 glm::degrees(ship->parts[part]->controlDefl));
                 } else {
-                    /* The area the law bills: a wing's is its whole planform, a fin's
-                       half its own (#478). */
+                    // The area the law bills: a wing's is its whole planform, a fin's half (#478).
                     ImGui::Text("Lifting surface: %.2f m2", def->lift_area);
                 }
-                /* THE FLOW AND WATTS ROWS at 2 Hz (#734): an instrument's cadence -- read,
-                   not steered by. What publishes is the WORST-LOADED FRAME as one sample
-                   (a plain 2 Hz sample aliases a 3-4 Hz pitch mode, #680); q/Mach/AoA ride
-                   it. Display-side only -- the model's peak is the record. The hold dies
-                   with its gate: a sticky readout is #730's rails bug in a new place. */
+                /* THE FLOW AND WATTS ROWS at 2 Hz (#734): an instrument's cadence -- read, not steered
+                   by. What publishes is the WORST-LOADED FRAME as one sample (a plain 2 Hz sample
+                   aliases a 3-4 Hz pitch mode, #680). Display-side only; hold dies with its gate. */
                 const Part *sp = ship->parts[part];
                 if(sp->aeroValid) {
-                    /* >=, not >: with a strict greater-than the hold never seeds on a
-                       wing that bills nothing, and the publish would print an angle from
-                       nothing held. The maximum still wins, so the rule is untouched. */
+                    /* >=, not >: with a strict greater-than the hold never seeds on a wing that
+                       bills nothing, and the publish would print an angle from nothing held. */
                     if(sp->aeroDragWatts >= live.holdWatts) {
                         live.holdWatts = sp->aeroDragWatts;
                         live.holdQ = sp->aeroQ;
@@ -3932,19 +3705,17 @@ void drawPartWindows(Game &g) {
                     }
                     if(ImGui::GetTime() >= live.nextRead) {
                         live.nextRead = ImGui::GetTime() + kReadSec;
-                        /* Mach is THIS surface's own (#483's flow at its mount): a rotating
-                           airframe puts its two wings in different regimes, and this number
-                           corrects the slope and bills the wave drag (#543). The dash is
-                           #732's: a broadside plate has no lift frame -- 0.0 deg invented. */
+                        /* Mach is THIS surface's own (#483's flow at its mount): a rotating airframe
+                           puts its two wings in different regimes, and this number corrects the slope
+                           and bills the wave drag (#543). */
                         const int row_n = partFlowRow(
                             live.flowRow, sizeof live.flowRow, "AoA",
                             live.holdAngleOk, (double)live.holdAlpha,
                             true, live.holdQ, live.holdMach);
                         assert(row_n > 0 && row_n < (int)sizeof live.flowRow);
-                        /* The watts the air takes off this surface (#730): form drag plus
-                           the induced price of its lift -- not a temperature. The peak is
-                           the worst substep since the ship last went on rails (the rails
-                           clear is the ONLY clear), so it reads >= the held figure. */
+                        /* The watts the air takes off this surface (#730): form drag plus the induced
+                           price of its lift -- not a temperature. The peak is the worst substep since
+                           the ship last went on rails (the rails clear is the ONLY clear). */
                         const int wrow_n = partPowerRow(live.wattsRow, sizeof live.wattsRow,
                                                         true, live.holdWatts,
                                                         sp->aeroDragWattsPeak);
@@ -3956,9 +3727,8 @@ void drawPartWindows(Game &g) {
                 } else {
                     live.holdWatts = 0.0;
                     live.nextRead = 0.0;
-                    /* No flow to have an angle at, so every field dashes -- but the SAME
-                       two rows as the live block (row count is layout, #1113), cells from
-                       the same helpers (#1058). The peak keeps its number: 0.0 W is honest. */
+                    /* No flow to have an angle at, so every field dashes -- but the SAME two rows as
+                       the live block (row count is layout, #1113), cells from the same helpers. */
                     const int rn = partFlowRow(live.flowRow, sizeof live.flowRow,
                                                "AoA", false, 0.0, false, 0.0, 0.0);
                     assert(rn > 0 && rn < (int)sizeof live.flowRow);
@@ -3969,9 +3739,8 @@ void drawPartWindows(Game &g) {
                     uiText("%s", live.wattsRow);
                 }
                 if(def->isControlSurface()) {
-                    /* The slider's range is NOT the clamp: Ctrl+click typing is unclamped
-                       without AlwaysClamp, and the float cast can sit a hair above. Both
-                       reach the law and the save, so it goes through clampTrim. */
+                    /* The slider's range is NOT the clamp: Ctrl+click typing and the float cast can
+                       both escape it, and both reach the law and the save -- so clampTrim. */
                     const double limit = glm::degrees(def->max_deflection);
                     float trim = (float)ship->parts[part]->trimDeg;
                     if(ImGui::SliderFloat("Trim", &trim, -(float)limit, (float)limit,
@@ -3980,28 +3749,21 @@ void drawPartWindows(Game &g) {
                     }
                 }
             }
-            // --- hull form drag (this part is body: it pays inside the ship's bill) --
-            /* #1090: this part's VISIBLE CREDIT in the ship's form-drag bill -- not its
-               own projection; a sheltered part's credit is exactly zero. Same 2 Hz as
-               the surface rows, but the worst-frame window lives on the HULL
-               (Vehicle::hflow, #1114). Gate mirrors the law's skip list: no hull
-               vertices, no row. */
+            /* #1090: this part's VISIBLE CREDIT in the ship's form-drag bill -- not its own projection;
+               a sheltered part's credit is exactly zero. The worst-frame window lives on the HULL
+               (Vehicle::hflow, #1114). Gate mirrors the law's skip list: no hull vertices, no row. */
             if(!isAeroSurface(def->lift_area, def->control_area)
                && ship->parts[part]->body != nullptr
                && !ship->parts[part]->body->hullVerts.empty()) {
                 ImGui::Separator();
                 const Part *hp = ship->parts[part];
-                /* lastDragAlphaValid is the ship's "this bill had a flow" flag; onRails
-                   rides beside it because no aero pass runs there -- a live gate over
-                   dead fields is the stale-figure bug #730 caught. Dashes, never missing
-                   fields: the same three rows print gated off (#1098 family). */
+                /* lastDragAlphaValid is the ship's "this bill had a flow" flag; onRails rides beside
+                   it because no aero pass runs there -- a live gate over dead fields is the
+                   stale-figure bug #730 caught. Dashes, never missing fields (#1098 family). */
                 if(ship->lastDragAlphaValid && !ship->onRails) {
-                    /* #1114: ONE sample per HULL, on Vehicle::hflow -- card-local holds
-                       printed two q's for one hull, and a card opened mid-window can
-                       never see earlier frames. The first body card drawn in a frame
-                       advances the window; every card prints the SAME published sample.
-                       Frame-sampled, so #734's warp caveat applies; a sheltered part's
-                       own worst lives in its peak cell. */
+                    /* #1114: ONE sample per HULL, on Vehicle::hflow -- card-local holds printed two q's
+                       for one hull. The first body card drawn in a frame advances the window; every
+                       card prints the SAME published sample. #734's warp caveat applies. */
                     Vehicle::HullFlowPub &hf = ship->hflow;
                     const unsigned long long frame =
                         (unsigned long long)ImGui::GetFrameCount();
@@ -4009,9 +3771,8 @@ void drawPartWindows(Game &g) {
                     if(hf.updFrame != frame) {
                         hf.updFrame = frame;
                         if(hf.winVis.size() != nparts) {
-                            /* A pickup or separation changed the hull: a
-                               half-window of the OLD geometry is not a sample
-                               of this one, so the WHOLE window starts over. */
+                            /* A pickup or separation changed the hull: a half-window of the OLD
+                               geometry is not a sample of this one, so the WHOLE window restarts. */
                             hf = Vehicle::HullFlowPub{};
                             hf.updFrame = frame;
                             hf.winVis.assign(nparts, 0.0);
@@ -4047,29 +3808,24 @@ void drawPartWindows(Game &g) {
                             hf.worstW = 0.0;   // the window starts over with the publish
                         }
                     }
-                    /* The prints below index five vectors by `part`, sized to THIS
-                       hull by the publish or a geometry reset: asserted, not assumed. */
                     assert(hf.pubVis.size() == nparts && hf.pubCdA.size() == nparts
                            && hf.pubWatts.size() == nparts
                            && hf.pubSideRefused.size() == nparts
                            && hf.pubSideCdA.size() == nparts);
-                    /* cd is the credit over its own area; a fully sheltered part has
-                       neither, so it DASHES rather than inventing a 0.00 for air
-                       that never reached it. Fixed cells (#1058). */
+                    /* cd is the credit over its own area; a fully sheltered part has neither, so
+                       it DASHES rather than inventing a 0.00 for air that never reached it. */
                     char cdCell[6];
                     if(hf.pubVis[part] > 1e-6) {
                         const int n = snprintf(cdCell, sizeof cdCell, "%4.2f",
                                                hf.pubCdA[part] / hf.pubVis[part]);
-                        /* == 4, not < 6: the row's column claim. If this trips,
-                           the fixed cells broke, not the number. */
+                        // == 4, not < 6: the row's column claim -- if this trips, the cells broke.
                         assert(n > 0 && n == 4);
                     } else {
                         memcpy(cdCell, "   -", 5);
                     }
-                    /* #1105's two cells, cdCell's discipline: formatted into their own
-                       buffers so the assert tests the COLUMN -- a value that outgrows its
-                       cell shifts the columns right while snprintf still succeeds.
-                       `hides` is a 0..100 fraction; `side` cannot exceed the ship's own. */
+                    /* #1105's two cells, cdCell's discipline: formatted into their own buffers so
+                       the assert tests the COLUMN -- a value that outgrows its cell shifts the
+                       columns right while snprintf still succeeds. */
                     char hideCell[kFormHideCellChars + 1];
                     const int nh = snprintf(hideCell, sizeof hideCell, "%*.*f",
                                             kFormHideCellChars, 1,
@@ -4086,10 +3842,9 @@ void drawPartWindows(Game &g) {
                                            kFormVisCellChars, 2, hf.pubVis[part],
                                            cdCell, hideCell, sideCell);
                     assert(n > 0 && n < (int)sizeof live.formRow);
-                    /* "Hull AoA", not "AoA": the airframe's measured angle -- a tank
-                       card must not claim a part-local incidence, and there is none to
-                       print (#732). q/Mach come from the bill's own flow, so the three
-                       rows multiply back: power == drag_cd x q x |vp| x cd x vis. */
+                    /* "Hull AoA", not "AoA": the airframe's measured angle -- a tank card must not
+                       claim a part-local incidence, and there is none to print (#732). q/Mach come
+                       from the bill's own flow, so the three rows multiply back. */
                     const int n2 = partFlowRow(live.formFlowRow,
                                                sizeof live.formFlowRow,
                                                "Hull AoA", true,
@@ -4105,14 +3860,12 @@ void drawPartWindows(Game &g) {
                     uiText("%s", live.formFlowRow);
                     uiText("%s", live.formWattsRow);
                 } else {
-                    /* Gate closed: the hull's window is dead air -- start it
-                       fresh when the flow returns, and let the peak columns
-                       keep their numbers exactly as the card's live peak does. */
+                    /* Gate closed: the hull's window is dead air -- start it fresh when the flow
+                       returns, and let the peak columns keep their numbers. */
                     ship->hflow.worstW = 0.0;
                     ship->hflow.nextRead = 0.0;
-                    /* Every field dashes, none disappears, and the dashed row count
-                       matches the live one (#1098 family): cells from the same
-                       static_asserted constants. The peak keeps its number. */
+                    /* Every field dashes, none disappears, and the dashed row count matches the
+                       live one (#1098 family): cells from the same static_asserted constants. */
                     const int n = snprintf(live.formRow, sizeof live.formRow,
                                            "Form: %*s m2 visible  cd %4s  "
                                            "hides %*s%%  side %*s m2",
@@ -4134,10 +3887,9 @@ void drawPartWindows(Game &g) {
                     uiText("%s", live.formWattsRow);
                 }
             }
-            // --- docking port ------------------------------------------------
-            // Docking is intent-driven (Game::updateDocking): the active ship docks only with
-            // BOTH an armed port of its own AND a targeted port on another ship. The dock
-            // consumes both, so undocking cannot immediately re-dock.
+            /* Docking is intent-driven (Game::updateDocking): the active ship docks only with BOTH
+               an armed port of its own AND a targeted port on another ship; the dock consumes both,
+               so undocking cannot immediately re-dock. */
             if(def->docking_port) {
                 ImGui::Separator();
                 Vehicle *act = g.ship;
@@ -4170,9 +3922,8 @@ void drawPartWindows(Game &g) {
                 } else {
                     ImGui::Text("(switch to a controllable ship to use this port)");
                 }
-                /* #1265: a port that is ALREADY a joint. U peels the OUTERMOST seam only;
-                   this row names the joint the clicked part forms -- control follows the
-                   port: near port stays put, the far one gives the hull that came off. */
+                /* #1265: a port that is ALREADY a joint. U peels the OUTERMOST seam only; this row
+                   names the joint the clicked part forms -- control follows the port. */
                 const int seamIdx = ship->seamAt(ship->parts[part]);
                 if(seamIdx >= 0) {
                     ImGui::Separator();
@@ -4183,28 +3934,22 @@ void drawPartWindows(Game &g) {
                     }
                 }
             }
-            // --- crew (this part is a capsule) ---------------------------------
-            // A seat gets an EVA button; a walking kerbal in boarding range gets Board.
             if(def->crew_capacity > 0) {
                 ImGui::Separator();
-                /* A seat is a suit Part parked in the capsule (part.h), not a Kerbal
-                   vehicle. The loop iterates `seats` in place -- no per-frame snapshot
-                   (#291) -- and re-reads its own slot each iteration; an EVA hands the
-                   suit to the kerbal it minted, so it stays alive. */
+                /* A seat is a suit Part parked in the capsule (part.h), not a Kerbal vehicle. The
+                   loop iterates `seats` in place (#291) and re-reads its own slot each iteration;
+                   an EVA hands the suit to the kerbal it minted, so it stays alive. */
                 Part *firstSuit = nullptr;
                 ImGui::Text("Crew: %d / %d", ship->parts[part]->seatCount(),
                             def->crew_capacity);
-                /* Iterate the SLOTS, not a compacted list: the button ids below
-                   are slot numbers, so a row keeps its id when a middle seat
-                   empties. */
+                // Iterate the SLOTS, not a compacted list: the button ids below are slot numbers.
                 char btn[32];   // slot ids only ("Exp##exp12"); name ids use std::string below
                 for(size_t slot = 0; slot < ship->parts[part]->seats.size(); slot++) {
                     Part *suit = ship->parts[part]->seats[slot];
                     if(suit == nullptr) { continue; }
                     if(firstSuit == nullptr) { firstSuit = suit; }
                     ImGui::PushID(suit);
-                    /* The row's two-space indent doubles as the shade dot's
-                       room, so naming the person's colour moves nothing. */
+                    // The row's two-space indent doubles as the shade dot's room.
                     const float dotr = ImGui::GetFontSize() * 0.28f;
                     const ImVec2 at = ImGui::GetCursorScreenPos();
                     shadeDot(ImGui::GetWindowDrawList(),
@@ -4212,15 +3957,13 @@ void drawPartWindows(Game &g) {
                                     at.y + ImGui::GetTextLineHeight() * 0.5f),
                              dotr, suitComplexion(suit));
                     ImGui::Text("  %s", seatName(suit).c_str());
-                    /* The ## id is not decoration: PushID gives imgui ids, but the
-                       test engine registers the LABEL -- N seats registered N
-                       identical "EVA"s and none was addressable (#326). */
+                    /* The ## id is not decoration: the test engine registers the LABEL -- N seats
+                       registered N identical "EVA"s and none was addressable (#326). */
                     snprintf(btn, sizeof(btn), "EVA##eva%zu", slot);
                     if(ImGui::SmallButton(btn)) {
                         g.kerbalEVA(suit);
                     }
                     ImGui::SameLine();
-                    // Per-crew experiment: the "pick a kerbal" path (no roles yet).
                     snprintf(btn, sizeof(btn), "Exp##exp%zu", slot);
                     if(ImGui::SmallButton(btn)) {
                         g.runSeatExperiment(suit);
@@ -4240,25 +3983,21 @@ void drawPartWindows(Game &g) {
                     }
                     ImGui::PopID();
                 }
-                // Capsule-level "Run Experiment": first seat (stable for
-                // --sim-press).
+                // Capsule-level "Run Experiment": first seat (stable for --sim-press).
                 if(firstSuit != nullptr) {
                     if(ImGui::SmallButton("Run Experiment")) {
                         g.runSeatExperiment(firstSuit);
                     }
                 }
-                // Free kerbals in boarding reach: a Board button each, plus Store when one holds a
-                // finding.
+                // Free kerbals in boarding reach: a Board button each, plus Store if one holds a finding.
                 bool anyInRange = false;
-                // Reused buffer: this popup redraws every frame. Not reentrant --
-                // the buttons below must not redraw this window, or the walk
-                // refills the vector being iterated.
+                /* Reused buffer: this popup redraws every frame. Not reentrant -- the buttons below
+                   must not redraw this window, or the walk refills the vector being iterated. */
                 static std::vector<Kerbal *> free_ks;
                 freeKerbalsInto(vehicles, free_ks);
                 for(Kerbal *k : free_ks) {
-                    // Reach decides what is LISTED; canBoard / canMoveExperiment
-                    // decide what is OFFERED -- the same gates the actions ask, so
-                    // a button cannot offer what an action would refuse.
+                    // Reach decides what is LISTED; canBoard / canMoveExperiment decide what is
+                    // OFFERED -- the same gates the actions ask.
                     if(!g.kerbalInRange(k, ship->parts[part])) { continue; }
                     anyInRange = true;
                     // dist is for the on-screen readout only (the gate above did the math).
@@ -4266,16 +4005,14 @@ void drawPartWindows(Game &g) {
                         ship->GetPositionRelTo(ship->parts[part], k->frame);
                     const double dist =
                         glm::length(k->get_center_of_mass() - capCom);
-                    /* The annotation names ONE reason, so it cannot go stale when
-                       canBoard grows a condition. The gate below is the general
-                       predicate; this is just the label. */
+                    /* The annotation names ONE reason, so it cannot go stale when canBoard grows a
+                       condition; the gate below is the general predicate, this is just the label. */
                     const bool full = ((int)ship->parts[part]->seatCount()
                                        >= def->crew_capacity);
                     const bool boardable = g.canBoard(k, ship, part);
                     ImGui::PushID(k);
-                    /* A walker wears the same shade as a seated one: eva.h's
-                       profile() owns that identity. Same two-space indent as the
-                       seat rows, so the dot costs no layout. */
+                    /* A walker wears the same shade as a seated one: eva.h's profile() owns that
+                       identity. Same two-space indent as the seat rows. */
                     const KerbalProfile *who = k->profile();
                     const float dotr = ImGui::GetFontSize() * 0.28f;
                     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -4288,28 +4025,24 @@ void drawPartWindows(Game &g) {
                     ImGui::Text("  %s (%.1f m)%s", k->displayName().c_str(), dist,
                                 full ? "  (capsule full)" : "");
                     ImGui::BeginDisabled(!boardable);
-                    /* Same reason as the seat rows: the test engine registers the
-                       LABEL, so two kerbals in reach drew two indistinguishable
-                       "Board"s (#326). The hidden id names the kerbal. */
-                    /* std::string rather than a fixed buffer: the roster puts no
-                       limit on a name (crew.cpp:64), and a truncated hidden id
-                       would put two walkers back under one label. */
+                    /* Same reason as the seat rows: the test engine registers the LABEL, so two
+                       kerbals in reach drew two indistinguishable "Board"s (#326); the hidden id
+                       names the kerbal. std::string, not a fixed buffer: the roster puts no limit
+                       on a name, and a truncated hidden id would put two walkers under one label. */
                     const std::string board = "Board##board_" + k->displayName();
                     const bool boardClicked = ImGui::SmallButton(board.c_str());
                     ImGui::EndDisabled();
                     if(boardClicked) {
                         g.kerbalBoard(k, ship, part);
-                        /* Boarding DELETES the walking vehicle: `k` is dangling
-                           from here on and nothing below may read it. The delete
-                           also shifts this loop's vector, so stop the frame and
-                           let the windows redraw. */
+                        /* Boarding DELETES the walking vehicle: `k` is dangling from here on and
+                           nothing below may read it. The delete also shifts this loop's vector, so
+                           stop the frame and let the windows redraw. */
                         worldChanged = true;
                         ImGui::PopID();
                         break;
                     }
-                    /* Store is offered whenever this capsule can take findings: a
-                       refusal is a greyed button plus the reason, never a hidden
-                       button. Inside canReceive the only refusal left is canHold. */
+                    /* Store is offered whenever this capsule can take findings: a refusal is a
+                       greyed button plus the reason, never a hidden button. */
                     if(!k->parts.empty()) {
                         const std::vector<Experiment> &held =
                             k->parts[0]->experiments;
@@ -4333,8 +4066,7 @@ void drawPartWindows(Game &g) {
                                                         " holds that finding)");
                                 }
                                 ImGui::BeginDisabled(!storable);
-                                /* Addressable by WHO deposits (#323): two walkers
-                                   in reach draw two of these. */
+                                // Addressable by WHO deposits (#323): two walkers in reach draw two.
                                 const std::string store
                                     = "Store  (into capsule)##store_" + k->displayName();
                                 const bool storeClicked
@@ -4352,18 +4084,15 @@ void drawPartWindows(Game &g) {
                 if(!anyInRange) {
                     ImGui::Text("  (no one in reach to board or store)");
                 }
-                /* #1276: ground services, drawn whether or not the hull is at a pad:
-                   the rule lives in Game::refuelAtPad (answers false and toasts
-                   which half failed), so the card never re-derives "am I at an
-                   airfield". No worldChanged: a fill moves fluid, not parts. */
+                /* #1276: ground services, drawn whether or not the hull is at a pad: the rule lives
+                   in Game::refuelAtPad, which toasts which half failed -- the card never re-derives
+                   "am I at an airfield". No worldChanged: a fill moves fluid, not parts. */
                 ImGui::Separator();
                 if(ImGui::SmallButton("Refuel ship##refuel")) {
                     g.refuelAtPad(ship);
                 }
             }
-            // --- science (this part is a kerbal suit) --------------------------
-            // v1 only kerbals run/hold experiments. The capsule's buttons cover an ABOARD
-            // kerbal; this is the free-EVA path.
+            // The capsule's buttons cover an ABOARD kerbal; this is the free-EVA path.
             if(ship->isEva() && part == 0) {
                 Part *suit = ship->parts[part];
                 ImGui::Separator();
@@ -4376,41 +4105,35 @@ void drawPartWindows(Game &g) {
                                 measured(e).c_str());
                 }
             }
-            // --- science instrument (this part runs + holds an experiment) ------
             if(!def->experiment_family.empty()) {
                 Part *pod = ship->parts[part];
                 ImGui::Separator();
-                /* THE GAUGE (#665, #667): what this part reads WHERE IT IS BOLTED,
-                   run or not. airReadingAt is the same read a run records, so the
-                   screen and the finding cannot disagree. Which air it reads is the
-                   family's business (experiments.json "measures"); K first, C gloss. */
+                /* THE GAUGE (#665, #667): what this part reads WHERE IT IS BOLTED, run or not.
+                   airReadingAt is the same read a run records, so the screen and the finding cannot
+                   disagree; which air it reads is the family's business (experiments.json "measures"). */
                 const ExperimentDef *fam = defFor(def->experiment_family);
                 Vehicle::AirReading read;
                 if(fam != nullptr && !fam->measures.empty()
                    && ship->airReadingAt(pod, read)) {
-                    // uiText, not ImGui::Text: this row IS the part's observable, so
-                    // a case asserts what the player reads rather than a log's echo.
+                    // uiText, not ImGui::Text: this row IS the part's observable, so a case asserts
+                    // what the player reads rather than a log's echo.
                     if(fam->measures == "pressure") {
                         uiText("Air pressure: %.1f kPa", read.press / 1000.0);
                     } else if(read.temp > 0.0) {
                         uiText("Air temp: %.1f K (%.1f C)", read.temp,
                                celsiusOf(read.temp));
                     } else {
-                        /* No air, so no temperature: the dash is --drag-log's own
-                           spelling. Printing drag.h's 0 K as a measurement would
-                           claim the coldest number in the game. (A barometer reading
-                           0 kPa in vacuum is a real value.) */
+                        /* No air, so no temperature: the dash is --drag-log's own spelling. Printing
+                           drag.h's 0 K as a measurement would claim the coldest number in the game. */
                         uiText("Air temp: -");
                     }
                 }
-                /* The pod records a NAME, not a pointer. firstVehicleSeat, not
-                   vehicleSeats: this redraws every frame, and the whole list was
-                   allocated to name one runner (#291). */
+                /* The pod records a NAME, not a pointer. firstVehicleSeat, not vehicleSeats: this
+                   redraws every frame, and the whole list was allocated to name one runner (#291). */
                 Part *runnerSuit = firstVehicleSeat(ship);
                 std::string runner =
                     runnerSuit != nullptr ? seatName(runnerSuit) : "";
                 if(!runner.empty()) {
-                    // ##id: keep this distinct from the capsule's "Run Experiment".
                     if(ImGui::SmallButton("Run Experiment##pod_run")) {
                         g.runPodExperiment(pod, runner);
                     }
@@ -4420,20 +4143,15 @@ void drawPartWindows(Game &g) {
                 ImGui::Text("Experiments: %d", (int)pod->experiments.size());
                 for(const Experiment &e : pod->experiments) {
                     const bool repeat = holdsExperiment(g.science.recovered, e);
-                    // The recorded reading sits beside the name it came with.
                     ImGui::Text("  %s%s%s", experimentName(e).c_str(),
                                 measured(e).c_str(), repeat ? "  (repeat)" : "");
                 }
-                // Take: a WALKING kerbal in reach moves the pod's finding onto their suit (the
-                // courier), to then store into a capsule. A seated one can't reach out.
                 if(!pod->experiments.empty()) {
                     bool anyTake = false;
-                    // Reused buffer + stack label (see the Board loop above).
                     static std::vector<Kerbal *> take_ks;
                     freeKerbalsInto(vehicles, take_ks);
                     for(Kerbal *k : take_ks) {
-                        // A successful take empties the pod; the next iteration's
-                        // canHold(pod->experiments[0]) would read an empty vector.
+                        // A successful take empties the pod; the next iteration would read nothing.
                         if(pod->experiments.empty()) { break; }
                         // Guarded here, not inside the gate: canMoveExperiment
                         // cannot protect a caller that already indexed.
@@ -4456,9 +4174,7 @@ void drawPartWindows(Game &g) {
                     }
                 }
             }
-            // --- inventory (this part is a container) --------------------------
-            // Contained items get Drop (they leave into a free 1-part ship, Game::dropItem);
-            // free item ships in pickup range get Pick up.
+            // Contained items get Drop -- they leave into a free 1-part ship (Game::dropItem).
             if(def->inventory_capacity > 0) {
                 Part *cont = ship->parts[part];
                 ImGui::Separator();
@@ -4468,9 +4184,8 @@ void drawPartWindows(Game &g) {
                 if(cont->contents.empty()) {
                     ImGui::Text("  (empty)");
                 }
-                /* Snapshot: dropItem erases from contents mid-loop, and
-                   a vector erase invalidates the range-for's iterator. The
-                   buffer is reused -- this popup redraws every frame. */
+                /* Snapshot: dropItem erases from contents mid-loop, and a vector erase invalidates
+                   the range-for's iterator. */
                 static std::vector<Part *> items;
                 items = cont->contents;
                 for(size_t ii = 0; ii < items.size(); ii++) {
@@ -4479,10 +4194,9 @@ void drawPartWindows(Game &g) {
                     ImGui::PushID(item);
                     ImGui::Text("  %s  (%.1f kg)", in,
                                 item->effectiveMass());
-                    /* The hidden id is the row number, same reason as the seat rows
-                       (#326): the test engine registers LABELs. It is a SNAPSHOT
-                       index -- rows drawn before a drop keep their numbers until
-                       the next frame. */
+                    /* The hidden id is the row number, same reason as the seat rows (#326): the test
+                       engine registers LABELs. It is a SNAPSHOT index -- rows drawn before a drop
+                       keep their numbers until the next frame. */
                     char drop_id[32];
                     snprintf(drop_id, sizeof(drop_id), "Drop##drop_%zu", ii);
                     if(ImGui::SmallButton(drop_id)) {
@@ -4490,11 +4204,10 @@ void drawPartWindows(Game &g) {
                     }
                     ImGui::PopID();
                 }
-                // Free item ships in range: a Pick up button each (a crewed ship is not stowable).
                 bool anyInRange = false;
-                /* Walked by index because a successful "Pick up" deletes a vehicle
-                   from the live list: the loop stops there rather than continuing
-                   over a shifted index (`worldChanged` redraws next frame). */
+                /* Walked by index: a successful "Pick up" deletes a vehicle from the live list, so
+                   the loop stops there rather than continuing over a shifted index (`worldChanged`
+                   redraws next frame). */
                 bool stowed = false;
                 for(size_t ni = 0; ni < vehicles.size() && !stowed; ni++) {
                     Vehicle *v = vehicles[ni];
@@ -4512,9 +4225,8 @@ void drawPartWindows(Game &g) {
                     ImGui::PushID(v);
                     ImGui::Text("  %s (%.1f m, %.1f kg)", v->name.c_str(),
                                 dist, v->getMass());
-                    /* Named by the cargo ship, same reason as "Drop": two free
-                       items drew two indistinguishable "Pick up"s. Names are
-                       deduped on spawn; std::string avoids truncating onto another. */
+                    /* Named by the cargo ship, same reason as "Drop": two free items drew two
+                       indistinguishable "Pick up"s; std::string avoids truncating onto another. */
                     const std::string pick = "Pick up##pick_" + v->name;
                     if(ImGui::SmallButton(pick.c_str())) {
                         // Picking up the ship you are flying leaves orbit-view -- hand the player back to
@@ -4533,17 +4245,14 @@ void drawPartWindows(Game &g) {
                 }
             }
         }
-        /* The port card's undock, deferred on purpose: the cut moves parts OUT of this
-           hull's list, so the sections above would index a shrunken list. undockAt
-           drops this hull's part windows, so the window is gone next frame either way. */
+        /* The port card's undock, deferred on purpose: the cut moves parts OUT of this hull's
+           list, so the sections above would index a shrunken list. */
         if(undockHere != nullptr) {
             g.undockAt(undockHere);
             worldChanged = true;
         }
         ImGui::End();
         if(!open) {
-            /* Erase by identity, not by idx: a successful pickup may have removed an earlier
-               entry and shifted this one off idx. */
             for(auto it = g.part_sels.begin(); it != g.part_sels.end(); ++it) {
                 if(it->ship == ship && it->part == part) {
                     g.part_sels.erase(it);
@@ -4555,15 +4264,13 @@ void drawPartWindows(Game &g) {
     }
 }
 
-/* The focus frame's +X, passed to OrbitMap::setPlane as the screen-x reference: all
-   three combo slots pin to it so switching the plane TILTS rather than rotates
-   (#173, #185). */
+/* The focus frame's +X, passed to OrbitMap::setPlane as the screen-x reference: all three
+   combo slots pin to it so switching the plane TILTS rather than rotates (#173, #185). */
 static const glm::dvec3 kFocusEast(1.0, 0.0, 0.0);
 
-/* The orbit map's plane for one combo slot: a normal in the focus's inertial frame
-   plus the screen-x reference (zero length = OrbitMap derives the basis). Both maps
-   and --map-dump go through here, and the normals come from uiRefPlane -- so the
-   slots, the picture and the numbers cannot drift apart (#173). */
+/* The orbit map's plane for one combo slot: a normal in the focus's inertial frame plus the
+   screen-x reference (zero length = OrbitMap derives the basis). Both maps and --map-dump go
+   through here, so the slots, the picture and the numbers cannot drift apart (#173). */
 static void mapPlaneBasis(Frame *focusFrame, const glm::dvec3 &orbit_pos,
                           const glm::dvec3 &orbit_vel, bool have_ship, int mode,
                           const glm::dvec3 &target_hat,
@@ -4581,16 +4288,14 @@ static void mapPlaneBasis(Frame *focusFrame, const glm::dvec3 &orbit_pos,
     plane_n = uiRefPlane(focusFrame,
                          hl > 1e-9 ? h / hl : glm::dvec3(0.0, 1.0, 0.0),
                          target_hat, mode).n_hat;
-    /* Screen-x pinned to the focus frame's +X in every slot (#185): unpinned, a
-       focus far off the system plane pushed setPlane off its canonical branch
-       and screen-east disagreed. A SCREEN choice, not the readout's zero
-       longitude -- LAN measures from equator_orient * +X (uiRefPlane). */
+    /* Screen-x pinned to the focus frame's +X in every slot (#185): unpinned, a focus far off
+       the system plane pushed setPlane off its canonical branch and screen-east disagreed. A
+       SCREEN choice, not the readout's zero longitude. */
     plane_x = kFocusEast;
 }
 
-/* AN/DN markers: rings, not dots -- the apside markers are dots on the same
-   curve and must not read as one glyph. Hues in constants.h: the 3D plane
-   overlay marks the same two points. */
+/* AN/DN markers: rings, not dots -- the apside markers are dots on the same curve and must
+   not read as one glyph. Hues in constants.h. */
 static const ImVec4 kColNodeAn(kNodeAnRgb[0], kNodeAnRgb[1], kNodeAnRgb[2], 1.0f);
 static const ImVec4 kColNodeDn(kNodeDnRgb[0], kNodeDnRgb[1], kNodeDnRgb[2], 1.0f);
 
@@ -4608,15 +4313,13 @@ static void drawMapNodes(OrbitMap &map, ImDrawList *dl, const OrbitElements &o,
     }
 }
 
-/* Fit radius: the orbit's farthest reach -- apoapsis, or the current radius on an
-   open conic -- floored at the body's radius. No-op unless the focus changed;
-   an orbit that changes under a maneuver does not move the camera. */
+/* Fit radius: the orbit's farthest reach -- apoapsis, or the current radius on an open conic
+   -- floored at the body's radius. No-op unless the focus changed. */
 static void fitMapView(MapState &m, TerrainBody &body, const ShipView *view,
                        bool force = false) {
     Vehicle *ship = view ? view->ship : nullptr;
-    /* The elements must describe an orbit around the body being framed. NOT
-       caught: a conic sampled before its own SOI re-home passes -- safe by
-       phase (re-homes run in the update pass), not by this check (#810). */
+    /* The elements must describe an orbit around the body being framed. NOT caught: a conic
+       sampled before its own SOI re-home passes -- safe by phase, not by this check (#810). */
     assert(!ship || ship->m_parent == &body);
     if(!force) {
         if(m.fit_body == &body && m.fit_ship == ship) { return; }
@@ -4630,8 +4333,7 @@ static void fitMapView(MapState &m, TerrainBody &body, const ShipView *view,
     double extent = body.radius;
     if(view) {
         const OrbitElements &o = view->o;
-        // An open conic has no apoapsis; its reach is the current radius, and
-        // the open arc is truncated at the view edge.
+        // An open conic has no apoapsis; its reach is the current radius.
         const double reach = o.traj == TrajectoryClass::Elliptic ? o.apoapsis_r
                                                                 : o.distance;
         if(reach > extent) { extent = reach; }
@@ -4646,8 +4348,7 @@ static void fitMapView(MapState &m, TerrainBody &body, const ShipView *view,
     fflush(stdout);
 }
 
-// The orbital map: right-clicking cycles its chrome (full window -> bare map -> no
-// window).
+// The orbital map: right-clicking cycles its chrome (full window -> bare map -> no window).
 void drawUIMap(Game &g) {
     // flightDrawUi draws the map AFTER the windows, and the Ship List is one: a switch
     // there leaves the conic describing the previous vessel.
@@ -4666,9 +4367,8 @@ void drawUIMap(Game &g) {
     auto xferTarget = [&] { return planner.target(); };   // resolved per read (#392)
     auto &xfer = planner.xfer;
 
-    // Mode 2 strips the chrome: the window is invisible but still hit-tested, so the map
-    // keeps pan/zoom and the right-click cycle. The table's options are const, hence a
-    // per-frame copy.
+    // Mode 2 strips the chrome: the window is invisible but still hit-tested, so the map keeps
+    // pan/zoom and the right-click cycle.
     ui::Options mapOpts = kWins[W_OrbitalMap].opts;
     if(map_mode == 2) {
         mapOpts.flags |= ImGuiWindowFlags_NoDecoration |
@@ -4690,9 +4390,8 @@ void drawUIMap(Game &g) {
         const float avail_h = ImGui::GetContentRegionAvail().y;
         const float isp = ImGui::GetStyle().ItemSpacing.y;
         const float legend_h = std::max(16.0f, ImGui::GetTextLineHeight());
-        // Controls above the map so they stay visible when the window is short.
-        // Legend rows clipped to what the window can carry: a narrow one can want
-        // more rows than it is tall, and map_h at 0 would leave ##mapnav dead.
+        // Controls above the map so they stay visible when the window is short. Legend rows
+        // clipped to what the window can carry: map_h at 0 would leave ##mapnav dead.
         const float row_h = legend_h + isp;
         const float widget_h = ImGui::GetFrameHeight() + isp;
         int leg_rows = 1;
@@ -4710,19 +4409,16 @@ void drawUIMap(Game &g) {
         // The ship's trajectory: a closed Kepler ellipse, or an open arc when the
         // conic is escaping.
         const bool closed = (o.traj == TrajectoryClass::Elliptic);
-        // A reference into the per-ship cache (closed hits; open reuses the
-        // buffer) -- never a copy every frame.
+        // A reference into the per-ship cache -- never a copy every frame.
         const std::vector<glm::dvec3> *traj_pts = nullptr;
         if(closed) {
             // Per-ship cache, trusted only while the ship is ON RAILS; off rails the orbit is
-            // moving, so re-sample every frame. Fixed N (not the body-orbit LOD count): the
-            // Surface Map shares this entry.
+            // moving, so re-sample every frame. Fixed N: the Surface Map shares this entry.
             const int N = 64;
             traj_pts = &orbit_caches[(const void *)ship].sample(
                 orbit_pos, orbit_vel, mu, N, ship->onRails);
         } else {
-            // Open trajectory: an arc around periapsis, truncated where it would run to infinity.
-            // r_cap is the view extent, never below a few periapsis radii or the current radius.
+            // Open trajectory: an arc around periapsis, truncated at r_cap.
             const double r_cap = std::max<double>(
                 std::max(map_w, map_h) * (double)map_scale,
                 std::max(4.0 * o.periapsis_r, o.distance));
@@ -4731,8 +4427,7 @@ void drawUIMap(Game &g) {
                 orbit_pos, orbit_vel, mu, N, r_cap);
         }
 
-        // Periapsis (both cases) and apoapsis (closed only): a closed orbit propagates to
-        // each exactly.
+        // Periapsis (both cases) and apoapsis (closed only): a closed orbit propagates exactly.
         glm::dvec3 peri_p, apo_p, tmp;
         bool have_peri = false, have_apo = false;
         if(closed) {
@@ -4758,14 +4453,11 @@ void drawUIMap(Game &g) {
             }
         }
 
-        // The map plane -- a normal in the focus's inertial frame; OrbitMap derives an
-        // in-plane basis from it.
+        // The map plane: a normal in the focus's inertial frame; OrbitMap derives an in-plane basis.
         glm::dvec3 plane_n, plane_x;
         mapPlaneBasis(focus->frame, orbit_pos, orbit_vel, true, map_plane,
                       g.hud.view.target_h_hat, plane_n, plane_x);
 
-        // KSP-inspired palette: your orbit green, the transfer blue, other bodies gray; the
-        // focus, ship dot and labels use ink contrasting the window background.
         const ImVec4 bg = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         const ImU32 ink       = contrastingColor(bg);
         const ImU32 col_ship  = ImGui::GetColorU32(ImVec4(0.20f, 0.80f, 0.40f, 1.0f));
@@ -4773,20 +4465,17 @@ void drawUIMap(Game &g) {
         const ImU32 col_xfer  = ImGui::GetColorU32(ImVec4(0.35f, 0.55f, 1.00f, 1.0f));
         const ImU32 col_vessel = ImGui::GetColorU32(ImVec4(1.00f, 0.62f, 0.22f, 1.0f));
         const ImU32 col_child = ImGui::GetColorU32(ImVec4(0.55f, 0.55f, 0.55f, 1.0f));
-        // Asteroid and comet rails: one offset off whichever canvas this window
-        // draws on (see drawSystemBodyOrbits).
+        // Asteroid and comet rails: one offset off whichever canvas this window draws on.
         const ImU32 col_minor = ImGui::GetColorU32(quietRgba(bg, kMinorQuiet));
         const ImU32 col_body  = ink;
         const ImU32 col_sel   = ImGui::GetColorU32(ImVec4(0.90f, 0.90f, 0.90f, 1.0f));
         const ImU32 soi_col   = ImGui::GetColorU32(ImVec4(0.50f, 0.50f, 0.50f, 0.30f));
         // The near-body shell ring (science + surface-frame boundary), gray like the SOI.
         const ImU32 shell_col = ImGui::GetColorU32(ImVec4(0.50f, 0.50f, 0.50f, 0.35f));
-        // Atmosphere top: a desaturated-blue disk behind the body, so the rim marks where
-        // the air ends.
+        // Atmosphere top: a desaturated-blue disk behind the body; the rim marks where the air ends.
         const ImU32 col_atmo = ImGui::GetColorU32(ImVec4(0.35f, 0.50f, 0.66f, 0.20f));
         ImDrawList *dl = ImGui::GetWindowDrawList();
 
-        // Controls (mode 0 only), pinned ABOVE the map so they stay on a short window.
         if(map_mode == 0) {
             auto legend = [&](const char *label, ImU32 col, LegSwatch kind) {
                 const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -4794,8 +4483,6 @@ void drawUIMap(Game &g) {
                 // Centred on the row imgui will give this item, not on a literal: at
                 // --font-size 26 and up a fixed 8 px centre rides above the word.
                 const ImVec2 c(p.x + half, p.y + legend_h * 0.5f);
-                // Each glyph is the shape the map draws for this kind, at the size
-                // the legend can afford: a generic chip would name none of them.
                 if(kind == kLegDot) {
                     dl->AddCircleFilled(c, half, col);
                 } else if(kind == kLegRing) {
@@ -4807,29 +4494,24 @@ void drawUIMap(Game &g) {
                     dl->AddLine(ImVec2(p.x, c.y), ImVec2(p.x + kLegSwatchPx, c.y), col, 1.5f);
                 }
                 ImGui::Dummy(ImVec2(kLegSwatchPx, legend_h));
-                // The label belongs to its swatch, so it gets imgui's label gap rather
-                // than the between-items gap (what a Checkbox uses).
+                // The label gets imgui's label gap, not the between-items gap.
                 ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-                // uiText, not TextUnformatted: the row is then in the --ui-list registry,
-                // so "the legend is one line" is a fact a case can read off the rects
-                // instead of one I re-measure by hand (#885).
+                // uiText, not TextUnformatted: the row is then in the --ui-list registry, so a case
+                // can read "the legend is one line" off the rects (#885).
                 uiText("%s", label);
             };
-            // kMapLegend order, palette first.
             const ImU32 leg_col[kMapLegendN] = {
                 col_ship, col_vessel, ImGui::GetColorU32(kStationRgba),
                 col_xfer, col_child, col_apsis,
                 ImGui::GetColorU32(kColNodeAn), ImGui::GetColorU32(kColNodeDn)
             };
-            // avail_w is GetContentRegionAvail() taken at this same cursor, so measure
-            // the row from here -- the cursor starts at WindowPadding, not 0, and an
-            // un-normalised test wraps one item early.
+            // avail_w is GetContentRegionAvail() at this same cursor, so measure the row from here
+            // -- the cursor starts at WindowPadding, not 0, and an un-normalised test wraps early.
             const float row_x0 = ImGui::GetCursorPosX();
             int drawn_rows = 1;
             for(size_t i = 0; i < kMapLegendN; i++) {
-                // The live cursor, not an accumulator: imgui's own spacing is the truth.
-                // The cursor already carries the SameLine gap that precedes this item, so
-                // legendItemW adds only the item -- the same two terms legendRowsFor uses.
+                // The live cursor, not an accumulator: imgui's own spacing is the truth, and it
+                // already carries the SameLine gap that precedes this item.
                 if(i && ImGui::GetCursorPosX() - row_x0
                           + legendItemW(kMapLegend[i].label) > avail_w) {
                     ImGui::NewLine();
@@ -4838,16 +4520,13 @@ void drawUIMap(Game &g) {
                 legend(kMapLegend[i].label, leg_col[i], kMapLegend[i].kind);
                 if(i + 1 < kMapLegendN) { ImGui::SameLine(); }
             }
-            /* Two walks of one greedy fit: legendRowsFor reserves the rows, the live
-               cursor draws them. If they part company the controls slide over the
-               map (#885 at a bigger font), so pin it rather than trust the comment. */
+            /* Two walks of one greedy fit: legendRowsFor reserves the rows, the live cursor draws
+               them; if they part company the controls slide over the map (#885) -- the assert pins it. */
             assert(drawn_rows == want_rows);
-            // Map plane (half-width) + reset view.
-            /* The fourth slot orients the map into the TARGET window's target orbit.
-               It needs a target, so picking one without is refused rather than
-               silently re-orienting. The widget shows the plane the map is ACTUALLY
-               in (RefPlane::mode), not the saved choice: a target that vanishes
-               falls back to the ecliptic. The choice itself survives. */
+            /* The fourth slot orients the map into the TARGET window's target orbit; picking it
+               without a target is refused rather than silently re-orienting. The widget shows the
+               plane the map is ACTUALLY in (RefPlane::mode), not the saved choice: a target that
+               vanishes falls back to the ecliptic, and the choice itself survives. */
             static const char *kPlanes[] = { "Equatorial", "Ecliptic", "Orbital",
                                              "Target orbit" };
             ImGui::PushItemWidth(avail_w * 0.5f);
@@ -4866,7 +4545,6 @@ void drawUIMap(Game &g) {
             }
         }
 
-        // The focus (parent body) sits at the map's centre plus the pan offset.
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
         const float center_x = p0.x + map_w * 0.5f;
         const float center_y = p0.y + map_h * 0.5f;
@@ -4904,13 +4582,11 @@ void drawUIMap(Game &g) {
         proj.setPlane(plane_n, plane_x);
         const ImVec2 focus_px = proj.px(glm::dvec3(0.0, 0.0, 0.0));
 
-        // The body selected in the TARGET window, highlighted on the map; nullptr for a
-        // ship target.
+        // The TARGET window's selected body, highlighted on the map; nullptr for a ship target.
         TerrainBody *sel_body = nullptr;
         if(const auto *t = xferTarget()) { sel_body = t->body; }
 
-        // SOI ring, faint. Skipped when sub-pixel or far off-view (a huge circle is useless
-        // and expensive).
+        // SOI ring, faint; skipped when sub-pixel or far off-view (useless and expensive).
         auto draw_soi = [&](const glm::dvec3 &center, double soi_m, ImU32 col) {
             if(soi_m <= 0.0) { return; }
             const float r_px = (float)(soi_m / map_scale);
@@ -4918,9 +4594,8 @@ void drawUIMap(Game &g) {
             proj.drawRing(dl, center, soi_m, col, 1.0f);
         };
 
-        /* Everything the map draws is clipped to the map rect: the legend and plane
-           combo sit above it, and unclipped rails (a 400 AU comet needle reaches
-           everywhere) painted straight over them. */
+        /* Everything the map draws is clipped to the map rect: the legend and plane combo sit above
+           it, and unclipped rails (a 400 AU comet needle reaches everywhere) painted over them. */
         // Reused across frames (flush() empties it); cleared here too so a partial
         // frame can never leave a name for the next one.
         static thread_local MapLabelPass labels;
@@ -4931,10 +4606,8 @@ void drawUIMap(Game &g) {
         drawSystemBodyOrbits(g, focus, proj, dl, view, map_scale,
                              sel_body, col_child, col_minor, col_sel, ink,
                              soi_col, labels);
-        // The focus body's own SOI -- the gravitational regime the ship is inside.
         draw_soi(glm::dvec3(0.0, 0.0, 0.0), focus->frame->soi, soi_col);
-        // The near-body (rotating-frame) shell -- drives the science orbit cut and the
-        // surface-frame flip.
+        // The near-body (rotating-frame) shell: drives the science orbit cut and surface-frame flip.
         draw_soi(glm::dvec3(0.0, 0.0, 0.0), focus->rot_frame->soi, shell_col);
 
         // top() is metres above MEAN SEA, so the disk starts at the datum (#406).
@@ -4949,24 +4622,20 @@ void drawUIMap(Game &g) {
         labels.disc(focus_px, focus_r_px, col_body);
         // Tier 0: the focus is drawn in ink, so a name across it is ink on ink.
         labels.block(focus_px, focus_r_px, 0);
-        /* Lines end here: every body disc lands as one solid layer, so the markers
-           and names drawn after it stay legible. */
+        // Lines end here: every body disc lands as one solid layer, so later markers stay legible.
         labels.flushDiscs(dl);
         const ImVec2 ship_px = proj.px(orbit_pos);
         dl->AddLine(focus_px, ship_px, ink, 1.0f);
         dl->AddCircleFilled(ship_px, 5.0f, ink);
         dl->AddCircle(ship_px, 8.0f, col_ship, 0, 1.5f);
-        // The ship's name is the one name it keeps: the orbiting body sits under it
-        // at any planning zoom.
+        // The ship's name is the one name it keeps: the orbiting body sits under it at any zoom.
         labels.block(ship_px, 9.0f, kLabelShip);
-        // Prograde (velocity) arrow.
         proj.drawArrow(dl, orbit_pos, orbit_vel, 24.0f, col_ship, 1.5f);
         // Apside markers only mean anything for a non-circular orbit.
         if(o.ecc > 1e-3) {
             if(have_peri) { proj.drawDot(dl, peri_p, 4.0f, col_apsis); }
             if(have_apo)  { proj.drawDot(dl, apo_p,  4.0f, col_apsis); }
         }
-        // AN/DN against the plane this map is showing.
         drawMapNodes(proj, dl, o, mu);
 
         // Every other ship in this body: its orbit (when closed) plus a dot + label. An escaping
@@ -4997,17 +4666,14 @@ void drawUIMap(Game &g) {
             }
         }
 
-        /* Stations around this body: an orbital platform's conic plus a marker, an air
-           platform a marker only (#872). After the discs, with the other markers. */
+        // Stations around this body: an orbital platform's conic plus a marker, an air platform
+        // a marker only (#872).
         drawMapStations(g, focus, proj, dl, view, map_scale, labels);
 
-        /* Paired on IDENTITY, not index: xfer.target is the identity the solve was
-           computed for, so clicking "none" stops the pair matching in the same frame
-           (index pairing read xferTargets[-1], #392). And xfer.subject: this line
-           draws the leg from the CURRENT map position with the solve's departure
-           velocity, so a subject mismatch is one hull's place along another's burn
-           (#809). select_vehicle drops the solve, so the test never draws the stale
-           window-pass case. */
+        /* Paired on IDENTITY, not index: xfer.target is the identity the solve was computed for,
+           so clicking "none" stops the pair matching in the same frame (index pairing read
+           xferTargets[-1], #392). And xfer.subject: a subject mismatch is one hull's place along
+           another's burn (#809). */
         if(xfer.valid && xfer.target == planner.xfer_sel && xfer.subject == g.ship) {
             const TransferSolution &sol = xfer.sol;
             // Even-in-anomaly (not uniform-in-time) so the leg draws with an even outline.
@@ -5023,24 +4689,20 @@ void drawUIMap(Game &g) {
             labels.add(apx, 4.0f, col_xfer, xfer_label, kLabelXfer);
         }
 
-        // Names last: every line in the window is down by now, so no rail, SOI ring or
-        // transfer leg can cross a name.
+        // Names last: every line is down by now, so no rail, SOI ring or transfer leg can cross a name.
         labels.flush(dl, view, focus_px);
         dl->PopClipRect();
     });
 }
 
-/* --- the flight recorder's window (#972) ---------------------------------
-   The player's half of telemetry: the flight just flown, read as a profile.
-   Anchors on the map (drawn after drawUIMap): BottomLeft is taken, so the graph
-   runs to its right along the bottom. */
+/* The flight recorder's window (#972): the player's half of telemetry -- the flight just
+   flown, read as a profile. Anchors on the map: BottomLeft is taken, so the graph runs to
+   its right along the bottom. */
 
-/* Each visible channel stretched onto its OWN min..max, which is what lets one graph
-   carry channels decades apart in units; nothing on the axis turns 0.7 back into
-   kPa (#990 anchors a readout to one sample instead). The ring's samples cannot be
-   plotted where they lie, hence a getter rather than a strided PlotLine -- and still
-   no second buffer to drift from the trace, recorder.h's whole rule. Ranges from
-   recorder.h's recExtent, so the graph and its tests agree. */
+/* Each visible channel stretched onto its OWN min..max, which is what lets one graph carry
+   channels decades apart in units; nothing on the axis turns 0.7 back into kPa. The ring's
+   samples cannot be plotted where they lie, hence a getter rather than a strided PlotLine --
+   no second buffer to drift from the trace, recorder.h's whole rule. */
 struct RecNorm {
     const RecPoint *base;            // this span's first sample
     double RecSample::*get;          // the channel
@@ -5067,26 +4729,24 @@ static constexpr double kRecMargin = 0.02;
 static ImVec2 gRecFrameMin = ImVec2(0.0f, 0.0f);
 static ImVec2 gRecFrameMax = ImVec2(0.0f, 0.0f);
 
-/* Where a left press went down inside the graph, and how far the pointer has
-   strayed from there since, so a release can tell a click (pin the readout) from
-   the start of a pan. Frame-local like the rect above. */
+/* Where a left press went down inside the graph, and how far the pointer has strayed since,
+   so a release can tell a click (pin the readout) from the start of a pan. Frame-local. */
 static bool gRecPress = false;
 static ImVec2 gRecPressPos = ImVec2(0.0f, 0.0f);
 static float gRecWander = 0.0f;   // squared px, so no sqrt in the frame loop
 
-/* One fixed colour per channel index (#990): ImPlot picks a line's colour by ITEM
-   CREATION ORDER, so toggling a channel off and back on would reappear in a
-   different hue. Hues step by the golden ratio so table neighbours never land
-   next to each other on the wheel. */
+/* One fixed colour per channel index (#990): ImPlot picks a line's colour by ITEM CREATION
+   ORDER, so toggling a channel off and back on would reappear in a different hue. Hues step
+   by the golden ratio so table neighbours never land next to each other. */
 static ImVec4 recChanColor(int i) {
     float r = 0.0f, g = 0.0f, b = 0.0f;
     ImGui::ColorConvertHSVtoRGB(std::fmod(i * 0.618034f, 1.0f), 0.62f, 0.92f, r, g, b);
     return ImVec4(r, g, b, 1.0f);
 }
 
-/* The [recwin] pin line: the visible channels only, through the same formatter the
-   drawn rows use, so the log and the picture report one number per channel per
-   sample -- and a test can EXPECT exactly what a pilot sees. */
+/* The [recwin] pin line: the visible channels only, through the same formatter the drawn rows
+   use, so the log and the picture report one number per sample -- a test can EXPECT exactly
+   what a pilot sees. */
 static void recPrintPin(const RecRing &ring, int sel, const bool *vis) {
     const RecSample &s = ring.at(sel).s;
     char buf[512];
@@ -5112,17 +4772,15 @@ void drawUIRecorder(Game &g) {
     drawWin(g, W_Recorder, [&] {
         RecRing &ring = g.rec.ring;
         HudState &hud = g.hud;
-        /* The default channel set lives in recorder.h beside the channel names, so
-           the table stays the one place that knows what a graph means. Session
-           state, not save state (HudState::rec_chan). */
+        /* The default channel set lives in recorder.h beside the channel names, so the table
+           stays the one place that knows what a graph means. Session state, not save state. */
         if(!hud.rec_seeded) {
             for(int i = 0; i < kRecNumCh; i++) { hud.rec_chan[i] = kRecChans[i].dflt; }
             hud.rec_seeded = true;
         }
 
-        /* What the ring holds, computed once for the frame: the runs the plot draws
-           and the chapter marks over them. Asked before the controls because the
-           Pause print reports the marks too. */
+        /* What the ring holds, computed once for the frame: the runs the plot draws and the chapter
+           marks over them. Asked before the controls because the Pause print reports the marks too. */
         int idx[2], len[2];
         const int nspans = ring.spans(idx, len);
         double stage_xs[kRecMarkMax], seam_xs[kRecMarkMax];
@@ -5132,24 +4790,21 @@ void drawUIRecorder(Game &g) {
         if(ImGui::Button("Start")) {
             ring.clear();
             hud.rec_pinned = false;    // a fresh recording has nothing to hold still
-            /* Re-arms the run-clock baseline the RING samples carry, not what the
-               graph counts (plot x is RecPoint::sim_t): Start empties history
-               without restarting the clock. */
+            /* Re-arms the run-clock baseline the RING samples carry, not what the graph counts
+               (plot x is RecPoint::sim_t): Start empties history without restarting the clock. */
             g.rec.ring_armed = false;
             g.rec.paused = false;
             printf("[recwin] start\n");
         }
         ImGui::SameLine();
-        /* Greyed until there is something to hold. The recorder starts held
-           (Recorder::paused), so the first move in this window is Start; and a
-           control that only appears once it is useful is a control that could not
-           be found when it was not. */
+        /* Greyed until there is something to hold. The recorder starts held (Recorder::paused),
+           so the first move in this window is Start; a control that only appears once it is
+           useful could not be found when it was not. */
         ImGui::BeginDisabled(ring.count == 0);
         if(ImGui::Button(g.rec.paused ? "Resume" : "Pause")) {
             g.rec.paused = !g.rec.paused;
-            /* n=/span= because "the hold froze the ring" is a claim about how much
-               flight the picture keeps; span= in MISSION seconds is the only place
-               the plot's x axis gets pinned now that an empty ring opens the window. */
+            /* n=/span= because "the hold froze the ring" is a claim about how much flight the
+               picture keeps; span= in MISSION seconds is the only place the plot's x gets pinned. */
             const double held = ring.count > 1
                               ? ring.at(ring.count - 1).sim_t - ring.at(0).sim_t : 0.0;
             printf("[recwin] paused=%d n=%d span=%.0fs marks=%d+%d\n",
@@ -5164,13 +4819,11 @@ void drawUIRecorder(Game &g) {
             printf("[recwin] clear\n");
         }
         ImGui::SameLine();
-        /* Fit only has meaning because the auto-fit below exists: scrolling or
-           dragging the graph gives the view to the pilot, and this takes it back. */
+        // Fit only has meaning because the auto-fit below exists: this takes the view back.
         if(ImGui::Button("Fit")) { hud.rec_fit = true; printf("[recwin] fit=on\n"); }
         ImGui::SameLine();
-        /* Greyed unless something is pinned, for the same reason Pause is. It exists
-           because the pin cannot be released by clicking the graph again: with the
-           view parked, implot's x range moves under the cursor between frames. */
+        /* Greyed unless something is pinned, for the same reason Pause is: the pin cannot be
+           released by clicking the graph again -- implot's x range moves under the cursor. */
         ImGui::BeginDisabled(!hud.rec_pinned);
         if(ImGui::Button("Unpin")) {
             hud.rec_pinned = false;
@@ -5178,18 +4831,15 @@ void drawUIRecorder(Game &g) {
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        /* Whose flight this is: the ring follows the active hull and empties on
-           selection change. The clause after it is needed because both axes are
-           undecorated to buy plot (#990 puts the numbers back). */
+        /* Whose flight this is: the ring follows the active hull and empties on selection change.
+           The clause after it is needed because both axes are undecorated to buy plot. */
         ImGui::TextDisabled("%s: each line on its own min..max",
                             g.ship ? g.ship->name.c_str() : "(no hull)");
 
-        /* Thirteen toggles are wider than the window, and SameLine draws past the
-           right edge without complaining -- so the row is broken by hand against
-           the measured width. The label is the channel KEY, so legend, trace column
-           and toggle cannot drift; units are nowhere on this window (the y axis is
-           each channel's own min..max, and units stopped the 13 labels fitting).
-           SameLine can only break a row early -- never overlap two boxes. */
+        /* Thirteen toggles are wider than the window, and SameLine draws past the right edge
+           without complaining -- so the row is broken by hand against the measured width. The
+           label is the channel KEY, so legend, trace column and toggle cannot drift; units are
+           nowhere on this window. SameLine can only break a row early -- never overlap two boxes. */
         const float left = ImGui::GetCursorPosX();
         /* The frame's own width, not the content region: the graph spans full width,
            so a content-region row runs off the edge (clipped at 560 px once). */
@@ -5220,19 +4870,17 @@ void drawUIRecorder(Game &g) {
             ImGui::TextDisabled("(no channels on)");
         } else {
             int nempty = 0;   // visible channels the ring holds no reading for; said under the plot
-            /* Frame rect measured BEFORE BeginPlot: after it the cursor sits below
-               the reserved area. Saved for the NEXT frame's gesture test, which has
-               to run ahead of the axis setup -- any ImPlot query calls SetupLock
-               (implot.cpp:2222 asserts a Setup call afterwards). */
+            /* Frame rect measured BEFORE BeginPlot: after it the cursor sits below the reserved
+               area. Saved for the NEXT frame's gesture test, which has to run ahead of the axis
+               setup -- any ImPlot query calls SetupLock. */
             ImVec2 fr0 = ImGui::GetCursorScreenPos();
             ImVec2 frs = ImGui::GetContentRegionAvail();
             gRecFrameMin = fr0;
             gRecFrameMax = ImVec2(fr0.x + frs.x, fr0.y + frs.y);
             if(ImPlot::BeginPlot("##rec", ImVec2(-1.0f, -1.0f), ImPlotFlags_NoMenus)) {
-                /* The pilot took the view: scroll or drag, not any press. Asked
-                   BEFORE the limits below: pinning them with ImPlotCond_Always in
-                   the same frame swallows the gesture (IsInputLocked reads exactly
-                   that), so a pinned axis refuses the wheel. Fit hands follow back. */
+                /* The pilot took the view: scroll or drag, not any press. Asked BEFORE the limits
+                   below: pinning them with ImPlotCond_Always in the same frame swallows the
+                   gesture, so a pinned axis refuses the wheel. Fit hands follow back. */
                 const ImGuiIO &io = ImGui::GetIO();
                 const bool overGraph = io.MousePos.x >= gRecFrameMin.x &&
                                        io.MousePos.y >= gRecFrameMin.y &&
@@ -5245,17 +4893,14 @@ void drawUIRecorder(Game &g) {
                     hud.rec_fit = false;
                     printf("[recwin] fit=off\n");
                 }
-                /* No axis labels, ticks or grid lines: an axis that reserves no
-                   gutter gives the plot the whole frame, and the only vertical
-                   lines here should be the chapter marks below. NoMenus: a
-                   right-click menu writes axis.Flags directly and SetupAxis only
-                   rewrites flags that differ from last frame, so a menu choice
-                   would stick for the session. Telemetry keeps its menus. */
+                /* No axis labels, ticks or grid lines: an axis that reserves no gutter gives the
+                   plot the whole frame, and the only vertical lines here should be the chapter
+                   marks below. NoMenus: a right-click menu writes axis.Flags directly and SetupAxis
+                   only rewrites flags that differ, so a menu choice would stick for the session. */
                 ImPlot::SetupAxis(ImAxis_X1, nullptr, ImPlotAxisFlags_NoDecorations |
                                                          ImPlotAxisFlags_NoMenus);
-                /* x spans the flight the ring holds, asked for EVERY frame: implot
-                   fits an axis once (CanInitFit), so a live recorder otherwise
-                   locks onto whatever the ring held when the window opened. */
+                /* x spans the flight the ring holds, asked for EVERY frame: implot fits an axis
+                   once (CanInitFit), so a live recorder otherwise locks onto the window-open ring. */
                 if(hud.rec_fit) {
                     double t0 = 0.0, t1 = 0.0;
                     recTimeExtent(ring, &t0, &t1);
@@ -5263,19 +4908,16 @@ void drawUIRecorder(Game &g) {
                     ImPlot::SetupAxisLimits(ImAxis_X1, t0 - pad, t1 + pad,
                                             ImPlotCond_Always);
                 }
-                /* The y limits stay pinned even with the axis hidden: they ARE the
-                   normalisation, and a view with no unit cannot be dragged into one. */
+                /* The y limits stay pinned even with the axis hidden: they ARE the normalisation. */
                 ImPlot::SetupAxis(ImAxis_Y1, nullptr, ImPlotAxisFlags_NoDecorations |
                                                          ImPlotAxisFlags_NoMenus);
                 ImPlot::SetupAxisLimits(ImAxis_Y1, -kRecMargin, 1.0 + kRecMargin,
                                         ImPlotCond_Always);
-                /* South: an East legend eats the plot's width. NoButtons: the
-                   checkboxes above are the toggles -- a second, unreachable way to
-                   hide a line is how a legend disagrees with the window. */
+                /* South: an East legend eats the plot's width. NoButtons: the checkboxes above are
+                   the toggles -- a second way to hide a line is how a legend disagrees. */
                 ImPlot::SetupLegend(ImPlotLocation_South, ImPlotLegendFlags_NoButtons);
-                /* Which channels got a line this frame: a channel that drew nothing
-                   gets a dimmed readout row -- a hue with nothing under it is how a
-                   swatch starts an argument with the graph. */
+                /* Which channels got a line this frame: a channel that drew nothing gets a dimmed
+                   readout row -- a hue with nothing under it is how a swatch argues with the graph. */
                 bool drew[kRecNumCh] = {};
                 for(int i = 0; i < kRecNumCh; i++) {
                     if(!hud.rec_chan[i]) { continue; }
@@ -5283,36 +4925,30 @@ void drawUIRecorder(Game &g) {
                     int nread = 0;
                     recExtent(ring, kRecChans[i].get, &mn, &mx, &nread);
                     if(nread == 0) {
-                        /* No line to fake: an all-dash channel has no range, so a
-                           flat line would claim a reading the file cannot back up.
-                           Counted and said under the plot instead. */
+                        /* No line to fake: an all-dash channel has no range, so a flat line would
+                           claim a reading the file cannot back up. Counted and said under the plot. */
                         nempty++;
                         continue;
                     }
-                    /* The KEY verbatim: ImPlot hashes the whole label, so a label
-                       carrying min..max made a NEW item every frame -- hue change
-                       mid-flight, item pool growing forever. Same label on both runs
-                       of a wrapped ring gives one colour and ONE legend row, but
-                       does not join them geometrically (recorder.h names the gap). */
+                    /* The KEY verbatim: ImPlot hashes the whole label, so a label carrying min..max
+                       made a NEW item every frame -- hue change mid-flight, item pool growing
+                       forever. Same label on both runs of a wrapped ring gives one colour and ONE
+                       legend row, but does not join them geometrically. */
                     RecNorm norm;
                     norm.get = kRecChans[i].get;
                     norm.mn = mn;
                     const double range = mx - mn;
-                    /* A flat channel has no range to divide by; it draws across the
-                       middle rather than vanishing at the bottom. */
+                    // A flat channel has no range to divide by; it draws across the middle.
                     norm.lo = range > 0.0 ? 0.0 : 0.5;
                     norm.k = range > 0.0 ? 1.0 / range : 0.0;
                     ImPlotSpec spec;
                     /* Pinned to the channel's index, not implot's creation order, so
                        toggle, legend, line and readout stay one colour. */
                     spec.LineColor = recChanColor(i);
-                    /* NO SkipNaN -- that is the flag which BRIDGES a dash. Without
-                       it both segments touching a NaN sample are invisible (NaN
-                       collapses the cull rect, or submits NaN vertices); SkipNaN
-                       instead joins the neighbours across the "-" the file prints.
-                       An Inf sample is invisible the same way but cannot bridge.
-                       Verified against the draw list, not the flag's name
-                       (tmp/night5/ab_implot.sh). */
+                    /* NO SkipNaN -- that is the flag which BRIDGES a dash. Without it both segments
+                       touching a NaN sample are invisible; SkipNaN instead joins the neighbours
+                       across the "-" the file prints. An Inf sample is invisible the same way but
+                       cannot bridge. */
                     for(int s = 0; s < nspans; s++) {
                         norm.base = ring.p.data() + idx[s];
                         ImPlot::PlotLineG(kRecChans[i].key, recNormPoint, &norm, len[s], spec);
@@ -5330,16 +4966,14 @@ void drawUIRecorder(Game &g) {
                     ms.LineColor = ImVec4(0.55f, 0.85f, 1.0f, 0.70f);
                     ImPlot::PlotInfLines("hull size", seam_xs, nseam, ms);
                 }
-                /* #990: the numbers. Neither axis nor a label can carry them, so a
-                   value belongs to a SAMPLE: point at the graph and the window prints
-                   that sample's own readings via recFmtReading (dash and all). A click
-                   pins them; ImPlot's hover text speaks in axis units, useless on a
-                   0..1 y axis. */
-                /* NOT ImPlot::IsPlotHovered(): SetupFinish computes it after items
-                   are submitted, so mid-plot it reads LAST frame. The frame rect above
-                   IS current. AllowWhenBlockedByActiveItem: implot makes the plot rect
-                   the active item while held, and the plain call refuses that; with
-                   the flag a release on a modal scrim still pins nothing. */
+                /* #990: the numbers. Neither axis nor a label can carry them, so a value belongs to
+                   a SAMPLE: point at the graph and the window prints that sample's own readings via
+                   recFmtReading (dash and all). A click pins them; ImPlot's hover text speaks in
+                   axis units, useless on a 0..1 y axis. */
+                /* NOT ImPlot::IsPlotHovered(): SetupFinish computes it after items are submitted, so
+                   mid-plot it reads LAST frame; the frame rect above IS current.
+                   AllowWhenBlockedByActiveItem: implot makes the plot rect the active item while
+                   held, and the plain call refuses that. */
                 const ImVec2 mpos = ImGui::GetMousePos();
                 const bool overPlot =
                         ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)
@@ -5363,35 +4997,31 @@ void drawUIRecorder(Game &g) {
                     gRecPress = false;
                     const int hit = recNearSample(ring, ImPlot::GetPlotMousePos().x);
                     if(hit >= 0) {
-                        /* A click parks the pin on the sample under the pointer, even
-                           over an existing pin -- "the same sample twice releases"
-                           cannot work: once a drag parked the VIEW, implot's x range
-                           moves under the cursor between frames, so the same pixel is
-                           not the same sample twice (#1006). */
+                        /* A click parks the pin on the sample under the pointer, even over an
+                           existing pin: once a drag parked the VIEW, implot's x range moves under
+                           the cursor between frames, so the same pixel is not the same sample
+                           twice (#1006). */
                         hud.rec_pinned = true;
                         hud.rec_pin = ring.at(hit).sim_t;
                         recPrintPin(ring, hit, hud.rec_chan);
                     }
                 }
-                /* A press whose release this block never saw (window hidden, last
-                   channel toggled off, ring emptied) must not survive to pin on a
-                   later, unrelated release. */
+                /* A press whose release this block never saw (window hidden, last channel toggled
+                   off, ring emptied) must not survive to pin on a later, unrelated release. */
                 if(!ImGui::IsMouseDown(ImGuiMouseButton_Left)) { gRecPress = false; }
                 int sel = -1;
                 if(hud.rec_pinned) {
                     sel = recNearSample(ring, hud.rec_pin);
-                    /* The ring rolls: the pinned sample ages out and recNearSample
-                       would hand back the OLDEST sample, so the readout would change
-                       by itself. The pin is a copy of the sample's own sim_t, so any
-                       mismatch means it is gone. */
+                    /* The ring rolls: the pinned sample ages out and recNearSample would hand back
+                       the OLDEST sample, so the readout would change by itself. The pin is a copy
+                       of the sample's sim_t, so any mismatch means it is gone. */
                     if(sel < 0 || ring.at(sel).sim_t != hud.rec_pin) {
                         hud.rec_pinned = false;
                         sel = -1;
                         printf("[recwin] unpin aged_out\n");
                     }
                 } else if(overPlot) {
-                    /* Clamped to the nearest sample: the head prints the SAMPLE's
-                       time, not the pointer's. */
+                    // Clamped to the nearest sample: the head prints the SAMPLE's time, not the pointer's.
                     sel = recNearSample(ring, ImPlot::GetPlotMousePos().x);
                 }
                 if(sel >= 0) {
@@ -5403,9 +5033,8 @@ void drawUIRecorder(Game &g) {
                     const ImVec2 mB = ImPlot::PlotToPixels(pt.sim_t, 1.0 + kRecMargin);
                     dl->AddLine(mA, mB, hud.rec_pinned ? IM_COL32(255, 255, 255, 130)
                                                        : IM_COL32(255, 255, 255, 70), 1.0f);
-                    /* Rows packed in table order so the channel travels WITH its row:
-                       drawing off the channel index would read unfilled slots
-                       whenever channels are off. */
+                    /* Rows packed in table order so the channel travels WITH its row: drawing off
+                       the channel index would read unfilled slots whenever channels are off. */
                     char rowTxt[kRecNumCh][48];
                     int rowCh[kRecNumCh];
                     int rows = 0;
@@ -5421,11 +5050,10 @@ void drawUIRecorder(Game &g) {
                     }
                     const float lineH = ImGui::GetTextLineHeight();
                     const float sw = 12.0f, gap = 5.0f, pad = 5.0f, colgap = 14.0f;
-                    /* Columns: thirteen rows do not fit the plot's height. At most
-                       three. perCol CAPS rows per column, not just column count:
-                       dividing by ncol alone makes `shown` always equal `rows`, and
-                       spilled text lands over the window's notes -- implot's clip rect
-                       is not pushed until EndPlot (implot.cpp:2925). */
+                    /* Columns: thirteen rows do not fit the plot's height; at most three. perCol
+                       CAPS rows per column, not just column count: dividing by ncol alone makes
+                       `shown` always equal `rows`, and spilled text lands over the window's notes
+                       -- implot's clip rect is not pushed until EndPlot. */
                     const float availH = (gRecFrameMax.y - gRecFrameMin.y) - 16.0f;
                     const int perCol = ImMax(1, int((availH - pad * 2) / lineH) - 1);
                     int ncol = 1;
@@ -5483,8 +5111,7 @@ void drawUIRecorder(Game &g) {
                 ImGui::TextDisabled("(only the first %d chapter marks are drawn)",
                                     kRecMarkMax);
             }
-            /* The ring rolls: a graph that keeps looking continuous while the launch
-               ages out is a lie by omission. */
+            // The ring rolls: a graph that keeps looking continuous while samples age out is a lie.
             if(ring.count >= RecRing::Cap) {
                 ImGui::TextDisabled("(the ring is full: the oldest samples age out)");
             }
@@ -5494,9 +5121,8 @@ void drawUIRecorder(Game &g) {
         if(ImGui::IsWindowAppearing()) {
             const double span = ring.count > 1
                               ? ring.at(ring.count - 1).sim_t - ring.at(0).sim_t : 0.0;
-            /* at=/size=: the anchor is invisible from a widget list -- a lost anchor
-               silently becomes a centred window, and the only sign is the graph
-               covering the map. */
+            /* at=/size=: the anchor is invisible from a widget list -- a lost anchor silently
+               becomes a centred window, and the only sign is the graph covering the map. */
             const ImVec2 wp = ImGui::GetWindowPos();
             const ImVec2 ws = ImGui::GetWindowSize();
             printf("[recwin] samples=%d span=%.0fs chans=%d marks=%d+%d at=%.0f,%.0f size=%.0f,%.0f%s%s\n",
@@ -5507,21 +5133,17 @@ void drawUIRecorder(Game &g) {
     });
 }
 
-/* --- the docking panel (#1026) --------------------------------------------- */
-
-/* The verdict's token and sentence are ONE table on Vehicle (next to the DockSit
-   enum): --dockhud-log names the same refusal, and one table keeps [dockwin]'s and
-   [dockhud]'s why= the same word. The static_assert stops compiling on a new
-   enumerator. */
+/* The docking panel's verdict token and sentence are ONE table on Vehicle (next to the
+   DockSit enum): --dockhud-log names the same refusal, and one table keeps [dockwin]'s and
+   [dockhud]'s why= the same word. The static_assert stops compiling on a new enumerator. */
 
 /* Wall seconds, not sim seconds: a gauge a pilot reads would not go quiet at 100x.
    Same 2 Hz cadence as the part windows (kReadSec, #734). */
 static constexpr double kDockReadSec = 0.5;
 
-/* The largest square a window can hold for a figure that IS the panel: min of half
-   the content width and half the height left after `linesBelow` rows. Floor in font
-   units (GetFontSize carries DPI); below it the figure overflows and imgui gives a
-   scrollbar instead of a smudge. */
+/* The largest square a window can hold for a figure that IS the panel: min of half the
+   content width and half the height left after `linesBelow` rows. Floor in font units; below
+   it the figure overflows and imgui gives a scrollbar instead of a smudge. */
 static float instrumentRadius(float linesBelow) {
     const ImGuiStyle &st = ImGui::GetStyle();
     const float availW = ImGui::GetWindowWidth() - 2.0f * st.WindowPadding.x;
@@ -5531,19 +5153,17 @@ static float instrumentRadius(float linesBelow) {
     return std::max(1.5f * ImGui::GetFontSize(), std::min(0.5f * availW, 0.5f * roomH));
 }
 
-/* One ring, one quantity's scale, mapped onto 0..1 of the dial radius. Log: the
-   approach spans decades, and a linear axis cannot show the last metre and the
-   first kilometre at once. `floorV` sits at the centre; at or below it the marker
-   is simply at the centre. */
+/* One ring, one quantity's scale, mapped onto 0..1 of the dial radius. Log: the approach spans
+   decades, and a linear axis cannot show the last metre and the first kilometre at once.
+   `floorV` sits at the centre; at or below it the marker is simply at the centre. */
 static float dialU(double value, double floorV, double decades) {
     if(value <= floorV) { return 0.0f; }
     return (float)std::min(1.0, std::log10(value / floorV) / decades);
 }
 
-/* A dashed ring (#1046). ImDrawList has no dash pattern, so this is N arcs and N gaps, and
-   the count follows the CIRCUMFERENCE rather than being a constant: at the dial's minimum
-   radius a fixed 24 dashes is a 5 px period, which reads as one smudged circle -- exactly the
-   ambiguity the dashes exist to remove. */
+/* A dashed ring (#1046). ImDrawList has no dash pattern, so this is N arcs and N gaps, and the
+   count follows the CIRCUMFERENCE: at the dial's minimum radius a fixed 24 dashes reads as one
+   smudged circle -- the ambiguity the dashes exist to remove. */
 static void drawDashRing(ImDrawList *dl, const ImVec2 &c, float rad, ImU32 col, float lw) {
     const float twoPi = 2.0f * (float)std::numbers::pi;
     const int dashes = std::max(8, (int)(rad / 8.0f));
@@ -5555,31 +5175,26 @@ static void drawDashRing(ImDrawList *dl, const ImVec2 &c, float rad, ImU32 col, 
     }
 }
 
-/* The approach dial (#1026): one radial grid, four quarter-radii rings, three
-   quantities read off those radii. Log for the metre and m/s rulers, linear for
-   the angle. Rulers pinned to the GATES, not round numbers (#1152), so the grid
-   cannot creep under the pilot. Gate circles: DASHED = degree ruler, SOLID =
-   metre ruler (#1046 -- colour is spent on gate state). Marker radius = the true
-   magnitude the gate compares, BEARING = the keys' projection. Past the rim,
-   markers pin and only bearing matters. A drawing, not a widget: --ui-click
-   cannot reach it, which is why the same figures go into the [dockwin] line. */
+/* The approach dial (#1026): one radial grid, four quarter-radii rings, three quantities read
+   off those radii. Log for the metre and m/s rulers, linear for the angle. Rulers pinned to the
+   GATES, not round numbers (#1152), so the grid cannot creep under the pilot. Gate circles:
+   DASHED = degree ruler, SOLID = metre ruler (#1046). Marker radius = the true magnitude the
+   gate compares, BEARING = the keys' projection. A drawing, not a widget: --ui-click cannot
+   reach it, which is why the same figures go into the [dockwin] line. */
 static void dockApproachDial(const Vehicle::DockRead &r) {
     // Two rows of text stay under the ring: the closing speed and its clear air.
     const float R = instrumentRadius(2.0f);
-    // The dial is the whole panel now, so it sits in the middle of the window.
     ImGui::SetCursorPosX((ImGui::GetWindowWidth() - 2.0f * R) * 0.5f);
     ImGui::Dummy(ImVec2(2.0f * R, 2.0f * R));
     const ImVec2 o = ImGui::GetItemRectMin();
     const ImVec2 c(o.x + R, o.y + R);
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    /* Hairlines: a stroke scaled from the radius is a rope at the default size,
-       and a rope hides the markers it frames. */
+    // Hairlines: a stroke scaled from the radius is a rope that hides the markers it frames.
     const float lw = 1.0f;
     const double kc = Vehicle::kDockAlign;
     const double coneRad = acosUnit(kc);
-    /* Rulers pinned to the gates (#1152): the metre ruler's floor is 1/20 of THIS
-       pair's capture distance, the drift rim is kDockMaxV -- the outer ring IS the
-       speed gate. Neither depends on current range, so the grid cannot creep. */
+    /* Rulers pinned to the gates (#1152): the metre ruler's floor is 1/20 of THIS pair's capture
+       distance, the drift rim is kDockMaxV -- the outer ring IS the speed gate. */
     /* The clamp is for a port shallower than 5 cm, which nothing shipped has; under
        captureRange 0.02 the header's 0.43-of-the-radius figure stops holding. */
     const double mFloor = std::max(1e-3, r.captureRange / 20.0);
@@ -5595,47 +5210,40 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     for(int i = 1; i <= 4; i++) {
         dl->AddCircle(c, R * 0.25f * (float)i, IM_COL32(110, 110, 120, 160), 64, lw * 0.5f);
     }
-    /* The centre cross runs to the rim: it is the zero every marker is measured
-       against. */
+    // The centre cross runs to the rim: it is the zero every marker is measured against.
     dl->AddLine(ImVec2(c.x - R, c.y), ImVec2(c.x + R, c.y), faintCol, lw);
     dl->AddLine(ImVec2(c.x, c.y - R), ImVec2(c.x, c.y + R), faintCol, lw);
-    /* The two gate halves compared with the gate's OWN operator (axisCos >=
-       kDockAlign, vehicle.cpp) rather than via an acos round trip, which can land
-       on the far side of the constant in the last bits. */
+    /* The gate halves compared with the gate's OWN operator (axisCos >= kDockAlign, vehicle.cpp),
+       not an acos round trip -- that can land on the far side of the constant in the last bits. */
     const bool openA = r.axisCosA >= Vehicle::kDockAlign;
     const bool openB = r.axisCosB >= Vehicle::kDockAlign;
     // Their half of the gate, on the metre scale, floating at range*sin(kDockAlign).
     const double coneM = r.portRange * std::sin(coneRad);
     const float coneRU = std::min(1.0f, dialU(coneM, mFloor, mDecades));
-    /* Two pixels of floor. Below range ~5.7 cm coneM falls under the ruler's centre value
-       and a radius-0 circle would erase the cue at the one moment it matters most. */
+    // Two pixels of floor: below ~5.7 cm a radius-0 circle would erase the cue when it matters most.
     dl->AddCircle(c, std::max(2.0f, R * coneRU), openB ? openCol : shutCol, 64, lw);
     // My half of the gate, on the degree scale -- the dashed one, so the ruler a
     // circle belongs to is readable without a legend (the two cross at ~0.32 m).
     const float gateU = std::min(1.0f, (float)(coneRad / topRad));
     drawDashRing(dl, c, R * gateU, openA ? openCol : shutCol, lw);
-    /* The distance gate: a ring at THIS pair's captureRange on the metre ruler.
-       Careful: captureRange is the gap BETWEEN FACES (along-path), while this ruler
-       measures distance OFF the path -- the ring is a marked threshold, not a
-       boundary. The cone/capture crossing at ~1.15 m is the legible "last metres"
-       cue: a pair can be axis-green and centred yet refuse purely on distance. */
+    /* The distance gate: a ring at THIS pair's captureRange on the metre ruler. Careful:
+       captureRange is the gap BETWEEN FACES (along-path), while this ruler measures distance OFF
+       the path -- the ring is a marked threshold, not a boundary. */
     dl->AddCircle(c, R * dialU(r.captureRange, mFloor, mDecades),
                   r.shutGap ? shutCol : openCol, 64, lw);
-    /* Marker RADIUS from the quantity each gate half compares, NOT hypot of the
-       key projections: a marker on the projection can sit dead centred while its
-       gate is shut (the dropped part lies along the nose, no key closes it).
-       Where the projection collapses while the error does not, draw a 12-segment
-       ring at the error's radius -- the error has no reachable bearing. Marker
-       positions: +x screen = RcsRight side, -y = RcsUp side (screen y runs down). */
+    /* Marker RADIUS from the quantity each gate half compares, NOT hypot of the key projections:
+       a marker on the projection can sit dead centred while its gate is shut. Where the
+       projection collapses while the error does not, draw a 12-segment ring at the error's radius
+       -- the error has no reachable bearing. Marker positions: +x screen = RcsRight, -y = RcsUp. */
     const double offTrue = r.portRange * std::sin(acosUnit(r.axisCosB));   // == |off|
     const double turnTrue = acosUnit(r.axisCosA);
     const double offProj = std::hypot(r.pushRight, r.pushUp);
     const double turnProj = std::hypot(r.turnYaw, r.turnPitch);
     const float pu = dialU(offTrue, mFloor, mDecades);
     const float tu = std::min(1.0f, (float)(turnTrue / topRad));
-    /* Big markers so a sub-metre move reads at a glance. Each keeps ONE colour with
-       the gate state in the circles. The wiki's "x goes white inside the cone" is
-       deliberately NOT followed: red is this panel's shut colour (#1026). */
+    /* Big markers so a sub-metre move reads at a glance. Each keeps ONE colour with the gate
+       state in the circles; red is this panel's shut colour, deliberately NOT the reference's
+       "white inside the cone" (#1026). */
     const float ths = R * 0.375f;
     const float phs = R * 0.5f;
     if(turnProj > 1e-9 || turnTrue <= 1e-9) {
@@ -5656,10 +5264,9 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     } else {
         dl->AddCircle(c, std::max(2.0f, R * pu), pathCol, 12, lw);
     }
-    /* The velocity arrow: length on a scale whose RIM is kDockMaxV -- an arrow
-       reaching the outer ring is already refused by the speed gate. Unlike the
-       markers it IS the projection, on purpose: advice about motion the keys can
-       counter. Drawn LAST, over the centre crosshair. */
+    /* The velocity arrow: length on a scale whose RIM is kDockMaxV -- an arrow reaching the outer
+       ring is already refused by the speed gate. Unlike the markers it IS the projection, on
+       purpose. Drawn LAST, over the centre crosshair. */
     const double driftM = std::hypot(r.driftRight, r.driftUp);
     const float au = dialU(driftM, dFloor, 2.0);
     const double vx = driftM > 0.0 ? r.driftRight / driftM : 0.0;
@@ -5679,20 +5286,18 @@ static void dockApproachDial(const Vehicle::DockRead &r) {
     }
 }
 
-/* A point on the card. `relDeg` is a compass bearing (0 = north, equirect.h's
-   basis) already turned by the card's rotation -- callers pass `bearing -
-   heading`, so the top of the card is the nose. Screen y runs DOWN, so 0 deg is
-   up: x = sin, y = -cos. Flip that and every number stays right while the card
-   shows east on the wrong side -- hence the [hsi] line logs resolved POINTS. */
+/* A point on the card. `relDeg` is a compass bearing already turned by the card's rotation --
+   callers pass `bearing - heading`, so the top of the card is the nose. Screen y runs DOWN, so
+   0 deg is up: x = sin, y = -cos. Flip that and every number stays right while the card shows
+   east on the wrong side -- hence the [hsi] line logs resolved POINTS. */
 static ImVec2 hsiAt(const ImVec2 &c, float rad, double relDeg, double frac) {
     const double a = relDeg * (std::numbers::pi / 180.0);
     return ImVec2(c.x + rad * (float)frac * (float)std::sin(a),
                   c.y - rad * (float)frac * (float)std::cos(a));
 }
 
-/* Bank pointer travel cap, deg. Past it the pointer pins: a full-circle pointer
-   would sit back on the index at 360 and read as wings level. Scale is ruled to
-   60; 70 leaves travel past the last tick without reaching the index. */
+/* Bank pointer travel cap, deg. Past it the pointer pins: a full-circle pointer would sit back
+   on the index at 360 and read as wings level. Scale is ruled to 60; 70 leaves travel past the last tick. */
 static constexpr double kRollLimitDeg = 70.0;
 
 /* Where the rose's cardinal letters ride, as a fraction of the card radius: the
@@ -8491,16 +8096,12 @@ void drawTrackingMap(Game &g) {
             }
         }
 
-        // The map plane: a normal in the focus's inertial frame. "Orbital" needs a ship, so
-        // without one it stays on the default (rail) plane; "Target orbit" needs one too, and
-        // without a ship the view's stale target normal must not leak into the basis.
+        // Without a ship the view's stale target normal must not leak into the basis.
         glm::dvec3 plane_n, plane_x;
         mapPlaneBasis(focus->frame, orbit_pos, orbit_vel, ship != nullptr,
                       map_plane, ship ? g.hud.view.target_h_hat : glm::dvec3(0.0),
                       plane_n, plane_x);
 
-        // The map fills the window (the whole viewport); the focus sits at its centre plus
-        // the pan offset.
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
         const float center_x = p0.x + mapW * 0.5f;
         const float center_y = p0.y + mapH * 0.5f;
@@ -8509,7 +8110,7 @@ void drawTrackingMap(Game &g) {
         const bool over_map = ImGui::IsItemHovered();
         const ImGuiIO &g_io = ImGui::GetIO();
         if(over_map && g_io.MouseWheel != 0.0f) {
-            // Wheel zooms to the cursor; wheel UP zooms IN (scale = m/px goes down).
+            // Wheel UP zooms IN; scale is m/px, so it goes DOWN.
             const float factor = (g_io.MouseWheel > 0.0f) ? 0.8f : 1.25f;
             const float old_scale = map_scale;
             float new_scale = old_scale * factor;
@@ -8538,16 +8139,14 @@ void drawTrackingMap(Game &g) {
         const ImVec4 bg = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         const ImU32 ink       = contrastingColor(bg);
         const ImU32 col_ship  = ImGui::GetColorU32(ImVec4(0.20f, 0.80f, 0.40f, 1.0f));
-        const ImU32 col_apsis = col_ship;  // periapsis / apoapsis: part of your orbit
+        const ImU32 col_apsis = col_ship;
         const ImU32 col_vessel = ImGui::GetColorU32(ImVec4(1.00f, 0.62f, 0.22f, 1.0f));
         const ImU32 col_child = ImGui::GetColorU32(ImVec4(0.55f, 0.55f, 0.55f, 1.0f));
-        // Asteroid and comet rails: one offset off whichever canvas this window
-        // draws on (see drawSystemBodyOrbits).
         const ImU32 col_minor = ImGui::GetColorU32(quietRgba(bg, kMinorQuiet));
         const ImU32 col_body  = ink;
         const ImU32 col_sel   = ImGui::GetColorU32(ImVec4(0.90f, 0.90f, 0.90f, 1.0f));
         const ImU32 soi_col   = ImGui::GetColorU32(ImVec4(0.50f, 0.50f, 0.50f, 0.30f));
-        // The near-body shell ring (science + surface-frame boundary), gray like the SOI.
+        // The near-body shell ring: science + surface-frame boundary.
         const ImU32 shell_col = ImGui::GetColorU32(ImVec4(0.50f, 0.50f, 0.50f, 0.35f));
         const ImU32 col_atmo = ImGui::GetColorU32(ImVec4(0.35f, 0.50f, 0.66f, 0.20f));
         ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -8556,7 +8155,6 @@ void drawTrackingMap(Game &g) {
         TerrainBody *sel_body = nullptr;
         if(const auto *t = xferTarget()) { sel_body = t->body; }
 
-        // SOI ring, faint. Skipped when sub-pixel or far off-view.
         auto draw_soi = [&](const glm::dvec3 &center, double soi_m, ImU32 col) {
             if(soi_m <= 0.0) { return; }
             const float r_px = (float)(soi_m / map_scale);
@@ -8564,19 +8162,16 @@ void drawTrackingMap(Game &g) {
             proj.drawRing(dl, center, soi_m, col, 1.0f);
         };
 
-        // Clipped to the viewport and labels deferred, exactly as the flight map:
-        // this window IS the viewport, so it is here for identical behaviour.
+        // Clipped and label-deferred exactly as the flight map, for identical behaviour.
         static thread_local MapLabelPass labels;
         labels.reset();
         const MapViewRect view{p0.x, p0.y, p0.x + mapW, p0.y + mapH};
         dl->PushClipRect(p0, ImVec2(p0.x + mapW, p0.y + mapH), true);
-        // Drawn before the ship's orbit so the ship sits on top.
         // Belts go down first: orbits and bodies read through them, names come last.
         drawDebrisBelts(g, focus, proj, dl, view, map_scale);
         drawSystemBodyOrbits(g, focus, proj, dl, view, map_scale,
                              sel_body, col_child, col_minor, col_sel, ink,
                              soi_col, labels);
-        // The focus body's own SOI -- the gravitational regime in play.
         draw_soi(glm::dvec3(0.0, 0.0, 0.0), focus->frame->soi, soi_col);
         draw_soi(glm::dvec3(0.0, 0.0, 0.0), focus->rot_frame->soi, shell_col);
 
@@ -8586,26 +8181,21 @@ void drawTrackingMap(Game &g) {
             proj.drawBody(dl, glm::dvec3(0.0, 0.0, 0.0),
                          focus->seaLevelRadius() + atmo_top, col_atmo, 3.0f);
         }
-        // The ship's conic is a line, so it belongs under the body discs exactly as the
-        // flight map's does; its markers are drawn on top of the discs below.
+        // The conic is a line: under the body discs, exactly as on the flight map.
         if(ship) { proj.drawOrbit(dl, *traj_pts, col_ship, 1.0f, closed); }
         const float focus_r_px = proj.bodyRadiusPx(focus->radius, 3.0f);
         labels.disc(focus_px, focus_r_px, col_body);
-        // Tier 0: the focus is drawn in ink, so a name across it is ink on ink.
+        // The focus is drawn in ink, so a name across it would be ink on ink.
         labels.block(focus_px, focus_r_px, 0);
-        // The lines end here (see the flight map): every body disc lands as one solid
-        // layer under the markers and names.
+        // Every body disc lands as one solid layer under the markers and names.
         labels.flushDiscs(dl);
 
-        // The ship itself: a dot with a green ring, the prograde arrow and the apside
-        // markers.
         if(ship) {
             const ImVec2 ship_px = proj.px(orbit_pos);
             dl->AddLine(focus_px, ship_px, ink, 1.0f);
             dl->AddCircleFilled(ship_px, 5.0f, ink);
             dl->AddCircle(ship_px, 8.0f, col_ship, 0, 1.5f);
-            labels.block(ship_px, 9.0f, kLabelShip);   // see the flight map
-            // Prograde (velocity) arrow.
+            labels.block(ship_px, 9.0f, kLabelShip);
             proj.drawArrow(dl, orbit_pos, orbit_vel, 24.0f, col_ship, 1.5f);
             // Apside markers only mean anything for a non-circular orbit.
             if(o.ecc > 1e-3) {
@@ -8614,14 +8204,13 @@ void drawTrackingMap(Game &g) {
             }
             drawMapNodes (proj, dl, o, mu);
 
-            // Every ship in the system -- any SOI: a conic around its OWN central
-            // body, projected into the focus's frame. Escaping ships: marker only.
+            // Every ship, any SOI: a conic around its OWN central body, projected
+            // here; escaping ships get the marker only (their sample comes back empty).
             for(auto *s : g.vehicles) {
                 if(s == ship || !s->frame) { continue; }
                 Frame *inertial = s->frame->getNonRotFrame();
                 const double mu_c = inertial ? inertial->body->mu : 0.0;
                 if(!inertial || mu_c <= 0.0) { continue; }
-                // The ship's state in its central body's inertial frame.
                 const glm::dvec3 tcom = s->get_center_of_mass();
                 const glm::dmat3 Oc = s->frame->GetOrientRelTo(inertial);
                 const glm::dvec3 r2 = Oc * tcom
@@ -8633,7 +8222,6 @@ void drawTrackingMap(Game &g) {
                 const std::vector<glm::dvec3> &tpts_c =
                     orbit_caches[(const void *)s].sample(
                         r2, v2, mu_c, N, s->onRails);
-                // Into the focus's frame (central body -> focus).
                 const glm::dmat3 O = inertial->GetOrientRelTo(focus->frame);
                 const glm::dvec3 P = inertial->GetPositionRelTo(focus->frame);
                 if(!tpts_c.empty()) {
@@ -8651,11 +8239,10 @@ void drawTrackingMap(Game &g) {
             }
         }
 
-        /* Stations around the focus body, whether or not a ship is flying: the
-           Tracking Station is where a player looks for a station to visit (#872). */
+        // Stations drawn with or without a ship: the Tracking Station is where
+        // players look for one to visit (#872).
         drawMapStations(g, focus, proj, dl, view, map_scale, labels);
 
-        // Names last: every line in the window is down by now.
         labels.flush(dl, view, focus_px);
         dl->PopClipRect();
 
@@ -8664,15 +8251,12 @@ void drawTrackingMap(Game &g) {
         }
 
     });
-    ImGui::PopStyleColor();   // the black map background
-    ImGui::PopStyleVar(2);    // WindowBorderSize + WindowPadding
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
 }
 
-// ---- Research Lab windows -------------------------------------------------
-// The scene's single window: the science score + the FULL collection log, one row per
-// bank. Read-only -- recoverActive grows the log.
-// Rows are PRE-BUILT, not rebuilt per frame (#87): researchLabEnter fills g.labRows,
-// and the render self-heals if g.science.version differs from g.labRowsVersion.
+// Rows are PRE-BUILT, not rebuilt per frame (#87): researchLabEnter fills g.labRows;
+// the render self-heals if g.science.version has moved on.
 
 static void buildAtlasRows(Game &g);
 
@@ -8685,11 +8269,11 @@ void researchLabEnter(Game &g) {
 
 void drawResearchLab(Game &g) {
     drawWin(g, W_ResearchLab, [&] {
-        // Back to the hub (the frame below); Esc does the same (labKeyActions).
+        // Esc does the same (labKeyActions).
         if(ImGui::Button("Back to Space Center")) {
             popScene(g);
         }
-        // A checkbox rather than the window's X alone: closing it leaves no other way back in.
+        // The X alone would leave no way to reopen the atlas.
         bool atlas_on = winOpen(W_ResearchAtlas);
         if(ImGui::Checkbox("System Atlas", &atlas_on)) {
             setWinOpen(W_ResearchAtlas, atlas_on);
@@ -8703,15 +8287,14 @@ void drawResearchLab(Game &g) {
                 "Run experiments aboard a crewed ship and recover it to "
                 "archive them here.");
         } else {
-            // Self-heal: rebuild if the career log changed since the rows were built.
+            // Self-heal: the career log moved since the rows were built.
             if(g.labRowsVersion != g.science.version) {
                 const Calendar &cal =
                     g.sys.home ? g.sys.home->cal : Calendar{};
                 g.labRows = labEntries(g.science.recovered, cal);
                 g.labRowsVersion = g.science.version;
             }
-            // g.labRows is ready (built on entry, or just healed above). The archive outgrows the
-            // window, so the child scrolls.
+            // The archive outgrows the window, so the child scrolls.
             ImGui::BeginChild("##recovered", ImVec2(0.0f, 0.0f));
             for(const LabEntry &r : g.labRows) {
                 ImGui::TextUnformatted(r.line1.c_str());
@@ -8724,17 +8307,13 @@ void drawResearchLab(Game &g) {
     });
 }
 
-// ---- System Atlas (Research Lab) -----------------------------------------
-// The system as a tree, one row per body: name, research VALUE tier, APPROACH dv,
-// % DISCOVERED; stations (#886) hang under their body. Rows are PRE-BUILT (#87):
-// buildAtlasRows fills g.atlasRows on entry, both self-heal on g.science.version.
 namespace {
-/* Indent per tree depth. imgui clips a Selectable's text with no ellipsis, and the
-   list column is only 30% of the window: long names just stop. One knob. */
+// imgui clips a Selectable's text with no ellipsis; this indent is the only
+// accommodation for long names in the narrow list column.
 constexpr int kAtlasIndent = 2;
 
-// A (family, situation) study-slot -- the identity key for the coverage count.
-// (Named AtlasSlot: ui::Slot is a different thing in scope.)
+// A (family, situation) study-slot: the identity key for the coverage count.
+// (Not "Slot": ui::Slot is a different thing in scope.)
 struct AtlasSlot {
     std::string type;
     int situation = 0;
@@ -8744,8 +8323,6 @@ struct AtlasSlot {
     }
 };
 
-// Total study-slots across the family table: one slot per situation each family can
-// run in.
 size_t atlasTotalSlots() {
     size_t total = 0;
     for(const ExperimentDef &d : experimentDefs()) {
@@ -8754,12 +8331,8 @@ size_t atlasTotalSlots() {
     return (total > 0) ? total : 1;   // a missing table must not divide by 0
 }
 
-/* The air's mix as SHARES (0..1), biggest gas first (#552 A4b, #630). No authored
-   mix shows the dry-air default the loader actually resolved. Normalizing here
-   keeps the rule in one place: divide by the mix's own total, so the shares sum to
-   100. stable_sort: the dossier claims the ORDER is information. The loader
-   (system.cpp) rejects unknown gases, negative/NaN fractions and empty mixes, so
-   the asserts state what it guarantees. */
+/* Shares normalized to sum 100; stable_sort keeps the authored order, which the
+   dossier claims is information (#630). */
 static std::vector<MixFraction> atlasMix(const AtmosphereParams &a) {
     std::vector<MixFraction> m = a.composition;
     if(m.empty()) {
@@ -8778,13 +8351,8 @@ static std::vector<MixFraction> atlasMix(const AtmosphereParams &a) {
     return m;
 }
 
-/* The dossier: the system JSON read back in friendly units, so the lab can
-   sanity-check the flight readouts -- a line disagreeing with what the game flies means
-   the DERIVATION is wrong. The orbit is inverted from orb_ang_speed (Kepler III)
-   exactly as the loader places the body, with e from the epoch rail's angular momentum. */
-/* snprintf plus the one thing it does not do: say how much it WANTED. A dossier row
-   is pinned by regex in e2e, and a truncation loses words mid-sentence. assert() is
-   live in this build, so an overlong row crashes in front of the test. */
+/* vsnprintf plus what it lacks: the wanted length. e2e regex-pins these rows, so
+   truncation must crash loudly, not slip through. */
 static int fmtRow(char *buf, size_t n, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -8795,10 +8363,10 @@ static int fmtRow(char *buf, size_t n, const char *fmt, ...) {
 }
 
 
+/* The system JSON read back in friendly units: a row disagreeing with what the game
+   flies means the DERIVATION is wrong, not this text. */
 void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
-    /* v carries the longest row; fmtRow ASSERTS rather than truncating. The room
-       (128) is the gap between system.cpp's 110-char provenance cap and the next
-       power of two, deliberate rather than measured to the last byte. */
+    // v[128]: system.cpp's 110-char provenance cap plus headroom.
     char v[128], w[64];
     auto line = [&](const char *label, const char *value) {
         f.push_back(AtlasFact{ label, value, false });
@@ -8808,8 +8376,7 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     };
 
     head("body");
-    /* A switch, not a ternary chain: a chain makes any new BodyType answer "planet"
-       silently; a switch means the compiler notices. */
+    // A switch, not a ternary chain: the compiler notices a new BodyType.
     auto type_word = [](const TerrainBody &b) {
         switch(b.type) {
         case BodyType::Star:        return "star";
@@ -8826,25 +8393,21 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     line("radius", fmt_dist((double)b.radius, v, sizeof v));
     line("mass", fmt_mass((double)b.mass, v, sizeof v));
     line("surface gravity", fmt_accel(b.g, v, sizeof v));
-    // Both at the mean radius under the body's own mu: what a launch must reach, an
-    // arrival burn must shed.
     line("escape velocity",
          fmt_speed(std::sqrt(2.0 * b.mu / (double)b.radius), v, sizeof v));
     line("surface orbit",
          fmt_speed(std::sqrt(b.mu / (double)b.radius), v, sizeof v));
-    // solar_day_seconds: the measured solar day (#201), not the civil 86400 s day (#202).
+    // The MEASURED solar day, not the civil 86400 s day (#201).
     line("day length", b.cal.solar_day_seconds > 0.0
                          ? fmt_time(b.cal.solar_day_seconds, v, sizeof v)
                          : "none (no spin)");
     if(b.rot_frame != nullptr) {
-        // The pole IS the spin frame's +Y; initial_orient carries the authored tilt
-        // (tilt_azimuth turns the lean's direction, leaving its angle).
+        // The pole is the spin frame's +Y; initial_orient carries the authored tilt.
         line("axial tilt", fmt_deg(acosUnit(b.rot_frame->initial_orient[1].y), v, sizeof v));
         line("surface shell", fmt_dist(b.rot_frame->soi, v, sizeof v));
     }
     if(b.frame != nullptr) {
-        // The star's inertial frame carries the authored universe bound, not an SoI (no
-        // parent whose tide could dominate).
+        // A star has no parent, so its frame carries the universe bound, not an SoI.
         line(b.frame->parent == nullptr ? "universe bound" : "SoI",
              fmt_dist(b.frame->soi, v, sizeof v));
     }
@@ -8859,21 +8422,17 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                      (double)b.surface.sea_level,
                      oceanModeName(b.surface.ocean_mode));
             line("seas", v);
-            // The shell the loader actually BUILT, not the authored mode: a flat-sea
-            // body never has one, a mesh body none until its heavy phase lands.
+            // The shell the loader actually BUILT, not the authored mode.
             if(b.ocean != nullptr) {
                 line("ocean shell", fmt_dist((double)b.ocean_radius,
                                              v, sizeof v));
             }
         } else { line("seas", "none"); }
-        /* authoredPeak(), not `amplitude`: on a mapped body the generator never
-           multiplies the map by amplitude, so quoting the authored field stated a
-           relief the world does not have. authoredPeak() is that estimate in one
-           place: a map answers its own peak plus the residual, a procedural body
-           answers amplitude, a banded giant 0. */
+        /* authoredPeak(), not `amplitude`: a mapped body never multiplies the map by
+           amplitude, so the raw field overstates relief. */
         line("relief", fmt_dist((double)b.surface.authoredPeak(), v, sizeof v));
         if(b.ready) {
-            // Measured by the heavy pass over the built heightfield, margin included.
+            // Measured by the heavy pass over the built heightfield.
             line("highest ground",
                  fmt_dist((double)b.surface.max_height, v, sizeof v));
         }
@@ -8882,27 +8441,19 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     if(at.enabled) {
         line("atmosphere top", fmt_dist(at.top(), v, sizeof v));
         if(!at.layers.empty()) {
-            /* A layer table (#552 A4) REPLACES the exponential, so there is no one
-               scale height to quote. The row says where the LEVELS sit; the air
-               reaches to the "atmosphere top" row above. */
+            // A layer table REPLACES the exponential: no one scale height to quote.
             fmtRow(v, sizeof v, "%d levels to %s", (int)at.layers.size(),
                      fmt_dist(at.layers.back().base_alt, w, sizeof w));
             line("air profile", v);
         } else if(at.scale_height > 0.0) {
             line("scale height", fmt_dist(at.scale_height, v, sizeof v));
         }
-        // The block can exist for the drawn rim alone, with no drag air behind it (the two
-        // halves are independent).
+        // sea_level_density can be 0: the drawn rim exists independently of drag air.
         if(at.sea_level_density > 0.0) {
             fmtRow(v, sizeof v, "%.3f kg/m3", at.sea_level_density);
             line("air density", v);
-            /* What the authored scale height IMPLIES (#552 A2): one exponential IS
-               an isothermal atmosphere, so T, p and sound speed follow from H and g.
-               A layered body (#552 A4) reads these from the levels at the datum
-               instead -- hence the "sea level" vs "isothermal" label. Kelvin first,
-               Celsius as a gloss: the law is linear in the ABSOLUTE scale and the
-               tests pin K; --drag-log prints plain K (a second unit is a parser's
-               bad day). */
+            /* One exponential is isothermal: T, p and sound speed follow from H and
+               g; layered bodies read them at the datum instead. Tests pin Kelvin. */
             const DragAtmosphere da = dragAtm(at, b);
             const double airK = airTemperature(da, 0.0);
             fmtRow(v, sizeof v, "%.1f K (%.1f C)", airK, celsiusOf(airK));
@@ -8911,18 +8462,15 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             line("air pressure", v);
             fmtRow(v, sizeof v, "%.1f m/s", airSoundSpeed(da, 0.0));
             line("sound speed", v);
-            /* #724 rung D: whether this air feels its ground, and how much. The
-               datum is an authored figure; the air a hull measures near the ground
-               is that profile moved toward the ground by this fraction. */
+            // air_follow: how far the near-ground air is pulled toward the ground
+            // profile.
             if(followAuthored(at.air_follow)) {
                 fmtRow(v, sizeof v, "%.3f", at.air_follow);
                 line("air coupling", v);
             } else {
                 line("air coupling", "-");
             }
-            /* WHAT the air is (#552 A4b, #630): the mix is what a body authors;
-               molar mass and gamma above are what it resolves to. One row per gas,
-               biggest first; a gas authored at zero is skipped, not printed as 0%. */
+            // One row per gas, biggest first; a gas authored at zero is skipped.
             {
                 const std::vector<MixFraction> mix = atlasMix(at);
                 char lab[32];
@@ -8934,29 +8482,20 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                     line(lab, v);
                 }
             }
-            /* "by mass" stays because the gas rows above are by MOLE (Earth: 20.95%
-               O2 by molecules, 23.1% by mass -- side by side with no unit reads like
-               a rounding bug). %.4g: a trace atmosphere's oxidizer is a real number
-               and "0.0%" reads as a display bug. The jet-runs-here verdict is NOT
-               the dossier's: drag.h:jetEngine bills it in flight. */
+            /* "by mass" because the gas rows above are by MOLE; %.4g so a trace
+               oxidizer does not read as 0.0%. */
             if(at.oxidizer_share > 0.0) {
                 fmtRow(v, sizeof v, "%.4g%% by mass", 100.0 * at.oxidizer_share);
             } else {
                 fmtRow(v, sizeof v, "none");
             }
             line("air oxidizer", v);
-            /* THE AIR'S OWN MOTION (#688, #717): one row per authored LEVEL, like
-               the gas rows -- a wind is a profile, and the deck is where a hull
-               would be. Ground-relative; airspeed lives on the Surface window
-               (#717). A row answering for part of the body says which in its label
-               (#767). Provenance first (#775): a generated field says so, because
-               this window quotes fact sheets. */
+            /* One row per authored level, ground-relative (airspeed lives on the
+               Surface window); generated fields announce their provenance. */
             const bool gen_wind = !at.wind_gen_law.empty();
             if(gen_wind) {
                 char gv[176];
-                /* Report BELTS PER HEMISPHERE, the unit --check prints. The budget
-                   case gets its own branch: the Rhines scale asked one count, the
-                   64-row cap granted another, and the two numbers travel apart. */
+                // Belts per hemisphere; asked and granted can differ (64-row cap).
                 const int belts = (at.wind_gen_bands - 1) / 2;
                 if(!std::isfinite(at.wind_gen_ro)) {
                     snprintf(gv, sizeof gv, "%s: no spin, so no belts -- the column"
@@ -8980,17 +8519,16 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                 }
                 line("air wind (generated)", gv);
             }
-            /* A generated table is dozens of rows: print the equatorial belt's
-               profile (strongest by construction) and count the rest. An AUTHORED
-               table prints every row -- it is what the author claims. */
+            /* Generated tables print the equatorial belt only (strongest) and count
+               the rest; authored tables print every row. */
             int hidden_rows = 0;
             for(const WindLevel &wl : at.wind) {
                 if(gen_wind && !(wl.lat0 <= 0.0 && wl.lat1 > 0.0)) { ++hidden_rows; continue; }
                 char lab[96];
                 const bool all_lat = (wl.lat0 == -90.0 && wl.lat1 == 90.0);
                 const bool all_lon = (windRowSpanDeg(wl) >= 360.0);
-                /* An antimeridian band stores a start plus an eastward width; echo the
-                   authored number (10), not the internal one (370). */
+                // Antimeridian bands store start+width internally; echo the authored
+                // number, not the internal one.
                 const double lon_end = std::fmod(wl.lon1, 360.0);
                 if(all_lat && all_lon) {
                     snprintf(lab, sizeof lab, "air wind %s",
@@ -9007,8 +8545,6 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                              fmt_dist(wl.alt, w, sizeof w), wl.lat0, wl.lat1,
                              wl.lon0, lon_end);
                 }
-                /* The rising component (#767) prints only when a row has one: a
-                   permanent ", up 0" is the axis advertising itself. */
                 if(wl.up != 0.0) {
                     fmtRow(v, sizeof v, "%.4g m/s %s, up %.3g m/s",
                            std::hypot(wl.east, wl.north),
@@ -9031,9 +8567,8 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         }
     } else { line("atmosphere", "none"); }
     if(b.surface.clouds.enabled) {
-        /* The deck is authored, baked, rendered -- and it is in the Surface Map's
-           ground albedo and not the "bond albedo" row below, so the two disagree
-           silently unless this row is here. */
+        // Clouds bake into the Surface Map's ground albedo but NOT the bond-albedo
+        // row; this row exposes that.
         fmtRow(v, sizeof v, "%s, %.0f%% cover",
                  fmt_dist((double)b.surface.clouds.height, w, sizeof w),
                  100.0 * (double)b.surface.clouds.coverage);
@@ -9045,24 +8580,19 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
               + fmt_dist(r.outer, w, sizeof w)).c_str());
     }
 
-    /* STARLIGHT (#687): what the star sends this body and the temperature those
-       imply. The distance is the MEAN orbit of the nearest ancestor that orbits the
-       star (a moon reads its PLANET's orbit). Flux is top of air, unshadowed.
-       Absent values DASH, never print 0.0: A = 0.0 is a real reading (#727), and
-       0 K surface temp means "not authored" (Pluto, Titan). The black-body row is
-       a global-mean CEILING, not a forecast: the gap to the authored temp is what
-       an atmosphere and a rotation do, which nothing here models. */
+    /* The distance is the MEAN orbit of the nearest ancestor that orbits the star
+       (a moon reads its planet's orbit). Absent values DASH: 0.0 is a real reading
+       elsewhere (#727). */
     head("starlight");
     const TerrainBody *sun = nullptr;
-    const Frame *link = nullptr;      // the frame whose parent IS the star
+    const Frame *link = nullptr;
     for(const Frame *f = b.frame; f != nullptr; f = f->parent) {
         if(f->parent == nullptr || f->parent->body == nullptr) { break; }
         if(f->parent->body->isStar()) { sun = f->parent->body; link = f; break; }
     }
     if(b.isStar()) {
-        /* A star's authored T is its PHOTOSPHERE -- the number every flux in the
-           system follows from (L = 4 pi R^2 sigma T^4) -- not a ground a radiometer
-           sits on. Hence no black-body row: a star IS the black body. */
+        // A star's authored T is its PHOTOSPHERE, not a ground temperature; a star
+        // IS the black body, so there is no black-body row.
         if(thermalAuthored(b.surface.temperature)) {
             fmtRow(v, sizeof v, "%.1f K", b.surface.temperature);
         } else { fmtRow(v, sizeof v, "-"); }
@@ -9084,32 +8614,24 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                                                 : "sunlight (mean orbit)", v);
         const bool albedo = albedoAuthored(b.surface.bond_albedo);
         if(albedo) {
-            // Values only in the atlas (#759): how a figure was obtained is the
-            // generators' business; it rides in albedo_src and prints in --solar-log.
+            // Provenance rides in albedo_src and prints in --solar-log, not here (#759).
             fmtRow(v, sizeof v, "%.3f", b.surface.bond_albedo);
             line("bond albedo", v);
         } else { line("bond albedo", "-"); }
-        /* derivedBlackbody_K answers 0.0 for "cannot be derived", so this row has one
-           dash to print rather than a guard of its own (#744: the guard is part of
-           the law). The row is a global mean for an airless sphere, NOT a ground
-           forecast -- "no air" is why Earth's 255 K sits under its authored 288 K. */
+        /* derivedBlackbody_K answers 0.0 for "cannot be derived" -- the dash below
+           IS the guard. */
         const double bb = derivedBlackbody_K(flux, b.surface.bond_albedo);
         if(bb > 0.0) {
             fmtRow(v, sizeof v, "%.1f K", bb);
             line("black-body temp", v);
         } else { line("black-body temp", "-"); }
-        /* #738: a banded giant's authored row is "Temperature at 1 bar", so the giant's
-           rows say LEVEL and the difference says ARITHMETIC. Calling a giant's gap a
-           "greenhouse" is a mechanism claim the data does not support (Jupiter
-           radiates ~1.6x what it absorbs -- internal heat). */
+        /* A banded giant's authored row is "temperature at 1 bar", so its gap is
+           arithmetic, not a "greenhouse" claim (#738). */
         const bool giant = b.surface.bands;
         if(thermalAuthored(b.surface.temperature)) {
             fmtRow(v, sizeof v, "%.1f K (%.1f C)", b.surface.temperature,
                      celsiusOf(b.surface.temperature));
             line(giant ? "temp at 1 bar" : "surface temp", v);
-            // The gap, not a paragraph: two rows readable against each other. Nothing
-            // here MODELS this (#728 is parked on exactly that question), so the row
-            // reports a difference instead of pretending a greenhouse exists.
             if(bb > 0.0) {
                 fmtRow(v, sizeof v, "%+.1f K", b.surface.temperature - bb);
                 line(giant ? "level - airless mean" : "greenhouse gap", v);
@@ -9118,40 +8640,25 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             line(giant ? "temp at 1 bar" : "surface temp", "-");
             line(giant ? "level - airless mean" : "greenhouse gap", "-");
         }
-        /* #724 rung C: the SWING this file authored, as the two ends a player can read
-           against the source's own night/day pair. One knob and the anchor force both
-           ends (groundtemp.h), so the row prints the knob and the pairing is checkable.
-           A DERIVED anchor (the Moon) is a different claim from a stated one (#722).
-           No authored swing dashes, NOT the anchor printed twice: a source that says
-           nothing about night and day did not say they are equal (#726/#727). */
+        /* The swing prints the two ends the even_share knob forces; no authored swing
+           dashes -- silence does not mean night equals day (#726/#727). */
         const double airT = airDatum_K(b.surface.atmosphere);
         const GroundAnchorRung anchorRung = groundAnchorRung(b.surface.temperature, airT, bb);
         const double anchor = groundAnchor_K(b.surface.temperature, airT, bb);
         if(anchor > 0.0 && evenShareAuthored(b.surface.even_share)) {
-            /* Values only (#759): the ends, the anchor and the knob live in the JSON;
-               which rung priced the knob is provenance asserted by unit tests. No
-               authored swing still dashes (#726/#727). */
             const double f = b.surface.even_share;
             fmtRow(v, sizeof v, "%.1f to %.1f K",
                      groundTemperature(anchor, f, 0.0),
                      groundTemperature(anchor, f, 1.0));
             line(giant ? "level swing" : "ground swing", v);
-            /* #830: the third knob of the law, beside the swing it modifies. A body
-               that authored a phase lag never paints its hot end, so the swing's law
-               ends alone cannot say which number the world wears (#793). The angle is
-               radians of PHASE as authored, then what it does: how far past its sun
-               the hottest ground sits. Absence dashes; a stated 0.0 prints the zero
-               it claims (#727). */
+            /* #830: the lag knob -- a lagged world never paints its hot end at the
+               swing's law ends; absence dashes, a stated 0.0 prints (#727). */
             if(lagTauAuthored(b.surface.lag_tau)) {
                 const double sd = b.cal.solar_day_seconds;
                 char dv[32];
                 if(sd > 0.0) {
-                    /* atan(tau) is the phase the ground carries, an UPPER bound on what
-                       the map shows (polar-day lags exactly that much, day/night less) --
-                       hence "up to". The day is the MEASURED mean solar day, never the
-                       sidereal period (the trap that makes an author type 14 meaning
-                       14:00, authored.h); the pricing pass refuses a lag where the
-                       fallback applies, so it never reaches here. */
+                    /* atan(tau) is an UPPER bound on the map's lag, hence "up to". The
+                       day is the MEASURED solar day, never the sidereal period. */
                     const double phase_deg = glm::degrees(std::atan(b.surface.lag_tau));
                     fmtRow(v, sizeof v, "%.4f rad of phase (hottest ground up to %.1f deg / %.2f h past noon; day %s)",
                              b.surface.lag_tau, phase_deg,
@@ -9165,18 +8672,9 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             } else {
                 line(giant ? "level lag" : "ground lag", "-");
             }
-            /* #836: what the law LEAVES once the lag has spent part of the swing. A
-               day/night row never reaches the law's ends -- the filter flattens them
-               (peak-to-trough 0.74 of the forcing at tau 1, 0.17 at tau 2 pi).
-               Prices ONE latitude (equator at equinox, widest row) rather than
-               claiming the sphere; SEA LEVEL is said out loud because the map adds
-               Surface::relief_K per pixel and this row does not. PRESENT ONLY WHERE
-               A LAG IS ACTIVE. Sampling, not solving: 720 hour angles; 0.5 deg steps
-               miss a smooth maximum by parts per 100,000 of the forcing. */
-            /* The forcing pair this world's rows answer: 0.0/1.0 (the law's ends)
-               unless a lag is active, then the sampled pair below. `ground swing`
-               keeps 0.0/1.0 because #724/#735's identity closes on the law, not the
-               weather. */
+            /* #836: what the lag LEAVES of the swing, priced at one latitude (equator
+               at equinox, sea level); present only where a lag is active. The forcing
+               pair defaults to the law's ends, then the sampled pair below. */
             double worn_ylo = 0.0, worn_yhi = 1.0;
             if(lagTauActive(b.surface.lag_tau)) {
                 assert(!giant);   // the loader refuses a lag on a banded world (system.cpp)
@@ -9187,8 +8685,7 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                     if(y < ylo) { ylo = y; }
                     if(y > yhi) { yhi = y; }
                 }
-                /* The same box the map sweep asserts: a unit-mass filter of a forcing that
-                   never exceeds 1 stays in [0,1]; outside it the closed form went wrong. */
+                // A unit-mass filter of a forcing within [0,1] stays within it.
                 assert(ylo >= 0.0 && yhi <= 1.0 + 1e-9);
                 fmtRow(v, sizeof v,
                          "%.1f to %.1f K (equinox at sea level; what the lag leaves of the "
@@ -9196,20 +8693,14 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                          groundTemperature(anchor, f, ylo),
                          groundTemperature(anchor, f, yhi));
                 line("ground at equator", v);
-                /* #840: the summit row further down reads this pair too; the reason lives there. */
                 worn_ylo = ylo;
                 worn_yhi = yhi;
             }
-            /* #793: where relief is live the anchor is a DATUM statement -- the ground
-               at sea level, NOT the coldest ground the map paints. Where there is no
-               height term the label stays plain: a parenthetical would claim a
-               distinction the file has not drawn. */
+            /* #793: where relief is live the anchor is the sea-level DATUM; the label
+               says so only there. */
             const bool relief_here = b.surface.reliefOn();
-            /* #801: a computed figure announces itself. Most worlds fall past the air
-               datum to the black-body rung, so the anchor carries groundAnchorSource's
-               own words (a mean SOLVED from a stated range credits the range). What
-               stays bare: a stated ground with no provenance string, or the air datum
-               on it -- naming those costs width to say what the number already is. */
+            /* #801: a computed anchor carries groundAnchorSource's own words; a stated
+               one with nothing to add stays bare. */
             const std::string anchorSrc
                 = (anchorRung == kAnchorDerived || !b.surface.temperature_src.empty())
                       ? groundAnchorSource(anchorRung, b.surface.temperature_src)
@@ -9221,22 +8712,15 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             }
             line(giant ? "level anchor"
                        : (relief_here ? "ground anchor (sea level)" : "ground anchor"), v);
-            /* The same law at the top of this world's relief: a TEMPERATURE pair, not a
-               delta. The height is authoredPeak(), one height everywhere -- the corpus
-               test prices the same peak. max_height is a 1.05x SHELL BOUND no point
-               reaches (terrain.h). */
+            /* The same law at authoredPeak(): max_height is a 1.05x shell bound no
+               point reaches (terrain.h). */
             if(relief_here) {
                 const double peak = (double)b.surface.authoredPeak();
                 const double off = b.surface.relief_K(peak);
                 const bool lagged = lagTauActive(b.surface.lag_tau);
                 char hv[32];
-                /* #840: a lagged world does not wear the law's ends, so its summit takes
-                   the WORN pair the equator row samples and shifts it by the height
-                   term -- one star-independent term, so the span stays the sea-level
-                   span. It names the epoch, not the latitude: authoredPeak() is one
-                   height body-wide while the pair is the equator's (#835 is the
-                   per-latitude question). Unlagged bodies are bit-identical to the old
-                   arithmetic (worn pair is exactly 0.0/1.0). */
+                /* #840: a lagged summit takes the worn pair shifted by the height term;
+                   it names the epoch, not the latitude (#835). */
                 fmtRow(v, sizeof v,
                          lagged ? "%.1f to %.1f K at %s (equinox, after its lag)"
                                 : "%.1f to %.1f K at %s",
@@ -9271,8 +8755,7 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     const double e = std::sqrt(std::max(0.0, 1.0 - (h * h / fr->parent_mu) / a));
     fmtRow(v, sizeof v, "%.4f", e);
     line("eccentricity", v);
-    // Both halves here: from the parent's centre, and above its mean sea level
-    // (which is what ORBITAL's PeA/ApA show -- #405).
+    // Alt rows are above mean sea level, matching ORBITAL's PeA/ApA (#405).
     const double surf = par->seaLevelRadius();
     line("periapsis", fmt_dist(a * (1.0 - e), v, sizeof v));
     line("periapsis alt", fmt_dist(a * (1.0 - e) - surf, v, sizeof v));
@@ -9281,13 +8764,13 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
         line("apoapsis alt", fmt_dist(a * (1.0 + e) - surf, v, sizeof v));
     }
     line("period", fmt_time(2.0 * std::numbers::pi / n, v, sizeof v));
-    /* Plane tilt in three references: (ecl) is the SYSTEM plane, (parent) is what
-       "incl_ref": "orbit" authors against, (eq.) is the parent's EQUATOR. For a moon
-       of an inclined planet they differ. */
-    const glm::dvec3 nrm = fr->orient * glm::dvec3(0.0, 1.0, 0.0);   // parent axes
+    /* Plane tilt in three references: the system plane, the parent plane "incl_ref"
+       authors against, and the parent's equator -- they differ for a moon of an
+       inclined planet. */
+    const glm::dvec3 nrm = fr->orient * glm::dvec3(0.0, 1.0, 0.0);
     const double tilt_parent = acosUnit(fr->orient[1].y);
-    // root_orient carries the whole parent chain, so this is the same normal in the system
-    // frame -- and rails never spin their own frame, so it is constant in time.
+    // root_orient carries the whole parent chain, and rails never spin their own
+    // frame, so this normal is constant in time.
     const glm::dvec3 nrm_root =
         glm::normalize(fr->root_orient * glm::dvec3(0.0, 1.0, 0.0));
     const double tilt_ecl = acosUnit(nrm_root.y);
@@ -9303,10 +8786,9 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
             line("plane tilt (eq.)", fmt_deg(tilt_eq, v, sizeof v));
         }
     }
-    /* Node and periapsis longitude in the SYSTEM plane (the flight readout's Ecliptic
-       reference). Dashed when undefined: an orbit IN the plane has no node, a
-       near-circular one no periapsis direction. The authored node lives in the
-       PARENT's plane, so it joins the list whenever it differs. */
+    /* Node and periapsis longitude in the SYSTEM plane; dashed when undefined (an
+       orbit in the plane has no node, a near-circular one no periapsis direction).
+       The authored node is in the PARENT's plane, listed when it differs. */
     const PlaneAngles pa = orbitPlaneAngles(
         computeOrbitElements(fr->root_orient * fr->orbit_pos0,
                              fr->root_orient * fr->orbit_vel0,
@@ -9326,18 +8808,16 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
     line("periapsis lon (ecl)", pa.lpe_ok ? fmt_deg(pa.lpe, v, sizeof v) : "-");
 }
 
-/* A station row's dossier (#886): the AUTHORING read back -- epochPos/epochVel are
-   what placement built and what tickPose propagates, so a row disagreeing with the
-   flight readout or the map's ring (#872) means placement or pose is wrong, not this
-   text. Altitudes above the host's mean sea level (#405). */
+/* The station's authoring read back (#886): epochPos/epochVel are what placement
+   built and what tickPose propagates, so a mismatch with the flight readout means
+   placement or pose is wrong, not this text. */
 void stationDossier(const StaticBuilding &b, const TerrainBody &host,
                     std::vector<AtlasFact> &f) {
     char v[128];
     auto line = [&](const char *label, const char *value) {
         f.push_back(AtlasFact{ label, value, false });
     };
-    // No section header: a station has a handful of facts, and its --atlas-dump row
-    // already opens the block with "station".
+    // No section header: the --atlas-dump row already opens the block with "station".
     line("about", host.name.c_str());
     if(b.orbital) {
         const OrbitElements o = computeOrbitElements(b.epochPos, b.epochVel,
@@ -9348,8 +8828,7 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
             line("apoapsis alt", fmt_dist(apoapsisAsl(o, sea), v, sizeof v));
             line("period", fmt_time(o.period, v, sizeof v));
         }
-        /* The epoch state lives in the host's INERTIAL frame, whose +Y is its pole, so
-           this is the authored "inc_deg" read back. */
+        // The host's inertial frame's +Y is its pole, so this reads back inc_deg.
         line("plane tilt (eq.)", fmt_deg(acosUnit(o.h_hat.y), v, sizeof v));
         line("attitude", b.attMode == buildingorbit::Mode::BodyFixed
                            ? "body-fixed (nadir)" : "sky-fixed");
@@ -9359,23 +8838,20 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
         }
     } else {
         /* A balloon platform: no conic, and the air branch never sets attMode -- the
-           deck rides the ENU basis (buildingair.h), so attitude/spin stay orbital. */
+           deck rides the ENU basis (buildingair.h). */
         line("altitude", fmt_dist(b.airR - host.seaLevelRadius(), v, sizeof v));
         line("latitude", fmt_deg(b.airLat, v, sizeof v));
         line("rides wind", fmt_speed(b.airEast, v, sizeof v));
         line("deck heading", fmt_deg(b.airHeading, v, sizeof v));
     }
-    // The SoI bubble a ship comes to rest inside (#850) -- why the deck is landable.
+    // The SoI bubble a ship comes to rest inside (#850).
     line("bubble", b.frame != nullptr ? fmt_dist(b.frame->soi, v, sizeof v) : "-");
     if(b.hasFlag("VAB_LAUNCH_PAD")) { line("launch pad", "yes"); }
 }
 
-/* A ground site's dossier (#1294): where the strip is, which way it points, what the
-   wind pays across it. The bearing is the DERIVED one (buildings.h:stripWind), not the
-   authored heading_deg -- that field is a spin about local up, not a compass reading
-   (#1279); the derived number IS the hdg= the RUNWAY spawn branch stands a hull at.
-   Absences dash rather than print 0.0 (#568): "a measurement of nothing" is how a
-   player picks a strip across the wind and loses a wheel (#1290). */
+/* The strip's bearing is the DERIVED one (buildings.h:stripWind), not the authored
+   heading_deg -- that field is a spin about local up, not a compass reading (#1279).
+   Absences dash rather than print 0.0 (#568). */
 void siteDossier(const StaticBuilding &b, const TerrainBody &host,
                  std::vector<AtlasFact> &f) {
     char v[128];
@@ -9383,9 +8859,8 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
         f.push_back(AtlasFact{ label, value, false });
     };
     line("about", host.name.c_str());
-    /* The placed site carries its up direction, not a lat/lon (terrain.h), so the row
-       inverts it through the same equirect law the Surface Map bakes pixels with --
-       the number and the pixel cannot come apart. */
+    /* The site carries its up direction, not a lat/lon (terrain.h); the row inverts
+       it through the same equirect law the Surface Map bakes with. */
     double lon = 0.0, la = 0.0;
     equirectLonLatDeg(b.dir, lon, la);
     snprintf(v, sizeof v, "%.2f deg", la);
@@ -9397,7 +8872,6 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
     if(!b.isRunway()) { return; }   // a pad is a point: no deck, so nothing lies across it
     line("deck length", fmt_dist(b.length_m, v, sizeof v));
     const StripWind sw = stripWind(b);
-    // One decimal: the row is compared against [surfinfo]'s hdg=, which prints %.3f.
     if(sw.strip) { snprintf(v, sizeof v, "%.1f deg", sw.bearing_deg); }
     else { snprintf(v, sizeof v, "-"); }
     line("strip bearing", v);
@@ -9406,8 +8880,8 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
         line("wind across deck", "-");
         return;
     }
-    /* Spelled out, not signed: +across blows toward a pilot facing down the deck, so
-       it reaches them from their LEFT -- the reading of [grndlog]'s arm= (#1290). */
+    /* Spelled out, not signed: +across blows toward the pilot's left, so it reads
+       "from the left" ([grndlog]'s arm=, #1290). */
     char w[64];
     snprintf(w, sizeof w, "%.1f m/s %s", std::fabs(sw.along),
              sw.along >= 0.0 ? "tailwind" : "headwind");
@@ -9419,17 +8893,15 @@ void siteDossier(const StaticBuilding &b, const TerrainBody &host,
     line("wind across deck", w);
 }
 
-// Walk the frame tree from `b`, one row per body plus one per station under it.
-// A body's inertial frame has TWO kinds of children: its OWN spin frame (skipping
-// that is what keeps this from recursing forever) and orbiting bodies' frames.
-// `seen` guards a cyclic orbit pair (#129); `f` (#1334) decides which row CLASSES
-// get built, and the window and --atlas-dump share one answer.
+// Walk the frame tree: a body's inertial frame has TWO kinds of children -- its own
+// spin frame (skipped, or this recurses forever) and orbiting bodies' frames.
+// `seen` guards a cyclic orbit pair (#129).
 void atlasWalk(const System &sys, const TerrainBody *b, int depth,
                const AtlasFilter &f,
                const std::map<std::string, std::set<AtlasSlot>> &covered,
                size_t total, std::vector<AtlasRow> &out,
                std::set<const TerrainBody *> &seen) {
-    if(!seen.insert(b).second) { return; }   // already shown: stop the cycle
+    if(!seen.insert(b).second) { return; }
     AtlasRow r;
     r.rawName = b->name;   // the plain name, for the detail-pane selection key
     r.title = b->name;
@@ -9438,9 +8910,8 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     name += b->name;
     if(sys.home == b) { name += "  (home)"; }
 
-    /* #886: the stations the player is looking for -- the SAME set the map marks
-       (collectMapStations, #872). #1294 adds the buildings standing ON the body as
-       `site` rows, so the set-equality against --mapbldg still holds. */
+    /* #886: the SAME station set the map marks (collectMapStations, #872); #1294's
+       site rows keep the set-equality against --mapbldg. */
     std::vector<AtlasRow> subs;
     std::vector<AtlasRow> grounds;
     int nStations = 0;   // the counts the body row prints, filter or no filter (#1334)
@@ -9470,7 +8941,6 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     }
     r.stations = nStations;
     r.sites = nSites;
-    // The ticket's "(S)": a body worth flying to has something in its sky.
     if(r.stations > 0) { name += "  (S)"; }
     r.name = std::move(name);
     r.valueWord = valueWord(b->science_mult);
@@ -9482,10 +8952,8 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
     const size_t cov = (it != covered.end()) ? it->second.size() : 0;
     r.discovered = (int)std::min<size_t>(100, (size_t)std::lround(100.0 * cov / total));
     atlasDossier(*b, r.facts);
-    /* #1329: the body's dossier lists its strips, worst across first, so "which of
-       these could I take off from today" needs no clicking. stripWind is recomputed
-       here rather than carried, which keeps the pair identical to the site row's by
-       construction; runs once per scene entry, not per frame. */
+    /* #1329: strips listed worst-across-first; stripWind is recomputed here so it
+       stays identical to the site row's by construction. */
     struct StripRow {
         double across;
         std::string name;
@@ -9518,17 +8986,17 @@ void atlasWalk(const System &sys, const TerrainBody *b, int depth,
         }
     }
     out.push_back(std::move(r));
-    // Stations first: a body can have two of them and thirty-four strips, and the short
-    // interesting set should not be scattered through the long one.
+    // Stations first: the short interesting set should not be scattered through
+    // the strips.
     for(AtlasRow &s : subs) { out.push_back(std::move(s)); }
     for(AtlasRow &s : grounds) { out.push_back(std::move(s)); }
 
     if(b->frame == nullptr) { return; }
     for(const Frame *child : b->frame->children) {
         if(child == nullptr || child->body == nullptr) { continue; }
-        if(child->rotating) { continue; }   // b's own spin frame, not a moon
+        if(child->rotating) { continue; }
         /* #1334: "moons" is the authored class, not a guess from depth -- hiding moons
-           must not hide the home planet. A hidden moon takes its own moons with it. */
+           must not hide the home planet. */
         if(!f.moons && child->body->type == BodyType::Moon) { continue; }
         atlasWalk(sys, child->body, depth + 1, f, covered, total, out, seen);
     }
@@ -9541,17 +9009,16 @@ static void buildAtlasRows(Game &g) {
     g.atlasRowsVersion = g.science.version;
     if(sys.root == nullptr) { return; }
 
-    // Covered study-slots per body: recovered findings only, per family+situation.
-    // BIOMES are NOT separate slots (that needs the heavy phase's max height), so a
-    // biome-rich body reads LOWER than its true fraction -- the % is a floor.
+    // BIOMES are not separate slots, so a biome-rich body reads lower than its true
+    // fraction -- the % is a floor.
     std::map<std::string, std::set<AtlasSlot>> covered;
     for(const Experiment &e : g.science.recovered) {
-        if(defFor(e.type) == nullptr) { continue; }   // unknown family: skip
+        if(defFor(e.type) == nullptr) { continue; }
         covered[e.body].emplace(AtlasSlot{ e.type, (int)e.situation });
     }
     const size_t total = atlasTotalSlots();
 
-    std::set<const TerrainBody *> seen;   // cycle guard (#129)
+    std::set<const TerrainBody *> seen;
     atlasWalk(sys, sys.root, 0, g.atlasFilter, covered, total, g.atlasRows, seen);
     g.atlasRowsFilter = g.atlasFilter;   // the cache belongs to this filter (#1334)
 }
@@ -9563,10 +9030,8 @@ void drawResearchAtlas(Game &g) {
             ImGui::TextDisabled("No system loaded.");
             return;
         }
-        /* Self-heal: rebuild if the career log changed since the rows were built, or if
-           the Show: filter moved (#1334). A click lands on the NEXT frame -- the list
-           below is drawn from the cache the frame started with -- while the checkbox
-           itself already shows the new tick, so nothing reads stale to a player. */
+        /* Self-heal: rebuild if the career log or the Show: filter moved (#1334). A
+           click lands on the next frame, so nothing reads stale to a player. */
         if(g.atlasRowsVersion != g.science.version ||
            !(g.atlasRowsFilter == g.atlasFilter)) {
             buildAtlasRows(g);
@@ -9576,8 +9041,7 @@ void drawResearchAtlas(Game &g) {
             return;
         }
 
-        // Selection = a body name or a station's building id (a string, not an index,
-        // so it survives the rows being rebuilt). Default home, else first body.
+        // Selection is a NAME key (not an index), so it survives row rebuilds.
         static std::string selected;
         auto findRow = [&](const std::string &n) -> const AtlasRow * {
             for(const AtlasRow &r : g.atlasRows) {
@@ -9591,9 +9055,8 @@ void drawResearchAtlas(Game &g) {
                                          : g.atlasRows.front().rawName;
         }
 
-        /* The Δ, × and — render in the bundled DejaVuSansMono; a --font override
-           lacking them shows tofu. #1334: the four checkboxes write g.atlasFilter,
-           the same state --atlas-hide seeds and --atlas-dump reads. */
+        /* Δ, × and — render in the bundled DejaVuSansMono; a --font override lacking
+           them shows tofu. */
         ImGui::TextUnformatted("Show:");
         struct ShowToggle { const char *label; bool *on; const char *tip; };
         const ShowToggle shows[] = {
@@ -9613,16 +9076,14 @@ void drawResearchAtlas(Game &g) {
         }
         ImGui::Separator();
 
-        // Tree list on the left (narrow 1/3), dossier on the right. Two side-by-side children
-        // rather than a table -- a table cell cannot fill the height.
+        // Two side-by-side children, not a table: a table cell cannot fill the height.
         const float availW = ImGui::GetContentRegionAvail().x;
         const float listW =
             std::min(ImGui::GetFontSize() * 16.0f, availW * 0.30f);
         ImGui::BeginChild("##atlasList", ImVec2(listW, 0.0f), false);
         for(const AtlasRow &r : g.atlasRows) {
             const bool sel = (r.rawName == selected);
-            // A station row wears the map's cyan (#872), so the dot the player saw on the
-            // Orbital Map and the name in this tree read as the same thing.
+            // Station rows wear the map's cyan (#872) so they read as the same thing.
             if(r.station) { ImGui::PushStyleColor(ImGuiCol_Text, kStationRgba); }
             if(ImGui::Selectable(r.name.c_str(), sel)) {
                 selected = r.rawName;
@@ -9646,24 +9107,21 @@ void drawResearchAtlas(Game &g) {
                                         ImGuiTableColumnFlags_WidthStretch);
                 ImGui::TableSetupColumn("value",
                                         ImGuiTableColumnFlags_WidthStretch);
-                /* A station (and a ground site, #1294) has no tier, no approach Δv
-                   and no slots: three dashes would pretend to be measurements. */
+                /* Stations and sites have no tier, approach Δv or slots: dashes would
+                   pretend to be measurements. */
                 if(!row->station && !row->site) {
-                    // research weight (the exact × is a tooltip on the word)
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted("research weight");
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted(row->valueWord.c_str());
                     ImGui::SetItemTooltip("×%.1f of home", row->valueExact);
-                    // approach Δv (0 = home / the star: no approach)
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted("approach Δv");
                     ImGui::TableNextColumn();
                     if(row->dv <= 0) { ImGui::TextDisabled("\xe2\x80\x94"); }  // "—"
                     else { ImGui::Text("%ld m/s", row->dv); }
-                    // science found (% of the body's study-situations covered)
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted("science found");
@@ -9689,14 +9147,12 @@ void drawResearchAtlas(Game &g) {
     });
 }
 
-/* --atlas-dump MS: every Atlas row (tree order + dossier) to stdout, for reading the
-   system in a terminal and for e2e to pin. Prints the SAME pre-built strings the window
-   draws. */
+/* --atlas-dump MS: every Atlas row to stdout -- the SAME pre-built strings the window
+   draws, for e2e to pin. */
 void dumpAtlas(Game &g) {
     buildAtlasRows(g);
-    /* #1334: name what is NOT in this dump, only when a class is hidden: a default
-       dump stays byte-for-byte what the cases pin, and a filtered one can never be
-       read as "this system has no strips". */
+    /* #1334: the hidden list prints ONLY when a class is filtered out, so the default
+       dump stays byte-for-byte what the cases pin. */
     if(!g.atlasFilter.allShown()) {
         const std::pair<const char *, bool> off[] = {
             {"moons", !g.atlasFilter.moons},
@@ -9715,31 +9171,27 @@ void dumpAtlas(Game &g) {
     }
     for(const AtlasRow &r : g.atlasRows) {
         if(r.station) {
-            /* One station per row (#886), indented under its body, id/kind in
-               --mapbldg's words (#872). The display name is quoted: it holds spaces. */
+            /* One station per row (#886); the display name is quoted: it holds spaces. */
             printf("[atlas]   station id=%s kind=%s name=\"%s\"\n",
                    r.rawName.c_str(), r.stationKind.c_str(), r.title.c_str());
         } else if(r.site) {
-            /* A ground site (#1294), in siteRowLabel's words (#1282). Deliberately
-               NOT "station": #886's case holds station rows equal to the map's marks.
-               `id` is what find_launch_site resolves; `name` is what the player reads. */
+            /* A ground site (#1294), deliberately NOT "station" (#886's case holds
+               station rows equal to the map's marks). */
             printf("[atlas]   site id=%s kind=%s name=\"%s\"\n",
                    r.rawName.c_str(), r.stationKind.c_str(), r.title.c_str());
         } else {
             printf("[atlas] %s weight=%s approach_dv=%ld discovered=%d%%",
                    r.rawName.c_str(), r.valueWord.c_str(), r.dv, r.discovered);
-            /* The "(S)" the window draws, in a face a test can read. Omitted at zero. */
+            // The window's "(S)", in a face a test can read.
             if(r.stations > 0) { printf(" stations=%d", r.stations); }
-            // The count of strips and pads under the body, same rule (#1294).
             if(r.sites > 0) { printf(" sites=%d", r.sites); }
             printf("\n");
         }
-        // A station's facts sit one rung deeper, the way its row does in the tree.
+        // A station's facts sit one rung deeper, as its row does in the tree.
         const char *ind = (r.station || r.site) ? "    " : "  ";
         for(const AtlasFact &fa : r.facts) {
             if(fa.header) { printf("[atlas] %s[%s]\n", ind, fa.label.c_str()); }
-            // 26 wide: the longest label is "ground anchor (sea level)" (#793); the
-            // column is a column -- bump it, do not shorten the label.
+            // 26 wide fits the longest label, "ground anchor (sea level)" (#793).
             else { printf("[atlas] %s%-26s %s\n", ind, fa.label.c_str(),
                                             fa.value.c_str()); }
         }
@@ -9748,20 +9200,18 @@ void dumpAtlas(Game &g) {
 }
 
 /* The #872 half of --map-dump: what the map windows mark and whether one marked it
-   THIS frame -- the only face a case can pin. Rows carry the mark's pos AND the
-   placement anchor: on a circular orbit a radius check cannot tell a live marker
-   from one frozen at placement, the distance between these can. */
+   THIS frame. Rows carry pos AND the placement anchor: on a circular orbit a radius
+   check cannot tell a live marker from one frozen at placement. */
 static void dumpMapStations(Game &g, TerrainBody *focus) {
-    /* An equal frame means a window marked these in the frame that just finished;
-       drawn=-1 says none did -- the difference between "the maths would mark" and
-       "the map marks". Sim time cannot answer: acceleration burns sim per frame. */
+    /* drawn=-1 says no window marked these this frame -- sim time cannot answer,
+       because acceleration burns sim per frame. */
     const bool fresh = g.map.station_marks_frame == ImGui::GetFrameCount()
                     && g.map.station_marks_focus == focus;
     const int drawn = fresh ? g.map.station_marks : -1;
     for(const MapStationMark &s : collectMapStations(focus)) {
         /* An orbital building's epoch state IS its placement anchor and never moves,
            so printing it next to pos says whether the mark rides the driven pose. An
-           air platform has no such anchor: (0,0,0) there would be a lie. */
+           air platform has no anchor: "none", not (0,0,0). */
         char anc[64] = "none";
         if(s.b->orbital) {
             Frame *ef = s.b->poseFrame();
@@ -9781,22 +9231,20 @@ static void dumpMapStations(Game &g, TerrainBody *focus) {
     }
 }
 
-/* --map-dump MS: the basis each map plane slot produces for the active ship. The map is
-   pure drawing, so a flipped e2 is invisible to every check but an eyeball (#181). */
+/* --map-dump MS: the basis each map plane slot produces. The map is pure drawing, so
+   a flipped e2 is invisible to every check but an eyeball (#181). */
 void dumpMapBasis(Game &g) {
     Vehicle *ship = g.ship;
-    /* Stations first, through the same focus rule both map windows use: the Tracking
-       Station marks a station with no ship flying. */
     dumpMapStations(g, ship ? ship->m_parent : g.home);
     if(!ship || !ship->m_parent || !ship->m_parent->frame) {
-        // Say so: a silent no-op reads as "the map has no basis to report".
+        // A silent no-op would read as "the map has no basis to report".
         printf("[mapdump] no active ship, nothing to dump\n");
         fflush(stdout);
         return;
     }
     Frame *focus_frame = ship->m_parent->frame;
-    /* The target slot exists only while a transfer target is picked: printing the
-       ecliptic fallback under a "tgt" label is the lie uiRefPlane refuses. */
+    /* The tgt slot exists only while a transfer target is picked: printing the
+       ecliptic fallback under it would be the lie uiRefPlane refuses. */
     static const int kSlots[] = { kRefEquator, kRefEcliptic, kRefOrbit,
                                   kRefTarget };
     glm::dvec3 target_hat(0.0);
@@ -9809,14 +9257,11 @@ void dumpMapBasis(Game &g) {
                       slot, target_hat, plane_n, plane_x);
         OrbitMap m;
         m.setPlane(plane_n, plane_x);
-        /* A prograde body at +e1 moves along n x e1, which must read -e2 on
-           screen in every slot (#181). +1 here means that slot draws the sweep
-           the other way from the others. */
+        /* A prograde body at +e1 moves along n x e1, which must read -e2 on screen
+           in every slot (#181); +1 here means that slot sweeps the other way. */
         const double sweep = glm::dot(glm::cross(m.n, m.e1), m.e2);
-        /* AN/DN markers for this slot (orbitNodePoints), "-" when the slot has no
-           crossing -- the Orbital slot always: an orbit does not cross its own plane.
-           Pinning which slots get markers catches a wrong plane; every slot's
-           picture still looks plausible. */
+        /* AN/DN markers per slot; "-" when the slot has no crossing -- the Orbital
+           slot always, since an orbit does not cross its own plane. */
         glm::dvec3 an(0.0), dn(0.0);
         const int nodes = orbitNodePoints(g.hud.view.o, m.n, g.hud.view.mu, an, dn);
         char an_s[64] = "-", dn_s[64] = "-";
@@ -9826,8 +9271,7 @@ void dumpMapBasis(Game &g) {
         if(nodes & kNodeDn) {
             snprintf(dn_s, sizeof dn_s, "(%.0f,%.0f,%.0f)", dn.x, dn.y, dn.z);
         }
-        // Sim time, like [orbitlog] / [orbinfo], so a CHECK filtering on t= means the same
-        // instant.
+        // Sim time, like [orbitlog]/[orbinfo], so a t= filter means the same instant.
         printf("[mapdump] t=%.1fs slot=%s n=(%.6f,%.6f,%.6f) e1=(%.6f,%.6f,%.6f) "
                "e2=(%.6f,%.6f,%.6f) sweep=%+d an=%s dn=%s\n",
                g.time, refPlaneName(slot),
@@ -9837,9 +9281,6 @@ void dumpMapBasis(Game &g) {
     fflush(stdout);
 }
 
-// ---- Staff Lounge ---------------------------------------------------------
-// The roster (crew.h) with where the world currently has each person. Assignment,
-// hiring and firing will grow here; the lookup below is what they will move.
 static bool staffWhereIs(const Game &g, uint64_t id, char *out, size_t n) {
     for(Vehicle *v : g.vehicles) {
         if(v->isEva()) {
@@ -9865,8 +9306,7 @@ static bool staffWhereIs(const Game &g, uint64_t id, char *out, size_t n) {
             }
         }
     }
-    // Unassigned people stand in a building's pool (StaticBuilding::crew); the
-    // pad is the only one today, but the scan is per-building already.
+    // Unassigned people stand in a building's pool (StaticBuilding::crew).
     for(TerrainBody *b : g.sys.bodies) {
         for(StaticBuilding *site : b->pads) {
             for(Part *suit : site->crew) {
@@ -9884,7 +9324,7 @@ static bool staffWhereIs(const Game &g, uint64_t id, char *out, size_t n) {
 
 void drawStaffLounge(Game &g) {
     drawWin(g, W_StaffLounge, [&] {
-        // Back to the hub (the frame below); Esc does the same (popKeyActions).
+        // Esc does the same (popKeyActions).
         if(ImGui::Button("Back to Space Center")) {
             popScene(g);
         }
@@ -9899,8 +9339,8 @@ void drawStaffLounge(Game &g) {
         if(ImGui::BeginTable("##staffRoster", 3,
                              ImGuiTableFlags_RowBg
                              | ImGuiTableFlags_BordersInnerV)) {
-            /* The staff column is the bare-name width plus exactly what the dot
-               below costs, so the two cannot drift apart. */
+            /* The staff column is the name width plus exactly what the dot costs, so
+               the two cannot drift apart. */
             const float dotr = ImGui::GetFontSize() * 0.28f;
             ImGui::TableSetupColumn("staff", ImGuiTableColumnFlags_WidthFixed,
                                     ImGui::GetFontSize() * 9.0f + dotr * 2.6f);
@@ -9914,9 +9354,8 @@ void drawStaffLounge(Game &g) {
                 const bool here = staffWhereIs(g, p.id, where, sizeof where);
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                /* A dot in this kerbal's own colour: the suit's texture is one flat
-                   green, and only a walking kerbal is drawn, so this row is where the
-                   cast is legible as people. */
+                /* A dot in the kerbal's own colour: suits are one flat green, so this
+                   is where the cast is legible as people. */
                 const ImVec2 cell = ImGui::GetCursorScreenPos();
                 shadeDot(ImGui::GetWindowDrawList(),
                          ImVec2(cell.x + dotr,
@@ -9940,15 +9379,15 @@ void drawStaffLounge(Game &g) {
     });
 }
 
-/* --staff-dump MS: the Staff Lounge's rows to stdout. The same resolver fills
-   the window, so the terminal and the window cannot disagree. */
+/* --staff-dump MS: the Staff Lounge's rows -- the same resolver fills both, so they
+   cannot disagree. */
 void dumpStaff(Game &g) {
     printf("[staff] roster=%zu\n", g.roster.profiles.size());
     for(const KerbalProfile &p : g.roster.profiles) {
         char where[160];
         staffWhereIs(g, p.id, where, sizeof where);
-        /* The same fully lit shade byte the Staff Lounge's dot is filled with;
-           appended after `where` so the suite's per-row EXPECTs keep matching. */
+        /* The same shade byte the window's dot uses, appended after `where` so the
+           suite's per-row EXPECTs keep matching. */
         const glm::vec3 c = p.complexion();
         printf("[staff] %s skills=%d/%d/%d where=%s shade=%02x%02x%02x\n",
                p.name.c_str(),
@@ -9959,17 +9398,12 @@ void dumpStaff(Game &g) {
     fflush(stdout);
 }
 
-/* --stage-dump (#1009): the staging tree as text -- one [stagetree] line per part
-   with its label and what a press would DO to it (the `responds=` column is what
-   makes a mis-staged build legible), then a summary and the ordering verdict (#1010).
-   Two sources behind one format: the VAB build (what an edit did) wins when it holds
-   parts, else the active hull (what a shipped file says); every dump names which it
-   read. `BuildShip::parts` is construction order, so a parent precedes its children.
-   Neither pass goes through a ShipDef: its parts array carries fuel-link pseudo-parts
-   that would print as phantom rows. */
+/* --stage-dump (#1009): the staging tree as text. The VAB build wins when it holds
+   parts, else the active hull. Neither goes through a ShipDef: its parts array
+   carries fuel-link pseudo-parts that would print as phantom rows. */
 void dumpStageTree(Game &g) {
     unsigned lo = 0u, hi = 0u, nParts = 0u, nInert = 0u;
-    BuildShip hullView;                 // the active hull, as the checker reads it
+    BuildShip hullView;
     const BuildShip *checkSrc = nullptr;
     auto note = [&](int stage) {
         const unsigned s = (unsigned)(stage < 1 ? 1 : stage);
@@ -10009,9 +9443,8 @@ void dumpStageTree(Game &g) {
                    p->parent != nullptr ? p->parent->id.c_str() : "-",
                    p->stage, stageRoleName(roles));
         }
-        /* A BuildShip view of the hull so the checker runs on the live ship too.
-           Reads def, parent and stage only -- the three stageSnapshot() feeds the
-           staging plan -- and parts is parent-before-child. */
+        /* A BuildShip view of the hull so the checker runs on the live ship too; it
+           reads def, parent and stage only. */
         std::map<const Part *, int> idx;
         for(size_t i = 0; i < v.parts.size(); i++) { idx[v.parts[i]] = (int)i; }
         hullView.parts.clear();
@@ -10031,15 +9464,12 @@ void dumpStageTree(Game &g) {
         return;
     }
 
-    /* The press count the labels imply: the counter starts at the highest label and
-       steps down one per press, so a stray 9 on a 1..2 ship is EIGHT presses --
-       seven doing nothing (#1015). "inert_parts", not "silent": the checker below
-       uses silent for LABELS no press can act on; this counts PARTS that answer to
-       nothing. Two names, because two witnesses. */
+    /* Presses = highest label minus lowest; a stray 9 on a 1..2 ship is eight
+       presses, seven doing nothing (#1015). inert_parts counts PARTS that answer
+       to nothing. */
     printf("[stagetree] labels=%u..%u presses=%u inert_parts=%u/%u\n",
            lo, hi, hi > lo ? hi - lo : 0u, nInert, nParts);
 
-    /* The ordering verdict (#1010): same prefix so one witness covers both. */
     if(checkSrc != nullptr) {
         std::vector<std::string> warns;
         validateStaging(*checkSrc, warns);

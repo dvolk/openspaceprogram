@@ -7,14 +7,13 @@ class Shader;
 class Texture;
 
 struct Billboard {
-    ~Billboard() { delete mesh; }   // owns its quad (texture is registry-shared)
+    ~Billboard() { delete mesh; }   // texture is registry-shared
 
     Texture *texture;
     Shader *shader;
     Mesh *mesh;
     glm::vec4 color;
-    // A DIRECTION, not a place: Draw stands the quad 10 m from the eye along
-    // this vector, which is what makes every marker the same size on screen.
+    // A DIRECTION, not a place: Draw stands the quad 10 m from the eye along it.
     glm::dvec3 pos;
 
     void Draw(const Camera *camera, double angle);

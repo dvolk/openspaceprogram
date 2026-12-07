@@ -16,8 +16,7 @@ enum class WindowMode
     Exclusive    // display-mode change to width x height
 };
 
-// One supported display mode. Refresh is informational -- exclusive matching
-// uses width/height only.
+// Refresh is informational; exclusive matching uses width/height only.
 struct Resolution {
     int width;
     int height;
@@ -33,35 +32,26 @@ public:
 
     void Clear(float r, float g, float b, float a);
     void SwapBuffers();
-    // The 3D pass renders into the scene target, never the window (#263): a
-    // multisampled RGBA8 colour buffer over 32-bit float depth. EndScene()
-    // resolves it and hands the window back; sceneTexture() is what postfx
-    // composites from. Clear() between the two clears the scene target.
+    // The 3D pass renders into the scene target (float depth), never the window (#263).
     void BeginScene();
     void EndScene();
     unsigned int sceneTexture() const;
     void onResize(int width, int height);
-    // Grab the back buffer now, encode the PNG on a worker thread (compression
-    // would otherwise stall the frame). true = queued; poll ShotState.
+    // Queues the grab + worker-thread PNG encode; true = queued, poll ShotState.
     bool SaveScreenshot(const char *filename);
-    // A queued shot that finished since the last call.
     enum class ShotState { None, Saved, Failed };
     ShotState PollScreenshot();
     // Reconfigure the live window; the fullscreen modes ignore width/height.
     void setWindowMode(WindowMode mode, int width, int height);
-    // Modes sorted by width, height, refresh; the current one is always in.
+    // Sorted by width/height/refresh; the current mode is always included.
     std::vector<Resolution> displayModes();
-    // Current refresh rate (Hz); 0 if unknown.
     int currentRefresh();
-    // Rebuild the scene target at a new sample count; live (an FBO property,
-    // not the window's visual).
+    // Live: the scene target is an FBO, not the window's visual.
     void setMsaaSamples(int samples);
-    // What the scene target actually got (may be fewer than requested, or 0
-    // if the multisampled target failed to build).
+    // May be fewer than requested, or 0 if the multisampled target failed.
     int grantedMsaaSamples() const;
-    // True when occluded or minimized: nobody can see the image. Polled from
-    // the window flags, not latched from events, so a missed event cannot
-    // wedge it.
+    // Polled from window flags, not latched from events, so a missed event
+    // cannot wedge it.
     bool isHidden() const;
 
     SDL_Window *get_display() { return m_window; }
@@ -83,8 +73,7 @@ private:
     SDL_Window *m_window;
     // The scene's own float-depth target (#263).
     std::unique_ptr<SceneTarget> m_scene;
-    // Declared last, so it is destroyed first: the worker is joined before the
-    // rest of the Renderer goes away. Shots only touch their own surfaces.
+    // Declared last, so it is destroyed (worker joined) first.
     std::unique_ptr<ScreenshotWriter> m_shots;
 };
 
