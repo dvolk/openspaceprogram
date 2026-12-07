@@ -1,0 +1,23 @@
+{
+  "name": "solar_dusk",
+  "testship": true,
+  "controller": "capsule_1",
+  "parts": [
+    {
+      "part": "capsule_r2.25h4.5",
+      "id": "capsule_1"
+    },
+    {
+      "part": "reaction_wheel_r2.25h0.5625",
+      "id": "wheel_1",
+      "parent": "capsule_1"
+    },
+    {
+      "part": "solar_panel",
+      "id": "panel_1",
+      "attach": "surface",
+      "parent": "capsule_1",
+      "angle": 90
+    }
+  ]
+}

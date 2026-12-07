@@ -4,13 +4,14 @@
 # +88 deg to -85 deg. That pair is the whole point of sunlit=: solar= alone cannot tell "the
 # body is between me and the star" from "my panels face the wrong way", and solar.h's law
 # refuses to invent an eclipse on its own.
-# What reddens it: dropping the shadow test (no row would ever read sunlit=0, and a panel would
-# keep collecting through an orbital night); letting "no star" and "in shadow" collapse into the
-# same zero (the flux > 1000 pin dies); treating a shadowed hull as lit (solar == 0 on shadow
-# rows dies the moment the panel faces the sun anywhere in the window).
+# What reddens it: dropping the shadow march -- no row would ever read sunlit=0, so the two
+# count pins go red, and that is this bed's job: the RECORD, not the watts (the eclipse-to-
+# zero law is pinned where a panel is actually paying, in 1050-c); letting "no star" and "in
+# shadow" collapse into the same zero (the flux > 1000 pin dies).
 # What this bed is BLIND to: the rot-orbit spawn flies with the beam along the flight path, so
-# this flank panel is edge-on and solar reads 0.0W in sunlight too -- the watts live in 1050-a,
-# these rows are about the record every later consumer (heating, the renderer's sun term) reads.
+# this flank panel is edge-on and solar reads 0.0W in sunlight too -- the watts live in 1050-a
+# and 1050-c; these rows are about the record every later consumer (heating, the renderer's
+# sun term) reads.
 NAME a-body-between-the-panels-and-the-star
 CLAIM --power-log's sunlit= turns off inside the body's shadow while the star's flux stays a number.
 KIND golden
@@ -27,9 +28,9 @@ CHECK len([r for r in power if r["sunlit"] == 1]) >= 3
 # the horizon figure crosses zero somewhere in the window.
 CHECK all(s["flux"] is not None and s["flux"] > 1000.0 for s in solar)
 CHECK any(s["elev"] > 0.0 for s in solar) and any(s["elev"] < 0.0 for s in solar)
-# In the shadow the panels claim nothing at all, and gen= -- which is only ever the panels on
-# this hull -- agrees with them.
-CHECK all(r["solar"] == 0.0 for r in power if r["sunlit"] == 0)
+# Edge-on all window, so gen= and solar= read 0.0W on every row, lit or dark. One pin, not
+# two: a shadow-only version of it is strictly implied here, and an implied pin is the #653
+# shape -- 1050-c carries the version that can actually fail.
 CHECK all(r["gen"] == 0.0 and r["solar"] == 0.0 for r in power)
 # No RTG and nothing collected in this edge-on bed, so the pool only ever falls -- and it falls
 # by the capsule's own draw over a run of ~3500 s of sim, which is 500+ Wh on a 12000 Wh store.

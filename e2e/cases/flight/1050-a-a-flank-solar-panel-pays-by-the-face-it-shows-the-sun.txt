@@ -1,13 +1,15 @@
 # A flank-mounted panel pays, and pays by the face it shows the sun (#1050). solar_test is
 # one 4 m^2 panel bolted flat to a 4.5 m capsule (angle 270, chosen by probing the azimuth: at
-# 0 and 90 the same hull reads 0.0W on this same pad, facing away). The pad bed stands the
+# 0 and 90 the same hull reads 0.0W inside this bed's 20 s window, facing away -- the angle-90
+# hull of 1050-c collects 5 kW from the same sun nine sim-hours later). The pad bed stands the
 # rocket and holds the sun at a steady elevation, so every row is the same geometry -- the
 # cleanest place to weigh the cosine.
 # What reddens it: wiring solar= to flux alone (would read 4 x 1361 = 5444W, 1.5x the band's
-# ceiling); dropping solar from powerTick (net would go to the capsule's -600W, the pool would
-# fall, and solar > 3000 dies); reading the panel's normal as the local vertical instead of the
-# part's own +X (3.5 kW -> ~3.5 kW here too: this bed is BLIND to that swap, which is why
-# 1050-b carries the shadow half and the azimuth probe above is written down).
+# ceiling); dropping solar from powerTick -- solar= still prints, so what goes red is net > 0,
+# charge == capacity and the net identity (off by 3682 W), three at once; reading the panel's
+# normal as the local vertical instead of the part's own +X (3.5 kW -> ~3.5 kW here too: this
+# bed is BLIND to that swap, which is why 1050-c exists and why the azimuth probe above is
+# written down).
 # Where the band came from: observed solar 3662.7..3682.8 W against the SAME run's flat=
 # (881.6..886.4 W/m^2 on a horizontal plate), i.e. 1.033..1.044 x area x flat -- the excess
 # over 1.0 is the pad spawn standing the hull a few degrees off flat. 0.8/1.2 is ~15% of room
