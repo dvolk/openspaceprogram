@@ -8,9 +8,9 @@ kind says how much weight the assertions carry.
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 581 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
-| `harness` | CLI/test-engine plumbing, not game spec | 20 |
+| `harness` | CLI/test-engine plumbing, not game spec | 21 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **689** |
+| | **total** | **690** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -738,7 +738,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1324-a-seam-site-answers-the-cursor-on-both-copies.txt` | invariant | A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site. |
 | `render/1345-c-a-parked-skiff-lays-no-gates-for-either-strip.txt` | invariant | A skiff parked on the KSC runway lays no gate squares whichever ground row the TARGET window picks: with nothing picked the row dashes the distance and says none for the funnel, pointed at its own runway it says authored but the ruler has run out of span, and pointed at the launch pad a real distance away it has a real reading and still no gates, because a pad authors no funnel. |
 
-## harness (19)
+## harness (20)
 
 | case | kind | pins |
 |---|---|---|
@@ -761,3 +761,4 @@ witness that stopped witnessing asserts nothing.
 | `harness/447-log-rows-name-their-ship.txt` | harness | Every log row says which vessel was active when it printed, so a CHECK can weigh one ship's rows instead of a list that changes vessel mid-run. |
 | `harness/662-record-trace-agrees-with-the-log.txt` | invariant | --record writes a trace whose rows are the readings --drag-log printed at the same ticks plus the numbers the SURFACE and ORBITAL windows show, and four of them land per log row. |
 | `harness/666-no-paint-costs-pixels-only.txt` | harness | --no-paint flies the same cruise, keeps the HUD readouts live and still paints a frame F12 asks for. |
+| `harness/1422-a-ui-scroll-window-name-vs-row-name.txt` | harness | A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row. |

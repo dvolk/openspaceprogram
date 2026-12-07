@@ -192,11 +192,17 @@ void failScroll(const UiScroll &s, Uint32 now_ms, const std::string &why) {
 
 /* Where --ui-scroll puts the cursor: an item's visible centre, else its
    window's. A bare window name is a window target -- how a combo popup (rows
-   labelled, window not) is scrolled. Pos/Size not ClipRect: at NewFramePre a
-   popup's clip rect can still be the viewport. */
-bool scrollPoint(const std::string &target, float &x, float &y,
+   labelled, window not) is scrolled; "Name/" insists on that reading. Pos/Size
+   not ClipRect: at NewFramePre a popup's clip rect can still be the viewport. */
+bool scrollPoint(const std::string &targetIn, float &x, float &y,
                  std::string &why, bool &fatal) {
     fatal = false;
+    /* A trailing '/' demands the WINDOW named this, even where a row wears the
+       same name. A bare name takes the window only when it can scroll: a window
+       with no scroll range cannot be what the caller meant (#1422). */
+    const bool windowOnly = !targetIn.empty() && targetIn.back() == '/';
+    const std::string target = windowOnly
+                             ? targetIn.substr(0, targetIn.size() - 1) : targetIn;
     /* A slash-free name that IS a live, scrollable window means that window,
        and is checked BEFORE the item scan: when a name is both a window and a
        row, the window is the reading that can scroll anything. */
@@ -206,6 +212,16 @@ bool scrollPoint(const std::string &target, float &x, float &y,
            && named->Size.y > 0.0f && !named->Collapsed
            && !(named->Flags & ImGuiWindowFlags_NoScrollWithMouse)
            && named->ScrollMax.y > 0.0f) {
+            std::vector<const UiItem *> rows;
+            findMatches(target, rows);
+            if(!rows.empty() && !windowOnly) {
+                why = "ambiguous (\"" + target + "\" is both a live, scrollable "
+                    "window and " + std::to_string(rows.size()) + " row(s)) -- "
+                    "scroll the window as \"" + target + "/\", or name a row as "
+                    "Window/Label";
+                fatal = true;
+                return false;
+            }
             x = named->Pos.x + named->Size.x * 0.5f;
             y = named->Pos.y + named->Size.y * 0.5f;
             const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -216,6 +232,14 @@ bool scrollPoint(const std::string &target, float &x, float &y,
                 return false;
             }
             return true;
+        }
+        if(windowOnly) {
+            /* The slash asked for THIS reading: do not fall through and scroll a
+               row that happens to wear the name. */
+            why = named == nullptr
+                ? "not found (no such window; --ui-list dumps what is)"
+                : "not scrollable (the target has no vertical scroll range)";
+            return false;
         }
     }
     std::vector<const UiItem *> hits;

@@ -1,0 +1,24 @@
+# A slash-free --ui-scroll name is read as the window only when that window can
+# actually scroll; a trailing "/" demands the window reading outright (#1422).
+# "Vessel Info" is the one name in the shipped UI that is both a Windows-panel row
+# and a window, so it is the bed for the two readings.
+#
+# Mutation that reddens it: delete the windowOnly early-out in scrollPoint() and the
+# "/" target falls through to the row, printing `aimed` where the case expects the
+# refusal.
+#
+# 471,169 is not tuned: it is the centre of the row's rect, which --ui-list dumps as
+# rect=419,159-523,179 at this viewport.
+#
+# Blind to: the new AMBIGUOUS refusal itself. No shipped window is both scrollable
+# and shadowed by a same-named row, so no viewport reaches it; that refusal is a
+# guard for the day one is.
+NAME ui-scroll-window-name-vs-row-name
+CLAIM A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row.
+KIND harness
+ARGS --dock-test misaligned --width 560 --height 240 --timeout 5
+ARGS --ui-scroll 700,"Vessel Info",2
+ARGS --ui-scroll 1500,"Vessel Info/",2
+EXPECT target="Vessel Info" at=471,169 aimed
+EXPECT target="Vessel Info/" FAILED not scrollable
+FORBID error:
