@@ -29,11 +29,13 @@ ARGS --ui-scroll 4000,"Game Debug",-6
 ARGS --ui-list 7000
 EXPECT [uilist]
 EXPECT [uiscroll]
-# The fold, before the wheel: the bottom six aero rows are out of the client area.
-CHECK len([l for l in out.split("[uiscroll]")[0].split("\n") if 'window="Game Debug"' in l and any(l.split('label="')[1].startswith(a) for a in ("SideCdA:", "BodyCdA:", "FormCp:", "Ld:", "L:", "Acc:")) and ' clipped' in l]) >= 1
+# The fold, before the wheel: the bottom six aero rows are out of the client area. These
+# read the PARSED rows (uilist) rather than the printed line, which also makes this the one
+# place the dump's flag tail is weighed against what the printer actually emitted.
+CHECK len([r for r in uilist if r["t"] < 4 and r["window"] == "Game Debug" and r["label"].startswith(("SideCdA:", "BodyCdA:", "FormCp:", "Ld:", "L:", "Acc:")) and r["clipped"]]) >= 1
 # After it: none of the eleven aero rows is clipped...
-CHECK len([l for l in out.split("[uiscroll]")[-1].split("\n") if 'window="Game Debug"' in l and any(l.split('label="')[1].startswith(a) for a in ("SideCdA:", "BodyCdA:", "FormCp:", "Beta:", "Srf:", "CLa:", "SM:", "Arm =", "Ld:", "L:", "Acc:")) and ' clipped' in l]) == 0
+CHECK len([r for r in uilist if r["t"] > 4 and r["window"] == "Game Debug" and r["label"].startswith(("SideCdA:", "BodyCdA:", "FormCp:", "Beta:", "Srf:", "CLa:", "SM:", "Arm =", "Ld:", "L:", "Acc:")) and r["clipped"]]) == 0
 # ...and all eleven still exist, so the wheel moved content rather than dropping it.
-CHECK len([l for l in out.split("[uiscroll]")[-1].split("\n") if 'window="Game Debug"' in l and any(l.split('label="')[1].startswith(a) for a in ("SideCdA:", "BodyCdA:", "FormCp:", "Beta:", "Srf:", "CLa:", "SM:", "Arm =", "Ld:", "L:", "Acc:"))]) == 11
+CHECK len([r for r in uilist if r["t"] > 4 and r["window"] == "Game Debug" and r["label"].startswith(("SideCdA:", "BodyCdA:", "FormCp:", "Beta:", "Srf:", "CLa:", "SM:", "Arm =", "Ld:", "L:", "Acc:"))]) == 11
 FORBID error:
 FORBID FAILED
