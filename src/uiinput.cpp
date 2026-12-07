@@ -10,12 +10,15 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cfloat>
 #include <cstdarg>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "game.h"
@@ -133,6 +136,68 @@ void findMatches(const std::string &path, std::vector<const UiItem *> &out) {
         if(it.text) { continue; }
         if(exactEq(it.label, path)) { out.push_back(&it); }
     }
+}
+
+/* Lower-cased words of a path half, for the near-miss note below. */
+std::vector<std::string> wordsOf(const std::string &s) {
+    std::vector<std::string> w;
+    std::string cur;
+    for(char c : s) {
+        if(c == ' ' || c == '/' || c == ',') {
+            if(!cur.empty()) { w.push_back(cur); cur.clear(); }
+        } else { cur += (char)std::tolower((unsigned char)c); }
+    }
+    if(!cur.empty()) w.push_back(cur);
+    return w;
+}
+
+/* A missed click path is usually the other name column: the Windows panel draws
+   WinDef::label while a path names a window by WinDef::name, and the two differ
+   for HUD / Orbital / Surface / Orbital Map / Save-Load (#1431). */
+std::string nearMissNote(const std::string &path) {
+    const size_t slash = path.find_last_of('/');
+    const std::string win = slash == std::string::npos
+                          ? std::string() : path.substr(0, slash);
+    const std::vector<std::string> want =
+        wordsOf(slash == std::string::npos ? path : path.substr(slash + 1));
+    if(want.empty()) { return std::string(); }
+    const std::vector<std::string> wantWin = wordsOf(win);
+    std::vector<std::pair<int, std::string>> ranked;   // score, "Window/Label"
+    for(const UiItem &it : g_done) {
+        if(it.text || it.label.empty()) { continue; }
+        int lab = 0, same_win = 0;
+        for(int which = 0; which < 2; ++which) {
+            const std::vector<std::string> have =
+                wordsOf(which == 0 ? it.label : it.window);
+            const std::vector<std::string> &need = which == 0 ? want : wantWin;
+            for(const std::string &w : need) {
+                for(const std::string &h : have) {
+                    if(h == w) { if(which == 0) { ++lab; } else { ++same_win; } break; }
+                }
+            }
+        }
+        // The LABEL has to be near: a row only sharing the window is a guess at
+        // the name the author meant, not a hint at it.
+        if(lab <= 0) { continue; }
+        const int score = 2 * lab + same_win;
+        const std::string pair = it.window + "/" + it.label;
+        bool seen = false;
+        for(const std::pair<int, std::string> &r : ranked) {
+            if(r.second == pair) { seen = true; break; }
+        }
+        if(!seen) ranked.push_back(std::make_pair(score, pair));
+    }
+    if(ranked.empty()) { return std::string(); }
+    std::stable_sort(ranked.begin(), ranked.end(),
+                     [](const std::pair<int, std::string> &a,
+                        const std::pair<int, std::string> &b) {
+                         return a.first > b.first;
+                     });
+    std::string out = " -- close:";
+    for(size_t i = 0; i < ranked.size() && i < 3; ++i) {
+        out += " \"" + ranked[i].second + "\"";
+    }
+    return out;
 }
 
 const char *labelOf(ImGuiID id) {
@@ -417,7 +482,7 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
         if(hits.empty()) {
             if(pastDeadline(now, c.at_ms)) {
                 failClick(c, now, "not found (no such item drawn within 2.0s;"
-                                  " --ui-list dumps what is)");
+                                  " --ui-list dumps what is)" + nearMissNote(c.path));
                 c.done = true;
             }
             continue;

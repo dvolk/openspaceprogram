@@ -43,6 +43,9 @@ enum Win : int {
 };
 
 struct WinDef {
+    /* A scripted path (--ui-click "Window/Label", ui::IsOpen, left_of/below) and
+       the title bar use `name`; `label` is only the panel row, and the two differ
+       for HUD / Orbital / Surface / Orbital Map / Save-Load (#1431). */
     const char *name;     // the imgui window id (unique game-wide)
     const char *label;    // the Windows-panel row (unused when !inList)
     ui::Options opts;

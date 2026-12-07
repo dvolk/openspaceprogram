@@ -1,0 +1,28 @@
+# A missed --ui-click path is usually the OTHER name column: the Windows panel draws
+# WinDef::label ("Orbit Map") while a path addresses a window by WinDef::name
+# ("Orbital Map"), so "Windows/Orbital Map" is a row that does not exist (#1431).
+# The refusal now names the live neighbours instead of sending the author back to
+# --ui-list to discover the spelling by hand.
+#
+# Mutation that reddens it: drop the `+ nearMissNote(c.path)` from the click "not
+# found" refusal (src/uiinput.cpp). The first CHECK's row then has no `-- close:`.
+#
+# Ranking needs a shared LABEL word (case-folded), with a window half that already
+# matched as a tie-break, so "Orbit Map" ranks over rows that merely share the
+# window; the second click shows the note stays away when no label is close, which
+# is the honest answer for a genuinely new name.
+#
+# Blind to: --ui-scroll refusals, which keep the bare message.
+NAME missed-path-names-its-neighbours
+CLAIM A --ui-click that finds nothing names the closest live rows, and stays quiet when nothing is close.
+KIND harness
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --width 1280 --height 720 --timeout 8 --no-paint
+ARGS --ui-click 3000,"Windows/Orbital Map"
+ARGS --ui-click 4500,"Windows/zzz-qqq"
+EXPECT path="Windows/Orbital Map" FAILED not found
+EXPECT path="Windows/zzz-qqq" FAILED not found
+EXPECT -- close: "Windows/Orbit Map"
+CHECK (n := [r for r in uiclick if r["path"] == "Windows/Orbital Map"]) != [] and n[0]["ok"] is False and "close:" in n[0]["why"] and '"Windows/Orbit Map"' in n[0]["why"]
+CHECK (z := [r for r in uiclick if r["path"] == "Windows/zzz-qqq"]) != [] and z[0]["ok"] is False and "close:" not in z[0]["why"]
+FORBID error:
