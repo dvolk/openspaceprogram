@@ -78,6 +78,35 @@ def line_starts(text):
     return out
 
 
+def block_flat(interior):
+    """Dedent a /* */ interior for editing, plus the style needed to rebuild it.
+    The opening separator, continuation indent and closing placement are not text."""
+    interior = interior.replace("\r\n", "\n")
+    lines = interior.split("\n")
+    first = lines[0]
+    lead = first[:len(first) - len(first.lstrip(" \t"))]
+    first_text = first.strip()
+    rest = lines[1:]
+    tail = []
+    while rest and not rest[-1].strip():
+        tail.insert(0, rest.pop())
+    indents = [l[:len(l) - len(l.lstrip(" \t"))] for l in rest if l.strip()]
+    cont = os.path.commonprefix(indents) if indents else ""
+    flat_rest = []
+    for l in rest:
+        cut = l[:len(cont)]
+        flat_rest.append((l[len(cont):] if cut.strip() == "" else l.lstrip(" \t")).rstrip())
+    if first_text:
+        flat = first_text + ("\n" + "\n".join(flat_rest) if flat_rest else "")
+    else:
+        flat = "\n".join(flat_rest)
+    last = rest[-1] if rest else first
+    suffix = last[len(last.rstrip()):]
+    if tail:
+        suffix += "\n" + "\n".join(tail)
+    return flat, {"lead": lead, "cont": cont, "suffix": suffix, "first": bool(first_text)}
+
+
 def extract(text, lexer):
     """Comment units in source order: what the editor shows as one editable text."""
     starts = line_starts(text)
@@ -107,7 +136,8 @@ def extract(text, lexer):
             else:
                 line_end = starts[line1 + 1] if line1 + 1 < len(starts) else len(text)
                 unit["standalone"] = standalone and not text[end:line_end].strip()
-                unit.update(kind="block", text=body[2:-2])
+                flat, style = block_flat(body[2:-2])
+                unit.update(kind="block", text=flat, block=style)
         elif "\n" in body or body.endswith("\\"):
             # Backslash-continued // comment. With CRLF the lexer stops at the \r, so
             # walk the continuation lines here; re-wrapping could turn prose into code.
@@ -150,7 +180,18 @@ def render(unit, text, eol):
     rendered line carries no indent -- the source already holds it."""
     kind = unit["kind"]
     if kind == "block":
-        return "/*" + text.replace("\r\n", "\n").replace("\n", eol) + "*/"
+        st = unit["block"]
+        lines = text.replace("\r\n", "\n").split("\n")
+        if st["first"]:
+            out = "/*" + st["lead"] + lines[0].strip()
+            rest = lines[1:]
+        else:
+            out = "/*" + st["lead"]
+            rest = lines
+        for l in rest:
+            l = l.rstrip()
+            out += "\n" + (st["cont"] + l if l else "")
+        return (out + st["suffix"] + "*/").replace("\n", eol)
     if kind == "raw":
         return text.replace("\r\n", "\n").replace("\n", eol).rstrip("\r\n")
     if kind == "trailing":
@@ -239,7 +280,7 @@ def selftest():
 
     src = "int /* why */ x;\n"
     us = extract(src, cpp)
-    eq("block text", us[0]["text"], " why ")
+    eq("block text", us[0]["text"], "why")
     eq("inline block delete joins", apply_edit(src, us[0], ""), "int x;\n")
     eq("tight block delete keeps tokens apart",
        apply_edit("a/*c*/b\n", extract("a/*c*/b\n", cpp)[0], ""), "a b\n")
@@ -290,7 +331,23 @@ def selftest():
     src = "/* one\r\n two */\r\nint x;\r\n"
     us = extract(src, cpp)
     eq("crlf block unchanged save is a no-op",
-       apply_edit(src, us[0], " one\n two "), src)
+       apply_edit(src, us[0], "one\ntwo"), src)
+
+    src = ("    /* Asteroid rails are BACKGROUND: drawn first and a shade closer\n"
+           "       to the canvas -- same-width lines drawn last read as gaps. */\n")
+    us = extract(src, cpp)
+    eq("block dedented", us[0]["text"],
+       "Asteroid rails are BACKGROUND: drawn first and a shade closer\n"
+       "to the canvas -- same-width lines drawn last read as gaps.")
+    eq("block rebuild is a no-op", apply_edit(src, us[0], us[0]["text"]), src)
+    eq("block reindent on edit", apply_edit(src, us[0], "short\nmore"),
+       "    /* short\n       more */\n")
+
+    src = "/*\n * text\n */\n"
+    eq("star block round-trip", apply_edit(src, extract(src, cpp)[0],
+                                           extract(src, cpp)[0]["text"]), src)
+    src = "/* text\n   */\n"
+    eq("closing style kept", apply_edit(src, extract(src, cpp)[0], "text"), src)
 
     src = "int x; //!< member doc\n"
     us = extract(src, cpp)
