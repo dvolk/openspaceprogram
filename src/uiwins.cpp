@@ -47,9 +47,9 @@ const WinDef kWins[W_Count] = {
        the Windows panel cannot become a second menu. */
     [W_Settings] = {
         .name = "Settings", .label = "Settings",
-        /* Bounded seed, not max_size: the frame stays 1000 tall however little it
-           holds. capToWorkArea keeps the overflow scrollable either way (#116's
-           one-way door; #1395 has the fit-up-to-a-ceiling form). */
+        /* Bounded seed, NOT #1395's fit: a content fit shrinks the control column, not
+           just the dead band, and a content-width Dummy does not bring it back.
+           capToWorkArea caps the overflow either way (#116, #1433). */
         .opts = { .slot = ui::Slot::BottomCenter,
                   .initial_size = ImVec2(600.0f, 1000.0f),
                   .size_cb = &capToWorkArea, .closable = true,
