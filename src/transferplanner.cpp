@@ -2,6 +2,7 @@
 // transferplanner.h). The pure-math solver is in transfer.h.
 #include "transferplanner.h"
 #include "game.h"   // complete Game (the header only forward-declares it)
+#include "system.h"
 
 #include <algorithm>
 #include <cassert>

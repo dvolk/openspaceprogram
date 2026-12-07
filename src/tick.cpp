@@ -15,6 +15,8 @@
 #include "insolation.h"          // skyAtZenith: the --solar-log elevation and cosine (#724)
 #include "groundtemp.h"          // groundTemperature / groundAnchor_K: the surf_T column (#724)
 #include "physics.h"             // physics_tick()
+#include "scene.h"               // SceneId, SceneFrame (the SOI and scene rows)
+#include "system.h"              // System (the bodies a ship is handed between)
 #include "timestep.h"            // substepCount()
 
 /* The flight recorder's ONE sampler: every channel is a number the game already

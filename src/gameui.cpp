@@ -49,6 +49,8 @@
 #include "staging.h"     // computeStaging
 #include "shipdef.h"     // list_vab_vehicle_defs
 #include "resdir.h"      // resdir::path
+#include "scene.h"       // SceneId, SceneFrame, Backdrop
+#include "eva.h"         // Kerbal
 #include "settings.h"    // kTerrainPxMin/Max (the Settings ladder's bounds)
 #include "system.h"      // list_systems
 #include "save.h"        // save_game / load_game / list_saves / delete_save

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "game.h"
+#include "system.h"
 #include "groundtemp.h"
 #include "terrain.h"
 #include "insolation.h"

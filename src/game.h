@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "audio.h"
+#include "buildings.h"  // BuildingsCatalog (a member by value)
 #include "surfmap.h"   // SurfMapType / SurfLevel: the map state names the picture it holds
 #include "camera.h"   // Camera, CameraMode
 #include "cli.h"      // GameArgs
@@ -29,18 +30,15 @@
 #include "job.h"      // JobRunner
 #include "orbit.h"    // OrbitElements, RefPlane, PlaneAngles
 #include "recorder.h"  // RecSample / recRow (the flight recorder's row grammar)
-#include "scene.h"    // SceneId, SceneFrame, Backdrop
 #include "science.h"  // Experiment
 #include "shipdef.h"  // PartsCatalog (the part types the world is built from)
 #include "siminput.h" // TimeSeries
 #include "staging.h"  // StageRow (the Staging window's cached table)
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
-#include "system.h"   // System
 #include "terrain.h"  // TerrainBody
 #include "transferplanner.h"
 #include "seatplan.h"   // SeatAssign, pruneSeatPlan, seatPlanProblem
 #include "ui.h"       // ui::Options
-#include "eva.h"      // Kerbal
 #include "vehicle.h"  // Vehicle
 #include "keys.h"     // KeyBindings
 
@@ -52,6 +50,10 @@ struct Question;
 struct Shader;
 struct Skybox;
 struct Texture;
+
+struct Kerbal;
+struct SceneFrame;
+struct System;
 
 // Above this accel every ship coasts on rails and the Bullet world is not stepped.
 // 11 == first accel above 10.

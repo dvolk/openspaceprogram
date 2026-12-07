@@ -10,6 +10,8 @@
 #include "pick.h"       // flightAimAtPart (--ui-focus SHIP/PART)
 #include "postfx.h"
 #include "question.h"
+#include "scene.h"      // SceneId
+#include "system.h"
 #include "siminput.h"   // SimKeyPress, SimMouseAction
 #include "uiinput.h"    // emit_ui_input
 #include "gldebug.h"    // check_gl_error()

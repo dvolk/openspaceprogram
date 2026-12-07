@@ -20,6 +20,7 @@
 #include "shader.h"
 #include "skybox.h"
 #include "surfmap.h"   // surfmapCompute (the M key's surface map)
+#include "system.h"    // System (the body a view is taken in)
 #include "texture.h"
 
 // GLM's gtx extensions hard-error without this.

@@ -27,6 +27,8 @@
 #include "datadir.h"  // settings.json's location
 #include "shipdef.h"  // PartDef (crew_capacity)
 #include "buildings.h" // place_world_buildings
+#include "scene.h"     // SceneId, SceneFrame (the scene stack)
+#include "system.h"    // System (the warp bodies)
 #include "hsi.h"       // situation: which pad a hull is standing on (#1276)
 #include "shader.h"   // get_shader
 #include "skybox.h"   // Skybox::load

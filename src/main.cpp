@@ -64,6 +64,7 @@
 #include "vab.h"
 #include "save.h"
 #include "question.h"
+#include "scene.h"      // SceneId: the scene stack main drives
 #include "datadir.h"
 #include "resdir.h"
 #include "console.h"

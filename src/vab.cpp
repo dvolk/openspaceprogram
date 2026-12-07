@@ -20,6 +20,8 @@
 #include "crew.h"     // KerbalProfile (the part window's seat rows name the cast)
 #include "datadir.h" // datadir::ships (VAB Save target -- never the install tree)
 #include "mesh.h"     // get_mesh (the part mesh's vertex array)
+#include "scene.h"    // SceneId
+#include "system.h"   // System (the pad's body)
 #include "part.h"     // Part (a standing suit's kerbal id, on the pad's crew line)
 #include "resdir.h"   // resdir::path
 #include "shipdef.h"  // PartsCatalog (resolve the armed palette name)
