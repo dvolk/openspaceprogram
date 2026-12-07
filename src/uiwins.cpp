@@ -68,11 +68,9 @@ const WinDef kWins[W_Count] = {
     },
     [W_Debug] = {
         .name = "Game Debug", .label = "Game Debug",
-        /* Content-fit up to 620x760 + the work area: a bounded seed left a dead
-           760px frame over the title/hub menus, and a cut width is not flagged by
-           --ui-list (#1391, #1395). Full-height rows need the wheel (#1388).
-           open_centered=false: F1 is available at the title and hub too, where the
-           root menu owns the middle (measured: three of its rows, #1434). */
+        /* Content-fit up to 620x760 + the work area: a bounded seed left a dead 760px
+           frame over the title/hub menus, and full rows need the wheel (#1388, #1391,
+           #1395). open_centered=false: at the title the root menu owns the middle. */
         .opts = { .slot = ui::Slot::TopCenter, .max_size = ImVec2(620.0f, 760.0f),
                   .size_cb = &capToWorkArea, .closable = true,
                   .default_open = false, .open_centered = false },

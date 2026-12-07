@@ -2833,10 +2833,9 @@ void drawUIReadouts(Game &g) {
                are form drag at an arm. Sign is the other way round from SM -- measured
                AHEAD of the COM: negative = behind = restoring. */
             if(ship->lastDragAlphaValid) {
-                /* A FormCp under the row's own display step prints 0.00, so the word may
-                   not claim a direction the number cannot carry (#1393). */
-                /* #1388: FormArm is the same family's lever (#1387) -- the station alone
-                   can be off from the torque it bought by an order of magnitude. */
+                /* A FormCp under the row's own display step prints 0.00, so the word has to
+                   match it: 0 is nothing charged, never "neutral" (#1393). FormArm joins
+                   for the same reason (#1387, #1388) -- a station can be off by an order. */
                 char formArm[16];
                 armCell(formArm, sizeof formArm, ship->lastFormArmValid, ship->lastFormArm);
                 const double formcp = zsign(ship->lastFormCpLever);

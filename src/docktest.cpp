@@ -170,9 +170,9 @@ DockTestShips build_dock_test_ships(const std::string &mode,
     probe->init();
 
     /* --- place the probe on the station's orbit, trailing in phase --- */
-    /* Both hulls sit in home->rot_frame, and the probe maths below reads
-       station->frame directly -- so assert that, instead of the moveToFrame branch
-       that used to sit here never running (#1425). */
+    /* The probe maths below reads station->frame directly, so assert the two hulls
+       share one. It holds because spawn_vehicle's SOI resolve lands this bed there,
+       not by construction -- #1425 dropped the branch that patched over a move. */
     assert(probe->frame == station->frame);
     Frame *inert = station->frame->getNonRotFrame();
     glm::dvec3 rS_i, vS_i;

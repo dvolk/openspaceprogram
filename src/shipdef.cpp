@@ -660,9 +660,9 @@ PartsCatalog load_parts_catalog(const char *path) {
             throw std::runtime_error(std::string(ctx)
                                      + "\"crew_capacity\" must be >= 0 (seats)");
         }
-        /* A kerbal-typed part is the SUIT, and what hangs off it is pockets. Seats
-           live on capsules, so capacity here is a shape nothing in the runtime
-           counts: the inventory walks contents only and would under-count (#1423). */
+        /* A kerbal-typed part is the SUIT and what hangs off it is pockets (#1423).
+           Seats belong to capsules: a capacity here would report isCapsule(), and the
+           seat picker takes the first such part -- the suit becomes the crew seat. */
         if(d.type == "kerbal" && d.crew_capacity > 0) {
             throw std::runtime_error(std::string(ctx)
                                      + "\"crew_capacity\" is not allowed on a "

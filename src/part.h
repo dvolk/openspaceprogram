@@ -202,9 +202,9 @@ struct Part {
     }
 
     /* --- derived behavior (field-driven; checks are independent) --- */
-    /* These all deref def: make_part is the only factory and sets it before the Part
-       escapes, so a null def here is a bug, not a state (#1414). BuildPart/ShipPart
-       may hold one -- the catalog lost a part -- and they guard, not these. */
+    /* These all deref def: make_part is the only factory in src/ and sets it before
+       the Part escapes (a fixture minting a bare Part must set def itself), so a null
+       def here is a bug (#1414). BuildPart/ShipPart and dockCaptureRange guard. */
     bool isThruster() const {
         return def->totalPropellantRate() > 0.0 && def->exhaust_velocity > 0.0;
     }

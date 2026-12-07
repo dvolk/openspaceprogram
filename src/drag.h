@@ -653,10 +653,6 @@ struct SilhouetteBand {
     size_t poly;
 };
 
-/* The vertical decomposition of CONVEX polygons (projectHull's contract), walked one slab at a
-   time: atSlab sees the cuts at that slab's MIDPOINT. Breakpoints are every vertex x and every
-   polygon-pair edge crossing, so within a slab no edges cross and the midpoint rule is EXACT,
-   not a sample. Scratch is thread_local; `bands` is reused per slab, so do not keep it. */
 /* The slab walk's scratch is ONE walk's, not a stack: a callback that walks slabs
    again clears the outer walk mid-stride. Nothing nests today, so this is a contract,
    not a bug fix -- the assert is the whole law and the guard is its memory (#1409). */
@@ -666,6 +662,10 @@ struct SilhouetteWalkGuard {
     ~SilhouetteWalkGuard() { silhouetteWalkBusy() = false; }
 };
 
+/* The vertical decomposition of CONVEX polygons (projectHull's contract), walked one slab at a
+   time: atSlab sees the cuts at that slab's MIDPOINT. Breakpoints are every vertex x and every
+   polygon-pair edge crossing, so within a slab no edges cross and the midpoint rule is EXACT,
+   not a sample. Scratch is thread_local; `bands` is reused per slab, so do not keep it. */
 template <class AtSlab>
 inline void forEachSilhouetteSlab(const std::vector<std::vector<glm::dvec2>> &polys,
                                  AtSlab &&atSlab) {

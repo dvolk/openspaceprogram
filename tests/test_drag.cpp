@@ -3052,9 +3052,9 @@ static void test_unionArea() {
                                       glm::dvec2(2, 0) } }), 0.0, 1e-12,
                "collinear polygon -> 0");
 
-    /* The #1409 walk guard releases: every walk -- full, or the early return on no
-       polygons -- leaves the busy flag clear, or the next walk asserts. Nesting is the
-       refused case and cannot run here: the assert would kill the binary. */
+    /* The #1409 guard releases: a full walk and the no-polygons walk both leave the
+       flag clear, so the next walk does not assert. That is all this bed can see --
+       the nesting refusal itself has no pin, since the assert kills the binary. */
     CHECK_TRUE(!silhouetteWalkBusy(), "no walk in progress between walks");
     unionProjectedArea({ rect(0.0, 0.0, 1.0, 1.0) });
     CHECK_TRUE(!silhouetteWalkBusy(), "a finished walk releases the guard");
