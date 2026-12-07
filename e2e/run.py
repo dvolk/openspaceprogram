@@ -298,16 +298,18 @@ TGTMARK_RE = re.compile(
     r"cam=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\] m\s+dist=([-\d.e+]+) m\s+"
     r"dir=(?:\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]|-)\s+drawn=([01])"
 )
-PORKCHOP_RE = re.compile(
+PORKCHOP_RE = rowRE(
     r"\[porkchop\]\s+t=([\d.]+)s\s+target=\"([^\"]*)\"\s+"
     r"(\d+)x(\d+)\s+dep=\[([-\d.e+]+),([-\d.e+]+)\]s\s+tof=\[([-\d.e+]+),([-\d.e+]+)\]s\s+"
     r"dv_min=([-\d.e+]+) m/s\s+dv_hi=([-\d.e+]+) m/s\s+"
-    r"t_dep_min=([-\d.e+]+) s\s+tof_min=([-\d.e+]+) s"
+    # sweep= is the grid's own cost in ms, printed last (#1448). The no-solution shape the
+    # printer also emits has no dv_ columns and so was never read by this pattern at all.
+    r"t_dep_min=([-\d.e+]+) s\s+tof_min=([-\d.e+]+) s\s+sweep=([-\d.]+) ms"
 )
 # A temperature map reports no albedos at all (its base pixels are RAMP COLOURS), so
 # those columns dash and read as None; a world the model cannot price dashes the
 # temperature columns and carries a note naming which absence that is (#726/#727).
-SURFMAP_RE = re.compile(
+SURFMAP_RE = rowRE(
     r"\[surfmap\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+"
     r"(\d+)x(\d+)\s+map=(\S+)\s+level=(\S+)\s+"
     r"albedo=(?:\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]|-)\s+"
@@ -352,6 +354,8 @@ SURFMAP_RE = re.compile(
     # column stops matching; anchor_src= is only here so the match can reach past it.
     r"(?:\s+anchor_src=\"[^\"]*\")?"
     r"\s+elev_cache=(hit|miss|-)"
+    # sweep_ms= is this bake's own cost, printed after every tail and never dashed (#1448).
+    r"\s+sweep_ms=([-\d.]+)"
 )
 # --surfmap-log's SECOND tag: the sites the Surface Map window actually marks
 # (src/gameui.cpp), on a 1 s gate. [surfmap]'s sites= counts a different file's filter and
@@ -1777,7 +1781,7 @@ def parse_porkchop(out):
     rows = []
     for m in PORKCHOP_RE.finditer(out):
         (t, target, n_dep, n_tof, dep_lo, dep_hi, tof_lo, tof_hi,
-         dv_min, dv_hi, t_dep_min, tof_min) = m.groups()
+         dv_min, dv_hi, t_dep_min, tof_min, sweep) = m.groups()
         rows.append({
             "t": float(t), "target": target,
             "n_dep": int(n_dep), "n_tof": int(n_tof),
@@ -1786,6 +1790,8 @@ def parse_porkchop(out):
             "tof_lo": float(tof_lo), "tof_hi": float(tof_hi),
             "dv_min": float(dv_min), "dv_hi": float(dv_hi),
             "t_dep_min": float(t_dep_min), "tof_min": float(tof_min),
+            # What the grid cost, so a case can put a ceiling on the planner's own work.
+            "sweep_ms": float(sweep),
         })
     return rows
 
@@ -1799,7 +1805,7 @@ def parse_surfmap(out):
          rel_lo, rel_hi, rel_off_lo, rel_off_hi, rel_term_lo, rel_term_hi,
          mean4, datum4, anchor, note,
          wmin, wmean, wmax, welo, wehi, wrlo, wrhi, wrows, wcells,
-         wbands, warrowrows, wrowsfrom, wnote, elev_cache) = m.groups()
+         wbands, warrowrows, wrowsfrom, wnote, elev_cache, sweep_ms) = m.groups()
         # A temperature row that carries neither its numbers nor a reason is a MALFORMED row, not
         # a ground row: the whole temp tail is optional in the regex, so a regression mangling
         # only those columns would otherwise turn every temperature row into a ground row. Fail
@@ -1862,6 +1868,7 @@ def parse_surfmap(out):
             # all (a banded body, a refused field, a temperature map on air whose profile does not
             # lapse). A string, not None-or-bool: the three states are different news.
             "elev_cache": elev_cache,
+            "sweep_ms": float(sweep_ms),
             # #769: "wind" is what the sweep painted over the ground; "wind_ends" is what the
             # body's file states at its rows; "wind_ramp" is the span the PICTURE runs over. The
             # gap between ends and ramp is the information: no ground stands in either row.
@@ -4449,6 +4456,18 @@ def self_test():
          'lo=-1.52000 rad pan=[+0.00000 +0.00000] aim=[-0.0 +0.0] pin=- rmb=0 mmb=0 cap=0 '
          'fov=60.0',
          [("fov=60.0", "fov=-nan"), ("fov=60.0", "fov=abc")]),
+        ("PORKCHOP_RE", PORKCHOP_RE, '[porkchop] t=3.1s target="Mun" 40x40 dep=[0,138984]s '
+         'tof=[60,416952]s dv_min=1144.16 m/s dv_hi=4203.06 m/s t_dep_min=32073.2 s '
+         'tof_min=85576.3 s sweep=74.7 ms',
+         [("tof_min=85576.3 s", "tof_min=nan s"), ("dv_min=1144.16 m/s", "dv_min=abc m/s")]),
+        ("SURFMAP_RE", SURFMAP_RE, '[surfmap] t=308.3s body="AltoFrio" 256x128 '
+         'map=temperature level=ground albedo=- shaded=- shade=on ocean=off sites=0 '
+         'temp=[99.19 215.85 316.53] temp_ends=[113.49 336.18] temp_ramp=[99.19 316.53] '
+         'lag_tau=1.0000 peak_deg=+42.64 sun_lon=12.20 relief=[-528 2201 0.00 -14.31] '
+         'relief_terms=[-14.31 0.00] temp_mean4=238.51 datum_mean4=240.00 anchor=240.00 '
+         'anchor_src="INVENTED: the fixture\'s stated ground again, so the anchor stays '
+         'off the rail even with an air on the body" elev_cache=miss sweep_ms=29.6',
+         [("lag_tau=1.0000", "lag_tau=nan"), ("peak_deg=+42.64", "peak_deg=x42.64")]),
     ):
         if rx.match(clean) is None:
             fails.append("%s refused its own clean row -- the tail guard or a regex edit "
@@ -4882,10 +4901,10 @@ def self_test():
           "refused whole rather than parsed with a hole where that column and everything "
           "after it used to be, that refusal is named to the case rather than left as a "
           "shorter row list, and the row's own dash columns still parse -- before and "
-          "after a column is appended after them; the same refusal on the eight row "
-          "shapes the #1390 probe measured the hole in ([orbitlog] [ascent] [xferlog] "
-          "[surfmark] [attlog] [evalog] [gear] [camlog]), each with one real row that has "
-          "to keep parsing; "
+          "after a column is appended after them; the same refusal on the ten row "
+          "shapes that now read whole or not at all (#1390's eight plus [porkchop] and "
+          "[surfmap], whose unread perf column #1448 closed), each with one real row "
+          "that has to keep parsing; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
           "legend not mistakable for a case; the DEFAULT_FORBID set pinned, so any "
