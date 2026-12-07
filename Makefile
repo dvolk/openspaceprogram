@@ -252,6 +252,23 @@ osp: all
 compdb:
 	bear -- $(MAKE) -B
 
+# The flags a src TU actually gets, on one line. utils/iwyu.py reads this rather
+# than keeping a copy, so a -I/-march change cannot drift the two apart.
+.PHONY: print-cxxflags
+print-cxxflags:
+	@echo $(CXXFLAGS)
+
+# Include-graph tools (#1461). incgraph reads the -MMD .d files this build
+# already writes; iwyu pays a parse per TU, so it takes files and stays out of
+# the lint fast lane, which by design compiles nothing (utils/ci_lint.py).
+INCGRAPH_ARGS ?= edges
+IWYU_ARGS ?=
+.PHONY: incgraph iwyu
+incgraph:
+	python3 utils/incgraph.py $(INCGRAPH_ARGS)
+iwyu:
+	python3 utils/iwyu.py $(IWYU_ARGS)
+
 # Middleware .a files are prereqs (built by bootstrap.sh, not this make) so a
 # rebuilt lib forces a relink. Missing .a before bootstrap = a clear error.
 $(BINDIR)/$(TARGET): $(OBJECTS) $(IMGUI_OBJS) $(IMPLLOT_OBJS) $(RES_OBJ) $(ASSIMP_A) $(SDL3_A) $(SDLIMG_A) $(SDLMIXER_A) $(GLEW_A) $(BULLET3_OBJS)
