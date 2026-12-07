@@ -12,8 +12,11 @@
    WHAT THIS IS *NOT*.
     * NO EXTINCTION. S is top-of-atmosphere; an atmosphere absorbing sunlight is its own
       law with its own optical depth.
-    * NO ECLIPSE. A body behind a body still receives full S. The renderer's sun-shadow
-      test (terrain.h DrawRings) is not consulted.
+    * NO ECLIPSE. A body behind a body still receives full S: this is the star's side
+      of the answer only. Vehicle::syncInsolation (#1050) asks terrain.cpp's march
+      whether something is between the hull and the star, and that record (sunlit())
+      is what gates anything that spends the sky. sunSample() alone is how a panel
+      charges through an orbital night.
     * NO ALBEDO PHYSICS. Albedo is a per-body authored number that enters only
       blackbodyTemperature below; it does not warm or cool anything yet.
     * NO REDISTRIBUTION model beyond the factor 4 in blackbodyTemperature -- the

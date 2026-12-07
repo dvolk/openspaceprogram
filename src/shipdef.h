@@ -381,6 +381,10 @@ struct PartDef {
     double power_draw;
     double power_draw_constant;
     double power_gen;
+    /* Solar (#1050): collecting area [m^2] of a panel's lit face, which is the part's own
+       +X (the face opposite its surface mount). The watts are NOT authored: they are
+       flux x this x cos(+X, to_sun), zeroed by the hull's shadow record. */
+    double solar_area;
     /* The TERMS of a hull's electrical balance, defined once here (#644). The VAB sums
        these over the assembly on the buildPower() row and Vehicle::powerTick() sums the
        same ones over the live parts, so what a part costs or makes has one spelling
@@ -393,6 +397,9 @@ struct PartDef {
        pod's built-in drums count exactly like a bought wheel block (#596), and what keeps
        a part with a stray power_draw on no drum off the bill. */
     double powerGenW() const { return power_gen; }
+    /* Deliberately NOT a watt accessor: buildPower() sums watts on the pad, and a panel's
+       watts need a sky. It reports the aperture; Vehicle::syncInsolation() mints the W. */
+    double solarAreaM2() const { return solar_area; }
     double powerConstW() const { return power_draw_constant; }
     double powerActiveW() const { return torque > 0.0 ? power_draw : 0.0; }
     /* capacity[EC] is watt-hours, not kilograms (see the capacity note below). */

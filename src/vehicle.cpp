@@ -23,6 +23,7 @@
 #include "system.h"    // System (spawn_vehicle resolves the home body's SOI)
 #include "drag.h"      // the drag law (airDensity / dragForce / soundSpeedFromT)
 #include "insolation.h" // starFromBody / skyAtZenith: the star over THIS hull (#724 D)
+#include "solar.h"      // sunSample / incidentFlux: what the panels collect (#1050)
 #include "groundtemp.h" // groundTemperature / followAirTemperature (#724 C, #724 D)
 #include "equirect.h"  // equirectDir: the game's ONE (lat,lon) -> direction law
 #include "gimbal.h"    // the engine-gimbal law (gimbalDir / gimbalStep)
@@ -3420,6 +3421,35 @@ double Vehicle::wheelDrawWatts() const {
     return actuatorsEngaged() ? wheelSpendWatts_ : 0.0;
 }
 
+/* One shadow march and one flux sample per hull per tick, shared by the renderer, the
+   panels and powerTick (#1050). The march early-rejects when the ray misses the body
+   sphere, so its expensive case (up to 128 height samples) is exactly the case where it
+   answers "in shadow". One call per hull per tick replaces the per-drawn-frame march
+   the renderer used to run here. */
+void Vehicle::syncInsolation(TerrainBody *star) {
+    assert(m_parent != nullptr && m_parent->frame != nullptr && frame != nullptr
+           && "a hull with no frame has no place to be lit at");
+    sunlit_ = ComputeTerrainShadow(m_parent, frame, get_center_of_mass(), star) > 0.5f;
+    solar_gen_w_ = 0.0;
+    if(!sunlit_) { return; }
+    const double lum = (star != nullptr && star->frame != nullptr)
+                     ? star->star_luminosity : 0.0;
+    const glm::dvec3 starRoot = (star != nullptr && star->frame != nullptr)
+                              ? star->frame->root_pos : glm::dvec3(0.0);
+    const SunSample ss = sunSample(lum, starRoot, GetRootPos());
+    if(!ss.valid) { return; }
+    for(Part *p : parts) {
+        const double area = p->def->solarAreaM2();
+        if(area <= 0.0) { continue; }
+        /* The collecting face is the part's own +X, the face opposite its surface
+           mount (the panel mesh keeps gen_ladder.py's frame: thin along X, the
+           hull-side face at -X). partAxis() answers in the Bullet world's axes;
+           root_orient is the hoist into the star's, where ss.to_sun lives. */
+        const glm::dvec3 n = frame->root_orient * partAxis(p, 0);
+        solar_gen_w_ += area * incidentFlux(ss.flux, n, ss.to_sun);
+    }
+}
+
 void Vehicle::powerTick(double h) {
     double totalGen = 0.0, constantDraw = 0.0;
     double ecCharge = 0.0, ecCapacity = 0.0;
@@ -3432,6 +3462,11 @@ void Vehicle::powerTick(double h) {
             ecCapacity += p->capacityOf((int)ResourceType::EC);
         }
     }
+    /* Solar is not a part sum: its watts are where the hull is and how it points, so it
+       comes from the tick's one star sample (syncInsolation) -- the same reading the
+       renderer paints, so the picture and the battery cannot disagree (#1050). The
+       brown-out latch already tolerates a source that varies. */
+    totalGen += solar_gen_w_;
     // No EC system -> ungated. Otherwise the wheels' bill has to be payable.
     const bool hasEC = ecSystemPresent(totalGen, constantDraw, ecCapacity);
     /* The gate pays the WHEELS, not only life support (#642). `cost` is what the drums
@@ -3531,6 +3566,9 @@ void Vehicle::getPower(double *gen, double *constDraw, double *charge, double *c
             cap += p->capacityOf((int)ResourceType::EC);
         }
     }
+    /* Same one-sample solar term powerTick() pays, so gen= in --power-log and the Systems
+       window stay the terms the balance was struck on (#659). */
+    g += solar_gen_w_;
     if(gen) { *gen = g; }
     if(constDraw) { *constDraw = c; }
     if(charge) { *charge = q; }
@@ -3545,10 +3583,14 @@ void Vehicle::power_log(double time) {
        It is wheelDrawWatts(), so it reads 0 unless the actuators are engaged: what
        this hull is BILLING, not what its drums are rated at (#599's same split). */
     const double active = wheelDrawWatts();
-    printf("[powerlog] t=%.1fs ship=\"%s\" powered=%d gen=%.1fW "
+    /* solar= and sunlit= are the #1050 star sample, printed rather than inferred: gen=
+       already contains solar, so a case can weigh the variable term on its own, and
+       sunlit= separates "the body is between me and the star" from "my panels face the
+       wrong way" -- which solar= alone cannot tell apart. */
+    printf("[powerlog] t=%.1fs ship=\"%s\" powered=%d gen=%.1fW solar=%.1fW sunlit=%d "
            "const_draw=%.1fW charge=%.1fWh capacity=%.1fWh active=%.1fW net=%.1fW\n",
-           time, displayName().c_str(), (int)powered_, gen, constDraw, charge,
-           capacity, active, netPowerW());
+           time, displayName().c_str(), (int)powered_, gen, solar_gen_w_, (int)sunlit_,
+           constDraw, charge, capacity, active, netPowerW());
     fflush(stdout);
 }
 
@@ -7585,10 +7627,12 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
        shake the ship apart. */
     const glm::dmat4 xformShip = xform * glm::translate(get_center_of_mass());
 
-    /* One planet-shadow test per ship per frame, not one per part (#119): its march
-       resolution is far coarser than a ship, so per-part sampling buys nothing. */
-    const float shadow = ComputeTerrainShadow(m_parent, frame,
-                                              get_center_of_mass(), sun);
+    /* One star reading per hull per sim tick, not one per drawn frame (#1050):
+       syncInsolation() owns the march, the panels pay by it, and the picture reads the
+       same answer -- so a hull behind its body cannot look sunlit while its battery
+       says otherwise. #119's one-test-per-ship-not-per-part still holds, and is now
+       cheaper by a whole frame's worth of tests. */
+    const float shadow = sunlit_ ? 1.0f : 0.0f;
 
     /* Deflected fins swing on their VISUAL hinge (controlSurfaceVisualRot):
        the mesh tips the same way its own force bends. A surface hinges along

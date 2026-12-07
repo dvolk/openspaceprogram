@@ -550,6 +550,11 @@ public:
     AscentLosses losses_;
     const AscentLosses &ascentLosses() const { return losses_; }
 
+    /* The star sample syncInsolation() writes: see its declaration for the contract
+       (one per hull per tick, read by renderer + panels + powerTick). */
+    bool sunlit_ = true;
+    double solar_gen_w_ = 0.0;
+
     /* EC gate for the wheels (powerTick). Default true: no EC system = ungated. */
     bool powered_ = true;
     /* The watts powerTick struck its last balance on (gen - constantDraw -
@@ -1462,6 +1467,29 @@ public:
 
     /* Test-only: not for game code. */
     void ApplyThrust_TESTONLY(double step) { ApplyThrust(step); }
+
+    /* --- the star over this hull (#1050) ---------------------------------
+       ONE sample per hull per sim tick, shared by every consumer that asks where the
+       light is: the renderer's sun term, the solar panels, and later anything that
+       wants flux (heating, glare). The renderer used to run its own shadow march per
+       drawn frame; reading sunlit() instead means the picture and the battery cannot
+       disagree about a hull behind its body, and the march costs one per tick rather
+       than one per frame.
+
+       Call it BEFORE powerTick(): a railed hull is billed once per warp hop inside
+       railsTick(), and that bill already documents its verdict as the charge at the
+       hop's START. So the record is at most one tick (one hop, on rails) stale, which
+       is the same bound the rest of the power terms carry. */
+    void syncInsolation(TerrainBody *star);
+
+    /* 1 = the hull's COM is not in its SoI body's shadow of the star. A hull with no
+       star in the world reads LIT: what it collects is zero anyway, because flux
+       comes from the same sample (solar.h), and "no star" must not reach the laws as
+       a claimed darkness (#724's invalid-sky-is-not-midnight rule). */
+    bool sunlit() const { return sunlit_; }
+
+    /* [W] What this hull's solar panels delivered at that same sample. */
+    double solarGenW() const { return solar_gen_w_; }
 
     /* --- electrical (KSP-style EC) ---------------------------------------
        A shared pool across the batteries. powerTick runs per substep, BEFORE

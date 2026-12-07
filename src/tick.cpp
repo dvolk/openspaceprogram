@@ -411,7 +411,12 @@ void tick(Game &g) {
            print a record of a tick that never happened next to live term rows. The EC
            gate and brown-out latch this refreshes are DURATIONS, not the caller's step,
            so a paused call reaches the first unpaused substep's verdict a frame early. */
-        if(g.time_accel == 0 && g.ship) { g.ship->powerTick(0.0); }
+        if(g.time_accel == 0 && g.ship) {
+            /* The star sample first, so a paused Systems window and --power-log print
+               this hull's light rather than the last moving tick's (#1050). */
+            g.ship->syncInsolation(g.sun);
+            g.ship->powerTick(0.0);
+        }
         if(g.time_accel != 0) {
             /* No re-snapshot here: updateDocking() retires the absorbed ship at the end
                of a step, but retiring takes it out of the live list first, so the next
@@ -446,6 +451,12 @@ void tick(Game &g) {
                        the rails without the player asking. */
                     assert(s->onRails
                            && "off-rails hull at rails warp: it will not integrate");
+                    /* BEFORE the advance: railsTick() bills the hop inside itself, and
+                       that bill's own comment says its verdict is the state at the
+                       hop's START (the pose writeRailPose() left last tick). A hop that
+                       crosses the terminator is billed at one rate for its whole length
+                       -- the coarseness the EC hop bill already carries (#1050). */
+                    s->syncInsolation(g.sun);
                     const RailEnd e = s->railsTick(g.time, step);
                     if(e != RailEndNone && ended == nullptr) { end = e; ended = s; }
                 }
@@ -464,6 +475,11 @@ void tick(Game &g) {
             } else {
 
             for(auto *s : vehicles) {
+                /* One star sample per hull per tick (shadow + flux + what the panels
+                   deliver), read by every substep's powerTick() and by the renderer
+                   (#1050). Before railsTick() for the same hop-start reason as the warp
+                   branch above. */
+                s->syncInsolation(g.sun);
                 if(s->onRails) { s->railsTick(g.time, g.tickSim()); }
                 else { s->switchFrames(g.time); }
                 // Keep the compound COM tracking the mass distribution.

@@ -26,7 +26,7 @@ PartDef::PartDef()
       exhaust_velocity(0.0), jet(false), jet_fan_thrust(0.0),
       jet_intake_area(0.0), rcs_thrust(0.0), gimbal_max(0.0), gimbal_rate(0.0),
       power_draw(0.0),
-      power_draw_constant(0.0), power_gen(0.0),
+      power_draw_constant(0.0), power_gen(0.0), solar_area(0.0),
       crew_capacity(0), inventory_capacity(0), decoupler(false), docking_port(false),
       fuel_barrier(false), fuel_link(false), hull_margin(-1.0),
       drag(0.0), drag_forward(0.0), drag_side(0.0), drag_backward(0.0),
@@ -516,6 +516,10 @@ PartsCatalog load_parts_catalog(const char *path) {
         d.power_gen = optNumber(pv, "power_gen", 0.0, ctx, "W");
         if(d.power_gen < 0.0) {
             throw std::runtime_error(ctx + "\"power_gen\" must be >= 0 (W)");
+        }
+        d.solar_area = optNumber(pv, "solar_area", 0.0, ctx, "m^2");
+        if(d.solar_area < 0.0) {
+            throw std::runtime_error(ctx + "\"solar_area\" must be >= 0 (m^2)");
         }
 
         bool has_prop = pv.contains("propellant");
