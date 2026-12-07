@@ -196,10 +196,10 @@ ORBIT_RE = rowRE(
     r"inc=([-\d.e+]+) deg\s+"
     r"T=([-\d.e+]+) s\s+ttAp=([-\d.e+]+) s\s+ttPe=([-\d.e+]+) s\s+"
     r"\|h\|=([-\d.e+]+) m2/s\s+E=([-\d.e+]+) J/kg"
-    # Plane angles (#171) trail the line; optional so nothing else breaks. The value class is
-    # the whole alphabet the printer has ever emitted here -- 272k numbers and 86k bare dashes
-    # in the log corpus. `\S+` read a printed `lan=-nan` as a value instead of a bug.
-    r"(?:\s+plane=(\w+)\s+lan=([-\d.]+)(?: deg)?\s+lpe=([-\d.]+)(?: deg)?)?"
+    # Plane angles (#171): tick.cpp's single printf ends with plane=/lan=/lpe= on every row, so
+    # a row without them lost a column. The value class is the alphabet it has ever emitted --
+    # 272k numbers and 86k bare dashes in the corpus; `\S+` once read a printed lan=-nan as data.
+    r"\s+plane=(\w+)\s+lan=([-\d.]+)(?: deg)?\s+lpe=([-\d.]+)(?: deg)?"
 )
 # --ascent-log (src/tick.cpp): the ascent law's own state, one row per log tick.
 # phase is the law's side of the contract with the player -- read it, do not grep
@@ -214,9 +214,9 @@ ASCENT_RE = rowRE(
     r"(?:apo_asl=([-\d.e+]+) m|apo_asl=-)\s+"
     r"(?:inc_eq=([-\d.e+]+) deg|inc_eq=-)\s+"
     r"(?:node_r=([-\d.e+]+) m|node_r=-)"
-    # The pair the law's lift-off gate compares, so "this stage cannot lift off"
-    # is pinnable from the row. Optional: a row without them still parses.
-    r"(?:\s+accel=([-\d.e+]+) m/s2\s+g=([-\d.e+]+) m/s2)?"
+    # The pair the law's lift-off gate compares, so "this stage cannot lift off" is pinnable
+    # from the row. Same printf as everything else in the row: a row without the pair lost it.
+    r"\s+accel=([-\d.e+]+) m/s2\s+g=([-\d.e+]+) m/s2"
     r"\s+why=\"([^\"]*)\""
     # The ascent profile the autopilot flies by (#675). APPENDED after why=, never
     # inserted mid-line: CHECKs read these rows by group ORDER. Mandatory: tick.cpp's one
@@ -1550,7 +1550,8 @@ def parse_orbit(out):
             "inc": float(inc), "T": float(T),
             "ttAp": float(ttAp), "ttPe": float(ttPe), "h": float(h),
             "E": float(E),
-            # None on a line without the #171 tail.
+            # Always there: tick.cpp's printf ends with this tail on every row. lan/lpe are
+            # the string "-" when the reference plane has no node to measure against.
             "plane": plane, "lan": lan, "lpe": lpe,
         })
     return rows
@@ -1567,13 +1568,13 @@ def parse_ascent(out):
             "pitch": float(pitch), "peri_asl": num(peri), "apo_asl": num(apo),
             "inc_eq": num(inc_eq), "node_r": num(node), "why": why,
         }
-        # None when the row predates the field, so a CHECK fails loudly on an old row.
+        # Always captured: the row's own printf emits the pair, so a row missing it is refused
+        # rather than reported as None.
         row["accel"] = num(accel)
         row["g"] = num(gpull)
-        # #675's profile. Same rule: None on a pre-#675 row. But gamma ALSO dashes on a row
-        # that has the fields and no angle to report (a hull below orbit.h's conic speed
-        # floor), so a CHECK that means "the row is old" should test alt_asl, which never
-        # dashes.
+        # #675's profile, mandatory for the same reason. gamma additionally DASHES: a hull
+        # below orbit.h's conic speed floor has the column and no angle, so a CHECK that means
+        # "no reading" tests alt_asl, which never dashes.
         for key, val in (("alt_asl", alt_asl), ("v_orb", v_orb), ("q", q),
                          ("gamma", gamma), ("dv_exp", dv_exp), ("grav", grav),
                          ("drag", drag), ("steer", steer)):
@@ -4472,8 +4473,9 @@ def self_test():
             != [good_drag_row.replace("Profile=0.30 m2", "Profile=abc m2", 1)]:
         fails.append("dropped_unreadable_rows() missed a finite malformed [drag] row")
     # #1390: the tail guard [drag] carried since #1387 now covers every row reader the probe
-    # found the hole in. Each plant sits in that shape's own optional tail; the 427k real rows
-    # in tmp/e2e/runs are what say the guard refuses none of THEM, only the planted ones.
+    # found the hole in. Plants sit in the columns that shape really prints -- malformed value
+    # or deleted outright; the real rows in tmp/e2e/runs are what say the guard refuses none of
+    # THEM, only the planted ones.
     good_orbit_row = ('[orbitlog] t=0.9s frame="Kerbin (inertial)" r=727500 m '
                       'v=2203.37 m/s sma=727500 m ecc=2.16585e-08 peri_r=727500 m '
                       'peri_asl=127500 m apo_r=727500 m apo_asl=127500 m inc=6.0000 deg '
@@ -4482,12 +4484,13 @@ def self_test():
     for name, rx, clean, plants in (
         ("ORBIT_RE", ORBIT_RE, good_orbit_row,
          [("plane=tgt", "plane=-nan"), ("lpe=-", "lpe=abc"),
-          ("lan=-", "lan=-nan")]),
+          ("lan=-", "lan=-nan"), (" plane=tgt lan=- lpe=-", "")]),
         ("ASCENT_RE", ASCENT_RE, '[ascent] t=49.8s phase=ascent lever=1.00 pitch=26.2 deg '
          'peri_asl=-223156 m apo_asl=87320 m inc_eq=0.286473 deg node_r=- accel=16.62 m/s2 '
          'g=2.43 m/s2 why="" alt_asl=13575.7 m v_orb=594.46 m/s q=0.0 Pa gamma=54.2396 deg '
          'dv=758.8 m/s grav=122.9 m/s drag=0.0 m/s steer=42.6 m/s burns=1',
-         [("q=0.0 Pa", "q=-nan Pa"), ("burns=1", "burns=nan")]),
+         [("q=0.0 Pa", "q=-nan Pa"), ("burns=1", "burns=nan"),
+          (" accel=16.62 m/s2 g=2.43 m/s2", "")]),
         ("XFER_RE", XFER_RE, '[xferlog] t=0.9s target="Minmus" ship="racer" '
          'dv_dep=908.331 m/s dv_cap=241.82 m/s total=1150.15 m/s tof=802606 s '
          'v_inf=313.448 m/s r_cap=160000 m r_cap_asl=100000 m '
