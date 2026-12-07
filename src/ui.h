@@ -275,6 +275,10 @@ bool Window(const char* name, const Options& o, Body&& body) {
         flags |= ImGuiWindowFlags_AlwaysAutoResize;
     // max_size owns the size every frame; a seed would only fight it.
     assert(!(fit_content && o.initial_size.x > 0.0f && o.initial_size.y > 0.0f));
+    /* Two more couplings the callbacks cannot state: fixed_width owns the constraint
+       slot, so max_size would be silently dropped, and FitCapCallback chains into
+       size_cb with the Options as UserData -- not the entry's size_cb_data. */
+    assert(!(fit_content && (o.fixed_width > 0.0f || o.size_cb_data != nullptr)));
 
     // First layout of this generation -- or every frame for fixed windows.
     const bool relayout = o.fixed || st.applied_generation != m.generation;
