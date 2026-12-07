@@ -5,8 +5,8 @@
 # max_size. The frame goes back to 620x760 centered over the menu, and the click
 # prints `FAILED MISMATCH nothing was hovered at release`.
 #
-# No tolerance here: the bed is the uiclick verdict, not a rect -- run.py has no
-# [uilist] parser, so this file cannot say how tall the frame got (#1432).
+# No tolerance here: the bed is the uiclick verdict, not a rect. The rect half of the
+# claim (how tall the frame got, where it sits) is ui/1434-a's job.
 #
 # Blind to: the hub (Esc) menu, which the same frame used to cover. No case
 # reaches it with F1 open, and a title-only bed is cheaper to keep.

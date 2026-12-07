@@ -1,0 +1,26 @@
+# F1 is available at the title and the hub, where the root menu owns the middle of the
+# screen, so Game Debug keeps its authored TopCenter slot instead of the Center that
+# ui::Window gives a summoned window (#1395 killed the dead frame; #1434 is the placement).
+# MEASURED at 1920x1080: the panel's rows spanned y 498..601 straight across menu rows
+# 490..600, so Readme answered `hovered "Load e2e fixture saves"` and Save/Load answered
+# `nothing was hovered`. Now the panel ends at y 139 and the menu starts at 376.
+# REDDENS WHEN kWins[W_Debug] drops `.open_centered = false`: the Readme click refuses and
+# the rect CHECK fails. Both halves are pinned because a panel that simply never drew would
+# satisfy the clicks.
+# Click order is not free: the first window opened sits left_of the menu, so it cannot cover
+# the second row. Blind to the hub (Esc) menu, same cause, no bed.
+NAME f1-open-keeps-the-title-menu-clear
+CLAIM With Game Debug open at the title, its rows sit above the Title Menu's, and the menu's middle rows still take clicks.
+KIND invariant
+ARGS --no-paint --timeout 8
+ARGS --sim-press 1000,0,F1
+ARGS --ui-list 3000
+ARGS --ui-click 4000,"Title Menu/Readme"
+ARGS --ui-click 6000,"Title Menu/Save/Load"
+EXPECT path="Title Menu/Readme"
+EXPECT path="Title Menu/Save/Load"
+CHECK [r for r in uilist if r["window"] == "Game Debug"] != []
+CHECK [r for r in uilist if r["window"] == "Title Menu"] != []
+CHECK max(r["rect"][3] for r in uilist if r["window"] == "Game Debug") < min(r["rect"][1] for r in uilist if r["window"] == "Title Menu")
+CHECK len([c for c in uiclick if c["ok"] and c.get("window") == "Title Menu"]) == 2
+FORBID FAILED

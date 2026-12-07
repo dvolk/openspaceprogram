@@ -70,10 +70,12 @@ const WinDef kWins[W_Count] = {
         .name = "Game Debug", .label = "Game Debug",
         /* Content-fit up to 620x760 + the work area: a bounded seed left a dead
            760px frame over the title/hub menus, and a cut width is not flagged by
-           --ui-list (#1391, #1395). Full-height rows need the wheel (#1388). */
+           --ui-list (#1391, #1395). Full-height rows need the wheel (#1388).
+           open_centered=false: F1 is available at the title and hub too, where the
+           root menu owns the middle (measured: three of its rows, #1434). */
         .opts = { .slot = ui::Slot::TopCenter, .max_size = ImVec2(620.0f, 760.0f),
                   .size_cb = &capToWorkArea, .closable = true,
-                  .default_open = false },
+                  .default_open = false, .open_centered = false },
         // F1: diagnostics overlay AND dev-only options (save.h roots). In every
         // scene set: the fixture-save options are needed before a game exists.
         .role = WinRole::Persistent, .inList = false,

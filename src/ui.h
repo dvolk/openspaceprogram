@@ -53,6 +53,10 @@ struct Options {
     bool fixed = false;      // no move, no resize; re-placed every frame
     bool closable = false;   // show the X close button (the menu windows)
     bool default_open = true; // open state a reset restores
+    /* A summoned window appears under the eye at Center, whatever its slot. False
+       keeps the authored slot, so a panel available in EVERY scene (F1) does not land
+       on the root menu's rows and kill three buttons (#1434). */
+    bool open_centered = true;
 
     ImGuiWindowFlags flags = 0; // extra raw imgui flags (e.g. NoTitleBar)
 };
@@ -276,10 +280,10 @@ bool Window(const char* name, const Options& o, Body&& body) {
     const bool relayout = o.fixed || st.applied_generation != m.generation;
 
     if (relayout) {
-        // Closed-by-default windows open centered. Explicit
-        // left_of/right_of/below wins; fixed keeps its slot.
+        // Closed-by-default windows open centered. An authored
+        // open_centered=false, a left_of/right_of/below anchor, or fixed keeps the slot.
         Options o2 = o;
-        if (!o2.default_open && !o2.fixed &&
+        if (!o2.default_open && o2.open_centered && !o2.fixed &&
             o2.left_of == nullptr && o2.right_of == nullptr &&
             o2.below == nullptr) {
             o2.slot = Slot::Center;
