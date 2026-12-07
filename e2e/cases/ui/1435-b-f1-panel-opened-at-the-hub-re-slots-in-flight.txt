@@ -11,7 +11,7 @@ NAME f1-panel-opened-at-the-hub-re-slots-in-flight
 CLAIM Opening Game Debug at the hub and returning to flight moves its rows off the top strip.
 KIND invariant
 ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
-ARGS --time-accel 1 --no-paint --timeout 9
+ARGS --time-accel 1 --no-paint --width 1920 --height 1080 --timeout 9
 ARGS --sim-press 1000,0,ESCAPE,2000,0,F1,3500,0,ESCAPE
 ARGS --ui-list 6000
 EXPECT spacecenter -> flight (pop)

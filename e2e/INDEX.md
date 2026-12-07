@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 588 |
+| `invariant` | a behaviour or a player route the game must keep | 589 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **699** |
+| | **total** | **700** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -530,7 +530,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (96)
+## ui (97)
 
 | case | kind | pins |
 |---|---|---|
@@ -630,6 +630,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1434-a-f1-open-keeps-the-title-menu-clear.txt` | invariant | With Game Debug open at the title, its rows sit above the Title Menu's, and the menu's middle rows still take clicks. |
 | `ui/1435-a-f1-panel-in-flight-clears-the-top-strip.txt` | invariant | With Game Debug open in flight, its rows start below the top strip instead of on it. |
 | `ui/1435-b-f1-panel-opened-at-the-hub-re-slots-in-flight.txt` | invariant | Opening Game Debug at the hub and returning to flight moves its rows off the top strip. |
+| `ui/1435-c-f1-panel-in-the-vab-clears-the-top-bar.txt` | invariant | With Game Debug open in the VAB, its rows start below the VAB top bar's rows. |
 
 ## render (108)
 

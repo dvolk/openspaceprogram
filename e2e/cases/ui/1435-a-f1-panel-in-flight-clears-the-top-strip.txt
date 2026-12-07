@@ -13,7 +13,7 @@ NAME f1-panel-in-flight-clears-the-top-strip
 CLAIM With Game Debug open in flight, its rows start below the top strip instead of on it.
 KIND invariant
 ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
-ARGS --time-accel 1 --no-paint --timeout 8
+ARGS --time-accel 1 --no-paint --width 1920 --height 1080 --timeout 8
 ARGS --sim-press 1000,0,F1
 ARGS --ui-list 4000
 EXPECT Beta:

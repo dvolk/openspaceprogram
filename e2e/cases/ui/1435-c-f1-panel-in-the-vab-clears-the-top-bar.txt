@@ -1,0 +1,26 @@
+# F1's panel has to clear the VAB's top bar too, not just the flight HUD strip (#1435). The
+# bar is a fixed TopCenter dock and the panel's authored TopCenter put its first rows at
+# y 36, inside the bar's 16..60 band; the bar is drawn later, so it wins z-order and the dev
+# rows are the buried ones. MEASURED at 1920x1080: bar 16..60, panel 36..139 before, panel
+# 192.. in the middle after.
+# The CHECK is relative -- no pixel in it -- because the two bands are what the claim is
+# about. It needs the bar's rows registered, which the HUD strip's are not (see 1435-a's
+# blind-to line).
+# REDDENS WHEN the W_VabTopBar term leaves the dock test at the draw site (src/gameui.cpp):
+# the panel goes back to TopCenter and its top row lands at 36, inside the bar's band.
+# Blind to the hub (Esc) overlay, whose Game Menu owns the middle as well and draws last, so
+# neither slot is clean there: 298..802 menu against a 36..731 panel, unbed and unfixed.
+NAME f1-panel-in-the-vab-clears-the-top-bar
+CLAIM With Game Debug open in the VAB, its rows start below the VAB top bar's rows.
+KIND invariant
+ARGS --width 1920 --height 1080 --timeout 9
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --sim-press 3200,0,F1
+ARGS --ui-list 5200
+EXPECT [uilist] window="VAB TopBar" label="LAUNCH"
+CHECK [r for r in uilist if r["window"] == "Game Debug"] != []
+CHECK [r for r in uilist if r["window"] == "VAB TopBar"] != []
+CHECK min(r["rect"][1] for r in uilist if r["window"] == "Game Debug") > max(r["rect"][3] for r in uilist if r["window"] == "VAB TopBar")
+FORBID FAILED

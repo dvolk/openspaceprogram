@@ -69,9 +69,9 @@ public:
         bool default_open = true;
         bool fixed = false;          // from options: re-laid-out every frame
         int applied_generation = 0; // layout applied for this generation?
-        /* Which slot that layout used. A scene may author a different slot for the same
-           window (#1435), and a window that is closed does not relayout, so without this
-           a panel opened at the title keeps the title's slot once you fly. */
+        /* The slot that layout used. A scene may ask for a different one (#1435) and a
+           scene change does not bump the generation, so without this a window that has
+           been laid out once keeps its old slot forever. Only the slot is tracked. */
         Slot applied_slot = Slot::Center;
         int wait_frames = 0;        // frames spent waiting for a source rect
         int layout_frame = 0;       // imgui frame of the last relayout

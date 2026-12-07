@@ -52,6 +52,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -3107,15 +3108,22 @@ static void test_unionNestRefusal() {
     printf("== nesting a silhouette walk: the guard refuses out of process ==\n");
     pid_t kid = fork();
     CHECK_TRUE(kid >= 0, "fork the nesting probe");
+    if(kid < 0) { return; }
     if(kid == 0) {
         [[maybe_unused]] FILE *quiet = freopen("/dev/null", "w", stderr);
+        alarm(15);  // without the guard the nested walk can loop; do not wedge the suite
+        const struct rlimit noCore = { 0, 0 };
+        setrlimit(RLIMIT_CORE, &noCore);
         execl("/proc/self/exe", "test_drag", "--nest-probe", (char *)nullptr);
         _exit(127);
     }
     int st = 0;
     CHECK_TRUE(waitpid(kid, &st, 0) == kid, "wait for the nesting probe");
-    CHECK_TRUE(WIFSIGNALED(st) && WTERMSIG(st) == SIGABRT,
-               "a walk nested inside a walk aborts rather than corrupting the outer one");
+    char why[128];
+    std::snprintf(why, sizeof why, "a walk nested inside a walk aborts (status %d, "
+                  "exited=%d code=%d sig=%d; want SIGABRT)", st, WIFEXITED(st),
+                  WIFEXITED(st) ? WEXITSTATUS(st) : -1, WIFSIGNALED(st) ? WTERMSIG(st) : -1);
+    CHECK_TRUE(WIFSIGNALED(st) && WTERMSIG(st) == SIGABRT, why);
 }
 
 static void runNestProbe() {
