@@ -54,6 +54,8 @@ EXPECT [recwin] start
 EXPECT [recwin] paused=1 n=20 span=19s marks=1+0
 EXPECT record: 60 rows, ring=20 ->
 EXPECT [stage] t=
-EXPECT dropped
 FORBID FAILED
 FORBID error:
+# `[stage] t=` is also the autopilot line (tick.cpp:345) and `dropped` on its own is any
+# line saying dropped; this pins the ONE line where staging happened.
+CHECK re.search(r"\[stage\] t=\d+\.\ds dropped \d+ ship\(s\) / \d+ part\(s\)", out)

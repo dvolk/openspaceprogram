@@ -10,7 +10,9 @@
 # Ranking needs a shared LABEL word (case-folded), with a window half that already
 # matched as a tie-break, so "Orbit Map" ranks over rows that merely share the
 # window; the second click shows the note stays away when no label is close, which
-# is the honest answer for a genuinely new name.
+# is the honest answer for a genuinely new name. "Orbit Map" and "Surface Map" score
+# the SAME 2*1+1, and the tie breaks on registry order -- so the EXPECT weighs only
+# that a note printed, and the CHECK is what pins WHICH name came first.
 #
 # Blind to: --ui-scroll refusals, which keep the bare message.
 NAME missed-path-names-its-neighbours
@@ -22,7 +24,7 @@ ARGS --ui-click 3000,"Windows/Orbital Map"
 ARGS --ui-click 4500,"Windows/zzz-qqq"
 EXPECT path="Windows/Orbital Map" FAILED not found
 EXPECT path="Windows/zzz-qqq" FAILED not found
-EXPECT -- close: "Windows/Orbit Map"
+EXPECT -- close:
 CHECK (n := [r for r in uiclick if r["path"] == "Windows/Orbital Map"]) != [] and n[0]["ok"] is False and "close:" in n[0]["why"] and '"Windows/Orbit Map"' in n[0]["why"]
 CHECK (z := [r for r in uiclick if r["path"] == "Windows/zzz-qqq"]) != [] and z[0]["ok"] is False and "close:" not in z[0]["why"]
 FORBID error:

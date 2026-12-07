@@ -11,10 +11,12 @@ ARGS --sim-press 2000,100,SPACE
 ARGS --sim-press 6000,100,SPACE
 ARGS --mass-log
 EXPECT [stage] t=
-EXPECT dropped
 EXPECT nothing left to separate
 EXPECT [mass]
 FORBID error:
+# `EXPECT [stage] t=` and `EXPECT dropped` are substrings that separate lines could each
+# satisfy, so this pins the ONE line that says a stage went: t=NN.N dropped N ship(s)/part(s).
+CHECK re.search(r"\[stage\] t=\d+\.\ds dropped \d+ ship\(s\) / \d+ part\(s\)", out)
 # Split made 2 vehicles: 7 parts -> 4 + 3.
 CHECK len({m["ship"] for m in mass}) == 2
 CHECK first([m for m in mass if m["ship"] == "stager"])["parts"] == 7

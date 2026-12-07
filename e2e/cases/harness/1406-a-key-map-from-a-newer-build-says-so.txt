@@ -11,8 +11,12 @@
 #
 # The binding-kept half lives in tests/test_settings.cpp (reading a v3 file keeps
 # cam_speed_up as written), where the parsed SettingsData is inspectable.
+#
+# Blind to: the FORBID below is a belt, not a pin -- v99 is above kKeybindsVersionKeyMove
+# (2), so the legacy path is unreachable whatever this bed does. It stays only in case that
+# constant is ever raised past the fixture's version.
 NAME key-map-from-a-newer-build-says-so
-CLAIM settings.json with a keybinds_version above the current one prints that it is newer and does not take the legacy-slot path.
+CLAIM settings.json with a keybinds_version above the current one prints that this build does not know it.
 KIND invariant
 WRITE settings.json {"keybinds_version": 99, "keybinds": {"thrust": [{"sc": 74, "mods": 0}]}}
 ARGS --timeout 4 --no-paint

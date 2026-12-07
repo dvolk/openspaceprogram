@@ -7,8 +7,9 @@
 # REDDENS WHEN kWins[W_Debug] drops `.open_centered = false`: the Readme click refuses and
 # the rect CHECK fails. Both halves are pinned because a panel that simply never drew would
 # satisfy the clicks.
-# Click order is not free: the first window opened sits left_of the menu, so it cannot cover
-# the second row. Blind to the hub (Esc) menu, same cause, no bed.
+# Readme starts open at the title and sits left_of the menu, so the 4000 ms click CLOSES it;
+# the clicks are there to prove the menu's rows take input, not to open windows. Blind to the
+# hub (Esc) menu, same cause, no bed.
 NAME f1-open-keeps-the-title-menu-clear
 CLAIM With Game Debug open at the title, its rows sit above the Title Menu's, and the menu's middle rows still take clicks.
 KIND invariant

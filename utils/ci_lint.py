@@ -307,8 +307,11 @@ def cite_index(files):
 
 
 def cite_applies(path):
-    return path == "e2e/run.py" or (path.startswith(("src/", "tests/", "utils/"))
-                                    and path.endswith((".cpp", ".h", ".hpp", ".py")))
+    # A case header cites src/ line numbers as often as a comment does, and rots the same
+    # way, so it is in scope. docs/ and reports/ stay out: dated prose, not live anchors.
+    return path == "e2e/run.py" or path.startswith("e2e/cases/") or (
+        path.startswith(("src/", "tests/", "utils/"))
+        and path.endswith((".cpp", ".h", ".hpp", ".py")))
 
 
 def cite_findings(text, by_name):
@@ -518,13 +521,13 @@ def self_test():
     if f["json"]:
         bad.append("scan_file ran the json gate outside res/ -> %r" % f["json"])
 
-    # The cite gate is scoped to live code, pinned through scan_file like the others. The
-    # plant names a file that does not exist, so it cannot rot into a valid cite, and its
-    # name is split because this file is scanned by its own gate. Empty index in the call.
+    # The cite gate is scoped to live code AND to case headers, pinned through scan_file like
+    # the others. The plant names a file that does not exist, so it cannot rot into a valid
+    # cite, and its name is split because this file is scanned by its own gate. Empty index.
     plant = "see nowhere.cp" + "p:12\n"
     for path, want in [("src/gameui.cpp", 1), ("tests/probe.cpp", 1), ("e2e/run.py", 1),
-                       ("utils/probe.py", 1), ("docs/probe.md", 0), ("reports/x/y.md", 0),
-                       ("e2e/cases/ui/probe.txt", 0)]:
+                       ("utils/probe.py", 1), ("e2e/cases/ui/probe.txt", 1),
+                       ("docs/probe.md", 0), ("reports/x/y.md", 0)]:
         f = {g: [] for g in GATES}
         scan_file(path, plant, f)
         if len(f["cite"]) != want:

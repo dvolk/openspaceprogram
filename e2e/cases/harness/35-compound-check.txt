@@ -8,7 +8,9 @@ EXPECT Main loop starting
 EXPECT [compound] t=
 EXPECT ship=stager parts=7
 EXPECT [stage] t=
-EXPECT dropped
 EXPECT ship=stager parts=4
 FORBID does NOT reproduce
 FORBID error:
+# `dropped` alone is any line saying dropped, and `[stage] t=` is also the autopilot line
+# (tick.cpp:345); this pins the one line where the staged compound actually separated.
+CHECK re.search(r"\[stage\] t=\d+\.\ds dropped \d+ ship\(s\) / \d+ part\(s\)", out)

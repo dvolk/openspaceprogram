@@ -56,7 +56,8 @@ CHECK len(re.findall(r'window="Staging" label="label \d+"', out)) == 2
 CHECK len([ln for ln in out.splitlines() if 'window="Staging"' in ln and ' text' in ln]) == 6
 # Nothing ran past its column: the widest name must stay left of the step buttons, which sit
 # in the next column of the same row (rect= is "x,y-x,y"). --ui-list prints the RAW text
-# extent and tags only a FULLY clipped item, so the word EXPECTs above cannot catch a name
+# extent, and its ` cut`/` clipped` tags weigh the WINDOW rather than this column, so the word
+# EXPECTs above cannot catch a name
 # that stops mid-word -- the review pass on #1011 measured one at 1029 px inside a 560-px
 # window, which is why the slim ladder gets this check instead of a wide table.
 CHECK max(int(ln.split('rect=')[1].split(' ')[0].split('-')[1].split(',')[0]) for ln in out.splitlines() if 'window="Staging"' in ln and ' text' in ln) <= min(int(ln.split('rect=')[1].split(' ')[0].split('-')[0].split(',')[0]) for ln in out.splitlines() if 'window="Staging"' in ln and ('"^##' in ln or '"v##' in ln))

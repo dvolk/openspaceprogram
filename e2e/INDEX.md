@@ -765,6 +765,6 @@ witness that stopped witnessing asserts nothing.
 | `harness/447-log-rows-name-their-ship.txt` | harness | Every log row says which vessel was active when it printed, so a CHECK can weigh one ship's rows instead of a list that changes vessel mid-run. |
 | `harness/662-record-trace-agrees-with-the-log.txt` | invariant | --record writes a trace whose rows are the readings --drag-log printed at the same ticks plus the numbers the SURFACE and ORBITAL windows show, and four of them land per log row. |
 | `harness/666-no-paint-costs-pixels-only.txt` | harness | --no-paint flies the same cruise, keeps the HUD readouts live and still paints a frame F12 asks for. |
-| `harness/1406-a-key-map-from-a-newer-build-says-so.txt` | invariant | settings.json with a keybinds_version above the current one prints that it is newer and does not take the legacy-slot path. |
+| `harness/1406-a-key-map-from-a-newer-build-says-so.txt` | invariant | settings.json with a keybinds_version above the current one prints that this build does not know it. |
 | `harness/1422-a-ui-scroll-window-name-vs-row-name.txt` | harness | A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row. |
 | `harness/1431-a-missed-path-names-its-neighbours.txt` | harness | A --ui-click that finds nothing names the closest live rows, and stays quiet when nothing is close. |

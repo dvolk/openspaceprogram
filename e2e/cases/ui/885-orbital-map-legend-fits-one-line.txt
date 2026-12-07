@@ -49,8 +49,9 @@ CHECK set(u["label"] for u in uilist if u["window"] == "Orbital Map" and u["text
 # ONE line: every legend row shares its rect top. A wrapped row lands a line lower, which
 # is exactly the symptom, and it moves "Map plane"/"Reset view" down with it.
 CHECK len({u["rect"][1] for u in uilist if u["window"] == "Orbital Map" and u["text"]}) == 1
-# Nothing ran past the right edge. The dump prints the RAW rect (only a fully clipped item
-# gets the " clipped" tag), so if the wrap logic ever failed, the last label's x would pass
+# Nothing ran past the right edge. The dump prints the RAW rect, tags ` clipped` only on a
+# fully clipped item, and tags ` cut` against the WINDOW edge -- not the map surface, which is
+# what this compares against. So if the wrap logic ever failed, the last label's x would pass
 # the map surface's x instead of stopping short of it -- and every row would still share a
 # y, which is why the line above alone does not cover it.
 CHECK max(u["rect"][2] for u in uilist if u["window"] == "Orbital Map" and u["text"]) < min(u["rect"][2] for u in uilist if u["window"] == "Orbital Map" and u["label"] == "##mapnav")

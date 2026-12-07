@@ -1,18 +1,39 @@
 #!/bin/sh
 # Reject a run of more than 3 whole-line comments when those lines are new in this commit.
-# Only added lines count and a block at the top of the file is exempt: those are the case
-# headers QWEN.md allows; the essays it does not are inline. .md is skipped (# = heading).
+# Only added lines count. A run inside the file's LEADING comment block is exempt -- QWEN.md
+# gates the inline essay, not the case header or file header it explicitly allows. .md skipped.
 
 MAX=3
 
 diff=$(git diff --cached -U0)
 [ -n "$diff" ] || exit 0
 
-printf '%s\n' "$diff" | awk -v max="$MAX" '
+# For every staged file, the line its leading comment block ends before (0 = all comments).
+# Derived from the STAGED blob, so an edit that lengthens a header cannot hide behind it.
+map=$(mktemp) || exit 1
+trap 'rm -f "$map"' EXIT
+git diff --cached --name-only --diff-filter=ACM | while IFS= read -r f; do
+    fc=$(git show ":$f" 2>/dev/null | awk '
+        { t = $0; sub(/^[ \t]+/, "", t)
+          if (code) next
+          if (t != "" && !((NR == 1 && t ~ /^#!/) || t ~ /^(#|\/\/|\/\*|\*[^\/])/)) {
+              print NR; code = 1
+          } }
+        END { if (!code) print 0 }')
+    printf '%s\t%s\n' "$f" "${fc:-0}" >> "$map"
+done
+
+printf '%s\n' "$diff" | awk -v max="$MAX" -v mapfile="$map" '
+    BEGIN {
+        while ((getline ln < mapfile) > 0) {
+            i = index(ln, "\t")
+            if (i > 0) firstcode[substr(ln, 1, i - 1)] = substr(ln, i + 1) + 0
+        }
+    }
     function flushrun() {
-        # A block that opens the file is a header, not an inline essay. Under a shebang
-        # it opens the file at line 2; line 1 is only knowable when it is an added line.
-        if (run > max && !(runstart == 1 || (runstart == 2 && sheb))) {
+        # Inside the leading block (or a file that is nothing but comments) = a header.
+        fc = firstcode[file] + 0
+        if (run > max && fc != 0 && runstart >= fc) {
             shown++
             if (shown <= 10) {
                 printf "  %s:%d  %d-line comment (max %d):\n", file, runstart, run, max
@@ -35,14 +56,12 @@ printf '%s\n' "$diff" | awk -v max="$MAX" '
         file = substr($0, 7)
         sub(/\t.*$/, "", file)
         skip = (file ~ /\.(md|markdown)$/)
-        sheb = 0
         next
     }
     skip { next }
     /^\+/ {
         t = substr($0, 2)
         sub(/^[ \t]+/, "", t)
-        if (newln == 1 && t ~ /^#!/) sheb = 1
         # A #! shebang is not part of a comment run.
         if ((t ~ /^(\/\/|\/\*|\*[^\/]|#)/) && !(t ~ /^#!/)) {
             if (run == 0) runstart = newln
@@ -62,6 +81,7 @@ printf '%s\n' "$diff" | awk -v max="$MAX" '
 if [ "$?" -ne 0 ]; then
     echo "commit rejected (utils/git-hooks/pre-commit)"
     echo "  comments are $MAX lines or fewer (QWEN.md): keep the constraint, cut the essay"
+    echo "  a run inside the file's leading comment block is a header and stays exempt"
     exit 1
 fi
 
