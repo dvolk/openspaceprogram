@@ -657,10 +657,20 @@ struct SilhouetteBand {
    time: atSlab sees the cuts at that slab's MIDPOINT. Breakpoints are every vertex x and every
    polygon-pair edge crossing, so within a slab no edges cross and the midpoint rule is EXACT,
    not a sample. Scratch is thread_local; `bands` is reused per slab, so do not keep it. */
+/* The slab walk's scratch is ONE walk's, not a stack: a callback that walks slabs
+   again clears the outer walk mid-stride. Nothing nests today, so this is a contract
+   rather than a bug fix; the assert is the law, release keeps walking (#1409). */
+inline bool &silhouetteWalkBusy() { static thread_local bool busy = false; return busy; }
+struct SilhouetteWalkGuard {
+    SilhouetteWalkGuard() { assert(!silhouetteWalkBusy()); silhouetteWalkBusy() = true; }
+    ~SilhouetteWalkGuard() { silhouetteWalkBusy() = false; }
+};
+
 template <class AtSlab>
 inline void forEachSilhouetteSlab(const std::vector<std::vector<glm::dvec2>> &polys,
                                  AtSlab &&atSlab) {
     struct Span { size_t poly; double lo, hi, ylo, yhi; };
+    const SilhouetteWalkGuard walkGuard;
     static thread_local std::vector<Span> spans;
     static thread_local std::vector<double> xs;
     static thread_local std::vector<SilhouetteBand> bands;

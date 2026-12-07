@@ -3052,6 +3052,15 @@ static void test_unionArea() {
                                       glm::dvec2(2, 0) } }), 0.0, 1e-12,
                "collinear polygon -> 0");
 
+    /* The #1409 walk guard releases: every walk -- full, or the early return on no
+       polygons -- leaves the busy flag clear, or the next walk asserts. Nesting is the
+       refused case and cannot run here: the assert would kill the binary. */
+    CHECK_TRUE(!silhouetteWalkBusy(), "no walk in progress between walks");
+    unionProjectedArea({ rect(0.0, 0.0, 1.0, 1.0) });
+    CHECK_TRUE(!silhouetteWalkBusy(), "a finished walk releases the guard");
+    unionProjectedArea({});
+    CHECK_TRUE(!silhouetteWalkBusy(), "the no-polygons early return releases too");
+
     /* The bug this replaces: two plates with air between them. Convex-hulling
        their merged vertices draws a skin over the gap and doubles the area;
        the union charges both plates and nothing between them. Built as 3-D
