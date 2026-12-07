@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <condition_variable>
 #include <deque>
@@ -31,6 +32,9 @@ public:
     // in a comparator breaks the heap's strict-weak ordering (UB, not wrong order).
     template <class Body>
     void post(const std::string &label, Body &&body, double priority = 0.0) {
+        // The clamp below is what a release build ships; debug catches the caller
+        // that COMPUTED a NaN at the call, not three layers from where it was born.
+        assert(!std::isnan(priority));
         std::function<std::function<void()>()> fn(std::forward<Body>(body));
         {
             std::lock_guard<std::mutex> lk(mu_);
