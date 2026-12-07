@@ -497,7 +497,11 @@ it carries a row for: the signed **station** (`SideCp`/`BodyCp`/`FormCp`, metres
 that family's **lever** (`SideArm`/`BodyArm`/`FormArm`, |torque| over its own force) — the pair
 `--drag-log` has printed since #1373/#1387, which the panel quoted only half of until #1388. The
 hull's axial pair (`CpL`/`CpLArm`) has no row there at all, and that omission is deliberate: the rows
-are the families a pilot can trim, and the axial hull bill is one you read off the log. The block
+are the families a pilot can trim, and the axial hull bill is one you read off the log. A cell's sign
+means direction, not magnitude: `zsign()` drops the minus from anything that rounds away inside the
+row's own display step, so `Beta: -0.00` cannot claim a sideslip nobody can see (#1393), and the
+`(restoring)`/`(diverging)`/`(neutral)` word beside `SM` and `FormCp` is chosen from that same snapped
+value — the word always describes what the number displays. The block
 draws through `uiText`, not `ImGui::Text`, so `--ui-list` reads exactly what the pilot reads (#601's
 channel) and `flight/1388-a` can pin panel against row. That is also how #1388 found that 10 of the
 block's 11 rows were being laid out below the window's plot grid and never painted at all.

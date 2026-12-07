@@ -2744,11 +2744,17 @@ void drawUIReadouts(Game &g) {
            the screen (#601); --drag-log / --steering-log print the same figures with no
            window open. */
         if(ship) {
+            /* A sign on this panel means direction, not "smaller than the display"
+               (#1393, like #560's dash for a lever with none). half_step is that cell's
+               last printed digit, so a rounded zero prints without one. */
+            auto zsign = [](double v, double half_step = 0.005) {
+                return std::fabs(v) < half_step ? 0.0 : v;
+            };
             /* #450: Beta, the yaw-plane half of the AoA pair, and the number #463's
                silhouette cache is keyed on next to AoA. Dashed on lastDragBetaValid:
                a parked hull in wind has plenty of flow and still no sideslip (#787). */
             if(ship->lastDragBetaValid) {
-                uiText("Beta: %.2f", glm::degrees(ship->lastDragBeta));
+                uiText("Beta: %.2f", zsign(glm::degrees(ship->lastDragBeta)));
             } else {
                 uiText("Beta: -");
             }
@@ -2770,7 +2776,8 @@ void drawUIReadouts(Game &g) {
                 ++nsurf;
             }
             if(nsurf > 0) {
-                uiText("Srf: %+.1f..%+.1f x%d", amin, amax, nsurf);
+                uiText("Srf: %+.1f..%+.1f x%d", zsign(amin, 0.05), zsign(amax, 0.05),
+                       nsurf);
             } else {
                 uiText("Srf: -");
             }
@@ -2779,16 +2786,15 @@ void drawUIReadouts(Game &g) {
                a stall droop collapses stiffness (#487). Outside an atmosphere both dash;
                the VAB's buildStability is defs-only, so an all-hull build dashes on the pad. */
             if(ship->lastDragRho > 0.0) {
-                uiText("CLa: %.1f m2/rad", ship->lastLiftSlope);
+                uiText("CLa: %.1f m2/rad", zsign(ship->lastLiftSlope, 0.05));
                 if(ship->lastStaticValid) {
                     /* The word matches what the number DISPLAYS: "(restoring)" beside a
                        printed +0.00 tells a trimming pilot nothing. Near zero is
                        neutral -- a symmetric lifting hull with its cp at the pivot. */
-                    uiText("SM:  %+.2f m %s", ship->lastStaticMargin,
-                           ship->lastStaticMargin > 0.005
-                               ? "(restoring)"
-                               : (ship->lastStaticMargin < -0.005
-                                      ? "(diverging)" : "(neutral)"));
+                    const double sm = zsign(ship->lastStaticMargin);
+                    uiText("SM:  %+.2f m %s", sm,
+                           sm > 0.0 ? "(restoring)"
+                           : (sm < 0.0 ? "(diverging)" : "(neutral)"));
                 } else {
                     uiText("SM:  -  (slopes disagree)");
                 }
@@ -2816,9 +2822,9 @@ void drawUIReadouts(Game &g) {
                 armCell(sideArm, sizeof sideArm, ship->lastSideArmValid, ship->lastSideArm);
                 armCell(bodyArm, sizeof bodyArm, ship->lastBodyArmValid, ship->lastBodyArm);
                 uiText("SideCdA: %.2f m2   SideCp: %+.2f m   SideArm: %s",
-                       ship->lastSideCdA, ship->lastSideCpLever, sideArm);
+                       zsign(ship->lastSideCdA), zsign(ship->lastSideCpLever), sideArm);
                 uiText("BodyCdA: %+.2f m2   BodyCp: %+.2f m   BodyArm: %s",
-                       ship->lastBodyCdA, ship->lastBodyCpLever, bodyArm);
+                       zsign(ship->lastBodyCdA), zsign(ship->lastBodyCpLever), bodyArm);
             } else {
                 uiText("SideCdA: -   BodyCdA: -");
             }
@@ -2827,15 +2833,16 @@ void drawUIReadouts(Game &g) {
                are form drag at an arm. Sign is the other way round from SM -- measured
                AHEAD of the COM: negative = behind = restoring. */
             if(ship->lastDragAlphaValid) {
-                /* Exactly 0 is NOT neutral: nothing charged form drag at all, so the
-                   lever has no weight either side of it. Say that, not "diverging". */
+                /* A FormCp under the row's own display step prints 0.00, so the word may
+                   not claim a direction the number cannot carry (#1393). */
                 /* #1388: FormArm is the same family's lever (#1387) -- the station alone
                    can be off from the torque it bought by an order of magnitude. */
                 char formArm[16];
                 armCell(formArm, sizeof formArm, ship->lastFormArmValid, ship->lastFormArm);
-                uiText("FormCp: %+.2f m %s   FormArm: %s", ship->lastFormCpLever,
-                       ship->lastFormCpLever < 0.0 ? "(restoring)"
-                       : (ship->lastFormCpLever > 0.0 ? "(diverging)" : "(nothing charged)"),
+                const double formcp = zsign(ship->lastFormCpLever);
+                uiText("FormCp: %+.2f m %s   FormArm: %s", formcp,
+                       formcp < 0.0 ? "(restoring)"
+                       : (formcp > 0.0 ? "(diverging)" : "(nothing charged)"),
                        formArm);
             } else {
                 uiText("FormCp: -");
@@ -2846,16 +2853,16 @@ void drawUIReadouts(Game &g) {
                costs. Gate shared with --drag-log's Ld= so they cannot drift. */
             double ld = 0.0;
             if(ship->flowLd(ld)) {
-                uiText("Ld:  %.2f", ld);
+                uiText("Ld:  %.2f", zsign(ld));
             } else {
                 uiText("Ld:  -  (no flow to score)");
             }
             /* #699: what the air is holding the hull up with, wings and control surfaces
                together -- so comparing this against what the hull weighs is comparing the
                right sum. The --drag-log's |L| and L_up are these same two numbers. */
-            uiText("L:   %.0f N (%.0f N up)", glm::length(ship->lastLiftForce),
-                   ship->lastLiftVert);
-            uiText("Acc: %.1fm/s2", ship->feltAccel());
+            uiText("L:   %.0f N (%.0f N up)", zsign(glm::length(ship->lastLiftForce), 0.5),
+                   zsign(ship->lastLiftVert, 0.5));
+            uiText("Acc: %.1fm/s2", zsign(ship->feltAccel(), 0.05));
         }
     });
 

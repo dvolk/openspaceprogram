@@ -1,0 +1,25 @@
+# A signed zero in the aero panel claims a direction the number cannot carry: sideslip
+# negative by a hair prints `Beta: -0.00` (#1393), while the rest of that panel is
+# careful -- #560 dashes a lever with no line of action rather than printing 0.
+#
+# Mutation that reddens it: drop the zsign() wrapper on the Beta cell in the Game
+# Debug aero block (src/gameui.cpp). --ui-list then dumps `Beta: -0.00` and the
+# second CHECK's regex finds it.
+#
+# The regex reads the PRINTED text, so it is precision-aware rather than tolerance-
+# tuned: `-0(?:\.0+)?(?![.\d])` matches -0, -0.0, -0.00 and refuses -0.06, which is
+# a real sign. No threshold in this file, no DPI dependence.
+#
+# Blind to: the --drag-log and --aero-sweep columns, which print raw values on purpose.
+NAME no-signed-zero-in-the-aero-panel
+CLAIM Nothing in the Game Debug aero readout prints a zero with a sign it did not earn.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,flying-cruise
+ARGS --time-accel 1 --timeout 6 --no-paint
+ARGS --sim-press 1000,0,F1
+ARGS --ui-list 3000
+EXPECT Beta:
+# The bed has to have the row it is weighing, or the claim below is true of nothing.
+CHECK len([r for r in uilist if r["window"] == "Game Debug" and r["label"].startswith("Beta:")]) >= 1
+CHECK not [r for r in uilist if r["window"] == "Game Debug" and re.search(r"-0(?:\.0+)?(?![.\d])", r["label"])]
+FORBID error:
