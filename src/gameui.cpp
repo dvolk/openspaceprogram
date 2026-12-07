@@ -2821,6 +2821,9 @@ void drawUIReadouts(Game &g) {
                 char sideArm[16], bodyArm[16];
                 armCell(sideArm, sizeof sideArm, ship->lastSideArmValid, ship->lastSideArm);
                 armCell(bodyArm, sizeof bodyArm, ship->lastBodyArmValid, ship->lastBodyArm);
+                /* The two areas disagree about sign on purpose: SideCdA is a magnitude whose
+                   direction lives in its force vector, BodyCdA folds sin(AoA) in so q x it is
+                   the signed force the hull takes (vehicle.cpp:4869, #1097; asked in #1438). */
                 uiText("SideCdA: %.2f m2   SideCp: %+.2f m   SideArm: %s",
                        zsign(ship->lastSideCdA), zsign(ship->lastSideCpLever), sideArm);
                 uiText("BodyCdA: %+.2f m2   BodyCp: %+.2f m   BodyArm: %s",
@@ -2859,7 +2862,9 @@ void drawUIReadouts(Game &g) {
             /* #699: what the air is holding the hull up with, wings and control surfaces
                together -- so comparing this against what the hull weighs is comparing the
                right sum. The --drag-log's |L| and L_up are these same two numbers. */
-            uiText("L:   %.0f N (%.0f N up)", zsign(glm::length(ship->lastLiftForce), 0.5),
+            /* No zsign on the first cell: glm::length is a magnitude, so it has no sign to
+               earn -- the guard belongs on lastLiftVert, which can point either way (#1438). */
+            uiText("L:   %.0f N (%.0f N up)", glm::length(ship->lastLiftForce),
                    zsign(ship->lastLiftVert, 0.5));
             uiText("Acc: %.1fm/s2", zsign(ship->feltAccel(), 0.05));
         }
