@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 589 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 84 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 86 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **700** |
+| | **total** | **702** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (283)
+## flight (285)
 
 | case | kind | pins |
 |---|---|---|
@@ -202,6 +202,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1039-b-undocking-takes-the-held-go-verdict-back.txt` | invariant | Pressing U after a mate stops the Docking window reporting a GO that is no longer true. |
 | `flight/1040-stale-dock-arm-keeps-the-target.txt` | invariant | Cutting the armed port off the active hull drops only that half of the docking intent: the panel keeps naming the same target. |
 | `flight/1042-rails-park-keeps-the-hull-s-spin.txt` | invariant | Parking a hull on rails and waking it keeps the spin it had: the docking dial's relative twist is the same figure on both sides of an F6 round trip, and not zero. |
+| `flight/1050-a-a-flank-solar-panel-pays-by-the-face-it-shows-the-sun.txt` | golden | --power-log's solar= is the panel's area x the star's flux x its own facing, and it pays. |
+| `flight/1050-b-a-body-between-the-panels-and-the-star.txt` | golden | --power-log's sunlit= turns off inside the body's shadow while the star's flux stays a number. |
 | `flight/1056-rails-coast-turns-the-heading.txt` | invariant | A hull coasting on its conic turns through the spin it carries: its heading moves by about \|w\| x the time spent, monotone, and every row says the coasting rails produced it. |
 | `flight/1062-stale-dock-target-leaves-with-the-port-it-aimed-at.txt` | invariant | Switching to the target hull and staging it drops both halves of the docking target and keeps the armed port. |
 | `flight/1067-a-rcs-authority-dial.txt` | invariant | A hull's RCS authority dial caps what the translation keys ask for, without shrinking the nozzles themselves (#1067). |

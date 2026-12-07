@@ -549,12 +549,16 @@ DRAINLOG_RE = re.compile(
 # inferred (#643) -- wheelDrawWatts(), what the hull is BILLING this substep.
 POWER_RE = re.compile(
     r"\[powerlog\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+powered=(\d+)\s+"
-    r"gen=([-\d.]+)W\s+const_draw=([-\d.]+)W\s+charge=([-\d.]+)Wh\s+"
+    r"gen=([-\d.]+)W\s+solar=([-\d.]+)W\s+sunlit=(\d)\s+"
+    r"const_draw=([-\d.]+)W\s+charge=([-\d.]+)Wh\s+"
     r"capacity=([-\d.]+)Wh\s+active=([-\d.]+)W\s+net=([-\d.]+)W"
     # #659: the net powerTick balanced on, so a readout quotes a printed figure instead of
     # re-adding the terms. NOT optional: printer and parser ship in the same tree, so a row
     # missing the field is a printer that LOST it, and the strict arm makes that a row #408
     # names rather than a None nobody asked for.
+    # #1050: solar= is the variable half of gen (printed rather than inferred, like active=),
+    # and sunlit= is the hull's shadow record -- the only way a case can tell "Kerbin is
+    # between me and the star" from "my panels face the wrong way", which solar= alone cannot.
 )
 # --dv-log (vehicle.cpp dv_log): the running delta-v budget, cumulative since the ship
 # existed. dv_del integrates the force the integrator was handed, dv_rocket the Tsiolkovsky
@@ -2235,13 +2239,15 @@ def parse_drainlog(out):
 def parse_power(out):
     rows = []
     for m in POWER_RE.finditer(out):
-        (t, ship, powered, gen, const_draw, charge, capacity, active,
-         net) = m.groups()
+        (t, ship, powered, gen, solar, sunlit, const_draw, charge, capacity,
+         active, net) = m.groups()
         rows.append({
             "t": float(t), "ship": ship, "powered": int(powered),
             "gen": float(gen), "const_draw": float(const_draw),
             "charge": float(charge), "capacity": float(capacity),
             "active": float(active),
+            # #1050: solar is inside gen; sunlit is the hull's shadow record.
+            "solar": float(solar), "sunlit": int(sunlit),
             # What powerTick balanced on (#659); None on a pre-#659 row.
             "net": num(net),
         })
@@ -4632,16 +4638,24 @@ def self_test():
     # #659's net= column. The arm is STRICT, unlike [ascent]'s dashed pair, because this
     # figure has no "no value" state to spell: powerTick always pays a number. A row that
     # lost the field, or ever grew a dash, drops out and #408 names it.
-    good_power = ('[powerlog] t=5.0s ship="power_test" powered=1 gen=296.5W '
-                  'const_draw=600.0W charge=11996.3Wh capacity=12000.0Wh '
+    good_power = ('[powerlog] t=5.0s ship="power_test" powered=1 gen=296.5W solar=0.0W '
+                  'sunlit=1 const_draw=600.0W charge=11996.3Wh capacity=12000.0Wh '
                   'active=2475.0W net=-2778.5W')
     if parse_power(good_power)[0]["net"] != -2778.5:
         fails.append("parse_power lost the #659 net= column")
+    # #1050's two columns: gen= already contains solar, so a parser that lost solar= while
+    # gen= survived would let every old CHECK pass -- a case wanting the variable term would
+    # read a KeyError, not a failure. Hence pins on both fields and on a row missing either.
+    if parse_power(good_power)[0]["solar"] != 0.0 or parse_power(good_power)[0]["sunlit"] != 1:
+        fails.append("parse_power lost the #1050 solar=/sunlit= columns")
     for label, mangled in (("missing", good_power.replace(" net=-2778.5W", "")),
                            ("dashed", good_power.replace("net=-2778.5W", "net=-")),
                            ("mangled", good_power.replace("net=-2778.5W", "net=near-2778.5W"))):
         if POWER_RE.match(mangled) is not None:
             fails.append("POWER_RE matched a [powerlog] row whose net= field is %s" % label)
+    for lost in (" solar=0.0W", " sunlit=1"):
+        if POWER_RE.match(good_power.replace(lost, "")) is not None:
+            fails.append("POWER_RE matched a [powerlog] row missing%s (#1050)" % lost)
 
     # #872: the [mapbldg] row is the only observable face the map's station marks have. A
     # field renamed or reordered in the printf is caught here, in milliseconds.

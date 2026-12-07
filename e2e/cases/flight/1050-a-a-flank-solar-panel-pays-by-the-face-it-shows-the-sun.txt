@@ -1,0 +1,40 @@
+# A flank-mounted panel pays, and pays by the face it shows the sun (#1050). solar_test is
+# one 4 m^2 panel bolted flat to a 4.5 m capsule (angle 270, chosen by probing the azimuth: at
+# 0 and 90 the same hull reads 0.0W on this same pad, facing away). The pad bed stands the
+# rocket and holds the sun at a steady elevation, so every row is the same geometry -- the
+# cleanest place to weigh the cosine.
+# What reddens it: wiring solar= to flux alone (would read 4 x 1361 = 5444W, 1.5x the band's
+# ceiling); dropping solar from powerTick (net would go to the capsule's -600W, the pool would
+# fall, and solar > 3000 dies); reading the panel's normal as the local vertical instead of the
+# part's own +X (3.5 kW -> ~3.5 kW here too: this bed is BLIND to that swap, which is why
+# 1050-b carries the shadow half and the azimuth probe above is written down).
+# Where the band came from: observed solar 3662.7..3682.8 W against the SAME run's flat=
+# (881.6..886.4 W/m^2 on a horizontal plate), i.e. 1.033..1.044 x area x flat -- the excess
+# over 1.0 is the pad spawn standing the hull a few degrees off flat. 0.8/1.2 is ~15% of room
+# each way, and no part of it is a fudge for the sim: the 4.0 is the shipped part's solar_area
+# in parts.json, pinned the way 377 pins its RTG's 296.5W.
+NAME flank-solar-panel-pays-by-the-face-it-shows-the-sun
+CLAIM --power-log's solar= is the panel's area x the star's flux x its own facing, and it pays.
+KIND golden
+ARGS --timeout 20 --startship solar_test,res/ships/solar_test.json,Kerbin,pad
+ARGS --power-log --solar-log
+EXPECT [powerlog]
+FORBID error:
+FORBID FAILED
+# The bed: sunlit all the way (no body in the way), and the star's own figures on every row.
+CHECK len(power) >= 20 and len(solar) >= 5
+CHECK all(r["sunlit"] == 1 for r in power)
+CHECK all(s["flux"] > 1000.0 and s["elev"] > 20.0 for s in solar)
+# One panel, no RTG: gen IS the panels, and it is a large fraction of what the aperture could
+# collect at this elevation. `gen == solar` is the #1050 half of 659's identity: the variable
+# term is inside the printed total, not hiding beside it.
+CHECK all(abs(r["gen"] - r["solar"]) < 0.11 for r in power)
+CHECK all(r["solar"] > 3000.0 for r in power)
+CHECK all(r["solar"] <= 4.0 * max(s["flux"] for s in solar) + 0.11 for r in power)
+CHECK all(0.8 * 4.0 * min(s["flat"] for s in solar) <= r["solar"] <= 1.2 * 4.0 * max(s["flat"] for s in solar) for r in power)
+# And it pays: 600 W of life support against 3.7 kW of panel, so the pool sits at the top of
+# its capacity and the net the balance was struck on is positive. Take solar away and every
+# one of these three goes red together -- the shape 377 uses for the opposite sign.
+CHECK all(r["net"] > 0.0 for r in power)
+CHECK all(r["charge"] == r["capacity"] for r in power)
+CHECK all(abs(r["net"] - (r["gen"] - r["const_draw"] - r["active"])) < 0.2 for r in power)
