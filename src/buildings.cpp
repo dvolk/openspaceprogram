@@ -455,7 +455,7 @@ void validate_world_buildings(const System &sys, const BuildingsCatalog &cat) {
            the deck IS the ground, so one reaching the surface gives two in a frame. */
         if(w.air || w.orbital) {
             const double alt = w.air ? w.air_alt_m : w.orb_alt_m;
-            if(alt - w.bubble_km * 1000.0 <= hb->surface.max_height) {
+            if(alt - w.bubble_km * 1000.0 <= hb->reliefBound()) {
                 throw std::runtime_error("buildings: '" + w.id + "' bubble (radius "
                                          + std::to_string(w.bubble_km) + " km) reaches "
                                          + w.body + "'s terrain -- raise the building "

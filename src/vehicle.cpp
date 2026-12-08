@@ -9351,10 +9351,10 @@ RailEnd Vehicle::railAdvance(double t, const double step) {
     const AtmosphereParams &atm = m_parent->surface.atmosphere;
     const bool has_air = atm.physical();
     if(has_air && r - ref < atm.top()) { end = RailEndAtmosphere; }
-    /* max_height is the highest relief above sea level: a cheap sphere that
-       contains every peak, so the terrain noise runs only for a ship that
-       could actually be in it. */
-    if(r < ref + m_parent->surface.max_height) {
+    /* reliefBound(): highest relief above sea level -- measured once the heavy
+       phase lands, authored until then. A cheap sphere containing every peak, so
+       the terrain noise runs only for a ship that could be inside it. */
+    if(r < ref + m_parent->reliefBound()) {
         if(r > 0.0) {
             Frame *rot = frame->getRotFrame();
             const glm::dvec3 com =

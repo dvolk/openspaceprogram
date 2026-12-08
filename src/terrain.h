@@ -192,6 +192,12 @@ struct TerrainBody {
     float GetTerrainHeight(const glm::vec3& p) const {
         return terrainHeight(p, params());
     }
+    /* [m above datum] Highest ground this body can have RIGHT NOW: what
+       BuildRootGeoms measured, or the authored bound until it lands. Anything
+       sizing a "could terrain be here" sphere wants this, not max_height. */
+    double reliefBound() const {
+        return ready ? (double)surface.max_height : (double)surface.authoredPeak();
+    }
     // p: unit direction in the rotating frame; the exact per-vertex colour.
     glm::vec3 SurfaceColor(const glm::vec3& p) const {
         return terrainSurfaceColor(p, params());
