@@ -1,0 +1,23 @@
+NAME 1356-b-the-sun-stands-on-the-horizon-when-the-clock-says-so-twenty-six-years-in
+CLAIM Twenty-six years into a saved game, the home world's sun is on the horizon at the civil clock time its own dossier implies, so a clock day that is not the solar day cannot come back without a case noticing.
+KIND invariant
+ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad,site=cairo --start-time 820594841 --time-accel 0 --solar-log --timeout 3
+# #1356: Earth's fact-sheet sidereal period gave a solar day of 86400.101 s against the
+# Clock's civil 86400, so sunset slid 0.1 s per day -- invisible at t=0 and 16 min off by
+# 2026. Every existing witness sits at t=0 or measures a RATE, so none of them could see
+# the accrual. t=820594841 is 2026-01-01 15:00:41 UTC, the geometric sunset the harness
+# (utils/sun/suncheck.py --site cairo) computes for that date, so the elevation should be
+# on the horizon.
+#
+# Reddens on: reverting CIVIL_SUN in utils/make_solar_system.py, which puts elev at +3.2 deg
+# here (measured, 160x the band), and on any hand-edit of Earth's rot_ang_speed above ~1e-8
+# relative. Tolerance: at this site and date the sun descends 0.0033 deg/s (measured: +0.10 deg
+# at 15:00:11, -0.10 deg at 15:01:11), so 0.02 deg is ~6 s of clock time, against the
+# harness's own +3 s disagreement with the NOAA reference on that date.
+#
+# Blind to: clock errors under ~6 s, and the tens-of-seconds SEASON and noon disagreement
+# between the sim's fixed rail and a real ephemeris -- #202/#145, not this.
+EXPECT [solar] t=820594841.0s
+CHECK (lambda e: abs(e) < 0.02)(float(re.search(r"\[solar\] t=820594841\.0s[^\n]*elev=(-?[\d.]+) deg", out).group(1)))
+CHECK len(re.findall(r"\[solar\] t=820594841\.0s", out)) >= 1
+FORBID error:

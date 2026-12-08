@@ -1,0 +1,22 @@
+NAME 1356-a-the-dossier-s-day-row-for-the-home-world-reads-the-civil-day
+CLAIM The System Atlas states the home world's day as one whole civil second-free day, so the authored solar lock and the duration formatter agree in the string a player reads rather than only in a float two layers under it.
+KIND invariant
+ARGS --system res/systems/solar_system.json --timeout 4 --atlas-dump 800
+# #1356. Earth's spin is authored so its SOLAR day is the civil 86400 s, but the value
+# the dossier prints is MEASURED, and the measurement lands at 86399.99999999978 s. The
+# old fmt_time truncated each field off that double, so the row read `23:59:59` -- a day
+# a second short to anyone looking -- while every unit test stayed green: tests/test_fmt.cpp
+# pinned the formatter on round numbers and nothing anywhere pinned Earth's own row. So
+# this is the data-to-string path, and it reddens on BOTH layers: drop the #1356 lock in
+# utils/make_solar_system.py and the row becomes 1d 00:00:00 (from the 86400.101 s fact-sheet
+# day, which truncates cleanly), while put back per-field truncation and it becomes
+# 23:59:59. Two CHECKs, one for the literal a player reads and one for the arithmetic, so
+# reformatting the row is a deliberate act rather than a silent pass.
+#
+# Blind to: the sidereal period, which the dossier does not print; a day wrong by under
+# half a second; anything about the SEASONS, which is #202/#145.
+EXPECT [atlas] Earth weight=
+CHECK re.search(r"day length\s+1d 00:00:00(?=\n)", re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
+CHECK (lambda m: abs(((int(m[1]) if m[1] else 0) * 86400 + int(m[2]) * 3600 + int(m[3]) * 60 + int(m[4])) - 86400) < 0.5)(re.search(r"day length\s+(?:(\d+)d\s+)?(\d\d):(\d\d):(\d\d)", re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0)))
+FORBID day length                 23:59
+FORBID error:

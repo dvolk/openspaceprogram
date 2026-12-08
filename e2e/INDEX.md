@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 590 |
+| `invariant` | a behaviour or a player route the game must keep | 592 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **706** |
+| | **total** | **708** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -373,7 +373,7 @@ witness that stopped witnessing asserts nothing.
 | `crew/1162-d-remove-a-hull-a-suit-hangs-on-refused.txt` | invariant | Clicking remove on a hull that a kerbal is hanging on is refused and the kerbal keeps hanging (#1162). |
 | `crew/1162-e-load-a-save-that-parked-the-hull-under-a-hanging-suit.txt` | invariant | Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162). |
 
-## science (31)
+## science (32)
 
 | case | kind | pins |
 |---|---|---|
@@ -408,6 +408,7 @@ witness that stopped witnessing asserts nothing.
 | `science/829-b-world-nobody-gave-a-lag-still-answers-this-instant.txt` | invariant | A world with no phase lag authored answers its ground from this instant's cosine to the last printed digit, in the flight log and in the air under a hull alike, so making the lagged readers agree is a branch and not a change to every world. |
 | `science/830-the-dossier-carries-the-lag-beside-the-swing-it-modifies.txt` | invariant | A world the shipped catalogue gives a ground phase lag says so in the same block as the swing it bends -- the knob in radians of phase, how far past its sun its hottest ground can sit, and the measured solar day that converts the two -- while the swing itself stays the law's two ends, so the identity that ties those ends still closes, AND the block prints what the lag leaves: an equator-at-equinox pair strictly inside the law's ends and narrowing as the knob grows. |
 | `science/840-a-lagged-summit-prices-the-forcing-its-own-world-wears.txt` | invariant | On a world that authors both a phase lag and a height term, the atlas's summit row is the temperature pair that world's sea-level equator actually wears at that epoch, moved down by the lapse -- not the law's two ends moved down, which on AltoFrio read 97.2 to 319.9 K against a Surface Map painting 99.19 to 316.53: a summit colder than the coldest pixel and hotter than the hottest one. |
+| `science/1356-b-the-sun-stands-on-the-horizon-when-the-clock-says-so-twenty-six-years-in.txt` | invariant | Twenty-six years into a saved game, the home world's sun is on the horizon at the civil clock time its own dossier implies, so a clock day that is not the solar day cannot come back without a case noticing. |
 
 ## vab (53)
 
@@ -534,7 +535,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (97)
+## ui (98)
 
 | case | kind | pins |
 |---|---|---|
@@ -628,6 +629,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1334-a-the-show-checkboxes-filter-the-list-and-the-dump-together.txt` | invariant | The Atlas window's four Show: checkboxes filter the same row classes for the window and for --atlas-dump: hidden classes lose their rows, their body-dossier section and (for moons) their whole subtree, while body rows keep their honest stations=/sites= counts. |
 | `ui/1334-b-atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest.txt` | invariant | --atlas-hide hides a row class from the dump exactly as from the window, and hides only that class: sites go while stations and moons stay, the body list is untouched, and a body row keeps its true stations=/sites= counts. |
 | `ui/1334-c-a-typo-in-atlas-hide-refuses-the-boot.txt` | harness | --atlas-hide refuses an unknown word (or an empty one) with a non-zero exit instead of silently hiding nothing, and refuses before the atlas prints anything. |
+| `ui/1356-a-the-dossier-s-day-row-for-the-home-world-reads-the-civil-day.txt` | invariant | The System Atlas states the home world's day as one whole civil second-free day, so the authored solar lock and the duration formatter agree in the string a player reads rather than only in a float two layers under it. |
 | `ui/1378-c-newgame-sheet-reaches-start-at-scaled-dpi.txt` | invariant | With ui_scale 1.4 from settings.json, the New Game sheet draws every row including Start, and clicking Start starts the game. |
 | `ui/1394-a-no-drawn-row-overflows-its-window.txt` | invariant | In flight with Game Debug open, no registered row that still draws sticks out of its own window. |
 | `ui/1395-a-f1-open-still-lets-the-title-menu-press.txt` | invariant | With Game Debug open, a Title Menu button still takes the click. |

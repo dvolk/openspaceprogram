@@ -62,10 +62,12 @@ the residuals do not grow with elapsed time. Two separate things remain:
 - **Seasons (#202, #145).** The sim's year is 365.256 d under a 365.2425
   calendar, so its equinoxes slide off the calendar's. Through this script's own
   frame model the September equinox lands 3,878 s *early* at the epoch and
-  44,342 s = 0.513 d *late* by 2040, where the year length predicts 0.540 d;
-  sub-solar declination is then +0.200 deg off the reference's. A 0.200 deg
-  declination error lengthens a geometric Cairo day by 55.7 s, which is most of
-  that +50 s.
+  44,342 s = 0.513 d *late* by 2040. Carrying that epoch offset forward at the
+  `+1166.4 s/year` this script's `--stats` prints predicts 42,778 s, so the two
+  agree to 1,565 s in 40 years -- the leftover 39 s/yr is the reference series'
+  own year length, not a second bug. Sub-solar declination is then +0.200 deg
+  off the reference's, and a 0.200 deg declination error lengthens a geometric
+  Cairo day by 55.7 s, which is most of that +50 s.
 - **Noon.** On top of it the sim's solar noon sits ~22 s late at that date: rise
   and set come out -5.4 s / +50.3 s, while a symmetric 55.7 s longer day would
   split -27.9 s / +27.9 s. Unattributed -- equation-of-time differences between
