@@ -252,7 +252,7 @@ ASCENT_RE = rowRE(
     r"\s+steer=([-\d.e+]+) m/s\s+burns=(\d+)"
 )
 
-MAP_RE = rowPat(
+MAP_RE = rowRE(
     r"\[mapdump\]\s+t=([\d.]+)s\s+slot=(\w+)\s+"
     r"n=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
     r"e1=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
@@ -261,14 +261,14 @@ MAP_RE = rowPat(
     # Optional so a dump without them still parses.
     r"(?:\s+an=(\S+)\s+dn=(\S+))?"
 )
-DBG_RE = rowPat(
+DBG_RE = rowRE(
     r"\[dbg\]\s+t=([\d.]+)s\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"alt=([-\d.]+) m\s+vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+\|v\|=([-\d.]+) m/s"
 )
 # --dbg-log's orbital buildings (src/tick.cpp): each driven pose in the body's
 # inertial frame, so a CHECK can pin that a station actually propagates (r stays
 # on its conic, pos advances) rather than sitting still.
-BLDG_RE = rowPat(
+BLDG_RE = rowRE(
     r"\[bldg\]\s+t=([\d.]+)s\s+id=(\S+)\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"r=([-\d.]+) m\s+live=(\d)"
 )
@@ -276,7 +276,7 @@ BLDG_RE = rowPat(
 # geometry, so this is the only witness a marker exists. pts=0 on an air platform is
 # the feature (no conic to draw); pos vs anchor differ only by placement pose, so
 # their distance catches a marker frozen at placement; drawn says a window drew it.
-MAPBLDG_RE = rowPat(
+MAPBLDG_RE = rowRE(
     r"\[mapbldg\]\s+t=([\d.]+)s\s+focus=(\S+)\s+id=(\S+)\s+kind=(\w+)\s+"
     r"r=([-\d.]+)\s+pts=(\d+)\s+peri_r=([-\d.]+)\s+gate_r=([-\d.]+)\s+"
     r"pos=([-\d.]+),([-\d.]+),([-\d.]+)\s+anchor=(none|[-\d.]+,[-\d.]+,[-\d.]+)\s+"
@@ -286,7 +286,7 @@ MAPBLDG_RE = rowPat(
 # overlay drew, in the RENDER frame, plus the dihedral between them and the
 # prograde / normal flight markers as placed, so a marker that leaves the plane
 # it belongs on fails a CHECK instead of only looking wrong.
-PLANE_RE = rowPat(
+PLANE_RE = rowRE(
     r"\[planelog\]\s+t=([\d.]+)s\s+frame=(\w+)\s+plane=(\w+)\s+inc=([-\d.]+)\s+deg\s+"
     r"n_orb=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
     r"n_ref=\(([-\d.]+),([-\d.]+),([-\d.]+)\)\s+"
@@ -318,7 +318,7 @@ XFER_RE = rowRE(
 # were placed FROM (#873). Billboards in a 3D pass leave no other witness that a
 # target of a given KIND reached that code; tgt_v is the target's speed in the
 # shared inertial frame, so a CHECK can test the NUMBER against its own conic.
-RELVEL_RE = rowPat(
+RELVEL_RE = rowRE(
     r"\[relvel\]\s+t=([\d.]+)s\s+target=\"([^\"]*)\"\s+kind=(\w+)\s+"
     r"rel_spd=([-\d.e+]+) m/s\s+tgt_v=([-\d.e+]+) m/s\s+"
     r"rel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]"
@@ -327,7 +327,7 @@ RELVEL_RE = rowPat(
 # (#1145) -- a billboard leaves no other face. r_f is the target's distance from the
 # FOCUS body's centre, the authored number a case can hold it to. dir DASHES when
 # drawn=0, so an absence parses as an absence, not the stale vector from last frame.
-TGTMARK_RE = rowPat(
+TGTMARK_RE = rowRE(
     r"\[tgtmark\]\s+t=([\d.]+)s\s+target=\"([^\"]*)\"\s+kind=(\w+)\s+"
     r"com=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\] m\s+r_f=([-\d.e+]+) m\s+"
     r"cam=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\] m\s+dist=([-\d.e+]+) m\s+"
@@ -409,7 +409,7 @@ SURFMARK_RE = rowRE(
 # lines use, which is why a hull parked on the deck prints hs=0.00. hdg and arrow= dash when
 # no arrow was drawn; arrow= is the pixel length after surfTrackArrow's clamps, so the floor
 # and ceiling the player sees are testable without reading pixels.
-SURFV_RE = rowPat(
+SURFV_RE = rowRE(
     r"\[surfv\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+east=([-\d.]+) m/s\s+"
     r"north=([-\d.]+) m/s\s+hs=([-\d.]+) m/s\s+hdg=([-\d.]+|-) deg\s+arrow=([-\d.]+) px"
     r"\s+nose=([-\d.]+) deg"
@@ -418,7 +418,7 @@ SURFV_RE = rowPat(
 # under the hull. A dashed albedo or bb_T is NOT a zero -- that body authors no bond
 # albedo (#722). Also the only end-to-end read of src/solar.h, so a CHECK can re-derive
 # the black-body balance and fail if the C++ spells sigma or the /4 differently.
-SOLAR_RE = rowPat(
+SOLAR_RE = rowRE(
     r"\[solar\]\s+t=([\d.]+)s\s+star=\"([^\"]*)\"\s+dist=([-\d.e+]+|-) m\s+"
     r"flux=([-\d.e+]+|-) W/m2\s+elev=([-\d.]+|-) deg\s+flat=([-\d.e+]+|-) W/m2\s+"
     r"body=\"([^\"]*)\"\s+albedo=([-\d.]+|-)\s+ground_T=([-\d.]+|-) K\s+bb_T=([-\d.]+|-) K"
@@ -488,7 +488,7 @@ PERF_KEYS = ("t", "win", "frames", "fps", "work", "events", "logic", "jobs",
              "imgui_gl", "tail", "ticks", "ms_per_tick", "idled",
              "draws", "worst", "over")
 PERF_INT_KEYS = ("frames", "ticks", "idled", "over")
-PERF_RE = rowPat(
+PERF_RE = rowRE(
     r"\[perf\]\s+t=([\d.]+)s\s+win=([\d.]+)s\s+frames=(\d+)\s+fps=([-\d.]+)\s+"
     r"work=([-\d.]+)ms\s+events=([-\d.]+)ms\s+logic=([-\d.]+)ms\s+"
     r"jobs=([-\d.]+)ms\s+refresh=([-\d.]+)ms\s+render=([-\d.]+)ms\s+"
@@ -531,7 +531,7 @@ EVA_RE = rowRE(
 # authored stroke, k= and c= the rates the ground pass is actually USING, which strut sizing
 # raises past a designed ride (#1215). A row from the airborne branch (gap=air, no comp=) does
 # not match, so every parsed row has a real gap and comp.
-LEGLOG_RE = rowPat(
+LEGLOG_RE = rowRE(
     r'\[leglog\]\s+t=([\d.]+)s\s+ship="(.+?)"\s+(leg|gear)\s+uid=(\d+)\s+'
     r"mesh=([-\d.]+) m\s+gap=([-\d.]+) m\s+"
     r"comp=([-\d.]+) m\s+travel=([-\d.]+)\s+"
@@ -551,7 +551,7 @@ LEGLOG_RE = rowPat(
 # applyGroundForces, so once a strut is solid on its stop that column stops telling the truth
 # about depth. gap= keeps counting (travel minus the UNCLAMPED stroke) and drawgap= is the face
 # the player sees; both run ALONG the strut rather than vertically.
-GRNDLOG_RE = rowPat(
+GRNDLOG_RE = rowRE(
     r'\[grndlog\]\s+t=([\d.]+)s\s+ship="(.+?)"\s+(leg|gear)\s+uid=(\d+)\s+'
     r"arm=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"n=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
@@ -559,16 +559,19 @@ GRNDLOG_RE = rowPat(
     r"roll=([-\d.]+) pitch=([-\d.]+) yaw=([-\d.]+)\s+"
     r"comp=([-\d.]+) gap=([-\d.]+) drawgap=([-\d.]+) slip=([-\d.]+)"
 )
-DRAINLOG_RE = rowPat(
+DRAINLOG_RE = rowRE(
     r"\[drainlog\]\s+t=([\d.]+)s\s+dt=([\d.]+)s\s+ship=\"([^\"]*)\"\s+"
-    r"thrust=([-\d.]+)N\s+(.*)"
+    # The gN= list is spelled rather than eaten by `(.*)`: with a catch-all the tail guard
+    # has nothing to refuse, so a printer that lost "kg/s" or a rate's key still read a row
+    # (#1459). 1492 real rows across the battery match this form and nothing else.
+    r"thrust=([-\d.]+)N((?:\s+g\d+=[-\d.]+)*)\s+kg/s"
 )
 # --power-log (vehicle.cpp power_log): the whole electrical model in one row. gen/const_draw
 # are watts, charge/capacity watt-hours pooled across the battery parts; powered= gates the
 # reaction wheels, so no power means no attitude control. charge MOVES by
 # (gen - const_draw - active) x dt, so active= is that third term printed rather than
 # inferred (#643) -- wheelDrawWatts(), what the hull is BILLING this substep.
-POWER_RE = rowPat(
+POWER_RE = rowRE(
     r"\[powerlog\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+powered=(\d+)\s+"
     r"gen=([-\d.]+)W\s+solar=([-\d.]+)W\s+sunlit=(\d)\s+"
     r"const_draw=([-\d.]+)W\s+charge=([-\d.]+)Wh\s+"
@@ -588,23 +591,23 @@ POWER_RE = rowPat(
 # only past kMassRebuildFrac -- they differ BY DESIGN, so pin the band, not a tolerance. A
 # case takes the DIFFERENCE between two rows: that is one burn. dv_left is the coarse
 # one-burn getDeltaV() (#41); dv_staged is the staged plan (#948), monotone under a stage press.
-DV_RE = rowPat(
+DV_RE = rowRE(
     r"\[dv\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+mass=([-\d.]+)\s*kg\s+"
     r"hullmass=([-\d.]+)\s*kg\s+thrust=([-\d.]+)N\s+dv_del=([-\d.]+)\s+"
     r"dv_along=([-\d.]+)\s+dv_rocket=([-\d.]+)\s+prop=([-\d.]+)\s*kg\s+"
-    r"ve=([-\d.]+) m/s\s+dv_left=([-\d.]+)\s+m/s\s+dv_staged=([-\d.]+)"
+    r"ve=([-\d.]+) m/s\s+dv_left=([-\d.]+)\s+m/s\s+dv_staged=([-\d.]+)\s+m/s"
 )
 # --mass-log (vehicle.cpp mass_log): one line per VEHICLE per sample, so the fleet's mass
 # adds up -- a decoupler hands its subtree to a new Vehicle, so the active ship's rows alone
 # cannot show whether a split kept the mass it moved (#367). hullmass is absent for a hull out
 # of the world, and railed= is printed on every row so its absence stays a stated fact.
-MASS_RE = rowPat(
+MASS_RE = rowRE(
     r"\[mass\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+parts=(\d+)\s+"
     r"mass=([-\d.]+)\s*kg(?:\s+hullmass=([-\d.]+)\s*kg)?\s+railed=(\d)"
 )
 # --map-log (gameui_map.cpp): what the orbital map's rail cache is holding, once a pass
 # (#1471). rails= is read AFTER the pass pruned, keys= is what the live lists allow.
-MAPRAIL_RE = rowPat(
+MAPRAIL_RE = rowRE(
     r"\[maprail\]\s+t=([\d.]+)s\s+rails=(\d+)\s+hulls=(\d+)\s+keys=(\d+)"
     r"\s+pruned=(\d+)\s+total=(\d+)"
 )
@@ -615,7 +618,7 @@ MAPRAIL_RE = rowPat(
 # follows the FOCUS body: rows either side of an SoI handoff sit in different frames. t is
 # printed to microseconds because a case divides a position delta by a time delta, and
 # millisecond rounding on t alone is worth ~1000 m^2 of residual at 2 km/s.
-FLEET_RE = rowPat(
+FLEET_RE = rowRE(
     r"\[fleet\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+active=(\d)\s+rails=(\d)\s+"
     r"frame=\"([^\"]*)\"\s+node=\"([^\"]*)\"\s+pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
@@ -630,7 +633,7 @@ FLEET_RE = rowPat(
 # and the tidal gravity torque. #1305 needs the pair: stowing gear re-homes mass inside the
 # compound, and a gravity law pulling at the authored mounts bills thousands of N m for a hull
 # nobody touched. Each regex stays inside one line; parse_spin pairs them by order.
-SPIN_RE = rowPat(
+SPIN_RE = rowRE(
     r"\[spin\]\s+t=([\d.]+)s\s+ship=(\S+)\s+parts=(\d+)\s+mass=([-\d.]+)\s*kg\s+"
     r"com=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+railed=(\d)"
     r"(?:\s+\|v\|=([-\d.]+) m/s)?"
@@ -751,7 +754,7 @@ DRAG_RE = rowRE(
 # list I can inspect IS the list the ship was pushed by" (#1328). The header prints every force's
 # sum, the rows under it the individual forces. Both carry t= and a QUOTED hull="%s": a hull
 # named with a space would otherwise make `\S+` swallow the wrong word and read zero rows.
-FORCELOG_RE = rowPat(
+FORCELOG_RE = rowRE(
     r"\[force\] t=([-\d.]+)s hull=\"([^\"]*)\" vecs=(\d+) aero=(\d+) other=(\d+)"
     r" aeroSum F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N"
     r" tau\(R/P/Y\)=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] Nm"
@@ -764,7 +767,7 @@ FORCELOG_RE = rowPat(
 # one part's (#1353). A checker needs these because the header's dF= is computed by the same
 # code that computes the sum it is checked against: re-summing the rows in python is the only
 # independent closure the log offers.
-FSROW_RE = rowPat(
+FSROW_RE = rowRE(
     r"\[force\] t=([-\d.]+)s\s+(.+?)\s+part=(\S+)\s+arm=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] m"
     r" F=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\] N \|F\|=([-\d.]+)"
     r" tauR=([-+\d.]+) tauP=([-+\d.]+) tauY=([-+\d.]+) Nm"
@@ -811,7 +814,7 @@ SURFACE_ITEM_RE = re.compile(
     # rather than reading a 0 that was never printed.
     r"(?: watts=(\d+(?:\.\d+)?))?"
 )
-SHAKE_RE = rowPat(
+SHAKE_RE = rowRE(
     r"\[shakelog\]\s+t=([\d.]+)s\s+a=([-\d.]+) m/s2\s+"
     r"amp=([-\d.]+) m\s+off=\[([-+\d.]+) ([-+\d.]+) ([-+\d.]+)\]"
 )
@@ -853,7 +856,7 @@ CAM_RE = rowRE(
     # Mandatory: render.cpp prints it on every row.
     r"\s+fov=([-\d.]+)"
 )
-TERRAIN_RE = rowPat(
+TERRAIN_RE = rowRE(
     r"\[terrain\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+patches=(\d+)\s+"
     r"deepest=(\d+)\s+max_depth=(\d+)\s+collision=(\d+)\s+"
     r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m"
@@ -864,7 +867,7 @@ TERRAIN_RE = rowPat(
 # project onto the hull's nose-right plane (constants.h:kBetaIllCondDeg), so a row can carry
 # aoa and dash beta -- a flow straight up a hull's mast. Nothing may select rows on beta being
 # present and then be satisfied by selecting none; a case that does says so explicitly.
-SURF_RE = rowPat(
+SURF_RE = rowRE(
     r"\[surfinfo\]\s+t=([\d.]+)s\s+alt_agl=([-\d.e+]+) m\s+"
     r"alt_asl=([-\d.e+]+) m\s+vs=([-\d.e+]+) m/s\s+hs=([-\d.e+]+) m/s\s+"
     r"lat=([-\d.e+]+) deg\s+lon=([-\d.e+]+) deg\s+pitch=([-\d.e+]+) deg\s+"
@@ -894,7 +897,7 @@ SURF_RE = rowPat(
 # target, a hull on the rails, a pair in different frames -- prints its why token alone because
 # there is no port-to-port line to plot (#1026-b). The optional group IS that split, so a case
 # reading twist= sees None on a refused row rather than losing the row.
-DOCKWIN_RE = rowPat(
+DOCKWIN_RE = rowRE(
     r"\[dockwin\] a=\"([^\"]*)\" b=\"([^\"]*)\" why=([a-z]+)"
     r"(?:\s+align=([-\d.e+]+),([-\d.e+]+)\s+turn=([-\d.e+]+),([-\d.e+]+)"
     r"\s+push=([-\d.e+]+),([-\d.e+]+)\s+drift=([-\d.e+]+),([-\d.e+]+)"
@@ -908,7 +911,7 @@ DOCKWIN_RE = rowPat(
 # hull's nav target. The figures come from hsi::measure() (hsi.h), the same pure answer
 # tests/test_hsi.cpp pins, so a case reads what the panel showed rather than re-deriving it.
 # track= is ABSENT rather than dashed when the hull is too slow to have a ground heading.
-HSI_RE = rowPat(
+HSI_RE = rowRE(
     r"\[hsi\] ship=\"([^\"]*)\" pad=\"([^\"]*)\" why=([a-z]+)"
     # Two spellings of the range and of the rate along it (#1285): dist is the straight line and
     # clos its rate, arc the ground distance the card prints and gclo the rate along that ground
@@ -953,7 +956,9 @@ HSI_RE = rowPat(
     r"(?:\s+funnel=([a-z]+))?"
     # Which END the row is allowed to claim (#1287): "chosen", or "abeam" when the two thresholds
     # are closer together than the card's own course hair. Optional so a pre-#1287 log parses.
-    r"(?:\s+end=([a-z]+))?"
+    # end=- on rows whose why != measured (ends[16] at the printer): without this arm the row
+    # reads clean up to funnel= and silently leaves disttxt/eta/eta_at None (#1459).
+    r"(?:\s+(?:end=([a-z]+)|end=-))?"
     # The distance corner's painted TEXT (#1285): exactly what the card said, "6.2 km" or
     # "17.0 Mm" -- the larger of dist= and arc= -- so a case can hold the PAINTED string to the
     # row rather than trusting the choice. Quoted because it carries a space. Optional.
@@ -973,7 +978,7 @@ HSI_RE = rowPat(
 # laid= and along= are on BOTH arms: gates=0 makes a refusal a number, laid= counts the Draw
 # calls the painter made (so gates= cannot disagree with the loop), along= pins WHERE the
 # ladder switches on instead of only that it did.
-GATEHUD_RE = rowPat(
+GATEHUD_RE = rowRE(
     r"\[gatehud\]\s+t=([\d.]+)s\s+site=\"([^\"]*)\"\s+why=([a-z]+)\s+funnel=([a-z]+)"
     r"(?:\s+end=([a-z]+))?"          # #1287: "abeam" is a laid-ladder refusal
     r"\s+gates=(\d+)\s+along=(?:([-\d.e+]+) m|-)\s+"
@@ -988,7 +993,7 @@ GATEHUD_RE = rowPat(
 # treatment; the peri_* trio and period print whatever the conic says and go through num(),
 # which reads an open conic's inf or nan as None -- left as a float it would slip into a
 # CHECK and make every comparison with it quietly false (#901).
-ORBINFO_RE = rowPat(
+ORBINFO_RE = rowRE(
     r"\[orbinfo\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+vel=([-\d.e+]+) m/s\s+"
     r"r=([-\d.e+]+) m\s+"
     r"(?:apo_r=([-\d.e+]+) m|apo_r=-)\s+"
@@ -1012,11 +1017,17 @@ SIM_DROPPED_RE = re.compile(r"catch-up cap \([^\)]*\) discarded another ([\d.]+)
 # A scene CHANGE only. The two refusal lines ("already in X -- push refused",
 # "X is the floor -- pop refused") name no from/to pair, so they are not rows:
 # a refused transition must not anchor anything.
-SCENE_RE = rowPat(r"\[scene\]\s+(\w+) -> (\w+)\s+\((\w+)\)\s+t=([\d.]+)s")
+SCENE_RE = rowRE(r"\[scene\]\s+(\w+) -> (\w+)\s+\((\w+)\)\s+t=([\d.]+)s")
 
 DRAINLOG_RATE_RE = re.compile(r"g(\d+)=([-\d.]+)")
-FUEL_RE = rowPat(
-    r"\[fuel\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+(.*)"
+FUEL_RES_TEXT = r"[A-Za-z0-9]+:[-\d.]+/[-\d.]+\[[^\]]*\]"
+FUEL_RE = rowRE(
+    r"\[fuel\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\""
+    # The group list and the links= suffix are spelled, not swallowed by `(.*)`: over a
+    # catch-all the tail guard refuses nothing, so a row missing a resource's brackets or
+    # carrying a new column still read as a whole row (#1459). 673 real rows take this form.
+    r"((?:[ \t]+g\d+=[ \t]*%s(?:[ \t]+%s)*)+(?:[ \t]+links=\S+)?)"
+    % (FUEL_RES_TEXT, FUEL_RES_TEXT)
 )
 # Unit repeat cannot cross into the next group: it requires `:` after the
 # name while a group id is followed by `=`.
@@ -1096,6 +1107,19 @@ def dropped_unreadable_rows(rx, printed):
 STRICT_ROW_TAGS = {"[drag]"}
 
 
+def tag_sibling_patterns(rx, tag):
+    """Every other pattern in this file that starts with the same tag (#1459). [force] is read
+    by three parsers, [spin] by SPIN_RE and its torque line, [slew] by three; a row a sibling
+    reads is not an unread row, and without that, arming any one of them named the others'
+    whole output as missing. Patterns are found by their leading literal, so a shape nobody
+    reads at all still gets named."""
+    out = []
+    for obj in list(globals().values()):
+        if isinstance(obj, re.Pattern) and obj is not rx and line_tag(obj) == tag:
+            out.append(obj)
+    return out
+
+
 def guarded_unread_diag(name, tag, rx, printed, read_n, blown):
     """Name every row a GUARDED parser could not read (#1449). The guard means the rows this
     file reads are whole rows, so an unread row of a guarded tag is a disagreement between
@@ -1110,7 +1134,9 @@ def guarded_unread_diag(name, tag, rx, printed, read_n, blown):
     if plain is None:
         return []
     blown_s = set(blown)
-    unread = [ln for ln in printed if ln not in blown_s and not rx.match(ln)]
+    sibs = tag_sibling_patterns(rx, tag)
+    unread = [ln for ln in printed if ln not in blown_s and not rx.match(ln)
+              and not any(p.match(ln) for p in sibs)]
     if not unread:
         return []
     head = ("%s: the %s parser read %d of the %d %s line(s) it was offered"
@@ -4612,6 +4638,16 @@ def self_test():
          [("tof_min=85576.3 s", "tof_min=nan s"), ("dv_min=1144.16 m/s", "dv_min=abc m/s")]),
         ("SURFMAP_RE", SURFMAP_RE, good_surfmap_row,
          [("lag_tau=1.0000", "lag_tau=nan"), ("peak_deg=+42.64", "peak_deg=x42.64")]),
+        # Both of these read `(.*)` until #1459 spelled their variable tail, which is what
+        # made the tail guard able to refuse anything for them at all. A whole gN= term can
+        # still go missing -- the list length is the printer's, not this regex's.
+        ("DRAINLOG_RE", DRAINLOG_RE, '[drainlog] t=1.683s dt=1.667s ship="heavy_asp" '
+         'thrust=927872.0N g0=0.000 g3=105.440 kg/s',
+         [("g3=105.440", "g3=abc"), (" kg/s", ""), ("thrust=927872.0N", "thrust=927872.0")]),
+        ("FUEL_RE", FUEL_RE, '[fuel] t=0.500s ship="xr2" g0=EC:4000.0/4000.0[4000.0] '
+         'N2H4:78.0/78.0[78.0] links=g1->g0',
+         [("N2H4:78.0/78.0[78.0]", "N2H4:78.0/78.0"), (" links=g1->g0", " links="),
+          (" g0=EC:4000.0/4000.0[4000.0]", "")]),
     ):
         if rx.match(clean) is None:
             fails.append("%s refused its own clean row -- the tail guard or a regex edit "
@@ -4624,6 +4660,16 @@ def self_test():
                                 else "carrying %r" % miss))
         if rx.match(clean + " NewestColumn=1.0") is not None:
             fails.append("%s swallowed a column it does not read" % name)
+    # The guard list, read as a table instead of by opening 44 patterns (#1459). Every row
+    # parser but these refuses a row it cannot read whole; each exception states why, and a
+    # parser that joins or leaves the list has to change the sentence too.
+    exceptions = {"slew": "no arm yet for the `mode=X no-target` rows the SAS printer emits",
+                  "toast": "the row body is free text",
+                  "forcelogsilent": "the row ends in free text (why=)"}
+    unguarded = {n for n, rx, _ in ROW_PARSERS if rx not in GUARD_PLAIN}
+    if unguarded != set(exceptions):
+        fails.append("a parser took or dropped the tail guard without its reason moving: %s"
+                     % (sorted(unguarded ^ set(exceptions)),))
     # #1451: rowSrc()'s rewrite is only a claim until something checks the whole table -- 30
     # parsers were compiled straight from re.compile, and a truncated [powerlog] row below
     # finished itself on the NEXT line. rowPat() is the fix; this is what keeps it.
@@ -4669,8 +4715,24 @@ def self_test():
         fails.append("guarded_unread_diag() named an inf/nan row a second time")
     if guarded_unread_diag("drag", "[drag]", DRAG_RE, [good_drag_row], 1, []):
         fails.append("guarded_unread_diag() double-named a STRICT_ROW_TAGS parser")
-    if guarded_unread_diag("perf", "[perf]", PERF_RE, ["[perf] anything"], 0, []):
+    # The fixture builds its own unguarded parser: which tags take the guard is a per-tag
+    # decision that moves (#1459), and this pin is about the guard being absent, not PERF.
+    if guarded_unread_diag("perf", "[perf]", rowPat(r"\[perf\]\s+t=[-\d.]+s\s+.*"),
+                           ["[perf] anything"], 0, []):
         fails.append("guarded_unread_diag() invented a refusal for an unguarded parser")
+    # A row a SIBLING parser of the same tag reads is not unread: [force]'s header parser
+    # would otherwise name every per-vector row, which is why the trio was unguarded (#1459).
+    force_hdr = ('[force] t=0.0s hull="sp" vecs=42 aero=39 other=3 aeroSum '
+                 'F=[+494.6 -47.8 -214.8] N tau(R/P/Y)=[+10.6 -103.1 +57.4] Nm '
+                 'dF=0.000 N dTau=0.000 Nm silent=1')
+    force_vec = ('[force] t=0.0s   drag (at center of pressure)           '
+                 'part=(bodies_union)         arm=[+0.04 -0.07 +0.53] m '
+                 'F=[+346.3 -2.8 -194.1] N |F|=397.0 tauR=-23.0 tauP=+14.3 tauY=-173.9 Nm')
+    if guarded_unread_diag("forcelog", "[force]", FORCELOG_RE, [force_hdr, force_vec], 1, []):
+        fails.append("guarded_unread_diag() named a [force] row its sibling parser reads")
+    if len(guarded_unread_diag("forcelog", "[force]", FORCELOG_RE,
+                               [force_hdr, "[force] t=0.0s nothing of any shape"], 1, [])) != 1:
+        fails.append("guarded_unread_diag() stopped naming a [force] row no parser reads")
     # #1449's review finding: a column NAMED refused= is data, not a note. The note filter
     # used to swallow every [gear] row saying why gear would not come down, which blinded
     # both #408 and the naming above to exactly the rows the gear cases assert on.
@@ -5114,9 +5176,10 @@ def self_test():
           "refused whole rather than parsed with a hole where that column and everything "
           "after it used to be, that refusal is named to the case rather than left as a "
           "shorter row list, and the row's own dash columns still parse -- before and "
-          "after a column is appended after them; the same refusal on the ten row "
+          "after a column is appended after them; the same refusal on the twelve row "
           "shapes that now read whole or not at all (#1390's eight plus [porkchop] and "
-          "[surfmap], whose unread perf column #1448 closed), each with one real row "
+          "[surfmap], whose unread perf column #1448 closed, plus [drainlog] and [fuel], "
+          "whose catch-all tails #1459 spelled out), each with one real row "
           "that has to keep parsing; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
