@@ -72,6 +72,8 @@ int main() {
     CHECK_TIME(3661.0,  "01:01:01");
     CHECK_TIME(86400.0, "1d 00:00:00");
     CHECK_TIME(90061.0, "1d 01:01:01");
+    CHECK_TIME(86399.9999999998, "1d 00:00:00");  // Earth's measured day (#1356)
+    CHECK_TIME(59.6, "00:01:00");                 // rounds up, never reads ":59"
     // oort-class ToF (the planner's 3x-period cap at a 1.83e14 s period):
     // the day count (~6.4e9) is PAST INT_MAX (2.1e9) -- the old (int) cast
     // was UB here (INT_MIN on x86-64).

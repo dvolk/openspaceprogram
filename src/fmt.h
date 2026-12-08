@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cmath>
 #include <cstdio>
 #include <numbers>
 #include <string>
@@ -71,10 +72,13 @@ inline char *fmt_mass(double kg, char *buf, size_t n) {
 // long long, not int: interstellar ToFs exceed INT_MAX days (UB cast).
 inline char *fmt_time(double s, char *buf, size_t n) {
     if(s < 0.0) { s = 0.0; }
-    const long long d = (long long)(s / 86400.0);
-    const long long h = (long long)(s / 3600.0) % 24;
-    const long long m = (long long)(s / 60.0) % 60;
-    const long long sec = (long long)s % 60;
+    // Round once, then split from an integer. Per-field truncation printed Earth's
+    // measured solar day (86399.9999999998 s, #1356) as "23:59:59".
+    const long long t = std::llround(s);
+    const long long d = t / 86400;
+    const long long h = (t / 3600) % 24;
+    const long long m = (t / 60) % 60;
+    const long long sec = t % 60;
     if(d > 0) { snprintf(buf, n, "%lldd %02lld:%02lld:%02lld", d, h, m, sec); }
     else     { snprintf(buf, n, "%02lld:%02lld:%02lld", h, m, sec); }
     return buf;
