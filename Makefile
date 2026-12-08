@@ -852,9 +852,12 @@ geom-strict: tests
 # The commit gate's own rule, checked before the tests: a comment run over 3 lines is
 # refused whether it is spelled with // or as a /* */ block whose interiors are prose
 # (#1458). It asks pygments what is a comment; no pygments means a loud red, not a pass.
+# The shapes test drives a real scratch repo, so it sees what hand-written diffs
+# cannot: git's own rename/copy detection (#1468).
 .PHONY: test-hooks
 test-hooks:
 	@python3 utils/git-hooks/pre-commit --self-test
+	@python3 utils/git-hooks/gate_shapes.py
 
 .PHONY: test
 test: test-gen test-parts test-art test-hooks $(addprefix $(TESTDIR)/,$(TESTS))

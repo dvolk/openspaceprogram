@@ -9,8 +9,8 @@
 # A lexer says what IS a comment, the staged diff says what is NEW, the rule is their
 # intersection. No comment state is rebuilt inside the diff, so #1458's bug class is
 # gone; #1460 names lexers for the types pygments guesses wrong (.fs is Forth to it).
-# A run HEAD already holds in a file this commit touches is a move, not an essay: the
-# gate reads the union of HEAD's long runs so a TU split keeps its explanation (#1468).
+# A run whose lines this same commit deletes elsewhere is a move, not an essay: the
+# diff already carries the donor's words, so a TU split keeps its explanation (#1468).
 
 import os
 import re
@@ -132,28 +132,47 @@ def runs(lines):
     return out
 
 
-def moved_runs(path, text):
-    """Comment runs > MAX this file already held at HEAD, as joined line text."""
-    if not text:
-        return set()
-    lexer = lexer_for(path, text)
-    if lexer is None:
-        return set()
-    comments, _ = spansets(text, lexer)
-    lines = text.splitlines()
-    return {"\n".join(lines[s - 1:s - 1 + n])
-            for s, n in runs(comments) if n > MAX}
+def deleted_runs(diff):
+    """Runs of > MAX lines this commit removes, indexed by every line they contain.
+
+    A move deletes from one path what it adds to another, so the donor's words are
+    already in the diff: no `git show`, no lexing a blob per touched path, and --
+    unlike a union over HEAD's long runs -- a copy that leaves its original behind is
+    not exempt. HEAD cannot answer it at all for a `git rm`'d donor, whose path never
+    appears on a `+++` line, or for a split that rewrites a file's name (#1464).
+    Indexing by each line, not just the first, is what lets a partial move count:
+    the donor loses a block LONGER than the run the new file gains."""
+    by_line, cur, skipping = {}, [], False
+
+    def flush():
+        if len(cur) > MAX:
+            text = "\n".join(cur)
+            for line in cur:
+                by_line.setdefault(line, []).append(text)
+
+    from_p = ""
+    for line in diff.splitlines():
+        if line.startswith("--- "):
+            from_p = line[4:].split("\t", 1)[0].removeprefix("a/")
+            continue
+        if line.startswith("+++ "):
+            to_p = line[4:].split("\t", 1)[0].removeprefix("b/")
+            skipping = (from_p if to_p == "/dev/null" else to_p).endswith(SKIP)
+            continue
+        if line.startswith("-") and not line.startswith("--- ") and not skipping:
+            cur.append(line[1:])
+            continue
+        flush()
+        cur = []
+    flush()
+    return by_line
 
 
-def check(diff, blob, head, emit):
-    """blob(path) -> staged content, head(path) -> HEAD content ('' for a new file).
-    Returns the number of offending runs."""
+def check(diff, blob, emit):
+    """blob(path) -> staged content. Returns the number of offending runs."""
     shown = 0
     files = added_lines(diff)
-    # Every path the commit touches, INCLUDING one it only deletes from: that is the
-    # shape of a move, where the donor loses the block the new file gains.
-    paths = [p for p in files if not p.endswith(SKIP)]
-    moved = None   # lexing every HEAD blob is not free; pay it only once a run needs it
+    moved = None   # the diff scan is cheap; still pay it only once a run needs it
     for path, added in files.items():
         if not added or path.endswith(SKIP):
             continue
@@ -174,10 +193,10 @@ def check(diff, blob, head, emit):
             # split moves its comments with its code, and trimming them to fit would pay
             # in knowledge. #1464 is the case this exemption exists for.
             if moved is None:
-                moved = set()
-                for p in paths:
-                    moved |= moved_runs(p, head(p))
-            if joined in moved:
+                moved = deleted_runs(diff)
+            # Containment, not equality: a split often moves part of a block, and the
+            # donor then loses a run LONGER than the one the new file gains.
+            if any(joined in r for r in moved.get(joined.split("\n", 1)[0], ())):
                 continue
             shown += 1
             if shown <= 10:
@@ -405,58 +424,19 @@ def cases():
             # five
             sys.exit(0)
         '''),
-        # #1464: splitting a TU moves its comments with its code. The law is about
-        # writing an essay, not carrying one across the room -- but only when HEAD
-        # really held these words. The red twin moves a run HEAD never had.
-        ("ok", "ok_moved_within.c", (2, '''
-            // one
-            // two
-            // three
-            // four
-        '''), '''
-            int f(void);
-            // one
-            // two
-            // three
-            // four
-            int g(void);
-        ''', '''
-            int f(void);
-            int g(void);
-            // one
-            // two
-            // three
-            // four
-            int h(void);
-        '''),
-        ("red", "red_not_in_head.c", (2, '''
-            // one
-            // two
-            // three
-            // four
-        '''), '''
-            int f(void);
-            // one
-            // two
-            // three
-            // four
-            int g(void);
-        ''', '''
-            int f(void);
-            int g(void);
-            int h(void);
-        '''),
+        # Moves are not fixtures of one file: they are a diff with two paths, or a path
+        # the commit deletes. crossfile_case() builds those as git writes them, plus the
+        # red twins where nothing was deleted (#1464's splits are what they guard).
     ]
 
 
 def selftest():
     fails = 0
-    table = [(c + (None,))[:5] for c in cases()]
-    for want, name, add, text, head_text in table:
+    table = [(c + (None, None))[:4] for c in cases()]
+    for want, name, add, text in table:
         text = fixture(text)
         if add is None:
             diff = whole_file_diff(name, text)
-            head = fixture(head_text) if head_text else ""
         else:
             start, addtext = add
             added = fixture(addtext)
@@ -466,13 +446,7 @@ def selftest():
                 fails += 1
                 continue
             diff = insert_diff(name, start, added)
-            if head_text:
-                head = fixture(head_text)
-            else:   # what this commit did NOT write: the file minus the added lines
-                head = "\n".join(text.splitlines()[:start - 1]
-                                 + text.splitlines()[start - 1 + len(added.splitlines()):])
-        reject = 1 if check(diff, lambda p, t=text: t,
-                            lambda p, h=head: h, lambda s: None) else 0
+        reject = 1 if check(diff, lambda p, t=text: t, lambda s: None) else 0
         if reject != (want == "red"):
             fails += 1
             verdict = {0: "accepted", 1: "rejected"}
@@ -480,57 +454,82 @@ def selftest():
                   f"was {verdict[reject]}")
     fails += crossfile_case()
     if fails:
-        print(f"pre-commit self-test FAILED ({fails} of {len(table) + 4})")
+        print(f"pre-commit self-test FAILED ({fails} of {len(table) + 7})")
         return 1
-    print(f"pre-commit self-test ok: {len(table) + 4} cases, paired ok/red for each law:")
+    print(f"pre-commit self-test ok: {len(table) + 7} cases, paired ok/red for each"
+          " law:")
     print("  a 4-line run, a block's interior, a file header vs the same block after code,")
     print("  a quoted snippet in .md vs the same in .py, preprocessor directives, a")
     print("  docstring, /* x */ code on one line, partial adds, a .vs shader, a hook")
-    print("  file, a C++ raw string in .h, an env-python3 shebang, a comment moved")
-    print("  within a file or across two files a split touches")
+    print("  file, a C++ raw string in .h, an env-python3 shebang,")
+    print("  a comment moved within a file, across two files, out of a deleted donor,")
+    print("  or part of a longer block -- and the copy that keeps its original, red")
     return 0
 
 
 def crossfile_case():
-    """One commit, two paths: host.c gains a run donor.c held at HEAD (#1464's split).
-    The red twin is the same host.c with a donor that never held it. Both are run twice,
-    once with the donor touched by an added line and once with it touched by a deletion
-    only -- a move leaves the donor with no added lines at all."""
-    host = ("int f(void);\nint g(void);\n// one\n// two\n// three\n// four\n"
-            "int h(void);\n")
-    gain = ("--- a/donor.c\n+++ b/donor.c\n@@ -1,0 +2 @@\n+int extra(void);\n"
-            + insert_diff("host.c", 3, "// one\n// two\n// three\n// four"))
-    lose = ("--- a/donor.c\n+++ b/donor.c\n@@ -2 +1,0 @@\n-int more(void);\n"
-            + insert_diff("host.c", 3, "// one\n// two\n// three\n// four"))
-    held = {"donor.c": "int d(void);\n// one\n// two\n// three\n// four\n"}
-    blank = {"donor.c": "int d(void);\nint more(void);\n"}
-    moves = [("donor gains a line, held", gain, held, 0),
-             ("donor gains a line, unwritten", gain, blank, 1),
-             ("donor only loses, held", lose, held, 0),
-             ("donor only loses, unwritten", lose, blank, 1)]
-    fails = 0
-    for label, diff, heads, want in moves:
-        got = 1 if check(diff, lambda p: host, lambda p: heads.get(p, ""),
-                         lambda s: None) else 0
+    """The move shapes a single-path fixture cannot: a run that leaves one file and
+    arrives in another, a donor the commit deletes outright, a partial move, and the
+    red twins where nothing was deleted. Each diff is built the way git writes one."""
+    run = ["// one", "// two", "// three", "// four"]
+    host = "int f(void);\nint g(void);\n" + "\n".join(run) + "\nint h(void);\n"
+    host_at = 3
+    donor_hunk = (f"--- a/donor.c\n+++ b/donor.c\n@@ -2,{len(run)} +1,0 @@\n"
+                  + "".join("-" + l + "\n" for l in run))
+    donor_gone = (f"--- a/donor.c\n+++ /dev/null\n@@ -1,6 +0,0 @@\n"
+                  + "".join("-" + l + "\n" for l in
+                            ["int d(void);", "", ""] + run + ["int e(void);"]))
+    touches_only = ("--- a/donor.c\n+++ b/donor.c\n@@ -9 +9 @@\n-int x\n+int y\n")
+    gain = insert_diff("host.c", host_at, "\n".join(run))
+    partial = insert_diff("host.c", host_at, "\n".join(run[:3]))
+    within = ("--- a/m.c\n+++ b/m.c\n@@ -2,4 +1,0 @@\n"
+              + "".join("-" + l + "\n" for l in run)
+              + "@@ -5,0 +2,4 @@\n" + "".join("+" + l + "\n" for l in run))
+    within_text = "int f(void);\n" + "\n".join(run) + "\nint g(void);\n"
+    md_donor = "--- a/note.md\n+++ /dev/null\n@@ -1,5 +0,0 @@\n" + "".join(
+        "-" + l + "\n" for l in run)
+
+    def run_case(label, diff, blobs, want):
+        got = 1 if check(diff, lambda p: blobs.get(p, ""), lambda s: None) else 0
         if got != want:
-            fails += 1
-            print(f"SELFTEST: cross-file move ({label}) should be "
+            print(f"SELFTEST: move ({label}) should be "
                   f"{'rejected' if want else 'accepted'}, got {got}")
+            return 1
+        return 0
+
+    fails = 0
+    fails += run_case("within one file", within, {"m.c": within_text}, 0)
+    fails += run_case("across two files", donor_hunk + gain,
+                      {"host.c": host, "donor.c": "int d(void);\nint e(void);\n"}, 0)
+    fails += run_case("donor deleted outright", donor_gone + gain,
+                      {"host.c": host}, 0)
+    fails += run_case("partial move, donor loses more",
+                      donor_hunk + partial,
+                      {"host.c": "int f(void);\nint g(void);\n"
+                                 + "\n".join(run[:3]) + "\nint h(void);\n"}, 0)
+    fails += run_case("copy, donor keeps the run", touches_only + gain,
+                      {"host.c": host, "donor.c": "\n".join(run)}, 1)
+    fails += run_case("added, nothing removed", gain, {"host.c": host}, 1)
+    fails += run_case("deleted from a skipped .md", md_donor + gain,
+                      {"host.c": host}, 1)
     return fails
 
 
 def main():
     if sys.argv[1:] == ["--self-test"]:
         return selftest()
-    diff = sh("git", "-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-color")
+    # --no-renames on purpose: with rename detection a `git mv` reports no added lines
+    # at all -- and so does duplicating a file that holds an essay. Off, a move is
+    # delete+add (deleted_runs exempts it) and a copy is a bare add (it does not).
+    diff = sh("git", "-c", "core.quotepath=off", "diff", "--cached", "-U0",
+              "--no-color", "--no-renames")
     if not diff:
         return 0
-    if check(diff, lambda p: sh("git", "show", f":{p}"),
-             lambda p: sh("git", "show", f"HEAD:{p}"), print):
+    if check(diff, lambda p: sh("git", "show", f":{p}"), print):
         print("commit rejected (utils/git-hooks/pre-commit)")
         print(f"  comments are {MAX} lines or fewer (QWEN.md): keep the constraint, cut the essay")
         print("  a run inside the file's leading comment block is a header and stays exempt")
-        print("  so does a run HEAD already holds in a file this commit touches: moving a")
+        print("  so does a run whose lines this same commit removes somewhere: moving a")
         print("  comment with its code is not writing one")
         return 1
     return 0
