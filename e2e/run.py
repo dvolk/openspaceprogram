@@ -441,7 +441,7 @@ SOLAR_RE = rowRE(
 # ground's motion shows up as a target sitting off the plane. stick= is the manual keys'
 # demand, -1..1, printed whether or not a law is latched -- under a latched law the hand is
 # still an asker (#1137).
-SLEW_RE = rowPat(
+SLEW_RE = rowRE(
     r"\[slew\]\s+t=([\d.]+)\s+mode=(\S+)\s+stick=\[([-+\d. ]+)\]\s+E=([-\d.]+)\s+rad\s+\([-\d.]+ deg\)\s+"
     # #421: the rate split on the frame the law drives -- the axis that closes the error, the
     # nose axis (an uncommanded roll), and the third. "The actuators MOVED the hull" cannot be
@@ -476,6 +476,12 @@ STICK_RE = re.compile(
     r"\[slew\]\s+t=([\d.]+)\s+mode=stick\s+stick=\[([-+\d. ]+)\]\s+"
     r"\|w\|=([-\d.]+)\s+rad/s\s+"
     r"w=\[([-+\d. ]+)\]\s+tau_ask=([-\d.]+)\s+tau_spent=([-\d.]+)"
+)
+# The fourth shape --slew-log prints (#1474): a latched law with nothing to point at, so the
+# row IS the refusal. Its own list, not rows in `slew`: 19 cases do arithmetic over every row
+# of that list, so a None-valued refusal there raises inside max() instead of saying so.
+SLEWREFUSE_RE = rowRE(
+    r"\[slew\]\s+t=([\d.]+)\s+mode=(\S+)\s+(no-target|no-frame)"
 )
 # --perf's frame-cost record (#676): one row per window, every number a per-frame average,
 # parsed so a build can be DIFFED against a build instead of read as prose at exit. win= is
@@ -1052,7 +1058,8 @@ ROW_PARSERS = [
     ("relvel", RELVEL_RE, "world"), ("tgtmark", TGTMARK_RE, "world"),
     ("porkchop", PORKCHOP_RE, "world"), ("surfmap", SURFMAP_RE, "world"),
     ("surfmark", SURFMARK_RE, "world"), ("surfv", SURFV_RE, "world"),
-    ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"), ("perf", PERF_RE, "out"),
+    ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"),
+    ("slewrefuse", SLEWREFUSE_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
@@ -1118,6 +1125,14 @@ def tag_sibling_patterns(rx, tag):
         if isinstance(obj, re.Pattern) and obj is not rx and line_tag(obj) == tag:
             out.append(obj)
     return out
+
+
+def sibling_reads_any(rx, tag, printed):
+    """Do the OTHER parsers of this tag read any of these lines? The one-place form of the
+    question the empty-list guard needs, so a case naming [slew]'s sample parser is not told
+    its regex is broken when the world only printed refusals (#1474)."""
+    sibs = tag_sibling_patterns(rx, tag)
+    return any(p.match(ln) for ln in printed for p in sibs)
 
 
 def guarded_unread_diag(name, tag, rx, printed, read_n, blown):
@@ -1796,6 +1811,13 @@ def parse_slew(out):
         ))
     rows.sort(key=lambda r: r["t"])
     return rows
+
+
+def parse_slewrefuse(out):
+    """The refusal rows, as their own list (#1474): t, the law that asked, and which kind of
+    nothing it had no answer for."""
+    return [{"t": float(t), "mode": mode, "why": why}
+            for t, mode, why in SLEWREFUSE_RE.findall(out)]
 
 
 def parse_perf(out):
@@ -3595,6 +3617,7 @@ def run_case(case):
     tgtmark = parse_scoped(world, parse_tgtmark)
     plane = parse_scoped(world, parse_plane)
     slew = parse_scoped(world, parse_slew)
+    slewrefuse = parse_scoped(world, parse_slewrefuse)
     shipswitch = parse_shipswitch(world)
     uiclick, uitype, uiscroll = parse_ui_actions(out)
     uifocus = parse_ui_focus(out)
@@ -3637,7 +3660,8 @@ def run_case(case):
         "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
         "gatehud": gatehud,
         "mapb": mapb, "mapbldg": mapbldg,
-        "plane": plane, "slew": slew, "relvel": relvel, "tgtmark": tgtmark,
+        "plane": plane, "slew": slew, "slewrefuse": slewrefuse,
+        "relvel": relvel, "tgtmark": tgtmark,
         # The handoffs themselves: [{"verb": switch/removed/unchanged/none, "name": ...}].
         "shipswitch": shipswitch,
         # Every scripted UI action the game admitted to, whole-run like toast/scene.
@@ -3677,6 +3701,12 @@ def run_case(case):
         printed = [ln for ln in (out if fed == "out" else world).splitlines()
                    if ln.startswith(tag) and not NOTE_WORDS.search(ln)]
         if not ns[name]:
+            # A tag can have several parsers for several shapes ([slew] four, [force] three),
+            # and this one reading none of them is only a disagreement when NO sibling reads
+            # them either -- otherwise the world printed refusals (#1474), which is not a bug.
+            sibs = tag_sibling_patterns(rx, tag)
+            if printed and any(p.match(ln) for ln in printed for p in sibs):
+                continue
             if printed:
                 diag.append("%s: %s printed %d line(s) and the %s parser read 0 -- this "
                             "file's regex and the game's printer disagree, so every CHECK "
@@ -4663,8 +4693,7 @@ def self_test():
     # The guard list, read as a table instead of by opening 44 patterns (#1459). Every row
     # parser but these refuses a row it cannot read whole; each exception states why, and a
     # parser that joins or leaves the list has to change the sentence too.
-    exceptions = {"slew": "no arm yet for the `mode=X no-target` rows the SAS printer emits",
-                  "toast": "the row body is free text",
+    exceptions = {"toast": "the row body is free text",
                   "forcelogsilent": "the row ends in free text (why=)"}
     unguarded = {n for n, rx, _ in ROW_PARSERS if rx not in GUARD_PLAIN}
     if unguarded != set(exceptions):
@@ -4733,6 +4762,18 @@ def self_test():
     if len(guarded_unread_diag("forcelog", "[force]", FORCELOG_RE,
                                [force_hdr, "[force] t=0.0s nothing of any shape"], 1, [])) != 1:
         fails.append("guarded_unread_diag() stopped naming a [force] row no parser reads")
+    # #1474: a latched law with nothing to point at prints a row that is the refusal, and it
+    # gets its own list. Two things have to hold: the row parses, and a case naming [slew]'s
+    # sample parser is not told its regex is broken when that is all the world printed.
+    refuse_row = "[slew] t=1.550 mode=prograde no-target"
+    if parse_slewrefuse(refuse_row) != [{"t": 1.55, "mode": "prograde", "why": "no-target"}]:
+        fails.append("parse_slewrefuse() does not read the refusal row vehicle.cpp prints")
+    if SLEW_RE.match(refuse_row) or KILLROT_RE.match(refuse_row) or STICK_RE.match(refuse_row):
+        fails.append("a [slew] sample parser took a refusal row, so the two lists overlap")
+    if not sibling_reads_any(SLEW_RE, "[slew]", [refuse_row]):
+        fails.append("sibling_reads_any() missed [slew]'s refusal row for the sample parser")
+    if sibling_reads_any(SLEW_RE, "[slew]", ["[slew] t=1.5 mode=prograde nope"]):
+        fails.append("sibling_reads_any() invented a reader for a [slew] row nothing has")
     # #1449's review finding: a column NAMED refused= is data, not a note. The note filter
     # used to swallow every [gear] row saying why gear would not come down, which blinded
     # both #408 and the naming above to exactly the rows the gear cases assert on.

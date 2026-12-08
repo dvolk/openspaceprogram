@@ -48,6 +48,12 @@ CHECK all(o["vel"] > 0.0 and o["vel"] < 1e-2 for o in orbinfo)
 # has no [slew] row at all -- the EXPECT on the mode name is what keeps that from reading
 # as a vacuous pass.
 CHECK out.count("mode=prograde no-target") >= 10
+# The same refusal as rows rather than as a substring (#1474 gave these rows a parser): 36
+# here, every one naming prograde, and no sample row for the mode -- the last CHECK is what
+# the FORBID above spells in text, and the shape the sibling rule in the row guard allows.
+CHECK len(slewrefuse) == out.count("mode=prograde no-target") >= 10
+CHECK all(r["mode"] == "prograde" and r["why"] == "no-target" for r in slewrefuse)
+CHECK not [r for r in slew if r["mode"] == "prograde"]
 # MUTATION: delete the `conicSpeedOk` guard in slewTargetDir() and the rows become
 # `mode=prograde E=... target=[...]` -- the FORBID fires and the count drops to 0, because
 # the law is steering at a unit vector made of noise.
