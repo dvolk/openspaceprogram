@@ -615,9 +615,17 @@ void poll_events(Game &g) {
                 const Uint16 mods = relevantMods(ev.key.mod);
                 std::vector<KeyBind> &v =
                     g.binds.perSlot[(size_t)g.rebind_capture_slot];
-                v.clear();
-                v.push_back(KeyBind{sc, mods});
+                /* A slot backs a LIST (#1148); replacing the whole list used to be the
+                   only thing a capture could do, so binding a second key cost the rest
+                   (#1154). */
+                if(!g.rebind_capture_append) { v.clear(); }
+                switch(bindAppend(v, KeyBind{sc, mods})) {
+                    case BindAdd::Duplicate: g.toast("That slot already has that key"); break;
+                    case BindAdd::Full:      g.toast("A slot can back at most 4 keys");  break;
+                    case BindAdd::Added: break;
+                }
                 g.rebind_capture_slot = -1;   // captured: back to idle
+                g.rebind_capture_append = false;
             }
         } else if(ev.type == SDL_EVENT_KEY_DOWN
                   && !ImGui::GetIO().WantTextInput) {

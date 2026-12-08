@@ -6,11 +6,11 @@
 # The ambiguous half used to be demonstrated by the Controls window, whose 63
 # rebind buttons were all labelled "rebind" (#165). #165 is fixed now -- every
 # row is "rebind##<slotName>" -- and no shipped window carries two identical
-# CLICKABLE labels any more. Re-measured after #1148 added a slot (1920x1080, this
-# case's own sequence, dump at 4.0s): the key map holds 66 slots, and 38 of them
-# fit on screen -- 37 `rebind##` rows plus one `press a key...##warp_up`, because
-# this case clicked that row into capture mode, plus 38 `clear##` rows. No label
-# repeats among the clickable rows. (The totals are left out on purpose: which
+# CLICKABLE labels any more. Re-measured after #1154 put a third button on every row
+# (1920x1080, this case's own sequence, dump at 4.0s): the key map holds 66 slots, 37 of
+# them drawn here -- 36 `rebind##` rows plus one `press a key...##warp_up`, because this
+# case clicked that row into capture mode, plus 36 `+##` rows (a capturing row draws no
+# `+`) and 37 `clear##`: 110 clickable rows, and no label repeats among them. (The totals are left out on purpose: which
 # rows are drawn depends on when the dump lands, and the Title Menu's own rows
 # include a version string that changes every commit -- a CHECK on a count here
 # would be a flake factory.) The key column's 66 readout rows DO repeat ("W"

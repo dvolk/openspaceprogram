@@ -955,6 +955,9 @@ struct Game {
     KeyBindings binds;
     // Slot the Controls window is rebinding; -1 = not capturing.
     int rebind_capture_slot = -1;
+    // What the capture does to the slot's key list: false replaces it (#1154's
+    // only affordance), true adds the pressed key beside what is already there.
+    bool rebind_capture_append = false;
     // Thrust latch (events.cpp toggles; tick.cpp keeps thrust on while set).
     bool thrust_latched = false;
 

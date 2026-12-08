@@ -136,6 +136,15 @@ Uint16 relevantMods(Uint16 mods) {
     return (mods & KMOD_RELEVANT) & ~KMOD_PRECISION;
 }
 
+BindAdd bindAppend(std::vector<KeyBind> &slot, KeyBind b) {
+    for(const KeyBind &e : slot) {
+        if(e.sc == b.sc && e.mods == b.mods) { return BindAdd::Duplicate; }
+    }
+    if(slot.size() >= kMaxBindsPerSlot) { return BindAdd::Full; }
+    slot.push_back(b);
+    return BindAdd::Added;
+}
+
 bool bindingMatches(const KeyBind &b, SDL_Scancode sc, Uint16 mods) {
     return b.sc == sc && relevantMods(mods) == b.mods;
 }

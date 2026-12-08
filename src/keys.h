@@ -134,6 +134,14 @@ struct KeyBindings {
     void resetDefaults();
 };
 
+// A slot's list stays short enough to read in its Controls row (#1154).
+inline constexpr size_t kMaxBindsPerSlot = 4;
+
+// The Controls window's "+" path: add a key beside the ones the slot already
+// backs, so a multi-key slot can be edited instead of only wiped (#1154).
+enum class BindAdd { Added, Duplicate, Full };
+BindAdd bindAppend(std::vector<KeyBind> &slot, KeyBind b);
+
 // The modifiers a binding is allowed to see: KMOD_RELEVANT minus the reserved
 // precision Alt. Use this wherever pressed modifiers meet a binding, capture included.
 Uint16 relevantMods(Uint16 mods);

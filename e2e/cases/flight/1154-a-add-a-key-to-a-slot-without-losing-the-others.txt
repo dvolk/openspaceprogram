@@ -1,0 +1,45 @@
+NAME add-a-key-to-a-slot-without-losing-the-others
+CLAIM The Controls window can add a key to a slot that already backs keys, so rebinding costs the rest only when the player asked for that, and both keys of the slot then step the fleet.
+KIND invariant
+# #1154: a slot has always backed a LIST (next_ship = F6 and ]), but the capture was the
+# only affordance and it cleared the list -- so a player who rebound "Next ship" lost both
+# keys, with no way back short of "Reset all to defaults", which throws away every other
+# binding too. The fix is a second button, "+##<slot>", that captures in append mode.
+#
+# Reddens on: capture going back to replace-only (then `]` cannot be re-added -- the row
+# never reads "K / ]" and the `]` press at 6500 stays silent); the append flag not reaching
+# events.cpp (then `]` REPLACES K and the K press at 6900 goes silent); a cap that rejects
+# a second key too eagerly.
+#
+# Two harness facts this sequence walks around, learned the hard way: the Game Menu swallows
+# flight keys, so every press meant to FLEET-CYCLE runs with the menu closed (the ESCAPE at
+# 3700), while the presses meant to be eaten by a rebind capture need it open only to reach
+# the buttons; and the Controls window, once open, stays open -- ESCAPE closes the menu, not
+# it, so clicking "Game Menu/Controls" a second time would toggle the window OFF and its
+# rows would stop being drawn.
+# Blinds: the cap of 4 and the duplicate refusal (unit-pinned in tests/test_keys.cpp), and
+# settings.json round-tripping the grown list (the settings cases own that).
+ARGS --startships e2e/fixtures/startships.json --time-accel 1 --timeout 9
+ARGS --sim-press 1200,0,ESCAPE
+ARGS --ui-click 1800,"Game Menu/Controls"
+# Rebind Next ship to K: that costs it F6 and ] (#1154's complaint), and the row reads one key.
+ARGS --ui-click 2300,"Controls/rebind##next_ship"
+ARGS --sim-press 2800,0,K
+ARGS --ui-list 3200
+ARGS --sim-press 3700,0,ESCAPE
+# ] is dead now, K is live: 1 -> 2.
+ARGS --sim-press 4200,0,]
+ARGS --sim-press 4700,0,K
+# Add ] back beside K -- the window is still open, only the menu went away -- and both step.
+ARGS --ui-click 5200,"Controls/+##next_ship"
+ARGS --sim-press 5600,0,]
+ARGS --ui-list 6000
+ARGS --sim-press 6500,0,]
+ARGS --sim-press 6900,0,K
+CHECK [ln.split("Active ship ")[1].split(" of")[0] for ln in out.splitlines() if "Active ship " in ln] == ["2", "3", "4"]
+EXPECT label="K"
+EXPECT label="K / ]"
+EXPECT +##next_ship
+CHECK len([ln for ln in out.splitlines() if 'label="K / ]" rect=' in ln]) == 1
+FORBID FAILED
+FORBID error:

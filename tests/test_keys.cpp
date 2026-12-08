@@ -279,6 +279,21 @@ int main() {
            == "LShift+LCtrl+LAlt+W");
     assert(bindLabel(KeyBind{SDL_SCANCODE_UNKNOWN, 0}) == "key0");
 
+    // 8) bindAppend (#1154): the Controls "+" path grows a slot without dropping what it
+    //    already backs; a repeat of the exact bind is refused, a different modifier side
+    //    is a different bind, and the cap is the row's legibility, not physics.
+    {
+        std::vector<KeyBind> v{KeyBind{SDL_SCANCODE_F6, 0},
+                               KeyBind{SDL_SCANCODE_RIGHTBRACKET, 0}};
+        assert(bindAppend(v, KeyBind{SDL_SCANCODE_K, 0}) == BindAdd::Added);
+        assert(v.size() == 3);
+        assert(v[0].sc == SDL_SCANCODE_F6 && v[1].sc == SDL_SCANCODE_RIGHTBRACKET);
+        assert(bindAppend(v, KeyBind{SDL_SCANCODE_K, 0}) == BindAdd::Duplicate);
+        assert(bindAppend(v, KeyBind{SDL_SCANCODE_K, SDL_KMOD_LSHIFT}) == BindAdd::Added);
+        assert(bindAppend(v, KeyBind{SDL_SCANCODE_J, 0}) == BindAdd::Full);
+        assert(v.size() == kMaxBindsPerSlot);
+    }
+
     printf("test_keys: all checks passed\n");
     return 0;
 }

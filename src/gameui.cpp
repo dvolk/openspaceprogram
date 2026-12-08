@@ -2708,6 +2708,8 @@ void drawUIReadouts(Game &g) {
            chord would never fire and settings_read drops such bindings. */
         ImGui::TextDisabled("Alt is reserved for the precision dim: rebind that row's key, "
                             "but Alt itself binds nothing.");
+        ImGui::TextDisabled("rebind replaces the keys a slot backs; + adds one beside them "
+                            "(%d at most); clear empties the slot.", (int)kMaxBindsPerSlot);
         ImGui::Spacing();
         const char *groupNames[(int)SlotGroup::GROUP_COUNT] = {
             "Game (one-shot)",
@@ -2749,14 +2751,29 @@ void drawUIReadouts(Game &g) {
                 const std::string tag = slot;
                 if(capturing) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 1.0f));
-                    if(ImGui::Button(("press a key...##" + tag).c_str(), ImVec2(120.0f, 0.0f))) {
+                    const std::string cap = std::string(g.rebind_capture_append
+                                                            ? "press to add...##"
+                                                            : "press a key...##") + tag;
+                    if(ImGui::Button(cap.c_str(), ImVec2(120.0f, 0.0f))) {
                         g.rebind_capture_slot = -1;   // click again to cancel
                     }
                     ImGui::PopStyleColor();
                 } else {
                     if(ImGui::Button(("rebind##" + tag).c_str(), ImVec2(120.0f, 0.0f))) {
                         g.rebind_capture_slot = (int)i;
+                        g.rebind_capture_append = false;
                     }
+                    ImGui::SameLine(0.0f, 6.0f);
+                    /* The only way to GAIN a key: a slot backs a list (#1148) and
+                       rebind replaced the whole list, so a second key cost the rest
+                       (#1154). Greyed rather than gone at the cap, so the reason shows. */
+                    const bool full = (v.size() >= kMaxBindsPerSlot);
+                    if(full) { ImGui::BeginDisabled(true); }
+                    if(ImGui::Button(("+##" + tag).c_str(), ImVec2(26.0f, 0.0f))) {
+                        g.rebind_capture_slot = (int)i;
+                        g.rebind_capture_append = true;
+                    }
+                    if(full) { ImGui::EndDisabled(); }
                 }
                 ImGui::SameLine(0.0f, 6.0f);
                 if(ImGui::Button(("clear##" + tag).c_str(), ImVec2(60.0f, 0.0f))) {

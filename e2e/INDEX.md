@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 592 |
+| `invariant` | a behaviour or a player route the game must keep | 593 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **708** |
+| | **total** | **709** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (287)
+## flight (288)
 
 | case | kind | pins |
 |---|---|---|
@@ -226,6 +226,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1151-a-pre-docked-hull-splits-in-two.txt` | invariant | A ship def that carries a dock can be taken apart in flight. |
 | `flight/1151-b-pre-docked-pair-mates-back-together.txt` | invariant | An authored seam is a real dock: take the pair apart and the docking rules put it back. |
 | `flight/1153-a-dock-snaps-the-seam-shut.txt` | invariant | A pair that captures tilted welds straight: the donor is moved by about the air and the tilt, and the mated seam is left with neither. |
+| `flight/1154-a-add-a-key-to-a-slot-without-losing-the-others.txt` | invariant | The Controls window can add a key to a slot that already backs keys, so rebinding costs the rest only when the player asked for that, and both keys of the slot then step the fleet. |
 | `flight/1158-a-legs-stand-close-to-their-feet.txt` | golden | A landed hull floats on suspension that has neither gone slack nor reached its bump stops, and its drawn footpads sit 0.03 m off the ground. |
 | `flight/1158-b-gear-stands-close-on-the-runway.txt` | golden | A geared hull's drawn tyres sit 0.03 m off the runway, with suspension stroke left over. |
 | `flight/1158-c-short-strut-catches-a-hop.txt` | golden | A legged hull that hops off its pads and comes down at 6 m/s does not reach its bump stops, tip, or keep bouncing. |
