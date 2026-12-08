@@ -3393,6 +3393,18 @@ def compare_runs(out1, out2):
     return max(len(a), len(b)), diffs
 
 
+def exit_code_note(code):
+    """A negative exit code is a signal, and `exit code -11` on its own reads like a crash the
+    game chose rather than one done to it (#1475). Under a busy sweep the difference could be
+    the OOM killer, a driver, or a real teardown race -- so name the signal the OS used."""
+    if code >= 0:
+        return "%d" % code
+    try:
+        return "%d (%s)" % (code, signal.Signals(-code).name)
+    except ValueError:
+        return "%d (no signal %d on this platform)" % (code, -code)
+
+
 def run_case(case):
     """Run one case. Returns (passed, diagnostics-lines, out, duration_s)."""
     game = GAME or os.path.join(REPO_ROOT, "osp")
@@ -3552,7 +3564,8 @@ def run_case(case):
         diag.append("runner timeout after %.0fs (%s)"
                     % (limit, "--limit" if LIMIT is not None else "LIMIT"))
     elif exit_code != case["exit"]:
-        diag.append("exit code %s (expected %s)" % (exit_code, case["exit"]))
+        diag.append("exit code %s (expected %s)"
+                    % (exit_code_note(exit_code), case["exit"]))
 
     # 2) EXPECT / FORBID
     missing = [s for s in case["expect"] if s not in out]
@@ -3994,6 +4007,11 @@ HISTORY_FIELDS = ["datetime_utc", "commit", "dirty", "renderer", "game",
 def print_progress(idx, total, res):
     """One line per case as it finishes. Flush: piped output is block-buffered."""
     _, name, passed, diag, _, dur, known = res
+    global PEAK_LOAD
+    try:
+        PEAK_LOAD = max(PEAK_LOAD, os.getloadavg()[0])
+    except OSError:
+        pass
     print("[%d/%d] %s %s (%.1fs)" % (idx, total, name,
                                      verdict_word(passed, known), dur),
           flush=True)
@@ -4001,7 +4019,21 @@ def print_progress(idx, total, res):
         print("        %s" % line, flush=True)
 
 
-def format_summary(results):
+PEAK_LOAD = 0.0
+
+
+def load_note(jobs, failed):
+    """One line on how hard the box was pushed while these reds were made (#1475). A game
+    starved of a core fails its wall-clock pins without the tree changing, and a bare count
+    cannot tell the reader that; the peak load average can."""
+    cores = os.cpu_count() or 1
+    pushed = "" if PEAK_LOAD == 0.0 else ", load avg peaked at %.1f" % PEAK_LOAD
+    return ("%d failure(s) with %d worker(s) on %d core(s)%s: a starved game fails its "
+            "wall-clock pins, so re-run a name at --jobs 1 before chasing it (#1475)"
+            % (failed, jobs, cores, pushed))
+
+
+def format_summary(results, jobs=None):
     """Human pass/fail table (console + summary.txt)."""
     if not results:
         return "0/0 passed"
@@ -4020,6 +4052,10 @@ def format_summary(results):
     lines.append("%d/%d passed%s"
                  % (green, len(results),
                     ", %d known-red" % designed if designed else ""))
+    if failed and jobs and jobs > 1:
+        # A sweep busier than the box reds cases the tree does not have (#1475), so the
+        # count says how hard the box was pushed and what to do before believing it.
+        lines.append(load_note(jobs, failed))
     return "\n".join(lines)
 
 
@@ -4080,7 +4116,7 @@ def write_run_artifacts(results, meta):
     ])
     with open(os.path.join(run_dir, "summary.txt"), "w",
               encoding="utf-8") as f:
-        f.write(header + format_summary(results) + "\n")
+        f.write(header + format_summary(results, jobs=meta["jobs"]) + "\n")
 
     history_path = os.path.join(REPO_ROOT, "tmp", "e2e", "history.csv")
     # O_EXCL: exactly one concurrent runner creates the header.
@@ -4342,6 +4378,18 @@ def self_test():
                      "regression: %r" % (table.splitlines()[-1],))
     if "KNOWN-RED #1216" not in table or "  FAIL" not in table:
         fails.append("the summary table does not name the witness column")
+    # #1475: failures from a pushed box have to say they were produced under load, and a
+    # serial sweep must not start guessing about starvation. Peak load needs a print_progress
+    # call to exist, so this pins the wording and the worker/core counts, not the number.
+    global PEAK_LOAD
+    PEAK_LOAD = 23.5
+    loady = format_summary([_row(True, ""), _row(False, "")], jobs=16)
+    if "16 worker(s)" not in loady or "23.5" not in loady or "--jobs 1" not in loady:
+        fails.append("a busy sweep stopped saying it was busy: %r"
+                     % (loady.splitlines()[-1],))
+    if "starved" in format_summary([_row(True, ""), _row(False, "")], jobs=1):
+        fails.append("a serial sweep got a starvation note it cannot support")
+    PEAK_LOAD = 0.0
     # A batch of nothing but witnesses is green, and says so (#1201).
     if verdict_counts([_row(True, "#1216")]) != (0, 1, 0):
         fails.append("a witness-only batch is not counted green")
@@ -4736,6 +4784,13 @@ def self_test():
     if len(named) != 1 or "no arm" not in named[0]:
         fails.append("guarded_unread_diag() missed or mislabelled a row of a shape it has "
                      "no arm for: %r" % (named,))
+    # #1475: a negative exit code is a signal. "exit code -11" alone cannot tell a teardown
+    # race from the OOM killer, and a busy sweep makes both plausible.
+    if exit_code_note(-11) != "-11 (SIGSEGV)" or exit_code_note(7) != "7":
+        fails.append("a signalled exit stopped naming its signal: %r / %r"
+                     % (exit_code_note(-11), exit_code_note(7)))
+    if "SIG" not in exit_code_note(-signal.SIGKILL):
+        fails.append("exit_code_note() lost the signal name for SIGKILL")
     # The row #408 already named for inf/nan must not be named twice, and the counts in the
     # line are the parser's read/offer figures, not the refusal count.
     bad_nan = good_orbit_row.replace(" r=727500 m", " r=-nan m")
@@ -5358,7 +5413,7 @@ def main():
         print("warning: run artifacts not saved: %s" % e, file=sys.stderr)
         run_dir = history = None
 
-    print(format_summary(results))
+    print(format_summary(results, jobs=args.jobs))
     if run_dir is not None:
         print("logs:    %s" % run_dir)
         print("history: %s" % history)
