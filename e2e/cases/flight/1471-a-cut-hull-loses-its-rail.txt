@@ -28,12 +28,15 @@ EXPECT [cull] t=
 EXPECT [maprail] t=
 FORBID error:
 FORBID Assertion
+# Cheap ceiling, not a discriminator: it reddens only if a sampler mints keys the live lists
+# never name (~23 phantom entries here). Kept because that is how this table grows.
 CHECK all(m["rails"] <= m["keys"] for m in maprail)
 # Nothing is dead before the cut at t=91.3s, so nothing may have been dropped.
 CHECK all(m["total"] == 0 for m in maprail if m["t"] < 90.0)
 CHECK any(m["total"] >= 1 for m in maprail if m["t"] > 95.0)
 # And the table itself got smaller once the hull was gone: entries for live hulls stayed.
 CHECK min(m["rails"] for m in maprail if m["t"] > 95.0) < max(m["rails"] for m in maprail if 60.0 < m["t"] < 90.0)
-# The live-key canary: at most two drops across the whole run (world/pad re-homes), not one
-# per row. Sixty rows of pruning means a live object is missing from collectRailKeys.
+# The live-key canary. Measured total= is 1 here -- the cut -- so the slack is headroom for a
+# pad re-home this scenario does not produce, not an expectation. Sixty rows of drops means a
+# live object is missing from collectRailKeys, i.e. Kepler re-solved every frame.
 CHECK maprail[-1]["total"] <= 2

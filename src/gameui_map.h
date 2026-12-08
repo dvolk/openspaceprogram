@@ -16,9 +16,9 @@ struct Game;
    ARE the ownership and pruneOrbitCaches() below forgets the rest (#1471). */
 extern std::map<const void *, OrbitSampleCache> orbit_caches;
 
-/* Drop entries for hulls that are gone (#1471). Called once a frame from
-   drawUIReadouts BEFORE any window samples, so no draw path can be holding a pointer
-   into an erased node. A reused address inherits a rail only if the conic key matches. */
+/* Drop entries for hulls that are gone (#1471), once a frame from drawUIReadouts. Safe
+   because a sampler consumes what it sampled inside its own call: no rail pointer may
+   outlive that call. The Tracking scene draws its map BEFORE this runs, deliberately. */
 void pruneOrbitCaches(Game &g);
 
 /* g.hud.view is the state pass's snapshot and the imgui pass can switch ships

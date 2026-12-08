@@ -51,6 +51,7 @@ std::map<const void *, OrbitSampleCache> orbit_caches;
 // Entries pruneOrbitCaches has dropped since boot: the per-pass count alone hides a
 // prune that lands between two --map-log rows (#1471).
 static size_t rail_prunes_total = 0;
+static int rails_epoch = -1;
 
 /* g.hud.view is the state pass's snapshot and the imgui pass can switch ships
    mid-pass: later windows would read another ship's snapshot, or zeros (#235).
@@ -72,6 +73,13 @@ static void collectRailKeys(Game &g, std::vector<const void *> &out) {
 }
 
 void pruneOrbitCaches(Game &g) {
+    /* A new world invalidates every key at once, and the arriving bodies/pads/hulls can
+       land on the addresses the old ones vacated -- same reason resetWorld nulls
+       map.fit_body, same counter surfmap.cpp watches (#296). Costs one re-solve. */
+    if(rails_epoch != g.cache_epoch) {
+        orbit_caches.clear();
+        rails_epoch = g.cache_epoch;
+    }
     static thread_local std::vector<const void *> live;
     live.clear();
     collectRailKeys(g, live);
@@ -286,8 +294,8 @@ static int legendRowsFor(float avail_w) {
 // bright and discs/rings/names come after: pass order serves the eye, not the
 // catalogue.
 struct BodyRail {
-    const std::vector<glm::dvec3> *pts;   // this body's orbit_caches entry (stable:
-                                          // std::map, and each cache is sampled once)
+    const std::vector<glm::dvec3> *pts;   // this body's orbit_caches entry (stable: map
+                                          // nodes; the prune never runs mid-pass)
     glm::dmat3 O;                          // parent -> focus
     glm::dvec3 P;                          // parent in the focus's frame
     glm::dvec3 cpos_p;                     // body in the parent's frame (rail start)
@@ -705,20 +713,22 @@ void drawUIMap(Game &g) {
         const bool closed = (o.traj == TrajectoryClass::Elliptic);
         // A reference into the per-ship cache -- never a copy every frame.
         const std::vector<glm::dvec3> *traj_pts = nullptr;
-        if(closed) {
-            // Per-ship cache, trusted only while the ship is ON RAILS; off rails the orbit is
-            // moving, so re-sample every frame. Fixed N: the Surface Map shares this entry.
-            const int N = 64;
-            traj_pts = &orbit_caches[(const void *)ship].sample(
-                orbit_pos, orbit_vel, mu, N, ship->onRails);
-        } else {
-            // Open trajectory: an arc around periapsis, truncated at r_cap.
-            const double r_cap = std::max<double>(
-                std::max(map_w, map_h) * (double)map_scale,
-                std::max(4.0 * o.periapsis_r, o.distance));
-            const int N = 64;
-            traj_pts = &orbit_caches[(const void *)ship].sampleOpen(
-                orbit_pos, orbit_vel, mu, N, r_cap);
+        if(ship) {   // no ship, no conic: what the Tracking map has always done (#810)
+            if(closed) {
+                // Per-ship cache, trusted only while the ship is ON RAILS; off rails the
+                // orbit is moving, so re-sample every frame. Fixed N: Surface Map shares it.
+                const int N = 64;
+                traj_pts = &orbit_caches[(const void *)ship].sample(
+                    orbit_pos, orbit_vel, mu, N, ship->onRails);
+            } else {
+                // Open trajectory: an arc around periapsis, truncated at r_cap.
+                const double r_cap = std::max<double>(
+                    std::max(map_w, map_h) * (double)map_scale,
+                    std::max(4.0 * o.periapsis_r, o.distance));
+                const int N = 64;
+                traj_pts = &orbit_caches[(const void *)ship].sampleOpen(
+                    orbit_pos, orbit_vel, mu, N, r_cap);
+            }
         }
 
         // Periapsis (both cases) and apoapsis (closed only): a closed orbit propagates exactly.
@@ -911,7 +921,7 @@ void drawUIMap(Game &g) {
                          focus->seaLevelRadius() + atmo_top, col_atmo, 3.0f);
         }
         // closed=true for the ellipse; false for the open arc (a chord would close it).
-        proj.drawOrbit(dl, *traj_pts, col_ship, 1.0f, closed);
+        if(traj_pts) { proj.drawOrbit(dl, *traj_pts, col_ship, 1.0f, closed); }
         const float focus_r_px = proj.bodyRadiusPx(focus->radius, 3.0f);
         labels.disc(focus_px, focus_r_px, col_body);
         // Tier 0: the focus is drawn in ink, so a name across it is ink on ink.

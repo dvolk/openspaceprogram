@@ -382,7 +382,7 @@ void drawUIReadouts(Game &g) {
     bool &flip_yaw = g.flip_yaw;
     bool &flip_roll = g.flip_roll;
 
-    // Forget rails whose hull is gone before anything samples (#1471).
+    // Forget rails whose hull is gone (#1471): no sampler keeps a pointer past its own call.
     pruneOrbitCaches(g);
     // The per-frame state the 3D pass computed (render.cpp).
     syncShipView(g);
