@@ -19,10 +19,8 @@ bool pickVabPart(Game &g, int px, int py, int &partIdx, PickBodyHit &hit);
 glm::dvec3 vabNodePos(const Game &g, int partIdx, int nodeIdx);
 
 // Where a named build part can be CLICKED, for --ui-focus. Returns empty on
-// success (and a pixel whose real pick lands on that part), or the reason it
-// could not be aimed: wrong scene, no such part, behind the camera, or hidden
-// from this angle -- which is the case a test must answer by orbiting. `id` may
-// carry "#NODE" to aim at that part's stack node instead of its origin (#1245).
+// success, or the reason it could not be aimed (wrong scene, no such part,
+// behind the camera, hidden -- a test must orbit). `id` may carry "#NODE" (#1245).
 std::string vabAimAtPart(Game &g, const std::string &id, double &sx, double &sy);
 
 /* How close a cursor must come to a stack node's marker for the node to win.

@@ -141,10 +141,7 @@ struct AscentCommand {
                                         // latches, so a stale one burns alone.
     bool want_stage = false;            // REQUEST to press the stage key THIS tick
                                         // (#928): a press restructures the vehicle
-                                        // list, not one hull's state, so it goes
-                                        // through Game::stageVehicle and the caller
-                                        // acts. One ask per value of
-                                        // GuidanceState::stages_left.
+                                        // list, so it goes through Game::stageVehicle.
 };
 
 /* Which way the caller said no to a press the law asked for (#941), or None until

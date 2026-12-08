@@ -40,11 +40,9 @@ inline char *fmt_speed(double m_s, char *buf, size_t n) {
     return buf;
 }
 
-// A surface gravity: mm/s2 rungs below 0.1 m/s2 (fixed "%.2f" printed every
-// small moon as "0.00", which reads as no gravity), scientific below 1e-5 mm
-// (needs three digits) and above 1e6 (keeps the ladder inside the 32-char
-// buffers every call site passes). NaN prints "-" not "0": "no gravity" is a
-// fact about a world, "-" is a bug in this program.
+// A surface gravity: mm/s2 rungs below 0.1 m/s2, scientific below 1e-5 mm and
+// above 1e6 (inside the 32-char buffers call sites pass). NaN prints "-" not
+// "0": "no gravity" is a fact about a world, "-" is a bug in this program.
 inline char *fmt_accel(double m_s2, char *buf, size_t n) {
     const double a = m_s2 < 0.0 ? -m_s2 : m_s2;
     if(!(a > 0.0))      { snprintf(buf, n, a == 0.0 ? "0 m/s2" : "-"); }

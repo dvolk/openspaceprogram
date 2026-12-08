@@ -1989,10 +1989,8 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         }
 
         // --- rotating (near-body) frame -------------------------------------
-        // Every body gets one. Its SOI is DERIVED (bodylimits.h shellEdge) so the
-        // air always fits inside the frame's enter band; an authored rotating.soi
-        // is ignored. No "rotating" section => a DUMMY frame with zero spin, so
-        // radii and frame switching still work.
+        // Every body gets one; SOI is DERIVED (shellEdge, authored rotating.soi
+        // ignored). No "rotating" => a zero-spin DUMMY frame keeps switching working.
         const double shell = shellEdge(s.atmosphere.top());
         Frame *rf = new Frame;
         body->rot_frame = rf;              // owned by body from here on
@@ -2028,17 +2026,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         + "' has negative rot_ang_speed; encode retrograde "
                         "spin with axial_tilt > pi/2, not a negative rate");
             }
-            // Optional axial tilt (radians): lean the pole off the orbital
-            // normal toward +X, folded into initial_orient. The spin stays
-            // about +Y (the figure axis), so the pole IS the spin axis --
-            // tilting spin_axis makes the pole/bands/rings precess once per
-            // rotation.
+            // Optional axial tilt (rad): lean the pole toward +X, folded into
+            // initial_orient. Spin stays about +Y so the pole IS the spin axis --
+            // tilting spin_axis instead makes bands/rings precess once per rotation.
             const double axial_tilt = numLeaf(rot, "axial_tilt", body->name, "rotating", 0.0);
-            // #141: rail-longitude angles (see railAz for the convention).
-            // tilt_azimuth = the direction the pole leans (default 0 = +X, the
-            // ascending node). spin_phase0 = the epoch spin angle about the
-            // figure axis +Y -- for an untilted body the rail longitude of
-            // surface lon 0, a reading that degrades past 90 deg of tilt.
+            // #141 rail-longitude angles: tilt_azimuth = where the pole leans
+            // (0 = +X); spin_phase0 = epoch spin about +Y, the rail longitude of
+            // surface lon 0 untilted (degrades past 90 deg of tilt).
             const double tilt_az = numLeaf(rot, "tilt_azimuth", body->name, "rotating", 0.0);
             const double phase0 = numLeaf(rot, "spin_phase0", body->name, "rotating", 0.0);
             if(axial_tilt != 0.0 || tilt_az != 0.0 || phase0 != 0.0) {
@@ -2122,11 +2116,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     }
 
     // --- pass 2: wire the parent/child frame tree --------------------------
-    // Every bv["inertial"] was shape-checked in pass 1 (#762), so the bare
-    // bv.value("inertial", object()) reads below can only mean ABSENT -- they can
-    // never hand nlohmann a string/array to dig into. Keep that ordering.
-    // The root's authored universe bound (inertial.soi): the tripwire below
-    // rejects orbits that do not fit inside it. 0 = not authored -> skipped.
+    // bv["inertial"] was shape-checked in pass 1 (#762), so the bare reads below
+    // can only mean ABSENT -- keep that ordering. epoch: the root's authored
+    // universe bound; 0 = not authored -> tripwire skipped.
     double root_soi_bound = 0.0;
     for(const nlohmann::json &bv : bodies) {
         if(bv.value("orbits", std::string("")).empty()) {
@@ -2282,11 +2274,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     }
 
     // --- calendars ----------------------------------------------------------
-    // Per-body calendar from the SOLAR day (measureSolarDay, #201) and the
-    // orbital period (year). The year snaps to whole days (calendar.h) so
-    // boundaries fall on local midnight. Stars get an invalid calendar.
-    // Displayed year at t == 0; solar systems author 2000, since their orbital
-    // phases are J2000-referenced. Default 1.
+    // Per-body calendar: SOLAR day (#201) x orbital period, year snapped to whole
+    // days (midnight boundaries). Stars get an invalid calendar. epoch_year = the
+    // displayed year at t == 0; solar systems author 2000 (J2000-referenced phases).
     const int epoch_year = doc.value("epoch_year", 1);
     // #202: optional proleptic-Gregorian civil calendar; the system's t=0 is
     // this civil epoch. The CLOCK runs a fixed 86400 s civil day; the measured

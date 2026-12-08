@@ -463,11 +463,9 @@ void TransferPlanner::dropTargets() {
 void TransferPlanner::dropSolve() {
     xfer.valid = false;
     xfer.burn_dir = glm::dvec3(0.0);
-    // Both identities go, not just the flag: a stamp left behind is what lets a
-    // plan be read as current when the thing it was solved against changed
-    // (#809), and -- with xfer.frame frozen while no target is set -- lets a
-    // re-pick of the SAME target find nothing to mark dirty for a whole refresh
-    // tick.
+    // Both identities go, not just the flag: a stamp left behind reads a changed
+    // solve as current (#809), and a re-pick of the SAME target would find
+    // nothing to mark dirty for a whole refresh tick.
     xfer.target = TargetRef();
     xfer.subject = nullptr;
 }

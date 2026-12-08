@@ -1113,11 +1113,9 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
         if(m.exhaust_scale > 5.0f) { m.exhaust_scale = 5.0f; }
     }
     if(j.contains("hull_lift_scale") && j["hull_lift_scale"].is_number()) {
-        // Same clamp shape as exhaust_scale, two deliberate differences: 0
-        // survives (wings-only is the setting this knob exists to offer), and
-        // a non-finite value falls back to 1.0 as authored -- garbage must not
-        // silently switch lift off. The top bounds the MULTIPLIER, matching the
-        // +-3.0 the loader puts on a def's own anchor (shipdef.cpp).
+        // 0 survives (wings-only is this knob's point) and non-finite falls back
+        // to 1.0 -- garbage must not silently switch lift off. The top bounds the
+        // MULTIPLIER, matching shipdef.cpp's +-3.0 on a def's own anchor.
         m.hull_lift_scale = j["hull_lift_scale"].get<float>();
         if(!(m.hull_lift_scale >= 0.0f)) {
             m.hull_lift_scale = (m.hull_lift_scale < 0.0f) ? 0.0f : 1.0f;
@@ -1316,10 +1314,8 @@ inline std::string gameStamp(time_t t) {
 }
 
 // A fresh <stamp>-<name> dir under base: the stamp bumps one second at a time
-// while the dir exists; "" if 60 bumps do not clear it.
-// A name that could escape base is refused here too (#269) -- this concatenates, so
-// it is where the rule has to live: the UI already whitelists what the player
-// typed, and that was the only check of the two that had one.
+// while the dir exists; "" if 60 bumps do not clear it. A name that could escape
+// base is refused here too (#269): this concatenates, so the rule lives here.
 inline std::string newGameDir(const std::string &base, const std::string &name,
                               time_t now = time(nullptr)) {
     namespace fs = std::filesystem;

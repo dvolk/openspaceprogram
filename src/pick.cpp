@@ -42,11 +42,9 @@ PickRay pickRay(const Camera &cam, int W, int H, int px, int py) {
     };
 }
 
-// Render-frame point -> window pixel, the inverse of pickRay's unprojection:
-// the same -renderOrigin shifts cancel, so p_render maps straight as
-// v = R * (pS - pos). false if behind the camera. The -v.z divide stands in
-// for the projection's w-row Z coefficient, which camera.cpp builds as -1 for
-// every camera here.
+// Render-frame point -> window pixel, the inverse of pickRay; false if behind
+// the camera. The -v.z divide stands in for the projection's w-row Z
+// coefficient, which camera.cpp builds as -1 for every camera here.
 bool projectPixel(const Game &g, const glm::dvec3 &pS, double &px, double &py) {
     const Camera &cam = *g.camera;
     const glm::dmat3 R(cam.view);

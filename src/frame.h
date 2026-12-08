@@ -54,11 +54,9 @@ struct Frame {
     // tilt in initial_orient, so the pole stays the spin axis.
     glm::dvec3 spin_axis = glm::dvec3(0.0, 1.0, 0.0);
 
-    // Loader-set on ROTATING frames: the tilt part of initial_orient
-    // (railAz(tilt_azimuth) * Rz(axial_tilt), WITHOUT the spin_phase0
-    // pre-rotation) -- the body's equator frame. #147: equator-referred child
-    // rails compose under THIS, not initial_orient: a moon's node/anomaly
-    // origin is an inertial direction, not the parent's prime meridian.
+    // Loader-set on rotating frames: the tilt part of initial_orient WITHOUT the
+    // spin_phase0 pre-rotation -- the equator frame. Equator-referred child rails
+    // compose under THIS, not initial_orient (#147): a moon's node origin is inertial.
     glm::dmat3 equator_orient = glm::dmat3(1.0);
 
     // Non-rotating frame: `orient` holds the orbital-plane tilt (identity =
@@ -146,24 +144,16 @@ struct Frame {
     // and air co-rotation must agree.
     glm::dvec3 omega() const { return rot_ang_speed * spin_axis; }
 
-    // A ship at (pos, vel) in this frame has inertial velocity
-    //   root_orient * (vel + GetStasisVelocity(pos)) + root_vel.
-    // Frame switching F -> N:
-    //   v_N = O(F,N) * (v_F + stasis_F(p_F)) + Vrel(F,N) - stasis_N(p_N)
-    // (old frame's stasis added, new frame's subtracted).
-    // The stasis uses the TOTAL omega: valid for a moving origin too, since
-    // root_vel already carries the origin's own motion (#850).
+    // Inertial velocity = root_orient * (vel + GetStasisVelocity(pos)) + root_vel;
+    // switching F -> N adds stasis_F and subtracts stasis_N. Stasis uses the TOTAL
+    // omega -- valid for a moving origin, root_vel carries its motion (#850).
     glm::dvec3 GetStasisVelocity(const glm::dvec3& pos) {
         return glm::cross(omega_total, pos);
     }
 
-    // Fictitious acceleration for a ship integrated IN this non-inertial frame so
-    // its INERTIAL trajectory stays physical:
-    //   a_fict = -A - 2*Omega x v - Omega x (Omega x p)
-    // with A = root_accel (in local axes), Omega = omega_total. -A is what makes
-    // a ship at rest in an orbital station's frame weightless. The Euler term is
-    // absent: every driven pose law holds omega_total CONSTANT in local axes, and
-    // parse refuses an eccentric body-fixed station (#850). Zero for inertial frames.
+    // a_fict = -A - 2*Omega x v - Omega x (Omega x p), A = root_accel (local axes),
+    // Omega = omega_total: keeps an INERTIAL trajectory physical in a non-inertial
+    // frame. No Euler term -- omega_total is constant in local axes (#850).
     glm::dvec3 GetFictitiousAccel(const glm::dvec3 &pos, const glm::dvec3 &vel) {
         const glm::dvec3 w = omega_total;
         const glm::dvec3 a = glm::transpose(root_orient) * root_accel;

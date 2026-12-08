@@ -62,12 +62,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                    std::function<void(size_t i, size_t total,
                                       const std::string &name)> progress = nullptr);
 
-// Geometric MEAN solar day (#201): T * 2pi / |unwrapped subsolar-lon sweep over
-// T|, T = the heliocentric year, so moons average out the parent's true-anomaly
-// rate. Handles prograde/retrograde and tidally locked -- do NOT use
-// 2*pi/(spin-orb) (wrong, divides by ~0 when they match). Returns 0 when it does
-// not spin; falls back to sidereal when no sun/degenerate. Call at load: it walks
-// frame chains, leaving them at t=T (load_system re-runs UpdateOrbitRails(0)).
+// Geometric MEAN solar day (#201), never 2*pi/(spin-orb) (divides by ~0 near
+// lock). Call at load: it walks frame chains, leaving them at t=T, so
+// load_system re-runs UpdateOrbitRails(0) afterwards.
 double measureSolarDay(Frame *root, TerrainBody *body, TerrainBody *sun);
 
 // The heavy phase per body: `sync` builds synchronously (the player's bodies +

@@ -164,12 +164,9 @@ public:
        Pinned in tests/test_dock.cpp (both halves of the split filter). */
     std::vector<Part *> parts;
 
-    // SoI placement: setSoi is the one writer, and null only between the ctor
-    // and placement -- spawn, load and every split have a parent by the time a
-    // tick sees the ship (#1466 asserts it in tick.cpp).
-    // m_parent is the AUTHORITATIVE "which body": the vehicles are one flat list
-    // (Game::vehicles), so a same-body query filters this rather than reading a
-    // body-side index that would be a second copy of the same fact.
+    // SoI placement: setSoi is the one writer; null only between ctor and
+    // placement (#1466 asserts it). m_parent is the AUTHORITATIVE "which body":
+    // same-body queries filter this flat list, not a second body-side index.
     TerrainBody *m_parent = nullptr;
     Frame *frame = nullptr;
     // `home` is fixed at build; `slot` pads ships sharing a body+scenario.
@@ -627,12 +624,9 @@ public:
        the catalogue fact. Synced per tick like the scalars either side of it. */
     double hull_lift_scale = 1.0;
     double drag_cd = 1.2;        // --drag-cd: the drag BILL multiplier (drag.h).
-                                 // Scales the hull silhouette's Cd*A, every
-                                 // lifting/steering surface's own shape bill
-                                 // (Profile=) and the induced bill (#462, #497,
-                                 // #455) -- never the lift or control force
-                                 // itself (#502). 0 = no drag. Chute Cd*A is
-                                 // separate.
+                                 // Scales the hull silhouette's Cd*A and every
+                                 // surface's drag bill -- never the lift or control
+                                 // force (#502). 0 = no drag. Chute Cd*A separate.
 
     /* Last substep's aero (applyAeroForce), for the --drag-log. */
     glm::dvec3 lastAeroForce = glm::dvec3(0.0);   // total (lift + drag)

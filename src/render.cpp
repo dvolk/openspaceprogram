@@ -531,9 +531,7 @@ void refreshWorld(Game &g) {
             if(ship->isEva()) {
                 // North-up on the kerbal's up, tangent plane from the WORLD axes:
                 // the frame's orient spins with the planet, and the kerbal's own
-                // axes would feed back into its attitude law. focusLocalVertical
-                // picks the up (body-centre radial, or the bubble's deck normal in
-                // a bubble -- the origin direction swings as the kerbal walks).
+                // axes would feed back into its attitude law.
                 glm::dvec3 cam_up(0.0, 0.0, 1.0);
                 focusLocalVertical(g, cam_up);
                 camera->ref = tangentRef(cam_up);

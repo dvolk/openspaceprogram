@@ -822,11 +822,9 @@ void drawUIReadouts(Game &g) {
             xfer_tof_log = (float)std::log10(xfer.sol.tof);
         }
         if(!xfer_auto) {
-            // The human ToF rides on the slider row: the solution block below
-            // already prints a ToF line; a second row read as two answers.
             // The band is the target's own ToF range and must NOT follow the current
-            // value: imgui maps the pointer to an absolute fraction of the band every
-            // held frame, so a band whose end IS the value decays while held.
+            // value: imgui re-maps the pointer to a band fraction every held frame,
+            // so a band whose end IS the value decays while held. One ToF row only.
             ImGui::PushItemWidth(150.0f);
             ImGui::SliderFloat("log10(ToF s)", &xfer_tof_log,
                                1.7782f,   // log10(60 s)

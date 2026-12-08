@@ -202,11 +202,9 @@ struct Sim {
                 dropStack.pop_back();
                 if(seenEpoch[(size_t)q] == seenTick) { continue; }
                 seenEpoch[(size_t)q] = seenTick;
-                // The child table is built before any kill(), so a live seed's subtree can
-                // still list parts an earlier separation took: list only the alive ones
-                // (#537), but DESCEND either way. No rule says a dead part's child is dead,
-                // and pruning dead subtrees costs a live part its whole burn the moment
-                // that rule breaks. A cycle cannot be entered from outside: one parent.
+                // The child table is built before any kill(), so list only ALIVE parts
+                // (#537) but DESCEND either way: no rule says a dead part's child is
+                // dead. A cycle cannot be entered from outside: one parent.
                 if(parts[(size_t)q].alive) { dropped.push_back(q); }
                 for(int k = childStart[(size_t)q]; k < childStart[(size_t)q + 1]; k++) {
                     dropStack.push_back(childOf[k]);

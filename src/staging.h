@@ -31,12 +31,9 @@ struct StagingSeed {
     std::vector<double> dryKg;
 };
 
-// Simulate the staged burn of `ship` against surface gravity `g` (0 skips TWR).
-// `exhaust_scale` scales thrust only, never the fuel burn. Without `seed`, tanks
-// start FULL -- the VAB's question.
-// Rows are the labels that separate something PLUS the lowest, whether or not it
-// separates: the walk spans minStage..maxStage and skips a label with nothing to
-// separate, so the HIGHEST label gets no row unless it carries a decoupler.
+// Simulate the staged burn of `ship` vs surface gravity `g` (0 skips TWR);
+// exhaust_scale scales thrust only, never burn. Without `seed`, tanks start FULL.
+// Rows: labels that separate something PLUS the lowest, whether or not they do.
 std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
                                      double exhaust_scale = 1.0,
                                      const StagingSeed &seed = {});

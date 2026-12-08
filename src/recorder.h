@@ -29,12 +29,9 @@ inline const char *recChannels() {
            " q gamma dv_exp grav drag steer burns seams flow veff fpd sim";
 }
 
-// Dash rules come from where a number comes from, not how sure the pass sounded
-// (#560): aoa/cpl/ind wait for a flow worth reading; beta waits for a flow whose
-// YAW is (#787, stricter); T/p/a/mach wait for air (drag.h answers 0.0 with no
-// air, and that is not a temperature); the frame group waits for a snapshot of
-// THIS hull (an unfilled ShipView reads zeros, #235). A 0 elsewhere is a reading.
-// A NaN field means "dash this column"; only those channels are NaN on purpose.
+// A field is NaN ("dash this column") when its source data was not there this
+// pass -- no flow for aoa/cpl/ind/beta, no air for T/p/a/mach (#560), no snapshot
+// of THIS hull for the frame group (#235). A 0 elsewhere is a reading.
 struct RecSample {
     double t = 0.0;        // run seconds: the log clock since THIS trace began
     double sim = 0.0;      // mission seconds (g.time): the other columns are per mission

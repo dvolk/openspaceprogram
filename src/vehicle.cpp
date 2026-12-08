@@ -1979,11 +1979,9 @@ void Vehicle::rebuildCompound() {
     delete geomS; geomS = nullptr;    // its child shapes belong to the parts
     principal = btTransform::getIdentity();
     if(parts.empty()) {
-        // An emptied hull has no cached geometry: refreshAeroGeom must re-key
-        // (and re-generation the silhouette cache) rather than trust valid. The
-        // table itself goes too -- a node filled by the old part set would
-        // survive as a non-zero silhouette for a ship with no hull to apply it
-        // to, and the balloon law could not lie that way.
+        // An emptied hull has no cached geometry: refreshAeroGeom must re-key (and
+        // re-generate the silhouette cache) rather than trust valid, and drop the
+        // node table too -- a stale silhouette would outlive the part that earned it.
         aeroSilParts.clear();
         /* ...and the arrays that are positional twins of it. silhouetteBill asserts
            atts.size() == polys.size(); leaving stale attributes parked next to an
@@ -3910,13 +3908,9 @@ void Vehicle::lossTick(double h) {
              toInertial * lastAeroForce);
 }
 
-// The authored atmosphere as drag.h sees it (declared in vehicle.h -- including the
-// borrow contract on the layer pointer and why the BODY rather than a gravity comes
-// in: the thermodynamic reads (T/p/a, #552 A2) need g, and the column needs the
-// radius g belongs to (#683), both off the same sphere the altitudes measure from).
-// The layer table (#552 A4) rides as a POINTER into a's own vector: this copy runs
-// per hull per substep, and the AtmosphereParams it borrows from outlives every one
-// of them -- the loader resolved the levels once, when the system file loaded.
+// The authored atmosphere as drag.h sees it; the borrow contract lives on the
+// declaration in vehicle.h. The layer table rides as a POINTER into a's own
+// vector: this copy runs per hull per substep, the source outlives every one.
 DragAtmosphere dragAtm(const AtmosphereParams &a, const TerrainBody &body) {
     DragAtmosphere da { a.sea_level_density, a.scale_height, a.top() };
     da.radius = body.seaLevelRadius();   // #683: the field the hull falls in, not g alone
@@ -4093,13 +4087,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     lastBodyArmValid = false;
     aeroLiftSamples.clear();  // #556: last substep's lift must not be re-billed
     lastControlDeflections.clear();  // a no-air substep reports no steering
-    // Fins swing back to neutral whenever this substep produces no steering
-    // (vacuum, no-atmosphere body, above the atmosphere top, --drag-cd 0). Same sweep
-    // invalidates #485's per-surface readout: a part this pass does not reach
-    // quotes nothing rather than quoting last substep's angle. #730's wattage
-    // zeroes in the same breath rather than standing, because unlike alpha/q/Mach
-    // it is a number a reader could SUM, and a stale wattage summed across a ship
-    // is a wrong total, not a wrong detail.
+    // No steering this substep (vacuum, no atmosphere, above the top, --drag-cd 0):
+    // fins swing to neutral, and the pass zeroes the per-surface readouts it does
+    // not reach -- a stale wattage summed across a ship is a wrong total, not a detail.
     for(Part *p : parts) {
         p->aeroValid = false;
         p->aeroAngleValid = false;
@@ -4519,15 +4509,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
         atts.resize(n);
         return n;
     };
-    // Node fill (#463, #945, #1090, #947): the whole bill at one flow direction,
-    // and the partition that accounts it by part, projected through that direction's
-    // own plane. The columns ride into the cache beside the scalars so a chart HIT
-    // can answer per part as well as per ship. Third column: each part's own shadow
-    // at that node (#947), the crossflow law's exposure discount. Fourth: the credit
-    // x the part's projected centroid (#1106) -- the product, so the parts' weighted
-    // sum IS the node's cpNum. Fifth (#635): the same credit billed at the part's
-    // SUPERSONIC anchors; the node keeps both sets because the chart keys on
-    // direction and Mach is not a direction.
+    // Node fill (#463): whole-bill totals at one flow direction, plus per-part
+    // columns (exposure discount, credit x centroid summing to the node's cpNum,
+    // supersonic-anchor credit -- Mach is not a direction) cached for chart HITs.
     auto billAtS = [&](const glm::dvec3 &dirLocal, std::vector<double> &pv,
                        std::vector<double> &pcd, std::vector<double> &ppj,
                        std::vector<glm::dvec3> &pcp, std::vector<double> &pcdsup) {
@@ -4562,11 +4546,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
        no span to price (#556). */
     LiftSlopeSum hullSlope;
 
-    // DRAG: AREA = the UNION of the parts' silhouettes facing the flow;
-    // COEFFICIENT = the parts' 3-anchor cd (partCd) weighted by the area each one
-    // CONTRIBUTES to that union, not by its own projected area (#945). Applied at
-    // the center of pressure, and answering to the flow THERE, so a banked ship
-    // weathervanes into the flow AND the same term damps the swing (#486).
+    // DRAG: area = the UNION of parts' silhouettes facing the flow; coefficient =
+    // 3-anchor cd weighted by area CONTRIBUTED to that union, not own projected
+    // area (#945). Applied at the cp, answering to the flow there (#486).
     {
         /* OSP_SHIP_DUMP: one design-audit dump of the whole ship as this pass sees
            it, plus the cp this pass computed. Throwaway instrumentation: ONE shot
@@ -5254,11 +5236,9 @@ glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
                                // then shows the limiter working.
     }
 
-    // LIFT (per part): each surface lifts on its OWN area at its OWN position, in
-    // its OWN frame (#453), against the flow AT ITSELF (#483) -- the angle a wing
-    // is mounted at is incidence, not decoration, and a wing the body is sweeping
-    // down through the air meets a tilted flow that its twin on the other tip does
-    // not. The moment comes from the surfaces' distribution.
+    // LIFT (per part): each surface lifts on its OWN area at its OWN position and
+    // frame (#453), against the flow AT ITSELF (#483) -- a swept-down wing meets
+    // a tilted flow its twin does not. Moment comes from the distribution.
     /* #454: the derivative of that distribution -- see drag.h::LiftSlopeSum. Two
        dots and a cross per lifting surface per substep, riding a pass that is
        already paying for an atan2 pair and a flow composition there, and it is what
@@ -5664,11 +5644,9 @@ bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
         return true;
     }
     if(m_parent != nullptr && frame->building == nullptr) {
-        // Collision meshes only exist at max-LOD leaves; the analytic ground is the
-        // fall-through for the gaps, offset by the terrain margin so it agrees with
-        // the height a ray hits the collision mesh at. The margin defaults to 0
-        // (#1152); raising OSP_TERRAIN_MARGIN past the wheel travel makes the hulls
-        // ride as bump stops instead. Both knobs are read live.
+        // Collision meshes only exist at max-LOD leaves; the analytic ground fills
+        // the gaps, offset by the terrain margin (#1152, read live) so it agrees
+        // with the mesh height a ray hits. Past wheel travel: hulls ride bump stops.
         const glm::dvec3 radial = glm::normalize(from);
         dist = glm::length(from)
              - ((double)m_parent->GetTerrainHeight(glm::vec3(radial)) + terrainMargin());
@@ -5806,10 +5784,8 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         if(glm::length2(f) < 1e-9) { continue; }
         f = glm::normalize(f);
         // Nose-wheel steer: turn the rolling direction about the ground normal by
-        // the yaw demand (the same stick the attitude law reads), fading out with
-        // speed so it cannot flip the plane at rotation. Only wheels authored with
-        // wheel_steer turn; the mains keep rolling straight. Speed is relative to
-        // the deck, so taxiing on a moving platform steers like taxiing on a pad.
+        // the yaw demand, fading out with deck-relative speed so it cannot flip the
+        // plane at rotation. Only wheel_steer wheels turn; the mains roll straight.
         if(d.wheel_steer > 0.0) {
             const double taper = std::clamp(1.0 - glm::length(vRel) / 35.0, 0.0, 1.0);
             // +stick[2] is yaw right; rotAbout(up, +a, nose) turns the nose toward

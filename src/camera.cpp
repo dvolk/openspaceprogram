@@ -188,11 +188,9 @@ double Camera::panPxPerRad() const {
 }
 
 void Camera::clampPan() {
-    // Pitch first (its stop is the vertical half-angle, read straight back),
-    // then yaw scaled by cos(panPitch): yaw applies to an already-tilted look
-    // line, so clamping to the raw horizontal half-angle pushes the subject
-    // past the side edge. Both stops are under 90 deg, so the focus can never
-    // end up behind the camera -- no radius guard needed.
+    // Pitch first, then yaw scaled by cos(panPitch): yaw applies to an
+    // already-tilted look line, so clamping to the raw half-angle pushes the
+    // subject past the side edge. Stops < 90 deg: focus can't end behind camera.
     const double limY = panLimitY();
     panPitch = std::clamp(panPitch, -limY, limY);
     const double limX = std::atan(std::tan(panLimitX()) * std::cos(panPitch));
@@ -238,11 +236,9 @@ void Camera::ComputeView() {
         const glm::dvec3 refUp = ref * glm::dvec3(0, 0, 1);
         glm::dvec3 dir = -off;
         if (panYaw != 0.0 || panPitch != 0.0) {
-            // Rotate the look direction in the UN-PANNED view basis: pitch
-            // about its right first, then yaw about its up. Positive panYaw
-            // puts the subject right, panPitch down -- the image follows the
-            // cursor. Rotating the aim, not focusPoint, keeps every
-            // position-based clamp valid (#876, #919).
+            // Rotate the look direction in the UN-PANNED view basis: pitch about
+            // its right, then yaw about its up. Rotating the aim, not focusPoint,
+            // keeps every position-based clamp valid (#876).
             const glm::dvec3 f0 = glm::normalize(dir);
             // |cross(f0, refUp)| = cos(orbitPitch) and clampOrbitPitch() keeps
             // it under 87 deg, so the squared length never drops below

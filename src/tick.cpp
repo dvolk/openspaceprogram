@@ -161,12 +161,9 @@ void tick(Game &g) {
         s->hull_lift_scale = g.args.hull_lift_scale;   // the hull's own lift, off or on
         s->dv_log_enabled = g.args.dv_log;
         s->sas_policy = g.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
-        // The F4 force overlay records on the active ship only (the only one drawn),
-        // and only in a piloting scene (a VAB/studio ship's world coords through that
-        // camera are meaningless). --force-log asks for the same records as text: two
-        // renderings of ONE list, so they cannot disagree about which forces applied
-        // (#1328). Off edge: clear, so a ship that stops being recorded cannot paint
-        // its weeks-old arrows when recording reaches it again (while paused).
+        // F4 overlay and --force-log are two renderings of ONE list (#1328), active
+        // ship only, piloting scenes only. Off edge: clear, so a ship that stops
+        // being recorded cannot paint weeks-old arrows when recording reaches it.
         const bool wantRecord = (g.show_force_overlay || g.args.force_log)
                              && s == g.ship && curScene(g).pilot;
         if(!wantRecord && s->recordForceVecs) { s->lastForceVecs.clear(); }
@@ -395,12 +392,9 @@ void tick(Game &g) {
            that rewinds g.time cannot corrupt it (--sim-steps exit report). */
         g.sim_seconds_ran += g.tickSim();
 
-        // Driven buildings (orbital docks/stations, air platforms) ride the clock even
-        // while PAUSED: the pose is pure f(time), so a building placed at the current
-        // time is there the moment a ship spawns beside it. Rails warp skips the substep
-        // loop too, so it drives here as well. While PHYSICS runs the substep loop owns
-        // the pose (ends on g.time); driving here too would jump the deck a step ahead
-        // and snap it back -- a shudder.
+        // Driven buildings ride the clock even PAUSED (pose is pure f(time)). Rails
+        // warp skips the substep loop too. While PHYSICS runs the substep loop owns
+        // the pose -- driving here too would jump the deck a step and snap it back.
         if(g.time_accel == 0 || g.time_accel >= kRailsWarp) {
             g.driveBuildingPoses();
         }
@@ -434,11 +428,9 @@ void tick(Game &g) {
             assert(g.ship == nullptr || g.ship->m_parent != nullptr);
             TerrainBody *soiOwner = g.ship ? g.ship->m_parent : nullptr;
 
-            // Proximity wakes ships near the active ship. Runs BEFORE
-            // UpdateOrbitRails so a woken ship is re-expressed against last
-            // tick's frame transforms. The cull rides the same pass: it reads
-            // the same distances, and a hull it retires is out of the list
-            // before anything else walks it this tick.
+            // Proximity wakes BEFORE UpdateOrbitRails so a woken ship is re-expressed
+            // against last tick's frame transforms. Cull rides the same pass: a hull
+            // it retires is out of the list before anything else walks it this tick.
             g.updateProximity();
             g.cullFarDebris();
 
@@ -506,11 +498,9 @@ void tick(Game &g) {
             const int n = substepCount(step, g.args.max_sub_step);
             const double h = step / n;
             for (int i = 0; i < n; i++) {
-                // Driven buildings advance their POSE on the substep clock (the gate,
-                // [bldg] log and draw read posePos). A LIVE deck's collider does not
-                // move (static at its bubble origin, #850), so no per-tick teleport
-                // bounces a parked ship. Substeps span [g.time-step, g.time]: the last
-                // lands exactly on the clock gate/log/draw read -- no boundary jump.
+                // Driven buildings advance POSE on the substep clock; a LIVE deck's
+                // collider does not move (static at its bubble origin, #850). The
+                // last substep lands exactly on g.time -- no boundary jump.
                 const double tSub = g.time - step + (i + 1) * h;
                 for(TerrainBody *b : g.sys.bodies) {
                     for(StaticBuilding *p : b->pads) {

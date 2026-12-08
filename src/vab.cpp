@@ -729,11 +729,9 @@ std::string shipDefStem(const std::string &spec) {
     return s;
 }
 
-// Resolve a ship-def name (or path) to a file. The dev tree (Game Debug's
-// dev-vehicles switch) wins, then the data-dir ships/, then stock res/ships/ --
-// so a dev def can stand in for a stock one, which is what a fixture overriding
-// stock content needs. When nothing exists, the stock path is what the loader's
-// error names.
+// Resolve a ship-def name (or path) to a file. The dev tree wins, then the
+// data-dir ships/, then stock res/ships/ -- a dev def can stand in for stock.
+// When nothing exists, the stock path is what the loader's error names.
 std::string shipDefFile(const std::string &spec, bool dev_vehicles) {
     if(spec.find('/') != std::string::npos
        || spec.find('\\') != std::string::npos) {
