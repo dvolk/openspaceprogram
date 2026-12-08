@@ -150,7 +150,9 @@ def check(diff, blob, head, emit):
     Returns the number of offending runs."""
     shown = 0
     files = added_lines(diff)
-    paths = [p for p, a in files.items() if a and not p.endswith(SKIP)]
+    # Every path the commit touches, INCLUDING one it only deletes from: that is the
+    # shape of a move, where the donor loses the block the new file gains.
+    paths = [p for p in files if not p.endswith(SKIP)]
     moved = None   # lexing every HEAD blob is not free; pay it only once a run needs it
     for path, added in files.items():
         if not added or path.endswith(SKIP):
@@ -478,9 +480,9 @@ def selftest():
                   f"was {verdict[reject]}")
     fails += crossfile_case()
     if fails:
-        print(f"pre-commit self-test FAILED ({fails} of {len(table) + 2})")
+        print(f"pre-commit self-test FAILED ({fails} of {len(table) + 4})")
         return 1
-    print(f"pre-commit self-test ok: {len(table) + 2} cases, paired ok/red for each law:")
+    print(f"pre-commit self-test ok: {len(table) + 4} cases, paired ok/red for each law:")
     print("  a 4-line run, a block's interior, a file header vs the same block after code,")
     print("  a quoted snippet in .md vs the same in .py, preprocessor directives, a")
     print("  docstring, /* x */ code on one line, partial adds, a .vs shader, a hook")
@@ -491,17 +493,23 @@ def selftest():
 
 def crossfile_case():
     """One commit, two paths: host.c gains a run donor.c held at HEAD (#1464's split).
-    The red twin is the same host.c with a donor that never held it."""
+    The red twin is the same host.c with a donor that never held it. Both are run twice,
+    once with the donor touched by an added line and once with it touched by a deletion
+    only -- a move leaves the donor with no added lines at all."""
     host = ("int f(void);\nint g(void);\n// one\n// two\n// three\n// four\n"
             "int h(void);\n")
-    diff = ("--- a/donor.c\n+++ b/donor.c\n@@ -1,0 +2 @@\n+int extra(void);\n"
+    gain = ("--- a/donor.c\n+++ b/donor.c\n@@ -1,0 +2 @@\n+int extra(void);\n"
             + insert_diff("host.c", 3, "// one\n// two\n// three\n// four"))
-    moves = [("held by donor",
-              {"donor.c": "int d(void);\n// one\n// two\n// three\n// four\n"}, 0),
-             ("never written",
-              {"donor.c": "int d(void);\nint more(void);\n"}, 1)]
+    lose = ("--- a/donor.c\n+++ b/donor.c\n@@ -2 +1,0 @@\n-int more(void);\n"
+            + insert_diff("host.c", 3, "// one\n// two\n// three\n// four"))
+    held = {"donor.c": "int d(void);\n// one\n// two\n// three\n// four\n"}
+    blank = {"donor.c": "int d(void);\nint more(void);\n"}
+    moves = [("donor gains a line, held", gain, held, 0),
+             ("donor gains a line, unwritten", gain, blank, 1),
+             ("donor only loses, held", lose, held, 0),
+             ("donor only loses, unwritten", lose, blank, 1)]
     fails = 0
-    for label, heads, want in moves:
+    for label, diff, heads, want in moves:
         got = 1 if check(diff, lambda p: host, lambda p: heads.get(p, ""),
                          lambda s: None) else 0
         if got != want:
