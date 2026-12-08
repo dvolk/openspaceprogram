@@ -6,8 +6,8 @@
 # #682's atmosphere band, the e2e index plus the case-file schema, the usage_record
 # segment fold behind utils/qwenstats (#1382, synthetic fixtures -- no ~/.qwen and no
 # tabulate), and the paintability of the committed meshes. Measured: ~1.5 s of work, plus
-# 0.03 s for the mesh topology table. The one exception is the commit gate's lexer
-# (#1460), which needs the pip step below.
+# 0.03 s for the mesh topology table. The one exception is the commit gate -- its lexer and
+# its behaviour tests (#1460, #1473) -- which needs the pip step below.
 #
 # Nothing heavier belongs here. `make test` builds every translation unit against SDL3,
 # bullet and assimp, and the e2e battery boots the game with GL -- those need a bigger
@@ -39,6 +39,10 @@ jobs:
       # through real commits. The image ships neither pygments nor usable apt lists, and
       # `apt-get update` costs ~50 MB of indices on a disk-scarce box -- so pip, once.
       - run: python3 -m pip install --quiet --break-system-packages pygments
+      # The gate that refuses a long new comment (#1458) is only as good as its tests, and
+      # those hang off `make test`, which this job never runs (#1473). 0.93 s, no compiler;
+      # gate_shapes.py builds its own throwaway repos under tmp/, so a checkout is enough.
+      - run: make test-hooks
       # One gate step: test-gen takes lint as a prerequisite, so the log shows both and
       # nothing runs twice.
       - run: make test-gen
