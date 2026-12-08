@@ -117,6 +117,10 @@ DEFAULT_JOBS = 2
 # command + env so a failure can be re-run under a debugger.
 LIMIT = None
 SHOW_CMD = False
+# --pin-steps (#1475): put every wall-clock-scripted case onto the game's deterministic
+# step clock. Experimental switch, not the default: it changes how long each case asks
+# the game to run, so it has to be measured case by case before any case file adopts it.
+PIN_STEPS = False
 # The whole allowlist for a CHECK, which evaluates against an EMPTY
 # __builtins__ (see check_globals): a helper a case needs gets added HERE rather
 # than worked around inside the case (#910). `any`/`all` deliberately stay out --
@@ -3405,6 +3409,54 @@ def exit_code_note(code):
         return "%d (no signal %d on this platform)" % (code, -code)
 
 
+def arg_value(args, flag):
+    """The value following `flag` in a case's ARGS, or None. Case args are already
+    shlex-split, so a flag and its value are always separate elements."""
+    for i, a in enumerate(args):
+        if a == flag and i + 1 < len(args):
+            return args[i + 1]
+    return None
+
+
+SCRIPTED_INPUT_FLAGS = ("--sim-press", "--sim-mouse", "--ui-click", "--ui-scroll",
+                        "--ui-type", "--ui-focus")
+PIN_STEP_CAP = 120000   # 33 min of sim at 60 Hz: past that a pinned run is a chore
+
+
+def pin_steps(args, hz=60.0):
+    """How many `--sim-steps` would pin this case to its own --timeout budget (#1475).
+
+    Under --sim-steps the game drives scripted input from a clock that is a pure function
+    of the step index, so a press lands on the same sim tick whatever the machine is
+    doing; live, it lands on wall-clock ms and a loaded box slides it across the timeline.
+    That is why cases like tvc-slew-prograde can redden in a wide sweep while the game
+    itself reports a full-speed run (12.1 s of sim in 12.0 s of wall).
+
+    Returns (steps, why) or (None, why) when pinning would change what the case asks for:
+    already pinned, no scripted input, no --timeout to size the budget from, or a paused /
+    absurdly warped run where timeout x accel x hz is not the run the case wants."""
+    if "--sim-steps" in args:
+        return None, "already pins --sim-steps"
+    if not any(a in SCRIPTED_INPUT_FLAGS for a in args):
+        return None, "no scripted input to pin"
+    raw_to = arg_value(args, "--timeout")
+    if raw_to is None:
+        return None, "no --timeout to size the budget from"
+    try:
+        timeout = float(raw_to)
+        accel = float(arg_value(args, "--time-accel") or "1")
+    except ValueError:
+        return None, "unparseable --timeout/--time-accel"
+    if timeout <= 0.0:
+        return None, "no --timeout budget"
+    if accel <= 0.0:
+        return None, "--time-accel %g never advances the sim" % accel
+    steps = int(round(timeout * accel * hz))
+    if steps > PIN_STEP_CAP:
+        return None, "would need %d steps (> %d)" % (steps, PIN_STEP_CAP)
+    return steps, "pinned"
+
+
 def run_case(case):
     """Run one case. Returns (passed, diagnostics-lines, out, duration_s)."""
     game = GAME or os.path.join(REPO_ROOT, "osp")
@@ -3469,6 +3521,20 @@ def run_case(case):
     if not case.get("noglcheck"):
         args.append("--gl-error-checks")
 
+    # --pin-steps (#1475): move a wall-clock case onto the game's deterministic step
+    # clock. Applied before the command is built; the note travels with the verdict.
+    pin_note = None
+    if PIN_STEPS:
+        steps, why = pin_steps(args)
+        if steps:
+            args += ["--sim-steps", str(steps)]
+            pin_note = NOTE_PREFIX + ("pin-steps: %d steps (%s x %s x 60 Hz) instead of "
+                                      "the wall clock (#1475)"
+                                      % (steps, arg_value(case["args"], "--timeout"),
+                                         arg_value(case["args"], "--time-accel") or "1"))
+        else:
+            pin_note = NOTE_PREFIX + "pin-steps: left on the wall clock -- %s (#1475)" % why
+
     cmd = build_cmd(game, args + ["--data-dir", data_dir])
     env = launch_env(game)
     if SHOW_CMD:
@@ -3484,6 +3550,8 @@ def run_case(case):
                                                 for kv in sorted(extra.items()))),
                       flush=True)
     diag = []
+    if pin_note:
+        diag.append(pin_note)
     limit = LIMIT if LIMIT is not None else case["limit"]
 
     def spawn():
@@ -4488,6 +4556,27 @@ def self_test():
         fails.append("a load note named a neighbour the sampler never saw (#1475)")
     PEAK_LOAD = 0.0
     PEAK_FOREIGN = ("", 0.0)
+    # --pin-steps (#1475): the arithmetic that puts a wall-clock case on the game's
+    # deterministic tick clock, and the cases it must refuse rather than resize.
+    if pin_steps(["--timeout", "12", "--time-accel", "5",
+                  "--sim-press", "1000", "0", "i"]) != (3600, "pinned"):
+        fails.append("--pin-steps sized a warped case wrongly")
+    if pin_steps(["--timeout", "12", "--ui-click", "900", "Pad"]) != (720, "pinned"):
+        fails.append("--pin-steps missed the accel-1 default")
+    for args_, want in (
+            (["--timeout", "12", "--sim-steps", "400", "--sim-press", "1", "2", "i"],
+             "already pins"),
+            (["--timeout", "12"], "no scripted input"),
+            (["--sim-press", "1000", "0", "i"], "no --timeout"),
+            (["--timeout", "12", "--time-accel", "0", "--sim-press", "1", "2", "i"],
+             "never advances"),
+            (["--timeout", "12", "--time-accel", "10000", "--sim-press", "1", "2", "i"],
+             "would need"),
+            (["--timeout", "twelve", "--sim-press", "1", "2", "i"], "unparseable")):
+        steps, why = pin_steps(args_)
+        if steps is not None or want not in why:
+            fails.append("--pin-steps should have refused %r with %r, said %r"
+                         % (args_, want, why))
     # And the sampler has to see a real process, or the sentence above is decoration.
     if os.path.isdir("/proc"):
         kid = subprocess.Popen([sys.executable, "-c", "while True: pass"])
@@ -5437,6 +5526,17 @@ def main():
                              "env it differs in) before running it, so a "
                              "failure can be re-run under gdb/valgrind "
                              "without rebuilding the invocation by hand")
+    parser.add_argument("--pin-steps", action="store_true",
+                        help="experimental (#1475): give every case that drives input "
+                             "with --sim-press/--ui-click but pins nothing a "
+                             "--sim-steps budget of --timeout x --time-accel x 60 Hz, so "
+                             "its presses land on fixed sim ticks instead of wall-clock "
+                             "milliseconds. Measured, not adopted: pinned runs ARE "
+                             "reproducible (the same verdict twice under load), but the "
+                             "pinned regime is a different run -- a case that schedules "
+                             "UI clicks got through 480 steps and lost the widget it was "
+                             "looking for. Pin per case, with its own budget, or don't "
+                             "pin it")
     parser.add_argument("--kind", action="append", choices=KINDS,
                         help="run only cases of this KIND (repeatable): "
                              "invariant, golden, harness or canary")
@@ -5454,10 +5554,11 @@ def main():
         parser.error("--jobs must be >= 1")
     if args.limit is not None and args.limit <= 0:
         parser.error("--limit must be > 0")
-    global GAME, LIMIT, SHOW_CMD
+    global GAME, LIMIT, SHOW_CMD, PIN_STEPS
     GAME = args.game
     LIMIT = args.limit
     SHOW_CMD = args.show_cmd
+    PIN_STEPS = args.pin_steps
     if wine_for(GAME or ""):
         renderer = "wine+xvfb"
     elif have_render_node():
