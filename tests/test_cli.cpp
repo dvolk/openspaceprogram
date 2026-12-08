@@ -496,14 +496,9 @@ int main() {
         assert(scriptedClockMs(1, 1.0 / 60.0) == 17);
     }
 
-    // 3g2) The substep plan (#1266), including --max-sub-step. The shipped cap is
-    //     what makes a warp-10 tick coarse: at --time-accel 10 and --physics-hz 60
-    //     the tick is 1/6 s, so a 0.1 s cap asks for 2 substeps and the floor of 3
-    //     gives h = 1/18 s = 55.6 ms -- ten times warp 1's 5.56 ms substep, which is
-    //     where the ground-contact band lives. Asking for warp 1's cap on the same
-    //     tick must give 30; the floor of 3 must survive a short tick; a hitch must
-    //     still be capped; and a cap the clamp would eat must be refused, not
-    //     rounded.
+    // 3g2) The substep plan (#1266), including --max-sub-step: the shipped cap is
+    //     what makes a warp-10 tick coarse (floor of 3 gives h = 55.6 ms, ten times
+    //     warp 1's ground-contact-band substep). A cap the clamp eats is refused.
     {
         assert(substepCount(1.0 / 60.0) == 3);          // warp 1: h = 5.56 ms
         assert(substepCount(1.0 / 6.0) == 3);           // warp 10: h = 55.6 ms

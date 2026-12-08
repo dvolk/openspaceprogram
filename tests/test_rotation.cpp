@@ -87,13 +87,8 @@ struct RunResult {
 };
 
 // The slew law on a 1-D error angle, x' = w, x0 > 0 (target at x = 0).
-// per_substep = true: the main.cpp implementation (law re-evaluated every
-// substep h = step/n, plus the no-crossing cap |w_des| <= |x|/(2h)).
-// per_substep = false: the per-tick variant of the same law (h = step,
-// no cap) -- kept here so the SAME harness can show it failing where the
-// per-substep form passes (the non-vacuous guard below).
-// A = the per-tick domega authority (rad/s per tick) of test_attitude,
-// i.e. alpha = A/step (rad/s^2).
+// per_substep = true: main.cpp's implementation (cap |w_des| <= |x|/(2h)).
+// false: the per-tick variant, kept so the SAME harness shows it failing.
 static RunResult run_slew(double A, double step, double x0, double v0,
                           int budget, bool per_substep) {
     double x = x0, v = v0;

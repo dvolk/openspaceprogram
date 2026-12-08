@@ -90,13 +90,9 @@ int main() {
     }
 
     // =========================================================================
-    // 2b. Priority: the highest-priority queued job runs next, and ties keep
-    //     posting order. This is what lets terrain subdivision drill toward
-    //     the camera instead of walking the tree (terrain.cpp).
-    //
-    // A blocker runs first so A..D are all QUEUED before the worker takes any
-    // of them: posted into an idle runner, A could be picked up the instant
-    // it is posted, and the ordering under test would not exist.
+    // 2b. Priority: highest-priority job runs next, ties keep posting order.
+    //     A blocker runs first so A..D are all QUEUED before the worker takes
+    //     any -- posted into an idle runner the order under test wouldn't exist.
     // =========================================================================
     {
         JobRunner jr;
@@ -233,12 +229,9 @@ int main() {
     }
 
     // =========================================================================
-    // 7. abort() drops the queued jobs (does NOT drain them).
-    //
-    // Each body is slow (a short sleep) so a full drain of 20 would take
-    // ~1 s. abort() returns after the in-flight one (if any) and discards the
-    // rest: far fewer bodies ever run, and the call returns well before a
-    // drain would. join() (the tested drain contract, case 5) is unchanged.
+    // 7. abort() drops the queued jobs (does NOT drain them). Each body is
+    //     slow, so a full drain would take ~1 s; abort() returns after the
+    //     in-flight one (if any) and discards the rest -- join() still drains.
     // =========================================================================
     {
         JobRunner jr;
@@ -264,11 +257,9 @@ int main() {
     }
 
     // =========================================================================
-    // 8. restart() resurrects a stopped runner. abort() is terminal for the
-    //    worker thread (a joined std::thread cannot run again), so a runner is
-    //    otherwise single-use. The in-process system switch aborts the old
-    //    system's terrain stream and then posts the new one's, so restart()
-    //    must reset the stop latch and spawn a fresh worker.
+    // 8. restart() resurrects a stopped runner: abort() is terminal for the
+    //     worker thread, so without restart() a runner is single-use -- and
+    //     the in-process system switch posts a new stream right after an abort.
     // =========================================================================
     {
         JobRunner jr;
@@ -290,11 +281,9 @@ int main() {
     }
 
     // =========================================================================
-    // 9. restart() discards pending completions (done_) -- a job that
-    //    finished (body done, apply not yet run) before abort() must NOT run
-    //    its apply after restart(). This is the branch the switch path hits:
-    //    the old system's terrain finished in the worker, and the switch
-    //    aborts before the main loop polls (so done_ is non-empty at abort).
+    // 9. restart() discards pending completions (done_): a job that finished
+    //     before abort() must NOT run its apply after restart() -- the switch
+    //     path aborts before the main loop polls, so done_ is non-empty there.
     // =========================================================================
     {
         JobRunner jr;

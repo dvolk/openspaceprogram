@@ -140,15 +140,9 @@ int main() {
               " flow=0.86000 veff=122093.0 fpd=0.02527 sim=612.50");
 
     // --- on the ground: no air, so no flow group either -------------------
-    // The air-relative readings are meaningless with rho = 0, and the flow
-    // geometry needs a flow to be measured against. Everything else keeps its
-    // zero: mass, throttle, stage, altitude, speed. Note the frame group keeps
-    // printing v_orb while v and v_surf read 0: a hull parked on a rotating body
-    // IS moving at 175 m/s over the ground's own frame, and a recorder that
-    // called that "not a reading" would hide the difference between the two.
-    // q reads 0 with rho 0, and the totals read 0 because nothing has burned --
-    // both are measurements, not gaps. gamma dashes: parked on a body, this
-    // sample has no flight path of its own to report.
+    // With rho = 0 the air-relative readings and flow geometry dash; mass, throttle,
+    // altitude and speed keep their zeros (measurements). v_orb keeps printing while
+    // v/v_surf read 0: a parked hull on a rotating body IS moving over the ground.
     RecSample pad = cruise();
     pad.t = 0.0; pad.alt_asl = 0.0; pad.v = 0.0; pad.rho = 0.0;
     pad.F = 0.0; pad.L = 0.0; pad.aoa = pad.beta = pad.cpl = pad.ind = NAN;
@@ -391,13 +385,9 @@ int main() {
     // The plot reads this ring and the rows above come from the same sample, so
     // the ring has to hold the same NaN-dashes and the same stage marks.
     {
-        // Cap is a MISSION-TIME decision: the ring has to hold a whole ascent or
-        // the window drops the launch while the hull is still climbing. 480 s is
-        // what test_guidance's own ascent takes to a 100 km periapsis, at the
-        // 0.25 s default of --record-interval. Pinned as a span rather than only
-        // as bytes, because a Cap that quietly halves is invisible in a bytes
-        // check. The byte half still matters: RecRing lives on Game for the whole
-        // run, and the eight TimeSeries HudState carries are the yardstick (2 MB).
+        // Cap is a MISSION-TIME decision: the ring must hold a whole ascent
+        // (480 s = test_guidance's climb at the 0.25 s record default), or the
+        // window drops the launch mid-climb. The byte half guards the 2 MB budget.
         CHECK(RecRing::Cap * 0.25 >= 480.0, "the ring no longer spans an ascent");
         CHECK(sizeof(RecPoint) * RecRing::Cap <= 2 * 1024 * 1024,
               "the recorder ring blew its memory budget");

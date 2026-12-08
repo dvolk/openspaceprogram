@@ -155,12 +155,9 @@ int main() {
                "and only the component along the path: g x burn time is the whole pull, not the loss");
 
     // --- and falling, it is NEGATIVE, on purpose (#959) --------------------
-    // The term is a signed integral along the velocity line, which is what makes the
-    // four totals one decomposition rather than four tallies. On the way down the
-    // body is a supplier, not a cost, and grav says so. Clamping each substep at zero
-    // would look friendlier on a readout and break the identity below; if the player
-    // facing display wants "a loss never refunds", that clamp belongs at the reader
-    // (#675's graph), not in the arithmetic. So the sign is a decision recorded here.
+    // The term is a SIGNED integral along the velocity line -- that is what makes
+    // the four totals one decomposition. Clamping substeps at zero would look
+    // friendlier but break the identity; a "never refunds" clamp belongs at the reader.
     const Flown d = fly(dt, 20.0, 40.0, 60.0, 0.0, 0.0, 60e3, 300.0);
     printf("[fall 60km 300m/s] dv=%.1f grav=%.1f drag=%.1f steer=%.1f speed gain lit=%.2f\n",
            d.L.dv, d.L.grav, d.L.drag, d.L.steer, d.gain_lit);

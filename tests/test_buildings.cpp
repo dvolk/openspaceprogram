@@ -376,40 +376,9 @@ static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
 }
 
 // --- site survey (test CLI, #1277) ---------------------------------------
-//
-//   build/<arch>/tests/test_buildings --survey BODY
-//       [--size LEN,WID] [--near LAT,LON,RADIUS_KM] [--budget M] [--grade M]
-//       [--az-step DEG] [--grid DEG] [--jobs N] [--limit N]
-//       or --at LAT,LON[,HEADING] (repeatable) to grade asked points instead
-//       of sweeping a lattice (#1281). --grid pins the lattice so widening --near
-//   searches more ground at the same phase instead of moving every point off the
-//   places already measured (#1340) -- though the printed SITES still change, since
-//   the spacing filter is a fraction of the radius and flattest-first then has a
-//   bigger pool: 300/600/1300 km around KSC at --grid 0.2292 share one lattice
-//   (49627 of 206570 of 968226 points) and print 12 sites each, 15/30/65 km apart.
-//   Follow one site across widening sweeps by its lat/lon, not its rank.
-//   --jobs splits the lattice rows and then the candidate list over cores, and costs
-//   nothing but cores, so it stays off unless asked for (#1339, #1344).
-//
-// Where a strip can go is the same question check_pad_grounding asks about a
-// shipped site: the deck must not step more than the strip budget from one end
-// of its footprint to the other, standing dry, on a cross-slope a wheel can
-// roll. So this screens with that rule rather than a copy of it, and reads the
-// terrain through the loaded body -- procedural noise or a mapped body's
-// heightmap, straight from res/systems. It replaces the throwaway
-// tmp/runway_probe.cpp that sited ksc_runway (#1261 quotes its 0.56 m).
-//
-// Candidates are screened on a 10 m lattice, and a candidate only takes a
-// --limit slot once the 2 m lattice the shipped check uses has graded it through
-// the same call, so what is printed is what the check would measure. --near is
-// the mode that picks a site; without it the whole body is swept at 2 deg over
-// 85 rows -- 15300 lattice points, 183600 placements (az 15 deg), which a whole-
-// body Kerbin sweep measures in 1.87 s on one core and 0.28 s on 8 (#1339), and
-// the 2 m re-grade that follows it in another 1.10 s, 0.14 s on 8 (#1344). On a
-// mapped body the re-grade is the bigger half -- Duna whole-body is 16.7 s of
-// sweep and 70.3 s of re-grade on one core, 2.8 s and 10.5 s on 8. A body carried
-// by several shipped files is a separate world each time, but terrainSignature()
-// skips the resweep when its terrain is byte-identical.
+// Screens a body for runway-strip sites with check_pad_grounding's own rule;
+// a candidate only takes a --limit slot once the shipped 2 m check has graded
+// it. Usage, lattices and measured timings: docs/survey.md.
 struct SurveyAsk {
     double lat = 0.0, lon = 0.0, heading = 0.0;
     bool fixedHeading = false;
@@ -485,14 +454,9 @@ static double azimuthFromEast(const glm::dvec3 &up, double heading_deg) {
     return az;
 }
 
-// Score one candidate on the `step` lattice. Fills the deck step and the part of
-// it that is the flat slab, the worst departure from a best-fit grade along the
-// strip, the lowest ground under it, and the height_m that puts the deck 0.5 m
-// proud of the highest ground in the footprint -- the recipe the shipped strip is
-// authored with (#1261). The lo..hi range is invariant in height_m (see
-// footprintStats), so screening at height 0 decides what the authored height
-// would decide. False rejects what cannot be authored: over budget, too far off
-// grade, under water, or not a finite measurement.
+// Score one candidate on the `step` lattice: deck step, worst departure from a
+// best-fit grade, lowest ground, and the 0.5 m-proud height_m (#1261). Screening
+// at height 0 decides what the authored height decides. False = unauthorable.
 static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
                        double lat, double lon, double heading, SurveySite &s,
                        double step, SurveyCost *cost = nullptr,
@@ -2057,13 +2021,9 @@ int main(int argc, char **argv) {
         CHECK(oldNarrow.size() > 1000, "the old narrow box walked 2697 points");
         CHECK(oldShared == 0, "and not one of them (of 2697) was a point the old wide sweep walked");
 
-        // A whole-body row spans a whole turn, so the columns have to stop at one
-        // turn. They used to run alon +- 180, and when the anchor is itself a
-        // multiple of the step -- every body with no VAB_LAUNCH_PAD defaults to lat
-        // 0, lon 0, and 0 is a multiple of any step -- that window holds 360/step + 1
-        // columns. -180 and +180 are the same meridian, so Mun's sweep walked 85 of
-        // its points twice and scored them twice: the header said 85 x 181 and the
-        // results said 15385 lattice points against 15300 distinct ones (#1340).
+        // Columns must stop at ONE turn: -180 and +180 are the same meridian, so a
+        // +-180 window on a multiple-of-step anchor scores 85 of Mun's points
+        // twice -- 15385 walked against 15300 distinct (#1340).
         {
             const SurveyGrid wb = surveyGrid(false, 0.0, 0.0, 0.0, Rk);
             CHECK(wb.step == 2.0 && wb.rows == 85, "whole-body: 2 deg rows to 84 deg");
@@ -2356,17 +2316,9 @@ int main(int argc, char **argv) {
         if(logical.find("solar_system") != std::string::npos) {
             CHECK(sys.world_buildings.size() == kSolarSiteRows);
         }
-        // The fictional systems name a site fragment too (#226): 15 Kerbol sites
-        // (pad, KSC runway, polar pad, five more airstrips, three more pads,
-        // station, dock, Moho, Duna -- #1275's Kerbin half) and 1 Eerbon site.
-        // Exact counts so a fragment that stops loading is a failure, not a smaller
-        // pass. For THESE two systems the table is the whole list -- no shipped
-        // system authors pads inline since #1063, and #1133 put Kerbin's polar pad
-        // back INTO the table -- so the count is also the number of rows the pad
-        // selector offers on that world. The two
-        // hand-authored playgrounds (res/systems/lag_playground.json,
-        // res/systems/wind_playground.json) still add an inline pad of their own and
-        // are deliberately NOT in this loop: their counts would move with the tables.
+        // The fictional systems name a site fragment too (#226). EXACT counts: a
+        // fragment that stops loading must fail, not pass smaller. The two hand-
+        // authored playgrounds add an inline pad and stay OUT: counts move with tables.
         if(logical == "res/systems/ksp_system.json") {
             CHECK(sys.world_buildings.size() == 15);
         }

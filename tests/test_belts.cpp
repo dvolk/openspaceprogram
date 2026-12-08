@@ -224,12 +224,9 @@ int main() {
     }
 
     // --- the outer band sits at the edge of the planetary system ----------
-    // ksp_system's outermost rail is Eeloo (e 0.26, apo 113.6 Gm). Its band
-    // starts just inside that apoapsis, so Eeloo grazes the belt's inner edge
-    // the way Neptune sits on the shipped solar system's Kuiper inner edge with
-    // Pluto (e 0.25) dipping in. A band starting well inside the outermost
-    // orbit reads as that orbit's own neighbourhood, not as the far edge of the
-    // system -- which is what 72 Gm did, putting Eeloo's whole ellipse inside.
+    // The outermost rail (Eeloo, apo 113.6 Gm) must GRAZE the belt's inner edge,
+    // not sit inside a band starting well within the system -- a well-inside
+    // band reads as that orbit's neighbourhood, not the far edge.
     {
         const std::string path = "res/systems/ksp_system.json";
         const std::vector<BeltParams> belts = load_belts(path);

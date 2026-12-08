@@ -421,13 +421,8 @@ int main() {
         // tighter: the sim answers local g, not a constant.
         CHECK_NEAR(gain * kAuth, 125202.0, 200.0, "which is the k= --leg-log prints for it");
         // The damper takes the SAME factor, so c/k never moves. Scaling it sqrt(k)
-        // instead -- the reflex from c = 2 sqrt(k m) -- is what the comment in
-        // wheel.h refuses: on this branch omega pins at sqrt(g/ride) = 9.62 rad/s,
-        // mass-free, while the group rate carries the mass, so sqrt leaves zeta
-        // falling like 1/sqrt(mass). The skiff sits at
-        // 3000 / (2 sqrt(25000 * 219.37)) = 0.64; sqrt-scaling a 4 t hull lands at
-        // 0.26 -- 40% overshoot and ~2 s of heave ring at every touchdown, on exactly
-        // the hull this rule exists to rescue.
+        // -- the c = 2 sqrt(k m) reflex -- leaves zeta falling like 1/sqrt(mass):
+        // a 4 t hull lands at 0.26 vs the skiff's 0.64, ~40% overshoot per landing.
         const double massPer = heavyW / g / 3.0;
         CHECK_NEAR(cAuth * gain / (2.0 * std::sqrt(gain * kAuth * massPer)), 0.58, 0.01,
                    "linear scaling keeps the damping ratio near the skiff's");

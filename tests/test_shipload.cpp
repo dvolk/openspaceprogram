@@ -770,15 +770,8 @@ int main() {
     }
 
     // controlAxisParams: the pure axis -> (rig axis, target sign) selection (I1).
-    // The rig axis MUST equal the reaction wheel's axis for that control, and the
-    // target sign the wheel's torque sign on a positive stick (pitch -> -right,
-    // yaw -> -up, roll -> +nose). Pinning it here means a swap (about, targetSign)
-    // can't slip through -- and since #426 that swap is not only a wrong key feel:
-    // the row's degeneracy gate is projected on aboutAxis, so a swapped axis makes a
-    // live surface read as dead (or a dead one live) in the capability budget too.
-    // There is no stick field here any more (#426: one demanded torque, one solve,
-    // whichever plates lever it) and no force direction: the force follows the
-    // surface's own normal (#453).
+    // The rig axis MUST equal the reaction wheel's axis: since #426 the degeneracy
+    // gate projects on aboutAxis, so a swapped axis also mis-budgets live surfaces.
     {
         const ControlAxisParams pitch = controlAxisParams(ControlAxis::Pitch);
         CHECK(pitch.aboutAxis == 0);        // moment about RIGHT (wheel: -right)
@@ -1958,14 +1951,9 @@ int main() {
         CHECK(vnear(p.childPos + p.childRot * cn->pos, pp + rot * pt));   // coincide
         CHECK(vnear(p.childRot * cn->dir, -(rot * nrm)));                 // opposed
     }
-    // SURFACE ROLL on a sloped surface: referenced to the stack axes, not
-    // left to the shortest arc. The capsule is a truncated cone (r 1.0 @
-    // z=-1 -> 0.25 @ z=+1), so its flank normal tilts atan(0.375) up. The
-    // child's stack axis must stay parallel to the parent's, projected into
-    // the contact plane, at EVERY azimuth. The shortest arc instead twisted
-    // as much as 180 deg by the far side and flipped there (the holonomy of
-    // a closed lap on the sphere), which is what the player saw as the ghost
-    // rotating while sliding and flipping when panning around.
+    // SURFACE ROLL on a sloped surface: referenced to the STACK axes, not the
+    // shortest arc -- the arc twists up to 180 deg around a cone flank (the
+    // holonomy of a closed lap on the sphere), which read as ghost flip.
     {
         const PartDef *bar = cat.find("barometer");
         CHECK(bar != nullptr);
@@ -2122,15 +2110,9 @@ int main() {
         CHECK(near(glm::dot(b.childRot * glm::dvec3(0, 0, 1), glm::dvec3(1, 0, 0)), 0.0));
     }
 
-    // #1081: a docking port's SURFACE node is its bottom FLANGE (dir -Z, the
-    // bore axis), not the synthesized -X side node (the catalog loop above
-    // pins those nodes for every port def). attachSurface opposes the child
-    // NODE's dir to the contact normal, so a flank-mounted port points its
-    // BORE out of the hull instead of running tangent along it. The
-    // top/bottom STACK nodes stay unflagged: VAB stack snap skips surface
-    // nodes (vab.cpp), so flagging `bottom` itself instead of adding a
-    // coincident third node would have cost the port its axial stacking --
-    // the stack edge below re-checks that.
+    // #1081: a docking port's SURFACE node is its bottom FLANGE (bore axis), so
+    // a flank-mounted port points its BORE out of the hull. The STACK nodes stay
+    // unflagged: flagging `bottom` itself would cost the port its axial stacking.
     {
         const PartDef *tank = cat.find("tank_r1h3");
         const PartDef *port = cat.find("docking_port_r1");
@@ -2721,15 +2703,9 @@ int main() {
             CHECK(haveTo);
         }
     }
-    // --- partitionFuelGroups: the ONE flood the live ship, the staging snapshot
-    //     and the editor's loop check all call (#292). Pinned at the flood itself
-    //     -- group numbering (the fuel log keys its rows by it), walls joining no
-    //     group, and a wall that is also a tree junction: it must split its
-    //     children rather than merge them. Each adapter's own wall flag is
-    //     pinned where it is used: fuelLinkLoop below, the live ship's by the e2e
-    //     fuel cases, the staging snapshot's by test_staging_dv (which also owns
-    //     the staging numbers the e2e staging cases do NOT reach -- those drive
-    //     flight staging, a different walk).
+    // --- partitionFuelGroups: the ONE flood all three callers share (#292).
+    //     Pinned at the flood: group numbering (the fuel log keys by it), walls
+    //     join no group, a wall-junction SPLITS rather than merges its children.
     {
         // capsule | decoupler | tank | (two tanks under that tank)
         const std::vector<int> parent = { -1, 0, 1, 2, 2 };
@@ -2945,14 +2921,9 @@ int main() {
                 }
             }
         }
-        // C) a SWEEP, not two hand-picked contacts: congruence has to hold
-        //    for every contact geometry, including the AXIAL ones (a flat
-        //    cap or a nose tip, where the parent's axis has no component in
-        //    the contact plane and the up-reference falls to the contact's
-        //    own radial direction). A hand-picked sample misses exactly
-        //    those, and they are where a non-covariant reference breaks the
-        //    ring. Sweeps: 3 parent poses x 5 contacts x 2 child node
-        //    layouts x n=2..6.
+        // C) a SWEEP, not hand-picked contacts: congruence must hold for the
+        //    AXIAL geometries (flat cap, nose tip) where the up-reference falls
+        //    to the contact's own radial -- hand-picking misses exactly those.
         {
             const double PI = std::acos(-1.0);
             const glm::dvec3 P(0.5, -2.0, 1.0);

@@ -119,12 +119,8 @@ int main() {
     }
 
     // 7. EVEN sampling: two states on the SAME ellipse (different phase) must
-    // yield the same point set. This is the fix for the lopsided eccentric
-    // outline -- the grid is a fixed even set in eccentric anomaly, NOT
-    // time-measured-from-the-start-state (which would offset the grid by the
-    // ship's phase and starve periapsis). The orbit is equatorial, so
-    // in-plane angle -> radius is one-to-one: equal angle sets == equal
-    // point sets.
+    // yield the same point set. The grid is fixed in eccentric anomaly, NOT
+    // time-from-start-state, which would offset it by phase and starve periapsis.
     {
         const double a = 7.0e6, e = 0.6;
         const double rp = a * (1.0 - e);
@@ -286,13 +282,9 @@ int main() {
         check(even, "xfer-he: even-in-anomaly radii");
     }
 
-    // 10c. TRANSFER ARC (multi-revolution): a leg of 1.5 turns. The transfer
-    // planner PREFERS these -- the game's own --xfer-log line prints rev=1 for
-    // the cheapest Kerbin->Mun answer -- and the map draws the leg with this
-    // function, so a leg that sweeps 1.167 turns must LOOK like 1.167 turns.
-    // Unwrapping the arrival anomaly by one turn at most (#254) drew the same
-    // leg as its fraction: this 1.5-turn case came out as half a turn, a
-    // shortcut the ship was not taking, with "rev 1" printed beside it.
+    // 10c. TRANSFER ARC (multi-revolution): the planner PREFERS 1.5-turn legs
+    // (rev=1 in --xfer-log) and the map draws them here, so a 1.5-turn sweep
+    // must LOOK like 1.5 turns -- unwrapping by one turn at most (#254) drew half.
     {
         const double e = 0.5;
         const double peri = 7.0e6;

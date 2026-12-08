@@ -200,13 +200,9 @@ int main() {
 
     printf("\n=== FOV is clamped to the CLI/slider range ===\n");
     {
-        // One range everywhere: --fov validates [10,120] (cli.cpp), the Settings
-        // slider is [10,120], and settings_read clamps the file's value to the
-        // same. Camera's clamp is the last line of defence, and it matters
-        // because outside (0,180)deg tan(fov/2) goes negative: the projection's
-        // scale flips sign AND computeFrustumAngles' half-angle goes negative
-        // with it, so every patchCulled() test in the draw pass rejects and the
-        // world renders empty with nothing anywhere reporting an error.
+        // Camera's clamp is the last line of defence for the [10,120] range:
+        // outside (0,180)deg tan(fov/2) goes negative, the projection's scale
+        // flips, and the world renders empty with nothing reporting an error.
         Camera cam(glm::dvec3(0, 0, 0), 200.0f * deg, 16.0f / 9.0f, 1.0f, 1e13f);
         printf("fov 200deg -> %.1f deg, projection x-scale %.6f\n",
                glm::degrees(cam.fov), cam.projection[0][0]);

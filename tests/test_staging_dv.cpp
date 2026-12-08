@@ -317,18 +317,9 @@ static void test_zero_g() {
     CHECK_TRUE(rows[0].minTWR == 0.0 && rows[0].maxTWR == 0.0, "zero-g TWR is 0");
 }
 
-// Asparagus pair: outer booster feeds the core (fuel link outer -> core).
-// Both engines light at launch; the outer drop is on the same (highest)
-// stage. The outer tanks empty FIRST (they sit in the core engine's
-// furthest drain layer and also feed the outer engine), then the booster
-// drops, then the core keeps burning its own tank (stage 1 / final).
-//
-//   coreTank (stage 1) -- coreEng (stage 2)
-//   dec (stage 2) -- outerTank (stage 2) -- outerEng (stage 2)
-//   link: outerTank -> coreTank
-//
-// Both engines sit on stage 2 (the highest, so they fire together from
-// launch through the asparagus phase); the core tank is stage 1 (final).
+// Asparagus pair: outerTank feeds coreTank by link; both engines on the top
+// stage fire together at launch. The outer tank empties FIRST (furthest drain
+// layer of the core engine), then the booster drops, then the core burns on.
 static void test_asparagus() {
     Catalog cat;
     BuildShip bs;
@@ -340,15 +331,9 @@ static void test_asparagus() {
     addPart(bs, cat.engine(10, 0.5, 1000.0), "outEng", outTank, 2);
     addLink(bs, "outTank", "coreTank");   // outer feeds core (asparagus)
 
-    // wet: coreTank 150 + coreEng 10 + dec 5 + outTank 150 + outEng 10 = 325
-    // Both engines: T = 2000 N, mdot = 2 kg/s together.
-    // Drain layers of the core engine: [out], [core] -- outer first.
-    // Drain layers of the outer engine: [out] only.
-    // Combined they empty OUTER first at 2 kg/s. Outer has 100 kg fuel.
-    // Stage 2 (the booster stage) stops when outer is empty of drainable
-    // fuel: 100 kg burned in 50 s. Mass falls 325 -> 225 (both dry cores
-    // remain). Drop outer: 50 dry + 10 eng + 5 dec = 65. Remaining = 160.
-    // Stage 1 (final): core engine burns the core 100 kg. 160 -> 60.
+    // wet 325 kg; both engines burn 2 kg/s, the outer 100 kg drains first (50 s,
+    // 325 -> 225), the booster drops (65 kg: 50 dry + 10 eng + 5 dec) -> 160,
+    // then the core burns its 100 kg. The CHECKs below pin each of these.
     const double g = 10.0;
     const std::vector<StageRow> rows = computeStaging(bs, g);
     CHECK_TRUE(rows.size() == 2, "asparagus: two rows");

@@ -75,13 +75,9 @@ struct RunResult {
     bool bad;      // NaN/Inf
 };
 
-// The NEW law, per SUBSTEP (mirrors src/vehicle.cpp Vehicle::slewDemand +
-// Bullet's semi-implicit step): A = per-tick |domega| authority
-// (rad/s per tick), step = tick duration (s), x = signed error angle,
-// v = angular velocity (x increases with v). v_des points toward the
-// target at the braking rate sqrt(2*(A/step)*|x|), capped at |x|/(2h)
-// so a substep at that rate cannot cross the target; the per-substep
-// domega is bounded by A/n.
+// The NEW law, per SUBSTEP (mirrors Vehicle::slewDemand + Bullet's semi-implicit
+// step): v_des brakes at sqrt(2*(A/step)*|x|), capped at |x|/(2h) so a substep
+// cannot cross the target; the per-substep domega is bounded by A/n.
 static RunResult run_new(double A, double step, double x0, double v0,
                          int budget) {
     double x = x0, v = v0;
@@ -190,14 +186,9 @@ static double getDeltaV_formula(double ve, double dry, double fuel) {
 
 int main() {
     printf("== Slew: authority-bounded braking law ==\n");
-    // a = A*step/x0: the per-tick authority relative to the initial error
-    // (a = alpha*step^2/x0 with alpha = (the N m about the asked axis)/I). The standard
-    // ship this sweep imagines (I ~ 8444 kg m^2, 2000 N m of drum on the asked axis,
-    // alpha ~ 0.24 rad/s^2) sits at
-    // a ~ 6e-5..1.1e-3 at 1x warp and a ~ 0.11 at 10x warp (5 deg error);
-    // at 100x+ warp it is above the top of this sweep -- so the a = 0.5
-    // row is the stiff regime the per-tick form limit-cycles in (15 of
-    // these 216 checks failed before the per-substep law pinned above).
+    // a = A*step/x0: per-tick authority vs initial error. The standard ship
+    // (I ~ 8444 kg m^2, 2000 N m) sits at a ~ 6e-5..1.1e-3 at 1x, ~0.11 at 10x;
+    // the a = 0.5 row is the stiff regime the per-tick form limit-cycled.
     const double a_grid[] = {5e-6, 5e-5, 5e-4, 5e-3, 5e-2, 5e-1};
     const double step_grid[] = {0.02, 0.2, 2.0};   // 1x, 10x, 100x warp
     const double x0_grid[] = {5.0, 30.0, 90.0};    // deg

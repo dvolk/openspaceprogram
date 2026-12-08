@@ -592,6 +592,15 @@ here looks like.
 
 ## 4 · Re-derive, do not quote
 
+The scenarios test's Kerbin density literal (0.3435085 kg/m3 at 12 km over a 12 km sea) is
+`utils/atmo_profile.py`'s quadrature, sharing no code with atmo.h. It moved twice, both times the
+CHECK getting closer to the truth: #739, +1.4e-6, because the file authors US76's own 101,325 Pa
+rather than the rounded 1.225 kg/m3; #708, -1.2e-5, because the field the column is weighed in
+stopped being an authored 9.81 and became the 9.81078 Kerbin's own mass and radius give. The test
+reddens if the column is weighed at the MEAN radius instead of the field at the sphere the air
+starts on (#697) -- the datum sits 12 km out, so the field there is (600/612)^2 weaker and the
+column multiplies it: 52 % at the 85 km top.
+
 `utils/atmo_profile.py`, `utils/check_atmo_band.py` (runs on `make test`),
 `utils/make_solar_system.py --check`, `utils/gen_systems.py --check`,
 `utils/art/gen_parts.py --check --strict`, `make aero-faceprobe`, and `./osp` with `--info-log`,

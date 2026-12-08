@@ -491,13 +491,9 @@ int main() {
     }
 
     // --- #147: regular moons ride the parent's EQUATOR -------------------
-    // The fact sheets refer regular moons' inclination to the parent's
-    // equator (irregulars to the ecliptic); inertial.incl_ref == "equator"
-    // makes the loader compose the moon's orient UNDER the parent's
-    // rot-frame tilt. Sharpest case: Pluto's 119.5 deg obliquity puts its
-    // equator ~54 deg off its orbital plane, and Charon (incl ~0 to
-    // Pluto) must ride that equator. Poles are compared in the universe
-    // frame (root_orient), so parent/child frames mix safely.
+    // inertial.incl_ref == "equator": the loader composes the moon's orient
+    // UNDER the parent's rot-frame tilt (regular moons ride the parent's
+    // equator). Sharpest case: Charon (incl ~0 to Pluto) rides Pluto's 119.5 deg.
     auto orbit_pole = [](Frame *f) {
         return glm::normalize(f->root_orient * glm::dvec3(0.0, 1.0, 0.0));
     };

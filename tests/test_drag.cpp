@@ -1580,14 +1580,9 @@ static void test_neutral_point() {
         CHECK_REL(s.margin(), -60.0 / 72.0, 1e-6, "a tail AHEAD of the wings is a negative margin");
     }
 
-    // A surface ROLLED about the nose -- every shipped tailplane carries +-5 deg of
-    // this, which is the only mount tilt in the shipped catalog, and the one the skiff's
-    // numbers turn on. Two cosines land in the pitch slope and they are two different
-    // facts: the roll tilts the surface's own lift axis off ship-up (one cos), and only
-    // the part of the flow tilt that is about the surface's OWN span axis moves its
-    // angle of attack (the other). The lever is untouched -- a rolled wing still pushes
-    // where it is bolted. Shipped check: the skiff's 2 x 2 m2 tailplanes at 5 deg report
-    // 23.82 of their 24.0 m2/rad, and that is the entire 168.0 -> 167.82 residue.
+    // A surface ROLLED about the nose (shipped tailplanes carry +-5 deg): TWO cosines
+    // land in the pitch slope -- the lift axis tilts off ship-up, and only flow tilt
+    // about the surface's OWN span axis moves its AoA. The skiff pins the 0.18 residue.
     {
         const glm::dmat3 rolled = glm::mat3_cast(glm::angleAxis(glm::radians(30.0), nose));
         LiftSlopeSum s;
@@ -2839,12 +2834,9 @@ static void test_control_trim() {
 
 // --- Projected (silhouette) area of a body, from its convex-hull vertices.
 //
-// projectedArea(hullVerts, dir) is the area of the convex hull of the
-// projected vertices -- the body's silhouette facing dir. Pinned against
-// hand-computed values for a cube, a 32-gon prism (the "cylinder limit" the
-// tanks are built from), and a thin box (the wing: face-on = the planform,
-// edge-on = thickness * length). All vertex sets are built by hand -- no
-// Bullet, no mesh -- so the law is pinned independently of the extraction.
+// Pinned against hand-computed cube, 32-gon prism and thin-box values; all
+// vertex sets are built by hand (no Bullet, no mesh), so the law is pinned
+// independently of the extraction.
 
 static std::vector<glm::dvec3> cubeVerts() {
     // Side-2 cube, centred at the origin: 8 vertices.
@@ -2927,13 +2919,9 @@ static void test_projectedArea() {
     CHECK_REL(projectedArea(wing, glm::dvec3(0.0, 0.0, 1.0)), 0.2, 1e-9,
                "wing edge-on (z) == thickness * span (0.2)");
 
-    // A STACK of coaxial parts (a rocket: 3 boxes end-to-end along Z) is ONE
-    // body: its silhouette prograde is a single end face (2x2=4), not 3 end
-    // faces (the per-part sum would give 3x4=12 -- the stacking over-count
-    // this model removes). Side-on the stack's length adds up (2 * 9 = 18),
-    // which is correct for a long body seen from the side. This is why the
-    // drag AREA is computed over the ship's combined vertices, not summed
-    // per part (reports/projected-drag).
+    // A STACK of coaxial parts is ONE body: prograde silhouette is a single end
+    // face (4), not the per-part sum (12) -- this is why drag AREA comes from the
+    // ship's COMBINED vertices, not a per-part sum (reports/projected-drag).
     {
         std::vector<glm::dvec3> stack;
         for(int i = -1; i <= 1; i++) {          // 3 boxes, each 3 long, along Z
@@ -4048,13 +4036,9 @@ static void test_body_lift_kernel() {
     CHECK_NEAR(bodyLiftCdA(0.6, 1.0, 0.0), 0.0, 1e-12,
                "nothing visible (fully shielded): nothing lifts");
     CHECK_NEAR(bodyLiftCdA(0.0, 1.0, 4.0), 0.0, 1e-12, "no anchor authored: 0");
-    // Antisymmetric in cosA. A flow REVERSAL (the part travelling the other way)
-    // flips cosA and with it the bill's sign: the caller's ahat = axisW -
-    // uhat x cosA is INVARIANT under a reversal (it is the axis component
-    // perpendicular to the flow LINE), so the flipped bill is what moves the
-    // push to the other side. A MOUNT flip is the different mechanism: it flips
-    // cosA AND ahat together, leaving the force alone -- which is why authors
-    // touch cl's sign only. test_aerosweep pins the mount-flip half on a hull.
+    // Antisymmetric in cosA: a flow REVERSAL flips the bill's sign (ahat is
+    // invariant under it); a MOUNT flip flips cosA AND ahat, leaving the force
+    // alone -- authors touch cl's sign only. test_aerosweep pins the mount half.
     CHECK_REL(bodyLiftCdA(0.6, -0.7, 4.0), -bodyLiftCdA(0.6, 0.7, 4.0), 1e-12,
               "cosA flips the bill, and with it the push side");
     // Signed cl: a downforce anchor is the same kernel negated.

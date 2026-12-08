@@ -303,12 +303,9 @@ int main() {
     }
 
     // =========================================================================
-    // 11. Multi-revolution legs (#136). Co-orbital phasing: the target sits
-    //     60 deg AHEAD on the SAME circle and the ToF is one period, so the
-    //     0-revolution family has to throw the ship onto a huge slow ellipse
-    //     while the cheap answer is the phasing orbit that laps it once plus
-    //     60 deg. Pins: a band-1 leg exists, is far cheaper than any 0-rev
-    //     leg, is a real solution, and the planner picks it and says so.
+    // 11. Multi-revolution legs (#136): co-orbital phasing, target 60 deg ahead,
+    //     ToF one period -- the cheap answer laps once, so a band-1 leg must
+    //     exist, be far cheaper than any 0-rev leg, and be what the planner picks.
     // =========================================================================
     {
         const double r = 1.0e6;
@@ -350,12 +347,9 @@ int main() {
     }
 
     // =========================================================================
-    // 12. The cheap leg of an outer band sits hard against the band wall
-    //     (#136). Same co-orbital setup, only 10 deg apart, ToF = one period
-    //     plus those 10 deg: the answer is then the CIRCULAR ORBIT ITSELF,
-    //     lapped once, so dv_dep has to be ~0. Its root is 1.4% of the way
-    //     into band 1 -- inside the dead zone of a uniform 48-sample step,
-    //     where the first version of the band scan quoted 8.9 km/s instead.
+    // 12. The cheap leg of an outer band sits hard against the band wall (#136):
+    //     10 deg apart, ToF = one period plus those 10 deg, so the answer is the
+    //     CIRCULAR ORBIT lapped once and dv_dep ~ 0 -- 1.4% into band 1.
     // =========================================================================
     {
         const double r = 7.0e6;

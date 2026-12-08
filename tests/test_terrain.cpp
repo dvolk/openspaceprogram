@@ -73,15 +73,9 @@ static TerrainParams kerbin() {
     return t;
 }
 
-// The true (spherical) area of a patch quad on the UNIT sphere: the solid
-// angle of the four triangles fanned from the quad's centroid, each by
-// Van Oosterom-Strackee. sqrt(area) is the patch's real linear size, which
-// is what a LOD size measure has to track -- the midpoint subdivision makes
-// same-depth patches differ in area by up to ~1.8x, so a measure can only be
-// judged against the area, not against its siblings.
-// DOUBLE throughout: at max_depth the corners are ~5e-4 apart, where the
-// float32 cross product in `num` has lost most of its digits and the area
-// comes out noise (which reads as a size-measure spread that isn't there).
+// The true (spherical) area of a patch quad on the UNIT sphere (Van
+// Oosterom-Strackee fan from the centroid). DOUBLE throughout: at max_depth
+// the corners are ~5e-4 apart and a float32 cross product is noise.
 static double sphericalArea(const glm::vec3 q[4]) {
     const glm::dvec3 p0(q[0]), p1(q[1]), p2(q[2]), p3(q[3]);
     const glm::dvec3 c = glm::normalize(p0 + p1 + p2 + p3);
@@ -471,17 +465,9 @@ int main() {
               "clouds: deterministic");
     }
 
-    // 10. The LOD's projected-pixel measure, pinned against the projection
-    //     matrix the renderer actually builds (camera.cpp's reverse-Z
-    //     perspective). A `size`-metre object square-on at `dist` metres must
-    //     cover exactly lodPxWidth(size, dist, lodPxPerRad(vh, fov)) pixels --
-    //     horizontally AND vertically (a square patch subtends the same angle
-    //     both ways, so the window aspect cancels), and across the FOV range
-    //     the in-game slider sweeps. The old measure divided the VERTICAL
-    //     pixel count by the HORIZONTAL fov, rescaling the whole budget by
-    //     2*tan(fov/2)/fov_h: 0.65..1.38 over fov 45..120 deg at 16:9, i.e.
-    //     --terrain-px 512 behaved like ~710 px and changed meaning with the
-    //     window shape.
+    // 10. The LOD's projected-pixel measure, against camera.cpp's actual projection:
+    //     a size-m object square-on at dist covers exactly lodPxWidth pixels, both
+    //     axes, across the FOV range. The old measure rescaled 0.65..1.38 over fov.
     {
         const double dist = 5000.0, size = 1000.0;
         bool ok = true;
@@ -528,14 +514,9 @@ int main() {
               "lod px: wider fov -> fewer px per rad (tan, not linear)");
     }
 
-    // 11. The LOD's SIZE measure. patchWidthUnit must track the patch's true
-    //     linear size (sqrt of its spherical area) to within a few percent at
-    //     every depth, and be symmetric in the corner labelling. One edge
-    //     chord -- what width_m used to be -- is neither: the four children of
-    //     one parent measured 0.606/0.765/0.765/0.606 (26% apart) despite
-    //     having IDENTICAL areas, so two of them subdivided a whole level
-    //     later than their brothers. That is the "one coarse patch inside a
-    //     detailed square" sighting.
+    // 11. The LOD's SIZE measure: patchWidthUnit must track sqrt(spherical area) to
+    //     a few percent at every depth, symmetric in corner labelling. An edge chord
+    //     is neither: equal-area siblings measured 26% apart -- a coarse patch, a late one.
     {
         // The four children of the root face: equal area, unequal v0-v3.
         glm::vec3 quad[4][4];
@@ -620,13 +601,9 @@ int main() {
         check(halves, "lod size: one subdivision halves the measure below the root");
     }
 
-    // 12. The LOD's camera position must be in BODY-FIXED axes. `transform`
-    //     is body-fixed -> render frame and carries the body's spin, so
-    //     subtracting only its translation compares a render-frame camera
-    //     against body-fixed patch corners -- for a body seen from an
-    //     inertial render frame that measures the distance to a phantom
-    //     camera rotated away by the spin (up to 2*|p|: the detail lands at
-    //     the wrong longitude, and the ground under you stays coarse).
+    // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
+    //     carries the body's spin, so subtracting only its translation measures
+    //     distance to a phantom camera rotated away by the spin (up to 2*|p|).
     {
         // The local body seen from an INERTIAL render frame (any ship above
         // the rotating frame's SOI): transform is the pure spin, no

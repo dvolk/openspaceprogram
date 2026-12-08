@@ -541,13 +541,9 @@ int main() {
     }
 
     printf("== stasis identity vs frame rotation ==\n");
-    // A point FIXED in the rotating frame (v = 0) drifts through root space
-    // at  R * stasis(pos)  (plus the frame origin's velocity, which is
-    // constant here). This links the rotate(ang, Y) convention in
-    // UpdateOrbitRails to the sign of GetStasisVelocity; the velocity
-    // transforms (Vehicle::moveToFrame, render.cpp, tick.cpp, docktest.cpp)
-    // rely on  v_root = R*(v + stasis(p)) + V,
-    // so this identity is what makes frame switching state-preserving.
+    // A point FIXED in the rotating frame (v = 0) drifts through root space at
+    // R * stasis(pos): this ties the rotate(ang, Y) convention in UpdateOrbitRails
+    // to GetStasisVelocity's sign, which every velocity transform relies on.
     {
         Frame *N = eerbon_rot;
         const glm::dvec3 p(0.3, 0.4, 1.1); // a point fixed in N
@@ -576,12 +572,9 @@ int main() {
     CHECK_TRUE(eerbon_rot->getNonRotFrame() == eerbon, "eerbon_rot.getNonRotFrame() == parent");
 
     // ---- body draw transform (issue #27) ----
-    // render.cpp draws each body with GetBodyDrawTransform(rf). The rotation
-    // half must be getRotFrame()->GetOrientRelTo(rf), never bare
-    // getRotFrame()->orient (parent-relative only). Standing on a spinning
-    // body (rf = eerbon_rot) and drawing the moon is the repro: the old
-    // formula left the moon un-rotated by the local spin, so its surface
-    // drifted once per local day while the sky position stayed correct.
+    // The rotation half must be GetOrientRelTo(rf), never bare ->orient
+    // (parent-relative only): standing on a spinning body, the old formula left
+    // the moon un-rotated by the local spin, drifting its surface once per day.
     printf("== body draw transform (issue #27) ==\n");
     {
         // Landed: rf is the local body's spinning rot frame.
@@ -802,14 +795,9 @@ int main() {
 
     {
         printf("== #946: state read in the body's SPIN frame ==\n");
-        // The surface readout's leg: a hull's trajectory lives in the body's
-        // INERTIAL node (on rails, or parked while the pad is modelled there),
-        // and the horizon-speed readout asks for it in the body's ROTATING node.
-        // Dropping the new frame's stasis left that figure at the INERTIAL speed
-        // -- 183 m/s of Kerbin's own spin too high for a hull standing still on
-        // the ground, and the readout jumped by exactly that when the ship came
-        // off the rails. eerbon's spin is 0.001 rad/s at a 100 km radius, so the
-        // co-rotation this leg must remove is 100 m/s.
+        // The surface readout's leg: the hull's trajectory lives in the INERTIAL
+        // node; the readout asks for it in the ROTATING node. Drop the new frame's
+        // stasis and a grounded hull reads 100 m/s (spin 0.001 rad/s at 100 km) high.
         Frame *iner = eerbon;
         Frame *spin = eerbon_rot;
         const double w = spin->rot_ang_speed;

@@ -43,12 +43,9 @@ int main() {
     }
 
     // =========================================================================
-    // 2. Hohmann reference: phase the target so that at (t_dep = 0,
-    //    tof = T_hoh) it is at the anti-point, making that cell the
-    //    analytic Hohmann transfer. Sweeping both axes must recover the
-    //    Hohmann dv (departure burn only) up to grid discretization.
-    //    dv1_hoh is the global min for a circular->circular transfer, so
-    //    porkchop min >= dv1_hoh and close to it.
+    // 2. Hohmann reference: phase the target so the (t_dep = 0, tof = T_hoh)
+    //    cell IS the analytic Hohmann. Sweeping both axes must recover the
+    //    Hohmann dv up to grid discretization, and min >= dv1_hoh, close to it.
     // =========================================================================
     {
         const double r1 = 1.0e6, r2 = 2.0e6;

@@ -342,14 +342,9 @@ int main() {
                         * (velWorld + c.bodyFrame->root_vel - frame->root_vel)
                         - frame->GetStasisVelocity(target);
 
-        // (a) Stasis round-trip: reconstruct the INERTIAL velocity with the
-        //     frame-dynamics relation  v_root = R*(v + stasis(p)) + V
-        //     (verified against the rotate(-ang) frame motion; see frame.h).
-        //     It must equal the home body's velocity plus the intended
-        //     relative orbital velocity. (Comparing against velWorld alone
-        //     would be circular; the V term is what ties it to real inertial
-        //     motion, and it is nonzero now that bodies orbit on Kepler
-        //     rails.)
+        // (a) Stasis round-trip: v_root = R*(v + stasis(p)) + V must equal the
+        //     home body's velocity plus the intended orbital velocity. Against
+        //     velWorld alone that check would be circular; the V term ties it.
         glm::dvec3 implied = frame->root_orient * (vel + frame->GetStasisVelocity(target))
                            + frame->root_vel;
         glm::dvec3 intended = c.bodyFrame->root_vel + velWorld;
@@ -415,13 +410,9 @@ int main() {
             CHECK_TRUE(dist > child->soi - 10000.0, buf);
         }
 
-        // (c) Prograde orientation as spawn_vehicle places it: faceAlong
-        //     builds a ROOT-frame attitude (velWorld is root-frame), then
-        //     placeShipAtCom takes the attitude in the resolved frame's
-        //     axes -- so spawn_vehicle uses
-        //     transpose(root_orient) * faceAlong(velWorld). The nose in
-        //     WORLD must stay along vhat even when root_orient carries
-        //     axial tilt (eerbon_rot's initial_orient above).
+        // (c) Prograde orientation as spawn_vehicle places it: faceAlong is a
+        //     ROOT-frame attitude, so it goes in as transpose(root_orient) * it;
+        //     the nose in WORLD stays along vhat even under axial tilt.
         glm::dmat3 orient = glm::transpose(frame->root_orient) * faceAlong(vhat);
         glm::dvec3 nose_world = frame->root_orient * (orient * glm::dvec3(0, 0, 1));
         snprintf(buf, sizeof buf, "%s: nose along prograde", c.desc);
@@ -499,12 +490,9 @@ int main() {
     }
 
     // -----------------------------------------------------------------
-    // Frame switching (GetVelocityRelTo + moveToFrame in src/main.cpp):
-    // switching frames must preserve the ship's inertial state EXACTLY —
-    // this is what used to be broken (the new frame's stasis term had the
-    // wrong sign, injecting ~2*stasis of delta-v at every inertial<->rot
-    // SOI crossing and visibly reshaping the orbit).
-    // These replicate the exact main.cpp formulas.
+    // Frame switching (GetVelocityRelTo + moveToFrame, main.cpp): switching
+    // frames must preserve inertial state EXACTLY -- a wrong-signed stasis term
+    // used to inject ~2*stasis of dv at every SOI crossing. Exact formulas.
     auto inertial_vel = [](Frame *F, const glm::dvec3 &p, const glm::dvec3 &v) {
         return F->root_orient * (v + F->GetStasisVelocity(p)) + F->root_vel;
     };
@@ -555,17 +543,9 @@ int main() {
     }
 
     // -----------------------------------------------------------------
-    // Fictitious forces (Frame::GetFictitiousAccel):
-    //
-    // The game integrates ships in whatever frame they are currently in.
-    // In the inertial frame that is pure Kepler.  In a ROTATING frame the
-    // integration must additionally include the Coriolis and centrifugal
-    // terms, otherwise the ship's true (inertial) trajectory is perturbed
-    // for as long as it stays there — every crossing into a rotating frame
-    // visibly reshaped the orbit (the "ApA 2699 -> 1664 -> 2836" bounce).
-    // This test: the same initial INERTIAL state, integrated for 300 s
-    // either in the inertial frame (pure Kepler) or in the rotating frame
-    // (Kepler + fictitious), must end at the same inertial state.
+    // Fictitious forces (GetFictitiousAccel): one initial INERTIAL state, 300 s
+    // pure-Kepler vs Kepler+fictitious in the rotating frame, must end at the
+    // SAME inertial state -- without the terms crossings reshape the orbit.
     {
         Frame *F = eerbon;      // inertial
         Frame *N = eerbon_rot;  // rotating, same origin

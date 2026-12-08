@@ -253,13 +253,9 @@ static void test_solve_is_stale() {
     // The ToF knobs: auto <-> pinned, and a pinned ToF the slider moved.
     CHECK(solve_is_stale(s, sel, fakeV(1), false, 3.0, 101));
     CHECK(solve_is_stale(s, sel, fakeV(1), true, 3.5, 101));
-    // Below the tolerance is NOT a re-solve: the term exists so a ToF that some
-    // caller re-derives in double cannot throw the plan away every frame. Note
-    // what it is NOT: the window holds a float, so an untouched slider echoes the
-    // stamped value bit for bit and a moved one shifts by ~1e-7 at least -- in
-    // play this term never fires on its own. (And a NaN would read as "unchanged"
-    // through it; neither ToF writer can produce one, both take log10 of a valid
-    // solution's ToF.)
+    // Below the tolerance is NOT a re-solve: a ToF re-derived in double cannot
+    // throw the plan away every frame. In play it never fires -- the window holds
+    // a float, moved values shift ~1e-7. NaN can't reach it (both writers log10).
     CHECK(!solve_is_stale(s, sel, fakeV(1), true, 3.0 + 1e-13, 129));
     // What this binary CANNOT pin: that update() passes the LIVE hull rather than
     // the stamp. That wiring is what e2e transfer-plan-follows-the-active-ship

@@ -801,13 +801,9 @@ int main() {
         CHECK_NEAR(v.x, -vp, 1e-12 * vp);
         CHECK_NEAR(v.z, 0.0, 1e-12 * vp);
 
-        // Round trip through the eccentricity vector (#172): the angles are
-        // physical, so the recovered periapsis rail LONGITUDE atan2(-ev.z, ev.x)
-        // must equal the authored arg_peri and the body must sit at longitude
-        // arg_peri + true_anomaly. Only those two discriminate a mirrored
-        // radial term (|e_vec|, radius and energy are sign-invariant); negating
-        // it puts periapsis at arg_peri + 2*true_anomaly, -125.7 deg off for
-        // Gilly. wrap() keeps |ap| > pi (Eeloo) / |nu0| > pi (Enceladus) legal.
+        // Round trip through the eccentricity vector (#172): the recovered
+        // periapsis rail longitude must equal the authored arg_peri. Only that
+        // discriminates a mirrored radial term; wrap() keeps |ap| > pi legal.
         {
             struct RailPair { double e, ap, nu; };
             const RailPair cases[] = {

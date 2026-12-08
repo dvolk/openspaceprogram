@@ -1342,24 +1342,9 @@ static void check_raised_sea() {
                wet_cut - dry_cut, dry_cut, wet_cut);
         g_failures++;
     }
-    // The air must be weighed in the field AT the sphere it starts on (#697). This
-    // datum sits 12 km further out than any shipped world's, so the field its air is
-    // weighed in is (600000/612000)^2 weaker than the one at the mean radius -- 4.0 %
-    // on g -- and
-    // the column MULTIPLIES that: 6.5 % on the density 12 km up, 52 % at the 85 km
-    // top (q there 142 Pa rather than 94).
-    // Weighing the column at the mean radius instead is the mutation; the literal below
-    // is what
-    // utils/atmo_profile.py integrates by quadrature, sharing no code with atmo.h.
-    // It moved in #739 by +1.4e-6 (0.3435505 -> 0.3435510): the file now authors
-    // US76's own 101,325 Pa rather than that standard's rounded 1.225 kg/m3. For a
-    // LAYER body the datum density contains no g at all (rho0 = p0 M / (R T0)); the
-    // datum g only weighs the integration UP to 12 km, which is what this row is about.
-    // It moved again in #708, down 1.2e-5 (0.3435510 -> 0.3435085), because the field
-    // it is weighed in stopped being an authored 9.81 and became the 9.81078 that
-    // Kerbin's own mass and radius give -- the same agreement #689's 2 % guard used to
-    // refuse to break, now stated once in the file instead of twice.
-    // utils/atmo_profile.py agrees on the new number, which is the check working.
+    // The air is weighed in the field AT the sphere it starts on, never the mean
+    // radius -- that is the mutation this row reddens (#697). The literal is
+    // utils/atmo_profile.py's quadrature; its history: docs/aero.md section 4.
     const DragAtmosphere wda = dragAtm(b->surface.atmosphere, *b);
     const double rho12 = airDensity(wda, 12000.0);
     if(!(std::fabs(rho12 / 0.3435085 - 1.0) < 1e-6)) {
