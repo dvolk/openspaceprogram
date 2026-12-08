@@ -457,31 +457,18 @@ float ComputeTerrainShadow(TerrainBody *planet, const Frame *posFrame,
     const glm::dvec3 center = planet->frame->root_pos;
     const glm::dvec3 d = pos - center; // center -> point
 
-    // Cheap reject: the ray misses the (mean-sea datum + max relief) sphere.
-    // max_height is relief ABOVE sea level, so the datum is part of it (#406).
-    const double R = planet->seaLevelRadius() + (double)planet->surface.max_height;
-    const double b = glm::dot(d, dir);
-    const double c = glm::dot(d, d) - R * R;
-    const double disc = b * b - c;
-    // !(disc > 0), not disc <= 0: a NaN disc (coincident or NaN sun) slips past a
-    // <= test into the (int)clamp below -- UB, and at -O2 gcc lets the march loop
-    // run anyway on a count that prints INT_MIN (#1480). Fail lit, as above.
-    if (!(disc > 0.0)) { return 1.0f; }
-
-    // The forward part of the chord is where terrain could occlude the sun.
-    const double s = std::sqrt(disc);
-    double t0 = -b - s;
-    const double t1 = -b + s;
-    if (t0 < 0.0) { t0 = 0.0; }
-    if (t0 >= t1) { return 1.0f; }
+    /* Cheap reject: the ray misses the (mean-sea datum + relief) sphere. The datum is part
+       of it (#406), and the relief is reliefBound() -- surface.max_height is the 1.0 default
+       until BuildRootGeoms lands, which makes the sphere kilometres too small (#1478). */
+    const double R = planet->seaLevelRadius() + planet->reliefBound();
+    const ShadowChord ch = shadowChord(d, dir, R);
+    if(!ch.march) { return 1.0f; }
 
     // March the chord against the height function (in the planet's ROTATING
     // frame -- convert each sample there).
-    const int steps = (int)glm::clamp((t1 - t0) / 100.0, 8.0, 128.0);
-    const double dt = (t1 - t0) / steps;
     const glm::dmat3 toLocal = glm::transpose(planet->frame->getRotFrame()->root_orient);
-    for (int i = 0; i < steps; i++) {
-        const glm::dvec3 q = pos + (t0 + (i + 0.5) * dt) * dir;
+    for (int i = 0; i < ch.steps; i++) {
+        const glm::dvec3 q = pos + (ch.t0 + (i + 0.5) * ch.dt) * dir;
         const glm::dvec3 ql = toLocal * (q - center);
         const double r = glm::length(ql);
         if (r < 1.0) { continue; } // degenerate sample at the center

@@ -448,6 +448,36 @@ struct Surface {
     }
 };
 
+/* Where a ray from a point towards the star could meet a body's solid sphere, and how
+   coarsely the shadow march samples that span. Pure, so the march's degenerate answers can
+   be pinned without a body draw (#1482); a miss answers march=false and the caller fails LIT. */
+struct ShadowChord {
+    bool march;      // false: nothing along this ray can occlude the star
+    double t0, t1;   // [m] along dir: the forward part of the chord
+    int steps;       // terrain samples across it
+    double dt;       // [m] between samples
+};
+
+/* `R` is the datum sphere, so it wants sea-level radius PLUS relief; and the relief wants
+   TerrainBody::reliefBound(), never surface.max_height alone: that field is its 1.0 default
+   until BuildRootGeoms lands, and the sphere is then kilometres too small. */
+inline ShadowChord shadowChord(const glm::dvec3 &d, const glm::dvec3 &dir, double R) {
+    const double b = glm::dot(d, dir);
+    const double c = glm::dot(d, d) - R * R;
+    const double disc = b * b - c;
+    /* !(disc > 0), not disc <= 0: a NaN disc (a coincident point, or a NaN star) slips past
+       a <= test and into the int cast below, where gcc at -O2 runs the march on a count that
+       prints INT_MIN (#1480). Fail lit, as every other guard on this path does. */
+    if(!(disc > 0.0)) { return {false, 0.0, 0.0, 0, 0.0}; }
+    const double s = std::sqrt(disc);
+    double t0 = -b - s;
+    const double t1 = -b + s;
+    if(t0 < 0.0) { t0 = 0.0; }   // inside the sphere: the march starts at the point itself
+    if(t0 >= t1) { return {false, t0, t1, 0, 0.0}; }
+    const int steps = (int)glm::clamp((t1 - t0) / 100.0, 8.0, 128.0);
+    return {true, t0, t1, steps, (t1 - t0) / (double)steps};
+}
+
 /* Cloud deck coverage: a port of the deck shader's FBM (value noise, 4 octaves).
    DIRECTION ONLY, so the equirectangular bake has no seam. */
 inline float cloudFract(float x) { return x - std::floor(x); }

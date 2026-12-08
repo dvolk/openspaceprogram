@@ -276,11 +276,14 @@ static void drawGuidanceWindow(Game &g) {
                        "apoapsis is past this body's sky (SoI "
                        + std::string(fmt_dist(b->frame->soi, v, sizeof v))
                        + " from the centre)");
-                const double floor_asl = (double)b->surface.max_height
-                                       + kGuidanceTerrainMargin;
+                /* reliefBound(), not surface.max_height: a deferred body answers 1.0 m
+                   until the heavy phase lands, and this refusal QUOTES the figure -- 1 m
+                   green-lights a periapsis through a mountain (#1478). */
+                const double relief = b->reliefBound();
+                const double floor_asl = relief + kGuidanceTerrainMargin;
                 refuse(ask.peri_asl < floor_asl,
                        "periapsis is in the terrain: highest terrain here is "
-                       + std::string(fmt_dist((double)b->surface.max_height, v, sizeof v))
+                       + std::string(fmt_dist(relief, v, sizeof v))
                        + ", so ask above " + std::string(fmt_dist(floor_asl, w, sizeof w)));
                 refuse(dv < need, "not enough delta-v for this ask");
             }

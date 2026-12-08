@@ -1065,6 +1065,44 @@ int main() {
               "a banded gas giant has no peak to hide a deck under");
     }
 
+    /* shadowChord() (#1482): the shadow march's sphere test, its chord and its sample
+       count, pinned outside the body draw that owns them. Every degenerate answer fails
+       LIT, and the R the caller passes is what decides them. */
+    {
+        const double R = 600000.0;
+        check(!shadowChord(glm::dvec3(0.0, 601000.0, 0.0),
+                           glm::dvec3(0.0, 1.0, 0.0), R).march,
+              "a star at the point's own zenith marches nothing");
+        check(!shadowChord(glm::dvec3(0.0, 700000.0, 0.0),
+                           glm::dvec3(1.0, 0.0, 0.0), R).march,
+              "a ray clear of the sphere marches nothing");
+        ShadowChord thru = shadowChord(glm::dvec3(0.0, 601000.0, 0.0),
+                                       glm::dvec3(0.0, -1.0, 0.0), R);
+        check(thru.march && thru.steps == 128, "a 1.2 Mm chord caps at 128 samples");
+        check(thru.dt == 1200000.0 / 128.0, "dt spans the chord exactly");
+        check(shadowChord(glm::dvec3(0.0, 10.0, 0.0),
+                          glm::normalize(glm::dvec3(1.0, -0.05, 0.0)), 10.0).steps == 8,
+              "a short chord still takes its 8 samples");
+        ShadowChord ctr = shadowChord(glm::dvec3(0.0), glm::dvec3(0.0, 1.0, 0.0), R);
+        check(ctr.march && ctr.t0 == 0.0, "inside the sphere the chord starts at the point");
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        check(!shadowChord(glm::dvec3(0.0, 601000.0, 0.0),
+                           glm::dvec3(nan, nan, nan), R).march,
+              "a NaN sun direction marches nothing (#1480)");
+        check(!shadowChord(glm::dvec3(nan, nan, nan),
+                           glm::dvec3(0.0, -1.0, 0.0), R).march,
+              "a NaN point marches nothing (#1480)");
+        /* One grazing ray, two spheres: the 1.0 default a deferred body answers before
+           BuildRootGeoms lands rejects it, its authored peak marches it. That is a pad
+           reading sunlit through a mountain (#1478) -- so the caller asks reliefBound(). */
+        const glm::dvec3 d(0.0, 601000.0, 0.0);
+        const glm::dvec3 grazing = glm::normalize(glm::dvec3(1.0, 0.001, 0.0));
+        check(!shadowChord(d, grazing, 600001.0).march,
+              "the 1.0 m default sphere rejects a ray real relief would march");
+        ShadowChord relief = shadowChord(d, grazing, 603000.0);
+        check(relief.march && relief.steps == 128, "the authored sphere marches that ray");
+    }
+
     /* The octave cap (terragen.h kMaxTerrainOctaves): refused by the loader, and
        truncated here so a hand-built Surface cannot overrun the sampler's octave
        store. Octave ~90 runs at noise scale 2^91, which the float simplex answers with
