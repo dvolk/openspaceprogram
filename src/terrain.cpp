@@ -168,6 +168,10 @@ void StaticBuilding::tickFrame(double time) {
 float StaticBuilding::sunShadow() {
     assert(parent != nullptr && parent->frame != nullptr
            && "a pad with no body has no sun to be lit by");
+    // A deferred body's terrain attaches frames after its pads exist (the heavy
+    // phase is split in main.cpp), so max_height can still be the default 1.0:
+    // the reject is km too small and the cache would bank that verdict (#1478).
+    if(!parent->ready) { shadowKnown = false; return 1.0f; }
     if(sun == nullptr || sun == parent) {
         shadowKnown = false;   // the march already answers "lit" for both; ask every time
         return ComputeTerrainShadow(parent, poseFrame(), posePos, sun);
