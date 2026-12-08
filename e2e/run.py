@@ -4115,6 +4115,7 @@ PEAK_LOAD = 0.0
 FOREIGN_PREV = {}
 FOREIGN_WALL = 0.0
 PEAK_FOREIGN = ("", 0.0)   # busiest process that is not ours, [% of one core]
+RERUN_DONE = False         # this sweep already re-ran its reds alone (#1475)
 
 
 def sample_foreign_cpu():
@@ -4194,10 +4195,60 @@ def load_note(jobs, failed):
         # windows, and a process can spike for one of them and idle through the rest.
         who = (" (peak sample outside e2e: %s at ~%.0f%% of a core)"
                % PEAK_FOREIGN)
-    return ("%d failure(s) with %d worker(s) on %d core(s), load avg peaked at %.1f%s: "
-            "wall-clock-scheduled cases can redden on a loaded box for reasons the tree "
-            "does not have, so re-run a name at --jobs 1 before chasing it (#1475)"
-            % (failed, jobs, cores, PEAK_LOAD, who))
+    advice = ("wall-clock-scheduled cases can redden on a loaded box for reasons the tree "
+              "does not have, so re-run a name at --jobs 1 before chasing it (#1475)")
+    if RERUN_DONE:
+        advice = ("wall-clock-scheduled cases can redden on a loaded box for reasons the tree "
+                  "does not have; every red has already been re-run alone, below (#1475)")
+    return ("%d failure(s) with %d worker(s) on %d core(s), load avg peaked at %.1f%s: %s"
+            % (failed, jobs, cores, PEAK_LOAD, who, advice))
+
+
+SERIAL_RERUN_CAP = 12
+
+
+def should_rerun_reds(jobs, peak_load, failed):
+    """Whether a parallel sweep re-runs its reds alone (#1475). Not gated on load: the
+    re-run is an experiment rather than a claim, and its only cost is the cap below. The
+    load figure drives the note's WORDING, which is where a claim actually lives."""
+    return failed > 0 and jobs > 1
+
+
+def rerun_reds_serially(results, case_files):
+    """Run each red alone and report which ones the tree actually has (#1475). Reports only:
+    green alone is a case measuring its machine (#1483), not a pass. Capped so a broken tree
+    does not pay for a second serial sweep."""
+    paths = {}
+    for p in case_files:
+        paths.setdefault(os.path.splitext(os.path.basename(p))[0], p)
+    green, red, unchecked = [], [], []
+    for r in results:
+        if verdict_state(r[2], r[6]) != "fail":
+            continue
+        path = paths.get(r[0])
+        if path is None or len(green) + len(red) >= SERIAL_RERUN_CAP:
+            unchecked.append(r[1])
+            continue
+        again = run_one(path)
+        (green if verdict_state(again[2], again[6]) != "fail" else red).append(r[1])
+    return green, red, unchecked
+
+
+def rerun_note(green, red, unchecked):
+    """Which reds survive being run alone, and which the cap left unexamined -- an unchecked
+    red must not read as a passing one (#1475)."""
+    if not (green or red or unchecked):
+        return None
+    out = ["#1475: reds re-run at --jobs 1 -- %d green, %d still red" % (len(green), len(red))]
+    if green:
+        out.append("  green alone (box-shaped; the case still presses on wall clock, #1483): "
+                   + ", ".join(green))
+    if red:
+        out.append("  red alone (tree-shaped; chase these): " + ", ".join(red))
+    if unchecked:
+        out.append("  NOT re-checked, over the %d cap: " % SERIAL_RERUN_CAP
+                   + ", ".join(unchecked))
+    return "\n".join(out)
 
 
 def format_summary(results, jobs=None):
@@ -4581,6 +4632,28 @@ def self_test():
         fails.append("a load note named a neighbour the sampler never saw (#1475)")
     PEAK_LOAD = 0.0
     PEAK_FOREIGN = ("", 0.0)
+    # #1475: a parallel sweep re-runs its own reds now. Pins the gate and the report, keeping
+    # green / still-red / never-checked distinct; the re-run itself needs real games, so it
+    # stays out of this self-test.
+    if should_rerun_reds(1, 99.0, 3) or should_rerun_reds(6, 99.0, 0):
+        fails.append("the serial re-run gate fired where a red needs no second opinion")
+    if not should_rerun_reds(6, 2.0, 3) or not should_rerun_reds(6, usable_cores() + 8.0, 3):
+        fails.append("the serial re-run gate stopped being the experiment it is: a parallel "
+                     "sweep owes its reds a serial try busy box or not (#1475)")
+    blk = rerun_note(["green-one"], ["red-one"], ["skipped-one"])
+    if ("1 green" not in blk or "1 still red" not in blk or "NOT re-checked" not in blk
+            or "skipped-one" not in blk):
+        fails.append("the serial re-run block lost a bucket or a name: %r" % (blk,))
+    if rerun_note([], [], []) is not None:
+        fails.append("the serial re-run block printed for a sweep with nothing to re-run")
+    PEAK_LOAD = max(cores + 7.5, 23.5)
+    global RERUN_DONE
+    RERUN_DONE = True
+    if "already been re-run" not in format_summary([_row(True, ""), _row(False, "")],
+                                                   jobs=cores + 8):
+        fails.append("the load note told the reader to re-run a sweep that just did (#1475)")
+    RERUN_DONE = False
+    PEAK_LOAD = 0.0
     # --pin-steps (#1475): the arithmetic that puts a wall-clock case on the game's
     # deterministic tick clock, and the cases it must refuse rather than resize.
     if pin_steps(["--timeout", "12", "--time-accel", "5",
@@ -5524,7 +5597,9 @@ def self_test():
           "loaded one names a process outside e2e only when that process used more than "
           "a core -- not the load itself, since osp runs 19 threads and 6 workers can "
           "put 26 on load on a 16-core box (#1475); the sampler behind that name is "
-          "proven on a spinning child process")
+          "proven on a spinning child process, and a parallel sweep's reds get an automatic "
+          "serial re-run whose gate stays shut on a serial sweep and with nothing red, while "
+          "its report keeps green, still-red and never-re-checked as three different answers")
     return 0
 
 
@@ -5579,7 +5654,7 @@ def main():
         parser.error("--jobs must be >= 1")
     if args.limit is not None and args.limit <= 0:
         parser.error("--limit must be > 0")
-    global GAME, LIMIT, SHOW_CMD, PIN_STEPS
+    global GAME, LIMIT, SHOW_CMD, PIN_STEPS, RERUN_DONE
     GAME = args.game
     LIMIT = args.limit
     SHOW_CMD = args.show_cmd
@@ -5659,10 +5734,19 @@ def main():
         print("warning: run artifacts not saved: %s" % e, file=sys.stderr)
         run_dir = history = None
 
+    # Decide the serial re-runs BEFORE printing: the load note has to know they happened,
+    # and the box is quietest right after the sweep. Printing waits for the summary.
+    rerun = None
+    if should_rerun_reds(args.jobs, PEAK_LOAD, verdict_counts(results)[2]):
+        rerun = rerun_reds_serially(results, case_files)
+        RERUN_DONE = True
+
     print(format_summary(results, jobs=args.jobs))
     if run_dir is not None:
         print("logs:    %s" % run_dir)
         print("history: %s" % history)
+    if rerun:
+        print(rerun_note(*rerun))
     stale = index_staleness_note()
     if stale:
         warn(stale)
