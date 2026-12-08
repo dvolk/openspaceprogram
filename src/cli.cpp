@@ -1466,6 +1466,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_flag("--sky-dim-log", args.sky_dim_log,
                  "Print the star-field fade's inputs once a second "
                  "(sun angle off the view axis, in-view and lit factors, gain)");
+    app.add_flag("--pad-shadow-log", args.pad_shadow_log,
+                 "Print each drawn pad's lit verdict, the star's elevation over that "
+                 "pad's own horizon, and whether the frame marched or reused the "
+                 "cached verdict (needs the paint pass; --no-paint prints nothing)");
 
     app.add_option("--free-cam-pos", args.free_cam_pos,
                    "Start in the free camera at this world position: X Y Z "

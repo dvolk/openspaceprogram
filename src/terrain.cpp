@@ -170,7 +170,10 @@ float StaticBuilding::sunShadow() {
            && "a pad with no body has no sun to be lit by");
     if(sun == nullptr || sun == parent) {
         shadowKnown = false;   // the march already answers "lit" for both; ask every time
-        return ComputeTerrainShadow(parent, poseFrame(), posePos, sun);
+        shadowElevDeg = NoHorizon;
+        shadowSeen = ComputeTerrainShadow(parent, poseFrame(), posePos, sun);
+        shadowMarched = true;
+        return shadowSeen;
     }
     Frame *rot = parent->frame->getRotFrame();
     const glm::dmat3 toBody = glm::transpose(rot->root_orient);
@@ -178,16 +181,27 @@ float StaticBuilding::sunShadow() {
     const glm::dvec3 here = pf->root_orient * posePos + pf->root_pos;
     // Body-fixed numbers from two different bodies would alias: parent and sun are
     // assigned once, at placement (buildings.cpp), and never swapped.
-    const glm::dvec3 poseKey = glm::round(toBody * (here - rot->root_pos) * 4.0) * 0.25;
+    const glm::dvec3 off = toBody * (here - rot->root_pos);
+    const glm::dvec3 toSun = toBody * (sun->frame->root_pos - here);
+    const glm::dvec3 poseKey = glm::round(off * 4.0) * 0.25;
     const glm::dvec3 dirKey = glm::round(
-        glm::normalize(toBody * (sun->frame->root_pos - here)) * 1e4) * 1e-4;
+        glm::normalize(toSun) * 1e4) * 1e-4;
+    /* The star over this pad's OWN horizon, kept fresh even on a cache hit: a pad under a
+       down sun that reads lit has a stale verdict and nowhere else to blame (#1479). The
+       door law (#1416) gates the asin; a pad at its body's centre gets NoHorizon, not 0. */
+    const double zen = glm::dot(glm::normalize(off), glm::normalize(toSun));
+    shadowElevDeg = (zen >= -1.0 && zen <= 1.0) ? glm::degrees(asinUnit(zen)) : NoHorizon;
     if(shadowKnown && poseKey == shadowPose && dirKey == shadowDir) {
+        shadowSeen = shadowVerdict;
+        shadowMarched = false;
         return shadowVerdict;
     }
     shadowPose = poseKey;
     shadowDir = dirKey;
     shadowKnown = true;
     shadowVerdict = ComputeTerrainShadow(parent, pf, posePos, sun);
+    shadowSeen = shadowVerdict;
+    shadowMarched = true;
     return shadowVerdict;
 }
 

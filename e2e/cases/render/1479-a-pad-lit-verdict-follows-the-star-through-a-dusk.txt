@@ -1,0 +1,36 @@
+# A parked pad goes dark before its star sets (#1479). solar_dusk stood on the KSC pad at
+# warp 500 -- the rig #1050-c uses -- so Kerbin's rotation carries the star down and nothing
+# else moves. 1056 ground-pad rows, 192 driven-building rows.
+# What reddens it: dropping the shadow march (the night rows keep lit=1); inverting the
+# verdict (the day CHECK dies); a cache that never re-keys (the flip pair disappears).
+# Where the numbers came from: main_space_port reads lit=1 at elev=+2.83 deg (t=7983s) and
+# lit=0 at +1.27 deg (t=8083s). The star is still ABOVE its geometric horizon at the flip,
+# which no sphere-over-a-datum test can produce: the march walks real terrain and a ridge
+# east of KSC hides the star ~2 deg early. So the pin is a range, not a value -- #1477
+# measures the march at 565 m spacing near the horizon (~0.05 deg of sun), and the log
+# samples one row per 0.2 s wall, which at warp 500 is ~1.8 deg of sun.
+# Blind to: driven buildings. A pad 400-500 km up sees the star until ~55 deg BELOW its own
+# horizon (the dip of a high horizon, acos(R/(R+alt))), which is why the night CHECK filters
+# driven=0 and the dip gets its own CHECK rather than being smoothed over; every body but the
+# one the pad stands on; and --no-paint runs, which print no rows at all.
+NAME a-parked-pad-goes-dark-before-its-star-sets
+CLAIM --pad-shadow-log's lit= tracks the star through a dusk and turns off while the star is still above the geometric horizon.
+KIND golden
+ARGS --timeout 25 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad
+ARGS --pad-shadow-log --time-accel 500
+EXPECT [padshadow]
+FORBID error:
+FORBID FAILED
+CHECK len(pad) >= 400
+CHECK all(r["body"] == "Kerbin" for r in pad)
+CHECK all(r["lit"] in (0, 1) and r["march"] in (0, 1) for r in pad)
+# A ground pad is never lit with the star under its horizon -- 1056/1056 in this run.
+CHECK all(r["lit"] == 0 for r in pad if r["driven"] == 0 and r["elev"] < 0.0)
+# And never dark with the star well up.
+CHECK all(r["lit"] == 1 for r in pad if r["driven"] == 0 and r["elev"] > 5.0)
+# The kill: a ground pad goes dark with the star still above the horizon. Terrain, not a sphere.
+CHECK any(r["driven"] == 0 and r["lit"] == 0 and r["elev"] > 0.5 for r in pad)
+# Both halves of a dusk on the pad the ship actually stands on, in one adjacent pair.
+CHECK any(a["lit"] == 1 and a["elev"] > 0.5 and b["lit"] == 0 and b["elev"] < a["elev"] and b["t"] > a["t"] for a, b in zip([r for r in pad if r["id"] == "main_space_port"], [r for r in pad if r["id"] == "main_space_port"][1:]))
+# A building high off the ground keeps the star long after its own horizon says night.
+CHECK any(r["driven"] == 1 and r["lit"] == 1 and r["elev"] < -5.0 for r in pad)

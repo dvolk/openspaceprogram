@@ -1,0 +1,36 @@
+# A parked pad stops re-marching the sun (#1479 pins what #1457 changed). Parked at the KSC
+# pad at warp 1, where the star crosses the cache's 1e-4 rad key about three times a second
+# while the game paints sixty frames: 987 of 1248 rows reuse a verdict, 261 pay for a march.
+# What reddens it: deleting the cache (every row becomes march=1 and the majority CHECK
+# dies); a key that never changes (march=1 disappears, and the same-key rows stop agreeing);
+# a verdict that drifts while the key holds (the agreement CHECK dies).
+# Where the numbers came from: the two counts above, from the run itself. The agreement CHECK
+# is the one that matters -- reuse is only a win while the reused answer is the answer a march
+# would give, so it reads the cache's own contract: a row that says march=0 must read the
+# verdict the previous row of the same pad read. Rows come 13 per print (one per pad), so the
+# pairing walks one id, not the raw list; a flat zip(pad, pad[1:]) pairs different pads and
+# asserts an emptiness the harness calls out (#653).
+# Blind to: the ~60 us a march actually costs (#1477), and any dusk -- at warp 1 the star
+# moves 0.3 deg in this window, so a wrong-but-stable verdict would survive here; case
+# a-parked-pad-goes-dark-before-its-star-sets is what catches a verdict that never refreshes.
+NAME a-parked-pad-reuses-its-shadow-verdict
+CLAIM --pad-shadow-log's march= shows a parked pad reusing its verdict, and a reused verdict agreeing with the march it replaced.
+KIND golden
+ARGS --timeout 20 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad
+ARGS --pad-shadow-log
+EXPECT [padshadow]
+FORBID error:
+FORBID FAILED
+CHECK len(pad) >= 400
+# The first frame of every pad has no verdict to reuse.
+CHECK all(r["march"] == 1 for r in pad[:13])
+# The cache is live: most painted frames do not pay for a ray.
+CHECK sum(1 for r in pad if r["march"] == 0) > 3 * sum(1 for r in pad if r["march"] == 1)
+# ... and the key does move, or "live" would be a frozen answer.
+CHECK sum(1 for r in pad if r["march"] == 1) >= 10
+# Enough same-pad reuse pairs to make the next line mean something (>50 of ~100 here).
+CHECK len([1 for a, b in zip([r for r in pad if r["id"] == "main_space_port"], [r for r in pad if r["id"] == "main_space_port"][1:]) if b["march"] == 0]) > 50
+CHECK all(a["lit"] == b["lit"] for a, b in zip([r for r in pad if r["id"] == "main_space_port"], [r for r in pad if r["id"] == "main_space_port"][1:]) if b["march"] == 0)
+# A re-march at a still sky does not change the verdict either -- the key may refresh without
+# the world flipping.
+CHECK len(set(r["lit"] for r in pad if r["id"] == "main_space_port")) == 1

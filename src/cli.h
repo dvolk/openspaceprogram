@@ -264,6 +264,9 @@ struct GameArgs {
     float sky_dim = 0.25f;
     float sky_dim_cone = 25.0f;
     bool sky_dim_log = false;     // the fade's inputs, 1/s
+    /* Paint-only, like the rows above it (#666): the verdict comes from the draw path, so
+       --no-paint prints nothing rather than a stale one. */
+    bool pad_shadow_log = false;  // each drawn pad's lit verdict + cache, 1/s
 
     std::string font_path = "res/fonts/DejaVuSansMono.ttf";
     float font_size = 14.0f;

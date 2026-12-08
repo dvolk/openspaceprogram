@@ -729,10 +729,17 @@ public:
     // Building origin in the rotating frame.
     glm::dvec3 origin() const;
 
-    /* A pad's sun march costs ~60 us of terrain samples EVERY frame, while the answer
-       moves only as the sun appears to move (0.017 deg/s of sim on Kerbin) -- #1457
-       measured 99% of all march time here. Key the verdict on pose + sun direction. */
+    /* A bare march costs ~60 us of terrain samples while the answer moves 0.017 deg/s of
+       Kerbin sky (#1457: 99% of march time sits here). Key it on pose + sun direction. */
     float sunShadow();
+
+    /* What the DRAW path's sunShadow() last answered (#1479), so --pad-shadow-log can pin
+       the cache without driving it from the sim clock. elev is the star over this pad's
+       own horizon, in [-90, 90] or NoHorizon; a stale verdict sits beside its own cause. */
+    static constexpr double NoHorizon = -1.0e9;
+    float shadowSeen = 1.0f;
+    bool shadowMarched = false;
+    double shadowElevDeg = NoHorizon;
 
     void Draw(const Camera* camera, const TerrainBody *current, Frame *renderFrame);
 

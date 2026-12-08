@@ -1167,6 +1167,23 @@ static void drawApproachGates(Game &g) {
     }
 }
 
+/* [padshadow] (#1479): one pad's lit verdict exactly as its shader gets it, beside the
+   star's height over that pad's own horizon, and march=1 when the frame re-ran the ray
+   instead of reusing the verdict. Dash for elev = this pad has no horizon to measure. */
+static void printPadShadow(const Game &g, const StaticBuilding &p) {
+    char elev_s[32];
+    if(p.shadowElevDeg == StaticBuilding::NoHorizon) {
+        snprintf(elev_s, sizeof elev_s, "-");
+    } else {
+        snprintf(elev_s, sizeof elev_s, "%.2f", p.shadowElevDeg);
+    }
+    std::printf("[padshadow] t=%.1fs id=%s body=%s elev=%s deg lit=%d march=%d driven=%d\n",
+                g.time, p.id.c_str(), p.parent ? p.parent->name.c_str() : "",
+                elev_s, p.shadowSeen > 0.5f ? 1 : 0, p.shadowMarched ? 1 : 0,
+                p.driven() ? 1 : 0);
+    std::fflush(stdout);
+}
+
 /* Paint half of the 3D pass (#212). The postfx Begin/End pair lives in main.cpp
    around the clear and this call: no path leaves an FBO bound with no blit. */
 void paintWorld(Game &g) {
@@ -1197,10 +1214,16 @@ void paintWorld(Game &g) {
     }
 
     if(g.world_drawing == true) {
+        /* --pad-shadow-log (#1479): the lit value a pad's shader gets, and whether this
+           frame paid for the march or reused it -- the thing #1457 changed and nothing
+           else could see. lit= because the uniform named `shadow` reads 1 = SUNLIT. */
+        const bool padLog = g.args.pad_shadow_log
+                          && g.logDue(kGatePadShadow, g.logClockMs(), 200);
         // one per home body; StaticBuilding::Draw culls itself off-body
         for(auto *b : planets) {
             for(auto *p : b->pads) {
                 p->Draw(camera, localBody, rf);
+                if(padLog && p->parent == localBody) { printPadShadow(g, *p); }
             }
         }
         // Ships in another frame are transformed into the render frame by

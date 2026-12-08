@@ -7,10 +7,10 @@ kind says how much weight the assertions carry.
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 590 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 87 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **704** |
+| | **total** | **706** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -636,7 +636,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1435-b-f1-panel-opened-at-the-hub-re-slots-in-flight.txt` | invariant | Opening Game Debug at the hub and returning to flight moves its rows off the top strip. |
 | `ui/1435-c-f1-panel-in-the-vab-clears-the-top-bar.txt` | invariant | With Game Debug open in the VAB, its rows start below the VAB top bar's rows. |
 
-## render (108)
+## render (110)
 
 | case | kind | pins |
 |---|---|---|
@@ -748,6 +748,8 @@ witness that stopped witnessing asserts nothing.
 | `render/1321-a-parked-hull-shows-its-nose-on-the-surface-map.txt` | invariant | A hull standing still on the surface gets a heading tick on the Surface Map, and the figure behind it is the same heading the pilot reads rather than a bearing off ground speed. |
 | `render/1324-a-seam-site-answers-the-cursor-on-both-copies.txt` | invariant | A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site. |
 | `render/1345-c-a-parked-skiff-lays-no-gates-for-either-strip.txt` | invariant | A skiff parked on the KSC runway lays no gate squares whichever ground row the TARGET window picks: with nothing picked the row dashes the distance and says none for the funnel, pointed at its own runway it says authored but the ruler has run out of span, and pointed at the launch pad a real distance away it has a real reading and still no gates, because a pad authors no funnel. |
+| `render/1479-a-pad-lit-verdict-follows-the-star-through-a-dusk.txt` | golden | --pad-shadow-log's lit= tracks the star through a dusk and turns off while the star is still above the geometric horizon. |
+| `render/1479-b-a-parked-pad-reuses-its-shadow-verdict.txt` | golden | --pad-shadow-log's march= shows a parked pad reusing its verdict, and a reused verdict agreeing with the march it replaced. |
 
 ## harness (23)
 
