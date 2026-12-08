@@ -4190,7 +4190,10 @@ def load_note(jobs, failed):
         return None
     who = ""
     if PEAK_FOREIGN[1] >= 100.0:
-        who = " (busiest process outside e2e: %s at ~%.0f%% of a core)" % PEAK_FOREIGN
+        # "peak sample", not "was using": PEAK_FOREIGN is the largest of a handful of
+        # windows, and a process can spike for one of them and idle through the rest.
+        who = (" (peak sample outside e2e: %s at ~%.0f%% of a core)"
+               % PEAK_FOREIGN)
     return ("%d failure(s) with %d worker(s) on %d core(s), load avg peaked at %.1f%s: "
             "wall-clock-scheduled cases can redden on a loaded box for reasons the tree "
             "does not have, so re-run a name at --jobs 1 before chasing it (#1475)"
