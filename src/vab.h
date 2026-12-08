@@ -121,7 +121,7 @@ void vabPruneSeats(Game &g);
 // than a refusal the player can fix in the window.
 std::string vabSeatProblem(const Game &g);
 
-// The window itself (gameui.cpp), drawn while the Vab scene is live.
+// The window itself (gameui_vab.cpp), drawn while the Vab scene is live.
 void drawVabPartWindow(Game &g);
 
 void vabAimCamera(Game &g);

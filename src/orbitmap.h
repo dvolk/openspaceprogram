@@ -148,7 +148,7 @@ struct MapLabelCand {
 };
 struct MapLabelPlaced { int cand; ImVec2 at; };   // index into items; top-left to draw at
 
-// must_fit_tier with no backup slot; real tiers are 0..10 in gameui.cpp.
+// must_fit_tier with no backup slot; real tiers are 0..10 in gameui_map.cpp.
 constexpr unsigned char kMapLabelNoBackup = 255;
 
 // Slots: right, left, below, above. Vertical ones clear the horizontal row, not

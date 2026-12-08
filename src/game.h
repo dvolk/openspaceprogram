@@ -371,7 +371,7 @@ struct VabState {
     /* id -> index into vab.build.parts, rebuilt with the rows and keyed by the
        same signature (#527). Indices rather than pointers: the parts vector
        reallocates as the player builds. Rebuilt only when the signature moves,
-       i.e. once per edit; see ensureStagingCache's caller in gameui.cpp. */
+       i.e. once per edit; see ensureStagingCache's caller in gameui_vab.cpp. */
     std::unordered_map<std::string, int> partIndex;
     /* Bit k: vab.build's part i, def node k, is used by a stack edge. Describes
        vab.build only -- subassembly ports are NOT in here. Filled by
@@ -595,7 +595,8 @@ struct Game {
     TransferPlanner xferPlanner;
 
     /* The strip this hull is flying at (#1243): the TARGET window's GROUND row.
-       ONE selector, because the HSI card (gameui.cpp) and the approach gates
+       ONE selector, because the HSI card (gameui_instruments.cpp) and the
+       approach gates
        (render.cpp, #1345) must be about the same airfield -- a gate ladder at
        the wrong strip is a confident lie. */
     StaticBuilding *hsiSite() const {
@@ -1034,7 +1035,7 @@ struct Game {
     float sfx_volume = 1.0f;       // one-shots + the engine loop
     float music_volume = 0.5f;     // ambient music (background, not the star)
 
-    // --- Orbital map state (gameui.cpp draws with them) ---------------------
+    // --- Orbital map state (gameui_map.cpp draws with them) ----------------
     MapState map;
 
     // --- world-stamped caches ------------------------------------------------

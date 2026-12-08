@@ -38,7 +38,8 @@ CHECK all((r["osln"] is None) == (r["end"] == "abeam") for r in hsi if r["why"] 
 # opposite edges. The old code produced latx=-61 then +61 at adjacent ticks; the biconditionals
 # above stop this pin being satisfied by refusing everything.
 CHECK all(a["latx"] * b["latx"] > 0.0 for a, b in zip(hsi, hsi[1:]) if a["end"] == "chosen" and b["end"] == "chosen")
-# The bar whose sign is pinned is the PEGGED bar: CB = 0.30 of the card radius (gameui.cpp),
+# The bar whose sign is pinned is the PEGGED bar: CB = 0.30 of the card radius
+# (gameui_instruments.cpp),
 # measured latx=-61/+61 at rad=204. Without it the sign pin is a statement about half-pixel
 # strokes near the centre, not the whole-width jump the ticket is about.
 CHECK all(abs(abs(r["latx"]) - 0.30 * r["rad"]) <= 1.5 for r in hsi if r["end"] == "chosen")

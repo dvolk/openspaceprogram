@@ -58,18 +58,18 @@ CHECK (lambda k: (lambda L, S: L == S and len(L) == 20)({m[0]: (m[1], m[2], m[3]
 CHECK (lambda v: "[strips, worst across first]" not in v)(re.search(r"\[atlas\] Venus weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
 # MUTATION (one edit at a time, one build each; logs tmp/night14/mut1329{a,b,c}_run.log, each
 # reverted and re-run green afterwards).
-# - src/gameui.cpp, sort ASCENDING (x.across > y.across -> x.across < y.across): the
+# - src/gameui_atlas.cpp buildAtlasRows, sort ASCENDING (x.across > y.across -> x.across < y.across): the
 #   non-increasing CHECK fires. The two endpoint EXPECT literals stay PRESENT -- an EXPECT is
 #   a substring search, so it pins that a row exists, never where it sits. That is worth
 #   saying out loud: the order is this case's whole claim and exactly one CHECK holds it.
 #   The agreement CHECK stays green, because a sorted-wrong table is still a correct table.
 #   ui/1329-b is unaffected (one strip has no order). (tmp/night14/mut1329a_run.log)
-# - src/gameui.cpp, spell the SIDE the other way in the list only (across >= 0 -> "right"),
+# - src/gameui_atlas.cpp, spell the SIDE the other way in the list only (across >= 0 -> "right"),
 #   leaving the magnitudes and the sort alone: the agreement CHECK fires and both endpoint
 #   EXPECTs go missing, while the sort, name-set and row-count CHECKs all stay green. This is
 #   the mutation the two faces exist for -- one quantity, two printings, disagreeing.
 #   (tmp/night14/mut1329b_run.log)
-# - src/gameui.cpp, drop the `!sb->isRunway()` guard from the list loop so pads join it: 14
+# - src/gameui_atlas.cpp, drop the `!sb->isRunway()` guard from the list loop so pads join it: 14
 #   rows arrive at the tail (Alcantara, Baikonur, ... every one of them dashed, since
 #   stripWind() refuses to invent figures for a deck that does not exist) and the new
 #   row-count CHECK fires. The name-set and the "20 rows carry a pair" CHECKs stay GREEN --

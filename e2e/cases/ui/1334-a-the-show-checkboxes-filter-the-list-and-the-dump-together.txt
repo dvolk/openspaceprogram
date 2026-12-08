@@ -76,7 +76,7 @@ CHECK (lambda m: len(m) == 0)(re.findall(r'\[uilist\] window="System Atlas/##atl
 CHECK (lambda m: len(m) == 0)(re.findall(r'\[uilist\] window="System Atlas/##atlasList[^"]*" label="[^"]*(?:airstrip|KSC runway)"', out))
 CHECK (lambda m: len(m) > 12)(re.findall(r'\[uilist\] window="System Atlas/##atlasList[^"]*" label="', out))
 # MUTATION (measured, one edit at a time, one build each; logs tmp/night14/1334_mut*_run.log).
-# - gameui.cpp, let the body row's counts follow the filter (r.stations = subs.size(),
+# - gameui_atlas.cpp, let the body row's counts follow the filter (r.stations = subs.size(),
 #   r.sites = grounds.size()): exactly ONE CHECK fires here -- the Kerbin `sites=11` line.
 #   Row counts, the hidden= header and the wind absence all stay green, which is why the
 #   count needs its own CHECK rather than being inferred from the rows. ui/1334-b loses

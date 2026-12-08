@@ -7,8 +7,8 @@
 # lives in the inertial node and a spin can only come back if it was stored there.
 #
 # The instrument is the Docking dial's twist= (#1026, #1041): |w_a - w_b|, the RELATIVE
-# spin of the pair, which is the figure a pilot docking actually has to kill. gameui.cpp
-# says outright that it is NOT the flight panel's "Angular rate", because that one is read
+# spin of the pair, which is the figure a pilot docking actually has to kill.
+# gameui_instruments.cpp says outright that it is NOT the flight panel's "Angular rate", because that one is read
 # against the hull's own frame and jumps when F6 parks a hull and wakes it again -- which
 # is exactly the bug, wearing a disguise: a row that changes when nobody touched anything.
 #

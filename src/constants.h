@@ -285,7 +285,7 @@ inline constexpr double kSurfaceModeAlt = 30e3;
    whether a whole planetary system fits on screen at once, and the lower one
    how far into a body's neighbourhood a wheel can go.
    Changes: only how far the map scrolls -- no physics, no science.
-   Where: the wheel-zoom clamps (gameui.cpp). */
+   Where: the wheel-zoom clamps (gameui_map.cpp). */
 inline constexpr float kMapMinScale = 100.0f;          // 10^2
 inline constexpr float kMapMaxScale = 3.16227766e10f;  // 10^10.5
 
@@ -299,7 +299,7 @@ inline constexpr float kMapMaxScale = 3.16227766e10f;  // 10^10.5
    the apoapsis a hair above the surface). Extents past kMapMaxScale or under
    kMapMinScale clamp to the wheel's bounds instead.
    Changes: what the map looks like on arrival at a body and after Reset view.
-   Where: fitMapView (gameui.cpp), MapState::fit_body/fit_ship (game.h). */
+   Where: fitMapView (gameui_map.cpp), MapState::fit_body/fit_ship (game.h). */
 inline constexpr float kMapFitRadiusPx = 100.0f;
 
 /* Ascending / descending node marker colors, linear-ish sRGB [0,1] per
@@ -309,7 +309,7 @@ inline constexpr float kMapFitRadiusPx = 100.0f;
    ticks. Same hue in both is the point -- one green/red pair means "ascending
    / descending" everywhere, and a reader of either can check the other.
    Changes: only what those markers look like.
-   Where: kColNodeAn/kColNodeDn + drawMapNodes (gameui.cpp), drawOrbitPlane
+   Where: kColNodeAn/kColNodeDn + drawMapNodes (gameui_map.cpp), drawOrbitPlane
    (render.cpp). */
 inline constexpr float kNodeAnRgb[3] = {0.35f, 0.95f, 0.45f};
 inline constexpr float kNodeDnRgb[3] = {0.95f, 0.30f, 0.25f};
@@ -327,7 +327,8 @@ inline constexpr double kRingMeshRadiusM = 1000.0;
    a ground you could stand on is more legible as -58 C than as 215 K. Never feed it to a law:
    radiation and the air's thermodynamics are kelvin-only, and a T - 273.15 in an equation is a
    bug, not a unit.
-   Where: the surface map's cursor row and the atlas' K-with-C rows (gameui.cpp). */
+   Where: the surface map's cursor row (gameui.cpp) and the atlas' K-with-C
+   rows (gameui_atlas.cpp). */
 inline constexpr double kCelsiusOffset = 273.15;
 inline double celsiusOf(double kelvin) { return kelvin - kCelsiusOffset; }
 
@@ -340,5 +341,6 @@ inline double celsiusOf(double kelvin) { return kelvin - kCelsiusOffset; }
    to it.
    The art is the third spelling: target_icon.png is authored #55ee55 and the shader throws the
    texture's own colour away, so if the art ever changes, these channels and it move together.
-   Where: target_color (main.cpp), placeCol in drawHsiCard (gameui.cpp). */
+   Where: target_color (main.cpp), placeCol in drawHsiCard
+   (gameui_instruments.cpp). */
 inline constexpr unsigned char kTargetRgb255[3] = {85, 238, 85};

@@ -9,7 +9,8 @@
 #   [toast] Loaded game1/aa-slot                          <-- the row nobody picked
 #
 # With the fix the same schedule prints "Loaded game1/zz-slot". The selection is a NAME now
-# (gameui.cpp::resolveSelection / resolveGame), re-derived into an index every frame, and a
+# (gameui_menus.cpp::resolveSelection / resolveGame), re-derived into an index
+# every frame, and a
 # picked row that has gone answers -1 -- so Load and Delete grey out instead of aiming at
 # the nearest neighbour. #78.
 #

@@ -1,4 +1,5 @@
-# The hub offers "Recover Vessel" whenever there is a ship (gameui.cpp), and
+# The hub offers "Recover Vessel" whenever there is a ship (gameui_menus.cpp),
+# and
 # recoverActive then refuses because the ship is in orbit rather than grounded
 # on its home body. So the button is drawn in a state where it can only refuse
 # -- pressing it is the whole subject here, which is why this is a click and not

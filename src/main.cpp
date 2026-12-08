@@ -639,8 +639,8 @@ int main(int argc, char **argv)
     // No imgui.ini: a saved layout would clobber the per-frame layout.
     io.IniFilename = nullptr;
     // Normal and big faces are the same font, the big one at 2x.
-    // GlyphExtraAdvanceX is letter tracking (map-label clearance is a separate
-    // knob in gameui.cpp).
+    // GlyphExtraAdvanceX is letter tracking (map-label clearance is a
+    // separate knob in gameui_map.cpp).
     const float glyph_extra_advance_x = 0.0f;
     ImFontConfig font_cfg;
     font_cfg.GlyphExtraAdvanceX = glyph_extra_advance_x;

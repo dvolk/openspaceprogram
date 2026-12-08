@@ -8,7 +8,8 @@
 # -- where the body is not a mystery but the answer is still worth having: the hub frames home
 # (spaceCenterEnter, scene.cpp:71), and the line is the same fact stated once in the same place.
 #
-# Both menus share one shell (drawMenuWindow, gameui.cpp), so the name is handed in per scene rather
+# Both menus share one shell (drawMenuWindow, gameui_menus.cpp), so the name is
+# handed in per scene rather
 # than guessed by the shell: the title hands over g.titleBody, the hub hands over g.home. The label
 # is a button like every other row in these menus, which is what makes it a row a --ui-list dump can
 # read -- plain ImGui::Text would be invisible to the harness (#601's rule).

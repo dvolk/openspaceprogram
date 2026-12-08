@@ -13,7 +13,7 @@ struct Game;
    Persistent: TAB and panel toggle it. */
 enum class WinRole : unsigned char { Root, Chrome, Transient, Persistent };
 
-// Draw order is the call order in gameui.cpp.
+// Draw order is the call order of the gameui_* UI TUs (#1464).
 enum Win : int {
     W_Settings, W_Controls, W_Debug, W_Telemetry, W_SaveLoad,
     W_Hud, W_Windows, W_Orbital, W_Surface, W_Resources, W_OrbitalMap,
