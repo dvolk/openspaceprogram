@@ -36,6 +36,11 @@ TWO_PI = 2.0 * math.pi
 GOLDEN = 2.39996322972865332   # golden angle, rad; spreads epoch anomalies
 SMALL_BODY_RHO = 2000.0        # kg/m^3, nominal small-moon density for estimates
 
+# #1356: a body whose sun must cross the meridian on the civil clock. The fact
+# sheets state a ROUNDED sidereal rotation period, and Earth's gives a solar day of
+# 86400.101 s -- sunset walks 16 min late by 2026. Spin comes from the solar day.
+CIVIL_SUN = {'Earth'}
+
 SUN_MASS   = 1.989e30   # kg
 SUN_RADIUS = 6.9634e8   # m
 
@@ -1905,8 +1910,10 @@ def make_body(name, type_, parent, data, *, surface=None, seed=0.0,
     body['inertial'] = inertial
 
     if data.get('rot_s'):
+        # CIVIL_SUN bodies take spin from the solar day, not the fact sheet (#1356).
+        spin = (TWO_PI / DAY + data['w']) if name in CIVIL_SUN else TWO_PI / data['rot_s']
         body['rotating'] = {
-            'rot_ang_speed': TWO_PI / data['rot_s'],
+            'rot_ang_speed': spin,
             'axial_tilt': data.get('obliquity', 0.0),
         }
         if name in WGCCRE:

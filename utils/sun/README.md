@@ -26,9 +26,45 @@ The engine agrees: `./osp --solar-log` at 15:00 UTC prints `elev=0.08..0.09 deg`
 
 ## Long-term drift
 
-The clock day is exactly 86400 s, but the authored Earth data measures a solar
-day of 86400.101 s. Sunset therefore walks late by `0.101 s/day`: ~16 min by
-2026, ~31 min by 2050. This is recorded as issue **#1356** with fix options.
+Fixed (#1356). Earth's spin is now authored so the **solar** day is exactly the
+civil 86400 s: `spin = 2*pi/86400 + orb_ang_speed`, under `CIVIL_SUN` in
+`utils/make_solar_system.py`. Re-derive it in one command:
+
+```
+$ python3 utils/sun/suncheck.py --stats --body Earth
+  sidereal day                 86164.099 s
+  mean solar day               86400.000 s
+  clock-day drift (86400 s)    +0.000 s/day
+```
+
+It used to read `86400.101` and `+0.101 s/day`, which walked Cairo's sunset 16
+min late by 2026 and 31 min by 2050.
+
+What remains is this script's sun position disagreeing with NOAA's, in seconds,
+by date. Game geometric sunset minus NOAA geometric sunset (`--date`, Cairo):
+
+| date       | before  | after  |
+|------------|--------:|-------:|
+| 2000-01-01 | +14.9 s | +14.9 s |
+| 2010-06-21 | +397.6 s | +11 s |
+| 2020-01-01 | +745.1 s | +6 s |
+| 2026-01-01 | +964.1 s | +3 s |
+| 2040-09-23 | +1553.4 s | +50 s |
+| 2050-01-01 | +1840.1 s | -8 s |
+
+The leftovers do not grow with elapsed time and `clock-day drift` is exactly
+zero, so they are two suns parting company, not a clock slipping. They are worst
+at an equinox (+50 s, and split -5 s rise / +50 s set, so solar noon is what is
+off) and ~2 s at either solstice -- the shape the year-length slip of #202/#145
+leaves on declination. Sun times inside ~50 s means settling that, separate
+from #1356.
+
+The sidereal day became 86164.0994 s, 9 ms from the real 86164.0905 s: the
+rounded fact-sheet figure this replaced was 110 ms off, so the lock is closer to
+reality than what it replaced.
+
+Still open and separate: the ~19 min/year **season** drift against Gregorian
+dates (#202, #145) — a 365.256 d year under a 365.2425 calendar.
 
 ## Run it
 

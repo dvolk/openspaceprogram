@@ -9,7 +9,8 @@
 // local midnight; a year shorter than 12 days gets just a day count.
 //
 // Not a bug: the game year is sidereal and Gregorian is tropical, so seasons drift
-// against calendar dates. `year_seconds` is the seasonal handle.
+// against calendar dates. `year_seconds` is the seasonal handle. Earth's SOLAR day
+// does equal the civil 86400 s, by authorship: #1356, CIVIL_SUN in the generator.
 
 #include <cmath>
 #include <cstdio>

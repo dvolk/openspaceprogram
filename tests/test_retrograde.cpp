@@ -432,8 +432,8 @@ int main() {
         // three encodings that break a 2*pi/(spin-orb) shortcut: prograde
         // Earth, the tidally locked Moon (synodic month), and (below) the
         // retrograde-spin Venus.
-        check(std::fabs(earth->cal.solar_day_seconds - 86400.101) < 0.5,
-              "#201 Earth solar day = 86400.101 s (not the sidereal 86164)");
+        check(std::fabs(earth->cal.solar_day_seconds - 86400.0) < 1e-3,
+              "#201/#1356 Earth solar day == civil 86400 s (not sidereal 86164)");
         // #202: solar_system authors epoch_utc, so the CLOCK runs a fixed
         // 86400 s civil day while solar_day_seconds keeps the measure.
         check(earth->cal.civil && earth->cal.day_seconds == 86400.0,
