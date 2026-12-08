@@ -723,5 +723,16 @@ public:
     // Building origin in the rotating frame.
     glm::dvec3 origin() const;
 
+    /* A pad's sun march costs ~60 us of terrain samples EVERY frame, while the answer
+       moves only as the sun appears to move (~0.004 deg/s of sim) -- #1457 measured
+       99% of all march time here. Key the verdict on body-fixed pose + sun direction. */
+    float sunShadow();
+
     void Draw(const Camera* camera, const TerrainBody *current, Frame *renderFrame);
+
+private:
+    glm::dvec3 shadowPose = glm::dvec3(0.0);   // quantised key, body-fixed [m]
+    glm::dvec3 shadowDir = glm::dvec3(0.0);    // quantised key, body-fixed unit
+    float shadowVerdict = 1.0f;
+    bool shadowKnown = false;
 };

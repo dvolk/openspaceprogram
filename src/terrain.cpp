@@ -162,11 +162,37 @@ void StaticBuilding::tickFrame(double time) {
     }
 }
 
+/* Body-fixed keys, quantised: a pad's pose never moves and the sun direction moves
+   ~0.004 deg/s of sim, so 1e-4 rad (~0.006 deg, a ~60 m shadow foot) lets a driven
+   building re-march whenever it actually moves while a parked one re-marches ~1/s. */
+float StaticBuilding::sunShadow() {
+    if(sun == nullptr || parent == nullptr || parent->frame == nullptr
+       || sun->frame == nullptr || parent == sun) {
+        shadowKnown = false;   // no geometry to key on: ask every time, it costs nothing
+        return ComputeTerrainShadow(parent, poseFrame(), posePos, sun);
+    }
+    Frame *rot = parent->frame->getRotFrame();
+    const glm::dmat3 toBody = glm::transpose(rot->root_orient);
+    Frame *pf = poseFrame();
+    const glm::dvec3 here = pf->root_orient * posePos + pf->root_pos;
+    const glm::dvec3 poseKey = glm::round(toBody * (here - rot->root_pos) * 4.0) * 0.25;
+    const glm::dvec3 dirKey = glm::round(
+        glm::normalize(toBody * (sun->frame->root_pos - here)) * 1e4) * 1e-4;
+    if(shadowKnown && poseKey == shadowPose && dirKey == shadowDir) {
+        return shadowVerdict;
+    }
+    shadowPose = poseKey;
+    shadowDir = dirKey;
+    shadowKnown = true;
+    shadowVerdict = ComputeTerrainShadow(parent, pf, posePos, sun);
+    return shadowVerdict;
+}
+
 void StaticBuilding::Draw(const Camera *camera, const TerrainBody *current,
                           Frame *renderFrame) {
     if(current != parent) { return; }
     Frame *pf = poseFrame();
-    const float shadow = ComputeTerrainShadow(parent, pf, posePos, sun);
+    const float shadow = sunShadow();
     const glm::dvec3 pad_root = pf->root_orient * posePos + pf->root_pos;
     glm::vec3 sunlightVec =
         glm::vec3(TerrainBody::LightDirFrom(pad_root, sun, renderFrame));
