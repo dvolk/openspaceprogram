@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <cctype>
 #include <numbers>
 #include <string>
 #include <utility>
@@ -14,6 +13,8 @@
 
 #include <glm/glm.hpp>
 
+#include "fmt.h"        // lowerCase: a test links only its own .o, so this
+                              // header keeps surfMapTypeFromName inline
 #include "groundtemp.h"   // the temperature layer's law, and the anchor's rungs
 #include "terragen.h"     // Surface: the data the layer decides from
 #include "solar.h"        // cosIncidence: the law's ONE floored cosine (#724)
@@ -82,12 +83,9 @@ inline const char *surfLevelName(SurfLevel l) {
 /* The map type by the name the combo (and --surfmap-map) uses, or -1. Case-insensitive: the
    table's name is the ONE name and the matcher accepts a sloppy case, not a different word. */
 inline int surfMapTypeFromName(const std::string &want) {
-    std::string w = want;
-    for(char &ch : w) { ch = (char)tolower((unsigned char)ch); }
+    const std::string w = lowerCase(want);
     for(int i = 0; i < kMapTypeCount; i++) {
-        std::string n = kSurfMapTypes[i].name;
-        for(char &ch : n) { ch = (char)tolower((unsigned char)ch); }
-        if(n == w) { return i; }
+        if(lowerCase(kSurfMapTypes[i].name) == w) { return i; }
     }
     return -1;
 }

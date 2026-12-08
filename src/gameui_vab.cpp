@@ -26,7 +26,7 @@
 #include "cli.h"          // GameArgs the VAB's launch controls read
 #include "crew.h"         // the roster the seat dropdowns fill
 #include "datadir.h"      // the saves/ directory the VAB's export rows name
-#include "fmt.h"          // fmt_dist / fmt_time
+#include "fmt.h"          // fmt_dist / fmt_time, lowerCase for the VAB filter
 #include "gameui_share.h" // drawPartPhysique / shadeDot / lowerCase, shared with the
                           // flight cards and the Save/Load filter (#1464)
 #include "keys.h"         // the slots the build's control rows name

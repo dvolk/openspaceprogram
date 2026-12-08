@@ -19,6 +19,7 @@
 #include "insolation.h"
 #include "solar.h"
 
+
 namespace {
 // Direction TOWARD the star in `body`'s rotating frame, from whatever the frames hold
 // right now. False when there is no terminator (the body IS the star, or no sun).

@@ -1,13 +1,13 @@
 // cli.cpp -- command-line parsing (CLI11) + the --sim-press / --sim-mouse
 // folding. Fills GameArgs (cli.h).
 #include "cli.h"
+#include "fmt.h"        // lowerCase for the enum-style flags
 #include "settings.h"   // kTerrainPxMin/Max (the --terrain-px range)
 #include "sas_policy.h"  // sasPolicyName: the --sas-policy member list
 #include "slew_mode.h"   // slewModeWords: the --autopilot member list (#498)
 #include "timestep.h"    // kMaxSubSteps: the floor under --max-sub-step
 #include "version.h"   // VERSION
 
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1802,8 +1802,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
             return false;
         }
         auto parse_mode = [](const std::string &s, WindowMode &out) -> bool {
-            std::string t;
-            for(char c : s) { t += (char)std::tolower((unsigned char)c); }
+            const std::string t = lowerCase(s);
             if(t == "windowed" || t == "window") { out = WindowMode::Windowed; return true; }
             if(t == "borderless") { out = WindowMode::Borderless; return true; }
             if(t == "fullscreen") { out = WindowMode::Fullscreen; return true; }

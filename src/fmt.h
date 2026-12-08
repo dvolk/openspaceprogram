@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <numbers>
+#include <string>
 
 // A distance with a human-readable unit (m / km / Mm / Gm / AU / ly); sign kept.
 inline char *fmt_dist(double meters, char *buf, size_t n) {
@@ -77,4 +78,15 @@ inline char *fmt_time(double s, char *buf, size_t n) {
     if(d > 0) { snprintf(buf, n, "%lldd %02lld:%02lld:%02lld", d, h, m, sec); }
     else     { snprintf(buf, n, "%02lld:%02lld:%02lld", h, m, sec); }
     return buf;
+}
+
+/* Case-insensitive matching for the Save/Load and VAB name filters and the
+   --surfmap-map / --window-mode arguments. Explicit ASCII, not std::tolower: the
+   locale would make a typed needle disagree with the name on disk outside ASCII. */
+inline std::string lowerCase(const std::string &s) {
+    std::string out = s;
+    for(char &c : out) {
+        if(c >= 'A' && c <= 'Z') { c = (char)(c - 'A' + 'a'); }
+    }
+    return out;
 }

@@ -39,7 +39,3 @@ int shade8(float v);
    colour wheel (crew.cpp). */
 void shadeDot(ImDrawList *dl, const ImVec2 &c, float r, const glm::vec3 &comp);
 
-/* Case-insensitive matching for the Save/Load and VAB name filters. Explicit ASCII,
-   not std::tolower: the locale would make a typed needle disagree with the name on
-   disk for anything outside ASCII. */
-std::string lowerCase(const std::string &s);

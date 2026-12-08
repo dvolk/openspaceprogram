@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cctype>
 #include <cfloat>
 #include <cstdarg>
 #include <cstdio>
@@ -21,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "fmt.h"         // lowerCase: one ASCII fold
 #include "game.h"
 #include "siminput.h"   // UiClick
 
@@ -156,10 +156,10 @@ std::vector<std::string> wordsOf(const std::string &s) {
     std::string cur;
     for(char c : s) {
         if(c == ' ' || c == '/' || c == ',') {
-            if(!cur.empty()) { w.push_back(cur); cur.clear(); }
-        } else { cur += (char)std::tolower((unsigned char)c); }
+            if(!cur.empty()) { w.push_back(lowerCase(cur)); cur.clear(); }
+        } else { cur += c; }
     }
-    if(!cur.empty()) w.push_back(cur);
+    if(!cur.empty()) w.push_back(lowerCase(cur));
     return w;
 }
 

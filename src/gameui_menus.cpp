@@ -24,8 +24,9 @@
 #include "cli.h"          // GameArgs: which save the boot asked for
 #include "datadir.h"      // the saves/ directory's location
 #include "flightlog.h"    // the summary's mission-journal rows
+#include "fmt.h"          // lowerCase: the Save/Load filter matches ASCII
 #include "game.h"         // g.* everywhere: gameui.h only names Game, so this TU asks.
-#include "gameui_share.h" // lowerCase: one ASCII fold for the Save/Load and VAB filters
+#include "gameui_share.h" // kStationRgba and the site row labels (#1464)
 #include "resdir.h"       // resdir::path
 #include "save.h"         // save_game / load_game / list_saves / delete_save
 #include "scene.h"        // SceneId, SceneFrame, Backdrop

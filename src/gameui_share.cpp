@@ -80,10 +80,3 @@ void shadeDot(ImDrawList *dl, const ImVec2 &c, float r, const glm::vec3 &comp) {
     dl->AddCircle(c, r, IM_COL32(18, 20, 24, 255), 0, 1.5f);
 }
 
-std::string lowerCase(const std::string &s) {
-    std::string out = s;
-    for(char &c : out) {
-        if(c >= 'A' && c <= 'Z') { c = (char)(c - 'A' + 'a'); }
-    }
-    return out;
-}
