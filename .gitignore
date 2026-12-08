@@ -16,6 +16,10 @@ osp
 # checks config/version rather than assuming the directory is right.
 middleware/glew/
 
+# The python env for the tooling (#1359): requirements.txt is tracked, the
+# interpreter is not. Under middleware/, so `make lint`'s compileall never walks it.
+middleware/py_env/venv/
+
 # Runtime-generated
 imgui.ini
 settings.json

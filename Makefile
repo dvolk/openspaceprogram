@@ -969,8 +969,12 @@ test-gen: lint
 # rule was tested until one rejected three honest case headers.
 	utils/git-hooks/selftest.sh
 
+# The env `test-py`'s pins want (#1359): middleware/py_env/venv if it exists, else
+# the system python3. `make` and `test-gen` never see this -- they need no modules.
+PY ?= $(shell test -x middleware/py_env/venv/bin/python3 && echo middleware/py_env/venv/bin/python3 || echo python3)
+
 # Which of the optional modules are MISSING (empty = all present).
-PY_MISSING = $(shell python3 -c "import importlib.util as u; print(' '.join(m for m in ('trimesh','numpy','PIL') if u.find_spec(m) is None))" 2>/dev/null)
+PY_MISSING = $(shell $(PY) -c "import importlib.util as u; print(' '.join(m for m in ('trimesh','numpy','PIL') if u.find_spec(m) is None))" 2>/dev/null)
 
 .PHONY: test-py
 test-py: test-gen
@@ -981,12 +985,12 @@ test-py: test-gen
 	python3 utils/gen_third_party.py --check
 	@if [ -n "$(PY_MISSING)" ]; then \
 		echo "test-py: SKIP parts/mesh/heightmap/skybox pins -- missing python module(s): $(PY_MISSING)" >&2; \
-		echo "         (pip install trimesh numpy pillow, or run these in CI)" >&2; \
+		echo "         (see middleware/py_env/requirements.txt; CI runs none of them)" >&2; \
 	else \
-		python3 utils/art/gen_parts.py --check && \
+		$(PY) utils/art/gen_parts.py --check && \
 		$(MAKE) test-art && \
-		python3 utils/heightmaps/gen_earth_hm.py --verify && \
-		python3 utils/skybox/make_skybox.py --verify --out res/skybox/dsm_1024_g3_ds2; \
+		$(PY) utils/heightmaps/gen_earth_hm.py --verify && \
+		$(PY) utils/skybox/make_skybox.py --verify --out res/skybox/dsm_1024_g3_ds2; \
 	fi
 
 # Regenerate the third-party record (#1002) -- utils/doc/THIRD-PARTY.md and the .deb's

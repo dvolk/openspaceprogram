@@ -1,4 +1,4 @@
-#!/home/ubuntu/.venvs/qstats/bin/python3
+#!/usr/bin/env python3
 """qstats - personal usage stats for Qwen Code CLI logs in ~/.qwen.
 
 Sources:
@@ -385,9 +385,9 @@ def short_path(p, width=46):
 
 def table(rows, headers):
     if tabulate is None:
-        sys.exit("qstats needs tabulate. Run it with the venv interpreter "
-                 "(~/.venvs/qstats/bin/python3), or make one: "
-                 "python3 -m venv ~/.venvs/qstats && ~/.venvs/qstats/bin/pip install tabulate")
+        sys.exit("qstats needs tabulate. Run it through the repo env (#1359): "
+                 "middleware/py_env/venv/bin/python3 utils/qwenstats -- or build that "
+                 "env from middleware/py_env/requirements.txt")
     return tabulate(rows, headers=headers, tablefmt="rounded_outline",
                     disable_numparse=True, stralign="right")
 

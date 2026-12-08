@@ -79,6 +79,13 @@ git -C middleware/sdl3-image submodule update --init external/libpng external/zl
 # core.hooksPath is per-clone, so a fresh clone has no commit gates until this runs.
 git config core.hooksPath utils/git-hooks
 
+# The commit gate lexes the staged diff, so it rejects rather than guess without
+# pygments. Warned, not installed: a bootstrap that pip-installs is a build step.
+if command -v python3 >/dev/null 2>&1 && ! python3 -c "import pygments" 2>/dev/null; then
+    echo "warning: python3 has no pygments -- 'git commit' will be refused." >&2
+    echo "         apt install python3-pygments, or see middleware/py_env/requirements.txt" >&2
+fi
+
 echo "=== building bullet3 (static, double precision, Release) ==="
 # POLICY_VERSION_MINIMUM: bullet3 declares a pre-3.5 cmake policy (cmake 4 rejects).
 cmake -S middleware/bullet3 -B "$MWROOT/bullet3" \
