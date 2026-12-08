@@ -43,7 +43,8 @@ $ python3 utils/sun/suncheck.py --stats --body Earth
 
 On its own that proves little: `--stats` computes `2*pi/(spin - orb_ang_speed)`
 from the very JSON the rule wrote. The witnesses are `--site` against NOAA, and
-the engine's own `--solar-log`.
+the engine's own `--solar-log`. Since #1486 the NOAA half runs unattended -- see
+*What CI weighs* below.
 
 Game geometric sunset minus NOAA geometric sunset at Cairo:
 
@@ -82,6 +83,29 @@ reality than what it replaced.
 
 Still open and separate: the ~19 min/year **season** drift against Gregorian
 dates (#202, #145) — a 365.256 d year under a 365.2425 calendar.
+
+## What CI weighs (#1486)
+
+`make test-gen` runs `--selftest`. It weighs Cairo's sun against the NOAA series
+at two instants and reddens past 0.10 deg on either:
+
+| arm                       | game − NOAA | reddens at a day error of |
+|---------------------------|------------:|--------------------------:|
+| spawn epoch, t=54,000 s   | +0.0478 deg | ~50 s/day                 |
+| 26 Julian years on, t=820,551,600 s | −0.0398 deg | ~0.003 s/day     |
+
+Those last numbers are measured, not assumed: at the epoch a spin error that
+makes the civil day 8.66 s long moves the sun 0.0174 deg, and the same error at
+the far arm moves it 2.87 deg. So the epoch arm alone could never have caught
+#1356 -- a 0.1 s/day slip is 0.0002 deg there. Reverting Earth's spin to the
+pre-#1356 value reddens the far arm by 3.4073 deg (exit 1) while the epoch arm
+stays green at +0.0480. Which arm is sharp depends on where the sun sits in its
+diurnal arc, so a future arm should be chosen for its lever, not its date.
+
+Both arms weigh **this script's model** of the sky, not the renderer's; the
+engine's own elevation is tied to it by `e2e science/1356-b`. Settling the season
+slip (#202, #145) will move these residuals -- 0.10 deg is ~2.5x the current
+worst, so re-measure the table rather than loosening the number.
 
 ## Run it
 

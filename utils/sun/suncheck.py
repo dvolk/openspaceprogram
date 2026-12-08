@@ -590,7 +590,7 @@ def main(argv=None):
     ap.add_argument("--stats", action="store_true",
                     help="print orbital/rotation stats and exit")
     ap.add_argument("--selftest", action="store_true",
-                    help="check the one point pinned by ./osp --solar-log at Cairo")
+                    help="weigh Cairo's sun against NOAA at the epoch and 26 years on")
     ap.add_argument("--astral", action="store_true",
                     help="also print astral's apparent sunrise/sunset, if installed")
     args = ap.parse_args(argv)
@@ -609,19 +609,25 @@ def main(argv=None):
                              "use the shipped solar_system.json")
         cairo = find_site(sites, "cairo")
         lat, lon = float(cairo["lat_deg"]), float(cairo["lon_deg"])
-        elev = game_elevation(sys_, args.body, 54000.0, lat, lon)
-        ref = ref_elevation(ref_jd(sys_, 54000.0), lat, lon)
-        when = datetime(sys_.epoch_date.year, sys_.epoch_date.month,
-                        sys_.epoch_date.day, tzinfo=timezone.utc) + timedelta(
-                            seconds=sys_.epoch_sod + 54000.0)
-        print(f"selftest: Cairo at t=54000 s ({when:%Y-%m-%d %H:%M} UTC):")
-        print(f"  game model {elev:+.4f} deg   NOAA reference {ref:+.4f} deg   "
-              f"difference {elev - ref:+.4f} deg")
-        print("  ./osp --solar-log printed elev=0.08 deg at the same instant "
-              "(two decimals, ship spawn point)")
-        if abs(elev - ref) > 0.10:
+        # Two instants, 26 Julian years apart. At the epoch the sun is ~0.05 deg off NOAA
+        # whatever the day length is (a 0.1 s/day error moves it 0.0002 deg), so the far
+        # point is the arm that can weigh the civil day at all -- it sees 3 ms/day.
+        worst = 0.0
+        for t, why in ((54000.0, "spawn epoch"),
+                       (54000.0 + 365.25 * 26 * 86400.0, "26 Julian years on")):
+            elev = game_elevation(sys_, args.body, t, lat, lon)
+            ref = ref_elevation(ref_jd(sys_, t), lat, lon)
+            when = datetime(sys_.epoch_date.year, sys_.epoch_date.month,
+                            sys_.epoch_date.day, tzinfo=timezone.utc) + timedelta(
+                                seconds=sys_.epoch_sod + t)
+            print(f"selftest: Cairo at t={t:.0f} s ({when:%Y-%m-%d %H:%M} UTC) [{why}]")
+            print(f"  game model {elev:+.4f} deg   NOAA reference {ref:+.4f} deg   "
+                  f"difference {elev - ref:+.4f} deg")
+            worst = max(worst, abs(elev - ref))
+        print("  the RUNNING game's own elevation is weighed by e2e science/1356-b")
+        if worst > 0.10:
             raise SystemExit("selftest FAILED: game and reference disagree by "
-                             f"{elev - ref:+.4f} deg")
+                             f"{worst:.4f} deg")
         return 0
 
     if args.body == sys_.root.name:

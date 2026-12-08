@@ -920,6 +920,9 @@ test-gen: lint
 	python3 utils/sysdiff.py
 	python3 utils/gen_systems.py --check
 	python3 utils/make_solar_system.py --check
+# #1486: the one witness here that weighs the sky against an outside reference. Everything
+# else re-derives 2*pi/(spin - orb) from the rule that authored it; this knows NOAA.
+	python3 utils/sun/suncheck.py --selftest
 # The order here is safe but NOT independent: gen_systems.py reads the COMMITTED
 # solar_system.json (its albedos, swings, pressures and provenance strings) and re-derives the
 # air-mass calibration from them (#749). If the corpus file no longer matches its generator,
