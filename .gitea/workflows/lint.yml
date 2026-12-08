@@ -38,7 +38,8 @@ jobs:
       # The commit gate (#1460) asks pygments what a comment is, and test-gen runs it
       # through real commits. The image ships neither pygments nor usable apt lists, and
       # `apt-get update` costs ~50 MB of indices on a disk-scarce box -- so pip, once.
-      - run: python3 -m pip install --quiet --break-system-packages pygments
+      # Which package, and why only that one, lives in middleware/py_env/requirements-ci.txt (#1359).
+      - run: python3 -m pip install --quiet --break-system-packages -r middleware/py_env/requirements-ci.txt
       # The gate that refuses a long new comment (#1458) is only as good as its tests, and
       # those hang off `make test`, which this job never runs (#1473). 0.93 s, no compiler;
       # gate_shapes.py builds its own throwaway repos under tmp/, so a checkout is enough.

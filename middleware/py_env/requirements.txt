@@ -1,38 +1,50 @@
-# Python deps for the tooling in this tree (#1359). Nothing in the build reads
-# this file: `make` runs no python at all, and `make test-gen` runs stdlib-only
-# python -- that separation is deliberate, so keep it this way. `make test-py`
-# names the modules it skips when they are absent.
+# One env for everything in this tree (#1359). Nothing in the build reads it: `make`
+# runs no python, and `make test-gen` runs stdlib-only python. The subsets split by
+# consumer --
+#
+#   requirements-art.txt   what `make test-py` gates on (parts, meshes, heightmaps, skyboxes)
+#   requirements-ci.txt    the one package the CI runner installs
 #
 #   python3 -m venv middleware/py_env/venv
 #   middleware/py_env/venv/bin/pip install -r middleware/py_env/requirements.txt
+#   middleware/py_env/venv/bin/python3 middleware/py_env/check.py      # what is missing?
 #
-# Pinned exactly, because these decide bytes. parts.json, the generated meshes,
-# the Earth heightmap and the skyboxes are drift-pinned by `make test-py`, so the
-# version that wrote them is part of the record -- #1002's argument for linked
-# middleware, one level down. Each line is the version on the box that generated
-# the shipped art, not a version somebody guessed.
+# One caveat that outlives the venv: git runs hooks by their shebang
+# (`utils/git-hooks/pre-commit` says `#!/usr/bin/env python3`), so a repo env never
+# covers the commit gate. pygments stays a system-level install there -- apt, or the
+# pip line the CI runner runs.
+
+# Decide bytes. parts.json, the generated meshes, the Earth heightmap and the skyboxes
+# are drift-pinned by `make test-py`, so the version that wrote them is part of the
+# record (#1002's argument, one level down). Every version below is the one on the box
+# that generated the shipped art, not a version somebody guessed.
 numpy==2.3.5
 trimesh==4.5.1
 Pillow==12.1.1
 
 # utils/git-hooks/pre-commit lexes the staged diff to tell an inline essay from a
-# header block; without it the gate refuses the commit rather than guess. Also
-# available as apt python3-pygments, which is what bootstrap.sh points at.
+# header block; without it the gate refuses the commit rather than guess. Also what CI
+# installs, from requirements-ci.txt.
 Pygments==2.19.2
 
-# utils/qwenstats' tables. Imported lazily so `--self-test` still runs on the
-# bare python3 that test-gen uses; the binary is only needed for the output.
+# utils/qwenstats' tables. Imported lazily so `--self-test` still runs on the bare
+# python3 that test-gen uses; only the output needs it.
 tabulate==0.10.0
+
+# Data import and report snapshots: utils/gen_ksp_csv.py, utils/gen_parts_wiki.py,
+# utils/rss/asteroids/parse.py, and the python under reports/. None of it is a gate,
+# so an absent module here costs a script, never a build. matplotlib is pinned to the
+# release this box has; the system copy is the apt 3.10.7+dfsg1 build, which check.py
+# counts as 3.10.7 rather than calling it a mismatch.
+pandas==2.3.3
+lxml==6.0.2
+matplotlib==3.10.7
 
 # Deliberately NOT pinned here:
 #
-#   bpy      -- utils/art/inspect_mesh_blender.py and uv_smart_blender.py run
-#              inside Blender (`blender -b -P script.py`). The `bpy` wheel is not
-#              that interpreter; a pip line here would promise an install that
-#              cannot work.
-#   astral   -- utils/sun/suncheck.py. Not installed on this box, so that script
-#              does not currently run. Pin it when someone next uses it rather
-#              than carrying an unverified line.
-#   reports/ -- pandas and matplotlib appear only in dated report snapshots. The
-#              matplotlib on this box is the apt 3.10.7+dfsg1 build, so a pip pin
-#              would name a package this machine does not have.
+#   bpy      -- utils/art/inspect_mesh_blender.py and uv_smart_blender.py run inside
+#              Blender (`blender -b -P script.py`). The `bpy` wheel is not that
+#              interpreter; a pip line here would promise an install that cannot work.
+#   astral   -- utils/sun/suncheck.py. Not installed on this box, so that script does
+#              not currently run. Pin it when someone next uses it rather than carry
+#              an unverified line.

@@ -1,0 +1,12 @@
+# What the CI runner installs (#1359) -- one package, deliberately.
+#
+# .gitea/workflows/lint.yml compiles nothing and fetches no submodules: the runner is
+# small and the middleware is 590 MB. Every gate it runs is stdlib-only, with one
+# exception -- the commit gate asks pygments what a comment is (#1460) -- and the image
+# ships neither pygments nor usable apt lists, so pip installs this one package once.
+#
+# Do not grow this file for art or report work: the regeneration pins need trimesh,
+# numpy and Pillow (~118 MB), and the workflow says why they live in `make test-py`
+# locally instead. If that trade-off ever changes, change the workflow's header too --
+# it is where the reason lives.
+Pygments==2.19.2

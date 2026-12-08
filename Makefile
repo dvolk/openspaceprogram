@@ -973,8 +973,9 @@ test-gen: lint
 # the system python3. `make` and `test-gen` never see this -- they need no modules.
 PY ?= $(shell test -x middleware/py_env/venv/bin/python3 && echo middleware/py_env/venv/bin/python3 || echo python3)
 
-# Which of the optional modules are MISSING (empty = all present).
-PY_MISSING = $(shell $(PY) -c "import importlib.util as u; print(' '.join(m for m in ('trimesh','numpy','PIL') if u.find_spec(m) is None))" 2>/dev/null)
+# Which of the optional modules are MISSING (empty = all present). The list lives in
+# requirements-art.txt rather than here, so the gate cannot drift from the manifest.
+PY_MISSING = $(shell $(PY) middleware/py_env/check.py --missing art 2>/dev/null)
 
 .PHONY: test-py
 test-py: test-gen
@@ -992,6 +993,18 @@ test-py: test-gen
 		$(PY) utils/heightmaps/gen_earth_hm.py --verify && \
 		$(PY) utils/skybox/make_skybox.py --verify --out res/skybox/dsm_1024_g3_ds2; \
 	fi
+
+# The python env for the tooling (#1359). A prerequisite of nothing: `make` runs no
+# python, and `make test-gen` runs stdlib-only python. Build it when you want art,
+# qstats tables or the report scripts; `make pydeps` says what the current env has.
+.PHONY: pyenv pydeps
+pyenv:
+	python3 -m venv middleware/py_env/venv
+	middleware/py_env/venv/bin/pip install -q -r middleware/py_env/requirements.txt
+	@middleware/py_env/venv/bin/python3 middleware/py_env/check.py
+
+pydeps:
+	@$(PY) middleware/py_env/check.py
 
 # Regenerate the third-party record (#1002) -- utils/doc/THIRD-PARTY.md and the .deb's
 # licence-text install list. `make test-py` checks it; this writes it.

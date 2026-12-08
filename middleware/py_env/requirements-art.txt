@@ -1,0 +1,12 @@
+# Asset regeneration -- the subset `make test-py` gates on, and nothing else (#1359).
+#
+# Pinned exactly, because these decide bytes: parts.json, the generated meshes, the
+# Earth heightmap and the skyboxes are drift-pinned by test-py, so the version that
+# wrote them is part of how a red pin gets explained. That is #1002's argument for
+# linked middleware, one level down.
+#
+# Must match requirements.txt line for line -- check.py reddens a subset whose pin
+# differs from the full manifest, which is the drift this file exists to prevent.
+numpy==2.3.5
+trimesh==4.5.1
+Pillow==12.1.1
