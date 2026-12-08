@@ -43,10 +43,11 @@ python3 utils/sun/suncheck.py --selftest
 Site mode is Earth-only (the site table and NOAA reference are Earth data).
 `--body` other than Earth is accepted only with `--stats`.
 
-`--astral` needs the optional venv:
+`--astral` needs the optional astral module, which the repo env carries
+(`middleware/py_env/requirements.txt`, #1359); every other mode runs on bare python3:
 
 ```sh
-tmp/sun/.venv/bin/python utils/sun/suncheck.py --site cairo --tz 2 --astral
+middleware/py_env/venv/bin/python utils/sun/suncheck.py --site cairo --tz 2 --astral
 ```
 
 `--date` is the local mean-solar date. UTC times outside that local day are

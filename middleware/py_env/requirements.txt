@@ -40,11 +40,14 @@ pandas==2.3.3
 lxml==6.0.2
 matplotlib==3.10.7
 
+# utils/sun/suncheck.py --astral only: a second reference implementation for rise/set,
+# independent of the NOAA math the script carries itself (Cairo 2000-01-01: astral
+# 04:50:25/15:04:17 vs NOAA 04:50:11/15:04:31). It lived in a throwaway venv under the
+# ignored tmp/ -- which is how a working dependency went untracked (#1359).
+astral==3.2
+
 # Deliberately NOT pinned here:
 #
 #   bpy      -- utils/art/inspect_mesh_blender.py and uv_smart_blender.py run inside
 #              Blender (`blender -b -P script.py`). The `bpy` wheel is not that
 #              interpreter; a pip line here would promise an install that cannot work.
-#   astral   -- utils/sun/suncheck.py. Not installed on this box, so that script does
-#              not currently run. Pin it when someone next uses it rather than carry
-#              an unverified line.
