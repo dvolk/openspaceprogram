@@ -9,6 +9,8 @@
 # A lexer says what IS a comment, the staged diff says what is NEW, the rule is their
 # intersection. No comment state is rebuilt inside the diff, so #1458's bug class is
 # gone; #1460 names lexers for the types pygments guesses wrong (.fs is Forth to it).
+# A run HEAD already holds in a file this commit touches is a move, not an essay: the
+# gate reads the union of HEAD's long runs so a TU split keeps its explanation (#1468).
 
 import os
 import re
@@ -130,10 +132,27 @@ def runs(lines):
     return out
 
 
-def check(diff, blob, emit):
-    """blob(path) -> staged content. Returns the number of offending runs."""
+def moved_runs(path, text):
+    """Comment runs > MAX this file already held at HEAD, as joined line text."""
+    if not text:
+        return set()
+    lexer = lexer_for(path, text)
+    if lexer is None:
+        return set()
+    comments, _ = spansets(text, lexer)
+    lines = text.splitlines()
+    return {"\n".join(lines[s - 1:s - 1 + n])
+            for s, n in runs(comments) if n > MAX}
+
+
+def check(diff, blob, head, emit):
+    """blob(path) -> staged content, head(path) -> HEAD content ('' for a new file).
+    Returns the number of offending runs."""
     shown = 0
-    for path, added in added_lines(diff).items():
+    files = added_lines(diff)
+    paths = [p for p, a in files.items() if a and not p.endswith(SKIP)]
+    moved = None   # lexing every HEAD blob is not free; pay it only once a run needs it
+    for path, added in files.items():
         if not added or path.endswith(SKIP):
             continue
         text = blob(path)
@@ -147,6 +166,16 @@ def check(diff, blob, emit):
         src = text.splitlines()
         for start, length in runs(added & comments):
             if length <= MAX or start < fc:
+                continue
+            joined = "\n".join(src[start - 1:start - 1 + length])
+            # The law is about writing an essay, not carrying one across the room: a TU
+            # split moves its comments with its code, and trimming them to fit would pay
+            # in knowledge. #1464 is the case this exemption exists for.
+            if moved is None:
+                moved = set()
+                for p in paths:
+                    moved |= moved_runs(p, head(p))
+            if joined in moved:
                 continue
             shown += 1
             if shown <= 10:
@@ -347,7 +376,7 @@ def cases():
             # three
             # four
             sys.exit(0)
-        '''),
+        ''', None),
         # The gate's own kind of file: shebang, comment block, docstring. None of that is
         # code, so the header exemption has to reach past the docstring to the imports.
         ("ok", "ok_py_header.py", None, '''
@@ -374,16 +403,58 @@ def cases():
             # five
             sys.exit(0)
         '''),
+        # #1464: splitting a TU moves its comments with its code. The law is about
+        # writing an essay, not carrying one across the room -- but only when HEAD
+        # really held these words. The red twin moves a run HEAD never had.
+        ("ok", "ok_moved_within.c", (2, '''
+            // one
+            // two
+            // three
+            // four
+        '''), '''
+            int f(void);
+            // one
+            // two
+            // three
+            // four
+            int g(void);
+        ''', '''
+            int f(void);
+            int g(void);
+            // one
+            // two
+            // three
+            // four
+            int h(void);
+        '''),
+        ("red", "red_not_in_head.c", (2, '''
+            // one
+            // two
+            // three
+            // four
+        '''), '''
+            int f(void);
+            // one
+            // two
+            // three
+            // four
+            int g(void);
+        ''', '''
+            int f(void);
+            int g(void);
+            int h(void);
+        '''),
     ]
 
 
 def selftest():
     fails = 0
-    table = cases()
-    for want, name, add, text in table:
+    table = [(c + (None,))[:5] for c in cases()]
+    for want, name, add, text, head_text in table:
         text = fixture(text)
         if add is None:
             diff = whole_file_diff(name, text)
+            head = fixture(head_text) if head_text else ""
         else:
             start, addtext = add
             added = fixture(addtext)
@@ -393,21 +464,51 @@ def selftest():
                 fails += 1
                 continue
             diff = insert_diff(name, start, added)
-        reject = 1 if check(diff, lambda p, t=text: t, lambda s: None) else 0
+            if head_text:
+                head = fixture(head_text)
+            else:   # what this commit did NOT write: the file minus the added lines
+                head = "\n".join(text.splitlines()[:start - 1]
+                                 + text.splitlines()[start - 1 + len(added.splitlines()):])
+        reject = 1 if check(diff, lambda p, t=text: t,
+                            lambda p, h=head: h, lambda s: None) else 0
         if reject != (want == "red"):
             fails += 1
             verdict = {0: "accepted", 1: "rejected"}
             print(f"SELFTEST: {name} should be {verdict[want == 'red']}, "
                   f"was {verdict[reject]}")
+    fails += crossfile_case()
     if fails:
-        print(f"pre-commit self-test FAILED ({fails} of {len(table)})")
+        print(f"pre-commit self-test FAILED ({fails} of {len(table) + 2})")
         return 1
-    print(f"pre-commit self-test ok: {len(table)} cases, paired ok/red for each law:")
+    print(f"pre-commit self-test ok: {len(table) + 2} cases, paired ok/red for each law:")
     print("  a 4-line run, a block's interior, a file header vs the same block after code,")
     print("  a quoted snippet in .md vs the same in .py, preprocessor directives, a")
     print("  docstring, /* x */ code on one line, partial adds, a .vs shader, a hook")
-    print("  file, a C++ raw string in .h, an env-python3 shebang")
+    print("  file, a C++ raw string in .h, an env-python3 shebang, a comment moved")
+    print("  within a file or across two files a split touches")
     return 0
+
+
+def crossfile_case():
+    """One commit, two paths: host.c gains a run donor.c held at HEAD (#1464's split).
+    The red twin is the same host.c with a donor that never held it."""
+    host = ("int f(void);\nint g(void);\n// one\n// two\n// three\n// four\n"
+            "int h(void);\n")
+    diff = ("--- a/donor.c\n+++ b/donor.c\n@@ -1,0 +2 @@\n+int extra(void);\n"
+            + insert_diff("host.c", 3, "// one\n// two\n// three\n// four"))
+    moves = [("held by donor",
+              {"donor.c": "int d(void);\n// one\n// two\n// three\n// four\n"}, 0),
+             ("never written",
+              {"donor.c": "int d(void);\nint more(void);\n"}, 1)]
+    fails = 0
+    for label, heads, want in moves:
+        got = 1 if check(diff, lambda p: host, lambda p: heads.get(p, ""),
+                         lambda s: None) else 0
+        if got != want:
+            fails += 1
+            print(f"SELFTEST: cross-file move ({label}) should be "
+                  f"{'rejected' if want else 'accepted'}, got {got}")
+    return fails
 
 
 def main():
@@ -416,10 +517,13 @@ def main():
     diff = sh("git", "-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-color")
     if not diff:
         return 0
-    if check(diff, lambda p: sh("git", "show", f":{p}"), print):
+    if check(diff, lambda p: sh("git", "show", f":{p}"),
+             lambda p: sh("git", "show", f"HEAD:{p}"), print):
         print("commit rejected (utils/git-hooks/pre-commit)")
         print(f"  comments are {MAX} lines or fewer (QWEN.md): keep the constraint, cut the essay")
         print("  a run inside the file's leading comment block is a header and stays exempt")
+        print("  so does a run HEAD already holds in a file this commit touches: moving a")
+        print("  comment with its code is not writing one")
         return 1
     return 0
 
