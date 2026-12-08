@@ -28,20 +28,24 @@ The engine agrees: `./osp --solar-log` at 15:00 UTC prints `elev=0.08..0.09 deg`
 
 Fixed (#1356). Earth's spin is now authored so the **solar** day is exactly the
 civil 86400 s: `spin = 2*pi/86400 + orb_ang_speed`, under `CIVIL_SUN` in
-`utils/make_solar_system.py`. Re-derive it in one command:
+`utils/make_solar_system.py`. It used to come from the fact sheet's rounded
+sidereal `rot_s = 86164.2 s`, which measured a solar day of 86400.101 s and
+walked Cairo's sunset 16 min late by 2026, 31 min by 2050.
+
+`--stats` confirms the shipped JSON carries the rule:
 
 ```
 $ python3 utils/sun/suncheck.py --stats --body Earth
   sidereal day                 86164.099 s
   mean solar day               86400.000 s
-  clock-day drift (86400 s)    +0.000 s/day
+  clock-day drift (86400 s)    +0.000 s/day     # was 86400.101 / +0.101
 ```
 
-It used to read `86400.101` and `+0.101 s/day`, which walked Cairo's sunset 16
-min late by 2026 and 31 min by 2050.
+On its own that proves little: `--stats` computes `2*pi/(spin - orb_ang_speed)`
+from the very JSON the rule wrote. The witnesses are `--site` against NOAA, and
+the engine's own `--solar-log`.
 
-What remains is this script's sun position disagreeing with NOAA's, in seconds,
-by date. Game geometric sunset minus NOAA geometric sunset (`--date`, Cairo):
+Game geometric sunset minus NOAA geometric sunset at Cairo:
 
 | date       | before  | after  |
 |------------|--------:|-------:|
@@ -52,12 +56,23 @@ by date. Game geometric sunset minus NOAA geometric sunset (`--date`, Cairo):
 | 2040-09-23 | +1553.4 s | +50 s |
 | 2050-01-01 | +1840.1 s | -8 s |
 
-The leftovers do not grow with elapsed time and `clock-day drift` is exactly
-zero, so they are two suns parting company, not a clock slipping. They are worst
-at an equinox (+50 s, and split -5 s rise / +50 s set, so solar noon is what is
-off) and ~2 s at either solstice -- the shape the year-length slip of #202/#145
-leaves on declination. Sun times inside ~50 s means settling that, separate
-from #1356.
+What is left is not the clock slipping -- `clock-day drift` is exactly zero and
+the residuals do not grow with elapsed time. Two separate things remain:
+
+- **Seasons (#202, #145).** The sim's year is 365.256 d under a 365.2425
+  calendar, so its equinoxes slide off the calendar's. Through this script's own
+  frame model the September equinox lands 3,878 s *early* at the epoch and
+  44,342 s = 0.513 d *late* by 2040, where the year length predicts 0.540 d;
+  sub-solar declination is then +0.200 deg off the reference's. A 0.200 deg
+  declination error lengthens a geometric Cairo day by 55.7 s, which is most of
+  that +50 s.
+- **Noon.** On top of it the sim's solar noon sits ~22 s late at that date: rise
+  and set come out -5.4 s / +50.3 s, while a symmetric 55.7 s longer day would
+  split -27.9 s / +27.9 s. Unattributed -- equation-of-time differences between
+  one fixed Kepler rail and the reference's series, probably.
+
+Sun times inside ~50 s at any date means settling the season slip, which is
+separate from #1356.
 
 The sidereal day became 86164.0994 s, 9 ms from the real 86164.0905 s: the
 rounded fact-sheet figure this replaced was 110 ms off, so the lock is closer to

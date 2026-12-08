@@ -3834,6 +3834,13 @@ def emit(base_bodies, moons, pred, out_path, label, sheets, dry=False, asteroids
            # default-site race (src/buildings.cpp, pinned by
            # tests/test_buildings.cpp).
            'bodies': bodies}
+    # #1356: a civil epoch asks the Clock to hold the sun on the meridian, so the home
+    # body must spin at 2*pi/86400 + its own mean motion. Asserted against the artifact
+    # because a renamed CIVIL_SUN entry is otherwise a silent un-lock.
+    home = next(b for b in bodies if b['name'] == doc['home'])
+    want = TWO_PI / DAY + home['inertial']['orb_ang_speed']
+    assert abs(home['rotating']['rot_ang_speed'] - want) <= 1e-12 * want, \
+        '%s spin is not the civil-solar lock (#1356)' % doc['home']
     stamp_science_mults(doc)
     if dry:
         return doc          # --check: the caller compares, nothing is written

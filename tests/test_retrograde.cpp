@@ -433,7 +433,8 @@ int main() {
         // Earth, the tidally locked Moon (synodic month), and (below) the
         // retrograde-spin Venus.
         check(std::fabs(earth->cal.solar_day_seconds - 86400.0) < 1e-3,
-              "#201/#1356 Earth solar day == civil 86400 s (not sidereal 86164)");
+              "#201/#1356 Earth solar day == civil 86400 s, i.e. spin - orb == 2pi/86400. "
+              "Red here means rot_ang_speed was hand-edited: regenerate the system JSON");
         // #202: solar_system authors epoch_utc, so the CLOCK runs a fixed
         // 86400 s civil day while solar_day_seconds keeps the measure.
         check(earth->cal.civil && earth->cal.day_seconds == 86400.0,
