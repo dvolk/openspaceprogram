@@ -3535,7 +3535,8 @@ def run_case(case):
         if timed2 or exit2 != exit_code:
             diag.append("run %d of %d did not finish like run 1 (exit %s, timed out %s; "
                         "run 1 exited %s, timed out %s)"
-                        % (run_no, case["runs"], exit2, timed2, exit_code, timed_out))
+                        % (run_no, case["runs"], exit_code_note(exit2), timed2,
+                           exit_code_note(exit_code), timed_out))
             differed = True
             continue
         run_compared, diffs = compare_runs(out, out2)
@@ -4010,7 +4011,7 @@ def print_progress(idx, total, res):
     global PEAK_LOAD
     try:
         PEAK_LOAD = max(PEAK_LOAD, os.getloadavg()[0])
-    except OSError:
+    except (AttributeError, OSError):
         pass
     print("[%d/%d] %s %s (%.1fs)" % (idx, total, name,
                                      verdict_word(passed, known), dur),
@@ -4022,15 +4023,26 @@ def print_progress(idx, total, res):
 PEAK_LOAD = 0.0
 
 
+def usable_cores():
+    """What this process may actually run on. Under taskset or a cgroup os.cpu_count()
+    is a lie, and a note about oversubscription is worthless with the wrong ceiling."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
 def load_note(jobs, failed):
-    """One line on how hard the box was pushed while these reds were made (#1475). A game
-    starved of a core fails its wall-clock pins without the tree changing, and a bare count
-    cannot tell the reader that; the peak load average can."""
-    cores = os.cpu_count() or 1
-    pushed = "" if PEAK_LOAD == 0.0 else ", load avg peaked at %.1f" % PEAK_LOAD
-    return ("%d failure(s) with %d worker(s) on %d core(s)%s: a starved game fails its "
-            "wall-clock pins, so re-run a name at --jobs 1 before chasing it (#1475)"
-            % (failed, jobs, cores, pushed))
+    """The pressure that produced these reds (#1475), or None when nothing evidences it:
+    at 2 workers on a 16-core box the note would only send a reader to re-run a real bug
+    serially. PEAK_LOAD is sampled once per finished case, so a burst that ended early
+    reads lower than it was -- it can show pressure, never promise its absence."""
+    cores = usable_cores()
+    if PEAK_LOAD <= cores and jobs <= cores:
+        return None
+    return ("%d failure(s) with %d worker(s) on %d core(s), load avg peaked at %.1f: a "
+            "starved game fails its wall-clock pins, so re-run a name at --jobs 1 before "
+            "chasing it (#1475)" % (failed, jobs, cores, PEAK_LOAD))
 
 
 def format_summary(results, jobs=None):
@@ -4053,9 +4065,11 @@ def format_summary(results, jobs=None):
                  % (green, len(results),
                     ", %d known-red" % designed if designed else ""))
     if failed and jobs and jobs > 1:
-        # A sweep busier than the box reds cases the tree does not have (#1475), so the
-        # count says how hard the box was pushed and what to do before believing it.
-        lines.append(load_note(jobs, failed))
+        # Only when the box was actually pushed past its ceiling (#1475): a note telling
+        # the reader to distrust the red has to bring evidence, or it is noise on 2 workers.
+        note = load_note(jobs, failed)
+        if note:
+            lines.append(note)
     return "\n".join(lines)
 
 
@@ -4379,17 +4393,21 @@ def self_test():
     if "KNOWN-RED #1216" not in table or "  FAIL" not in table:
         fails.append("the summary table does not name the witness column")
     # #1475: failures from a pushed box have to say they were produced under load, and a
-    # serial sweep must not start guessing about starvation. Peak load needs a print_progress
-    # call to exist, so this pins the wording and the worker/core counts, not the number.
+    # sweep with no evidence of pressure must not send the reader chasing a real red.
+    # Peak load needs a print_progress call to exist, so this pins the wording and the
+    # worker/core counts, not the number.
     global PEAK_LOAD
-    PEAK_LOAD = 23.5
-    loady = format_summary([_row(True, ""), _row(False, "")], jobs=16)
-    if "16 worker(s)" not in loady or "23.5" not in loady or "--jobs 1" not in loady:
+    cores = usable_cores()
+    PEAK_LOAD = max(cores + 7.5, 23.5)
+    loady = format_summary([_row(True, ""), _row(False, "")], jobs=cores + 8)
+    if "worker(s)" not in loady or "starved" not in loady or "--jobs 1" not in loady:
         fails.append("a busy sweep stopped saying it was busy: %r"
                      % (loady.splitlines()[-1],))
     if "starved" in format_summary([_row(True, ""), _row(False, "")], jobs=1):
         fails.append("a serial sweep got a starvation note it cannot support")
     PEAK_LOAD = 0.0
+    if "starved" in format_summary([_row(True, ""), _row(False, "")], jobs=cores):
+        fails.append("a note claimed starvation on a box showing no pressure (#1475)")
     # A batch of nothing but witnesses is green, and says so (#1201).
     if verdict_counts([_row(True, "#1216")]) != (0, 1, 0):
         fails.append("a witness-only batch is not counted green")
