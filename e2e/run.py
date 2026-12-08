@@ -4013,6 +4013,7 @@ def print_progress(idx, total, res):
         PEAK_LOAD = max(PEAK_LOAD, os.getloadavg()[0])
     except (AttributeError, OSError):
         pass
+    sample_foreign_cpu()
     print("[%d/%d] %s %s (%.1fs)" % (idx, total, name,
                                      verdict_word(passed, known), dur),
           flush=True)
@@ -4021,6 +4022,58 @@ def print_progress(idx, total, res):
 
 
 PEAK_LOAD = 0.0
+FOREIGN_PREV = {}
+FOREIGN_WALL = 0.0
+PEAK_FOREIGN = ("", 0.0)   # busiest process that is not ours, [% of one core]
+
+
+def sample_foreign_cpu():
+    """Name the busiest thing on this box that is not the sweep (#1475).
+
+    loadavg alone cannot tell an over-wide --jobs from a neighbour that owns half the
+    machine, and the two want opposite responses. CPU is read from /proc as a delta of
+    utime+stime between two calls, so the first call only starts the clock. Our own
+    games ('osp') and this process are excluded: the question is who ELSE is busy.
+
+    Returns {pid: (comm, pct_of_one_core)} for the window just closed, so a test can
+    prove the sampler sees a process instead of trusting the sentence it feeds."""
+    global FOREIGN_PREV, FOREIGN_WALL, PEAK_FOREIGN
+    if not os.path.isdir("/proc"):
+        return {}
+    try:
+        hz = os.sysconf("SC_CLK_TCK")
+    except (ValueError, OSError):
+        return {}
+    now = time.monotonic()
+    cur = {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        try:
+            with open("/proc/%s/comm" % pid) as fh:
+                comm = fh.read().strip()
+            if comm == "osp":
+                continue
+            with open("/proc/%s/stat" % pid) as fh:
+                # comm may hold spaces and ')', so the numeric fields start after the last.
+                fields = fh.read().rsplit(")", 1)[1].split()
+            cur[pid] = (int(fields[11]) + int(fields[12]), comm)
+        except (OSError, IndexError, ValueError):
+            continue
+    span = now - FOREIGN_WALL
+    pcts = {}
+    if span > 0.5:
+        for pid, (ticks, comm) in cur.items():
+            prev = FOREIGN_PREV.get(pid)
+            if prev is None or prev[0] > ticks:
+                continue
+            pct = 100.0 * (ticks - prev[0]) / (hz * span)
+            pcts[pid] = (comm, pct)
+            if pct > PEAK_FOREIGN[1]:
+                PEAK_FOREIGN = (comm, pct)
+    FOREIGN_PREV = cur
+    FOREIGN_WALL = now
+    return pcts
 
 
 def usable_cores():
@@ -4033,16 +4086,25 @@ def usable_cores():
 
 
 def load_note(jobs, failed):
-    """The pressure that produced these reds (#1475), or None when nothing evidences it:
-    at 2 workers on a 16-core box the note would only send a reader to re-run a real bug
-    serially. PEAK_LOAD is sampled once per finished case, so a burst that ended early
-    reads lower than it was -- it can show pressure, never promise its absence."""
+    """Say what a batch of reds has in common (#1475), or None when nothing evidences it.
+
+    Careful with the arithmetic: loadavg counts runnable THREADS and one osp runs 19 of
+    them, so 6 workers can put 26 on a 16-core box without any outside help, and a game
+    at 12.1 s of sim in 12.0 s of wall is not starved. So this note claims a mechanism it
+    can see (the box was loaded) and gives the one action that sorts the two kinds of red
+    (re-run serially); it does not promise the reds were caused by the load.
+
+    A foreign process above a core is named as a suspect, nothing more."""
     cores = usable_cores()
     if PEAK_LOAD <= cores and jobs <= cores:
         return None
-    return ("%d failure(s) with %d worker(s) on %d core(s), load avg peaked at %.1f: a "
-            "starved game fails its wall-clock pins, so re-run a name at --jobs 1 before "
-            "chasing it (#1475)" % (failed, jobs, cores, PEAK_LOAD))
+    who = ""
+    if PEAK_FOREIGN[1] >= 100.0:
+        who = " (busiest process outside e2e: %s at ~%.0f%% of a core)" % PEAK_FOREIGN
+    return ("%d failure(s) with %d worker(s) on %d core(s), load avg peaked at %.1f%s: "
+            "wall-clock-scheduled cases can redden on a loaded box for reasons the tree "
+            "does not have, so re-run a name at --jobs 1 before chasing it (#1475)"
+            % (failed, jobs, cores, PEAK_LOAD, who))
 
 
 def format_summary(results, jobs=None):
@@ -4400,14 +4462,50 @@ def self_test():
     cores = usable_cores()
     PEAK_LOAD = max(cores + 7.5, 23.5)
     loady = format_summary([_row(True, ""), _row(False, "")], jobs=cores + 8)
-    if "worker(s)" not in loady or "starved" not in loady or "--jobs 1" not in loady:
+    if "worker(s)" not in loady or "loaded box" not in loady or "--jobs 1" not in loady:
         fails.append("a busy sweep stopped saying it was busy: %r"
                      % (loady.splitlines()[-1],))
-    if "starved" in format_summary([_row(True, ""), _row(False, "")], jobs=1):
+    if "loaded box" in format_summary([_row(True, ""), _row(False, "")], jobs=1):
         fails.append("a serial sweep got a starvation note it cannot support")
     PEAK_LOAD = 0.0
-    if "starved" in format_summary([_row(True, ""), _row(False, "")], jobs=cores):
+    if "loaded box" in format_summary([_row(True, ""), _row(False, "")], jobs=cores):
         fails.append("a note claimed starvation on a box showing no pressure (#1475)")
+    # A heavy process that is not ours gets named, and only when it is heavy: loadavg
+    # counts threads and osp runs 19 of them, so the load figure alone cannot say whose
+    # it is, and naming a 30% process would be decoration (#1475).
+    global PEAK_FOREIGN
+    PEAK_LOAD = max(cores + 7.5, 23.5)
+    PEAK_FOREIGN = ("strata-host", 842.0)
+    named = format_summary([_row(True, ""), _row(False, "")], jobs=6)
+    if "strata-host" not in named or "outside e2e" not in named:
+        fails.append("a loaded sweep did not name the heavy thing outside it: %r"
+                     % (named.splitlines()[-1],))
+    PEAK_FOREIGN = ("idle-citizen", 40.0)
+    if "outside e2e" in format_summary([_row(True, ""), _row(False, "")], jobs=6):
+        fails.append("a load note blamed a neighbour too small to matter (#1475)")
+    PEAK_FOREIGN = ("", 0.0)
+    if "outside e2e" in format_summary([_row(True, ""), _row(False, "")], jobs=6):
+        fails.append("a load note named a neighbour the sampler never saw (#1475)")
+    PEAK_LOAD = 0.0
+    PEAK_FOREIGN = ("", 0.0)
+    # And the sampler has to see a real process, or the sentence above is decoration.
+    if os.path.isdir("/proc"):
+        kid = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+        try:
+            time.sleep(0.4)
+            sample_foreign_cpu()          # first call only starts the clock
+            time.sleep(1.0)
+            seen = sample_foreign_cpu()
+        finally:
+            kid.kill()
+            kid.wait()
+        if str(kid.pid) not in seen:
+            fails.append("sample_foreign_cpu() never saw a spinning child process")
+        elif seen[str(kid.pid)][1] < 60.0:
+            fails.append("sample_foreign_cpu() read a spinning child at %.0f%% of a core"
+                         % seen[str(kid.pid)][1])
+        if str(os.getpid()) in seen:
+            fails.append("the sampler counted the sweep itself as the neighbour")
     # A batch of nothing but witnesses is green, and says so (#1201).
     if verdict_counts([_row(True, "#1216")]) != (0, 1, 0):
         fails.append("a witness-only batch is not counted green")
@@ -5308,7 +5406,11 @@ def self_test():
           "mid-line is refused instead of finished on the next line (#1451); a "
           "RUNS pair whose only difference is a cost column (sweep_ms=, sweep=) "
           "agrees, while a real column on that same row still names both printed "
-          "figures (#1450)")
+          "figures (#1450); a sweep's load note stays silent on a quiet box and on a "
+          "loaded one names a process outside e2e only when that process used more than "
+          "a core -- not the load itself, since osp runs 19 threads and 6 workers can "
+          "put 26 on load on a 16-core box (#1475); the sampler behind that name is "
+          "proven on a spinning child process")
     return 0
 
 
