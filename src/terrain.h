@@ -724,8 +724,8 @@ public:
     glm::dvec3 origin() const;
 
     /* A pad's sun march costs ~60 us of terrain samples EVERY frame, while the answer
-       moves only as the sun appears to move (~0.004 deg/s of sim) -- #1457 measured
-       99% of all march time here. Key the verdict on body-fixed pose + sun direction. */
+       moves only as the sun appears to move (0.017 deg/s of sim on Kerbin) -- #1457
+       measured 99% of all march time here. Key the verdict on pose + sun direction. */
     float sunShadow();
 
     void Draw(const Camera* camera, const TerrainBody *current, Frame *renderFrame);

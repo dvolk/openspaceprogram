@@ -162,19 +162,22 @@ void StaticBuilding::tickFrame(double time) {
     }
 }
 
-/* Body-fixed keys, quantised: a pad's pose never moves and the sun direction moves
-   ~0.004 deg/s of sim, so 1e-4 rad (~0.006 deg, a ~60 m shadow foot) lets a driven
-   building re-march whenever it actually moves while a parked one re-marches ~1/s. */
+/* Body-fixed keys, quantised. A pad never moves and Kerbin carries the sun across
+   0.017 deg of sky per sim second, so a 1e-4 rad key (~0.006 deg) re-marches a parked
+   pad a few times a second while a driven building re-marches whenever it moves. */
 float StaticBuilding::sunShadow() {
-    if(sun == nullptr || parent == nullptr || parent->frame == nullptr
-       || sun->frame == nullptr || parent == sun) {
-        shadowKnown = false;   // no geometry to key on: ask every time, it costs nothing
+    assert(parent != nullptr && parent->frame != nullptr
+           && "a pad with no body has no sun to be lit by");
+    if(sun == nullptr || sun == parent) {
+        shadowKnown = false;   // the march already answers "lit" for both; ask every time
         return ComputeTerrainShadow(parent, poseFrame(), posePos, sun);
     }
     Frame *rot = parent->frame->getRotFrame();
     const glm::dmat3 toBody = glm::transpose(rot->root_orient);
     Frame *pf = poseFrame();
     const glm::dvec3 here = pf->root_orient * posePos + pf->root_pos;
+    // Body-fixed numbers from two different bodies would alias: parent and sun are
+    // assigned once, at placement (buildings.cpp), and never swapped.
     const glm::dvec3 poseKey = glm::round(toBody * (here - rot->root_pos) * 4.0) * 0.25;
     const glm::dvec3 dirKey = glm::round(
         glm::normalize(toBody * (sun->frame->root_pos - here)) * 1e4) * 1e-4;
