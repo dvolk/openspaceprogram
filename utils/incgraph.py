@@ -23,10 +23,12 @@ Usage:
   python3 utils/incgraph.py edges [--min N]        # plumbing punch list
   python3 utils/incgraph.py snapshot [dir]         # save the current .d set
   python3 utils/incgraph.py diff [dir]             # before/after, by header
+  python3 utils/incgraph.py budget [--update]      # ratchet, and the file it keeps
 """
 import argparse
 import collections
 import glob
+import json
 import os
 import re
 import shutil
@@ -183,6 +185,57 @@ def cmd_diff(args):
         print("no change")
 
 
+def cmd_budget(args):
+    """A ratchet on blast radius (#1467). The graph is a property with no test
+    behind it: nothing reddens when an edge #1462 cut comes back. A rule cannot
+    say which include is plumbing (see #1467's stem-match dead end), so the
+    check is numeric: every header's TU count gets a recorded number and may
+    only go down. Raises need --update, which is the reviewable act."""
+    path = args.file if os.path.isabs(args.file) else os.path.join(REPO, args.file)
+    lists = tu_lists(args.objdir or find_objdir())
+    cur = {h: len(v) for h, v in lists.items() if h.startswith("src/")}
+    tus = len([f for f in glob.glob(os.path.join(args.objdir or find_objdir(), "*.d"))
+               if os.path.exists(os.path.join(REPO, "src",
+                                              os.path.basename(f)[:-2] + ".cpp"))])
+    if args.update:
+        doc = {"_note": "TUs that include each header, from make's .d files. "
+                        "Rewritten by `python3 utils/incgraph.py budget --update`; "
+                        "a number that goes UP is a decision, not an accident.",
+               "tus": tus, "blast": dict(sorted(cur.items(), key=lambda kv: (-kv[1], kv[0])))}
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=1)
+            fh.write("\n")
+        print(f"budget written: {len(cur)} headers over {tus} TUs -> {args.file}")
+        return
+    if not os.path.exists(path):
+        sys.exit(f"no budget at {args.file} -- run `budget --update` once and commit it")
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    base = doc.get("blast", {})
+    grew = sorted(((h, base[h], cur[h]) for h in cur
+                   if h in base and cur[h] > base[h] + args.slack),
+                  key=lambda r: (-(r[2] - r[1]), r[0]))
+    gone = sorted(((h, base[h]) for h in base if h not in cur),
+                  key=lambda r: -r[1])
+    shrunk = sorted(((h, base[h], cur[h]) for h in cur
+                     if h in base and cur[h] < base[h]),
+                    key=lambda r: (-(r[1] - r[2]), r[0]))
+    print(f"# budget {args.file} ({doc.get('tus')} TUs) vs now ({tus} TUs)")
+    for h, b, c in grew:
+        print(f"  GREW    {b:4d} -> {c:4d}  {h}")
+    for h, b in gone:
+        print(f"  MOVED/0 {b:4d} ->    0  {h}  (in the budget, not in src/)")
+    if args.top:
+        for h, b, c in shrunk[:args.top]:
+            print(f"  cut     {b:4d} -> {c:4d}  {h}")
+    if not grew and not shrunk and not gone:
+        print("  at budget")
+    if grew:
+        print(f"  {len(grew)} header(s) past budget; --update to accept, or cut the edge")
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -197,8 +250,14 @@ def main():
     d = sub.add_parser("diff", help="compare a snapshot with the current build")
     d.add_argument("dir", nargs="?")
     d.add_argument("--objdir")
+    g = sub.add_parser("budget", help="ratchet blast radius against a recorded budget")
+    g.add_argument("file", nargs="?", default="docs/include-budget.json")
+    g.add_argument("--update", action="store_true")
+    g.add_argument("--slack", type=int, default=0)
+    g.add_argument("--top", type=int, default=0)
+    g.add_argument("--objdir")
     args = ap.parse_args()
-    {"blast": cmd_blast, "edges": cmd_edges,
+    {"blast": cmd_blast, "edges": cmd_edges, "budget": cmd_budget,
      "snapshot": cmd_snapshot, "diff": cmd_diff}[args.cmd](args)
 
 

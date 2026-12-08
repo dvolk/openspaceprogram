@@ -258,14 +258,18 @@ compdb:
 print-cxxflags:
 	@echo $(CXXFLAGS)
 
-# Include-graph tools (#1461). incgraph reads the -MMD .d files this build
+# Include-graph tools (#1461, #1467). incgraph reads the -MMD .d files this build
 # already writes; iwyu pays a parse per TU, so it takes files and stays out of
 # the lint fast lane, which by design compiles nothing (utils/ci_lint.py).
 INCGRAPH_ARGS ?= edges
 IWYU_ARGS ?=
-.PHONY: incgraph iwyu
+.PHONY: incgraph incbudget iwyu
 incgraph:
 	python3 utils/incgraph.py $(INCGRAPH_ARGS)
+# Ratchet (#1467): fails when a header's blast radius grew past docs/include-budget.json.
+# Needs a build, so it is opt-in, not part of lint (which compiles nothing).
+incbudget:
+	python3 utils/incgraph.py budget $(INCBUDGET_ARGS)
 iwyu:
 	python3 utils/iwyu.py $(IWYU_ARGS)
 
