@@ -8,8 +8,8 @@
 # It used to pin "fit 600264 m" as text, and moved to 600263 -- one metre in 600
 # km, exactly the incidental thing the paragraph above says not to care about.
 # So the digits became a band and the claim became the arithmetic: the printed
-# scale is the printed extent over kMapFitRadiusPx = 100 px (gameui.cpp:5191,
-# constants.h:237), and the extent sits just above the body's own radius rather
+# scale is the printed extent over kMapFitRadiusPx = 100 px (gameui_map.cpp:599,
+# constants.h:303), and the extent sits just above the body's own radius rather
 # than below it.
 NAME map-fit-landed-body-floor
 CLAIM A landed ship opens framed on the body's disk.

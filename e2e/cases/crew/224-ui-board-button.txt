@@ -17,7 +17,7 @@ ARGS --ui-click 3000,"racer > Capsule (2m)##0/Board##board_Ash"
 # capsule's button and still passed.
 # Boarding deletes the walking Kerbal and parks its suit in the capsule as a seat
 # (part.h) -- and the loop that drew the button kept the pointer and read
-# k->parts immediately after: heap-use-after-free at gameui.cpp:2198 under ASan.
+# k->parts immediately after: heap-use-after-free at gameui.cpp:3490 under ASan.
 # A release run cannot see that read itself; the proof is these same args under
 # osp_asan. What this case owns is keeping the Board button exercised at all --
 # until now the only board coverage was the --board hook, which never touches UI.
