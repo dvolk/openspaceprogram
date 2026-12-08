@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <format>
+#include <functional>   // std::less: comparing unrelated void* keys
 #include <map>
 #include <numbers>
 #include <string>
@@ -47,12 +48,47 @@
 // while it is on a fixed Keplerian conic. Declared in gameui_map.h: the readout
 // strip in gameui.cpp samples the same conics (one table, not two).
 std::map<const void *, OrbitSampleCache> orbit_caches;
+// Entries pruneOrbitCaches has dropped since boot: the per-pass count alone hides a
+// prune that lands between two --map-log rows (#1471).
+static size_t rail_prunes_total = 0;
 
 /* g.hud.view is the state pass's snapshot and the imgui pass can switch ships
    mid-pass: later windows would read another ship's snapshot, or zeros (#235).
    Re-take on a mismatch. */
 void syncShipView(Game &g) {
     if(g.ship != nullptr && g.hud.view.ship != g.ship) { updateShipView(g); }
+}
+
+/* Every key the table can legally hold: hulls, bodies, and the pads bodies carry.
+   A keyed thing missing here (or a sample site absent from this list) reddens
+   --map-log's pruned= column, which then runs non-zero every frame. */
+static void collectRailKeys(Game &g, std::vector<const void *> &out) {
+    out.reserve(g.vehicles.size() + g.sys.bodies.size());
+    for(Vehicle *v : g.vehicles) { out.push_back(v); }
+    for(TerrainBody *b : g.sys.bodies) {
+        out.push_back(b);
+        for(StaticBuilding *p : b->pads) { out.push_back(p); }
+    }
+}
+
+void pruneOrbitCaches(Game &g) {
+    static thread_local std::vector<const void *> live;
+    live.clear();
+    collectRailKeys(g, live);
+    // Unrelated pointers: std::less, not <, which void* does not define.
+    const auto lt = std::less<const void *>();
+    std::sort(live.begin(), live.end(), lt);
+    size_t pruned = 0;
+    for(auto it = orbit_caches.begin(); it != orbit_caches.end(); ) {
+        if(std::binary_search(live.begin(), live.end(), it->first, lt)) { ++it; }
+        else { it = orbit_caches.erase(it); pruned++; }
+    }
+    rail_prunes_total += pruned;
+    if(g.args.map_log && g.logDue(kGateMap, g.logClockMs(), g.orbit_log_interval_ms)) {
+        printf("[maprail] t=%.1fs rails=%zu hulls=%zu keys=%zu pruned=%zu total=%zu\n",
+               g.time, orbit_caches.size(), g.vehicles.size(), live.size(),
+               pruned, rail_prunes_total);
+    }
 }
 
 // Map content rect (screen px) for view culling.

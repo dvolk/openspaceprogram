@@ -1067,6 +1067,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "re-expresses a NEIGHBOUR the hulls visibly move and no log says "
                  "where the metres came from");
 
+    app.add_flag("--map-log", args.map_log,
+                 "Print the orbital map's rail cache to stdout on --orbit-interval: "
+                 "how many conics it is holding (rails), how many hulls are alive, how "
+                 "many keys the live lists allow (hulls + bodies + pads), and how many "
+                 "entries this pass dropped for a hull that is gone. A dead hull's entry "
+                 "used to sit there for the rest of the session, and a reused address "
+                 "could inherit its rail. pruned= running non-zero on EVERY row means "
+                 "something live is not in the key list, so the cache is re-solving "
+                 "Kepler every frame -- that is the row this flag exists to catch");
+
     app.add_flag("--power-log", args.power_log,
                  "Print the ship's electrical balance to stdout every 0.5s of "
                  "wall time, paused or not -- generation (W, solar included, and "

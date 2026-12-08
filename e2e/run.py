@@ -602,6 +602,12 @@ MASS_RE = rowPat(
     r"\[mass\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+parts=(\d+)\s+"
     r"mass=([-\d.]+)\s*kg(?:\s+hullmass=([-\d.]+)\s*kg)?\s+railed=(\d)"
 )
+# --map-log (gameui_map.cpp): what the orbital map's rail cache is holding, once a pass
+# (#1471). rails= is read AFTER the pass pruned, keys= is what the live lists allow.
+MAPRAIL_RE = rowPat(
+    r"\[maprail\]\s+t=([\d.]+)s\s+rails=(\d+)\s+hulls=(\d+)\s+keys=(\d+)"
+    r"\s+pruned=(\d+)\s+total=(\d+)"
+)
 # --fleet-log (tick.cpp): every hull on ONE tick, in the focus body's inertial node (#1250).
 # pos/vel are that hull's state in the frame named by node=, so two rows at the same t can be
 # differenced directly -- the only way to see a hull being re-expressed; rel is its offset from
@@ -1040,6 +1046,7 @@ ROW_PARSERS = [
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
+    ("maprail", MAPRAIL_RE, "world"),
     ("gear", GEAR_RE, "world"), ("spin", SPIN_RE, "world"),
     ("drag", DRAG_RE, "world"), ("shake", SHAKE_RE, "world"),
     # The [force] tag also heads the per-vector rows this parser skips; line_tag still
@@ -2343,6 +2350,17 @@ def parse_mass(out):
     return rows
 
 
+def parse_maprail(out):
+    rows = []
+    for m in MAPRAIL_RE.finditer(out):
+        (t, rails, hulls, keys, pruned, total) = m.groups()
+        rows.append({
+            "t": float(t), "rails": int(rails), "hulls": int(hulls),
+            "keys": int(keys), "pruned": int(pruned), "total": int(total),
+        })
+    return rows
+
+
 def parse_fleet(out):
     rows = []
     for m in FLEET_RE.finditer(out):
@@ -3529,6 +3547,7 @@ def run_case(case):
     dv = parse_scoped(world, parse_dv)
     mass = parse_scoped(world, parse_mass)
     fleet = parse_scoped(world, parse_fleet)
+    maprail = parse_scoped(world, parse_maprail)
     gear = parse_scoped(world, parse_gear)
     spin = parse_scoped(world, parse_spin)
     drag = parse_scoped(world, parse_drag)
@@ -3575,6 +3594,7 @@ def run_case(case):
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
+        "maprail": maprail,
         "gear": gear,
         "spin": spin,
         "drag": drag, "shake": shake,

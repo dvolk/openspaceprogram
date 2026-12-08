@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 589 |
+| `invariant` | a behaviour or a player route the game must keep | 590 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 87 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **703** |
+| | **total** | **704** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (286)
+## flight (287)
 
 | case | kind | pins |
 |---|---|---|
@@ -323,6 +323,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1388-c-a-lifting-hull-puts-a-real-number-in-the-body-row.txt` | invariant | On a hull that actually lifts, the Game Debug Body row prints the log's BodyCdA beside a VALID (not dashed) BodyArm, and swapping the CdA and Cp cells or turning a real 0.00 into a dash reddens it. |
 | `flight/1388-d-game-debug-folds-the-aero-block-and-the-wheel-brings-it-back.txt` | invariant | At a short viewport Game Debug's lower aero rows start clipped and the wheel brings them into the client area painted, with none of them lost. |
 | `flight/1393-a-no-signed-zero-in-the-aero-panel.txt` | invariant | No row in the Game Debug window prints a rounded zero wearing a minus sign. |
+| `flight/1471-a-cut-hull-loses-its-rail.txt` | invariant | The orbital map drops a retired hull's cached rail and keeps every live hull's (#1471). |
 
 ## crew (43)
 

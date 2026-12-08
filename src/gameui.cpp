@@ -382,6 +382,8 @@ void drawUIReadouts(Game &g) {
     bool &flip_yaw = g.flip_yaw;
     bool &flip_roll = g.flip_roll;
 
+    // Forget rails whose hull is gone before anything samples (#1471).
+    pruneOrbitCaches(g);
     // The per-frame state the 3D pass computed (render.cpp).
     syncShipView(g);
     ShipView &view = g.hud.view;

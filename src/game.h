@@ -553,7 +553,7 @@ enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
                kGateSpin, kGateMass, kGateFuel, kGateDrain, kGatePower,
                kGateSteer, kGateSlew, kGateAscent, kGateRec, kGateSolar,
                kGateBldg, kGateRelVel, kGateSurfMark, kGateTgtMark, kGateLeg,
-               kGateDockHud, kGateGateHud, kGateFleet, kGateForce,
+               kGateDockHud, kGateGateHud, kGateFleet, kGateForce, kGateMap,
                kGateCount };
 
 /* A headless test hook (cli.h --atlas-dump / --map-dump): fires act() once, at/after

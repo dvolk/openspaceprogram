@@ -11,8 +11,15 @@ struct Game;
 
 /* Cached orbit samplings keyed on the object's pointer; valid only while it is on a
    fixed Keplerian conic. One table, not one per window: two would sample the same
-   conic twice a frame and could drift apart. See OrbitSampleCache. */
+   conic twice a frame and could drift apart. See OrbitSampleCache.
+   Keys are hull, body and pad pointers; nothing else owns one, so Game's live lists
+   ARE the ownership and pruneOrbitCaches() below forgets the rest (#1471). */
 extern std::map<const void *, OrbitSampleCache> orbit_caches;
+
+/* Drop entries for hulls that are gone (#1471). Called once a frame from
+   drawUIReadouts BEFORE any window samples, so no draw path can be holding a pointer
+   into an erased node. A reused address inherits a rail only if the conic key matches. */
+void pruneOrbitCaches(Game &g);
 
 /* g.hud.view is the state pass's snapshot and the imgui pass can switch ships
    mid-pass: later windows would read another ship's snapshot, or zeros (#235).

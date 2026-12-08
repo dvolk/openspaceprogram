@@ -1,0 +1,39 @@
+# THE RAIL CACHE NEVER FORGOT A DEAD HULL (#1471). orbit_caches is keyed on hull/body/pad
+# pointers and every access is operator[], which inserts; nothing erased. A hull retired by
+# --cull-radius kept its ~1.5 kB of samples for the rest of the session, and a freed pointer
+# handed to a new hull could answer for it. --map-log prints rails= (entries held, AFTER the
+# pass pruned), keys= (what Game's live lists allow), pruned= (this pass) and total= (since
+# boot). The case reads total=: the prune lands on a UI pass and rows come every
+# --orbit-interval, so a per-pass count skips it -- measured, the cut at t=91.3s took rails
+# 12 -> 11 across a row that reported pruned=0.
+# Two mutations redden this, from opposite ends. Delete the erase in pruneOrbitCaches and the
+# cut never shows up: total= stays 0. Forget g.vehicles in collectRailKeys and every row
+# prunes the live hull, so total= runs past 2 by the end. That second one is what the bed is
+# really for: a missed live key is a silent per-frame Kepler re-solve, not a visible bug.
+# Scenario is 939-far-stage-is-cut-loose's: Kerbin and airborne so canRail() refuses to park
+# the stage. --no-paint drops the pixels only; the imgui pass still runs (main.cpp) and that
+# pass is where the prune lives. Blind to: how much one pruned entry held, and to whether a
+# reused address would have DRAWN a wrong rail -- the conic key still has to match, so that
+# half stays a code reading, not a measurement.
+NAME a-cut-hull-loses-its-rail
+CLAIM The orbital map drops a retired hull's cached rail and keeps every live hull's (#1471).
+KIND invariant
+ARGS --startship stager,res/ships/stager.json,Kerbin,pad --ascent 100e3 --time-accel 10
+ARGS --ascent-log --prox-log --cull-radius 5000 --sim-steps 1500 --timeout 120 --no-paint
+ARGS --map-log --orbit-interval 2
+LIMIT 150
+# The stage really was dropped and really was cut loose, so the prune below has a victim.
+EXPECT [stage] t=
+EXPECT [cull] t=
+EXPECT [maprail] t=
+FORBID error:
+FORBID Assertion
+CHECK all(m["rails"] <= m["keys"] for m in maprail)
+# Nothing is dead before the cut at t=91.3s, so nothing may have been dropped.
+CHECK all(m["total"] == 0 for m in maprail if m["t"] < 90.0)
+CHECK any(m["total"] >= 1 for m in maprail if m["t"] > 95.0)
+# And the table itself got smaller once the hull was gone: entries for live hulls stayed.
+CHECK min(m["rails"] for m in maprail if m["t"] > 95.0) < max(m["rails"] for m in maprail if 60.0 < m["t"] < 90.0)
+# The live-key canary: at most two drops across the whole run (world/pad re-homes), not one
+# per row. Sixty rows of pruning means a live object is missing from collectRailKeys.
+CHECK maprail[-1]["total"] <= 2
