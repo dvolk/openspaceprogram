@@ -138,7 +138,7 @@ class Profile:
                         'lapse': float(l.get('lapse', 0.0))}
                        for l in (at.get('layers') or [])]
         # atmo.h:top() -- an authored `height`, else 10 scale heights
-        # (atmo.h:kAtmoScaleHeights, duplicated here on purpose). The loader's test is
+        # (constants.h:kAtmoScaleHeights, duplicated here on purpose). The loader's test is
         # `height > 0.0`, not "the key is present" (terragen.h:top()), so `"height": 0`
         # must take the fallback here too -- a present-but-zero row is exactly what a
         # typo writes, and a second spelling that disagrees only there is worthless.
@@ -221,7 +221,7 @@ def report(path):
         flag = '' if lo <= qt <= hi else '   <-- OUT OF BAND (%g..%g Pa)' % (lo, hi)
         # #682's title IS this ratio. Where the ceiling sits in scale heights says how much
         # air is left there: a body that leaves `height` out gets 10 H by default
-        # (atmo.h:kAtmoScaleHeights), but an authored top need not sit at 10 H at all -- Eve
+        # (constants.h:kAtmoScaleHeights), but an authored top need not sit at 10 H at all -- Eve
         # ships 90 km at H 7 km, which is 12.9 H. On a layered table the ratio is meaningless
         # and prints nothing: its top is authored metres, not H.
         nH = '' if (pr.levels or not pr.H) else '  = %.1f H' % (pr.top / pr.H)

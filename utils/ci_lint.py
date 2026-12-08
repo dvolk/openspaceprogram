@@ -56,7 +56,12 @@ without any edit to the comment itself -- 97 of them sit in src/, tests/, utils/
 e2e/run.py today, and every one is silent until the file it aims at changes shape, at which
 point the comment describes a different line than the author saw. What gets named is the dead
 anchor and the file it was aimed at; fixing it means naming the symbol instead, which is what
-the comment should have said anyway. Only live code is scanned: docs/ and reports/ are dated
+the comment should have said anyway. So `file.ext:symbol` is the other anchor form (#1470):
+the name has to occur as a whole word in that file, which a rename kills and a split or an
+edit above it does not. The reading is deliberately loose -- the word counts wherever it
+appears, since the failure being caught is a name that has gone away. `--cite-list` prints
+every citation in scope with the line it lands on, so re-pointing a moved file's cites is a
+skim rather than guesswork. Only live code is scanned: docs/ and reports/ are dated
 prose, and a snapshot whose numbers have gone stale is still the snapshot (QWEN.md). Vendored
 names (VENDORED_CITES) are weighed against the submodule copy under middleware/ when it is
 checked out; on the lint runner, which fetches none of it, those cites are reported as
@@ -155,7 +160,13 @@ GATES = ("hygiene", "size", "json", "secret", "unread", "cite")
 # stays, the meaning walks off (#1402). Weigh the number against the file -- ours from the git
 # index, vendored names from middleware/, which git lists as a submodule and never as files.
 CITE_RE = re.compile(r"\b([A-Za-z0-9_]+\.(?:cpp|h|hpp|py|json|md|vs|fs|glsl|sh|txt)):(\d+)")
+# `file.ext:symbol` is the anchor that survives an edit above it, a file split, and a line
+# that moves -- a bare number survives none of those (#1470). The forms cannot collide:
+# this one refuses a digit after the colon.
+CITE_SYM_RE = re.compile(r"\b([A-Za-z0-9_]+\.(?:cpp|h|hpp|py|json|md|vs|fs|glsl|sh|txt))"
+                         r":([A-Za-z_][A-Za-z0-9_]*)")
 _LINE_COUNTS = {}
+_IDENTS = {}
 
 
 def git(args):
@@ -295,6 +306,41 @@ def line_count(path):
     return n
 
 
+_LINES = {}
+
+
+def file_lines(path):
+    """Target file's lines, cached and split on b"\\n" only -- the same split line_count
+    weighs, so an excerpt and a count can never disagree about which line is which."""
+    ls = _LINES.get(path)
+    if ls is None:
+        try:
+            raw = open(path, "rb").read()
+        except OSError:
+            ls = []
+        else:
+            ls = [b.decode("utf-8", "replace") for b in raw.split(b"\n")]
+            if ls and ls[-1] == "":
+                ls.pop()
+        _LINES[path] = ls
+    return ls
+
+
+def file_idents(path):
+    """Every identifier-shaped word in a file, as bytes, cached. A symbol cite lands if the
+    name occurs as a whole word anywhere in the target -- including inside a comment there,
+    the loosest reading that still dies on a rename, which is the failure #1470 is about."""
+    s = _IDENTS.get(path)
+    if s is None:
+        try:
+            raw = open(path, "rb").read()
+        except OSError:
+            raw = b""
+        s = frozenset(re.findall(rb"[A-Za-z_][A-Za-z0-9_]*", raw))
+        _IDENTS[path] = s
+    return s
+
+
 # Vendored names our comments cite, resolved from middleware/ on disk. A CI checkout fetches
 # none of the middleware, so on the runner a cite into one of these is unverifiable rather than
 # dead; a new such cite reddens CI with this list named in its message, and joins it here.
@@ -330,6 +376,12 @@ def cite_applies(path):
         and path.endswith((".cpp", ".h", ".hpp", ".py")))
 
 
+def cite_hits(text):
+    """(name, anchor, offset) for every citation in a file, numeric and symbol alike."""
+    return ([(m.group(1), m.group(2), m.start()) for m in CITE_RE.finditer(text)]
+            + [(m.group(1), m.group(2), m.start()) for m in CITE_SYM_RE.finditer(text)])
+
+
 def cite_findings(text, by_name, unweighed=()):
     """(line, cite, why) for `name.ext:NNNN` cites that no longer land.
 
@@ -342,13 +394,17 @@ def cite_findings(text, by_name, unweighed=()):
     A name in `unweighed` is the one case where the runner has NO evidence: the file is vendored
     and its submodule was not checked out here, so the anchor can be neither live nor dead. Skip
     it and let the summary say which names went unweighed; every other unknown name stays a
-    finding, so a typo of one of OUR files is still caught on the runner."""
-    hits = [(m.group(1), int(m.group(2)), m.start()) for m in CITE_RE.finditer(text)]
+    finding, so a typo of one of OUR files is still caught on the runner.
+
+    A symbol cite wrapped across two lines reads as its fragment and is reported as dead -- that
+    is the intended reading, since a cite a reader cannot copy is not an anchor. Rewrap the prose
+    rather than shortening the name."""
+    hits = cite_hits(text)
     if not hits:
         return []
     starts = _line_starts(text)
     out = []
-    for name, num, pos in hits:
+    for name, anchor, pos in hits:
         cands = by_name.get(name)
         if not cands:
             if name in unweighed:
@@ -356,10 +412,16 @@ def cite_findings(text, by_name, unweighed=()):
             why = "no tracked file named " + name
             if unweighed:
                 why += " -- vendored? name it in VENDORED_CITES, utils/ci_lint.py"
-            out.append((bisect.bisect_right(starts, pos), "%s:%d" % (name, num), why))
-        elif max(line_count(p) for p in cands) < num:
-            out.append((bisect.bisect_right(starts, pos), "%s:%d" % (name, num),
-                        "%s has %d lines" % (cands[0], max(line_count(p) for p in cands))))
+            out.append((bisect.bisect_right(starts, pos), "%s:%s" % (name, anchor), why))
+        elif anchor.isdigit():
+            n = max(line_count(p) for p in cands)
+            if n < int(anchor):
+                out.append((bisect.bisect_right(starts, pos), "%s:%s" % (name, anchor),
+                            "%s has %d lines" % (cands[0], n)))
+        elif not any(anchor.encode() in file_idents(p) for p in cands):
+            out.append((bisect.bisect_right(starts, pos), "%s:%s" % (name, anchor),
+                        "%s has no identifier %s -- renamed, moved, or mistyped"
+                        % (cands[0], anchor)))
     return out
 
 
@@ -453,6 +515,50 @@ def run_gates():
         scan_file(path, text, finds, by_name, unweighed)
 
     return finds, len(files), len(submodules), unweighed
+
+
+def cite_list():
+    """Every citation in scope, printed against what it lands on (#1470). After a split or a
+    move, re-pointing a file's cites is a skim of this instead of guesswork. It reports and
+    exits 0 on purpose: the verdict stays the default run's, so a skim cannot be mistaken for
+    a gate that passed."""
+    files, _sub = tracked_files()
+    by_name, _un = cite_index(files)
+    rows = 0
+    holders = 0
+    for path in files:
+        if not cite_applies(path):
+            continue
+        try:
+            text = read_text(path)
+        except OSError:
+            continue
+        hits = cite_hits(text) if text else []
+        if not hits:
+            continue
+        holders += 1
+        starts = _line_starts(text)
+        for name, anchor, pos in hits:
+            where = "%s:%d" % (path, bisect.bisect_right(starts, pos))
+            cands = by_name.get(name)
+            if not cands:
+                tgt = "NO TRACKED FILE NAMED " + name
+            elif anchor.isdigit():
+                n = int(anchor)
+                tl = file_lines(cands[0])
+                tgt = ("PAST THE END (%d lines)" % len(tl) if n > len(tl)
+                       else tl[n - 1].strip()[:72])
+            else:
+                pat = re.compile(r"\b" + re.escape(anchor) + r"\b")
+                tl = file_lines(cands[0])
+                at = next((i + 1 for i, ln in enumerate(tl) if pat.search(ln)), 0)
+                tgt = ("%s:%d  %s" % (cands[0], at, tl[at - 1].strip()[:58])
+                       if at else "NO SUCH SYMBOL in %s (%d lines)" % (cands[0], len(tl)))
+            print("%-44s %-36s %s" % (where, "%s:%s" % (name, anchor), tgt))
+            rows += 1
+    print("cite list: %d citations over %d files -- reporting only, the gate is the bare run"
+          % (rows, holders))
+    return 0
 
 
 def self_test():
@@ -549,14 +655,14 @@ def self_test():
     # The cite gate is scoped to live code AND to case headers, pinned through scan_file like
     # the others. The plant names a file that does not exist, so it cannot rot into a valid
     # cite, and its name is split because this file is scanned by its own gate. Empty index.
-    plant = "see nowhere.cp" + "p:12\n"
-    for path, want in [("src/gameui.cpp", 1), ("tests/probe.cpp", 1), ("e2e/run.py", 1),
-                       ("utils/probe.py", 1), ("e2e/cases/ui/probe.txt", 1),
-                       ("docs/probe.md", 0), ("reports/x/y.md", 0)]:
-        f = {g: [] for g in GATES}
-        scan_file(path, plant, f)
-        if len(f["cite"]) != want:
-            bad.append("cite gate scope wrong for %s -> %r" % (path, f["cite"]))
+    for plant in ("see nowhere.cp" + "p:12\n", "see nowhere.cp" + "p:noSuchSym" + "bol\n"):
+        for path, want in [("src/gameui.cpp", 1), ("tests/probe.cpp", 1), ("e2e/run.py", 1),
+                           ("utils/probe.py", 1), ("e2e/cases/ui/probe.txt", 1),
+                           ("docs/probe.md", 0), ("reports/x/y.md", 0)]:
+            f = {g: [] for g in GATES}
+            scan_file(path, plant, f)
+            if len(f["cite"]) != want:
+                bad.append("cite gate scope wrong for %s -> %r" % (path, f["cite"]))
     # The other branch: the name exists but the number has walked past its end. The anchor
     # is this script itself, so the fixture needs no cwd and no planted file: 99999 is over
     # its end, 2 is inside it.
@@ -565,6 +671,14 @@ def self_test():
         bad.append("cite gate missed an anchor past the end of its file")
     if cite_findings("see probe.cp" + "p:2\n", probe):
         bad.append("cite gate fired on an anchor inside its file")
+    # The symbol form (#1470), both directions. The live name is this function's own, so the
+    # fixture needs no planted file; the dead one is split so this source never cites it.
+    if cite_findings("see probe.cp" + "p:cite_findings\n", probe):
+        bad.append("cite gate fired on a symbol anchor that is live in its file")
+    if len(cite_findings("see probe.cp" + "p:noSuchSym" + "bol\n", probe)) != 1:
+        bad.append("cite gate missed a symbol anchor the file never names")
+    if len(cite_findings("see nowhere.cp" + "p:noSuchSym" + "bol\n", probe)) != 1:
+        bad.append("the symbol form skipped the unknown-file branch")
     # The vendored rule, in both directions: on a runner with no submodules the name is
     # unweighable and must not be called dead, and with nothing unweighed the same cite IS a
     # finding. A vendored name that is present gets its anchor weighed either way.
@@ -645,9 +759,13 @@ def print_gate(gate, items, cap):
 def main():
     ap = argparse.ArgumentParser(description="No-compiler repo gates (CI runs this).")
     ap.add_argument("--self-test", action="store_true", help="check the gates fire, then exit")
+    ap.add_argument("--cite-list", action="store_true",
+                    help="print every citation with what it lands on, then exit (#1470)")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
+    if args.cite_list:
+        return cite_list()
 
     # A finding names a path, and a path may hold bytes the terminal cannot encode -- a
     # traceback in place of the verdict line is the worst possible output for a gate.

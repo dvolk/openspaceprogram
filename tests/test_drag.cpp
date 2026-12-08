@@ -383,7 +383,7 @@ static void test_layered_atmosphere() {
        tests/test_scenarios.cpp is what pins the shipped file's converted numbers. */
     const double rE = 6.371e6;                          // Earth's sea-level radius
     // The same map the generator applies to the shipped table
-    // (utils/make_solar_system.py:geo_to_geom), here on the fixture's own radius.
+    // (utils/atmo_units.py:geo_to_geom), here on the fixture's own radius.
     auto us76Geom = [rE](double Z) { return rE * Z / (rE - Z); };
     auto gAt = [rE](double z) { return 9.82 * rE * rE / ((rE + z) * (rE + z)); };
     std::vector<AtmoLayer> L = {

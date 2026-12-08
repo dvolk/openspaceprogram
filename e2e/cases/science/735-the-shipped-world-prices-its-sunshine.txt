@@ -43,8 +43,9 @@ CHECK (lambda m: 30.0 < float(m.group(1)) < 36.0)(re.search(r"greenhouse gap\s+\
 CHECK (lambda m: 8900.0 < float(m.group(1)) < 9280.0 and m.group(2) == "0.068" and 437.6 < float(m.group(3)) < 441.6)(re.search(r"sunlight \(mean orbit\)\s+([\d.e+]+) W/m2\s*\n\s*\[atlas\]   bond albedo\s+([\d.]+)(?: \([^)]*\))?\s*\n\s*\[atlas\]   black-body temp\s+([\d.]+) K[^\n]*\n\s*\[atlas\]   surface temp\s+-\s*\n\s*\[atlas\]   greenhouse gap\s+-", re.search(r"\[atlas\] Moho weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0)))
 # 4. A CONVERTED FIGURE SAYS SO, IN THE FILE PLAYERS LOAD. Minmus is ice, and the satellite
 #    fact sheets state a visual GEOMETRICAL albedo and no Bond albedo. #749 bridges that with
-#    the phase factor this same corpus implies for itself (make_solar_system.py:corpus_phase_
-#    integral -- the median of the ten pages that state both, printed with the factor-of-three
+#    the phase factor this same corpus implies for itself (see
+#    make_solar_system.py:corpus_phase_integral -- the median of the ten pages that state
+#    both, printed with the factor-of-three
 #    spread the ten disagree by), and the marker rides through the loader into the dossier row
 #    and through one more hop: Minmus borrows Enceladus, and Enceladus was converted before it
 #    was borrowed. #736's rule -- Bond, never geometrical -- is intact: the row reads 0.681,
