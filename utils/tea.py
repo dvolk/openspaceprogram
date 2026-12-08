@@ -59,7 +59,10 @@ Usage:
                         partway through --all fails, the issues already read are
                         still printed and the exit code is 1 -- losing nine good
                         pages over a bad tenth is how a list comes to look
-                        complete and empty)
+                        complete and empty. --state defaults to open, and a
+                        listing that is complete for its filter says how many the
+                        filter hides: --all and --state all are different flags,
+                        and reading 548 as if it were 1473 is what #1485 was)
   utils/tea.py show INDEX [--comments]
                        (--comments off answers "comments": null, because an empty
                         list would look like an issue nobody discussed. The count
@@ -752,11 +755,34 @@ def milestone_id(tracker, title):
     fail(f"milestone {title!r} not in this repo -- milestones: {names}{more}")
 
 
+def state_hint(tracker, params, shown):
+    """`--all` and `--state all` look alike, and a default open-only listing ends
+    silently: 548 rows read like the whole tracker when the tracker holds 1473
+    (#1485 was filed against a flag that works because of exactly this)."""
+    st, _, headers = tracker.call("GET", tracker.repo_path("/issues"),
+                                  {**params, "state": "all", "limit": 1, "page": 1},
+                                  soft=True)
+    every = total_count(headers) if st == 200 else None
+    if every is None or every <= shown:
+        return
+    if shown == 0:
+        # An empty open-only search is where "no issue says X" gets written down,
+        # so say where the matches are rather than only that the list is empty.
+        note(f"nothing matches at the default --state open; {every} match across "
+             f"all states -- pass --state all")
+        return
+    note(f"{shown} issues at the default --state open; the tracker holds "
+         f"{every} -- pass --state closed or --state all for the rest")
+
+
 def cmd_ls(args):
     tracker = Tracker()
     if args.all and args.page is not None:
         fail("--all and --page are mutually exclusive")
-    params = {"state": args.state, "type": "issues", "limit": args.limit}
+    # None means "nobody named a state", which is the only case worth hinting at:
+    # a reader who typed --state open knows what they asked for.
+    state = args.state or "open"
+    params = {"state": state, "type": "issues", "limit": args.limit}
     if args.keyword:
         params["q"] = args.keyword
     if not args.all:
@@ -783,6 +809,10 @@ def cmd_ls(args):
         elif len(rows) >= args.limit:
             note(f"page full at {len(rows)} items and the server gave no total "
                  f"-- pass --all for the whole list")
+        # Only when the page already holds everything this filter has: a reader
+        # being told about more pages is not yet reading a complete listing.
+        if args.state is None and total is not None and len(out) >= total:
+            state_hint(tracker, params, len(out))
         print(json.dumps(out))
         return
     out, page, seen, repeats = [], 1, set(), 0
@@ -837,6 +867,10 @@ def cmd_ls(args):
     if repeats:
         note(f"{repeats} issue(s) were answered on more than one page -- listed "
              f"once each")
+    # A walk that hit the page ceiling is already told it is short; the state
+    # hint is for the walk that finished and still left 924 issues unseen.
+    if args.state is None and page <= LS_MAX_PAGES:
+        state_hint(tracker, params, len(out))
     print(json.dumps(out))
 
 
@@ -1599,8 +1633,9 @@ def main():
     new.set_defaults(fn=cmd_new)
 
     ls = sp.add_parser("ls", help="list issues")
-    ls.add_argument("--state", default="open",
-                    choices=["open", "closed", "all"])
+    ls.add_argument("--state", default=None,
+                    choices=["open", "closed", "all"],
+                    help="open (the default) | closed | all")
     ls.add_argument("--keyword", help="search title and description")
     ls.add_argument("--limit", type=check_limit, default=30)
     ls.add_argument("--page", type=check_page, default=None)
