@@ -453,7 +453,10 @@ float ComputeTerrainShadow(TerrainBody *planet, const Frame *posFrame,
     const double b = glm::dot(d, dir);
     const double c = glm::dot(d, d) - R * R;
     const double disc = b * b - c;
-    if (disc <= 0.0) { return 1.0f; }
+    // !(disc > 0), not disc <= 0: a NaN disc (coincident or NaN sun) slips past a
+    // <= test into the (int)clamp below -- UB, and at -O2 gcc lets the march loop
+    // run anyway on a count that prints INT_MIN (#1480). Fail lit, as above.
+    if (!(disc > 0.0)) { return 1.0f; }
 
     // The forward part of the chord is where terrain could occlude the sun.
     const double s = std::sqrt(disc);
