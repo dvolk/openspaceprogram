@@ -1,0 +1,29 @@
+# #1487's first step: the physics seam prints what the eventual red flash would see.
+# The stager has no gear law contact at all (no suspension lines) and is dropped
+# nose-down from 6 km at the flying-low bed's circular speed, so the hull reaches
+# the terrain through Bullet alone. The speed pin is the load-bearing one: the
+# solver zeroes the post-step velocity, so reading velocity after stepSimulation
+# still finds the contact but reports ~0 m/s. Part names come from the manifold's
+# compound child index; -1 or a wrong index leaves `part=-` / one repeated name.
+# Bed is blind to: the actual screen flash (none exists yet), and to a hard
+# suspension-only landing (that is 1216-b's terrain-at-20.8-m/s rig).
+NAME hard-impact-prints-flash-lines
+CLAIM A hull that hits terrain at hundreds of m/s prints per-part [flash] lines with the pre-solve closing speed, impulse and compound part.
+KIND invariant
+ARGS --time-accel 1 --sim-steps 800 --no-paint --terrain-sync
+ARGS --startship drop,res/ships/stager.json,Kerbin,flying-low,alt=6000,pitch=-90
+LIMIT 40
+EXPECT [flash]
+FORBID error:
+CHECK all(ln.startswith('[flash] ') for ln in out.splitlines() if '[flash]' in ln)
+CHECK all('ship="drop"' in ln and 'active=1' in ln and 'kind=rigid' in ln for ln in out.splitlines() if ln.startswith('[flash] '))
+CHECK all('other=terrain' in ln for ln in out.splitlines() if ln.startswith('[flash] '))
+# A real impact has solver impulse; a speculative manifold point that never closed has none.
+CHECK all(int(re.search(r'impulse=(\d+)', ln).group(1)) > 0 for ln in out.splitlines() if ln.startswith('[flash] '))
+# The pre-step snapshot: the worst closing speed is the fall, not the solver's ~0.
+CHECK max(float(v) for v in re.findall(r'\[flash\].*?speed=([\d.]+)', out)) > 500.0
+# Every printed point is a hard contact by the issue's threshold, not resting support.
+CHECK all(float(v) >= 10.0 for v in re.findall(r'\[flash\].*?speed=([\d.]+)', out))
+# Two different compound children hit (tank_upper and wheel_1 in this drop), which
+# cannot happen if the child index is dropped or handed to the wrong body.
+CHECK len({re.search(r'part=(\S+)', ln).group(1) for ln in out.splitlines() if ln.startswith('[flash] ')}) >= 2

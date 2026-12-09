@@ -18,6 +18,7 @@ ARGS --sim-press 500,0,O,1000,552,T
 LIMIT 40
 EXPECT [leglog]
 EXPECT [surfinfo]
+EXPECT [flash]
 FORBID error:
 CHECK len(leglog) >= 60
 CHECK len(surf) >= 60
@@ -38,3 +39,6 @@ CHECK all(abs(r["mesh"] - 0.35) < 0.005 for r in leglog)
 # Upright -- the attitude is not what is wrong here.
 CHECK all(s["pitch"] > -20 for s in surf)
 CHECK all(abs(s["roll"]) < 25 for s in surf)
+# #1487: the strut arrest makes no Bullet manifold, so the suspension impact is the
+# only witness that this landing was hard. It must cross the 10 m/s flash threshold.
+CHECK any('kind=suspension' in ln and float(re.search(r'speed=([\d.]+)', ln).group(1)) >= 10.0 for ln in out.splitlines() if ln.startswith('[flash] '))

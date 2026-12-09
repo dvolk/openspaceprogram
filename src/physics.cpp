@@ -172,11 +172,83 @@ PhysicsEngine::~PhysicsEngine() {
 }
 
 void PhysicsEngine::tick(float timeStep) {
+    /* Snapshot the point velocity of every simulated body before the solve: a
+       contact's closing speed is gone by the time the manifold is readable.
+       Static bodies are absent (zero velocity); kinematic ones carry their own. */
+    prevVel.clear();
+    auto &dyn = dynamicsWorld->getNonStaticRigidBodies();
+    prevVel.reserve((size_t)dyn.size());
+    for(int i = 0; i < dyn.size(); i++) {
+        const btRigidBody *rb = dyn[i];
+        const btVector3 &v = rb->getLinearVelocity();
+        const btVector3 &w = rb->getAngularVelocity();
+        const btVector3 &c = rb->getCenterOfMassPosition();
+        prevVel.emplace(rb, PrevVel{glm::dvec3(v.x(), v.y(), v.z()),
+                                    glm::dvec3(w.x(), w.y(), w.z()),
+                                    glm::dvec3(c.x(), c.y(), c.z())});
+    }
+
     dynamicsWorld->stepSimulation(timeStep, 1, timeStep);
+
+    /* One record per contact POINT, not per manifold: a compound lands on several
+       parts at once, and the damage model will need each. Speed reads the pre-step
+       snapshot at the current point (substep travel is under threshold resolution). */
+    contactImpacts.clear();
+    for(int mi = 0; mi < dispatcher->getNumManifolds(); mi++) {
+        const btPersistentManifold *man = dispatcher->getManifoldByIndexInternal(mi);
+        const btCollisionObject *o0 = man->getBody0();
+        const btCollisionObject *o1 = man->getBody1();
+        glm::dvec3 v0(0.0), w0(0.0), c0(0.0), v1(0.0), w1(0.0), c1(0.0);
+        /* Absent from the snapshot = static = zero velocity. */
+        if(auto it = prevVel.find(o0); it != prevVel.end()) {
+            v0 = it->second.lin; w0 = it->second.ang; c0 = it->second.com;
+        }
+        if(auto it = prevVel.find(o1); it != prevVel.end()) {
+            v1 = it->second.lin; w1 = it->second.ang; c1 = it->second.com;
+        }
+        for(int pi = 0; pi < man->getNumContacts(); pi++) {
+            const btManifoldPoint &pt = man->getContactPoint(pi);
+            /* No impulse = no contact this step (a speculative point that never
+               closed). The support impulse at rest is tiny and its speed ~0. */
+            if(!(pt.m_appliedImpulse > 0.0)) { continue; }
+            const btVector3 &pa = pt.getPositionWorldOnA();
+            const btVector3 &pb = pt.getPositionWorldOnB();
+            const glm::dvec3 pointA(pa.x(), pa.y(), pa.z());
+            const glm::dvec3 pointB(pb.x(), pb.y(), pb.z());
+            const btVector3 &nb = pt.m_normalWorldOnB;
+            const glm::dvec3 normal(nb.x(), nb.y(), nb.z());
+            const glm::dvec3 va = v0 + glm::cross(w0, pointA - c0);
+            const glm::dvec3 vb = v1 + glm::cross(w1, pointB - c1);
+            /* normal points b -> a; a closing pair has a moving toward b, so
+               the relative velocity dotted with it is negative. */
+            const double speed = -glm::dot(va - vb, normal);
+            if(!(speed > 0.0)) { continue; }
+            ContactImpact ci;
+            ci.a = o0;
+            ci.b = o1;
+            ci.pointA = pointA;
+            ci.pointB = pointB;
+            ci.normal = normal;
+            ci.speed = speed;
+            ci.impulse = (double)pt.m_appliedImpulse;
+            ci.indexA = pt.m_index0;
+            ci.indexB = pt.m_index1;
+            contactImpacts.push_back(ci);
+        }
+    }
+}
+
+void PhysicsEngine::take_contact_impacts(std::vector<ContactImpact> &out) {
+    out.insert(out.end(), contactImpacts.begin(), contactImpacts.end());
+    contactImpacts.clear();
 }
 
 void physics_tick(float timeStep) {
     physics->tick(timeStep);
+}
+
+void take_contact_impacts(std::vector<ContactImpact> &out) {
+    physics->take_contact_impacts(out);
 }
 
 btRigidBody *addTerrainCollision(Mesh *m, const glm::dvec3 &anchor) {

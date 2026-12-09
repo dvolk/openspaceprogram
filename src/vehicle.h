@@ -275,6 +275,18 @@ public:
     std::vector<Part*> legParts;
     void groupLegParts();
 
+    /* The fastest gear/leg touch THIS substep (#1487): closing speed at the
+       pad, with the part and body it met (null = terrain). Suspension makes no
+       Bullet manifold, so this is the only witness; tick.cpp drains it. */
+    struct SuspensionImpact {
+        Part *part = nullptr;
+        Body *ground = nullptr;
+        glm::dvec3 point = glm::dvec3(0.0);
+        glm::dvec3 normal = glm::dvec3(0.0, 0.0, 1.0);
+        double speed = 0.0;    // m/s, closing
+    };
+    SuspensionImpact suspImpact;
+
     /* Per-substep scratch for the induced bill (#556): the lift each surface made,
        held until every surface has contributed, because the price is the SYSTEM's
        CL^2/(pi e AR) and the system's CL needs the whole sum. One reused vector --
@@ -1813,10 +1825,11 @@ public:
     /* The contact find both ground loops share: ray from `from` along `down`
        to `reach`, analytic terrain fall-through outside a building bubble,
        AIRBORNE (false) on a missed ray inside one (#850). True writes the
-       distance, hit point and unit normal. */
+       distance, hit point and unit normal. `hitBody` (optional) is the Body
+       the ray struck; null for terrain and the analytic fall-through. */
     bool groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
                        double reach, double &dist, glm::dvec3 &hit,
-                       glm::dvec3 &n);
+                       glm::dvec3 &n, Body **hitBody = nullptr);
 
     /* What one hull's whole strut group must be multiplied by to stand at the
        designed ride (src/wheel.h::sizingFactor, #1215): the sum of its wheels' and

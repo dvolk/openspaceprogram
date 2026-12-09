@@ -5637,10 +5637,15 @@ const char *Vehicle::aeroSilenceWhy(const Part *p) const
    margin-inflated collision surface; the analytic fall-through agrees with it. */
 bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
                             double reach, double &dist, glm::dvec3 &hit,
-                            glm::dvec3 &n) {
-    if(groundRay(from, from + down * reach, hit, n, hull)) {
+                            glm::dvec3 &n, Body **hitBody) {
+    Body *hb = nullptr;
+    const bool rayHit = groundRay(from, from + down * reach, hit, n, hull,
+                                  hitBody != nullptr ? &hb : nullptr);
+    if(hitBody != nullptr) { *hitBody = nullptr; }
+    if(rayHit) {
         dist = glm::length(hit - from);
         n = glm::normalize(n);
+        if(hitBody != nullptr) { *hitBody = hb; }
         return true;
     }
     if(m_parent != nullptr && frame->building == nullptr) {
@@ -5720,6 +5725,7 @@ static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
    substep's timestamp, carried in because the loops are the only place the force
    exists. */
 void Vehicle::applyGroundForces(double h, double logAt) {
+    suspImpact = SuspensionImpact{};
     /* Stowed (#1305): the wheels and footpads are out of the collision compound, so
        a spring force at their mounts would hold a hull up on struts nobody can see.
        gearParts/legParts stay complete across a stow (they answer "what gear does
@@ -5763,8 +5769,10 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         const double reach = R + T + 0.2;   // a little slop past full extension
         glm::dvec3 hit, n;
         double dist;
+        Body *hitBody = nullptr;
+        const double prevComp = p->strutComp;   // the touch edge is the impact
         p->strutComp = 0.0;   // no ray, no load: the mesh hangs at full extension
-        if(!groundContact(axle, down, reach, dist, hit, n)) { continue; }
+        if(!groundContact(axle, down, reach, dist, hit, n, &hitBody)) { continue; }
         /* Not clamped at travel: past the free stroke the bump stop keeps working, which
            is the whole point of it (#1254) -- clamping here is what handed the rest of a
            firmer-than-1.3-m/s landing to Bullet collision. */
@@ -5799,6 +5807,11 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         in.compression  = compression;
         in.travel       = T;   // the bump stop's reference (wheel.h, #1254)
         in.compressRate = -glm::dot(vRel + glm::cross(omega, axle - com), n);
+        /* Rising edge only: the four substeps of one compression must be one
+           impact, not four. A bump hit while already loaded is not seen. */
+        if(prevComp <= 0.0 && in.compressRate > suspImpact.speed) {
+            suspImpact = { p, hitBody, hit, n, in.compressRate };
+        }
         in.spring       = spring;
         in.damp         = damp;
         in.normal       = n;
@@ -5852,8 +5865,10 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         const double reach = pad + T + 0.2;
         glm::dvec3 hit, n;
         double dist;
+        Body *hitBody = nullptr;
+        const double prevComp = p->strutComp;   // the touch edge is the impact
         p->strutComp = 0.0;   // no ray, no load (as in the gear loop)
-        if(!groundContact(foot, down, reach, dist, hit, n)) { continue; }
+        if(!groundContact(foot, down, reach, dist, hit, n, &hitBody)) { continue; }
         const double compression = std::clamp((pad + T) - dist, 0.0, wheel::kStopMax * T);
         p->strutComp = compression;   // what the mesh draws against (#1166)
         double spring = d.leg_spring * gain, damp = d.leg_damp * gain;   // same group, same factor
@@ -5872,6 +5887,9 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         in.compression  = compression;
         in.travel       = T;   // the bump stop's reference (wheel.h, #1254)
         in.compressRate = -glm::dot(vRel + glm::cross(omega, foot - com), n);
+        if(prevComp <= 0.0 && in.compressRate > suspImpact.speed) {
+            suspImpact = { p, hitBody, hit, n, in.compressRate };
+        }
         in.spring       = spring;
         in.damp         = damp;
         in.normal       = n;

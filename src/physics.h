@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <unordered_map>
 #include <vector>
 
 class Mesh;
@@ -11,10 +12,26 @@ class btBroadphaseInterface;
 class btSequentialImpulseConstraintSolver;
 class btDiscreteDynamicsWorld;
 class btCollisionShape;
+class btCollisionObject;
 class btRigidBody;
 
 class GLDebugDrawer;
 class Camera;
+
+/* One contact point from the last physics step, before the solver erased the
+   closing speed (#1487). `normal` points from b to a; points and normal are
+   physics-world, indices are compound child indices (-1 = none). */
+struct ContactImpact {
+    const btCollisionObject *a = nullptr;
+    const btCollisionObject *b = nullptr;
+    glm::dvec3 pointA = glm::dvec3(0.0);
+    glm::dvec3 pointB = glm::dvec3(0.0);
+    glm::dvec3 normal = glm::dvec3(0.0, 0.0, 1.0);
+    double speed = 0.0;    // m/s
+    double impulse = 0.0;  // N s
+    int indexA = -1;       // child shape index on a
+    int indexB = -1;
+};
 
 class PhysicsEngine {
 public:
@@ -36,8 +53,23 @@ public:
                    glm::dvec3 &hit, glm::dvec3 &normal, const Body *skip,
                    Body **hitBody = nullptr);
     void Draw(const Camera * camera);
+    /* The contact points found by the LAST tick, appended to `out` and cleared.
+       The queue is per step (a new step overwrites it), so drain it before the
+       next one. */
+    void take_contact_impacts(std::vector<ContactImpact> &out);
 
 private:
+    /* Pre-step point-velocity state, so a contact's closing speed is the one
+       the step began with -- after the solve Bullet has already erased it.
+       Keyed by object: the per-manifold lookup must not scan every body. */
+    struct PrevVel {
+        glm::dvec3 lin = glm::dvec3(0.0);
+        glm::dvec3 ang = glm::dvec3(0.0);
+        glm::dvec3 com = glm::dvec3(0.0);
+    };
+    std::unordered_map<const btCollisionObject *, PrevVel> prevVel;
+    std::vector<ContactImpact> contactImpacts;
+
     btDefaultCollisionConfiguration *collisionConfiguration;
     btCollisionDispatcher *dispatcher;
     btBroadphaseInterface *overlappingPairCache;
@@ -114,6 +146,9 @@ void debug_draw(const Camera * camera);
 /* Step the global physics world one substep. The caller re-applies the forces
    before EVERY call -- stepSimulation clears accumulated forces on exit. */
 void physics_tick(float timeStep);
+
+/* The contact points found by the LAST physics_tick; see ContactImpact. */
+void take_contact_impacts(std::vector<ContactImpact> &out);
 
 /* Create the global physics world. Must run before any Body is built with
    collision. */

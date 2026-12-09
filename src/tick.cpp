@@ -111,6 +111,103 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
     return s;
 }
 
+/* #1487: the impact seam. The screen flash is not built yet; this prints what
+   would feed it, one line per affected vessel and contact point. 10 m/s is the
+   issue's first threshold -- NORMAL closing speed, not ground speed. */
+static constexpr double kHardImpactSpeed = 10.0;
+
+static Vehicle *vehicleForBody(Game &g, const Body *b) {
+    if(b == nullptr) { return nullptr; }
+    for(Vehicle *v : g.vehicles) { if(v->hull == b) { return v; } }
+    return nullptr;
+}
+
+/* "terrain", "ship:\"name\"" or "building:id" -- the thing hit. */
+static void impactTarget(Game &g, const Body *b, char *buf, size_t n) {
+    if(b == nullptr) { snprintf(buf, n, "terrain"); return; }
+    if(Vehicle *v = vehicleForBody(g, b)) {
+        snprintf(buf, n, "ship:\"%s\"", v->displayName().c_str());
+        return;
+    }
+    for(TerrainBody *tb : g.sys.bodies) {
+        for(StaticBuilding *sb : tb->pads) {
+            if(sb->body == b) {
+                snprintf(buf, n, "building:%s", sb->id.c_str());
+                return;
+            }
+        }
+    }
+    snprintf(buf, n, "body");
+}
+
+static void printImpact(Game &g, double t, Vehicle *v, Part *part,
+                        const glm::dvec3 &point, const glm::dvec3 &normal,
+                        double speed, double impulse, const Body *other,
+                        const char *kind) {
+    char target[160];
+    impactTarget(g, other, target, sizeof target);
+    char impulseCell[32];
+    if(impulse >= 0.0) { snprintf(impulseCell, sizeof impulseCell, "%.0f", impulse); }
+    else { snprintf(impulseCell, sizeof impulseCell, "-"); }
+    printf("[flash] t=%.3f ship=\"%s\" active=%d kind=%s part=%s uid=%llu "
+           "speed=%.2f impulse=%s other=%s point=[%.2f %.2f %.2f] "
+           "n=[%.3f %.3f %.3f]\n",
+           t, v->displayName().c_str(), v == g.ship ? 1 : 0, kind,
+           part != nullptr ? part->id.c_str() : "-",
+           part != nullptr ? (unsigned long long)part->uid : 0ULL,
+           speed, impulseCell, target,
+           point.x, point.y, point.z, normal.x, normal.y, normal.z);
+    fflush(stdout);
+}
+
+static void reportRigidImpacts(Game &g, double t,
+                               const std::vector<ContactImpact> &raw) {
+    for(const ContactImpact &ci : raw) {
+        if(ci.speed < kHardImpactSpeed) { continue; }
+        for(int side = 0; side < 2; side++) {
+            const bool sideA = side == 0;
+            const btCollisionObject *mine = sideA ? ci.a : ci.b;
+            const btCollisionObject *theirs = sideA ? ci.b : ci.a;
+            if(mine == nullptr) { continue; }
+            Body *mineBody = static_cast<Body *>(mine->getUserPointer());
+            Vehicle *v = vehicleForBody(g, mineBody);
+            if(v == nullptr) { continue; }
+            const int index = sideA ? ci.indexA : ci.indexB;
+            Part *part = nullptr;
+            if(index >= 0 && (size_t)index < v->compoundParts.size()) {
+                part = v->compoundParts[(size_t)index];
+            }
+            const Body *other = theirs != nullptr
+                ? static_cast<Body *>(theirs->getUserPointer()) : nullptr;
+            const glm::dvec3 &point = sideA ? ci.pointA : ci.pointB;
+            const glm::dvec3 normal = sideA ? ci.normal : -ci.normal;
+            printImpact(g, t, v, part, point, normal, ci.speed, ci.impulse,
+                        other, "rigid");
+        }
+    }
+}
+
+static void reportSuspensionImpacts(Game &g, double t) {
+    for(Vehicle *v : g.vehicles) {
+        const Vehicle::SuspensionImpact si = v->suspImpact;
+        v->suspImpact = Vehicle::SuspensionImpact{};
+        if(si.speed < kHardImpactSpeed) { continue; }
+        printImpact(g, t, v, si.part, si.point, si.normal, si.speed, -1.0,
+                    si.ground, "suspension");
+    }
+}
+
+/* One substep's impact records: Bullet manifolds plus the analytic gear/leg
+   touches that make none. Drains right after physics_tick, before a hull can
+   retire or the force pass can run again. */
+static void reportImpacts(Game &g, double t) {
+    static std::vector<ContactImpact> raw;
+    raw.clear();
+    take_contact_impacts(raw);
+    reportRigidImpacts(g, t, raw);
+    reportSuspensionImpacts(g, t);
+}
+
 void tick(Game &g) {
     /* --sim-steps (#472): a fixed accumulator per frame, not whatever the wall clock
        gives, so two runs of one case step identically. Off rails a frame owes
@@ -543,6 +640,7 @@ void tick(Game &g) {
                     s->lossTick(h);
                 }
                 physics_tick(h);
+                reportImpacts(g, tSub);
                 if(g.args.debug_accel) {
                     for(auto *s : vehicles) {
                         if(s->onRails) { continue; }
