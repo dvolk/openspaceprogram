@@ -42,4 +42,7 @@ void drawQuestion(Game &g);
 // Toasts must float above every window.
 void drawToasts(Game &g);
 
+// #1487: red hard-impact flash, over the scene but under the windows.
+void drawImpactFlash(Game &g);
+
 void drawForceOverlay(Game &g);

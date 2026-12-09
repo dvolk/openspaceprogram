@@ -111,10 +111,11 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
     return s;
 }
 
-/* #1487: the impact seam. The screen flash is not built yet; this prints what
-   would feed it, one line per affected vessel and contact point. 10 m/s is the
-   issue's first threshold -- NORMAL closing speed, not ground speed. */
+/* #1487: the impact seam. One [flash] line per affected vessel and contact
+   point, and the same event lights the red screen flash (drawImpactFlash).
+   10 m/s is the issue's threshold -- NORMAL closing speed, not ground speed. */
 static constexpr double kHardImpactSpeed = 10.0;
+static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0
 
 static Vehicle *vehicleForBody(Game &g, const Body *b) {
     if(b == nullptr) { return nullptr; }
@@ -144,6 +145,9 @@ static void printImpact(Game &g, double t, Vehicle *v, Part *part,
                         const glm::dvec3 &point, const glm::dvec3 &normal,
                         double speed, double impulse, const Body *other,
                         const char *kind) {
+    /* Only the player's own vessel lights the screen; a distant ship's crash
+       still prints telemetry. tick decays the intensity. */
+    if(v == g.ship) { g.impactFlash = 1.0f; }
     char target[160];
     impactTarget(g, other, target, sizeof target);
     char impulseCell[32];
@@ -209,6 +213,10 @@ static void reportImpacts(Game &g, double t) {
 }
 
 void tick(Game &g) {
+    /* The impact flash fades in real seconds (wall-clock, or the sim step under
+       --sim-steps so a replay matches), independent of warp and of painting. */
+    g.impactFlash = std::max(0.0f, g.impactFlash -
+        (float)(g.smoothingDt(g.impactFlash_last_ms) / kImpactFlashFade));
     /* --sim-steps (#472): a fixed accumulator per frame, not whatever the wall clock
        gives, so two runs of one case step identically. Off rails a frame owes
        --time-accel ticks, so the unit the scripted budget counts is the FRAME;

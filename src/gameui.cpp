@@ -3833,6 +3833,18 @@ void drawToasts(Game &g) {
     ImGui::PopFont();
 }
 
+/* #1487: the red flash a hard impact lights (tick.cpp's seam). Background draw
+   list: over the composited scene, under the windows, so the UI stays readable.
+   The seam sets the intensity and tick decays it; this only paints it. */
+void drawImpactFlash(Game &g) {
+    if(g.impactFlash <= 0.0f) { return; }
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float a = g.impactFlash * 0.5f;   // a strong tint, not a blindfold
+    ImGui::GetBackgroundDrawList()->AddRectFilled(
+        vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y),
+        IM_COL32(255, 0, 0, (int)(a * 255.0f)));
+}
+
 /* Force overlay (F4): arrows for the forces the last simulated substep applied.
    Foreground draw list, no depth test. Anchoring: the recorded pos is the
    application point rel COM AT RECORD TIME, plus the ship's CURRENT COM, so the

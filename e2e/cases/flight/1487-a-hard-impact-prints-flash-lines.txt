@@ -1,12 +1,12 @@
-# #1487's first step: the physics seam prints what the eventual red flash would see.
+# #1487's physics seam: the per-part telemetry the red screen flash rides on.
 # The stager has no gear law contact at all (no suspension lines) and is dropped
 # nose-down from 6 km at the flying-low bed's circular speed, so the hull reaches
 # the terrain through Bullet alone. The speed pin is the load-bearing one: the
 # solver zeroes the post-step velocity, so reading velocity after stepSimulation
 # still finds the contact but reports ~0 m/s. Part names come from the manifold's
 # compound child index; -1 or a wrong index leaves `part=-` / one repeated name.
-# Bed is blind to: the actual screen flash (none exists yet), and to a hard
-# suspension-only landing (that is 1216-b's terrain-at-20.8-m/s rig).
+# Bed is blind to: the red flash pixels (drawImpactFlash, checked in game), and to
+# a hard suspension-only landing (that is 1216-b's terrain-at-20.8-m/s rig).
 NAME hard-impact-prints-flash-lines
 CLAIM A hull that hits terrain at hundreds of m/s prints per-part [flash] lines with the pre-solve closing speed, impulse and compound part.
 KIND invariant

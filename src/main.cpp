@@ -2038,6 +2038,9 @@ int main(int argc, char **argv)
 
             sc.drawUi(game);
 
+            // Hard-impact red flash: background draw list, so under the windows.
+            drawImpactFlash(game);
+
             // The pending question over every window: deliberately outside the
             // scene's widget set, so a card cannot be hidden by scene membership
             // or TAB.

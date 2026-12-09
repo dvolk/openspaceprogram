@@ -940,6 +940,11 @@ struct Game {
     double sky_fade = 0.0;
     Uint32 sky_fade_last_ms = 0;
 
+    /* #1487: red screen flash on a hard impact. The seam (tick.cpp printImpact)
+       sets it to 1; tick decays it; drawImpactFlash paints it under the windows. */
+    float impactFlash = 0.0f;        // 0..1 intensity
+    Uint32 impactFlash_last_ms = 0;
+
     // --- control-axis flips (the Settings window writes, tick.cpp reads) --
     bool flip_pitch = false;
     bool flip_yaw = false;
