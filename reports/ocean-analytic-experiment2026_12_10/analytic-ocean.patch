@@ -1,0 +1,404 @@
+diff --git a/e2e/cases/render/148-ocean-flat-earth.txt b/e2e/cases/render/148-ocean-flat-earth.txt
+index 659c65df..8e5b49b1 100644
+--- a/e2e/cases/render/148-ocean-flat-earth.txt
++++ b/e2e/cases/render/148-ocean-flat-earth.txt
+@@ -1,8 +1,8 @@
+ # Earth's sea renders flat ("surface.ocean": "flat" in the system JSON).
+-# The ocean shell is a 128-ring UV sphere, so its flat faces sit ~radius/13300
+-# below the sea-level sphere: ~45 m on Kerbin, invisible, but ~480 m on Earth,
+-# where the sea floor sticks out above the water. Earth opts out and paints its
+-# sea on a floor clamped to sea_level instead (terragen.h OceanMode).
++# The clamp in terrainHeightFade is load-bearing for PHYSICS: with no buoyancy
++# yet (#1495), the clamped floor is what makes craft rest on the sea surface.
++# The analytic sea (#1494) removed the old tessellation-sag objection, so flat
++# is a gameplay choice now, not a rendering limit.
+ #
+ # The dossier reports both the authored mode and the shell the loader actually
+ # built, so this pins the effect and not just the data: a BuildOcean guard that
+diff --git a/e2e/cases/render/149-ocean-mesh-kerbin.txt b/e2e/cases/render/149-ocean-mesh-kerbin.txt
+index ca429f7c..d8440424 100644
+--- a/e2e/cases/render/149-ocean-mesh-kerbin.txt
++++ b/e2e/cases/render/149-ocean-mesh-kerbin.txt
+@@ -1,7 +1,7 @@
+ # Kerbin keeps the ocean shell (waves, specular glint): with no "surface.ocean"
+ # in its JSON a sea body defaults to "mesh" (terragen.h OceanMode). The default
+-# is the nice renderer on purpose -- only a body too big for the shell's fixed
+-# tessellation opts out (see case 148).
++# is the nice renderer on purpose -- Earth opts out for physics reasons, not
++# tessellation (see case 148).
+ #
+ # The "ocean shell" fact is the shell the loader actually BUILT, so this pins
+ # the mode's effect rather than its spelling: a guard that stopped building
+diff --git a/res/shaders/oceanShader.fs b/res/shaders/oceanShader.fs
+index 14a9fb69..11d5c861 100644
+--- a/res/shaders/oceanShader.fs
++++ b/res/shaders/oceanShader.fs
+@@ -1,37 +1,61 @@
+ #version 450
+ 
+-in vec3 worldPos0;
+-in vec3 worldNormal0;
+-in vec3 bodyPos0;
+-
+ out vec4 fragColor;
+ 
+-uniform vec3 cameraPos;
++uniform mat3 Normal;          // body->world rotation
+ uniform vec3 seaColor;
+-uniform vec3 lightDirection;   // direction light travels (sun -> planet)
++uniform vec3 lightDirection;  // direction light travels (sun -> planet)
+ uniform float time;
+-uniform vec3 planetCenter;
+-uniform mat4 Normal;           // body-to-world (shared with VS)
++uniform mat3 camBasis;        // columns: right, up, forward (world axes)
++uniform vec2 viewTan;         // (tan(fov/2)*aspect, tan(fov/2))
++uniform vec2 invResolution;   // 1 / viewport size [px]
++uniform vec3 nHat;            // body centre -> camera, unit
++uniform float seaAlt;         // camera height above the sea sphere [m]
++uniform float seaRadius;      // sea-level sphere radius [m]
++uniform float zNear;
++uniform float inside;         // 1 when the camera is below the sea surface
+ 
+ void main()
+ {
+-    vec3 N = normalize(worldNormal0);
+-    vec3 V = normalize(worldPos0 - cameraPos);   // camera -> surface
+-    vec3 sunDir = -lightDirection;               // towards the sun
+-
+-    // Wave normal perturbation: three sine pairs at different scales and
+-    // speeds, computed in body space so the pattern is fixed to the planet
+-    // surface and rotates with it. Faded out with camera distance -- the
+-    // sine frequencies alias into moiré once a pixel covers more than a
+-    // wavelength (roughly above ~50 km), so the ocean goes flat from orbit.
+-    float dist = length(worldPos0 - cameraPos);
+-    float waveFade = 1.0 - smoothstep(20000.0, 80000.0, dist);
+-    vec3 p = bodyPos0;
+-    float w1 = sin(p.x * 0.031 + time * 1.2) * cos(p.z * 0.027 + time * 0.9);
+-    float w2 = sin(p.z * 0.019 - time * 0.7) * cos(p.y * 0.023 + time * 1.1);
+-    float w3 = sin(p.y * 0.013 + time * 0.5) * cos(p.x * 0.017 - time * 0.8);
++    // The proxy sphere only supplies raster coverage; the surface is the exact
++    // sea-level sphere, intersected per pixel. Perspective rays (paintWorld).
++    vec2 ndc = gl_FragCoord.xy * invResolution * 2.0 - 1.0;
++    vec3 vr = vec3(ndc.x * viewTan.x, ndc.y * viewTan.y, 1.0);
++    vec3 V = normalize(camBasis * vr);   // camera -> surface
++
++    // Origin at the sub-camera sea point: |x|^2 + 2R(n.x) = 0, R linear.
++    vec3 o = seaAlt * nHat;
++    float b = dot(o, V) + seaRadius * dot(nHat, V);
++    float c = dot(o, o) + 2.0 * seaRadius * dot(nHat, o);
++    float D = b * b - c;
++    if(D < 0.0) discard;
++    float s = sqrt(D);
++    float tFar = (b < 0.0) ? (-b + s) : (-b - s);  // large root, no cancellation
++    float tNear = (abs(tFar) > 1e-9) ? c / tFar : 0.0;  // Vieta: tNear*tFar = c
++    float t = (tNear > 0.0) ? tNear : tFar;  // smallest positive = visible hit
++    if(t < 0.0) discard;
++
++    // Reverse-Z infinite-far depth. The along-ray bias must exceed the i16
++    // heightmap's ~0.3 m quantization step or a near-sea plain z-fights the
++    // exact sea per texel; GL_GEQUAL against terrain depth does the occlusion.
++    float tFwd = t / length(vr);
++    gl_FragDepth = zNear / max(tFwd - 1.0, zNear);
++
++    vec3 hitRelC = (seaRadius + seaAlt) * nHat + t * V;  // hit - body centre
++    vec3 N = normalize(hitRelC);
++    if(inside > 0.5) N = -N;   // surface seen from below (#1495: subs/diving)
++    vec3 sunDir = -lightDirection;
++
++    // Wave normal perturbation in body space (pattern rotates with the planet).
++    // Faded with distance: the sine frequencies alias into moire once a pixel
++    // covers more than a wavelength (~50 km), so the sea goes flat from orbit.
++    float waveFade = 1.0 - smoothstep(20000.0, 80000.0, t);
++    vec3 bodyPos = transpose(Normal) * hitRelC;
++    float w1 = sin(bodyPos.x * 0.031 + time * 1.2) * cos(bodyPos.z * 0.027 + time * 0.9);
++    float w2 = sin(bodyPos.z * 0.019 - time * 0.7) * cos(bodyPos.y * 0.023 + time * 1.1);
++    float w3 = sin(bodyPos.y * 0.013 + time * 0.5) * cos(bodyPos.x * 0.017 - time * 0.8);
+     vec3 waveN = vec3(w1 + w3 * 0.5, w2 * 0.7, w2 + w1 * 0.5);
+-    vec3 wn = mat3(Normal) * waveN;
++    vec3 wn = Normal * waveN;
+     wn -= dot(wn, N) * N;
+     N = normalize(N + wn * 0.04 * waveFade);
+ 
+diff --git a/res/shaders/oceanShader.vs b/res/shaders/oceanShader.vs
+index de95afaf..562a00eb 100644
+--- a/res/shaders/oceanShader.vs
++++ b/res/shaders/oceanShader.vs
+@@ -1,19 +1,11 @@
+ #version 450
+ 
++// Coverage proxy only: the fragment shader intersects the exact sea sphere.
+ in vec3 position;
+-in vec3 normal;
+-
+-out vec3 worldPos0;
+-out vec3 worldNormal0;
+-out vec3 bodyPos0;
+ 
+ uniform mat4 MVP;
+-uniform mat4 Normal;   // body-to-world model matrix
+ 
+ void main()
+ {
+     gl_Position = MVP * vec4(position, 1.0);
+-    worldPos0 = (Normal * vec4(position, 1.0)).xyz;
+-    worldNormal0 = (Normal * vec4(normal, 0.0)).xyz;
+-    bodyPos0 = position;   // body-space for stable wave patterns
+ }
+diff --git a/res/systems/solar_system.json b/res/systems/solar_system.json
+index 402af554..49d08fba 100644
+--- a/res/systems/solar_system.json
++++ b/res/systems/solar_system.json
+@@ -239,7 +239,7 @@
+         ],
+         "heightmap": "res/heightmaps/earth/earth_hm.i16",
+         "detail_amplitude": 250,
+-        "ocean": "flat",
++        "ocean": "mesh",
+         "palette": [
+           [
+             0.0,
+diff --git a/res/systems/solar_system_full.json b/res/systems/solar_system_full.json
+index 2d0f61f2..b022103b 100644
+--- a/res/systems/solar_system_full.json
++++ b/res/systems/solar_system_full.json
+@@ -239,7 +239,7 @@
+         ],
+         "heightmap": "res/heightmaps/earth/earth_hm.i16",
+         "detail_amplitude": 250,
+-        "ocean": "flat",
++        "ocean": "mesh",
+         "palette": [
+           [
+             0.0,
+diff --git a/res/systems/solar_system_measured.json b/res/systems/solar_system_measured.json
+index 57341b67..ac8c0d15 100644
+--- a/res/systems/solar_system_measured.json
++++ b/res/systems/solar_system_measured.json
+@@ -239,7 +239,7 @@
+         ],
+         "heightmap": "res/heightmaps/earth/earth_hm.i16",
+         "detail_amplitude": 250,
+-        "ocean": "flat",
++        "ocean": "mesh",
+         "palette": [
+           [
+             0.0,
+diff --git a/res/systems/solar_system_named.json b/res/systems/solar_system_named.json
+index 5ab217ff..d628f550 100644
+--- a/res/systems/solar_system_named.json
++++ b/res/systems/solar_system_named.json
+@@ -239,7 +239,7 @@
+         ],
+         "heightmap": "res/heightmaps/earth/earth_hm.i16",
+         "detail_amplitude": 250,
+-        "ocean": "flat",
++        "ocean": "mesh",
+         "palette": [
+           [
+             0.0,
+diff --git a/src/shader.cpp b/src/shader.cpp
+index 30c1924c..d42b2102 100644
+--- a/src/shader.cpp
++++ b/src/shader.cpp
+@@ -321,11 +321,13 @@ WorldShaders get_world_shaders() {
+                    { "position", "normal", "uvParam" },
+                    { "MVP", "Normal", "cameraPos", "color", "lightDirection",
+                      "drift", "planetCenter", "coverage_tex" });
+-    // Transparent shell at sea level; land pokes through via the depth test.
++    // Analytic sea (#1494): the proxy sphere only supplies raster coverage;
++    // the FS intersects the exact sea-level sphere and writes gl_FragDepth.
+     w.ocean = load("res/shaders/oceanShader",
+-                   { "position", "normal" },
+-                   { "MVP", "Normal", "cameraPos", "seaColor",
+-                     "lightDirection", "time", "planetCenter" });
++                   { "position" },
++                   { "MVP", "Normal", "seaColor", "lightDirection", "time",
++                     "camBasis", "viewTan", "invResolution", "nHat",
++                     "seaAlt", "seaRadius", "zNear", "inside" });
+     // Flat annuli in the body's equatorial plane. Two-sided Lambert (the sun
+     // can be above or below the plane).
+     w.ring = load("res/shaders/ringShader",
+diff --git a/src/terragen.h b/src/terragen.h
+index bb10a1ad..bf290fbd 100644
+--- a/src/terragen.h
++++ b/src/terragen.h
+@@ -41,9 +41,10 @@ struct PaletteStop {
+ };
+ 
+ /* How a body's sea renders (system JSON "surface.ocean"; default "mesh").
+-   Mesh: true relief everywhere, a transparent shell at sea_level paints the
+-   water. Flat: the terrain is clamped to sea_level -- scale-proof, for a body
+-   whose flat faces would otherwise sit below the sea-level sphere. */
++   Mesh: true relief everywhere; an analytic ray-sphere sea paints the water
++   (#1494). Flat: terrain clamped to sea_level and painted sea_color -- the
++   clamp is solid ground for physics/spawning, kept for Earth until water has
++   buoyancy (#1495). */
+ enum class OceanMode : unsigned char {
+     Mesh,
+     Flat,
+@@ -589,8 +590,17 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
+     if (s.heightmap) {
+         float h = s.heightmap->sample(p);
+         if (s.detail_amplitude > 0.0f && octaves > 2) {
++            // Land mask (#194): no residual within one detail-amplitude of sea,
++            // so every LOD bakes the base map's own contour there (a band-limited
++            // patch must not land on the other side of the datum -> rectangular
++            // sea floods); full detail returns inland.
++            float mask = 1.0f;
++            if (s.has_sea) {
++                mask = glm::clamp((h - s.sea_level - s.detail_amplitude)
++                                  / s.detail_amplitude, 0.0f, 1.0f);
++            }
+             h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade)
+-               * s.detail_amplitude;
++               * s.detail_amplitude * mask;
+         }
+         return h;
+     }
+diff --git a/src/terrain.h b/src/terrain.h
+index 962a7cd7..99405106 100644
+--- a/src/terrain.h
++++ b/src/terrain.h
+@@ -5,7 +5,9 @@
+ #pragma once
+ 
+ #include <numbers>
++#include <cassert>
+ #include <chrono>
++#include <cmath>
+ #include <cstdio>
+ #include <memory>
+ #include <set>
+@@ -375,8 +377,9 @@ struct TerrainBody {
+         });
+     }
+ 
+-    // Ocean shell on demand: a UV sphere at sea level; land pokes through via
+-    // the depth test. Only OceanMode::Mesh gets one.
++    // Ocean coverage proxy on demand: a UV sphere at sea level. The FS
++    // intersects the exact sea sphere analytically (#1494); the mesh only
++    // supplies raster coverage. Only OceanMode::Mesh gets one.
+     void BuildOcean(Shader *oceanshader) {
+         if(ocean != nullptr || !surface.has_sea
+            || surface.ocean_mode != OceanMode::Mesh) return;
+@@ -409,13 +412,23 @@ struct TerrainBody {
+         BuildRings(rings);
+     }
+ 
++    // Analytic sea (#1494): the shell is a coverage proxy; oceanShader.fs
++    // intersects the exact sea-level sphere per pixel and writes gl_FragDepth,
++    // so land occludes via the depth test. Perspective-only (paintWorld;
++    // ortho is VAB-only and never draws the sea).
+     void DrawOcean(const Camera *camera, TerrainBody *sun,
+                    Frame *renderFrame, double time) {
+         if(ocean == nullptr) return;
+ 
+         const glm::dvec3 center = glm::dvec3(transform[3]);
+-        const bool inside = glm::length(camera->GetPos() - center)
+-                            < (double)ocean_radius;
++        const glm::dvec3 toCam = camera->GetPos() - center;
++        const double r = glm::length(toCam);
++        assert(r > 0.0);
++        const glm::dvec3 nHat = toCam / r;
++        const double seaR = seaLevelRadius();
++        const double alt = r - seaR;
++        // Coverage only: inside the proxy its back faces span the screen.
++        const bool inside = r < (double)ocean_radius;
+ 
+         const glm::dmat4 &View = camera->GetView();
+         glm::dmat4 ModelView = View * glm::translate(-camera->GetRenderOrigin())
+@@ -423,15 +436,31 @@ struct TerrainBody {
+         glm::mat4 ModelViewFloat = ModelView;
+         const glm::mat4 &Projection = camera->GetProjection();
+ 
++        // View rows are the camera axes in world space (right, up, forward).
++        const glm::mat3 camBasis(
++            glm::vec3(View[0][0], View[1][0], View[2][0]),
++            glm::vec3(View[0][1], View[1][1], View[2][1]),
++            glm::vec3(-View[0][2], -View[1][2], -View[2][2]));
++        const float tanHalf = std::tan(camera->fov * 0.5f);
++
+         ocean->shader->Bind();
+         ocean->shader->setUniform_mat4(0, Projection * ModelViewFloat);
+-        ocean->shader->setUniform_mat4(1, glm::mat4(transform));
+-        ocean->shader->setUniform_vec3(2, glm::vec3(camera->GetPos()));
+-        ocean->shader->setUniform_vec3(3, surface.sea_color);
+-        ocean->shader->setUniform_vec3(4,
++        ocean->shader->setUniform_mat3(1, glm::mat3(transform));
++        ocean->shader->setUniform_vec3(2, surface.sea_color);
++        ocean->shader->setUniform_vec3(3,
+             glm::vec3(SunlightDir(this, sun, renderFrame)));
+-        ocean->shader->setUniform_vec1(5, (float)time);
+-        ocean->shader->setUniform_vec3(6, glm::vec3(center));
++        ocean->shader->setUniform_vec1(4, (float)time);
++        ocean->shader->setUniform_mat3(5, camBasis);
++        ocean->shader->setUniform_vec2(6,
++            glm::vec2(tanHalf * camera->aspect, tanHalf));
++        ocean->shader->setUniform_vec2(7,
++            glm::vec2(1.0f / (float)camera->viewport_w,
++                      1.0f / (float)camera->viewport_h));
++        ocean->shader->setUniform_vec3(8, glm::vec3(nHat));
++        ocean->shader->setUniform_vec1(9, (float)alt);
++        ocean->shader->setUniform_vec1(10, (float)seaR);
++        ocean->shader->setUniform_vec1(11, camera->zNear);
++        ocean->shader->setUniform_vec1(12, alt < 0.0 ? 1.0f : 0.0f);
+ 
+         // Depth test so land occludes; no depth write.
+         glEnable(GL_BLEND);
+diff --git a/tests/test_terrain.cpp b/tests/test_terrain.cpp
+index a3b03b17..1371e70b 100644
+--- a/tests/test_terrain.cpp
++++ b/tests/test_terrain.cpp
+@@ -835,6 +835,28 @@ int main() {
+             check(std::fabs((h1 - h0) - expect) < 1.0f,
+                   "heightmap: residual is detail_amplitude * FBM");
+         }
++        // Land mask (#194): no residual within one detail-amplitude of sea (so
++        // every LOD bakes the base contour there); full detail inland.
++        t.surface.has_sea = true;
++        t.surface.sea_level = 100.0f;   // synthetic map spans 10..120
++        const glm::vec3 below = dir_at(0, 0);   // base 50, below sea
++        check(std::fabs(terrainHeight(below, t) - (t.radius + 50.0f)) < 1.0f,
++              "heightmap: land mask zeroes the residual below sea");
++        t.surface.sea_level = 0.0f;     // base 50 < detail 200 => still masked
++        check(std::fabs(terrainHeight(below, t) - (t.radius + 50.0f)) < 1.0f,
++              "heightmap: land mask zeroes the residual just above sea");
++        t.surface.sea_level = -400.0f;  // sea+2*detail = 0 < map min => mask 1
++        {
++            const glm::vec3 q = (t.surface.seed_rot * p) * t.surface.frequency
++                              + terrain_noise_off;
++            const float expect = terrainFbmOctaves(q, 2, t.surface.octaves,
++                                                   t.surface.persistence,
++                                                   1e30f) * 200.0f;
++            check(std::fabs((terrainHeight(p, t) - h0) - expect) < 1.0f,
++                  "heightmap: land mask is full above sea+2*detail");
++        }
++        t.surface.has_sea = false;
++        t.surface.sea_level = 0.0f;
+         // amplitude is ignored on a heightmap body (no continents FBM scale).
+         t.surface.detail_amplitude = 0.0f;
+         t.surface.amplitude = 25000.0f;
+diff --git a/utils/make_solar_system.py b/utils/make_solar_system.py
+index 4c8ddae1..d29ed211 100644
+--- a/utils/make_solar_system.py
++++ b/utils/make_solar_system.py
+@@ -2116,12 +2116,13 @@ def build_base(verbose_air=False):
+           # Fine noise is residual only.
+           'heightmap': 'res/heightmaps/earth/earth_hm.i16',
+           'detail_amplitude': 250,
+-          # The ocean shell is a 128-ring UV sphere, so its flat faces sag
+-          # ~radius/13300 below sea level: ~480 m here, and the sea floor
+-          # pokes through the water. The flat sea (floor clamped to sea
+-          # level, terrain painted sea_color) has no waves or reflections
+-          # but works at any scale. Kerbin (600 km, ~45 m of sag) keeps the
+-          # shell.
++          # PARKED (#1494, see #1488): the analytic ray-sphere sea removed the
++          # old shell's ~480 m sag, but a separate sea surface depth-tested
++          # against LOD terrain still mis-decides the coast wherever terrain
++          # error (~11 km texels, ~25 m steps here) meets the datum -- mottle
++          # and texel-sized floods. Flat's clamp keeps the coast and the
++          # below-sea sites standable until terrain fidelity (#1488) and
++          # buoyancy (#1495) land.
+           'ocean': 'flat',
+           'palette': [[0.0, [0.55, 0.50, 0.35]],
+                       [0.12, [0.12, 0.42, 0.15]],

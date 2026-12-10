@@ -15,6 +15,7 @@
 - Keep e2e use low - usually run 1-5 cases (not selectors) per feature/ticket. If you find yourself running the same cases a third time, choose a different debugging strat. Don't e2e for changes you *know* will pass.
 - Assets in ./res/{meshes,textures,shaders,audio,fonts,data}/; ships in ./res/ships/, systems in ./res/systems/
 - docs/aero.md maps how the aero/atmosphere model actually works today, plus dated decisions and their reasons and the verification habits from that campaign. Read it before touching drag.h, the aero pass in vehicle.h, aero anchors in parts.json, or atmosphere/wind data. It is reference, not a spec - change a law, update its sentence in the same commit.
+- docs/terrain.md is the same map for the ground: datums, the height model, the patch tree/LOD, terrain collision, the sea (mesh vs flat modes), the shells, the loader's key policy, and the parked analytic-ocean experiment. Read it before touching terragen.h, terrain.h/.cpp, the surface block of res/systems/*.json, or ocean/cloud/atmosphere shaders.
 - Don't use memory: the projects moves quickly and it's usually faster to re-derive than to wrestle with outdated or incorrect notes.
 - Keep commit titles under 80 chars and use commit body to elaborate. Give yourself credit.
 - Run make test and run relevant e2e cases before committing.

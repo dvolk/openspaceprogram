@@ -709,7 +709,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                      " surface.octaves are what shape terrain now (#723)");
         }
         /* Every OTHER body key: the whitelist (#771), run after the two retired rows above
-           so those keep their longer, dated messages. */
+           so those keep their longer model-history messages. */
         expectKnownKeys(bv, kBodyLevel, body->name);
 
         if(bv.contains("surface")) {

@@ -1,0 +1,556 @@
+# The ground and the sea, and how they actually work
+
+Reference for agents getting oriented in the terrain/ocean system. Like
+docs/aero.md, this is a map of what the code does TODAY, not a spec: dated
+decisions live here with their reasons, and a law that changes must change its
+sentence here in the same commit. Numbers quoted below are snapshots — re-derive
+them (the habits section says how) rather than trusting the text.
+
+Companion docs: docs/aero.md owns the air half of `surface.atmosphere`
+(density, drag, wind). This doc owns the ground: heights, the patch tree,
+collision, colour, the sea, and the shells that ride on top of them.
+
+## 1 · Where everything lives
+
+| Piece | Where | Notes |
+|---|---|---|
+| Terrain math (pure) | `src/terragen.h` | glm + STL only: no GL, no Bullet, no game state. Unit-testable. |
+| Game-side terrain | `src/terrain.h`, `src/terrain.cpp` | `GeoPatch`, `TerrainBody`, `StaticBuilding`, shadow march. |
+| System loader | `src/system.cpp` | `load_system()` parses `res/systems/*.json` into `Surface`/`TerrainBody`. |
+| Heavy phase | `src/main.cpp` (`postHeavyPhase`) | `BuildRootGeoms` on the worker, `Finish` on the main thread. |
+| Per-frame driver | `src/render.cpp` | `planet->Update(...)` for LOD, draw order below. |
+| Collision | `src/physics.cpp` (`AddTerrainCollision`) | `btBvhTriangleMeshShape`, static, leaf patches only. |
+| Shaders | `res/shaders/{terrain,ocean,cloud,atmosphere,ring}Shader.*` | GLSL 450. |
+| Body data | `res/systems/*.json` | `solar_system.json`, `ksp_system.json`, playgrounds. |
+| Earth heightmap | `res/heightmaps/earth/earth_hm.i16` | 2700x1350, baked by `utils/heightmaps/gen_earth_hm.py` (NASA BMNG / GEBCO 2008; HM16 container). |
+| Surface map bake | `src/surfmap.h`, `src/surfmap.cpp` | The Surface Map window queries the same `terrainHeight()`. |
+| Lon/lat convention | `src/equirect.h` | Shared by heightmap sampling, cloud bake, surfmap. |
+| Unit tests | `tests/test_terrain.cpp`, `tests/test_surfmap.cpp` | Relief literals, fade math, bake layout. |
+| e2e | `render/95,96,189` (LOD), `render/148,149` (flat/mesh sea), `flight/1262-a` | LOD drill, sea modes, ground-roll reproducibility — 1262-a is intentionally RED until #1262 lands. |
+
+There is no `src/ocean.*`: the sea is two clauses inside the terrain system
+(`Surface::ocean_mode` + the on-demand shell in `TerrainBody`), not a subsystem.
+
+**Adjacent territory** (deliberately not mapped here — know where the border
+is):
+
+- **Ground physics** lives vehicle-side: the strut/spring/brake law is
+  `src/wheel.h` + `Vehicle::applyGroundForces`; terrain only supplies the
+  analytic height and the leaf colliders. The grounded-state pair matters:
+  `Vehicle::inTerrainBand()` is the gate that does NOT cap at 3 m/s (a
+  spaceplane at 80 m/s is still "in the band"), while `isGrounded()` caps at
+  `kShipGroundSpeed`; a grounded ship freezes on rails (`railFrozen`).
+- **Pads, runways, stations**: system JSON `world_buildings` ->
+  `place_world_buildings` (src/buildings.cpp) -> `TerrainBody::pads`
+  (`StaticBuilding`). Which ground a site may stand on, and the `--survey`
+  sweep that sites strips, are docs/survey.md.
+- **Spawning and EVA** place hulls and kerbs with `GetTerrainHeight`
+  (vehicle.cpp, eva.cpp); the runway spawn-orientation heuristic is a
+  known follow-up (#851).
+- **The air** above the ground is docs/aero.md.
+
+## 2 · Datums and coordinates — know which number you mean
+
+Every altitude bug in this area is a datum mix-up. The ladder, from src/terrain.h
+and src/terragen.h:
+
+- `Surface`/`TerrainBody::radius` — the base sphere, metres. Relief is SIGNED
+  about this: a body with `sea_level < 0` has sea beds under it.
+- `surface.sea_level` — metres above `radius`. Negative is legal (a basin below
+  the datum); the loader refuses only a value that would put the datum at or
+  below the body's centre, tested on the floats `seaLevelRadius()` adds. The
+  **datum** is `seaLevelRadius() = radius + sea_level`, deliberately a `double`
+  (a float add drops the metres you print).
+- **Altitude above sea level (asl)** = `r - seaLevelRadius()`. Everything the UI
+  and biomes call "altitude" is this. Negative = underwater.
+- `surface.max_height` — the highest ground above sea level, MEASURED at load by
+  `BuildRootGeoms`: procedural bodies sample 2048 golden-angle directions,
+  heightmap bodies price `authoredPeak()`; both take `max(1 m, (peak -
+  sea_level) * 1.05)`. It sits at its 1.0 default until `AttachRoot` lands, so
+  anything that runs early must not read it.
+- `surface.authoredPeak()` — the same figure BEFORE measurement: heightmap peak
+  + `detail_amplitude`, or `amplitude` for procedural (conservative), 0 for a
+  banded giant.
+- `TerrainBody::reliefBound()` — `ready ? max_height : authoredPeak()`. This is
+  the one to use when sizing a "could terrain be here" sphere; the shadow march
+  got burned by `max_height` alone (#1478).
+
+Frames: a body has a rotating (spin) frame, an inertial frame, and the render
+frame. `TerrainBody::transform` is the body-to-world DRAW transform (set each
+frame in render.cpp from the body's frame). Height functions take a unit
+direction in the body's ROTATING frame. Vertices are baked ANCHOR-RELATIVE
+(quad centroid subtracted) and the anchor is folded back in double only — a
+body-centred float32 vertex rounds at ULP(radius), which on Earth is metres.
+
+## 3 · The height model (terragen.h)
+
+One analytic function answers "how high is the ground here", everywhere:
+
+```
+terrainHeight(p, params)  -- full detail: physics, spawning, shadows, surfmap
+terrainHeightFade(p, params, fade)  -- band-limited: what a patch bakes
+```
+
+Both go through `terrainRelief`, which has three shapes:
+
+1. **Procedural** (no heightmap): octaves of 3-D simplex on the unit sphere,
+   octave i at noise scale 2^(i+1). Continents = octaves `[0, min(octaves,6))`;
+   mountains = octaves `[2, octaves)`, gated by
+   `smoothstep(0, 0.6, continents) * (1 - m*m)` so ranges sit on high ground.
+   `relief = amplitude/2.1 * (0.7*continents + 1.4*mask*mountains)`. One simplex
+   per octave is computed once and summed twice (the ranges overlap on 2..5);
+   tests pin bit-identical relief literals. `persistence` scales octave
+   amplitudes; `frequency` scales the noise domain; `seed` becomes `seed_rot`,
+   a ROTATION — an additive offset tiles the surface in lattice stripes (float
+   quantization at high octaves).
+2. **Heightmap body** (Earth): authored metres from the HM16 file (int16,
+   metres vs sea level, bilinear, lon wraps / lat clamps, `seed_rot` NOT
+   applied) plus a fine FBM residual over octaves `[2, octaves)` scaled by
+   `detail_amplitude`. No mountain fold. A named heightmap that fails to load
+   THROWS — no silent fallback to noise.
+3. **Banded giant** (`surface.bands`): smooth sphere at `radius`, colour only.
+
+Octaves are capped at `kMaxTerrainOctaves = 24` (the height model resolves ~13;
+past ~90 the noise scale overflows the float simplex into NaN — the loader
+refuses more than 24, naming the bound in the message).
+
+**Band-limiting.** A patch bakes with `terrainDepthFade(depth, ...)`: keep
+wavelengths >= 2 grid cells (Nyquist), computed from the NOMINAL cell angle
+(root cube-face edge halved per level), so every patch at a depth uses the same
+fade and shared-edge heights/normals agree. Heights must be a pure function of
+(position, depth) or neighbours disagree — that is the seam invariant. Colour
+jitter is band-limited the same way; the palette itself is not.
+
+**Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
+inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
+rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere
+and paints water with a shell (section 6).
+
+**Colour** (`terrainSurfaceColorH`): palette stops (authored, or a type-based
+`colour_func` default) sampled at `(height + jitter)` vs sea level over
+`max_height`; Flat-sea bodies paint `sea_color` at FULL-detail height while the
+clamp runs at band-limited height (#193 — a coarse patch otherwise gets an
+inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
+be what `terrainHeight(p, t)` answers: the sea test and the palette both key on
+it (#841).
+
+**Biomes** (`biomeFromAltitude`): Ocean / Lowland / Midlands / Mountain by asl
+relative to measured `max_height` (0.5 / 0.8 thresholds). Stars and banded
+giants answer `None`. Classify only a `ready` body (#54).
+
+## 4 · The patch tree and LOD (GeoPatch)
+
+- **Root**: 6 cube-face patches at depth 1 (corners of a +/-1 cube, normalized).
+- **Depth cap**: `max_depth = clamp(14 + log2(radius/600km), 8, 12)`, set by
+  `AttachRoot` from `BuildRootGeoms`. The skirt breaks numerically at depth
+  >= 13.
+- **Grid**: 49x49 terrain vertices per patch (+1 ring of skirt = 51x51). The
+  skirt is a 45-degree wall one cell outside the boundary; it hides LOD cracks
+  and only rasterizes at the limb under backface culling. Its triangles are the
+  index tail (`num_inner` marks the boundary) and are EXCLUDED from collision.
+- **LOD measure** (pure math, pinned by tests): `px_per_rad = 0.5*viewport_h /
+  tan(fov/2)` (vertical fov; aspect cancels and must not appear), and a patch
+  subdivides while its projected width `lodPxWidth(width_m, dist, px_per_rad)`
+  exceeds `--terrain-px` (default budget, range in settings.h), collapses below
+  half. `lodPxWidth` is an approximation — terragen.h's own comment records the
+  residual bias (curvature/tilt errs toward subdividing, slant range against
+  it); tune `--terrain-px` by eye, not by exactness. The camera is measured in
+  BODY-FIXED axes (`cameraInBodyFrame`) or the spin puts a phantom camera
+  between the tree and the view.
+- **Async**: `requestSubdivide` posts a worker job (priority = px_width) that
+  builds the 4 children's `GridGeom`s; a main-thread continuation does GL upload
+  + Bullet collision, or discards if a collapse freed the subtree meanwhile. The
+  `patchAlive` pointer check holds only because every continuation lands inside
+  one `poll()` with parents before children — break that ordering and it needs
+  per-patch ids.
+- **`--terrain-sync`** builds and attaches children in the requesting frame, so
+  the tree (and the collision under a hull) is a pure function of camera
+  history — two scripted runs match (#1262, #1322). Without it, async LOD makes
+  runs non-reproducible: the same ground roll gives different answers.
+- **Culling** (#120): conservative bounding-sphere test (centroid + 2x mean edge
+  chord, side/near planes only); "true" means provably no pixel. Dropping a
+  whole subtree wants relief <= ~0.65*width — the band-limiting is meant to
+  supply that, but the code itself labels the argument UNPROVEN.
+- **Draw** is two walks per body: terrain pass, then skirt pass (skirt
+  depth-tests against terrain already written). `--no-skirt` prices the second.
+
+Telemetry: `--terrain-log` prints `[terrain] t=... body="..." patches= deepest=
+max_depth= collision= deep_off= cam_r=` for the local body; e2e reads these lines. Under
+`--sim-steps` the tree REQUESTS the same patches but hand-back timing is
+machine-dependent, so counts are only pinnable with `--terrain-sync`.
+
+## 5 · Collision — and why ships fall through it
+
+- Only LEAF patches (`depth >= max_depth`) get a Bullet body: static
+  `btBvhTriangleMeshShape` over the inner (terrain-only) triangles, placed at
+  the patch anchor. The margin is `terrainMargin()`: `OSP_TERRAIN_MARGIN` from
+  the environment, else 0.0 (#1160 prices what margins change).
+- Leaves are born and destroyed by the camera's LOD walk — collision detail is
+  COUPLED to render distance. This is the root of #1355 ("ships falling through
+  terrain"): zoom out, the tree merges, collision meshes vanish under a landed
+  ship, and the ship falls. Pads/runways are unaffected (buildings own static
+  colliders, #850).
+- The mirror image (#1322): a collision leaf can be born UNDER a resting hull
+  on a wall-clock tick, and the resting-contact solve twitches. `--terrain-sync`
+  makes the birth deterministic; a parked gearless hull is immune only because
+  its rest is the analytic strut law.
+- **The analytic height is always there.** `TerrainBody::GetTerrainHeight` (the
+  full-detail `terrainHeight`) needs no collision and no `ready` tree. Spawning
+  (vehicle.cpp), EVA, the shadow march, the surfmap bake and altitude readouts
+  call it directly; the autopilots reach it through `isGrounded` (guidance.cpp).
+  When terrain collision is missing, these
+  answers are still right — which is why "grounded" logic and physics must not
+  assume a collider exists (see `Vehicle::inTerrainBand`, game.cpp's
+  ground/fly regime gate).
+- **World-frame placement** (#850): the ONE Bullet world rides the active
+  ship's frame (`Game::worldFrame`), but leaves are baked at rot-frame anchors.
+  `setWorldFrame` / `collisionPlace` re-place every leaf when the world changes
+  frames (bubble, inertial coast). A leaf born inside a bubble gets that frame's
+  transform at birth.
+
+## 6 · The sea
+
+Authored per body in the system JSON: `has_sea` (body key), `surface.sea_level`,
+`surface.sea_color`, `surface.ocean` ("mesh" | "flat", default "mesh").
+`sea_level` present implies `has_sea`; `"ocean"` with no sea REFUSES (a
+renderer named with no sea does nothing). A sea on a banded world is REFUSED at
+load (#843): a giant has no surface to stand on. A datum standing at or above
+the body's highest ground only WARNs at load — the relief is an estimate, so
+the loader prints rather than refuses.
+
+**OceanMode::Mesh** — true relief everywhere; the water is a UV-sphere SHELL at
+`seaLevelRadius() + 0.1 m` (the 0.1 is a z-fight offset at the coastline),
+`TerrainBody::BuildOcean`, built on demand in `Finish`. Land pokes through via
+the depth test. Drawn after opaque terrain, blended, depth-write OFF, face
+culling flipped when the camera is inside the shell. The shader
+(`oceanShader.fs`) does body-space sine wave normals (faded out between 20 and
+80 km so they don't moire from orbit), Fresnel, a tight sun glint, and alpha
+0.82..0.98.
+
+Known problems (#1494): the shell disappears when the camera is near it, and on
+Earth (huge radius, coarse sphere) terrain pokes through. An analytic
+ray-sphere sea (plus land mask, depth bias, tests, generator changes) was built
+once and PARKED: the coastline degenerates to terrain error measured at the
+datum. The whole experiment lives in `stash@{0}` and is exported to
+`reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — read both
+before re-attempting an analytic sea, and don't drop the stash without it.
+Earth stays on Flat until #1494/#1495 decide the way forward.
+
+**OceanMode::Flat** — the terrain itself is clamped to `sea_level` (section 3),
+sea areas are painted `sea_color` as vertex colour, and there is no shell.
+Scale-proof: a body whose flat faces would otherwise sit below the sea-level
+sphere still gets a walkable sea. Earth uses Flat + heightmap today.
+
+**There is no water physics.** No buoyancy, no support, no swimming. On a
+Mesh-sea body a craft sinks to the sea floor and rests there; on Earth it rests
+ON the sea only because the Flat clamp makes the sea literally the ground.
+#1495 tracks buoyancy + retiring Earth's clamp; DESIGN.md future work lists
+ships/subs/swimming on the same water datum.
+
+Sea-adjacent readouts: `Biome::Ocean` (needs `has_sea` AND asl <= 0 — a dry
+body's basin is Lowland), the surfmap's "ground+ocean" type (paints sea over
+the floor sweep), and `--no-ocean` (debug: see the sea floor without the water
+layer; Mesh-mode bodies only).
+
+## 7 · The shells that ride along
+
+Built on demand in `TerrainBody::Finish`, all drawn after opaque terrain with
+blend on and depth-write off, in this order (render.cpp): **ocean, clouds,
+atmosphere rim, rings**. Ocean/clouds/atmosphere share the inside/outside
+camera flip (cull FRONT when inside so the inner surface reads as a dome);
+rings instead flip on the camera's side of the equatorial plane, so the
+underside shows without both faces double-blending.
+
+- **Atmosphere rim** (`BuildAtmosphere`): Fresnel limb shell at
+  `seaLevelRadius + max(peaks, cloud deck) + atmosphere.thickness`. `thickness`
+  is RENDER ONLY; the physical air column lives in docs/aero.md, and `atm_radius`
+  is what flips the sky shader on. A rim-only body (Io, Triton) has no physical
+  air — `AtmosphereParams::physical()` is the one gate.
+- **Clouds** (`BuildClouds`): deck at `clouds.height` metres above the SEA-LEVEL
+  DATUM, not above the peaks (#719 — the air profile, winds and air top are all
+  authored off the datum). Coverage is a seeded FBM (`cloudCover`, a port of the
+  deck shader) baked at load into a 2048x1024 equirectangular map
+  (`kCloudBakeW/H`); the bake layout MUST match `cloudShader.vs` and equirect.h
+  (u = lon/2pi, lon 0 at the LEFT edge, v north to south) — a half-pixel slide
+  is a deck that no longer matches (pinned by tests/test_surfmap.cpp).
+  `clouds.drift` is pattern-units/s creep, NOT the wind table (#714). A deck
+  authored under the body's relief only WARNS at build (#719's precedent).
+- **Rings** (`BuildRings`): flat annuli in the equatorial plane; far face
+  culled so the underside shows and both faces don't double-blend.
+
+## 8 · Shadows
+
+`ComputeTerrainShadow` (terrain.cpp) is a hard lit/shadow march: a ray from the
+object toward the star against a sphere of radius `seaLevelRadius +
+reliefBound()` (cheap reject, `shadowChord` in terragen.h), then up to 128
+samples of the ANALYTIC height in the planet's rotating frame. It works where no
+collision leaves exist, and only the planet is tested — a third body crossing
+the sun never shadows the ship. `StaticBuilding::sunShadow` caches the march
+keyed on quantised body-fixed pose + sun direction (~60 us per bare march; a
+parked pad re-marches a few times a second, #1457), with `shadowSeen` /
+`shadowMarched` / `shadowElevDeg` as witnesses (#1479).
+
+## 9 · Loading a body (system.cpp)
+
+The loader is deliberately hostile to typos:
+
+- **Key whitelist per level** (`kSurfaceKeys`, `kAtmoLevel`, ...): a key the
+  loader never reads refuses the load, naming the level where it IS legal
+  (Levenshtein within two keystrokes). `_`-prefixed comment keys are free.
+  Adding a key means adding it to the table AND reading it — both, on purpose.
+- **Shape guards** (#762): `"surface": "Mun"` used to load as a bare rock with
+  no line anywhere; present-and-wrong-shape now throws.
+- **Retired keys are refused, not ignored**, with longer model-history messages
+  ("power_scaler" and surface "power", #723) — a reader trusts a stale key.
+- `has_sea` must be a real bool (`"true"` as a string refuses); `ocean` mode
+  throws on an unknown string, and `"ocean"` with no sea refuses; `octaves`
+  must be a whole number <= 24; `sea_level` refuses a datum at/below the body
+  centre; bands + sea refuses (#843).
+- Thermal/provenance fields (`temperature`, `albedo`, `even_share`, `lag_tau`
+  and their `*_src` strings) belong to docs/aero.md's territory; the loader
+  enforces their bounds and buffer-friendly spellings here.
+
+**Heavy phase** (`postHeavyPhase`, main.cpp): per body, `BuildRootGeoms`
+(measures max_height, bakes the 6 root `GridGeom`s — pure math, safe on the
+worker) then `Finish` on the main thread (AttachRoot + Build atmosphere/clouds/
+ocean/rings). The star is always sync; up to two more bodies are sync (solid
+from frame one — the `[heavy] sync:` line is an e2e anchor). Everyone else
+defers to the job runner. `surface.max_height` stays at its default until
+`AttachRoot` applies the measurement, and `refreshParamsCache` must follow —
+the palette ramp reads it.
+
+## 10 · CLI knobs for this system
+
+- `--terrain-px N` — the LOD budget: a patch subdivides above N projected px,
+  collapses below N/2. Default 512, range 128..1024 (settings.h). The fine end
+  is a trap: the budget is per patch, so very low values ask for tens of
+  thousands of patches the single async builder never delivers — and collision
+  only exists at max depth, so the ship gets no ground.
+- `--terrain-sync` — build LOD inline; deterministic tree + collision. Use it
+  for anything reproducibility-pinned.
+- `--terrain-log` — periodic `[terrain]` LOD stats for the local body.
+- `--no-skirt` — skip the skirt pass (A/B the crack filler).
+- `--no-ocean`, `--no-clouds`, `--no-atmosphere`, `--no-rings` — drop shells
+  individually (debug: see the ground without the layers over it).
+- `--cloud-mesh N` — cloud shell tessellation only; the baked detail texture is
+  fixed at 2048x1024.
+- `--no-paint` — skip the 3D PAINT pass only (pixels): no skybox, terrain,
+  ocean, ships or postfx. The 3D STATE pass still runs every frame — camera
+  re-pose, terrain LOD and its collision bodies — so the simulation is
+  untouched; that is what makes it the tool for log-reading rigs (#666).
+
+## 11 · Tickets that define the frontier
+
+- **#1488** Improve terrain generation (XXL): the current gen is "get something
+  on screen"; Earth's heightmap is low-res (the ticket says ~11 km texels; the
+  shipped 2700x1350 bake is ~15 km at the equator) and the gen doesn't really
+  work with it. Wants measurements and a plan, not a rewrite first.
+- **#1494** Ocean shell rendering problems (XL): shell disappears near camera,
+  terrain pokes through on Earth. An analytic-sea attempt is parked in
+  `stash@{0}` / `reports/ocean-analytic-experiment2026_12_10/` (section 6);
+  the approach question is still open.
+- **#1495** Water has no physics (XL): buoyancy, then Earth retires the Flat
+  clamp; swimming/subs build on the same datum. Blocks all water gameplay.
+- **#1355** Ships falling through terrain (XL, design): collision coupled to
+  render LOD; the tracking ticket for the real fix. Read with #1322 (the
+  twitch) and #1262 (determinism, mitigated by `--terrain-sync`).
+- **#1279 / #1280** Earth's ground is flat at airfield scale; some real
+  airfields are underwater — the heightmap-resolution pain, player-visible.
+- Older but load-bearing: #404/#406 (apsides are centre radii; one mean-sea
+  sphere every altitude measures from), #719 (shells off the datum),
+  #841 (height/palette agreement), #850 (building frames + collision placement),
+  #1478/#1479 (reliefBound in the shadow sphere + its witness).
+
+Ticket FAMILIES — symptoms that look unrelated but share a root; read them
+together, don't fix one in isolation:
+
+- **Losing the ground** (#1355's family): #24 (zooming out removes ground
+  under landed ships), #944 (ships fly below the ground), #488 (10x warp),
+  #340 (rails ticks step over the ground at high warp), #957 (grounded
+  flicker after pad spawn), #1252 (ground catches up a frame late). All are
+  collision-coupled-to-LOD or warp-vs-ground symptoms.
+- **Shadows**: #1454 (only the ground of the body you ride casts shadows —
+  your own structure, the Mun, another ship occlude nothing), #1477 (shadow
+  rays are slow: ~60-70 us per answer). The march itself is §8.
+- **Margins**: #865 (what breaks without collision margins), #1160 (margins
+  change hull handling). `terrainMargin()` is the knob; default 0.
+- **Camera vs ground**: #916 (nothing keeps the orbit camera out of the
+  ground), #917 (camera re-measures ground height every frame).
+- **Runway grading**: #1261 (an invisible kerb at the strip edge), #1278
+  (flatness: the test guesses, the gear says 0.4 m). Survey side:
+  docs/survey.md.
+- **Terrain-aware flight**: #614 (the ascent autopilot accepts and flies an
+  ask that is inside the body's terrain).
+
+## 12 · Habits that generalize
+
+- **Pure math stays pure.** Height/colour/grid/LOD-measure math lives in
+  terragen.h with no GL/Bullet/state so tests pin literals. The game half
+  (terrain.h/.cpp) does uploads, Bullet, draws. Keep the split when adding
+  features; a height rule you can't unit-test will drift.
+- **Worker jobs snapshot values.** `TerrainParams` is copied by value into the
+  job; the worker never touches the body, GL or imgui, and hands back a
+  main-thread continuation. Same rule as everywhere in job.h.
+- **Heights are a pure function of (position, depth).** Any new octave, clamp or
+  jitter must respect the fade argument or seams appear between patches.
+- **Ask which datum** before writing an altitude: radius, seaLevelRadius, asl,
+  max_height (measured, late), authoredPeak (early), reliefBound (the safe
+  one). Clouds, air and shells are datum-authored (#719); relief is radius-signed.
+- **Anchor-relative baking + double composition** is the precision story: never
+  bake body-centred float32 positions, never compose a patch MVP in float.
+- **Provenance travels with figures.** Authored numbers carry `*_src` strings or
+  an "unauthored" sentinel from authored.h — 0 and -1 both mean something.
+- **Loader policy: refuse, don't fallback.** A named heightmap, a sea on a
+  giant, an unknown ocean mode, a retired key: all throw with the body named.
+  Silent degradation is how `"surace"` once deleted a planet's sea.
+- **Equirect layout is one convention** (lon 0 at the LEFT edge, north up, row 0
+  = north) shared by the HM16 loader, the cloud bake and the surfmap. Change it
+  in equirect.h and three consumers move together — that's the point.
+
+## 13 · Re-derive, do not quote
+
+The numbers in this doc (depths, budgets, thresholds, res) came from the code
+as of writing and will drift. To re-derive: run
+`SDL_VIDEODRIVER=offscreen ./osp --timeout 30 --terrain-log --terrain-sync` on
+the body of interest, read the `[terrain]` lines; `make test` for the pinned
+math literals; the loader's refusal messages for the authored bounds. Where
+this doc and the code disagree, the code wins — and fix the sentence here in
+the same commit that changed it.
+
+## 14 · History: what was added when
+
+The repo predates the current game: the 2016 prototype already carried a
+GeoPatch, and today's system is its direct descendant — the 2026 rewrite
+commit calls the old noise "a 10-year-old elaboration". Dates are commit
+author dates. To re-derive any entry: `git log -S'<symbol>' --reverse -- src/`
+for a symbol, `git log --follow -- <path>` for a file that moved.
+
+### 2016–2019 · the ancestor prototype
+
+- `91d58ec9` 2016-05-03 — initial: a 780-line main.cpp with `struct GeoPatch`
+  (depth/max_depth/Update, cube-face corners); the leaf-collision hookup is
+  present but commented out.
+- `4b786e00` 2016-09-18 — "cleanup": code moves into src/; terrain-leaf
+  collision goes live (`addTerrainCollision` uncommented).
+- 2017–2019 — GL 3.3 core conversion, imgui + fonts, submodules; then the
+  repo sleeps.
+
+### 2025 · a brief stir
+
+- Four commits (May–June 2025): orbit-camera rotation fix, a source
+  reformat, a COM-vector-return fix, one merge. No terrain work.
+
+### Aug–Sep 2026 · the current system
+
+- `31f04a2c` 08-19 — first commit of the revival: camera and frame-switch work
+  opens the day (`3e54dc2c` is the fifth of it); the terrain work starts 08-21.
+- `09e94eb4` 08-21 — system loaded from JSON (bodies + frames);
+  `28a8dd84` 08-21 — per-body terrain and colors; the `sea_level` key.
+- `de50562e` 08-22 — terrain shadows: a per-part ray test darkens what the
+  ground occludes.
+- `03d7fa62` 08-23 — convex-hull ship parts; terrain-collision off-by-one fix.
+- `650d12a0` 08-24 — skirts mask LOD cracks (the crack-filler arrives).
+- `8b77c16c`..`c48b9d01` 08-28 — terrain split out of main.cpp into
+  terrain.h/.cpp.
+- `301c64b4` 08-29 — the LOD screen-px budget (`--terrain-px`) + centroid
+  height fix.
+- `a9691637` 09-01 — child-patch generation goes async; `buildGridGeom` /
+  `terrainHeight` extracted as the pure-math half.
+- `dd2f5c65` 09-04 — **the height model, rewritten from scratch**: today's
+  FBM continents + masked mountains, band-limited grids
+  (`terrainDepthFade`), numerically MEASURED `max_height`, `seed_rot`,
+  radius-scaled LOD. It replaces the 2016 noise, which aliased into stepped
+  terrain at coarse LOD.
+- `47fd427c` + `0a8616db` 09-08 — cloud decks; coverage baked to a texture.
+- `930cb314` 09-13 — reverse-Z infinite-far depth; the skirt's stencil gate
+  goes away.
+- `888e0611` 09-14 — anchor-relative patch meshes (float32 camera jitter
+  dies); `f1a33baa` 09-14 — **the ocean shell**: a separate water surface
+  with waves and specular (Mesh mode's origin).
+- `dd703026` 09-23 — heavy per-body terrain streamed (the heavy phase /
+  `postHeavyPhase` ancestor).
+- `58ceda25` 09-25 — planetary rings.
+- `19f97d76` 09-26 — render-only skirts excluded from the collision BVH;
+  `b5e2e634` 09-26 — three errors fixed in the LOD projected-size measure
+  (`lodPxPerRad`).
+- `7df20655` 09-28 — biome classification (ocean/lowlands/midlands/mountains).
+
+### Oct 2026 · the sea becomes data
+
+- `534d06f7` 10-07 — **OceanMode mesh/flat** (#192): the shell is a 128-ring
+  UV sphere whose flat faces sit ~radius/13300 below the sea-level sphere —
+  45 m on Kerbin, lost in the relief, but ~480 m on Earth, where the sea floor
+  stuck out above the water. Earth opts out of the shell: the Flat clamp and
+  the `sea_color` paint come back. This is Earth's clamp's origin; the
+  tessellation problem it dodged was #192, and the fixed 128-ring shell is
+  still what #1494 fights (shell vanishes near the camera, terrain pokes
+  through on Earth).
+- `b4770507` 10-08 — the Earth heightmap, composed with a fine noise
+  residual; `6c171b2f` 10-08 — its `max_height` fix; `5ed5530f` 10-08 — one
+  lon/lat convention in equirect.h (#203/#200).
+- `9c96dba0` + `2cfc6b1b` 10-24 — the mean-sea sphere: every altitude in the
+  game measures from ONE datum (#404/#405/#406).
+
+### Nov 2026 · datums and loader discipline
+
+- `1c873592` 11-04 — the sea-level datum is the air's base: below it, rho is
+  rho0 (#245); `64feed11` 11-04 — the datum gets a fixture (#412).
+- `2560fd31` 11-10 — a heightmap world's highest ground is its map, not its
+  `amplitude`; `7c9b6294` 11-10 — the new loader guards had holes (bands,
+  floats, signs, ranges); `b034c66b` 11-11 — absent is legal at all six
+  gates (#762); `35759b19` 11-11 — `power_scaler` refused in both spellings
+  (#723).
+- `349bad6c` + `240a0e4c` 11-15 — a misspelled body/leaf key refuses instead
+  of deleting a world (#771).
+- `ec7bfde6` 11-14 — the height-grid review (#841); `82348c2f` 11-15 — a gas
+  giant can no longer author a sea (#843).
+
+### Dec 2026 · determinism and shadows
+
+- `e7d522da` 12-01 — `--terrain-sync`: the tree builds inline, so the ground
+  lands on a sim tick and runs reproduce (#1262, #1322).
+- `7d023bc5`..`1866467d` 12-08 — the shadow campaign: a parked pad stops
+  re-marching the sun every frame (#1457), a pad stops banking a verdict from
+  unbuilt ground, a NaN sun can't reach the march's int cast (#1480), the
+  march's sphere uses `reliefBound()` (#1478), and the verdict gets a witness
+  (#1479).
+- Never committed: the analytic-sea experiment — `stash@{0}`, exported to
+  `reports/ocean-analytic-experiment2026_12_10/` (section 6).
+
+## 15 · Reports and measurement records
+
+`reports/` holds 68 immutable snapshots (QWEN.md: never edit one after work
+starts). Most are other systems'; these touch the ground. Each is a
+dated picture of the tree at its commit — when a report and the code disagree,
+the code wins, and the report only tells you what was true then.
+
+- **terrain-gen2026_09_03/** — the last snapshot of the OLD noise model (12
+  octaves, persistence 0.6, additive `seed_offset`, no heightmap support),
+  superseded the next day by `dd2f5c65`. Historical only: do NOT cite it as
+  the current model — it is deliberately stale.
+- **pioneer-distant2026_08_19/** — the research behind the reverse-Z
+  far-plane and float64 techniques the code uses, and behind LOD-as-a-
+  subdivision-setting: infinite-far rendering, float64 until per-body views.
+  Why the skirt and the reverse-Z depth exist at all. The "Pioneer technique"
+  name itself survives only in 2026 commit messages, not in the code.
+- **floating-origin2026_08_25/** — why physics needs NO floating origin
+  (Bullet runs `USE_DOUBLE_PRECISION`) but rendering does (float32 ships swim
+  at ULP(distance) from the origin). The origin of renderOrigin — the report
+  covers frame re-anchoring on SOI crossings; anchor-relative baking (§12) is
+  a later step (`888e0611`, §14).
+- **precision-scaling2026_09_22/** — the render-path half of that story,
+  IMPLEMENTED (`partPoseRelCom`, camera view built from the anchor); the
+  physics-side floating origin is still future work.
+- **physics-vs-bullet2026_11_25.md** — the #1092 audit: Bullet does
+  integration and collision bookkeeping only; the terrain BVH is one of its
+  static-world roles. Read with §5.
+- **runway-wheels2026_11_14/**, **landing-legs2026_11_21/**,
+  **ladders2026_11_21/** — the ground-law campaign plans (wheel.h springs,
+  surface-attached legs, EVA ladders). Adjacent territory (§1): their terrain
+  side is datum questions, not the patch tree.
+- **surface-temp2026_11_12/** + **surface-temp-lag2026_11_12/** — what
+  `groundtemp.h` does and the effects it doesn't (the lag gap). Aero
+  territory (docs/aero.md), but the temperature hangs off the ground datum.
+- **ocean-analytic-experiment2026_12_10/** — the parked analytic-sea attempt,
+  exported from `stash@{0}` (§6). The only report here that carries code (a
+  patch) rather than prose; it is also the only durable copy of that work.
