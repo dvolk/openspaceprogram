@@ -12,6 +12,25 @@ uniform sampler2D detailTex;
 uniform mat4 Normal;   // body-to-world (shared with vertex shader)
 uniform vec3 lightDirection;
 uniform vec4 color;
+uniform vec3 camRel;       // camera relative to body centre (small numbers)
+uniform vec3 hazeColor;    // atmosphere.color -- the sky dome's tint
+uniform vec4 hazeParams;   // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
+
+// Aerial perspective (#1497): beta falls off exponentially from the datum;
+// slant depth at the path's midpoint altitude, night gated like the sky dome.
+// Keep in sync with oceanShader.fs; docs/terrain.md owns the law.
+vec3 applyHaze(vec3 col, vec3 fragRel, vec3 sunDir) {
+    if(hazeParams.w < 0.5) { return col; }
+    float dist = length(fragRel - camRel);
+    float zMid = max(0.0, 0.5 * ((length(camRel) - hazeParams.z)
+                               + (length(fragRel) - hazeParams.z)));
+    float fog = 1.0 - exp(-dist * hazeParams.x * exp(-zMid * hazeParams.y));
+    // Gate at the FRAGMENT: from orbit the camera can be sunlit while the
+    // limb it sees is night (the dome's orbital branch gates per-point too).
+    float day = smoothstep(-0.08, 0.22, dot(sunDir, normalize(fragRel)));
+    vec3 tint = mix(hazeColor, vec3(0.85, 0.90, 1.0), 0.45);  // dome horizon
+    return mix(col, tint, fog * day);
+}
 
 // Triplanar projection: sample the detail texture on the three
 // body-space planes, blend by the normal's dominant axis. The texture
@@ -99,5 +118,5 @@ void main()
                  * triplanar(bodyPos0, bNorm, texScaleFlying);
     vec3 albedo = color0.rgb * mix(1.0, detail, 0.4);
 
-    fragColor = vec4(albedo * (diffuse + ambient), 1.0);
+    fragColor = vec4(applyHaze(albedo * (diffuse + ambient), up0, -lightDirection), 1.0);
 }

@@ -27,6 +27,7 @@ struct SettingsData {
     bool physics_debug_drawing = false;
     bool world_drawing = true;
     bool draw_starfield = true;
+    bool draw_haze = true;
     bool draw_ref_circles = false;
     bool draw_orbit_plane = false;
     // star-field exposure (render.cpp skyGain); cone half-angle in degrees,

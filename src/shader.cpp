@@ -304,7 +304,8 @@ WorldShaders get_world_shaders() {
     WorldShaders w;
     w.terrain = load("res/shaders/terrainShader",
                      { "position", "normal", "color" },
-                     { "MVP", "Normal", "lightDirection", "color", "anchor" });
+                     { "MVP", "Normal", "lightDirection", "color", "anchor",
+                       "camRel", "hazeColor", "hazeParams" });
     w.sun = load("res/shaders/sunShader",
                  { "position", "normal", "color" },
                  { "MVP", "Normal", "lightDirection", "color" });
@@ -325,7 +326,8 @@ WorldShaders get_world_shaders() {
     w.ocean = load("res/shaders/oceanShader",
                    { "position", "normal" },
                    { "MVP", "Normal", "cameraPos", "seaColor",
-                     "lightDirection", "time", "planetCenter" });
+                     "lightDirection", "time",
+                     "camRel", "hazeColor", "hazeParams" });
     // Flat annuli in the body's equatorial plane. Two-sided Lambert (the sun
     // can be above or below the plane).
     w.ring = load("res/shaders/ringShader",

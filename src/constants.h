@@ -68,6 +68,11 @@ inline constexpr double kInertialOrbitFrac = 1.25;
    Where: AtmosphereParams::top (terragen.h). */
 inline constexpr double kAtmoScaleHeights = 10.0;
 
+/* Render haze mass extinction [m^2/kg] (#1497): beta0 = sea_level_density * this.
+   3e-5 puts an Earth-density column's 1/e fold at ~27 km. Render only -- drag
+   never reads it. Where: TerrainBody::hazeParams (terrain.h). */
+inline constexpr double kHazeExtinction = 3.0e-5;
+
 /* The molar gas constant R [J/(mol K)]. On an EXPONENTIAL body one scale height IS
    an isothermal atmosphere, so the authored sea_level_pressure / scale_height plus the
    body's g already imply a temperature and a density through this and molar_mass

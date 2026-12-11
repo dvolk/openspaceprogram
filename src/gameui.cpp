@@ -376,6 +376,7 @@ void drawUIReadouts(Game &g) {
     bool &physics_debug_drawing = g.physics_debug_drawing;
     bool &world_drawing = g.world_drawing;
     bool &draw_starfield = g.draw_starfield;
+    bool &draw_haze = g.draw_haze;
     bool &draw_ref_circles = g.draw_ref_circles;
     bool &draw_orbit_plane = g.draw_orbit_plane;
     float &sky_dim = g.sky_dim;
@@ -583,6 +584,8 @@ void drawUIReadouts(Game &g) {
         ImGui::Checkbox("Physics debug draw", &physics_debug_drawing);
         ImGui::Checkbox("World draw", &world_drawing);
         ImGui::Checkbox("Starfield", &draw_starfield);
+        // Distance fog from the body's air column (#1497); --no-haze A/Bs it.
+        ImGui::Checkbox("Atmospheric haze", &draw_haze);
         ImGui::Checkbox("Reference circles", &draw_ref_circles);
         // Orbit plane (cyan), map reference plane (yellow), cross tick (white): Inc
         // reads as an angle. F3 mirrors this from anywhere, mid-burn.

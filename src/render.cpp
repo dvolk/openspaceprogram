@@ -1272,9 +1272,10 @@ void paintWorld(Game &g) {
         g.pose_jitter_armed = true;
     }
 
+    const bool haze = g.draw_haze && !g.args.no_haze;
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
-            planet->Draw(camera, sun, rf, !g.args.no_skirt);
+            planet->Draw(camera, sun, rf, !g.args.no_skirt, haze);
         }
     }
 
@@ -1283,7 +1284,7 @@ void paintWorld(Game &g) {
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
             if(!g.args.no_ocean) {
-                planet->DrawOcean(camera, sun, rf, g.time);
+                planet->DrawOcean(camera, sun, rf, g.time, haze);
             }
             if(!g.args.no_clouds) {
                 planet->DrawClouds(camera, sun, rf, g.time);

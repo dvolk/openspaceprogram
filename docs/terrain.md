@@ -266,6 +266,24 @@ underside shows without both faces double-blending.
   is RENDER ONLY; the physical air column lives in docs/aero.md, and `atm_radius`
   is what flips the sky shader on. A rim-only body (Io, Triton) has no physical
   air — `AtmosphereParams::physical()` is the one gate.
+- **Distance haze** (#1497): aerial perspective on the opaque terrain and the
+  mesh ocean, so distant ground melts into the sky dome instead of ending in a
+  crisp cutout. The law, duplicated in `terrainShader.fs` and `oceanShader.fs`
+  (`applyHaze` — change both): `fog = 1 - exp(-dist * beta0 * exp(-zMid/H))`,
+  `beta0 = sea_level_density * kHazeExtinction` (constants.h; 3e-5 m²/kg puts an
+  Earth-density column's 1/e fold at ~27 km), `zMid` the view path's MIDPOINT
+  altitude above the sea-level datum clamped at 0 (the air is flat below the
+  datum, #245), `H` the scale height — a layered body uses
+  `height / kAtmoScaleHeights`, its mean e-fold. Tint is `atmosphere.color`
+  mixed 0.45 toward the dome's horizon white `(0.85, 0.90, 1.0)`, gated by the
+  dome's own `smoothstep(-0.08, 0.22)` of the sun's altitude AT THE FRAGMENT
+  (like the dome's orbital branch — a sunlit camera can look at a night limb),
+  so the night side keeps crisp dark terrain. Derived from the PHYSICAL half only:
+  rim-only bodies get none, no new JSON keys. The midpoint is an approximation
+  — a chord's true altitude dips below its endpoints' mean, so the orbital limb
+  is under-fogged; the rim shell owns that look anyway. Settings checkbox
+  "Atmospheric haze" (settings.json `haze`), `--no-haze` for A/B. Ships are NOT
+  fogged yet.
 - **Clouds** (`BuildClouds`): deck at `clouds.height` metres above the SEA-LEVEL
   DATUM, not above the peaks (#719 — the air profile, winds and air top are all
   authored off the datum). Coverage is a seeded FBM (`cloudCover`, a port of the
@@ -332,6 +350,8 @@ the palette ramp reads it.
 - `--no-skirt` — skip the skirt pass (A/B the crack filler).
 - `--no-ocean`, `--no-clouds`, `--no-atmosphere`, `--no-rings` — drop shells
   individually (debug: see the ground without the layers over it).
+- `--no-haze` — drop the distance fog on terrain/ocean only; the sky dome and
+  limb rim stay (A/B the aerial perspective, #1497).
 - `--cloud-mesh N` — cloud shell tessellation only; the baked detail texture is
   fixed at 2048x1024.
 - `--no-paint` — skip the 3D PAINT pass only (pixels): no skybox, terrain,

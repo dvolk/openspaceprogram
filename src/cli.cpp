@@ -1453,6 +1453,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "tree that fills the LOD cracks between neighbouring patches "
                  "of different depth (debug: A/B what that second walk costs, "
                  "and see the gaps it hides)");
+    app.add_flag("--no-haze", args.no_haze,
+                 "Skip the distance haze on terrain and ocean (debug: A/B "
+                 "the aerial perspective; the sky dome and limb rim stay)");
 
     app.add_option("--sky-dim", args.sky_dim,
                    "Star-field exposure prototype: the gain the sky fades to "

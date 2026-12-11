@@ -10,8 +10,26 @@ uniform vec3 cameraPos;
 uniform vec3 seaColor;
 uniform vec3 lightDirection;   // direction light travels (sun -> planet)
 uniform float time;
-uniform vec3 planetCenter;
 uniform mat4 Normal;           // body-to-world (shared with VS)
+uniform vec3 camRel;           // camera relative to body centre (small numbers)
+uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
+uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
+
+// Aerial perspective (#1497): beta falls off exponentially from the datum;
+// slant depth at the path's midpoint altitude, night gated like the sky dome.
+// Keep in sync with terrainShader.fs; docs/terrain.md owns the law.
+vec3 applyHaze(vec3 col, vec3 fragRel, vec3 sunDir) {
+    if(hazeParams.w < 0.5) { return col; }
+    float dist = length(fragRel - camRel);
+    float zMid = max(0.0, 0.5 * ((length(camRel) - hazeParams.z)
+                               + (length(fragRel) - hazeParams.z)));
+    float fog = 1.0 - exp(-dist * hazeParams.x * exp(-zMid * hazeParams.y));
+    // Gate at the FRAGMENT: from orbit the camera can be sunlit while the
+    // limb it sees is night (the dome's orbital branch gates per-point too).
+    float day = smoothstep(-0.08, 0.22, dot(sunDir, normalize(fragRel)));
+    vec3 tint = mix(hazeColor, vec3(0.85, 0.90, 1.0), 0.45);  // dome horizon
+    return mix(col, tint, fog * day);
+}
 
 void main()
 {
@@ -58,5 +76,6 @@ void main()
     // fully reflective at the horizon.
     float alpha = mix(0.82, 0.98, fresnel);
 
+    color = applyHaze(color, mat3(Normal) * bodyPos0, sunDir);
     fragColor = vec4(color, alpha);
 }

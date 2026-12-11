@@ -410,7 +410,7 @@ struct TerrainBody {
     }
 
     void DrawOcean(const Camera *camera, TerrainBody *sun,
-                   Frame *renderFrame, double time) {
+                   Frame *renderFrame, double time, bool haze = true) {
         if(ocean == nullptr) return;
 
         const glm::dvec3 center = glm::dvec3(transform[3]);
@@ -431,7 +431,9 @@ struct TerrainBody {
         ocean->shader->setUniform_vec3(4,
             glm::vec3(SunlightDir(this, sun, renderFrame)));
         ocean->shader->setUniform_vec1(5, (float)time);
-        ocean->shader->setUniform_vec3(6, glm::vec3(center));
+        ocean->shader->setUniform_vec3(6, glm::vec3(camera->GetPos() - center));
+        ocean->shader->setUniform_vec3(7, surface.atmosphere.color);
+        ocean->shader->setUniform_vec4(8, hazeParams(haze));
 
         // Depth test so land occludes; no depth write.
         glEnable(GL_BLEND);
@@ -581,10 +583,22 @@ struct TerrainBody {
         return LightDirFrom(planet->frame->root_pos, sun, renderFrame);
     }
 
+    /* Haze (#1497): extinction from the PHYSICAL air column, so a rim-only body
+       gets none. A layered body's H is its mean e-fold over the authored top. */
+    glm::vec4 hazeParams(bool haze) const {
+        const AtmosphereParams &a = surface.atmosphere;
+        if(!haze || !a.physical()) { return glm::vec4(0.0f); }
+        const double H = a.scale_height > 0.0 ? a.scale_height
+                                              : a.top() / kAtmoScaleHeights;
+        assert(H > 0.0);   // physical() + the loader's layers-need-height rule
+        return glm::vec4((float)(a.sea_level_density * kHazeExtinction),
+                         (float)(1.0 / H), (float)seaLevelRadius(), 1.0f);
+    }
+
     /* Opaque terrain: one walk per pass, so the skirt pass redoes the cull and
        the per-leaf double MVP compose. skirt=false (--no-skirt A/B) prices it. */
     void Draw(const Camera* camera, TerrainBody *sun, Frame *renderFrame,
-              bool skirt = true) {
+              bool skirt = true, bool haze = true) {
         if(!ready) return;
         sunlightVec = glm::vec3(SunlightDir(this, sun, renderFrame));
 
@@ -593,6 +607,10 @@ struct TerrainBody {
         shader->setUniform_mat4(1, glm::mat4(transform));
         shader->setUniform_vec3(2, sunlightVec);
         shader->setUniform_vec4(3, glm::vec4(0.8, 0.8, 0.8, 1.0));
+        shader->setUniform_vec3(5,
+            glm::vec3(camera->GetPos() - glm::dvec3(transform[3])));
+        shader->setUniform_vec3(6, surface.atmosphere.color);
+        shader->setUniform_vec4(7, hazeParams(haze));
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

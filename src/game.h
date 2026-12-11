@@ -923,6 +923,7 @@ struct Game {
     bool physics_debug_drawing = false;
     bool world_drawing = true;
     bool draw_starfield = true;
+    bool draw_haze = true;           // distance fog on terrain + ocean (#1497)
     bool draw_ref_circles = false;   // the render frame's XZ + XY rings
     bool draw_orbit_plane = false;   // orbital plane + reference plane + node line
     /* F4: force arrows on the active ship -- engine, RCS and the aero law
