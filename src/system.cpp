@@ -209,7 +209,8 @@ static const char *const kSurfaceKeys[]
         "heightmap", "palette", "sea_level", "sea_color", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
-        "clouds", "rings" };
+        "clouds", "rings", "hub_camera" };
+static const char *const kHubCamKeys[] = { "pos", "fwd", "up", "fov" };
 static const char *const kAtmoKeys[]
     = { "color", "thickness", "power", "intensity", "sea_level_pressure",
         "scale_height", "height", "air_follow", "composition", "layers", "wind",
@@ -246,14 +247,16 @@ static const KeyLevel kCloudLevel{ "surface.clouds", kCloudKeys,
                                    std::size(kCloudKeys) };
 static const KeyLevel kRingLevel{ "surface.rings entry", kRingKeys,
                                   std::size(kRingKeys) };
+static const KeyLevel kHubCamLevel{ "surface.hub_camera", kHubCamKeys,
+                                    std::size(kHubCamKeys) };
 static const KeyLevel kInertialLevel{ "inertial", kInertialKeys,
                                       std::size(kInertialKeys) };
 static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
                                       std::size(kRotatingKeys) };
 static const KeyLevel *const kAllLevels[] = {
     &kRootLevel, &kBeltLevel, &kBodyLevel, &kSurfaceLevel, &kAtmoLevel,
-    &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kInertialLevel,
-    &kRotatingLevel,
+    &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kHubCamLevel,
+    &kInertialLevel, &kRotatingLevel,
 };
 
 /* Levenshtein, unrolled over a fixed row: these are short author-written words and the
@@ -981,6 +984,65 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 }
                 s.ocean_mode = parseOceanMode(sv["ocean"].get<std::string>(),
                                               body->name);
+            }
+            /* #1509: presence is the mode switch (surface overlook vs the globe
+               turntable). Pose pieces are optional; scene.cpp fills absent ones
+               from the default overlook. Metres/dirs in the ROTATING frame. */
+            if(sv.contains("hub_camera")) {
+                if(!sv["hub_camera"].is_object()) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.hub_camera\" must be an"
+                                               " object ({pos, fwd, up, fov})");
+                }
+                const nlohmann::json &hv = sv["hub_camera"];
+                s.hub_camera.surface = true;
+                auto vec3 = [&](const char *key, glm::dvec3 &out, bool &has) {
+                    if(!hv.contains(key)) { return; }
+                    const nlohmann::json &a = hv[key];
+                    if(!a.is_array() || a.size() != 3) {
+                        throw std::runtime_error("system: '" + body->name
+                                                 + "': surface.hub_camera." + key
+                                                 + " must be [x, y, z]");
+                    }
+                    glm::dvec3 v(0.0);
+                    for(int i = 0; i < 3; i++) {
+                        if(!a[i].is_number()
+                           || !std::isfinite(a[i].get<double>())) {
+                            throw std::runtime_error("system: '" + body->name
+                                                     + "': surface.hub_camera." + key
+                                                     + " must be three finite numbers");
+                        }
+                        v[i] = a[i].get<double>();
+                    }
+                    out = v;
+                    has = true;
+                };
+                vec3("pos", s.hub_camera.pos, s.hub_camera.has_pos);
+                vec3("fwd", s.hub_camera.fwd, s.hub_camera.has_fwd);
+                vec3("up", s.hub_camera.up, s.hub_camera.has_up);
+                if(s.hub_camera.has_fwd && glm::length(s.hub_camera.fwd) < 1e-9) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': surface.hub_camera.fwd is zero");
+                }
+                if(s.hub_camera.has_up && glm::length(s.hub_camera.up) < 1e-9) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': surface.hub_camera.up is zero");
+                }
+                if(hv.contains("fov")) {
+                    if(!hv["fov"].is_number()) {
+                        throw std::runtime_error("system: '" + body->name
+                                                 + "': surface.hub_camera.fov must be"
+                                                   " a number [deg]");
+                    }
+                    const double f = hv["fov"].get<double>();
+                    if(!std::isfinite(f) || f < 10.0 || f > 120.0) {
+                        throw std::runtime_error("system: '" + body->name
+                                                 + "': surface.hub_camera.fov="
+                                                 + std::to_string(f)
+                                                 + " outside [10, 120] deg");
+                    }
+                    s.hub_camera.fov = f;
+                }
             }
             if(sv.contains("palette") && sv["palette"].is_array()) {
                 int stop_no = 0;

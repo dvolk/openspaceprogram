@@ -337,6 +337,16 @@ struct Surface {
     float sea_level = 0.0f;      // [m] above base radius; floor is flat here
     glm::vec3 sea_color = glm::vec3(0.1f, 0.1f, 0.8f);
     OceanMode ocean_mode = OceanMode::Mesh;  // how the sea renders (see above)
+    /* Hub overlook (#1509): "surface.hub_camera" present = surface mode, absent
+       = the globe turntable. Pose params are in the body's ROTATING frame (glued
+       to the ground); absent pieces fall back to the default overlook. */
+    struct HubCamView {
+        bool surface = false;
+        bool has_pos = false, has_fwd = false, has_up = false;
+        glm::dvec3 pos = glm::dvec3(0.0), fwd = glm::dvec3(0.0), up = glm::dvec3(0.0);
+        double fov = 60.0;
+    };
+    HubCamView hub_camera;
     std::vector<PaletteStop> palette;  // empty => type-based default palette
     float max_height = 1.0f;     // [m] highest relief above sea level,
                                  // measured by TerrainBody::BuildRootGeoms

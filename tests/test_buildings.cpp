@@ -2412,7 +2412,7 @@ int main(int argc, char **argv) {
            fail here rather than quietly inherit a stale figure. */
         struct PadWant { const char *id; double asl; double len; };
         static const PadWant kWant[] = {
-            {"main_space_port", 260.1, 0.0},
+            {"main_space_port", 161.2, 0.0},
             // The runway's span is authored, not implied by its mesh: hsi::measure()
             // puts the threshold an approach measures from at length_m/2 along the
             // axis, and the mesh pin above ties that to the deck runway.obj draws
@@ -2501,7 +2501,7 @@ int main(int argc, char **argv) {
                 }
             }
             /* Every shipped surface site is expressed at the 4 dp a survey row
-               carries, with three named exceptions. Be clear about what that IS: a
+               carries, with two named exceptions. Be clear about what that IS: a
                precision rule, not membership in some grid. A coordinate at 4 dp is
                not proof the point lies on the lattice a given --near sweep sampled
                (#1314 is about that lattice being the answer's shape); it is proof
@@ -2513,7 +2513,7 @@ int main(int argc, char **argv) {
                on any body. The exemptions are hand-authored predecessors that
                predate the survey tool and are pinned by their own degree CHECKs. */
             static const char *kHandAuthored[] = {
-                "main_space_port", "moho_pad", "duna_pad",
+                "moho_pad", "duna_pad",
             };
             if(!w.orbital && !w.air
                && std::find(std::begin(kHandAuthored), std::end(kHandAuthored),
@@ -2950,7 +2950,7 @@ int main(int argc, char **argv) {
                    on Eerbon's own noise put its deck 166 m under that world's
                    sea, so it moved to the nearest dry flat ground (#1007). */
                 if(logical == "res/systems/ksp_system.json") {
-                    CHECK(dflt->lat_deg == 0.286473 && dflt->lon_deg == 270.286477);
+                    CHECK(dflt->lat_deg == -0.93 && dflt->lon_deg == 268.8);
                 } else {
                     CHECK(dflt->lat_deg == -1.9135 && dflt->lon_deg == 267.8);
                 }

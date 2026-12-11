@@ -4,6 +4,7 @@
 
 #include <cstdio>
 
+#include "buildings.h" // find_launch_site (the hub's overlook target, #1509)
 #include "events.h"    // flightKeyActions / vabKeyActions
 #include "game.h"
 #include "gameui.h"    // the flight widget set + drawVabUI
@@ -66,22 +67,73 @@ void titleDrawUi(Game &g) {
     drawSaveLoad(g);
 }
 
-// Aim the orbit camera at the home planet. pushScene parked the flight camera,
-// so "Resume Flight" hands it back exactly.
+/* The hub's surface pose in the body's ROTATING frame (#1509), so it is glued
+   to the ground through spin and warp. Authored hub_camera pieces override the
+   default overlook (4 km up, 5 km south of the default launch site) one by one. */
+void hubSurfacePoseRot(Game &g, glm::dvec3 &pos, glm::dvec3 &fwd, glm::dvec3 &up) {
+    const Surface::HubCamView &hc = g.home->surface.hub_camera;
+    StaticBuilding *site = find_launch_site(g.home, "");
+    glm::dvec3 target(0.0), up0(0.0, 0.0, 1.0);
+    if(site != nullptr) {
+        target = site->origin();
+        up0 = glm::normalize(site->dir);
+    }
+    Frame *rot = g.home->frame->getRotFrame();
+    const glm::dvec3 pole = glm::normalize(g.home->frame->spinAxisRelTo(rot));
+    glm::dvec3 east = glm::cross(pole, up0);
+    if(glm::length(east) < 1e-6) { east = glm::cross(glm::dvec3(1, 0, 0), up0); }
+    east = glm::normalize(east);
+    const glm::dvec3 north = glm::normalize(glm::cross(up0, east));
+    pos = hc.has_pos ? hc.pos : target - north * 5000.0 + up0 * 4000.0;
+    fwd = hc.has_fwd ? hc.fwd : glm::normalize(target - pos);
+    up = hc.has_up ? hc.up : up0;
+}
+
+/* A FREE pose, not an orbit subject: refreshWorld's orbit branch re-centers on
+   the focus body every frame. Re-posed EVERY frame from the rotating frame --
+   parked once in the render frame, the planet spins out from under it. */
+void poseHubSurface(Game &g) {
+    Frame *rf = g.ship ? g.ship->frame : g.home->frame;
+    Frame *rot = g.home->frame->getRotFrame();
+    if(rot == nullptr || rf == nullptr) { return; }
+    glm::dvec3 p, f, u;
+    hubSurfacePoseRot(g, p, f, u);
+    const glm::dmat3 o = rot->GetOrientRelTo(rf);
+    g.camera->setFreePose(o * p + rot->GetPositionRelTo(rf), o * f, o * u);
+}
+
+void hubSurfaceRefresh(Game &g) {
+    refreshWorld(g);
+    if(g.camera != nullptr && g.home != nullptr
+       && g.home->surface.hub_camera.surface) {
+        poseHubSurface(g);
+    }
+}
+
+void hubExit(Game &g) {
+    floorExit(g);
+    if(g.camera != nullptr) {
+        g.camera->setFov((float)glm::radians(g.args.camFovDeg));
+    }
+}
+
 void spaceCenterEnter(Game &g) {
     if(g.camera != nullptr && g.home != nullptr) {
-        g.camera->mode = CAM_ORBIT;
         for(int i = 0; i < (int)g.focusTargets.size(); i++) {
             if(g.focusTargets[i].body == g.home) { g.focusBody = i; break; }
         }
-        g.camera->setSubject(g.focusWorldPos(g.focusBody));   // the planet is a new subject (#919)
-        /* Park the turntable the way the title does: equator level, on the epoch
-           meridian. A snapshot pop hands a flight its own angles back, so this
-           only fires when the hub itself is the destination (#1301). */
-        g.camera->orbitYaw = 0.0;
-        g.camera->orbitPitch = 0.0;
-        g.camera->distance = 2.0 * g.home->radius;
-        g.camera->ComputeView();   // a sane pose immediately, not next frame
+        if(g.home->surface.hub_camera.surface) {
+            g.camera->setFov((float)glm::radians(g.home->surface.hub_camera.fov));
+            poseHubSurface(g);
+        } else {
+            // Body mode: park the turntable the way the title does (#1301).
+            g.camera->mode = CAM_ORBIT;
+            g.camera->setSubject(g.focusWorldPos(g.focusBody));
+            g.camera->orbitYaw = 0.0;
+            g.camera->orbitPitch = 0.0;
+            g.camera->distance = 2.0 * g.home->radius;
+            g.camera->ComputeView();
+        }
     }
     printf("[spacecenter] entered (live sim)\n");
     fflush(stdout);
@@ -154,8 +206,8 @@ const SceneDef kScenes[(size_t)SceneId::COUNT] = {
     // The hub: live view of the running sim, not steered (pilot is false).
     { .name = "spacecenter", .pilot = false,
       .backdrop = Backdrop::Sky, .wins = kSpaceCenterWins,
-      .enter = spaceCenterEnter, .exit = floorExit,
-      .update = tick, .refresh = refreshWorld, .paint = paintWorld,
+      .enter = spaceCenterEnter, .exit = hubExit,
+      .update = tick, .refresh = hubSurfaceRefresh, .paint = paintWorld,
       .drawUi = spaceCenterDrawUi, .keys = hubKeyActions },
     // Live sim, no world paint (the map covers it).
     { .name = "tracking", .pilot = false,

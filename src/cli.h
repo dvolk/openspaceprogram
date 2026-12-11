@@ -145,6 +145,8 @@ struct GameArgs {
        than a flag that silently does nothing. */
     std::string atlas_hide;
     int staff_dump_ms = -1;          // print the Staff Lounge roster + locations
+    int hub_cam_dump_ms = -1;        // print the live cam pose in home's rotating
+                                     // frame: paste-ready surface.hub_camera (#1509)
     /* #1009: print the staging tree at this loop time in ms -- one [stagetree] line
        per part with its stage label and what a press DOES to it, then the label
        span and press count it implies. The VAB build when the editor holds one,

@@ -343,6 +343,17 @@ The loader is deliberately hostile to typos:
 - Thermal/provenance fields (`temperature`, `albedo`, `even_share`, `lag_tau`
   and their `*_src` strings) belong to docs/aero.md's territory; the loader
   enforces their bounds and buffer-friendly spellings here.
+- `surface.hub_camera` (#1509) is an object whose PRESENCE is a mode switch for
+  the space-center scene: absent = the old whole-globe turntable ("body mode"),
+  present = a ground-locked overlook ("surface mode"). `pos`/`fwd`/`up` are
+  optional 3-number arrays in the body's ROTATING frame (metres / directions),
+  `fov` an optional degree figure in [10, 120]; each absent piece falls back to
+  the default launch-site overlook (4 km up, 5 km south, aimed at the default
+  pad). scene.cpp re-poses from the rotating frame EVERY hub frame, so the view
+  stays put through spin and warp — a pose parked once in the render frame lets
+  the planet rotate out from under it. `--hub-cam-dump MS` prints the live
+  camera in exactly these coordinates, paste-ready. Zero vectors for fwd/up
+  refuse; the keys live in `kHubCamKeys`.
 
 **Heavy phase** (`postHeavyPhase`, main.cpp): per body, `BuildRootGeoms`
 (measures max_height, bakes the 6 root `GridGeom`s — pure math, safe on the

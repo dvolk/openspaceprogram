@@ -271,6 +271,9 @@ SURFACES = {
                     [1.0, [0.60, 0.45, 0.50]]],
     },
     "Kerbin": {
+        # #1509: surface-mode hub (ground-locked overlook of the launch area).
+        # Empty = the default overlook; pose params land here when tuned.
+        "hub_camera": {},
         "amplitude": 5000,
         "persistence": 0.6,
         "frequency": 1.1,

@@ -385,6 +385,28 @@ static void installHeadlessHooks(Game &game) {
         game.addHook(kHookPreScene, args.stage_dump_ms, nullptr,
                      [](Game &g) { dumpStageTree(g); });
     }
+    /* --hub-cam-dump: the live camera pose in the home's ROTATING frame, i.e.
+       exactly what surface.hub_camera authors (#1509). Post-refresh like
+       --map-dump: the pose to copy is the one this frame drew. */
+    if(args.hub_cam_dump_ms >= 0) {
+        game.addHook(kHookPostRefresh, args.hub_cam_dump_ms, nullptr,
+                     [](Game &g) {
+            if(g.camera == nullptr || g.home == nullptr) { return; }
+            Frame *rf = g.ship ? g.ship->frame : g.home->frame;
+            Frame *rot = g.home->frame->getRotFrame();
+            if(rf == nullptr || rot == nullptr) { return; }
+            const glm::dmat3 o = glm::inverse(rot->GetOrientRelTo(rf));
+            const glm::dvec3 p = o * (g.camera->pos
+                                      - rot->GetPositionRelTo(rf));
+            const glm::dvec3 f = o * g.camera->forward;
+            const glm::dvec3 u = o * g.camera->up;
+            printf("[hubcam] rot pos=%.4f,%.4f,%.4f fwd=%.9f,%.9f,%.9f"
+                   " up=%.9f,%.9f,%.9f fov=%.1f\n",
+                   p.x, p.y, p.z, f.x, f.y, f.z, u.x, u.y, u.z,
+                   glm::degrees(g.camera->fov));
+            fflush(stdout);
+        });
+    }
     /* --map-dump: the orbit map's plane basis per combo slot. Its phase is AFTER the
        state pass -- sc.refresh fills Game::hud.view, so dumping before it silently
        reports a plausible-but-wrong basis. Needs an active ship. */

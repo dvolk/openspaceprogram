@@ -1,3 +1,5 @@
+# BODY-mode hub only: ksp_system's hub is a surface overlook since #1509
+# (surface.hub_camera), so this pins the turntable park on a system without it.
 # The hub frames the home planet the same way the title does, and it parks the
 # turntable on entry rather than inheriting whatever angle the title was left at.
 # The two title drags are the marker: one yaws the backdrop (+6.0 rad = 1200 px at
@@ -10,7 +12,8 @@
 NAME space-center-re-parks-the-backdrop
 CLAIM Entering the space center re-parks the backdrop instead of keeping the title's angle.
 KIND invariant
-ARGS --title-body Kerbin --timeout 8 --no-paint --cam-log --orbit-interval 1
+ARGS --system res/systems/solar_system.json --title-body Earth
+ARGS --timeout 8 --no-paint --cam-log --orbit-interval 1
 ARGS --sim-mouse 800,0,1600,900,0
 ARGS --sim-mouse 1000,700,400,900,RMB
 ARGS --sim-mouse 2000,700,400,200,RMB

@@ -298,6 +298,7 @@
       "seed": 1,
       "has_sea": true,
       "surface": {
+        "hub_camera": {},
         "amplitude": 5000,
         "persistence": 0.6,
         "frequency": 1.1,

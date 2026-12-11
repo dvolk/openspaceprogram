@@ -724,6 +724,13 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "from the same code the map windows use (test hook; "
                    "-1 = never)");
 
+    app.add_option("--hub-cam-dump", args.hub_cam_dump_ms,
+                   "Authoring hook (#1509): print the live camera pose in the "
+                   "home body's ROTATING frame at this loop time in ms -- one "
+                   "[hubcam] line, paste-ready as surface.hub_camera "
+                   "{pos, fwd, up, fov}. Fly the view in free cam, dump, paste "
+                   "(-1 = never)");
+
     app.add_flag("--ascent-log", args.ascent_log,
                  "Print the ascent law's phase, throttle, apsides and cutoff once "
                  "per --orbit-interval (--ascent implies nothing here)");
