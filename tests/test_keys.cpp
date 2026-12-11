@@ -17,8 +17,8 @@ int main() {
     KeyBindings kb;   // default map
 
     // 1) defaults: the previously-hardcoded keys land on the expected
-    //    physical keys (US layout), plain (no modifier). Every slot has at
-    //    least one binding. Cam/Eva up-down moved off LShift/LCtrl to R/F.
+    //    physical keys (US layout), plain (no modifier). Every slot has a
+    //    binding EXCEPT the Go* scene jumps, unbound for action groups (#1507).
     auto hasPlain = [&](Slot s, SDL_Scancode sc) {
         for (const auto &b : kb.perSlot[(size_t)s]) {
             if (b.sc == sc && b.mods == 0) { return true; }
@@ -42,7 +42,10 @@ int main() {
     assert(slotGroup(Slot::ToggleOrbitPlane) == SlotGroup::Game);
     assert(slotSimKey(Slot::ToggleOrbitPlane, SDL_SCANCODE_F3, kb));
     for (size_t i = 0; i < (size_t)Slot::SLOT_COUNT; i++) {
-        assert(!kb.perSlot[i].empty());
+        const Slot s = (Slot)i;
+        const bool sceneJump = s == Slot::GoSpaceCenter || s == Slot::GoFlight
+                            || s == Slot::GoTracking || s == Slot::GoVab;
+        assert(sceneJump ? kb.perSlot[i].empty() : !kb.perSlot[i].empty());
     }
 
     // 1b) The thrust latch is the one combo default: LShift+T (not plain T).

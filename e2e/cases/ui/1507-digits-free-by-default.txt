@@ -1,0 +1,14 @@
+# The mutation that reddens this: re-adding default 1-4 bindings to the Go*
+# scene-jump slots. The digits are reserved for action groups (#1507); the
+# slots themselves stay rebindable (75/76 pin that machinery). Blind to: a
+# digit doing something OTHER than a scene jump -- only transitions are forbid.
+NAME digits-free-by-default
+CLAIM Number keys 1-4 do not jump scenes out of the box.
+KIND invariant
+ARGS --time-accel 1 --timeout 6 --startship racer,res/ships/racer.json,Kerbin,rot-orbit
+ARGS --sim-press 800,0,1 --sim-press 1200,0,2 --sim-press 1600,0,3 --sim-press 2000,0,4
+EXPECT Timeout reached (6.
+FORBID -> spacecenter
+FORBID -> tracking
+FORBID -> vab
+FORBID error:

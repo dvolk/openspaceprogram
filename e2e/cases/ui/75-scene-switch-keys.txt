@@ -1,6 +1,10 @@
+# The Go* slots ship unbound (#1507: digits reserved for action groups), so
+# bind 1/2/3/4 explicitly here. This pins the jump machinery, not the defaults;
+# 1507-digits-free-by-default.txt pins that the digits do nothing out of the box.
 NAME scene-switch-keys
-CLAIM The 1/2/3/4 scene shortcuts switch scenes.
+CLAIM The Go-to-scene slots, bound to 1/2/3/4, switch scenes.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_space_center": [{"sc": 30, "mods": 0}], "go_flight": [{"sc": 31, "mods": 0}], "go_tracking": [{"sc": 32, "mods": 0}], "go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --time-accel 1 --timeout 8 --startship racer,res/ships/racer.json,Kerbin,rot-orbit
 ARGS --sim-press 800,0,49 --sim-press 1600,0,50 --sim-press 2400,0,51 --sim-press 3200,0,52
 EXPECT [scene] flight -> spacecenter (push)

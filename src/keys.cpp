@@ -46,10 +46,7 @@ void KeyBindings::resetDefaults() {
     add(Slot::ToggleForceOverlay,SDL_SCANCODE_F4);
     add(Slot::ResetWindows,  SDL_SCANCODE_F10);
     add(Slot::Menu,          SDL_SCANCODE_ESCAPE);
-    add(Slot::GoSpaceCenter, SDL_SCANCODE_1);
-    add(Slot::GoFlight,      SDL_SCANCODE_2);
-    add(Slot::GoTracking,    SDL_SCANCODE_3);
-    add(Slot::GoVab,         SDL_SCANCODE_4);
+    // The Go* scene jumps ship unbound: the digits are action-group territory (#1507).
     /* VAB undo (#1013). Both ctrl sides: a binding names one concrete side, so
        naming only the left would make the right-hand chord do nothing. */
     perSlot[(size_t)Slot::UndoStaging].push_back(KeyBind{SDL_SCANCODE_Z, SDL_KMOD_LCTRL});

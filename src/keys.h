@@ -49,14 +49,16 @@ enum class Slot {
     ToggleForceOverlay, // F4 force arrows in flight: thrust/RCS/aero (debug)
     ResetWindows,  // F10  reset the window layout
     Menu,          // ESC  the main menu
-    GoSpaceCenter, // '1'  Space Center hub
-    GoFlight,      // '2'  flight (the cockpit)
-    GoTracking,    // '3'  Tracking Station
-    GoVab,         // '4'  VAB (the editor)
+    /* Scene jumps, unbound by default: the digits are reserved for action
+       groups (#1507). Rebindable from Controls like any other slot. */
+    GoSpaceCenter, // Space Center hub
+    GoFlight,      // flight (the cockpit)
+    GoTracking,    // Tracking Station
+    GoVab,         // VAB (the editor)
     UndoStaging,   // 'LCtrl+z' / 'RCtrl+z'  VAB only: take the last staging edit back (#1013)
-    /* VAB only (#1229): the six fitted orthographic views on the digits that are
-       free ('1'..'4' are already the scene keys). Slots, not fixed scancodes, so
-       the key map shows them; C (ToggleCamMode) puts the turntable back. */
+    /* VAB only (#1229): the six fitted orthographic views on '5'..'0' ('1'..'4'
+       stay free for action groups, #1507). Slots, not fixed scancodes, so the
+       key map shows them; C (ToggleCamMode) puts the turntable back. */
     VabViewNose,   // '5'
     VabViewTail,   // '6'
     VabViewRight,  // '7'

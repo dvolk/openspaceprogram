@@ -731,9 +731,9 @@ void poll_events(Game &g) {
                 }
             }
 
-            /* Scene-switch shortcuts. Gated on gameRunning; GoFlight needs an
-               active ship. Text-field digits never reach here: the branch's
-               WantTextInput gate covers the whole block. */
+            /* Scene-jump slots, unbound by default (#1507). Gated on
+               gameRunning; GoFlight needs an active ship. Text-field digits
+               never reach here: the WantTextInput gate covers the block. */
             if(!ev.key.repeat && gameRunning(g)) {
                 if(slotFired(Slot::GoSpaceCenter, ksc, kmod, g.binds)) {
                     goScene(g, SceneId::SpaceCenter);
