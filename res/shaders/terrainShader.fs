@@ -15,6 +15,7 @@ uniform vec4 color;
 uniform vec3 camRel;       // camera relative to body centre (small numbers)
 uniform vec3 hazeColor;    // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;   // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
+uniform vec2 skyParams;    // skylight gain, twilight depth below horizon (dot units)
 
 // Aerial perspective (#1497): beta falls off exponentially from the datum;
 // slant depth at the path's midpoint altitude, night gated like the sky dome.
@@ -101,13 +102,15 @@ void main()
     float NdotL = dot(-lightDirection, Nd);
     float diffuse = max(NdotL, 0.0);
 
-    // Hemisphere ambient: sky-facing surfaces get a cool skylight,
-    // downward-facing surfaces get a dim warm ground bounce.
-    // Sky light fades when the sun is below the horizon (no scatter).
+    // Skylight (#1498): the air column lights the ground from the whole dome;
+    // airless bodies get only ground bounce, and twilight reaches below the
+    // horizon by skyParams.y. docs/terrain.md owns the law.
     float sky = dot(Nd, up) * 0.5 + 0.5;
-    float sunUp = smoothstep(-0.1, 0.3, dot(up, -lightDirection));
-    vec3 ambient = mix(vec3(0.02, 0.018, 0.015),
-                       vec3(0.08, 0.09, 0.12) * sunUp, sky);
+    float sunAlt = dot(up, -lightDirection);
+    vec3 bounce = vec3(0.02, 0.018, 0.015) * smoothstep(-0.02, 0.15, sunAlt);
+    vec3 skyTint = mix(vec3(1.0), hazeColor, 0.5);
+    float twi = smoothstep(-skyParams.y, 0.3, sunAlt);
+    vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
 
     // Detail texture: darken-only modulation of the baked vertex colour.
     // Two scales multiplied (see texScaleLanded/Flying): the landed layer

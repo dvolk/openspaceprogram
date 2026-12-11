@@ -283,7 +283,23 @@ underside shows without both faces double-blending.
   — a chord's true altitude dips below its endpoints' mean, so the orbital limb
   is under-fogged; the rim shell owns that look anyway. Settings checkbox
   "Atmospheric haze" (settings.json `haze`), `--no-haze` for A/B. Ships are NOT
-  fogged yet.
+  fogged yet (#1502).
+- **Skylight** (#1498): the terrain's ambient is the air column scattering sun
+  onto the ground from the whole dome, not a fixed cool fill. In
+  `terrainShader.fs`: `gain = kSkyIrradiance * (1 - exp(-beta0*H))` (constants.h;
+  0.35 puts Earth at ~0.094, the old fixed ambient, so Kerbin's day survives),
+  tint `mix(white, atmosphere.color, 0.5)`, hemisphere-weighted as before, plus
+  a warm ground bounce `0.02 * smoothstep(-0.02, 0.15, sunAlt)` that is ALL an
+  airless body gets — its night is honestly dark. Twilight: the skylight ramp
+  is `smoothstep(-(0.05 + 0.25*min(tau,1)), 0.3, sunAlt)` with `tau = beta0*H`
+  the column's vertical optical depth — depth rides tau, NOT the scattered
+  fraction (which saturates near 0.28 for every KSP-system column). Venus
+  (tau ~ 31) keeps the ground lit ~17° of sun below the horizon (the upper air
+  is still sunlit), Eve (tau ~ 0.33) ~7°, thin air barely past the terminator.
+  NOT gated by the haze toggle:
+  fog is a view effect, this is lighting. Ocean and ships still use their
+  body-blind floors (#1499); the direct beam does not redden at low sun (#1500);
+  clouds cast no shadow (#1501).
 - **Clouds** (`BuildClouds`): deck at `clouds.height` metres above the SEA-LEVEL
   DATUM, not above the peaks (#719 — the air profile, winds and air top are all
   authored off the datum). Coverage is a seeded FBM (`cloudCover`, a port of the

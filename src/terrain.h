@@ -5,7 +5,9 @@
 #pragma once
 
 #include <numbers>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <set>
@@ -583,16 +585,34 @@ struct TerrainBody {
         return LightDirFrom(planet->frame->root_pos, sun, renderFrame);
     }
 
-    /* Haze (#1497): extinction from the PHYSICAL air column, so a rim-only body
-       gets none. A layered body's H is its mean e-fold over the authored top. */
-    glm::vec4 hazeParams(bool haze) const {
+    // A layered body's H is its mean e-fold over the authored top.
+    double hazeScaleHeight() const {
         const AtmosphereParams &a = surface.atmosphere;
-        if(!haze || !a.physical()) { return glm::vec4(0.0f); }
         const double H = a.scale_height > 0.0 ? a.scale_height
                                               : a.top() / kAtmoScaleHeights;
         assert(H > 0.0);   // physical() + the loader's layers-need-height rule
+        return H;
+    }
+
+    /* Haze (#1497): extinction from the PHYSICAL air column, so a rim-only body
+       gets none. */
+    glm::vec4 hazeParams(bool haze) const {
+        const AtmosphereParams &a = surface.atmosphere;
+        if(!haze || !a.physical()) { return glm::vec4(0.0f); }
+        const double H = hazeScaleHeight();
         return glm::vec4((float)(a.sea_level_density * kHazeExtinction),
                          (float)(1.0 / H), (float)seaLevelRadius(), 1.0f);
+    }
+
+    /* Skylight (#1498): gain from the scattered fraction, twilight depth from
+       tau itself (frac saturates too early to tell thick air from thin).
+       Not haze-gated: fog is a view effect, this is lighting. */
+    glm::vec2 skyParams() const {
+        const AtmosphereParams &a = surface.atmosphere;
+        if(!a.physical()) { return glm::vec2(0.0f); }
+        const double tau = a.sea_level_density * kHazeExtinction * hazeScaleHeight();
+        return glm::vec2((float)(kSkyIrradiance * (1.0 - std::exp(-tau))),
+                         (float)(0.05 + 0.25 * std::min(tau, 1.0)));
     }
 
     /* Opaque terrain: one walk per pass, so the skirt pass redoes the cull and
@@ -611,6 +631,7 @@ struct TerrainBody {
             glm::vec3(camera->GetPos() - glm::dvec3(transform[3])));
         shader->setUniform_vec3(6, surface.atmosphere.color);
         shader->setUniform_vec4(7, hazeParams(haze));
+        shader->setUniform_vec2(8, skyParams());
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

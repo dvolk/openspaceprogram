@@ -30,8 +30,8 @@ void main()
        directional gradient goes away entirely rather than just dimming: a
        shadowed ship must not keep a bright side pointing at the occluded
        sun. 0.03 sits at or below every other night floor in the scene
-       (terrain 0-0.02, ocean 0.06, rings 0.10, clouds 0.12), so a night
-       hull is the darkest thing in view. */
+       (terrain 0, ocean 0.06, rings 0.10, clouds 0.12) -- past twilight an
+       airless ground is blacker than the hull (#1499 will share the law). */
     const float night_light = 0.03;
     float light = clamp(dot(-lightDirection, normal0), min_light, max_light);
     light = mix(light, max_light, flatLight);

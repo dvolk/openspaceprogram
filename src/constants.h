@@ -73,6 +73,11 @@ inline constexpr double kAtmoScaleHeights = 10.0;
    never reads it. Where: TerrainBody::hazeParams (terrain.h). */
 inline constexpr double kHazeExtinction = 3.0e-5;
 
+/* Skylight gain scale (#1498): gain = this * (1 - exp(-beta0*H)), the column's
+   scattered fraction. 0.35 puts Earth's gain at ~0.094 -- the old fixed ambient
+   (0.08-0.12), so Kerbin's day look survives. Where: TerrainBody::skyParams. */
+inline constexpr double kSkyIrradiance = 0.35;
+
 /* The molar gas constant R [J/(mol K)]. On an EXPONENTIAL body one scale height IS
    an isothermal atmosphere, so the authored sea_level_pressure / scale_height plus the
    body's g already imply a temperature and a density through this and molar_mass

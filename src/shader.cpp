@@ -305,7 +305,7 @@ WorldShaders get_world_shaders() {
     w.terrain = load("res/shaders/terrainShader",
                      { "position", "normal", "color" },
                      { "MVP", "Normal", "lightDirection", "color", "anchor",
-                       "camRel", "hazeColor", "hazeParams" });
+                       "camRel", "hazeColor", "hazeParams", "skyParams" });
     w.sun = load("res/shaders/sunShader",
                  { "position", "normal", "color" },
                  { "MVP", "Normal", "lightDirection", "color" });
