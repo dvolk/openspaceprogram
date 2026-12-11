@@ -841,7 +841,7 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     }
     /* endOk joins glideOk because a funnel belongs to an END (#1287). Honest note:
        no hull in the shipped corpus can reach the term -- the reach floor strikes
-       this axis abreast first (every shipped runway is 900 m) -- but the term
+       this axis abreast first (every shipped runway is 2000 m) -- but the term
        states the rule ("metres above THIS threshold's path") instead of resting
        on an inequality #1285 could move. */
     if(h.glideOk && h.endOk) {

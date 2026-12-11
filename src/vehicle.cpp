@@ -5766,7 +5766,7 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         const double R = d.wheel_radius, T = d.wheel_travel;
         // The suspension compresses along the strut (part +Z); the ray follows it.
         const glm::dvec3 down = -(pRot * glm::dvec3(0.0, 0.0, 1.0));
-        const double reach = R + T + 0.2;   // a little slop past full extension
+        const double reach = R + T + wheel::kGroundRaySlop;
         glm::dvec3 hit, n;
         double dist;
         Body *hitBody = nullptr;
@@ -5862,7 +5862,7 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         partWorldPose(p, foot, pRot);
         const double pad = d.leg_foot, T = d.leg_travel;
         const glm::dvec3 down = -(pRot * glm::dvec3(0.0, 0.0, 1.0));
-        const double reach = pad + T + 0.2;
+        const double reach = pad + T + wheel::kGroundRaySlop;
         glm::dvec3 hit, n;
         double dist;
         Body *hitBody = nullptr;
@@ -5953,7 +5953,7 @@ void Vehicle::logLegContacts(double t) {
         for(const glm::dvec3 &v : p->body->hullVerts) { mesh = std::min(mesh, v.z); }
         mesh = -mesh;
         const glm::dvec3 down = -(pRot * glm::dvec3(0.0, 0.0, 1.0));
-        const double reach = mesh + travel + 0.2;
+        const double reach = mesh + travel + wheel::kGroundRaySlop;
         glm::dvec3 hit, n;
         double dist;
         if(!groundContact(origin, down, reach, dist, hit, n)) {

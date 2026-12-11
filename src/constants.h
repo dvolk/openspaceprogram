@@ -249,13 +249,13 @@ inline constexpr double kShipGroundSpeed = 3.0;    // m/s
 /* How far from a pad or runway a landed hull still counts as standing AT it
    [m], measured the way hsi::measure measures: the straight line to the
    NEAREST POINT of the deck (hsi.h), not to its origin. So for a point pad
-   this is the radius of the service area, and along a 900 m strip it means a
+   this is the radius of the service area, and along a 2000 m strip it means a
    hull can be 500 m past a threshold and still be served -- a hull anywhere
    on the strip itself reads ~0.
    It is kShipGroundBand's 100 m widened on purpose: that band says the hull is
    on the ground, this says the ground it is on belongs to a site, and a hull
    parked in the grass beside a strip should still be serviceable. It is
-   nowhere near the gap between Kerbin's sites (the runway sits at lat 0.3 and
+   nowhere near the gap between Kerbin's sites (the runway sits at lat -0.5 and
    the polar pad at lat 88.8), so it cannot reach across a map.
    hsi::measure's AtDeck floor (1 m) is a "you are basically on the deck" test
    for the needles, not a reach bound -- do not borrow it.

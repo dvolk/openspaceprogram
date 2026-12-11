@@ -16,14 +16,14 @@
 //     null and every loader-filled scalar 0 (#227),
 //   - every shipped system carries at least one VAB_LAUNCH_PAD on its home,
 //   - no two launch decks on one body overlap -- measured as the deck boxes, not
-//     as a distance between their centres, which a 900 m strip defeats (#1275),
+//     as a distance between their centres, which a long strip defeats (#1275),
 //   - every pad's lat/lon round-trips through the equirect projection the
 //     Surface Map marks sites with,
 //   - every pad's deck actually reaches the ground under its footprint, and a
-//     strip's deck does not STEP across its footprint either -- the ground a
-//     runway covers has to be flat enough that a wheel never notices the deck
-//     edge, which is not the same demand as "the deck reaches the ground" and
-//     is where a strip's # of metres-per-substep ground rows comes from (#1261),
+//     strip's deck+bank footprint clears the highest ground while its bank
+//     bottom reaches the lowest -- the banks are what let a wheel leave the
+//     deck without a kerb (#1261), and the relief budget bounds how tall a
+//     causeway the deck may stand on (#1496),
 //   - where the shipped fictional system's pad decks stand above their body's
 //     sea-level datum, because comments elsewhere quote those numbers as if
 //     they were authored (#983),
@@ -93,25 +93,28 @@ static nlohmann::json read_json(const char *path) {
    lattice: the ground's own height range under the footprint (gmin/gmax, metres
    from the body centre), and the range of how far the deck's top face stands
    above that ground (lo/hi). They are not one number: the deck is a flat
-   tangent plane, so it falls off its own sphere by s^2 / (2R) -- 0.17 m at the
-   corner of the shipped 900 m strip -- and that spread rides on the ground's own
-   unevenness. ksc_runway's ground spans 0.56 m while its deck-to-ground step
-   spans 0.73 m. The two are not a clean sum either: range(f + g) is at most
+   tangent plane, so it falls off its own sphere by s^2 / (2R) -- 0.85 m at the
+   corner of the shipped 2000 m strip's deck+bank box -- and that spread rides on
+   the ground's own unevenness. ksc_runway's ground spans 1.94 m while its
+   deck-to-ground step spans 2.79 m. The two are not a clean sum either: range(f + g) is at most
    range(f) + range(g), and the survey prints sites where the step comes out
    BELOW the ground range, so the sag is a floor that separates the quantities,
    not a term to add by hand -- deckSagFloor() below charges it to the body.
    `height_m` is measured above the ground sampled at `up`, the way placement
    measures it (src/buildings.h:63); the lo..hi range is invariant in it to
-   ~1e-7 m for the metre-scale heights an author writes, so a screen at height 0
-   and a grading at the authored height decide the same sites. Pass nullptr for
-   whatever a caller does not need.
+   ~1e-3 m (the sag couples to height at sag*h/R, and the FLOAT direction
+   GetTerrainHeight takes quantizes sample points to ~cm, so a height shift
+   flips rounding boundaries), so a screen at height 0 and a grading at the
+   authored height decide the same sites. Pass nullptr for whatever a caller
+   does not need.
    `veto` (#1314) is the survey's cheap way out of a hopeless placement. Both
    figures it watches are RUNNING EXTREMES, so they can only get worse as samples
    are added: the lowest ground in the plot (against the sea floor) and the
    clearance spread (against the strip budget). Once one is past its line the
    placement cannot be authored no matter what the remaining samples say, so the
    scan stops there -- on a body that is mostly ocean or mostly mountains that is
-   most of the ~455 noise evaluations a 900 x 30 m plot asks for. A vetoed scan
+   most of the ~2000 noise evaluations a 2000 x 60 m deck+bank plot asks for on
+   the screen lattice. A vetoed scan
    leaves partial stats behind on purpose: the caller's answer is already false.
    Passing nullptr -- every building check does -- keeps the full scan, because
    those callers REPORT these numbers rather than gating on them. Returns false
@@ -195,8 +198,8 @@ static bool footprintStats(const TerrainBody *hb, const glm::dvec3 &up,
 
 /* How much of a deck's clearance spread is the flat slab rather than the ground.
    A tangent plane falls away from its own sphere by (x^2 + y^2) / (2R) across
-   the footprint: 0.17 m at the corner of a 900 x 30 m strip on Kerbin, 0.51 m on
-   Mun, 1.7 m on Minmus. A real strip is built along the ground, so that much is
+   the footprint: 0.85 m at the corner of the shipped strip's deck+bank box on
+   Kerbin, 2.6 m on Mun, 8.5 m on Minmus. A real strip is built along the ground, so that much is
    an artefact of modelling a deck as a slab. The strip rule is charged the floor
    and graded on what is left, otherwise "flat enough" is unmeetable on a small
    body no matter how smooth its ground is -- and the budget would silently mean a
@@ -205,23 +208,41 @@ static double deckSagFloor(const TerrainBody *hb, double halfX, double halfY) {
     return (halfX * halfX + halfY * halfY) / (2.0 * (double)hb->radius);
 }
 
+/* The shipped runway mesh (res/meshes/runway.obj, utils/art/gen_runway.py):
+   a flat 2000 x 60 m deck on a 6 m slab whose sides bank out at 30 deg, so the
+   bottom face is depth/tan(bank) = 10.39 m wider on every side. The grounding
+   rule grades deck+bank as ONE footprint: the deck plane must clear the highest
+   ground in it and the bank bottom must reach the lowest, so a wheel leaving
+   the deck rolls down a skirt that is buried everywhere instead of stepping off
+   a kerb (#1261, #1496). The mesh pin below reads these back from the OBJ. */
+static constexpr double kRunwayLen = 2000.0;
+static constexpr double kRunwayWid = 60.0;
+static constexpr double kRunwayDepth = 6.0;
+static constexpr double kRunwayBankDeg = 30.0;
+static const double kBankReach =
+    kRunwayDepth / std::tan(kRunwayBankDeg * std::numbers::pi / 180.0);
+
 /* How close two decks on one body actually come, in metres, measuring the boxes
-   rather than the deck centres. The centre version is the wrong shape for a 900 m
-   strip: a pad 200 m from a strip's CENTRE is 250 m INSIDE its deck, and a centre
-   floor of a few hundred metres passes it. Returns the worst (largest) of the four
+   rather than the deck centres. The centre version is the wrong shape for a long
+   strip: a pad 200 m from a 2000 m strip's CENTRE is 800 m INSIDE its deck, and a
+   centre floor of a few hundred metres passes it. Returns the worst (largest) of the four
    2D separating-axis gaps of the two oriented footprints, so a negative number
    means the boxes overlap and a positive one is a lower bound on the real gap.
-   Same boxes as check_pad_grounding: runway.obj x +-450, y +-15; space_port.obj
-   x +-13, y -41..15, which is off-centre in y by -13 -- a pad's deck does not
-   extend equally fore and aft of its lat/lon, and a rule that ignores that says a
-   pad is 13 m where it is not.
+   Same boxes as check_pad_grounding: the runway's deck+bank footprint (the banks
+   are driveable ground, part of the structure); space_port.obj x +-13, y -41..15,
+   which is off-centre in y by -13 -- a pad's deck does not extend equally fore and
+   aft of its lat/lon, and a rule that ignores that says a pad is 13 m where it is
+   not.
    Tangent-plane maths, not geodesic: this rule bites over hundreds of metres, where
    chord and arc agree to a metre (see the pair loop's comment) and the two tangent
    planes differ by less than the margin the rule asks for. */
 static double deckGapM(const WorldBuilding &a, const WorldBuilding &b,
                        const TerrainBody *hb) {
     auto boxOf = [](const WorldBuilding &w, double &cy, double &hx, double &hy) {
-        if(w.type == "runway") { cy = 0.0; hx = 450.0; hy = 15.0; }
+        if(w.type == "runway") {
+            cy = 0.0; hx = kRunwayLen / 2.0 + kBankReach;
+            hy = kRunwayWid / 2.0 + kBankReach;
+        }
         else { cy = -13.0; hx = 13.0; hy = 28.0; }
     };
     double cay = 0.0, cby = 0.0, hax = 0.0, hay = 0.0, hbx = 0.0, hby = 0.0;
@@ -251,19 +272,18 @@ static double deckGapM(const WorldBuilding &a, const WorldBuilding &b,
     return gap;
 }
 
-/* A strip is rolled on, not merely stood on. check_pad_grounding's band is the
-   slab depth, so a site with 2.5 m of ground range across 900 m passes it while
-   the deck meets the ground 2.5 m lower at one end than the other -- and the
-   step at the outline is what #1261 is about. So a RUNWAY site is graded against
-   a stated budget tighter than the slab, once the flat-deck floor is charged
-   (deckSagFloor): the shipped strip keeps 0.56 m of ground inside a 1.00 m
-   allowance. It is an authoring floor for the data, not a suspension figure --
-   the shipped wheels author 0.4 m of travel (res/data/parts.json:1771), so a
-   site sitting AT this budget already asks more of the gear than its travel, and
-   where the number should really come from is #1278. A pad is not graded this
-   way: its 26 m footprint has no long edge for a wheel to run off, so the budget
-   is only the strip rule and the slab band stays the pad rule. */
-static constexpr double kStripStepBudget = 1.0;
+/* A strip is rolled on, not merely stood on. Before #1496 the deck was a bare
+   slab and the ground had to be flat to ~1 m across it or a wheel met a kerb at
+   the outline (#1261). The banked mesh removes that step -- the skirt reaches
+   slabDepth below the deck everywhere -- so relief is now absorbed by raising
+   height_m until the deck clears the highest ground, and the budget bounds how
+   tall a causeway that makes: 4 m of ground plus the flat-deck floor
+   (deckSagFloor, 0.85 m at this span on Kerbin) and the 0.5 m proud height still
+   fits inside the 6 m slab with margin. The slab band in
+   check_pad_grounding is the physical backstop; this is the authoring quality on
+   top. A pad is not graded this way: its 26 m footprint has no long edge for a
+   wheel to run off, so the budget is only the strip rule. */
+static constexpr double kStripStepBudget = 4.0;
 
 /* A strip is not laid on water: the lowest ground under the plot has to stand
    this clear of sea level (#1275's sites all sit on dry ground). Named because
@@ -279,8 +299,9 @@ static constexpr double kStripMinAsl = 5.0;
    deck floating over a dip, or bury the deck inside a hill (a pad ship would
    spawn in the ground). Footprint and depth are the building mesh's box, top
    face at the origin: space_port.obj is x -12.99..12.99, y -41.11..15.00,
-   z -10..0; runway.obj (utils/art/gen_runway.py) is x +-450, y +-15, z -4..0.
-   Re-derive from the OBJ's v lines if a mesh changes. Returns whether this site
+   z -10..0; runway.obj (utils/art/gen_runway.py) is a 2000 x 60 m deck on a 6 m
+   slab banked out at 30 deg, graded here over deck+bank (kRunway* above; the
+   mesh pin reads the OBJ). Returns whether this site
    was graded as a strip, so the caller can fail when a system has none to
    grade (#1133's rule: a pin that matches nothing passes silently). `deckStep`,
    when given, takes the deck's step across its own footprint so the caller can
@@ -293,7 +314,10 @@ static bool check_pad_grounding(const std::string &logical,
                                 double *stripGround = nullptr) {
     double halfX = 13.0, yMin = -41.0, yMax = 15.0, slabDepth = 10.0;
     if(w.type == "runway") {
-        halfX = 450.0; yMin = -15.0; yMax = 15.0; slabDepth = 4.0;
+        halfX = kRunwayLen / 2.0 + kBankReach;
+        yMin = -(kRunwayWid / 2.0 + kBankReach);
+        yMax = -yMin;
+        slabDepth = kRunwayDepth;
     }
     /* The game decides "is this a strip" from the RUNWAY flag (vehicle.cpp:1229
        stands a hull nose-along-deck, hsi.cpp:26 gives it a glideslope funnel)
@@ -338,8 +362,8 @@ static bool check_pad_grounding(const std::string &logical,
             printf("FAIL %s: strip '%s' deck steps %.2f m from one end of its "
                    "footprint to the other, %.2f m of ground over the %.2f m a "
                    "strip may have once its %.2f m flat-deck floor is charged"
-                   " -- that is the kerb a wheel meets at the deck outline"
-                   " (#1261)\n",
+                   " -- the banks cannot bury that much relief inside the slab"
+                   " (#1496)\n",
                    logical.c_str(), w.id.c_str(), hi - lo, ground,
                    kStripStepBudget, sag);
             g_failures++;
@@ -386,9 +410,13 @@ struct SurveyAsk {
 
 struct SurveyOpts {
     std::string body;
-    double len = 900.0, wid = 30.0;
+    double len = kRunwayLen, wid = kRunwayWid;
     double budget = kStripStepBudget;
-    double grade = 0.8;        // m off the best-fit grade along the strip
+    /* m off the best-fit grade along the strip. The banks absorb a grade's
+       wiggle the way they absorb relief (#1496), so this is a smoothness
+       preference, not the old kerb guard; the budget is the real gate. 2.0
+       clears every shipped strip (worst is ksc at 1.47) with margin. */
+    double grade = 2.0;
     double azstep = 0.0;       // 0 = the default for the mode
     int limit = 12;
     bool near = false;
@@ -466,7 +494,9 @@ static bool scoreStrip(const TerrainBody *hb, const SurveyOpts &o,
     const glm::dmat3 orient =
         buildingOrient(up, heading * std::numbers::pi / 180.0);
     const double g0 = (double)hb->GetTerrainHeight(glm::vec3(up));
-    const double hx = o.len / 2.0, hw = o.wid / 2.0;
+    // Deck+bank, the same footprint check_pad_grounding grades: --size names the
+    // flat deck, the banks reach kBankReach past it on every side.
+    const double hx = o.len / 2.0 + kBankReach, hw = o.wid / 2.0 + kBankReach;
     double gmin = 1e30, gmax = -1e30, lo = 1e30, hi = -1e30;
     /* #1314: most of a whole-body sweep is ground nothing can be built on, and
        the two gates that catch it -- the sea floor and the step budget -- are
@@ -988,7 +1018,8 @@ static long runSurvey(const System &sys, const std::string &logical,
     const double spacing = o.near ? std::min(o.arad_km,
                                              std::max(o.arad_km / 20.0, 5.0))
                                   : 10.0;
-    const double sag = deckSagFloor(hb, o.len / 2.0, o.wid / 2.0);
+    const double sag = deckSagFloor(hb, o.len / 2.0 + kBankReach,
+                                    o.wid / 2.0 + kBankReach);
     printf("[survey] %s body %s strip %gx%g m budget %.2f m of ground (deck "
            "steps up to %.2f m including its %.2f m flat-deck floor) grade dev "
            "<= %.2f m grid %.2f deg az %.0f deg%s\n", logical.c_str(),
@@ -1006,12 +1037,12 @@ static long runSurvey(const System &sys, const std::string &logical,
                2.0 * std::numbers::pi * hb->radius / (double)hm.w / 1000.0,
                std::numbers::pi * hb->radius / (double)hm.h / 1000.0);
     }
-    if(o.len != 900.0 || o.wid != 30.0) {
-        printf("[survey] note: the strip check grades a runway footprint as "
-               "900x30 m (runway.obj x +-450, y +-15) and this asked for %.0fx"
-               "%.0f, so these sites are not what check_pad_grounding will "
-               "measure -- nothing ties length_m to the mesh yet (#1275).\n",
-               o.len, o.wid);
+    if(o.len != kRunwayLen || o.wid != kRunwayWid) {
+        printf("[survey] note: the strip check grades a runway as its %.0fx%.0f m "
+               "deck plus %.1f m of bank on every side (runway.obj) and this asked "
+               "for %.0fx%.0f, so these sites are not what check_pad_grounding "
+               "will measure.\n",
+               kRunwayLen, kRunwayWid, kBankReach, o.len, o.wid);
         if(o.len <= 120.0 && o.wid <= 120.0) {
             printf("[survey] that box is pad-sized: a pad is graded by the slab "
                    "band, not the step budget, and its deck is 26x56 m of type "
@@ -1041,8 +1072,8 @@ static long runSurvey(const System &sys, const std::string &logical,
        this is what the sweep could spend, not what it will. Both figures come
        from the same SurveyGrid the walk below uses (#1340), so the price cannot
        quote a grid the sweep does not walk. */
-    const long plotX = (long)(o.len / kScreenStep) + 1;
-    const long plotY = (long)(o.wid / kScreenStep) + 1;
+    const long plotX = (long)((o.len + 2.0 * kBankReach) / kScreenStep) + 1;
+    const long plotY = (long)((o.wid + 2.0 * kBankReach) / kScreenStep) + 1;
     const long perPlot = plotX * plotY + plotX;   // screen grid + centreline fit
     {
         const long azs = (long)std::ceil(180.0 / azstep);
@@ -1230,7 +1261,8 @@ static long runAsk(const System &sys, const std::string &logical,
                    const SurveyOpts &o) {
     TerrainBody *hb = sys.find(o.body);
     assert(hb != nullptr);   // the caller checks, and lists bodies if not
-    const double sag = deckSagFloor(hb, o.len / 2.0, o.wid / 2.0);
+    const double sag = deckSagFloor(hb, o.len / 2.0 + kBankReach,
+                                    o.wid / 2.0 + kBankReach);
     printf("[survey] %s body %s strip %gx%g m budget %.2f m of ground (deck "
            "steps up to %.2f m including its %.2f m flat-deck floor) grade dev "
            "<= %.2f m -- asked points, each graded on the %g m lattice the "
@@ -1456,6 +1488,38 @@ int main(int argc, char **argv) {
         }
     }
     CHECK(expect_throw([]() { load_buildings_catalog("res/no_such_buildings.json"); }));
+
+    /* The runway box the grounding rule grades is the MESH's box: read it back
+       from runway.obj so a regenerated deck cannot drift from the constants the
+       check, the survey and deckGapM share (#1275: nothing tied length_m to the
+       mesh). Deck verts sit at z=0; the banked bottom is kRunwayDepth below and
+       kBankReach wider on every side. */
+    {
+        std::ifstream f("res/meshes/runway.obj");
+        CHECK(f.is_open());
+        double deckHX = 0, deckHY = 0, botHX = 0, botHY = 0, depth = 0;
+        std::string line;
+        while(std::getline(f, line)) {
+            if(line.rfind("v ", 0) != 0) { continue; }
+            double x, y, z;
+            if(std::sscanf(line.c_str(), "v %lf %lf %lf", &x, &y, &z) != 3) {
+                continue;
+            }
+            if(z == 0.0) {
+                deckHX = std::max(deckHX, std::fabs(x));
+                deckHY = std::max(deckHY, std::fabs(y));
+            } else {
+                botHX = std::max(botHX, std::fabs(x));
+                botHY = std::max(botHY, std::fabs(y));
+                depth = std::max(depth, -z);
+            }
+        }
+        CHECK(std::fabs(deckHX - kRunwayLen / 2.0) < 1e-3);
+        CHECK(std::fabs(deckHY - kRunwayWid / 2.0) < 1e-3);
+        CHECK(std::fabs(depth - kRunwayDepth) < 1e-3);
+        CHECK(std::fabs((botHX - deckHX) - kBankReach) < 1e-3);
+        CHECK(std::fabs((botHY - deckHY) - kBankReach) < 1e-3);
+    }
 
     // --- instance parse --------------------------------------------------
     {
@@ -2351,9 +2415,9 @@ int main(int argc, char **argv) {
             {"main_space_port", 260.1, 0.0},
             // The runway's span is authored, not implied by its mesh: hsi::measure()
             // puts the threshold an approach measures from at length_m/2 along the
-            // axis, so 900 here is what stops the readout billing 450 m of deck the
-            // hull has not reached (#1246).
-            {"ksc_runway", 249.6, 900.0},
+            // axis, and the mesh pin above ties that to the deck runway.obj draws
+            // (#1246, #1496).
+            {"ksc_runway", 162.9, 2000.0},
             {"polar_pad", 50.1, 0.0},
             /* #1275's mountain pad is Kerbin's highest deck and the site table's
                note quotes its altitude, so that is the figure this holds. */
@@ -2374,12 +2438,12 @@ int main(int argc, char **argv) {
            1e-9 a lattice change shows up as, so a re-graded site still goes red. */
         struct StripWant { const char *id; double ground; };
         static const StripWant kStripWant[] = {
-            {"ksc_runway", 0.56},
-            {"north_airstrip", 0.19},
-            {"south_airstrip", 0.31},
-            {"equator_airstrip", 0.31},
-            {"highland_airstrip", 0.37},
-            {"antipodal_airstrip", 0.26},
+            {"ksc_runway", 1.94},
+            {"north_airstrip", 1.92},
+            {"south_airstrip", 1.81},
+            {"equator_airstrip", 0.87},
+            {"highland_airstrip", 1.56},
+            {"antipodal_airstrip", 3.78},
         };
         bool seenStrip[sizeof(kStripWant) / sizeof(kStripWant[0])] = {};
         for(const WorldBuilding &w : sys.world_buildings) {
@@ -2437,7 +2501,7 @@ int main(int argc, char **argv) {
                 }
             }
             /* Every shipped surface site is expressed at the 4 dp a survey row
-               carries, with four named exceptions. Be clear about what that IS: a
+               carries, with three named exceptions. Be clear about what that IS: a
                precision rule, not membership in some grid. A coordinate at 4 dp is
                not proof the point lies on the lattice a given --near sweep sampled
                (#1314 is about that lattice being the answer's shape); it is proof
@@ -2449,7 +2513,7 @@ int main(int argc, char **argv) {
                on any body. The exemptions are hand-authored predecessors that
                predate the survey tool and are pinned by their own degree CHECKs. */
             static const char *kHandAuthored[] = {
-                "ksc_runway", "main_space_port", "moho_pad", "duna_pad",
+                "main_space_port", "moho_pad", "duna_pad",
             };
             if(!w.orbital && !w.air
                && std::find(std::begin(kHandAuthored), std::end(kHandAuthored),
@@ -2478,6 +2542,16 @@ int main(int argc, char **argv) {
             }
             // ... and the deck it puts on that body reaches the ground
             if(!w.orbital && !w.air && wb != nullptr) {
+                /* length_m is the deck the mesh actually draws: the HSI bills an
+                   approach against half of it, so a row whose span disagrees with
+                   runway.obj measures a threshold that is not there (#1275). */
+                if(w.type == "runway" && w.length_m != kRunwayLen) {
+                    printf("FAIL %s: strip '%s' authors length_m %.1f but the mesh "
+                           "deck is %.0f m -- regenerate the mesh or fix the row "
+                           "(#1496)\n",
+                           logical.c_str(), w.id.c_str(), w.length_m, kRunwayLen);
+                    g_failures++;
+                }
                 double deckStep = 0.0, stripGround = 0.0;
                 if(check_pad_grounding(logical, w, wb, &deckStep, &stripGround)) {
                     gradedStrips++;
@@ -2487,7 +2561,7 @@ int main(int argc, char **argv) {
                        Grade the same authored row through the survey's own scorer
                        and refuse if the two halves report different ground. They
                        measure one footprint only because the survey's box and the
-                       default deck's box are the same 900 x 30, the scorer runs on
+                       default deck's box are the same deck+bank, the scorer runs on
                        the 2 m lattice the survey re-grades its picks with, and
                        dir() and equirectDir() agree; change any of that -- a
                        lattice step, the survey's box, the heading convention --
@@ -2499,12 +2573,20 @@ int main(int argc, char **argv) {
                        cleared -- the only question here is whether the two paths
                        see the same ground. */
                     if(w.type == "runway" && w.hasFlag("RUNWAY")) {
-                        SurveyOpts so;   // 900 x 30: the runway box the check above uses
+                        SurveyOpts so;   // defaults: the deck+bank box the check uses
                         SurveySite ss;
                         scoreStrip(wb, so, w.lat_deg, w.lon_deg, w.heading_deg,
                                    ss, kCheckStep);
+                        /* 1e-3 m, not 1e-6: the check grades at the authored
+                           height_m and the scorer at 0, and GetTerrainHeight
+                           takes a FLOAT direction -- one ulp of it is ~3.6 cm of
+                           ground on Kerbin, so the height-shifted sample points
+                           flip rounding boundaries and the two walks differ by
+                           up to a few 1e-4 m of sampled relief. Convention or
+                           lattice drift moves samples by metres, which this
+                           still catches. */
                         if(!std::isfinite(ss.step) ||
-                           std::fabs(ss.step - deckStep) > 1e-6) {
+                           std::fabs(ss.step - deckStep) > 1e-3) {
                             printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
                                    "%.4f m through the survey's scorer -- one site, "
                                    "two questions (#1277)\n",
@@ -2527,8 +2609,9 @@ int main(int argc, char **argv) {
                             ask.heading = w.heading_deg;
                             ask.fixedHeading = true;
                             const AskResult ar = gradePoint(wb, so, ask);
+                            // Same float-direction noise floor as the scorer pin.
                             if(!ar.rep.readPlot || !std::isfinite(ar.site.step)
-                               || std::fabs(ar.site.step - deckStep) > 1e-6) {
+                               || std::fabs(ar.site.step - deckStep) > 1e-3) {
                                 printf("FAIL %s: strip '%s' steps %.4f m as shipped but "
                                        "%s through --at -- the author's question and the "
                                        "shipped answer are different questions (#1281)\n",
@@ -2882,15 +2965,15 @@ int main(int argc, char **argv) {
         }
         /* Two decks on one body must not sit on each other. The old version asked
            only how far apart the deck CENTRES were, which is the wrong question for
-           a 900 m strip: a pad 200 m from a strip's CENTRE is 250 m INSIDE its deck,
-           and a 200 m centre floor waved that through. Ask the boxes (deckGapM),
+           a long strip: a pad 200 m from a 2000 m strip's CENTRE is 800 m INSIDE its
+           deck, and a 200 m centre floor waved that through. Ask the boxes (deckGapM),
            which is what a player sees -- two launch aprons sharing ground. The 20 m
            floor is this comment's own old figure for pad ships standing apart at one
            complex: a guard against a copy-paste coordinate slip, not a planning
            distance. What the shipped data actually does: Kerbin's north_airstrip and
            north_pad are 434 m between centres -- the figure the old rule saw -- and
-           their decks clear each other by 317.9 m, which the [deckpair] line below
-           prints rather than leaving this comment to remember it. The closest Earth
+           their deck+bank boxes clear each other by 292.5 m, which the [deckpair]
+           line below prints rather than leaving this comment to remember it. The closest Earth
            pair is 337 km (heathrow to charles de Gaulle), not the "679 km" this
            comment used to claim. #1275 is where the question got sharp enough to
            notice. */

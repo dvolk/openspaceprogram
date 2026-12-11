@@ -115,7 +115,7 @@ struct Read {
     double above = 0.0;   // m above the deck plane
     /* m, half the strip's authored length -- the site's own scale, and the only
        non-arbitrary answer to "is this hull ON the strip?". A metre-scale floor
-       cannot tell a skiff parked on a 900 m runway from a hull far off it (both
+       cannot tell a skiff parked on a 2000 m runway from a hull far off it (both
        measure along ~ 0); funnelToken() makes that call. */
     double half = 0.0;
 

@@ -1,5 +1,5 @@
 {
-  "note": "A world_buildings fragment (src/buildings.cpp): the solar systems name it under \"world_buildings_files\" AFTER res/data/earth_launch_sites.json, so Baikonur stays the first VAB_LAUNCH_PAD on Earth and therefore the game's default site (find_launch_site's fallback; tests/test_buildings.cpp pins that front row and counts these twenty). Twenty airfields at the real fields' coordinates, named after them, all one length: length_m 900 because runway.obj is x +-450 and nothing ties length_m to the mesh yet (#1275). They are VAB_LAUNCH_PADs as well as RUNWAYs, like ksc_runway, so the VAB offers them, the Surface Map marks them, and a hull can be recovered to them; the RUNWAY flag is what stands a spawn nose-along-deck (src/vehicle.cpp:1229) and gives the HSI a glideslope funnel (src/hsi.cpp:26), and tests/test_buildings.cpp refuses a row whose flag and type disagree.\n\nWhere each row sits was asked of the engine rather than of an atlas: build/linux-v2-znver3/tests/test_buildings --survey Earth --near LAT,LON,15 --budget 0.4 (#1277) screens the ground the game actually draws within 15 km of the real field and prints a paste-ready row. It proposes on a lattice of max(0.03 deg, radius/25), so a 15 km box is a 3.3 km grid and even a field with perfect ground lands ~1.7 km from its published pin -- asking the tool about an exact coordinate is #1281. Two things about res/heightmaps/earth/earth_hm.i16 decide the answer, and both are worth knowing before adding a site. The map samples every ~14.8 km and the body adds a 250 m residual octave, so a field's published elevation is not the ground under it here: Schiphol stands on 55 m ASL in the game and its real -3 m never enters, while Heathrow's flood plain sits under the sea line and its row had to move 12 km to the nearest dry ground. (Two fields that look obvious on a map -- Incheon, Ezeiza -- return no candidate at all within 15 km, at any budget, flat enough or not: their ground is under the sea line here (#1280). Anchorage is not drowned: it has strip sites 3-4 km out at the shipped 1.00 m bar and none at the 0.4 m this table was surveyed at.) And ground finer than a map sample cannot be measured at all, so these strips are graded against relief the map interpolates rather than the airfield's own (#1279). Measured from the published field coordinates the rows sit 1.7-11.8 km away -- eleven within 3 km -- and they are the field's place, not its threshold.\n\nThe 0.4 m survey budget is stricter than the shipped bar, not slack in front of it: check_pad_grounding allows 1.00 m. On a mapped body it asks for more than it sounds like, because terrainHeight() answers a float at the body's radius (src/terragen.h:776) and at 6.371e6 m one float step IS 0.5 m -- a site's ground only ever comes in half-metre steps, so any budget from 0 to 0.48 m selects exactly the same sites. Measured at Anchorage, which is the case that shows it: 0 of 2304 placements at --budget 0.01, 0.24, 0.4 and 0.48; 2 at 0.5, 0.6 and 0.8. On Earth 0.4 m therefore means ZERO ground, which is why every row here grades 0.00 m and why Anchorage dropped out. On a body whose ground resolves finer the figure means what it says: Kerbin's ksc_runway keeps 0.56 m of ground inside the same check.\n\nheading_deg is a spin about local up from faceAlong's discrete axis pick, NOT a compass bearing: the same number points a different way at every longitude (src/vehicle.cpp:458; azimuthFromEast() in tests/test_buildings.cpp prints what a heading means as an angle from east). These rows carry the bearing the survey found flat rather than the field's real runway alignment, because on this map the real alignment is not a thing a strip can hold: the texel under a site is one tilted plane, so a 900 m deck steps metres unless it lies along that plane's contour. Frankfurt's real alignment steps 4.48 m of ground at its own site where the shipped bearing steps none, and seven more rows moved the same way. Re-site them to their fields' real headings once #1279 gives Earth ground at airfield scale.",
+  "note": "A world_buildings fragment (src/buildings.cpp): the solar systems name it under \"world_buildings_files\" AFTER res/data/earth_launch_sites.json, so Baikonur stays the first VAB_LAUNCH_PAD on Earth and therefore the game's default site (find_launch_site's fallback; tests/test_buildings.cpp pins that front row and counts these twenty). Twenty airfields at the real fields' coordinates, named after them, all one length: length_m 2000, the deck runway.obj draws (x +-1000); the mesh pin in tests/test_buildings.cpp refuses a row whose span disagrees with the OBJ (#1275, #1496). They are VAB_LAUNCH_PADs as well as RUNWAYs, like ksc_runway, so the VAB offers them, the Surface Map marks them, and a hull can be recovered to them; the RUNWAY flag is what stands a spawn nose-along-deck (src/vehicle.cpp:1229) and gives the HSI a glideslope funnel (src/hsi.cpp:26), and tests/test_buildings.cpp refuses a row whose flag and type disagree.\n\nWhere each row sits was asked of the engine rather than of an atlas: build/linux-v2-znver3/tests/test_buildings --survey Earth --near LAT,LON,15 --budget 0.4 (#1277) screens the ground the game actually draws within 15 km of the real field and prints a paste-ready row. It proposes on a lattice of max(0.03 deg, radius/25), so a 15 km box is a 3.3 km grid and even a field with perfect ground lands ~1.7 km from its published pin -- asking the tool about an exact coordinate is #1281. Two things about res/heightmaps/earth/earth_hm.i16 decide the answer, and both are worth knowing before adding a site. The map samples every ~14.8 km and the body adds a 250 m residual octave, so a field's published elevation is not the ground under it here: Schiphol stands on 55 m ASL in the game and its real -3 m never enters, while Heathrow's flood plain sits under the sea line and its row had to move 12 km to the nearest dry ground. (Two fields that look obvious on a map -- Incheon, Ezeiza -- return no candidate at all within 15 km, at any budget, flat enough or not: their ground is under the sea line here (#1280). Anchorage is not drowned: it has strip sites 3-4 km out at the shipped 1.00 m bar and none at the 0.4 m this table was surveyed at.) And ground finer than a map sample cannot be measured at all, so these strips are graded against relief the map interpolates rather than the airfield's own (#1279). Measured from the published field coordinates the rows sit 1.7-11.8 km away -- eleven within 3 km -- and they are the field's place, not its threshold.\n\n#1496 re-graded these rows under the banked rule: the footprint is the 2000 x 60 m deck plus the 10.4 m of 30 deg bank on every side (runway.obj, utils/art/gen_runway.py), the deck plane must clear the highest ground in it and the bank bottom must reach the lowest within the 6 m slab, and the ground budget is 4 m once the flat-deck floor is charged. Every row KEPT its location and contour heading -- inside one ~14.8 km texel the ground is one bilinear patch, so a 2 km strip along its contour holds -- and grades 0.44..1.00 m of ground; height_m rose to 0.5 or 1.0 m to clear the highest ground in the wider box. The banks are what let a wheel leave the deck without a kerb (#1261), and they relax the siting rule from a flatness guess to the slab band. On a mapped body the float quantization still bites: terrainHeight() answers a float at the body's radius (src/terragen.h) and at 6.371e6 m one float step IS 0.5 m, so a site's ground only ever comes in half-metre steps and the authored heights quantize the same way. The original 0.4 m survey budget -- which on Earth meant ZERO ground, and dropped Anchorage -- is history; the rows were sited under it and re-graded under the banked rule.\n\nheading_deg is a spin about local up from faceAlong's discrete axis pick, NOT a compass bearing: the same number points a different way at every longitude (src/vehicle.cpp:458; azimuthFromEast() in tests/test_buildings.cpp prints what a heading means as an angle from east). These rows carry the bearing the survey found flat rather than the field's real runway alignment, because on this map the real alignment is not a thing a strip can hold: the texel under a site is one tilted plane, so a 2000 m deck steps metres unless it lies along that plane's contour. Frankfurt's real alignment stepped 4.48 m of ground at 900 m where the shipped contour bearing stepped none (the 2 km rows now grade 0.44..1.00 m along their contours), and seven more rows moved the same way. Re-site them to their fields' real headings once #1279 gives Earth ground at airfield scale.",
   "world_buildings": [
     {
       "id": "heathrow",
@@ -8,9 +8,9 @@
       "body": "Earth",
       "lat_deg": 51.3726,
       "lon_deg": -0.4375,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 10.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -25,7 +25,7 @@
       "lon_deg": 2.612,
       "height_m": 0.5,
       "heading_deg": 130.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -38,9 +38,9 @@
       "body": "Earth",
       "lat_deg": 50.0184,
       "lon_deg": 8.5406,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 80.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -53,9 +53,9 @@
       "body": "Earth",
       "lat_deg": 52.2932,
       "lon_deg": 4.7536,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 170.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -70,7 +70,7 @@
       "lon_deg": 37.4137,
       "height_m": 0.5,
       "heading_deg": 30.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -85,7 +85,7 @@
       "lon_deg": 28.6829,
       "height_m": 0.5,
       "heading_deg": 160.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -100,7 +100,7 @@
       "lon_deg": 55.4253,
       "height_m": 0.5,
       "heading_deg": 160.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -113,9 +113,9 @@
       "body": "Earth",
       "lat_deg": 30.167,
       "lon_deg": 31.4896,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 40.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -128,9 +128,9 @@
       "body": "Earth",
       "lat_deg": -26.1541,
       "lon_deg": 28.2458,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 160.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -145,7 +145,7 @@
       "lon_deg": 77.0797,
       "height_m": 0.5,
       "heading_deg": 150.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -158,9 +158,9 @@
       "body": "Earth",
       "lat_deg": 19.0737,
       "lon_deg": 72.8754,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 0.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -173,9 +173,9 @@
       "body": "Earth",
       "lat_deg": 40.1551,
       "lon_deg": 116.6179,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 0.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -190,7 +190,7 @@
       "lon_deg": 140.4023,
       "height_m": 0.5,
       "heading_deg": 10.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -203,9 +203,9 @@
       "body": "Earth",
       "lat_deg": 1.3443,
       "lon_deg": 104.0045,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 80.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -218,9 +218,9 @@
       "body": "Earth",
       "lat_deg": -33.8732,
       "lon_deg": 151.1036,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 40.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -233,9 +233,9 @@
       "body": "Earth",
       "lat_deg": -37.6582,
       "lon_deg": 144.7629,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 40.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -248,9 +248,9 @@
       "body": "Earth",
       "lat_deg": 40.6251,
       "lon_deg": -73.7777,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 130.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -263,9 +263,9 @@
       "body": "Earth",
       "lat_deg": 41.9637,
       "lon_deg": -87.9061,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 0.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -280,7 +280,7 @@
       "lon_deg": -118.3607,
       "height_m": 0.5,
       "heading_deg": 130.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"
@@ -295,7 +295,7 @@
       "lon_deg": -46.4701,
       "height_m": 0.5,
       "heading_deg": 160.0,
-      "length_m": 900.0,
+      "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
         "RUNWAY"

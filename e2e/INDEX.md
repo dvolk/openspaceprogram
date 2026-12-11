@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 594 |
+| `invariant` | a behaviour or a player route the game must keep | 595 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **710** |
+| | **total** | **711** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (289)
+## flight (290)
 
 | case | kind | pins |
 |---|---|---|
@@ -259,7 +259,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1254-b-spaceplane-lands-gentle-upright.txt` | golden | A 4 t spaceplane that hops and rolls out stands upright on its sized springs, nose wheel clear of the deck, never bottomed out. |
 | `flight/1255-an-hsi-needle-past-its-scale-says-so.txt` | invariant | An HSI needle clamped past its full scale gets off-scale chevrons outside the deviation box on the side the bar is pinned to, logged as the outermost apex pixel (oslax=/osgly=) and the count (osln=/osgn=), while a needle inside its scale and a field with no bar at all report no mark. |
 | `flight/1258-drag-row-splits-its-torque-onto-the-hulls-axes.txt` | golden | The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against \|tau\| on every billed row, and on a downwind runway roll the yaw axis carries a 200 N m that \|tau\| hides inside a 1000 N m pitch bill. |
-| `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck while it is still inside the strip. |
+| `flight/1259-a-a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip.txt` | invariant | A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck below rotation speed. |
 | `flight/1260-ground-log-reads-the-forces-under-a-parked-hull.txt` | golden | A parked skiff's --ground-log rows carry its full weight across three tyres on a vertical normal, scrub nothing, and net no moment. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | invariant | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1265-a-an-undock-button-on-a-docking-port-takes-the-controls.txt` | invariant | Right-clicking the far port of a pre-docked pair and pressing its "Undock here" button splits that joint and switches control to the hull that owns the clicked port. |
@@ -326,6 +326,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1393-a-no-signed-zero-in-the-aero-panel.txt` | invariant | No row in the Game Debug window prints a rounded zero wearing a minus sign. |
 | `flight/1471-a-cut-hull-loses-its-rail.txt` | invariant | The orbital map drops a retired hull's cached rail and keeps every live hull's (#1471). |
 | `flight/1487-a-hard-impact-prints-flash-lines.txt` | invariant | A hull that hits terrain at hundreds of m/s prints per-part [flash] lines with the pre-solve closing speed, impulse and compound part. |
+| `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | invariant | A spaceplane coasting across the runway's deck edge rolls onto the bank without a ground step and rests on its wheels. |
 
 ## crew (43)
 

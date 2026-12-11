@@ -20,6 +20,14 @@ inline constexpr double kLatStiff   = 4000.0; // N per (m/s) of lateral slip
 inline constexpr double kBrakeGrip  = 0.8;    // brake friction coefficient
 inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
 
+/* Ray reach past full extension [m]. The ground can fall away faster than the
+   strut extends: a banked deck edge (#1496) drops tan(30 deg) per metre crossed,
+   so at 13 m/s of cross-track it falls 0.37 m in one 0.05 s step. At the old 0.2 m
+   slop the ray missed the bank and the analytic fall-through dropped the wheel
+   ~1.7 m; 1.0 m holds the surface to ~30 m/s of cross-track. Past R+T the spring
+   clamps to zero force, so the longer ray only keeps CONTACT, never adds load. */
+inline constexpr double kGroundRaySlop = 1.0;
+
 /* Bump stop (#1254): travel is the END OF THE FREE STROKE; past kStopStart x travel
    a quadratic buffer ramps in (never kicks), solid by kStopMax x travel. EXPLICIT
    force held a whole substep: the band's rate must stay inside h < 2/omega. */

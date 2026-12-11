@@ -376,9 +376,15 @@ together, don't fix one in isolation:
   change hull handling). `terrainMargin()` is the knob; default 0.
 - **Camera vs ground**: #916 (nothing keeps the orbit camera out of the
   ground), #917 (camera re-measures ground height every frame).
-- **Runway grading**: #1261 (an invisible kerb at the strip edge), #1278
-  (flatness: the test guesses, the gear says 0.4 m). Survey side:
-  docs/survey.md.
+- **Runway grading**: #1496 banked the deck (2000 x 60 m on a 6 m slab, 30 deg
+  shoulders reaching 10.4 m past the deck) so a wheel leaves onto a buried
+  ramp, not the invisible kerb #1261 measured (a 0.777 m ground step in one
+  0.05 s tick); `wheel::kGroundRaySlop` (1.0 m) keeps the ground ray on the
+  falling-away bank at speed, where the old 0.2 m slop missed it and the
+  analytic fall-through dropped the wheel ~1.7 m. The siting rule is now the
+  slab band over deck+bank, not a flatness guess (#1278). #1262's
+  scheduling-dependent surface answer at the edge remains, but the step is
+  gone (e2e flight/1496-a). Survey side: docs/survey.md.
 - **Terrain-aware flight**: #614 (the ascent autopilot accepts and flies an
   ask that is inside the body's terrain).
 

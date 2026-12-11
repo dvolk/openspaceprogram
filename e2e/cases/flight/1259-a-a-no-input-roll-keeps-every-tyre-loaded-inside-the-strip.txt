@@ -1,15 +1,19 @@
 # A WHEEL SHOULD NOT GO SLACK MID-STRIP (#1259, with #1258). #1259: a parked hull used ~70% of
 # its strut travel standing up, so a couple of degrees of lean hung a corner in the air; #1254
 # restored wheel_travel to 0.4 and the parked half closed (1158-b pins half the stroke as
-# droop). This pins what stayed open -- the droop while ROLLING: brakes released (O at 0.5 s),
-# throttle held (T) 4 s, nothing else; inside the window all three tyres keep load (comp
-# 0.0050..0.1120 of 0.400, worst face +0.288 m up) while hs reaches 33.4 and |roll| peaks at
-# 2.89 deg. It DOES go slack outside the strip: past t=14.15 the right main drives off the slab
-# end onto terrain ~0.78 m lower (#1261's invisible kerb -- its contact arm reaches the edge
-# before the COM does). The window stops at 12.5 on purpose: past ~14 s the surface answer is
-# scheduling-dependent (1262) -- the invariant is promised, the slack timing is not pinned.
+# droop). This pins the rolling half: brakes released (O at 0.5 s), throttle held (T) 4 s,
+# nothing else. At the #1496 KSC runway (east-west, into the zonal wind) the skiff rolls
+# straight -- cross-track stays under 0.01 m -- and all three tyres keep load (comp
+# 0.021..0.101 of 0.400, worst face +0.299 m up) while hs reaches 21.2.
+# THE WINDOW EXPIRES AT ROTATION, NOT AT A KERB: the old 12.5 s window ended where the hull
+# drifted to the bare slab's +-15 m edge (#1261). The banked deck (#1496) removed that kerb
+# (1496-a pins the ramp), but the stick-free airframe still pitches up ~3.6 deg and rotates
+# the mains off the deck at ~4.2 s / 28 m/s -- the pre-existing #1136/#1290 aero family, not
+# a strut or deck fault. So the invariant is promised below rotation: 2.0..3.5 s, where the
+# worst comp is 0.021, 4x the 0.005 a slack would read. Past ~4 s the aero family owns the
+# hull and this case deliberately says nothing about it.
 NAME a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip
-CLAIM A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck while it is still inside the strip.
+CLAIM A geared hull rolling down the runway with no flight-control input keeps all three tyres on the deck below rotation speed.
 KIND invariant
 ARGS --time-accel 1 --sim-steps 900 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --info-log --mass-log --no-paint --orbit-interval 0.05
@@ -20,37 +24,29 @@ EXPECT [surfinfo]
 FORBID error:
 CHECK len(leglog) >= 200
 CHECK len(surf) >= 200
-# The window guards, not the run length: 633 leglog / 211 surf rows fall inside 2.0..12.5, so an
-# empty window would make every filtered CHECK pass (the runner records that as a NOTE that
-# cannot redden).
-CHECK len([r for r in leglog if 2.0 <= r["t"] <= 12.5]) >= 600
-CHECK len([s for s in surf if 2.0 <= s["t"] <= 12.5]) >= 200
-# The mass the roll's cross-track rate was measured against (1158-b pins the same hull at rest).
+# Window guards: ~93 leglog / ~30 surf rows fall inside 2.0..3.5, so an empty window would
+# make every filtered CHECK pass vacuously.
+CHECK len([r for r in leglog if 2.0 <= r["t"] <= 3.5]) >= 80
+CHECK len([s for s in surf if 2.0 <= s["t"] <= 3.5]) >= 25
+# The mass the roll was measured against (1158-b pins the same hull at rest).
 CHECK mass[0]["ship"] == "skiffgear" and abs(mass[0]["mass"] - 658.11) < 1.0
-# It is really rolling and really drifting (1258's premise) -- without this the window could be
-# vacuously straight.
-CHECK max(s["hs"] for s in surf if 2.0 <= s["t"] <= 12.5) > 24.0
-CHECK min(s["hdg"] for s in surf if 2.0 <= s["t"] <= 12.5) < 81.0
-# THE PREMISE: the window is inside the strip, which makes the invariant below mean anything.
-# Cross-track projected onto the deck's short axis (heading 5 deg): worst measured 10.59 m at
-# t=12.5 against a kerb at +-15 m, walking outward ~1 m/s -- which is why the invariant has an
-# expiry date and this line is what says when it expires.
-CHECK all(abs(10432.2*(s["lat"] - 0.34377) - 912.7*(s["lon"] - 270.03819)) < 12.0 for s in surf if 2.0 <= s["t"] <= 12.5)
-CHECK max(abs(10432.2*(s["lat"] - 0.34377) - 912.7*(s["lon"] - 270.03819)) for s in surf if 2.0 <= s["t"] <= 12.5) > 8.0
+# It is really rolling -- without this the window could be vacuously straight.
+CHECK max(s["hs"] for s in surf if 2.0 <= s["t"] <= 3.5) > 15.0
+# THE PREMISE: the window is on the deck. Cross-track is the north offset from the site
+# (deck long axis east-west, heading_deg 90 reads 0 deg from east), 10471.98 m/deg; the
+# stick-free roll into the wind stays on the centreline (measured 0.0005 m).
+CHECK all(abs(10471.98*(s["lat"] + 0.9167)) < 2.0 for s in surf if 2.0 <= s["t"] <= 3.5)
 # THE INVARIANT: comp 0 means the tyre stopped pulling and the hull is balanced on two wheels --
-# how #1259 describes the run away. Worst measured mid-strip row is 0.0050 (uid 24, right main):
-# deliberately a fraction of a real slack, not a comfortable margin.
-CHECK all(r["comp"] > 0.0 for r in leglog if 2.0 <= r["t"] <= 12.5)
-# ... and droop, not just contact: worst measured face +0.2880. #1259's body records the same
-# roll on the short 0.15 travel putting a main at gap 0.164..0.184 with comp 0.000; a hull that
-# drifted back there reddens on this line instead of only looking odd in a screenshot.
-CHECK min(r["gap"] for r in leglog if 2.0 <= r["t"] <= 12.5) > 0.25
+# how #1259 describes the run away. Worst measured mid-strip row is 0.021 (a main).
+CHECK all(r["comp"] > 0.0 for r in leglog if 2.0 <= r["t"] <= 3.5)
+# ... and droop, not just contact: worst measured face +0.299. #1259's body records the same
+# roll on the short 0.15 travel putting a main at gap 0.164..0.184 with comp 0.000.
+CHECK min(r["gap"] for r in leglog if 2.0 <= r["t"] <= 3.5) > 0.25
 # Not bottoming out -- "mid-stroke", not "pressed against the stop". The t >= 2.0 floor is
 # load-bearing: the spawn transient at t=0.05 reads comp 0.344.
-CHECK max(r["comp"] for r in leglog if 2.0 <= r["t"] <= 12.5) < 0.20
-# The bank inside the strip is small (worst measured 2.89 deg) -- 3 deg of lean costs this strut
-# far less than half its stroke.
-CHECK all(abs(s["roll"]) < 3.5 for s in surf if 2.0 <= s["t"] <= 12.5)
+CHECK max(r["comp"] for r in leglog if 2.0 <= r["t"] <= 3.5) < 0.20
+# The bank inside the strip is tiny below rotation (worst measured 0.004 deg).
+CHECK all(abs(s["roll"]) < 1.0 for s in surf if 2.0 <= s["t"] <= 3.5)
 # Three wheels, all gear, all logged -- guards against a parse that silently drops a corner.
 CHECK len(set(r["uid"] for r in leglog)) >= 3
 CHECK all(r["kind"] == "gear" for r in leglog)

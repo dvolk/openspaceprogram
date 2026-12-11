@@ -2,8 +2,8 @@
 
 A test-CLI mode, not shipped gameplay: it screens a body for where a runway
 strip can go, using the same rule `check_pad_grounding` asks of a shipped
-site. It replaced the throwaway `tmp/runway_probe.cpp` that sited ksc_runway
-(#1261 quotes its 0.56 m).
+site. It replaced the throwaway `tmp/runway_probe.cpp` that sited the original
+ksc_runway; #1496 re-sited ksc under the banked rule (1.94 m of ground).
 
 ## Usage
 
@@ -27,11 +27,18 @@ build/<arch>/tests/test_buildings --survey BODY
 
 ## The rule it screens with
 
-The deck must not step more than the strip budget from one end of its
-footprint to the other, standing dry, on a cross-slope a wheel can roll. So
-this screens with that rule rather than a copy of it, and reads the terrain
-through the loaded body -- procedural noise or a mapped body's heightmap,
-straight from res/systems.
+The footprint is the deck PLUS its banks (#1496: runway.obj is a 2000 x 60 m
+deck on a 6 m slab banked out at 30 deg, so the banks reach 10.4 m past the
+deck on every side; `--size` names the flat deck and the reach is added).
+The deck plane must clear the highest ground in that footprint, the bank
+bottom must reach the lowest within the 6 m slab, and the ground's share of
+the deck-to-ground step must stay inside the budget (4 m) once the flat-deck
+floor is charged. The banks bury the relief a wheel would otherwise meet as
+a kerb at the deck edge (#1261), so the budget bounds how tall a causeway the
+deck stands on -- not a step. Standing dry (5 m above sea). So this screens
+with that rule rather than a copy of it, and reads the terrain through the
+loaded body -- procedural noise or a mapped body's heightmap, straight from
+res/systems.
 
 ## Lattices and measured timings (2026-12)
 
@@ -41,11 +48,19 @@ through the same call, so what is printed is what the check would measure.
 `--near` is the mode that picks a site; without it the whole body is swept
 at 2 deg over 85 rows -- 15300 lattice points, 183600 placements (az 15 deg):
 
+Measured under the #1496 banked box (2000 x 60 m deck + 10.4 m of bank):
+
 | Body  | Sweep (1 core) | Sweep (8) | Re-grade (1 core) | Re-grade (8) |
 |-------|----------------|-----------|-------------------|--------------|
-| Kerbin| 1.87 s         | 0.28 s (#1339) | 1.10 s       | 0.14 s (#1344) |
-| Duna  | 16.7 s         | 2.8 s     | 70.3 s            | 10.5 s       |
+| Kerbin| 13.3 s         | 2.6 s     | 9.1 s             | 1.4 s        |
+| Duna  | --             | 25.6 s    | --                | 120.6 s      |
 
-On a mapped body the 2 m re-grade is the bigger half. A body carried by
-several shipped files is a separate world each time, but `terrainSignature()`
-skips the resweep when its terrain is byte-identical.
+Duna ships no strips; it is the mapped-body pricing example, and its 1-core
+cells were not re-measured under the banked box (scale from the 8-job pass).
+The banked footprint asks ~4.5x the samples of the old 900 x 30 plot (2030 vs
+455 on the 10 m screen, 41451 vs 7212 on the 2 m re-grade), but the relaxed
+budget lets far more candidates through to re-grade: a whole-body Kerbin sweep
+offers 166 where the old 0.4 m rule offered 15. On a mapped body the 2 m
+re-grade is the bigger half. A body carried by several shipped files is a
+separate world each time, but `terrainSignature()` skips the resweep when its
+terrain is byte-identical.

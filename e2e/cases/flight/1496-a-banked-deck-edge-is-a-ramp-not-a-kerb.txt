@@ -1,0 +1,39 @@
+# THE DECK EDGE IS A RAMP (#1496, closes the kerb half of #1261). The runway mesh is a
+# frustum: 2000x60 m deck, 30 deg banks 6 m deep. A spaceplane rolls to ~10 m/s, three short
+# yaw taps (a held steer rolls the high-CG hull -- pre-existing) set ~14 deg of drift, and it
+# coasts across the +-30 m deck edge onto the bank. The kerb guard is gap CONTINUITY: the old
+# bare slab dropped the ground answer 0.777 m in one 0.05 s step at the outline (#1261); the
+# bank's worst measured step is 0.055 m, so 0.15 m reddens on a returned kerb with 3x margin.
+# wheel.h kGroundRaySlop (1.0 m) is what keeps the ray on the falling-away bank at speed; at
+# the old 0.2 m the ray missed and the analytic fall-through dropped the wheel ~1.7 m.
+# Blind spots: the hull's own roll dynamics on a 30 deg slope still lift a wheel briefly at
+# the crossing (pre-existing aero/steer family, #1136/#1290) -- this pins the SURFACE step,
+# not load through the transient; and it rests on the bank at ~29 deg roll, which is the
+# authored slope, not a tip. The steer taps are timing-tuned; a steer-authority change moves
+# the crossing, not the guard.
+NAME banked-deck-edge-is-a-ramp-not-a-kerb
+CLAIM A spaceplane coasting across the runway's deck edge rolls onto the bank without a ground step and rests on its wheels.
+KIND invariant
+ARGS --time-accel 1 --sim-steps 1750 --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
+ARGS --leg-log --info-log --no-paint --orbit-interval 0.05
+ARGS --sim-press 500,0,O --sim-press 1000,400,T
+ARGS --sim-press 2000,300,A --sim-press 3500,300,A --sim-press 5000,300,A
+ARGS --sim-press 27000,0,O
+LIMIT 40
+EXPECT [leglog]
+EXPECT [surfinfo]
+FORBID error:
+CHECK len(leglog) >= 500
+CHECK len(surf) >= 200
+# It really rolled and really left the deck: cross-track is the north offset from the site
+# (deck long axis is east-west, heading_deg 90 reads 0 deg from east), 10471.98 m/deg.
+CHECK max(s["hs"] for s in surf) > 8.0
+CHECK max(10471.98*(s["lat"] + 0.9167) for s in surf) > 31.0
+# Loaded on the deck before the crossing (the steer transients settle by t=6).
+CHECK all(r["comp"] > 0.0 for r in leglog if 6.0 < r["t"] < 24.0)
+# THE KERB GUARD: no single-step gap jump over 0.15 m anywhere after the taps, per wheel.
+# Consecutive same-uid rows are one 0.05 s step apart; gap=air rows (None) are skipped.
+CHECK (lambda rs: max((abs(b["gap"] - a["gap"]) for uid in set(r["uid"] for r in rs) for a, b in zip(sorted([r for r in rs if r["uid"] == uid and r["gap"] is not None and r["t"] > 6.0], key=lambda r: r["t"]), sorted([r for r in rs if r["uid"] == uid and r["gap"] is not None and r["t"] > 6.0], key=lambda r: r["t"])[1:]) if b["t"] - a["t"] < 0.06), default=0.0) < 0.15)(leglog)
+# Rests on the bank on its wheels, tilted to the authored slope (measured 28.5 deg of 30).
+CHECK all(r["comp"] > 0.0 for r in leglog if r["t"] > 28.5)
+CHECK last(surf)["roll"] > 20.0
