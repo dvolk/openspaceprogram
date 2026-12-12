@@ -27,7 +27,9 @@ ARGS --ui-type 3000,"Save/Load/##filter",save_eva_ground
 ARGS --ui-click 3800,"save_eva_ground"
 ARGS --ui-click 4000,"Save/Load/Load##saveload"
 ARGS --sim-press 4300,0,PERIOD
-EXPECT Loaded game from e2e/fixtures/save_eva_ground (active: kerbal)
+# Fixture re-recorded 2026-12-12 at the current pad (cfec9a83); the default
+# kerbal name is 'Ash', so the load witness quotes that.
+EXPECT Loaded game from e2e/fixtures/save_eva_ground (active: Ash)
 EXPECT [toast] Loaded fixtures/save_eva_ground
 FORBID error:
 FORBID FAILED
