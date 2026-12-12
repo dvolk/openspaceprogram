@@ -1,11 +1,12 @@
 NAME vab-view-live
 CLAIM The VAB's state pass takes a ship snapshot without terrain LOD.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --time-accel 5 --timeout 10.4 --frame-cap 60
 ARGS --startship racer,res/ships/racer.json,Kerbin,rot-orbit
 ARGS --info-log --orbit-interval 1
 # Reached the way a player reaches the editor: the boot's start ship is already a game, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

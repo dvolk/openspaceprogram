@@ -1,6 +1,7 @@
 NAME vab-part-window-placement
 CLAIM A part's window moves the part, at the step it says, and leaves its neighbours alone.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 # #1047's first slice: the part window (right-click a part) writes a displacement
 # and the pose is re-solved. Two rows say what happened -- "in <parent>: gap /
 # shift / step" is what the builder asked for, in which frame, and "on the ship"
@@ -34,7 +35,7 @@ KIND invariant
 # where --ui-focus rightly refuses.
 ARGS --width 1920 --height 1080 --timeout 18
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start,
-# then the 4 key. Game Debug puts this def in the Load picker.
+# then the 4 key (WRITE-bound above: #1507 ships the Go* slots unbound). Game Debug puts this def in the Load picker.
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

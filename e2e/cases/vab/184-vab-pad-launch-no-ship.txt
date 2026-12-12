@@ -15,11 +15,12 @@
 NAME vab-pad-launch-no-ship
 CLAIM A pad launch from a shipless VAB survives the first frame.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --system res/systems/solar_system.json --timeout 17
 ARGS --info-log --orbit-interval 1
 ARGS --ui-click 12000,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

@@ -18,6 +18,7 @@
 #include "orbit.h"
 #include "part.h"
 #include "physics.h"   // debug_draw
+#include "scene.h"     // sceneIs: the surface-mode hub owns its pitch stops (#1510)
 #include "shader.h"
 #include "skybox.h"
 #include "surfmap.h"   // surfmapCompute (the M key's surface map)
@@ -595,9 +596,16 @@ void refreshWorld(Game &g) {
             focusPole = pole;
             /* The pitch band, both ways: over a whole globe the pole is something to
                look AT, not somewhere to stand, so a drag stays near the equatorial
-               plane (#1301); ±20 deg reaches mid-latitude weather without the pole. */
-            camera->downLimit = Camera::kBackdropPitchBand;
-            camera->upLimit = Camera::kBackdropPitchBand;
+               plane (#1301); ±20 deg reaches mid-latitude weather without the pole.
+               The surface-mode hub owns its stops (scene.cpp): the band would clamp
+               its overlook pitch here, before the hub's own re-anchor runs. */
+            if(sceneIs(g, SceneId::SpaceCenter) && b->surface.hub_camera.surface) {
+                camera->downLimit = 0.0;
+                camera->upLimit = Camera::kPitchLimit;
+            } else {
+                camera->downLimit = Camera::kBackdropPitchBand;
+                camera->upLimit = Camera::kBackdropPitchBand;
+            }
         }
     }
 

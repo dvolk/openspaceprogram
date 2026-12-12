@@ -10,6 +10,7 @@
 NAME small-ladders-click-place
 CLAIM A 0.5 m ladder armed from the palette surface-places on a tank click and launches with the ship.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 12 --frame-cap 30
 ARGS --startship racer,res/ships/racer.json,Kerbin,rot-orbit
 ARGS --sim-press 1000,0,4

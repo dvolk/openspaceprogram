@@ -21,9 +21,10 @@
 NAME vab-link-parent
 CLAIM A part parented to a fuel link is refused by the parser.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 11
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start,
-# then the 4 key. Game Debug's dev-vehicles switch is what puts this def in the
+# then the 4 key (WRITE-bound above: #1507 ships the Go* slots unbound). Game Debug's dev-vehicles switch is what puts this def in the
 # Load picker at all -- it lives in e2e/vehicles, not res/ships.
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"

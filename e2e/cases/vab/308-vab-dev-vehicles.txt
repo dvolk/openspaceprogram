@@ -5,6 +5,7 @@
 NAME vab-dev-vehicles
 CLAIM Dev vehicles appear in the Load picker, below the fold until scrolled.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 15.5
 ARGS --ui-click 5000,"VAB TopBar/##vabload"
 # The popup window is named after the combo id --ui-list reports. transporter
@@ -14,7 +15,7 @@ ARGS --ui-scroll 5600,"##Combo_00",-20
 ARGS --ui-click 6300,"##Combo_00/transporter"
 ARGS --ui-click 6900,"VAB TopBar/Load"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what the palette and
 # the dev roster need. Every scripted event here is shifted +3500ms
 # because the editor opens at 2.6s, not at boot.

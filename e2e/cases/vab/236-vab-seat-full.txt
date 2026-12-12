@@ -13,6 +13,7 @@
 NAME vab-seat-full
 CLAIM Seats filled out of pad order land where the player put them.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --kerbals e2e/fixtures/three_kerbals.json
 ARGS --time-accel 1 --timeout 15.5 --frame-cap 30
 ARGS --ui-click 4500,"Capsule (3m)##capsule_r1.5h3"
@@ -35,7 +36,7 @@ ARGS --ui-click 9500,"##Combo_00/Cyd  (seated)"
 ARGS --ui-click 10000,"##Combo_00/Empty"
 ARGS --ui-click 10500,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what the palette and
 # the dev roster need. Every scripted event here is shifted +3500ms
 # because the editor opens at 2.6s, not at boot.

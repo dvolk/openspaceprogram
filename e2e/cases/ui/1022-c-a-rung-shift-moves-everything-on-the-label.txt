@@ -19,6 +19,7 @@
 NAME a-rung-shift-moves-everything-on-the-label-and-one-undo-takes-the-rung-back
 CLAIM The ladder's rung buttons step every part carrying a label by one (no-op at the floor), and Undo takes the whole rung back as one edit.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

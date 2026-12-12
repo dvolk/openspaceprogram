@@ -8,6 +8,7 @@
 NAME ladder-click-places
 CLAIM A ladder armed from the palette surface-places on a tank click and launches with the ship.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 12 --frame-cap 30
 # In orbit, not on the pad: the picker lists it either way, and the LAUNCH
 # pad must be free (a pad-occupied startship refuses the launch).

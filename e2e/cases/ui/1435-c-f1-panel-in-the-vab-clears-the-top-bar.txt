@@ -13,6 +13,7 @@
 NAME f1-panel-in-the-vab-clears-the-top-bar
 CLAIM With Game Debug open in the VAB, its rows start below the VAB top bar's rows.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1920 --height 1080 --timeout 9
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"

@@ -1,0 +1,18 @@
+# The surface-mode hub turntable is steerable and its state persists (#1510):
+# the per-frame re-anchor moves only the frame, never yaw/pitch/distance/pan.
+# The drag lands right of the centered menu (over it, WantCaptureMouse eats
+# the RMB). lo < -1 proves the hub's own stops, not the body band's +/-0.35.
+# Blind to: wheel/MMB (same orbit input path, unexercised here) and ground-lock
+# (verified by hand with --hub-cam-dump under warp, not pinned by this bed).
+NAME hub-surface-cam-steerable
+CLAIM The surface-mode hub accepts an RMB drag and keeps the dragged angle.
+KIND invariant
+ARGS --timeout 8 --cam-log --orbit-interval 1
+ARGS --ui-click 400,"Title Menu/New Game" --ui-click 1200,"New Game/Start"
+ARGS --sim-mouse 3000,600,1400,500,RMB
+EXPECT [spacecenter] entered
+CHECK last(cam)["dist"] < 10000
+CHECK any(c["lo"] < -1.0 for c in cam)
+CHECK abs(last(cam)["yaw"] - cam[-2]["yaw"]) < 1e-9
+CHECK abs(last(cam)["yaw"] - cam[0]["yaw"]) > 0.5
+FORBID error:

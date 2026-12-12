@@ -4,10 +4,11 @@
 NAME ui-focus-unknown-part
 CLAIM --ui-focus says an unknown part is unknown rather than clicking empty space.
 KIND harness
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1920 --height 1080 --timeout 12 --frame-cap 25
 ARGS --ui-focus 8500,no_such_part
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

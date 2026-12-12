@@ -13,11 +13,11 @@ KIND invariant
 #   A STRIP WITH NO FUNNEL. The launch pad is a landing site like the runway is -- the TARGET
 # window offers it in the same combo, the map marks it, a hull can be recovered to it -- but it
 # carries no RUNWAY flag, so it authors no 3 deg glidescope. The gates hang off that flag, not
-# off "the player pointed at something landable": the hull is 2.7 km from the pad, which is a
+# off "the player pointed at something landable": the hull is 0.4 km from the pad, which is a
 # perfectly good distance and a perfectly good rung, and laying ten squares there would be
 # inventing an approach path for a patch of tarmac.
 #   The three states also cover both arms of the row's along= field in one run: dashed before
-# anything was picked, a real 0.0 m over the deck, a real ~2700 m against the pad. The dash is
+# anything was picked, a real 0.0 m over the deck, a real ~360 m against the pad. The dash is
 # not decorative -- num() reads it as None precisely so a CHECK cannot be satisfied by a
 # placeholder that used to look like a measurement, and a printer that swapped the dash for 0.0
 # would make every along= CHECK elsewhere agree with a hull that has no distance to a deck.
@@ -47,8 +47,8 @@ CHECK all(abs(r["along"]) < 1.0 for r in gatehud if r["site"] == "KSC runway")
 # laid, because the site authors no funnel. A ladder keyed on "a landing site is selected"
 # rather than on the flag grows gates here. Measured from the PAD's own reference point, which
 # is its centre -- a pad authors no length_m, so its ruler has no half-span to start inside --
-# and along the pad's own axis, which is not the line between the two sites: this reads 600 m,
-# not the ~2.7 km between the pad and the runway.
+# and along the pad's own axis, which is not the line between the two sites: this reads 321.5 m,
+# not the ~360 m between the pad and the runway.
 CHECK sum(1 for r in gatehud if r["site"] == "Main space port") >= 2
 CHECK all(r["why"] == "measured" and r["funnel"] == "none" for r in gatehud if r["site"] == "Main space port")
 CHECK all(r["along"] is not None and r["along"] > 100.0 for r in gatehud if r["site"] == "Main space port")

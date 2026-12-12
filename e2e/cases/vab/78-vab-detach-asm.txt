@@ -14,13 +14,14 @@
 NAME vab-detach-asm
 CLAIM Detaching a subtree root stashes it and launches only what remains.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1920 --height 1080 --timeout 15
 ARGS --ui-focus 8500,dec_1
 ARGS --sim-mouse 8600,0,CUR,CUR,LMB
 ARGS --ui-click 9500,"VAB/Detach subtree"
 ARGS --ui-click 11000,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

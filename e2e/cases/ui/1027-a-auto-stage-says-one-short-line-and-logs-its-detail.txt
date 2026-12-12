@@ -30,6 +30,7 @@
 NAME auto-stage-says-one-short-line-and-logs-its-detail
 CLAIM Auto-stage toasts one short line per outcome and logs its technical detail instead of painting it.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

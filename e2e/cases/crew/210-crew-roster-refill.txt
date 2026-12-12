@@ -8,6 +8,7 @@
 NAME crew-roster-refill
 CLAIM Recovering a ship returns its crew to the pad and the next launch can re-seat them.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --kerbals e2e/fixtures/tiny_kerbals.json --time-accel 1 --timeout 19.4 --frame-cap 30
 ARGS --startship racer,res/ships/racer.json,Kerbin,rot-orbit
 ARGS --recover-anywhere
@@ -19,7 +20,7 @@ ARGS --ui-click 7700,"Game Menu/Recover Vessel"
 ARGS --ui-click 10400,"Game Menu/VAB"
 ARGS --ui-click 12900,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: the boot's start ship is already a game, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

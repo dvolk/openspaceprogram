@@ -9,6 +9,7 @@
 NAME staging-checker-flags-the-vabs-own-build
 CLAIM The staging checker runs on the VAB build and names the same two faults there.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

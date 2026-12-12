@@ -17,6 +17,7 @@
 NAME a-step-button-moves-a-part-one-rung-and-one-undo-takes-the-run-back
 CLAIM A Staging-window step button moves one part exactly one label, and Undo takes a run of steps back as one edit.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

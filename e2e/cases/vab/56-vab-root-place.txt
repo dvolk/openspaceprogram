@@ -1,6 +1,7 @@
 NAME vab-root-place
 CLAIM Clicking the palette then the 3D area roots a part in an empty build.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 # The palette row is what arms a part, so clicking it replaces --vab-arm. The path is
 # a bare label on purpose: the palette rows live in a child frame whose registered name
 # carries an id hash ("Palette/palette_parts_7CAC8B23"), while the "##capsule" suffix is
@@ -9,7 +10,7 @@ ARGS --timeout 11.5
 ARGS --ui-click 4300,"Capsule (2m)##capsule"
 ARGS --sim-mouse 5000,0,960,540,LMB --ui-click 6000,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what the palette and
 # the dev roster need. Every scripted event here is shifted +3500ms
 # because the editor opens at 2.6s, not at boot.

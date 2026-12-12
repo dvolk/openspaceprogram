@@ -23,6 +23,7 @@
 NAME undo-takes-a-bulk-renumber-back
 CLAIM The Staging window's Undo button reverses an auto-stage, label for label.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

@@ -6,6 +6,7 @@
 NAME crew-pool-badpart
 CLAIM A crew-pool entry naming a non-person is refused and the running cast survives.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 SEED e2e/fixtures/save_crew_pool_badpart saves/20260101_000000-reload/save1
 ARGS --kerbals e2e/fixtures/three_kerbals.json --time-accel 1 --timeout 21.4 --frame-cap 30
 ARGS --startship racer,res/ships/racer.json,Kerbin,rot-orbit
@@ -22,7 +23,7 @@ ARGS --ui-click 9600,"Save/Load/Load##saveload"
 ARGS --ui-click 10200,"Save/Load/Close##saveload"
 ARGS --ui-click 10900,"Game Menu/VAB" --ui-click 13400,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: the boot's start ship is already a game, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

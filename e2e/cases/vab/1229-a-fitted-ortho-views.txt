@@ -16,6 +16,7 @@
 NAME fitted-ortho-views
 CLAIM Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 12 --frame-cap 30 --width 1920 --height 1080
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,flying-cruise
 ARGS --sim-press 1000,0,4

@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 596 |
+| `invariant` | a behaviour or a player route the game must keep | 597 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **712** |
+| | **total** | **713** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -538,7 +538,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (99)
+## ui (100)
 
 | case | kind | pins |
 |---|---|---|
@@ -641,6 +641,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1435-b-f1-panel-opened-at-the-hub-re-slots-in-flight.txt` | invariant | Opening Game Debug at the hub and returning to flight moves its rows off the top strip. |
 | `ui/1435-c-f1-panel-in-the-vab-clears-the-top-bar.txt` | invariant | With Game Debug open in the VAB, its rows start below the VAB top bar's rows. |
 | `ui/1507-digits-free-by-default.txt` | invariant | Number keys 1-4 do not jump scenes out of the box. |
+| `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 
 ## render (110)
 

@@ -1,6 +1,7 @@
 NAME cylinder-capsule-root-place
 CLAIM The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 # The two 2 m capsules share radius, height and family, so the VAB row is the only
 # place a player can tell them apart: a palette click that lands on the cone instead
 # of the tube builds the wrong hull silently. The mass row is what says the MESH came

@@ -21,6 +21,7 @@
 NAME vab-part-window-resources
 CLAIM A tank's part window reports the resources it carries.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --kerbals e2e/fixtures/three_kerbals.json
 ARGS --width 1920 --height 1080 --time-accel 1 --timeout 17 --frame-cap 30
 ARGS --ui-focus 9000,tank_r1.5h3_2
@@ -30,7 +31,7 @@ ARGS --ui-focus 10000,capsule_1
 ARGS --sim-mouse 10100,0,CUR,CUR,RMB
 ARGS --ui-list 10600
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

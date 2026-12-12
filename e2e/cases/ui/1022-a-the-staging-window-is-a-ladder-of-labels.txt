@@ -21,6 +21,7 @@
 NAME the-staging-window-is-a-ladder-of-labels
 CLAIM The Staging window lists the labels the build carries in rocket order and the parts that answer at each, and the cost table is its own window.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

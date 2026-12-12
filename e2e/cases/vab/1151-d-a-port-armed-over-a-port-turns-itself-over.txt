@@ -1,6 +1,7 @@
 NAME a-port-armed-over-a-port-turns-itself-over
 CLAIM A click aimed at a stack node puts the armed part on that node, and a docking port armed over another port takes the other end on its own until Z says otherwise.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 # #1151's auto rule, reached at last by #1245's node aim. The rule lives in the NODE
 # branch of vabUpdateHover, which only runs when pickVabNode finds the cursor within
 # kVabNodePickPx of a node marker. A port's stack nodes sit 0.125 m off its own origin,

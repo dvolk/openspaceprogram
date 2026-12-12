@@ -45,6 +45,7 @@
 NAME scrolled-out-palette-row-is-not-drawn
 CLAIM A palette row scrolled out of view reports not found rather than clicking a stranger, and --ui-scroll makes it clickable.
 KIND harness
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 9 --frame-cap 30
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --sim-press 1000,0,4

@@ -1,7 +1,7 @@
 # The same dump on the other source: the VAB build rather than a shipped file. This is
 # the shape the staging editor (#1012-#1014) will need -- a way to watch what a bulk
 # renumber did without reading a widget -- so the format is pinned here before that work
-# starts, on the path a player actually reaches: New Game, the 4 key, filter the roster,
+# starts, on the path a player actually reaches: New Game, the 4 key (WRITE-bound, #1507), filter the roster,
 # Load the def, dump.
 #
 # Both sources print the same seven rows for the same ship, which is the point: an
@@ -14,6 +14,7 @@
 NAME stage-dump-of-the-vab-build
 CLAIM --stage-dump reads the VAB build and agrees with the shipped file it loaded.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

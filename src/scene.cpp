@@ -2,6 +2,8 @@
 
 #include "scene.h"
 
+#include <algorithm>   // clamp (the hub's pan extraction)
+#include <cmath>       // atan2 / asin
 #include <cstdio>
 
 #include "buildings.h" // find_launch_site (the hub's overlook target, #1509)
@@ -67,46 +69,63 @@ void titleDrawUi(Game &g) {
     drawSaveLoad(g);
 }
 
-/* The hub's surface pose in the body's ROTATING frame (#1509), so it is glued
-   to the ground through spin and warp. Authored hub_camera pieces override the
-   default overlook (4 km up, 5 km south of the default launch site) one by one. */
-void hubSurfacePoseRot(Game &g, glm::dvec3 &pos, glm::dvec3 &fwd, glm::dvec3 &up) {
+/* The hub's surface framing in the body's ROTATING frame (#1509), glued to the
+   ground through spin and warp. Authored hub_camera pieces override the default
+   overlook (4 km up, 5 km south of the default launch site) one by one. */
+void hubSurfaceFramingRot(Game &g, glm::dvec3 &anchor, glm::dvec3 &pos,
+                          glm::dvec3 &fwd, glm::dvec3 &up) {
     const Surface::HubCamView &hc = g.home->surface.hub_camera;
     StaticBuilding *site = find_launch_site(g.home, "");
-    glm::dvec3 target(0.0), up0(0.0, 0.0, 1.0);
+    glm::dvec3 up0(0.0, 0.0, 1.0);
+    anchor = up0 * (g.home->radius + 1000.0);   // siteless world: a pole overlook
     if(site != nullptr) {
-        target = site->origin();
+        anchor = site->origin();
         up0 = glm::normalize(site->dir);
     }
+    up = hc.has_up ? glm::normalize(hc.up) : up0;
     Frame *rot = g.home->frame->getRotFrame();
     const glm::dvec3 pole = glm::normalize(g.home->frame->spinAxisRelTo(rot));
-    glm::dvec3 east = glm::cross(pole, up0);
-    if(glm::length(east) < 1e-6) { east = glm::cross(glm::dvec3(1, 0, 0), up0); }
+    glm::dvec3 east = glm::cross(pole, up);
+    if(glm::length(east) < 1e-6) { east = glm::cross(glm::dvec3(1, 0, 0), up); }
     east = glm::normalize(east);
-    const glm::dvec3 north = glm::normalize(glm::cross(up0, east));
-    pos = hc.has_pos ? hc.pos : target - north * 5000.0 + up0 * 4000.0;
-    fwd = hc.has_fwd ? hc.fwd : glm::normalize(target - pos);
-    up = hc.has_up ? hc.up : up0;
+    const glm::dvec3 north = glm::normalize(glm::cross(up, east));
+    pos = hc.has_pos ? hc.pos : anchor - north * 5000.0 + up * 4000.0;
+    fwd = hc.has_fwd ? glm::normalize(hc.fwd) : glm::normalize(anchor - pos);
 }
 
-/* A FREE pose, not an orbit subject: refreshWorld's orbit branch re-centers on
-   the focus body every frame. Re-posed EVERY frame from the rotating frame --
-   parked once in the render frame, the planet spins out from under it. */
-void poseHubSurface(Game &g) {
+// North-up tangent basis, the same shape as render.cpp's tangentRef (static there).
+glm::dmat3 hubTangentRef(const glm::dvec3 &up) {
+    const glm::dvec3 ref_dir = (std::fabs(up.y) > 0.9)
+        ? glm::dvec3(1.0, 0.0, 0.0) : glm::dvec3(0.0, 1.0, 0.0);
+    const glm::dvec3 right = glm::normalize(ref_dir - up * glm::dot(ref_dir, up));
+    return glm::dmat3(glm::cross(right, up), right, up);
+}
+
+/* The anchor + up the hub turntable rides, rotating frame. Cached at enter:
+   origin() samples terrain, too dear to ask every frame. */
+glm::dvec3 g_hubAnchorRot(0.0), g_hubUpRot(0.0, 0.0, 1.0);
+
+/* Ride the anchor into the render frame. Only the FRAME moves each frame; the
+   orbit state (yaw/pitch/distance/pan) stays the player's (#1510). */
+void hubAnchorRf(Game &g, const glm::dvec3 &anchor, const glm::dmat3 &refRot) {
     Frame *rf = g.ship ? g.ship->frame : g.home->frame;
     Frame *rot = g.home->frame->getRotFrame();
     if(rot == nullptr || rf == nullptr) { return; }
-    glm::dvec3 p, f, u;
-    hubSurfacePoseRot(g, p, f, u);
     const glm::dmat3 o = rot->GetOrientRelTo(rf);
-    g.camera->setFreePose(o * p + rot->GetPositionRelTo(rf), o * f, o * u);
+    g.camera->focusPoint = o * anchor + rot->GetPositionRelTo(rf);
+    g.camera->ref = o * refRot;
+    g.camera->downLimit = 0.0;   // never below the anchor's tangent plane
+    g.camera->upLimit = Camera::kPitchLimit;
 }
 
+/* Re-anchored EVERY frame: a turntable parked once in the render frame lets the
+   planet spin out from under it on unpause. */
 void hubSurfaceRefresh(Game &g) {
     refreshWorld(g);
     if(g.camera != nullptr && g.home != nullptr
        && g.home->surface.hub_camera.surface) {
-        poseHubSurface(g);
+        hubAnchorRf(g, g_hubAnchorRot, hubTangentRef(g_hubUpRot));
+        g.camera->ComputeView();
     }
 }
 
@@ -124,7 +143,31 @@ void spaceCenterEnter(Game &g) {
         }
         if(g.home->surface.hub_camera.surface) {
             g.camera->setFov((float)glm::radians(g.home->surface.hub_camera.fov));
-            poseHubSurface(g);
+            glm::dvec3 anchor, pos, fwd, up;
+            hubSurfaceFramingRot(g, anchor, pos, fwd, up);
+            g_hubAnchorRot = anchor;
+            g_hubUpRot = up;
+            const glm::dmat3 ref = hubTangentRef(up);
+            const glm::dvec3 off = pos - anchor;
+            const double dist = glm::length(off);
+            assert(dist > 1.0 && "hub_camera pos sits on its own anchor");
+            const glm::dvec3 o = off / dist;
+            g.camera->mode = CAM_ORBIT;
+            g.camera->distance = dist;
+            g.camera->orbitYaw = std::atan2(glm::dot(o, ref[1]), glm::dot(o, ref[0]));
+            g.camera->orbitPitch = std::asin(-glm::dot(o, ref[2]));
+            /* Authored fwd as pan off the look-at-anchor line (#919's aim offset):
+               panPitch tilts toward viewUp, panYaw away from viewRight. */
+            g.camera->resetPan();
+            const glm::dvec3 f0 = -o;
+            const glm::dvec3 vr = glm::normalize(glm::cross(f0, ref[2]));
+            const glm::dvec3 vu = glm::cross(vr, f0);
+            g.camera->panPitch = std::asin(std::clamp(glm::dot(fwd, vu), -1.0, 1.0));
+            const double cp = std::cos(g.camera->panPitch);
+            g.camera->panYaw = cp > 1e-6
+                ? std::asin(std::clamp(-glm::dot(fwd, vr) / cp, -1.0, 1.0)) : 0.0;
+            hubAnchorRf(g, anchor, ref);
+            g.camera->ComputeView();
         } else {
             // Body mode: park the turntable the way the title does (#1301).
             g.camera->mode = CAM_ORBIT;

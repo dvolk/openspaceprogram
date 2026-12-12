@@ -1,6 +1,7 @@
 NAME a-flipped-port-becomes-a-dock-on-launch
 CLAIM Flipping which stack end mates turns a port-on-port stack into a dock the hull can split along, and the card names the half that leaves.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 # #1151's VAB half, and the end of the loop 1151-a/1151-b start. res/ships/port_stack.json
 # stacks two r1 ports the natural way -- port_1.top meets port_2.bottom -- which solves as
 # one long adapter: the two funnels point AWAY from each other, nothing can separate the

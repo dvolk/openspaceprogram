@@ -11,6 +11,7 @@
 NAME vab-seat-assign
 CLAIM Naming a VAB seat flies that person and turns auto-fill off.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --kerbals e2e/fixtures/three_kerbals.json
 ARGS --time-accel 1 --timeout 19 --frame-cap 30
 ARGS --ui-focus 9000,capsule_1
@@ -19,7 +20,7 @@ ARGS --ui-click 10000,"Capsule (2m)##capsule_1/Seat 1##s0"
 ARGS --ui-click 10600,"##Combo_00/Bram"
 ARGS --ui-click 12000,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

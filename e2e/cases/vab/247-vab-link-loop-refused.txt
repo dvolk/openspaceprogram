@@ -27,6 +27,7 @@
 NAME vab-link-loop-refused
 CLAIM A fuel-link click that closes a loop is refused where it is made.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1920 --height 1080 --timeout 15
 ARGS --sim-mouse 7800,1200,960,300,RMB --sim-mouse 8400,0,960,560,0
 ARGS --ui-click 9000,"VAB/Add fuel link"
@@ -37,7 +38,7 @@ ARGS --ui-focus 11600,rtank21 --sim-mouse 12000,0,CUR,CUR,LMB
 ARGS --ui-focus 12400,central_engine2 --sim-mouse 12800,0,CUR,CUR,LMB
 ARGS --ui-click 13500,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
-# the 4 key.
+# the 4 key (WRITE-bound, #1507).
 # Game Debug turns on dev vehicles, which is what puts this def in the
 # Load picker; the filter narrows the roster to one row, and row + Load
 # do the rest. Same vabLoad() either way, so the assertions below are

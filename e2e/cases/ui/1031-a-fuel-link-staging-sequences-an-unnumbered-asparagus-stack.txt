@@ -11,6 +11,7 @@
 NAME fuel-link-staging-sequences-an-unnumbered-asparagus-stack
 CLAIM With Fuel link staging on, Auto-stage sequences the chained boosters one press apart instead of dropping the ring at once.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
 ARGS --sim-press 2600,0,4

@@ -16,6 +16,7 @@
 NAME vab-load
 CLAIM Load replaces the whole build rather than merging into it.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 19
 ARGS --ui-click 8500,"VAB TopBar/##vabload"
 # The open popup must not offer a testship: this pins the default side of
@@ -36,7 +37,7 @@ ARGS --ui-click 9700,"VAB TopBar/Load"
 ARGS --ui-click 10300,"VAB TopBar/Save"
 ARGS --ui-click 11000,"VAB TopBar/LAUNCH"
 # Reached the way a player reaches the editor: Title Menu -> New Game -> Start,
-# then the 4 key, then the picker. No dev vehicles and no filter here: racer and
+# then the 4 key (WRITE-bound, #1507), then the picker. No dev vehicles and no filter here: racer and
 # stager are both stock defs, and the case's own --ui-list pins what the open
 # popup offers, so the preamble must not narrow it. Same vabLoad() --vab racer
 # used, so the assertions below are unchanged -- and every scripted event here

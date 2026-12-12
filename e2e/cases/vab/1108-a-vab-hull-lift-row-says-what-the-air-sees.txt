@@ -21,7 +21,7 @@
 # bills), the stack would have read a STABLE airframe, +0.6417 m and +0.1467 m, and this row
 # would have had to say "2 of 2".
 #
-# The route is the one 1133-a established: Title Menu -> New Game -> Start, the 4 key for the
+# The route is the one 1133-a established: Title Menu -> New Game -> Start, the 4 key (WRITE-bound, #1507) for the
 # editor, F1 -> "Dev vehicles in the VAB picker" (two_hulls is a testship, so it is not in the
 # roster until that is on), filter to one row, row + Load. --ui-list then dumps the live
 # registry, and --ui-click resolving through imgui means a renamed or un-drawn row fails with
@@ -29,6 +29,7 @@
 NAME vab-hull-lift-row-says-what-the-air-sees
 CLAIM The VAB loads two_hulls and prints "hulls 1 of 2 lift" -- one opted-in hull priced, the other shadowed -- with the hull CLa equal to the airframe's, and the pair diverging.
 KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 12
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"
