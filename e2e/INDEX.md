@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 597 |
+| `invariant` | a behaviour or a player route the game must keep | 598 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **713** |
+| | **total** | **714** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -33,7 +33,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (290)
+## flight (291)
 
 | case | kind | pins |
 |---|---|---|
@@ -103,7 +103,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/376-drain-window-survives-a-ship-switch.txt` | golden | Switching ships does not stretch a --drain-log row's interval or corrupt its kg/s. |
 | `flight/377-power-log-balances-the-battery.txt` | golden | --power-log's charge moves at the rate its own printed watts imply. |
 | `flight/395-angles-dash-above-the-air.txt` | invariant | Every column the SURFACE window reads off the air dashes together where the hull has no air to read it from -- the angle of attack, the sideslip, the air-relative prograde, the air-relative speed, the stability pair and the wind -- on a body whose air and wind are fully authored, so a dash means "no flow HERE" and not "this body has no wind". |
-| `flight/395-surface-aoa-readout.txt` | invariant | [surfinfo] reports the aero angle of attack, the sideslip and the air-relative prograde while the ship has air-relative flow and "-" when it has none -- and dashes the sideslip alone when the flow has a direction but no yaw to report, which is what a broadside wind at a nose-up hull is. On a windy pad the numbers it reports are the wind's own vector: broadside at rest, tas the ground speed with the air's motion added, and upwind once the tall hull turns into that wind. Its stability pair reports a zero slope without inventing a neutral-looking margin for an airframe that has nothing lifting. |
+| `flight/395-beta-dashes-only-up-the-mast.txt` | invariant | [surfinfo] dashes beta= while the flow lies within the ill-conditioned cone of the hull's up axis, with aoa= and aprg= still reporting ~90 deg in 95 m/s of air, and answers a small sideslip once the hull falls out of the cone. |
+| `flight/395-surface-aoa-readout.txt` | invariant | [surfinfo] reports the aero angle of attack, the sideslip and the air-relative prograde while the ship has air-relative flow and "-" when it has none. On a windy pad the numbers it reports are the wind's own vector: broadside at rest, tas the ground speed with the air's motion added, and upwind once the tall hull turns into that wind -- the sideslip decaying to nothing as it does. Its stability pair reports a zero slope without inventing a neutral-looking margin for an airframe that has nothing lifting. |
 | `flight/412-sea-level-datum.txt` | invariant | A body's authored sea_level is part of its altitude datum: the centre-relative keys carry it and the above-sea-level keys do not. |
 | `flight/421-pilot-loses-to-sas.txt` | invariant | With --sas-policy keep, the same held pitch key against a latched prograde hold moves the nose by nothing at all: the law keeps its full demand and out-shouts the pilot on the steered axis. |
 | `flight/421-pilot-owns-the-axis.txt` | invariant | With the default pilot-vs-SAS policy, a held pitch key takes its own axis away from a latched prograde hold: the nose swings away while the key is down and SAS closes the error again when it comes up. |

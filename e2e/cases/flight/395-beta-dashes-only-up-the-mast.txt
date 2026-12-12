@@ -1,0 +1,35 @@
+# THE OTHER DASH HALF OF THE Aoa PAIR (#395, the law from #787). kBetaIllCondDeg (constants.h) is a 1 deg
+# CONE around the hull's UP axis: with the flow up the mast both arguments of atan2(right, nose) vanish
+# together, and beta would print integrator jitter as a fact -- #787 caught -92.9, -160.0 and +85.7 deg
+# across three samples while AoA sat rock solid at -90.0. So beta dashes one test STRICTER than aoa=.
+# A pad bed used to reach the cone by coincidence: main_space_port's authored heading_deg laid Kerbin's
+# east wind up the parked racer's mast. The shipped 140 heading does not (#1520), and a bed must not
+# inherit its geometry from scenery -- so the cone is AUTHORED here: a circular bed asked for aoa=90
+# stands the mast across a 100 m/s flow, on purpose, with no pad azimuth involved.
+# THE CONTRAST IS INSIDE THE RUN: gravity takes the mast over as the hull flies, so the first rows dash
+# and every later row answers. That is what says the dash is the cone and not a speed floor -- the dashed
+# rows carry aoa=/aprg= at ~90 deg and 95+ m/s of tas, three times what kAoAFlowFloor (0.1 m/s) asks.
+NAME sideslip-dashes-only-up-the-mast
+CLAIM [surfinfo] dashes beta= while the flow lies within the ill-conditioned cone of the hull's up axis, with aoa= and aprg= still reporting ~90 deg in 95 m/s of air, and answers a small sideslip once the hull falls out of the cone.
+KIND invariant
+ARGS --startship racer,res/ships/racer.json,Kerbin,flying-cruise,alt=9000,speed=100,heading=0,aoa=90
+ARGS --info-log --sim-steps 60 --orbit-interval 0.02 --no-paint
+FORBID error:
+CHECK len(surf) >= 20
+# IN THE CONE (measured: 11 rows, aoa 89.25..90.34, tas 95.4..99.6 m/s). The count comes first: a filter
+# that goes empty reads as a pass (#653), and this whole case is a filter over dash-vs-answer.
+CHECK sum(1 for s in surf if s["beta"] is None) >= 8
+CHECK all(s["beta"] is None for s in surf if abs(s["aoa"]) > 89.5)
+CHECK all(89.0 < abs(s["aoa"]) <= 90.5 for s in surf if s["beta"] is None)
+# A dash here is not "no flow": the same rows print aoa= and aprg= and 90+ m/s of airspeed, and cla=
+# bills (0.0 is the racer's authored zero, not a dash).
+CHECK all(s.get("aoa") is not None and s["tas"] > 90.0 and s.get("aprg") is not None for s in surf if s["beta"] is None)
+# OUT OF THE CONE the answer is small and shrinking, because the hull was asked for aoa, not yaw
+# (measured 0.2176 at the boundary row, decaying to 0.0856 within a third of a second).
+CHECK sum(1 for s in surf if s["beta"] is not None) >= 8
+CHECK all(s["beta"] is not None and abs(s["beta"]) < 0.3 for s in surf if abs(s["aoa"]) < 89.0)
+# The two readers see one angle across both halves: aprg= is unsigned glm::angle(facing, air_dir), aoa=
+# is the signed aero-law alpha, and inside the cone both still know the flow is across the mast.
+CHECK all(abs(abs(s["aprg"]) - abs(s["aoa"])) < 0.5 for s in surf)
+# MUTATION, run -- change aoa=90 to aoa=80 in ARGS: the flow never enters the cone, no row dashes, and
+# the dashed-count pin reddens rather than the cone filter passing quietly empty.

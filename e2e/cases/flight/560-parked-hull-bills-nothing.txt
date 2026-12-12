@@ -1,12 +1,19 @@
 # A hull parked on Kerbin's pad used to dash its own AoA while charging a SWING of INDUCED DRAG
 # against 0.00 N -- pre-fix Induced= read 1.442 m2 at |v|=0.02 m/s, 0.473 m2 at rest. Culprit is
 # DIVISION: CL_sys = sum(L_i/q_i)/sum(S_i); L_i and q_i vanish with the flow, so the ratio survives.
-# Kerbin's air moves (#688): the pad's 5.80 m/s wind gives the row a direction. Eight `all(... if
+# Kerbin's air moves (#688): the pad's wind gives the row a direction. Eight `all(... if
 # aoa is None)` CHECKs passed vacuously once nothing dashed (#653 reversed) -- filters select by time.
+#
+# STANDS AT north_pad SINCE 2026-12-12, not the space port. The two direction CHECKs below want the
+# authored east wind ALONG the hull axis, and that is a property of the site's authored heading_deg
+# (#1520), not of the air law: at main_space_port's shipped 140 the same parked skiff reads AoA +4.3 /
+# Beta -27.5, and with heading_deg set back to 0 (tmp/probe/sys_head0.json) it reads -177.1 / +179.6
+# again -- same pad, same binary. north_pad (heading_deg 90) answers -177.3 / -176.7, so the bed keeps
+# its shape and only the wind's MAGNITUDE had to be re-derived, from the column rather than by eye.
 NAME parked-hull-bills-nothing
 CLAIM A hull at rest on the ground is still standing in the air the file authors, and its bill is the wind's: the flow-derived columns print rather than dash, the force the row charges closes against its own q, Cd, area and shape bill, and the air's own readings (rho, T, p, a) print beside them.
 KIND invariant
-ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad,site=north_pad
 ARGS --drag-log
 ARGS --sim-steps 1500
 LIMIT 60
@@ -21,8 +28,14 @@ CHECK len([d for d in drag[-15:] if d["v"] >= 0.01]) <= 4
 # The weighed tail must start after the settle at any row rate: drag[-15] fails loudly if rows thin.
 CHECK drag[-15]["t"] >= 9.0
 # The old exact-zero tail pin is gone, not widened: on a random-tick twitch it was a coin flip.
-# WHAT THE FLOW IS: |v| is hull over ground, Mach over air; Mach x a is the air at the hull, 5.80 vs 5.82.
-CHECK all(5.6 < d["mach"] * d["airA"] < 6.0 for d in drag[-15:])
+# WHAT THE FLOW IS: |v| is hull over ground, Mach over air, and Mach x a is the air at the hull. That
+# number is not a constant to re-eye-ball whenever a deck moves: res/systems/ksp_system.json authors
+# Kerbin 5 m/s of east air at the datum ramping to 40 m/s at 11205.4 m, so the row's own alt_asl picks
+# it -- 5.04 at north_pad's 12.5 m deck, where the space port's 260 m deck used to give 5.81. tas is
+# the same quantity unrounded, so it carries the interpolation; mach prints 3 dp, which costs +-0.17 on
+# the rounded leg.
+CHECK all(abs(d["tas"] - (5.0 + 35.0 * d["alt_asl"] / 11205.4)) < 0.02 for d in drag[-15:])
+CHECK all(4.85 < d["mach"] * d["airA"] < 5.25 for d in drag[-15:])
 # THE BILL CLOSES, two-sided since #947: q = 20.1 Pa; ALONG is q x (1.2 Cd A + Profile), PERPENDICULAR
 # adds q x SideCdA x cdSide; F= is the MAGNITUDE, so the triangle closes: 17.6 N between 16.8 and 20.4.
 CHECK all(abs(d["F"] - 0.5 * d["rho"] * (d["mach"] * d["airA"]) ** 2 * (1.2 * d["cd"] * d["a"] + d["profile"])) <= 0.5 * d["rho"] * (d["mach"] * d["airA"]) ** 2 * d["sidecda"] + 0.5 for d in drag[-15:])
