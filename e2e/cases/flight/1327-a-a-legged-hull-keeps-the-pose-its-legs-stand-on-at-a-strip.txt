@@ -16,8 +16,10 @@ EXPECT [leglog]
 FORBID FAILED
 # pitch is the oracle, roll is not: nose on the local vertical makes the Euler pair degenerate.
 CHECK all(s["pitch"] > 89.5 for s in surf)
-# 3.92222 m is the deterministic standing pose (--no-paint); a laid-down hull sits 2.11 m under.
-CHECK all(abs(s["alt_agl"] - 3.92222) < 0.01 for s in surf)
+# 3.42219 m is the deterministic standing pose above the deck (--no-paint); a laid-down hull
+# sits 2.11 m under. The 2.38 subtracted here is ksc_runway's authored height_m
+# (res/data/ksp_launch_sites.json), so a deck re-survey does not read as a pose change.
+CHECK all(abs((s["alt_agl"] - 2.38) - 3.42219) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
 # Standing on LEGS: measured comp 0.086..0.098 of 0.150 travel, gap 0.052..0.064 m.
 CHECK len(leglog) >= 4 and all(r["comp"] > 0.05 for r in leglog) and all(r["gap"] < 0.1 for r in leglog)

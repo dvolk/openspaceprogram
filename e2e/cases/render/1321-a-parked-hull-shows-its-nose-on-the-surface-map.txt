@@ -43,7 +43,11 @@ CHECK all(s["hs"] < 0.05 for s in surfv)
 # And it is on the ground, in one place: the turn is a turn, not a taxi.
 CHECK all(s["sit"] == "landed" for s in surf)
 CHECK all(abs(s["lat"] - 29.373621) < 1e-4 for s in surf)
-CHECK all(2.10 < s["alt_agl"] < 2.15 for s in surf)
+# The hull's own 1.564 m above the deck north_airstrip authors (height_m 1.81 in
+# res/data/ksp_launch_sites.json); 3.37377 m agl today. Pinned relative because #1496
+# re-authored every deck's height_m and an absolute agl band here went red for the world's
+# sake, not the map's.
+CHECK all(1.49 < s["alt_agl"] - 1.81 < 1.64 for s in surf)
 # THE WIRING. The tick's number and the pilot's heading are one fact. The two logs print on
 # different gates -- 1 s for [surfv], 5 s for [surfinfo] -- so the nearest pair can be 2.6 s
 # apart, and a heading moving 0.165 deg/s is then 0.43 deg off on its own. Measured worst residual

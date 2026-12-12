@@ -8,10 +8,14 @@
 # --leg-log (tmp/night14/n2_north_airstrip.log vs tmp/night14/n2_ksc_runway.log):
 # three gear uids, compression 0.066..0.098 m here against 0.076..0.103 m at
 # ksc_runway, out of 0.400 m of travel, and drawgap 0.020 m -- the authored
-# wheel_float, nothing visible under the wheel -- at both. alt_agl comes out 2.1238 m
-# here and 2.0613 m there, and the 6.2 cm difference is the 6 cm the two decks author
-# apart (height_m 0.56 against 0.50), which is the site reaching the hull rather than
-# the hull finding its own height.
+# wheel_float, nothing visible under the wheel -- at both.
+#
+# alt_agl comes out 3.37385 m here, of which 1.81 m is the deck the site authors
+# (res/data/ksp_launch_sites.json) -- so the hull itself stands 1.56385 m off the deck. At
+# ksc_runway the same hull reads alt_agl 3.94391 m against that site's 2.38 m deck, i.e.
+# 1.56391 m of ride: the same number to 0.1 mm. That is why the CHECK below subtracts the
+# authored deck height instead of banding alt_agl -- #1496 re-authored every strip's height_m
+# (north 0.56 -> 1.81) and a plain alt_agl pin turned into 4 reds that way.
 #
 # What this does NOT pin is heading. A parked hull on this strip weathervanes: hdg
 # walks from 323.9 to 317.7 in the first 40 s at 1x and settles near 269.6 after 600 s
@@ -33,11 +37,11 @@ CHECK len(surf) >= 3
 CHECK all(s["sit"] == "landed" for s in surf)
 CHECK all(abs(s["lat"] - 29.3737) < 0.01 for s in surf)
 CHECK all(abs(s["lon"] - 258.2915) < 0.01 for s in surf)
-# alt_agl sits on the deck (height_m 0.56 above the ground the site was surveyed at);
-# alt_asl 11.94 m is that deck above Kerbin's sea, which is what makes this strip dry
+# The ride, not the altimeter: alt_agl with this site's authored 1.81 m deck subtracted.
+# alt_asl 13.19 m is that deck above Kerbin's sea, which is what makes this strip dry
 # (the lowest ground under its footprint is 9.7 m ASL).
-CHECK all(2.05 < s["alt_agl"] < 2.20 for s in surf)
-CHECK all(11.5 < s["alt_asl"] < 12.4 for s in surf)
+CHECK all(1.49 < s["alt_agl"] - 1.81 < 1.64 for s in surf)
+CHECK all(12.75 < s["alt_asl"] < 13.65 for s in surf)
 CHECK all(3.9 < s["pitch"] < 4.3 for s in surf)
 CHECK all(abs(s["roll"]) < 1.5 for s in surf)
 CHECK all(322.0 < s["hdg"] < 325.0 for s in surf)
