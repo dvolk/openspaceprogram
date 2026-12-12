@@ -4,7 +4,8 @@
 # parked the hull out from under the suit on the tick she stepped out, and the save recorded
 # both of them parked -- v0 ladderstack onRails true, v1 Ash onRails false ladder_uid 9.
 #
-# Loading that without the guard put her 8.75 m up with no grip and nothing simulating her:
+# Loading that without the guard left her up the hatch with no grip and nothing simulating
+# her (these rows are from #1162's own repro, i.e. the pre-move world):
 #
 #   @@@ ladderstack frozen on rails (grounded around Kerbin)
 #   @@@ Ash frozen on rails (grounded around Kerbin)
@@ -17,12 +18,18 @@
 # parks anything, and refuses to park them whatever the file says:
 #
 #   [crew] a kerbal grips a ladder on 'ladderstack': kept in the world
-#   [evalog] t=4.0s mode=ladder grounded=0 alt=8.75 m ladder=1
+#   [prox]   ladderstack dist=1.9 m rate=+0.0 m/s alt=182 m LIVE
+#   [evalog] t=4.1s mode=ladder grounded=0 alt=12.21 m ladder=1 hangoff=0.261 m
 #
 # The fixture is a real quicksave from a ladderstack on the pad (4 parts, so it stays small)
 # with v0's onRails flipped to true by hand -- the shape a pre-fix save has. A gripping suit
 # can never be parked by canRail() (1162-b), so v1 stays false in every save this build
 # writes.
+#
+# Re-recorded 2026-12-12 (tmp/fixture-1162): this save was quicksaved 2026-11-24 at the space
+# port's OLD site, and #1508 moved that site, so the recorded hull loaded ~250 m above the
+# ground now under it and fell -- the bed went red on a live guard. Same shape as
+# save_eva_ground in ef1f1c99, and the reason the alt CHECKs below subtract the deck.
 NAME load-a-save-that-parked-the-hull-under-a-hanging-suit
 CLAIM Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162).
 KIND invariant
@@ -35,7 +42,9 @@ FORBID frozen on rails
 FORBID RELEASED
 CHECK len(eva) >= 5
 # The grip survived the round trip: part 9 in the file re-mints to a live uid (1 here) and
-# the law runs again -- 8.75 m at the hatch, not on the pad under it.
+# the law runs again -- 12.21 m agl at the hatch, not on the pad under it. 8.62 is
+# main_space_port's authored height_m (res/data/ksp_launch_sites.json), so 3.59 m of hang is
+# the pinned fact and a deck re-survey does not read as a dead guard.
 CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva)
-CHECK min(e["alt"] for e in eva) > 8.4
+CHECK min(e["alt"] for e in eva) - 8.62 > 3.4
 CHECK max(e["alt"] for e in eva) - min(e["alt"] for e in eva) < 0.25
