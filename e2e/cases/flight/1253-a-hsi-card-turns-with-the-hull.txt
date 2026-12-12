@@ -74,6 +74,9 @@ CHECK all(abs(r["place"][0]) < 0.12 * r["rad"] for r in hsi if r["place"] is not
 CHECK sum(1 for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0) >= 4
 CHECK all((r["crab"][0] > 0.0) == (((r["trk"] - r["viewhdg"] + 180.0) % 360.0) - 180.0 > 0.0) for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0)
 # The dot stays on the ring it is ruled at (0.78 of the radius, y-down so under the index is -).
+# The filter needs the track NEAR the index for y to be the whole ring: measured |trk - viewhdg|
+# runs 1.2-1.5 deg here, so 3.0 leaves only ~1.5 deg before the filter empties -- hence the guard.
+CHECK sum(1 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0) >= 4
 CHECK all(abs(r["crab"][1] + 0.78 * r["rad"]) <= 2.0 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0)
 # WHY --hsi-log IS ON THE ARGS LINE: the [hsi] row is opt-in (#1255) and without the flag
 # every all() below passes vacuously on an empty table. The flag went missing for three
