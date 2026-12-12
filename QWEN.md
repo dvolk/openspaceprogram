@@ -9,14 +9,12 @@
 - Performance is very important as we might scale up the game a lot later.
 - Write concise comments: the constraint or the trap, <=3 lines (utils/git-hooks/pre-commit rejects longer new inline runs; file-header blocks and docstrings are not gated), one #issue cite at most. Measured numbers and design history go ONCE into docs/<area>.md (or the commit/issue) - not into code comments, and not repeated per e2e case. A comment a change makes wrong is fixed or deleted in that same commit.
 - e2e case headers <= ~20 lines: which mutation reddens it, where each tolerance came from, what the bed is blind to.
-- Upon completing your work: spawn a subagent to do a full adversarial quality pass through it for any remaining bugs, code smells, issues or QoL improvements.
+- Upon completing your work: spawn a subagent to do a full adversarial quality pass through it for any remaining bugs, code smells, issues or QoL improvements. Vary subagent effort description by change complexity. Trivial changes don't need a subagent review. Smaller commits can be batched to one subagent.
 - Always run subagents and commands in the foreground / wait for them to finish.
-- Source code in ./src/. build -> 'bear -- make', tests -> 'make test', e2e -> 'python3 e2e/run.py <selector> [<selector>...]', run game -> 'SDL_VIDEODRIVER=offscreen ./osp --timeout <s>'
+- Source code in ./src/. build -> 'make', tests -> 'make test', e2e -> 'python3 e2e/run.py <selector> [<selector>...]', run game -> 'SDL_VIDEODRIVER=offscreen ./osp --timeout <s>'
 - Keep e2e use low - usually run 1-5 cases (not selectors) per feature/ticket. If you find yourself running the same cases a third time, choose a different debugging strat. Don't e2e for changes you *know* will pass.
 - Assets in ./res/{meshes,textures,shaders,audio,fonts,data}/; ships in ./res/ships/, systems in ./res/systems/
-- docs/aero.md maps how the aero/atmosphere model actually works today, plus dated decisions and their reasons and the verification habits from that campaign. Read it before touching drag.h, the aero pass in vehicle.h, aero anchors in parts.json, or atmosphere/wind data. It is reference, not a spec - change a law, update its sentence in the same commit.
-- docs/terrain.md is the same map for the ground: datums, the height model, the patch tree/LOD, terrain collision, the sea (mesh vs flat modes), the shells, the loader's key policy, and the parked analytic-ocean experiment. Read it before touching terragen.h, terrain.h/.cpp, the surface block of res/systems/*.json, or ocean/cloud/atmosphere shaders.
-- docs/camera.md is the same map for the camera: render vs rotating frames, the orbit sign/stop conventions, pan, refreshWorld's pass order (and why re-posing must precede ComputeView and the LOD pass), scene camera handoff, and the hub's two modes. Read it before touching camera.h/.cpp, the camera section of render.cpp, or scene camera code.
+- docs in docs/{aero,terrain,camera}.md. You can add more files. Migrate comments to docs as appropriate.
 - Don't use memory: the projects moves quickly and it's usually faster to re-derive than to wrestle with outdated or incorrect notes.
 - Keep commit titles under 80 chars and use commit body to elaborate. Give yourself credit.
 - Run make test and run relevant e2e cases before committing.
@@ -26,6 +24,7 @@
 - If unsure if something is working, first thing to do is add some debug prints and run the game.
 - There's a cli flag to send keys to the game: --sim-press START_MS,DURATION_MS,KEY triples. DURATION_MS=0 for single kp, eg --sim-press 1000,1000,I,2000,0,SPACE to thrust for 1s then stage after 1s. Use this to test the game.
 - There's a cli flag to send mouse input: --sim-mouse TIME_MS,DURATION_MS,X,Y,BTN quintuples.
+- to get in the game right away: --startship test,res/ships/racer.json,Kerbin,pad - (pad|rot-orbit|flying-cruise, etc), optional arg ,site= to spawn at different sites . --sim-press 1000,0,TAB to hide UI, --sim-press 2000,0,F12 to take a screenshot. --start-time [s] to forward time. Many other arguments and selectors available. Use --help.
 - For imgui widgets prefer --ui-click AT_MS,"Window/Label" over --sim-mouse pixels: it clicks through imgui's own hit-testing, so a renamed/moved/hidden button fails the test instead of clicking empty space. --ui-list MS dumps the live window+label+rect registry for writing paths (src/uiinput.cpp). --ui-scroll AT_MS,"TARGET",NOTCHES wheel-scrolls a named window (e.g. a combo popup) or visible item before clicking a row below its fold.
 - Save ALL temporary files in ./tmp/. Don't overwrite or delete files, as I'm quite nosy.
 - Written reports in ./reports/<subject>YYYY_MM_DD are immutable snapshots of how the project was. Avoid reading and never edit after work is started. Supporting code, logs, graphics, figures are welcome in reports.

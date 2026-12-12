@@ -1,12 +1,13 @@
 # A parked pad goes dark before its star sets (#1479). solar_dusk stood on the KSC pad at
 # warp 500 -- the rig #1050-c uses -- so Kerbin's rotation carries the star down and nothing
-# else moves. 1056 ground-pad rows, 192 driven-building rows.
+# else moves. 1320 ground-pad rows, 240 driven-building rows.
 # What reddens it: dropping the shadow march (the night rows keep lit=1); inverting the
 # verdict (the day CHECK dies); a cache that never re-keys (the flip pair disappears).
-# Where the numbers came from: main_space_port reads lit=1 at elev=+2.83 deg (t=7983s) and
-# lit=0 at +1.27 deg (t=8083s). The star is still ABOVE its geometric horizon at the flip,
-# which no sphere-over-a-datum test can produce: the march walks real terrain and a ridge
-# east of KSC hides the star ~2 deg early. So the pin is a range, not a value -- #1477
+# Where the numbers came from: main_space_port reads lit=1 at elev=+3.22 deg (t=8075s) and
+# lit=0 at +1.65 deg (t=8175s), re-measured after the pad retreated 1 km south of the
+# runway. The star is still ABOVE its geometric horizon at the flip, which no
+# sphere-over-a-datum test can produce: the march walks real terrain and a ridge on the
+# pad's ground hides the star ~1.6 deg early. So the pin is a range, not a value -- #1477
 # measures the march at 565 m spacing near the horizon (~0.05 deg of sun), and the log
 # samples one row per 0.2 s wall, which at warp 500 is ~1.8 deg of sun.
 # Blind to: driven buildings. A pad 400-500 km up sees the star until ~55 deg BELOW its own

@@ -18,10 +18,11 @@
 # With the gate in, the same spawn takes the pad pose it is stable on: pitch
 # 89.9993..89.9999 deg (nose vertical to four ten-thousandths), alt_agl 5.59579 m pinned
 # across six seconds, sit="landed", lat/lon unmoved to 2e-7 deg. The pose is the one the
-# def already takes at main_space_port -- the decks there and here stand 0.62 m and
-# 2.38 m over the ground (#1508 re-sited the pad onto flat survey ground; #1496
-# re-graded this deck, which is why the stand height reads 5.596 m, not the 3.716 m
-# this header quoted before it), which is the buildings, not the hull.
+# def already takes at main_space_port -- the decks there and here stand 8.62 m and
+# 2.38 m over the ground (the pad retreated 1 km south of this deck and rose 8 m
+# at the user's eye; #1496 re-graded this deck, which is why the stand height
+# reads 5.596 m, not the 3.716 m this header quoted before it), which is the
+# buildings, not the hull.
 #
 # pitch is the oracle and roll is not, and that is worth recording because it is the
 # easy wrong CHECK: with the nose ON the local vertical the Euler pair goes degenerate,
