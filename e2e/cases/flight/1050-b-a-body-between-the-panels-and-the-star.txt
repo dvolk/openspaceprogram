@@ -11,7 +11,10 @@
 # What this bed is BLIND to: the rot-orbit spawn flies with the beam along the flight path, so
 # this flank panel is edge-on and solar reads 0.0W in sunlight too -- the watts live in 1050-a
 # and 1050-c; these rows are about the record every later consumer (heating, the renderer's
-# sun term) reads.
+# sun term) reads. Which is why solar_test keeps its authored angle 270 instead of following
+# 1050-a's rig over to 130: measured at 130 this orbit panel is not edge-on any more and pays up
+# to 1412.6 W, and a bed that is supposed to read nothing but collects is a bed that stopped
+# pinning anything.
 NAME a-body-between-the-panels-and-the-star
 CLAIM --power-log's sunlit= turns off inside the body's shadow while the star's flux stays a number.
 KIND golden

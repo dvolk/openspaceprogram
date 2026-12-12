@@ -1,16 +1,17 @@
 # A lit panel goes to EXACTLY zero when the body steps in (#1050). solar_dusk is solar_test
-# with the panel at angle 90 rather than 270, stood on the pad at warp 500, so Kerbin's own
+# with the panel at angle 310 rather than 270, stood on the pad at warp 500, so Kerbin's own
 # rotation carries the sun down and the hull never moves. Probing all four azimuths is what
-# found the angle: at 0 and at 270 the panel reads 0.0 W at the flip, at 180 it is down to
-# 570.0 W, and only 90 is still collecting 1525.4 W on the row before the flip and 0.0 W on
-# the row after it.
+# found the angle, and it found 310 again on 2026-12-12 after #1508 turned the pad's authored
+# heading from 0 to 140 deg (the old 90 rig reads 0.0W at the flip there): at 90/130/180/220 the
+# panel reads 0.0 W at the flip, at 270 it is down to 805.3 W, at 0 it is at 1416.1 W, and only
+# 310 clears this bed's 1.4 kW pin with room -- 1527.3 W on the row before the flip.
 # What reddens it: dropping the shadow test (those 18 night rows keep their ~1.5 kW); letting
 # "in shadow" and "no star" collapse (the flux > 1000 pin dies); reading the panel's normal as
-# the local vertical -- the flip lands at elev ~+1 deg, where flat= is 51.8 W/m^2 while the
-# panel is showing 1525.4 W, so the adjacency pin and the peak pin die together.
-# Where the numbers came from: 1525.4 W at t=7883.3s, then sunlit=0 and solar=0.0W from
-# t=8141.7s on; the ceiling is the shipped part's 4 m^2 x its 0.30 solar_eff x the 1361.1
-# W/m^2 every [solar] row prints; the night drain is the capsule's own 600 W, 730.5 Wh gone
+# the local vertical -- the flip lands at elev ~+4 deg, where flat= is 104.1 W/m^2 while the
+# panel is showing 1527.3 W, so the adjacency pin and the peak pin die together.
+# Where the numbers came from: 1527.3 W at t=8025.0s, then sunlit=0 and solar=0.0W from
+# t=8275.0s on; the ceiling is the shipped part's 4 m^2 x its 0.30 solar_eff x the 1361.1
+# W/m^2 every [solar] row prints; the night drain is the capsule's own 600 W, 672.2 Wh gone
 # between the first shadow row and the last, so the 300 Wh pin wants under half of what the
 # run shows.
 # Blind to: a hull's own shape and every body but the one it stands on (#1454) -- the pad
