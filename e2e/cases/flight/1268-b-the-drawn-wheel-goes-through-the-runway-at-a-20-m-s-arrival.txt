@@ -17,7 +17,7 @@
 # the runway grew to 2000 m (18fc9a5d) and the ladder jumps from no liftoff (520) to
 # -26.4 m/s (540), so these substep figures quote a flight that cannot be flown.
 NAME the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival
-CLAIM At the 20.8 m/s arrival the per-substep drawgap reaches -0.174 m on 25 rows (nominal face -0.294 m on 51), i.e. the drawn tyre is inside the ground, and the strut is pinned at its 0.500 m ceiling while asking for 1.06 MN.
+CLAIM Dead bed (#1522): this per-substep read of the 20.8 m/s arrival quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed.
 KIND golden
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02 --hold-jobs 0,100000000

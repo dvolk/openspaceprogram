@@ -8,7 +8,7 @@
 # matches because the rate a reader puts beside it is [attlog]'s w=. One reading trap:
 # tauY's SIGN is not "which way the heading turns" -- tauY is NEGATIVE while hdg falls
 # 270.00 -> 253.40 at the shipped runway heading, and Dec-8 measured +198..+245 with hdg
-# falling 85.00 -> 78.67 on the SAME presses, because ksc_runway then pointed 0.286 deg
+# falling 85.00 -> 78.67 on the SAME presses, because ksc_runway then pointed 5 deg
 # instead of 90 (#1520). Read it against Beta, take the motion from [surf]'s hdg=.
 NAME drag-row-splits-its-torque-onto-the-hulls-axes
 CLAIM The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against |tau| on every billed row, and on this runway roll the yaw axis carries up to 1478 N m that |tau| hides inside a 2605 N m bill and turns the hull 16 deg off its heading.
@@ -34,7 +34,7 @@ CHECK all(abs(d["tau_yaw"]) < 5.0 for d in drag if 1.0 <= d["t"] <= 5.0)
 # t=8 and is still 203.7 at t=14 -- the same order as the pitch bill (peak |tauP| 1381.3
 # over the same rows), inside a |tau| of 2605 N m. That is the number |tau| hides. NEGATIVE
 # at the shipped heading (the hull rolls with hdg 270); Dec-8 measured +198..+245 at the
-# 0.286 deg runway (#1520). Tripwire, not law: re-author the wind, the runway heading or the
+# 5 deg runway (#1520). Tripwire, not law: re-author the wind, the runway heading or the
 # fin and these bands move.
 CHECK all(-1600.0 < d["tau_yaw"] < -150.0 for d in drag if 7.0 <= d["t"] <= 14.0)
 CHECK max(abs(d["tau_yaw"]) for d in drag if 7.0 <= d["t"] <= 14.0) > 0.8 * max(abs(d["tau_pitch"]) for d in drag if 7.0 <= d["t"] <= 14.0)

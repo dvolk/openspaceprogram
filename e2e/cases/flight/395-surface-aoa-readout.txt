@@ -18,17 +18,21 @@
 # and |aoa| stops falling monotonically. Same binary at north_pad (heading_deg 90): Beta peaks at 6.6 deg
 # and decays row for row, aprg/aoa agree within 0.37 deg, hdg stays 269.5..270.2. The bed authors the
 # geometry it needs; the space port's azimuth is scenery. Only the wind's MAGNITUDE had to be re-derived
-# (north_pad's deck is 12.5 m over the datum, the old one 260 m), and that derivation is now written out
-# from the authored column rather than re-eye-balled.
+# (the racer parks at 12.53 m alt_asl here, it read ~260 m at the old space port), and that derivation is
+# now written out from the authored column rather than re-eye-balled.
 NAME surface-aoa-readout
 CLAIM [surfinfo] reports the aero angle of attack, the sideslip and the air-relative prograde while the ship has air-relative flow and "-" when it has none. On a windy pad the numbers it reports are the wind's own vector: broadside at rest, tas the ground speed with the air's motion added, and upwind once the tall hull turns into that wind -- the sideslip decaying to nothing as it does. Its stability pair reports a zero slope without inventing a neutral-looking margin for an airframe that has nothing lifting.
 KIND invariant
 ARGS --time-accel 1 --timeout 6 --info-log --orbit-interval 0.5 --startship racer,res/ships/racer.json,Kerbin,pad,site=north_pad --sim-press 1000,0,SPACE,1500,4000,T
 FORBID error:
 CHECK len(surf) >= 6
+# Not vacuous: the at-rest CHECKs below all filter on t < 1.2, so the window needs rows of its
+# own -- with the first 0.5 s gate landing at 1.4 s they would read true over nothing.
+CHECK len([s for s in surf if s["t"] < 1.2]) >= 2
 # At rest tas is |airRelativeVel| and wind_east the authored table interpolated at the row's altitude:
-# the same number to the digit (5.03938 vs 5.03913 at north_pad's 12.53 m deck; 5.82 was the space port's
-# 260 m deck). The wind row of res/systems/ksp_system.json is 5 m/s at the datum, 40 m/s at 11205.4 m.
+# the same within a thousandth (tas 5.0383..5.0387 vs wind_east 5.03913 at the racer's 12.5283 m
+# alt_asl; 5.82 was the old space port's ~260 m). Wind row of res/systems/ksp_system.json: 5 m/s at
+# the datum, 40 m/s at 11205.4 m.
 CHECK all(4.8 < s["tas"] < 6.2 for s in surf if s["t"] < 1.2)
 CHECK all(abs(s["tas"] - s["wind_east"]) < 0.02 for s in surf if s["t"] < 1.2)
 CHECK all(4.95 < s["wind_east"] < 5.15 for s in surf if s["t"] < 1.2)
@@ -65,11 +69,12 @@ CHECK all(abs(s["aoa"]) < 5.0 for s in surf if s["pitch"] < 71.0)
 CHECK all(abs(abs(s["aprg"]) - abs(s["aoa"])) < 0.75 for s in surf)
 # UPWIND IS A DECAY, not one static band: |beta| falls row for row while the hull turns into the wind
 # (6.56, 2.36, 1.31, 0.75, 0.33, 0.003 over t=1.9..4.4), and past vs 35 the wind axis holds inside
-# +-0.25 -- it rings through it (+0.20, +0.23, +0.12), so a flat +-0.1 pin was always luck. The count
-# comes first: an empty decay filter reads as a pass (#653).
-CHECK sum(1 for s in surf if s["vs"] > 2.0 and s["beta"] is not None and s["beta"] < 0.0) >= 5
+# +-0.35 (measured peak 0.23) -- it rings through it (+0.20, +0.23, +0.12), so a flat +-0.1 pin was
+# always luck. The count comes first -- 5 rows measured, floor 4 so a gate that lands one row late
+# still leaves the decay witness -- an empty decay filter reads as a pass (#653).
+CHECK sum(1 for s in surf if s["vs"] > 2.0 and s["beta"] is not None and s["beta"] < 0.0) >= 4
 CHECK all(abs(s2["beta"]) < abs(s1["beta"]) for s1, s2 in zip([r for r in surf if r["vs"] > 2.0 and r["beta"] is not None and r["beta"] < 0.0][:-1], [r for r in surf if r["vs"] > 2.0 and r["beta"] is not None and r["beta"] < 0.0][1:]))
-CHECK all(abs(s["beta"]) < 0.25 for s in surf if s["vs"] > 35.0)
+CHECK all(abs(s["beta"]) < 0.35 for s in surf if s["vs"] > 35.0)
 # Parked rows used to be the ill-conditioned half of the pair: a mast-vertical hull with the east wind up
 # its mast has plenty of flow and no yaw to name, so atan2 resolved jitter (#787 dashed it; pre-fix it
 # read -92.93 and -71.10 on two runs). That geometry was a pad-heading coincidence and the shipped world

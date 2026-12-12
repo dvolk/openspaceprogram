@@ -12,7 +12,7 @@
 # -26.4 m/s (tmp/probe/ladder1216.py). Every figure below is a measurement of a flight
 # that no longer happens, so the case is red on its bed, not on #1268.
 NAME a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps
-CLAIM The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke.
+CLAIM Dead bed (#1522): this per-substep read of 1216-a’s gentle catch quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed.
 KIND golden
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02 --hold-jobs 0,100000000

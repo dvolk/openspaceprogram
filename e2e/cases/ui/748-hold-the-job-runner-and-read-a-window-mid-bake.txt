@@ -54,6 +54,11 @@ CHECK '[holdjobs] at=' in out and 'released' in out
 CHECK out.index('body="Moon"') < out.index('released')
 # Three reads of the Surface Map's cursor row, in dump order.
 CHECK (lambda cs: len(cs) == 3)([r["label"] for r in uilist if r["window"] == "Surface Map" and r["label"].startswith("cursor:")])
+# The window's own bake stamp, per dump: 2.1s / 2.1s / 6.9s. The first predates the held span
+# (opens 5.8s), so the BEFORE read is a published picture rather than a hover over an unbaked
+# window -- which is what made this bed red four ways at once when the dump moved early. The
+# middle stamp EQUALS the first: the hold kept the old picture published while the new sweep ran.
+CHECK (lambda b: len(b) == 3 and b[0] < 5.2 and b[1] == b[0] and b[2] > b[0])([float(re.search(r"baked t=([\d.]+)s", r["label"]).group(1)) for r in uilist if r["window"] == "Surface Map" and "baked t=" in r["label"]])
 # Before: Earth's picture, a number under the cursor.
 CHECK (lambda cs: re.search(r"ground [+-][\d.]+ C", cs[0]) is not None and "rebaking" not in cs[0])([r["label"] for r in uilist if r["window"] == "Surface Map" and r["label"].startswith("cursor:")])
 # Inside the span: the line already stands on MOON while the colours are still Earth's. The

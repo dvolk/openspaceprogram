@@ -15,12 +15,12 @@ KIND invariant
 # the strip; speed=40 is what the loader is ASKED for -- the hull accelerates and descends
 # (sink +29 -> +171 m/s). Inside the wedge the raw signed figures still print and change sign;
 # what stops is the DRAWING, so this case pins latx=, the bar's drawn pixel offset.
-# The bed walks with the strip: cfec9a83 moved ksc_runway to -0.9167/268.8318 and grew its
+# The bed walks with the strip: 18fc9a5d moved ksc_runway to -0.9167/268.8318 and grew its
 # deck 900 m -> 2.0 km at heading 90, so the same "4 km south, along the deck" start is now
 # lat=-1.2987, lon=268.7838 -- the old point sits ~10 km from the deck it was written
-# against. Re-measured on the new deck: 53 measured ticks, dist 4823.6..7047.1 (the band
-# below is unchanged), across -4018..-4038 m, 16 abeam ticks, exactly two end changes at
-# t=3.8 and t=11.9, and the ends named are still 09 and 27.
+# against. Re-measured (tmp/e2e/runs/20261212T230632Z): 53 measured ticks, dist
+# 4789.0..7046.7 (the band below is unchanged), across -4038.1..+4039.9 m, 16 abeam ticks
+# from t=4.4 to 12.1, exactly two end changes (3.8->4.4 and 12.1->12.6), ends 09 and 27.
 ARGS --hsi-log --time-accel 1 --timeout 30 --startship racer,res/ships/racer.json,Kerbin,flying-low,lat=-1.2987,lon=268.7838,alt=6000,speed=40,heading=90
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
@@ -56,10 +56,12 @@ CHECK len(set(r["rwy"] for r in hsi if r["why"] == "measured" and r["rwy"] != 0)
 # What the refusal does NOT take: the strip is still there, its line still crosses the card,
 # and the card still says where the deck lies.
 CHECK all(4700.0 < r["dist"] < 7100.0 for r in hsi if r["why"] == "measured")
-# mod 180 because the card prints the END it chose: hdg=+90.0 west of the wedge, +270.0 east.
+# Either end of the strip, within 0.6 deg: the card prints the END it chose, so hdg=+90.0
+# west of the wedge and +270.0 east. min() over both ends, not abs(x) % 180 -- that wraps
+# one side only, leaving 269.4 (0.6 off the intended 270) outside while 90.5 is inside.
 # The figure moved 85 -> 90 with the deck's bearing at the new ksc_runway (#1279: the bearing
 # is derived from the pose axis, not the authored heading_deg).
-CHECK all(abs(r["hdg"] - 90.0) % 180.0 < 0.6 for r in hsi if r["why"] == "measured")
+CHECK all(min(abs(r["hdg"] - 90.0), abs(r["hdg"] - 270.0)) < 0.6 for r in hsi if r["why"] == "measured")
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 45
 CHECK all(r["bear"] is not None and r["closing"] is not None for r in hsi if r["why"] == "measured")
 FORBID error:

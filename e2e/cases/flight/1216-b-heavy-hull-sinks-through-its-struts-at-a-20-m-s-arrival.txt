@@ -12,7 +12,7 @@
 # So the red below is no longer #1216 answering; it is the bed. KNOWN-RED names #1522
 # until a spawn-keyed arrival lets this case ask #1216 again.
 NAME heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival
-CLAIM A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground.
+CLAIM Dead bed (#1522): no scripted hold reaches the 20.8 m/s arrival since the runway grew, so this red witnesses the missing arrival bed, not #1216’s struts.
 KIND invariant
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02

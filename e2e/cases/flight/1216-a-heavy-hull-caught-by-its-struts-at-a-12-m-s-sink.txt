@@ -14,7 +14,7 @@
 # 4.6 m) and hold 540 is already 83 m up arriving at -26.4 m/s, nosing to -19.9 deg.
 # There is no rung near -12.5 any more, so this case cannot fly what it claims.
 NAME heavy-hull-caught-by-its-struts-at-a-12-m-s-sink
-CLAIM A 4 t spaceplane that lands on terrain at 12.5 m/s sink at warp 10 is held by its springs: at the rate this case samples, no gear face goes under the surface and the strut stays off its bump stop.
+CLAIM Dead bed (#1522): no scripted hold reaches the 12.5 m/s arrival since the runway grew, so this red witnesses the missing arrival bed, not the springs that used to hold it.
 KIND invariant
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02

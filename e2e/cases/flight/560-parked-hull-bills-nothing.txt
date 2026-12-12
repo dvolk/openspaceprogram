@@ -31,8 +31,9 @@ CHECK drag[-15]["t"] >= 9.0
 # WHAT THE FLOW IS: |v| is hull over ground, Mach over air, and Mach x a is the air at the hull. That
 # number is not a constant to re-eye-ball whenever a deck moves: res/systems/ksp_system.json authors
 # Kerbin 5 m/s of east air at the datum ramping to 40 m/s at 11205.4 m, so the row's own alt_asl picks
-# it -- 5.04 at north_pad's 12.5 m deck, where the space port's 260 m deck used to give 5.81. tas is
-# the same quantity unrounded, so it carries the interpolation; mach prints 3 dp, which costs +-0.17 on
+# it -- 5.03 at north_pad, where the parked skiff's alt_asl settles to 9.8 m; the old space port's
+# ~260 m used to give 5.81. tas is the same quantity unrounded, so it carries the interpolation;
+# mach prints 3 dp, which costs +-0.17 on
 # the rounded leg.
 CHECK all(abs(d["tas"] - (5.0 + 35.0 * d["alt_asl"] / 11205.4)) < 0.02 for d in drag[-15:])
 CHECK all(4.85 < d["mach"] * d["airA"] < 5.25 for d in drag[-15:])

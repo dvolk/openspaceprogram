@@ -12,11 +12,13 @@
 # camera angle": the pre-#1519 editor pose hid the far ring tank behind the core, so no
 # pixel picked it at all. 59dc8993 made the editor fit the build on entry -- 15.3 m out,
 # yaw 0.785 here -- which revealed all four tanks (tmp/probe/280_probe.log answers 809,571
-# for tank 2). Two refusals, two messages: this case now pins the covered-pixel one, plus
-# the reachable part still aiming in the same run, so a harness that only ever fails
-# cannot pass.
+# for tank 2). Three witnesses, three messages: this case pins the covered-pixel refusal, the
+# reachable part still aiming in the same run (so a harness that only ever fails cannot pass),
+# and the OTHER refusal -- zoom 10 notches into the build and the capsule leaves the frame
+# entirely, so the spiral has no picking pixel to test at all (tmp/probe/280_zoom.log). The
+# pre-#1519 pose reached that message by accident; authored zoom reaches it on demand.
 NAME ui-focus-refuses-window-covered-part
-CLAIM --ui-focus refuses a part whose every picking pixel stands under a window, naming that window, instead of clicking a neighbour.
+CLAIM --ui-focus refuses a part whose every picking pixel stands under a window, naming that window, instead of clicking a neighbour, and refuses a part the zoomed camera no longer shows at all with its own message.
 KIND harness
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1920 --height 1080 --timeout 14 --frame-cap 30
@@ -40,7 +42,12 @@ ARGS --ui-type 4600,"VAB TopBar/##vehfilter",tanker
 ARGS --ui-click 5100,"VAB TopBar/##vabload"
 ARGS --ui-click 5700,"tanker"
 ARGS --ui-click 6300,"VAB TopBar/Load"
+# Ten wheel-notches zoom past the fitted build; the capsule is the top of the stack, so it is
+# the first thing to leave the frame. 13000 lets the zoom animation settle before the aim.
+ARGS --sim-mouse 11000,0,CUR,CUR,WHEEL_UP,11100,0,CUR,CUR,WHEEL_UP,11200,0,CUR,CUR,WHEEL_UP,11300,0,CUR,CUR,WHEEL_UP,11400,0,CUR,CUR,WHEEL_UP,11500,0,CUR,CUR,WHEEL_UP,11600,0,CUR,CUR,WHEEL_UP,11700,0,CUR,CUR,WHEEL_UP,11800,0,CUR,CUR,WHEEL_UP,11900,0,CUR,CUR,WHEEL_UP
+ARGS --ui-focus 13000,capsule_1
 EXPECT [uifocus] 'engine_1' FAILED every pixel the spiral tried that picks it stands under the Staging window
+EXPECT [uifocus] 'capsule_1' FAILED not clickable from this camera angle
 # The positive control: the ring tank the same framing does reach still gets a pixel, so
 # the refusal above is about this part, not about a harness that never aims.
 CHECK re.search(r"\[uifocus\] 'tank_r1.5h3_1' -> \d+,\d+", out) is not None

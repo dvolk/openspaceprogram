@@ -26,7 +26,10 @@ CHECK all(len(set(r["uid"] for r in grndlog if r["t"] == t)) == 3 for t in set(r
 # ground leans 1.47 deg off local up (#1521). Measured n=[-0.020 -0.016 1.000] at every substep, |n_xy| = 0.0257 = 1.47 deg;
 # Dec-8 read n=[0.001 0.006 1.000] on the strip's old site.
 # HERE only because ksc_runway sits on Kerbin's equator -- n= prints in the body's equatorial frame, so a mid-latitude deck reads n.y = sin(latitude) (#1328); port this CHECK elsewhere and the bound moves with the site's own up. (n= tracks the SURFACE, not the strut: a leaning strut still reads the deck's normal, a wheel off the deck's end reports the face it hit.)
-CHECK all(r["nz"] > 0.999 and abs(r["nx"]) < 0.03 and abs(r["ny"]) < 0.03 for r in grndlog)
+# The SQUARED band is 0.014 deg..3.6 deg of lean, so its lower edge is what witnesses #1521:
+# a level deck reads |n_xy| ~ 0.001 and reddens here instead of leaving the widened Fn and
+# pitch bands below quoting a tilt that no longer happened.
+CHECK all(r["nz"] > 0.999 and 0.0002 < r["nx"] ** 2 + r["ny"] ** 2 < 0.0013 for r in grndlog)
 # THE LOAD PATH: measured 2478 N on the nose and 1881/1878 N on the mains (the 39/30/30 % share), summing to 6228..6278 N
 # against 658.11*9.81 = 6456 N. The 3.4 % shortfall is the tilted deck -- on a 1.47 deg deck the rest of the vertical
 # balance goes through the tangential leg, and only the wheel law is logged, so a hull-against-deck contact (#1247) or a
@@ -41,7 +44,7 @@ CHECK all(abs(r["Ft"]) < 60.0 and abs(r["slip"]) < 0.02 for r in grndlog if r["t
 CHECK all(abs(sum(r["roll"] for r in grndlog if r["t"] == t)) < 50.0 for t in set(r["t"] for r in grndlog if r["t"] > 2.0))
 CHECK all(abs(sum(r["pitch"] for r in grndlog if r["t"] == t)) < 60.0 for t in set(r["t"] for r in grndlog if r["t"] > 2.0))
 CHECK all(abs(sum(r["yaw"] for r in grndlog if r["t"] == t)) < 50.0 for t in set(r["t"] for r in grndlog if r["t"] > 2.0))
-# The roll a main carries is its lateral arm times its load, and nothing else: the mains sit at armx = -0.50 / +0.50, the nose gear at armx = 0, so arm x Fn reads -971 / +920 / 0 against measured -962 / +943 / 17. This is the column pair that makes a rolling hull legible as arm-times-force, and why the axes are named the way [attlog] names them.
+# The roll a main carries is its lateral arm times its load, and nothing else: the mains sit at armx = -0.59 / +0.59, the nose gear at armx = 0, so arm x Fn reads -1120..-1058 / +1057..+1119 / 0 against measured -1115..-1057 / +1057..+1115 / 1.0 -- the pair sweeps that span while the spawn ring-down settles (20261212T230632Z boot). This is the column pair that makes a rolling hull legible as arm-times-force, and why the axes are named the way [attlog] names them; the 30 N m band is 2.8 % of a ~1060 N m bill.
 CHECK all(abs(r["roll"] - r["armx"] * r["Fn"]) < 30.0 for r in grndlog if r["t"] > 1.0)
 # All three patches hang below the COM (arm y = -1.49 mains, -1.66 nose gear, hull axes), which is what makes Fn x arm a restoring roll at all; the -1.85..-1.0 band absorbs the 0.25 m deeper arms when wheel_travel 0.4 was restored (static compression is travel-independent W/k, so the hull parks 0.25 m higher and rel = hit - com shifts by exactly that; the drawn wheel still sits at wheel_float 0.02, #1166 telescopes it -- only the collision patch arm moves).
 CHECK all(-1.85 < r["army"] < -1.0 for r in grndlog if r["t"] > 1.0)

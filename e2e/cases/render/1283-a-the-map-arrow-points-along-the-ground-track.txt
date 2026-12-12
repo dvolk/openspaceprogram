@@ -16,10 +16,11 @@
 # rounding of any column.
 #
 # The identities below come out of one run at tolerances measured in tmp/night14/analyze_1283.py:
-# worst residual 0.03 px on the arrow's clamp law, 0.02 deg on the bearing, 0.09 m/s on the speed
-# (the two printers gate on different phases -- 0.4 s apart here -- so the closure below
+# worst residual 0.03 px on the arrow's clamp law, 0.02 deg on the bearing, 0.055 m/s on the speed
+# (the two printers gate on different phases -- [surfv] rows land 1.0-1.1 s apart and sit 0.2..0.8 s
+# away from the [surfinfo] row they must explain -- so the closure below
 # interpolates the arrow vector to the [surfinfo] row's time. Pairing nearest rows instead
-# drifts to 0.57 m/s and reddens, because this bed is diving at ~2.4 m/s2.)
+# drifts to 0.317 m/s and reddens, because this bed is diving at ~2.4 m/s2.)
 NAME the-map-arrow-points-along-the-ground-track
 CLAIM The Surface Map arrow's east/north/hs/hdg are the hull's GROUND track: the clamp law sets its length, and the vector minus the body's wind is the air the aero law bills, pointed at the nose -- while the track itself runs 13 deg off that nose.
 KIND invariant
@@ -43,7 +44,8 @@ CHECK all(r["east"] > 0.0 and r["north"] < 0.0 and 90.0 < r["hdg"] < 180.0 for r
 # THE FRAME. Interpolate the arrow's east/north onto a [surfinfo] row's time (the SURFACE
 # window is a separate printer, on a different gate phase) and subtract the body's authored
 # wind: what is left, with that row's own vertical speed added back, is tas -- |airRelativeVel|,
-# the speed the drag law bills. Worst 0.09 m/s over the five rows both logs bracket, band 0.25.
+# the speed the drag law bills. Worst 0.055 m/s over the five rows both logs bracket (nearest-
+# pairing reads 0.317), band 0.25.
 # So the arrow carries ground velocity, and the east/north basis is the same local ENU basis Hdg
 # is measured on. An air-relative or inertial arrow fails this by tens of m/s.
 CHECK (lambda sv, si: len([n for n in si if sv[0]["t"] < n["t"] < sv[-1]["t"]]) >= 3 and all((lambda a, b: abs(((a["east"] + (b["east"] - a["east"]) * (n["t"] - a["t"]) / (b["t"] - a["t"]) - n["wind_east"]) ** 2 + (a["north"] + (b["north"] - a["north"]) * (n["t"] - a["t"]) / (b["t"] - a["t"]) - n["wind_north"]) ** 2 + n["vs"] ** 2) ** 0.5 - n["tas"]) < 0.25)(max([r for r in sv if r["t"] < n["t"]], key=lambda r: r["t"]), min([r for r in sv if r["t"] > n["t"]], key=lambda r: r["t"])) for n in si if sv[0]["t"] < n["t"] < sv[-1]["t"]))(surfv, surf)

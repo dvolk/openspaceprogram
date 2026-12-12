@@ -1,10 +1,10 @@
 # #1236: the XR-2 rolls 11 s to 117.4 m/s and, lever held at 0.4, CLIMBS to its ceiling --
-# 7161 m at t=390 and still going, its per-ten-second climb decaying 194 m -> 31 m from
-# t=150 on. Thrust on every row is the single-stream law for its 0.35 m2 mouth at 40%; the
+# 7164 m at t=400, its last row, still climbing; its per-ten-second climb decays 194 m -> 31 m
+# from t=150 on. Thrust on every row is the single-stream law for its 0.35 m2 mouth at 40%; the
 # authored trim holds AoA at 2.9 deg while speed trades against height (v 94.3..108.1 m/s
 # over the last 280 s). Reddened by a lever that ignores the throttle, by a hull rotating
 # before the deck lets go (#1254), or by the ceiling running away. WHAT THE BIGGER RUNWAY
-# DID (18fc9a5d: ksc_runway heading 0.286 -> 90 deg, 2000 m long): the same rig on Dec-8
+# DID (18fc9a5d: ksc_runway heading 5 -> 90 deg, deck 900 -> 2000 m): the same rig on Dec-8
 # rotated at 130.4 m/s, crested 3102 m and GLIDED, its mean falling 725 m per 200 s; with
 # 2 km of deck it is airborne at 117 m/s by t=11 and carries the energy up. The two flights
 # sit 0.1 deg apart in trim (2.8 vs exactly 2.90 on all 341 flying rows) and land on
@@ -13,7 +13,7 @@
 # come in halves -- the swing pair passes a gliding hull and the mean-rise pair a climbing
 # one; neither says WHICH, and no band here is a law of the airframe.
 NAME xr2-takes-off-and-holds-its-line
-CLAIM The XR-2 releases its brakes, rolls 11 s down the 2000 m runway and leaves it at 117.4 m/s, and with its lever held at 0.4 it climbs to its ceiling -- 7161 m by t=390 with its per-ten-second climb decaying from 194 m to 31 m -- while holding an angle of attack inside 2.70..2.90 deg on every row from t=60 on, trading its speed inside 94.3..108.1 m/s, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine.
+CLAIM The XR-2 releases its brakes, rolls 11 s down the 2000 m runway and leaves it at 117.4 m/s, and with its lever held at 0.4 it climbs to its ceiling -- cresting 7164 m near t=400 with its per-ten-second climb decaying from 194 m to 31 m -- while holding an angle of attack inside 2.70..2.90 deg on every row from t=60 on, trading its speed inside 94.3..108.1 m/s, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine.
 KIND golden
 ARGS --time-accel 1 --startship xr2,res/ships/xr2.json,Kerbin,pad,ksc_runway
 ARGS --sim-steps 24000 --drag-log --drain-log --mass-log --no-paint
@@ -41,9 +41,9 @@ CHECK max(d["alt_asl"] for d in drag if d["t"] >= 300) - min(d["alt_asl"] for d 
 CHECK all(2.4 < d["aoa"] < 3.3 for d in drag if d["t"] >= 60)
 CHECK max(d["mach"] for d in drag) < 0.55
 CHECK min(d["alt_asl"] for d in drag if d["t"] >= 120) > 4000
-# THE OTHER HALF OF "SETTLES": the path flattens (above) AND the mean RISES while its rate decays -- 5285.2 m at t=150..200 against 7069.5 at t=350..401, 1784.3 m over the span, and the last fifty seconds buy 151 m where the fifty before them bought 259 m. That decay is the ceiling: 0.4 of the lever cannot lift this hull much past ~7.5 km. If the envelope issue ever decides the XR-2 should cruise level, THIS is the CHECK that goes red first.
+# THE OTHER HALF OF "SETTLES": the path flattens (above) AND the mean RISES while its rate decays -- 5285.2 m at t=150..200 against 7069.5 at t=350..401, 1784.3 m over the span, and the last fifty seconds buy 198 m where the fifty before them bought 280 m. That decay is the ceiling: 0.4 of the lever cannot lift this hull much past ~7.5 km. If the envelope issue ever decides the XR-2 should cruise level, THIS is the CHECK that goes red first.
 CHECK (lambda m1,m2: 1500 < m2 - m1 and m2 - m1 < 2050)((lambda lo,hi: sum(d["alt_asl"] for d in drag if lo <= d["t"] < hi)/len([d for d in drag if lo <= d["t"] < hi]))(150,200),(lambda lo,hi: sum(d["alt_asl"] for d in drag if lo <= d["t"] < hi)/len([d for d in drag if lo <= d["t"] < hi]))(350,401))
-CHECK (lambda f: f(349) - f(300) > f(399) - f(350) > 100.0)(lambda t: [d["alt_asl"] for d in drag if abs(d["t"] - t) < 0.05][0])
+CHECK (lambda f: f(349) - f(300) > f(399) - f(350) > 100.0)(lambda t: min(drag, key=lambda d: abs(d["t"] - t))["alt_asl"])
 # Its teeth, measured from logs rather than new runs: the Dec-8 build (before 18fc9a5d) reddens both trend pins above -- it crested 3102 m with its mean FALLING 725 m -- and this build reddened the pre-runway bands (max deck v, the <450 m swing, the falling-mean band, the 115..160 speed band). The lever pair (0.7, 1.0) used to redden the falling-mean band from either side; these bands are quoted from one run at lever 0.4, so re-measure that pair before trusting an edge.
 CHECK all(90.0 < d["v"] < 115.0 for d in drag if d["t"] >= 120)
 # The VAB's static margin, carried from the roll through the climb: +0.68..+0.70 m; the row that dashes it is the one at rest on the deck, where there is no flow to measure against.
