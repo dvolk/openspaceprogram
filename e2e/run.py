@@ -117,6 +117,9 @@ DEFAULT_JOBS = 2
 # command + env so a failure can be re-run under a debugger.
 LIMIT = None
 SHOW_CMD = False
+# --visible (watch mode): real borderless windows on the desktop, serial.
+# Verdicts are for eyeballing, not grading.
+VISIBLE = False
 # --pin-steps (#1475): put every wall-clock-scripted case onto the game's deterministic
 # step clock. Experimental switch, not the default: it changes how long each case asks
 # the game to run, so it has to be measured case by case before any case file adopts it.
@@ -3202,6 +3205,10 @@ def build_cmd(game, args):
             return [xvfb, "-a", wine] + [game] + args
         return [wine] + [game] + args
 
+    if VISIBLE:
+        # Watch mode: a real window, so borderless makes it the size it is.
+        return [game] + args + ["--borderless"]
+
     # SDL offscreen (EGL) when a render node is usable; else Xvfb/GLX.
     if have_render_node():
         return [game] + args
@@ -3226,6 +3233,9 @@ def launch_env(game):
         env["WINEPREFIX"] = prefix
         env["WINEDEBUG"] = "-all"
         return env
+    if VISIBLE:
+        # Inherit everything: SDL finds the desktop through DISPLAY itself.
+        return None
     if have_render_node():
         env = dict(os.environ)
         # offscreen driver + no DISPLAY so SDL cannot fall through to X11.
@@ -5637,6 +5647,13 @@ def main():
                              "UI clicks got through 480 steps and lost the widget it was "
                              "looking for. Pin per case, with its own budget, or don't "
                              "pin it")
+    parser.add_argument("--visible", action="store_true",
+                        help="watch mode: run each case in a real borderless "
+                             "window on the desktop (DISPLAY inherited, no "
+                             "offscreen driver), serially, so you can see what "
+                             "the case is doing. Verdicts are for eyeballing: "
+                             "cases that pin window geometry or frame timing "
+                             "can read differently than headless")
     parser.add_argument("--kind", action="append", choices=KINDS,
                         help="run only cases of this KIND (repeatable): "
                              "invariant, golden, harness or canary")
@@ -5654,13 +5671,20 @@ def main():
         parser.error("--jobs must be >= 1")
     if args.limit is not None and args.limit <= 0:
         parser.error("--limit must be > 0")
-    global GAME, LIMIT, SHOW_CMD, PIN_STEPS, RERUN_DONE
+    global GAME, LIMIT, SHOW_CMD, PIN_STEPS, RERUN_DONE, VISIBLE
     GAME = args.game
     LIMIT = args.limit
     SHOW_CMD = args.show_cmd
     PIN_STEPS = args.pin_steps
+    VISIBLE = args.visible
+    if VISIBLE and args.jobs > 1:
+        print("watch mode: forcing --jobs 1 so windows do not stack")
+        args.jobs = 1
     if wine_for(GAME or ""):
         renderer = "wine+xvfb"
+    elif VISIBLE:
+        renderer = "visible-borderless"
+        print("GL: visible borderless windows on the desktop (watch mode)")
     elif have_render_node():
         renderer = "egl-offscreen"
         print("GL: SDL offscreen/EGL (DRM render node present)")
