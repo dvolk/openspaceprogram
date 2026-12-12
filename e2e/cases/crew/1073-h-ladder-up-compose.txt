@@ -18,7 +18,8 @@ EXPECT [evalog]
 CHECK len(eva) > 30
 # Bug 1: after the re-grab the suit is at the ladder BOTTOM -- it stays near
 # the deck for a full second (the stale-target teleport flew it up ~2 m).
-CHECK all(e["mode"] == "ladder" and e["alt"] < 7.0 for e in eva if 6.3 < e["t"] < 7.4)
+# bound = deck 8.62 (cfec9a83) + ~2 m, the same deck+2 the old 7.0 was on the 5.0 m deck
+CHECK all(e["mode"] == "ladder" and e["alt"] < 10.5 for e in eva if 6.3 < e["t"] < 7.4)
 # Bug 2: the climb transfers tank -> capsule (two distinct grips while climbing).
 CHECK len(set(e["ladder"] for e in eva if e["mode"] == "ladder" and e["t"] > 7.5)) == 2
 # Back at the hatch: the climb ends hanging at the top of the capsule slope.

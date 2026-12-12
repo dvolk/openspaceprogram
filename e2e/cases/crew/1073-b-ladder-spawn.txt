@@ -17,10 +17,11 @@ CHECK all(e["mode"] == "ladder" for e in eva)
 CHECK all(e["ladder"] is not None and e["ladder"] != 0 for e in eva)
 # Settled: the servo holds the suit against gravity (sag ~5 cm, not a fall).
 CHECK all(abs(e["vel"][0]) + abs(e["vel"][1]) + abs(e["vel"][2]) < 0.2 for e in eva[2:])
-# At the hatch: 2/3 up the slope, hanging off it -- metres above the deck
-# (the racer's capsule sits on wheel+tank+engine, hatch ~11 m up), and the
-# altitude does not drain away (the pre-ladder spawn fell).
-CHECK all(10.0 < e["alt"] < 12.0 for e in eva)
+# At the hatch: 2/3 up the slope, hanging off it -- the hang is ~5.6 m above
+# the deck (the racer's capsule sits on wheel+tank+engine), and the altitude
+# does not drain away (the pre-ladder spawn fell). Window tracks the pad deck:
+# 8.62 m since cfec9a83 (the old 5.0 m deck made this 10-12).
+CHECK all(13.5 < e["alt"] < 15.5 for e in eva)
 CHECK eva[-1]["alt"] > eva[2]["alt"] - 0.2
 FORBID error:
 FORBID FAILED

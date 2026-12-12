@@ -17,7 +17,8 @@ CHECK len(eva) > 12
 # are the resumed hang): still ladder mode, a live remapped grip, same hatch.
 CHECK all(e["mode"] == "ladder" for e in eva[-4:])
 CHECK all(e["ladder"] is not None and e["ladder"] != 0 for e in eva[-4:])
-CHECK all(8.0 < e["alt"] < 10.0 for e in eva[-4:])
+# hang ~3.6 m above the ladderstack's deck; window = deck 8.62 (cfec9a83) +3..+5
+CHECK all(11.5 < e["alt"] < 13.5 for e in eva[-4:])
 CHECK all(abs(e["vel"][0]) + abs(e["vel"][1]) + abs(e["vel"][2]) < 0.2 for e in eva[-4:])
 FORBID error:
 FORBID FAILED

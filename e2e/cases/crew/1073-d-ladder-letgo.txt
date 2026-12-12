@@ -17,7 +17,8 @@ CHECK all(e["ladder"] == 0 for e in eva if e["t"] > 4.5)
 # Landed and walking: the last rows are ground mode at deck height, and the
 # W press moves the suit horizontally (walk speed ~2.5 m/s).
 CHECK eva[-1]["mode"] == "ground"
-CHECK eva[-1]["alt"] < 6.5
+# bound = deck 8.62 m (cfec9a83) + ~1.4; the old 6.5 was the 5.0 m deck + margin
+CHECK eva[-1]["alt"] < 10.0
 CHECK (lambda es: abs(es[-1]["pos"][0] - es[0]["pos"][0]) + abs(es[-1]["pos"][1] - es[0]["pos"][1]) > 2.0)([e for e in eva if e["t"] > 7.2])
 FORBID error:
 FORBID FAILED
