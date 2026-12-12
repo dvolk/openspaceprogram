@@ -12,19 +12,17 @@
 # --vab-detach 1 used to select by index and never checked that a pick landed on
 # part 1.
 #
-# The detach aim still happens AFTER both part windows have been opened, and that
-# is the ordering to watch: a click inside a part window is swallowed by the
-# window (correct behaviour), and the aim's spiral only asks the 3D pick whether a
-# pixel hits the part -- it does not know about windows. Only ONE part window is
-# on screen at a time (VabState::partWinId, game.h:245; opening another capsule's
-# window replaces it, vab.cpp:906), so at the detach aim the live window is
-# capsule_r1.5h3_1's: measured at 1080p it starts 12px right of the click that
-# opened it and its seat rows span 980,607-1288,675, while the aim for
-# capsule_r1.5h3_2 reports 960,643 -- 12px clear of its left edge. That margin is
-# thin and it is luck: the window is placed against the OTHER capsule's pixel, and
-# the dossier's stat block pushes the seat rows down into the row band this aim
-# sits in. If this case ever stops selecting, check whether the window now covers
-# the reported pixel.
+# The detach aim happens AFTER both part windows have been opened, and that is the
+# ordering to watch: a click inside a part window is swallowed by the window
+# (correct behaviour), and the aim's spiral only asks the 3D pick whether a pixel
+# hits the part -- it does not know about windows. Only ONE part window is on
+# screen at a time (VabState::partWinId, game.h:245; opening another capsule's
+# window replaces it, vab.cpp:906), so at the detach aim the live window is the one
+# capsule_r1.5h3_1 opened, at 960,354. At the angle the editor now opens at (#1519)
+# the aim for capsule_r1.5h3_2 reports 939,635, clear of it. That clearance is
+# geometry, not a promise: the window is placed against the OTHER capsule's pixel,
+# so if a change ever puts it over the aim, --ui-focus names the window and this
+# case reddens rather than clicking the dossier.
 NAME vab-seat-detached-two
 CLAIM Detaching one of two named capsules keeps the other's plan.
 KIND invariant

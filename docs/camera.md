@@ -104,6 +104,10 @@ leaves the pitch already clamped.
   deck-parked pitch against the hub's band would snap it and keep the snap.
 - `setBaseScene` collapses the stack and discards parked cameras (a launch or
   load established a live flight); enter hooks pose the destination.
+- The VAB is the one enter hook that overrides the handed-off ANGLE, not just the
+  focus: `kVabEntryYaw`/`kVabEntryPitch` (vab.cpp) pose the turntable on the fitted
+  build (#1519). `vabAimCamera` still keeps the orientation for in-session build
+  changes, which must not yank the camera.
 - `flightExit`, `hubExit`, and `pushScene` (when pushing out of Flight) reset fov
   to `args.camFovDeg`; the hub's enter sets it to `hub_camera.fov` instead.
 
@@ -154,3 +158,14 @@ and loader guards: terrain.md §9.
   raised to 8.62 m above its ground (180.0 m ASL) because it sat sunk. The #1508
   survey spot and its 62.6 m clearance above are history; the hub view's framing
   of "both decks" has not been re-tuned for the new separation.
+- **2026-12-12, #1519** — the editor poses its own entry angle. Inheriting the
+  leaving scene's angle made part clicks depend on where the player came from:
+  `vab-detach-lone` went green→red across `92b9e6f9`→`95a71165` because #1510
+  changed what angle the hub hands over (its ground overlook), and from there
+  `aimAtPoint`'s 160 px spiral finds no pixel whose pick lands on a part the stack
+  covers. `kVabEntryYaw` 0.785 / `kVabEntryPitch` -0.209 rad: a
+  three-quarter turn from the build's X axis, slightly above its midplane, so the
+  long axis stands up on screen and radial parts at 0/180 separate instead of
+  stacking. All 53 vab/ cases pass on their existing routes; the entry angle is
+  not what keeps low parts clickable — the bottom-centre Staging window covers
+  them at any angle (#1248), so those beds TAB the panels away or RMB-orbit.

@@ -11,11 +11,11 @@
 # Driven as a player does it: "Add fuel link", click the source, click the
 # destination. --ui-focus names the PART and the game finds a pixel whose real
 # pick lands on it, so the case carries no coordinate tied to one framing.
-# It does orbit once, between the two clicks -- which is what a player would do:
-# no single angle exposes all four parts (from the default view rtank21 is
-# hidden; from the top-down one central_engine1 is). The legal pair is
-# rtank21 -> central_engine2 rather than the hook's central_engine1, because
-# central_engine1 is the one hidden in the angle the refused pair needs.
+# It orbits once (RMB drag) before the first pair. The editor's own entry angle
+# (#1519) already exposes all four parts; the drag is for #1248, the bottom-centre
+# Staging window that sits on the two low ones. The legal pair is
+# rtank21 -> central_engine2, a hop heavy_two does not already feed, so the guard's
+# YES is not the authored link being accepted twice.
 #
 # FORBID lists the click failures individually instead of bare FAILED:
 # "Add fuel link" relabels itself to "Cancel fuel link" when it toggles, so

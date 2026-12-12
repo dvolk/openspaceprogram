@@ -1326,6 +1326,20 @@ void vabResetView(Game &g) {
 void vabOpen(Game &g) { pushScene(g, SceneId::Vab); }
 
 /* Scene table's enter hook. */
+namespace {
+/* The editor opens at a fixed angle rather than the one of the scene it was
+   entered from (#1519); vabAimCamera keeps the incoming orientation on purpose,
+   so these angles are the entry framing. docs/camera.md has the why. */
+constexpr double kVabEntryYaw = 0.785;     // ~45 deg ref azimuth
+constexpr double kVabEntryPitch = -0.209;  // ~12 deg above the midplane
+
+void frameEntryCamera(Game &g) {
+    if(g.camera == nullptr) { return; }
+    g.camera->orbitYaw = kVabEntryYaw;
+    g.camera->orbitPitch = kVabEntryPitch;
+}
+}
+
 void vabEnter(Game &g) {
     // Seed the launch config once (home body + pad); left alone afterwards.
     // An empty siteName means "the body's default site" (its first
@@ -1345,6 +1359,7 @@ void vabEnter(Game &g) {
     g.vab.partWinId.clear();
     g.vab.partWinPlaced = false;
     vabAimCamera(g);
+    frameEntryCamera(g);
     printf("[vab] entered the editor (sim keeps coasting)\n");
     fflush(stdout);
     g.toastLog("VAB -- the sim keeps running");
