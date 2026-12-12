@@ -48,7 +48,10 @@ CHECK all(r["glide"] is None and r["cdig"] is None and r["glidy"] is None for r 
 CHECK all(r["osgly"] is None and r["osgn"] is None for r in hsi if r["why"] == "measured")
 # TWO REFUSALS TOLD APART: funnel=outofreach vertical, end=abeam horizontal. Sweeping both axes
 # away together, or answering a struck axis, reddens flight/1286-a (7.7 km out) on the answer.
-# Raw above/path keep printing: -25609.5..-25794.2 and -62.94..-63.07 over the 10 measured rows.
-CHECK all(-26000.0 < r["above"] < -25000.0 and -64.0 < r["path"] < -62.0 for r in hsi if r["why"] == "measured")
+# Raw above/path keep printing: -25611.4..-25801.8 and -63.92..-64.06 over the 10 measured
+# rows. above is what it was (-25609.5..-25794.2); path moved ~1 deg because the strip grew to
+# 2.0 km (#1496) -- along= is measured from the deck's own half-length, 13083.7 -> 12533.7,
+# exactly the 550 m that half gained, and the path angle rides that reference.
+CHECK all(-26000.0 < r["above"] < -25000.0 and -64.5 < r["path"] < -63.5 for r in hsi if r["why"] == "measured")
 FORBID error:
 FORBID FAILED

@@ -50,11 +50,18 @@ NAME seam-site-answers-the-cursor-on-both-copies
 CLAIM A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site.
 KIND invariant
 ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad
-ARGS --timeout 8 --surfmap-log --surfmap-n 128
+ARGS --timeout 14 --surfmap-log --surfmap-n 128
+# The cursor half of this case needs the picture BAKED: until it is, the window draws no nav
+# rect, so there is no ##smnav row and no cursor row at all. The bake is a job, and the job
+# lands later when the box is busy -- at 3.0/4.2 s on an idle machine but still "rebaking" at
+# 4.2 s with three e2e jobs running (Refresh/Map/Level printed disabled, tmp/e2e/runs of
+# 2026-12-12). Probed and listed at 9.0/12.5 s instead, and the bake row below is what makes a
+# bake that never lands fail as itself rather than as a missing cursor.
 ARGS --ui-click 2000,"Windows/Surface Map"
-ARGS --sim-mouse 3000,0,709,501,0
-ARGS --ui-list 4200
+ARGS --sim-mouse 9000,0,709,501,0
+ARGS --ui-list 12500
 EXPECT [surfmark]
+CHECK (lambda ls: len(ls) == 1 and "baked t=" in ls[0]["label"])([r for r in uilist if r["window"] == "Surface Map" and "baked t=" in r["label"]])
 CHECK last(surfmark)["marks"] == 36
 # One row per DRAWN copy: 34 at home, 2 wrapped. Both halves are pinned because they fail
 # differently -- a window that stopped wrapping says 34, a window that wrapped without saying so
