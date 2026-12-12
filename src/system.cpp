@@ -1020,6 +1020,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 vec3("pos", s.hub_camera.pos, s.hub_camera.has_pos);
                 vec3("fwd", s.hub_camera.fwd, s.hub_camera.has_fwd);
                 vec3("up", s.hub_camera.up, s.hub_camera.has_up);
+                /* Inside the base sphere there is no ground to overlook: refuse at
+                   load, not at the enter-time assert (release keeps asserts). */
+                if(s.hub_camera.has_pos
+                   && glm::length(s.hub_camera.pos) < (double)radius) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': surface.hub_camera.pos is inside"
+                                               " the body (radius "
+                                             + std::to_string(radius) + " m)");
+                }
                 if(s.hub_camera.has_fwd && glm::length(s.hub_camera.fwd) < 1e-9) {
                     throw std::runtime_error("system: '" + body->name
                                              + "': surface.hub_camera.fwd is zero");

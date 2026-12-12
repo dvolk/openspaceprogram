@@ -387,19 +387,6 @@ static bool focusLocalVertical(Game &g, glm::dvec3 &lv) {
     return true;
 }
 
-/* North-up tangent basis, z = up, in the orbit camera's column order [back, right,
-   up]. The azimuth anchor is a WORLD axis, not anything on the hull: a vessel with
-   a lateral axis in the sky has no heading to anchor to, and a hull-based projection
-   would jump as it tips (the EVA basis's shape since #850). It flips the anchor where
-   the vertical crosses this frame's Y (|up.y| > 0.9, ~64 deg lat) -- a poleward rover
-   sees a snap, left as found since a snapped azimuth beats a rolling one. */
-static glm::dmat3 tangentRef(const glm::dvec3 &up) {
-    const glm::dvec3 ref_dir = (std::fabs(up.y) > 0.9)
-        ? glm::dvec3(1.0, 0.0, 0.0) : glm::dvec3(0.0, 1.0, 0.0);
-    const glm::dvec3 right = glm::normalize(ref_dir - up * glm::dot(ref_dir, up));
-    return glm::dmat3(glm::cross(right, up), right, up);
-}
-
 /* Blend two turntable bases by slerp, scaling the short-way rotation by t. Both
    must be orthonormal det +1 (what glm's quat(mat3) wants); a skewed mixture still
    yields a matrix mat3_cast hides, hence the assert. Known edge: near-ANTIpodal
@@ -585,24 +572,26 @@ void refreshWorld(Game &g) {
                warped backdrop keeps the world's clock. A taste figure pinned by e2e
                render/1301-a; re-tuning is a deliberate edit. */
             constexpr double kBackdropDriftRadS = 0.03;
-            const glm::dvec3 mer =
-                glm::dmat3(glm::rotate(-kBackdropDriftRadS * g.time, pole)) * spin[0];
-            camera->ref = glm::dmat3(mer, glm::cross(pole, mer), pole);
-            // Tripwire on the two facts the frame is built from: the pole is the
-            // pole (unit) and the drift is about it (mer stays in the equatorial
-            // plane). Either failing means the backdrop is back on its side.
-            assert(glm::length(pole) > 0.999 && glm::dot(pole, mer) < 1e-9);
             focusSpin = spin;
             focusPole = pole;
-            /* The pitch band, both ways: over a whole globe the pole is something to
-               look AT, not somewhere to stand, so a drag stays near the equatorial
-               plane (#1301); ±20 deg reaches mid-latitude weather without the pole.
-               The surface-mode hub owns its stops (scene.cpp): the band would clamp
-               its overlook pitch here, before the hub's own re-anchor runs. */
+            /* The surface-mode hub rides its own ground-locked anchor (#1509/#1510),
+               set HERE before ComputeView and the LOD pass (else the LOD sees the
+               body-centred Follow() pose). Its stops too: the band clamps pitch. */
             if(sceneIs(g, SceneId::SpaceCenter) && b->surface.hub_camera.surface) {
+                hubSurfaceFrameRf(g, camera->focusPoint, camera->ref);
                 camera->downLimit = 0.0;
                 camera->upLimit = Camera::kPitchLimit;
             } else {
+                const glm::dvec3 mer =
+                    glm::dmat3(glm::rotate(-kBackdropDriftRadS * g.time, pole)) * spin[0];
+                camera->ref = glm::dmat3(mer, glm::cross(pole, mer), pole);
+                // Tripwire on the two facts the frame is built from: the pole is the
+                // pole (unit) and the drift is about it (mer stays in the equatorial
+                // plane). Either failing means the backdrop is back on its side.
+                assert(glm::length(pole) > 0.999 && glm::dot(pole, mer) < 1e-9);
+                /* The pitch band, both ways: over a whole globe the pole is something to
+                   look AT, not somewhere to stand, so a drag stays near the equatorial
+                   plane (#1301); ±20 deg reaches mid-latitude weather without the pole. */
                 camera->downLimit = Camera::kBackdropPitchBand;
                 camera->upLimit = Camera::kBackdropPitchBand;
             }

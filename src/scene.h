@@ -31,6 +31,10 @@ enum class SceneId : int {
 // "flight" / "vab" -- the transition log lines.
 const char *sceneName(SceneId id);
 
+/* The surface-mode hub's focus + tangent ref in the render frame (#1509/#1510).
+   refreshWorld's body branch calls it so the LOD pass sees the surface pose. */
+void hubSurfaceFrameRf(Game &g, glm::dvec3 &focus, glm::dmat3 &ref);
+
 enum class Backdrop : unsigned char { Sky, Studio };
 
 /* A pose captured so one scene can take the camera and hand it back. focusBody

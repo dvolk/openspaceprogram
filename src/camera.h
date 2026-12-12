@@ -2,11 +2,23 @@
 
 #define GLM_ENABLE_EXPERIMENTAL
 
+#include <cmath>
+
 #include <glm/glm.hpp>
 #include <glm/gtx/transform.hpp>
 
 // Orbit: fixed offset from a focus. Free: 6DOF. First: rigid eye on the ship.
 enum CameraMode { CAM_ORBIT, CAM_FREE, CAM_FIRST };
+
+/* North-up tangent turntable basis, z = up, columns [back, right, up]. The
+   azimuth anchor is a WORLD axis (a hull in the sky has no heading to anchor
+   to); it flips where the vertical crosses Y (|up.y| > 0.9), #850's EVA shape. */
+inline glm::dmat3 tangentRef(const glm::dvec3 &up) {
+    const glm::dvec3 ref_dir = (std::fabs(up.y) > 0.9)
+        ? glm::dvec3(1.0, 0.0, 0.0) : glm::dvec3(0.0, 1.0, 0.0);
+    const glm::dvec3 right = glm::normalize(ref_dir - up * glm::dot(ref_dir, up));
+    return glm::dmat3(glm::cross(right, up), right, up);
+}
 
 class Camera {
 public:

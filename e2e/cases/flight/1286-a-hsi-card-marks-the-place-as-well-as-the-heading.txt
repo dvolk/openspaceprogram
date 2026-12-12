@@ -4,12 +4,14 @@ KIND invariant
 # #1286, from the cockpit: a player flew Heathrow -> Frankfurt by the green square (correct) and the card's yellow
 # stroke pointed 97 deg away -- that stroke is landHdgDeg, the heading a landing at the approached end is FLOWN, not
 # where the strip LIES. The fix is a second mark, and this case is the geometry where the two disagree: a bed ~5.2 km
-# off ksc_runway's deck (lat 0.34377, lon 270.03819, axis 085/265) at azimuth 005 asking heading 275, the way to the
-# field near a right angle left of the nose. flight/1243-b owns the rest of the card, built straight in where the two
-# numbers coincide -- that hid the problem. Both bed numbers are chosen, not found: the mark far enough round that its
-# offset is nearly the whole rose radius, so the ring pin is nameable without a sine and the allowlist has none. The
-# bed's lat/lon buys no exact bearing; a unit test reaches the great-circle/threshold questions better, and #1287's abeam coin-flip is left alone.
-ARGS --hsi-log --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.83843,lon=270.08144,alt=6000,speed=90,heading=275
+# off ksc_runway's deck (lat -0.9167, lon 268.8318, axis 090/270 since #1496; the bed re-chosen for #1508's pad move)
+# at azimuth ~006 asking heading 275, the way to the field near a right angle left of the nose. flight/1243-b owns the
+# rest of the card, built straight in where the two numbers coincide -- that hid the problem. Both bed numbers are
+# chosen, not found: the mark far enough round that its offset is nearly the whole rose radius, so the ring pin is
+# nameable without a sine and the allowlist has none. The bed's lat/lon buys no exact bearing (a flying-low bed puts
+# the hull somewhere on its circle); a unit test reaches the great-circle/threshold questions better, and #1287's
+# abeam coin-flip is left alone.
+ARGS --hsi-log --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.42204,lon=268.97600,alt=6000,speed=90,heading=275
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
@@ -19,13 +21,13 @@ EXPECT [uilist] window="HSI" label="skiff -> KSC runway"
 EXPECT [uilist] window="Target" label="HSI"
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 CHECK all(r["pad"] == "KSC runway" for r in hsi if r["why"] == "measured")
-# The strip, as always: its line does not care where the hull is. 085/265, the 265 end being approached, so designation 27 -- the end measure() chose because the hull stands 705 m out along the strip from its middle and the deck only reaches 450 m from there (along= prints the 255 m left over once that 450 is spent).
-CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
+# The strip, as always: its line does not care where the hull is. 090/270, the 270 end being approached, so designation 27 -- the end measure() chose because the hull stands ~1.3 km out along the strip from its middle and the deck only reaches 1000 m from there (along= prints the ~311 m left over once that 1000 is spent, shrinking as the hull flies west).
+CHECK all(abs(r["hdg"] - 270.0) < 0.1 for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 27 for r in hsi if r["why"] == "measured")
-# The way to the deck: 177.8 at the first tick, and round to 175.0 by the last as the hull covers its ~700 m. It moves because the HULL moves -- which is the whole claim -- and not because the hull turned, and it never comes near the strip's own 265.
-# The first tick reads 177.8 rather than the 185 the deck's middle sits at because a flying-low bed puts the hull somewhere on its circle, and the mark answers the THRESHOLD, 450 m along the strip toward the hull (448 m east and 39 m north of the middle, on an east-west strip).
-CHECK abs([r for r in hsi if r["why"] == "measured"][0]["bear"] - 177.8) < 1.0
-CHECK all(174.0 < r["bear"] < 180.0 for r in hsi if r["bear"] is not None)
+# The way to the deck: 183.3 at the first tick, and round to 180.5 by the last as the hull covers its ~250 m of along. It moves because the HULL moves -- which is the whole claim -- and not because the hull turned, and it never comes near the strip's own 270.
+# The first tick reads 183.3 rather than the 180 the deck's middle sits at because the mark answers the THRESHOLD, 1000 m along the strip toward the hull (due east of the middle, on an east-west strip), and the hull stands past it.
+CHECK abs([r for r in hsi if r["why"] == "measured"][0]["bear"] - 183.3) < 1.0
+CHECK all(180.0 < r["bear"] < 184.0 for r in hsi if r["bear"] is not None)
 # And the two are near a right angle apart, which is the ticket. A card that drew the place mark at landHdgDeg, or a course line that got read as a place, trips this.
 CHECK all(abs((r["bear"] - r["hdg"] + 180.0) % 360.0 - 180.0) > 75.0 for r in hsi if r["bear"] is not None)
 # The hull's own ground track, for contrast: the bed asked 275, so the crab dot sits near the index -- ON the course line, within 10 deg of it -- while the place is 90 deg off it. The dot follows the hull; the lozenge follows the airport.
@@ -34,14 +36,14 @@ CHECK all(r["track"] is not None and abs(r["trk"] - 275.0) < 5.0 for r in hsi if
 # 1.5 px is the %.0f rounding on both arms and nothing more.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]) <= 1.5 for r in hsi if r["place"] is not None)
-# On the LEFT of the card, and just the little bit below its horizontal axis: rel = bear - viewhdg runs -97.2 to -100.1 deg, so hsiAt()'s arms come out x nearly the whole radius to the LEFT and y a tenth to a seventh of one DOWN (measured place[1]/rad: 0.108 to 0.152).
+# On the LEFT of the card, and just the little bit below its horizontal axis: rel = bear - viewhdg runs -91.7 to -94.5 deg, so hsiAt()'s arms come out x nearly the whole radius to the LEFT and y a fortieth to a fourteenth of one DOWN (measured place[1]/rad: 0.025 to 0.069).
 # Those two arms are the sides a case can name without a sine, and the sides that would flip if the mark were drawn at the strip's heading instead.
 CHECK all(r["place"][0] < -0.70 * r["rad"] for r in hsi if r["place"] is not None)
 CHECK all(0.0 < r["place"][1] < 0.20 * r["rad"] for r in hsi if r["place"] is not None)
 # Not the crab dot: that one sits under the index (the hull flies nearly along the strip), so the two marks are more than half a card apart. Round one and square one in different colours is only a fix if a case can see they are not the same mark.
 CHECK all(abs(r["place"][0] - r["crab"][0]) > 0.5 * r["rad"] for r in hsi if r["place"] is not None and r["crab"] is not None)
-# And the localizer is still the localizer: 5.2 km off the centreline and 255 m along it is 87 deg of course error, so its bar is pinned at the left edge of its box with the off-scale stack outside it. The place mark answers "which way to the strip"; the localizer answers "would a landing on this strip be flown from here".
-# The GLIDESCOPE does not answer at this bed, and that is #1341 rather than a regression: 255 m of along is a full scale of 4.4 m, while the 3 deg plane from a strip 5.2 km to one side stands ~22 m off the ground it is over. Pinned so a later change to the reach rule cannot quietly hand this bed a bar, or take the localizer's stack away with the glidescope's.
+# And the localizer is still the localizer: 5.2 km off the centreline and ~311 m along it is ~87 deg of course error, so its bar is pinned at the left edge of its box with the off-scale stack outside it. The place mark answers "which way to the strip"; the localizer answers "would a landing on this strip be flown from here".
+# The GLIDESCOPE does not answer at this bed, and that is #1341 rather than a regression: ~311 m of along is a full scale of 4.4 m, while the 3 deg plane from a strip 5.2 km to one side stands ~22 m off the ground it is over. Pinned so a later change to the reach rule cannot quietly hand this bed a bar, or take the localizer's stack away with the glidescope's.
 CHECK all(r["off"] > 80.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["cdil"] == -1.0 for r in hsi if r["why"] == "measured")
 CHECK all(r["latx"] < 0.0 for r in hsi if r["why"] == "measured")

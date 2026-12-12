@@ -395,7 +395,7 @@ static void installHeadlessHooks(Game &game) {
             Frame *rf = g.ship ? g.ship->frame : g.home->frame;
             Frame *rot = g.home->frame->getRotFrame();
             if(rf == nullptr || rot == nullptr) { return; }
-            const glm::dmat3 o = glm::inverse(rot->GetOrientRelTo(rf));
+            const glm::dmat3 o = glm::transpose(rot->GetOrientRelTo(rf));
             const glm::dvec3 p = o * (g.camera->pos
                                       - rot->GetPositionRelTo(rf));
             const glm::dvec3 f = o * g.camera->forward;

@@ -93,41 +93,9 @@ void hubSurfaceFramingRot(Game &g, glm::dvec3 &anchor, glm::dvec3 &pos,
     fwd = hc.has_fwd ? glm::normalize(hc.fwd) : glm::normalize(anchor - pos);
 }
 
-// North-up tangent basis, the same shape as render.cpp's tangentRef (static there).
-glm::dmat3 hubTangentRef(const glm::dvec3 &up) {
-    const glm::dvec3 ref_dir = (std::fabs(up.y) > 0.9)
-        ? glm::dvec3(1.0, 0.0, 0.0) : glm::dvec3(0.0, 1.0, 0.0);
-    const glm::dvec3 right = glm::normalize(ref_dir - up * glm::dot(ref_dir, up));
-    return glm::dmat3(glm::cross(right, up), right, up);
-}
-
 /* The anchor + up the hub turntable rides, rotating frame. Cached at enter:
    origin() samples terrain, too dear to ask every frame. */
 glm::dvec3 g_hubAnchorRot(0.0), g_hubUpRot(0.0, 0.0, 1.0);
-
-/* Ride the anchor into the render frame. Only the FRAME moves each frame; the
-   orbit state (yaw/pitch/distance/pan) stays the player's (#1510). */
-void hubAnchorRf(Game &g, const glm::dvec3 &anchor, const glm::dmat3 &refRot) {
-    Frame *rf = g.ship ? g.ship->frame : g.home->frame;
-    Frame *rot = g.home->frame->getRotFrame();
-    if(rot == nullptr || rf == nullptr) { return; }
-    const glm::dmat3 o = rot->GetOrientRelTo(rf);
-    g.camera->focusPoint = o * anchor + rot->GetPositionRelTo(rf);
-    g.camera->ref = o * refRot;
-    g.camera->downLimit = 0.0;   // never below the anchor's tangent plane
-    g.camera->upLimit = Camera::kPitchLimit;
-}
-
-/* Re-anchored EVERY frame: a turntable parked once in the render frame lets the
-   planet spin out from under it on unpause. */
-void hubSurfaceRefresh(Game &g) {
-    refreshWorld(g);
-    if(g.camera != nullptr && g.home != nullptr
-       && g.home->surface.hub_camera.surface) {
-        hubAnchorRf(g, g_hubAnchorRot, hubTangentRef(g_hubUpRot));
-        g.camera->ComputeView();
-    }
-}
 
 void hubExit(Game &g) {
     floorExit(g);
@@ -147,7 +115,7 @@ void spaceCenterEnter(Game &g) {
             hubSurfaceFramingRot(g, anchor, pos, fwd, up);
             g_hubAnchorRot = anchor;
             g_hubUpRot = up;
-            const glm::dmat3 ref = hubTangentRef(up);
+            const glm::dmat3 ref = tangentRef(up);
             const glm::dvec3 off = pos - anchor;
             const double dist = glm::length(off);
             assert(dist > 1.0 && "hub_camera pos sits on its own anchor");
@@ -166,7 +134,9 @@ void spaceCenterEnter(Game &g) {
             const double cp = std::cos(g.camera->panPitch);
             g.camera->panYaw = cp > 1e-6
                 ? std::asin(std::clamp(-glm::dot(fwd, vr) / cp, -1.0, 1.0)) : 0.0;
-            hubAnchorRf(g, anchor, ref);
+            hubSurfaceFrameRf(g, g.camera->focusPoint, g.camera->ref);
+            g.camera->downLimit = 0.0;   // never below the anchor's tangent plane
+            g.camera->upLimit = Camera::kPitchLimit;
             g.camera->ComputeView();
         } else {
             // Body mode: park the turntable the way the title does (#1301).
@@ -225,6 +195,18 @@ void staffLoungeDrawUi(Game &g) {
 
 }   // namespace
 
+/* Ride the anchor into the render frame; the orbit state stays the player's
+   (#1510). refreshWorld's body branch calls it BEFORE its ComputeView and the
+   LOD pass: anchoring afterwards fed the LOD a camera at the planet's centre. */
+void hubSurfaceFrameRf(Game &g, glm::dvec3 &focus, glm::dmat3 &ref) {
+    Frame *rf = g.ship ? g.ship->frame : g.home->frame;
+    Frame *rot = g.home->frame->getRotFrame();
+    if(rot == nullptr || rf == nullptr) { return; }
+    const glm::dmat3 o = rot->GetOrientRelTo(rf);
+    focus = o * g_hubAnchorRot + rot->GetPositionRelTo(rf);
+    ref = o * tangentRef(g_hubUpRot);
+}
+
 /* Every scene refreshes every frame; only the scenes that show a world paint it.
    Designated initializers because update / refresh / paint share one signature,
    so a swapped pair would compile silently and paint with no state. */
@@ -250,7 +232,7 @@ const SceneDef kScenes[(size_t)SceneId::COUNT] = {
     { .name = "spacecenter", .pilot = false,
       .backdrop = Backdrop::Sky, .wins = kSpaceCenterWins,
       .enter = spaceCenterEnter, .exit = hubExit,
-      .update = tick, .refresh = hubSurfaceRefresh, .paint = paintWorld,
+      .update = tick, .refresh = refreshWorld, .paint = paintWorld,
       .drawUi = spaceCenterDrawUi, .keys = hubKeyActions },
     // Live sim, no world paint (the map covers it).
     { .name = "tracking", .pilot = false,

@@ -9,17 +9,19 @@
 # Measured with the shipped gearless `racer` (capsule + reaction wheel + tank + engine,
 # no part of type "gear"): at ksc_runway pitch reads -0.0002 deg -- level, on purpose --
 # and roll walks 0.17, 2.47, 10.29, 14.21 deg across the four printed seconds while
-# alt_agl sits at 1.50 m, which is a hull turning on its skin rather than a suspension
-# settling. At antipodal_airstrip the
+# alt_agl sits ~1.9 m below the standing height, which is a hull turning on its skin
+# rather than a suspension settling. At antipodal_airstrip the
 # same def went -0.08 -> -16.9 deg in five. 1275-b used to spawn exactly this rig and
 # documented the walk in its header while deliberately pinning nothing about it: the
 # only hull at that site was a belly, so the case had no honest wheel check to write.
 #
 # With the gate in, the same spawn takes the pad pose it is stable on: pitch
-# 89.9993..89.9999 deg (nose vertical to four ten-thousandths), alt_agl 3.71579 m pinned
+# 89.9993..89.9999 deg (nose vertical to four ten-thousandths), alt_agl 5.59579 m pinned
 # across six seconds, sit="landed", lat/lon unmoved to 2e-7 deg. The pose is the one the
-# def already takes at main_space_port -- the decks there and here stand 8.216 m and
-# 3.716 m over the ground, which is the buildings, not the hull.
+# def already takes at main_space_port -- the decks there and here stand 0.62 m and
+# 2.38 m over the ground (#1508 re-sited the pad onto flat survey ground; #1496
+# re-graded this deck, which is why the stand height reads 5.596 m, not the 3.716 m
+# this header quoted before it), which is the buildings, not the hull.
 #
 # pitch is the oracle and roll is not, and that is worth recording because it is the
 # easy wrong CHECK: with the nose ON the local vertical the Euler pair goes degenerate,
@@ -36,16 +38,16 @@ EXPECT [surfinfo]
 CHECK len(surf) >= 4
 CHECK all(s["sit"] == "landed" for s in surf)
 CHECK all(abs(s["pitch"] - 90.0) < 0.01 for s in surf)
-CHECK all(abs(s["alt_agl"] - 3.71579) < 0.02 for s in surf)
-CHECK all(abs(s["lat"] - 0.34377) < 1e-3 for s in surf)
-CHECK all(abs(s["lon"] - 270.03819) < 1e-3 for s in surf)
+CHECK all(abs(s["alt_agl"] - 5.59579) < 0.02 for s in surf)
+CHECK all(abs(s["lat"] - -0.9167) < 1e-3 for s in surf)
+CHECK all(abs(s["lon"] - 268.8318) < 1e-3 for s in surf)
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, one code edit): drop the has_gear half of the gate -- back to
 # `if(site->isRunway() || site->air)` -- and this rig is flat again. Two of the six
 # CHECKs go red: pitch reads -0.0002 deg every row (level, as the site authored it),
-# and alt_agl 1.499 m instead of 3.716 -- a hull lying on a strip is two metres lower
-# than one standing on its bell. sit="landed" and lat/lon stay green: the game thinks
+# and alt_agl drops by the bell's ~1.9 m of stand height below 5.596 -- a hull lying
+# on a strip is that much lower than one standing on its bell. sit="landed" and lat/lon stay green: the game thinks
 # everything is fine and the player watches a rocket on the ground that no law is
 # trying to move. roll is where the damage shows -- 0.17, 2.47, 10.29, 14.21 deg across
 # the four printed seconds -- and roll is exactly the figure this case cannot CHECK,
