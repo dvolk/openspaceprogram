@@ -5,13 +5,34 @@
 # to swallow its OWN shadow times the crossflow strip times its authored drag_side, against its OWN local
 # flow (#483), and gets its own columns SideCdA=/SideCp=. WHY THIS CASE: no ascent pin existed (560
 # parked, 490 cruise; neither weighs a tall stack whose hull hides BEHIND its own pod) -- the fact worth
-# pinning is the SIGN, strip aft of the COM on every row so the force is restoring; pre-fix the climb let
-# AoA drift 3.8 -> 5.5. THE RUN'S SHAPE: 24 billed rows t=10..240 s, rho=0 dashes the pair from t=250 s
-# (#560's rule), hull still above the air at t~481 s. The same ARGS used to print 53 billed rows -- this
-# stack climbs out of the air and never falls back through it, so the fall rows are not printed; not
-# bisected, and recovering the coverage is an --ascent/--sim-steps change plus a fresh measurement.
+# pinning is the SIGN, strip aft of the COM so the force is restoring; pre-fix the climb let
+# AoA drift 3.8 -> 5.5. THE RUN'S SHAPE: 24 billed rows t=9.9..249.9 s, rho=0 dashes the pair from
+# t=259.9 s (#560's rule), hull still above the air at t~487 s. The same ARGS used to print 53 billed
+# rows -- this stack climbs out of the air and never falls back through it, so the fall rows are not
+# printed; not bisected, and recovering the coverage is an --ascent/--sim-steps change plus a fresh
+# measurement.
+#
+# RE-MEASURED 2026-12-12 after the pad moved (#1508, cfec9a83) and its authored heading_deg went
+# 0.286 -> 140 (#1520). The shape held; the world azimuth of the climb did not. At the shipped pad the
+# stack flies its first 90 s with up to 3.5 deg of Beta and the pitch-over row reads AoA +4.2 with
+# SideCdA 36.35. Put heading_deg back to 0 (same pad, same code -- tmp/probe/sys_head0.json) and Beta
+# is 0.0 on every row, AoA runs -5.7 -> +2.3, the pitch-over bills 42.51 m2, and SideCp is negative on
+# EVERY billed row: #1520's coupling reaching an aero claim, not the side law changing. The lever DEPTH
+# moved without the world, though -- even at heading 0 the broadside rows sit at -1.4..-1.8 rather than
+# the ~-2 this bed used to quote -- so the count and floor below are re-measured on the shipped pad, not
+# excused by scenery.
+#
+# WHY THE SIGN IS NOW SCOPED TO BROADSIDE ROWS. Three rows at the shipped pad lever AHEAD of the COM:
+# SideCdA 7.59 -> SideCp +0.37 (t=19.9), 2.76 -> +0.64 (t=29.8), 1.43 -> +1.56 (t=69.8). All three sit
+# within 1 deg of flow alignment (AoA 0.8 / 0.3 / -0.2), where the hidden-strip family is the residue of
+# much larger per-part contributions cancelling and its centroid can land on either side of the COM. No
+# bill gate separates them honestly: SideCdA 2.92 two rows on reads -1.19, and 0.53 reads -2.72. So the
+# old "every billed row" scope bought a claim the fat air no longer makes. The weathervane argument
+# lives in the broadside rows: 11 of them bill >= 10 m2 and every one levers aft, -0.50..-1.37, the
+# pitch-over included. A law that stopped billing (peak 36.35; every row >1 deg off the line carries
+# >1 m2) or levered broadside strip forward still reddens here.
 NAME hidden-body-normal-force
-CLAIM On an autopilot ascent the hull's hidden side bills real strip (SideCdA up to 42 m2 at the pad pitch-over), its normal force always lands aft of the COM (SideCp < 0), and the hull holds inside 3 deg of AoA in the fat air instead of the pre-#947 drift toward 5.5.
+CLAIM On an autopilot ascent the hull's hidden side bills real strip (SideCdA up to 36 m2 at the pad pitch-over), that force lands aft of the COM (SideCp < 0) on every row broadside enough for a weathervane argument, and the hull holds inside 3 deg of AoA in the fat air instead of the pre-#947 drift toward 5.5.
 KIND golden
 ARGS --startship mars_explorer_mk1,res/ships/mars_explorer_mk1.json,Kerbin,pad --ascent 100e3 --time-accel 10
 ARGS --drag-log --sim-steps 4300 --timeout 600 --no-paint
@@ -20,20 +41,24 @@ EXPECT Autopilot: ascent armed on 'mars_explorer_mk1'
 EXPECT [drag]
 FORBID error:
 CHECK len(drag) >= 20
-# THE DASH DISCIPLINE of the new pair: it rides the same lastDragAlphaValid gate as AoA, so a row may dash AoA only when it has no air at all. Measured: dashed rows are exactly the t >= 250 s ones, every one with rho=0.
+# THE DASH DISCIPLINE of the new pair: it rides the same lastDragAlphaValid gate as AoA, so a row may dash AoA only when it has no air at all. Measured: dashed rows are exactly the t >= 259.9 s ones, every one with rho=0.
 CHECK all(d.get("aoa") is not None or d["rho"] == 0.0 for d in drag)
-# THE LAW BILLS SOMETHING, at scale. This hull is 16 m2 of axial silhouette; its tube strips are far larger, and at the t=10 s pitch-over the stack flies ~6.6 deg broadside to its own speed low in the air: SideCdA peaks at 41.7 m2. 20 pins "the strip column exists and is not a rounding artifact" without betting on the exact wobble of one frame.
+# THE LAW BILLS SOMETHING, at scale. This hull is 16 m2 of axial silhouette; its tube strips are far larger, and at the t=9.9 s pitch-over the stack flies ~4 deg off its own line (AoA +4.2, Beta -3.5 at the shipped pad) low in the air: SideCdA peaks at 36.35 m2 (42.51 with main_space_port's heading_deg at 0). 20 pins "the strip column exists and is not a rounding artifact" without betting on the exact wobble of one frame.
 CHECK max([d["sidecda"] for d in drag if d.get("sidecda") is not None]) >= 20.0
-# THE COUPLING: crossflow implies a bill. Every row flown more than a degree off the line carries at least 1 m2 -- measured >= 9.9. A run that kept this cheap by SKIPPING the crossflow while still printing AoA fails here instead of quietly billing nothing.
+# THE COUPLING: crossflow implies a bill. Every row flown more than a degree off the line carries at least 1 m2 -- measured >= 1.56. A run that kept this cheap by SKIPPING the crossflow while still printing AoA fails here instead of quietly billing nothing.
 CHECK all(d["sidecda"] > 1.0 for d in drag if d.get("aoa") is not None and abs(d["aoa"]) > 1.0)
-# THE SIGN IS THE CLAIM, on rows where the lever means something: a POSITIVE SideCp would mean the force moved ahead of the COM, the failure direction #947 was predicted to fix. SideCp is deliberately NOT gated on aoa: below 0.5 m2 a lever divided out of noise could wander.
-# The band moved and it was never the aero law: weighing parts off their own mesh slid the lever-from-COM band toward zero, and #1269's guidance cadence moved a single billed row's sample -- so SideCp negative is asserted on every billed row and the DEPTH is carried as a count and a floor, not a per-row band;
-# the dips sit within two rows of where the climb's AoA crosses zero, where the upwind partition swaps hands.
-CHECK all(d["sidecp"] < 0.0 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5)
-CHECK sum(1 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5 and d["sidecp"] < -1.0) >= 20
-CHECK min(d["sidecp"] for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5) > -2.6
+# THE SIGN IS THE CLAIM: a POSITIVE SideCp would mean the force moved ahead of the COM, the failure direction #947 was predicted to fix. Scope is the broadside rows (SideCdA >= 10 m2) because the
+# near-alignment rows are a cancellation residue whose lever wanders -- see the header for the three
+# measured exceptions and why no bill gate separates them honestly. 11 rows clear the gate, all aft.
+CHECK all(d["sidecp"] < 0.0 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 10.0)
+CHECK sum(1 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 10.0) >= 10
+# DEPTH as a count and a floor, not a per-row band: 11 of the 24 billed rows lever deeper than -1 m
+# (20 of 53 before the lever-from-COM band slid toward zero) and the deepest is -2.72 at t=49.8, on a
+# 0.53 m2 row -- which is why the floor bounds the set instead of any single row.
+CHECK sum(1 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5 and d["sidecp"] < -1.0) >= 10
+CHECK min(d["sidecp"] for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5) > -2.8
 CHECK sum(1 for d in drag if d.get("sidecda") is not None and d["sidecda"] >= 0.5) >= 10
-# THE FIGHT IS GONE in the fat air (rho >= 0.01, after the t=10 s pitch-over the guidance itself commands): the hull holds inside 3 deg of its line -- measured -0.6..+2.3, against the pre-#947 drift that grew 3.8 -> 5.5. The near-vacuum rows above the air are excluded on rho, not on time: at 2e-5 kg/m3 there is no weathervane argument (those rows read -4 deg) -- that is the guidance question, not this law's.
+# THE FIGHT IS GONE in the fat air (rho >= 0.01, after the pitch-over the guidance itself commands): the hull holds inside 3 deg of its line -- measured -1.8..+0.3 over 14 such rows at the shipped pad, against the pre-#947 drift that grew 3.8 -> 5.5. The near-vacuum rows above the air are excluded on rho, not on time: at 2e-5 kg/m3 there is no weathervane argument (those rows read -4 deg) -- that is the guidance question, not this law's.
 CHECK all(abs(d["aoa"]) < 3.0 for d in drag if d.get("aoa") is not None and d["t"] > 20.0 and d["rho"] >= 0.01)
-# And the torque the whole stack feels stays inside the envelope the guidance was sized for: max |tau| measured 110 kNm on this climb. 300 kNm keeps the pin clear of the measured worst while reddening anything that levers the stack around.
-CHECK all(d["tau"] < 300000.0 for d in drag if d.get("tau") is not None)
+# And the torque the whole stack feels stays inside the envelope the guidance was sized for: max |tau| measured 30.6 kNm on this climb (it was 110 kNm before the pad's heading rotated the pitch-over). 100 kNm keeps the pin clear of the measured worst while reddening anything that levers the stack around.
+CHECK all(d["tau"] < 100000.0 for d in drag if d.get("tau") is not None)
