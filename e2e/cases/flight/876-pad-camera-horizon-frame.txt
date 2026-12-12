@@ -17,16 +17,19 @@
 #     rolls. Before the blend the same sweep took roll 0 -> 172 deg while fwd
 #     moved by 0.06; here it moves fwd by ~2.5, because it is a real orbit (the
 #     max below, pose-pinned on yaw rather than on wall-clock row times).
-#   Pan down and the stop is the DECK, not the pole: pin=hi with hi ~ +0.91 rad
-#     (52 deg below the horizon), well short of the 1.52 pole clamp, and pitch
-#     exactly at hi -- never past it.
+#   Pan down and the drag parks at a stop, pitch exactly at hi and never past it.
+#     At the shipped 10 m distance that stop is the 1.52 pole clamp, not the deck:
+#     the hub pad stands the racer's COM 11.84 m over the drawn ground, further
+#     down than the orbit radius, so deckPitchLimit() clamps away and camh -10.0
+#     leaves the lens 1.8 m above the deck plane.
 #   THEN ZOOM OUT, which is where the angle-stops-the-camera trick is actually
 #     tested: the stop shrinks with distance (asin((h_com-1)/d)) and ComputeView()
-#     pulls the pitch back to it, so the camera holds ~1 m off the deck at 27 m
-#     out instead of sliding under Kerbin. Enforcing the stop only on the drag
-#     that set it left camh at -21 m, then -58 m, with the ship still drawn.
-#     camh stays inside (-9.5, -7.0): the racer's COM sits ~8.9 m over the pad, so
-#     the stop is ~1 m off the deck (kCamDeckClearanceM) at any distance. A low
+#     pulls the pitch back to it -- hi=+1.0045 rad at 12.8 m out, +0.4100 at 27.2
+#     -- so the camera holds 1 m off the deck at 27 m out instead of sliding under
+#     Kerbin. Enforcing the stop only on the drag that set it left camh at -21 m,
+#     then -58 m, with the ship still drawn. At any stop camh = -(h_com -
+#     kCamDeckClearanceM) exactly, so the band below reads the pad's height: 11.84
+#     m since 137e6fd5 moved the hub pad beside the runway, 8.2 m before it. A low
 #     worm's-eye view is reachable now, which is what "can't go below the
 #     horizon" was asking for.
 # Deliberately golden: the numbers are measured, and re-measuring them is what
@@ -34,7 +37,7 @@
 # along because nothing else exercises that overlay, and the default GL_/
 # Assertion forbids then catch it drawing nothing but errors.
 NAME pad-camera-horizon-frame
-CLAIM A landed ship's turntable lives in the local-vertical frame: its yaw axis is the local vertical, a left/right drag orbits instead of rolling, and panning down stops at the deck at any zoom.
+CLAIM A landed ship's turntable lives in the local-vertical frame: its yaw axis is the local vertical, a left/right drag orbits instead of rolling, and panning down stops at the deck once the orbit radius reaches it instead of sliding under the body.
 KIND golden
 ARGS --timeout 6 --time-accel 1 --startship racer,res/ships/racer.json,Kerbin,pad --cam-log --cam-gizmo --orbit-interval 0.25
 ARGS --sim-mouse 1000,0,900,500,0
@@ -53,7 +56,7 @@ CHECK max(abs(a["fwd"][0] - b["fwd"][0]) + abs(a["fwd"][1] - b["fwd"][1]) + abs(
 CHECK all(abs(r["pitch"] - r["hi"]) < 1e-4 for r in cam if r["pin"] == "hi")
 CHECK any(r["pin"] == "hi" and 0.5 < r["hi"] < 1.2 for r in cam)
 CHECK max(r["dist"] for r in cam) > 20.0
-CHECK min(r["camh"] for r in cam) > -9.5
-CHECK min(r["camh"] for r in cam) < -7.0
+CHECK min(r["camh"] for r in cam) > -12.0
+CHECK min(r["camh"] for r in cam) < -10.5
 FORBID error:
 LIMIT 60
