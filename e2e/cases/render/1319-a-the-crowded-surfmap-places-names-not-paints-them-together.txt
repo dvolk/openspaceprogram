@@ -25,7 +25,7 @@
 # A name that has nowhere to go is reported hidden, never silently missing, and the hover line names
 # the marks standing in one glyph -- which is what keeps a drop survivable. Measured at the whole-
 # planet view (tmp/night14/1319fix2_hover.log): 9 names draw, 2 hide, and the 2 are the KSC cluster
-# (main_space_port and ksc_runway, 2.6 km apart = 0.35 px, behind each other's 120 px names).
+# (main_space_port and ksc_runway, 1 km apart, far inside each other's 120 px names).
 NAME the-crowded-surfmap-places-names-not-paints-them-together
 CLAIM Every Kerbin site keeps its mark, the northern pair keeps BOTH names because one moves to its glyph's other side, and a name that cannot be placed anywhere says so instead of vanishing.
 KIND invariant

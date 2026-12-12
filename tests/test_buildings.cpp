@@ -2412,7 +2412,7 @@ int main(int argc, char **argv) {
            fail here rather than quietly inherit a stale figure. */
         struct PadWant { const char *id; double asl; double len; };
         static const PadWant kWant[] = {
-            {"main_space_port", 161.2, 0.0},
+            {"main_space_port", 180.0, 0.0},
             // The runway's span is authored, not implied by its mesh: hsi::measure()
             // puts the threshold an approach measures from at length_m/2 along the
             // axis, and the mesh pin above ties that to the deck runway.obj draws
@@ -2950,7 +2950,7 @@ int main(int argc, char **argv) {
                    on Eerbon's own noise put its deck 166 m under that world's
                    sea, so it moved to the nearest dry flat ground (#1007). */
                 if(logical == "res/systems/ksp_system.json") {
-                    CHECK(dflt->lat_deg == -0.93 && dflt->lon_deg == 268.8);
+                    CHECK(dflt->lat_deg == -1.0122 && dflt->lon_deg == 268.8318);
                 } else {
                     CHECK(dflt->lat_deg == -1.9135 && dflt->lon_deg == 267.8);
                 }

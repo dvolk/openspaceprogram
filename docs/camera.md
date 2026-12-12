@@ -149,3 +149,8 @@ and loader guards: terrain.md §9.
   above; the anchor moved inside refreshWorld's body branch after the adversarial
   pass caught the LOD feeding on the body-centred pose. `tangentRef` deduplicated
   into camera.h; loader refuses `hub_camera.pos` inside the base sphere.
+- **2026-12-12** — `main_space_port` retreated from `ksc_runway` at the user's eye:
+  due south 1.0 km out on the runway's perpendicular (-1.0122/268.8318), deck
+  raised to 8.62 m above its ground (180.0 m ASL) because it sat sunk. The #1508
+  survey spot and its 62.6 m clearance above are history; the hub view's framing
+  of "both decks" has not been re-tuned for the new separation.

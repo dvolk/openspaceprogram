@@ -6,10 +6,10 @@
 # The neighbour used to be the polar pad. #1063 deleted that pad -- #1007 had
 # already moved it off Kerbin's sea to 88.8 deg, 12.6 km from the pole -- and both
 # launch doors pick a pad by name now. #1133 put it back, and the runway stays
-# the better witness for exactly that reason: its deck stands 0.4 km from the
-# main space port's (#1508 moved the pad beside it), so "another ship
-# on this body" and "another ship on this pad" are genuinely different
-# questions 0.4 km apart, which is exactly where a per-body rule would bite. The
+# the better witness for exactly that reason: the main space port stands 1 km
+# south of it (#1508 moved the pad beside it, then the pad retreated), so
+# "another ship on this body" and "another ship on this pad" are genuinely
+# different questions 1 km apart, which is exactly where a per-body rule would bite. The
 # polar pad stands 941 km from the main port, so it cannot tell those two
 # questions apart at all.
 NAME vab-pad-neighbour-clear

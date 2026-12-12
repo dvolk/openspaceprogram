@@ -5,10 +5,11 @@
 # pick "Polar pad", and the launch stands where that pad stands.
 #
 # The degrees are the oracle, same as 288. The default pad (main_space_port) is at
-# -0.93/268.8 (#1508) and the polar pad at 88.8/171.4, so a dropdown pick that never
-# reached the launch leaves the hull on the equator and fails the CHECK. The two decks
-# stand 941 km apart on Kerbin's 600 km radius, so the pick cannot pass by accident;
-# 288 keeps the 0.4 km pair (#1508), the tighter question, and stays as it is.
+# -1.0122/268.8318 (1 km south of the runway) and the polar pad at 88.8/171.4,
+# so a dropdown pick that never reached the launch leaves the hull on the
+# equator and fails the CHECK. The two decks stand 941 km apart on Kerbin's
+# 600 km radius, so the pick cannot pass by accident; 288 keeps the 1 km pair,
+# the tighter question, and stays as it is.
 #
 # What else this pins: the row EXISTS. --ui-click resolves labels through imgui's own
 # registry, so a pad that stops loading -- or loses VAB_LAUNCH_PAD, which is what the
@@ -19,8 +20,8 @@
 # The two "." presses at 10.2 s / 10.6 s matter. A launch hands flight a PAUSED sim --
 # WarpDown bottoms out at time_accel 0 (events.cpp) and the New Game that opened this VAB
 # starts there too (game.cpp) -- so with no presses every [surfinfo] and [orbinfo] row is
-# one spawn instant repeated. That is what 288's rows are, which suits a 0.4 km question
-# and not this one. "." is WarpUp (keys.cpp:17); from paused it steps to 1x, so the second
+# one spawn instant repeated. That is what 288's rows are, which suits a 1 km
+# question and not this one. "." is WarpUp (keys.cpp:17); from paused it steps to 1x, so the second
 # press gives 10x. Measured: the rows then run t=0.0 -> 40.2 s of SIM time and the hull is
 # still at 88.799997 / 171.40046, sit="landed", vel=3.667. Forty seconds resting on a
 # near-polar deck is the state #1007 was about -- ground a hull should not rest on would

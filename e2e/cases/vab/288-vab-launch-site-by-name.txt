@@ -4,10 +4,10 @@
 # "KSC runway" -- and the launch lands where that pad stands.
 #
 # The degrees are the oracle: the default pad (main_space_port) stands at lat
-# -0.93 / lon 268.8 (#1508 moved it beside the runway) and the runway at
-# -0.9167 / 268.8318, so a dropdown pick that never reached the launch leaves
-# the ship at the main port's spot and fails the CHECK. That is a 0.4 km
-# question (the 0.01 deg tolerance is ~105 m, a quarter of the separation)
+# -1.0122 / lon 268.8318, due south of the runway at -0.9167 / 268.8318
+# (1 km out on its perpendicular), so a dropdown pick that never reached the
+# launch leaves the ship at the main port's spot and fails the CHECK. That is
+# a 1 km question (the 0.01 deg tolerance is ~105 m, a tenth of the separation)
 # where it used to be a 941 km one --
 # the picked pad was the polar one at lat 90, and #1063 deleted it once #1007
 # had already moved it off Kerbin's sea. The rule it pins does not care how far
