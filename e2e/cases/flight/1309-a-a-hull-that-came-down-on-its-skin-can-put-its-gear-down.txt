@@ -28,9 +28,15 @@ CHECK all(r["alt_agl"] < 100 and r["v"] < 3.0 for r in rec if 1.2 <= r["t"] <= 1
 CHECK sum(1 for r in leglog if 1.5 <= r["t"] < 3.4) == 0
 CHECK sum(1 for r in grndlog if 1.5 <= r["t"] < 3.4) == 0
 CHECK min(r["vs"] for r in rec if 1.5 < r["t"] < 2.0) < -5.0
-CHECK all(abs(r["alt_agl"] - 8.2) < 0.05 for r in rec if 2.2 <= r["t"] <= 3.2)
+# 8.62 is main_space_port's authored height_m (res/data/ksp_launch_sites.json): alt_agl here
+# measures to the terrain UNDER the pad, so the two rides are 3.2 m on the skin (11.8..11.9) and
+# 3.4 m on the gear (12.00) -- pinned off the deck because cfec9a83 lifted it 8 m, which put both
+# absolutes 3.6 m out without the hull changing stance.
+CHECK all(abs((r["alt_agl"] - 8.62) - 3.2) < 0.15 for r in rec if 2.2 <= r["t"] <= 3.2)
 CHECK max(abs(r["vs"]) for r in rec if 2.2 <= r["t"] <= 3.2) < 0.1
-CHECK all(abs(r["alt_agl"] - 8.4) < 0.05 for r in rec if r["t"] >= 7)
+CHECK all(abs((r["alt_agl"] - 8.62) - 3.4) < 0.1 for r in rec if r["t"] >= 7)
+# The stand-up itself, not just two heights: the gear pose sits above the skin pose.
+CHECK first([r for r in rec if r["t"] >= 7])["alt_agl"] - last([r for r in rec if 2.2 <= r["t"] <= 3.2])["alt_agl"] > 0.0
 CHECK sum(1 for r in leglog if r["t"] >= 6 and r["comp"] > 0.05) >= 2000
 CHECK min(r["comp"] for r in leglog if r["t"] >= 8) > 0.08
 CHECK max(r["comp"] for r in leglog if r["t"] >= 8) < 0.11

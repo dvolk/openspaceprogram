@@ -19,10 +19,20 @@
 # 0.0126. The transient gets worse on the way (peak |w| 0.6572 at warp 1, 2.8957 at warp 4),
 # which nothing here checks -- every check is t > 5 or on compression.
 #
-# The honest cost, not papered over: peak compression is 0.1440 of the 0.15 stroke -- a
-# 6 m/s arrival uses 96% of the landing stroke, 6 mm before kStopStart, the band then running
+# The honest cost, not papered over: peak compression is 0.1360 of the 0.15 stroke -- the
+# arrival uses 91% of the landing stroke, 14 mm before kStopStart, the band then running
 # on to 0.1875 m. This line claimed 0.138 and "12 mm" for a while (4x too much slack); the
 # pin near the end stops that drifting again (#1264).
+#
+# RE-MEASURED 2026-12-12 after the pad moved (#1508, cfec9a83). The hop is the same -- 3.6 m of
+# climb, apex agl 15.6, arrival -7.34 m/s -- but the catch now slides: the hull ends up 10.4 m
+# from where it left (8.0 m with main_space_port's authored heading_deg set back to 0, and the
+# bed's own heading decides which way the deck's slope lies, so this is #1521's 1.5 deg deck, not
+# the wind -- zeroing Kerbin's wind changes nothing, row for row). Consequences measured here:
+# comp peak 0.1440 -> 0.1360 (a softer catch, the slide taking the load out), worst nose.z
+# 0.9875 -> 0.9774, and the rock dies at t=5.8 s instead of t=5.0. The transient is up too,
+# peak |w| 0.6572 -> 1.3953 rad/s at t=2.80 -- still unchecked, as the note above says.
+# The claim stands -- no bump stop, no tip, it settles -- with three gates 8-14% looser.
 #
 # The burn is 500 ms, not the 600 ms this case was written with, because the PREMISE is a
 # 6 m/s arrival and #1171 weighed the hull lighter (racer_legs 2926.63 -> 2270.09 kg). At
@@ -67,14 +77,14 @@ CHECK max(d["v"] for d in dbg) > 5.0
 # groundContact's analytic fall-through answers however far away it is (8.8 m at the top of
 # this hop), so a large gap IS the airborne row.
 CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 1.0
-# The stop never engaged: compression stayed under travel (peak 0.1440 of 0.15), so the spring was
+# The stop never engaged: compression stayed under travel (peak 0.1360 of 0.15), so the spring was
 # holding the hull rather than the leg sitting solid on its stop.
 CHECK all(r["comp"] < r["travel"] for r in leglog)
-# The margin above is 6 mm, so "under travel" is not a comfortable claim -- pin where the peak
+# The margin above is 14 mm, so "under travel" is not a comfortable claim -- pin where the peak
 # actually lands. A retune that pushes the peak into the stop band reddens HERE, instead of leaving
 # this file's prose describing a case that no longer exists (#1264). A retune that makes the strut
 # much softer reddens here too: the case would stop testing a nearly-spent landing.
-CHECK 0.14 < max(r["comp"] for r in leglog) < 0.15
+CHECK 0.13 < max(r["comp"] for r in leglog) < 0.145
 # ... and the two columns are the real thing, not a degenerate read: the mesh pin is 1158-a's,
 # repeated here because this case asserts a comp MAGNITUDE, and a logger whose mesh read
 # collapsed to 0 would report comp ~0.07 and pass a bare `comp < travel`.
@@ -87,9 +97,12 @@ CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["c
 # reddens here rather than looking merely odd in a screenshot.
 CHECK all(abs(r["slide"] - (r["travel"] - 0.02)) < 0.002 for r in leglog if r["comp"] == 0.0)
 CHECK all(r["drawgap"] > 0.0 for r in leglog)
-# Upright the whole way, including the rebound row (worst 0.9875; 0.9832 at the pre-#1257 damper).
-CHECK all(a["nose"][2] > 0.98 for a in att)
-# And it settles: no residual rock after the bounce, and standing still at the end.
-CHECK all(a["wnorm"] < 0.05 for a in att if a["t"] > 5.0)
+# Upright the whole way, including the rebound row (worst 0.9774 since the pad moved; 0.9875 at
+# the old one, 0.9832 at the pre-#1257 damper).
+CHECK all(a["nose"][2] > 0.975 for a in att)
+# And it settles: no residual rock after the bounce, and standing still at the end. The gate is
+# t > 6 because the slid catch is still rocking at 0.05 through t=5.8 (it was quiet by 5.0 on the
+# old pad); the last rows are dead still either way.
+CHECK all(a["wnorm"] < 0.05 for a in att if a["t"] > 6.0)
 CHECK all(a["wnorm"] < 0.01 for a in att[-5:])
 CHECK abs(dbg[-1]["v"]) < 0.5

@@ -6,10 +6,17 @@
 # byte-identical [drag] rows). #1262 ground-roll repro: flag turns three answers into one (31745
 # [grndlog] rows identical, final roll -2.0146 each vs -2.54/-2.35/-2.56 without). Does NOT settle
 # whether physics ground should stop being render LOD's (#1262 decision).
+#
+# STOOD AT north_pad SINCE 2026-12-12, not at the space port: a gear-less hull parked on
+# main_space_port's deck slides 29 m across it and down the bank (agl 12.07 -> 9.19) before it
+# stops, and reads |v| 0.01 until t=8 -- #1521, and not the wind (zeroing Kerbin's authored wind
+# changes nothing, row for row). The exact-0.00 pin here is about a hull the ground is holding;
+# on a deck that lets one walk, it would witness #1521 instead of #1322. The ground-roll numbers
+# above were measured at the old pad and are kept as the flag's history, not this bed's row data.
 NAME the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick
 CLAIM With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s.
 KIND invariant
-ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad,site=north_pad
 ARGS --drag-log --terrain-log --terrain-sync
 ARGS --sim-steps 1500
 LIMIT 60

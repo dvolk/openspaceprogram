@@ -12,11 +12,16 @@
 # the same disagreement twice (by hand: 36 lines from patches=30 vs 34; harness: 43 from 34
 # vs 38), the variance running through [drag] forces and [surface] angles because the
 # collision world changed under a resting hull. That variance is the point.
+#
+# STOOD AT north_pad SINCE 2026-12-12, not at the space port: a gear-less hull parked on
+# main_space_port's deck now slides 29 m across it and off the bank before it stops (#1521), and
+# the exact-zero tail below is a claim about a still hull, not about a sliding one. The same
+# command on north_pad settles inside four logged seconds and both boots agree line for line.
 NAME two-runs-of-one-command-answer-the-same-rows
 CLAIM RUNS 2 spawns the same ARGS twice from a swept scratch dir and demands line-for-line agreement apart from the run's own timing -- here all 157 compared lines identical -- which is the pin #1262 asked for and no single-spawn case can make; the same rig on the shipped async ground disagrees with itself instead (43 of 157 lines, measured).
 KIND harness
 RUNS 2
-ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad,site=north_pad
 ARGS --drag-log --terrain-log --terrain-sync
 ARGS --sim-steps 1500
 LIMIT 90
