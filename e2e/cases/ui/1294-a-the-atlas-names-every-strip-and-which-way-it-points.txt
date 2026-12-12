@@ -88,7 +88,9 @@ CHECK len(re.findall(r"\[atlas\]   site id=\S+ kind=pad", out)) == 14
 # the indent IS the tree, so it ends by construction at the next row. Do not "tidy" this
 # into `.*` with re.S -- greedy dot eats the rest of the dump and the capture lands in
 # some later site's facts, where the same label names a different strip.
-CHECK (lambda b: re.search(r"about\s+Earth", b) and re.search(r"deck length\s+900\.0 m", b) and re.search(r"launch pad\s+yes", b))(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
+# Heathrow's deck grew with the runways (18fc9a5d: 900 m -> 2.0 km), and the formatter
+# switches unit at 1 km, so the literal is "2.0 km", not "2000.0 m".
+CHECK (lambda b: re.search(r"about\s+Earth", b) and re.search(r"deck length\s+2\.0 km", b) and re.search(r"launch pad\s+yes", b))(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
 # THE claim: the dossier's bearing is the heading the spawned hull stands at. surf[0] is
 # the first row after enterFlight, i.e. the spawn pose before any weathervaning. Delete
 # the derived-bearing path and quote the authored heading_deg instead and this fires

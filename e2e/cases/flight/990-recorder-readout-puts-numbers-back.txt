@@ -8,14 +8,21 @@
 # Blind: residue digits differ across BUILDS (#1201) -- EXPECT pins only the sample identity;
 # the pixel click is deterministic only because Pause froze the ring at 8000 ms.
 # q/aoa as bands -- what the air makes in a still hull: a hull moving at 20 m/s would bill
-# ~240, and aoa within half a degree of -90 is the nose up with the flow horizontal.
-CHECK (lambda m: 20.0 < float(m.group(4)) < 20.8 and abs(float(m.group(5)) + 90.0) < 0.5)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+) v=([-\d.e+]+) q=([-\d.e+]+) aoa=([-\d.e+]+)", out))
+# ~240, and aoa within half a degree of +-90 is the nose up with the flow horizontal. The
+# SIGN only says which side of the mast the authored east wind crosses, and the pad's heading
+# picks that: +89.9916 at the shipped heading 140, -90.00 at Dec-8's 0.286 (#1520). So the
+# magnitude is the claim, the side is not. q follows the deck height: Kerbin's wind ramps
+# 5 m/s at the datum to 40 m/s at 11205.4 m, so at 187.5 m the flow is 5.58 m/s and
+# 0.5 rho v^2 = 18.7 Pa (it was 20.4 from the old pad 80 m higher).
+CHECK (lambda m: 18.3 < float(m.group(4)) < 19.2 and abs(abs(float(m.group(5))) - 90.0) < 0.5)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+) v=([-\d.e+]+) q=([-\d.e+]+) aoa=([-\d.e+]+)", out))
 # v and gamma are a still hull's integrator residue -- a snapshot of jitter in the wind;
 # the claim is "standing still", not the digits.
 CHECK (lambda m: abs(float(m.group(3))) < 0.05 and abs(float(m.group(6))) < 0.005)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+) v=([-\d.e+]+) q=([-\d.e+]+) aoa=([-\d.e+]+) gamma=([-\d.e+]+)", out))
 # Rest height, deliberately loose: every art pass over the engines moves it decimetres (one
-# rebuild moved it 0.478), so a hull starting half a metre off reddens here too.
-CHECK (lambda m: 267.0 < float(m.group(2)) < 269.0)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+)", out))
+# rebuild moved it 0.478), so a hull starting half a metre off reddens here too. The band
+# itself moved metres, not decimetres: 137e6fd5 put the hub pad beside the runway and its
+# deck is 187.461 m asl, where the site this case was written at sat at ~268 m.
+CHECK (lambda m: 186.5 < float(m.group(2)) < 188.5)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+)", out))
 NAME recorder-readout-puts-numbers-back
 CLAIM Clicking the Recorder graph pins a readout of that sample's readings on the mission clock, a toggled-on channel appears in it, Unpin releases it, and a drag pans without pinning.
 KIND invariant

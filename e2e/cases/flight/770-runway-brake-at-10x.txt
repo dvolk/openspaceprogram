@@ -1,5 +1,5 @@
 NAME runway-brake-at-10x
-CLAIM A gear hull that rolls up under thrust at 10x warp brakes to a stop and stays stopped -- and at the speed it reaches, its own wings lift three quarters of its weight off the tires, which is what the brake budget turns out to be short by.
+CLAIM A gear hull that rolls up under thrust at 10x warp brakes to a stop and stays stopped -- and at the speed it reaches, its own wings lift 85% of its weight off the tires, which is what the brake budget turns out to be short by, and briefly take it off the deck.
 KIND invariant
 ARGS --time-accel 10 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --sim-steps 300 --dbg-log --orbit-interval 0.5 --drag-log --mass-log
@@ -18,13 +18,17 @@ EXPECT [dbg]
 # WHAT THE AERO RUN DID TO THIS ROLL (#1132 family D): the hull weighs 658.11 kg x
 # 9.8112 = 6457 N -- the [mass] row prints the 658.11, so the pin below is the game's own
 # number and not a hand calculation. Skiffgear carries two 4 m wings, a tail, an elevator
-# pair, ailerons and a rudder, and once it is rolling the air bills them: L_up = +4961.4 N
-# world-up at 40.0 m/s, three quarters of the hull's weight taken off the tires. Braking
+# pair, ailerons and a rudder, and once it is rolling the air bills them: L_up = +5498.3 N
+# world-up at 37.36 m/s -- 85% of the hull's 6457 N weight taken off the tires. Braking
 # friction is proportional to what is left, so the brake press at t=20 s no longer finishes
 # inside 5 s: measured 28.2-30.6 m/s at t=25 and 0.07-6.0 at t=30 across six copies of this
-# schedule, near-rest from t=35 apart from the pops described under REST. The hull never
-# leaves the ground (alt peaks at 2.3 m against the 2.2 m it sits at on gear), so the clamp
-# story stands.
+# schedule, near-rest from t=35 apart from the pops described under REST.
+# IT NOW HOPS (the 2000 m runway of 18fc9a5d): with room to reach 37.4 m/s the wings take the
+# hull off the deck -- [dbg] alt 3.9 m at spawn, 14.3 m at t=19.9, back to 3.1 m by t=24.8 and
+# 2.3 m (gear height) from t=29.8 on. The clamp story still runs: the wheels are loaded again
+# for the whole brake phase, which is where the substep's momentum clamp binds. The old pin
+# (alt < 5.0, peak 2.3 m) documented "never leaves the ground"; that is now two facts, the hop
+# under 20 m and the gear back on the deck from t=25.
 # IT ARRIVES UPSIDE DOWN -- FIVE TIMES IN SIX: Up= walks 1.00 -> -1.00 across the copies of
 # this schedule that tip (one stopped at -0.84, one never tipped: min Up 0.93, its aero pitch
 # moment peaking at 3644 Nm instead of the usual 10774). The aero torque -- |tau| up to 10774
@@ -32,16 +36,17 @@ EXPECT [dbg]
 # off, reaction wheels idle. Recorded in the flip ticket and deliberately NOT pinned: the six
 # copies press keys on logic ticks and still split into tipped and untipped, the same
 # load-dependent contact state as #953 below -- a CHECK on the flip would be a coin flip; the
-# L_up pin (4961.4 N in all six) is not.
+# L_up pin is not.
 #
 # The --drag-log/--mass-log rows this case reads are output: [dbg] rows with them are
 # byte-identical to the same schedule without them, so the new pins do not buy their
 # behaviour with extra sampling.
 CHECK max(d["v"] for d in dbg) > 30
-CHECK max(d["alt"] for d in dbg) < 5.0
-# Three quarters of the weight is the fact; 0.7 leaves room for the roll to change a little
-# and is still nowhere near "the wings did nothing" (measured 4961.4 N at 40.0 m/s against a
-# 4523.4 N threshold, and L_up is 4961.4 in every one of six copies run).
+CHECK max(d["alt"] for d in dbg) < 20.0
+CHECK all(d["alt"] < 5.0 for d in dbg if d["t"] >= 25)
+# Most of the weight is the fact; 0.7 leaves room for the roll to change a little
+# and is still nowhere near "the wings did nothing" (measured 5498.3 N at 37.36 m/s, and
+# 5678.5 N on the hop row, against a 4523.4 N threshold).
 CHECK max(d["L_up"] for d in drag if d["v"] > 35) > 0.7 * mass[0]["mass"] * 9.811
 # REST, and the honest size of it. The two pins this block replaces were green only by luck:
 # travel from ds[-5] -- a row that used to be stopped, now still rolling at 6.00 m/s at

@@ -6,11 +6,12 @@
 # resolve the same vector (Vehicle::lastAeroTorque) on the hull's own axes, in [grndlog]'s
 # vocabulary (1260): roll about the nose, pitch about right, yaw about up -- the spelling
 # matches because the rate a reader puts beside it is [attlog]'s w=. One reading trap:
-# tauY's SIGN is not "which way the heading turns" (shipped, tauY + and hdg falls; with the
-# wind reversed tauY is still + while hdg rises 85 -> 100) -- read it against Beta, take the
-# motion from [surf]'s hdg=.
+# tauY's SIGN is not "which way the heading turns" -- tauY is NEGATIVE while hdg falls
+# 270.00 -> 253.40 at the shipped runway heading, and Dec-8 measured +198..+245 with hdg
+# falling 85.00 -> 78.67 on the SAME presses, because ksc_runway then pointed 0.286 deg
+# instead of 90 (#1520). Read it against Beta, take the motion from [surf]'s hdg=.
 NAME drag-row-splits-its-torque-onto-the-hulls-axes
-CLAIM The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against |tau| on every billed row, and on a downwind runway roll the yaw axis carries a 200 N m that |tau| hides inside a 1000 N m pitch bill.
+CLAIM The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against |tau| on every billed row, and on this runway roll the yaw axis carries up to 1478 N m that |tau| hides inside a 2605 N m bill and turns the hull 16 deg off its heading.
 KIND golden
 ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --drag-log --info-log --sim-steps 900 --orbit-interval 1.0 --no-paint
@@ -26,13 +27,19 @@ CHECK all(abs((d["tau_roll"] ** 2 + d["tau_pitch"] ** 2 + d["tau_yaw"] ** 2) ** 
 # 2. Dashed together with the flow fields (same lastDragAlphaValid gate as aoa), never a
 # lone zero. A dash is not a zero.
 CHECK all((d.get("tau_yaw") is not None) == (d.get("aoa") is not None) for d in drag)
-# 3a. Measured on one hull, one set of presses, only Kerbin's surface wind changed (shipped
-# 5.0 m/s along the deck: tauY +198..+245 N m; wind 0: ~0.1; wind -5: up to +1440, hdg 85 ->
-# 100.48; the pitch bill, 570..1005, is what |tau| was reporting -- 3-4x the yaw). Tripwire,
-# not law: re-author the wind, the runway heading or the fin and the bands move.
-CHECK 150.0 < max(d["tau_yaw"] for d in drag if d.get("tau_yaw") is not None) < 400.0
-CHECK max(d["tau_pitch"] for d in drag if d.get("tau_pitch") is not None) > 3.0 * max(d["tau_yaw"] for d in drag if d.get("tau_yaw") is not None)
-# 3b. And it holds through the unpowered coast (thrust ends t=5.3): the hull is still being
-# turned after the throttle closes, an airframe question, not a throttle transient.
-CHECK all(d["tau_yaw"] > 100.0 for d in drag if 6.0 <= d["t"] <= 14.0)
-CHECK min(s["hdg"] for s in surf if 6.0 <= s["t"] <= 14.0) < 82.0
+# 3a. Under power (t<=5, Beta 0.0) the yaw channel is ~nothing: -2.0..+0.0 N m. Without this
+# the case cannot tell "no yaw torque while straight" from "yaw not logged".
+CHECK all(abs(d["tau_yaw"]) < 5.0 for d in drag if 1.0 <= d["t"] <= 5.0)
+# 3b. Through the unpowered coast (thrust ends t=5.3) the yaw bill grows to 1477.8 N m at
+# t=8 and is still 203.7 at t=14 -- the same order as the pitch bill (peak |tauP| 1381.3
+# over the same rows), inside a |tau| of 2605 N m. That is the number |tau| hides. NEGATIVE
+# at the shipped heading (the hull rolls with hdg 270); Dec-8 measured +198..+245 at the
+# 0.286 deg runway (#1520). Tripwire, not law: re-author the wind, the runway heading or the
+# fin and these bands move.
+CHECK all(-1600.0 < d["tau_yaw"] < -150.0 for d in drag if 7.0 <= d["t"] <= 14.0)
+CHECK max(abs(d["tau_yaw"]) for d in drag if 7.0 <= d["t"] <= 14.0) > 0.8 * max(abs(d["tau_pitch"]) for d in drag if 7.0 <= d["t"] <= 14.0)
+# 3c. And the channel predicts motion only [surf] shows: hdg holds 270.00 while thrusting,
+# is turned to 253.40 by t=10, then weathervanes back to 258.74 at t=14 -- 16.6 deg off the
+# runway heading. t=15 is past the bed (Beta -61.0, hdg 325.5), so 14 is where the read ends.
+CHECK all(s["hdg"] > 269.9 for s in surf if 1.0 <= s["t"] <= 5.0)
+CHECK (lambda hs: min(hs) < 256.0 and hs[-1] > min(hs) + 3.0)([s["hdg"] for s in surf if 6.0 <= s["t"] <= 14.0])
