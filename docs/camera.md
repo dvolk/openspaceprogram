@@ -104,10 +104,10 @@ leaves the pitch already clamped.
   deck-parked pitch against the hub's band would snap it and keep the snap.
 - `setBaseScene` collapses the stack and discards parked cameras (a launch or
   load established a live flight); enter hooks pose the destination.
-- The VAB is the one enter hook that overrides the handed-off ANGLE, not just the
-  focus: `kVabEntryYaw`/`kVabEntryPitch` (vab.cpp) pose the turntable on the fitted
-  build (#1519). `vabAimCamera` still keeps the orientation for in-session build
-  changes, which must not yank the camera.
+- The hub's enter and the title park write orbit yaw/pitch as their framing; the
+  VAB is the one that re-poses the ANGLE *after* fitting the subject:
+  `kVabEntryYaw`/`kVabEntryPitch` (vab.cpp) in `vabAimCamera(g, true)` (#1519).
+  `vabAimCamera(g, false)` — load, clear, C — fits the build and keeps the angle.
 - `flightExit`, `hubExit`, and `pushScene` (when pushing out of Flight) reset fov
   to `args.camFovDeg`; the hub's enter sets it to `hub_camera.fov` instead.
 
@@ -163,9 +163,12 @@ and loader guards: terrain.md §9.
   `vab-detach-lone` went green→red across `92b9e6f9`→`95a71165` because #1510
   changed what angle the hub hands over (its ground overlook), and from there
   `aimAtPoint`'s 160 px spiral finds no pixel whose pick lands on a part the stack
-  covers. `kVabEntryYaw` 0.785 / `kVabEntryPitch` -0.209 rad: a
-  three-quarter turn from the build's X axis, slightly above its midplane, so the
-  long axis stands up on screen and radial parts at 0/180 separate instead of
+  covers. `kVabEntryYaw` 0.785 / `kVabEntryPitch` -0.209 rad: a 45 deg ref
+  azimuth, ~12 deg above the midplane. `ref` is identity in the editor
+  (refreshVab, render.cpp), which is what makes a ref azimuth a *build* azimuth:
+  the long axis stands up on screen and radial parts at 0/180 separate instead of
   stacking. All 53 vab/ cases pass on their existing routes; the entry angle is
   not what keeps low parts clickable — the bottom-centre Staging window covers
   them at any angle (#1248), so those beds TAB the panels away or RMB-orbit.
+  `vab-detach-lone` EXPECTs the yaw/pitch the aim line prints, so the pose has a
+  bed instead of living only in comments.

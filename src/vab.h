@@ -122,7 +122,9 @@ std::string vabSeatProblem(const Game &g);
 // The window itself (gameui_vab.cpp), drawn while the Vab scene is live.
 void drawVabPartWindow(Game &g);
 
-void vabAimCamera(Game &g);
+/* Aim the editor's turntable at the build. reAngle = true only on entering the
+   editor (#1519): the fit follows a build change, the angle does not. */
+void vabAimCamera(Game &g, bool reAngle = false);
 /* The build's enclosing box, in the build frame, from the REAL mesh extents of
    every part (PartDef::mesh_min/max) -- not the part origins, which let a 4 m
    wing hang out of the frame. Out: the box centre and its half-extents. A keyed

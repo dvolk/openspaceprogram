@@ -18,11 +18,13 @@
 # hits the part -- it does not know about windows. Only ONE part window is on
 # screen at a time (VabState::partWinId, game.h:245; opening another capsule's
 # window replaces it, vab.cpp:906), so at the detach aim the live window is the one
-# capsule_r1.5h3_1 opened, at 960,354. At the angle the editor now opens at (#1519)
-# the aim for capsule_r1.5h3_2 reports 939,635, clear of it. That clearance is
-# geometry, not a promise: the window is placed against the OTHER capsule's pixel,
-# so if a change ever puts it over the aim, --ui-focus names the window and this
-# case reddens rather than clicking the dossier.
+# capsule_r1.5h3_1 opened: placed against that capsule's pixel (960,354), its
+# Seat 1 row sits at 1183,571. The detach aim for capsule_r1.5h3_2 reports
+# 939,635 -- 244 px left of that row, and the "select 1 capsule_r1.5h3_2" line
+# below is what proves the click was not swallowed. That clearance is geometry, not
+# a promise: the window follows the OTHER capsule's pixel, so if a change ever puts
+# it over the aim, --ui-focus prints its refusal and this case's FORBID FAILED
+# reddens it.
 NAME vab-seat-detached-two
 CLAIM Detaching one of two named capsules keeps the other's plan.
 KIND invariant

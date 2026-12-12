@@ -1214,8 +1214,16 @@ void vabFit(const Game &g, glm::dvec3 &center, glm::dvec3 &half) {
    tint plus a hover ghost want room at the edge. */
 static constexpr double kVabFitMargin = 1.05;
 
-/* Aim the editor's orbit camera at the build tree. */
-void vabAimCamera(Game &g) {
+/* The angle the editor opens at, on top of the fit below (#1519): inheriting the
+   leaving scene's angle made a part's clickability depend on where the player
+   came from. docs/camera.md has the why. */
+static constexpr double kVabEntryYaw = 0.785;     // ref azimuth, ~45 deg
+static constexpr double kVabEntryPitch = -0.209;  // ~12 deg above the midplane
+
+/* Aim the editor's orbit camera at the build tree. reAngle is for entering the
+   editor only; a build change mid-session must not yank the angle the player is
+   working at. */
+void vabAimCamera(Game &g, bool reAngle) {
     glm::dvec3 center, half;
     vabFit(g, center, half);
     g.vab.center = center;
@@ -1228,14 +1236,26 @@ void vabAimCamera(Game &g) {
         }
         cam->toOrbit(g.vab.center);   // also from Free mode
         cam->resetPan();              // the build tree is a new subject (#919)
+        if(reAngle) {
+            // ComputeView() reads these only in orbit mode, and toOrbit() above is
+            // what puts it there.
+            assert(cam->mode == CAM_ORBIT);
+            /* Judge the pose against the editor's stops, not the scene being left:
+               a hub overlook parks downLimit at 0, and clampOrbitPitch() writes a
+               stop back into orbitPitch. refreshVab() re-sets both anyway. */
+            cam->downLimit = cam->upLimit = Camera::kPitchLimit;
+            cam->orbitYaw = kVabEntryYaw;
+            cam->orbitPitch = kVabEntryPitch;
+        }
         /* Fit it from the camera's own frame at the player's fov, do not guess a
            constant. The turntable spins, so it holds the silhouette it can wear
            at ANY angle -- the box's sphere -- further out than a keyed view. */
         cam->distance = cam->fitDistance(glm::length(half) * kVabFitMargin);
     }
-    // e2e anchor: "the editor camera followed the tree".
-    printf("[vab] camera aimed at the build: %d part(s), %.1f m out\n",
-           (int)g.vab.build.parts.size(), g.camera ? g.camera->distance : 0.0);
+    // e2e anchor: "the editor camera followed the tree" (#1519 pins the angle too).
+    printf("[vab] camera aimed at the build: %d part(s), %.1f m out, yaw %.3f, pitch %.3f\n",
+           (int)g.vab.build.parts.size(), g.camera ? g.camera->distance : 0.0,
+           g.camera ? g.camera->orbitYaw : 0.0, g.camera ? g.camera->orbitPitch : 0.0);
     fflush(stdout);
 }
 
@@ -1326,20 +1346,6 @@ void vabResetView(Game &g) {
 void vabOpen(Game &g) { pushScene(g, SceneId::Vab); }
 
 /* Scene table's enter hook. */
-namespace {
-/* The editor opens at a fixed angle rather than the one of the scene it was
-   entered from (#1519); vabAimCamera keeps the incoming orientation on purpose,
-   so these angles are the entry framing. docs/camera.md has the why. */
-constexpr double kVabEntryYaw = 0.785;     // ~45 deg ref azimuth
-constexpr double kVabEntryPitch = -0.209;  // ~12 deg above the midplane
-
-void frameEntryCamera(Game &g) {
-    if(g.camera == nullptr) { return; }
-    g.camera->orbitYaw = kVabEntryYaw;
-    g.camera->orbitPitch = kVabEntryPitch;
-}
-}
-
 void vabEnter(Game &g) {
     // Seed the launch config once (home body + pad); left alone afterwards.
     // An empty siteName means "the body's default site" (its first
@@ -1358,8 +1364,7 @@ void vabEnter(Game &g) {
        it: without the reset the window is placed nowhere in particular. */
     g.vab.partWinId.clear();
     g.vab.partWinPlaced = false;
-    vabAimCamera(g);
-    frameEntryCamera(g);
+    vabAimCamera(g, true);   // #1519: the editor poses its own angle on entry
     printf("[vab] entered the editor (sim keeps coasting)\n");
     fflush(stdout);
     g.toastLog("VAB -- the sim keeps running");
