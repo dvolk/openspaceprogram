@@ -44,11 +44,11 @@ CHECK len([r for r in uilist if r["window"] == "##Combo_00"]) == 16
 # the selection: the station click at 3.2 s is followed by solves naming that station.
 CHECK len([x for x in xfer if x["t"] < 4.0]) >= 1
 CHECK all(x["target"] == "Kerbin station" for x in xfer)
-# AND IT CLEARS. The `none` click lands at 5.4 s of a 10 s run; the solve gate prints once
-# a second, so an uncleared planner would keep answering at t=6.3, 7.3, 8.3, 9.3. Nothing
-# after the click does: the last solve the run prints is 5.3, and the margin is the second
-# between the click and the next gate rather than a tuned window.
-CHECK max(x["t"] for x in xfer) < 5.4
+# AND IT CLEARS. The `none` click lands at 5.4 s of a 10 s run and the solve gate prints
+# once a second, so a solve stamped t=5.4 and that click are the same instant -- which of
+# them ran first is not pinnable and is not the claim. What is: an uncleared planner answers
+# again at 6.4, 7.4, 8.4, 9.4, and nothing past the click's own second does.
+CHECK max(x["t"] for x in xfer) <= 5.4
 CHECK len([x for x in xfer if x["t"] >= 6.0]) == 0
 # MUTATION. Delete the `none` Selectable and the click reports FAILED (FORBID catches it)
 # while the uilist CHECK reddens one line earlier. Make the row call something that does not

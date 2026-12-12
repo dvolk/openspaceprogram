@@ -773,7 +773,7 @@ witness that stopped witnessing asserts nothing.
 | `harness/175-sim-press-digit-keys.txt` | harness | Digit keys sent by --sim-press parse as digits, not raw SDL keycodes. |
 | `harness/272-ui-click-disabled-widget.txt` | harness | A click on a disabled widget lands but activates nothing. |
 | `harness/274-ui-combo-map-plane.txt` | harness | A Combo is addressable by its label and its popup by nesting depth. |
-| `harness/280-ui-focus-refuses-hidden-part.txt` | harness | --ui-focus refuses a part no pixel can reach instead of aiming at a neighbour. |
+| `harness/280-ui-focus-refuses-window-covered-part.txt` | harness | --ui-focus refuses a part whose every picking pixel stands under a window, naming that window, instead of clicking a neighbour. |
 | `harness/281-ui-focus-after-orbit.txt` | harness | --ui-focus lands after the camera is orbited. |
 | `harness/282-ui-focus-unknown-part.txt` | harness | --ui-focus says an unknown part is unknown rather than clicking empty space. |
 | `harness/343-screenshot.txt` | harness | F12 writes a PNG under the data dir's screenshots/ and toasts the outcome. |

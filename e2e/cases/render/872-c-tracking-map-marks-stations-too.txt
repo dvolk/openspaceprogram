@@ -2,17 +2,22 @@
 # Station is where a player looks for something to fly to, and its map is a separate call
 # site with its own focus rule (a body, not necessarily a ship's).
 #
-# Reaching it by scene shortcut and dumping there is what tells the two call sites apart:
-# drawn= is the count a map WINDOW stamped while drawing, so deleting the Tracking copy
-# leaves the stamp stale (-1) and this case reddens even though the flight-map case stays
-# green -- and the other way round for its sibling.
+# Reaching it the way a player does -- ESCAPE, then Game Menu -> Tracking Station, since
+# #1507 unbound the digit shortcuts -- and dumping there is what tells the two call sites
+# apart: drawn= is the count a map WINDOW stamped while drawing, so deleting the Tracking
+# copy leaves the stamp stale (-1) and this case reddens even though the flight-map case
+# stays green -- and the other way round for its sibling. Note the menu route is not the
+# old shortcut: ESCAPE from a flight pushes the Space Center, and Tracking Station pushes
+# over THAT, so the scene stack here is flight -> spacecenter -> tracking.
 NAME tracking-map-marks-the-stations-too
 CLAIM The Tracking Station's map marks each orbital station around its focus body, conic included.
 KIND invariant
 ARGS --time-accel 1 --timeout 5 --map-dump 3000 --dbg-log --orbit-interval 1.0
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad
-ARGS --sim-press 1200,0,51
-EXPECT [scene] flight -> tracking (push)
+ARGS --sim-press 1000,0,ESCAPE
+ARGS --ui-click 1600,"Game Menu/Tracking Station"
+EXPECT [scene] flight -> spacecenter (push)
+EXPECT [scene] spacecenter -> tracking (push)
 FORBID error:
 # Focus is the body, and only the driven stations are marks: the pads the ship is
 # sitting on stay the Surface Map's.

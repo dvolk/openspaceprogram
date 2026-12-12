@@ -1,0 +1,48 @@
+# --ui-focus names a PART and the game finds a pixel whose real pick lands on it.
+# The failure paths matter as much as the success: if the aim silently fell back
+# to a neighbour, every case that uses it would be testing the wrong part.
+#
+# tanker's engine_1 hangs under the core, where the Staging window sits. The 6..160 px
+# spiral does find pixels that pick it, and every one of them stands under that panel, so
+# the honest answer is the refusal that NAMES the window -- not a click that would land on
+# Staging (#1132: pick.cpp gates the spiral with the same cover test a real click uses, so
+# it cannot verify a pixel the game would refuse). The LMB the case sends afterwards proves
+# nothing armed: no [vab] select row.
+# The old bed asked for tank_r1.5h3_1 and got the OTHER refusal, "not clickable from this
+# camera angle": the pre-#1519 editor pose hid the far ring tank behind the core, so no
+# pixel picked it at all. 59dc8993 made the editor fit the build on entry -- 15.3 m out,
+# yaw 0.785 here -- which revealed all four tanks (tmp/probe/280_probe.log answers 809,571
+# for tank 2). Two refusals, two messages: this case now pins the covered-pixel one, plus
+# the reachable part still aiming in the same run, so a harness that only ever fails
+# cannot pass.
+NAME ui-focus-refuses-window-covered-part
+CLAIM --ui-focus refuses a part whose every picking pixel stands under a window, naming that window, instead of clicking a neighbour.
+KIND harness
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
+ARGS --width 1920 --height 1080 --timeout 14 --frame-cap 30
+ARGS --ui-focus 8500,engine_1
+ARGS --sim-mouse 9000,0,CUR,CUR,LMB
+ARGS --ui-focus 10500,tank_r1.5h3_1
+# Reached the way a player reaches the editor: Title Menu -> New Game -> Start, then
+# the 4 key (WRITE-bound, #1507).
+# Game Debug turns on dev vehicles, which is what puts this def in the
+# Load picker; the filter narrows the roster to one row, and row + Load
+# do the rest. Same vabLoad() either way, so the assertions below are
+# unchanged -- and every scripted event here is shifted +7000ms because
+# the editor opens at 2.6s, not at boot.
+ARGS --ui-click 1000,"Title Menu/New Game"
+ARGS --ui-click 1600,"New Game/Start"
+ARGS --sim-press 2600,0,4
+ARGS --sim-press 3100,0,F1
+ARGS --ui-click 3600,"Game Debug/Dev vehicles in the VAB picker"
+ARGS --sim-press 4100,0,F1
+ARGS --ui-type 4600,"VAB TopBar/##vehfilter",tanker
+ARGS --ui-click 5100,"VAB TopBar/##vabload"
+ARGS --ui-click 5700,"tanker"
+ARGS --ui-click 6300,"VAB TopBar/Load"
+EXPECT [uifocus] 'engine_1' FAILED every pixel the spiral tried that picks it stands under the Staging window
+# The positive control: the ring tank the same framing does reach still gets a pixel, so
+# the refusal above is about this part, not about a harness that never aims.
+CHECK re.search(r"\[uifocus\] 'tank_r1.5h3_1' -> \d+,\d+", out) is not None
+FORBID [vab] select
+FORBID error:
