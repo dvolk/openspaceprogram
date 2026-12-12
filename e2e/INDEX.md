@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (4)
+## known-red (7)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -29,8 +29,11 @@ witness that stopped witnessing asserts nothing.
 | case | witness for | pins |
 |---|---|---|
 | `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
-| `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1216 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
+| `flight/1216-a-heavy-hull-caught-by-its-struts-at-a-12-m-s-sink.txt` | #1522 | A 4 t spaceplane that lands on terrain at 12.5 m/s sink at warp 10 is held by its springs: at the rate this case samples, no gear face goes under the surface and the strut stays off its bump stop. |
+| `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1522 | A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands. |
+| `flight/1268-a-a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps.txt` | #1522 | The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke. |
+| `flight/1268-b-the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival.txt` | #1522 | At the 20.8 m/s arrival the per-substep drawgap reaches -0.174 m on 25 rows (nominal face -0.294 m on 51), i.e. the drawn tyre is inside the ground, and the strut is pinned at its 0.500 m ceiling while asking for 1.06 MN. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
 ## flight (291)

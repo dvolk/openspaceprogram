@@ -7,9 +7,14 @@
 # redden -- but they are ALGEBRA: a wheel that stopped sliding still draws 0.020, green
 # (1158-b/c watch what is drawn). Blind: "drawing absorbs it" holds only inside the stop
 # band (1268-b: -20.81 m/s sink, stroke 0.694, drawgap -0.174 on 25 rows).
+# DEAD BED (#1522): it flies 1216-a's arrival, and that ladder is gone -- since
+# 18fc9a5d's 2000 m runway, hold 520 never leaves the deck and hold 540 arrives at
+# -26.4 m/s (tmp/probe/ladder1216.py). Every figure below is a measurement of a flight
+# that no longer happens, so the case is red on its bed, not on #1268.
 NAME a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps
 CLAIM The landing flight/1216-a samples as a gentle catch (peak comp 0.131, clearance +0.269 m) is, per substep, solid on its bump stop for 6 rows with the nominal contact face 0.118 m under the surface -- while the drawn face stays clear, by 2 mm of stroke.
 KIND golden
+KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02 --hold-jobs 0,100000000
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --ground-log --info-log --no-paint

@@ -7,10 +7,14 @@
 # and the gap+comp==travel identity (1158-a/c) is deliberately unasserted because this strut is
 # past its model. comp= is CLAMPED to kStopMax x travel: a ceiling readout, not usage.
 # Warp is not the mechanism (1269); what would green it is 1216's decision to make.
+# DEAD BED (#1522): since 18fc9a5d's 2000 m runway the hold ladder has no rung near
+# -20.8 m/s -- 520 never leaves the deck, 540 arrives at -26.4 (tmp/probe/ladder1216.py).
+# So the red below is no longer #1216 answering; it is the bed. KNOWN-RED names #1522
+# until a spawn-keyed arrival lets this case ask #1216 again.
 NAME heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival
 CLAIM A 4 t spaceplane that lands on terrain at 20.8 m/s sink is stopped by its struts rather than dropped through the ground.
 KIND invariant
-KNOWN-RED #1216
+KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --info-log --mass-log --no-paint

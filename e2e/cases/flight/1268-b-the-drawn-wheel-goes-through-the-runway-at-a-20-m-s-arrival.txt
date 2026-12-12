@@ -13,9 +13,13 @@
 # we WANT and sits red); two witnesses of one arrival double the noise, and the runner has no
 # expected-fail concept. A fix for 1216 reddens THIS case -- then rewrite the checks as the
 # promise (sum(drawgap < 0) == 0) and name the decision; do not green a fix by relaxing a band.
+# DEAD BED (#1522): the 552 hold it borrows from 1216-b no longer lands at -20.8 m/s --
+# the runway grew to 2000 m (18fc9a5d) and the ladder jumps from no liftoff (520) to
+# -26.4 m/s (540), so these substep figures quote a flight that cannot be flown.
 NAME the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival
 CLAIM At the 20.8 m/s arrival the per-substep drawgap reaches -0.174 m on 25 rows (nominal face -0.294 m on 51), i.e. the drawn tyre is inside the ground, and the strut is pinned at its 0.500 m ceiling while asking for 1.06 MN.
 KIND golden
+KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02 --hold-jobs 0,100000000
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --ground-log --info-log --no-paint

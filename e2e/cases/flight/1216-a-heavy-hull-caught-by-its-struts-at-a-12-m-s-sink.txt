@@ -9,9 +9,14 @@
 # the same catch drives comp to 0.500 while the gate's max is 0.131, so "held by its springs"
 # means "held at the rate this case looks". Checks name the catch as the first heavily loaded
 # row AFTER airborne (leg gap > 5 m): the pad/deck roll carries comp 0.221 at gap 0.179.
+# DEAD BED (#1522): that ladder died with 18fc9a5d's 2000 m runway at heading 90.
+# Measured 2026-12-12 (tmp/probe/ladder1216.py): hold 520 never leaves the deck (apex
+# 4.6 m) and hold 540 is already 83 m up arriving at -26.4 m/s, nosing to -19.9 deg.
+# There is no rung near -12.5 any more, so this case cannot fly what it claims.
 NAME heavy-hull-caught-by-its-struts-at-a-12-m-s-sink
 CLAIM A 4 t spaceplane that lands on terrain at 12.5 m/s sink at warp 10 is held by its springs: at the rate this case samples, no gear face goes under the surface and the strut stays off its bump stop.
 KIND invariant
+KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --info-log --mass-log --no-paint
