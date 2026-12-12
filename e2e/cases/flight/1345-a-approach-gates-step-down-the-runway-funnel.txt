@@ -10,16 +10,19 @@ KIND invariant
 # [dockhud]'s face= is), that the squares belong to the strip the TARGET window picked, and
 # that they lie along the same funnel the card's glidescope bar measures -- hsi::approach()
 # is the one call that produces both, so a divergence is a compile-time impossibility and a
-# shared mistake is what a case can still catch. The bed is 1243-b's: 5 km out along the KSC
-# runway's extended centreline, 6000 m up, 90 m/s, heading 265 -- inside the deck plane's
-# reach (1341) from the first tick, on the 500 m rung for the whole run: one rung, ten gates,
-# lit gate walking 10 -> 8. A rung change mid-flight is pinned in 1345-b. --orbit-interval
-# 0.5 doubles the rows because the interesting part is a sequence -- out shrinking, near
-# counting down -- and at the 2 s default a whole rung could be traversed between samples.
+# shared mistake is what a case can still catch. The bed is 1243-b's: 4.5 km out along the KSC
+# runway's extended centreline (the bed re-sited for #1496 keeps the same threshold range),
+# 6000 m up, 90 m/s, heading 270 -- inside the deck plane's reach (1341) from the first tick,
+# on the 500 m rung for the whole run: one rung, ten gates, lit gate walking 10 -> 8. The reach
+# cut and the refusal language live in 1345-b; the rung BOUNDARIES are pinned at the metre in
+# tests/test_hsi.cpp, since on the 2000 m deck a Kerbin flight cannot cross a rung and still
+# stay inside the funnel. --orbit-interval 0.5 doubles the rows because the interesting part is
+# a sequence -- out shrinking, near counting down -- and at the 2 s default a whole rung could
+# be traversed between samples.
 # --timeout 10 not 12 is margin: the 200 m rung edge sits at out=4000 and this bed closes
 # ~64 m/s, so at 10 s the last row reads out~4310 (310 m of headroom under the rung pin)
 # where 12 s leaves 185 m.
-ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265 --transfer-target "KSC runway"
+ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=269.36214,alt=6000,speed=90,heading=270 --transfer-target "KSC runway"
 # The ladder asked, and answered, in the first paint tick.
 EXPECT [gatehud] t=
 CHECK len(gatehud) >= 16

@@ -11,7 +11,9 @@
 NAME hsi-needle-past-its-scale-says-so
 CLAIM An HSI needle clamped past its full scale gets off-scale chevrons outside the deviation box on the side the bar is pinned to, logged as the outermost apex pixel (oslax=/osgly=) and the count (osln=/osgn=), while a needle inside its scale and a field with no bar at all report no mark.
 KIND invariant
-ARGS --hsi-log --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+# Bed re-sited with flight/1243-b for #1496's new runway: on the extended centreline,
+# heading 270 (the deck axis bearing).
+ARGS --hsi-log --time-accel 1 --timeout 8 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=269.36214,alt=6000,speed=90,heading=270
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"

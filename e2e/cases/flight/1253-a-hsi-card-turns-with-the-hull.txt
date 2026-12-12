@@ -13,7 +13,12 @@ KIND invariant
 # The rose turns by g.hud.view.heading alone -- a banked-frame card would swing with the
 # roll. Not pinned: the card's pixels (checkable only by looking); at 2 Hz the bank
 # integration is not tick-reproducible, so every pin below is a bound, not a figure.
-ARGS --hsi-log --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+# Bed re-sited with flight/1243-b for #1496's new runway: 5553 m east of the centre,
+# 20 m north of the due E-W axis. Heading 267, NOT the deck axis's 270 that 1243-b flies:
+# the site's zonal wind is head-on, so only 3 deg of wind angle gives the crab dot anything
+# to be off-index with (crab=-3,-159 at rad=204), and this bed's place pin is 0.12 of the
+# radius -- loose enough to absorb the lozenge sliding 3 deg with the rose.
+ARGS --hsi-log --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=269.36214,alt=6000,speed=90,heading=267
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
@@ -50,17 +55,26 @@ CHECK all(abs(abs(r["rollx"]) - 0.78 * r["rad"]) <= 1.5 for r in hsi if r["rollp
 CHECK all(abs(r["rollx"]) <= 0.83 * r["rad"] + 1.0 for r in hsi if r["rollx"] is not None)
 CHECK all((r["rollx"] > 0.0) == (r["rollptr"] > 0.0) for r in hsi if r["rollx"] is not None and abs(r["rollptr"]) > 1.0)
 # And the rose did not come with it: through all of that bank the heading figure stays
-# within 5 deg of the 265 the bed asked for.
-CHECK all(abs(r["viewhdg"] - 265.0) < 5.0 for r in hsi)
-CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
-# The place mark (#1286) holds still while the hull falls over: bearing stays on the 265 the
+# within 5 deg of the 267 the bed asked for.
+CHECK all(abs(r["viewhdg"] - 267.0) < 5.0 for r in hsi)
+CHECK all(abs(r["hdg"] - 270.0) < 0.1 for r in hsi if r["why"] == "measured")
+# The place mark (#1286) holds still while the hull falls over: bearing stays on the 270 the
 # bed asked for, lozenge stays top-dead-centre at 0.86 of the radius ABOVE centre (placeY is
 # y-down: -175 at rad=204), within 2 px. That it marks the DECK rather than the strip's line
 # is 1286-a's pin -- this bed is straight in, where the two answers are the same number.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 8
-CHECK all(abs(r["bear"] - 265.0) < 2.0 for r in hsi if r["bear"] is not None)
+CHECK all(abs(r["bear"] - 270.0) < 2.0 for r in hsi if r["bear"] is not None)
 CHECK all(abs(r["place"][1] + 0.86 * r["rad"]) <= 2.0 for r in hsi if r["place"] is not None)
 CHECK all(abs(r["place"][0]) < 0.12 * r["rad"] for r in hsi if r["place"] is not None)
+# The crab dot's SIDE (#1289), which 1243-b cannot witness from a bed flown straight down the
+# wind (crab=+0 there makes the sign comparison vacuous). The dot rides at 0.78 of the radius
+# at the track's angle off the rose's index, so the sign of its x is the sign of trk - viewhdg;
+# 1.0 px is the %.0f rounding floor, and the count guard is what keeps this check from going
+# vacuous the way the same line reads at 1243-b.
+CHECK sum(1 for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0) >= 4
+CHECK all((r["crab"][0] > 0.0) == (((r["trk"] - r["viewhdg"] + 180.0) % 360.0) - 180.0 > 0.0) for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0)
+# The dot stays on the ring it is ruled at (0.78 of the radius, y-down so under the index is -).
+CHECK all(abs(r["crab"][1] + 0.78 * r["rad"]) <= 2.0 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0)
 # WHY --hsi-log IS ON THE ARGS LINE: the [hsi] row is opt-in (#1255) and without the flag
 # every all() below passes vacuously on an empty table. The flag went missing for three
 # commits once -- noted so the next window-behind-a-flag case does not repeat it.

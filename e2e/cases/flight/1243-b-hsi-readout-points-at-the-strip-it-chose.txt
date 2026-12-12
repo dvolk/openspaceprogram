@@ -6,12 +6,24 @@ KIND invariant
 # and the docking panel keeps its own verdicts.
 # Reddened by re-merging the two windows, or by a draw-call sign flip / wrong frame moving
 # the pixel pins while every bearing holds. Tolerances: along band 4200-4450 = ~5000 m to
-# the threshold minus half the authored 900 m deck; trk/viewhdg 4.0 deg = the 31.5 m/s
-# deck-wind crab measured 2.0-2.4 deg over this run (#1289); 0.01 = two %.2f roundings;
+# the threshold (the bed comment below derives the band); trk/viewhdg 4.0 deg = the 31.5 m/s
+# deck-wind crab (#1289); 0.01 = two %.2f roundings;
 # 1.0 px = %.0f rounding. Blind: an ImDrawList card is hit-tested by nothing (--ui-click
 # cannot reach a needle; the [hsi] row carries the figures); hsi::measure()'s geometry is
 # pinned at unit level in tests/test_hsi.cpp; the bank pointer's side lives in flight/1253-a.
-ARGS --dock-log --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+# Bed on the NEW runway's approach lane (#1496 re-sited it to -0.9167/268.8318, deck
+# due E-W, 2000 m): 5553 m east of the centre puts the first measured row ~4300 m from
+# the threshold, the band the old bed read; heading 270 because the deck axis is due E-W
+# now (the old 265 followed the old 5-deg-off-east axis, where bearing coincided with
+# it). 20 m north of the axis (0.0019 deg) keeps off= and across= off zero by enough
+# that their sign agreement is a real check -- on the axis both round to +-0.00 and the
+# comparison pins nothing. Derivation: 5553/10470.6 = 0.5303 deg of lon at R=600 km.
+# The crab dot's SIDE is NOT witnessed here: this site sits head-on into the zonal wind, so
+# flying the deck axis (which is what makes bear= == hdg= and the lozenge dead ahead) reads
+# crab=+0 and the x SIGN check goes vacuous (#653 says so on the run). A crab needs heading
+# off the wind, which costs this bed its 0.05-rad "on the index" pin; 1253-a flies 3 deg
+# off-axis and owns the dot's side instead. The dot's RING (y) is live here at crab 0.
+ARGS --dock-log --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=269.36214,alt=6000,speed=90,heading=270
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1600,"Target/Docking"
 ARGS --ui-click 1700,"Target/HSI"
@@ -31,8 +43,8 @@ CHECK sum(1 for r in hsi if r["why"] == "notarget") >= 1
 CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 CHECK all(r["pad"] == "KSC runway" for r in hsi if r["why"] == "measured")
 CHECK all(r["ship"] == "skiff" for r in hsi)
-# The hull sits east of the strip, so the end approached reads 27; a wrong end reads 09/085.
-CHECK all(abs(r["hdg"] - 265.0) < 0.1 for r in hsi if r["why"] == "measured")
+# The hull sits east of the strip, so the end approached reads 27; a wrong end reads 09.
+CHECK all(abs(r["hdg"] - 270.0) < 0.1 for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 27 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["off"]) < 1.0 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["across"]) < 50.0 for r in hsi if r["why"] == "measured")
@@ -68,7 +80,7 @@ CHECK all(abs(r["trk"] - r["viewhdg"]) < 4.0 for r in hsi if r["why"] == "measur
 # The crab dot rides at 0.78 of the card radius; this flight tracks a couple of deg left of the nose, so the dot sits nearly under the index and its y IS the ring (no sin in a CHECK's allowlist, so the ring pin is only taken there).
 CHECK all(abs(r["crab"][1] + 0.78 * r["rad"]) <= 1.5 for r in hsi if r["crab"] is not None and abs(r["trk"] - r["viewhdg"]) < 3.0)
 CHECK all((r["crab"][0] > 0.0) == (((r["trk"] - r["viewhdg"] + 180.0) % 360.0) - 180.0 > 0.0) for r in hsi if r["crab"] is not None and abs(r["crab"][0]) > 1.0)
-# The place mark (#1286): on THIS bed the bearing and hdg coincide -- the hull is on the extended centreline flying 265; flight/1286-a owns the geometry where they come apart.
+# The place mark (#1286): on THIS bed the bearing and hdg coincide -- the hull is on the extended centreline flying 270; flight/1286-a owns the geometry where they come apart.
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 6
 CHECK all(abs(r["bear"] - r["hdg"]) < 1.0 for r in hsi if r["bear"] is not None)
 # Dead ahead: the lozenge sits on the index at top-dead-centre, y = the 0.86 rose ring; 0.05 of the radius is under 4 deg out there.
