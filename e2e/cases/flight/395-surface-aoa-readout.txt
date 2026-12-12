@@ -10,16 +10,13 @@
 # Mutation: delete Kerbin's wind table -- the parked rows lose their flow, and every numeric CHECK on
 # tas / aoa / aprg / beta RAISES on the None column instead of passing quietly.
 #
-# STANDS AT north_pad SINCE 2026-12-12, not the space port. Nearly every claim here is about a flow that
-# lies in the hull's PITCH plane -- aprg and aoa agreeing to a fraction of a degree, hdg holding on the
-# wind axis, the sideslip shrinking to nothing as the hull weathervanes in. That is a property of the
-# site's authored heading_deg (#1520), not of the readout: at main_space_port's shipped 140 the launch
-# transient carries up to 37.9 deg of Beta, aprg and aoa disagree by 7.1 deg at t=1.9, hdg dips to 268.6,
-# and |aoa| stops falling monotonically. Same binary at north_pad (heading_deg 90): Beta peaks at 6.6 deg
-# and decays row for row, aprg/aoa agree within 0.37 deg, hdg stays 269.5..270.2. The bed authors the
-# geometry it needs; the space port's azimuth is scenery. Only the wind's MAGNITUDE had to be re-derived
-# (the racer parks at 12.53 m alt_asl here, it read ~260 m at the old space port), and that derivation is
-# now written out from the authored column rather than re-eye-balled.
+# STANDS AT north_pad SINCE 2026-12-12, not the space port (roster, moves and parked altitudes:
+# docs/sites.md). Nearly every claim here is a flow lying in the hull's PITCH plane -- aprg and aoa
+# agreeing to a fraction of a degree, hdg holding the wind axis, sideslip shrinking as the hull
+# weathervanes in. That shape is the site's authored heading_deg (#1520), not the readout: at
+# main_space_port's shipped 140 this same bed carries 37.9 deg of Beta, aprg and aoa part by 7.1 deg at
+# t=1.9, hdg dips to 268.6 and |aoa| stops falling monotonically. The bed authors the geometry it needs;
+# the wind's MAGNITUDE is derived from the authored column, not eye-balled.
 NAME surface-aoa-readout
 CLAIM [surfinfo] reports the aero angle of attack, the sideslip and the air-relative prograde while the ship has air-relative flow and "-" when it has none. On a windy pad the numbers it reports are the wind's own vector: broadside at rest, tas the ground speed with the air's motion added, and upwind once the tall hull turns into that wind -- the sideslip decaying to nothing as it does. Its stability pair reports a zero slope without inventing a neutral-looking margin for an airframe that has nothing lifting.
 KIND invariant

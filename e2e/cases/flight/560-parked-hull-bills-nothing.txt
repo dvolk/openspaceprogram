@@ -5,11 +5,9 @@
 # aoa is None)` CHECKs passed vacuously once nothing dashed (#653 reversed) -- filters select by time.
 #
 # STANDS AT north_pad SINCE 2026-12-12, not the space port. The two direction CHECKs below want the
-# authored east wind ALONG the hull axis, and that is a property of the site's authored heading_deg
-# (#1520), not of the air law: at main_space_port's shipped 140 the same parked skiff reads AoA +4.3 /
-# Beta -27.5, and with heading_deg set back to 0 (tmp/probe/sys_head0.json) it reads -177.1 / +179.6
-# again -- same pad, same binary. north_pad (heading_deg 90) answers -177.3 / -176.7, so the bed keeps
-# its shape and only the wind's MAGNITUDE had to be re-derived, from the column rather than by eye.
+# authored east wind ALONG the hull axis, which is a property of the site's heading_deg, not of the air
+# law (#1520; the heading-0 probe and both pads' readings: docs/sites.md section 4). Only the wind's
+# MAGNITUDE had to be re-derived, and that comes from the column, not from the eye.
 NAME parked-hull-bills-nothing
 CLAIM A hull at rest on the ground is still standing in the air the file authors, and its bill is the wind's: the flow-derived columns print rather than dash, the force the row charges closes against its own q, Cd, area and shape bill, and the air's own readings (rho, T, p, a) print beside them.
 KIND invariant

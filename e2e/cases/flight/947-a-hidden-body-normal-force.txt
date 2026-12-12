@@ -12,7 +12,8 @@
 # printed; not bisected, and recovering the coverage is an --ascent/--sim-steps change plus a fresh
 # measurement.
 #
-# RE-MEASURED 2026-12-12 after the pad moved (#1508, cfec9a83) and its authored heading_deg went
+# RE-MEASURED 2026-12-12 after the pad moved (#1508, cfec9a83 -- roster and moves in docs/sites.md)
+# and its authored heading_deg went
 # 0.0 -> 140 (#1520). The shape held; the world azimuth of the climb did not. At the shipped pad the
 # stack flies its first 90 s with up to 3.5 deg of Beta and the pitch-over row reads AoA +4.2 with
 # SideCdA 36.35. Put heading_deg back to 0 (same pad, same code -- tmp/probe/sys_head0.json) and Beta
