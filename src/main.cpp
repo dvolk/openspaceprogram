@@ -1194,7 +1194,9 @@ int main(int argc, char **argv)
     Texture *engine_plume_texture = get_texture("res/textures/engine_plume.png");
 
     Shader *billboardshader = get_shader("res/shaders/billboardshader",
-                                         { "position", "texcoord", "normal" },
+                                         // the .vs reads these two; binding a third would
+                                         // claim an attribute nothing consumes (#1529)
+                                         { "position", "texcoord" },
                                          uniformsOf(BillboardU::NAMES));
 
     // Billboard icons opt out of mip chains: alpha cutouts bleed into the

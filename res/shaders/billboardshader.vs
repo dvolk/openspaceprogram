@@ -2,8 +2,6 @@
 
 in vec3 position;
 in vec2 texcoord;
-in vec3 normal;
-in vec3 color;
 
 uniform mat4 MVP;
 uniform vec4 color_uniform;

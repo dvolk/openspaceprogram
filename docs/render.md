@@ -70,7 +70,15 @@ next candidate, and it will want a second chunk shared with the sky dome.
 
 - **Attrib locations** are a second positional contract: `glBindAttribLocation`
   in `shader.cpp` binds the attrib list by index, and the mesh builders
-  (`mesh.cpp`) hard-code matching locations. Not covered by the enums above.
+  (`mesh.cpp`) hard-code matching locations. Not covered by the enums above, but
+  each registered name is now checked after link against `glGetAttribLocation`:
+  a bound-but-undeclared name (which links to `-1`) or a driver reassignment
+  prints an ERROR. It paid for itself on first boot -- `billboardshader`
+  registered a `normal` its `.vs` never reads, so the mesh was feeding normals
+  into nothing (registration and the two unread `in`s dropped, #1529). What the
+  check cannot catch is a REORDERED list: the driver honours explicit bindings,
+  so the shader genuinely reads `position` from array 0 and it is the mesh's
+  intent that moved. Only naming the attribs at both ends would.
   `cloudShader` is the sharp edge: its third attrib is named `uvParam` while the
   mesh hands it its colour array -- pinned by a comment and by
   `tests/test_surfmap.cpp`, not by the compiler.

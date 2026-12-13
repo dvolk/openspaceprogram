@@ -66,6 +66,18 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
                    uniformNames[i]);
         }
     }
+
+    /* Attrib locations are the OTHER positional contract: mesh.cpp numbers its vertex
+       arrays against the bound list, so a name that links elsewhere feeds geometry the
+       wrong array -- and a bound-but-undeclared name links to -1 (#1529). */
+    for(unsigned int i = 0; i < attribNames.size(); i++) {
+        GLint got = glGetAttribLocation(m_program, attribNames[i]);
+        if(got != (GLint)i) {
+            std::cerr << "ERROR: shader " << vertexFile << " bound attrib " << attribNames[i]
+                      << " at " << i << " but it linked at " << got
+                      << "; the mesh arrays are numbered against the bound list" << std::endl;
+        }
+    }
 }
 
 Shader::~Shader()
