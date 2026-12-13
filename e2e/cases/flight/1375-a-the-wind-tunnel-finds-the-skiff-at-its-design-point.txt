@@ -12,7 +12,6 @@
 NAME the-wind-tunnel-finds-the-skiff-at-its-design-point
 CLAIM --aero-sweep over res/ships/skiff_trim.json at 7000 m and 40.8 m/s brackets the zero pitch moment inside +4.76..+4.80 deg -- the angle the design doc says the hull holds -- and reads L/D 8.15, a bill of 0.39 + 0.60 + 0.33 m2 and static margin +0.552 there, matching the four numbers the doc measured off a 400 s log; the curve around that point rises, turns over inside the grid and stays under its ceiling.
 KIND invariant
-WORLD live
 ARGS --startship skiff_trim,res/ships/skiff_trim.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=7000 --sweep-mach=0.129 --sweep-alpha=-4,0,2,4,4.76,4.8,6,8,10,14 --sweep-out pin_skiff_polar.csv --no-paint
 EXPECT [asweep] hull="skiff_trim" body=Kerbin
 EXPECT 10 points

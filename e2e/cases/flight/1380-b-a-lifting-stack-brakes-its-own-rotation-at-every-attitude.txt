@@ -11,7 +11,6 @@
 NAME a-lifting-stack-brakes-its-own-rotation-at-every-attitude
 CLAIM --aero-sweep with --sweep-rate over res/ships/two_hulls.json -- two lifting hulls, 196 kg -- dtauP/drate is negative on every row from 0 to 80 deg angle of attack (-134.1 to -27.2 N m per rad/s) and weakens monotonically with alpha, the rate term is odd in the rate about the steady row to 0.08 N m, and the drag's own rate dependence stays under 0.4% of the drag.
 KIND invariant
-WORLD live
 ARGS --startship two_hulls,res/ships/two_hulls.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=0,30,45,60,80 --sweep-rate=-0.2,0,0.2 --sweep-out pin_two_hulls_rate.csv --no-paint
 EXPECT [asweep] hull="two_hulls" body=Kerbin
 EXPECT 15 points

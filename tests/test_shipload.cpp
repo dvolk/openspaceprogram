@@ -79,6 +79,26 @@ int main() {
     CHECK(cat.parts.size() >= 35);
     CHECK(cat.find("nope") == nullptr);
 
+    // Every shipped ship def loads against the live catalog (#1542): the e2e bed
+    // flies a frozen snapshot, so this is the C++ loader's witness on live content.
+    // Parts/sites/systems/roster/experiments load in their own tests.
+    {
+        int ships = 0;
+        for(const auto &e : std::filesystem::directory_iterator("res/ships")) {
+            if(e.path().extension() != ".json") { continue; }
+            const std::string p = e.path().generic_string();
+            bool ok = true;
+            try { load_ship_def(p.c_str(), cat); }
+            catch(const std::exception &ex) {
+                printf("FAIL shipped ship won't load: %s: %s\n", p.c_str(), ex.what());
+                ok = false;
+            }
+            CHECK(ok);
+            ++ships;
+        }
+        CHECK(ships >= 40);   // floor: the shipped fleet grows
+    }
+
     /* Part geometry fingerprints (#456) -- what a save records per part so a
        parts-file or mesh change that would reshape it is refused rather than
        flown. The VALUES are not pinned here (they follow the mesh files, and

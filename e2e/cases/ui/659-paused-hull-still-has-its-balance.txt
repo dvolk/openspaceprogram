@@ -27,7 +27,6 @@
 NAME paused-hull-still-has-its-balance
 CLAIM a paused Systems window shows this hull's real power balance, not a tick that never ran.
 KIND golden
-WORLD live
 ARGS --timeout 4 --time-accel 0 --startship power_test,res/ships/power_test.json,Kerbin,rot-orbit
 ARGS --power-log --ui-click 1500,"Windows/Systems" --ui-list 3000
 EXPECT [uilist] window="Systems" label="Status:     POWERED"

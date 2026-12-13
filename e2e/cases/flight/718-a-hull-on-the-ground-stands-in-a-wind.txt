@@ -15,7 +15,6 @@
 NAME a-hull-on-the-ground-stands-in-a-wind
 CLAIM A hull landed at an Earth pad stands in 5.4 m/s of moving air without leaving its place: tas reads the wind, hs stays under 0.01 m/s, and it stays landed for the whole run.
 KIND golden
-WORLD live
 ARGS --timeout 12 --system res/systems/solar_system.json --info-log --startship v,res/ships/skiff_trim.json,Earth,pad
 FORBID error:
 FORBID place_vehicle

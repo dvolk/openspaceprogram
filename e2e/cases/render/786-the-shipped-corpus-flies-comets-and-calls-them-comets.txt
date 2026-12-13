@@ -1,7 +1,6 @@
 NAME the-shipped-corpus-flies-comets-and-calls-them-comets
 CLAIM The default corpus authors seven comets, the dossier calls each one a comet rather than an asteroid or a planet, each is named by its MPC designation, and the designation rule is what keeps 252P/LINEAR from being a second body called LINEAR.
 KIND invariant
-WORLD live
 ARGS --system res/systems/solar_system.json --timeout 6 --atlas-dump 4000
 # Comets entered the corpus as seven (reports/comets2026_11_12, #786): one per kind of play,
 # from utils/rss/asteroids/comets.py over the MPC's allcometels file. They are a BodyType of

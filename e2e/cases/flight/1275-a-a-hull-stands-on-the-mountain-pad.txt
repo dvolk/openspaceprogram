@@ -25,7 +25,6 @@
 NAME hull-stands-on-the-mountain-pad
 CLAIM A hull parked on Kerbin's mountain pad rides its deck 4.1 km above the sea.
 KIND invariant
-WORLD live
 ARGS --timeout 8 --info-log --orbit-interval 1
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad,site=mountain_pad
 ARGS --sim-press 2000,0,PERIOD

@@ -49,7 +49,6 @@
 NAME seam-site-answers-the-cursor-on-both-copies
 CLAIM A site whose glyph straddles the Surface Map's seam is a mark on both copies: hovering the far-edge sliver of Heathrow reports Heathrow, and the frame carries exactly one twin row per straddling site.
 KIND invariant
-WORLD live
 ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad
 ARGS --timeout 14 --surfmap-log --surfmap-n 128
 # The cursor half of this case needs the picture BAKED: until it is, the window draws no nav

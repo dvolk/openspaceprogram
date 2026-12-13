@@ -17,7 +17,6 @@
 NAME the-shipped-pad-deck-leans-a-degree-and-a-half
 CLAIM The pad deck at ksc_runway is one plane and it leans 1.3-1.65 degrees, which is what a parked hull's three wheels agree on.
 KIND invariant
-WORLD live
 ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --ground-log --no-paint --orbit-interval 0.5 --time-accel 1 --sim-steps 240
 EXPECT [grndlog]

@@ -1,7 +1,6 @@
 NAME jet-card-says-why-it-makes-what-it-makes
 CLAIM Click the skiff's engine in flight and the engine answers for itself: 2.40 kN of push, 0.021 kg/s of fuel, 3.7 kg/s of air, a 700 m/s wake, bound by its own nozzle -- and beside it the mouth that number is metered against, 0.02 m2 authored with 0% of it reaching the flow, because the pod and tank stand in front of it. The card's static lines say the two facts a builder chooses a jet on: the mouth is 10% of the part's own 0.20 m2 disc, and its thrust falls to nothing at 700 m/s.
 KIND invariant
-WORLD live
 # WHY THIS CASE EXISTS. A jet that makes nothing has always looked the same on this card
 # four different ways -- choked past its own nozzle, starved by its pump, out of fuel, or
 # standing in a sky with no oxidizer to burn -- and the only way to tell them apart was to

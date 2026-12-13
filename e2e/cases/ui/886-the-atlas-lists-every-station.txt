@@ -1,7 +1,6 @@
 NAME 886-the-atlas-lists-every-station
 CLAIM The System Atlas lists every station as its own row under the body it belongs to, and says on the body row that it has one, so a player who wants to visit a station can find out that it exists and where it is.
 KIND invariant
-WORLD live
 # #886 asked for a way to find space stations: "add it to the system atlas, one station per
 # row. Maybe also mark bodies that have at least one station in the body list with a symbol
 # (or just (S))". Both are in the atlas's PRE-BUILT row list (buildAtlasRows / atlasWalk), so

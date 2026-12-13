@@ -1,7 +1,6 @@
 NAME exit-midstream-full
 CLAIM The game exits cleanly mid-stream on the full system.
 KIND canary
-WORLD live
 ARGS --system res/systems/solar_system_full.json --timeout 1
 EXPECT Loaded system 'res/systems/solar_system_full.json'
 EXPECT Main loop starting

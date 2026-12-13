@@ -18,7 +18,6 @@
 NAME banked-deck-edge-is-a-ramp-not-a-kerb
 CLAIM Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded.
 KIND invariant
-WORLD live
 KNOWN-RED #1535
 ARGS --time-accel 1 --sim-steps 1750 --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --info-log --no-paint --orbit-interval 0.05

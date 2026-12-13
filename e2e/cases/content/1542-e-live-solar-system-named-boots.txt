@@ -1,9 +1,0 @@
-NAME live-solar-system-named-boots
-CLAIM The shipped solar_system_named boots on the LIVE content tree -- the frozen bed's safety net (#1542).
-KIND canary
-WORLD live
-ARGS --system res/systems/solar_system_named.json --timeout 6 --no-paint
-EXPECT Loaded system 'res/systems/solar_system_named.json'
-EXPECT Main loop starting
-FORBID error:
-LIMIT 180

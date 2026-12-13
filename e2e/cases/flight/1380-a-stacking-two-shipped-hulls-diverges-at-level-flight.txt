@@ -16,7 +16,6 @@
 NAME stacking-two-shipped-hulls-diverges-at-level-flight
 CLAIM --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes.
 KIND invariant
-WORLD live
 ARGS --startship two_hulls,res/ships/two_hulls.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-30,0,30 --sweep-out pin_two_hulls_polar.csv --no-paint
 EXPECT [asweep] hull="two_hulls" body=Kerbin
 EXPECT 3 points

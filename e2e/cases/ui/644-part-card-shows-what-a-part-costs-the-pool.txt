@@ -22,7 +22,6 @@
 NAME part-card-shows-what-a-part-costs-the-pool
 CLAIM A part's own flight window prints its electrical terms: the pod's 225 W commanding and 600 W constant, the RTG's +297 W generated -- three rows, no others.
 KIND golden
-WORLD live
 ARGS --width 1920 --height 1080 --timeout 9 --frame-cap 30
 ARGS --startship power_test,res/ships/power_test.json,Kerbin,rot-orbit
 ARGS --ui-focus 2000,power_test/capsule_1

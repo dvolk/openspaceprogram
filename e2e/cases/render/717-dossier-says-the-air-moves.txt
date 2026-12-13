@@ -17,7 +17,6 @@
 NAME dossier-says-the-air-moves
 CLAIM A body's dossier prints a row per authored wind level, with the altitude, the speed and the compass direction the air moves -- and the latitude band when its table has one -- while a body with no authored wind prints none.
 KIND invariant
-WORLD live
 ARGS --system res/systems/solar_system.json --timeout 6 --atlas-dump 4000
 FORBID error:
 # Venus: 1 m/s at the datum (venusfact.html's own surface row) and 100 m/s at 65 km

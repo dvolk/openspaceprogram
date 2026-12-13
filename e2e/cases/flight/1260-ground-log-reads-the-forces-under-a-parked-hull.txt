@@ -9,7 +9,6 @@
 NAME ground-log-reads-the-forces-under-a-parked-hull
 CLAIM A parked skiff's --ground-log rows carry its weight across three tyres on the deck's own normal, 1.47 deg off local up at the shipped runway (#1521), scrub nothing, and net a moment under 60 N m.
 KIND golden
-WORLD live
 ARGS --time-accel 1 --sim-steps 240 --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --ground-log --leg-log --mass-log --no-paint --orbit-interval 0.5
 LIMIT 20

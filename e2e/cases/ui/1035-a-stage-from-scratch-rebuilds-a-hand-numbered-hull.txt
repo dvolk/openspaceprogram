@@ -8,7 +8,6 @@
 NAME stage-from-scratch-rebuilds-a-hand-numbered-hull
 CLAIM With "Stage from scratch" ticked, Auto-stage ignores the numbers on heavy_asp and rebuilds the ladder from the part tree.
 KIND invariant
-WORLD live
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"

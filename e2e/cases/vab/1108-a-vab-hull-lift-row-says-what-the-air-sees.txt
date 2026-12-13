@@ -29,7 +29,6 @@
 NAME vab-hull-lift-row-says-what-the-air-sees
 CLAIM The VAB loads two_hulls and prints "hulls 1 of 2 lift" -- one opted-in hull priced, the other shadowed -- with the hull CLa equal to the airframe's, and the pair diverging.
 KIND invariant
-WORLD live
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --timeout 12
 ARGS --ui-click 1000,"Title Menu/New Game"

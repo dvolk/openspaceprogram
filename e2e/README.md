@@ -42,36 +42,34 @@ under `alone` and at the end of its `summary.txt`; a red the 12-cap left
 unexamined is named as unexamined, never counted as a pass. Read a red from a
 wide sweep as a hypothesis and the `red alone` list as the work.
 
-## The frozen world (#1542)
+## The e2e world (#1542)
 
-Every case flies a frozen copy of the content -- `e2e/fixtures/world/res/`
-(systems, data, ships), a snapshot of the shipped tree -- so tuning `res/`
-(wind defs, part stats, hull `body_lift`) cannot redden the bed. The runner
-injects `--res-overlay e2e/fixtures/world` into every case; the game's one
-asset resolver (`src/resdir.h`) checks the overlay first for every `res/...`
+Every case flies the same e2e world -- `e2e/fixtures/world/res/` (systems, data,
+ships), a snapshot of the shipped tree -- so tuning `res/` (wind defs, part
+stats, hull `body_lift`) cannot redden the bed. There is no per-case mode: the
+runner injects `--res-overlay e2e/fixtures/world` into every case. The game's
+one asset resolver (`src/resdir.h`) checks the overlay first for every `res/...`
 path, files AND directory listings, and falls back to the real tree for
-everything the overlay does not carry (meshes, textures, shaders, audio).
-Cases keep spelling their paths `res/...`; save defPaths, the VAB picker and
-`world_buildings_files` site tables freeze with the content because they all
-resolve through the same function.
+everything the overlay does not carry (meshes, textures, shaders, audio). Cases
+keep spelling their paths `res/...`; save defPaths, the VAB picker and
+`world_buildings_files` site tables resolve through the same function, so they
+fly the e2e world too.
 
-The rule: **edit `res/` freely; if a test needs new content, add it to the
-frozen tree.** The tree is a snapshot, not a fork -- never sync it with live
-content wholesale, only extend it when a case needs new semantics. A `res/`
-path that exists only in the frozen tree passes the case path check.
+The rule: **edit `res/` freely; if a test needs new content, add it to the e2e
+tree.** The tree is a snapshot, not a fork -- never sync it with live content
+wholesale, only extend it when a case needs new semantics. A `res/` path that
+exists only in the e2e tree passes the case path check.
 
-`WORLD live` opts a case out of the overlay. Give it to a case whose claim is
-ABOUT shipped content -- wind sheets, site figures and counts, catalog ratings,
-a shipped hull's design point or staging ladder -- so it keeps tracking the
-world the player flies. A case that uses content as a BED for a behavior claim
-(the aero kernel, a UI route, save/load) stays frozen. INDEX.md marks the live
-ones `(live)` in the kind column; the audit lives in #1542.
-
-The safety net for the player's game is `e2e/cases/content/`: `WORLD live`
-canaries that boot every shipped system and spawn a shipped ship on the live
-parts/sites/roster. They run in the full battery (`make release`). A new
-content feature also needs a frozen-world case when it lands, or the bed never
-exercises it.
+Content correctness is NOT an e2e concern -- it lives in `make test`, cheaper
+and at the source: the generators' `--check` (`gen_parts.py --check --strict`,
+`gen_systems.py --check`, `make_solar_system.py --check`, `check_atmo_band.py`,
+`ground_model.py`, `sun/suncheck.py`, `sci_dist.py --check`) pin the content
+against the rules that author it, and the C++ loader tests prove it loads
+(`test_skybox` load_system's every system incl. its site tables; `test_shipload`
+loads the live parts catalog and every shipped ship; `test_buildings`,
+`test_roster`, `test_science` load their catalogs). An e2e case pins BEHAVIOR on
+the e2e world, not the content's figures. A new content feature needs a case
+when it lands, or the bed never exercises it.
 
 ## Getting somewhere through the UI, not a flag
 

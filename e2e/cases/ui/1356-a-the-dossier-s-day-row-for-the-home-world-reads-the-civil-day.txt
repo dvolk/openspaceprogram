@@ -1,7 +1,6 @@
 NAME 1356-a-the-dossier-s-day-row-for-the-home-world-reads-the-civil-day
 CLAIM The System Atlas states the home world's day as one whole civil second-free day, so the authored solar lock and the duration formatter agree in the string a player reads rather than only in a float two layers under it.
 KIND invariant
-WORLD live
 ARGS --system res/systems/solar_system.json --timeout 4 --atlas-dump 800
 # #1356. Earth's spin is authored so its SOLAR day is the civil 86400 s, but the value
 # the dossier prints is MEASURED, and the measurement lands at 86399.99999999978 s. The

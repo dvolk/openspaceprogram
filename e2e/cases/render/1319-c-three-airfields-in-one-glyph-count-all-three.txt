@@ -36,7 +36,6 @@
 NAME three-airfields-in-one-glyph-count-all-three
 CLAIM The hover line counts every site standing in one glyph and names the nearest of them, and a mark pinned against the map's edge says which face its name really landed on.
 KIND invariant
-WORLD live
 ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad
 ARGS --timeout 8 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"

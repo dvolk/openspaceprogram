@@ -23,7 +23,6 @@
 NAME venus-wind-outruns-the-hull
 CLAIM Venus authors a wind, and it moves the air rather than the hull: at 11.6 km the table interpolates to 18.7 m/s of air, so a hull that asked for 5.1 m/s of airspeed spawns at 13.5 m/s over the ground and drifts downwind (east, off lon 0) while pointing into the flow.
 KIND golden
-WORLD live
 ARGS --timeout 2 --info-log --system res/systems/solar_system.json --startship v,res/ships/skiff_trim.json,Venus,flying-trim,lat=0,lon=0
 FORBID error:
 FORBID atmosphere.wind

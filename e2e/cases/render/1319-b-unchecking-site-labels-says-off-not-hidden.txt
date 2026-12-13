@@ -18,7 +18,6 @@
 NAME unchecking-site-labels-says-off-not-hidden
 CLAIM Ticking Site labels off switches every Kerbin row's label column to "off" -- a different spelling from "hidden" -- and the eleven marks keep drawing.
 KIND invariant
-WORLD live
 ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --timeout 9 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"

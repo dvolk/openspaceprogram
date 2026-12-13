@@ -11,7 +11,6 @@
 NAME stage-dump-of-a-shipped-hull
 CLAIM --stage-dump prints every part's label and what a press does to it.
 KIND invariant
-WORLD live
 ARGS --startship stager,res/ships/stager.json,Kerbin,pad --stage-dump 1 --sim-steps 5
 ARGS --width 640 --height 360 --no-paint
 LIMIT 60

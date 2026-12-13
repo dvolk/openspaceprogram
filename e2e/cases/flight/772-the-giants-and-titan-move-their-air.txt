@@ -31,7 +31,6 @@
 NAME the-giants-and-titan-move-their-air
 CLAIM A hull spawned on each of the five bodies #772 winds reads its authored wind at the spawn altitude: the airspeed stays the bed's own value while the ground speed takes the wind, at Jupiter by exactly the 150 m/s its sheet states.
 KIND golden
-WORLD live
 ARGS --system res/systems/solar_system.json --timeout 2 --info-log
 ARGS --startship j,res/ships/skiff_trim.json,Jupiter,flying-trim,lat=0,lon=0
 ARGS --startship s,res/ships/skiff_trim.json,Saturn,flying-trim,lat=0,lon=0

@@ -5,7 +5,6 @@
 NAME undo-takes-a-from-scratch-rebuild-back
 CLAIM After "Stage from scratch" + Auto-stage on heavy_asp, Undo staging restores the authored ladder.
 KIND invariant
-WORLD live
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"

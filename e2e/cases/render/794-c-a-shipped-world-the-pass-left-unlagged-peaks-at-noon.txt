@@ -1,7 +1,6 @@
 NAME 794-c-a-shipped-world-the-pass-left-unlagged-peaks-at-noon
 CLAIM The same instrument on a shipped world the thermal-parameter pass left WITHOUT a phase lag answers this instant's light: its hottest ground sits under the star, its picture reaches both of its law's ends, and the sweep says there is no knob by printing a dash rather than a 0.0 someone typed.
 KIND invariant
-WORLD live
 ARGS --timeout 8 --time-accel 100 --system res/systems/ksp_system.json
 ARGS --surfmap-log --surfmap-n 256 --surfmap-body Moho --surfmap-map temperature
 ARGS --sim-press 3000,0,M,7000,0,M

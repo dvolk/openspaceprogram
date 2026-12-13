@@ -13,12 +13,12 @@ every case's LIMIT (a slow box, or a case you want to drive by hand);
 --show-cmd prints the exact command + env so a failure re-runs under a
 debugger; --kind runs one kind of case (repeatable). Case keys: NAME CLAIM
 KIND NOGLCHECK ARGS EXPECT FORBID
-CHECK LIMIT WRITE SEED FILE NOFILE EXIT KNOWN-RED WORLD. CLAIM is one sentence: what the
-case pins. WORLD says which content tree the case flies (#1542): frozen (the
-default) resolves every res/ path against e2e/fixtures/world via --res-overlay,
-so tuning res/ cannot redden the bed; `WORLD live` opts out for claims ABOUT
-shipped content, which must keep tracking it. A res/ path that exists only in
-the frozen tree passes the existence check -- a test ship never has to ship. A CHECK is ONE expression: a trailing comma makes it a tuple and a bare
+CHECK LIMIT WRITE SEED FILE NOFILE EXIT KNOWN-RED. CLAIM is one sentence: what the
+case pins. Every case flies the e2e world (#1542): the runner resolves each res/
+path against e2e/fixtures/world via --res-overlay, so tuning res/ cannot redden
+the bed. Content correctness is make test's job (the generators' --check plus the
+C++ loader tests), not a flight case's. A res/ path that exists only in the e2e
+tree passes the existence check -- a test ship never has to ship. A CHECK is ONE expression: a trailing comma makes it a tuple and a bare
 list/set/dict literal is truthy whatever it holds, so both are refused at parse
 time -- as is a CHECK that does not parse -- rather than passing quietly, which
 is how an assertion goes silently dead (#650). An `all()`/`any()` whose input was
@@ -112,9 +112,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CASES_DIR = os.path.join(REPO_ROOT, "e2e", "cases")
-# The frozen world (#1542): a snapshot of res/{systems,data,ships} every case
-# flies unless it says WORLD live. Edit res/ freely; a test that needs new
-# content adds it HERE. The game resolves res/ paths against it via --res-overlay.
+# The e2e world (#1542): a snapshot of res/{systems,data,ships} EVERY case flies.
+# Edit res/ freely; a test that needs new content adds it HERE. The game resolves
+# res/ paths against it via --res-overlay. Content correctness is make test's job.
 FROZEN_WORLD = "e2e/fixtures/world"
 # --game wins, else the legacy ./osp
 GAME = None
@@ -1423,7 +1423,7 @@ def under_data_dir(pattern, case_path, key):
     return pattern
 
 
-def check_fixture_paths(pairs, case_path, allowed, world="frozen"):
+def check_fixture_paths(pairs, case_path, allowed):
     """A fixture that moved leaves its case pointing at the old path. The game
     then reports it cannot open the def, so the case fails on a missing EXPECT
     -- which reads like a behaviour change and hides the real bug (#360: the
@@ -1436,10 +1436,9 @@ def check_fixture_paths(pairs, case_path, allowed, world="frozen"):
         token = fixture_path(token)
         if token in allowed:
             continue
-        # A res/ path may live only in the frozen world (#1542): a test ship or
+        # A res/ path may live only in the e2e world (#1542): a test ship or
         # system added for a case never ships, and the overlay resolves it.
-        # A WORLD live case gets no overlay, so frozen-only is dead for it.
-        frozen = (world != "live" and token.startswith("res/")
+        frozen = (token.startswith("res/")
                   and os.path.exists(os.path.join(REPO_ROOT, FROZEN_WORLD, token)))
         if not frozen and not os.path.exists(os.path.join(REPO_ROOT, token)):
             raise ValueError("%s: %s names a path the repo does not have: %r "
@@ -1544,10 +1543,6 @@ def parse_cases(path):
     # spawn, so no case can ask "does this command give the same answer twice?" -- which is
     # the question #1262 is actually about.
     runs = 1
-    # WORLD: which content tree the case flies. frozen (default) = the snapshot
-    # under e2e/fixtures/world; live = the shipped res/ itself, for claims ABOUT
-    # shipped content ("the shipped pad deck leans...") that must track tuning.
-    world = "frozen"
     with open(path) as f:
         for raw in f:
             line = raw.strip()
@@ -1609,11 +1604,6 @@ def parse_cases(path):
                                      "survey, not a case"
                                      % (os.path.basename(path), RUNS_MAX, RUNS_MAX))
                 runs = want_runs
-            elif key == "WORLD":
-                if rest not in ("frozen", "live"):
-                    raise ValueError("%s: WORLD must be frozen or live, not %r "
-                                     "(#1542)" % (os.path.basename(path), rest))
-                world = rest
             elif key == "WRITE":
                 wpath, _, wcontent = rest.partition(" ")
                 writes.append((wpath.strip(), wcontent.strip()))
@@ -1657,7 +1647,7 @@ def parse_cases(path):
         for text in texts:
             fixture_paths.extend((key, p)
                                  for p in FIXTURE_PATH_RE.findall(text))
-    check_fixture_paths(fixture_paths, path, missing_ok, world)
+    check_fixture_paths(fixture_paths, path, missing_ok)
     check_check_shapes(check, path)
     check_literal_shapes(expect, forbid, path)
     if known_red:
@@ -1694,7 +1684,6 @@ def parse_cases(path):
         "exit": want_exit,
         "known_red": known_red,
         "runs": runs,
-        "world": world,
     }
 
 
@@ -3676,10 +3665,10 @@ def run_case(case):
     args = list(case["args"])
     if not case.get("noglcheck"):
         args.append("--gl-error-checks")
-    # The frozen world (#1542): every case flies the content snapshot unless its
-    # claim is ABOUT shipped content (WORLD live). Injected here, not in 700 case
-    # files, so the rule is one line and a case's res/... paths stay as written.
-    if case.get("world") != "live" and "--res-overlay" not in args:
+    # The e2e world (#1542): every case flies the content snapshot, uniformly.
+    # Injected here, not in 700 case files, so a case's res/... paths stay as
+    # written. Content correctness is make test's job (generators + loader tests).
+    if "--res-overlay" not in args:
         args += ["--res-overlay", FROZEN_WORLD]
 
     # --pin-steps (#1475): move a wall-clock case onto the game's deterministic step
@@ -4701,21 +4690,6 @@ def self_test():
             fails.append("an ordinary case does not default to one run")
     except ValueError as e:
         fails.append("refused a well-formed RUNS: %s" % e)
-    # #1542: WORLD. The default is the frozen tree; only an explicit `WORLD live`
-    # opts out, and a typo is a parse error rather than a silent live run.
-    try:
-        if parse_with(["CHECK 1 == 1"])["world"] != "frozen":
-            fails.append("an ordinary case does not default to the frozen world")
-        if parse_with(["WORLD live", "CHECK 1 == 1"])["world"] != "live":
-            fails.append("WORLD live did not reach the parsed case")
-    except ValueError as e:
-        fails.append("refused a well-formed WORLD: %s" % e)
-    try:
-        parse_with(["WORLD sandbox", "CHECK 1 == 1"])
-        fails.append("accepted an unknown WORLD value")
-    except ValueError as e:
-        if "WORLD" not in str(e):
-            fails.append("unknown WORLD refused for the wrong reason: %s" % e)
     # What compare_runs() calls a disagreement. The skipped shapes are the process's own
     # timing -- measured as the ONLY lines that differ between two honest boots of a
     # deterministic rig -- and the world's rows must never be skipped.

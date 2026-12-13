@@ -14,8 +14,7 @@ sys.path.insert(0, HERE)
 import run  # noqa: E402
 
 INDEX = os.path.join(HERE, "INDEX.md")
-SUBJECTS = ["flight", "crew", "science", "vab", "save", "ui", "render", "harness",
-            "content"]
+SUBJECTS = ["flight", "crew", "science", "vab", "save", "ui", "render", "harness"]
 KIND_ORDER = ["invariant", "golden", "harness", "canary"]
 KIND_TEXT = {
     "invariant": "a behaviour or a player route the game must keep",
@@ -42,7 +41,6 @@ def collect():
             "kind": case["kind"],
             "claim": case["claim"],
             "known_red": case["known_red"],
-            "world": case["world"],
         })
     rows.sort(key=lambda r: (SUBJECTS.index(r["subject"])
                              if r["subject"] in SUBJECTS else 99,
@@ -59,9 +57,9 @@ def render(rows):
         "",
         "Generated from each case's `CLAIM` and `KIND` by `python3 e2e/index.py`.",
         "Read this before the case files: a case pins the thing in its claim, and",
-        "kind says how much weight the assertions carry. Every case flies the",
-        "frozen content snapshot (`e2e/fixtures/world`) unless its kind reads",
-        "`(live)` -- `WORLD live`, a claim ABOUT shipped content (#1542).",
+        "kind says how much weight the assertions carry. Every case flies the e2e",
+        "world (`e2e/fixtures/world`), uniformly (#1542); content correctness is",
+        "`make test`'s job (the generators' --check plus the C++ loader tests).",
         "",
         "| kind | meaning | cases |",
         "|---|---|---|",
@@ -111,9 +109,8 @@ def render(rows):
             "|---|---|---|",
         ]
         for r in group:
-            kind = r["kind"] + (" (live)" if r["world"] == "live" else "")
             out.append("| `%s` | %s | %s |"
-                       % (r["path"], kind, r["claim"].replace("|", "\\|")))
+                       % (r["path"], r["kind"], r["claim"].replace("|", "\\|")))
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 

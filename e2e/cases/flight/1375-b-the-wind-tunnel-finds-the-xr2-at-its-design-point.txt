@@ -14,7 +14,6 @@
 NAME the-wind-tunnel-finds-the-xr2-at-its-design-point
 CLAIM --aero-sweep over res/ships/xr2.json at 8500 m brackets the zero pitch moment inside +2.96..+2.98 deg at Mach 0.3 and +3.00..+3.02 deg at Mach 0.45 -- the angle flight/1211 holds in a flown polar -- and reads L/D 2.08, Cd 0.4426 on 4.787 m2, 0.395 m2 of profile, 0.472 m2 of induced, 2.54 m2 of hull form and static margin +0.678 at its design row; pairing the slices gives Prandtl-Glauert on the lift slope and PG-squared on induced drag to the last digit while the static margin, silhouette and form coefficient do not move at all.
 KIND invariant
-WORLD live
 ARGS --startship xr2,res/ships/xr2.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3,0.45 --sweep-alpha=-4,0,2,2.96,2.98,3.0,3.02,4,6,8,12 --sweep-out pin_xr2_polar.csv --no-paint
 EXPECT [asweep] hull="xr2" body=Kerbin
 EXPECT 22 points
