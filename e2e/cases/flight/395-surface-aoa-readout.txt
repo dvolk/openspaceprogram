@@ -44,7 +44,10 @@ CHECK all(abs(s["aprg"] - 90.0) < 0.1 for s in surf if s["t"] < 1.2)
 # The count pin comes first: the other three filter on hs > 0.2 and an empty filter reads as a pass (#653).
 CHECK len([r for r in surf if r["hs"] > 0.2]) >= 4
 CHECK all(269.0 < s["hdg"] < 271.0 for s in surf if s["hs"] > 0.2)
-CHECK all(s2["hs"] > s1["hs"] for s1, s2 in zip([r for r in surf if r["hs"] > 0.2][:-1], [r for r in surf if r["hs"] > 0.2][1:]))
+# The T press releases at 5.5 s, so a frame-clocked run samples one row of coast
+# past the burn and hs dips a hair there (10.297 -> 10.271). The wall clock's last
+# row is still powered; 6.0 s is where the two clocks' row sets stop agreeing.
+CHECK all(s2["hs"] > s1["hs"] for s1, s2 in zip([r for r in surf if r["hs"] > 0.2 and r["t"] < 6.0][:-1], [r for r in surf if r["hs"] > 0.2 and r["t"] < 6.0][1:]))
 CHECK all(abs(s["tas"] ** 2 - (s["vs"] ** 2 + (s["hs"] + s["wind_east"]) ** 2)) < 0.15 for s in surf if s["hs"] > 0.2)
 # 0.45..3.0 brackets the measured 0.55..2.48 at north_pad (0.55 at t=3.4 is the thin edge, so the floor
 # is not 0.50) -- the peak row's schedule position moves between boots, so the band cannot tighten on it.

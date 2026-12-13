@@ -57,7 +57,10 @@ EXPECT [vab] launched 'racer' (4 parts)
 EXPECT [scene] vab -> flight (enterFlight)
 CHECK len(surf) >= 3
 CHECK all(abs(s["lat"] - -0.9167) < 0.01 for s in surf)
-CHECK all(abs(s["lon"] - 268.8318) < 0.01 for s in surf)
+# The runway branch stands a hull 800 m along the deck, not at its authored middle
+# (lon 268.8318), so 268.9082 is where the deck puts it -- flight/1318-a pins the
+# same figure off the same spawn. lat is what separates it from the default pad.
+CHECK all(abs(s["lon"] - 268.9082) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
 FORBID FAILED
 FORBID error:
