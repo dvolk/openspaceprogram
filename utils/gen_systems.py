@@ -992,9 +992,9 @@ KSP_DIURNAL_FITTED = {"Eve"}   # the one body whose wiki pair is a genuine night
 KSP_AIR_FOLLOW = {"Kerbin": AIR_FOLLOW, "Laythe": AIR_FOLLOW}
 
 # v1 wind: INVENTED rows -- the print says INVENTED and check_fact_wind's waiver
-# table (for CITED figures) must not be bent to cover these. Hand-authored, not
-# wind_gen: the Kerbal spins give Ro 0.1-0.6, where the cascade argument is
-# weakest. `alt` is metres GEOMETRIC ("trop" reads the converted tropopause);
+# table (for CITED figures) must not be bent to cover these. wind_gen "rhines"
+# expands every air (#1546): Ro 0.11-0.55 is the jet regime (docs/aero.md), and
+# the equatorial belt keeps amplitude 1, so the fastest wind is the anchor's own.
 # q/Mach figures came from the game (--atlas-dump), not a fourth aero law.
 KSP_WIND = {
     # Earth's authored column: same mix and profile as Kerbin, so it transfers row
@@ -1012,11 +1012,14 @@ KSP_WIND = {
 
 
 def author_ksp_wind(obj):
-    """v1: give every Kerbal air a wind column, and refuse to leave a hole.
+    """Give every Kerbal air a wind column expanded into Rhines belts, and refuse a hole.
 
     Coverage is checked the way KSP_AIR's is: a body added to this system with air and no row
     here would regain a silently calm sky, which is the one outcome an author never notices
-    (src/system.cpp made a missing wind key a load error for the same reason)."""
+    (src/system.cpp made a missing wind key a load error for the same reason). The file
+    carries the anchors plus wind_gen; the loader expands them (atmo.h:windGenerate), the
+    same spelling Uranus/Neptune use in the catalogue. `alt` is metres GEOMETRIC ("trop"
+    reads the converted tropopause)."""
     air = {b["name"] for b in obj["bodies"]
            if (b.get("surface") or {}).get("atmosphere")}
     assert air == set(KSP_WIND), (
@@ -1041,7 +1044,8 @@ def author_ksp_wind(obj):
             prev = alt
             out.append({"alt": alt, "east": speed, "north": 0.0})
         at["wind"] = out
-        print('  air wind  %-7s %s  INVENTED (analogue: %s)'
+        at["wind_gen"] = "rhines"
+        print('  air wind  %-7s %s  INVENTED [rhines] (analogue: %s)'
               % (name, ", ".join("%.0f m/s at %.0f m" % (r["east"], r["alt"]) for r in out),
                  KSP_ANALOGUE.get(name, "?")))
 

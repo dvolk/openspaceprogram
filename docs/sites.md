@@ -46,7 +46,7 @@ Two traps that keep recurring in old case headers:
 
 | Bed state | Figure |
 |---|---|
-| `racer` on `north_pad` | alt_asl 12.5283, alt_agl 3.71579 -- the drawn ground there sits at 8.81 m; wind_east 5.03913 = 5 + 35 x alt_asl / 11205.4 |
+| `racer` on `north_pad` | alt_asl 12.5283, alt_agl 3.71579 -- the drawn ground there sits at 8.81 m; wind_east -2.83371 since #1546: the first westward Rhines belt, -(5 + 35 x alt_asl / 11205.4) x 0.1^(1/4). The flat column read +5.03913 here |
 | `skiff` on `north_pad` | alt_asl 12.6 at the first row, settling to 9.8 |
 | `heavy_two` on `main_space_port` (990) | alt_asl 187.461, q 18.75 Pa |
 | `racer` on the hub pad (camera beds) | r = 600183.2 m, `[dbg] alt` 11.8 -- the COM stands 11.84 m over the drawn ground, deeper than the 10 m camera orbit radius, so the deck-clearance stop clamps away and the park rides the 1.52 rad pole clamp (docs/camera.md) |
@@ -59,13 +59,16 @@ sums, pitch moments, `n=` components) inherits that tilt.
 
 ## 4 · #1520: the azimuth some beds borrow
 
-Kerbin authors 5 m/s of east air at the datum, 40 m/s at 11205.4 m (#688). Beds that want
+Kerbin authors 5 m/s of east air at the datum, 40 m/s at 11205.4 m (#688). Since #1546
+`wind_gen` expands that column into Rhines belts: the equatorial pads keep it, while
+`north_pad` (29.4 N) sits in the first westward belt (-2.83 m/s at the deck). Beds that want
 that wind along or across the hull axis get it from the SITE's `heading_deg`, not from the
-air law: the same parked skiff reads AoA +4.3 / Beta -27.5 at `main_space_port` (140),
--177.3 / -176.7 at `north_pad` (90), and -177.1 / +179.6 with `heading_deg` hand-set back to
-0 (`tmp/probe/sys_head0.json`) -- same pad, same binary. Beds that need a particular wind
-azimuth now pick the site that authors it; #1520 stays open on whether they should instead
-pin the pose themselves.
+air law: under the pre-#1546 column the same parked skiff read AoA +4.3 / Beta -27.5 at
+`main_space_port` (140), -177.3 / -176.7 at `north_pad` (90), and -177.1 / +179.6 with
+`heading_deg` hand-set back to 0 (`tmp/probe/sys_head0.json`) -- same pad, same binary. The
+`north_pad` pair no longer reproduces (its wind flipped sign); the mechanism it illustrates
+is unchanged. Beds that need a particular wind azimuth now pick the site that authors it;
+#1520 stays open on whether they should instead pin the pose themselves.
 
 ## 5 · Where along a deck a spawn stands (#1533, 2026-12-13)
 

@@ -846,7 +846,12 @@ static void check_wind() {
         nlohmann::json j = base;
         for(auto &bv : j["bodies"]) {
             if(bv.value("name", std::string()) != name) { continue; }
-            fn(bv["surface"]["atmosphere"]);
+            nlohmann::json &a = bv["surface"]["atmosphere"];
+            /* The shipped Kerbin carries wind_gen (#1546). A patch replaces the whole
+               wind family, so the generator goes unless the patch re-adds it. Moho has
+               no atmosphere block at all -- a null json fn itself fills. */
+            if(a.is_object()) { a.erase("wind_gen"); }
+            fn(a);
         }
         return j;
     };
@@ -961,7 +966,8 @@ static void check_wind() {
        table that holds one number over the whole body puts a 150 m/s belt over their
        poles. up/lat/lon are OPTIONAL, so every table authored before #767 means exactly
        what it meant; these cases are the new keys' own refusals, and the positive
-       controls that show the capability is real while the data stays unauthored. */
+       controls that show the capability is real. The shipped Kerbal bands come from
+       wind_gen (#1546), not hand-authored lat/lon. */
     auto band = [](double alt, double east, double north, double la0, double la1) {
         return nlohmann::json{{"alt", alt}, {"east", east}, {"north", north},
                               {"lat", {la0, la1}}};
@@ -1181,8 +1187,8 @@ static void check_wind() {
        them at all, and both were re-run and print what they printed before. Pluto keeps the
        "air, but no wind authored" hole that render/769 and render/717 need an example of.
        The Kerbal side came last: Kerbin, Shay, Laythe, Eve, Duna and Jool now author rows as
-       well, hand-authored in utils/gen_systems.py's KSP_WIND rather than wind_gen, with the
-       why argued beside the table. Their pin is flight/693, which reads each bed's spawn
+       well, INVENTED anchors in utils/gen_systems.py's KSP_WIND, wind_gen-expanded since
+       #1546 (the belt pin below). Their pin is flight/693, which reads each bed's spawn
        against the authored column at that band on Kerbin, Eve and Duna, and the five flight
        cases that quote an airspeed on Kerbin -- 451, 490, 492, 498, 563 -- all re-run and
        re-pinned by measurement. What moved is one mechanism seen five ways: those beds key
@@ -1257,6 +1263,44 @@ static void check_wind() {
                        " e2e case pins only one of them\n",
                        path, bname.c_str());
                 g_failures++;
+            }
+        }
+    }
+
+    /* The Kerbal airs' EXPANSION (#1546): the file carries anchors + wind_gen, so only a
+       loaded file shows the belts (counts: docs/aero.md). The equatorial belt keeps
+       amplitude 1; Kerbin's first off-equator belt blows WEST -- north_pad lives in it. */
+    {
+        System sys;
+        if(load_shipped("res/systems/ksp_system.json", sys)) {
+            struct BeltPin { const char *name; int rows; double sea_east; };
+            static const BeltPin pins[] = {
+                {"Kerbin", 18, 5.0}, {"Shay", 18, 5.0}, {"Laythe", 10, 5.0},
+                {"Eve", 6, 10.0},    {"Duna", 7, 10.0}, {"Jool", 14, 120.0},
+            };
+            for(const BeltPin &p : pins) {
+                TerrainBody *b = find_body(sys, p.name);
+                if(b == nullptr) {
+                    printf("  ksp_system.json: no %s to read wind from\n", p.name);
+                    g_failures++;
+                    continue;
+                }
+                const auto &at = b->surface.atmosphere;
+                char msg[128];
+                snprintf(msg, sizeof msg, "%s authors wind_gen rhines", p.name);
+                CHECK(at.wind_gen_law == "rhines", msg);
+                snprintf(msg, sizeof msg, "%s expands to %d belt rows", p.name, p.rows);
+                CHECK((int)at.wind.size() == p.rows, msg);
+                snprintf(msg, sizeof msg,
+                         "%s: the equatorial datum wind is the anchor's own", p.name);
+                CHECK_NEAR(windAt(at.wind, 0.0, 0.0, 0.0).x, p.sea_east, 1e-9, msg);
+            }
+            TerrainBody *kerbin = find_body(sys, "Kerbin");
+            if(kerbin != nullptr) {
+                /* lat 20 sits inside the first westward belt at ANY jitter: the nominal
+                   edges are 11.25 and 33.75 deg and the jitter spans +-3.375. */
+                CHECK(windAt(kerbin->surface.atmosphere.wind, 0.0, 20.0, 0.0).x < 0.0,
+                      "Kerbin's first off-equator belt blows west");
             }
         }
     }

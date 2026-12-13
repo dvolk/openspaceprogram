@@ -667,7 +667,8 @@ static void windLayers() {
     check(wio.legend != wm.legend, "while the log can tell a rim world from a bare one");
 
     // 2. Air the file states no wind for. In the shipped solar system that is Pluto alone
-    // since #772; ksp_system.json's six Kerbin-side airs all take this path too.
+    // since #772; every Kerbal air authors rows (belts since #1546), so the fixture below
+    // is a synthetic shape, not a copy of any shipped body.
     Surface kerbin;
     kerbin.atmosphere.enabled = true;
     kerbin.atmosphere.sea_level_density = 1.225;

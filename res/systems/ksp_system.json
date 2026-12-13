@@ -207,7 +207,8 @@
               "east": 60.0,
               "north": 0.0
             }
-          ]
+          ],
+          "wind_gen": "rhines"
         },
         "albedo": 0.77,
         "albedo_src": "via Venus",
@@ -420,7 +421,8 @@
               "east": 40.0,
               "north": 0.0
             }
-          ]
+          ],
+          "wind_gen": "rhines"
         },
         "clouds": {
           "height": 7500,
@@ -636,7 +638,8 @@
               "east": 40.0,
               "north": 0.0
             }
-          ]
+          ],
+          "wind_gen": "rhines"
         },
         "clouds": {
           "height": 6000,
@@ -748,7 +751,8 @@
               "east": 10.0,
               "north": 0.0
             }
-          ]
+          ],
+          "wind_gen": "rhines"
         },
         "albedo": 0.25,
         "albedo_src": "via Mars",
@@ -952,7 +956,8 @@
               "east": 300.0,
               "north": 0.0
             }
-          ]
+          ],
+          "wind_gen": "rhines"
         },
         "albedo": 0.343,
         "albedo_src": "via Jupiter",
@@ -1098,7 +1103,8 @@
               "east": 40.0,
               "north": 0.0
             }
-          ]
+          ],
+          "wind_gen": "rhines"
         },
         "clouds": {
           "height": 7000,

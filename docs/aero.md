@@ -481,6 +481,19 @@ wind on a rim; `|east|` or `|north|` over 1000 m/s (raised from 500 because Nept
 Beta and never the spawn-line AoA canary; a row's `up` does move alpha. `Beta` itself is measured
 against the pilot's right, not the hull's mirrored +X (#1225).
 
+**What ships (#1546).** All six Kerbal airs expand their INVENTED `KSP_WIND` anchors with
+`wind_gen: "rhines"`, the same spelling Uranus/Neptune use. The v1 refusal ("Ro 0.1–0.6, where the
+cascade argument is weakest") had it backwards: that is the jet-forming regime — Earth's own
+40 m/s column gives Ro 0.043 — and the generator only refuses above Ro ≈ 2.1. Belt counts from
+each body's own spin: Kerbin/Shay 4 belts per hemisphere (9 bands, 18 rows), Jool/Duna 3 (7 bands),
+Laythe 2 (5), Eve 1 (3). The equatorial belt keeps amplitude 1, so the fastest wind and every
+q/Mach figure are the anchors' own; the equatorial pads keep their column, while `north_pad`
+(29.4°N) flips from +5.039 m/s east to −2.834 west in the first westward belt (×0.1^¼) and
+`polar_pad` reads ×0.1. The Surface Map's `kMinArrowRings` is 10, so Kerbin's 9 bands draw the
+uniform grid — whose arrows still sample the belts, direction alternating — not one ring per
+band. The live expansion is pinned in `test_scenarios` (row counts, equatorial amplitude, the
+westward belt); e2e flies the frozen e2e world, which keeps the pre-#1546 columns.
+
 ### Readouts
 
 Off a **direction** → dash. Summed off **forces** or solved from the **body** → print. A **magnitude
