@@ -1,0 +1,26 @@
+# The camera's rumble is ONE low-passed offset, exactly like the sky's dim (#1484), and it
+# belongs to the world that made it (#1523). A quickload out of a hard burn into a parked
+# hull kept fading the OLD world's rumble across the new world's first frames: the row at
+# the load read off=+0.1403 m and the six rows after it decayed from +0.1006 through +0.019.
+# What reddens it: drop the reset from Game::clearEphemeralState and the first post-load
+# row reads the carried offset (~0.10 m -- one frame of decay from the +0.14 the burn left),
+# which the shake[0] CHECK refuses. The amp= EXPECT is what keeps this honest if the burn
+# stops lighting the shake at all: with no burn every offset is 0 and the invariant would
+# otherwise pass on nothing.
+# Where the figures came from: --cam-shake 3 pins the scale, so amp= saturates at 3 x 0.15
+# = 0.45 while R and T hold (render.cpp camShakeStep); its tau is 0.05 s, which at the
+# --orbit-interval 0.0167 cadence is x0.72 per row. A loaded game sits PAUSED, so amp=
+# stays 0 after the load and there is nothing for the offsets to grow from.
+NAME load-starts-the-camera-shake-from-zero
+CLAIM A load zeroes the camera shake rather than inheriting the offset a mid-burn world left behind.
+KIND invariant
+ARGS --sim-steps 500 --time-accel 1 --orbit-interval 0.0167 --cam-shake 3
+ARGS --startship racer,res/ships/racer.json,Moho,pad
+ARGS --shake-log
+ARGS --sim-press 500,0,F5,1000,0,R,1000,3000,T,2500,0,F9
+EXPECT [shakelog]
+EXPECT Loaded game from
+EXPECT amp=0.4500
+CHECK len(shake) >= 200
+CHECK max(abs(v) for v in shake[0]["off"]) < 1e-4
+CHECK all(max(abs(v) for v in r["off"]) < 1e-4 for r in shake)

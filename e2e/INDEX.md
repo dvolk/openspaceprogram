@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 603 |
+| `invariant` | a behaviour or a player route the game must keep | 604 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **720** |
+| | **total** | **721** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -652,7 +652,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1507-digits-free-by-default.txt` | invariant | Number keys 1-4 do not jump scenes out of the box. |
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 
-## render (111)
+## render (112)
 
 | case | kind | pins |
 |---|---|---|
@@ -767,6 +767,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1479-a-pad-lit-verdict-follows-the-star-through-a-dusk.txt` | golden | --pad-shadow-log's lit= tracks the star through a dusk and turns off while the star is still above the geometric horizon. |
 | `render/1479-b-a-parked-pad-reuses-its-shadow-verdict.txt` | golden | --pad-shadow-log's march= shows a parked pad reusing its verdict, and a reused verdict agreeing with the march it replaced. |
 | `render/1481-a-the-sky-dims-toward-its-dim-not-into-a-stray-number.txt` | invariant | A sun inside the view cone dims the sky by a ramping, bounded number that survives a quickload. |
+| `render/1523-a-a-load-starts-the-camera-shake-from-zero.txt` | invariant | A load zeroes the camera shake rather than inheriting the offset a mid-burn world left behind. |
 
 ## harness (23)
 

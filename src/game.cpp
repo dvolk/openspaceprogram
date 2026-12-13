@@ -1425,6 +1425,13 @@ void Game::clearEphemeralState() {
        stamp is what a cold boot does, so frame one of the new world answers its target. */
     sky_fade = 0.0;
     sky_fade_last_ms = 0;
+    /* The rumble and the red flash are that same one low-passed number, and theirs was
+       the world that just ended: a quickload from a hard burn onto a calm pad kept
+       showing the old world shaking and tinted. Zero the stamps, as a cold boot does. */
+    shake_off = shake_ang = glm::dvec3(0.0);
+    shake_last_ms = 0;
+    impactFlash = 0.0f;
+    impactFlash_last_ms = 0;
     // A rebind grab is a live input grab on a UI that is going away.
     rebind_capture_slot = -1;
     rebind_capture_append = false;
