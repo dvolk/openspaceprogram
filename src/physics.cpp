@@ -104,7 +104,8 @@ void GLDebugDrawer::Draw(const Camera * camera)
 void GLDebugDrawer::init() {
     lineBuffer.reserve(512 * 1024);
 
-    lineshader = get_shader("res/shaders/lineShader", { "pos" }, { "VP" });
+    lineshader = get_shader("res/shaders/lineShader", { "pos" },
+                            uniformsOf(LineU::NAMES));
 
     m_debugMode = DBG_DrawWireframe;
 

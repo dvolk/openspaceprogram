@@ -1195,7 +1195,7 @@ int main(int argc, char **argv)
 
     Shader *billboardshader = get_shader("res/shaders/billboardshader",
                                          { "position", "texcoord", "normal" },
-                                         { "MVP", "color_uniform" });
+                                         uniformsOf(BillboardU::NAMES));
 
     // Billboard icons opt out of mip chains: alpha cutouts bleed into the
     // neighbouring level when minified.

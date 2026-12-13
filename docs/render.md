@@ -29,9 +29,16 @@ static_assert(NAMES.size() == (size_t)COUNT, "oceanShader: slots and names drift
   site keeps its meaning. Dropping one means deleting the name and the member,
   and the slots after it move by themselves. Before this, dropping one meant
   hand-renumbering every later index in every file that writes the program.
-- The `static_assert` refuses a list that stops matching its enum count. (A list
-  LONGER than `COUNT` is already a compile error; `MAX_NUM_UNIFORMS` = 16 is
-  still checked at load, with the excess names dropped and reported.)
+- A list LONGER than `COUNT` is a compile error. A list SHORTER than it is not:
+  the array's declared type is already `std::array<const char *, COUNT>`, so the
+  gap fills with `nullptr` and `strcmp` in `uniformIndex`/`registeredAs` walks
+  into it. So the assert checks for a HOLE (`noHoles(NAMES)`), not for a size --
+  `static_assert(NAMES.size() == COUNT)` was the first attempt and is a tautology.
+- What still compiles: swapping two names WITHIN a `NAMES` array, or writing one
+  program's member at another program's draw site when the numbers agree
+  (`LineU::VP` and `Line2U::MVP` are both 0). Only a load-time check against the
+  linked program's real uniforms would catch those, which is adjacent to what
+  #1528 asks for.
 
 The rename landed value-preserving: all 74 index sites took the member whose
 value equalled the literal they replaced, and the GL-layer log of a pad view and
@@ -53,8 +60,11 @@ an orbit view came out identical (same dead-slot warnings, no `GL_` errors).
   multi-texture shader must register its sampler rather than lean on the default.
 - **A program can be drawn by a path that assumes a bigger slot map.** A star is
   a `TerrainBody`, so `TerrainBody::Draw` writes the terrain slot numbers into
-  `sunShader`, which registers 4. The setter's bounds check refuses the rest, so
-  today it is 5 silent no-ops per pass plus load-time warnings. #1527.
+  `sunShader`, which registers 4: per pass, 4 writes are out of range (CamRel,
+  HazeColor, HazeParams, SkyParams) and 3 land on dead locations (Normal,
+  LightDirection, Color), plus `GeoPatch::Draw` writes Anchor out of range once
+  per patch. The setter's bounds check refuses every one, so nothing breaks and
+  nothing says so. #1527.
 - **Dead slots**: `terrainShader.color` and `sunShader`'s `Normal`,
   `lightDirection`, `color` are declared in GLSL but unused by `main()`, so the
   linker drops them and their locations are `GL_INVALID_INDEX` (the load-time
