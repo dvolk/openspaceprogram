@@ -4120,7 +4120,15 @@ def run_one(path):
     try:
         passed, diag, out, duration = run_case(case)
     except Exception as e:
-        return filebase, case["name"], False, ["runner error: %r" % e], "", 0.0, ""
+        # A run that never happened has no verdict, and the diag line is all the
+        # summary keeps -- name the frame that raised or a harness bug reads as a
+        # game regression across a whole sweep (#1539).
+        tb = sys.exc_info()[2]
+        while(tb.tb_next):
+            tb = tb.tb_next
+        where = " at %s:%d" % (tb.tb_frame.f_code.co_filename, tb.tb_lineno)
+        return filebase, case["name"], False, \
+            ["runner error: %r%s" % (e, where)], "", 0.0, ""
     return filebase, case["name"], passed, diag, out, duration, case["known_red"]
 
 
