@@ -4127,6 +4127,8 @@ def run_one(path):
         while(tb.tb_next):
             tb = tb.tb_next
         where = " at %s:%d" % (tb.tb_frame.f_code.co_filename, tb.tb_lineno)
+        if(isinstance(e, OSError) and getattr(e, "filename", None)):
+            where += " on %s" % e.filename
         return filebase, case["name"], False, \
             ["runner error: %r%s" % (e, where)], "", 0.0, ""
     return filebase, case["name"], passed, diag, out, duration, case["known_red"]
