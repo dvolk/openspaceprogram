@@ -1,3 +1,6 @@
+# Taxi regime (>8 m/s): the rudder is aerodynamically active here, so this bends the track
+# with rudder + wheel together and cannot isolate the wheel's sign. flight/1550 pins the
+# wheel alone at near-zero speed -- the reversed wheel (#1550) hid behind this case's rudder.
 NAME runway-steer
 CLAIM Nose-wheel steering bends the ground track while taxiing.
 KIND invariant

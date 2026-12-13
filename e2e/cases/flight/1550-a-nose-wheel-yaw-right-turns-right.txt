@@ -8,7 +8,7 @@
 # here, and so does a dead wheel that turns nothing. Mirror: 1550-b (yaw left).
 NAME nose-wheel-yaw-right-turns-right
 CLAIM Yaw right (D) on the ground turns the spaceplane's nose right, the same sense as the rudder, on a calm equatorial runway with no weathervane.
-KIND golden
+KIND invariant
 ARGS --timeout 9 --info-log --startship test,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway --sim-press 1000,0,O,2000,4000,D
 FORBID error:
 # Before the yaw key lands the hull sits at the deck's heading (~270 deg), not drifting.

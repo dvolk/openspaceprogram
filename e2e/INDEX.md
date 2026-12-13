@@ -8,8 +8,8 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 608 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
+| `invariant` | a behaviour or a player route the game must keep | 610 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
 | | **total** | **727** |
@@ -341,8 +341,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1526-a-the-shipped-pad-deck-leans-a-degree-and-a-half.txt` | invariant | The pad deck at ksc_runway is one plane and it leans 1.3-1.65 degrees, which is what a parked hull's three wheels agree on. |
 | `flight/1533-a-a-runway-spawn-stands-ten-percent-along-its-deck.txt` | invariant | A hull spawned on a RUNWAY site stands 10% of the deck in from a threshold with the other 90% ahead of it, whatever azimuth it was asked to face; a point pad answers no deck figure at all. |
 | `flight/1535-a-a-wheel-takes-the-higher-of-collider-and-ground.txt` | invariant | A wheel's ground never follows a collider below the ground that collider is built into: walked off a runway's deck edge and down its bank, the surface it gets steps by no more than the bank's own slope. |
-| `flight/1550-a-nose-wheel-yaw-right-turns-right.txt` | golden | Yaw right (D) on the ground turns the spaceplane's nose right, the same sense as the rudder, on a calm equatorial runway with no weathervane. |
-| `flight/1550-b-nose-wheel-yaw-left-turns-left.txt` | golden | Yaw left (A) on the ground turns the spaceplane's nose left, the same sense as the rudder, on a calm equatorial runway with no weathervane. |
+| `flight/1550-a-nose-wheel-yaw-right-turns-right.txt` | invariant | Yaw right (D) on the ground turns the spaceplane's nose right, the same sense as the rudder, on a calm equatorial runway with no weathervane. |
+| `flight/1550-b-nose-wheel-yaw-left-turns-left.txt` | invariant | Yaw left (A) on the ground turns the spaceplane's nose left, the same sense as the rudder, on a calm equatorial runway with no weathervane. |
 
 ## crew (43)
 

@@ -5,7 +5,7 @@
 # a dead wheel. The pair pins both senses so a sign flip cannot hide in one direction alone.
 NAME nose-wheel-yaw-left-turns-left
 CLAIM Yaw left (A) on the ground turns the spaceplane's nose left, the same sense as the rudder, on a calm equatorial runway with no weathervane.
-KIND golden
+KIND invariant
 ARGS --timeout 9 --info-log --startship test,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway --sim-press 1000,0,O,2000,4000,A
 FORBID error:
 CHECK all(abs(s["hdg"] - 270.0) < 0.5 for s in surf if 1.2 < s["t"] < 2.0)
