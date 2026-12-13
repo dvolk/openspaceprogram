@@ -266,12 +266,12 @@ struct TerrainBody {
         RootGeoms r;
         r.max_depth = md;
         r.max_height = maxh;
-        r.geoms[0] = buildGridGeom(tp, true, 1, p1, p2, p3, p4);
-        r.geoms[1] = buildGridGeom(tp, true, 1, p4, p3, p7, p8);
-        r.geoms[2] = buildGridGeom(tp, true, 1, p1, p4, p8, p5);
-        r.geoms[3] = buildGridGeom(tp, true, 1, p2, p1, p5, p6);
-        r.geoms[4] = buildGridGeom(tp, true, 1, p3, p2, p6, p7);
-        r.geoms[5] = buildGridGeom(tp, true, 1, p8, p7, p6, p5);
+        r.geoms[0] = buildGridGeom(tp, true, kRootGridDepth, p1, p2, p3, p4);
+        r.geoms[1] = buildGridGeom(tp, true, kRootGridDepth, p4, p3, p7, p8);
+        r.geoms[2] = buildGridGeom(tp, true, kRootGridDepth, p1, p4, p8, p5);
+        r.geoms[3] = buildGridGeom(tp, true, kRootGridDepth, p2, p1, p5, p6);
+        r.geoms[4] = buildGridGeom(tp, true, kRootGridDepth, p3, p2, p6, p7);
+        r.geoms[5] = buildGridGeom(tp, true, kRootGridDepth, p8, p7, p6, p5);
         return r;
     }
 

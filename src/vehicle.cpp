@@ -373,6 +373,24 @@ std::string bed_refusal(const ScenarioDef &sc, const TerrainBody &home, double a
     return "";
 }
 
+/* [m] Ground clearance a named-point spawn keeps above the surface under it. */
+static constexpr double kSpawnMeshMargin = 5.0;
+/* The (lat,lon) an air bed asked for, as a rotating-frame direction; FALSE when the ask
+   names no point. The parsers keep the pair together (asserted at the lat/lon door). */
+static bool asked_point_dir(const DebugStartShip &sp, glm::dvec3 &dir) {
+    if(std::isnan(sp.lat_deg)) { return false; }
+    const double rad = std::numbers::pi / 180.0;
+    dir = equirectDir(sp.lon_deg * rad, sp.lat_deg * rad);
+    return true;
+}
+/* Floor [m above the datum] for a spawn at ONE named point: the ground under THAT point
+   (GetTerrainHeight is centre-relative) plus the margin, which is a guess -- a fresh
+   world's root grid bakes hundreds of metres off this law, so no mesh gap derives it. */
+static double named_place_floor(const TerrainBody &hb, const glm::dvec3 &dir) {
+    return (double)hb.GetTerrainHeight(glm::vec3(dir)) - hb.seaLevelRadius()
+         + kSpawnMeshMargin;
+}
+
 size_t scenario_count() {
     return sizeof(kScenarios) / sizeof(kScenarios[0]);
 }
@@ -1422,9 +1440,23 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
             }
             char want[32], edge[32];
             snprintf(want, sizeof want, "%.0f", fe.alt_m);
-            const double relief = hb->surface.authoredPeak();
+            const bool reads_air = sc->atmo_frac || sc->speed_load > 0.0;
+            /* An air bed asked over a point the bed author named stands (or does not)
+               in the ground THERE; a bed with no point flies the whole globe (#1522). */
+            glm::dvec3 spot(0.0);
+            const bool over_point = reads_air && asked_point_dir(fe, spot);
+            const double relief = over_point ? named_place_floor(*hb, spot)
+                                             : (double)hb->surface.authoredPeak();
             if(fe.alt_m < relief) {
                 snprintf(edge, sizeof edge, "%.0f", relief);
+                if(over_point) {
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": alt " + want + " m is under " + hb->name
+                                             + "'s ground at the lat/lon asked (" + edge
+                                             + " m above the datum), so the hull would start"
+                                             + " inside the terrain there -- ask a higher"
+                                             + " alt, or move the point");
+                }
                 throw std::runtime_error("start ships: entry " + std::to_string(i)
                                          + ": alt " + want + " m is under " + hb->name
                                          + "'s relief (" + edge + " m above the datum),"
@@ -1440,7 +1472,6 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                come from the wrong mu. */
             const double shell = hb->rot_frame->soi - hb->seaLevelRadius();
             const double soi = hb->frame->soi - hb->seaLevelRadius();
-            const bool reads_air = sc->atmo_frac || sc->speed_load > 0.0;
             const double ceiling = reads_air ? shell : soi;
             if(!(fe.alt_m < ceiling)) {
                 snprintf(edge, sizeof edge, "%.0f", ceiling);
@@ -1605,10 +1636,22 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                                              + deep + " m");
                 }
                 const double alt_off = r_off - sea;
-                const double relief = hb->surface.authoredPeak();
+                const bool reads_air = sc->atmo_frac || sc->speed_load > 0.0;
+                glm::dvec3 spot(0.0);
+                const bool over_point = reads_air && asked_point_dir(fe, spot);
+                const double relief = over_point ? named_place_floor(*hb, spot)
+                                                 : (double)hb->surface.authoredPeak();
                 if(alt_off < relief) {
                     snprintf(want, sizeof want, "%.0f", alt_off);
                     snprintf(edge, sizeof edge, "%.0f", relief);
+                    if(over_point) {
+                        throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                                 + ": the offset leaves the hull " + want
+                                                 + " m up, under " + hb->name + "'s ground at"
+                                                 + " the lat/lon asked (" + edge
+                                                 + " m above the datum) -- a shorter up=, or a"
+                                                 + " point with lower ground under it");
+                    }
                     throw std::runtime_error("start ships: entry " + std::to_string(i)
                                              + ": the offset leaves the hull " + want
                                              + " m up, under " + hb->name + "'s relief ("
@@ -1618,7 +1661,6 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                 }
                 const double shell = hb->rot_frame->soi - sea;
                 const double soi = hb->frame->soi - sea;
-                const bool reads_air = sc->atmo_frac || sc->speed_load > 0.0;
                 const double ceiling = reads_air ? shell : soi;
                 if(!(alt_off < ceiling)) {
                     /* Not %g of +inf: a 1e300 ask squares past the range, and "inf m up"

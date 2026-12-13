@@ -1,0 +1,40 @@
+# #1522's other rung, on the same bed and the same hull: the same drop asked 30 m higher
+# arrives more than twice as fast, and the struts still hold the hull above the surface with
+# stroke left over. That is what makes the sink rate worth having as an ARGS number -- a
+# strut case can name the rate it wants (alt=) instead of hunting a scripted throttle hold
+# for a rung that a runway re-siting then deletes (1216-a/1216-b).
+# What reddens it: stop honouring alt= on an air bed and the arrival rate falls back to the
+# bed's own dive, outside the -24..-20 band here. Give the ask back to authoredPeak() and
+# the boot refuses the spawn outright, which 1522-b already pins.
+# Where the figures came from: --sim-steps 400 at 1x, which steps identically run to run
+# (#472); tmp/night16/pin1522.py re-measures them. alt_agl 39.45 on the first row, min vs
+# -22.05 SAMPLED (free fall from 39 m is -27.7, and no row lands that low -- #1268's
+# sampling gap again). Gear comp peaks at 0.352 of 0.4 travel, gap never under +0.048.
+# Blind to: the struts FAILING. The endo #1216 asks about needs ~110 m/s of HORIZONTAL
+# speed with the sink, and no bed gives that yet: asked forward instead (alt=220,speed=85)
+# this hull hits at -18 m/s with hs 73 and then throws itself over (+25 deg pitch), because
+# a winged hull with no stick input porpoises rather than flies an approach.
+NAME arrival-sink-rate-keys-to-the-asked-height
+CLAIM The same flying bed asked 30 m higher arrives at more than twice the sink rate and the gear still holds the hull up with stroke left over.
+KIND golden
+ARGS --sim-steps 400 --time-accel 1 --orbit-interval 0.1
+ARGS --startship plane,res/ships/spaceplane.json,Kerbin,flying-low,lat=-0.9167,lon=268.8318,alt=200,speed=5,pitch=0,heading=90
+ARGS --info-log --leg-log --mass-log --no-paint
+EXPECT Spawn 'flying-low'
+EXPECT alt 200 m asked
+CHECK len(surf) >= 40
+CHECK len(leglog) >= 60
+CHECK abs(surf[0]["alt_asl"] - 200.0) < 1.0
+CHECK 35.0 < surf[0]["alt_agl"] < 45.0
+CHECK all(s["alt_agl"] > 0.0 for s in surf)
+# The rung, sampled the same way 1522-a samples its -9.2: the ratio is the keying.
+CHECK -24.0 < min(s["vs"] for s in surf) < -20.0
+CHECK all(r["gap"] >= 0.02 for r in leglog if r["gap"] is not None)
+# Not vacuous and not bottomed: comp peaks at 0.352 of the 0.4 travel, and comp is clamped
+# at 1.25 x travel, so a leg solid on its stop reads 0.500 rather than landing in here.
+CHECK 0.30 < max(r["comp"] for r in leglog) < 0.4
+CHECK sum(1 for r in leglog if r["comp"] > 0.0) >= 100
+# Upright through the catch (pitch min -4.92, roll max 6.15) and stopped by the last row.
+CHECK all(s["pitch"] > -10.0 for s in surf)
+CHECK all(abs(s["roll"]) < 15.0 for s in surf)
+CHECK surf[-1]["hs"] < 0.1 and abs(surf[-1]["vs"]) < 0.1

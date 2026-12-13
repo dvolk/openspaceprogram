@@ -843,6 +843,11 @@ inline float terrainDepthFade(int depth, int grid_size, float frequency) {
     return terrainGridFade(cell, frequency);
 }
 
+/* Patch grid edge, and the depth a body's ROOT patches sit at: buildGridGeom() and
+   BuildRootGeoms() must agree on both, so neither spells them as a bare literal. */
+constexpr int kGridVerts = 49;
+constexpr int kRootGridDepth = 1;
+
 // One terrain-grid vertex (the GL-free half of Mesh's PosNorColVertex).
 struct TerrVert {
     glm::vec3 pos;
@@ -877,7 +882,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
     GridGeom geom;
     // Grid size sets the on-screen triangle density; the patch COUNT comes from the
     // --terrain-px LOD budget.
-    const int size = 49;
+    const int size = kGridVerts;
     const int off = has_skirt ? 1 : 0;
     const int edge = size + 2 * off;
     const float frac = 1.0f / (size - 1);

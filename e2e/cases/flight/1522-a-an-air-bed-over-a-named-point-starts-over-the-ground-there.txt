@@ -1,0 +1,45 @@
+# A spawn-state air bed used to be bounded by the highest mountain ANYWHERE on its body:
+# asking alt=150 over a strip whose own ground is 161 m was refused with "ask above the
+# peaks" -- 5000 m for Kerbin -- so no bed could open a low arrival anywhere (#1522). An
+# orbit earns that bound, because an orbit flies every peak; an air bed asked over a point
+# the bed author named is bounded instead by the ground under THAT point, which is what
+# 1522-b pins it still refuses once the ask goes inside it.
+# The bed this buys: dropped over the strip at alt=170 -- 9 m over its own ground -- a 4 t
+# hull falls, its gear takes it spring-borne, and it sits still four seconds later. That is
+# one rung below 1522-c, and the rung is an ARGS number rather than a scripted throttle
+# hold, which is the ladder 1216-a/1216-b lost when the runway grew.
+# What reddens it: hand the named-point ask back to authoredPeak() and the boot exits 1 on
+# the relief refusal, printing no [surfinfo] row at all. Parse the point but ignore it and
+# the hull opens on the scenario's default spot, so surf[0]'s lat/lon sit far from it.
+# Where the figures came from: --sim-steps 400 at 1x, which steps identically run to run
+# (#472); tmp/night16/pin1522.py re-measures them. alt_agl 9.45 on the first row is what
+# the 5 m floor margin leaves at this point, and no row reads under 0. min vs -9.24 is a
+# SAMPLED rate: free fall from 9 m is -13.3 and no row lands that low, which is #1268's
+# sampling gap rather than a wrong drop.
+NAME air-bed-over-a-named-point-stands-over-the-ground-there
+CLAIM A flying bed asked at a lat/lon stands at the asked height over that point instead of being refused for the body's tallest mountain, and falls onto its gear there.
+KIND invariant
+ARGS --sim-steps 400 --time-accel 1 --orbit-interval 0.1
+ARGS --startship plane,res/ships/spaceplane.json,Kerbin,flying-low,lat=-0.9167,lon=268.8318,alt=170,speed=5,pitch=0,heading=90
+ARGS --info-log --leg-log --mass-log --no-paint
+EXPECT Spawn 'flying-low'
+EXPECT alt 170 m asked
+CHECK len(surf) >= 20
+CHECK len(leglog) >= 60
+# The ask, echoed where the sim measures it rather than where the bed printed it.
+CHECK abs(surf[0]["alt_asl"] - 170.0) < 1.0
+CHECK abs(surf[0]["lat"] + 0.9167) < 1e-3 and abs(surf[0]["lon"] - 268.8318) < 1e-2
+# Just over the ground under the named point. authoredPeak() stands this hull at 5 km, and a
+# datum slip (sea level for the body radius) moves the reading by tens of metres.
+CHECK 5.0 < surf[0]["alt_agl"] < 20.0
+CHECK all(s["alt_agl"] > 0.0 for s in surf)
+# A real fall that stops at the ground rather than through it.
+CHECK -10.0 < min(s["vs"] for s in surf) < -8.0
+CHECK all(r["gap"] >= 0.0 for r in leglog if r["gap"] is not None)
+# Spring-borne: comp is clamped at 1.25 x travel, so anything under travel means the bump
+# stop never took the load.
+CHECK max(r["comp"] for r in leglog) < 0.4
+CHECK sum(1 for r in leglog if r["comp"] > 0.0) >= 100
+# Upright and stopped at the end (pitch within 1.2 deg, roll within 1.8, no roll away).
+CHECK abs(surf[-1]["pitch"]) < 5.0 and abs(surf[-1]["roll"]) < 10.0
+CHECK surf[-1]["hs"] < 0.1 and abs(surf[-1]["vs"]) < 0.1

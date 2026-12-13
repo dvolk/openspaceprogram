@@ -1,0 +1,18 @@
+# The other half of #1522's rule. An air bed over a NAMED point is bounded by the ground
+# under that point, not by the tallest mountain anywhere on the body: Kerbin's peaks are
+# 5000 m and the strip's own ground is 161 m, so alt=150 there must still refuse -- and
+# refuse naming the ground at the point, or the bed author goes hunting for a mountain that
+# was never under them.
+# What reddens it: hand the named-point ask back to authoredPeak() and alt=150 spawns a hull
+# inside the terrain, printing a Spawn line and [surfinfo] rows; drop the branch's wording
+# and the EXPECT misses while the boot still exits 1.
+# Not pinned: the figure inside the refusal (166 m = the ground there plus the 5 m margin).
+# Authored relief gets retuned -- same reason 817-d declines to pin its 2500 m.
+NAME air-bed-inside-the-named-point-s-ground-refuses-with-its-own-number
+CLAIM An air bed asked below the ground at the lat/lon it named is refused at boot, and the refusal names that ground rather than the body's peaks.
+KIND invariant
+ARGS --timeout 4 --startship plane,res/ships/spaceplane.json,Kerbin,flying-low,lat=-0.9167,lon=268.8318,alt=150,speed=95,pitch=0,heading=90
+EXPECT error: start ships: entry 0: alt 150 m is under Kerbin's ground at the lat/lon asked
+EXIT 1
+FORBID Spawn 'flying-low'
+LIMIT 60
