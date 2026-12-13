@@ -1,6 +1,8 @@
 #include <iostream>
 #include <fstream>
 #include <cstring>
+#include <cassert>
+#include <algorithm>
 #include <map>
 #include "shader.h"
 #include "gldebug.h"
@@ -190,7 +192,11 @@ void Shader::setUniform_vec2(const std::string& name, const glm::vec2 & v2) {
     if(i >= 0) setUniform_vec2(i, v2);
 }
 
-std::string LoadShader(const std::string& fileName)
+/* GLSL has no include, so a shared law is otherwise copy-pasted (#1503). A
+   line-level `#include "name"` expands here, resolved next to the including
+   file; the chain is the cycle guard, an include loop being an authoring bug. */
+static std::string readShaderSource(const std::string &fileName,
+                                    std::vector<std::string> chain)
 {
     std::ifstream file;
     file.open(resdir::path(fileName).c_str());
@@ -203,7 +209,18 @@ std::string LoadShader(const std::string& fileName)
             while(file.good())
                 {
                     getline(file, line);
-                    output.append(line + "\n");
+                    size_t at = line.find("#include \"");
+                    if(at == std::string::npos) { output.append(line + "\n"); continue; }
+                    size_t end = line.find('"', at + sizeof("#include \"") - 1);
+                    if(end == std::string::npos) { output.append(line + "\n"); continue; }
+                    std::string inc = line.substr(at + sizeof("#include \"") - 1,
+                                                 end - (at + sizeof("#include \"") - 1));
+                    size_t slash = fileName.find_last_of('/');
+                    if(slash != std::string::npos) inc = fileName.substr(0, slash) + "/" + inc;
+                    assert(std::find(chain.begin(), chain.end(), inc) == chain.end()
+                           && "shader #include cycle");
+                    chain.push_back(fileName);
+                    output.append(readShaderSource(inc, chain));
                 }
         }
     else
@@ -212,6 +229,11 @@ std::string LoadShader(const std::string& fileName)
         }
 
     return output;
+}
+
+std::string LoadShader(const std::string& fileName)
+{
+    return readShaderSource(fileName, {});
 }
 
 void Shader::CheckShaderError(GLuint shader, GLuint flag, bool isProgram, const std::string& errorMessage)

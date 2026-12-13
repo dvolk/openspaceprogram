@@ -44,6 +44,17 @@ The rename landed value-preserving: all 74 index sites took the member whose
 value equalled the literal they replaced, and the GL-layer log of a pad view and
 an orbit view came out identical (same dead-slot warnings, no `GL_` errors).
 
+### Shared shader code (#1503, 2026-12-13)
+
+`LoadShader` expands `#include "name"` line by line before the source reaches the
+driver, resolved next to the including file; an include loop is an authoring bug,
+so it asserts. Expansion is textual, so an include cannot sit above `#version`.
+One chunk exists so far -- `res/shaders/common/haze.glsl`, the #1497 haze law that
+was byte-identical in `terrainShader.fs` and `oceanShader.fs` (their comments said
+"keep in sync", which was the whole bug class). It expects `camRel`, `hazeColor`
+and `hazeParams` from whoever includes it, so the uniform declarations stay in the
+programs. #1499's skylight law is the next candidate.
+
 ## 2 · What is still positional, and where the traps are
 
 - **Attrib locations** are a second positional contract: `glBindAttribLocation`
