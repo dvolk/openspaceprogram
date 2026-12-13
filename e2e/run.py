@@ -552,6 +552,13 @@ BEDPAD_RE = rowRE(
     r'\[bedpad\]\s+ship="([^"]*)"\s+body=(\S+)\s+site=(\S+)\s+'
     r"deck_m=([-+\d.]+)\s+hdg_site=([-+\d.]+)\s+hdg_asked=([-+\d.]+)"
 )
+# --sky-dim-log (render.cpp skyGain, #1484): the sun-in-view gate and the one low-passed
+# number it drives. fade= is what the sky carries BETWEEN frames, the state a world change
+# used to inherit and now zeroes (#1484).
+SKYDIM_RE = rowRE(
+    r"\[skydim\]\s+t=([\d.]+)s\s+sun_off=([-\d.]+)\s+limb=([-\d.]+)\s+"
+    r"in_view=([-\d.]+)\s+lit=([-\d.]+)\s+fade=([-\d.]+)\s+gain=([-\d.]+)"
+)
 # --leg-log (#1158): one row per suspension element -- a gear wheel or a leg footpad -- and
 # where its own DRAWN contact face sits relative to the ground. gap= is that distance ("air"
 # when the contact ray misses), comp= the compression the ride height comes from, travel= the
@@ -1084,6 +1091,8 @@ ROW_PARSERS = [
     ("slewrefuse", SLEWREFUSE_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
     ("bedpad", BEDPAD_RE, "out"),
+    # Whole run, not the post-load slice: a fade question spans the load it is asking about.
+    ("skydim", SKYDIM_RE, "out"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
@@ -2597,6 +2606,16 @@ def parse_bedpad(out):
     return rows
 
 
+def parse_skydim(out):
+    rows = []
+    for m in SKYDIM_RE.finditer(out):
+        (t, sun_off, limb, in_view, lit, fade, gain) = m.groups()
+        rows.append({"t": float(t), "sun_off": float(sun_off), "limb": float(limb),
+                     "in_view": float(in_view), "lit": float(lit),
+                     "fade": float(fade), "gain": float(gain)})
+    return rows
+
+
 def parse_hsi(out):
     """One row per instrument tick of the HSI window's heading-and-landing half
     (#1243) -- which is drawn only while the hull has a ground building picked as its
@@ -3720,6 +3739,7 @@ def run_case(case):
     # printed at boot, before the load line that cuts world (1073-f), and the save it loads
     # stands on that same pad.
     bedpad = parse_scoped(out, parse_bedpad)
+    skydim = parse_scoped(out, parse_skydim)
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
     forcelog = parse_scoped(world, parse_forcelog)
@@ -3777,7 +3797,7 @@ def run_case(case):
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "pad": padshadow,
-        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "leglog": leglog, "grndlog": grndlog,
+        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "maprail": maprail,
@@ -5040,6 +5060,9 @@ def self_test():
          'deck_m=8.62 hdg_site=+140.0 hdg_asked=-',
          [("hdg_site=+140.0", "hdg_site=+abc"), (" deck_m=8.62", ""),
           (" hdg_asked=-", "")]),
+        ("SKYDIM_RE", SKYDIM_RE, '[skydim] t=5.0s sun_off=12.4 limb=-2.1 in_view=1.00 '
+         'lit=1.00 fade=0.87 gain=0.335',
+         [("fade=0.87", "fade=nan"), (" gain=0.335", ""), ("in_view=1.00 ", "")]),
         ("GEAR_RE", GEAR_RE, '[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
          'bearing=0 refused=no_host',
          [("refused=no_host", "refused=-nan")]),

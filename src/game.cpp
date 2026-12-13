@@ -1420,6 +1420,11 @@ void Game::clearEphemeralState() {
        on and no axis left on screen to hint at the reason. */
     hud.rec_fit = true;
     hud.rec_pinned = false;   // the pinned sample went with the ring it came from (#990)
+    /* The sky's dim is ONE low-passed number whose cone belonged to the world that just
+       ended: a switch or a load faded the new sky from the old one's value. Zeroing the
+       stamp is what a cold boot does, so frame one of the new world answers its target. */
+    sky_fade = 0.0;
+    sky_fade_last_ms = 0;
     // A rebind grab is a live input grab on a UI that is going away.
     rebind_capture_slot = -1;
     rebind_capture_append = false;

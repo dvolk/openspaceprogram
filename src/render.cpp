@@ -292,8 +292,8 @@ static float skyGain(Game &g, Frame *rf, TerrainBody *sun, Camera *camera,
     const glm::dvec3 sun_p = sun->frame->GetPositionRelTo(rf);
     const double sun_d = glm::length(sun_p - cam_p);
     /* !(x > 0) is the angmath.h door law (#1416): a NaN sun_d survives a <= test and
-       rides fade into g.sky_fade, which nothing resets -- one NaN frame is a broken sky
-       for the rest of the session (#1481). */
+       rides fade into g.sky_fade, which only a teardown clears now (#1484) -- one NaN
+       frame is a broken sky for the rest of the session (#1481). */
     if(!(sun_d > 0.0)) { return 1.0f; }   // inside the star: nothing to fade to
     const glm::dvec3 sun_dir = (sun_p - cam_p) / sun_d;
 

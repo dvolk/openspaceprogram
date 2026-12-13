@@ -1,0 +1,34 @@
+# The sky low-passes ONE number (Game::sky_fade, render.cpp skyGain): the cone test is hard,
+# so without the filter the whole sky pops the instant the sun crosses into the view cone.
+# #1481 was a NaN riding INTO that number, which then poisoned every later frame; #1484 put
+# the number on clearEphemeralState's list. Neither had a witness because nothing read the
+# channel -- this bed is the channel's first reader: a cruise bed aimed so the sun sits
+# inside the cone, then a quicksave/quickload over the top of it.
+# What reddens it (measured): feed the gain from `target` instead of the smoothed fade and
+# the identity check fires -- the number the sky draws stops being the number that ramped.
+# SKYDIM_RE refuses "fade=nan", so a stray value arrives as rows printed that no parser read.
+# Blind to: removing the low-pass outright. This bed starts inside the cone, so the target
+# never steps and every row still reads the ceiling; only a shadow crossing steps it (lit is
+# the one hard input) and that is not here. Also blind to the #1484 reset itself -- both sides
+# of this load want the same fade, so the seam prints the same value fixed or broken.
+# Where the ceilings came from: 12 s at pitch=30 heading=295 -- sun_off 14..30 deg against the
+# default 25 deg cone, in_view 0.96..1.00, fade 0.42 -> 1.00, gain down to 0.250; 0.01 carries
+# the two print precisions (%.2f/%.3f), and 0.5 is looser than 200 ms of a 0.4 s tau can move.
+# If the ephemeris moves, the cone ask stops being satisfied and max(fade) reddens, not idles.
+NAME sky-dims-toward-its-dim-not-into-a-stray-number
+CLAIM A sun inside the view cone dims the sky by a ramping, bounded number that survives a quickload.
+KIND invariant
+ARGS --timeout 12 --startship racer,res/ships/racer.json,Kerbin,flying-cruise,pitch=30,heading=295
+ARGS --sky-dim-log
+ARGS --sim-press 6000,0,F5
+ARGS --sim-press 8000,0,F9
+EXPECT [skydim]
+CHECK len(skydim) >= 40
+# The cone ask landed: at some sample the sun is inside the cone and the hull is lit.
+CHECK any(r["in_view"] == 1.0 and r["lit"] == 1.0 for r in skydim)
+CHECK max(r["fade"] for r in skydim) > 0.9
+CHECK all(0.0 <= r["fade"] <= 1.0 for r in skydim)
+CHECK all(abs(r["gain"] - (1.0 - 0.75 * r["fade"])) < 0.01 for r in skydim)
+# lit is the one hard input (a shadow crossing steps the target), and rows before the save
+# are the ones still inside a single world -- a world change snaps the fade by design (#1484).
+CHECK (lambda p: max(abs(p[i]["fade"] - p[i - 1]["fade"]) for i in range(1, len(p))) < 0.5)([r for r in skydim if r["t"] < 5.5])
