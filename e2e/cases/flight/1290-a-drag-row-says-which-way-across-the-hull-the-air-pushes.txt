@@ -29,7 +29,9 @@
 #     everything). The mirror of this pin, with the hull stood INTO the same wind, is
 #     flight/1290-b.
 #  4. The push grows with the airspeed rather than sitting at a constant wind value:
-#     parked it is the 5.1 m/s of wind paying 494 N, and at tas 43.3 it is 8x that.
+#     parked it is the frozen world's 5.1 m/s of wind paying 494 N, and at tas 43.3 it is 8x that.
+# The 5.1 m/s is the FROZEN e2e world's pre-#1547 column; live JFK (40.6 N) sits in the westerlies
+# and reads ~+10 m/s east since #1547. The eastward push direction pinned here is unchanged.
 NAME drag-row-says-which-way-across-the-hull-the-air-pushes
 CLAIM The [drag] row resolves the whole aero force on the hull's own axes (Fright=/Fup=/Fnose=), those three close against |F| on every billed row, and on a hull stood broadside to an authored wind the across-hull push is positive (pilot's right) and rises with airspeed.
 KIND invariant

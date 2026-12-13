@@ -1,8 +1,9 @@
 # #772 put wind rows on every catalogue body that has an atmosphere: Jupiter 150 m/s over its
 # equator and 40 outside it (jupiterfact.html's own latitude pair), Saturn 400/150 the same way,
 # Uranus and Neptune a two-row column each, expanded into belts by the #775 generator, and Titan
-# 1 m/s at the deck under 30 and 100 m/s aloft. render/769 pins the map mechanism on Earth, where
-# one whole-sphere row means the question never comes up. Here it does, twice, in the shipped
+# 1 m/s at the deck under 30 and 100 m/s aloft. render/769 pins the map mechanism on the frozen
+# Earth, whose one whole-sphere row means the question never comes up (live Earth gained bands in
+# #1547, but 5 < kMinArrowRings so it still draws the grid). Here it does, twice, in the shipped
 # catalogue rather than in res/systems/wind_playground.json.
 #
 # The question: a wind table's latitude bands COVER the globe -- the loader insists -- without

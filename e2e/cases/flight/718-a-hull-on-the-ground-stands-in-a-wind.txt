@@ -2,7 +2,7 @@
 # that does (#718). applyAeroForce has no grounded gate, so a parked hull has read a non-zero
 # airspeed ever since the first body authored a wind row; nothing said anything about the regime
 # under 3 m/s. Measured on Earth's pad bed (the only windy-body launch site -- Venus has no
-# pad): at the shipped 5.45 m/s the hull stays landed with hs 0.0025 m/s; the ground DOES push
+# pad): at the frozen world's 5.45 m/s the hull stays landed with hs 0.0025 m/s; the ground DOES push
 # (residual up three orders of magnitude over the windless 8e-9) but holds it. The threshold on
 # this hull in sea-level air is between 20 and 30 m/s: at 30 it is dragged to 3.09 m/s and sit
 # flips to "flying low"; at 60 it ends lying at 1.93 m AGL. Run to 32 s the hull CREEPS and
@@ -12,6 +12,9 @@
 # shipped run can show it (no Venus pad). What is pinned is the shipped half: at the authored
 # wind a landed hull stays landed and in place, tas IS the wind (by design, 712's drifting
 # platform), hs is not.
+# The 5.45 m/s and the 5 + (140.7/11000) x 35 formula below are the FROZEN e2e world's pre-#1547
+# column. Live Earth's pad (Baikonur, 45.96 N) sits in the westerlies and reads ~+10 m/s east
+# since #1547; the mechanism pinned (a landed hull stands in the wind) is unchanged.
 NAME a-hull-on-the-ground-stands-in-a-wind
 CLAIM A hull landed at an Earth pad stands in 5.4 m/s of moving air without leaving its place: tas reads the wind, hs stays under 0.01 m/s, and it stays landed for the whole run.
 KIND golden

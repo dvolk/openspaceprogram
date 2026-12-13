@@ -678,13 +678,13 @@ static void windLayers() {
     check(wk.block == "no wind", "and says so differently from a body with no air");
     check(wk.block != wm.block, "the two absences do not collapse into one (#726)");
 
-    // 3. Authored wind (Earth's two rows).
-    Surface earth;
-    earth.atmosphere.enabled = true;
-    earth.atmosphere.sea_level_density = 1.225;
-    earth.atmosphere.scale_height = 8000.0;
-    earth.atmosphere.wind = { {0.0, 5.0, 0.0}, {11000.0, 40.0, 0.0} };
-    WindLayer we = windLayerFor(earth);
+    // 3. Authored wind: a synthetic two-row column (the shape Earth shipped pre-#1547).
+    Surface col;
+    col.atmosphere.enabled = true;
+    col.atmosphere.sea_level_density = 1.225;
+    col.atmosphere.scale_height = 8000.0;
+    col.atmosphere.wind = { {0.0, 5.0, 0.0}, {11000.0, 40.0, 0.0} };
+    WindLayer we = windLayerFor(col);
     check(we.ok, "a body that authors wind paints it");
     check(we.rows.size() == 2, "carrying the profile for the sweep and the cursor alike");
     check(near_d(we.auth_lo_ms, 5.0, 1e-12) && near_d(we.auth_hi_ms, 40.0, 1e-12),
@@ -713,7 +713,7 @@ static void windLayers() {
           "so every pixel takes the midpoint: one honest flat colour");
     check(near_d(surfmapWindT01(40.0, we.auth_lo_ms, we.auth_hi_ms), 1.0, 1e-12)
           && near_d(surfmapWindT01(5.0, we.auth_lo_ms, we.auth_hi_ms), 0.0, 1e-12),
-          "the ends of an Earth profile map to the ends of the ramp");
+          "the ends of a two-row profile map to the ends of the ramp");
     check(surfmapWindT01(20.0, we.auth_lo_ms, we.auth_hi_ms)
           > surfmapWindT01(10.0, we.auth_lo_ms, we.auth_hi_ms),
           "and the ramp does not stall between them");
@@ -733,17 +733,17 @@ static void windLayers() {
               "and the highest GROUND its hot end, not the 65 km row the ground never reaches");
         check(hi < 6.0, "which is to say: this world's picture spans 5% of its own file");
     }
-    /* A ROW the ground never stands at must not set the ramp. Earth's deck row lives at 11 km,
-       so on a body whose ground stays below 50 m the picture is one speed, and the ramp spans
+    /* A ROW the ground never stands at must not set the ramp. A deck row at 11 km, so on a
+       body whose ground stays below 50 m the picture is one speed, and the ramp spans
        5..5.2 -- the slice of the segment the ground actually enters -- not 5..40. */
     {
-        const std::vector<WindLevel> earth = { {0.0, 5.0, 0.0}, {11000.0, 40.0, 0.0} };
+        const std::vector<WindLevel> col = { {0.0, 5.0, 0.0}, {11000.0, 40.0, 0.0} };
         double lo, hi;
-        windRampEnds(earth, -80.0, 50.0, lo, hi);
+        windRampEnds(col, -80.0, 50.0, lo, hi);
         check(near_d(lo, 5.0, 1e-12) && near_d(hi, 5.0 + (50.0 / 11000.0) * 35.0, 1e-9),
               "a row the ground never stands in does not stretch the ramp to 40 m/s");
         check(hi - lo < 0.2, "so a flat-shore world paints one speed and a ramp that agrees");
-        windRampEnds(earth, -8000.0, 8848.0, lo, hi);
+        windRampEnds(col, -8000.0, 8848.0, lo, hi);
         check(near_d(lo, 5.0, 1e-12), "a sea floor below the datum row holds, it does not extrapolate");
         check(near_d(hi, 5.0 + (8848.0 / 11000.0) * 35.0, 1e-9),
               "and Everest pokes into the faster air the ramp then shows");
@@ -822,8 +822,8 @@ static void windLayers() {
        table reads as rings of arrows, or whether the uniform lattice draws because ringing would
        be worse. h = 256, stride = 16, half = 6.72, head = 4.8 is the shipped --surfmap-n 512. */
     {
-        // A one-column table -- a whole-sphere column, which is what Venus, Earth, Mars and
-        // Titan still author -- has no band centre worth ringing.
+        // A one-column table -- a whole-sphere column, which is what Venus, Mars and
+        // Titan still author (Earth gained bands in #1547) -- has no band centre worth ringing.
         const std::vector<WindLevel> one = { {0.0, 5.0, 0.0}, {11000.0, 40.0, 0.0} };
         const ArrowRowPlan g = surfmapArrowRows(one, 256, 16, 16 * 0.42, 16 * 0.30);
         check(g.bands == 1 && !g.from_bands && g.rings.empty(),

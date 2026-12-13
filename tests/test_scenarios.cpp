@@ -1169,7 +1169,8 @@ static void check_wind() {
        row DOES -- wind that no case pins is a number nothing verifies. So the list is
        small and explicit: Venus, pinned by e2e flight/688-venus-wind-outruns-the-hull;
        Earth and Mars, pinned by e2e flight/688-earth-jet-bends-ground-speed and
-       flight/688-mars-wind-shows-on-the-tape. Each row's source -- the fact sheet's own
+       flight/688-mars-wind-shows-on-the-tape (the frozen world's column; live Earth's
+       bands are pinned below, #1547). Each row's source -- the fact sheet's own
        "Wind speeds:" line, and what is NOT in it -- is argued in utils/make_solar_system.py
        beside the rows, and check_fact_wind refuses any row above what that sheet states.
        Adding a body here owes three things in the same commit: a pin of the rows' effect
@@ -1323,10 +1324,20 @@ static void check_wind() {
                 CHECK((int)w.size() == 7, "Earth authors 7 wind rows (5 bands)");
                 CHECK_NEAR(windAt(w, 0.0, 0.0, 0.0).x, -5.0, 1e-9,
                            "Earth's equator blows west (the trades)");
+                CHECK_NEAR(windAt(w, 20000.0, 0.0, 0.0).x, -5.0, 1e-9,
+                           "Earth's trades hold their -5 m/s aloft");
+                CHECK_NEAR(windAt(w, 0.0, 45.0, 0.0).x, 10.0, 1e-9,
+                           "Earth's surface westerlies blow 10 m/s east");
                 CHECK_NEAR(windAt(w, 11000.0, 45.0, 0.0).x, 40.0, 1e-9,
                            "Earth's mid-latitude jet core is 40 m/s east at 11 km");
+                CHECK_NEAR(windAt(w, 0.0, -45.0, 0.0).x, 10.0, 1e-9,
+                           "Earth's south westerlies match the north at the datum");
+                CHECK_NEAR(windAt(w, 11000.0, -45.0, 0.0).x, 40.0, 1e-9,
+                           "Earth's south jet core matches the north at 11 km");
                 CHECK_NEAR(windAt(w, 0.0, 75.0, 0.0).x, -5.0, 1e-9,
                            "Earth's polar easterlies blow west");
+                CHECK_NEAR(windAt(w, 0.0, -75.0, 0.0).x, -5.0, 1e-9,
+                           "Earth's south polar easterlies blow west too");
             }
         }
     }

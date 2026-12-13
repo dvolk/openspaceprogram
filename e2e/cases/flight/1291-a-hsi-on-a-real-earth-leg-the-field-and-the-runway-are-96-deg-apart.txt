@@ -30,6 +30,8 @@ CHECK all(abs((r["place"][0] ** 2 + r["place"][1] ** 2) ** 0.5 - 0.86 * r["rad"]
 CHECK all(abs(r["place"][0]) < 0.06 * r["rad"] and r["place"][1] < -0.80 * r["rad"] for r in hsi if r["place"] is not None)
 # The track is read in the HULL's plane: wind puts it 97.3-97.4 against bear 100.7 (3.4 deg of
 # wind, not frame), trk 2.7-2.8 off viewhdg inside 4.0; the DECK's plane lands ~7 deg away.
+# Those wind figures are the FROZEN e2e world's pre-#1547 column; live Frankfurt (50 N) sits in
+# the faster westerlies since #1547, so the live crab is larger -- the geometry pinned is not.
 CHECK all(r["trk"] is not None and abs(r["trk"] - r["viewhdg"]) < 4.0 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["trk"] - r["bear"]) < 5.0 for r in hsi if r["trk"] is not None and r["bear"] is not None)
 CHECK all((r["place"][0] - r["crab"][0]) ** 2 + (r["place"][1] - r["crab"][1]) ** 2 < (0.15 * r["rad"]) ** 2 for r in hsi if r["place"] is not None and r["crab"] is not None)

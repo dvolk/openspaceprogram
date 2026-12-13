@@ -11,9 +11,9 @@
 #
 # The rows come from utils/make_solar_system.py, where each one cites the fact sheet it
 # stands on (or says plainly that the sheet stops short and the figure is climatology).
-# Since #767 the label can also carry a LATITUDE band, and since #772 five shipped bodies use
-# it; a table the generator expands (#775) gets a row naming the law and the belt count it
-# derived instead of 26 rows the player cannot read.
+# Since #767 the label can also carry a LATITUDE band, and the banded bodies use it (five in
+# the live catalogue since #1547 added Earth); a table the generator expands (#775) gets a row
+# naming the law and the belt count it derived instead of 26 rows the player cannot read.
 NAME dossier-says-the-air-moves
 CLAIM A body's dossier prints a row per authored wind level, with the altitude, the speed and the compass direction the air moves -- and the latitude band when its table has one -- while a body with no authored wind prints none.
 KIND invariant

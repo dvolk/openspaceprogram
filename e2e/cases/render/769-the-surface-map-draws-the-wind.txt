@@ -78,8 +78,8 @@ FORBID error:
 CHECK len(surfmap) >= 3
 CHECK all(r["map"] == "wind" for r in surfmap)
 # Earth's own ends: 5 m/s at the datum and 40 m/s at the 11 km deck, exactly the two rows
-# res/systems/solar_system.json authors (#688) -- not a global constant, and not one row
-# painted verbatim everywhere either.
+# the FROZEN e2e world's solar_system.json authors (#688) -- not a global constant, and not
+# one row painted verbatim everywhere either. Live Earth authors 7 banded rows since #1547.
 CHECK [r for r in surfmap if r["body"] == "Earth"][-1]["wind_ends"] == (5.0, 40.0)
 CHECK [r for r in surfmap if r["body"] == "Earth"][-1]["wind_rows"] == 2
 # What the sweep painted, and the span its colours run over. Both sit inside the file's ends,
@@ -90,9 +90,10 @@ CHECK [r for r in surfmap if r["body"] == "Earth"][-1]["wind"][0] == 5.0
 CHECK (lambda w, rp: 15.0 < w[2] < 40.0 and w[1] > w[0] and abs(rp[0] - w[0]) < 0.02 and abs(rp[1] - w[2]) < 0.02 and rp[1] < 30.0)([r for r in surfmap if r["body"] == "Earth"][-1]["wind"], [r for r in surfmap if r["body"] == "Earth"][-1]["wind_ramp"])
 # The vector half. At --surfmap-n 128 the grid stride is 8, so 16 columns x 8 rows: every part
 # of the map is sampled. A count of 0 is the bug this column exists for -- colours with no ink.
-# (Earth is one whole-sphere band, so this is the GRID path: a table with latitude structure
-# draws one row per band instead, which is band-centred by construction. surfmapArrowRows in
-# src/surfmap.h is where that choice is pinned, and wind_rows_from= in the log says which drew.)
+# (The frozen Earth is one whole-sphere band, so this is the GRID path: a banded table draws
+# one row per band instead, but only once it has >= kMinArrowRings bands. Live Earth's 5 bands
+# (#1547) still take the grid path, 5 < 10. surfmapArrowRows in src/surfmap.h pins the choice,
+# and wind_rows_from= in the log says which drew.)
 CHECK [r for r in surfmap if r["body"] == "Earth"][-1]["wind_cells"] == 128
 # A wind map's base colours are RAMP colours, so the albedo columns dash rather than report a
 # meaningless mean of the palette (#727).
