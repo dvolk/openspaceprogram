@@ -1,32 +1,391 @@
 {
   "name": "spaceplane",
   "parts": [
-    {"part": "nose_cone_r1h3", "id": "NOSE", "stage": 1},
-    {"part": "capsule_cyl_r1h2", "id": "POD", "parent": "NOSE", "attach": "down", "stage": 1},
-    {"part": "mono_tank_r1", "id": "MONO", "parent": "POD", "attach": "down", "stage": 1},
-    {"part": "jet_tank_r1h3", "id": "TANKF", "parent": "MONO", "attach": "down", "stage": 1},
-    {"part": "jet_tank_r1h3", "id": "TANKA", "parent": "TANKF", "attach": "down", "stage": 1},
-    {"part": "jet", "id": "JET", "parent": "TANKA", "attach": "down", "stage": 1},
-    {"part": "wing", "id": "WINGL", "parent": "TANKF", "attach": "surface", "angle": 0, "z": -0.5, "stage": 1},
-    {"part": "wing", "id": "WINGR", "parent": "TANKF", "attach": "surface", "angle": 180, "z": -0.5, "stage": 1},
-    {"part": "aileron_r0.8h0.7", "id": "AILL", "parent": "WINGL", "attach": "down", "stage": 1},
-    {"part": "aileron_r0.8h0.7", "id": "AILR", "parent": "WINGR", "attach": "down", "stage": 1},
-    {"part": "wing_r1h1", "id": "TAILL", "parent": "TANKA", "attach": "surface", "angle": 0, "z": -1.1, "stage": 1},
-    {"part": "wing_r1h1", "id": "TAILR", "parent": "TANKA", "attach": "surface", "angle": 180, "z": -1.1, "stage": 1},
-    {"part": "wing_r0.7h1", "id": "FIN", "parent": "TANKA", "attach": "surface", "angle": 90, "z": -1.1, "stage": 1},
-    {"part": "elevator_r0.8h0.7", "id": "EVLL", "parent": "TAILL", "attach": "down", "trim": 12, "stage": 1},
-    {"part": "elevator_r0.8h0.7", "id": "EVLR", "parent": "TAILR", "attach": "down", "trim": 12, "stage": 1},
-    {"part": "rudder_r0.6h0.8", "id": "RUD", "parent": "FIN", "attach": "down", "stage": 1},
-    {"part": "gear_nose", "id": "GEARN", "parent": "POD", "attach": "surface", "angle": 270, "z": 0.6, "stage": 1},
-    {"part": "gear", "id": "GEARL", "parent": "TANKA", "attach": "surface", "angle": 250, "z": -0.3, "stage": 1},
-    {"part": "gear", "id": "GEARR", "parent": "TANKA", "attach": "surface", "angle": 290, "z": -0.3, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_F1", "parent": "POD", "attach": "surface", "angle": 0, "z": -0.5, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_F2", "parent": "POD", "attach": "surface", "angle": 90, "z": -0.5, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_F3", "parent": "POD", "attach": "surface", "angle": 180, "z": -0.5, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_F4", "parent": "POD", "attach": "surface", "angle": 270, "z": -0.5, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_A1", "parent": "TANKA", "attach": "surface", "angle": 0, "z": 0.6, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_A2", "parent": "TANKA", "attach": "surface", "angle": 90, "z": 0.6, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_A3", "parent": "TANKA", "attach": "surface", "angle": 180, "z": 0.6, "stage": 1},
-    {"part": "rcs_box", "id": "RCS_A4", "parent": "TANKA", "attach": "surface", "angle": 270, "z": 0.6, "stage": 1}
+    {
+      "part": "nose_cone_r1h3",
+      "id": "NOSE",
+      "attach": "down",
+      "angle": 0.0
+    },
+    {
+      "part": "capsule_cyl_r1h2",
+      "id": "POD",
+      "parent": "NOSE",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "mono_tank_r1",
+      "id": "MONO",
+      "parent": "POD",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "jet_tank_r1h3",
+      "id": "TANKF",
+      "parent": "MONO",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "jet_tank_r1h3",
+      "id": "TANKA",
+      "parent": "TANKF",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "jet",
+      "id": "JET",
+      "parent": "TANKA",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "wing",
+      "id": "WINGL",
+      "parent": "TANKF",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.0,
+        0.0,
+        -0.5
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "wing",
+      "id": "WINGR",
+      "parent": "TANKF",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -1.0,
+        1.2246467991473532e-16,
+        -0.5
+      ],
+      "normal": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "aileron_r0.8h0.7",
+      "id": "AILL",
+      "parent": "WINGL",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "aileron_r0.8h0.7",
+      "id": "AILR",
+      "parent": "WINGR",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "wing_r1h1",
+      "id": "TAILL",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.0,
+        0.0,
+        -1.1
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "wing_r1h1",
+      "id": "TAILR",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -1.0,
+        1.2246467991473532e-16,
+        -1.1
+      ],
+      "normal": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "wing_r0.7h1",
+      "id": "FIN",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        6.123233995736766e-17,
+        1.0,
+        -1.1
+      ],
+      "normal": [
+        6.123233995736766e-17,
+        1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "elevator_r0.8h0.7",
+      "id": "EVLL",
+      "parent": "TAILL",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0,
+      "trim": 12.0
+    },
+    {
+      "part": "elevator_r0.8h0.7",
+      "id": "EVLR",
+      "parent": "TAILR",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0,
+      "trim": 12.0
+    },
+    {
+      "part": "rudder_r0.6h0.8",
+      "id": "RUD",
+      "parent": "FIN",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_F1",
+      "parent": "POD",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.0,
+        0.0,
+        -0.5
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_F2",
+      "parent": "POD",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        6.123233995736766e-17,
+        1.0,
+        -0.5
+      ],
+      "normal": [
+        6.123233995736766e-17,
+        1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_F3",
+      "parent": "POD",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -1.0,
+        1.2246467991473532e-16,
+        -0.5
+      ],
+      "normal": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_F4",
+      "parent": "POD",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -1.8369701987210297e-16,
+        -1.0,
+        -0.5
+      ],
+      "normal": [
+        -1.8369701987210297e-16,
+        -1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_A1",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.0,
+        0.0,
+        0.6
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_A2",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        6.123233995736766e-17,
+        1.0,
+        0.6
+      ],
+      "normal": [
+        6.123233995736766e-17,
+        1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_A3",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.6
+      ],
+      "normal": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "rcs_box",
+      "id": "RCS_A4",
+      "parent": "TANKA",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -1.8369701987210297e-16,
+        -1.0,
+        0.6
+      ],
+      "normal": [
+        -1.8369701987210297e-16,
+        -1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "gear",
+      "id": "gear_25",
+      "parent": "TAILL",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -0.060354672868458394,
+        -0.034845786627456236,
+        -0.1
+      ],
+      "normal": [
+        6.331267062602281e-17,
+        -1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "gear",
+      "id": "gear_26",
+      "parent": "TAILR",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -0.049917529053902704,
+        0.02881989883655168,
+        -0.1
+      ],
+      "normal": [
+        9.957992501029599e-17,
+        1.0,
+        0.0
+      ],
+      "roll": 0.0
+    },
+    {
+      "part": "gear_nose",
+      "id": "gear_nose_27",
+      "parent": "NOSE",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        3.469446951953614e-17,
+        -0.49709603793341867,
+        0.0
+      ],
+      "normal": [
+        4.163336342344337e-17,
+        -0.9491393578976589,
+        0.31485628354793843
+      ],
+      "roll": 0.0
+    }
   ]
 }
