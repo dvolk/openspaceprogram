@@ -1423,7 +1423,7 @@ def under_data_dir(pattern, case_path, key):
     return pattern
 
 
-def check_fixture_paths(pairs, case_path, allowed):
+def check_fixture_paths(pairs, case_path, allowed, world="frozen"):
     """A fixture that moved leaves its case pointing at the old path. The game
     then reports it cannot open the def, so the case fails on a missing EXPECT
     -- which reads like a behaviour change and hides the real bug (#360: the
@@ -1438,7 +1438,8 @@ def check_fixture_paths(pairs, case_path, allowed):
             continue
         # A res/ path may live only in the frozen world (#1542): a test ship or
         # system added for a case never ships, and the overlay resolves it.
-        frozen = (token.startswith("res/")
+        # A WORLD live case gets no overlay, so frozen-only is dead for it.
+        frozen = (world != "live" and token.startswith("res/")
                   and os.path.exists(os.path.join(REPO_ROOT, FROZEN_WORLD, token)))
         if not frozen and not os.path.exists(os.path.join(REPO_ROOT, token)):
             raise ValueError("%s: %s names a path the repo does not have: %r "
@@ -1656,7 +1657,7 @@ def parse_cases(path):
         for text in texts:
             fixture_paths.extend((key, p)
                                  for p in FIXTURE_PATH_RE.findall(text))
-    check_fixture_paths(fixture_paths, path, missing_ok)
+    check_fixture_paths(fixture_paths, path, missing_ok, world)
     check_check_shapes(check, path)
     check_literal_shapes(expect, forbid, path)
     if known_red:
