@@ -904,6 +904,25 @@ static void test_running_dry_notices_once() {
     destroyShip(n);
 }
 
+/* #1540: that split is proportional, so an ask that covers the pool can round each
+   share to just under its store -- 97.7 + 3.3 leaves 4.4e-16 Wh -- and powerTick's
+   crossing test reads the hair as fuel still aboard, toasting EC dry a second time. */
+static void test_overdraw_leaves_no_residue() {
+    printf("== Drain: #1540 -- an ask over the whole pool leaves exact zeros ==\n");
+    Ship s; s.v = new Vehicle;
+    addPowerPart(s, 1000.0, 0.0, 0.0, 0.0, 2000.0, 3);  // a 1000 W triad: the toast's subject
+    addPowerPart(s, 0.0, 100.0, 0.0, 97.7, 0.0);
+    addPowerPart(s, 0.0, 0.0, 0.0, 3.3, 0.0);
+    initShip(s);
+    s.v->Command(ShipCmd(Pitch, 1.0f), true);
+    s.v->powerTick(40.0 * 3600.0);   // 40 h of air: 4000 Wh against the 101 stored
+    CHECK_TRUE(totalEC(s) == 0.0, "an ask over the pool leaves 0 in every store, not a hair");
+    CHECK_TRUE(s.v->takeEcDryNotice(), "the hop that finished the pool notices once");
+    s.v->powerTick(40.0 * 3600.0);
+    CHECK_TRUE(!s.v->takeEcDryNotice(), "the next hop finds no residue to call a crossing");
+    destroyShip(s);
+}
+
 /* #652's toast says "nothing aboard recharges them" without asking the watts again, and
    this is why: the CROSSING is the diagnosis. A hull whose generator beats its air but not
    its air plus drums never reaches literal zero -- the latch cuts the wheels at
@@ -1060,6 +1079,8 @@ int main() {
     test_gate_cut_is_a_spent_pool_not_an_expensive_ask();
     printf("\n");
     test_running_dry_notices_once();
+    printf("\n");
+    test_overdraw_leaves_no_residue();
     printf("\n");
     test_surplus_floors_the_pool_and_never_crosses();
     printf("\n");

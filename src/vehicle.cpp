@@ -3620,6 +3620,15 @@ void Vehicle::drainEC(double wh) {
         if(p->isBattery()) { total += p->resources.current[(int)ResourceType::EC]; }
     }
     if(total <= 0.0) { return; }
+    /* An ask that covers the pool empties every store outright: the pro-rata split
+       below rounds to just under `have` for awkward capacities (97.7 + 3.3 leaves
+       4.4e-16 Wh), and powerTick reads that hair as fuel still aboard (#1540). */
+    if(wh >= total) {
+        for(Part *p : parts) {
+            if(p->isBattery()) { p->resources.current[(int)ResourceType::EC] = 0.0; }
+        }
+        return;
+    }
     double take = (wh < total) ? wh : total;
     for(Part *p : parts) {
         if(!p->isBattery()) { continue; }
