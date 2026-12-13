@@ -1,0 +1,39 @@
+# THE BANK'S SKIRT IS BURIED; THE WHEEL TAKES THE HIGHER ANSWER (#1535, #1261 family).
+# --ground-line walks a line across one site and prints both halves of the wheel's
+# ground law (buildings.cpp groundLineProbe): ray= is the collision world, ana= the
+# analytic surface, wheel= what a wheel there would get: the probe calls the same
+# wheel.h::groundDist that Vehicle::groundContact answers with. runway.obj is a 6 m-deep
+# bank dug into ground that stands only 2.0-2.9 m below the deck, so from ~35 m off the
+# centreline the collider lies BELOW the ground (-3.48 m at 40 m out) and at its outline
+# (~41 m) the answer hands back to the analytic surface with a 3.5 m step: a hull
+# rolling off a deck edge drives into a trench and up a kerb at its end. groundContact
+# now answers the higher of the two, and this bed pins that the step is gone while the
+# burial is still there -- the mesh was not re-cut, the law took it.
+# Blind spots: one strip (ksc_runway), two stations (the #1533 tenth and the deck's
+# middle), one azimuth; the probe's ray is a 28 m vertical band of its own, not a
+# strut-aligned wheel ray, and no start hull means no max-LOD ground leaves, so ana=
+# carries the terrain here exactly as it does for a wheel away from a pad.
+# MUTATION, measured: make wheel.h::groundDist answer the ray alone and wheel= drops to
+# ray= (+157.641 against ana=+161.125 at d=40), reddening the order pin AND the maxstep
+# pin, which comes back at 3.954 m near d=40.5 -- down onto the buried collider and back
+# up at its outline. Because the probe calls that function, the pin holds the law the
+# wheels run rather than a copy of it.
+NAME a-wheel-takes-the-higher-of-collider-and-ground
+CLAIM A wheel's ground never follows a collider below the ground that collider is built into: walked off a runway's deck edge and down its bank, the surface it gets steps by no more than the bank's own slope.
+KIND invariant
+ARGS --no-paint --ground-line ksc_runway,0,0,60,1
+ARGS --no-paint --ground-line ksc_runway,800,0,60,1
+EXPECT [gline]
+CHECK len([g for g in gline if g["ray"] is not None]) > 60
+# The bank is really there (30 deg of tilt) and it really is buried (its answer runs
+# metres under the analytic ground). Both are facts about the shipped mesh: the law is
+# what saves them, so the bed keeps witnessing the hazard instead of a repaired mesh.
+CHECK any(g["tilt"] > 25.0 for g in gline if g["tilt"] is not None)
+CHECK min(g["over"] for g in gline if g["over"] is not None) < -2.0
+CHECK all(g["wheel"] >= g["ana"] - 1e-9 for g in gline)
+# 0.70 m between neighbours against the bank's own tan(30) x 1 m = 0.577 m of slope,
+# with room for the deck's edge cell. Pre-#1535 the worst step here was 3.48 m, at the
+# collider outline; |d(d)| < 1.05 keeps each walk's neighbours, not the seam between
+# the two walks.
+CHECK (lambda rs: max((abs(b["wheel"] - a["wheel"]) for a, b in zip(rs, rs[1:]) if abs(b["d"] - a["d"]) < 1.05), default=0.0) < 0.70)(gline)
+FORBID error:

@@ -1831,6 +1831,11 @@ public:
                        double reach, double &dist, glm::dvec3 &hit,
                        glm::dvec3 &n, Body **hitBody = nullptr);
 
+    /* The analytic surface's distance below `from`, offset by the live terrain
+       margin (#1152) so it agrees with the mesh height a ray hits. Only valid
+       outside a building bubble; negative means `from` is under the surface. */
+    double analyticGroundDist(const glm::dvec3 &from);
+
     /* What one hull's whole strut group must be multiplied by to stand at the
        designed ride (src/wheel.h::sizingFactor, #1215): the sum of its wheels' and
        footpads' authored rates against the hull weight in point-mass gravity, as

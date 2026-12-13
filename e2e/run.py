@@ -553,6 +553,14 @@ BEDPAD_RE = rowRE(
     r"deck_m=([-+\d.]+)\s+hdg_site=([-+\d.]+)\s+hdg_asked=([-+\d.]+)"
     r"(?:\s+spawn_along=([-+\d.]+))?"
 )
+# --ground-line (buildings.cpp groundLineProbe, #1535): a walked line across one site,
+# one row per sample. ray=none = the collision world has nothing here; wheel= is what
+# Vehicle::groundContact answers, the higher of the collider and the analytic surface.
+GLINE_RE = rowRE(
+    r"\[gline\]\s+d=\s*([-+\d.]+)\s+ana=\s*([-+\d.]+)\s+ray=(none|[-+\d.]+)"
+    r"(?:\s+over_ground=\s*([-+\d.]+))?\s+wheel=\s*([-+\d.]+)"
+    r"(?:\s+tilt=\s*([-+\d.]+))?"
+)
 # --sky-dim-log (render.cpp skyGain, #1484): the sun-in-view gate and the one low-passed
 # number it drives. fade= is what the sky carries BETWEEN frames, the state a world change
 # used to inherit and now zeroes (#1484).
@@ -1094,6 +1102,8 @@ ROW_PARSERS = [
     ("bedpad", BEDPAD_RE, "out"),
     # Whole run, not the post-load slice: a fade question spans the load it is asking about.
     ("skydim", SKYDIM_RE, "out"),
+    # Also the whole run: --ground-line prints at boot and the process exits there.
+    ("gline", GLINE_RE, "out"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
@@ -2624,6 +2634,18 @@ def parse_bedpad(out):
     return rows
 
 
+def parse_gline(out):
+    rows = []
+    for m in GLINE_RE.finditer(out):
+        (d, ana, ray, over, wheel, tilt) = m.groups()
+        # ray None = the collision world answered nothing here, not a zero-height hit.
+        rows.append({"d": num(d), "ana": num(ana),
+                     "ray": None if ray == "none" else num(ray),
+                     "over": num(over) if over else None,
+                     "wheel": num(wheel), "tilt": num(tilt) if tilt else None})
+    return rows
+
+
 def parse_skydim(out):
     rows = []
     for m in SKYDIM_RE.finditer(out):
@@ -3760,6 +3782,7 @@ def run_case(case):
     # stands on that same pad.
     bedpad = parse_scoped(out, parse_bedpad)
     skydim = parse_scoped(out, parse_skydim)
+    gline = parse_scoped(out, parse_gline)
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
     forcelog = parse_scoped(world, parse_forcelog)
@@ -3817,7 +3840,7 @@ def run_case(case):
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "pad": padshadow,
-        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "leglog": leglog, "grndlog": grndlog,
+        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "gline": gline, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "maprail": maprail,
@@ -5143,6 +5166,10 @@ def self_test():
         ("SKYDIM_RE", SKYDIM_RE, '[skydim] t=5.0s sun_off=12.4 limb=-2.1 in_view=1.00 '
          'lit=1.00 fade=0.87 gain=0.335',
          [("fade=0.87", "fade=nan"), (" gain=0.335", ""), ("in_view=1.00 ", "")]),
+        ("GLINE_RE", GLINE_RE, '[gline] d=  +34.00 ana=+161.000 ray=+161.103'
+         ' over_ground= +0.103 wheel=+161.103 tilt= 30.0',
+         [("ray=+161.103", "ray=abc"), (" wheel=+161.103", ""),
+          ("ana=+161.000", "ana=nan")]),
         ("GEAR_RE", GEAR_RE, '[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
          'bearing=0 refused=no_host',
          [("refused=no_host", "refused=-nan")]),

@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 607 |
+| `invariant` | a behaviour or a player route the game must keep | 608 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **724** |
+| | **total** | **725** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -37,7 +37,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (297)
+## flight (298)
 
 | case | kind | pins |
 |---|---|---|
@@ -338,6 +338,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1522-c-the-asked-height-keys-the-arrival-sink-rate.txt` | golden | The same flying bed asked 30 m higher arrives at more than twice the sink rate and the gear still holds the hull up with stroke left over. |
 | `flight/1526-a-the-shipped-pad-deck-leans-a-degree-and-a-half.txt` | invariant | The pad deck at ksc_runway is one plane and it leans 1.3-1.65 degrees, which is what a parked hull's three wheels agree on. |
 | `flight/1533-a-a-runway-spawn-stands-ten-percent-along-its-deck.txt` | invariant | A hull spawned on a RUNWAY site stands 10% of the deck in from a threshold with the other 90% ahead of it, whatever azimuth it was asked to face; a point pad answers no deck figure at all. |
+| `flight/1535-a-a-wheel-takes-the-higher-of-collider-and-ground.txt` | invariant | A wheel's ground never follows a collider below the ground that collider is built into: walked off a runway's deck edge and down its bank, the surface it gets steps by no more than the bank's own slope. |
 
 ## crew (43)
 

@@ -1,6 +1,7 @@
 // buildings.cpp -- building catalog + world instances (see buildings.h).
 #include "buildings.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include "terrain.h"  // TerrainBody, StaticBuilding
 #include "texture.h"  // get_texture
 #include "vehicle.h"  // faceAlong
+#include "wheel.h"    // wheel::groundDist
 
 const BuildingDef *BuildingsCatalog::find(const std::string &name) const {
     for(size_t i = 0; i < buildings.size(); i++) {
@@ -690,37 +692,46 @@ int groundLineProbe(System &sys, const std::string &spec) {
     dir -= up * glm::dot(dir, up);
     dir = glm::normalize(dir);
     const double sea = hb->seaLevelRadius();
-    printf("[gline] site=%s body=%s along=%+.1f az=%.1f len=%.1f step=%.2f"
+    printf("[gline-cfg] site=%s body=%s along=%+.1f az=%.1f len=%.1f step=%.2f"
            " height_m=%.2f length_m=%.0f\n", id.c_str(), hb->name.c_str(), along, az,
            len, step, site->height_m, site->length_m);
     double prev = 0.0, worst = 0.0, worstAt = 0.0, dprev = 0.0;
     int misses = 0;
     bool havePrev = false;
+    const double kBand = 14.0;   // deck + 6 m banks + margin, so no surface hides
     for(double d = 0.0; d <= len + 1e-9; d += step) {
         const glm::dvec3 rad = glm::normalize(start + dir * d);
         const double ana = (double)hb->GetTerrainHeight(glm::vec3(rad)) - sea;
-        // 14 m of band: the deck stands up to ~5 m over its ground and its banks
-        // reach 6 m down, so this covers every surface a wheel can meet here.
         glm::dvec3 hit, nrm;
-        if(!groundRay(rad * (sea + ana + 14.0), rad * (sea + ana - 14.0), hit, nrm,
-                      nullptr)) {
-            misses++;
-            havePrev = false;
-            printf("[gline] d=%+8.2f ana=%+8.3f ray=none\n", d, ana);
-            continue;
+        const bool ray = groundRay(rad * (sea + ana + kBand),
+                                   rad * (sea + ana - kBand), hit, nrm, nullptr);
+        if(!ray) { misses++; }
+        const double surf = ray ? glm::length(hit) - sea : ana;
+        const double tilt = ray
+            ? std::acos(std::clamp(glm::dot(glm::normalize(nrm), rad), -1.0, 1.0))
+              * 180.0 / std::numbers::pi
+            : 0.0;
+        /* What a wheel standing at the ray's start would get: wheel.h::groundDist,
+           the law Vehicle::groundContact runs. Distances count DOWN from that
+           start, where the analytic surface sits kBand - margin below (#1535). */
+        const double wheel = ray
+            ? ana + kBand - wheel::groundDist(kBand - (surf - ana),
+                                              kBand - terrainMargin())
+            : ana;
+        if(havePrev && std::fabs(wheel - prev) > std::fabs(worst)) {
+            worst = wheel - prev; worstAt = (d + dprev) * 0.5;
         }
-        const double r = glm::length(hit) - sea;
-        const double tilt = std::acos(std::clamp(glm::dot(glm::normalize(nrm), rad),
-                                                 -1.0, 1.0))
-                          * 180.0 / std::numbers::pi;
-        if(havePrev && std::fabs(r - prev) > std::fabs(worst)) {
-            worst = r - prev; worstAt = (d + dprev) * 0.5;
+        prev = wheel; dprev = d; havePrev = true;
+        if(ray) {
+            printf("[gline] d=%+8.2f ana=%+8.3f ray=%+8.3f over_ground=%+7.3f"
+                   " wheel=%+8.3f tilt=%5.1f\n", d, ana, surf, surf - ana, wheel,
+                   tilt);
+        } else {
+            printf("[gline] d=%+8.2f ana=%+8.3f ray=none wheel=%+8.3f\n",
+                   d, ana, wheel);
         }
-        prev = r; dprev = d; havePrev = true;
-        printf("[gline] d=%+8.2f ana=%+8.3f ray=%+8.3f over_ground=%+7.3f tilt=%5.1f\n",
-               d, ana, r, r - ana, tilt);
     }
-    printf("[gline] site=%s az=%.1f along=%+.1f misses=%d maxstep=%+.3f at=%+.2f\n",
+    printf("[glinesum] site=%s az=%.1f along=%+.1f misses=%d maxstep=%+.3f at=%+.2f\n",
            id.c_str(), az, along, misses, worst, worstAt);
     return 0;
 }

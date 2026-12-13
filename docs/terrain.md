@@ -208,6 +208,32 @@ machine-dependent, so counts are only pinnable with `--terrain-sync`.
   frames (bubble, inertial coast). A leaf born inside a bubble gets that frame's
   transform at birth.
 
+### A collider built into the ground is not a floor (#1535, 2026-12-13)
+
+`res/meshes/runway.obj` is a 2020 x 80 m frustum: a 60 m deck with 30 deg banks
+6 m deep, authored at `height_m` 2.38. The deck stands only ~2.5 m over the
+terrain it is placed on, so most of each bank is BURIED and the collider outline
+ends ~41 m off the centreline. `--ground-line SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M`
+(`buildings.cpp::groundLineProbe`) walks a line and prints both answers a wheel's
+ground law has. At the #1533 spawn tenth of `ksc_runway`, azimuth 0, 1 m steps:
+
+| m off the centreline | collider over ground | the wheel gets |
+|---|---|---|
+| +30 (deck edge, then the bank) | +2.47 | the collider |
+| +34 | +0.10 | the collider |
+| +35 | -0.47 | the terrain |
+| +40 | -3.48 | the terrain |
+| +41 (collider outline) | no hit | the terrain |
+
+Before #1535 the wheel took the collider all the way to its outline, so it rode a
+trench to -3.48 m and stepped up 3.5 m in one step at d=41 — `flight/1496-a`
+saw 1.6 m of it under one wheel while the hull rolled off a deck edge. The law is
+`wheel::groundDist`: a ray may only RAISE the analytic surface. Worst neighbour
+step on both walked stations is now -0.577 m = tan(30 deg) x 1 m, the bank's own
+slope; the same shape mid-deck (`along=+800`) says the hazard is the bank's toe
+wherever it runs, not near a threshold. Witness: `flight/1535-a`, whose probe
+calls `wheel::groundDist` rather than restating it.
+
 ## 6 · The sea
 
 Authored per body in the system JSON: `has_sea` (body key), `surface.sea_level`,
@@ -391,6 +417,10 @@ the palette ramp reads it.
   ocean, ships or postfx. The 3D STATE pass still runs every frame — camera
   re-pose, terrain LOD and its collision bodies — so the simulation is
   untouched; that is what makes it the tool for log-reading rigs (#666).
+- `--ground-line SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M` — walk a line across one
+  launch site and print both answers a wheel's ground law has: `ray=` (the
+  collision world), `ana=` (the analytic surface) and `wheel=` what
+  `wheel::groundDist` hands a wheel there. Repeatable; see 5's buried-bank table.
 
 ## 11 · Tickets that define the frontier
 

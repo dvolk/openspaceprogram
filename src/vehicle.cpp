@@ -5721,11 +5721,13 @@ const char *Vehicle::aeroSilenceWhy(const Part *p) const
 }
 
 /* The contact find the gear and leg loops share (vehicle.h). The ray hits the
-   margin-inflated collision surface; the analytic fall-through agrees with it. */
+   margin-inflated collision surface; the analytic surface agrees with it, and wins
+   wherever a collider dips under the ground it was built into (#1535). */
 bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
                             double reach, double &dist, glm::dvec3 &hit,
                             glm::dvec3 &n, Body **hitBody) {
     Body *hb = nullptr;
+    const bool surface = m_parent != nullptr && frame->building == nullptr;
     const bool rayHit = groundRay(from, from + down * reach, hit, n, hull,
                                   hitBody != nullptr ? &hb : nullptr);
     if(hitBody != nullptr) { *hitBody = nullptr; }
@@ -5733,16 +5735,23 @@ bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
         dist = glm::length(hit - from);
         n = glm::normalize(n);
         if(hitBody != nullptr) { *hitBody = hb; }
+        if(surface) {
+            const double raised = wheel::groundDist(dist, analyticGroundDist(from));
+            if(raised < dist) {
+                dist = raised;
+                n = glm::normalize(from);
+                hit = from - n * dist;
+                if(hitBody != nullptr) { *hitBody = nullptr; }
+            }
+        }
         return true;
     }
-    if(m_parent != nullptr && frame->building == nullptr) {
+    if(surface) {
         // Collision meshes only exist at max-LOD leaves; the analytic ground fills
         // the gaps, offset by the terrain margin (#1152, read live) so it agrees
         // with the mesh height a ray hits. Past wheel travel: hulls ride bump stops.
-        const glm::dvec3 radial = glm::normalize(from);
-        dist = glm::length(from)
-             - ((double)m_parent->GetTerrainHeight(glm::vec3(radial)) + terrainMargin());
-        n = radial;
+        dist = analyticGroundDist(from);
+        n = glm::normalize(from);
         hit = from - n * dist;
         return true;
     }
@@ -5750,6 +5759,13 @@ bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
     // planet's analytic surface is far below and reads nonsense in bubble
     // coordinates (#850).
     return false;
+}
+
+double Vehicle::analyticGroundDist(const glm::dvec3 &from) {
+    assert(m_parent != nullptr);   // the caller's `surface` guard, not a maybe
+    return glm::length(from)
+         - ((double)m_parent->GetTerrainHeight(glm::vec3(glm::normalize(from)))
+            + terrainMargin());
 }
 
 /* The multiplier one hull's whole strut group needs to stand at the designed ride

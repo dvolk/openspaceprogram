@@ -1099,7 +1099,11 @@ int main(int argc, char **argv)
            with the other one-shot exits, because it reads the collision world as a
            wheel's ray finds it: placed buildings, settled ships, loaded terrain. */
         if(!args.ground_line.empty()) {
-            return groundLineProbe(sys, args.ground_line);
+            int rc = 0;
+            for(const std::string &spec : args.ground_line) {
+                rc |= groundLineProbe(sys, spec);
+            }
+            return rc;
         }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
            Engages through Command, the same door a click or Z/B uses, so it gets

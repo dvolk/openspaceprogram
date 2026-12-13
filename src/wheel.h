@@ -28,6 +28,13 @@ inline constexpr double kSlipEps    = 0.3;    // m/s, tanh knee (viscous near 0)
    clamps to zero force, so the longer ray only keeps CONTACT, never adds load. */
 inline constexpr double kGroundRaySlop = 1.0;
 
+/* A ray may only ever RAISE a wheel's ground (#1535): both candidates are metres
+   down from the wheel, so the shorter wins. A collider built INTO the terrain --
+   runway.obj's banks -- is not a floor; docs/terrain.md 5 has the measurements. */
+inline double groundDist(double rayDist, double analyticDist) {
+    return std::min(rayDist, analyticDist);
+}
+
 /* Bump stop (#1254): travel is the END OF THE FREE STROKE; past kStopStart x travel
    a quadratic buffer ramps in (never kicks), solid by kStopMax x travel. EXPLICIT
    force held a whole substep: the band's rate must stay inside h < 2/omega. */
