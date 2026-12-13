@@ -205,7 +205,7 @@ whatever box is free, so a case may assert their SHAPE -- the six phases sum to
 `work`, render's five halves sum to `render`, `paint` is 0 under `--no-paint`
 -- and never a cost; a timing CHECK would be flaky.
 
-## `--pin-steps` moves a case's presses to the step clock, and three rules follow
+## `--pin-steps` moves a case's presses to the step clock, and four rules follow
 
 `python3 e2e/run.py --pin-steps` sizes every scripted case's `--sim-steps` from its own
 `--timeout x --time-accel x 60 Hz`, so a press lands on the same sim tick whatever the box is
@@ -233,6 +233,12 @@ the case's `#note pin-steps:` diagnostic when it does not.
   `--porkchop-log`) the runner passes `--jobs-sync`, which runs job bodies on the calling
   thread; `--terrain-sync` has done the same for collision patches since #475, for the same
   reason (#1262).
+* **A row window's edges have to sit between both clocks' grids.** A periodic sampler
+  inherits the loop's phase, so live rows print at `t = x.1 / x.6` while a pinned run prints
+  them at `x.0 / x.5`. `7.5 < t < 8.1` picks 7.6 live and 8.0 pinned; `8.1 < t < 8.6` picks
+  nothing at all live, since the next row is 8.7. Put each edge in a gap -- `6.7`, `7.3`,
+  `7.8` -- and let the last window run to the end of the script rather than closing it at a
+  grid value. `crew/1073-e-ladder-kick` is the reference shape.
 
 ## A trace is a file, so the harness reads it
 
