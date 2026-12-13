@@ -17,25 +17,27 @@
 # (#1519) all four parts are PICKED, so this is #1248 -- the bottom-centre panel
 # sitting on the low parts -- and not occlusion. (TAB, as 77 does, would also work;
 # the orbit keeps the panels up for the button clicks and exercises the drag path.)
+# The first toggle waits 3.3 s past Load: the build's meshes and the cloud bake
+# land in between, and a pinned run's sim-ms race ahead of the wall, so a press
+# at Load+2.7 s reads a rect from before the reflow. It misses outright there and
+# only mis-verifies on the wall clock.
 # The legal pair is rtank21 -> central_engine2, a hop heavy_two does not already
 # feed, so the guard's YES is not the authored link being accepted twice.
 #
-# FORBID lists the click failures individually instead of bare FAILED:
-# "Add fuel link" relabels itself to "Cancel fuel link" when it toggles, so
-# --ui-click's release check no longer finds the item it pressed and reports a
-# spurious MISMATCH. The press landed -- the "link src" line proves it. (#320)
-# The list covers a failed --ui-focus re-aim too: it prints its own line and then
-# clicks where the cursor stands, which would otherwise pass unnoticed while the
-# case clicked a part it never named.
+# FORBID lists the click failures individually instead of bare FAILED: the
+# runner reddens a FAILED line the case did not ask for (#860), and a failed
+# --ui-focus re-aim prints its own line and then clicks where the cursor stands,
+# which would otherwise pass unnoticed while the case clicked a part it never
+# named.
 NAME vab-link-loop-refused
 CLAIM A fuel-link click that closes a loop is refused where it is made.
 KIND invariant
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1920 --height 1080 --timeout 15
 ARGS --sim-mouse 7800,1200,960,300,RMB --sim-mouse 8400,0,960,560,0
-ARGS --ui-click 9000,"VAB/Add fuel link"
-ARGS --ui-focus 9400,central_engine2 --sim-mouse 9800,0,CUR,CUR,LMB
-ARGS --ui-focus 10200,rtank12 --sim-mouse 10600,0,CUR,CUR,LMB
+ARGS --ui-click 9600,"VAB/Add fuel link"
+ARGS --ui-focus 10000,central_engine2 --sim-mouse 10400,0,CUR,CUR,LMB
+ARGS --ui-focus 10800,rtank12 --sim-mouse 11000,0,CUR,CUR,LMB
 ARGS --ui-click 11200,"VAB/Add fuel link"
 ARGS --ui-focus 11600,rtank21 --sim-mouse 12000,0,CUR,CUR,LMB
 ARGS --ui-focus 12400,central_engine2 --sim-mouse 12800,0,CUR,CUR,LMB
@@ -68,12 +70,6 @@ CHECK re.search(r"\[vab\] fuel link fuel_link_\d+: rtank21 -> central_engine2", 
 CHECK re.search(r"\[vab\] launched 'heavy_two' \(23 parts\)", out)
 CHECK len(re.findall(r"\[vab\] fuel link refused", out)) == 1
 CHECK len(re.findall(r"\[vab\] link (?:src|dest) ", out)) == 4
-# The spurious MISMATCH above, pinned rather than left to a FORBID list: the
-# runner reddens a FAILED line a case did not ask for (#860). It is a known
-# artifact (#320) -- the button relabels itself between press and release -- and
-# the "link src" line proves the press landed. When #320's fix lands, this line
-# stops printing and this EXPECT is what tells us to delete it.
-EXPECT path="VAB/Add fuel link" FAILED MISMATCH nothing was hovered at release
 FORBID not found
 FORBID ambiguous
 FORBID disabled
