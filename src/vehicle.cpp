@@ -5736,11 +5736,16 @@ bool Vehicle::groundContact(const glm::dvec3 &from, const glm::dvec3 &down,
         n = glm::normalize(n);
         if(hitBody != nullptr) { *hitBody = hb; }
         if(surface) {
-            const double raised = wheel::groundDist(dist, analyticGroundDist(from));
-            if(raised < dist) {
+            /* Both candidates run along the STRUT, which is what compresses: the
+               analytic answer is radial, so comparing it raw lets any lean of the
+               hull make its own ray look deeper than the ground (#1535 review). */
+            const double along = glm::dot(down, glm::normalize(from));
+            const double raised = wheel::groundDist(dist,
+                                    analyticGroundDist(from) / std::max(along, 0.2));
+            if(raised < dist && raised > 0.0) {
                 dist = raised;
                 n = glm::normalize(from);
-                hit = from - n * dist;
+                hit = from + down * dist;
                 if(hitBody != nullptr) { *hitBody = nullptr; }
             }
         }
