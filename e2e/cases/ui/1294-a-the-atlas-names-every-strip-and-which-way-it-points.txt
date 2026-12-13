@@ -70,9 +70,10 @@ EXPECT [atlas]   site id=baikonur kind=pad name="Baikonur"
 FORBID strip bearing              0.0 deg
 FORBID FAILED
 CHECK len(surf) >= 3
-# The pick reached Heathrow (its authored 51.3726,-0.4375 lands here at the row the
-# survey printed), so the strip the dossier described is the strip the hull stands on.
-CHECK all(abs(s["lat"] - 51.372609) < 0.01 and abs(s["lon"] - 359.56258) < 0.01 for s in surf)
+# The pick reached Heathrow (authored 51.3726,-0.4374), so the dossier's strip is the
+# strip under the hull. 0.02 deg, not 0.01: a runway spawn sits 10% along its own deck
+# (#1533) = 0.011 deg = 790 m off that spot, and the next Earth strip is 2.3 deg away.
+CHECK all(abs(s["lat"] - 51.372609) < 0.02 and abs(s["lon"] - 359.56258) < 0.02 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
 # A site row is not a body row: it has no research tier, no approach delta-v and no
 # surveyed %, so its header must not print the body header's fields at all. Without
@@ -111,7 +112,7 @@ CHECK (lambda b: re.search(r"wind along deck\s+[45]\.\d m/s headwind", b) and re
 # The lat/lon pair is the same place the telemetry says it is, and it is inverted out of
 # the site's own up direction rather than quoted from an authored table: a radian/degree
 # slip here reads 0.90 deg instead of 51.37 and nothing else in the dossier moves.
-CHECK (lambda b, s: abs(float(re.search(r"latitude\s+([-\d.]+) deg", b).group(1)) - s[0]["lat"]) < 0.01 and abs(float(re.search(r"longitude\s+([-\d.]+) deg", b).group(1)) - s[0]["lon"]) < 0.01)(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1), surf)
+CHECK (lambda b, s: abs(float(re.search(r"latitude\s+([-\d.]+) deg", b).group(1)) - s[0]["lat"]) < 0.02 and abs(float(re.search(r"longitude\s+([-\d.]+) deg", b).group(1)) - s[0]["lon"]) < 0.02)(re.search(r"\[atlas\]   site id=heathrow[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1), surf)
 # A pad answers for its location and owes no strip: no strip, deck or wind rows.
 CHECK (lambda b: "strip" not in b and "deck" not in b and re.search(r"launch pad\s+yes", b))(re.search(r"\[atlas\]   site id=baikonur[^\n]*((?:\n\[atlas\] {4}.*)*)", out).group(1))
 # MUTATION (measured, one edit at a time, one build each; logs tmp/night14/mutM*_run.log).
