@@ -115,7 +115,7 @@ CASES_DIR = os.path.join(REPO_ROOT, "e2e", "cases")
 # The e2e world (#1542): a snapshot of res/{systems,data,ships} EVERY case flies.
 # Edit res/ freely; a test that needs new content adds it HERE. The game resolves
 # res/ paths against it via --res-overlay. Content correctness is make test's job.
-FROZEN_WORLD = "e2e/fixtures/world"
+E2E_WORLD = "e2e/fixtures/world"
 # --game wins, else the legacy ./osp
 GAME = None
 DEFAULT_LIMIT = 120.0
@@ -1439,7 +1439,7 @@ def check_fixture_paths(pairs, case_path, allowed):
         # A res/ path may live only in the e2e world (#1542): a test ship or
         # system added for a case never ships, and the overlay resolves it.
         frozen = (token.startswith("res/")
-                  and os.path.exists(os.path.join(REPO_ROOT, FROZEN_WORLD, token)))
+                  and os.path.exists(os.path.join(REPO_ROOT, E2E_WORLD, token)))
         if not frozen and not os.path.exists(os.path.join(REPO_ROOT, token)):
             raise ValueError("%s: %s names a path the repo does not have: %r "
                              "(a deliberate missing path needs a "
@@ -3668,8 +3668,9 @@ def run_case(case):
     # The e2e world (#1542): every case flies the content snapshot, uniformly.
     # Injected here, not in 700 case files, so a case's res/... paths stay as
     # written. Content correctness is make test's job (generators + loader tests).
-    if "--res-overlay" not in args:
-        args += ["--res-overlay", FROZEN_WORLD]
+    if not any(a == "--res-overlay" or a.startswith("--res-overlay=")
+               for a in args):
+        args += ["--res-overlay", E2E_WORLD]
 
     # --pin-steps (#1475): move a wall-clock case onto the game's deterministic step
     # clock. Applied before the command is built; the note travels with the verdict.

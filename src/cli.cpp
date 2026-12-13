@@ -64,7 +64,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_option("--res-overlay", args.res_overlay,
                    "Resolve res/... against DIR/res/... first, falling back to "
                    "the real tree -- files AND directory listings (the e2e "
-                   "frozen world; default: off)")
+                   "world; default: off)")
         ->check(CLI::ExistingDirectory);
 
     app.add_option("--parts", args.parts_file,

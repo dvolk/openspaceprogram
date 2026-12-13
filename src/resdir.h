@@ -4,7 +4,7 @@
 // "res/..."; path() resolves onto root() at the point of I/O only. The search
 // is std::filesystem only, so TUs that link without SDL/GL can use it too.
 // --res-overlay puts a second tree AHEAD of root() for res/ paths only: the
-// e2e bed flies a frozen copy of the content while res/ itself keeps evolving.
+// e2e bed flies its own copy of the content while res/ itself keeps evolving.
 
 #include <cassert>
 #include <filesystem>
@@ -34,7 +34,7 @@ inline void setHint(const char *base) {
     hint() = base;
 }
 
-// The overlay root (--res-overlay, the e2e frozen world): a directory holding
+// The overlay root (--res-overlay, the e2e world): a directory holding
 // its own res/ tree. Empty = off. Must be set before the first path().
 inline std::string &overlay() {
     static std::string o;
