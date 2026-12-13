@@ -1167,6 +1167,21 @@ def sibling_reads_any(rx, tag, printed):
     return any(p.match(ln) for ln in printed for p in sibs)
 
 
+def named_in_checks(name, check_exprs):
+    """Does a CHECK use `name` as an identifier rather than inside a quoted string? A case
+    that pins "[mass]" in its own regex never walks that list (see LIT_STR_RE)."""
+    return any(re.search(r"\b%s\b" % name, LIT_STR_RE.sub('""', expr))
+               for expr in check_exprs)
+
+
+def row_list_watched(name, tag, check_exprs):
+    """Which row lists a case is held to. Normally only the ones a CHECK names, because a run
+    prints tags it was never asked about. STRICT_ROW_TAGS are held to unnamed: their parser
+    refuses a whole row by choice, so a printer change sat green across the 20 cases that
+    armed --drag-log without walking it (#1525)."""
+    return tag in STRICT_ROW_TAGS or named_in_checks(name, check_exprs)
+
+
 def guarded_unread_diag(name, tag, rx, printed, read_n, blown):
     """Name every row a GUARDED parser could not read (#1449). The guard means the rows this
     file reads are whole rows, so an unread row of a guarded tag is a disagreement between
@@ -1221,8 +1236,8 @@ def strict_refusal_diag(name, tag, rx, printed, read_n, blown):
     out = []
     for ln in unread[:2]:
         out.append("%s: the %s parser read %d of the %d %s lines the game printed -- the "
-                   "one below is one it refused outright, so a CHECK over the survivors "
-                   "is walking a shorter list than the world produced: %s"
+                   "one below is one it refused outright, so anything reading the survivors "
+                   "sees a shorter list than the world produced: %s"
                    % (name, name, read_n, len(printed), tag, ln))
     if len(unread) > 2:
         out.append("%s: ... %d more %s line(s) refused (%d of %d printed)"
@@ -3846,16 +3861,14 @@ def run_case(case):
     # disagreement between this file's regex and the game's printer, not a world with no rows.
     # Every CHECK below walks such a list, so `all(...)` on it passes; the failure mode is a
     # green case that asserts nothing. Only a case that names the list is held to it -- a run
-    # prints tags it was never asked about. The loop's second half is the same disagreement
+    # prints tags it was never asked about -- except for an all-or-nothing tag, which is held
+    # to unnamed (row_list_watched, #1525). The loop's second half is the same disagreement
     # when only SOME rows vanish; see #408 below.
     for name, rx, fed in ROW_PARSERS:
         tag = line_tag(rx)
         if tag is None:
             continue
-        # The name has to appear as an identifier, not inside a quoted string: a case that
-        # pins "[mass]" in its own regex never walks those lists (see LIT_STR_RE).
-        if not any(re.search(r"\b%s\b" % name, LIT_STR_RE.sub('""', expr))
-                   for expr in case["check"]):
+        if not row_list_watched(name, tag, case["check"]):
             continue
         printed = [ln for ln in (out if fed == "out" else world).splitlines()
                    if ln.startswith(tag) and not NOTE_WORDS.search(ln)]
@@ -3867,10 +3880,16 @@ def run_case(case):
             if printed and any(p.match(ln) for ln in printed for p in sibs):
                 continue
             if printed:
-                diag.append("%s: %s printed %d line(s) and the %s parser read 0 -- this "
-                            "file's regex and the game's printer disagree, so every CHECK "
-                            "on %s is walking an empty list"
-                            % (name, tag, len(printed), name, name))
+                if named_in_checks(name, case["check"]):
+                    diag.append("%s: %s printed %d line(s) and the %s parser read 0 -- this "
+                                "file's regex and the game's printer disagree, so every "
+                                "CHECK on %s is walking an empty list"
+                                % (name, tag, len(printed), name, name))
+                else:
+                    diag.append("%s: %s printed %d line(s) and the %s parser read 0 -- no "
+                                "CHECK names the list, but %s is read all-or-nothing, so a "
+                                "printer this regex cannot read is named anyway (#1525)"
+                                % (name, tag, len(printed), name, tag))
             continue
         # The list came back non-empty, so the guard above is silent -- but rows can still be
         # missing, and the shape that hides best is a number that blew up: the game prints
@@ -5277,6 +5296,14 @@ def self_test():
     if strict_refusal_diag("drag", "[drag]", DRAG_RE, [good_drag_row, bad_nan], 1,
                            [bad_nan]) != []:
         fails.append("strict_refusal_diag() repeated an inf/nan row #408's naming covers")
+    # #1525: the all-or-nothing set is held to a case even when no CHECK names it, while every
+    # other tag stays keyed to the CHECKs -- otherwise a printer change travels green.
+    if not row_list_watched("drag", "[drag]", ['all(d["hs"] < 1 for d in surf)']):
+        fails.append("row_list_watched() let a case off an all-or-nothing tag it never names")
+    if row_list_watched("surf", "[surface]", ['all(d["hs"] < 1 for d in drag)']):
+        fails.append("row_list_watched() held a case to a tag no CHECK walks")
+    if named_in_checks("drag", ['rx = r"[drag] t="']):
+        fails.append("named_in_checks() read a quoted string as an identifier")
     dash_orb = good_orb.replace("prg=8.48935 deg rtg=171.511 deg", "prg=- rtg=-")
     orow = parse_orbinfo(dash_orb)
     if len(orow) != 1 or orow[0]["prg"] is not None or orow[0]["rtg"] is not None:
