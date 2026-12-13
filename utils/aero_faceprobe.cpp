@@ -206,13 +206,14 @@ static void printAuthored(const nlohmann::json &e)
       double v[3]; bool have[3]; bool any = false;
       for(int i = 0; i < 3; ++i) { v[i] = 0.0; have[i] = numField(e, keys[band][i], v[i]); any = any || have[i]; }
       if(!any) continue;
-      char line[256];
-      int n = std::snprintf(line, sizeof(line), "  authored %s", bands[band]);
+      // snprintf counts what WOULD have been written, so summing its return let
+      // sizeof(line) - n underflow and hand the next call a pointer past the end
+      // (CodeQL cpp/overflowing-snprintf, #1532). The line is short: build it.
+      std::string line = std::string("  authored ") + bands[band];
       for(int i = 0; i < 3; ++i)
-         n += std::snprintf(line + n, sizeof(line) - n, "  %s %s",
-                            i == 0 ? "fwd" : (i == 1 ? "side" : "bwd"),
-                            have[i] ? (std::string(std::to_string(v[i]))).c_str() : "--");
-      std::printf("%s   bills x%.2f:", line, kDragCd);
+         line += std::string("  ") + (i == 0 ? "fwd" : (i == 1 ? "side" : "bwd")) + " " +
+                 (have[i] ? std::to_string(v[i]) : "--");
+      std::printf("%s   bills x%.2f:", line.c_str(), kDragCd);
       for(int i = 0; i < 3; ++i) std::printf(" %-6.3f", have[i] ? v[i] * kDragCd : 0.0);
       std::printf("\n");
    }
