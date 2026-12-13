@@ -1046,6 +1046,10 @@ e2e-all: all
 		echo 'e2e-all runs every case; name cases with make e2e CASES="...".'; \
 		exit 1; }
 	python3 e2e/index.py --check
+	@# The sun tie (#1486): the shipped binary's own [solar] elevation against this
+	@# repo's model of the same system JSON and the NOAA reference, at instants derived
+	@# from the site's clock. Four boots, ~15 s, and it fails before the battery.
+	python3 utils/sun/suncheck.py --against-game $(BINDIR)/$(TARGET)
 	python3 e2e/run.py --jobs $(if $(JOBS),$(JOBS),$(E2E_ALL_JOBS)) --game $(BINDIR)/$(TARGET)
 
 # The atlas-dossier slice (#838): every case that asks for --atlas-dump reads the same

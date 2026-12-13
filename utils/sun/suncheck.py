@@ -13,7 +13,9 @@ clock in Cairo would say 17:00. This script separates those three clocks:
 It also prints an independent NOAA/Meeus reference beside the game model, so a
 future regression in res/systems/solar_system.json shows up as a time gap.
 
-Read-only: this script only reads res/systems/*.json and res/data/earth_*.json.
+Read-only unless asked: this script only reads res/systems/*.json and
+res/data/earth_*.json, and --against-game boots the game binary you name to weigh
+its own printed elevation (#1486).
 """
 
 from __future__ import annotations
@@ -21,6 +23,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import re
+import subprocess
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -462,6 +467,74 @@ def print_site_day(sys, body, site, day, tz_hours, horizon_deg, use_astral=False
     print()
 
 
+LIVE_DAYS = (0, 6800)               # civil days after the epoch: midwinter and midsummer
+LIVE_HOURS = (9.0, 15.0)            # local solar hours, where the sun runs ~0.003 deg/s
+# [solar] prints elev at four significant figures, so 0.01 deg is the row's own step: the
+# model band is two steps plus margin, and every real derivation slip (the CIVIL_SUN revert
+# moves this instant by 3.2 deg) is 100x wider.
+LIVE_MODEL_TOL = 0.02
+LIVE_NOAA_TOL = 0.10                # deg: the same band --selftest holds its own model to
+
+
+def game_solar_elev(sys_, game, body_name, site, t):
+    """The elevation the RUNNING game prints for a hull parked at `site` at sim instant `t`.
+    --time-accel 0 holds the instant still, so the row is the start instant's reading."""
+    cmd = [game, "--system", str(sys_.path),
+           "--startship", f"racer,res/ships/racer.json,{body_name},pad,site={site['id']}",
+           "--start-time", f"{t:.0f}", "--time-accel", "0", "--solar-log", "--no-paint",
+           "--timeout", "3"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           env=dict(os.environ, SDL_VIDEODRIVER="offscreen"), timeout=120)
+    except OSError as e:
+        raise SystemExit(f"--against-game: cannot run {game}: {e}")
+    m = re.search(r"\[solar\] t=[\d.]+s[^\n]*elev=(-?[\d.]+) deg", p.stdout)
+    if m is None:
+        raise SystemExit(f"--against-game: {game} printed no [solar] elevation at "
+                         f"t={t:.0f} s (exit {p.returncode})")
+    return float(m.group(1))
+
+
+def weigh_running(sys_, game, body_name, site):
+    """Tie the running game to the reference at instants DERIVED from the site's longitude.
+
+    Three numbers per instant: the game's own [solar] elev=, this file's model of the same
+    system JSON, and the NOAA reference. (model, NOAA) is what --selftest already weighs, so
+    this arm's own claim is (game, model): the shipped binary must derive the sky the way the
+    data says it. Instants are never hand-found, so a re-sited pad or a moved epoch cannot
+    strand this the way a pinned sunset instant can (#1486).
+    """
+    lat, lon = float(site["lat_deg"]), float(site["lon_deg"])
+    day0 = sys_.epoch_date
+    worst_model = worst_noaa = 0.0
+    print(f"running game vs reference -- {body_name}/{site['id']} "
+          f"({fmt_lat(lat)} {fmt_lon(lon)}), "
+          f"{len(LIVE_DAYS) * len(LIVE_HOURS)} boots")
+    for d in LIVE_DAYS:
+        t0 = d * 86400.0 - sys_.epoch_sod
+        for h in LIVE_HOURS:
+            t = t0 + (h - lon / 15.0) * 3600.0
+            when = datetime(day0.year, day0.month, day0.day,
+                            tzinfo=timezone.utc) + timedelta(seconds=sys_.epoch_sod + t)
+            elev = game_solar_elev(sys_, game, body_name, site, t)
+            model = game_elevation(sys_, body_name, t, lat, lon)
+            ref = ref_elevation(ref_jd(sys_, t), lat, lon)
+            print(f"  {when:%Y-%m-%d %H:%M}  local {h:04.1f}h  game {elev:+.4f}  "
+                  f"model {model:+.4f}  NOAA {ref:+.4f}  "
+                  f"d(g,m) {elev - model:+.4f}  d(g,N) {elev - ref:+.4f}")
+            worst_model = max(worst_model, abs(elev - model))
+            worst_noaa = max(worst_noaa, abs(elev - ref))
+    print(f"  worst game-vs-model {worst_model:.4f} deg (band {LIVE_MODEL_TOL}), "
+          f"worst game-vs-NOAA {worst_noaa:.4f} deg (band {LIVE_NOAA_TOL})")
+    if worst_model > LIVE_MODEL_TOL:
+        raise SystemExit("--against-game FAILED: the running game reads a different sky "
+                         "than this file's model of the same system JSON")
+    if worst_noaa > LIVE_NOAA_TOL:
+        raise SystemExit("--against-game FAILED: the running game disagrees with the NOAA "
+                         "reference by more than --selftest's band")
+    return 0
+
+
 def print_stats(sys, body):
     b = sys.body(body)
     if b is sys.root:
@@ -591,6 +664,9 @@ def main(argv=None):
                     help="print orbital/rotation stats and exit")
     ap.add_argument("--selftest", action="store_true",
                     help="weigh Cairo's sun against NOAA at the epoch and 26 years on")
+    ap.add_argument("--against-game", metavar="PATH",
+                    help="boot this game binary at instants derived from the site's clock, "
+                         "and weigh what IT prints against this model and NOAA (#1486)")
     ap.add_argument("--astral", action="store_true",
                     help="also print astral's apparent sunrise/sunset, if installed")
     args = ap.parse_args(argv)
@@ -624,11 +700,19 @@ def main(argv=None):
             print(f"  game model {elev:+.4f} deg   NOAA reference {ref:+.4f} deg   "
                   f"difference {elev - ref:+.4f} deg")
             worst = max(worst, abs(elev - ref))
-        print("  the RUNNING game's own elevation is weighed by e2e science/1356-b")
+        print("  the RUNNING game's own elevation is weighed by --against-game (wired "
+              "into make e2e-all) and by e2e science/1356-b")
         if worst > 0.10:
             raise SystemExit("selftest FAILED: game and reference disagree by "
                              f"{worst:.4f} deg")
         return 0
+
+    if args.against_game:
+        if args.body != "Earth" or "epoch_utc" not in sys_.doc:
+            raise SystemExit("--against-game is the shipped Earth case; use the shipped "
+                             "solar_system.json")
+        return weigh_running(sys_, args.against_game, args.body,
+                             find_site(sites, args.site))
 
     if args.body == sys_.root.name:
         raise SystemExit("--body must be a planet or moon, not the star")
