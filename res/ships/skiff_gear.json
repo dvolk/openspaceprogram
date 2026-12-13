@@ -1,21 +1,289 @@
 {
   "name": "skiffgear",
   "parts": [
-    { "part": "capsule_r0.5h1.5", "id": "pod", "stage": 1 },
-    { "part": "jet_tank_r0.4h2", "id": "tank", "parent": "pod", "attach": "down", "stage": 1 },
-    { "part": "jet_r0.25h1", "id": "engine", "parent": "tank", "attach": "down", "stage": 1 },
-    { "part": "wing_r4h1.5", "id": "wing_l", "parent": "tank", "attach": "surface", "angle": 0, "z": 0.55, "stage": 1 },
-    { "part": "wing_r4h1.5", "id": "wing_r", "parent": "tank", "attach": "surface", "angle": 180, "z": 0.55, "stage": 1 },
-    { "part": "wing_r1h1", "id": "tail_l", "parent": "engine", "attach": "surface", "angle": 0, "z": 0.4, "roll": -5, "stage": 1 },
-    { "part": "wing_r1h1", "id": "tail_r", "parent": "engine", "attach": "surface", "angle": 180, "z": 0.4, "roll": 5, "stage": 1 },
-    { "part": "wing_r0.7h1", "id": "fin", "parent": "engine", "attach": "surface", "angle": 90, "z": 0.2, "stage": 1 },
-    { "part": "elevator_r0.8h0.7", "id": "elev_l", "parent": "engine", "attach": "surface", "angle": 0, "z": -0.4, "stage": 1 },
-    { "part": "elevator_r0.8h0.7", "id": "elev_r", "parent": "engine", "attach": "surface", "angle": 180, "z": -0.4, "stage": 1 },
-    { "part": "rudder_r0.6h0.8", "id": "rudder", "parent": "engine", "attach": "surface", "childNode": "srf", "point": [0.0, 0.25, -0.7], "normal": [0, 1, 0], "stage": 1 },
-    { "part": "aileron_r0.8h0.7", "id": "ail_l", "parent": "wing_l", "attach": "surface", "childNode": "srf", "point": [1.2, 0.02, -1.10], "normal": [1, 0, 0], "stage": 1 },
-    { "part": "aileron_r0.8h0.7", "id": "ail_r", "parent": "wing_r", "attach": "surface", "childNode": "srf", "point": [1.2, 0.02, -1.10], "normal": [1, 0, 0], "stage": 1 },
-    { "part": "gear_nose", "id": "nose_gear", "parent": "pod", "attach": "surface", "angle": 270, "z": 0.5, "stage": 1 },
-    { "part": "gear", "id": "main_l", "parent": "tank", "attach": "surface", "angle": 250, "z": -0.3, "stage": 1 },
-    { "part": "gear", "id": "main_r", "parent": "tank", "attach": "surface", "angle": 290, "z": -0.3, "stage": 1 }
+    {
+      "part": "capsule_r0.5h1.5",
+      "id": "pod",
+      "attach": "down",
+      "angle": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "gear_nose",
+      "id": "gear_16",
+      "parent": "pod",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        2.2985086056692694e-17,
+        -0.28274576124672357,
+        0.1
+      ],
+      "normal": [
+        1.1102230246251565e-16,
+        -0.9704167287752318,
+        0.2414360629922095
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "jet_tank_r0.4h2",
+      "id": "jet_tank_r0.4h2_3",
+      "parent": "pod",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "jet_tank_r0.4h2",
+      "id": "tank",
+      "parent": "jet_tank_r0.4h2_3",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "jet_r0.25h1",
+      "id": "engine",
+      "parent": "tank",
+      "attach": "down",
+      "parentNode": "bottom",
+      "childNode": "top",
+      "angle": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "wing_r1h1",
+      "id": "tail_l",
+      "parent": "engine",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        0.25,
+        0.0,
+        0.4
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 355.0,
+      "stage": 1
+    },
+    {
+      "part": "wing_r1h1",
+      "id": "tail_r",
+      "parent": "engine",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -0.25,
+        3.061616997868383e-17,
+        0.4
+      ],
+      "normal": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "roll": 5.0,
+      "stage": 1
+    },
+    {
+      "part": "wing_r0.7h1",
+      "id": "fin",
+      "parent": "engine",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.5308084989341915e-17,
+        0.25,
+        0.2
+      ],
+      "normal": [
+        6.123233995736766e-17,
+        1.0,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "elevator_r0.8h0.7",
+      "id": "elev_l",
+      "parent": "engine",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        0.25,
+        0.0,
+        -0.4
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "elevator_r0.8h0.7",
+      "id": "elev_r",
+      "parent": "engine",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -0.25,
+        3.061616997868383e-17,
+        -0.4
+      ],
+      "normal": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "rudder_r0.6h0.8",
+      "id": "rudder",
+      "parent": "engine",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        0.0,
+        0.25,
+        -0.7
+      ],
+      "normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "wing_r4h1.5",
+      "id": "wing_r",
+      "parent": "jet_tank_r0.4h2_3",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        -0.3989209325035431,
+        6.591949208711867e-17,
+        -0.8
+      ],
+      "normal": [
+        -1.0,
+        8.326672684688674e-17,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "aileron_r0.8h0.7",
+      "id": "ail_r",
+      "parent": "wing_r",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.2,
+        0.02,
+        -1.1
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "gear",
+      "id": "gear_15",
+      "parent": "wing_r",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        0.9684401126905442,
+        6.938893903907228e-18,
+        -0.5
+      ],
+      "normal": [
+        -4.278709670107104e-17,
+        1.0,
+        -2.94522548718155e-14
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "wing_r4h1.5",
+      "id": "wing_l",
+      "parent": "jet_tank_r0.4h2_3",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        0.39824560582905494,
+        3.469446951953614e-18,
+        -0.8
+      ],
+      "normal": [
+        1.0000000000000002,
+        1.3877787807814457e-17,
+        -6.427241881848613e-09
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "aileron_r0.8h0.7",
+      "id": "ail_l",
+      "parent": "wing_l",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.2,
+        0.02,
+        -1.1
+      ],
+      "normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roll": 0.0,
+      "stage": 1
+    },
+    {
+      "part": "gear",
+      "id": "gear_14",
+      "parent": "wing_l",
+      "attach": "surface",
+      "childNode": "srf",
+      "point": [
+        1.0132179727801869,
+        0.0,
+        -0.5
+      ],
+      "normal": [
+        7.341128533464851e-17,
+        -1.0,
+        -1.4809009491405706e-15
+      ],
+      "roll": 0.0,
+      "stage": 1
+    }
   ]
 }
