@@ -232,7 +232,7 @@ saw 1.6 m of it under one wheel while the hull rolled off a deck edge. The law i
 step on both walked stations is now -0.577 m = tan(30 deg) x 1 m, the bank's own
 slope; the same shape mid-deck (`along=+800`) says the hazard is the bank's toe
 wherever it runs, not near a threshold. Witness: `flight/1535-a`, whose probe
-calls `wheel::groundDist` rather than restating it.
+calls `wheel::strutGround` (that law plus the lean projection) rather than restating it.
 
 ## 6 · The sea
 
@@ -420,7 +420,7 @@ the palette ramp reads it.
 - `--ground-line SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M` — walk a line across one
   launch site and print both answers a wheel's ground law has: `ray=` (the
   collision world), `ana=` (the analytic surface) and `wheel=` what
-  `wheel::groundDist` hands a wheel there. Repeatable; see 5's buried-bank table.
+  `wheel::strutGround` hands a wheel there. Repeatable; see 5's buried-bank table.
 
 ## 11 · Tickets that define the frontier
 

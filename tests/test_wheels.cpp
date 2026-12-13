@@ -626,6 +626,21 @@ int main() {
         }
     }
 
+    /* ONE STRUT, TWO ANSWERS (#1535): the nearer wins, and the analytic one measures
+       along local UP while the ray runs down the strut, so it projects first -- at 60
+       deg a 1.8 m surface is 3.6 m of strut, and a raw min sinks the hull's patch. */
+    {
+        CHECK_NEAR(wheel::groundDist(2.0, 3.0), 2.0, 1e-12, "a deck over the ground holds");
+        CHECK_NEAR(wheel::groundDist(5.0, 2.0), 2.0, 1e-12, "a bank buried in it does not");
+        CHECK_NEAR(wheel::strutGround(5.0, 2.0, 1.0), 2.0, 1e-12, "up: nothing to project");
+        CHECK_NEAR(wheel::strutGround(2.0, 1.8, 0.5), 2.0, 1e-12,
+                   "leaned strut: the radial 1.8 m is 3.6 m down the strut");
+        CHECK_NEAR(wheel::strutGround(2.0, 0.5, 0.0), 2.0, 1e-12,
+                   "cos clamps at 0.2: a sideways strut cannot invent ground");
+        CHECK_NEAR(wheel::strutGround(5.0, -1.0, 1.0), 5.0, 1e-12,
+                   "a hub under the surface: the analytic answer offers nothing");
+    }
+
     printf("test_wheels: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

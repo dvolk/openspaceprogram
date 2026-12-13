@@ -196,7 +196,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "surface (ana=), the collision world's answer, the angle its normal "
                    "makes with the local up, and how far that hit stands over the "
                    "ground (ray=, tilt=, over_ground=; ray=none where nothing lay "
-                   "within 14 m of ana), plus wheel= -- what wheel::groundDist hands a "
+                   "within 14 m of ana), plus wheel= -- what wheel::strutGround hands a "
                    "strut there, the higher of the two. The last row counts ray misses "
                    "and the largest step between neighbours, so a collider outline that "
                    "steps under a wheel shows up without driving a suspension over it "

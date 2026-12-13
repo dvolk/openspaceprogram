@@ -35,6 +35,14 @@ inline double groundDist(double rayDist, double analyticDist) {
     return std::min(rayDist, analyticDist);
 }
 
+/* One strut's ground: its ray and its analytic answer, the latter projected onto
+   the strut (it measures along local UP) and refused when non-positive, i.e. a
+   hub under the surface. Why the projection lives here: #1535, docs/terrain.md. */
+inline double strutGround(double rayDist, double analyticDist, double along) {
+    const double down_strut = analyticDist / std::max(along, 0.2);
+    return down_strut > 0.0 ? groundDist(rayDist, down_strut) : rayDist;
+}
+
 /* Bump stop (#1254): travel is the END OF THE FREE STROKE; past kStopStart x travel
    a quadratic buffer ramps in (never kicks), solid by kStopMax x travel. EXPLICIT
    force held a whole substep: the band's rate must stay inside h < 2/omega. */

@@ -712,12 +712,12 @@ int groundLineProbe(System &sys, const std::string &spec) {
             ? std::acos(std::clamp(glm::dot(glm::normalize(nrm), rad), -1.0, 1.0))
               * 180.0 / std::numbers::pi
             : 0.0;
-        /* What a wheel standing at the ray's start would get: wheel.h::groundDist,
-           the law Vehicle::groundContact runs. Distances count DOWN from that
+        /* What a wheel standing at the ray's start would get: wheel.h::strutGround,
+           the same call Vehicle::groundContact makes. Distances count DOWN from that
            start, where the analytic surface sits kBand - margin below (#1535). */
         const double wheel = ray
-            ? ana + kBand - wheel::groundDist(kBand - (surf - ana),
-                                              kBand - terrainMargin())
+            ? ana + kBand - wheel::strutGround(kBand - (surf - ana),
+                                               kBand - terrainMargin(), 1.0)
             : ana;
         if(havePrev && std::fabs(wheel - prev) > std::fabs(worst)) {
             worst = wheel - prev; worstAt = (d + dprev) * 0.5;
