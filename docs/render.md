@@ -29,6 +29,11 @@ static_assert(NAMES.size() == (size_t)COUNT, "oceanShader: slots and names drift
   site keeps its meaning. Dropping one means deleting the name and the member,
   and the slots after it move by themselves. Before this, dropping one meant
   hand-renumbering every later index in every file that writes the program.
+  The caveat: a slot number only means something to the program it is written
+  into. Dropping `TerrainU::Color` moved `Anchor` from 4 to 3, which is INSIDE
+  the 4-slot `sunShader` -- a refusal became a dead-location no-op, and would
+  become a wrong colour the day #1527 gives that slot a live meaning. See the
+  star bullet in §2 before dropping anything a star draws with.
 - A list LONGER than `COUNT` is a compile error. A list SHORTER than it is not:
   the array's declared type is already `std::array<const char *, COUNT>`, so the
   gap fills with `nullptr` and `strcmp` in `uniformIndex`/`registeredAs` walks
@@ -46,14 +51,20 @@ an orbit view came out identical (same dead-slot warnings, no `GL_` errors).
 
 ### Shared shader code (#1503, 2026-12-13)
 
-`LoadShader` expands `#include "name"` line by line before the source reaches the
-driver, resolved next to the including file; an include loop is an authoring bug,
-so it asserts. Expansion is textual, so an include cannot sit above `#version`.
-One chunk exists so far -- `res/shaders/common/haze.glsl`, the #1497 haze law that
-was byte-identical in `terrainShader.fs` and `oceanShader.fs` (their comments said
-"keep in sync", which was the whole bug class). It expects `camRel`, `hazeColor`
-and `hazeParams` from whoever includes it, so the uniform declarations stay in the
-programs. #1499's skylight law is the next candidate.
+`LoadShader` expands `#include "name"` (or `<name>`) line by line before the
+source reaches the driver, resolved next to the including file. Only a line that
+BEGINS with the directive counts -- this repo's prose quotes `#include "name"` in
+comments, and an unanchored search would expand those. An include loop asserts,
+though the guard is lexical: a loop spelled with `./` or `../` never repeats the
+joined string, so a 16-deep cap backs it. Expansion is textual, so an include
+above `#version` reaches the driver and the driver refuses it. Nothing is
+include-ONCE: a diamond of chunks injects a chunk twice and the driver calls it a
+redefinition. One chunk exists so far -- `res/shaders/common/haze.glsl`, the
+#1497 haze law that was byte-identical in `terrainShader.fs` and
+`oceanShader.fs` (their comments said "keep in sync", which was the whole bug
+class). It expects `camRel`, `hazeColor` and `hazeParams` from whoever includes
+it, so the uniform declarations stay in the programs. #1499's skylight law is the
+next candidate, and it will want a second chunk shared with the sky dome.
 
 ## 2 · What is still positional, and where the traps are
 
@@ -72,10 +83,9 @@ programs. #1499's skylight law is the next candidate.
 - **A program can be drawn by a path that assumes a bigger slot map.** A star is
   a `TerrainBody`, so `TerrainBody::Draw` writes the terrain slot numbers into
   `sunShader`, which registers 4: per pass, 4 writes are out of range (CamRel,
-  HazeColor, HazeParams, SkyParams) and 3 land on dead locations (Normal,
-  LightDirection, Anchor), plus `GeoPatch::Draw` writes Anchor out of range once
-  per patch. The setter's bounds check refuses every one, so nothing breaks and
-  nothing says so. #1527.
+  HazeColor, HazeParams, SkyParams) and 3 pass the bounds check only to die on a
+  dead location (Normal, LightDirection, Anchor); `GeoPatch::Draw` adds Anchor at
+  a dead location once per patch. Nothing breaks and nothing says so. #1527.
 - **Dead slots**: `sunShader`'s `Normal`, `lightDirection`, `color` are declared
   in GLSL but unused by its `main()`, so the linker drops them and their
   locations are `GL_INVALID_INDEX` (the load-time `WARNING: ... has no uniform
@@ -95,4 +105,8 @@ grep -rn 'no uniform named' <a --gl-debug run log>   # dead slots, at load
 The setter bounds check (`shader.cpp`) silently ignores an out-of-range index and
 a `GL_INVALID_INDEX` location, so nothing reddens unless a run is watching the
 load-time warnings -- e2e's `DEFAULT_FORBID` `GL_` only bites when the case
-passes `--gl-debug`.
+passes `--gl-debug`. Two different refusals hide behind that one sentence: an
+index past the registered list, and an in-range index whose location the linker
+dropped. And the warning line names the program's VERTEX file whatever the
+stage (`reportAttribLocations` prints `shaderProgramFileName[0]`), so
+`sunShader.vs has no uniform named color` is about the program, not that file.

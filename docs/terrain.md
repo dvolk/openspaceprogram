@@ -268,8 +268,9 @@ underside shows without both faces double-blending.
   air — `AtmosphereParams::physical()` is the one gate.
 - **Distance haze** (#1497): aerial perspective on the opaque terrain and the
   mesh ocean, so distant ground melts into the sky dome instead of ending in a
-  crisp cutout. The law, duplicated in `terrainShader.fs` and `oceanShader.fs`
-  (`applyHaze` — change both): `fog = 1 - exp(-dist * beta0 * exp(-zMid/H))`,
+  crisp cutout. The law lives in `res/shaders/common/haze.glsl` (`applyHaze`),
+  `#include`d by `terrainShader.fs` and `oceanShader.fs` (#1503):
+  `fog = 1 - exp(-dist * beta0 * exp(-zMid/H))`,
   `beta0 = sea_level_density * kHazeExtinction` (constants.h; 3e-5 m²/kg puts an
   Earth-density column's 1/e fold at ~27 km), `zMid` the view path's MIDPOINT
   altitude above the sea-level datum clamped at 0 (the air is flat below the

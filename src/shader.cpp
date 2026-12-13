@@ -209,18 +209,28 @@ static std::string readShaderSource(const std::string &fileName,
             while(file.good())
                 {
                     getline(file, line);
-                    size_t at = line.find("#include \"");
-                    if(at == std::string::npos) { output.append(line + "\n"); continue; }
-                    size_t end = line.find('"', at + sizeof("#include \"") - 1);
-                    if(end == std::string::npos) { output.append(line + "\n"); continue; }
-                    std::string inc = line.substr(at + sizeof("#include \"") - 1,
-                                                 end - (at + sizeof("#include \"") - 1));
+                    // Only a line that BEGINS with the directive: this repo's prose quotes
+                    // `#include "name"` in comments, and an unanchored search expands those.
+                    size_t at = line.find_first_not_of(" \t");
+                    if(at == std::string::npos || line.compare(at, 8, "#include") != 0)
+                        { output.append(line + "\n"); continue; }
+                    size_t q = line.find_first_not_of(" \t", at + 8);
+                    char closer = (q != std::string::npos && line[q] == '"') ? '"'
+                                : (q != std::string::npos && line[q] == '<') ? '>' : 0;
+                    size_t end = closer ? line.find(closer, q + 1) : std::string::npos;
+                    if(!closer || end == std::string::npos)
+                        { output.append(line + "\n"); continue; }
+                    std::string inc = line.substr(q + 1, end - q - 1);
                     size_t slash = fileName.find_last_of('/');
                     if(slash != std::string::npos) inc = fileName.substr(0, slash) + "/" + inc;
                     assert(std::find(chain.begin(), chain.end(), inc) == chain.end()
                            && "shader #include cycle");
+                    assert(chain.size() < 16 && "shader #include nested too deep");
                     chain.push_back(fileName);
-                    output.append(readShaderSource(inc, chain));
+                    std::string chunk = readShaderSource(inc, chain);
+                    if(chunk.empty()) std::cerr << "  (included by " << fileName << ")" << std::endl;
+                    output.append(chunk);
+                    output.append(line.substr(end + 1) + "\n");
                 }
         }
     else
