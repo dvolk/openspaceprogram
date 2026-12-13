@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 605 |
+| `invariant` | a behaviour or a player route the game must keep | 606 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **722** |
+| | **total** | **723** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -36,7 +36,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1268-b-the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival.txt` | #1522 | Dead bed (#1522): this per-substep read of the 20.8 m/s arrival quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 
-## flight (295)
+## flight (296)
 
 | case | kind | pins |
 |---|---|---|
@@ -335,6 +335,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1522-a-an-air-bed-over-a-named-point-starts-over-the-ground-there.txt` | invariant | A flying bed asked at a lat/lon stands at the asked height over that point instead of being refused for the body's tallest mountain, and falls onto its gear there. |
 | `flight/1522-b-an-air-bed-inside-the-named-point-s-ground-refuses-with-its-own-number.txt` | invariant | An air bed asked below the ground at the lat/lon it named is refused at boot, and the refusal names that ground rather than the body's peaks. |
 | `flight/1522-c-the-asked-height-keys-the-arrival-sink-rate.txt` | golden | The same flying bed asked 30 m higher arrives at more than twice the sink rate and the gear still holds the hull up with stroke left over. |
+| `flight/1526-a-the-shipped-pad-deck-leans-a-degree-and-a-half.txt` | invariant | The pad deck at ksc_runway is one plane and it leans 1.3-1.65 degrees, which is what a parked hull's three wheels agree on. |
 
 ## crew (43)
 

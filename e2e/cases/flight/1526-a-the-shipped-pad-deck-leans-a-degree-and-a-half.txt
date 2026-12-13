@@ -1,0 +1,27 @@
+# A parked hull's wheels all read the SAME ground normal, so the three of them survey one
+# plane, and at a shipped pad that plane is not level. Measured 2026-12-13 with --ground-log at
+# site=ksc_runway: n = (-0.020, -0.016, 1.000) at all three gear parts for every one of 1620
+# substep rows -> 1.468 deg off vertical; the default pad reads (-0.020, -0.018, 1.000) =
+# 1.542 deg. #1526: no world file states that tilt and nothing bounded it, so a re-survey could
+# double it and the suite would say nothing.
+# Why 1.5 deg is safe to stand on: Bullet multiplies the two frictions (btManifoldResult.cpp:56),
+# hull kDefaultHullFriction 4.0 x terrain default 0.5 = 2.0, so a skin contact holds to
+# atan(2.0) = 63 deg -- which is also why the walk #1521 reported does not reproduce.
+# Bounds, stated as a squared sine because CHECKs have no trig: measured nx^2+ny^2 = 0.000656;
+# 0.00050 = sin(1.29 deg)^2, 0.00083 = sin(1.65 deg)^2, so the band is ~+/-12% of the figure.
+# The lower half is the important one: a contact that misses the deck mesh falls through to the
+# analytic surface, whose normal is exactly radial (0,0,1) -- the false flat this refuses.
+# What reddens it: re-surveying a shipped deck flatter or steeper than the band, or a parked hull
+# whose rays miss the deck. Blind to: the tilt's DIRECTION (only its size is quoted) and to tilt
+# varying across the deck, since all three wheels here sit inside one leaf.
+NAME the-shipped-pad-deck-leans-a-degree-and-a-half
+CLAIM The pad deck at ksc_runway is one plane and it leans 1.3-1.65 degrees, which is what a parked hull's three wheels agree on.
+KIND invariant
+ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --ground-log --no-paint --orbit-interval 0.5 --time-accel 1 --sim-steps 240
+EXPECT [grndlog]
+CHECK len(grndlog) >= 300
+CHECK (late := [r for r in grndlog if r["t"] > 1.0]) and len(late) >= 200
+CHECK len(set(r["uid"] for r in late)) == 3
+CHECK len(set((r["nx"], r["ny"], r["nz"]) for r in late)) == 1
+CHECK all(0.0005 < r["nx"] ** 2 + r["ny"] ** 2 < 0.00083 for r in late)
