@@ -545,6 +545,13 @@ EVA_RE = rowRE(
     # the ladder's out normal. Optional because only ladder rows print it at all.
     r"(?:\s+hangoff=([-\d.]+) m)?"
 )
+# build_start_vehicles (src/vehicle.cpp, #1518): the pad a --startship bed stands on. deck_m
+# is what that site lifts everything standing on it, so a bed bounds a height against its own
+# stand instead of the survey figure the site carries this month; "-" = an orbiting site's.
+BEDPAD_RE = rowRE(
+    r'\[bedpad\]\s+ship="([^"]*)"\s+body=(\S+)\s+site=(\S+)\s+'
+    r"deck_m=([-+\d.]+)\s+hdg_site=([-+\d.]+)\s+hdg_asked=([-+\d.]+)"
+)
 # --leg-log (#1158): one row per suspension element -- a gear wheel or a leg footpad -- and
 # where its own DRAWN contact face sits relative to the ground. gap= is that distance ("air"
 # when the contact ray misses), comp= the compression the ride height comes from, travel= the
@@ -1076,6 +1083,7 @@ ROW_PARSERS = [
     ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"),
     ("slewrefuse", SLEWREFUSE_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
+    ("bedpad", BEDPAD_RE, "out"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
@@ -2578,6 +2586,17 @@ def parse_dockwin(out):
     return rows
 
 
+def parse_bedpad(out):
+    rows = []
+    for m in BEDPAD_RE.finditer(out):
+        (ship, body, site, deck, hsite, hasked) = m.groups()
+        # Dashed means no number, not a zero one: deck_m on an orbiting site (kerbin_dock) and
+        # hdg_asked on a bed that took its site's azimuth (#1520).
+        rows.append({"ship": ship, "body": body, "site": site,
+                     "deck": num(deck), "hdg_site": num(hsite), "hdg_asked": num(hasked)})
+    return rows
+
+
 def parse_hsi(out):
     """One row per instrument tick of the HSI window's heading-and-landing half
     (#1243) -- which is drawn only while the hull has a ground building picked as its
@@ -3697,6 +3716,10 @@ def run_case(case):
     att = parse_scoped(world, parse_att)
     ascent = parse_scoped(world, parse_ascent)
     eva = parse_scoped(world, parse_eva)
+    # Fed the WHOLE run, not the post-load world: a quicksave/quickload case's bed row is
+    # printed at boot, before the load line that cuts world (1073-f), and the save it loads
+    # stands on that same pad.
+    bedpad = parse_scoped(out, parse_bedpad)
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
     forcelog = parse_scoped(world, parse_forcelog)
@@ -3754,7 +3777,7 @@ def run_case(case):
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "pad": padshadow,
-        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "leglog": leglog, "grndlog": grndlog,
+        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "maprail": maprail,
@@ -5013,6 +5036,10 @@ def self_test():
          'rcs=0 mass=97.050kg ladder=0',
          [("ladder=0", "ladder=-nan"), ("ladder=0", "ladder=abc"),
           (" ladder=0", "")]),
+        ("BEDPAD_RE", BEDPAD_RE, '[bedpad] ship="racer" body=Kerbin site=main_space_port '
+         'deck_m=8.62 hdg_site=+140.0 hdg_asked=-',
+         [("hdg_site=+140.0", "hdg_site=+abc"), (" deck_m=8.62", ""),
+          (" hdg_asked=-", "")]),
         ("GEAR_RE", GEAR_RE, '[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
          'bearing=0 refused=no_host',
          [("refused=no_host", "refused=-nan")]),

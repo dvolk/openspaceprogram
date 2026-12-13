@@ -25,12 +25,15 @@ LIMIT 20
 EXPECT [toast] Time accel: 10x
 EXPECT Rails warp refused: 'Ash' is on a ladder (warp stays 10)
 EXPECT [toast] Rails warp refused: 'Ash' is on a ladder
+EXPECT [bedpad]
 FORBID error:
 FORBID is in the atmosphere
 FORBID frozen on rails
 CHECK len(eva) >= 8
 CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva if e["t"] > 1.0)
-CHECK min(e["alt"] for e in eva if e["t"] > 1.0) > 33.0
+# Still at the hatch, measured 28.75 m above the deck this bed was built on (#1518); the
+# absolute was 33.0 on the old pad and would have reddened on the retreat.
+CHECK (lambda d: min(e["alt"] for e in eva if e["t"] > 1.0) - d > 25.0)(bedpad[0]["deck"])
 # The run went on at 10x with the pair live (measured last row t=63.2 s), so this is not a
 # refusal that quietly ended the flight.
 CHECK max(e["t"] for e in eva) > 50.0

@@ -10,6 +10,7 @@ ARGS --timeout 12 --eva-log --orbit-interval 0.5
 ARGS --sim-press 1000,0,V,3000,0,G,7000,2000,W
 EXPECT Let go: 'Ash'
 EXPECT [evalog]
+EXPECT [bedpad]
 CHECK len(eva) > 10
 # Before the let-go: hanging. After: the grip is gone for good.
 CHECK any(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva if e["t"] < 3.0)
@@ -17,8 +18,10 @@ CHECK all(e["ladder"] == 0 for e in eva if e["t"] > 4.5)
 # Landed and walking: the last rows are ground mode at deck height, and the
 # W press moves the suit horizontally (walk speed ~2.5 m/s).
 CHECK eva[-1]["mode"] == "ground"
-# bound = deck 8.62 m (cfec9a83) + ~1.4; the old 6.5 was the 5.0 m deck + margin
-CHECK eva[-1]["alt"] < 10.0
+# Standing ON the deck: measured 0.25 m above this run's [bedpad] deck (#1518), where the
+# hatch hang sits 5.6 m up. The absolutes here read deck+1.4 (10.0 on 8.62 m, 6.5 on the
+# old 5.0 m deck), which is what re-siting the pad kept reddening.
+CHECK (lambda d: -1.0 < eva[-1]["alt"] - d < 1.5)(bedpad[0]["deck"])
 CHECK (lambda es: abs(es[-1]["pos"][0] - es[0]["pos"][0]) + abs(es[-1]["pos"][1] - es[0]["pos"][1]) > 2.0)([e for e in eva if e["t"] > 7.2])
 FORBID error:
 FORBID FAILED

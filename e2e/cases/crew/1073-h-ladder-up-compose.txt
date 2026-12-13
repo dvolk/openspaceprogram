@@ -15,16 +15,18 @@ ARGS --sim-press 1000,0,V,3000,0,G,6000,0,G,7500,5000,W
 EXPECT Let go: 'Ash'
 EXPECT Grab: 'Ash'
 EXPECT [evalog]
+EXPECT [bedpad]
 CHECK len(eva) > 30
-# Bug 1: after the re-grab the suit is at the ladder BOTTOM -- it stays near
-# the deck for a full second (the stale-target teleport flew it up ~2 m).
-# bound = deck 8.62 (cfec9a83) + ~2 m, the same deck+2 the old 7.0 was on the 5.0 m deck
-CHECK all(e["mode"] == "ladder" and e["alt"] < 10.5 for e in eva if 6.3 < e["t"] < 7.4)
+# Bug 1: after the re-grab the suit is at the ladder BOTTOM -- it stays on the deck for a
+# full second (the stale-target teleport flew it up ~2 m). Measured 0.31 m above this run's
+# [bedpad] deck through that window (#1518); the old absolute was deck+2 (10.5 on 8.62 m).
+CHECK (lambda d: all(e["mode"] == "ladder" and 0.0 < e["alt"] - d < 1.5 for e in eva if 6.3 < e["t"] < 7.4))(bedpad[0]["deck"])
 # Bug 2: the climb transfers tank -> capsule (two distinct grips while climbing).
 CHECK len(set(e["ladder"] for e in eva if e["mode"] == "ladder" and e["t"] > 7.5)) == 2
-# Back at the hatch: the climb ends hanging at the top of the capsule slope.
+# Back at the hatch: the climb ends hanging at the top of the capsule slope, 3.63 m above
+# the deck where the hang sits (1073-f's band); the old deck+0 absolute (8.5) was loose.
 CHECK eva[-1]["mode"] == "ladder"
-CHECK eva[-1]["alt"] > 8.5
+CHECK (lambda d: eva[-1]["alt"] - d > 3.0)(bedpad[0]["deck"])
 CHECK abs(eva[-1]["vel"][0]) + abs(eva[-1]["vel"][1]) + abs(eva[-1]["vel"][2]) < 0.2
 FORBID error:
 FORBID FAILED

@@ -40,6 +40,7 @@ EXPECT EVA: 'Ash' out of 'heavy_asp' part 0
 # Both switches happened: out to the hull and back to the suit.
 EXPECT Active ship 1 of 2: heavy_asp
 EXPECT Active ship 2 of 2: Ash
+EXPECT [bedpad]
 FORBID error:
 FORBID frozen on rails
 FORBID RELEASED
@@ -48,10 +49,11 @@ CHECK len(eva) >= 8
 # The unfixed run prints the same field as "on-rails".
 CHECK any("Ash" in l and "LIVE" in l for l in out.splitlines() if l.startswith("[prox]   "))
 # Back on the suit it is still hanging on the same ladder part, at the hatch, not on the
-# ground and not fallen. Measured rows: alt 33.88 m and ladder=9 at every t after the
-# switch back.
+# ground and not fallen: 28.75 m above the deck [bedpad] printed for this bed (#1518), steady
+# to 0.00 m over the rows after the switch back. The absolute here read 33.88 before the pad
+# retreated 3.6 m and 37.37 after.
 CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva if e["t"] >= 6.0)
-CHECK min(e["alt"] for e in eva if e["t"] >= 6.0) > 33.0
+CHECK (lambda d: min(e["alt"] for e in eva if e["t"] >= 6.0) - d > 25.0)(bedpad[0]["deck"])
 CHECK max(e["alt"] for e in eva) - min(e["alt"] for e in eva) < 0.25
 # Still still after the round trip: the disarm a switched-away suit gets zeroes the climb
 # demand but keeps the grip, so the hang holds rather than sliding.

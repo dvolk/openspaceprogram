@@ -37,6 +37,7 @@ ARGS --eva-log --prox-log --no-paint --sim-press 1000,0,V
 LIMIT 20
 EXPECT EVA: 'Ash' out of 'heavy_asp' part 0
 EXPECT [prox]
+EXPECT [bedpad]
 FORBID error:
 FORBID RELEASED
 FORBID frozen on rails
@@ -44,11 +45,12 @@ CHECK len(eva) >= 5
 # The grip is real, not a free-fall that happens to be pointed at the hull.
 CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva if e["t"] > 1.0)
 # And it stays at the hatch. With the guard neutered this same command reads alt 28.90 m at
-# t=2.0 and 22.19 m at t=3.0 (grounded, on its own stage); the hold sits at 33.88 m through
-# the whole run, so a fall of even a metre reddens this. Measured alt values in a passing
-# run: 33.92 at t=1.0 (the grab row) and 33.88 at every row after -- so the spread over the
-# t > 1.0 rows this CHECK reads is 0.00 m, and 0.04 m over all rows.
-CHECK min(e["alt"] for e in eva if e["t"] > 1.0) > 33.0
+# t=2.0 and 22.19 m at t=3.0 (grounded, on its own stage) -- a fall of even a metre reddens
+# this. The bound is deck-relative now (#1518): the hang measures 28.75..28.80 m above the
+# deck THIS RUN printed, where its absolutes read 33.88 m before the pad's +3.6 m retreat and
+# 37.37 m after it. Spread over the t > 1.0 rows: 0.00 m, so the 3.75 m of slack below is
+# room for the pad, not for the suit.
+CHECK (lambda d: min(e["alt"] for e in eva if e["t"] > 1.0) - d > 25.0)(bedpad[0]["deck"])
 CHECK max(e["alt"] for e in eva if e["t"] > 1.0) - min(e["alt"] for e in eva if e["t"] > 1.0) < 0.25
 # Velocity, because alt alone could be read by a suit that slid down and stopped: the hang is
 # still (the servo holds it), not parked at the bottom of a slide.

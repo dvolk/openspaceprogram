@@ -1649,13 +1649,24 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
             }
         }
         Vehicle *v = place_vehicle(g, fe.ship, fe.name, hb, sc, site, fe.heading_deg);
-        if(sc->on_pad && !std::isnan(fe.heading_deg)) {
-            /* Say which heading the hull got and which one the site authors, so a bed
-               that asks stops borrowing (#1520) and a reader sees the difference. */
+        if(sc->on_pad) {
+            /* The stand this bed was built on (#1518): deck_m is what the pad lifts off the
+               ground, so a bed can bound a height against its own site rather than against the
+               survey figure the site carries this month. hdg_* says which heading the hull got. */
             const StaticBuilding *ps = site != nullptr ? site : find_launch_site(hb, "");
-            printf("Spawn '%s' on %s: hull heading %+.1f deg asked, site authors %+.1f\n",
-                   v->name.c_str(), hb->name.c_str(), fe.heading_deg,
-                   ps != nullptr ? ps->heading_deg : 0.0);
+            assert(ps != nullptr);   // place_vehicle_def refused a body with no pad already
+            char deck[24], hsite[24], hask[24];
+            if(ps->orbital) {
+                snprintf(deck, sizeof deck, "-");
+                snprintf(hsite, sizeof hsite, "-");
+            } else {
+                snprintf(deck, sizeof deck, "%.2f", ps->height_m);
+                snprintf(hsite, sizeof hsite, "%+.1f", ps->heading_deg);
+            }
+            if(std::isnan(fe.heading_deg)) { snprintf(hask, sizeof hask, "-"); }
+            else { snprintf(hask, sizeof hask, "%+.1f", fe.heading_deg); }
+            printf("[bedpad] ship=\"%s\" body=%s site=%s deck_m=%s hdg_site=%s hdg_asked=%s\n",
+                   v->name.c_str(), hb->name.c_str(), ps->id.c_str(), deck, hsite, hask);
         }
         /* The asks ride on the hull to spawn_vehicle -- see SpawnPlace. */
         v->place.lat_deg = fe.lat_deg;

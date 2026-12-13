@@ -27,12 +27,14 @@ ARGS --eva-log --prox-log --no-paint --sim-press 1000,0,V
 ARGS --ui-click 1500,"Windows/Ship List" --ui-click 3000,"Ship List/x##rm_heavy_asp"
 LIMIT 20
 EXPECT [toast] Cannot remove heavy_asp -- a kerbal is hanging on its ladder
+EXPECT [bedpad]
 FORBID error:
 FORBID Removed 'heavy_asp'
 FORBID frozen on rails
 CHECK len(eva) >= 6
 CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva if e["t"] > 1.0)
-CHECK min(e["alt"] for e in eva if e["t"] > 1.0) > 33.0
+# The refused press left the hang where it was: 28.75 m above this bed's own deck (#1518).
+CHECK (lambda d: min(e["alt"] for e in eva if e["t"] > 1.0) - d > 25.0)(bedpad[0]["deck"])
 # The hull is still there after the refused press, at the same hold point through t=9.
 CHECK max(e["t"] for e in eva) >= 9.0
 CHECK all("heavy_asp" not in l or "LIVE" in l for l in out.splitlines() if l.startswith("[prox]  "))

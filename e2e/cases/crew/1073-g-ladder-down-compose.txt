@@ -16,6 +16,7 @@ ARGS --startship ladderstack,res/ships/ladder_stack.json,Kerbin,pad
 ARGS --timeout 14 --eva-log --orbit-interval 0.25
 ARGS --sim-press 1000,0,V,3000,6000,S
 EXPECT [evalog]
+EXPECT [bedpad]
 CHECK len(eva) > 25
 # Two distinct grips during the descent: the capsule ladder, then the tank's.
 CHECK len(set(e["ladder"] for e in eva if e["mode"] == "ladder" and e["ladder"])) == 2
@@ -25,7 +26,12 @@ CHECK all(e["mode"] == "ladder" for e in eva if 1.5 < e["t"] < 5.0)
 # Grounded at the end: the bottom-end ground drop fired and the suit walks.
 CHECK eva[-1]["mode"] == "ground"
 CHECK eva[-1]["ladder"] == 0
-CHECK eva[-1]["alt"] < 6.5
+# The grounding point, not the last row: the first ground row sits 0.44 m above this run's
+# [bedpad] deck (#1518) -- onto the deck, onto your feet. Later rows drift down to 8.2 m
+# BELOW the deck as the suit wanders off the pad unasked (#1521), so the last row is not a
+# claim this case wants; the old absolute read alt < 6.5, which pinned the terrain under the
+# pad rather than the ladder's bottom end.
+CHECK (lambda g: g and 0.0 < g[0]["alt"] - bedpad[0]["deck"] < 1.5)([e for e in eva if e["mode"] == "ground"])
 # The transfer slid across the gap (no teleport): consecutive ladder rows
 # stay under 1 m -- climb is 0.375 m/row, the servo's gap slide peaks ~0.9 m;
 # a teleport would be several metres in one row.
