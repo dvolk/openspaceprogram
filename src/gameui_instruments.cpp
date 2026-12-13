@@ -997,10 +997,11 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
        a case can EXPECT a number a pilot saw. Only while the window is open and
        only under --hsi-log. at=/size= is the anchor pin (#1026); the width gate
        keeps a pre-anchor placeholder rect out of it. */
+    const double readNow = (double)g.logClockMs() * 0.001;  // ticks under --sim-steps
     if(g.args.hsi_log
-       && ImGui::GetTime() >= g.hud.hsi_next_read
+       && readNow >= g.hud.hsi_next_read
        && ImGui::GetWindowSize().x > 64.0f) {
-        g.hud.hsi_next_read = ImGui::GetTime() + kDockReadSec;
+        g.hud.hsi_next_read = readNow + kDockReadSec;
         const ImVec2 wp = ImGui::GetWindowPos();
         const ImVec2 wsz = ImGui::GetWindowSize();
         /* [hsi] row tokens, the only bridge between the picture and a case:
@@ -1196,10 +1197,11 @@ void drawUIDock(Game &g) {
            deflections. Units stay out (as in [recwin]). at=/size= pin the anchor --
            a lost `.below` anchor silently centres -- and the width gate keeps a
            pre-anchor placeholder rect out of the line. */
+        const double readAt = (double)g.logClockMs() * 0.001;  // ticks under --sim-steps
         if(g.args.dock_log
-           && ImGui::GetTime() >= g.hud.dock_next_read
+           && readAt >= g.hud.dock_next_read
            && ImGui::GetWindowSize().x > 64.0f) {
-            g.hud.dock_next_read = ImGui::GetTime() + kDockReadSec;
+            g.hud.dock_next_read = readAt + kDockReadSec;
             const ImVec2 wp = ImGui::GetWindowPos();
             const ImVec2 wsz = ImGui::GetWindowSize();
             /* The line prints what the window SAYS: a latched mate reads why=go with

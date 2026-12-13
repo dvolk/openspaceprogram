@@ -242,8 +242,8 @@ struct HudState {
        follows the mouse; pinned it stays for comparison or screenshots. */
     bool rec_pinned = false;
     double rec_pin = 0.0;
-    /* The Docking window's [dockwin] line (#1026) next speaks at this WALL time
-       (ImGui::GetTime), on the 2 Hz cadence #734 set for the part windows: a
+    /* The Docking window's [dockwin] line (#1026) next speaks on the log clock
+       (Game::logClockMs), on the 2 Hz cadence #734 set for the part windows: a
        gauge that goes quiet at 100x stops existing exactly when the hulls are
        being flown hardest. */
     double dock_next_read = 0.0;
