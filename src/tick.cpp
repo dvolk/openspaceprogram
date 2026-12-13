@@ -1210,6 +1210,9 @@ void tick(Game &g) {
                 } else {
                     snprintf(ind_txt, sizeof ind_txt, "Induced=-");
                 }
+                /* Columns are APPENDED at the end of this chain, in the order DRAG_RE reads
+                   them (e2e/run.py): that regex refuses a row carrying a column it has not
+                   met, so a missed mirror names itself in every case that walks `drag`. */
                 printf("[drag] t=%.1fs alt_asl=%.1f m rho=%.5g kg/m3 "
                        "|v|=%.2f m/s |F|=%.2f N |L|=%.2f N L_up=%.2f N Up=%.2f "
                        "|tau|=%.2f Nm "

@@ -2789,7 +2789,7 @@ def parse_ctrl(out):
     """One row per surface per --drag-log sample (see CTRL_ITEM_RE). The [ctrl]
     line has no timestamp of its own, so each row carries the t= of the [drag]
     line it printed under; a row whose t is None would mean a [ctrl] with no
-    [drag] above it, which tick.cpp cannot produce."""
+    readable [drag] line above it, which tick.cpp cannot produce."""
     rows = []
     t = None
     for line in out.splitlines():
@@ -2803,15 +2803,18 @@ def parse_ctrl(out):
                 rows.append(row)
         elif line.startswith("[drag]"):
             m = DRAG_RE.match(line)
-            if m:
-                t = float(m.group(1))
+            # A row this file refuses says nothing, so it lends no timestamp either: the
+            # rows under it keep the PREVIOUS row's t, which is a plausible wrong number
+            # rather than a missing one (#1404).
+            t = float(m.group(1)) if m else None
     return rows
 
 
 def parse_surface(out):
     """#485: one row per lifting or steering part per --drag-log sample. The
     [surface] line has no timestamp of its own either, so rows inherit the t= of
-    the [drag] line above them. It only prints when a ship's surface readout is
+    the [drag] line above them -- and a [drag] line this file refuses lends none
+    (see parse_ctrl). It only prints when a ship's surface readout is
     armed -- the flight model's SURFACE window, or --drag-log on the ship you are
     piloting -- so a case that reads it must pass --drag-log."""
     rows = []
@@ -2827,8 +2830,7 @@ def parse_surface(out):
                              "watts": float(watts) if watts else None})
         elif line.startswith("[drag]"):
             m = DRAG_RE.match(line)
-            if m:
-                t = float(m.group(1))
+            t = float(m.group(1)) if m else None
     return rows
 
 
@@ -4976,6 +4978,23 @@ def self_test():
     # that quietly lacks it. Appending one is what every new [drag] column eventually does.
     if DRAG_RE.match(good_drag_row + " NewestColumn=1.0") is not None:
         fails.append("DRAG_RE read a [drag] row carrying a column it does not know")
+    # And the shape the append law exists to prevent: the unknown column dropped BETWEEN two
+    # groups this regex already reads. Inserted there in tick.cpp it drops every row, which
+    # is what makes a missed mirror a named red rather than a CHECK over a shorter list.
+    probe_drag_row = good_drag_row.replace("A=19.0 m2", "Probe=1.0 m A=19.0 m2", 1)
+    if DRAG_RE.match(probe_drag_row) is not None:
+        fails.append("DRAG_RE read a [drag] row with an unknown column inserted mid-chain")
+    # A row that refuses says nothing, so it also lends no t= to the [ctrl]/[surface] rows
+    # stacked under it. The alternative was the PREVIOUS row's timestamp: a plausible number
+    # on rows whose own line the parser never read (#1404).
+    lend = parse_ctrl(good_drag_row + "\n[ctrl] elev[0](pitch)=+0.00deg\n"
+                      + probe_drag_row + "\n[ctrl] elev[0](pitch)=+1.00deg\n")
+    lend_sfc = parse_surface(good_drag_row + "\n[surface] wing a=+2.0 q=100.0\n"
+                             + probe_drag_row + "\n[surface] wing a=-1.0 q=90.0\n")
+    if len(lend) != 2 or lend[0]["t"] != 1.0 or lend[1]["t"] is not None \
+            or len(lend_sfc) != 2 or lend_sfc[0]["t"] != 1.0 or lend_sfc[1]["t"] is not None:
+        fails.append("a refused [drag] row still lent its t= to the rows below it (%r %r)"
+                     % (lend, lend_sfc))
     # "Consume the row" rather than "leave no Key= behind", pinned on the two shapes where
     # those rules differ: prose after the last field, and a unit drift on the LAST field --
     # the plausible printer bug in this neighbourhood.
