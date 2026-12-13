@@ -659,9 +659,10 @@ int groundLineProbe(System &sys, const std::string &spec) {
         p = (*e == ',') ? e + 1 : e;
     }
     const double along = v[0], az = v[1], len = v[2], step = v[3];
-    if(!(step >= 0.05 && step <= 100.0 && len >= 0.0 && len <= 10000.0)) {
-        printf("error: --ground-line wants LEN_M in [0, 10000] and STEP_M in"
-               " [0.05, 100]\n");
+    if(!(std::fabs(along) <= 10000.0 && step >= 0.05 && step <= 100.0
+         && len >= 0.0 && len <= 10000.0)) {
+        printf("error: --ground-line wants ALONG_M and LEN_M in [-10000, 10000]"
+               " and STEP_M in [0.05, 100]\n");
         return 1;
     }
     TerrainBody *hb = nullptr;
