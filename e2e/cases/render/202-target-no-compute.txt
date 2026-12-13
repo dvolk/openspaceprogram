@@ -7,7 +7,7 @@
 # with a burn arrow on the HUD.
 #
 # The click is the point: --map-plane 3 alone would pass with the checkbox never
-# touched. Unchecking at 1.8 s and still seeing a tgt [mapdump] row at 7 s is
+# touched. Unchecking at 3.2 s and still seeing a tgt [mapdump] row at 7 s is
 # what says the plane survives the loss of a plan.
 NAME target-no-compute
 CLAIM Compute transfer off silences the solve but keeps the target's plane.
@@ -16,13 +16,14 @@ ARGS --time-accel 1 --timeout 9 --startship racer,res/ships/racer.json,Kerbin,in
 ARGS --transfer-target Minmus --map-plane 3
 ARGS --xfer-log --orbit-log --map-dump 7000 --orbit-interval 1
 ARGS --ui-click 1200,"Windows/Target"
-ARGS --ui-click 1800,"Target/Compute transfer"
+ARGS --ui-click 3200,"Target/Compute transfer"
 EXPECT [xferlog]
 EXPECT [mapdump]
 FORBID FAILED
 FORBID error:
 # Planning was on first, so there IS something to switch off -- otherwise the
-# quiet tail below would prove nothing.
+# quiet tail below would prove nothing. The click sits 3.2 s in because a pinned
+# run prints one solve per --orbit-interval, exactly, so two of them need 2 s.
 CHECK len(xfer) >= 2
 CHECK min(x["t"] for x in xfer) < 1.5
 CHECK all(x["target"] == "Minmus" for x in xfer)
