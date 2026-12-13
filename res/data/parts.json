@@ -1799,7 +1799,7 @@
     {
       "name": "gear_nose",
       "type": "gear",
-      "display_name": "Landing Gear (0.7m)",
+      "display_name": "Nose Gear (0.7m, steers)",
       "mesh": "meshes/gear.obj",
       "texture": "textures/gear.png",
       "mass": 30.0,

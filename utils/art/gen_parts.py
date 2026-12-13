@@ -1040,6 +1040,10 @@ def display_name_for(name, ptype, radius, height):
     if name == "rcs_box":
         # the count comes from the authored bells, so the label cannot rot
         return "RCS box (%d-dir)" % len(EXTRA_FIELDS[name]["rcs_nozzle_dirs"])
+    if name == "gear_nose":
+        # same mesh as the fixed main gear; the steer is the whole difference, so
+        # the label says it -- two rows both reading "Landing Gear" hid it (#1550)
+        return "Nose Gear (%sm, steers)" % clean(radius * 2.0)
     if ptype == "adapter":
         m = re.match(r"adapter_r(.*)to(.*)$", name)
         if m:

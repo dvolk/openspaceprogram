@@ -5909,10 +5909,9 @@ void Vehicle::applyGroundForces(double h, double logAt) {
         // plane at rotation. Only wheel_steer wheels turn; the mains roll straight.
         if(d.wheel_steer > 0.0) {
             const double taper = std::clamp(1.0 - glm::length(vRel) / 35.0, 0.0, 1.0);
-            // +stick[2] is yaw right; rotAbout(up, +a, nose) turns the nose toward
-            // up x nose = right, the same way the yaw torque does, so wheel and
-            // rudder agree instead of scrubbing against each other.
-            const double steer = stick[2] * glm::radians(d.wheel_steer) * taper;
+            // Steer about the yaw torque's own axis (key[2] = -up in applyRotationForce),
+            // not +n: +n turned the nose opposite to the rudder and scrubbed the tire.
+            const double steer = -stick[2] * glm::radians(d.wheel_steer) * taper;
             f = rotAbout(n, steer, f);
         }
         const glm::dvec3 rel = hit - com;

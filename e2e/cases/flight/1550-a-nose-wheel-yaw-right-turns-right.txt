@@ -1,0 +1,17 @@
+# Nose-wheel steering sign (#1550): yaw right (D) must turn the nose RIGHT on the ground, the
+# same sense as the rudder (which yaws D->right in flight). The wheel steers about the yaw
+# torque's own axis (key[2] = -up in applyRotationForce); steering about +n reversed it and
+# scrubbed the tire against the rudder. Bed: Kerbin ksc_runway on the equator -- the wind runs
+# along the deck, so there is no crosswind weathervane to confound the sign (no-input heading
+# delta 0.00 deg). Measured: D turns +2.76 deg over 2-6.7 s; before the fix D read -2.76 (left).
+# The 271.5 floor is 1.5 deg of right turn (half the measured 2.76): a reversed wheel reddens
+# here, and so does a dead wheel that turns nothing. Mirror: 1550-b (yaw left).
+NAME nose-wheel-yaw-right-turns-right
+CLAIM Yaw right (D) on the ground turns the spaceplane's nose right, the same sense as the rudder, on a calm equatorial runway with no weathervane.
+KIND golden
+ARGS --timeout 9 --info-log --startship test,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway --sim-press 1000,0,O,2000,4000,D
+FORBID error:
+# Before the yaw key lands the hull sits at the deck's heading (~270 deg), not drifting.
+CHECK all(abs(s["hdg"] - 270.0) < 0.5 for s in surf if 1.2 < s["t"] < 2.0)
+# Yaw right turns the nose right: heading climbs past 271.5 (>= 1.5 deg of right turn).
+CHECK all(s["hdg"] > 271.5 for s in surf if s["t"] > 6.0)

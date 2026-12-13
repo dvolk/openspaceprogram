@@ -1,0 +1,13 @@
+# Nose-wheel steering sign, mirror of 1550-a (#1550): yaw left (A) must turn the nose LEFT on
+# the ground, matching the rudder. Same calm equatorial bed (Kerbin ksc_runway, wind along the
+# deck, no weathervane). Measured: A turns -2.77 deg over 2-6.7 s; before the fix A read +2.77
+# (right). The 268.5 ceiling is 1.5 deg of left turn: a reversed wheel reddens here, and so does
+# a dead wheel. The pair pins both senses so a sign flip cannot hide in one direction alone.
+NAME nose-wheel-yaw-left-turns-left
+CLAIM Yaw left (A) on the ground turns the spaceplane's nose left, the same sense as the rudder, on a calm equatorial runway with no weathervane.
+KIND golden
+ARGS --timeout 9 --info-log --startship test,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway --sim-press 1000,0,O,2000,4000,A
+FORBID error:
+CHECK all(abs(s["hdg"] - 270.0) < 0.5 for s in surf if 1.2 < s["t"] < 2.0)
+# Yaw left turns the nose left: heading falls below 268.5 (>= 1.5 deg of left turn).
+CHECK all(s["hdg"] < 268.5 for s in surf if s["t"] > 6.0)
