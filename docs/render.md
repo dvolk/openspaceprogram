@@ -62,14 +62,15 @@ an orbit view came out identical (same dead-slot warnings, no `GL_` errors).
   a `TerrainBody`, so `TerrainBody::Draw` writes the terrain slot numbers into
   `sunShader`, which registers 4: per pass, 4 writes are out of range (CamRel,
   HazeColor, HazeParams, SkyParams) and 3 land on dead locations (Normal,
-  LightDirection, Color), plus `GeoPatch::Draw` writes Anchor out of range once
+  LightDirection, Anchor), plus `GeoPatch::Draw` writes Anchor out of range once
   per patch. The setter's bounds check refuses every one, so nothing breaks and
   nothing says so. #1527.
-- **Dead slots**: `terrainShader.color` and `sunShader`'s `Normal`,
-  `lightDirection`, `color` are declared in GLSL but unused by `main()`, so the
-  linker drops them and their locations are `GL_INVALID_INDEX` (the load-time
-  `WARNING: ... has no uniform named ...` lines). Removing one is now a
-  two-line edit rather than a renumbering, which is what #1527/#1528 want.
+- **Dead slots**: `sunShader`'s `Normal`, `lightDirection`, `color` are declared
+  in GLSL but unused by its `main()`, so the linker drops them and their
+  locations are `GL_INVALID_INDEX` (the load-time `WARNING: ... has no uniform
+  named ...` lines). `terrainShader.color` was the fourth and is gone (#1528):
+  dropping it was two lines of C++, one line of GLSL, and the slots after it
+  moved by themselves -- which is the edit #1505 bought.
 - **PostFX builds its list at runtime** from `FX_DEFS` and uses name-based
   setters, so it is deliberately outside the enum scheme.
 

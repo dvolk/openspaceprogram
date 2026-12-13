@@ -626,7 +626,6 @@ struct TerrainBody {
         shader->Bind();
         shader->setUniform_mat4(TerrainU::Normal, glm::mat4(transform));
         shader->setUniform_vec3(TerrainU::LightDirection, sunlightVec);
-        shader->setUniform_vec4(TerrainU::Color, glm::vec4(0.8, 0.8, 0.8, 1.0));
         shader->setUniform_vec3(TerrainU::CamRel,
             glm::vec3(camera->GetPos() - glm::dvec3(transform[3])));
         shader->setUniform_vec3(TerrainU::HazeColor, surface.atmosphere.color);

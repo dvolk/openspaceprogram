@@ -11,7 +11,6 @@ out vec4 fragColor;
 uniform sampler2D detailTex;
 uniform mat4 Normal;   // body-to-world (shared with vertex shader)
 uniform vec3 lightDirection;
-uniform vec4 color;
 uniform vec3 camRel;       // camera relative to body centre (small numbers)
 uniform vec3 hazeColor;    // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;   // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
