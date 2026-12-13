@@ -20,10 +20,12 @@ FORBID error:
 CHECK len(att) >= 10
 CHECK len(slew) >= 10
 CHECK max(s["E"] for s in slew if 4.3 < s["t"] < 5.5) > 0.02
-# THE HOLD: measured mean 0.0230-0.0264, peak 0.0463-0.0800; mean is the tight pin, peak the
-# loose one -- a hull that never recovered sits near the 0.35 rad the tap put there, 3.5x over.
-CHECK max(s["E"] for s in slew if 6.0 < s["t"] < 8.8) < 0.10
-CHECK sum(s["E"] for s in slew if 6.0 < s["t"] < 8.8) / len([s for s in slew if 6.0 < s["t"] < 8.8]) < 0.04
+# THE HOLD, measured in the second before the release rather than on a fixed clock window: the press
+# is wall-clock (#1483), so the tap's phase moves -- the old 6.0..8.8 s window read peak 0.057..0.138
+# and mean 0.0298..0.0376 over four boots (the 0.10 ceiling reddened at --jobs 3, the 0.04 mean next).
+# Keyed to the first alpha=0 row the same boots read max 0.0310..0.0359: the window moved, not the hold.
+CHECK (lambda w: len(w) >= 6 and max(w) < 0.10)([s["E"] for s in slew if (lambda c: c - 1.0 < s["t"] < c - 0.15)(min(r["t"] for r in slew if r["alpha"] == 0.0))])
+CHECK (lambda w: len(w) >= 6 and sum(w) / len(w) < 0.04)([s["E"] for s in slew if (lambda c: c - 1.0 < s["t"] < c - 0.15)(min(r["t"] for r in slew if r["alpha"] == 0.0))])
 # ENGINE OFF, NO STEERING: cutoff = first alpha=0 row (8.700-9.217 s over 74 runs), window 0.2 s after.
 # "Nothing steers" = the RATE, |w| moving <=1e-4 rad/s (print resolution, 10x slack); E not assertable past cutoff.
 CHECK min(s["t"] for s in slew if s["alpha"] == 0.0) > 8.6
