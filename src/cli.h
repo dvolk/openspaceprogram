@@ -56,6 +56,9 @@ struct GameArgs {
     bool allow_part_geom_drift = false;
 
     std::string radial_test;
+    /* --ground-line (#1535): SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M. Print the ground a
+       wheel would answer along a line across one launch site, then leave. */
+    std::string ground_line;
     std::string autopilot;  // engage a slew mode at startup
     /* Fly the active ship to a circular orbit: "ALT[,INC]", metres and degrees.
        The ascent autopilot -- aim, throttle and cutoff through the same command

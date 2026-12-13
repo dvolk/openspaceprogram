@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <numbers>
 #include <stdexcept>
@@ -634,4 +635,92 @@ StaticBuilding *find_launch_site(TerrainBody *body, const std::string &siteId) {
     /* A named site that is missing, or is a building that is not a pad, is a
        config error rather than a request for the default. */
     return siteId.empty() ? first : nullptr;
+}
+
+/* --ground-line: both halves of Vehicle::groundContact, walked along a line instead of
+   driven through a suspension. `ray=` is the collision world (a deck's hull, or
+   nothing), `ana=` the analytic fall-through; they hand off at a collider outline. */
+int groundLineProbe(System &sys, const std::string &spec) {
+    // SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M -- ALONG from where #1533 spawns a hull.
+    const size_t c = spec.find(',');
+    const std::string id = c == std::string::npos ? spec : spec.substr(0, c);
+    double v[4] = {0.0, 0.0, 0.0, 0.0};
+    const char *p = c == std::string::npos ? "" : spec.c_str() + c + 1;
+    for(int i = 0; i < 4; i++) {
+        char *e = nullptr;
+        v[i] = std::strtod(p, &e);
+        if(e == p || !std::isfinite(v[i])) {
+            printf("error: --ground-line wants SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M;"
+                   " field %d of '%s'\n", i + 2, spec.c_str());
+            return 1;
+        }
+        p = (*e == ',') ? e + 1 : e;
+    }
+    const double along = v[0], az = v[1], len = v[2], step = v[3];
+    if(!(step >= 0.05 && step <= 100.0 && len >= 0.0 && len <= 10000.0)) {
+        printf("error: --ground-line wants LEN_M in [0, 10000] and STEP_M in"
+               " [0.05, 100]\n");
+        return 1;
+    }
+    TerrainBody *hb = nullptr;
+    StaticBuilding *site = nullptr;
+    for(TerrainBody *b : sys.bodies) {
+        if((site = find_launch_site(b, id)) != nullptr) { hb = b; break; }
+    }
+    if(site == nullptr) {
+        printf("error: --ground-line has no VAB_LAUNCH_PAD named '%s' in this system\n",
+               id.c_str());
+        return 1;
+    }
+    if(site->driven()) {
+        printf("error: --ground-line site '%s' is orbital or airborne: no deck to walk\n",
+               id.c_str());
+        return 1;
+    }
+    const glm::dvec3 start = site->spawnOrigin() + site->poseOrient[0] * along;
+    /* One step before any ray: a pad's broadphase proxy is built from the transform it
+       was ADDED with (#850), so a freshly placed deck is invisible to rays until the
+       world has ticked once. This run exits after the sweep, so the step costs nothing. */
+    physics_tick(0.001f);
+    const glm::dvec3 up = glm::normalize(start);
+    const glm::dvec3 east = equirectEast(up);
+    const glm::dvec3 north = equirectNorth(up, east);
+    // Compass azimuth, the same reading bedNoseDir takes (#1520).
+    glm::dvec3 dir = north * std::cos(glm::radians(az)) + east * std::sin(glm::radians(az));
+    dir -= up * glm::dot(dir, up);
+    dir = glm::normalize(dir);
+    const double sea = hb->seaLevelRadius();
+    printf("[gline] site=%s body=%s along=%+.1f az=%.1f len=%.1f step=%.2f"
+           " height_m=%.2f length_m=%.0f\n", id.c_str(), hb->name.c_str(), along, az,
+           len, step, site->height_m, site->length_m);
+    double prev = 0.0, worst = 0.0, worstAt = 0.0, dprev = 0.0;
+    int misses = 0;
+    bool havePrev = false;
+    for(double d = 0.0; d <= len + 1e-9; d += step) {
+        const glm::dvec3 rad = glm::normalize(start + dir * d);
+        const double ana = (double)hb->GetTerrainHeight(glm::vec3(rad)) - sea;
+        // 14 m of band: the deck stands up to ~5 m over its ground and its banks
+        // reach 6 m down, so this covers every surface a wheel can meet here.
+        glm::dvec3 hit, nrm;
+        if(!groundRay(rad * (sea + ana + 14.0), rad * (sea + ana - 14.0), hit, nrm,
+                      nullptr)) {
+            misses++;
+            havePrev = false;
+            printf("[gline] d=%+8.2f ana=%+8.3f ray=none\n", d, ana);
+            continue;
+        }
+        const double r = glm::length(hit) - sea;
+        const double tilt = std::acos(std::clamp(glm::dot(glm::normalize(nrm), rad),
+                                                 -1.0, 1.0))
+                          * 180.0 / std::numbers::pi;
+        if(havePrev && std::fabs(r - prev) > std::fabs(worst)) {
+            worst = r - prev; worstAt = (d + dprev) * 0.5;
+        }
+        prev = r; dprev = d; havePrev = true;
+        printf("[gline] d=%+8.2f ana=%+8.3f ray=%+8.3f over_ground=%+7.3f tilt=%5.1f\n",
+               d, ana, r, r - ana, tilt);
+    }
+    printf("[gline] site=%s az=%.1f along=%+.1f misses=%d maxstep=%+.3f at=%+.2f\n",
+           id.c_str(), az, along, misses, worst, worstAt);
+    return 0;
 }

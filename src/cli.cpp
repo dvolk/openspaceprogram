@@ -187,6 +187,19 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "parallel | stacked | stacks | parstacks")
         ->check(CLI::IsMember({"parallel", "stacked", "stacks",
                                "parstacks"}));
+    app.add_option("--ground-line", args.ground_line,
+                   "Walk a line across one launch site and print the ground a wheel "
+                   "would answer, then leave: SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M. The "
+                   "line starts where a hull SPAWNS (10% along a runway since #1533), "
+                   "steps ALONG_M more along the deck's long axis, then runs LEN_M at "
+                   "a compass AZ (0 = north). Each [gline] row gives the analytic "
+                   "surface (ana=), the collision world's answer and its tilt off "
+                   "vertical (ray=, none where nothing was hit) and how far that hit "
+                   "stands over the ground (over_ground=) -- the deck a hull stands on "
+                   "until the deck ends. The last row counts ray misses and the "
+                   "largest step between neighbours, so a collider outline that steps "
+                   "under a wheel shows up without driving a suspension over it "
+                   "(#1535). STEP_M 0.05..100, LEN_M 0..10000.");
     app.add_option("--sas-policy", args.sas_policy,
                    "Who gets an axis when the pilot's stick and a latched autopilot "
                    "law both ask for it: axis (default: a held key owns its axis and "

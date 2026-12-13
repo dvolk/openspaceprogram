@@ -154,3 +154,7 @@ void place_world_buildings(System &sys, const BuildingsCatalog &cat,
 /* The body's launch site for `siteId`: that pad, if it carries one flagged
    "VAB_LAUNCH_PAD", else nullptr. An empty `siteId` asks for the default. */
 StaticBuilding *find_launch_site(TerrainBody *body, const std::string &siteId);
+
+/* --ground-line (#1535): walk a line across one site and print both ground answers a
+   wheel gets, then leave. Returns the process exit code. */
+int groundLineProbe(System &sys, const std::string &spec);

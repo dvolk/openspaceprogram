@@ -1095,6 +1095,12 @@ int main(int argc, char **argv)
         if(args.aero_sweep) {
             return runAeroSweep(game, args);
         }
+        /* --ground-line walks a site's two ground answers and leaves. It runs HERE, not
+           with the other one-shot exits, because it reads the collision world as a
+           wheel's ray finds it: placed buildings, settled ships, loaded terrain. */
+        if(!args.ground_line.empty()) {
+            return groundLineProbe(sys, args.ground_line);
+        }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
            Engages through Command, the same door a click or Z/B uses, so it gets
            the same latch semantics (#424). The ship is fresh, so a toggle engages. */
