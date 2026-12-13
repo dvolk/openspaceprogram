@@ -20,6 +20,7 @@
 NAME surfmap-marks-a-strip-differently-from-a-pad
 CLAIM Every Surface Map mark says which kind of ground it is: six runways, five pads.
 KIND golden
+WORLD live
 ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --timeout 8 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"

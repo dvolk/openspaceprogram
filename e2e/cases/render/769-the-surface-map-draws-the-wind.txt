@@ -57,6 +57,7 @@
 NAME the-surface-map-draws-the-wind
 CLAIM --surfmap-map wind paints the air's speed and direction over the ground: Earth prints the speeds it actually drew between the ends its file states, the Moon refuses for want of air, Pluto refuses because its authored air has no wind rows, and the cursor reads the number under it.
 KIND invariant
+WORLD live
 ARGS --width 1600 --height 900 --timeout 13 --system res/systems/solar_system.json
 ARGS --startship v,res/ships/skiff_trim.json,Earth,pad
 ARGS --surfmap-log --surfmap-n 128 --surfmap-map wind --surfmap-body Earth

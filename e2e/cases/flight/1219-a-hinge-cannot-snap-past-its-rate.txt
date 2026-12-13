@@ -8,6 +8,7 @@
 NAME hinge-cannot-snap-past-its-rate
 CLAIM Every control surface moves at or under its authored hinge rate, and its travel stop is still reachable -- the [ctrl] row's maxrate= witness never exceeds the shipped 600 deg/s default.
 KIND invariant
+WORLD live
 ARGS --startship sp,res/ships/spaceplane.json,Kerbin,flying-cruise,speed=120
 ARGS --drag-log --sim-steps 900 --no-paint
 ARGS --sim-press 2000,4000,S

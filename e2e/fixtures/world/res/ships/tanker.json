@@ -1,0 +1,14 @@
+{
+  "name": "tanker",
+  "testship": true,
+  "controller": "capsule_1",
+  "parts": [
+    { "part": "capsule", "id": "capsule_1" },
+    { "part": "tank_r1.5h3", "id": "tank_r1.5h3_1", "parent": "capsule_1" },
+    { "part": "engine", "id": "engine_1", "parent": "tank_r1.5h3_1" },
+    { "part": "tank_r1.5h3", "id": "tank_r1.5h3_2", "attach": "surface", "parent": "tank_r1.5h3_1", "angle": 0   },
+    { "part": "tank_r1.5h3", "id": "tank_r1.5h3_3", "attach": "surface", "parent": "tank_r1.5h3_1", "angle": 90  },
+    { "part": "tank_r1.5h3", "id": "tank_r1.5h3_4", "attach": "surface", "parent": "tank_r1.5h3_1", "angle": 180 },
+    { "part": "tank_r1.5h3", "id": "tank_r1.5h3_5", "attach": "surface", "parent": "tank_r1.5h3_1", "angle": 270 }
+  ]
+}

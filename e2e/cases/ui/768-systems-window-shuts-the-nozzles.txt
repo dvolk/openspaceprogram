@@ -49,6 +49,7 @@
 NAME systems-window-shuts-the-nozzles
 CLAIM The Systems window's Thrust vectoring checkbox drops the live gimballed rating in --steering-log from 108843 N m to 0 while the window keeps printing 108843 N m beside the now-off switch, and says nothing about the engines being gone.
 KIND golden
+WORLD live
 ARGS --width 1600 --height 900 --timeout 12 --steering-log --mass-log
 ARGS --startship power_test,res/ships/power_test.json,Kerbin,rot-orbit
 ARGS --ui-click 2000,"Windows/Systems"

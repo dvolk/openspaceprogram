@@ -1,0 +1,8 @@
+{
+  "name": "two_hulls",
+  "testship": true,
+  "parts": [
+    { "part": "liftbody_4m", "id": "big", "stage": 1 },
+    { "part": "liftbody_2m", "id": "small", "parent": "big", "attach": "down", "stage": 1 }
+  ]
+}

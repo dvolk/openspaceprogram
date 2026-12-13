@@ -13,6 +13,7 @@
 NAME fleet-report-checks-the-order-of-every-shipped-hull
 CLAIM --fleet-report runs the staging checker and the auto-stager over every hull and reports both verdicts.
 KIND invariant
+WORLD live
 ARGS --fleet-report
 LIMIT 60
 EXPECT === fleet report:

@@ -1,6 +1,7 @@
 NAME 830-the-dossier-carries-the-lag-beside-the-swing-it-modifies
 CLAIM A world the shipped catalogue gives a ground phase lag says so in the same block as the swing it bends -- the knob in radians of phase, how far past its sun its hottest ground can sit, and the measured solar day that converts the two -- while the swing itself stays the law's two ends, so the identity that ties those ends still closes, AND the block prints what the lag leaves: an equator-at-equinox pair strictly inside the law's ends and narrowing as the knob grows.
 KIND invariant
+WORLD live
 ARGS --timeout 14 --time-accel 100 --system res/systems/ksp_system.json --atlas-dump 4000
 ARGS --surfmap-log --surfmap-n 128 --surfmap-body Dres --surfmap-map temperature
 ARGS --sim-press 3000,0,M,7000,0,M,11000,0,M

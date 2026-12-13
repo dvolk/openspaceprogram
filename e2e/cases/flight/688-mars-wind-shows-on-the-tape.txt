@@ -20,6 +20,7 @@
 NAME mars-wind-shows-on-the-tape
 CLAIM Mars's datum wind row is carried all the way to the bed at 6 km: a hull trimmed at 196.3 m/s of airspeed in 0.8 Pa of moving air tracks 205.7 m/s over the ground and runs east off lon 0, even though the wind barely pushes.
 KIND golden
+WORLD live
 ARGS --timeout 2 --info-log --system res/systems/solar_system.json --startship v,res/ships/skiff_trim.json,Mars,flying-trim,lat=0,lon=0
 FORBID error:
 FORBID atmosphere.wind

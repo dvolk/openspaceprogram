@@ -1,6 +1,7 @@
 NAME 840-a-lagged-summit-prices-the-forcing-its-own-world-wears
 CLAIM On a world that authors both a phase lag and a height term, the atlas's summit row is the temperature pair that world's sea-level equator actually wears at that epoch, moved down by the lapse -- not the law's two ends moved down, which on AltoFrio read 97.2 to 319.9 K against a Surface Map painting 99.19 to 316.53: a summit colder than the coldest pixel and hotter than the hottest one.
 KIND invariant
+WORLD live
 # #840. AltoFrio (res/systems/lag_playground.json) authors lag_tau 1.0 AND an air that lapses, so
 # it is the only world in the tree that has both knobs -- and in the shipped catalogue that is no
 # world at all: none of ksp_system.json's seven lagged bodies authors a lapsing column, so Dres,

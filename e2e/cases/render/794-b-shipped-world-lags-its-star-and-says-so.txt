@@ -1,6 +1,7 @@
 NAME 794-b-shipped-world-lags-its-star-and-says-so
 CLAIM A world the shipped catalogue now gives a phase lag paints its hottest ground a fifth of a day after noon, its picture stops reaching the hot end of its own law, and the sphere still radiates exactly what the star delivers.
 KIND invariant
+WORLD live
 ARGS --timeout 14 --time-accel 100 --system res/systems/ksp_system.json
 ARGS --surfmap-log --surfmap-n 256 --surfmap-body Dres --surfmap-map temperature
 ARGS --sim-press 3000,0,M,7000,0,M,11000,0,M

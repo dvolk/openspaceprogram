@@ -1,0 +1,92 @@
+{
+  "home": "Eerbon",
+  "soi_law": "patched_conic",
+  "epoch_year": 1,
+  "skybox": "res/skybox/v1",
+  "world_buildings_files": [
+    "res/data/old_launch_sites.json"
+  ],
+  "bodies": [
+    {
+      "name": "Sun",
+      "type": "star",
+      "radius": 261600000,
+      "mass": 1.757e+28,
+      "seed": 0,
+      "has_sea": false,
+      "inertial": {
+        "soi": 1e+18,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "orb_ang_speed": 0.0
+      },
+      "transfer_dv": 0.0,
+      "science_mult": 2.0,
+      "surface": {
+        "temperature": 2838.1
+      }
+    },
+    {
+      "name": "Eerbon",
+      "type": "planet",
+      "orbits": "Sun",
+      "radius": 600000,
+      "mass": 5.2915793e+22,
+      "seed": 0,
+      "has_sea": true,
+      "surface": {
+        "atmosphere": {
+          "color": [
+            0.3,
+            0.5,
+            1.0
+          ],
+          "thickness": 15000,
+          "power": 4.0,
+          "intensity": 0.7
+        }
+      },
+      "inertial": {
+        "pos": [
+          0,
+          0,
+          -13599840260
+        ],
+        "orb_ang_speed": 6.82691865708223e-07
+      },
+      "rotating": {
+        "rot_ang_speed": 0.0002915709030370688,
+        "axial_tilt": 0.40840704496667307
+      },
+      "transfer_dv": 0.0,
+      "science_mult": 1.0
+    },
+    {
+      "name": "Moon",
+      "type": "moon",
+      "orbits": "Eerbon",
+      "radius": 200000,
+      "mass": 9.7600236e+20,
+      "seed": 0,
+      "has_sea": false,
+      "inertial": {
+        "pos": [
+          -12000000,
+          0,
+          0
+        ],
+        "orb_ang_speed": 4.520797578987212e-05,
+        "orb_incl": 0.0890117918517108
+      },
+      "rotating": {
+        "rot_ang_speed": 4.5207852185832584e-05,
+        "axial_tilt": 0.11693705988362008
+      },
+      "transfer_dv": 1297.3,
+      "science_mult": 3.0
+    }
+  ]
+}

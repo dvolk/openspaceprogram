@@ -24,6 +24,7 @@
 NAME air-composition-dossier
 CLAIM A body's dossier names the gases its air is made of, biggest first, and prints the share of that air a turbine can burn.
 KIND invariant
+WORLD live
 ARGS --system res/systems/solar_system.json --timeout 6 --atlas-dump 4000
 FORBID error:
 # Earth authors dry air (utils/make_solar_system.py's DRY_AIR): N2 78.084, O2 20.946, Ar

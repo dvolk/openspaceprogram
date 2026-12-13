@@ -678,6 +678,10 @@ $(TESTDIR)/test_groundtemp: $(TESTDIR)/obj/test_groundtemp.o
 $(TESTDIR)/test_fmt: $(TESTDIR)/obj/test_fmt.o
 	$(CXX) -o $@ $^
 
+# Header-only resdir overlay pins (#1542); no src objects needed.
+$(TESTDIR)/test_resdir: $(TESTDIR)/obj/test_resdir.o
+	$(CXX) -o $@ $^
+
 $(TESTDIR)/test_orbit: $(TESTDIR)/obj/test_orbit.o
 	$(CXX) -o $@ $^
 
@@ -758,7 +762,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_flightlog test_losses test_hsi test_science test_bodylimits \
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
-        test_pick test_settings test_keys test_cli test_fmt test_recorder test_retrograde test_skybox \
+        test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
         test_belts test_railangles test_scenarios test_buildings test_orient test_hooks
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo

@@ -1,6 +1,7 @@
 NAME hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart
 CLAIM A hull flying toward Frankfurt from Heathrow gets an HSI card whose place mark rides the top index while its course line sits 96 deg away 653 km out, and whose ground track is read in the hull's own plane, so the dot sits beside the mark rather than degrees off it.
 KIND invariant
+WORLD live
 # #1291: Heathrow->Frankfurt at lat 51 -- the HSI's two marks sit 96 deg apart (strip LINE
 # 196.6, place 100.7, hull at 100). Prior beds sat at lat 0.34 where the bearing frames
 # differ 0.002 deg, so a deck-plane mark stayed green. Mutation: re-frame the drift dot in

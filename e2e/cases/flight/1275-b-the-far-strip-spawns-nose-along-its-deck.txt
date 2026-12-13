@@ -14,6 +14,7 @@
 NAME far-strip-spawns-nose-along-its-deck
 CLAIM A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1563 km from home, nose along the strip.
 KIND invariant
+WORLD live
 ARGS --timeout 5 --info-log --orbit-interval 1
 ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=antipodal_airstrip
 EXPECT [surfinfo]

@@ -1,0 +1,1381 @@
+{
+  "home": "Kerbin",
+  "soi_law": "patched_conic",
+  "epoch_year": 1,
+  "skybox": "res/skybox/v1",
+  "belts": [
+    {
+      "name": "asteroid belt",
+      "inner": 24000000000.0,
+      "outer": 33000000000.0
+    },
+    {
+      "name": "Kuiper belt",
+      "inner": 108000000000.0,
+      "outer": 180000000000.0
+    }
+  ],
+  "world_buildings_files": [
+    "res/data/ksp_launch_sites.json"
+  ],
+  "bodies": [
+    {
+      "name": "Kerbol",
+      "type": "star",
+      "radius": 261600000,
+      "mass": 1.757e+28,
+      "seed": 0.1,
+      "has_sea": false,
+      "surface": {
+        "palette": [
+          [
+            0.0,
+            [
+              1.0,
+              0.8,
+              0.35
+            ]
+          ],
+          [
+            1.0,
+            [
+              1.0,
+              1.0,
+              0.75
+            ]
+          ]
+        ],
+        "temperature": 2838.1
+      },
+      "inertial": {
+        "soi": 1e+18,
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "orb_ang_speed": 0.0
+      },
+      "transfer_dv": 0.0,
+      "science_mult": 2.0
+    },
+    {
+      "name": "Moho",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 250000,
+      "mass": 2.526e+21,
+      "seed": 1,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 800,
+        "palette": [
+          [
+            0.0,
+            [
+              0.35,
+              0.22,
+              0.2
+            ]
+          ],
+          [
+            0.6,
+            [
+              0.5,
+              0.32,
+              0.3
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.65,
+              0.45,
+              0.42
+            ]
+          ]
+        ],
+        "albedo": 0.068,
+        "albedo_src": "via Mercury",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Mercury, defaulted"
+      },
+      "inertial": {
+        "orb_ang_speed": 2.8356872230308897e-06,
+        "arg_peri": 0.2617993877991494,
+        "true_anomaly0": 3.140508989974855,
+        "orb_incl": 0.12217304763960307,
+        "lon_asc_node": 1.2217304763960306,
+        "ecc": 0.2
+      },
+      "rotating": {
+        "rot_ang_speed": 5.1927151299004845e-06,
+        "spin_phase0": 0.34041004981157125,
+        "axial_tilt": 0.0005235987755982988,
+        "tilt_azimuth": 3.405444219766777
+      },
+      "transfer_dv": 5346.3,
+      "science_mult": 2.3
+    },
+    {
+      "name": "Eve",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 700000,
+      "mass": 1.224e+23,
+      "seed": 2,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 5000,
+        "persistence": 0.6,
+        "frequency": 1.1,
+        "palette": [
+          [
+            0.0,
+            [
+              0.45,
+              0.08,
+              0.2
+            ]
+          ],
+          [
+            0.5,
+            [
+              0.65,
+              0.15,
+              0.3
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.8,
+              0.4,
+              0.45
+            ]
+          ]
+        ],
+        "atmosphere": {
+          "color": [
+            0.8,
+            0.85,
+            0.35
+          ],
+          "thickness": 25000,
+          "power": 4.0,
+          "intensity": 0.75,
+          "sea_level_pressure": 198456.3,
+          "composition": [
+            {
+              "gas": "CO2",
+              "fraction": 0.9532
+            },
+            {
+              "gas": "N2",
+              "fraction": 0.027
+            },
+            {
+              "gas": "Ar",
+              "fraction": 0.016
+            },
+            {
+              "gas": "O2",
+              "fraction": 0.0013
+            }
+          ],
+          "layers": [
+            {
+              "alt": 0.0,
+              "T": 291.68,
+              "lapse": -0.009
+            },
+            {
+              "alt": 9000.0,
+              "T": 210.68,
+              "lapse": 0.0
+            }
+          ],
+          "height": 31000.0,
+          "wind": [
+            {
+              "alt": 0.0,
+              "east": 10.0,
+              "north": 0.0
+            },
+            {
+              "alt": 5000.0,
+              "east": 60.0,
+              "north": 0.0
+            }
+          ]
+        },
+        "albedo": 0.77,
+        "albedo_src": "via Venus",
+        "even_share": 0.09058795570276411,
+        "even_share_src": "fitted from the night end"
+      },
+      "inertial": {
+        "orb_ang_speed": 1.1104967938606495e-06,
+        "arg_peri": 0.0,
+        "true_anomaly0": 3.140031459620386,
+        "orb_incl": 0.03665191429188092,
+        "lon_asc_node": 0.2617993877991494,
+        "ecc": 0.01
+      },
+      "rotating": {
+        "rot_ang_speed": 7.805199139353523e-05,
+        "spin_phase0": 5.793766978595183,
+        "axial_tilt": 0.0460766922526503,
+        "tilt_azimuth": 2.1155302494883603
+      },
+      "transfer_dv": 1624.1,
+      "science_mult": 1.4
+    },
+    {
+      "name": "Gilly",
+      "type": "moon",
+      "orbits": "Eve",
+      "radius": 13000,
+      "mass": 1.242e+17,
+      "seed": 3,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 400,
+        "palette": [
+          [
+            0.0,
+            [
+              0.2,
+              0.16,
+              0.32
+            ]
+          ],
+          [
+            0.7,
+            [
+              0.4,
+              0.28,
+              0.45
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.6,
+              0.45,
+              0.5
+            ]
+          ]
+        ],
+        "albedo": 0.04769765337125865,
+        "albedo_src": "via Phobos, converted",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Phobos, defaulted"
+      },
+      "inertial": {
+        "orb_ang_speed": 1.6169314226105314e-05,
+        "arg_peri": 0.17453292519943295,
+        "true_anomaly0": 2.0449238197839295,
+        "orb_incl": 0.20943951023931956,
+        "lon_asc_node": 1.3962634015954636,
+        "ecc": 0.55
+      },
+      "rotating": {
+        "rot_ang_speed": 0.00022237428091239023,
+        "spin_phase0": 1.6162586755720771,
+        "axial_tilt": 0.020943951023931952,
+        "tilt_azimuth": 1.3743918031421618
+      },
+      "transfer_dv": 1765.3,
+      "science_mult": 1.8
+    },
+    {
+      "name": "Kerbin",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 600000,
+      "mass": 5.292e+22,
+      "seed": 1,
+      "has_sea": true,
+      "surface": {
+        "hub_camera": {},
+        "amplitude": 5000,
+        "persistence": 0.6,
+        "frequency": 1.1,
+        "sea_color": [
+          0.2,
+          0.45,
+          0.65
+        ],
+        "palette": [
+          [
+            0.0,
+            [
+              0.13,
+              0.45,
+              0.13
+            ]
+          ],
+          [
+            0.45,
+            [
+              0.45,
+              0.55,
+              0.2
+            ]
+          ],
+          [
+            0.8,
+            [
+              0.55,
+              0.45,
+              0.35
+            ]
+          ],
+          [
+            1.0,
+            [
+              1.0,
+              1.0,
+              1.0
+            ]
+          ]
+        ],
+        "temperature": 288.15,
+        "atmosphere": {
+          "color": [
+            0.3,
+            0.5,
+            1.0
+          ],
+          "thickness": 15000,
+          "power": 4.0,
+          "intensity": 0.7,
+          "sea_level_pressure": 101325.0,
+          "composition": [
+            {
+              "gas": "N2",
+              "fraction": 0.78084
+            },
+            {
+              "gas": "O2",
+              "fraction": 0.20946
+            },
+            {
+              "gas": "Ar",
+              "fraction": 0.00934
+            },
+            {
+              "gas": "CO2",
+              "fraction": 0.00033
+            }
+          ],
+          "height": 85000,
+          "layers": [
+            {
+              "alt": 0,
+              "T": 288.15,
+              "lapse": -0.00638083
+            },
+            {
+              "alt": 11205.4,
+              "T": 216.65,
+              "lapse": 0.0
+            },
+            {
+              "alt": 20689.7,
+              "T": 216.65,
+              "lapse": 0.00091511
+            },
+            {
+              "alt": 33802.8,
+              "T": 228.65,
+              "lapse": 0.00244303
+            },
+            {
+              "alt": 50994.6,
+              "T": 270.65,
+              "lapse": 0.0
+            },
+            {
+              "alt": 55737.7,
+              "T": 270.65,
+              "lapse": -0.00225883
+            },
+            {
+              "alt": 80529.3,
+              "T": 214.65,
+              "lapse": -0.00154453
+            }
+          ],
+          "air_follow": 0.35,
+          "wind": [
+            {
+              "alt": 0.0,
+              "east": 5.0,
+              "north": 0.0
+            },
+            {
+              "alt": 11205.4,
+              "east": 40.0,
+              "north": 0.0
+            }
+          ]
+        },
+        "clouds": {
+          "height": 7500,
+          "coverage": 0.6,
+          "freq": 10,
+          "drift": 1e-05
+        },
+        "albedo": 0.294,
+        "albedo_src": "via Earth",
+        "even_share": 0.9323431643529773,
+        "even_share_src": "via Earth"
+      },
+      "inertial": {
+        "orb_ang_speed": 6.826918657082229e-07,
+        "arg_peri": 0.0,
+        "true_anomaly0": 3.14
+      },
+      "rotating": {
+        "rot_ang_speed": 0.00029157665354214053,
+        "spin_phase0": 3.355854362286427,
+        "axial_tilt": 0.40910517666747087,
+        "tilt_azimuth": 3.6482047113650014
+      },
+      "transfer_dv": 0.0,
+      "science_mult": 1.0
+    },
+    {
+      "name": "Mun",
+      "type": "moon",
+      "orbits": "Kerbin",
+      "radius": 200000,
+      "mass": 9.76e+20,
+      "seed": 5,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 2500,
+        "persistence": 0.7,
+        "frequency": 1.2,
+        "palette": [
+          [
+            0.0,
+            [
+              0.35,
+              0.35,
+              0.36
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.65,
+              0.65,
+              0.67
+            ]
+          ]
+        ],
+        "albedo": 0.11,
+        "albedo_src": "via Moon",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Moon"
+      },
+      "inertial": {
+        "orb_ang_speed": 4.520797578987212e-05,
+        "arg_peri": 0.0,
+        "true_anomaly0": 1.7
+      },
+      "rotating": {
+        "rot_ang_speed": 4.520797578987212e-05,
+        "spin_phase0": 3.9710309389525795,
+        "axial_tilt": 0.1165879940332212,
+        "tilt_azimuth": 3.7295208645543285
+      },
+      "transfer_dv": 1297.4,
+      "science_mult": 1.3
+    },
+    {
+      "name": "Minmus",
+      "type": "moon",
+      "orbits": "Kerbin",
+      "radius": 60000,
+      "mass": 2.646e+19,
+      "seed": 6,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 2000,
+        "palette": [
+          [
+            0.0,
+            [
+              0.28,
+              0.48,
+              0.55
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.7,
+              0.9,
+              0.9
+            ]
+          ]
+        ],
+        "albedo": 0.6813950481608377,
+        "albedo_src": "via Enceladus, converted",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Enceladus, defaulted",
+        "lag_tau": 0.4243042685346705,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 5.832285484117015e-06,
+        "arg_peri": 0.6632251157578453,
+        "true_anomaly0": 0.9,
+        "orb_incl": 0.10471975511965978,
+        "lon_asc_node": 1.361356816555577
+      },
+      "rotating": {
+        "rot_ang_speed": 0.00015552438879157392,
+        "spin_phase0": 6.018953479222931,
+        "axial_tilt": 0.20943951023931956,
+        "tilt_azimuth": 5.036940314487675
+      },
+      "transfer_dv": 1213.9,
+      "science_mult": 1.3
+    },
+    {
+      "name": "Shay",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 550000,
+      "mass": 4.0762e+22,
+      "seed": 0,
+      "has_sea": true,
+      "surface": {
+        "amplitude": 3000,
+        "persistence": 0.55,
+        "frequency": 1.1,
+        "atmosphere": {
+          "color": [
+            0.4,
+            0.65,
+            0.7
+          ],
+          "thickness": 22000,
+          "power": 4.0,
+          "intensity": 0.7,
+          "sea_level_pressure": 101325.0,
+          "composition": [
+            {
+              "gas": "N2",
+              "fraction": 0.78084
+            },
+            {
+              "gas": "O2",
+              "fraction": 0.20946
+            },
+            {
+              "gas": "Ar",
+              "fraction": 0.00934
+            },
+            {
+              "gas": "CO2",
+              "fraction": 0.00033
+            }
+          ],
+          "height": 95000,
+          "layers": [
+            {
+              "alt": 0,
+              "T": 288.15,
+              "lapse": -0.00637
+            },
+            {
+              "alt": 11224.5,
+              "T": 216.65,
+              "lapse": 0.0
+            },
+            {
+              "alt": 20754.7,
+              "T": 216.65,
+              "lapse": 0.00090757
+            },
+            {
+              "alt": 33976.8,
+              "T": 228.65,
+              "lapse": 0.00241174
+            },
+            {
+              "alt": 51391.7,
+              "T": 270.65,
+              "lapse": 0.0
+            },
+            {
+              "alt": 56212.4,
+              "T": 270.65,
+              "lapse": -0.00221243
+            },
+            {
+              "alt": 81524.0,
+              "T": 214.65,
+              "lapse": -0.00148527
+            }
+          ],
+          "wind": [
+            {
+              "alt": 0.0,
+              "east": 5.0,
+              "north": 0.0
+            },
+            {
+              "alt": 11224.5,
+              "east": 40.0,
+              "north": 0.0
+            }
+          ]
+        },
+        "clouds": {
+          "height": 6000,
+          "coverage": 0.5,
+          "freq": 10,
+          "drift": 1e-05
+        },
+        "albedo": 0.294,
+        "albedo_src": "via Earth",
+        "even_share": 0.9323431643529773,
+        "even_share_src": "via Earth"
+      },
+      "inertial": {
+        "pos": [
+          -6818669465,
+          0,
+          11766962302
+        ],
+        "orb_ang_speed": 6.826918953790463e-07
+      },
+      "rotating": {
+        "rot_ang_speed": 0.0002915709030370688,
+        "spin_phase0": 5.7079315976412275,
+        "axial_tilt": 0.08726646259971647,
+        "tilt_azimuth": 4.79547400780156
+      },
+      "transfer_dv": 1031.7,
+      "science_mult": 1.4
+    },
+    {
+      "name": "Duna",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 320000,
+      "mass": 4.515e+21,
+      "seed": 7,
+      "has_sea": false,
+      "surface": {
+        "palette": [
+          [
+            0.0,
+            [
+              0.55,
+              0.22,
+              0.08
+            ]
+          ],
+          [
+            0.6,
+            [
+              0.7,
+              0.35,
+              0.15
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.85,
+              0.6,
+              0.4
+            ]
+          ]
+        ],
+        "atmosphere": {
+          "color": [
+            0.8,
+            0.48,
+            0.3
+          ],
+          "thickness": 8000,
+          "power": 4.0,
+          "intensity": 0.55,
+          "sea_level_pressure": 600.372,
+          "composition": [
+            {
+              "gas": "CO2",
+              "fraction": 0.9532
+            },
+            {
+              "gas": "N2",
+              "fraction": 0.027
+            },
+            {
+              "gas": "Ar",
+              "fraction": 0.016
+            },
+            {
+              "gas": "O2",
+              "fraction": 0.0013
+            }
+          ],
+          "layers": [
+            {
+              "alt": 0.0,
+              "T": 214.81,
+              "lapse": -0.0035
+            },
+            {
+              "alt": 18000.0,
+              "T": 151.81,
+              "lapse": 0.0
+            }
+          ],
+          "height": 50000.0,
+          "wind": [
+            {
+              "alt": 0.0,
+              "east": 10.0,
+              "north": 0.0
+            }
+          ]
+        },
+        "albedo": 0.25,
+        "albedo_src": "via Mars",
+        "even_share": 0.7075,
+        "even_share_src": "via Mars"
+      },
+      "inertial": {
+        "orb_ang_speed": 3.628668876941674e-07,
+        "arg_peri": 0.0,
+        "true_anomaly0": 3.140152693772359,
+        "orb_incl": 0.0010471975511965976,
+        "lon_asc_node": 2.3649211364523164,
+        "ecc": 0.051
+      },
+      "rotating": {
+        "rot_ang_speed": 9.590013900271049e-05,
+        "spin_phase0": 2.803056015704051,
+        "axial_tilt": 0.4396484385773716,
+        "tilt_azimuth": 1.69332390337188
+      },
+      "transfer_dv": 1744.5,
+      "science_mult": 1.4
+    },
+    {
+      "name": "Ike",
+      "type": "moon",
+      "orbits": "Duna",
+      "radius": 130000,
+      "mass": 2.782e+20,
+      "seed": 8,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 1000,
+        "palette": [
+          [
+            0.0,
+            [
+              0.45,
+              0.35,
+              0.3
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.7,
+              0.55,
+              0.45
+            ]
+          ]
+        ],
+        "albedo": 0.11,
+        "albedo_src": "via Moon",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Moon",
+        "lag_tau": 0.29019781130665917,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 9.590013900271049e-05,
+        "arg_peri": 0.0,
+        "true_anomaly0": 1.75917919284953,
+        "orb_incl": 0.003490658503988659,
+        "ecc": 0.03
+      },
+      "rotating": {
+        "rot_ang_speed": 9.590013900271049e-05,
+        "spin_phase0": 3.5881601291284793,
+        "axial_tilt": 0.0307177948351002,
+        "tilt_azimuth": 1.4394346849465554
+      },
+      "transfer_dv": 514.1,
+      "science_mult": 1.6
+    },
+    {
+      "name": "Dres",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 138000,
+      "mass": 3.219e+20,
+      "seed": 9,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 2000,
+        "palette": [
+          [
+            0.0,
+            [
+              0.4,
+              0.15,
+              0.1
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.65,
+              0.35,
+              0.25
+            ]
+          ]
+        ],
+        "albedo": 0.11,
+        "albedo_src": "via Moon",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Moon",
+        "lag_tau": 1.1030374825618534,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 1.3119197047763653e-07,
+        "arg_peri": 1.5707963267948966,
+        "true_anomaly0": 3.1403906765062453,
+        "orb_incl": 0.08726646259971647,
+        "lon_asc_node": 4.886921905584122,
+        "ecc": 0.145
+      },
+      "rotating": {
+        "rot_ang_speed": 0.0001805513019304479,
+        "spin_phase0": 1.2104151026277277,
+        "axial_tilt": 0.06981317007977318,
+        "tilt_azimuth": 2.3472503088922547
+      },
+      "transfer_dv": 3659.0,
+      "science_mult": 1.9
+    },
+    {
+      "name": "Jool",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 6000000,
+      "mass": 4.233e+24,
+      "seed": 10,
+      "has_sea": false,
+      "surface": {
+        "bands": true,
+        "band_count": 9,
+        "palette": [
+          [
+            0.0,
+            [
+              0.3,
+              0.42,
+              0.45
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.8,
+              0.87,
+              0.83
+            ]
+          ]
+        ],
+        "atmosphere": {
+          "color": [
+            0.75,
+            0.85,
+            0.85
+          ],
+          "thickness": 90000,
+          "power": 3.0,
+          "intensity": 0.6,
+          "sea_level_pressure": 100000.0,
+          "composition": [
+            {
+              "gas": "H2",
+              "fraction": 0.855
+            },
+            {
+              "gas": "He",
+              "fraction": 0.14
+            },
+            {
+              "gas": "CH4",
+              "fraction": 0.005
+            }
+          ],
+          "layers": [
+            {
+              "alt": 0.0,
+              "T": 151.43,
+              "lapse": -0.00066
+            },
+            {
+              "alt": 60000.0,
+              "T": 111.83,
+              "lapse": 0.0
+            }
+          ],
+          "height": 600000.0,
+          "wind": [
+            {
+              "alt": 0.0,
+              "east": 120.0,
+              "north": 0.0
+            },
+            {
+              "alt": 30000.0,
+              "east": 300.0,
+              "north": 0.0
+            }
+          ]
+        },
+        "albedo": 0.343,
+        "albedo_src": "via Jupiter",
+        "even_share": 0.9299178553106822,
+        "even_share_src": "via Jupiter, defaulted"
+      },
+      "inertial": {
+        "orb_ang_speed": 6.003343530766506e-08,
+        "arg_peri": 0.0,
+        "true_anomaly0": 0.11064324100890358,
+        "orb_incl": 0.02275909344600606,
+        "lon_asc_node": 0.9075712110370514,
+        "ecc": 0.05
+      },
+      "rotating": {
+        "rot_ang_speed": 0.00017453292519943294,
+        "spin_phase0": 2.5478258958728723,
+        "axial_tilt": 0.054628805587422516,
+        "tilt_azimuth": 1.7724474593818857
+      },
+      "transfer_dv": 4469.6,
+      "science_mult": 2.1
+    },
+    {
+      "name": "Laythe",
+      "type": "moon",
+      "orbits": "Jool",
+      "radius": 500000,
+      "mass": 2.94e+22,
+      "seed": 11,
+      "has_sea": true,
+      "surface": {
+        "amplitude": 5000,
+        "octaves": 10,
+        "persistence": 0.55,
+        "frequency": 1.1,
+        "sea_color": [
+          0.0,
+          0.4,
+          0.45
+        ],
+        "palette": [
+          [
+            0.0,
+            [
+              0.25,
+              0.55,
+              0.25
+            ]
+          ],
+          [
+            0.7,
+            [
+              0.5,
+              0.6,
+              0.35
+            ]
+          ],
+          [
+            1.0,
+            [
+              1.0,
+              1.0,
+              1.0
+            ]
+          ]
+        ],
+        "atmosphere": {
+          "color": [
+            0.3,
+            0.55,
+            0.9
+          ],
+          "thickness": 12000,
+          "power": 4.0,
+          "intensity": 0.7,
+          "sea_level_pressure": 101325.0,
+          "composition": [
+            {
+              "gas": "N2",
+              "fraction": 0.78084
+            },
+            {
+              "gas": "O2",
+              "fraction": 0.20946
+            },
+            {
+              "gas": "Ar",
+              "fraction": 0.00934
+            },
+            {
+              "gas": "CO2",
+              "fraction": 0.00033
+            }
+          ],
+          "height": 105000,
+          "layers": [
+            {
+              "alt": 0,
+              "T": 288.15,
+              "lapse": -0.006357
+            },
+            {
+              "alt": 11247.4,
+              "T": 216.65,
+              "lapse": 0.0
+            },
+            {
+              "alt": 20833.3,
+              "T": 216.65,
+              "lapse": 0.00089856
+            },
+            {
+              "alt": 34188.0,
+              "T": 228.65,
+              "lapse": 0.00237444
+            },
+            {
+              "alt": 51876.4,
+              "T": 270.65,
+              "lapse": 0.0
+            },
+            {
+              "alt": 56792.9,
+              "T": 270.65,
+              "lapse": -0.00215736
+            },
+            {
+              "alt": 82750.6,
+              "T": 214.65,
+              "lapse": -0.00141818
+            }
+          ],
+          "air_follow": 0.35,
+          "wind": [
+            {
+              "alt": 0.0,
+              "east": 5.0,
+              "north": 0.0
+            },
+            {
+              "alt": 11247.4,
+              "east": 40.0,
+              "north": 0.0
+            }
+          ]
+        },
+        "clouds": {
+          "height": 7000,
+          "coverage": 0.55,
+          "freq": 10,
+          "drift": 1e-05
+        },
+        "albedo": 0.294,
+        "albedo_src": "via Earth",
+        "even_share": 0.9323431643529773,
+        "even_share_src": "via Earth"
+      },
+      "inertial": {
+        "orb_ang_speed": 0.00011859318070968057,
+        "arg_peri": 0.0,
+        "true_anomaly0": 3.14
+      },
+      "rotating": {
+        "rot_ang_speed": 0.00011859318070968057,
+        "spin_phase0": 5.656939976964919,
+        "axial_tilt": 0.008726646259971648,
+        "tilt_azimuth": 0.1901408037199327
+      },
+      "transfer_dv": 3206.4,
+      "science_mult": 2.9
+    },
+    {
+      "name": "Vall",
+      "type": "moon",
+      "orbits": "Jool",
+      "radius": 300000,
+      "mass": 3.109e+21,
+      "seed": 12,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 2000,
+        "palette": [
+          [
+            0.0,
+            [
+              0.6,
+              0.2,
+              0.25
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.85,
+              0.7,
+              0.7
+            ]
+          ]
+        ],
+        "albedo": 0.4633486327493697,
+        "albedo_src": "via Europa, converted",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Europa, defaulted",
+        "lag_tau": 2.0185061962765665,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 5.9296590354840286e-05,
+        "arg_peri": 0.0,
+        "true_anomaly0": 0.9
+      },
+      "rotating": {
+        "rot_ang_speed": 5.9296590354840286e-05,
+        "spin_phase0": 5.956684335192913,
+        "axial_tilt": 0.03490658503988659,
+        "tilt_azimuth": 3.143104685602705
+      },
+      "transfer_dv": 3525.1,
+      "science_mult": 3.0
+    },
+    {
+      "name": "Tylo",
+      "type": "moon",
+      "orbits": "Jool",
+      "radius": 600000,
+      "mass": 4.233e+22,
+      "seed": 13,
+      "has_sea": false,
+      "surface": {
+        "palette": [
+          [
+            0.0,
+            [
+              0.45,
+              0.35,
+              0.25
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.75,
+              0.65,
+              0.5
+            ]
+          ]
+        ],
+        "albedo": 0.11,
+        "albedo_src": "via Moon",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Moon",
+        "lag_tau": 0.9761566804779316,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 2.9648015378856705e-05,
+        "arg_peri": 0.0,
+        "true_anomaly0": 3.14,
+        "orb_incl": 0.0004363323129985824
+      },
+      "rotating": {
+        "rot_ang_speed": 2.9648015378856705e-05,
+        "spin_phase0": 4.893141251613538,
+        "axial_tilt": 0.003490658503988659,
+        "tilt_azimuth": 5.699246638745579
+      },
+      "transfer_dv": 3659.1,
+      "science_mult": 3.0
+    },
+    {
+      "name": "Bop",
+      "type": "moon",
+      "orbits": "Jool",
+      "radius": 65000,
+      "mass": 3.726e+19,
+      "seed": 14,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 800,
+        "palette": [
+          [
+            0.0,
+            [
+              0.3,
+              0.3,
+              0.5
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.6,
+              0.6,
+              0.75
+            ]
+          ]
+        ],
+        "albedo": 0.04769765337125865,
+        "albedo_src": "via Phobos, converted",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Phobos, defaulted",
+        "lag_tau": 0.577934676490593,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 1.1539218609089665e-05,
+        "arg_peri": 0.4363323129985824,
+        "true_anomaly0": 1.3350689892387861,
+        "orb_incl": 0.2617993877991494,
+        "lon_asc_node": 0.17453292519943295,
+        "ecc": 0.235
+      },
+      "rotating": {
+        "rot_ang_speed": 1.1539218609089665e-05,
+        "spin_phase0": 1.521564365287916,
+        "axial_tilt": 0.4363323129985824,
+        "tilt_azimuth": 4.200850500322506
+      },
+      "transfer_dv": 3663.2,
+      "science_mult": 3.0
+    },
+    {
+      "name": "Pol",
+      "type": "moon",
+      "orbits": "Jool",
+      "radius": 44000,
+      "mass": 1.081e+19,
+      "seed": 15,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 600,
+        "palette": [
+          [
+            0.0,
+            [
+              0.3,
+              0.45,
+              0.55
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.7,
+              0.8,
+              0.85
+            ]
+          ]
+        ],
+        "albedo": 0.12946505915055917,
+        "albedo_src": "via Callisto, converted",
+        "even_share": 0.013935832091621402,
+        "even_share_src": "via Callisto, defaulted",
+        "lag_tau": 0.47950747955950207,
+        "lag_tau_src": "DERIVED: thermal parameter (INVENTED Gamma 50)"
+      },
+      "inertial": {
+        "orb_ang_speed": 6.966586547754677e-06,
+        "arg_peri": 0.2617993877991494,
+        "true_anomaly0": 1.203837925733867,
+        "orb_incl": 0.07417649320975901,
+        "lon_asc_node": 0.03490658503988659,
+        "ecc": 0.171
+      },
+      "rotating": {
+        "rot_ang_speed": 6.966586547754677e-06,
+        "spin_phase0": 5.920864742140642,
+        "axial_tilt": 0.17453292519943295,
+        "tilt_azimuth": 3.223738571298415
+      },
+      "transfer_dv": 3619.2,
+      "science_mult": 3.0
+    },
+    {
+      "name": "Eeloo",
+      "type": "planet",
+      "orbits": "Kerbol",
+      "radius": 210000,
+      "mass": 1.115e+21,
+      "seed": 16,
+      "has_sea": false,
+      "surface": {
+        "amplitude": 5000,
+        "palette": [
+          [
+            0.0,
+            [
+              0.6,
+              0.3,
+              0.2
+            ]
+          ],
+          [
+            1.0,
+            [
+              0.8,
+              0.5,
+              0.45
+            ]
+          ]
+        ],
+        "albedo": 0.72,
+        "albedo_src": "via Pluto",
+        "even_share": 0.43081302037615116,
+        "even_share_src": "via Pluto"
+      },
+      "inertial": {
+        "orb_ang_speed": 4.002231569830586e-08,
+        "arg_peri": 4.537856055185257,
+        "true_anomaly0": 3.140623971177222,
+        "orb_incl": 0.10733774899765128,
+        "lon_asc_node": 0.8726646259971648,
+        "ecc": 0.26
+      },
+      "rotating": {
+        "rot_ang_speed": 0.0003228769428149839,
+        "spin_phase0": 1.8189477896248998,
+        "axial_tilt": 2.138028333693054,
+        "tilt_azimuth": 3.7527667696544906
+      },
+      "transfer_dv": 4714.8,
+      "science_mult": 2.2
+    }
+  ]
+}

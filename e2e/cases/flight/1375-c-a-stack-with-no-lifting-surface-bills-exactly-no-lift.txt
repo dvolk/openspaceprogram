@@ -15,6 +15,7 @@
 NAME a-stack-with-no-lifting-surface-bills-exactly-no-lift
 CLAIM --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid.
 KIND invariant
+WORLD live
 ARGS --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-6,0,6,12,20 --sweep-out pin_asp_polar.csv --no-paint
 EXPECT [asweep] hull="heavy_asp" body=Kerbin
 EXPECT 5 points

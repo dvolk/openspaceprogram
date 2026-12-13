@@ -18,6 +18,7 @@
 NAME earth-jet-bends-ground-speed
 CLAIM Earth's wind profile is read at the hull, not at the ground: at the 8.5 km spawn the two rows interpolate to 32.0 m/s of air, so a hull trimmed at 44.9 m/s of airspeed spawns at 76.9 m/s over the ground and tracks east off lon 0.
 KIND golden
+WORLD live
 ARGS --timeout 2 --info-log --system res/systems/solar_system.json --startship v,res/ships/skiff_trim.json,Earth,flying-trim,lat=0,lon=0
 FORBID error:
 FORBID atmosphere.wind

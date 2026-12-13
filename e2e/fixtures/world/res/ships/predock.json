@@ -1,0 +1,16 @@
+{
+  "name": "predock",
+  "testship": true,
+  "controller": "capsule_1",
+  "parts": [
+    { "part": "capsule", "id": "capsule_1" },
+    { "part": "tank_r1h1", "id": "tank_1", "parent": "capsule_1", "attach": "down" },
+    { "part": "orbital_engine", "id": "engine_1", "parent": "tank_1", "attach": "down" },
+    { "part": "docking_port_r1", "id": "port_a", "parent": "capsule_1", "attach": "up" },
+    { "part": "docking_port_r1", "id": "port_b", "parent": "port_a",
+      "parentNode": "top", "childNode": "top", "undock_as": "flyer" },
+    { "part": "capsule", "id": "capsule_2", "parent": "port_b", "attach": "down" },
+    { "part": "tank_r1h1", "id": "tank_2", "parent": "capsule_2", "attach": "down" },
+    { "part": "orbital_engine", "id": "engine_2", "parent": "tank_2", "attach": "down" }
+  ]
+}

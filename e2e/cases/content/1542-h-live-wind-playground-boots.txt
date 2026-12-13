@@ -1,0 +1,9 @@
+NAME live-wind-playground-boots
+CLAIM The shipped wind_playground boots on the LIVE content tree -- the frozen bed's safety net (#1542).
+KIND canary
+WORLD live
+ARGS --system res/systems/wind_playground.json --timeout 5 --no-paint
+EXPECT Loaded system 'res/systems/wind_playground.json'
+EXPECT Main loop starting
+FORBID error:
+LIMIT 180

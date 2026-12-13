@@ -14,6 +14,7 @@
 NAME a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps
 CLAIM Dead bed (#1522): this per-substep read of 1216-a’s gentle catch quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed.
 KIND golden
+WORLD live
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02 --hold-jobs 0,100000000
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway

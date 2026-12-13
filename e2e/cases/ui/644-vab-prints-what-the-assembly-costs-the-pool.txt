@@ -29,6 +29,7 @@
 NAME vab-prints-what-the-assembly-costs-the-pool
 CLAIM The VAB prints the assembly's electrical balance -- 297 W generated, 600 W constant, 12000 Wh stored, 2475 W of rated drum draw -- says it drains at rest and that its drums outrun its generator, and puts 2250 W on the big wheel block's own card.
 KIND golden
+WORLD live
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --width 1600 --height 900 --timeout 14
 ARGS --startship power_test,res/ships/power_test.json,Kerbin,rot-orbit

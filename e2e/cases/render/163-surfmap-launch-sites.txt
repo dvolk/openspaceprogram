@@ -20,6 +20,7 @@
 NAME surfmap-launch-sites
 CLAIM The Surface Map marks every launch pad on the mapped body.
 KIND golden
+WORLD live
 ARGS --system res/systems/solar_system.json --startship racer,res/ships/racer.json,Earth,pad
 ARGS --timeout 12 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"

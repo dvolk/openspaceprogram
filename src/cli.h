@@ -38,6 +38,9 @@ struct GameArgs {
     } cli_given;
 
     std::string system_file = "res/systems/ksp_system.json";
+    /* --res-overlay: a directory whose res/ tree wins over the real one for
+       every res/ path (files and listings). The e2e frozen world (#1542). */
+    std::string res_overlay;
     std::string parts_file = "res/data/parts.json";
     std::string experiments_file = "res/data/experiments.json";
     std::string kerbals_file = "res/data/kerbals.json";

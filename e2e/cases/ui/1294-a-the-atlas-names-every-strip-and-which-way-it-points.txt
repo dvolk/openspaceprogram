@@ -40,6 +40,7 @@
 NAME atlas-names-every-strip-and-which-way-it-points
 CLAIM The System Atlas lists every ground site under its body, and a runway's dossier gives the bearing the hull really spawns at plus the wind split along and across its deck.
 KIND invariant
+WORLD live
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --system res/systems/solar_system.json
 ARGS --timeout 22 --info-log --orbit-interval 1

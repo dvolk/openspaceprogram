@@ -1,0 +1,35 @@
+{
+  "buildings": [
+    {
+      "name": "space_port",
+      "display_name": "Space port",
+      "mesh": "meshes/space_port.obj",
+      "texture": "textures/space_port.png"
+    },
+    {
+      "name": "runway",
+      "display_name": "Runway",
+      "mesh": "meshes/runway.obj",
+      "texture": "textures/runway.png"
+    },
+    {
+      "name": "station",
+      "display_name": "Space station",
+      "mesh": "meshes/station.obj",
+      "texture": "textures/station.png"
+    },
+    {
+      "name": "spacedock",
+      "display_name": "Space dock",
+      "mesh": "meshes/spacedock.obj",
+      "texture": "textures/spacedock.png"
+    },
+    {
+      "name": "balloon_platform",
+      "display_name": "Balloon platform",
+      "mesh": "meshes/balloon_platform.obj",
+      "collision_mesh": "meshes/balloon_platform_deck.obj",
+      "texture": "textures/balloon_platform.png"
+    }
+  ]
+}

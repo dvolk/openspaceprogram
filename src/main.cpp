@@ -638,6 +638,8 @@ int main(int argc, char **argv)
        asset load below -- including the part catalog's geometry fingerprints
        (shipdef.cpp, #456; #1182 hashes corners but still opens the FILES). */
     resdir::setHint(SDL_GetBasePath());
+    // The frozen world sits ahead of the hint: set both before the first path().
+    if(!args.res_overlay.empty()) { resdir::setOverlay(args.res_overlay); }
     const Uint32 sim_win_id = SDL_GetWindowID(display.get_display());
     /* --sim-press: keycodes -> scancodes now SDL is up (the CLI parse ran before
        the video subsystem existed). */

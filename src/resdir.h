@@ -3,6 +3,8 @@
 // resdir.h -- read-only assets (the res/ tree). Game code names assets
 // "res/..."; path() resolves onto root() at the point of I/O only. The search
 // is std::filesystem only, so TUs that link without SDL/GL can use it too.
+// --res-overlay puts a second tree AHEAD of root() for res/ paths only: the
+// e2e bed flies a frozen copy of the content while res/ itself keeps evolving.
 
 #include <cassert>
 #include <filesystem>
@@ -30,6 +32,21 @@ inline void setHint(const char *base) {
     if(base == nullptr) { return; }
     if(!hint().empty()) { return; }
     hint() = base;
+}
+
+// The overlay root (--res-overlay, the e2e frozen world): a directory holding
+// its own res/ tree. Empty = off. Must be set before the first path().
+inline std::string &overlay() {
+    static std::string o;
+    return o;
+}
+
+inline void setOverlay(const std::string &dir) {
+    assert(!frozen());
+    namespace fs = std::filesystem;
+    std::string s = fs::absolute(dir).string();
+    if(!s.empty() && s.back() != '/') { s += '/'; }
+    overlay() = s;
 }
 
 // The install root that contains res/ (trailing '/'). Resolved once.
@@ -69,6 +86,12 @@ inline std::string path(const std::string &p) {
     // A leading "./" (old saves / fixtures) is tolerated and stripped.
     std::string rel = (p.compare(0, 2, "./") == 0) ? p.substr(2) : p;
     if(rel == "res" || rel.compare(0, 4, "res/") == 0) {
+        // One rule for files AND directories: the overlay wins where it has
+        // the path, so picker listings and save defPaths freeze with the content.
+        if(!overlay().empty()) {
+            const std::string o = overlay() + rel;
+            if(std::filesystem::exists(o)) { return o; }
+        }
         return root() + rel;
     }
     return p;

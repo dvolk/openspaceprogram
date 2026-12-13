@@ -1,0 +1,9 @@
+NAME live-content-spawns-a-shipped-ship
+CLAIM A shipped ship spawns on the LIVE content: parts catalog, sites, buildings and roster all load and the pad spawn stands (#1542 safety net).
+KIND canary
+WORLD live
+ARGS --timeout 6 --startship racer,res/ships/racer.json,Kerbin,pad --no-paint
+EXPECT [bedpad] ship="racer" body=Kerbin site=main_space_port
+EXPECT Main loop starting
+FORBID error:
+LIMIT 180

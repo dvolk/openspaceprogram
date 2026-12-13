@@ -19,6 +19,7 @@
 NAME the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival
 CLAIM Dead bed (#1522): this per-substep read of the 20.8 m/s arrival quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed.
 KIND golden
+WORLD live
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02 --hold-jobs 0,100000000
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway

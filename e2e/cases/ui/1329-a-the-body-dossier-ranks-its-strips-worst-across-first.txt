@@ -19,6 +19,7 @@
 NAME the-body-dossier-ranks-its-strips-worst-across-first
 CLAIM The System Atlas body dossier lists every strip on that body ranked worst-across-the-deck first, and each row carries the same wind pair as that strip's own site row.
 KIND invariant
+WORLD live
 ARGS --system res/systems/solar_system.json
 ARGS --timeout 8 --atlas-dump 3000
 # The header, then both ends of the sort. These are the two rows a player reads first and

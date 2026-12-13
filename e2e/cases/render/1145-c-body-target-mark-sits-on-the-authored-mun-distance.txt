@@ -16,6 +16,7 @@
 NAME body-target-mark-sits-on-the-authored-mun-distance
 CLAIM A body target gets the mark at its centre, at the Kerbin-Mun distance its authored orbital rate implies.
 KIND invariant
+WORLD live
 ARGS --time-accel 1 --timeout 5 --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --transfer-target Mun --tgtmark-log --orbit-interval 1.0
 FORBID error:

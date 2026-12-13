@@ -16,6 +16,7 @@
 NAME heavy-hull-caught-by-its-struts-at-a-12-m-s-sink
 CLAIM Dead bed (#1522): no scripted hold reaches the 12.5 m/s arrival since the runway grew, so this red witnesses the missing arrival bed, not the springs that used to hold it.
 KIND invariant
+WORLD live
 KNOWN-RED #1522
 ARGS --time-accel 10 --sim-steps 400 --orbit-interval 0.02
 ARGS --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway

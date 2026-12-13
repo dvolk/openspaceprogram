@@ -1,6 +1,7 @@
 NAME atlas-prices-the-sunshine
 CLAIM Every dossier in this file answers the sun -- the light at that body's orbit, the albedo the body authors, the temperature those two imply, the surface temperature the file authors, and the gap between them -- and the rows are ONE arithmetic rather than five independent printings: the black-body follows from the sunlight and albedo rows beside it, the gap follows from the black-body and the surface row, each body's sunlight follows from the star's own luminosity row and that body's semi-major axis, and a satellite whose page states the WRONG KIND of albedo says so beside the converted number.
 KIND invariant
+WORLD live
 ARGS --system res/systems/solar_system.json --timeout 6 --atlas-dump 4000
 # --atlas-dump MS builds the dossier rows through the same atlasDossier() the Science tab
 # renders, so this pins what the player reads without a GUI (#385). solar_system rather than

@@ -1,0 +1,9 @@
+NAME live-old-system-boots
+CLAIM The shipped old_system boots on the LIVE content tree -- the frozen bed's safety net (#1542).
+KIND canary
+WORLD live
+ARGS --system res/systems/old_system.json --timeout 5 --no-paint
+EXPECT Loaded system 'res/systems/old_system.json'
+EXPECT Main loop starting
+FORBID error:
+LIMIT 180

@@ -11,6 +11,7 @@
 NAME auto-stage-keeps-an-authored-asparagus-sequence
 CLAIM Auto-stage on heavy_asp agrees with the authored ladder and moves no label.
 KIND invariant
+WORLD live
 WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
 ARGS --ui-click 1000,"Title Menu/New Game"
 ARGS --ui-click 1600,"New Game/Start"

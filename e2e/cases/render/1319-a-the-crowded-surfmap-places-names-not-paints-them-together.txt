@@ -29,6 +29,7 @@
 NAME the-crowded-surfmap-places-names-not-paints-them-together
 CLAIM Every Kerbin site keeps its mark, the northern pair keeps BOTH names because one moves to its glyph's other side, and a name that cannot be placed anywhere says so instead of vanishing.
 KIND invariant
+WORLD live
 ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --timeout 8 --surfmap-log --surfmap-n 128
 ARGS --ui-click 2000,"Windows/Surface Map"

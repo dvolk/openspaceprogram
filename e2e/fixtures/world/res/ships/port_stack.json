@@ -1,0 +1,11 @@
+{
+  "name": "port_stack",
+  "testship": true,
+  "controller": "capsule_1",
+  "parts": [
+    { "part": "capsule", "id": "capsule_1" },
+    { "part": "docking_port_r1", "id": "port_1", "parent": "capsule_1", "attach": "up" },
+    { "part": "docking_port_r1", "id": "port_2", "parent": "port_1", "attach": "up" },
+    { "part": "capsule", "id": "capsule_2", "parent": "port_2", "attach": "up" }
+  ]
+}
