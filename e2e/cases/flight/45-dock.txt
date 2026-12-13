@@ -1,7 +1,10 @@
 NAME dock
 CLAIM Two ports in range mate into one vessel and the absorbed hull leaves the world once.
 KIND invariant
-ARGS --dock-test near --time-accel 1 --timeout 3
+# The budget is a step count, not a wall second: --dock-test presses between
+# [dock] rows, so at the default 60 Hz physics a press has to land in the ONE
+# frame the probe overlaps its target (#138). 3 s x 60 Hz = 180 frames.
+ARGS --dock-test near --time-accel 1 --timeout 3 --sim-steps 180
 EXPECT Dock-test (near)
 EXPECT [dock] t=
 EXPECT a="dockprobe" b="dockstation"

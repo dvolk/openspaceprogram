@@ -1,7 +1,10 @@
 NAME undock
 CLAIM Undock splits the vessel in two and restores both as flyable ships.
 KIND invariant
-ARGS --dock-test near --time-accel 1 --timeout 4
+# 4 s x 60 Hz. The U press is wall-ms, so an early one undocks before the mate
+# even prints and a late one lands after the run; the frame budget at least
+# makes the run end on the same sim instant on any box (#138).
+ARGS --dock-test near --time-accel 1 --timeout 4 --sim-steps 240
 ARGS --sim-press 500,0,U
 EXPECT [dock] t=
 EXPECT [undock] t=

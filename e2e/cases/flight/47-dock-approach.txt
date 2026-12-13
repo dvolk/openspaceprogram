@@ -28,7 +28,10 @@ KIND invariant
 # the air and the crookedness the ship was actually built with. This pair has no tilt, so
 # turn= has nothing to take up and both post- figures read zero; the tilted capture, where
 # the snap has real work to do, is 1153-a.
-ARGS --dock-test approach --time-accel 1 --timeout 8
+# 8 s x 60 Hz. --dock-test's presses sit between [dock] rows, so every frame of the
+# approach is one a press could land in; the run has to end on the same tick for the
+# postgap/postkink pins to mean anything on a busy box (#138).
+ARGS --dock-test approach --time-accel 1 --timeout 8 --sim-steps 480
 EXPECT Dock-test (approach)
 EXPECT [dock] t=
 EXPECT a="dockprobe" b="dockstation"
