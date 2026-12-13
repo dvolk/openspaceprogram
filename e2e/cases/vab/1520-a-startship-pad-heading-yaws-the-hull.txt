@@ -1,0 +1,25 @@
+# A parked hull used to take its azimuth from its site's authored heading_deg, and heading= on a
+# pad bed was refused outright. That number is scenery, not a test input: #1520 is the solar and
+# crosswind beds that went red when main_space_port's heading moved 0 -> 140 with no code change.
+# place_vehicle_def now takes the ask and the Spawn line prints both azimuths, so the borrow is
+# visible in the log instead of being inferred from a part's watts.
+# What reddens it: refuse the ask again (the old behaviour) and the boot exits 1 with no [attlog]
+# row; parse the ask but drop it and the hull keeps the runway's own 90 deg, putting nose.y at
+# ~0 instead of ~0.996.
+# Where the numbers came from: 8 [attlog] rows over 8 s at ksc_runway asked heading=0 -- nose.y
+# 0.9951..0.9962, |nose.x| 0.0054..0.0503, up.z 0.9954..0.9965, |w| <= 0.079. The 0.10 and 0.15
+# ceilings carry the 5 deg the hull leans toward the runway's deck plus slack; the ask sets them,
+# not the site. In this frame the asked azimuth reads nose = (sin hdg, cos hdg, ~0).
+# Blind: what azimuth the SITE authors (that is what the ask buys, deliberately), and roll about
+# the nose, which up.z alone cannot separate from a small yaw.
+NAME startship-pad-heading-yaws-the-hull
+CLAIM pad,heading=DEG turns a parked hull to the asked azimuth instead of the heading its site authors.
+KIND invariant
+ARGS --timeout 8 --startship sg,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway,heading=0
+ARGS --att-log
+EXPECT Spawn 'sg' on Kerbin: hull heading +0.0 deg asked, site authors +90.0
+EXPECT [attlog]
+CHECK len(att) >= 6
+CHECK all(a["nose"][1] > 0.99 for a in att)
+CHECK all(abs(a["nose"][0]) < 0.10 and a["up"][2] > 0.99 for a in att)
+CHECK max(a["wnorm"] for a in att) < 0.15

@@ -1,0 +1,19 @@
+# A pad bed now takes heading= (#1520), so the rest of the state asks have to keep refusing by
+# name or the bed reads as if it took state wholesale. aoa= is the nastiest of them: a pad hull
+# has no flow, so 5 deg of angle of attack is a number nothing in the log can show or contradict.
+# What reddens it: let aoa= (or speed=/pitch=/roll=/yaw=) through on a pad entry -- the boot
+# launches, so FORBID reddens first, and EXPECT has no error line to find.
+# The message is pinned whole rather than as a keyword because the field list IS the product: a
+# reader who typed heading=90,aoa=5 has to be told which of the two the bed took. Same shape as
+# 817-b's alt= refusal.
+# Blind: which of the five refused fields the player asked -- one throw covers the set, and the
+# bed here only exercises aoa=.
+NAME startship-pad-bed-refuses-a-flying-state
+CLAIM a pad bed that takes heading= still refuses aoa= at boot, by name, and never launches.
+KIND invariant
+ARGS --timeout 4 --startship racer,res/ships/racer.json,Kerbin,pad,heading=90,aoa=5
+EXPECT error: start ships: entry 0: speed/pitch/roll/yaw/aoa aim a flying bed, but 'pad' stands on a pad -- its state is the ground's. heading= is taken: it yaws the hull off the site's
+EXIT 1
+FORBID [vab] launched
+FORBID Spawn 'racer'
+LIMIT 60

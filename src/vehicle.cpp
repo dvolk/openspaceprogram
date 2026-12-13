@@ -1086,16 +1086,18 @@ std::string dedupVehicleName(const std::vector<Vehicle *> &vehicles,
    than in the header next to place_vehicle_def. */
 static Vehicle *place_vehicle(Game &g, const std::string &shipDefPath,
                               const std::string &wantName, TerrainBody *hb,
-                              const ScenarioDef *sc, const StaticBuilding *site)
+                              const ScenarioDef *sc, const StaticBuilding *site,
+                              double asked_heading_deg)
 {
     return place_vehicle_def(g,
                              load_ship_def(resdir::path(shipDefPath).c_str(), g.parts),
-                             shipDefPath, wantName, hb, sc, site);
+                             shipDefPath, wantName, hb, sc, site, asked_heading_deg);
 }
 
 Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPath,
                            const std::string &wantName, TerrainBody *hb,
-                           const ScenarioDef *sc, const StaticBuilding *site)
+                           const ScenarioDef *sc, const StaticBuilding *site,
+                           double asked_heading_deg)
 {
     std::vector<Vehicle *> &vehicles = g.vehicles;
     /* slot feeds spawn_vehicle's orbit spread; pads do not slot. Every vehicle
@@ -1131,7 +1133,10 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
                                      + "entry with flag VAB_LAUNCH_PAD)");
         }
         pad_dir = site->dir;
-        pad_orient = buildingOrient(pad_dir, site->heading_deg * std::numbers::pi / 180.0);
+        // #1520: an asked heading replaces the site's, which is scenery.
+        const double deckHdg = std::isnan(asked_heading_deg) ? site->heading_deg
+                                                            : asked_heading_deg;
+        pad_orient = buildingOrient(pad_dir, deckHdg * std::numbers::pi / 180.0);
         if(site->air) {
             /* An air platform's pose comes from the pure law at g.time, not the
                stored pose: a load spawns before the first tick. The basis is the
@@ -1170,7 +1175,7 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
             const double pitch = glm::radians(def.attitude_pitch);
             const glm::dmat3 site_basis = buildingOrient(
                 pad_dir,
-                (site->heading_deg + def.attitude_yaw) * std::numbers::pi / 180.0);
+                (deckHdg + def.attitude_yaw) * std::numbers::pi / 180.0);
             pad_orient = pitch > 0.0
                 ? faceAlong(glm::normalize(site_basis
                                           * glm::dvec3(std::sin(pitch), 0.0, std::cos(pitch))),
@@ -1461,10 +1466,20 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                               || !std::isnan(fe.yaw_deg) || !std::isnan(fe.aoa_deg);
         if(stateAsked) {
             if(sc->on_pad) {
-                throw std::runtime_error("start ships: entry " + std::string(std::to_string(i))
-                                         + ": speed/heading/pitch/roll/yaw/aoa aim a flying"
-                                         + " bed, but '" + fe.scenario + "' stands on a pad"
-                                         + " -- its state is the ground's");
+                /* A pad hull's heading is the one part of its pose its ground does not
+                   decide (#1520): the site's heading_deg is scenery, and an asymmetric part
+                   answers to the azimuth. The rest aim a flying bed -- parked, no flow. */
+                const bool headingOnly = !std::isnan(fe.heading_deg)
+                    && std::isnan(fe.speed_mps) && std::isnan(fe.pitch_deg)
+                    && std::isnan(fe.roll_deg) && std::isnan(fe.yaw_deg)
+                    && std::isnan(fe.aoa_deg);
+                if(!headingOnly) {
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": speed/pitch/roll/yaw/aoa aim a flying"
+                                             + " bed, but '" + fe.scenario + "' stands on a"
+                                             + " pad -- its state is the ground's. heading="
+                                             + " is taken: it yaws the hull off the site's");
+                }
             }
             if(sc->ell_phase >= 0) {
                 throw std::runtime_error("start ships: entry " + std::to_string(i)
@@ -1633,7 +1648,15 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                 }
             }
         }
-        Vehicle *v = place_vehicle(g, fe.ship, fe.name, hb, sc, site);
+        Vehicle *v = place_vehicle(g, fe.ship, fe.name, hb, sc, site, fe.heading_deg);
+        if(sc->on_pad && !std::isnan(fe.heading_deg)) {
+            /* Say which heading the hull got and which one the site authors, so a bed
+               that asks stops borrowing (#1520) and a reader sees the difference. */
+            const StaticBuilding *ps = site != nullptr ? site : find_launch_site(hb, "");
+            printf("Spawn '%s' on %s: hull heading %+.1f deg asked, site authors %+.1f\n",
+                   v->name.c_str(), hb->name.c_str(), fe.heading_deg,
+                   ps != nullptr ? ps->heading_deg : 0.0);
+        }
         /* The asks ride on the hull to spawn_vehicle -- see SpawnPlace. */
         v->place.lat_deg = fe.lat_deg;
         v->place.lon_deg = fe.lon_deg;

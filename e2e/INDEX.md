@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 598 |
+| `invariant` | a behaviour or a player route the game must keep | 600 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **714** |
+| | **total** | **716** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -417,7 +417,7 @@ witness that stopped witnessing asserts nothing.
 | `science/840-a-lagged-summit-prices-the-forcing-its-own-world-wears.txt` | invariant | On a world that authors both a phase lag and a height term, the atlas's summit row is the temperature pair that world's sea-level equator actually wears at that epoch, moved down by the lapse -- not the law's two ends moved down, which on AltoFrio read 97.2 to 319.9 K against a Surface Map painting 99.19 to 316.53: a summit colder than the coldest pixel and hotter than the hottest one. |
 | `science/1356-b-the-sun-stands-on-the-horizon-when-the-clock-says-so-twenty-six-years-in.txt` | invariant | Twenty-six years into a saved game, the home world's sun is on the horizon at the civil clock time its own dossier implies, so a clock day that is not the solar day cannot come back without a case noticing. |
 
-## vab (53)
+## vab (55)
 
 | case | kind | pins |
 |---|---|---|
@@ -474,6 +474,8 @@ witness that stopped witnessing asserts nothing.
 | `vab/1170-cylinder-capsule-root-place.txt` | invariant | The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass. |
 | `vab/1229-a-fitted-ortho-views.txt` | invariant | Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box. |
 | `vab/1378-b-newgame-hull-lift-clamp.txt` | golden | The New Game sheet clamps a seeded hull-lift scale into its 0-2 band and Start commits the clamped value. |
+| `vab/1520-a-startship-pad-heading-yaws-the-hull.txt` | invariant | pad,heading=DEG turns a parked hull to the asked azimuth instead of the heading its site authors. |
+| `vab/1520-b-startship-pad-bed-refuses-a-flying-state.txt` | invariant | a pad bed that takes heading= still refuses aoa= at boot, by name, and never launches. |
 
 ## save (62)
 

@@ -1,10 +1,10 @@
 # A lit panel goes to EXACTLY zero when the body steps in (#1050). solar_dusk is solar_test
 # with the panel at angle 310 rather than 270, stood on the pad at warp 500, so Kerbin's own
-# rotation carries the sun down and the hull never moves. Probing all four azimuths is what
-# found the angle, and it found 310 again on 2026-12-12 after #1508 turned the pad's authored
-# heading from 0 to 140 deg (the old 90 rig reads 0.0W at the flip there): at 90/130/180/220 the
-# panel reads 0.0 W at the flip, at 270 it is down to 805.3 W, at 0 it is at 1416.1 W, and only
-# 310 clears this bed's 1.4 kW pin with room -- 1527.3 W on the row before the flip.
+# rotation carries the sun down and the hull never moves. The bed asks its own azimuth,
+# pad,heading=140 (#1520) -- a site's heading_deg is scenery, and #1508 turning it 0 -> 140 is
+# why every part angle got probed again: at 90/130/180/220 the panel reads 0.0 W at the flip, at
+# 270 it is down to 805.3 W, at 0 it is at 1416.1 W, and only 310 clears this bed's 1.4 kW pin
+# with room -- 1527.3 W on the row before the flip.
 # What reddens it: dropping the shadow test (those 18 night rows keep their ~1.5 kW); letting
 # "in shadow" and "no star" collapse (the flux > 1000 pin dies); reading the panel's normal as
 # the local vertical -- the flip lands at elev ~+4 deg, where flat= is 104.1 W/m^2 while the
@@ -19,7 +19,7 @@
 NAME the-sun-sets-and-a-lit-panel-goes-to-exactly-zero
 CLAIM --power-log's sunlit= zeroes the panels' watts at an eclipse that the cosine would miss.
 KIND golden
-ARGS --timeout 25 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad
+ARGS --timeout 25 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad,heading=140
 ARGS --power-log --solar-log --time-accel 500
 EXPECT [powerlog]
 FORBID error:

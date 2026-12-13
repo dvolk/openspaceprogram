@@ -6,8 +6,9 @@
 #
 # THE RIG. A parked hull, because a flying bed aims the hull through the air and its own
 # velocity hides the wind (the ticket's dead end). `skiff_gear` stands on equator_airstrip
-# (-1.0 / 230.2865, a deck 51.0 m above Kerbin's sea) with its nose at hdg ~195. Kerbin
-# authors 5.16 m/s of EAST air at this deck, so the air blows toward the east and arrives
+# (-1.0 / 230.2865, a deck 51.0 m above Kerbin's sea) with its nose at hdg ~195 -- the bed asks
+# that strip's own heading=165 (#1520), so a pad edit cannot spin this rig off its wind azimuth.
+# Kerbin authors 5.16 m/s of EAST air at this deck, so the air blows toward the east and arrives
 # from the west -- azimuth 270 -- which is 75 deg COUNTERclockwise from the nose, and
 # counterclockwise on a compass is the pilot's RIGHT. Conventional sideslip is positive for
 # a wind off the right, so Beta reads +74.6 here against -53.9 at the northern strip.
@@ -21,7 +22,7 @@ NAME wind-on-the-pilots-right-reads-beta-positive
 CLAIM A hull parked on Kerbin's equatorial airstrip prints a positive Beta, because the authored east wind arrives from the west and the west is 75 deg to the pilot's right.
 KIND invariant
 ARGS --timeout 8 --info-log --orbit-interval 1
-ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=equator_airstrip
+ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=equator_airstrip,heading=165
 EXPECT [surfinfo]
 CHECK len(surf) >= 6
 CHECK all(s["sit"] == "landed" for s in surf)

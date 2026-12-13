@@ -1,9 +1,10 @@
 # A flank-mounted panel pays, and pays by the face it shows the sun (#1050). solar_flank is
-# one 4 m^2 panel of 0.30 cells bolted flat to a 4.5 m capsule (angle 130, re-probed 2026-12-12
-# against the azimuth: #1508 turned main_space_port's authored heading from 0 to 140 deg, which
-# spun the old 270 rig away from the star. At this pad now, 0/270/310 read 0.0W in the bed's 20 s
+# one 4 m^2 panel of 0.30 cells bolted flat to a 4.5 m capsule, and the bed asks its own azimuth
+# -- pad,heading=140 (#1520) -- because a site's authored heading_deg is scenery that pad moves
+# re-aim: #1508 turned main_space_port's from 0 to 140 deg, which spun the old 270 rig away from
+# the star. Probing the part's angle at this heading, 0/270/310 read 0.0W in the bed's 20 s
 # window, 130 reads 1131W and 90 reads 1219W; 90 is brightest but lands 3% under this bed's own
-# ceiling, so the bed keeps the angle that reproduces the cosine it always weighed). The pad bed
+# ceiling, so the bed keeps the angle that reproduces the cosine it always weighed. The pad bed
 # stands the rocket and holds the sun at a steady elevation, so every row is the same geometry --
 # the cleanest place to weigh the cosine. solar_test, the rig 1050-b flies at rot-orbit, stays at
 # 270 rather than following this one: at 130 its orbit panel catches 1412W and the edge-on bed
@@ -23,7 +24,7 @@
 NAME flank-solar-panel-pays-by-the-face-it-shows-the-sun
 CLAIM --power-log's solar= is the panel's area x the star's flux x its own facing, and it pays.
 KIND golden
-ARGS --timeout 20 --startship solar_flank,res/ships/solar_flank.json,Kerbin,pad
+ARGS --timeout 20 --startship solar_flank,res/ships/solar_flank.json,Kerbin,pad,heading=140
 ARGS --power-log --solar-log
 EXPECT [powerlog]
 FORBID error:

@@ -2938,11 +2938,15 @@ std::string dedupVehicleName(const std::vector<Vehicle *> &vehicles,
    place_vehicle_def builds the vehicle and Game::vehicles adopts it. The
    journal is stamped with Game::time. `site`: the pad to stand on (on_pad
    scenarios); nullptr -> the body's default site, its first VAB_LAUNCH_PAD.
+   `asked_heading_deg` yaws a pad hull off the heading its site authors (#1520),
+   so a bed measures a pose it asked for rather than one it borrows from
+   scenery. NaN = inherit the site.
    Scenario is NOT applied -- spawn_vehicle is the caller's job. */
 Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPath,
                            const std::string &wantName, TerrainBody *hb,
                            const ScenarioDef *sc,
-                           const StaticBuilding *site = nullptr);
+                           const StaticBuilding *site = nullptr,
+                           double asked_heading_deg = kNoCoord);
 
 /* Register an out-of-band vehicle; its builder already placed it, so it takes
    no orbit slot. */

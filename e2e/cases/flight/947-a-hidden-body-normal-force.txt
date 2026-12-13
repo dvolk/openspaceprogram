@@ -13,15 +13,12 @@
 # measurement.
 #
 # RE-MEASURED 2026-12-12 after the pad moved (#1508, cfec9a83 -- roster and moves in docs/sites.md)
-# and its authored heading_deg went
-# 0.0 -> 140 (#1520). The shape held; the world azimuth of the climb did not. At the shipped pad the
-# stack flies its first 90 s with up to 3.5 deg of Beta and the pitch-over row reads AoA +4.2 with
-# SideCdA 36.35. Put heading_deg back to 0 (same pad, same code -- tmp/probe/sys_head0.json) and Beta
-# is 0.0 on every row, AoA runs -5.7 -> +2.3, the pitch-over bills 42.51 m2, and SideCp is negative on
-# EVERY billed row: #1520's coupling reaching an aero claim, not the side law changing. The lever DEPTH
-# moved without the world, though -- even at heading 0 the broadside rows sit at -1.4..-1.8 rather than
-# the ~-2 this bed used to quote -- so the count and floor below are re-measured on the shipped pad, not
-# excused by scenery.
+# and its authored heading_deg went 0.0 -> 140. The shape held; the world azimuth of the climb did
+# not: at heading 0 the stack flies Beta 0.0 on every row, AoA runs -5.7 -> +2.3, the pitch-over bills
+# 42.51 m2 and SideCp is negative on EVERY billed row -- #1520's coupling reaching an aero claim. So
+# the bed asks heading=140 and owns its azimuth instead of borrowing the site's. Even at heading 0 the
+# broadside rows sit at -1.4..-1.8 rather than the ~-2 this bed used to quote, so the count and floor
+# below are re-measured on the shipped pad, not excused by scenery.
 #
 # WHY THE SIGN IS NOW SCOPED TO BROADSIDE ROWS. Three rows at the shipped pad lever AHEAD of the COM:
 # SideCdA 7.59 -> SideCp +0.37 (t=19.9), 2.76 -> +0.64 (t=29.8), 1.43 -> +1.56 (t=69.8). All three sit
@@ -35,7 +32,7 @@
 NAME hidden-body-normal-force
 CLAIM On an autopilot ascent the hull's hidden side bills real strip (SideCdA up to 36 m2 at the pad pitch-over), that force lands aft of the COM (SideCp < 0) on every row broadside enough for a weathervane argument, and the hull holds inside 3 deg of AoA in the fat air instead of the pre-#947 drift toward 5.5.
 KIND golden
-ARGS --startship mars_explorer_mk1,res/ships/mars_explorer_mk1.json,Kerbin,pad --ascent 100e3 --time-accel 10
+ARGS --startship mars_explorer_mk1,res/ships/mars_explorer_mk1.json,Kerbin,pad,heading=140 --ascent 100e3 --time-accel 10
 ARGS --drag-log --sim-steps 4300 --timeout 600 --no-paint
 LIMIT 90
 EXPECT Autopilot: ascent armed on 'mars_explorer_mk1'
