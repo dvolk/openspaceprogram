@@ -37,7 +37,7 @@ tabulate==0.10.0
 # release this box has; the system copy is the apt 3.10.7+dfsg1 build, which check.py
 # counts as 3.10.7 rather than calling it a mismatch.
 pandas==2.3.3
-lxml==6.0.2
+lxml==6.1.0
 matplotlib==3.10.7
 
 # utils/sun/suncheck.py --astral only: a second reference implementation for rise/set,
