@@ -124,9 +124,10 @@ VISIBLE = False
 # step clock. Experimental switch, not the default: it changes how long each case asks
 # the game to run, so it has to be measured case by case before any case file adopts it.
 PIN_STEPS = False
-# Case flags whose rows come out of a background job (the map bake, the porkchop grid).
-# A pinned run gets --jobs-sync so those rows land inside its short wall window (#1538).
-JOB_LOG_FLAGS = ("--surfmap-log", "--porkchop-log")
+# Case flags whose rows come out of a background job (the map bake, the porkchop
+# grid that answers --xfer-log). A pinned run gets --jobs-sync so those rows land
+# inside its short wall window (#1538).
+JOB_LOG_FLAGS = ("--surfmap-log", "--porkchop-log", "--xfer-log")
 # The whole allowlist for a CHECK, which evaluates against an EMPTY
 # __builtins__ (see check_globals): a helper a case needs gets added HERE rather
 # than worked around inside the case (#910). `any`/`all` deliberately stay out --
