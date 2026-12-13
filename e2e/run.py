@@ -551,6 +551,7 @@ EVA_RE = rowRE(
 BEDPAD_RE = rowRE(
     r'\[bedpad\]\s+ship="([^"]*)"\s+body=(\S+)\s+site=(\S+)\s+'
     r"deck_m=([-+\d.]+)\s+hdg_site=([-+\d.]+)\s+hdg_asked=([-+\d.]+)"
+    r"(?:\s+spawn_along=([-+\d.]+))?"
 )
 # --sky-dim-log (render.cpp skyGain, #1484): the sun-in-view gate and the one low-passed
 # number it drives. fade= is what the sky carries BETWEEN frames, the state a world change
@@ -2613,11 +2614,13 @@ def parse_dockwin(out):
 def parse_bedpad(out):
     rows = []
     for m in BEDPAD_RE.finditer(out):
-        (ship, body, site, deck, hsite, hasked) = m.groups()
+        (ship, body, site, deck, hsite, hasked, along) = m.groups()
         # Dashed means no number, not a zero one: deck_m on an orbiting site (kerbin_dock) and
-        # hdg_asked on a bed that took its site's azimuth (#1520).
-        rows.append({"ship": ship, "body": body, "site": site,
-                     "deck": num(deck), "hdg_site": num(hsite), "hdg_asked": num(hasked)})
+        # hdg_asked on a bed that took its site's azimuth (#1520). spawn_along dashes on a pad
+        # with no deck to measure along (#1533); absent on a printer predating it.
+        rows.append({"ship": ship, "body": body, "site": site, "deck": num(deck),
+                     "hdg_site": num(hsite), "hdg_asked": num(hasked),
+                     "spawn_along": num(along) if along else None})
     return rows
 
 

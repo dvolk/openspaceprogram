@@ -1,0 +1,35 @@
+# #1533: a runway spawn stands near a threshold, not at the deck's middle. A RUNWAY site's
+# authored origin is its MIDDLE (hsi.h: "a strip's origin is its MIDDLE"), which is what the
+# point pads hand it, so every plane launched off a strip started with 1000 m of deck behind
+# it and 1000 m ahead. StaticBuilding::spawnOrigin now walks 10% in from the end its long axis
+# points away from, leaving 90% ahead of the nose, and [bedpad] carries the result:
+# spawn_along= is measured off the stood hull from the threshold the axis points away from,
+# and dashed when the site has no deck to measure along.
+#
+# WHICH end is the other half of the fact and this bed does not hold it alone: spawn_along is
+# signed along poseOrient[0], so a flipped offset would read 1800 m here rather than 200, and
+# flight/1275-b and 1275-c pin that a gear'd nose stands along that same axis (hdg= at the
+# antipodal and northern strips).
+#
+# MUTATION, measured: length_m 2000 -> 1000 on ksp_launch_sites.json's ksc_runway row prints
+# spawn_along=+98.9 and reddens the tenth pin, so the figure tracks the authored deck instead
+# of a constant 200. The heading= bed stays at the same mark, because the deck -- not the
+# asked azimuth -- decides where on it a hull stands (#1520).
+NAME a-runway-spawn-stands-ten-percent-along-its-deck
+CLAIM A hull spawned on a RUNWAY site stands 10% of the deck in from a threshold with the other 90% ahead of it, whatever azimuth it was asked to face; a point pad answers no deck figure at all.
+KIND invariant
+ARGS --startship rw,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
+ARGS --startship yaw,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway,heading=0
+ARGS --startship ap,res/ships/skiff_gear.json,Kerbin,pad,site=antipodal_airstrip
+ARGS --startship pt,res/ships/skiff_gear.json,Kerbin,pad,site=main_space_port
+ARGS --timeout 3 --no-paint
+EXPECT [bedpad]
+CHECK len(bedpad) == 4
+# A bed with no number is a bed with no deck, not one that measured zero.
+CHECK len([b for b in bedpad if b["spawn_along"] is None]) == 1
+CHECK [b for b in bedpad if b["site"] == "main_space_port"][0]["spawn_along"] is None
+# 200 m = 10% of the 2000 m every Kerbin runway authors. The 2 m band is the hull, not the
+# law: skiff_gear's COM sits ~1.1 m aft of the point the spawn places it, racer reads 200.0.
+CHECK len([b for b in bedpad if b["spawn_along"] is not None]) == 3
+CHECK all(abs(b["spawn_along"] - 0.10 * 2000.0) < 2.0 for b in bedpad if b["spawn_along"] is not None)
+FORBID error:

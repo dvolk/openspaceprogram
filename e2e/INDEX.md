@@ -6,11 +6,11 @@ kind says how much weight the assertions carry.
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 606 |
+| `invariant` | a behaviour or a player route the game must keep | 607 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **723** |
+| | **total** | **724** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -18,7 +18,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (7)
+## known-red (8)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -35,8 +35,9 @@ witness that stopped witnessing asserts nothing.
 | `flight/1268-a-a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps.txt` | #1522 | Dead bed (#1522): this per-substep read of 1216-a’s gentle catch quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed. |
 | `flight/1268-b-the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival.txt` | #1522 | Dead bed (#1522): this per-substep read of the 20.8 m/s arrival quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed. |
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
+| `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (296)
+## flight (297)
 
 | case | kind | pins |
 |---|---|---|
@@ -275,7 +276,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1269-a-ten-x-answers-at-the-same-rate-as-one-x.txt` | invariant | At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces. |
 | `flight/1275-a-a-hull-stands-on-the-mountain-pad.txt` | invariant | A hull parked on Kerbin's mountain pad rides its deck 4.1 km above the sea. |
 | `flight/1275-b-the-far-strip-spawns-nose-along-its-deck.txt` | invariant | A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1563 km from home, nose along the strip. |
-| `flight/1275-c-gear-on-the-northern-strip.txt` | invariant | A plane on its gear stands on Kerbin's northern airstrip with the same ride it has at home. |
+| `flight/1275-c-gear-on-the-northern-strip.txt` | invariant | A plane on its gear stands on Kerbin's northern airstrip with the same suspension it has at home. |
 | `flight/1276-a-the-runway-puts-the-burnt-fuel-back.txt` | invariant | A landed hull that has burnt jet fuel gets every tank back to the ceiling its PartDefs author when its capsule card's "Refuel ship" button is pressed. |
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |
 | `flight/1276-c-the-pad-tops-up-what-the-hull-spent.txt` | invariant | A parked hull at a runway that only spent battery comes back to full on EC, and the line that names the deck lists only that resource. |
@@ -296,7 +297,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1318-a-runway-never-lays-down-a-hull-with-no-wheels.txt` | invariant | A def with no gear part spawned at a RUNWAY site keeps the vertical pad pose: nose 90 deg up, height unchanged, still "landed". |
 | `flight/1322-a-the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick.txt` | invariant | With --terrain-sync a parked hull stands on finished ground from the first logged second -- the terrain tree's collision count never moves mid-run -- and once settled it reads exactly 0.00 m/s. |
 | `flight/1326-a-two-runs-of-one-command-answer-the-same-rows.txt` | harness | RUNS 2 spawns the same ARGS twice from a swept scratch dir and demands line-for-line agreement apart from the run's own timing -- here all 157 compared lines identical -- which is the pin #1262 asked for and no single-spawn case can make; the same rig on the shipped async ground disagrees with itself instead (43 of 157 lines, measured). |
-| `flight/1327-a-a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip.txt` | invariant | A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.922 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it. |
+| `flight/1327-a-a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip.txt` | invariant | A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.955 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it. |
 | `flight/1328-the-force-ledger-closes-on-the-force-the-ship-was-billed.txt` | invariant | --force-log bills every force the last substep applied, splits it into air and non-air by kind, and its aero subset sums -- both in the printer's doubles and in a Python re-add of the printed rows -- to the force and torque the hull was billed, on a shipped hull whose aero includes the hidden-body strips the unit bench has none of. |
 | `flight/1333-a-vacuum-burn-bills-every-kilogram.txt` | invariant | --record's flow/veff/fpd columns reproduce --drain-log's rate and newtons, account for the mass the hull lost, and stop the instant the burn does. |
 | `flight/1333-b-jet-cruise-prices-push-and-costs-per-metre.txt` | invariant | --record's flow/veff/fpd columns hold up in air: they match --drain-log, fpd divides by airspeed and not ground speed, and the two ratios dash before the engine is lit. |
@@ -330,12 +331,13 @@ witness that stopped witnessing asserts nothing.
 | `flight/1393-a-no-signed-zero-in-the-aero-panel.txt` | invariant | No row in the Game Debug window prints a rounded zero wearing a minus sign. |
 | `flight/1471-a-cut-hull-loses-its-rail.txt` | invariant | The orbital map drops a retired hull's cached rail and keeps every live hull's (#1471). |
 | `flight/1487-a-hard-impact-prints-flash-lines.txt` | invariant | A hull that hits terrain at hundreds of m/s prints per-part [flash] lines with the pre-solve closing speed, impulse and compound part. |
-| `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | invariant | A spaceplane coasting across the runway's deck edge rolls onto the bank without a ground step and rests on its wheels. |
+| `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | invariant | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 | `flight/1521-a-a-hull-without-gear-parked-on-a-deck-stays-on-it.txt` | invariant | A hull with no gear at all, resting on a pad deck, comes to rest there instead of walking off it. |
 | `flight/1522-a-an-air-bed-over-a-named-point-starts-over-the-ground-there.txt` | invariant | A flying bed asked at a lat/lon stands at the asked height over that point instead of being refused for the body's tallest mountain, and falls onto its gear there. |
 | `flight/1522-b-an-air-bed-inside-the-named-point-s-ground-refuses-with-its-own-number.txt` | invariant | An air bed asked below the ground at the lat/lon it named is refused at boot, and the refusal names that ground rather than the body's peaks. |
 | `flight/1522-c-the-asked-height-keys-the-arrival-sink-rate.txt` | golden | The same flying bed asked 30 m higher arrives at more than twice the sink rate and the gear still holds the hull up with stroke left over. |
 | `flight/1526-a-the-shipped-pad-deck-leans-a-degree-and-a-half.txt` | invariant | The pad deck at ksc_runway is one plane and it leans 1.3-1.65 degrees, which is what a parked hull's three wheels agree on. |
+| `flight/1533-a-a-runway-spawn-stands-ten-percent-along-its-deck.txt` | invariant | A hull spawned on a RUNWAY site stands 10% of the deck in from a threshold with the other 90% ahead of it, whatever azimuth it was asked to face; a point pad answers no deck figure at all. |
 
 ## crew (43)
 

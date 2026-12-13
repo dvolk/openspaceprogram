@@ -18,8 +18,8 @@ ARGS --timeout 5 --info-log --orbit-interval 1
 ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=antipodal_airstrip
 EXPECT [surfinfo]
 CHECK len(surf) >= 3
-CHECK all(abs(s["lat"] + 31.0) < 0.01 for s in surf)
-CHECK all(abs(s["lon"] - 90.2865) < 0.01 for s in surf)
+CHECK all(abs(s["lat"] + 30.98) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 90.3726) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
 # roll < 1 deg is faceAlong keeping the wings level on the strip's long axis (measured -0.247
 # settling to -0.703); pitch 3.9..4.5 is the GEAR STANCE, not the site (4.061 nose-up from
@@ -28,14 +28,14 @@ CHECK all(s["sit"] == "landed" for s in surf)
 # row the sample lands on, while the settled 4.061 never moved -- sample phase, not a harder bite. The
 # alt band brackets the
 # RIDE above this strip's authored deck (antipodal_airstrip height_m 1.95 in
-# res/data/ksp_launch_sites.json): 3.51494 -> 3.51342 m agl is 1.565 -> 1.563 m of hull, the
-# same 1.563 m 1275-c reads on the northern strip; banding alt_agl itself is how four strip
-# beds went red when #1496 re-authored every deck's height_m. alt_asl stays absolute (85.70)
+# res/data/ksp_launch_sites.json): the band is the RIDE over the deck's own PLANE, not alt_agl
+# -- 4.92298 m agl less this strip's authored 1.95 = 2.973 m, and that ride reads 1.41 m taller
+# 800 m along a deck that is flat only at its middle (#1533). alt_asl stays absolute (86.24)
 # because that one asks whether the deck is dry at all.
 CHECK all(abs(s["roll"]) < 1.0 for s in surf)
 CHECK all(3.9 < s["pitch"] < 4.5 for s in surf if s["t"] >= 1.8)
-CHECK all(1.49 < s["alt_agl"] - 1.95 < 1.64 for s in surf)
-CHECK all(85.55 < s["alt_asl"] < 85.85 for s in surf)
+CHECK all(2.90 < s["alt_agl"] - 1.95 < 3.05 for s in surf)
+CHECK all(86.09 < s["alt_asl"] < 86.39 for s in surf)
 # hdg= is a BAND, not a point: heading_deg spins the mesh's long axis about local up and
 # faceAlong picks the world axis, so authoring 15 here spawns hdg 255.0 (local +X along WEST)
 # while ksc_runway's 5 spawns 84.9996. Creep is +0.247 deg/s (weathervane, 1321), so the

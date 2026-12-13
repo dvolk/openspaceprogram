@@ -767,6 +767,14 @@ public:
     // Building origin in the rotating frame.
     glm::dvec3 origin() const;
 
+    /* A strip's authored origin is its MIDDLE (#1246), so a runway stands a hull 10%
+       in from the end its long axis points away from, leaving 90% of the deck ahead
+       of the nose (#1533). A point pad (length_m 0) answers its own origin. */
+    static constexpr double kRunwaySpawnFrac = 0.10;
+    glm::dvec3 spawnOrigin() const {
+        return origin() + poseOrient[0] * (kRunwaySpawnFrac - 0.5) * length_m;
+    }
+
     /* A bare march costs ~60 us of terrain samples while the answer moves 0.017 deg/s of
        Kerbin sky (#1457: 99% of march time sits here). Key it on pose + sun direction. */
     float sunShadow();

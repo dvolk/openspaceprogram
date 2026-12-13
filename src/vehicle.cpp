@@ -1234,7 +1234,7 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
        arithmetic). For an ORBITAL site this base is only a staging point; the
        orbital branch below re-places the ship in orbit. */
     const glm::dvec3 base = (sc->on_pad && site != nullptr)
-        ? (site->air ? air_base : site->origin())
+        ? (site->air ? air_base : site->spawnOrigin())
         : pad_dir * ((double)hb->GetTerrainHeight(glm::vec3(pad_dir)) + 5.0);
     // A pad is a static convex hull, so its own margin is what the ship's hull
     // margin meets; non-pad is repositioned by spawn_vehicle, so raw terrain.
@@ -1697,7 +1697,7 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                survey figure the site carries this month. hdg_* says which heading the hull got. */
             const StaticBuilding *ps = site != nullptr ? site : find_launch_site(hb, "");
             assert(ps != nullptr);   // place_vehicle_def refused a body with no pad already
-            char deck[24], hsite[24], hask[24];
+            char deck[24], hsite[24], hask[24], along[24];
             if(ps->orbital) {
                 snprintf(deck, sizeof deck, "-");
                 snprintf(hsite, sizeof hsite, "-");
@@ -1707,8 +1707,19 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
             }
             if(std::isnan(fe.heading_deg)) { snprintf(hask, sizeof hask, "-"); }
             else { snprintf(hask, sizeof hask, "%+.1f", fe.heading_deg); }
-            printf("[bedpad] ship=\"%s\" body=%s site=%s deck_m=%s hdg_site=%s hdg_asked=%s\n",
-                   v->name.c_str(), hb->name.c_str(), ps->id.c_str(), deck, hsite, hask);
+            /* Measured off the stood hull, not the authoring fraction, so the row says
+               where the spawn landed even if the law moves; dashed with no deck. */
+            if(ps->driven() || !(ps->length_m > 0.0)) {
+                snprintf(along, sizeof along, "-");
+            } else {
+                snprintf(along, sizeof along, "%+.1f",
+                         glm::dot(GetPosition(v->hull) - ps->origin(), ps->poseOrient[0])
+                         + ps->length_m * 0.5);
+            }
+            printf("[bedpad] ship=\"%s\" body=%s site=%s deck_m=%s hdg_site=%s"
+                   " hdg_asked=%s spawn_along=%s\n",
+                   v->name.c_str(), hb->name.c_str(), ps->id.c_str(), deck, hsite,
+                   hask, along);
         }
         /* The asks ride on the hull to spawn_vehicle -- see SpawnPlace. */
         v->place.lat_deg = fe.lat_deg;

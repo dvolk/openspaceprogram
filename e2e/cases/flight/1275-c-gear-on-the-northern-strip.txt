@@ -4,16 +4,15 @@
 # back, which is the fact no other case measures on a shipped deck that is not
 # ksc_runway: every wheel-holding case in the battery runs at home.
 #
-# The ride is the same as at home, and that is the claim. Measured side by side with
+# The SUSPENSION is the same as at home, and that is the claim. Measured side by side with
 # --leg-log (tmp/night14/n2_north_airstrip.log vs tmp/night14/n2_ksc_runway.log):
 # three gear uids, compression 0.066..0.098 m here against 0.076..0.103 m at
 # ksc_runway, out of 0.400 m of travel, and drawgap 0.020 m -- the authored
 # wheel_float, nothing visible under the wheel -- at both.
 #
-# alt_agl comes out 3.37385 m here, of which 1.81 m is the deck the site authors
-# (res/data/ksp_launch_sites.json) -- so the hull itself stands 1.56385 m off the deck. At
-# ksc_runway the same hull reads alt_agl 3.94391 m against that site's 2.38 m deck, i.e.
-# 1.56391 m of ride: the same number to 0.1 mm. That is why the CHECK below subtracts the
+# alt_agl 4.40839 m here (the hull stands 10% along the deck since #1533) less this site's
+# authored 1.81 m gives 2.598 m of ride, against 2.098 m for the same hull 10% along
+# ksc_runway's deck -- no longer equal to 0.1 mm, so the CHECK below subtracts the
 # authored deck height instead of banding alt_agl -- #1496 re-authored every strip's height_m
 # (north 0.56 -> 1.81) and a plain alt_agl pin turned into 4 reds that way.
 #
@@ -27,7 +26,7 @@
 # without breaking here, and a #1293-style lost wheel (a wheel off the ground past ~3
 # deg of roll) would still show up as a missing uid.
 NAME gear-on-the-northern-strip
-CLAIM A plane on its gear stands on Kerbin's northern airstrip with the same ride it has at home.
+CLAIM A plane on its gear stands on Kerbin's northern airstrip with the same suspension it has at home.
 KIND invariant
 ARGS --timeout 6 --info-log --leg-log --orbit-interval 2
 ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=north_airstrip
@@ -35,13 +34,13 @@ EXPECT [surfinfo]
 EXPECT [leglog]
 CHECK len(surf) >= 3
 CHECK all(s["sit"] == "landed" for s in surf)
-CHECK all(abs(s["lat"] - 29.3737) < 0.01 for s in surf)
-CHECK all(abs(s["lon"] - 258.2915) < 0.01 for s in surf)
-# The ride, not the altimeter: alt_agl with this site's authored 1.81 m deck subtracted.
-# alt_asl 13.19 m is that deck above Kerbin's sea, which is what makes this strip dry
-# (the lowest ground under its footprint is 9.7 m ASL).
-CHECK all(1.49 < s["alt_agl"] - 1.81 < 1.64 for s in surf)
-CHECK all(12.75 < s["alt_asl"] < 13.65 for s in surf)
+CHECK all(abs(s["lat"] - 29.3117) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 258.3428) < 0.01 for s in surf)
+# The ride over the deck's own plane, not the altimeter: alt_agl with this site's authored
+# 1.81 m subtracted. alt_asl 13.72 m is where that plane stands above Kerbin's sea at the
+# spawn, which is what keeps this strip dry (its lowest ground is 9.7 m ASL).
+CHECK all(2.55 < s["alt_agl"] - 1.81 < 2.65 for s in surf)
+CHECK all(13.45 < s["alt_asl"] < 13.95 for s in surf)
 CHECK all(3.9 < s["pitch"] < 4.3 for s in surf)
 CHECK all(abs(s["roll"]) < 1.5 for s in surf)
 CHECK all(322.0 < s["hdg"] < 325.0 for s in surf)

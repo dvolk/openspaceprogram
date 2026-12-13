@@ -11,9 +11,14 @@
 # not load through the transient; and it rests on the bank at ~29 deg roll, which is the
 # authored slope, not a tip. The steer taps are timing-tuned; a steer-authority change moves
 # the crossing, not the guard.
+#
+# SINCE #1533 THE SPAWN IS NOT MID-DECK: a runway spawn stands 10% along it, so this drift
+# leaves the side edge ~335 m inboard of a threshold rather than ~150 m from the middle, and
+# the ground answer steps 1.596 m there (same rig at three strips: 1.60/1.62/0.72 m). #1535.
 NAME banked-deck-edge-is-a-ramp-not-a-kerb
-CLAIM A spaceplane coasting across the runway's deck edge rolls onto the bank without a ground step and rests on its wheels.
+CLAIM Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded.
 KIND invariant
+KNOWN-RED #1535
 ARGS --time-accel 1 --sim-steps 1750 --startship spaceplane,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway
 ARGS --leg-log --info-log --no-paint --orbit-interval 0.05
 ARGS --sim-press 500,0,O --sim-press 1000,400,T

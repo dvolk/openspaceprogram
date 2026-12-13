@@ -6,7 +6,9 @@
 #
 # THE RIG. A parked hull, because a flying bed aims the hull through the air and its own
 # velocity hides the wind (the ticket's dead end). `skiff_gear` stands on equator_airstrip
-# (-1.0 / 230.2865, a deck 51.0 m above Kerbin's sea) with its nose at hdg ~195 -- the bed asks
+# 10% along its deck -- #1533 moved a runway spawn off the strip's authored middle, so the
+# hull sits at -0.9261 / 230.3063 while the site is authored at -1.0 / 230.2865, a deck 51.0 m
+# above Kerbin's sea -- with its nose at hdg ~195: the bed asks
 # that strip's own heading=165 (#1520), so a pad edit cannot spin this rig off its wind azimuth.
 # Kerbin authors 5.16 m/s of EAST air at this deck, so the air blows toward the east and arrives
 # from the west -- azimuth 270 -- which is 75 deg COUNTERclockwise from the nose, and
@@ -27,9 +29,10 @@ EXPECT [surfinfo]
 CHECK len(surf) >= 6
 CHECK all(s["sit"] == "landed" for s in surf)
 # The strip is the one the row says it is, so the hdg band below means this site's geometry
-# and not whichever pad the spawn fell back to.
-CHECK all(abs(s["lat"] + 1.0) < 0.01 for s in surf)
-CHECK all(abs(s["lon"] - 230.2865) < 0.01 for s in surf)
+# and not whichever pad the spawn fell back to. These are the #1533 tenth-along-deck figures,
+# not the authored lat/lon: 800 m along a 165 deg deck lands 0.074 deg of lat away.
+CHECK all(abs(s["lat"] + 0.9261) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 230.3063) < 0.01 for s in surf)
 # THE FLOW IS THE WIND, due east: no north leg, 5.16 m/s at this deck, and the airspeed a
 # parked hull reads agrees, so the arrival direction really is 270.
 CHECK all(5.0 < s["wind_east"] < 5.4 for s in surf)

@@ -67,7 +67,39 @@ air law: the same parked skiff reads AoA +4.3 / Beta -27.5 at `main_space_port` 
 azimuth now pick the site that authors it; #1520 stays open on whether they should instead
 pin the pose themselves.
 
-## 5 · Re-derive, do not quote
+## 5 · Where along a deck a spawn stands (#1533, 2026-12-13)
+
+A RUNWAY site's authored lat/lon is its deck's MIDDLE (`hsi.h`; `length_m` is centred on the
+origin), which is the point pads' law, so a spawn placed at the origin started every plane off
+the middle of the strip: 1000 m behind the nose and 1000 m ahead. `StaticBuilding::spawnOrigin`
+now walks the hull to `kRunwaySpawnFrac` (0.10) of `length_m` in from the end that the deck's
+long axis (`poseOrient[0]`) points AWAY from, so the 90% lies ahead of the nose; a point pad
+(`length_m` 0) answers its own origin. `[bedpad]` prints the outcome per bed as `spawn_along=`
+-- measured off the stood hull from that threshold, dashed where there is no deck to measure --
+and `flight/1533-a` pins it. Three beds, four figures: `ksc_runway` +198.9, the same site with
+`heading=0` +198.9 (the deck, not the asked azimuth, says where on it you stand), the antipodal
+strip +198.9, `main_space_port` dashed. `skiff_gear`'s COM sits ~1.1 m aft of the placement
+point; `racer` reads exactly +200.0.
+
+What every bed inherits, once:
+
+- **800 m along a flat deck is 0.533 m higher over the datum than at its middle.** The deck is
+  a tangent plane and 800^2 / (2 x 600000) = 0.533. Subtracting the site's authored `height_m`
+  does NOT remove that, so `alt_agl - height_m` stopped being comparable between strips: at the
+  tenth, `skiff_gear` rides 2.098 m over `ksc_runway`'s plane, 2.598 m over `north_airstrip`'s
+  and 2.973 m over `antipodal_airstrip`'s -- the latter two also sit above ground 0.50 m and
+  0.88 m lower than their decks' surveyed middles.
+- **The stand leans by the same geometry.** A gearless `racer` at the tenth reads pitch 89.924,
+  0.076 deg off local vertical = atan(800/600000): the hull is built square to the deck while
+  gravity points at the body's centre. Nothing is slipping -- a parked `skiff_gear`'s three
+  wheels still agree on one normal to 1e-3 (#1526).
+- **Near a threshold the deck stops being a ramp.** The 6 m banks are buried where the terrain
+  is ~2.9 m below the deck plane, so a wheel leaving the edge sideways takes a 1.60/1.62/0.72 m
+  ground step at three strips' tenths against the 0.055 m #1496 measured mid-deck. That is
+  #1535, found because `flight/1496-a`'s drift moved with the spawn; the case is `KNOWN-RED`
+  against it rather than re-banded.
+
+## 6 · Re-derive, do not quote
 
 ```
 git show <commit>:res/data/ksp_launch_sites.json      # authored fields at any point
