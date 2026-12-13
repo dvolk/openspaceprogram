@@ -781,6 +781,13 @@ struct Game {
        asks for -- a "sim seconds" assertion then lies on one box, holds on another. */
     double sim_seconds_dropped = 0.0;
 
+    /* A PNG encode runs on a worker, so its toast lands a frame or two after the
+       key; if the frame budget runs out first the run never reports its own shot.
+       Hold the exit while one is in flight, bounded so a wedged worker can't hang. */
+    bool shot_inflight = false;
+    int shot_exit_grace = 0;
+    static constexpr int kShotExitGraceFrames = 600;
+
     /* The clock --sim-press / --sim-mouse / --sim-mode / --ui-* schedules are
        keyed to. Always run-relative ms (t=0 when the main loop starts), so a case
        file's delays keep their meaning; scripted mode just measures that elapsed

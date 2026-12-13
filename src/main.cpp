@@ -2120,14 +2120,19 @@ int main(int argc, char **argv)
                 screenshot_count++;
                 if(!display.SaveScreenshot(fname)) {
                     game.toast("Screenshot failed");
+                } else {
+                    game.shot_inflight = true;
+                    game.shot_exit_grace = Game::kShotExitGraceFrames;
                 }
                 screenshot_requested = false;
             }
 
             // An encode finished since the last frame (renderer worker thread).
             switch(display.PollScreenshot()) {
-                case Renderer::ShotState::Saved:  game.toast("Screenshot saved"); break;
-                case Renderer::ShotState::Failed: game.toast("Screenshot failed"); break;
+                case Renderer::ShotState::Saved:  game.shot_inflight = false;
+                                                  game.toast("Screenshot saved"); break;
+                case Renderer::ShotState::Failed: game.shot_inflight = false;
+                                                  game.toast("Screenshot failed"); break;
                 case Renderer::ShotState::None:   break;
             }
 

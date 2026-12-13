@@ -1784,7 +1784,13 @@ void tick(Game &g) {
        warp started buying ticks rather than a coarser tick (#1269). */
     if(g.sim_steps_left >= 0) {
         g.sim_steps_left -= 1;
-        if(g.sim_steps_left <= 0) {
+        /* The run's own screenshot is still encoding: re-arm the spent budget and
+           wait one more frame, bounded so a wedged worker cannot hang the run.
+           Without the re-arm the guard below stops being reached at all. #1541. */
+        const bool hold = g.sim_steps_left <= 0 && g.shot_inflight &&
+                          g.shot_exit_grace-- > 0;
+        if(hold) { g.sim_steps_left = 0; }
+        if(g.sim_steps_left <= 0 && !hold) {
             /* sim_seconds_ran is what this run simulated, summed tick by tick: neither a
                load rewinding g.time (which brings its own t0) nor warp at 1e5 can mislead
                it. Print both clocks: the sim clock alone says nothing to a run that
