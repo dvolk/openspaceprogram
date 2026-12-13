@@ -27,6 +27,21 @@ run -- how much e2e a change deserves is the caller's judgement.
 to name the whole suite. Prefer the unit tests for anything whose claim is pure
 logic.
 
+Worker count is a measurement, not taste. On a 16-core box (full battery,
+2026-12-08, #1475): `--jobs 16` gave 650/704, with 41 names red in both of the
+jobs-16 runs; those same names re-run at `--jobs 3` gave 67/67; `--jobs 6` gave
+692/704. The red families were all wall-clock ones (`refused UI actions`, a
+missing `[science]` row), so a wide sweep on a busy box reports failures the
+tree does not have.
+
+What the runner does about it: it samples the box while it runs, and after a
+parallel sweep it re-runs every red alone at `--jobs 1` (up to 12 of them) and
+splits them into `red alone (tree-shaped; chase these)` and
+`green alone (box-shaped)`. That split also lands in the sweep's `summary.json`
+under `alone` and at the end of its `summary.txt`; a red the 12-cap left
+unexamined is named as unexamined, never counted as a pass. Read a red from a
+wide sweep as a hypothesis and the `red alone` list as the work.
+
 ## Getting somewhere through the UI, not a flag
 
 Where a player route exists, a case takes it. Two routes cover the save and the

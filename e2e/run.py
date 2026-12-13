@@ -4306,6 +4306,32 @@ def rerun_note(green, red, unchecked):
     return "\n".join(out)
 
 
+def record_alone_split(run_dir, rerun):
+    """Write the re-run split back into the sweep's own artifacts. The re-runs happen AFTER
+    the artifacts are first persisted (the box is quietest right after the sweep, and a long
+    re-run must not delay the log the console is already pointing at), so the split is written
+    back rather than the order changed. history.csv keeps its 12 fields (#1330): a red that
+    only this box has is per-run knowledge, not a column every older row must grow."""
+    note = rerun_note(*rerun)
+    if note is None:
+        return
+    js = os.path.join(run_dir, "summary.json")
+    try:
+        with open(js, encoding="utf-8") as f:
+            summary = json.load(f)
+    except (OSError, ValueError):
+        return          # the artifacts already failed to save; nothing to amend
+    summary["alone"] = {"green": rerun[0], "red": rerun[1], "unchecked": rerun[2]}
+    try:
+        with open(js, "w", encoding="utf-8") as f:
+            json.dump(summary, f, indent=2)
+            f.write("\n")
+        with open(os.path.join(run_dir, "summary.txt"), "a", encoding="utf-8") as f:
+            f.write("\n" + note + "\n")
+    except OSError:
+        pass
+
+
 def format_summary(results, jobs=None):
     """Human pass/fail table (console + summary.txt)."""
     if not results:
@@ -4701,6 +4727,19 @@ def self_test():
         fails.append("the serial re-run block lost a bucket or a name: %r" % (blk,))
     if rerun_note([], [], []) is not None:
         fails.append("the serial re-run block printed for a sweep with nothing to re-run")
+    # The split has to outlive the console: an overnight reader asks which reds this box
+    # invented, and the answer has to be in the run's artifacts, not just its stdout.
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "summary.json"), "w", encoding="utf-8") as f:
+            json.dump({"passed": 5, "failed": 3}, f)
+        record_alone_split(d, (["box-one"], ["tree-one"], ["capped-one"]))
+        with open(os.path.join(d, "summary.json"), encoding="utf-8") as f:
+            alone = json.load(f).get("alone")
+        with open(os.path.join(d, "summary.txt"), encoding="utf-8") as f:
+            alone_txt = f.read()
+        if alone != {"green": ["box-one"], "red": ["tree-one"], "unchecked": ["capped-one"]} \
+                or "tree-one" not in alone_txt or "NOT re-checked" not in alone_txt:
+            fails.append("a sweep's alone split did not reach its summary artifacts (#1475)")
     PEAK_LOAD = max(cores + 7.5, 23.5)
     global RERUN_DONE
     RERUN_DONE = True
@@ -5839,6 +5878,8 @@ def main():
         print("logs:    %s" % run_dir)
         print("history: %s" % history)
     if rerun:
+        if run_dir is not None:
+            record_alone_split(run_dir, rerun)
         print(rerun_note(*rerun))
     stale = index_staleness_note()
     if stale:
