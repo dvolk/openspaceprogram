@@ -1305,6 +1305,31 @@ static void check_wind() {
             }
         }
     }
+
+    /* Earth's authored three-cell bands (#1547): the live file, not wind_gen. The trades
+       blow WEST at the equator (the sign the old flat column got backwards), the westerlies
+       carry the 40 m/s jet at 11 km, the poles blow west again. */
+    {
+        System sys;
+        if(load_shipped("res/systems/solar_system.json", sys)) {
+            TerrainBody *e = find_body(sys, "Earth");
+            if(e == nullptr) {
+                printf("  solar_system.json: no Earth to read wind from\n");
+                g_failures++;
+            } else {
+                const auto &w = e->surface.atmosphere.wind;
+                CHECK(e->surface.atmosphere.wind_gen_law.empty(),
+                      "Earth's wind is authored, not generated");
+                CHECK((int)w.size() == 7, "Earth authors 7 wind rows (5 bands)");
+                CHECK_NEAR(windAt(w, 0.0, 0.0, 0.0).x, -5.0, 1e-9,
+                           "Earth's equator blows west (the trades)");
+                CHECK_NEAR(windAt(w, 11000.0, 45.0, 0.0).x, 40.0, 1e-9,
+                           "Earth's mid-latitude jet core is 40 m/s east at 11 km");
+                CHECK_NEAR(windAt(w, 0.0, 75.0, 0.0).x, -5.0, 1e-9,
+                           "Earth's polar easterlies blow west");
+            }
+        }
+    }
 }
 
 /* Every shipped file has sea_level 0 or absent (#412), so the line above cannot

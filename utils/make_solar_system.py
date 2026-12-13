@@ -2156,19 +2156,23 @@ def build_base(verbose_air=False):
                              {'alt': 47000, 'T': 270.65, 'lapse': 0.0},
                              {'alt': 51000, 'T': 270.65, 'lapse': -0.0028},
                              {'alt': 71000, 'T': 214.65, 'lapse': -0.002}],
-                         # Wind (#688). earthfact.html states "0 to 100 m/s" with NO
-                         # level, so the profile below is ours. 5 m/s at the datum is
-                         # everyday ocean surface flow; 40 m/s at 11 km is a mid-
-                         # latitude jet core, NOT the sheet's 100 -- that is a storm
-                         # extreme, and as permanent global flow it would put 1.8 kPa
-                         # of dynamic pressure on every hull at the 10.5 km cloud deck.
-                         # Signs +east, the sense a jet runs; no latitude bands, so the
-                         # row is eastward over the equator too, where trades blow the
-                         # other way -- a stub, not a claim (Jupiter/Saturn show what
-                         # authoring the split looks like). Above 11 km windAt() holds
-                         # 40 m/s to the top: the air thins out, it does not calm down.
-                         'wind': [{'alt': 0, 'east': 5.0, 'north': 0.0},
-                                  {'alt': 11000, 'east': 40.0, 'north': 0.0}]},
+                         # Wind (#688, bands #1547): Earth's three-cell surface climatology
+                         # (NOAA/JetStream; Ahrens) -- trades westward, westerlies + the 40 m/s
+                         # jet at 11 km, polar easterlies. Sourcing and story: docs/aero.md.
+                         'wind': [{'alt': 0, 'east': -5.0, 'north': 0.0,
+                                   'lat': [-30.0, 30.0]},
+                                  {'alt': 0, 'east': 10.0, 'north': 0.0,
+                                   'lat': [30.0, 60.0]},
+                                  {'alt': 11000, 'east': 40.0, 'north': 0.0,
+                                   'lat': [30.0, 60.0]},
+                                  {'alt': 0, 'east': 10.0, 'north': 0.0,
+                                   'lat': [-60.0, -30.0]},
+                                  {'alt': 11000, 'east': 40.0, 'north': 0.0,
+                                   'lat': [-60.0, -30.0]},
+                                  {'alt': 0, 'east': -5.0, 'north': 0.0,
+                                   'lat': [60.0, 90.0]},
+                                  {'alt': 0, 'east': -5.0, 'north': 0.0,
+                                   'lat': [-90.0, -60.0]}]},
           # 10.5 km ASL: reality's tropopause deck, and the same height the old
           # peaks-relative number produced off 8 km of relief (#719).
           'clouds': {'color': [1.0, 1.0, 1.0], 'height': 10500,

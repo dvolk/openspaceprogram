@@ -24,7 +24,8 @@ FORBID error:
 # the table is sorted by altitude at load.
 CHECK re.search(r"air wind 0\.0 m\s+1 m/s east\s*\n\s*\[atlas\]   air wind 65\.0 km\s+100 m/s east", re.search(r"\[atlas\] Venus weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
 # Earth: 5 m/s at the datum and 40 m/s at 11 km -- a jet core, deliberately NOT the
-# sheet's 100 m/s top, which check_fact_wind would allow.
+# sheet's 100 m/s top, which check_fact_wind would allow. This is the FROZEN e2e world's
+# flat column; live Earth authors three-cell bands since #1547 (the equator blows west).
 CHECK re.search(r"air wind 0\.0 m\s+5 m/s east\s*\n\s*\[atlas\]   air wind 11\.0 km\s+40 m/s east", re.search(r"\[atlas\] Earth weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))
 # Mars: one row, the lander-site figure held up to the ceiling by windAt()'s rule.
 CHECK re.search(r"air wind 0\.0 m\s+10 m/s east", re.search(r"\[atlas\] Mars weight=.*?(?=\[atlas\] \w+ weight=|\Z)", out, re.S).group(0))

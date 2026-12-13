@@ -497,6 +497,27 @@ pre-#1546 columns. One sensitivity worth knowing: the flying-cruise bed spawns a
 the equatorial belt for the current seed (its edge sits at 14.4°) but within the jitter's reach
 (edges may land 7.9–14.6°) — a re-seed or spin tuning can move that bed into the westward belt.
 
+**Earth is authored, not generated (#1547).** The real-world catalogue's Earth used to ship a flat
+5→40 m/s eastward column — eastward over the equator too, where the trade winds actually blow
+*west*. `wind_gen` cannot fix that: its equatorial belt is eastward (amplitude 1, anchor sign), the
+opposite of Earth's trades. So Earth authors its three-cell surface circulation as five gap-free
+latitude bands (7 rows), ground-relative, +east = spin sense:
+
+- `[−30, 30)` trades: −5 m/s (westward), held aloft
+- `[30, 60)` and `[−60, −30)` westerlies: +10 m/s at the datum, +40 m/s at 11 km (the jet core,
+  now confined to mid-latitudes), held above
+- `[60, 90]` and `[−90, −60)` polar easterlies: −5 m/s (westward), held aloft
+
+Speeds are the standard three-cell surface climatology (NOAA/NWS JetStream "Global Circulations";
+Ahrens, *Meteorology Today*); the 40 m/s jet keeps the figure #688 already justified as a mid-latitude
+core, not earthfact.html's 100 m/s storm extreme. Every figure stays under that sheet's "0 to 100 m/s"
+ceiling, so `check_fact_wind` passes without a numeric waiver — the band structure is comment-level
+climatology, the pattern the file already uses for Venus's cloud-top and Titan's table. The live
+equator now reads −5 m/s west (the `flying-trim` lat=0 spawn), lat 45° reads the interpolated jet
+(+33 m/s at 8.5 km), the poles −5 west; pinned in `test_scenarios`. e2e (`flight/688-earth`,
+`render/717`) flies the frozen world's pre-#1547 column. Jupiter/Saturn (sheet-authored bands),
+Venus/Titan (superrotation columns) and Uranus/Neptune (`wind_gen`) are unchanged.
+
 ### Readouts
 
 Off a **direction** → dash. Summed off **forces** or solved from the **body** → print. A **magnitude

@@ -15,6 +15,8 @@
 # because a wind is an air velocity and not a force (#688). A sign flip in the rows
 # reads 12.9 m/s and a WESTBOUND track; sampling the datum row instead of the
 # interpolated value reads 49.9; taking the 40 m/s row whole reads 84.9.
+# This flies the FROZEN e2e world's pre-#1547 flat column (5->40 m/s, no bands). Live Earth
+# now authors three-cell bands (#1547): the equator (this lat=0 spawn) blows -5 m/s WEST.
 NAME earth-jet-bends-ground-speed
 CLAIM Earth's wind profile is read at the hull, not at the ground: at the 8.5 km spawn the two rows interpolate to 32.0 m/s of air, so a hull trimmed at 44.9 m/s of airspeed spawns at 76.9 m/s over the ground and tracks east off lon 0.
 KIND golden
