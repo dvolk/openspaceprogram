@@ -124,6 +124,9 @@ VISIBLE = False
 # step clock. Experimental switch, not the default: it changes how long each case asks
 # the game to run, so it has to be measured case by case before any case file adopts it.
 PIN_STEPS = False
+# Case flags whose rows come out of a background job (the map bake, the porkchop grid).
+# A pinned run gets --jobs-sync so those rows land inside its short wall window (#1538).
+JOB_LOG_FLAGS = ("--surfmap-log", "--porkchop-log")
 # The whole allowlist for a CHECK, which evaluates against an EMPTY
 # __builtins__ (see check_globals): a helper a case needs gets added HERE rather
 # than worked around inside the case (#910). `any`/`all` deliberately stay out --
@@ -3659,10 +3662,17 @@ def run_case(case):
         if steps:
             pinned = True
             args += ["--sim-steps", str(steps)]
+            # A pinned run spends 8 s of sim in ~2 s of wall, which is not enough wall
+            # for a worker bake: ask for those jobs inline so their rows exist (#1538).
+            inline = ("--jobs-sync" not in args
+                      and any(f in args for f in JOB_LOG_FLAGS))
+            if inline:
+                args += ["--jobs-sync"]
             pin_note = NOTE_PREFIX + ("pin-steps: %d steps (%s x %s x 60 Hz) instead of "
-                                      "the wall clock (#1475)"
+                                      "the wall clock%s (#1475)"
                                       % (steps, arg_value(case["args"], "--timeout"),
-                                         arg_value(case["args"], "--time-accel") or "1"))
+                                         arg_value(case["args"], "--time-accel") or "1",
+                                         " + jobs inline" if inline else ""))
         else:
             pin_note = NOTE_PREFIX + "pin-steps: left on the wall clock -- %s (#1475)" % why
 

@@ -1454,6 +1454,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "of stalling the early frames while the camera's column "
                  "drills to max depth");
 
+    app.add_flag("--jobs-sync", args.jobs_sync,
+                 "Run EVERY background job inline rather than on the job worker -- "
+                 "the surface-map bake, the porkchop grid, terrain patches, clouds, "
+                 "scene meshes. A --sim-steps run spends 8 s of sim in ~2 s of wall "
+                 "clock, so a worker job lands in a wall instant the case does not "
+                 "have and its rows never print at all; inline lands each one in the "
+                 "frame that asked (#1483, #1538). Same shape as --terrain-sync and "
+                 "the same price: the asking frame stalls while the body runs.");
     app.add_option("--cloud-mesh", args.cloud_mesh,
                    "Cloud deck sphere resolution (lat = lon = N rings; "
                    "default 128). The cloud detail lives in the baked "

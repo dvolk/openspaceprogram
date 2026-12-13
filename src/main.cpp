@@ -875,6 +875,9 @@ int main(int argc, char **argv)
 
     // The running game: borrows the subsystems above, owns the runtime state.
     Game game(display, postfx, roster, sys, sun, home, args, sim_win_id);
+    /* Set before the first system install posts anything: --jobs-sync runs every job
+       body on this thread, so a pinned run's bakes land on frames it counts (#1483). */
+    if(args.jobs_sync) { game.jobs.setSync(true); }
     game.bigger = bigger;   // the UI pass draws with it
     game.skybox = &skybox;  // set before any boot --load can switch systems
     /* Set before anything mints a Part: mintCrewPool and the start ships build

@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
 #include <deque>
 #include <functional>
 #include <mutex>
@@ -36,6 +37,7 @@ public:
         // one to find, and asserts are live in every build this project makes.
         assert(!std::isnan(priority));
         std::function<std::function<void()>()> fn(std::forward<Body>(body));
+        if(sync_) { runInline(fn, label); return; }
         {
             std::lock_guard<std::mutex> lk(mu_);
             // A heap over a deque, not std::priority_queue: run() MOVES the top
@@ -70,8 +72,15 @@ public:
     // Recreate the worker after abort()/join(). A no-op while running.
     void restart();
 
+    // Run bodies on the CALLER's thread; the worker stays idle. For --sim-steps
+    // runs, where a job's wall-clock arrival is a fiction -- a pinned run spends
+    // 8 s of sim in ~2 s of wall and a worker bake never lands (#1483, #1538).
+    void setSync(bool on) { sync_ = on; }
+
 private:
     void run();
+    void runInline(std::function<std::function<void()>()> &body,
+                   const std::string &label);
 
     struct Task {
         std::string label;
@@ -102,5 +111,28 @@ private:
     int in_flight_ = 0;          // posted but not yet applied
     unsigned long seq_ = 0;      // post counter
     bool stop_ = false;
+    bool sync_ = false;          // bodies on the caller's thread (see setSync)
     std::thread worker_;
 };
+
+// Sync mode (setSync): the body runs on the posting thread and its continuation
+// waits in done_ for the next poll(). Header-inline because post() is a header
+// template: job.o would otherwise have to join 8 unit-test links (#1483).
+inline void JobRunner::runInline(std::function<std::function<void()>()> &body,
+                                 const std::string &label) {
+    std::function<void()> apply;
+    try {
+        apply = body();
+    } catch(const std::exception &e) {
+        // Say what threw (a silent swallow reads as a stuck job).
+        printf("[job-throw] %s: %s\n", label.c_str(), e.what());
+        apply = nullptr;
+    } catch(...) {
+        printf("[job-throw] %s: unknown exception\n", label.c_str());
+        apply = nullptr;
+    }
+    std::lock_guard<std::mutex> lk(mu_);
+    in_flight_++;                 // posted, not landed: poll() still owes it
+    done_.push_back(Done{std::move(apply)});
+    current_ = label;
+}

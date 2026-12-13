@@ -308,6 +308,10 @@ struct GameArgs {
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;
 
+    // Run EVERY job body inline rather than on the worker (--jobs-sync): a pinned
+    // run spends its sim seconds in ~2 s of wall, so a worker bake never lands (#1538).
+    bool jobs_sync = false;
+
     std::vector<double> free_cam_pos;
     std::vector<double> free_cam_fwd;
     std::vector<double> free_cam_up;

@@ -205,6 +205,35 @@ whatever box is free, so a case may assert their SHAPE -- the six phases sum to
 `work`, render's five halves sum to `render`, `paint` is 0 under `--no-paint`
 -- and never a cost; a timing CHECK would be flaky.
 
+## `--pin-steps` moves a case's presses to the step clock, and three rules follow
+
+`python3 e2e/run.py --pin-steps` sizes every scripted case's `--sim-steps` from its own
+`--timeout x --time-accel x 60 Hz`, so a press lands on the same sim tick whatever the box is
+doing (#1475, #1483). It is a lever, not a default -- the pinned world is a different run --
+but it is worth chasing: the first full census measured 602/725 green in 1340 s against
+2190 s unpinned. Three things have to hold for a case to pin cleanly, and each has a line in
+the case's `#note pin-steps:` diagnostic when it does not.
+
+* **Its end witness has to be the pinned one.** A case that ends with
+  `EXPECT Timeout reached (N.` is saying "my script ran to the end of its budget". A pinned
+  run stops at the budget and prints `Sim steps reached (N frames); the sim advanced S s`,
+  so the runner accepts that line for that EXPECT -- only for a case it pinned, and only when
+  the wall timeout did not fire first.
+* **It cannot cap its own frame rate.** `--frame-cap 30` draws at most 30 frames per second
+  of wall clock, so a 19 s `--timeout` stops the run near frame 570 -- short of the
+  1140-frame budget -- and every scripted event after 9.5 s of sim never fires. The game
+  prints it: `568 of 1140 scripted frames never ran: --timeout is wall clock`. `pin_steps()`
+  refuses those cases, because frame pacing is exactly what pinning takes away.
+* **Its rows have to come from something that lands.** `[hsi]`, `[dockwin]` and the
+  part-window publishes ride a 2 Hz cadence gated on `Game::logClockMs()` (wall ms live,
+  scripted ticks under `--sim-steps`) rather than `ImGui::GetTime()`, which would release a
+  quarter of the rows in a compressed run. And a background job -- the surface-map bake, the
+  porkchop grid -- runs on a worker thread, so 8 s of sim in 2 s of wall cuts it off mid-bake
+  and the bed reads nothing at all. For a pinned case whose flags imply one (`--surfmap-log`,
+  `--porkchop-log`) the runner passes `--jobs-sync`, which runs job bodies on the calling
+  thread; `--terrain-sync` has done the same for collision patches since #475, for the same
+  reason (#1262).
+
 ## A trace is a file, so the harness reads it
 
 `--record` writes one flight recorder trace per run: `#rec v1 channels=<list>`,

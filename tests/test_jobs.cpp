@@ -316,6 +316,38 @@ int main() {
         CHECK(new_job == 1);    // the new job ran on the restarted worker
     }
 
+    // setSync(true): the body runs on the CALLER's thread and poll() still runs its
+    // continuation, so a --sim-steps run lands a job on a frame it counts (#1483).
+    // Mutation: without setSync the first CHECK reddens -- the worker is behind.
+    {
+        JobRunner jr;
+        jr.setSync(true);
+        const long poster = tid();
+        long body_thread = 0, apply_thread = 0;
+        jr.post("inline-body", [&]() -> std::function<void()> {
+            body_thread = tid();
+            return [&]() { apply_thread = tid(); };
+        });
+        CHECK(body_thread == poster);   // the body ran at post(), on this thread
+        CHECK(jr.busy());               // its continuation is parked, not applied
+        jr.poll();
+        CHECK(apply_thread == poster);  // the continuation ran on the polling thread
+        CHECK(!jr.busy());
+        // A throwing inline body keeps the worker's contract: report it, skip the
+        // continuation, leave the runner usable rather than wedged.
+        jr.post("inline-throw", [&]() -> std::function<void()> {
+            throw std::runtime_error("inline body threw");
+        });
+        jr.poll();
+        CHECK(!jr.busy());
+        int lands = 0;
+        jr.post("after-a-throw", [&]() -> std::function<void()> {
+            return [&]() { lands = 1; };
+        });
+        jr.poll();
+        CHECK(lands == 1);
+    }
+
     if(g_failures == 0) {
         printf("test_jobs: all checks passed\n");
         return 0;
