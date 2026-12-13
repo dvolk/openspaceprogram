@@ -69,8 +69,8 @@ void Billboard::Draw(const Camera * camera, double angle) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture->id);
 
-    shader->setUniform_mat4(0, MVP);
-    shader->setUniform_vec4(1, color);
+    shader->setUniform_mat4(BillboardU::MVP, MVP);
+    shader->setUniform_vec4(BillboardU::ColorUniform, color);
 
     mesh->Draw();
     glBindTexture(GL_TEXTURE_2D, 0);

@@ -426,16 +426,16 @@ struct TerrainBody {
         const glm::mat4 &Projection = camera->GetProjection();
 
         ocean->shader->Bind();
-        ocean->shader->setUniform_mat4(0, Projection * ModelViewFloat);
-        ocean->shader->setUniform_mat4(1, glm::mat4(transform));
-        ocean->shader->setUniform_vec3(2, glm::vec3(camera->GetPos()));
-        ocean->shader->setUniform_vec3(3, surface.sea_color);
-        ocean->shader->setUniform_vec3(4,
+        ocean->shader->setUniform_mat4(OceanU::MVP, Projection * ModelViewFloat);
+        ocean->shader->setUniform_mat4(OceanU::Normal, glm::mat4(transform));
+        ocean->shader->setUniform_vec3(OceanU::CameraPos, glm::vec3(camera->GetPos()));
+        ocean->shader->setUniform_vec3(OceanU::SeaColor, surface.sea_color);
+        ocean->shader->setUniform_vec3(OceanU::LightDirection,
             glm::vec3(SunlightDir(this, sun, renderFrame)));
-        ocean->shader->setUniform_vec1(5, (float)time);
-        ocean->shader->setUniform_vec3(6, glm::vec3(camera->GetPos() - center));
-        ocean->shader->setUniform_vec3(7, surface.atmosphere.color);
-        ocean->shader->setUniform_vec4(8, hazeParams(haze));
+        ocean->shader->setUniform_vec1(OceanU::Time, (float)time);
+        ocean->shader->setUniform_vec3(OceanU::CamRel, glm::vec3(camera->GetPos() - center));
+        ocean->shader->setUniform_vec3(OceanU::HazeColor, surface.atmosphere.color);
+        ocean->shader->setUniform_vec4(OceanU::HazeParams, hazeParams(haze));
 
         // Depth test so land occludes; no depth write.
         glEnable(GL_BLEND);
@@ -463,17 +463,17 @@ struct TerrainBody {
         const glm::mat4 &Model = transform;
 
         atmosphere->shader->Bind();
-        atmosphere->shader->setUniform_mat4(0, Projection * ModelViewFloat);
-        atmosphere->shader->setUniform_mat4(1, Model);            // world normal/pos
-        atmosphere->shader->setUniform_vec3(2, glm::vec3(camera->GetPos()));
-        atmosphere->shader->setUniform_vec3(3, surface.atmosphere.color);
-        atmosphere->shader->setUniform_vec1(4, surface.atmosphere.intensity);
-        atmosphere->shader->setUniform_vec1(5, surface.atmosphere.power);
+        atmosphere->shader->setUniform_mat4(AtmoU::MVP, Projection * ModelViewFloat);
+        atmosphere->shader->setUniform_mat4(AtmoU::Normal, Model);            // world normal/pos
+        atmosphere->shader->setUniform_vec3(AtmoU::CameraPos, glm::vec3(camera->GetPos()));
+        atmosphere->shader->setUniform_vec3(AtmoU::Color, surface.atmosphere.color);
+        atmosphere->shader->setUniform_vec1(AtmoU::Intensity, surface.atmosphere.intensity);
+        atmosphere->shader->setUniform_vec1(AtmoU::Power, surface.atmosphere.power);
         // Light direction (sun -> planet), same value the terrain uses.
-        atmosphere->shader->setUniform_vec3(6,
+        atmosphere->shader->setUniform_vec3(AtmoU::LightDirection,
             glm::vec3(SunlightDir(this, sun, renderFrame)));
-        atmosphere->shader->setUniform_vec1(7, inside ? 1.0f : 0.0f);
-        atmosphere->shader->setUniform_vec3(8, glm::vec3(center));
+        atmosphere->shader->setUniform_vec1(AtmoU::Inside, inside ? 1.0f : 0.0f);
+        atmosphere->shader->setUniform_vec3(AtmoU::PlanetCenter, glm::vec3(center));
 
         // Blend over what is behind; depth test on, depth write off.
         glEnable(GL_BLEND);
@@ -501,19 +501,19 @@ struct TerrainBody {
         const glm::mat4 &Projection = camera->GetProjection();
 
         clouds->shader->Bind();
-        clouds->shader->setUniform_mat4(0, Projection * ModelViewFloat);
-        clouds->shader->setUniform_mat4(1, glm::mat4(transform));
-        clouds->shader->setUniform_vec3(2, glm::vec3(camera->GetPos()));
-        clouds->shader->setUniform_vec3(3, surface.clouds.color);
+        clouds->shader->setUniform_mat4(CloudU::MVP, Projection * ModelViewFloat);
+        clouds->shader->setUniform_mat4(CloudU::Normal, glm::mat4(transform));
+        clouds->shader->setUniform_vec3(CloudU::CameraPos, glm::vec3(camera->GetPos()));
+        clouds->shader->setUniform_vec3(CloudU::Color, surface.clouds.color);
         // Light direction (sun -> planet), same value the terrain uses.
-        clouds->shader->setUniform_vec3(4,
+        clouds->shader->setUniform_vec3(CloudU::LightDirection,
             glm::vec3(SunlightDir(this, sun, renderFrame)));
         // Drift as a horizontal UV offset (data drift is pattern units/s).
-        clouds->shader->setUniform_vec1(5,
+        clouds->shader->setUniform_vec1(CloudU::Drift,
             (float)(time * surface.clouds.drift)
             / (float)(2.0 * glm::pi<double>() * surface.clouds.freq));
-        clouds->shader->setUniform_vec3(6, glm::vec3(center));
-        clouds->shader->setUniform_i(7, 0);   // coverage_tex -> unit 0
+        clouds->shader->setUniform_vec3(CloudU::PlanetCenter, glm::vec3(center));
+        clouds->shader->setUniform_i(CloudU::CoverageTex, 0);   // coverage_tex -> unit 0
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, clouds->texture->id);
 
@@ -555,13 +555,13 @@ struct TerrainBody {
         if(below) glCullFace(GL_FRONT);
         for(size_t i = 0; i < ring_meshes.size(); i++) {
             ring_shader->Bind();
-            ring_shader->setUniform_mat4(0, Projection * ModelViewFloat);
-            ring_shader->setUniform_mat4(1, glm::mat4(transform));
-            ring_shader->setUniform_vec3(2, sunDir);
-            ring_shader->setUniform_vec1(3, surface.rings[i].albedo);
-            ring_shader->setUniform_vec1(4, surface.rings[i].opacity);
+            ring_shader->setUniform_mat4(RingU::MVP, Projection * ModelViewFloat);
+            ring_shader->setUniform_mat4(RingU::Normal, glm::mat4(transform));
+            ring_shader->setUniform_vec3(RingU::LightDirection, sunDir);
+            ring_shader->setUniform_vec1(RingU::Albedo, surface.rings[i].albedo);
+            ring_shader->setUniform_vec1(RingU::Opacity, surface.rings[i].opacity);
             // Occluder for the sun-shadow test (body-local sphere at origin).
-            ring_shader->setUniform_vec1(5, radius);
+            ring_shader->setUniform_vec1(RingU::PlanetRadius, radius);
             ring_meshes[i]->Draw();
         }
         if(below) glCullFace(GL_BACK);
@@ -624,14 +624,14 @@ struct TerrainBody {
 
         // Body-constant uniforms once per pass; the MVP is per patch.
         shader->Bind();
-        shader->setUniform_mat4(1, glm::mat4(transform));
-        shader->setUniform_vec3(2, sunlightVec);
-        shader->setUniform_vec4(3, glm::vec4(0.8, 0.8, 0.8, 1.0));
-        shader->setUniform_vec3(5,
+        shader->setUniform_mat4(TerrainU::Normal, glm::mat4(transform));
+        shader->setUniform_vec3(TerrainU::LightDirection, sunlightVec);
+        shader->setUniform_vec4(TerrainU::Color, glm::vec4(0.8, 0.8, 0.8, 1.0));
+        shader->setUniform_vec3(TerrainU::CamRel,
             glm::vec3(camera->GetPos() - glm::dvec3(transform[3])));
-        shader->setUniform_vec3(6, surface.atmosphere.color);
-        shader->setUniform_vec4(7, hazeParams(haze));
-        shader->setUniform_vec2(8, skyParams());
+        shader->setUniform_vec3(TerrainU::HazeColor, surface.atmosphere.color);
+        shader->setUniform_vec4(TerrainU::HazeParams, hazeParams(haze));
+        shader->setUniform_vec2(TerrainU::SkyParams, skyParams());
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

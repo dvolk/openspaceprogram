@@ -175,7 +175,7 @@ void Skybox::Draw(const Camera * camera,
     const glm::mat4 projection = camera->GetProjection();
 
     skyboxShader->Bind();
-    skyboxShader->setUniform_mat4(0, projection * _view);
+    skyboxShader->setUniform_mat4(SkyboxU::ProjectionView, projection * _view);
     skyboxShader->setUniform_vec1("gain", gain);
 
     glBindVertexArray(vao);

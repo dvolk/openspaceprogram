@@ -81,7 +81,7 @@ void GLDebugDrawer::Draw(const Camera * camera)
     lineshader->Bind();
     check_gl_error();
     // Vertices are already render-frame relative: no origin shift here.
-    lineshader->setUniform_mat4(0, projection * view);
+    lineshader->setUniform_mat4(LineU::VP, projection * view);
     check_gl_error();
     glBindVertexArray(m_vao);
     check_gl_error();

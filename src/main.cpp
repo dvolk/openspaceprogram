@@ -695,8 +695,7 @@ int main(int argc, char **argv)
     /* get_shader registry owns these: compiled once, shared, never deleted */
     Shader *partsshader = get_shader("res/shaders/partsShader",
                                      { "position", "uv", "normal" },
-                                     { "MVP", "Normal", "lightDirection", "shadow",
-                                       "alpha", "tint", "flatLight" });
+                                     uniformsOf(PartsU::NAMES));
 
     // Specified once in shader.cpp: switchSystem needs the same programs, and
     // get_shader's FIRST registration wins -- a second copy could silently
@@ -705,7 +704,7 @@ int main(int argc, char **argv)
 
     Shader *skyboxshader = get_shader("res/shaders/skyboxShader",
                                       { "position" },
-                                      { "projectionview", "gain", "skybox" });
+                                      uniformsOf(SkyboxU::NAMES));
     /* The cubemap sampler unit is program state, so pin it once here instead of
        resolving the location every frame. glUniform needs the program CURRENT: bind
        for the write and restore, or Mesa answers GL_INVALID_OPERATION (e2e
@@ -721,7 +720,7 @@ int main(int argc, char **argv)
 
     Shader *lineshader = get_shader("res/shaders/lineShader2",
                                     { "position" },
-                                    { "MVP", "color" });
+                                    uniformsOf(Line2U::NAMES));
 
     PostFX *postfx = new PostFX;
     // Create every effect up front: no mid-frame shader compilation when

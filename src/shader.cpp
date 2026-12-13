@@ -295,7 +295,8 @@ Shader *get_shader(const std::string &path,
 
 /* The world shader set (see shader.h). Each entry is the file plus its
    attrib/uniform registration -- positional, so the ORDER is part of the
-   contract. */
+   contract, and the uniform half of that contract lives in shader.h next to the
+   slot enums the draw sites write (#1505). */
 WorldShaders get_world_shaders() {
     auto load = [](const char *path, std::vector<const char *> attribs,
                    std::vector<const char *> uniforms) {
@@ -304,35 +305,29 @@ WorldShaders get_world_shaders() {
     WorldShaders w;
     w.terrain = load("res/shaders/terrainShader",
                      { "position", "normal", "color" },
-                     { "MVP", "Normal", "lightDirection", "color", "anchor",
-                       "camRel", "hazeColor", "hazeParams", "skyParams" });
+                     uniformsOf(TerrainU::NAMES));
     w.sun = load("res/shaders/sunShader",
                  { "position", "normal", "color" },
-                 { "MVP", "Normal", "lightDirection", "color" });
+                 uniformsOf(SunU::NAMES));
     // Atmosphere shell: limb glow from orbit, sky dome from the surface
     // (the `inside` flag).
     w.atmosphere = load("res/shaders/atmosphereShader",
                         { "position", "normal" },
-                        { "MVP", "Normal", "cameraPos", "color", "intensity",
-                          "power", "lightDirection", "inside", "planetCenter" });
+                        uniformsOf(AtmoU::NAMES));
     // Coverage is baked (BuildClouds) on the job worker. "uvParam" binds the
     // mesh's color slot (attrib location 2): the unwrapped sphere params the
     // deck UV is built from.
     w.cloud = load("res/shaders/cloudShader",
                    { "position", "normal", "uvParam" },
-                   { "MVP", "Normal", "cameraPos", "color", "lightDirection",
-                     "drift", "planetCenter", "coverage_tex" });
+                   uniformsOf(CloudU::NAMES));
     // Transparent shell at sea level; land pokes through via the depth test.
     w.ocean = load("res/shaders/oceanShader",
                    { "position", "normal" },
-                   { "MVP", "Normal", "cameraPos", "seaColor",
-                     "lightDirection", "time",
-                     "camRel", "hazeColor", "hazeParams" });
+                   uniformsOf(OceanU::NAMES));
     // Flat annuli in the body's equatorial plane. Two-sided Lambert (the sun
     // can be above or below the plane).
     w.ring = load("res/shaders/ringShader",
                   { "position", "normal" },
-                  { "MVP", "Normal", "lightDirection", "albedo", "opacity",
-                    "planetRadius" });
+                  uniformsOf(RingU::NAMES));
     return w;
 }

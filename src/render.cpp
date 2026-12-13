@@ -823,23 +823,23 @@ static void drawOrbitPlane(Game &g, const glm::dmat4 &VP) {
     planeTangentBasis(n_orb, coplanar ? glm::dvec3(0.0) : node, u, v);
     // The ring mesh is the XY circle, so the basis columns map +X -> u, +Y -> v,
     // +Z -> the plane normal.
-    g.lineshader->setUniform_mat4(0, VP * glm::dmat4(glm::dmat3(u, v, n_orb)));
-    g.lineshader->setUniform_vec4(1, glm::vec4(0.0f, 1.0f, 1.0f, 0.5f));  // orbit: cyan
+    g.lineshader->setUniform_mat4(Line2U::MVP, VP * glm::dmat4(glm::dmat3(u, v, n_orb)));
+    g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(0.0f, 1.0f, 1.0f, 0.5f));  // orbit: cyan
     g.ref_circle_xy->Draw(GL_LINE_LOOP);
     if(!coplanar) {
         // Pin both bases to the node line: each ring then has a vertex on the
         // crossings, and the ticks sit at the ring's +/-X -- the same u for both
         // planes, so one marker mesh serves either basis.
         planeTangentBasis(n_ref, node, u, v);
-        g.lineshader->setUniform_mat4(0, VP * glm::dmat4(glm::dmat3(u, v, n_ref)));
-        g.lineshader->setUniform_vec4(1, glm::vec4(1.0f, 1.0f, 0.0f, 0.5f));  // reference: yellow
+        g.lineshader->setUniform_mat4(Line2U::MVP, VP * glm::dmat4(glm::dmat3(u, v, n_ref)));
+        g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(1.0f, 1.0f, 0.0f, 0.5f));  // reference: yellow
         g.ref_circle_xy->Draw(GL_LINE_LOOP);
         // Basis pinned to the node line, so the +X tick is the ascending side: the
         // orbit map's own green/red (constants.h) at this overlay's alpha.
-        g.lineshader->setUniform_vec4(1, glm::vec4(kNodeAnRgb[0], kNodeAnRgb[1],
+        g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(kNodeAnRgb[0], kNodeAnRgb[1],
                                                    kNodeAnRgb[2], 0.8f));
         g.ref_node_an->Draw(GL_LINES);
-        g.lineshader->setUniform_vec4(1, glm::vec4(kNodeDnRgb[0], kNodeDnRgb[1],
+        g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(kNodeDnRgb[0], kNodeDnRgb[1],
                                                    kNodeDnRgb[2], 0.8f));
         g.ref_node_dn->Draw(GL_LINES);
     }
@@ -900,15 +900,15 @@ static void drawPlumeQuad(Game &g, const glm::dmat4 &Model, const glm::dmat4 &Vi
                           const glm::mat4 &Projection) {
     glm::mat4 ModelViewFloat = View * Model;
     g.partsshader->Bind();
-    g.partsshader->setUniform_mat4(0, Projection * ModelViewFloat);
-    g.partsshader->setUniform_mat4(1, glm::mat4(1.0)); // identity (GLM 1.0.0+: default ctor is zero)
-    g.partsshader->setUniform_vec3(2, glm::vec3(1, 1, 1));
+    g.partsshader->setUniform_mat4(PartsU::MVP, Projection * ModelViewFloat);
+    g.partsshader->setUniform_mat4(PartsU::Normal, glm::mat4(1.0)); // identity (GLM 1.0.0+: default ctor is zero)
+    g.partsshader->setUniform_vec3(PartsU::LightDirection, glm::vec3(1, 1, 1));
     // Pin the shadow/alpha/tint/flat uniforms rather than inherit the
     // last part draw's values.
-    g.partsshader->setUniform_vec1(3, 1.0f);
-    g.partsshader->setUniform_vec1(4, 1.0f);
-    g.partsshader->setUniform_vec3(5, glm::vec3(1, 1, 1));
-    g.partsshader->setUniform_vec1(6, 0.0f);
+    g.partsshader->setUniform_vec1(PartsU::Shadow, 1.0f);
+    g.partsshader->setUniform_vec1(PartsU::Alpha, 1.0f);
+    g.partsshader->setUniform_vec3(PartsU::Tint, glm::vec3(1, 1, 1));
+    g.partsshader->setUniform_vec1(PartsU::FlatLight, 0.0f);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g.engine_plume_texture->id);
     glEnable(GL_BLEND);
@@ -939,8 +939,8 @@ static void drawGizmoAxis(Game &g, const glm::dmat4 &VP, const glm::dvec3 &from,
     const glm::dvec3 a = glm::normalize(seed - d * glm::dot(seed, d));
     const glm::dmat4 model = glm::translate(from)
                            * glm::dmat4(glm::dmat3(d * len, a, glm::cross(d, a)));
-    g.lineshader->setUniform_mat4(0, VP * model);
-    g.lineshader->setUniform_vec4(1, col);
+    g.lineshader->setUniform_mat4(Line2U::MVP, VP * model);
+    g.lineshader->setUniform_vec4(Line2U::Color, col);
     g.cam_gizmo_seg->Draw(GL_LINES);
 }
 
@@ -1033,9 +1033,9 @@ static void drawDockLadder(Game &g) {
     const double s2 = Vehicle::kDockRungEdge;
     for(int i = 1; i <= Vehicle::kDockRungCount; i++) {
         const glm::dvec3 c = org + lad.axis * (Vehicle::kDockRungStep * i);
-        g.lineshader->setUniform_mat4(0,
+        g.lineshader->setUniform_mat4(Line2U::MVP,
             VP * glm::translate(c) * glm::dmat4(glm::dmat3(lad.ru * s2, lad.rv * s2, lad.axis)));
-        g.lineshader->setUniform_vec4(1, (i == nearRung)
+        g.lineshader->setUniform_vec4(Line2U::Color, (i == nearRung)
             ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the rung you are level with
             : glm::vec4(0.25f, 0.9f, 1.0f, 0.45f));  // cyan, like the plane overlay
         g.ladder_sq->Draw(GL_LINE_LOOP);
@@ -1129,9 +1129,9 @@ static void drawApproachGates(Game &g) {
            wide by tall (an airframe is wider than tall). gateLadder() stops where the plane
            stops answering, so no square stands on ground the card refuses (#1341). */
         const glm::dvec3 c = base + dd * (L.step * n);
-        g.lineshader->setUniform_mat4(0,
+        g.lineshader->setUniform_mat4(Line2U::MVP,
             VP * glm::translate(c) * glm::dmat4(glm::dmat3(du * L.wide, dv * L.tall, dd)));
-        g.lineshader->setUniform_vec4(1, (n == L.nearGate)
+        g.lineshader->setUniform_vec4(Line2U::Color, (n == L.nearGate)
             ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the gate you are level with
             : glm::vec4(0.45f, 0.85f, 0.55f, 0.4f)); // green, so it reads as ground equipment
         g.ladder_sq->Draw(GL_LINE_LOOP);
@@ -1324,12 +1324,12 @@ void paintWorld(Game &g) {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         if(g.draw_ref_circles) {
-            g.lineshader->setUniform_mat4(0, VP);
+            g.lineshader->setUniform_mat4(Line2U::MVP, VP);
             // XZ plane (flat / orbital-equatorial reference): green
-            g.lineshader->setUniform_vec4(1, glm::vec4(0, 1, 0, 0.5));
+            g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(0, 1, 0, 0.5));
             g.ref_circle_xz->Draw(GL_LINE_LOOP);
             // XY plane (vertical / meridian reference): magenta
-            g.lineshader->setUniform_vec4(1, glm::vec4(1, 0, 1, 0.5));
+            g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(1, 0, 1, 0.5));
             g.ref_circle_xy->Draw(GL_LINE_LOOP);
         }
         if(ship && (g.draw_orbit_plane || g.args.plane_log)) {

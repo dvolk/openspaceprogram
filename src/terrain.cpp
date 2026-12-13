@@ -382,9 +382,9 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
         const glm::dmat4 ModelView = camera->GetView()
             * glm::translate(-camera->GetRenderOrigin())
             * body->transform * glm::translate(anchor);
-        shader->setUniform_mat4(0, camera->GetProjection()
+        shader->setUniform_mat4(TerrainU::MVP, camera->GetProjection()
                                    * glm::mat4(ModelView));
-        shader->setUniform_vec3(4, glm::vec3(anchor));
+        shader->setUniform_vec3(TerrainU::Anchor, glm::vec3(anchor));
         if(skirt_pass == false) {
             mesh->Draw();
         } else {

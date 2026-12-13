@@ -40,13 +40,13 @@ void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *text
     glm::mat4 ModelFloat = xf * modelMat;
 
     shader->Bind();
-    shader->setUniform_mat4(0, MVP);
-    shader->setUniform_mat4(1, ModelFloat);
-    shader->setUniform_vec3(2, sunlightVec);
-    shader->setUniform_vec1(3, shadow);
-    shader->setUniform_vec1(4, opts.alpha);
-    shader->setUniform_vec3(5, opts.tint);
-    shader->setUniform_vec1(6, opts.flat);
+    shader->setUniform_mat4(PartsU::MVP, MVP);
+    shader->setUniform_mat4(PartsU::Normal, ModelFloat);
+    shader->setUniform_vec3(PartsU::LightDirection, sunlightVec);
+    shader->setUniform_vec1(PartsU::Shadow, shadow);
+    shader->setUniform_vec1(PartsU::Alpha, opts.alpha);
+    shader->setUniform_vec3(PartsU::Tint, opts.tint);
+    shader->setUniform_vec1(PartsU::FlatLight, opts.flat);
 
     /* Translucent (ghost) pass: blend, no depth write, so a ghost previews
        without occluding the ship under it. */
