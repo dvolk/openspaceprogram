@@ -3533,6 +3533,15 @@ SCRIPTED_INPUT_FLAGS = ("--sim-press", "--sim-mouse", "--ui-click", "--ui-scroll
 PIN_STEP_CAP = 120000   # 33 min of sim at 60 Hz: past that a pinned run is a chore
 
 
+def expect_hit(needle, out, pinned):
+    """One EXPECT line against this run's stdout. A pinned run stops at its step budget,
+    so the "Timeout reached" line a case writes as its ran-to-the-end witness can never
+    print; "Sim steps reached" is that witness on the pinned clock (#1483)."""
+    if needle in out:
+        return True
+    return pinned and needle.startswith("Timeout reached") and "Sim steps reached" in out
+
+
 def pin_steps(args, hz=60.0):
     """How many `--sim-steps` would pin this case to its own --timeout budget (#1475).
 
@@ -3634,9 +3643,11 @@ def run_case(case):
     # --pin-steps (#1475): move a wall-clock case onto the game's deterministic step
     # clock. Applied before the command is built; the note travels with the verdict.
     pin_note = None
+    pinned = False
     if PIN_STEPS:
         steps, why = pin_steps(args)
         if steps:
+            pinned = True
             args += ["--sim-steps", str(steps)]
             pin_note = NOTE_PREFIX + ("pin-steps: %d steps (%s x %s x 60 Hz) instead of "
                                       "the wall clock (#1475)"
@@ -3747,7 +3758,7 @@ def run_case(case):
                     % (exit_code_note(exit_code), case["exit"]))
 
     # 2) EXPECT / FORBID
-    missing = [s for s in case["expect"] if s not in out]
+    missing = [s for s in case["expect"] if not expect_hit(s, out, pinned)]
     for s in missing:
         diag.append("EXPECT not found: %r" % s)
     hit = [s for s in case["forbid"] + DEFAULT_FORBID if s in out]
@@ -4814,6 +4825,14 @@ def self_test():
         if steps is not None or want not in why:
             fails.append("--pin-steps should have refused %r with %r, said %r"
                          % (args_, want, why))
+    # A pinned run prints its own ran-to-the-end line, so it is not red for the wall-clock
+    # one it still EXPECTS; unpinned, that EXPECT keeps its teeth (#1483).
+    if not expect_hit("Timeout reached (10.", "Sim steps reached (600 frames)", True):
+        fails.append("--pin-steps reddened a case for its own end line")
+    if expect_hit("Timeout reached (10.", "the run ended early", True):
+        fails.append("--pin-steps accepted an end line that never printed")
+    if expect_hit("Timeout reached (10.", "other output", False):
+        fails.append("an unpinned run accepted Sim steps reached for a timeout EXPECT")
     # And the sampler has to see a real process, or the sentence above is decoration.
     if os.path.isdir("/proc"):
         kid = subprocess.Popen([sys.executable, "-c", "while True: pass"])
