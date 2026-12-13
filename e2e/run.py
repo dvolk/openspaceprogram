@@ -3552,12 +3552,22 @@ def pin_steps(args, hz=60.0):
     itself reports a full-speed run (12.1 s of sim in 12.0 s of wall).
 
     Returns (steps, why) or (None, why) when pinning would change what the case asks for:
-    already pinned, no scripted input, no --timeout to size the budget from, or a paused /
-    absurdly warped run where timeout x accel x hz is not the run the case wants."""
+    already pinned, no scripted input, no --timeout to size the budget from, a case that
+    caps its own frame rate, or a paused / absurdly warped run where timeout x accel x hz
+    is not the run the case wants."""
     if "--sim-steps" in args:
         return None, "already pins --sim-steps"
     if not any(a in SCRIPTED_INPUT_FLAGS for a in args):
         return None, "no scripted input to pin"
+    # A capped frame rate cannot spend timeout x 60 frames before its own --timeout stops
+    # the wall clock -- the game prints "N of M scripted frames never ran". 30 of the 80
+    # pinned movers were this arithmetic, not a moved world (#1483).
+    try:
+        cap = float(arg_value(args, "--frame-cap") or 0)
+    except ValueError:
+        return None, "unparseable --frame-cap"
+    if cap > 0.0:
+        return None, "caps its own frame rate (--frame-cap %g)" % cap
     raw_to = arg_value(args, "--timeout")
     if raw_to is None:
         return None, "no --timeout to size the budget from"
@@ -4818,6 +4828,10 @@ def self_test():
             (["--sim-press", "1000", "0", "i"], "no --timeout"),
             (["--timeout", "12", "--time-accel", "0", "--sim-press", "1", "2", "i"],
              "never advances"),
+            (["--timeout", "19", "--frame-cap", "30", "--sim-press", "1", "2", "i"],
+             "frame rate"),
+            (["--timeout", "19", "--frame-cap", "abc", "--sim-press", "1", "2", "i"],
+             "unparseable"),
             (["--timeout", "12", "--time-accel", "10000", "--sim-press", "1", "2", "i"],
              "would need"),
             (["--timeout", "twelve", "--sim-press", "1", "2", "i"], "unparseable")):
