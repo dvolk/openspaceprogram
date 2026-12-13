@@ -1172,9 +1172,9 @@ static void check_wind() {
        flight/688-mars-wind-shows-on-the-tape. Each row's source -- the fact sheet's own
        "Wind speeds:" line, and what is NOT in it -- is argued in utils/make_solar_system.py
        beside the rows, and check_fact_wind refuses any row above what that sheet states.
-       Adding a body here owes three things in the same commit: an e2e case that pins
-       the rows' effect on that body, a re-run of every flight case on it that quotes an
-       airspeed or a drag figure, and a commit message naming which numbers moved.
+       Adding a body here owes three things in the same commit: a pin of the rows' effect
+       (live content in make test since #1542; e2e flies the frozen world), a re-run of every
+       flight case quoting an airspeed or drag figure, and a commit message naming what moved.
        #772 paid that for the five bodies that had air and no wind left: Jupiter, Saturn,
        Uranus, Neptune, Titan. Their hull-facing pin is e2e flight/772-the-giants-and-titan-
        move-their-air (one spawn per body, airspeed pinned at the windless control's value
@@ -1299,8 +1299,9 @@ static void check_wind() {
             if(kerbin != nullptr) {
                 /* lat 20 sits inside the first westward belt at ANY jitter: the nominal
                    edges are 11.25 and 33.75 deg and the jitter spans +-3.375. */
-                CHECK(windAt(kerbin->surface.atmosphere.wind, 0.0, 20.0, 0.0).x < 0.0,
-                      "Kerbin's first off-equator belt blows west");
+                CHECK_NEAR(windAt(kerbin->surface.atmosphere.wind, 0.0, 20.0, 0.0).x,
+                           -5.0 * std::pow(0.1, 0.25), 1e-9,
+                           "Kerbin's first westward belt: sign AND the 0.1^1/4 decay");
             }
         }
     }
@@ -2207,7 +2208,7 @@ static void check_body_claims() {
                 bad++;
             }
             /* The author-comment keys are notes, not rows: they load, and they must not
-               reach the body as anything. Kerbin's air still has its column. */
+               reach the body as anything. Kerbin's air still has its wind. */
             if(std::string(m.label) == "legal_comment_keys"
                && !(b->surface.atmosphere.enabled
                     && !b->surface.atmosphere.wind.empty())) {

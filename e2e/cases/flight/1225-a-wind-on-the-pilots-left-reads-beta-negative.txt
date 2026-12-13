@@ -2,6 +2,7 @@
 # Air arrives 53.9 deg clockwise = pilot's LEFT, so beta must be -53.9. Before fix: law measured
 # against +X (faceAlong builds on pilot's left), printed +53.9. Mutation (flip shipRot sign) prints
 # +53.9 here and +74.6 at 1225-b (equator strip, hdg 195.4), both go red on sign while magnitude green.
+# The east wind is the FROZEN e2e world's column; live north_airstrip sits in a westward belt (#1546).
 NAME wind-on-the-pilots-left-reads-beta-negative
 CLAIM A hull parked on Kerbin's northern airstrip prints a negative Beta, because the authored east wind arrives from the west and the west is 54 deg to the pilot's left.
 KIND invariant

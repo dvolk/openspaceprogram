@@ -1,7 +1,7 @@
 # [surfinfo] aoa=/beta=/aprg= are the AeroFrame's own flow angles (drag.h): printed while the
 # hull has usable air-relative flow, "-" when it has none (the no-air half is pinned in
 # flight/395-angles-dash-above-the-air; the no-yaw half, #787, in flight/395-beta-dashes-only-up-the-mast).
-# Kerbin authors 5 m/s of east air at the datum ramping to 40 m/s at 11 km (#688), so the pad's nose-up
+# The e2e world's Kerbin: 5 m/s east at the datum to 40 m/s at 11 km (#688; live belts #1546). The pad's nose-up
 # racer stands broadside in the wind and the wind turns the unguided hull over into itself -- this case
 # pins the wind's VECTOR identity. Tolerances are per-check below; filters key on pitch/hs, never t (a
 # wall-clock cutoff is a phase bound), and row counts are pinned first so no filter goes vacuous.
@@ -28,8 +28,8 @@ CHECK len(surf) >= 6
 CHECK len([s for s in surf if s["t"] < 1.2]) >= 2
 # At rest tas is |airRelativeVel| and wind_east the authored table interpolated at the row's altitude:
 # the same within a thousandth (tas 5.0383..5.0387 vs wind_east 5.03913 at the racer's 12.5283 m
-# alt_asl; 5.82 was the old space port's ~260 m). Wind row of res/systems/ksp_system.json: 5 m/s at
-# the datum, 40 m/s at 11205.4 m.
+# alt_asl; 5.82 was the old space port's ~260 m). Wind row of the e2e world's ksp_system.json: 5 m/s
+# at the datum, 40 m/s at 11205.4 m.
 CHECK all(4.8 < s["tas"] < 6.2 for s in surf if s["t"] < 1.2)
 CHECK all(abs(s["tas"] - s["wind_east"]) < 0.02 for s in surf if s["t"] < 1.2)
 CHECK all(4.95 < s["wind_east"] < 5.15 for s in surf if s["t"] < 1.2)

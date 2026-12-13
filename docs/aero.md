@@ -492,7 +492,10 @@ q/Mach figure are the anchors' own; the equatorial pads keep their column, while
 `polar_pad` reads ×0.1. The Surface Map's `kMinArrowRings` is 10, so Kerbin's 9 bands draw the
 uniform grid — whose arrows still sample the belts, direction alternating — not one ring per
 band. The live expansion is pinned in `test_scenarios` (row counts, equatorial amplitude, the
-westward belt); e2e flies the frozen e2e world, which keeps the pre-#1546 columns.
+first westward belt's sign and 0.1^¼ decay); e2e flies the frozen e2e world, which keeps the
+pre-#1546 columns. One sensitivity worth knowing: the flying-cruise bed spawns at 11.1°N, inside
+the equatorial belt for the current seed (its edge sits at 14.4°) but within the jitter's reach
+(edges may land 7.9–14.6°) — a re-seed or spin tuning can move that bed into the westward belt.
 
 ### Readouts
 
