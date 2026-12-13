@@ -69,9 +69,8 @@ static const double kToastLife = 3.0;
 static const int kToastVisible = 3;
 
 /* How long the Docking window keeps showing a mate it could not otherwise show
-   (#1039). Wall-clock like a toast. The clock is Game::currentTime, which the
-   scripted --sim-steps branch does NOT advance: under that mode the hold lasts
-   the whole run (harmless today -- no case docks with the window open there). */
+   (#1039). The clock is Game::logClockMs -- wall ms live, scripted ticks under
+   --sim-steps, so a pinned run's hold ages too (#1483). */
 static const double kDockGoLife = 2.0;
 
 // RMB click (pick a part) vs RMB drag (camera look).
@@ -708,6 +707,7 @@ struct Game {
     double dock_go_at = -1.0;   // Game::currentTime (wall), -1 = never
 
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
+    // The loop's wall clock; the scripted branch never advances it (tick.cpp:239).
     double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;
     const double dt = 1.0 / args.physics_hz;   // --physics-hz (60 default)

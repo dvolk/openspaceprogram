@@ -2393,7 +2393,7 @@ void Game::updateDocking() {
        below, so there is nothing left to point at. */
     dock_go_a = a->displayName();
     dock_go_b = bName;
-    dock_go_at = currentTime;      // wall clock, like a toast and like dock_next_read
+    dock_go_at = 0.001 * (double)logClockMs();   // the log clock: ticks under --sim-steps
     /* b's parts are already a's, so this frees the empty vessel -- and its hull
        leaves the Bullet world here, not at the sweep, or the ship that just
        swallowed it spends the next substep colliding with a ghost. */
@@ -2420,7 +2420,7 @@ void Game::updateDocking() {
    drop (undock / teardown) -- NOT a stage press: a dock seam is not a decoupler seam. */
 bool Game::dockedJustNow(const Vehicle *a, std::string &mate) const {
     if(a == nullptr || dock_go_at < 0.0) { return false; }
-    if(currentTime - dock_go_at > kDockGoLife) { return false; }
+    if(0.001 * (double)logClockMs() - dock_go_at > kDockGoLife) { return false; }
     if(a->displayName() != dock_go_a) { return false; }
     mate = dock_go_b;
     return true;
