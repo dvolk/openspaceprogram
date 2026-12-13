@@ -1,0 +1,25 @@
+# A hull with no wheels and no legs rests on the deck through BULLET ALONE: the gear law
+# (src/wheel.h) is a no-op without gear parts, so nothing in [grndlog]/[leglog] speaks for it.
+# #1521 measured such a hull walking 29 m across main_space_port's deck and over the bank; on
+# today's world the same spawn settles and holds. Measured 2026-12-13 at the default pad:
+# alt_agl 12.078 -> 9.186 by t=4 s as the nose-up spawn topples, 3.1 m travelled during that
+# topple, then |hs| <= 5.2e-4 m/s and a position that moves 0.01 m over the following 90 s.
+# What reddens it: a skin contact that creeps -- the walk this issue reported, or any change
+# that leaves the settled hull with speed instead of stopping it. CHECK 3 is the load-bearing
+# one: a hull still moving inside the window reads |hs| over 0.01 m/s.
+# Where the bounds came from (measured, not derived): 0.01 m/s is 20x the worst settled
+# reading; 0.5 m is 50x the settled drift; 0.25 m is 100x its height change. 10472 = the
+# metres per degree of lat/lon on Kerbin (600 km x pi/180), good to 0.02% at this latitude.
+# The bed is blind to: the topple's own 3 m (spawn attitude, not the deck's grip), and to a
+# creep under ~0.005 m/s, which takes minutes to move a metre -- longer than 3600 steps run.
+NAME a-hull-without-gear-parked-on-a-deck-stays-on-it
+CLAIM A hull with no gear at all, resting on a pad deck, comes to rest there instead of walking off it.
+KIND invariant
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad
+ARGS --terrain-sync --sim-steps 3600 --time-accel 1 --info-log --no-paint
+EXPECT sit="landed"
+CHECK len(surf) >= 40
+CHECK all(abs(d["hs"]) < 0.01 for d in surf if d["t"] >= 8)
+CHECK (rest := first([d for d in surf if d["t"] >= 8])) and 10472 * ((last(surf)["lat"] - rest["lat"]) ** 2 + (last(surf)["lon"] - rest["lon"]) ** 2) ** 0.5 < 0.5
+CHECK all(d["alt_agl"] > 0.0 for d in surf)
+CHECK abs(last(surf)["alt_agl"] - first([d for d in surf if d["t"] >= 8])["alt_agl"]) < 0.25
