@@ -293,18 +293,27 @@ def verdict(b):
 
 
 def lod_ask(r, cell_m, md, dist, px, viewport_h, fov_deg):
-    """The depth the render tree is asked for at `dist`. Mirrors terrain.cpp: a patch
-    subdivides while lodPxWidth(width, dist, px_per_rad) > px, and `width` there is
-    patchWidthUnit's mean EDGE CHORD, not the arc the fade law reads. cell_m/md come
-    from the dump so no constant here can drift from terragen.h; chord = 2 sin(arc/2)
-    matters only near the root (at depth 12 the two differ by 1e-7)."""
+    """The depth the render tree is asked for at slant range `dist`, as (shallow, deep).
+    Mirrors terrain.cpp: a patch subdivides while lodPxWidth(width, dist, px_per_rad)
+    > px, and the width there is a patch's REAL mean EDGE CHORD, not the arc the fade
+    law reads -- so it runs REAL_CELL[0]..REAL_CELL[1] times the depth law and the ask
+    is a range by pose, not a number. cell_m/md come from the dump so no constant here
+    can drift from terragen.h. Hysteresis (collapse at half budget) and the job queue
+    let the live tree lag this; --terrain-mesh is the live answer."""
     px_per_rad = 0.5 * viewport_h / math.tan(math.radians(fov_deg) * 0.5)
-    for d in range(1, 25):
-        arc = cell_m * GRID_CELLS * math.ldexp(1.0, md - d) / r   # this patch's arc
-        width = 2.0 * math.sin(arc * 0.5) * r
-        if (width / max(dist, 1.0)) * px_per_rad <= px:
-            return d, width / GRID_CELLS
-    return 24, width / GRID_CELLS
+
+    def ask(k):
+        for d in range(1, 25):
+            arc = cell_m * GRID_CELLS * math.ldexp(1.0, md - d) / r
+            width = 2.0 * math.sin(arc * 0.5) * r * k
+            if (width / max(dist, 1.0)) * px_per_rad <= px:
+                return d
+        return 24
+    return ask(REAL_CELL[0]), ask(REAL_CELL[1])
+
+
+def nom_cell(hdr, d):
+    return hdr["cm"] * math.ldexp(1.0, int(hdr["md"]) - d)
 
 
 # A depth's real patches are NOT the nominal cell -- cell size is positional,
@@ -378,13 +387,15 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
             rows.append((alt, lo, hi, None, None))
             continue
         # Generator's fault or the mesh's: the camera asks a depth, the tree STOPS at
-        # md, and only that cell renders here. Using the asked cell reports the field
-        # as if it rendered, which is how "field == mesh everywhere" got published.
-        d, cell_m = lod_ask(r, hdr["cm"], int(hdr["md"]), alt, px_budget, viewport_h,
-                            fov_deg)
+        # md, and only that cell renders. Take the DEEPEST ask -- the finest cell, the
+        # best case, matching the fine-end credit below.
+        _, d = lod_ask(r, hdr["cm"], int(hdr["md"]), alt, px_budget, viewport_h,
+                       fov_deg)
         capped = d > hdr["md"]
         if capped:
             cell_m = hdr["cm"]      # md is the deepest patch that exists
+        else:
+            cell_m = nom_cell(hdr, d)
         # Credit the FINE end of the real-cell range: the most the mesh could render
         # anywhere on the body, so a field/mesh gap that survives it is not a pose
         # accident. The coarse end rides along in the tag when the two disagree.
@@ -443,14 +454,18 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
     print(f"   camera asks (fov {fov_deg:.0f}, {viewport_h} px tall, budget {px_budget} "
           f"px/patch):")
     for dist in ALT:
-        d, cell_m = lod_ask(r, hdr["cm"], int(hdr["md"]), dist, px_budget, viewport_h,
-                            fov_deg)
-        if d > hdr["md"]:   # same clamp the pilot table uses: past md nothing exists
-            print(f"     at {dist:>8.0f} m  -> asks depth {d:<3d}, tree stops at md="
+        d_lo, d_hi = lod_ask(r, hdr["cm"], int(hdr["md"]), dist, px_budget, viewport_h,
+                             fov_deg)
+        if d_hi > hdr["md"]:   # same clamp the pilot table uses: past md nothing exists
+            print(f"     at {dist:>8.0f} m  -> asks depth {d_lo}"
+                  f"{'..' + str(d_hi) if d_hi != d_lo else ''}, tree stops at md="
                   f"{hdr['md']:.0f}: cell {hdr['cm']:>9.2f} m (real"
                   f" {hdr['cm'] * REAL_CELL[0]:.2f}..{hdr['cm'] * REAL_CELL[1]:.2f})")
             continue
-        print(f"     at {dist:>8.0f} m  -> depth {d:<3d} cell {cell_m:>9.2f} m")
+        c_hi = nom_cell(hdr, d_hi) * REAL_CELL[0]    # finest real cell of the range
+        c_lo = nom_cell(hdr, d_lo) * REAL_CELL[1]    # coarsest
+        print(f"     at {dist:>8.0f} m  -> depth {d_lo}"
+              f"{'..' + str(d_hi) if d_hi != d_lo else ''} cell {c_hi:.2f}..{c_lo:.2f} m")
 
     return {"name": hdr["name"], "ovr": hdr["ovr"] or "(authored)",
             "mode": hdr["mode"], "step": step_m, "knee": knee_db(wl, p),

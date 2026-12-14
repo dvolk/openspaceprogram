@@ -146,6 +146,14 @@ the bracket. A `soft` row cannot tell "nothing renders there" from "some of it
 does"; a hard row can. What the whole spread *cannot* do is soften the ceiling:
 the law's cell is the best case, so every field/mesh gap here is a floor.
 
+The same factor sizes the **asked** depth, not just the credited band:
+`GeoPatch::Update` tests a patch's real `width_m`, so the ask is a range by pose
+(10..11 at 1 km on Mun) and the analyzer credits the deepest end. That moved the
+far rows of the pilot table by 1-2% — the small mesh shortfall above 1 km was
+this nominal-cell artifact, not a rendering loss. The pin for it is
+`test_lod_ask_uses_real_width` in `utils/test_terrain_audit.py`, since the ask
+mirrors a game law rather than a statistic.
+
 Three retractions sit in this paragraph on purpose. The rig's first pass
 credited the nominal cell as if it were exact. Its second said patch widths
 "average 1.08-1.22x the nominal cell and span a 238% spread by depth 10", read
@@ -213,14 +221,14 @@ there".
 
 | body | at 100 m | at 1 km | at 10 km | at 100 km |
 |---|---|---|---|---|
-| Mun | 3.62 / 3.20 | 11.29 / 11.20 | 37.00 / 37.00 | 129.14 / 129.14 |
-| Duna | 3.27 / 2.51 | 10.19 / 10.19 | 31.98 / 31.98 | 96.79 / 95.53 |
-| Bop | 1.50 / 1.42 | 4.70 / 4.70 | 15.45 / 15.29 | 50.43 / 50.43 |
-| Eve | 1.62 / **0 .. 0.11** † | 5.04 / 5.04 | 16.15 / 16.15 | 53.53 / 52.47 |
-| Kerbin | 1.35 / **0 .. 0.54** † | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 48.94 |
-| Pol | 1.35 / 1.22 | 4.20 / 4.19 | 13.85 / 13.85 | 51.38 / 50.81 |
-| Moho | 0.61 / 0.51 | 1.90 / 1.90 | 5.98 / 5.93 | 17.36 / 17.36 |
-| Gilly | 0.27 / 0.23 | 1.02 / 1.01 | 10.63 / 10.63 | 65.09 / 65.09 |
+| Mun | 3.62 / 3.20 | 11.29 / 11.29 | 37.00 / 37.00 | 129.14 / 129.14 |
+| Duna | 3.27 / 2.51 | 10.19 / 10.19 | 31.98 / 31.98 | 96.79 / 96.79 |
+| Bop | 1.50 / 1.42 | 4.70 / 4.70 | 15.45 / 15.45 | 50.43 / 50.43 |
+| Eve | 1.62 / **0 .. 0.11** † | 5.04 / 5.04 | 16.15 / 16.15 | 53.53 / 53.53 |
+| Kerbin | 1.35 / **0 .. 0.54** † | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 49.13 |
+| Pol | 1.35 / 1.22 | 4.20 / 4.19 | 13.85 / 13.85 | 51.38 / 51.38 |
+| Moho | 0.61 / 0.51 | 1.90 / 1.90 | 5.98 / 5.98 | 17.36 / 17.36 |
+| Gilly | 0.27 / 0.23 | 1.02 / 1.02 | 10.63 / 10.63 | 65.09 / 65.09 |
 | Earth | 0.09 * / 0.00 | 0.27 * / **0 .. 0.09** † | 0.83 / 0.83 | 2.16 / 2.16 |
 | 2008 WA14 | 0.53 / 0.53 | 0.93 / 0.93 | — | — |
 

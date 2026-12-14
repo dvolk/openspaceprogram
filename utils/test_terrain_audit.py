@@ -7,6 +7,7 @@ Four facts, each the thing that would silently make the rig lie:
   cuts      summing periodograms must not multiply the amplitude
   slope     H = (psd_slope - 1) / 2 for a 1-D profile of a self-affine surface
   window    a band the record cannot cover must refuse, not report small
+Plus lod_ask, the one estimator that mirrors a game law rather than a statistic.
 """
 import math
 import sys
@@ -76,6 +77,17 @@ def test_partial_band_dashes():
     wide = T.band_table(wl2, p, 1.0, 5, 1e5)
     live = [r for r in wide if r[3] is not None]
     assert live and abs(sum(r[2] for r in live) - 100.0) < 0.01, f"shares: {wide}"
+
+
+def test_lod_ask_uses_real_width():
+    # GeoPatch::Update tests the patch's REAL width_m, not the depth law's, so the ask
+    # is a range by pose. Kerbin (r=6e5, cm=7.51, md=12), 1080 px tall, fov 60 gives
+    # 935.31 px/rad; a depth-10 patch is 1442 m nominal, 1443..1847 m real.
+    args = (600000.0, 7.51, 12, 512, 1080, 60.0)
+    assert T.lod_ask(*args[:3], 2922.8, *args[3:]) == (10, 11), "budget 1600 m"
+    assert T.lod_ask(*args[:3], 5000.0, *args[3:]) == (10, 10), "budget 2737 m"
+    lo, hi = T.lod_ask(*args[:3], 100.0, *args[3:])
+    assert lo > 12 and hi > 12, f"100 m should ask past md: {lo}..{hi}"
 
 
 if __name__ == "__main__":
