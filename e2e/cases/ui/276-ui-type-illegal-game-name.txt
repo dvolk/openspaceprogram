@@ -8,9 +8,11 @@
 # identically, so "no game started" alone cannot tell a dropped keystroke from a
 # working name. Retyping a legal name and getting a game proves the text landed.
 # The two --ui-list dumps pin the sheet's GEOMETRY, which is what kept this case red:
-# the hint row appeared only for a bad name, the sheet grew a row, and Start slid under
+# a hint row appeared only for a bad name, the sheet grew a row, and Start slid under
 # its dock node's bottom border -- an unlabelled registered rect -- so the click hit the
-# chrome instead of the button (#1560). Redden it by making that hint conditional again.
+# chrome instead of the button (#1560). That hint is gone now, but the pin is not: it
+# reddens for ANY row that appears or disappears with what is in the field, and the
+# shorter sheet leaves Start only ~30 px of slack before that border.
 NAME ui-type-illegal-game-name
 CLAIM An illegal game name keeps the sheet open and starts nothing.
 KIND invariant

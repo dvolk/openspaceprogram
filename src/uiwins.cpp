@@ -215,11 +215,11 @@ const WinDef kWins[W_Count] = {
     },
     [W_NewGame] = {
         .name = "New Game", .label = "New Game",
-        /* Docked right so it does not stack. 480 tall since #1553's impact rows
-           walked "Start" out of the 380 seed; a docked window does not scroll, so
-           below a ~490 px viewport "Start" hangs off screen (#1560). */
+        /* Docked right so it does not stack. 340 is the sheet measured at scale 1: a
+           seed taller than the content leaves the slack as a dead half that swallows
+           clicks (#1395), and a docked window does not scroll to earn it back (#1560). */
         .opts = { .slot = ui::Slot::Center, .right_of = "Title Menu",
-                  .initial_size = ImVec2(400.0f, 480.0f),
+                  .initial_size = ImVec2(400.0f, 340.0f),
                   .closable = true, .default_open = false },
         .role = WinRole::Transient, .inList = false,
     },

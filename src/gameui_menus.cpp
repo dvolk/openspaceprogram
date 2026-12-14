@@ -325,12 +325,10 @@ void drawNewGame(Game &g) {
         ImGui::TextWrapped("Name the game, choose a system and the difficulty, then start.");
         ImGui::Spacing();
 
-        /* The hint rides the label line, always shown: a row that only appears when the
-           name goes bad makes the sheet taller mid-typing, and Start -- already at the
-           dock node's bottom border -- slides under the chrome, which eats the click. */
+        /* No hint, and nothing that appears only when the name goes BAD: a row that
+           shows up mid-typing makes the sheet taller, and Start -- already at the dock
+           node's bottom border -- slides under the chrome, which eats the click (#276). */
         ImGui::Text("Game name");
-        ImGui::SameLine();
-        ImGui::TextDisabled("(no / \\ : * ? \" < > | or control chars)");
         ImGui::SetNextItemWidth(220);
         ImGui::InputText("##newgame_name", nameBuf, sizeof(nameBuf));
         ImGui::Spacing();
