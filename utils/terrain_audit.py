@@ -307,10 +307,10 @@ def lod_ask(r, cell_m, md, dist, px, viewport_h, fov_deg):
     return 24, width / GRID_CELLS
 
 
-# A depth's real patches are NOT the nominal cell -- the tree roots in 6 cube faces,
-# so cell size is positional. ./osp --terrain-mesh bills it; numbers in
-# docs/terrain-quality.md. The credit below uses the FINE end of the range.
-REAL_CELL = (1.13, 1.28)
+# A depth's real patches are NOT the nominal cell -- cell size is positional,
+# 1.0007x the law at cube corners up to 1.2810x at face centres. Pinned by the
+# "cell law" case in tests/test_terrain.cpp; the credit below uses the fine end.
+REAL_CELL = (1.0007, 1.2810)
 
 
 def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget):
@@ -394,12 +394,11 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
                               nall)
         carry_coarse = band_rms(float(p[(wl >= max(lo, lam_coarse))
                                          & (wl < hi)].sum()), nall)
-        bmesh = carry_fine
         soft = False
         if capped:
             rng = (f"real cell {cell_m * REAL_CELL[0]:.2f}..{cell_m * REAL_CELL[1]:.2f} m"
                    f" (lambda >= {lam_fine:.1f}..{lam_coarse:.1f})")
-            if carry_fine - carry_coarse > 0.3 * max(carry_fine, bmesh):
+            if carry_coarse < 0.7 * carry_fine:
                 soft = True
                 cap = f"  [md cap: {rng} -> {carry_coarse:.2f}..{carry_fine:.2f}]"
             else:
@@ -408,9 +407,9 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
             cap = ""
         if b < q:   # under one float step: the reading is the ladder, not the ground
             cap += "  [under float quantum: no signal]"
-        print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {bmesh:10.2f} m"
-              f"   {'soft' if soft else verdict(bmesh)}{cap}")
-        rows.append((alt, lo, hi, b, bmesh))
+        print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {carry_fine:10.2f} m"
+              f"   {'soft' if soft else verdict(carry_fine)}{cap}")
+        rows.append((alt, lo, hi, b, carry_fine))
     if hdr["sea"]:
         share = 100.0 * float((full <= 1e-3).mean())
         runs = []

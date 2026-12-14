@@ -1096,13 +1096,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "the terrain-LOD e2e cases");
 
     app.add_flag("--terrain-mesh", args.terrain_mesh,
-                 "With --terrain-log, also print the live patch tree per depth: "
-                 "how many patches, and their REAL edge-chord widths (min/mean/max) "
-                 "against the chord the LOD law implies there. The analytic transect "
-                 "rig sizes a depth from one nominal cell; this bills how unequal the "
-                 "real ones are, which is the error bar on every 'what the mesh "
-                 "renders' figure in docs/terrain-quality.md. Pair it with "
-                 "--terrain-sync so the tree is the sim's, not the frame rate's");
+                 "Print the live patch tree of the local body, per depth: how many "
+                 "patches, and their REAL edge-chord widths (min/mean/max) against "
+                 "the chord the depth law implies there, with the lat/lon of the "
+                 "finest and coarsest. The analytic transect rig sizes a depth from "
+                 "one nominal cell; this bills how far the real ones are from it, "
+                 "which is the error bar on every 'what the mesh renders' figure in "
+                 "docs/terrain-quality.md. One pose samples a neighbourhood, not the "
+                 "body. Pair it with --terrain-sync so the tree is the sim's, not "
+                 "the frame rate's; --terrain-log adds the counts");
 
     app.add_flag("--tq-log", args.tq_log,
                  "Print the spurious-torque probe once per tick: the hull "

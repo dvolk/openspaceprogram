@@ -601,6 +601,54 @@ int main() {
         check(halves, "lod size: one subdivision halves the measure below the root");
     }
 
+    // 11b. How far a real patch is from the cell the DEPTH LAW implies there.
+    // The audit rows and utils/terrain_audit.py both cut a band at 2 x cell, so
+    // this ratio is the error bar on every "what the mesh renders" figure.
+    {
+        const glm::vec3 p1 = glm::normalize(glm::vec3( 1, 1, 1));
+        const glm::vec3 p2 = glm::normalize(glm::vec3(-1, 1, 1));
+        const glm::vec3 p3 = glm::normalize(glm::vec3(-1,-1, 1));
+        const glm::vec3 p4 = glm::normalize(glm::vec3( 1,-1, 1));
+        std::vector<std::array<glm::vec3, 4> > level = { { { p1, p2, p3, p4 } } };
+        double pin_lo = 0.0, pin_hi = 0.0, pin_mean = 0.0, pin_below = 0.0;
+        const int pin_depth = 10;
+        for(int depth = 2; depth <= pin_depth; depth++) {
+            const double nom = terrainNominalPatchChord(depth, 1.0);   // unit sphere
+            std::vector<std::array<glm::vec3, 4> > next;
+            next.reserve(level.size() * 4);
+            double mn = 1e30, mx = 0.0, sum = 0.0;
+            size_t below = 0;
+            for(const auto &q : level) {
+                glm::vec3 kids[4][4];
+                subdivideCorners(q[0], q[1], q[2], q[3], kids);
+                for(int k = 0; k < 4; k++) {
+                    const double w = patchWidthUnit(kids[k][0], kids[k][1],
+                                                   kids[k][2], kids[k][3]);
+                    const double r = w / nom;
+                    mn = std::min(mn, r); mx = std::max(mx, r); sum += r;
+                    if(r < 1.13) below++;
+                    next.push_back({ { kids[k][0], kids[k][1],
+                                       kids[k][2], kids[k][3] } });
+                }
+            }
+            std::printf("  cell law vs real patch: depth %2d, %7zu patches,"
+                        " min %.4f mean %.4f max %.4f below1.13 %.3f\n",
+                        depth, next.size(), mn, sum / (double)next.size(), mx,
+                        (double)below / (double)next.size());
+            if(depth == pin_depth) {
+                pin_lo = mn; pin_hi = mx; pin_mean = sum / (double)next.size();
+                pin_below = (double)below / (double)next.size();
+            }
+            level.swap(next);
+        }
+        // Cube-face corners keep the law's cell; face centres run 28% wider.
+        check(pin_lo > 1.0005 && pin_lo < 1.0015,
+              "cell law: the finest md patch IS the law's cell (not 13% finer)");
+        check(pin_hi > 1.27 && pin_hi < 1.29, "cell law: the coarsest md patch is 1.28x");
+        check(pin_mean > 1.15 && pin_mean < 1.22, "cell law: the md mean is ~1.18x");
+        check(pin_below > 0.15 && pin_below < 0.35, "cell law: a quarter of a face is fine");
+    }
+
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
     //     carries the body's spin, so subtracting only its translation measures
     //     distance to a phantom camera rotated away by the spin (up to 2*|p|).

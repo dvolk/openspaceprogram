@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "system.h"
+#include "equirect.h"    // equirectLonLatDeg: where a measured patch sits
 #include "terrain.h"
 #include "terragen.h"
 
@@ -394,18 +395,23 @@ int runTerrainAudit(System &sys) {
    subdivision rules goes stale silently. Measured numbers: docs/terrain-quality.md. */
 struct DepthWidths {
     double sum = 0.0, mn = 0.0, mx = 0.0;
+    glm::vec3 mn_at, mx_at;     // where on the body those two patches are
     int n = 0;
 };
 
 static void walkTree(const GeoPatch *p, std::vector<DepthWidths> &by_depth)
 {
     if(!p) { return; }
+    assert(p->depth >= 1 && p->depth <= p->body->max_depth);
     if((size_t)p->depth >= by_depth.size()) { by_depth.resize((size_t)p->depth + 1); }
     DepthWidths &w = by_depth[(size_t)p->depth];
-    if(!w.n) { w.mn = w.mx = p->width_m; }
+    if(!w.n) {
+        w.mn = w.mx = p->width_m;
+        w.mn_at = w.mx_at = p->centroid;
+    }
     else {
-        w.mn = std::min(w.mn, p->width_m);
-        w.mx = std::max(w.mx, p->width_m);
+        if(p->width_m < w.mn) { w.mn = p->width_m; w.mn_at = p->centroid; }
+        if(p->width_m > w.mx) { w.mx = p->width_m; w.mx_at = p->centroid; }
     }
     w.sum += p->width_m;
     w.n++;
@@ -422,15 +428,20 @@ void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_of
     for(size_t d = 1; d < by_depth.size(); d++) {
         const DepthWidths &w = by_depth[d];
         if(!w.n) { continue; }
-        /* The chord the LOD law implies at this depth: the patch spans kGridVerts-1
-           cells of terrainDepthCellAngle, and width_m is a chord, not an arc. */
-        const double arc = (double)terrainDepthCellAngle((int)d, kGridVerts)
-                         * (kGridVerts - 1);
-        const double nom = 2.0 * std::sin(arc * 0.5) * r;
+        const double nom = terrainNominalPatchChord((int)d, r);
+        double lon_min = 0.0, lat_min = 0.0, lon_max = 0.0, lat_max = 0.0;
+        equirectLonLatDeg(glm::dvec3(w.mn_at), lon_min, lat_min);
+        equirectLonLatDeg(glm::dvec3(w.mx_at), lon_max, lat_max);
+        // A pose samples a neighbourhood: the two ends of the ratio name where on
+        // the body this sample came from, so one run cannot be read as the body.
         printf("[tmesh] d=%zu n=%d w_min=%.6g w_mean=%.6g w_max=%.6g nom=%.6g "
-               "mean_over_nom=%.4f spread=%.4g\n",
-               d, w.n, w.mn, w.sum / w.n, w.mx, nom, (w.sum / w.n) / nom,
-               (w.mx - w.mn) / (0.5 * (w.mx + w.mn)));
+               "min_over_nom=%.4f mean_over_nom=%.4f spread=%.4g"
+               " at_min=%.2f,%.2f at_max=%.2f,%.2f\n",
+               d, w.n, w.mn, w.sum / w.n, w.mx, nom,
+               nom > 0.0 && std::isfinite(nom) ? w.mn / nom : 0.0,
+               nom > 0.0 && std::isfinite(nom) ? (w.sum / w.n) / nom : 0.0,
+               (w.mx - w.mn) / (0.5 * (w.mx + w.mn)),
+               lat_min, lon_min, lat_max, lon_max);
     }
     fflush(stdout);
 }

@@ -837,7 +837,7 @@ inline float terrainGridFade(float cell_angle, float frequency) {
    edge (acos 1/3) halved per level, over the grid's cells. One spelling, so the
    audit can report the same cell the fade law reads. */
 inline float terrainDepthCellAngle(int depth, int grid_size) {
-    const float root_angle = 1.2310f;   // acos(1/3), root cube-face edge
+    const float root_angle = 1.2309594f;   // acos(1/3), root cube-face edge
     return root_angle / (float)(1 << (depth - 1)) / (float)(grid_size - 1);
 }
 
@@ -852,6 +852,15 @@ inline float terrainDepthFade(int depth, int grid_size, float frequency) {
    BuildRootGeoms() must agree on both, so neither spells them as a bare literal. */
 constexpr int kGridVerts = 49;
 constexpr int kRootGridDepth = 1;
+
+/* The patch CHORD that a depth's nominal cell implies: kGridVerts-1 cells across,
+   spelled as a chord because that is the unit GeoPatch::width_m bills in. The probe
+   and the unit test pinning real-vs-nominal patch size both need it. */
+inline double terrainNominalPatchChord(int depth, double radius) {
+    const double arc = (double)terrainDepthCellAngle(depth, kGridVerts)
+                     * (kGridVerts - 1);
+    return 2.0 * std::sin(arc * 0.5) * radius;
+}
 
 // One terrain-grid vertex (the GL-free half of Mesh's PosNorColVertex).
 struct TerrVert {
