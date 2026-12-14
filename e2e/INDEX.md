@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 621 |
+| `invariant` | a behaviour or a player route the game must keep | 622 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **737** |
+| | **total** | **738** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -671,7 +671,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (112)
+## render (113)
 
 | case | kind | pins |
 |---|---|---|
@@ -787,6 +787,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1479-b-a-parked-pad-reuses-its-shadow-verdict.txt` | golden | --pad-shadow-log's march= shows a parked pad reusing its verdict, and a reused verdict agreeing with the march it replaced. |
 | `render/1481-a-the-sky-dims-toward-its-dim-not-into-a-stray-number.txt` | invariant | A sun inside the view cone dims the sky by a ramping, bounded number that survives a quickload. |
 | `render/1523-a-a-load-starts-the-camera-shake-from-zero.txt` | invariant | A load zeroes the camera shake rather than inheriting the offset a mid-burn world left behind. |
+| `render/1569-a-the-live-patch-widths-sit-inside-the-cell-law-s-bracket.txt` | invariant | The patch widths the live tree builds sit inside the bracket the depth law enumerates. |
 
 ## harness (23)
 

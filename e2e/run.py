@@ -916,6 +916,18 @@ TERRAIN_RE = rowRE(
     r"deepest=(\d+)\s+max_depth=(\d+)\s+collision=(\d+)\s+"
     r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m"
 )
+# --terrain-mesh (src/terrainaudit.cpp): one pose header plus one row per patch depth. Two
+# parsers, one tag, so neither's rows count as unread for the other (tag_sibling_patterns).
+TMESHPOSE_RE = rowRE(
+    r"\[tmesh\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+r=([-\d.e+]+)\s+md=(\d+)\s+"
+    r"cam_r=([-\d.e+]+)\s+deep_off=([-\d.e+]+)"
+)
+TMESH_RE = rowRE(
+    r"\[tmesh\]\s+d=(\d+)\s+n=(\d+)\s+w_min=([-\d.e+]+)\s+w_mean=([-\d.e+]+)\s+"
+    r"w_max=([-\d.e+]+)\s+nom=([-\d.e+]+)\s+min_over_nom=([-\d.e+]+)\s+"
+    r"mean_over_nom=([-\d.e+]+)\s+spread=([-\d.e+]+)\s+"
+    r"at_min=([-\d.]+),([-\d.]+)\s+at_max=([-\d.]+),([-\d.]+)"
+)
 # [surfinfo]: the hull's state and its aero frame. aoa prints "-" outside an atmosphere or at
 # rest in air, so it gets its own alternative rather than a wider class that would eat the "-".
 # beta (#450) sits next to it but since #787 dashes on a STRICTER test: the flow must also
@@ -1129,6 +1141,7 @@ ROW_PARSERS = [
     ("forcelogrow", FSROW_RE, "world"),
     ("forcelogsilent", SILENT_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"), ("surf", SURF_RE, "world"),
+    ("tmesh", TMESH_RE, "world"), ("tmeshpose", TMESHPOSE_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
     ("hsi", HSI_RE, "world"), ("gatehud", GATEHUD_RE, "world"),
     ("scene", SCENE_RE, "out"), ("fuel", FUEL_RE, "world"),
@@ -2574,6 +2587,33 @@ def parse_terrain(out):
     return rows
 
 
+def parse_tmeshpose(out):
+    rows = []
+    for m in TMESHPOSE_RE.finditer(out):
+        (t, body, r, md, cam_r, deep_off) = m.groups()
+        rows.append({
+            "t": float(t), "body": body, "r": float(r), "md": int(md),
+            "cam_r": float(cam_r), "deep_off": float(deep_off),
+        })
+    return rows
+
+
+def parse_tmesh(out):
+    rows = []
+    for m in TMESH_RE.finditer(out):
+        (d, n, w_min, w_mean, w_max, nom, min_on, mean_on, spread,
+         lat_min, lon_min, lat_max, lon_max) = m.groups()
+        rows.append({
+            "d": int(d), "n": int(n), "w_min": float(w_min),
+            "w_mean": float(w_mean), "w_max": float(w_max), "nom": float(nom),
+            "min_over_nom": float(min_on), "mean_over_nom": float(mean_on),
+            "spread": float(spread),
+            "lat_min": float(lat_min), "lon_min": float(lon_min),
+            "lat_max": float(lat_max), "lon_max": float(lon_max),
+        })
+    return rows
+
+
 def parse_surf(out):
     rows = []
     for m in SURF_RE.finditer(out):
@@ -3870,6 +3910,8 @@ def run_case(case):
     shake = parse_scoped(world, parse_shake)
     cam = parse_scoped(world, parse_cam)
     terrain = parse_scoped(world, parse_terrain)
+    tmesh = parse_scoped(world, parse_tmesh)
+    tmeshpose = parse_scoped(world, parse_tmeshpose)
     surf = parse_scoped(world, parse_surf)
     orbinfo = parse_scoped(world, parse_orbinfo)
     dockwin = parse_scoped(world, parse_dockwin)
@@ -3923,6 +3965,7 @@ def run_case(case):
         "uilist": uilist,
         "cam": cam,
         "terrain": terrain,
+        "tmesh": tmesh, "tmeshpose": tmeshpose,
         "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
         "gatehud": gatehud,
         "mapb": mapb, "mapbldg": mapbldg,

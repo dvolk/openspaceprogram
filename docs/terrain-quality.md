@@ -24,6 +24,7 @@ how the same wrong theory gets re-proposed a month later.
 | `utils/terrain_audit.py DUMP...` | the reading of a **transect** dump: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts. It does not parse `--terrain-audit` rows — read those with grep/awk |
 | `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
+| `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
 
 `leaves=` and `verts_md=` in an audit row are closed forms (`6·4^(md-1)` and
 that times 49²), not a count the quadtree kept — they ignore skirts, which make
@@ -154,13 +155,23 @@ this nominal-cell artifact, not a rendering loss. The pin for it is
 `test_lod_ask_uses_real_width` in `utils/test_terrain_audit.py`, since the ask
 mirrors a game law rather than a statistic.
 
+The ladder is a **steady state**, and the live tree lags it: Kerbin at 5 km asks
+depth 10 (1443-1847 m real) and a `--sim-steps 600` run builds exactly that —
+1643 m patches at 1.138x, `deep_off` 5.5 km. A wall-clock run that loses frames
+to the catch-up cap reports a shallower tree because streaming has not caught up,
+which is what an earlier reading mistook for the ladder disagreeing with the game.
+When a live depth reading and the ladder disagree, pin the frames before
+believing either.
+
 Three retractions sit in this paragraph on purpose. The rig's first pass
 credited the nominal cell as if it were exact. Its second said patch widths
 "average 1.08-1.22x the nominal cell and span a 238% spread by depth 10", read
 off a one-off replica of `subdivideCorners` — the replica was wrong. Its third
 claimed a 1.13 lower bound off four sampled poses, which all happened to sit far
 from a cube corner. Only the enumeration is trustworthy, and it is a unit test
-now, so a subdivision change reddens something.
+now, so a subdivision change reddens something. The live tree is held to the same
+bracket by `e2e/cases/render/1569-a-...`: at the pad the root row reads exactly
+1.0000 — that is the `root_angle = acos(1/3)` pin — and the md row reads 1.278.
 
 ## 3 · Baseline, shipped corpus, 2026-12-14
 
