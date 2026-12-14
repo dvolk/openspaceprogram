@@ -216,11 +216,20 @@ instant. Nothing said so — the hull flew through the mountain, took no damage,
 file parked it ~1 km inside the body. It is a race, not a certainty: the same pinned fall
 went through the ground 5 runs in a row and hit it the next minute.
 
-`reportMissingGround()` (tick.cpp, right after `reportImpacts`) is the tripwire. For every
-live hull it compares the hull's radius against `GetTerrainHeight` along the nadir and prints
-one `[ground]` row per excursion once the hull is `kUnderGroundReport` (10 m) under the
-authored surface with nothing holding it up. Cheap by construction: the noise evaluation only
-runs inside `seaLevelRadius() + reliefBound()`, and that bound is authored, not sampled.
+`reportMissingGround()` (tick.cpp) is the tripwire. Once per physics tick, after the substeps,
+for every live hull it compares the hull's radius against `GetTerrainHeight` along the nadir
+and prints one `[ground]` row per excursion once the hull is `kUnderGroundReport` (10 m) under
+the authored surface with nothing holding it up. The branch that keeps it quiet is
+`seaLevelRadius() + reliefBound()`, and that bound is authored rather than sampled. An A/B on
+40 off-rails hulls (`--no-paint --time-accel 4`, 40 s of sim) measured 12.8 s user at the
+substep rate against 12.9 s once per tick -- below the noise floor; it runs once per tick
+because an excursion lasts seconds and the substep rate buys nothing.
+
+Two blind spots. The sample is the authored column under the hull, so a hull inside a cliff's
+side reads that column, not the peak over it. And a hull resting on a slope reads a few metres
+of depth, which is why the threshold is 10 m and not 1. The false-positive side has data: of
+125 pinned flight cases that start on the ground (`pad`, `splash`, `site=`), none printed a
+row. The false-negative side has none -- nobody has caught a hull under an overhang yet.
 
 `flight/1559-a` manufactures the missing collider with `--hold-jobs 0,30000` instead of
 waiting for a slow machine, and `flight/1553-a` forbids the row on its `--jobs-sync` fall so

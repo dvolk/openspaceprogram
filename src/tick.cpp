@@ -724,7 +724,6 @@ void tick(Game &g) {
                 }
                 physics_tick(h);
                 reportImpacts(g, tSub);
-                reportMissingGround(g, tSub);
                 if(g.args.debug_accel) {
                     for(auto *s : vehicles) {
                         if(s->onRails) { continue; }
@@ -738,6 +737,9 @@ void tick(Game &g) {
 
             // Docking: once per tick, after the substeps.
             g.updateDocking();
+            // #1559 too: an excursion lasts seconds, so the substep rate buys nothing
+            // here and costs a frame conversion per hull per substep (docs/terrain.md).
+            reportMissingGround(g, g.time);
 
             } // end physics-warp branch (g.time_accel < kRailsWarp)
 

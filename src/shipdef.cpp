@@ -355,7 +355,7 @@ std::string partBehaviors(const PartDef &d) {
     if(d.rcs_thrust > 0.0) { add("RCS"); }
     if(d.torque > 0.0) { add("attitude"); }
     if(d.lift_area > 0.0 || d.body_lift > 0.0) { add("lift"); }
-    if(d.max_deflection > 0.0) { addAxis("steers", d.control_axis); }
+    if(d.isControlSurface()) { addAxis("steers", d.control_axis); }
     if(d.isGearWheel()) {
         add("gear");
         if(d.wheel_steer > 0.0) { add("steers"); }
@@ -380,7 +380,10 @@ std::string partBehaviors(const PartDef &d) {
     if(d.decoupler) { add("decouples"); }
     if(d.docking_port) { add("docks"); }
     if(d.isLadder()) { add("ladder"); }
-    if(d.isFuelBarrier()) { add("fuel wall"); }
+    /* A decoupler or a port IS a fuel wall -- the loader forces the flag -- so printing
+       both states two facts where there is one, and pushes the useful tags off the row.
+       The tag only carries information on a part that is a wall and nothing else. */
+    if(d.isFuelBarrier() && !d.decoupler && !d.docking_port) { add("fuel wall"); }
     if(out.empty()) { add("structure"); }   // mass, drag, shape: no law to refuse
     return out;
 }

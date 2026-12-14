@@ -5,13 +5,15 @@
 # once and the same command on an idle box hits normally -- so this bed does not wait for
 # the machine to be slow. --hold-jobs defers every job's main-thread continuation across the
 # whole fall, which is the missing collider, manufactured and deterministic.
-# Redden it by deleting reportMissingGround() (tick.cpp), or by moving its call off the
-# substep path so it never sees the frame. The depth bounds came from the margin gate: the
-# tripwire speaks at the first substep past 10 m (measured 11 m at 176 m/s, a substep being
-# ~1 m of travel), so an upper bound of 40 m says "spoke on arrival" and would go red if it
-# only noticed a kilometre down. Blind to: whether the worker WOULD have landed the patch in
-# time -- that is the load question, and 1553-a's FORBID of the same row is the control that
-# the healthy path stays quiet.
+# Redden it by deleting reportMissingGround() or its call (tick.cpp, once per tick after the
+# substeps). The depth bounds: the tripwire speaks at the first tick past 10 m -- measured 11 m
+# at 176 m/s, a tick being 2.9 m of travel at that speed -- so the 40 m ceiling means "spoke on
+# arrival" and goes red if it only notices a kilometre down. --sim-steps 2040 is 34 s x 60 Hz,
+# authored rather than left to --pin-steps so the t= pin holds in live mode too; if --timeout
+# moves, move it with it. --hold-jobs is wall-clock ms, and this fall ends in ~3 s of wall under
+# the step budget, so 30000 covers it on a slow box as well as a fast one. Blind to: whether the
+# worker WOULD have landed the patch in time -- that is the load question, and 1553-a's FORBID of
+# the same row is the control that the healthy path stays quiet.
 NAME starved-run-says-the-ground-is-missing
 CLAIM A hull falling through a terrain patch whose collider never arrived says so.
 KIND invariant

@@ -105,8 +105,8 @@ int main() {
         CHECK(bh("solar_panel") == "solar");
         CHECK(bh("battery") == "battery");
         CHECK(bh("tank_r1h1") == "fuel");
-        CHECK(bh("decoupler_r1") == "decouples, fuel wall");
-        CHECK(bh("docking_port_r1") == "docks, fuel wall");
+        CHECK(bh("decoupler_r1") == "decouples");   // the fuel wall is implied, not said twice
+        CHECK(bh("docking_port_r1") == "docks");
         CHECK(bh("cargo") == "storage");
         CHECK(bh("barometer") == "science");
         CHECK(bh("nose_cap") == "structure");

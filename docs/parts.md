@@ -113,7 +113,7 @@ second story about the same fields, and the fields move.
 | `RCS` | `rcs_thrust` | translation thrust; no gimbal involved |
 | `attitude` | `torque` — a capsule is a reaction wheel | it turns the hull |
 | `lift` | `lift_area` or `body_lift` | the wings, and the lifting bodies |
-| `steers pitch/yaw/roll` | `max_deflection` plus `control_axis` | which control surface it is |
+| `steers pitch/yaw/roll` | `isControlSurface()` plus `control_axis` | which control surface it is |
 | `gear`, `steers` | `wheel_radius`, `wheel_steer` | the pair #1550 turned on: only one gear steers |
 | `leg`, `chute` | `leg_foot`, `chute_area` | landing and recovery |
 | `gimbals` | `gimbal_max` | which engines vector — the nuclear engine does not |
@@ -123,7 +123,7 @@ second story about the same fields, and the fields move.
 | `storage` | `inventory_capacity` | inventory |
 | `decouples`, `docks` | `decoupler`, `docking_port` | separation events |
 | `ladder` | `has_ladder` | a way down on foot |
-| `fuel wall` | `isFuelBarrier()` | propellant does not flow across it, which is the fuel-group rule |
+| `fuel wall` | `isFuelBarrier()`, when the part is neither a decoupler nor a port | propellant does not flow across it, which is the fuel-group rule |
 | `structure` | nothing above | mass, drag and shape. The honest zero |
 
 The order is a UI fact, not alphabetical: the row cuts the run at the window edge, so whatever
