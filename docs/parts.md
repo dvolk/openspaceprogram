@@ -133,12 +133,17 @@ what it carries, then structure. `fitTagRun()` (gameui_vab.cpp) cuts at a tag bo
 column room and no wider: the beds that click the 3D view at x=960 on a 1280x720 screen stop
 reaching what they aim at once the panel's left edge passes that point. The armed part's whole
 run prints under the list, wrapped, and the `below` row count includes those rows — the same
-bottom-edge trap that #1560 is about.
+bottom-edge trap that #1560 is about. That seed is authored at reference DPI and scaled by hand,
+because the Palette is a raw `ImGui::Begin` and `ui::Manager`'s `seed_scale` never reaches it: at
+`ui_scale` 1.5 the unscaled frame held 23 of the 85 tag rows and drew the block under the list 95
+px past its own bottom edge. `fitTagRun()` keeps the first tag whatever the width, since a blank
+column reads "this part does nothing".
 
-Pinned twice: `tests/test_shipload.cpp` pins the string def by def, which is where a field change
-surfaces, and `e2e/cases/vab/1551-a-the-parts-list-says-what-a-part-does.txt` pins that the
-palette prints it, with the fixed main gear and the steerable nose gear reading differently.
-Neither says a part can break — that is `isBreakable()`, in the section below.
+Pinned three times: `tests/test_shipload.cpp` pins the string def by def, which is where a field
+change surfaces; `e2e/cases/vab/1551-a-the-parts-list-says-what-a-part-does.txt` pins that the
+palette prints it, with the fixed main gear and the steerable nose gear reading differently; and
+`vab/1551-b` pins the row count and the fit at a scaled DPI. Neither says a part can break —
+that is `isBreakable()`, in the section below.
 
 ## Who writes health
 

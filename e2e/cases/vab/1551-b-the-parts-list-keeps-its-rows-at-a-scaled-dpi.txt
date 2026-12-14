@@ -1,0 +1,29 @@
+# #1551 gave every palette row a second line of text, and with it a DPI bug: the Palette is a
+# raw ImGui::Begin, so ui::Manager's seed_scale never grows its frame while every row in it
+# grows with ui_scale. Measured on the pre-fix tree at ui_scale 1.5: the frame stayed 300x660,
+# only 23 of the 85 tag rows registered at all, and at --font-size 26 the block under the list
+# drew 95 px past the frame's bottom edge -- the armed readout and the LMB hint outside the
+# window, with nothing printed about it.
+#
+# Two mutations, and each reddens its own half. Revert fitTagRun to dropping the first tag when
+# it does not fit and the CHECK goes red (23 rows, not 85). Revert the seed scaling and the
+# row-counted budget and the FORBID goes red -- that is the tripwire, not the EXPECTs. It wants
+# 30 frames running over: the frame a click arms a part legitimately outgrows the budget read at
+# the top of that frame. Blind spots: --ui-list sees no window frame (cutByClip is X-only on
+# purpose, and a row drawn below a window is still registered), so the EXPECTs only prove a row
+# was drawn; and a frame the player drags short is reachable only by hand.
+NAME parts-list-keeps-its-rows-at-a-scaled-dpi
+CLAIM With ui_scale 1.5 in settings.json and a large font, the VAB palette draws its tag column and keeps the block under its list inside the frame.
+KIND invariant
+WRITE settings.json {"ui_scale": 1.5, "keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
+ARGS --timeout 8 --font-size 26 --startship racer,res/ships/racer.json,Kerbin,rot-orbit
+ARGS --sim-press 1000,0,4
+ARGS --ui-click 3000,"Palette/Capsule (2m)##capsule"
+ARGS --ui-list 4200
+EXPECT label="armed: Capsule (2m)"
+FORBID palette block sits
+FORBID error:
+# One tag run per part the palette lists: 85 measured here, hence 80 and not equality, so a
+# part added or renamed does not redden it. A run too wide for its row still carries its first
+# tag rather than printing nothing, which is the other half of what the fix bought.
+CHECK len([ln for ln in out.splitlines() if 'window="Palette/palette_parts' in ln and ' text' in ln]) >= 80

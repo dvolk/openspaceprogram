@@ -7,7 +7,10 @@
 # partBehaviors() stop reading wheel_steer (then the two gear rows print the same tag and
 # the second CHECK goes red). Blind to: which rows a given window height actually clips,
 # and the tag RUN's fit -- a row that truncates still carries its first tags here.
-# The derivation itself is pinned def by def in tests/test_shipload.cpp.
+# The derivation itself is pinned def by def in tests/test_shipload.cpp -- against the SHIPPED
+# catalog. What is here is the fixture world, where gear and gear_nose carry the same display
+# name and differ only in wheel_steer, which is exactly the case the tags exist for. So a row
+# count here is a fact about e2e/fixtures/world, not about res/data/parts.json.
 NAME parts-list-says-what-a-part-does
 CLAIM The VAB palette states what each part does, and reads the two gears differently.
 KIND invariant

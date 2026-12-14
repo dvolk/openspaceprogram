@@ -333,9 +333,9 @@ static void ensureStagingCache(Game &g, uint64_t sig, double gLaunch) {
     }
 }
 
-/* The palette row's tag run, cut at a tag boundary to fit the row (#1551): imgui clips
-   mid-word, which reads as a broken label rather than a short row. Whole tags only, and
-   " ..." says the rest is there but off the edge. */
+/* The palette row's tag run, cut at a tag boundary (#1551): imgui clips mid-word, which reads
+   as a broken label. Whole tags only, " ..." says the rest is off the edge, and the first tag
+   is kept whatever the width -- an empty column reads "this part does nothing". */
 static std::string fitTagRun(const std::string &tags, float avail) {
     std::string shown;
     bool dropped = false;
@@ -346,12 +346,12 @@ static std::string fitTagRun(const std::string &tags, float avail) {
             ? tags.substr(at, end - at) : shown + ", " + tags.substr(at, end - at);
         float need = ImGui::CalcTextSize(trial.c_str()).x;
         if(end < tags.size()) { need += ImGui::CalcTextSize(" ...").x; }
-        if(need > avail) { dropped = true; break; }
+        if(need > avail && !shown.empty()) { dropped = true; break; }
         shown = trial;
         if(end >= tags.size()) { break; }
         at = end + 2;
     }
-    return dropped && !shown.empty() ? shown + " ..." : shown;
+    return dropped ? shown + " ..." : shown;
 }
 
 void drawVabUI(Game &g) {
@@ -790,22 +790,47 @@ void drawVabUI(Game &g) {
     /* 300 wide, not the old 280: the row carries the part's behavior tags (#1551) and at
        280 the two-tag rows truncated. No wider: a bed at 1280x720 clicks the 3D view at
        x=960, and a panel whose left edge passes that point covers what the case aims at. */
-    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 310, 8),
+    const float us = g.ui_scale;   // seed is reference DPI: a raw Begin, so no seed_scale
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 310.0f * us, 8.0f * us),
                             ImGuiCond_Once);
     // Resizable: default size at creation, then the user owns it. A negative child height
     // is an offset from the bottom edge. The list is reserved at its max so the window
     // needs no scrollbar.
-    ImGui::SetNextWindowSize(ImVec2(300, 660), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(300.0f * us,
+                                    std::min(660.0f * us,     // capped: 660x2 leaves 1080
+                                             ImGui::GetIO().DisplaySize.y - 16.0f)),
+                             ImGuiCond_FirstUseEver);
     ImGui::Begin("Palette", nullptr);
-    /* The child is the window minus the block below, so a row added there has to be
-       counted here or it walks off the bottom -- the New Game sheet's bug (#1560). The
-       armed part's behavior run gets two rows: its line plus the wrap. */
-    const bool partArmed = !g.vab.armed.empty() && g.vab.armedAsm < 0;
-    const float below = ImGui::GetStyle().ItemSpacing.y * 9.0f + 1.0f
-        + ImGui::GetTextLineHeight()
-        + ImGui::GetFrameHeight() * 3.0f
-        + ImGui::GetTextLineHeight() * 4.0f
-        + (partArmed ? ImGui::GetTextLineHeight() * 2.0f : 0.0f);
+    /* The child is the window minus the block below, so a row added there has to be counted
+       here or it walks off the bottom -- the New Game sheet's bug (#1560). Counted at the live
+       font, the armed part's wrapped tag run measured rather than assumed. */
+    const bool asmArmed = g.vab.armedAsm >= 0
+        && (size_t)g.vab.armedAsm < g.vab.subassemblies.size();
+    const bool partArmed = !g.vab.armed.empty() && !asmArmed;
+    float rows = 6.0f;    // Symmetry, its 8 buttons, two checkboxes, armed line, hint
+    float tag_rows = 0.0f;
+    if(partArmed) {
+        const PartDef *ad = g.parts.find(g.vab.armed);
+        if(ad != nullptr && !ad->behaviors.empty()) {
+            tag_rows = std::ceil(ImGui::CalcTextSize(ad->behaviors.c_str(), nullptr, true,
+                                                     ImGui::GetContentRegionAvail().x).y
+                                 / ImGui::GetTextLineHeight());
+        }
+    }
+    if(g.vab.ghostValid) { rows += 1.0f + (g.vab.symmetry > 1 ? 1.0f : 0.0f); }
+    const float below = rows * std::max(ImGui::GetTextLineHeightWithSpacing(),
+                                        ImGui::GetFrameHeightWithSpacing())
+                      + tag_rows * ImGui::GetTextLineHeightWithSpacing()
+                      + ImGui::GetStyle().ItemSpacing.y + 1.0f;
+    /* A frame saved at a smaller DPI keeps that height across the DPI change, so grow it to
+       what the content needs. Grow only, and not past the screen: a player's taller frame
+       wins, and a shorter one cannot show the block whatever the game does with it. */
+    const float need = ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().WindowPadding.y
+                     + below + 3.0f * ImGui::GetTextLineHeight();
+    if(ImGui::GetWindowSize().y < need) {
+        ImGui::SetWindowSize(ImVec2(ImGui::GetWindowSize().x,
+                                    std::min(need, ImGui::GetIO().DisplaySize.y - 16.0f)));
+    }
     ImGui::BeginChild("palette_parts", ImVec2(0.0f, -below), true);
     for(size_t i = 0; i < g.parts.parts.size(); i++) {
         const PartDef &pd = g.parts.parts[i];
@@ -825,12 +850,12 @@ void drawVabUI(Game &g) {
             g.vab.armedAsm = -1;     // exclusive with a subassembly
             g.vab.ghostRoll = 0.0;   // a fresh part starts unrolled
         }
-        /* What it DOES, dim on the same row (#1551): derived from the def, so it cannot
-           disagree with the fields the laws read. The offset is the label's width plus the
-           padding Selectable insets its own text by -- SameLine measures the row. */
+        /* What it DOES, dim on the same row (#1551), derived from the def so it cannot
+           disagree with the fields the laws read. Selectable draws its label at CursorPos
+           with no frame inset, and SameLine(n) counts from the window edge: hence padding. */
         if(!pd.behaviors.empty()) {
-            const float lx = ImGui::CalcTextSize(pd.label().c_str()).x
-                           + ImGui::GetStyle().FramePadding.x * 2.0f + 10.0f;
+            const float lx = ImGui::GetStyle().WindowPadding.x
+                           + ImGui::CalcTextSize(pd.label().c_str()).x + 10.0f;
             ImGui::SameLine(lx);
             uiTextDisabled("%s",
                            fitTagRun(pd.behaviors,
@@ -839,9 +864,12 @@ void drawVabUI(Game &g) {
     }
     ImGui::EndChild();
     ImGui::Separator();
+    /* The block's rows go through uiText*, not ImGui::Text: only the wrappers register a row
+       with the harness (uiinput.cpp's registerTextRow), so a bed can name them. The fit itself
+       is pinned by the [vab] line below, since --ui-list cannot see a frame edge. */
     // Radial symmetry for SURFACE placing: N copies ringing the hovered parent's long
     // axis. Stack ports are singletons, so it does not apply there.
-    ImGui::Text("Symmetry");
+    uiText("Symmetry");
     for(int n = 1; n <= 8; n++) {
         if(n > 1) { ImGui::SameLine(0, 3); }
         char lbl[12];
@@ -852,18 +880,15 @@ void drawVabUI(Game &g) {
     }
     ImGui::Checkbox("Snap distance 10cm (Alt bypasses)", &g.vab.snapLen);
     ImGui::Checkbox("Snap angle 10deg (Alt bypasses)", &g.vab.snapAng);
-    const bool asmArmed = g.vab.armedAsm >= 0
-        && (size_t)g.vab.armedAsm < g.vab.subassemblies.size();
     if(asmArmed || !g.vab.armed.empty()) {
         if(asmArmed) {
-            ImGui::Text("armed: %s",
-                        g.vab.subassemblies[(size_t)g.vab.armedAsm].name.c_str());
+            uiText("armed: %s",
+                   g.vab.subassemblies[(size_t)g.vab.armedAsm].name.c_str());
         } else {
             // g.vab.armed holds the catalog id; show its display name.
             const PartDef *ad = g.parts.find(g.vab.armed);
-            ImGui::Text("armed: %s",
-                        ad != nullptr ? ad->label().c_str()
-                                      : g.vab.armed.c_str());
+            uiText("armed: %s",
+                   ad != nullptr ? ad->label().c_str() : g.vab.armed.c_str());
             /* The whole run, wrapped: the list row cuts it at the window edge and the
                tail is the part no player can guess (holds science, ladder). */
             if(ad != nullptr && !ad->behaviors.empty()) {
@@ -873,23 +898,34 @@ void drawVabUI(Game &g) {
             }
         }
         if(g.vab.ghostValid) {
-            ImGui::Text("roll: %.0f deg (Q/E)", g.vab.ghostRollUsed);
+            uiText("roll: %.0f deg (Q/E)", g.vab.ghostRollUsed);
             if(g.vab.symmetry > 1) {
                 if(g.vab.ghostSurface) {
-                    ImGui::Text("placing x%d around the parent axis",
-                                1 + (int)g.vab.ghostClones.size());
+                    uiText("placing x%d around the parent axis",
+                           1 + (int)g.vab.ghostClones.size());
                 } else {
-                    ImGui::TextDisabled("stack port: symmetry n/a");
+                    uiTextDisabled("stack port: symmetry n/a");
                 }
             }
         }
         if(g.vab.build.parts.empty()) {
-            ImGui::TextDisabled("LMB: anchor the ROOT at the origin");
+            uiTextDisabled("LMB: anchor the ROOT at the origin");
         } else {
-            ImGui::TextDisabled("hover a port/surface, LMB to place");
+            uiTextDisabled("hover a port/surface, LMB to place");
         }
     } else {
-        ImGui::TextDisabled("pick a part to arm");
+        uiTextDisabled("pick a part to arm");
+    }
+    /* Rows are counted, not guessed, so SUSTAINED overflow means the frame cannot grow: the
+       screen is shorter than this DPI's rows. One frame is normal -- clicking a row arms a part
+       after this frame's budget was read. --ui-list cannot see a frame edge, so this says so. */
+    static int overFrames = 0;
+    const float over = ImGui::GetItemRectMax().y
+                     - (ImGui::GetWindowPos().y + ImGui::GetWindowSize().y);
+    overFrames = over > 0.0f ? overFrames + 1 : 0;
+    if(overFrames == 30) {
+        printf("[vab] palette block sits %.0f px past its frame at ui_scale %.2f"
+               " -- lower the DPI or drag the window taller\n", over, us);
     }
     ImGui::End();
 

@@ -15,14 +15,15 @@
 #
 # Measured on the VAB palette at 1920x1080 (rows 18 px apart from y=42): unscrolled
 # the dump prints 25 palette rows and the last is "Jet Fuel Tank (2m x 1m)" at
-# 1622,474-1884,492, while items= says 226 registered -- 84 of them the dim behavior
+# 1622,474-1884,492, while items= says 228 registered -- 85 of them the dim behavior
 # tags #1551 puts under each row, which are readout rows and labelled whether or not
 # they are visible (their labels are ours, not imgui's: #1150). --ui-scroll the list to
-# the bottom and the same dump prints the ladder at 1622,379-1884,397 and NO
+# the bottom and the same dump prints the ladder at 1622,397-1884,415 and NO
 # "Jet Fuel Tank (2m x 1m)" -- the labelled WIDGET set is exactly the rows imgui thought
 # were visible, and which rows those are follows the scrollbar. So the registry never
 # offers a clickable rect for a row that is out of view, and the click never lands on a
-# stranger: it says not found.
+# stranger: it says not found. (Those counts ride the fixture catalog and the palette's
+# row budget; they are a snapshot of why the CHECK below names no row, not invariants.)
 #
 # Two consequences pinned here. (1) The remedy is --ui-scroll, not a different
 # label: the second click presses. (2) A --ui-click keeps polling for 2.0 s, so a
