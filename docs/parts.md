@@ -72,6 +72,30 @@ per-part refusal happens inside `applyThrustForce` — the part that refuses lea
 `gimbalStep` walks its nozzle back to neutral at its own `gimbal_rate`. Filtering in the mixer
 would make one cold engine steer every other one.
 
+## Which parts could answer a switch
+
+#1554 asked for "a list of parts and what toggles they would have". Census of the shipped
+catalog (`res/data/parts.json`, 87 entries, counted 2026-12-14), family by family:
+
+| family (count) | what it does in the sim | what a switch or zero health would cost | status |
+|---|---|---|---|
+| `engine` 3, `orbital_engine` 3, `nuclear_engine` 1 | thrust, and `gimbal_max` on all of them | a cold nozzle: no thrust, no aim | **shipped** |
+| `jet` 2 | air-breathing thrust | no thrust, no intake | shipped (same bit) |
+| `reaction_wheel` 3 **and `capsule` 5** | `Part::isWheel()` is `def->torque > 0.0`, so a capsule IS a reaction wheel | a dead wheel stops contributing torque — and takes the capsule's wheel with it | #1555 |
+| `wing` 5, `aileron` 2, `elevator` 2, `rudder` 2, `liftbody` 2 | `max_deflection`, `cl_control`, the aero levers | a jammed surface: control authority gone, lift still there | #1555 |
+| `gear` 2 (`gear`, `gear_nose` at `wheel_steer` 20 deg), `leg` 1 | the suspension spring/damp, steering, the ground law | a crushed leg: no support on that corner, no steer, no brake | #1555 |
+| `rcs` 1 (`rcs_box`, `rcs_thrust` 60 N through `rcs_nozzle_dirs`) | attitude thrust | a dead block: its torque, and only its torque, is gone | #1555 |
+| `chute` 1 (`chute_area` 25 m²) | deployment | a torn chute: it never opens | #1555 |
+| `rtg` 3, `solar_panel` 1, `battery` 3 | `power_gen`, `solar_area`, stored Wh | a dead generator; a store that will not charge | #1555 |
+| `fuel_tank` 11, `jet_tank` 4, `mono_tank` 3 | carry propellant, `fuel_barrier`/`fuel_link` | damage means a LEAK, which is not a switch — a different law | #1555 |
+| `capsule` 5 | seats crew, `experiment_storage` | a command law would be "no attitude law while broken"; none exists | #1555 |
+| `kerbal` 1 | an EVA suit; its jets are fixed-N in eva.cpp, not a part field | a suit hit is a kerbal question, not a part one | #1556 |
+| `adapter` 6, `nose_cap` 3, `nose_cone` 2, `decoupler` 4, `docking_port` 3, `ladder` 3, `cargo` 1, `fuel_link` 1, `barometer` 1, `thermometer` 1, `materials_pod` 1 | structure, berms, access, storage, readings | nothing to switch; breaking one is a shape and mass change, which the compound already pays for | never |
+
+The last row is the one to keep in mind while adding families: most of the catalog has no law to
+refuse, so `isBreakable()` answers false for it and the seam writes nothing. #1555 adds the law
+first, then the bit — not the other way round.
+
 ## Who writes health
 
 Nothing did until #1553. The one writer is the impact seam in tick.cpp, in `applyImpactCost` —
