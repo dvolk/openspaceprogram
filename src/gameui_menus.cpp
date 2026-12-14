@@ -257,14 +257,10 @@ static bool safeSlotName(const std::string &n) {
    the CLI + hand-edited saves stay the door to the extremes. */
 static constexpr float kExhaustUiMin = 0.8f;
 static constexpr float kExhaustUiMax = 2.0f;
-/* Hull-lift band, wider than the exhaust one: 0x IS the point (wings-only world,
-   and the reason an opt-in can switch off without reverting its anchors). */
-static constexpr float kHullLiftUiMin = 0.0f;
-static constexpr float kHullLiftUiMax = 2.0f;
 
 /* The New Game setup sheet: the game's name, which star system to load, and the
-   exhaust-velocity scale (difficulty). The system list is a directory scan of
-   res/systems, cached and re-read only when its mtime changes. */
+   difficulty. The system list is a directory scan of res/systems, cached and
+   re-read only when its mtime changes. */
 void drawNewGame(Game &g) {
     // Selection + the scanned list persist across frames (and a close/reopen, so the last
     // pick sticks).
@@ -277,9 +273,7 @@ void drawNewGame(Game &g) {
     // The slider's draft value, committed to args.exhaust_scale only by Start: bound live,
     // it would survive Cancel / X and leak into settings.json via "Save settings".
     static float exhaustSel = 1.0f;
-    // Same draft rule for the hull-lift scale: draft until Start.
-    static float hullLiftSel = 1.0f;
-    // #1553: the two impact-cost permissions, drafted until Start like the sliders.
+    // #1553: the two impact-cost permissions, drafted until Start like the slider.
     static bool damageSel = false;
     static bool destroySel = false;
     {
@@ -324,8 +318,6 @@ void drawNewGame(Game &g) {
         // otherwise park the knob at 2.0 while Start committed 5.
         if(ImGui::IsWindowAppearing()) {
             exhaustSel = std::clamp(g.args.exhaust_scale, kExhaustUiMin, kExhaustUiMax);
-            hullLiftSel = std::clamp(g.args.hull_lift_scale,
-                                     kHullLiftUiMin, kHullLiftUiMax);
             damageSel = g.args.impact_damage;
             destroySel = g.args.impact_destroy;
         }
@@ -359,41 +351,21 @@ void drawNewGame(Game &g) {
         }
 
         ImGui::Spacing();
-        ImGui::Text("Exhaust velocity scale (difficulty)");
+        ImGui::Text("Exhaust velocity scale");
         // Draft until Start (see exhaustSel above). Lower is harder (less thrust/delta-v).
         ImGui::SetNextItemWidth(-1.0f);
         ImGui::SliderFloat("##newgame_exhaust", &exhaustSel,
                            kExhaustUiMin, kExhaustUiMax, "%.2fx");
         ImGui::TextDisabled("0.8x harder  ·  1.0x stock  ·  2.0x easier");
-        ImGui::TextDisabled("Stored in the save file.");
 
         ImGui::Spacing();
-        ImGui::Text("Hull lift scale (difficulty)");
-        /* The hull's own normal force -- what a wingless hull flies on. Draft until
-           Start, like the row above. */
-        ImGui::SetNextItemWidth(-1.0f);
-        ImGui::SliderFloat("##newgame_hulllift", &hullLiftSel,
-                           kHullLiftUiMin, kHullLiftUiMax, "%.2fx");
-        ImGui::TextDisabled("0x wings only  ·  1x as authored  ·  2x hull-borne");
-        ImGui::TextDisabled("Stored in the save file.");
-
-        ImGui::Spacing();
-        ImGui::Text("Impact costs (difficulty)");
+        ImGui::Text("Impact costs");
         /* #1553: what a hard contact costs, chosen once per career. Off is what the
            game has always done -- the red flash and the [flash] line, nothing bent. */
         ImGui::Checkbox("Break the parts an impact hits##newgame_impact_damage",
                         &damageSel);
-        /* uiTextDisabled, not TextDisabled: these two rows are the only place the sheet
-           says what the ticks cost, so an e2e case can pin them without a printf. */
-        uiTextDisabled("A contact at %.0f m/s or more zeroes those parts: the engine"
-                       " goes cold, its nozzle stops steering, the part window says so.",
-                       kHardImpactSpeed);
         ImGui::Checkbox("Destroy the ship on a hard impact##newgame_impact_destroy",
                         &destroySel);
-        uiTextDisabled("Past %.0f m/s the mission ends: the vessel is gone, its science"
-                       " is not banked, the crew walk home to the roster.",
-                       kDestroyImpactSpeed);
-        ImGui::TextDisabled("Stored in the save file.");
 
         ImGui::Spacing();
         if(ImGui::Button("Start", ImVec2(120.0f, 0.0f))) {
@@ -409,13 +381,10 @@ void drawNewGame(Game &g) {
                    frame's draw left in them -- copy the name and scales out. */
                 const std::string gameName = nameBuf;
                 const float exhaust = exhaustSel;   // static: copy, do not capture
-                const float hullLift = hullLiftSel; // ... same reason, same window
                 const bool damage = damageSel;      // #1553, same draft rule
                 const bool destroy = destroySel;
-                g.requestWorldOp([&g, gameName, path, exhaust, hullLift,
-                                  damage, destroy] {
-                    if(g.startNewGame(gameName, path, exhaust, hullLift,
-                                      damage, destroy)) {
+                g.requestWorldOp([&g, gameName, path, exhaust, damage, destroy] {
+                    if(g.startNewGame(gameName, path, exhaust, damage, destroy)) {
                         setWinOpen(W_NewGame, false);
                     }
                 });

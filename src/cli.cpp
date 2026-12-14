@@ -356,8 +356,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "share of aerodynamic rate damping, since that is the same force "
                    "read on each part's own sweep through the air (--sweep-rate, "
                    "#1377). 1 bills exactly what the catalogue authors (0-3.0, "
-                   "default 1; set per game on the New Game sheet and stored in the "
-                   "save, like --exhaust-scale). It exists so a hull family opting "
+                   "default 1; stored in the save, like --exhaust-scale, but not on "
+                   "the New Game sheet: at full tilt it moves a shipped hull's total "
+                   "lift by only ~2%). It exists so a hull family opting "
                    "into body_lift can be switched off without reverting its anchors")
         ->check(CLI::Range(0.0f, 3.0f));
 

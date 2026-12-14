@@ -5,7 +5,9 @@
 # rows at 1.2 and up, and imgui does not draw (or register) what falls outside. The
 # hull-lift row was the change that made this bite at 1.0, and the fix is not a taller
 # magic number: ui.h Manager::seed_scale now multiplies every seed by the same factor
-# ScaleAllSizes uses, and capToWorkArea keeps a huge DPI on the screen with a scrollbar.
+# ScaleAllSizes uses. (The row is off the sheet now and nothing caps a seed to the work
+# area anymore, so at a big DPI the frame hangs below the screen -- which is what makes
+# THIS pin load-bearing: a clipped Start is a game that cannot be started.)
 #
 # The pin is the route a player takes, at a DPI a saved settings.json can carry: open the
 # sheet, click Start. Before the fix that click reported "not found" at 1.2, 1.4 and 2.0

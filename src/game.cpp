@@ -941,7 +941,7 @@ static std::string systemHomeName(const std::string &path) {
 }
 
 bool Game::startNewGame(const std::string &name, const std::string &sysPath,
-                        float exhaustScale, float hullLiftScale,
+                        float exhaustScale,
                         bool impactDamage, bool impactDestroy) {
     /* THE guard, and the only one that can fire: the New Game sheet is drawn
        only by the Title scene. Checked BEFORE the switch -- switchSystem tears
@@ -971,14 +971,6 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     if(exhaustScale < 0.5f) { exhaustScale = 0.5f; }
     if(exhaustScale > 5.0f) { exhaustScale = 5.0f; }
     args.exhaust_scale = exhaustScale;
-    // And the hull's own lift (roadmap 3.5): 0 = wings-only is a real value here,
-    // not a floor to nudge up. A NaN falls back to 1.0 -- as authored -- the way
-    // the save loader does: handing over garbage must not switch the hull off.
-    if(!(hullLiftScale >= 0.0f)) {
-        hullLiftScale = (hullLiftScale < 0.0f) ? 0.0f : 1.0f;
-    }
-    if(hullLiftScale > 3.0f) { hullLiftScale = 3.0f; }
-    args.hull_lift_scale = hullLiftScale;
     // #1553: what an impact costs. No clamping to do -- they are permissions.
     args.impact_damage = impactDamage;
     args.impact_destroy = impactDestroy;
@@ -994,13 +986,11 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
         return false;
     }
     const std::string gdir = datadir::saves() + "/" + gameId;
-    /* The difficulty rides in the line because it changes every engine's thrust
-       for the whole game: a save whose burns look wrong is read before the save
-       file is opened. #1378's hull-lift scale joins it for the same reason. */
-    /* The impact pair rides AFTER the paren so 1378-b's golden line keeps matching; the
-       difficulty pair inside it is that case's witness. */
+    /* The difficulty rides in the line: a save whose burns look wrong is read
+       before the save file is opened. Hull lift is a CLI/save knob now, not a sheet
+       one; the impact pair rides after the paren, where vab/192's line can match. */
     printf("[game] new game '%s' (exhaust %.2fx hull lift %.2fx) impact %s/%s -> %s\n",
-           name.c_str(), exhaustScale, hullLiftScale,
+           name.c_str(), exhaustScale, args.hull_lift_scale,
            impactDamage ? "damage" : "off", impactDestroy ? "destroy" : "off",
            gdir.c_str());
     fflush(stdout);
