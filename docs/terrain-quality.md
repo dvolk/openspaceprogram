@@ -384,6 +384,9 @@ measurement that decides it, so the argument stops being about impressions.
 - The transect probes read the *analytic* field. They do not walk the built
   mesh, so they cannot see skirt seams, vertex baking error, or what the job
   system managed to build (`--terrain-log` counts, `--terrain-mesh` widths).
+  `--terrain-mesh` bills the **local** body only, and that is the tree's nature
+  rather than the probe's: a body you are not standing on has no patch tree yet,
+  so a cross-body mesh survey costs one run per body.
   `REAL_CELL` in the analyzer is pinned by the `cell law` case in
   `tests/test_terrain.cpp`, which streams one cube face of the subdivision rules
   to depth 10 (262 144 patches) and asserts the ratio bounds — 1.0007 .. 1.2810
