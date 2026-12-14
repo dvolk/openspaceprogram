@@ -323,6 +323,9 @@ struct GameArgs {
     float camFovDeg = 60.0f;
     // terrain LOD: a patch subdivides while it projects wider than this [px].
     int terrain_px = 512;
+    // Debug: pin every body's terrain leaf depth, past the radius law's [8,12] cap.
+    // 0 = the law. This is the dial that measures #1568's ceiling.
+    int terrain_depth = 0;
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;

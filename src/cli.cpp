@@ -1500,6 +1500,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "ship. Adjustable in the Settings window")
         ->check(CLI::Range(kTerrainPxMin, kTerrainPxMax));
 
+    app.add_option("--terrain-depth", args.terrain_depth,
+                   "Debug: pin every body's terrain leaf depth, overriding the "
+                   "radius law clamp(14 + log2(R/600km), 8, 12). A leaf is where "
+                   "the mesh AND its collision hull stop subdividing, so each "
+                   "level is 4x the near-camera patches and 4x the hulls. "
+                   "0 = the law (#1568)")
+        ->check(CLI::Range(0, 16));
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "

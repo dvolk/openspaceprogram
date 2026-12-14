@@ -34,6 +34,10 @@ struct Body;
 class StaticBuilding;
 struct Part;
 
+// --terrain-depth: pin every body's leaf depth, past the radius law's cap, so what a
+// deeper leaf buys and costs is measurable rather than arguable (#1568). 0 = the law.
+inline int terrain_depth_override = 0;
+
 // Patch-tree snapshot (--terrain-log). Read deep_off only when deepest > 0.
 struct TerrainLodStats {
     int patches = 0;        // alive patches, every level
@@ -223,6 +227,7 @@ struct TerrainBody {
        The [8,12] cap is a cost cap now, not the numerical one the skirt used to need
        (fixed, test 11c): each level is 4x the near-camera patches and collision hulls. */
     static int depthForRadius(float r) {
+        if(terrain_depth_override > 0) { return terrain_depth_override; }
         int md = 14 + (int)llround(std::log2((double)r / 600.0e3));
         if (md < 8) { md = 8; }
         if (md > 12) { md = 12; }

@@ -25,6 +25,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
 | `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
+| `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) |
 
 `leaves=` and `verts_md=` in an audit row are closed forms (`6·4^(md-1)` and
 that times 49²), not a count the quadtree kept — they ignore skirts, which make
@@ -328,6 +329,46 @@ Same body, different luck — see per-cut rms in §2.
    and 70% of a great circle sit exactly at the datum. Slice statistics on those
    bodies must be land-only (the analyzer does this) or they report the shore
    steps.
+
+6. **Lifting the leaf ceiling is cheap; the collider gate is what stops it.**
+   `--terrain-depth` pins the cap and every probe follows it, so finding 1's
+   ceiling is an A/B instead of a model. Measured on four fixed sites, 2 km cuts
+   at 0.05 m steps — the mesh renders X of what the field has, in the 1..10 deg
+   band:
+
+   | md | Kerbin at 10 m | Kerbin at 100 m | Eve at 100 m |
+   |----|----------------|-----------------|--------------|
+   | 12 (shipped) | 0.00 / 0.27 | 0.35 / 0.85 | 0.08 / 0.79 |
+   | 13 | 0.00 / 0.27 | 0.68 / 0.85 | 0.59 / 0.79 |
+   | 14 | 0.00 / 0.27 | 0.79 / 0.85 | 0.72 / 0.79 |
+   | 16 | 0.19 / 0.27 | 0.85 / 0.85 | — |
+
+   One level buys most of the 100 m band; the 10 m band wants ~md 16. Nothing
+   moves above 1 km, and the camera's ask (a 1.1 m cell at 100 m) caps the
+   payoff, so the ladder saturates around md 16 instead of paying forever.
+
+   Cost at one camera — pad, 1920×1080, 512 px budget, `--terrain-sync`:
+
+   | md | patches | draw calls | render ms/frame | first-frame drill | first collider (async) |
+   |----|---------|------------|-----------------|-------------------|------------------------|
+   | 12 | 454 | 418 | 2.03 | 2.10 s | 6 s |
+   | 13 | 502 | 450 | 2.32 | 2.31 s | 7 s |
+   | 14 | 550 | 482 | 2.56 | 2.42 s | 7 s |
+   | 16 | 646 | 546 | 2.80 | 2.96 s | 8 s |
+
+   +48 patches, +32 draw calls and +0.3 ms per frame per level — not 4x, because
+   the px budget bounds how many patches want to be deep, so a fixed camera pays
+   linearly. The price that is not geometry is time: the async builder needs
+   ~0.5-1 s more per level before the pad has a collider at all, on top of the 6 s
+   it already takes to get the first one.
+
+   And the blocker, measured rather than asserted: `has_collision = depth >=
+   body->max_depth` (terrain.cpp:329). With md pinned at 14 at a pose whose ask
+   stops at 13, Kerbin logged `collision=0` — no collider anywhere in the tree. A
+   deeper cap raises the depth a column must reach before the ground exists, so
+   #1568 cannot ship while the collider rides the leaf cap (#1355). The hole
+   predates the cap question: at md 12, with the camera 20 km above a parked
+   ship, the tree already reads `deepest=8 collision=0`.
 
 ## 5 · From symptom to code path
 

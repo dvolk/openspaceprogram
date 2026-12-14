@@ -596,6 +596,9 @@ int main(int argc, char **argv)
     GameArgs args;
     int exit_code = 1;
     if(!parse_cli(argc, argv, args, &exit_code)) { return exit_code; }
+    // Before any body builds: the leaf depth is read at AttachRoot, and the audit
+    // probes read it too, so the override has to be set first.
+    terrain_depth_override = args.terrain_depth;
     /* The two dials are validated with the SAVE side's verdict rather than a second
        opinion: CLI11's Range lets NaN through, and a NaN dial is not cosmetic --
        rcsPlan's gate cannot see it, and one save round trip quietly restores FULL
