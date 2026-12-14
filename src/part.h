@@ -222,6 +222,9 @@ struct Part {
        left it at even when the part is too hurt to run it (#1553 owns the hurting). */
     bool switchedOn(PartFunc f) const { return funcSwitchedOn(funcsOff, f); }
     void setFunc(PartFunc f, bool on) { funcSwitch(funcsOff, f, on); }
+    /* The only writer for #1553's damage: checkPartInvariants asserts the range, so a
+       writer that clamps keeps that assert for a real bug rather than a stray number. */
+    void setHealth(int h) { health = clampPartHealth(h); }
     // A dead engine has nothing to vector, and a nozzle only aims while it pushes.
     bool canThrust() const { return isThruster() && funcOn(kFuncThrust); }
     bool canVector() const {

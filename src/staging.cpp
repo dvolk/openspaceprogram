@@ -506,6 +506,14 @@ double partPropellantMass(const PartDef &def, const bool *burn) {
     return m;
 }
 
+/* Does this part push in the table (#1554)? A structural engine, switched on and whole.
+   A cold or broken one still bills its mass and its tanks -- it just promises no burn --
+   which is the same split flight makes in vehicle.cpp's ApplyThrust. */
+static bool pushesInTable(const BuildPart &bp) {
+    return bp.def != nullptr && bp.def->isThruster() && !bp.def->jet
+        && bp.health > 0 && funcSwitchedOn(bp.funcs_off, kFuncThrust);
+}
+
 /* The resources the ship's ROCKET engines draw (jets excluded: they need air, so no
    vacuum delta-v); a tank resource no engine burns is inert mass.
    LIMITATION (#41): a ship-wide UNION over one pool per part -- a ship MIXING chemical
@@ -515,12 +523,8 @@ double partPropellantMass(const PartDef &def, const bool *burn) {
 void stagingPropellantMask(const BuildShip &ship, bool *burn) {
     for(int r = 0; r < (int)ResourceType::Num; r++) { burn[r] = false; }
     for(const BuildPart &bp : ship.parts) {
+        if(!pushesInTable(bp)) { continue; }
         const PartDef *def = bp.def;
-        if(def == nullptr || def->jet) { continue; }
-        if(!def->isThruster()) { continue; }
-        /* #1554: an engine the design switched off cannot burn what it would have burned,
-           so what only it could reach stays inert mass in the table rather than dv. */
-        if((bp.funcs_off & kFuncThrust) != 0) { continue; }
         for(int r = 0; r < (int)ResourceType::Num; r++) {
             if(def->propellant_rate[r] > 0.0) { burn[r] = true; }
         }
@@ -545,7 +549,8 @@ uint64_t stagingSignature(const BuildShip &ship, double g, double exhaust_scale)
         fnv::mix(h, (uint64_t)(uintptr_t)bp.def);
         fnv::mix(h, (uint64_t)(bp.parent + 1));
         fnv::mix(h, (uint64_t)bp.stage);
-        fnv::mix(h, (uint64_t)bp.funcs_off);   // #1554: computeStaging now reads the switches
+        fnv::mix(h, (uint64_t)bp.funcs_off);   // #1554: pushesInTable reads both of these
+        fnv::mix(h, (uint64_t)bp.health);
         /* The ID, not just the shape: computeStaging resolves every fuel link by looking
            its endpoint ids up among the parts, so swapping the ids of two same-def parts
            can move a link across a fuel barrier and change the rows. Ids stay mixed in
@@ -620,8 +625,7 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
                                                       : seed.dryKg[i]);
             sp.fuel = std::max(0.0, seed.fuelKg.empty() ? partPropellantMass(*bp.def, burn)
                                                         : seed.fuelKg[i]);
-            if(bp.def->isThruster() && !bp.def->jet
-               && (bp.funcs_off & kFuncThrust) == 0) {
+            if(pushesInTable(bp)) {
                 /* #1554: switched off, the engine still bills its mass and its tanks -- it
                    is carried, not gone -- but it adds no push, so a stage with one cold
                    engine reads the hotter one, as flight will. */

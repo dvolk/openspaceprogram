@@ -3,7 +3,7 @@
 # one pins the file -> Vehicle -> laws route, which is what makes an engine config stick
 # between flights, and what the VAB's delta-v table has to agree with (test_staging_dv).
 #
-# Mutation: delete "funcs_off" from res/ships/engine_cold.json and every thrust, rate and
+# Mutation: delete "funcs_off" from e2e/vehicles/engine_cold.json and every thrust, rate and
 # mass CHECK below raises -- the hull is a racer with ONE engine, so a leak cannot hide in
 # a stage nobody lit. Blind spot: this bed cannot tell "the switch was read" from "the
 # engine was starved"; the unchanged mass column says the propellant is aboard and
@@ -11,10 +11,11 @@
 NAME authored-cold-engine
 CLAIM An engine the ship file left switched off stays cold through a full throttle hold: no thrust, no drain, and the tanks keep every kilogram they spawned with.
 KIND invariant
-ARGS --time-accel 1 --timeout 6 --info-log --drain-log --mass-log --startship engine_cold,res/ships/engine_cold.json,Kerbin,pad,site=north_pad
+ARGS --time-accel 1 --timeout 6 --info-log --drain-log --mass-log --dv-log --startship engine_cold,e2e/vehicles/engine_cold.json,Kerbin,pad,site=north_pad
 ARGS --sim-press 1000,0,SPACE,1500,4000,T
 EXPECT [drainlog]
 EXPECT [mass]
+EXPECT [dv]
 FORBID error:
 FORBID FAILED
 CHECK len(drainlog) >= 6
@@ -25,3 +26,10 @@ CHECK all(all(v == 0.0 for v in r["rates"].values()) for r in drainlog)
 # room for the pad's top-up and nothing else.
 CHECK len(mass) >= 4
 CHECK all(abs(m["mass"] - mass[0]["mass"]) < 0.01 for m in mass)
+# The DELTA-V readouts say the same thing as the thrust column. Both figures are printed
+# beside it in the Vessel window -- "Thrust 0.00/0.00N" over "Delta-v: N staged" -- so a
+# hull that refuses to push must not keep quoting a burn it will not make. dv_left is the
+# live budget (getDeltaV), dv_staged the plan from the same hull's staging snapshot.
+CHECK len(dv) >= 4
+CHECK all(d["dv_left"] == 0.0 for d in dv)
+CHECK all(d["dv_staged"] == 0.0 for d in dv)

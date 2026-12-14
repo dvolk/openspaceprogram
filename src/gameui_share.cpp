@@ -55,7 +55,7 @@ void drawPartPhysique(const PartDef &def) {
         } else {
             uiText("Intake: none declared -- this jet's thrust does not come from air");
         }
-    } else if(def.totalPropellantRate() > 0.0 && def.exhaust_velocity > 0.0) {
+    } else if(def.isThruster()) {
         uiText("Thrust: %.0fN (%.1fkg/s @ %.0fm/s)",
                def.fullThrust(), def.totalPropellantRate(), def.exhaust_velocity);
     }

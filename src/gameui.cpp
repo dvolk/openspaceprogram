@@ -2690,6 +2690,18 @@ void drawUIReadouts(Game &g) {
             uiText("  %-3s  %.0f N m (pitch/yaw disk)",
                    ship->tvc_enabled ? "on" : "off", hw.tvcTorqueAvailable);
         }
+        /* A hull can also refuse TVC one ENGINE at a time (#1554). Without this row the
+           disk above shrinks with no visible cause. */
+        if(ship->tvc_enabled) {
+            int refusers = 0;
+            for(const Part *p : ship->parts) {
+                if(p->def->gimbal_max > 0.0 && !p->switchedOn(kFuncVector)) { refusers++; }
+            }
+            if(refusers > 0) {
+                uiText("  %d gimballed engine%s with its own vectoring off -- open the"
+                       " part window", refusers, refusers == 1 ? "" : "s");
+            }
+        }
         /* How fast an attitude LAW may swing the hull (#678) -- the autopilot's ask, not
            the stick. Top slot means UNLIMITED and stores 0; the 0.5 deg/s floor keeps the
            law ahead of prograde/normal drift, which are moving aims. */
@@ -3141,8 +3153,12 @@ void drawPartWindows(Game &g) {
                 if(ImGui::Checkbox("Thrust vectoring", &vec)) { ep->setFunc(kFuncVector, vec); }
                 ImGui::EndDisabled();
                 if(!gimballed) { uiText("  no gimbal on this engine -- nothing to vector"); }
-                uiText("Health: %d/%d%s", ep->health, kPartHealthFull,
-                       ep->health > 0 ? "" : " -- broken, runs nothing");
+            }
+            /* Health is every part's, not just the engine's (#1554); #1553 is what
+               writes it. Quiet at full -- a row that always reads 100/100 teaches nothing. */
+            if(const Part *hp = ship->parts[part]; hp->health != kPartHealthFull) {
+                uiText("Health: %d/%d%s", hp->health, kPartHealthFull,
+                       hp->health > 0 ? "" : " -- broken, runs nothing");
             }
             /* THE ENGINE ANSWERING FOR ITSELF (#1207): the figures the drain's own jetEngine call
                left behind (Part::jetArmed*), so card and fuel gauge cannot disagree. Dashes until

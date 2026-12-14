@@ -580,7 +580,7 @@ PartsCatalog load_parts_catalog(const char *path) {
         if(d.jet_intake_area < 0.0) {
             throw std::runtime_error(ctx + "\"jet_intake_area\" must be >= 0 (m^2)");
         }
-        if(d.jet && !(d.totalPropellantRate() > 0.0 && d.exhaust_velocity > 0.0)) {
+        if(d.jet && !d.isThruster()) {
             throw std::runtime_error(ctx + "\"jet\" requires \"propellant\" "
                                           "and \"exhaust_velocity\" (the real exhaust velocity)");
         }
@@ -1417,8 +1417,9 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
         }
 
         /* SWITCHED-OFF FUNCTIONS and HEALTH (#1554). Clamped, not refused: the same
-           keys ride saves, and a save is player data. Unknown bits are kept, so a
-           newer file does not come back with a feature silently re-enabled. */
+           keys ride saves, and a save is player data. Bits this build does not know
+           survive as long as the field stays a non-negative int; a negative reads as
+           "nothing switched off", which is what an absent key means. */
         const int off = optInt(pv, "funcs_off", 0, pctx);
         sp.funcs_off = (off < 0) ? 0u : static_cast<uint32_t>(off);
         sp.health = clampPartHealth(optInt(pv, "health", kPartHealthFull, pctx));

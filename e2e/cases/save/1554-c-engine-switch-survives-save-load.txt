@@ -1,0 +1,40 @@
+# THE SWITCH SURVIVES A SAVE (#1554).
+# The player's whole reason for the switch: an Apollo-ish hull with opposing thrusters gets
+# its engine config authored ONCE, not re-clicked every flight. So the leg this case owns is
+# Part -> SavePart -> JSON -> SavePart -> Part, with nothing else in between.
+#
+# The engine starts LIT (plain racer, no funcs_off in its file) and the click kills it, so
+# the only way a post-load row can read zero thrust is that the SWITCH came through the save
+# file -- a loader that fell back to the ship file would light the engine and redden this.
+# Mutation, one line at a time: delete the funcsOff capture in save.cpp and the FILE line
+# reddens; delete the read in save.h's savePartFromJson and every row below raises
+# (thrust 49984N, not 0). Blind spot: what only this bed sees is the LIVE capture, Part ->
+# SavePart; test_save.cpp pins the SavePart <-> JSON round trip and flight/1554-b pins the
+# ship-file route.
+#
+# Only post-load rows reach a CHECK: the harness drops everything before the last "Loaded
+# game from" line, because the sim clock rewinds (1305-c). A loaded hull also sits at warp
+# 0, so the run presses PERIOD (WarpUp) to get the sim moving again before it asks for burn.
+NAME engine-switch-survives-save-load
+CLAIM An engine switched off in flight is still off after a quicksave and a quickload: the save file names the switch and the loaded hull still refuses to push.
+KIND invariant
+ARGS --time-accel 1 --timeout 22 --drain-log --startship racer,res/ships/racer.json,Kerbin,pad,site=north_pad
+ARGS --sim-mouse 800,0,960,540,0
+ARGS --ui-focus 1000,racer/engine_1
+ARGS --sim-mouse 1300,0,CUR,CUR,RMB
+ARGS --ui-click 2000,"racer > Engine (2m)##3/Thrust"
+ARGS --sim-press 3000,0,SPACE,3500,3000,T
+ARGS --sim-press 6500,0,F5,7500,0,F9,8000,0,PERIOD
+ARGS --sim-press 9000,0,SPACE,9500,9000,T
+EXPECT [drainlog]
+EXPECT path="racer > Engine (2m)##3/Thrust" window="racer > Engine (2m)##3" label="Thrust" at=
+EXPECT Loaded game from
+FILE saves/*/quicksave-00/ships/*.json '"funcs_off"'
+FORBID error:
+FORBID FAILED
+# Throttle held for the whole post-load window (9.5s..18.5s wall), so any row the harness
+# kept was printed while the loaded hull was being asked to burn. >= 4 rows at ~0.5s apart
+# says the sim really resumed rather than sitting at the rewind.
+CHECK len([r for r in drainlog if r["t"] > 8.0]) >= 4
+CHECK all(r["thrust"] == 0.0 for r in drainlog)
+CHECK all(all(v == 0.0 for v in r["rates"].values()) for r in drainlog)

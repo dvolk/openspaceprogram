@@ -2635,6 +2635,8 @@ bool Vehicle::checkPartInvariants() const {
             fflush(stdout);
             return false;
         }
+        // #1554: both load paths clamp, so an out-of-range health here is a writer bug.
+        assert(p->health >= 0 && p->health <= kPartHealthFull);
         if(p->container != nullptr) {
             /* Nothing in a parts list is held by another part. A seat occupant
                lives in the CAPSULE's `seats` and is not part of any vehicle; an
@@ -3298,7 +3300,10 @@ double Vehicle::burnShare(double available, double desired) {
 void Vehicle::enginePropellantMask(bool *burn, bool includeJets) const {
     for(int r = 0; r < (int)ResourceType::Num; r++) { burn[r] = false; }
     for(Part *p : parts) {
-        if(!p->isThruster()) { continue; }
+        /* canThrust (#1554): propellant only a switched-off engine would burn is inert
+           mass. The delta-v figures and the TWR denominator below are promises of push,
+           so they answer with the switch, like every other law. */
+        if(!p->canThrust()) { continue; }
         if(p->isJet() && !includeJets) { continue; }
         for(int r = 0; r < (int)ResourceType::Num; r++) {
             if(p->def->propellant_rate[r] > 0.0) { burn[r] = true; }
@@ -3324,7 +3329,7 @@ double Vehicle::getDeltaV() {
     enginePropellantMask(burn, /*includeJets=*/false);
     const double remaining_fuel = fuelMassMasked(burn); /* kg */
     double ve = 0;   // first ROCKET thruster's exhaust velocity
-    for(Part *p : parts) { if(p->isThruster() && !p->isJet()) { ve = p->exhaustVelocity(); break; } }
+    for(Part *p : parts) { if(p->canThrust() && !p->isJet()) { ve = p->exhaustVelocity(); break; } }
     // Tsiolkovsky: dv = ve * ln(m_fueled / m_dry). One mass walk, not two (#384) --
     // the same figure on both sides of the ratio.
     const double mass = getMass();
@@ -3358,6 +3363,8 @@ static void stageSnapshot(const Vehicle &ship, std::vector<Part *> &order,
         bp.def = p->def;
         bp.id = std::to_string(i);
         bp.stage = p->stage;
+        bp.funcs_off = p->funcsOff;   // #1554: the plan prices the engines this hull left lit
+        bp.health = p->health;
         bp.parent = -1;
         if(p->parent != nullptr) {
             std::map<const Part *, int>::const_iterator it = where.find(p->parent);
@@ -3385,15 +3392,16 @@ static void stageSnapshot(const Vehicle &ship, std::vector<Part *> &order,
 
 const std::vector<StageRow> &Vehicle::stagedRows() {
     /* Does stagedSnap_ still describe this hull? Part identity, parent edge, stage
-       label, fuel-link endpoints: one pass over pointers, no allocation. A separation,
-       a dock or undock, or a fuel-link edit changes it. The in-flight part popup does
-       NOT: it writes trim and chute state, and a stage label is only written when a
-       part is minted or loaded. */
+       label, switch set and fuel-link endpoints: one pass over pointers, no allocation.
+       A separation, a dock, a fuel-link edit or a switch click in the part window
+       changes it; the popup's trim and chute writes do not. */
     bool fresh = stagedOrder_.size() == parts.size()
               && stagedLinks_.size() == fuelLinks.size();
     for(size_t i = 0; fresh && i < parts.size(); i++) {
         if(stagedOrder_[i] != parts[i] || stagedParent_[i] != parts[i]->parent
-           || stagedSnap_.parts[i].stage != parts[i]->stage) { fresh = false; }
+           || stagedSnap_.parts[i].stage != parts[i]->stage
+           || stagedSnap_.parts[i].funcs_off != parts[i]->funcsOff
+           || stagedSnap_.parts[i].health != parts[i]->health) { fresh = false; }
     }
     for(size_t k = 0; fresh && k < fuelLinks.size(); k++) {
         if(stagedLinks_[k].first != fuelLinks[k].from

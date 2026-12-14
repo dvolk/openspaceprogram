@@ -466,6 +466,12 @@ static void test_signature() {
     CHECK_TRUE(stagingSignature(bs, 9.81, 1.0) != base, "an engine switched off");
     bs.parts[1].funcs_off = 0;
     CHECK_TRUE(stagingSignature(bs, 9.81, 1.0) == base, "and back on: the cache hits again");
+    /* The rows themselves move with the switch -- test_a_switched_off_engine_promises_no_push
+       owns that; here it is only the cache key, which has to miss before those rows are
+       recomputed. Health is in the key for the same reason (#1554). */
+    bs.parts[1].health = 0;
+    CHECK_TRUE(stagingSignature(bs, 9.81, 1.0) != base, "an engine at zero health");
+    bs.parts[1].health = kPartHealthFull;
 
     // The tree: a re-parent is a different ship even with the same parts.
     const int p = bs.parts[3].parent;
@@ -3517,6 +3523,16 @@ static void test_a_switched_off_engine_promises_no_push() {
        neither is the delta-v. What the switch takes is the push, and only the push. */
     CHECK_REL(one[0].massEnd, both[0].massEnd, 1e-9, "one engine can still drink the whole group");
     CHECK_REL(one[0].deltaV, 1000.0 * std::log(320.0 / 120.0), 1e-4, "the same ratio, flown slower");
+
+    /* A BROKEN engine answers the table exactly like a switched-off one (#1554): #1553 is
+       what will write health, and nothing here should have to know where it came from. */
+    bs.parts[e2].funcs_off = 0;
+    bs.parts[e2].health = 0;
+    const std::vector<StageRow> hurt = computeStaging(bs, g);
+    CHECK_TRUE(hurt.size() == 1 && hurt[0].engines == 1, "a hurt engine is not firing");
+    CHECK_REL(hurt[0].minTWR, one[0].minTWR, 1e-9, "the same rows as the switched-off hull");
+    bs.parts[e2].funcs_off = kFuncThrust;   // back to cold-by-switch for the block below
+    bs.parts[e2].health = kPartHealthFull;
 
     /* All of a stage's engines cold: the row still exists (the stage is still there and
        still carried) and promises nothing, rather than asserting or spinning the walk. */

@@ -847,9 +847,9 @@ struct BuildPart {
        the same reason -- dropping it here would silently delete an authored or
        in-flight trim the moment a ship goes back through the VAB). */
     double trim = 0.0;
-    /* ShipPart::funcs_off and health (#1554). Round-trips exactly like trim: the part
-       window will edit them in flight, the VAB has no control for them yet, and dropping
-       them here would delete an engine's config the first time a ship met the editor. */
+    /* ShipPart::funcs_off and health (#1554). Edited in the VAB panel above and in the
+       in-flight part window; dropped here, an engine's config would vanish the first time
+       a ship met the editor -- the same reason trim round-trips. */
     uint32_t funcs_off = 0;
     int health = kPartHealthFull;
     double offset = 0.0;

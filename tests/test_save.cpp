@@ -1389,8 +1389,9 @@ int main() {
     }
 
     /* #1554: the switches and the health a flight was left with -- read permissively like
-       trim, written only when not at the default, and clamped on the way into the Part by
-       loadGame rather than here. */
+       trim, written only when not at the default. Both are clamped HERE, the same way the
+       ship-file parser clamps them, so a hand-edited save cannot hand a Part a health that
+       checkPartInvariants would abort on, nor a negative that reads as a feature flag. */
     {
         nlohmann::json t = nlohmann::json::object();
         t["part"] = "engine";
@@ -1402,6 +1403,12 @@ int main() {
         t["funcs_off"] = "no";
         t["health"] = "totaled";
         CHECK(savePartFromJson(t).funcs_off == 0);
+        CHECK(savePartFromJson(t).health == kPartHealthFull);
+        t["funcs_off"] = -1;
+        t["health"] = -5;
+        CHECK(savePartFromJson(t).funcs_off == 0);
+        CHECK(savePartFromJson(t).health == 0);
+        t["health"] = 500;
         CHECK(savePartFromJson(t).health == kPartHealthFull);
         SavePart sp;
         sp.part = "engine";

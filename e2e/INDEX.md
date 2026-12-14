@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 612 |
+| `invariant` | a behaviour or a player route the game must keep | 613 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **729** |
+| | **total** | **730** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -490,7 +490,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1520-a-startship-pad-heading-yaws-the-hull.txt` | invariant | pad,heading=DEG turns a parked hull to the asked azimuth instead of the heading its site authors. |
 | `vab/1520-b-startship-pad-bed-refuses-a-flying-state.txt` | invariant | a pad bed that takes heading= still refuses aoa= at boot, by name, and never launches. |
 
-## save (62)
+## save (63)
 
 | case | kind | pins |
 |---|---|---|
@@ -556,6 +556,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-a-saved-rcs-pointing-dial-refused.txt` | invariant | A save whose RCS pointing dial sits outside 0..1 is refused, not loaded as a hull that claims to steer with more than its ring. |
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
+| `save/1554-c-engine-switch-survives-save-load.txt` | invariant | An engine switched off in flight is still off after a quicksave and a quickload: the save file names the switch and the loaded hull still refuses to push. |
 
 ## ui (101)
 

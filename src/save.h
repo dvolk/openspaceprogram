@@ -556,8 +556,20 @@ inline SavePart savePartFromJson(const nlohmann::json &j) {
     }
     if(j.contains("chute") && j["chute"].is_number()) { p.chute = j["chute"].get<int>(); }
     if(j.contains("trim") && j["trim"].is_number()) { p.trim = j["trim"].get<double>(); }
-    if(j.contains("funcs_off") && j["funcs_off"].is_number()) { p.funcs_off = j["funcs_off"].get<int>(); }
-    if(j.contains("health") && j["health"].is_number()) { p.health = j["health"].get<int>(); }
+    /* Same treatment as the ship-file parser (#1554): clamp, don't trust. An
+       out-of-range health would trip checkPartInvariants; a negative switch set
+       reads as nothing switched off, exactly as the ship file reads it. */
+    if(j.contains("funcs_off") && j["funcs_off"].is_number()) {
+        const double fv = j["funcs_off"].get<double>();
+        p.funcs_off = (std::isfinite(fv) && fv >= 0.0
+                       && fv <= (double)std::numeric_limits<int>::max()) ? (int)fv : 0;
+    }
+    if(j.contains("health") && j["health"].is_number()) {
+        const double hv = j["health"].get<double>();
+        p.health = !std::isfinite(hv) ? kPartHealthFull
+                   : hv <= 0.0 ? 0
+                   : hv >= (double)kPartHealthFull ? kPartHealthFull : (int)hv;
+    }
     if(j.contains("pos") && j["pos"].is_array()) { p.pos = vec3FromJson(j["pos"]); }
     if(j.contains("rot") && j["rot"].is_array()) { p.rot = mat3FromVec(j["rot"]); }
     if(j.contains("hull_margin") && j["hull_margin"].is_number()) { p.hull_margin = j["hull_margin"].get<double>(); }
