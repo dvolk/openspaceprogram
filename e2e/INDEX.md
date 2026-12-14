@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 618 |
+| `invariant` | a behaviour or a player route the game must keep | 620 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **735** |
+| | **total** | **737** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -39,7 +39,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (305)
+## flight (306)
 
 | case | kind | pins |
 |---|---|---|
@@ -348,6 +348,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1553-c-impact-costs-nothing-by-default.txt` | invariant | With neither impact option set, a 170 m/s contact reports itself and changes nothing else: no part breaks, no vessel is lost, and the held throttle keeps burning. |
 | `flight/1553-e-a-lost-hull-drops-the-science-it-carries.txt` | invariant | With both impact options on, a finding recorded by a seated crew member is reported as lost with the hull and does not ride home in that crew member's pockets. |
 | `flight/1554-b-authored-cold-engine.txt` | invariant | An engine the ship file left switched off stays cold through a full throttle hold: no thrust, no drain, and the tanks keep every kilogram they spawned with. |
+| `flight/1559-a-starved-run-says-the-ground-is-missing.txt` | invariant | A hull falling through a terrain patch whose collider never arrived says so. |
 
 ## crew (43)
 
@@ -434,7 +435,7 @@ witness that stopped witnessing asserts nothing.
 | `science/840-a-lagged-summit-prices-the-forcing-its-own-world-wears.txt` | invariant | On a world that authors both a phase lag and a height term, the atlas's summit row is the temperature pair that world's sea-level equator actually wears at that epoch, moved down by the lapse -- not the law's two ends moved down, which on AltoFrio read 97.2 to 319.9 K against a Surface Map painting 99.19 to 316.53: a summit colder than the coldest pixel and hotter than the hottest one. |
 | `science/1356-b-the-sun-stands-on-the-horizon-when-the-clock-says-so-twenty-six-years-in.txt` | invariant | Twenty-six years into a saved game, the home world's sun is on the horizon at the civil clock time its own dossier implies, so a clock day that is not the solar day cannot come back without a case noticing. |
 
-## vab (55)
+## vab (56)
 
 | case | kind | pins |
 |---|---|---|
@@ -493,6 +494,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1378-b-newgame-hull-lift-clamp.txt` | golden | The New Game sheet clamps a seeded hull-lift scale into its 0-2 band and Start commits the clamped value. |
 | `vab/1520-a-startship-pad-heading-yaws-the-hull.txt` | invariant | pad,heading=DEG turns a parked hull to the asked azimuth instead of the heading its site authors. |
 | `vab/1520-b-startship-pad-bed-refuses-a-flying-state.txt` | invariant | a pad bed that takes heading= still refuses aoa= at boot, by name, and never launches. |
+| `vab/1551-a-the-parts-list-says-what-a-part-does.txt` | invariant | The VAB palette states what each part does, and reads the two gears differently. |
 
 ## save (64)
 

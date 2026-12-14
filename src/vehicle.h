@@ -607,6 +607,10 @@ public:
     bool onRails = false;
     bool railFrozen = false;    // grounded park: no conic, static in the
                                 // rotating frame
+    /* One [ground] row per underground excursion (#1559): tick.cpp's
+       reportMissingGround() sets it, and a hull that gets clear of every peak clears it,
+       so a second excursion can report again. */
+    bool underGroundReported = false;
     /* Initialised, not just declared: game.cpp and save.cpp set
        onRails + railFrozen without goOnRails(), so the rail pose can be
        unwritten -- leaveRails() would then place the hull at garbage. */

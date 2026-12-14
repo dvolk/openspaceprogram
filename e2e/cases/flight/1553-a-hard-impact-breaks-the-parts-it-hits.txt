@@ -35,6 +35,9 @@ EXPECT [flash]
 EXPECT [damage]
 FORBID error:
 FORBID FAILED
+# The control for flight/1559-a: this fall runs --jobs-sync, so the patch's collider is in
+# place and the [ground] tripwire has nothing to say.
+FORBID [ground]
 LIMIT 120
 # The struck engine, named on a line no other row reaches: uid is a process counter, so a
 # pinned uid would ride the roster rather than this hull.

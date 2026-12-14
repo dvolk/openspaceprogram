@@ -116,6 +116,9 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
    point, and the same event lights the red screen flash (drawImpactFlash).
    The speed floors live in impact.h, where --help and the sheet can quote them. */
 static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0
+/* m under the authored surface before the [ground] tripwire speaks (#1559). A hull at
+   rest on a slope, or one whose gear sinks a hand's width, reads a few metres: not that. */
+static constexpr double kUnderGroundReport = 10.0;
 
 /* A vessel this substep is going to lose, with its worst contact. Collected because
    retire() erases from Game::vehicles while the reports below are still walking it, and
@@ -255,6 +258,32 @@ static void reportImpacts(Game &g, double t) {
        out of the list before the substep loop's next pass and before updateDocking(). */
     for(const std::pair<Vehicle *, double> &d : doomed) {
         g.loseVehicleToImpact(d.first, d.second);
+    }
+}
+
+/* #1559: a patch's collider is a job, so a run that starves the worker drives a hull
+   through a mountain and prints nothing. The tripwire is the authored surface against
+   Bullet: one row per hull per excursion. Why not just sync every job: docs/terrain.md. */
+static void reportMissingGround(Game &g, double t) {
+    for(Vehicle *v : g.vehicles) {
+        if(v->onRails || v->m_parent == nullptr) { continue; }
+        TerrainBody *b = v->m_parent;
+        glm::dvec3 posRot, velRot;
+        v->comStateIn(b->rot_frame, posRot, velRot);
+        const double r = glm::length(posRot);
+        /* Above the tallest this body could grow: not under anything, and armed to
+           report again if it ever gets there. The r < 1 arm keeps normalize() honest. */
+        if(r < 1.0 || r >= b->seaLevelRadius() + b->reliefBound()) {
+            v->underGroundReported = false;
+            continue;
+        }
+        const double surf = (double)b->GetTerrainHeight(glm::normalize(posRot));
+        if(v->underGroundReported || surf - r < kUnderGroundReport) { continue; }
+        v->underGroundReported = true;
+        printf("[ground] t=%.3f ship=\"%s\" active=%d r=%.0f surface=%.0f depth=%.0f"
+               " -- the authored surface is here and Bullet found nothing\n",
+               t, v->displayName().c_str(), v == g.ship ? 1 : 0, r, surf, surf - r);
+        fflush(stdout);
     }
 }
 
@@ -695,6 +724,7 @@ void tick(Game &g) {
                 }
                 physics_tick(h);
                 reportImpacts(g, tSub);
+                reportMissingGround(g, tSub);
                 if(g.args.debug_accel) {
                     for(auto *s : vehicles) {
                         if(s->onRails) { continue; }

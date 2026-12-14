@@ -208,6 +208,28 @@ machine-dependent, so counts are only pinnable with `--terrain-sync`.
   frames (bubble, inertial coast). A leaf born inside a bubble gets that frame's
   transform at birth.
 
+### A leaf whose collider job never ran (#1559, 2026-12-14)
+
+The same hole one channel over from #1355: a leaf that SHOULD exist is built by a job, and a
+run that spends 34 s of sim in 3 s of wall can finish before the worker gets its wall
+instant. Nothing said so — the hull flew through the mountain, took no damage, and the save
+file parked it ~1 km inside the body. It is a race, not a certainty: the same pinned fall
+went through the ground 5 runs in a row and hit it the next minute.
+
+`reportMissingGround()` (tick.cpp, right after `reportImpacts`) is the tripwire. For every
+live hull it compares the hull's radius against `GetTerrainHeight` along the nadir and prints
+one `[ground]` row per excursion once the hull is `kUnderGroundReport` (10 m) under the
+authored surface with nothing holding it up. Cheap by construction: the noise evaluation only
+runs inside `seaLevelRadius() + reliefBound()`, and that bound is authored, not sampled.
+
+`flight/1559-a` manufactures the missing collider with `--hold-jobs 0,30000` instead of
+waiting for a slow machine, and `flight/1553-a` forbids the row on its `--jobs-sync` fall so
+the healthy path is known to stay quiet. Making `--pin-steps` pass `--jobs-sync` everywhere
+was measured and refused: the pinned fall costs 3.1 s async and 5.7 s synced, so the whole
+sweep pays ~1.8x to fix one channel of one race. What is still open is whether a player on a
+box that cannot hold frames sees this; the `[ground]` row is the first thing that can answer
+that with data instead of a guess.
+
 ### A collider built into the ground is not a floor (#1535, 2026-12-13)
 
 `res/meshes/runway.obj` is a 2020 x 80 m frustum: a 60 m deck with 30 deg banks

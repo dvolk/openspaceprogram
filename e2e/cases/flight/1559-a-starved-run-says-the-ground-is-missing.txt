@@ -1,0 +1,23 @@
+# #1559: a terrain patch earns a collider only at its finest LOD, and building it is a JOB
+# (terrain.cpp:329). A run that never gives the worker its wall instant drives the hull
+# through the mountain: no contact, no damage, and the save file leaves the hull ~1 km
+# inside Kerbin. That starvation is load-dependent -- it took three pinned runs to catch it
+# once and the same command on an idle box hits normally -- so this bed does not wait for
+# the machine to be slow. --hold-jobs defers every job's main-thread continuation across the
+# whole fall, which is the missing collider, manufactured and deterministic.
+# Redden it by deleting reportMissingGround() (tick.cpp), or by moving its call off the
+# substep path so it never sees the frame. The depth bounds came from the margin gate: the
+# tripwire speaks at the first substep past 10 m (measured 11 m at 176 m/s, a substep being
+# ~1 m of travel), so an upper bound of 40 m says "spoke on arrival" and would go red if it
+# only noticed a kilometre down. Blind to: whether the worker WOULD have landed the patch in
+# time -- that is the load question, and 1553-a's FORBID of the same row is the control that
+# the healthy path stays quiet.
+NAME starved-run-says-the-ground-is-missing
+CLAIM A hull falling through a terrain patch whose collider never arrived says so.
+KIND invariant
+ARGS --time-accel 1 --timeout 34 --sim-steps 2040 --hold-jobs 0,30000
+ARGS --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+EXPECT [ground] t=24.400 ship="crashy" active=1
+FORBID [flash]
+CHECK re.search(r"\[ground\][^\n]*depth=(\d+)", out)
+CHECK 10 <= int(re.search(r"\[ground\][^\n]*depth=(\d+)", out).group(1)) <= 40
