@@ -65,6 +65,14 @@ struct GameArgs {
        wheel would answer along a line across one launch site, then leave. Repeatable:
        each occurrence walks another line off one boot. */
     std::vector<std::string> ground_line;
+    /* --terrain-audit: bill every body's geometry budget -- grid cell at leaf depth vs
+       its own relief and a heightmap's texel pitch -- then leave. Reading lives in
+       utils/terrain_audit.py. */
+    bool terrain_audit = false;
+    /* --terrain-transect NAME[,CIRCLES][,SAMPLES][,len=][,step=][,k=v]: one body's
+       height signal, at full detail and as each depth of a ladder bakes it, for
+       utils/terrain_audit.py to spectra. */
+    std::string terrain_transect;
     std::string autopilot;  // engage a slew mode at startup
     /* Fly the active ship to a circular orbit: "ALT[,INC]", metres and degrees.
        The ascent autopilot -- aim, throttle and cutoff through the same command

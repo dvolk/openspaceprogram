@@ -56,6 +56,7 @@
 #include "radialtest.h"
 #include "docktest.h"
 #include "aerosweep.h"
+#include "terrainaudit.h"
 #include "buildings.h"
 #include "game.h"
 #include "events.h"
@@ -1109,6 +1110,14 @@ int main(int argc, char **argv)
                 rc |= groundLineProbe(sys, spec);
             }
             return rc;
+        }
+        /* --terrain-audit bills the whole corpus rather than one hull's ground, so it
+           wants the same prerequisites: systems loaded, roots attached, ships settled. */
+        if(args.terrain_audit) {
+            return runTerrainAudit(sys);
+        }
+        if(!args.terrain_transect.empty()) {
+            return runTerrainTransect(sys, args.terrain_transect);
         }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
            Engages through Command, the same door a click or Z/B uses, so it gets

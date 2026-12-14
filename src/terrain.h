@@ -219,13 +219,19 @@ struct TerrainBody {
         std::array<GridGeom, 6> geoms;
     };
 
-    // Worker-safe (const, pure math): no GL, no Bullet, no body-state write.
-    RootGeoms BuildRootGeoms() const {
-        // One extra level per radius doubling; the skirt breaks numerically at
-        // depth >= 13.
-        int md = 14 + (int)llround(std::log2((double)radius / 600.0e3));
+    /* The leaf depth a body of this radius gets: one extra level per radius
+       doubling, clamped because the skirt breaks numerically at depth >= 13.
+       One spelling, so --terrain-audit can say which bodies the clamp binds. */
+    static int depthForRadius(float r) {
+        int md = 14 + (int)llround(std::log2((double)r / 600.0e3));
         if (md < 8) { md = 8; }
         if (md > 12) { md = 12; }
+        return md;
+    }
+
+    // Worker-safe (const, pure math): no GL, no Bullet, no body-state write.
+    RootGeoms BuildRootGeoms() const {
+        const int md = depthForRadius(radius);
 
         // Highest relief above sea level: sizes the palette ramp and shells.
         float maxh;

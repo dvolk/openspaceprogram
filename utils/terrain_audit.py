@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""terrain_audit.py -- read --terrain-audit / --terrain-transect rows and say what the
+ground actually is, in numbers.
+
+    ./osp --no-paint --terrain-audit                  > tmp/taudit/bodies.txt
+    ./osp --no-paint --terrain-transect Kerbin        > tmp/taudit/trn_Kerbin.txt
+    ./osp --no-paint --terrain-transect Earth,1,200000  (fine: see below the texel)
+    python3 utils/terrain_audit.py tmp/taudit/trn_*.txt
+
+The C++ side bills facts -- a cell, a fade, the signal itself. The reading lives here
+so a change of question costs no rebuild. numpy comes from the pinned art env
+(requirements-art.txt); this is a tool, not a build gate.
+
+The numbers worth arguing about:
+
+  variance by wavelength band  how much of the height variance lives at each decade.
+      A player's eye reads 10 m..2 km as "hills, valleys, texture". A body that puts
+      ~0% there looks like a smooth ball whatever its mesh does -- the fix is then in
+      the generator's octave amplitudes, not the geometry budget.
+  resolved share               the variance a given cell CAN carry (lambda >= 2 cells).
+      Near 100% means the mesh is not the limiter: --terrain-px cannot change the look.
+  loss vs full at depth d      what the band-limit actually throws away at that depth.
+  camera ask                   the depth/patch the render LOD law (lodPxWidth) requests
+      at a distance, and the cell that follows from it.
+
+Bodies whose sea is a Flat clamp answer with a perfectly plane floor over the ocean, so
+their slice statistics are dominated by continent/sea STEPS, not terrain: those dumps
+report the land-only spectrum next to the whole-slice one.
+"""
+
+import argparse
+import math
+import re
+import sys
+
+import numpy as np
+
+HDR = re.compile(r'\[ttrn\] v1 body="(?P<name>[^"]+)" r=(?P<r>[-\d.e+]+) md=(?P<md>\d+) '
+                 r'cell_ang=(?P<ca>[-\d.e+]+) cell_m=(?P<cm>[-\d.e+]+) '
+                 r'fade_md=(?P<fade>[-\d.e+]+) oct=(?P<oct>\d+) freq=(?P<freq>[-\d.e+]+) '
+                 r'amp=(?P<amp>[-\d.e+]+) pers=(?P<pers>[-\d.e+]+) '
+                 r'sea=(?P<sea>[01])(?: mode=(?P<mode>arc|span))? '
+                 r'circles=(?P<nc>\d+) n=(?P<n>\d+) '
+                 r'dtheta=(?P<dt>[-\d.e+]+) step_m=(?P<sm>[-\d.e+]+) '
+                 r'depths=(?P<depths>[\d,]+)(?: ovr="(?P<ovr>[^"]*)")?')
+SAMP = re.compile(r'\[ttrn\] S (\d+) (\d+) (.+)$')
+
+# Decades the eye reads, [m]. The top band closes the sum: it is "the whole body",
+# which for a Flat-sea world is where the sea clamp's steps live.
+BANDS = [(0, 100), (100, 1e3), (1e3, 1e4), (1e4, 1e5), (1e5, 1e6), (1e6, 1e12)]
+GRID_CELLS = 48          # kGridVerts - 1: cells per patch edge
+ROOT_ANGLE = 1.2310      # acos(1/3), the root cube-face edge [rad]
+ALT = [10.0, 100.0, 1e3, 5e3, 2e4]   # camera distance above the ground [m]
+# Altitudes to ask "what can a pilot see from here" at, [m] above the ground, and the
+# view span a feature must cover to count as texture rather than scenery.
+EYE_ALT = [1.0, 10.0, 100.0, 1e3, 1e4, 1e5]
+EYE_DEG = (1.0, 10.0)
+
+
+def read_dump(path):
+    """Rows arrive by (circle, index). A boot log can splice its line into a sample
+    row, so index by i and bridge the gap instead of shifting every later sample."""
+    hdr, circles, dropped = None, {}, 0
+    with open(path) as f:
+        for line in f:
+            if hdr is None:
+                m = HDR.search(line)
+                if not m:
+                    continue
+                hdr = {"name": m.group("name"), "sea": int(m.group("sea")),
+                       "mode": m.group("mode") or "arc", "ovr": m.group("ovr") or ""}
+                for k in ("r", "md", "ca", "cm", "fade", "oct", "freq", "amp", "pers",
+                          "nc", "n", "dt", "sm"):
+                    hdr[k] = float(m.group(k))
+                hdr["depths"] = [int(v) for v in m.group("depths").split(",")]
+                continue
+            m = SAMP.search(line)
+            if not m:
+                continue
+            want = 1 + len(hdr["depths"])
+            try:
+                vals = [float(v) for v in m.group(3).split()]
+            except ValueError:
+                vals = []
+            if len(vals) != want:
+                dropped += 1
+                continue
+            circles.setdefault(int(m.group(1)), {})[int(m.group(2))] = vals
+    if not hdr or not circles:
+        return None, None, 0, 0
+    n, cols = int(hdr["n"]), 1 + len(hdr["depths"])
+    stacked, holes = [], 0
+    for row in circles.values():
+        arr = np.full((n, cols), np.nan)
+        for i, vals in row.items():
+            if 0 <= i < n:
+                arr[i] = vals
+        good = ~np.isnan(arr[:, 0])
+        holes += int((~good).sum())
+        if not good.all():
+            idx = np.arange(n)
+            for j in range(cols):
+                arr[:, j] = np.interp(idx, idx[good], arr[good, j])
+        stacked.append(arr)
+    return hdr, np.array(stacked), holes, dropped
+
+
+def band_rms(energy, nsamples):
+    """[m] Convert banded periodogram energy to an rms height. Pinned by test, not by
+    Parseval algebra: white noise of std 3.0 and a 10 m sine both answer right ONLY with
+    the factor 2 (p is one-sided) and nsamples = cuts x samples-per-cut (p is SUMMED over
+    cuts, so a 6-cut dump would otherwise report sqrt(6) too much)."""
+    return math.sqrt(2.0 * energy / max(1, nsamples))
+
+
+def periodogram(x, step_m):
+    """One-sided power vs wavelength [m], DC dropped."""
+    n = len(x)
+    x = x - np.mean(x)
+    p = np.abs(np.fft.rfft(x)) ** 2 / n
+    freq = np.fft.rfftfreq(n, d=step_m)
+    keep = freq > 0.0
+    return 1.0 / freq[keep], p[keep]
+
+
+def spectrum(series_by_circle, step_m):
+    """Power summed over circles: one great circle can sit in a basin or on a ridge."""
+    wl = pacc = None
+    for x in series_by_circle:
+        w, p = periodogram(x, step_m)
+        if pacc is None:
+            wl, pacc = w, p
+        else:
+            pacc = pacc + p
+    return wl, pacc
+
+
+def land_runs(x, min_len=256):
+    """Contiguous stretches above the datum. A Flat-sea slice spends most of its length
+    on a plane, and the shore steps swamp any spectrum of the whole slice."""
+    above = x > 1e-3
+    runs, start = [], None
+    n = len(x)
+    for i in range(n + 1):
+        hit = above[i] if i < n else False
+        if hit and start is None:
+            start = i
+        elif not hit and start is not None:
+            if i - start >= min_len:
+                runs.append(x[start:i])
+            start = None
+    return runs
+
+
+def land_bands(runs, step_m):
+    """Band share and rms per run, combined weighted by each run's own variance. Runs
+    differ in length, so their power arrays differ in size: averaging the SHARE keeps the
+    sum legal and keeps an islet from counting as much as a continent."""
+    per = []
+    for x in runs:
+        wl, p = periodogram(x, step_m)
+        t = float(p.sum())
+        if t > 0.0:
+            per.append((wl, p, t, len(x) * step_m, len(x)))
+    out = []
+    for lo, hi in BANDS:
+        acc_e, acc_t, nsum = 0.0, 0.0, 0
+        if hi > 2.0 * step_m:
+            for wl, p, t, runlen, nrun in per:
+                if lo >= runlen or lo < 2.0 * step_m:
+                    continue      # this stretch cannot hold the band end to end
+                acc_e += float(p[(wl >= lo) & (wl < hi)].sum())
+                acc_t += t
+                nsum += nrun
+        rms = band_rms(acc_e, nsum) if nsum > 0 else None
+        out.append((lo, hi, 100.0 * acc_e / acc_t if acc_t > 0.0 else None, rms))
+    return out
+
+
+def land_knee(runs, step_m, db=30.0):
+    """Median of the per-run knees: each run only resolves wavelengths up to its own
+    length, so a single combined knee would be a fiction of the longest coastline."""
+    ks = []
+    for x in runs:
+        wl, p = periodogram(x, step_m)
+        k = knee_db(wl, p, db)
+        if np.isfinite(k):
+            ks.append(k)
+    return float(np.median(ks)) if ks else float("nan")
+
+
+def band_table(wl, p, step_m, nsamples, reclen=None):
+    """Per band: the SHARE of the slice's variance, and the rms height that share is --
+    a share alone hides the gap the eye reads when the macro bands are huge and the meso
+    band is a rounding error. A band only partly inside the dump's resolvable window is
+    dashed, NOT summed short and reported as a small number: that reads as "nothing
+    there" when the truth is "we did not look there"."""
+    total = p.sum()
+    out = []
+    for lo, hi in BANDS:
+        if hi <= 2.0 * step_m or (reclen and lo >= reclen) or lo < 2.0 * step_m:
+            out.append((lo, hi, None, None))
+        else:
+            e = float(p[(wl >= lo) & (wl < hi)].sum())
+            out.append((lo, hi, 100.0 * e / total, band_rms(e, nsamples)))
+    return out
+
+
+def knee_db(wl, p, db=30.0):
+    cut = p.max() * 10 ** (-db / 10.0)
+    hold = wl[p >= cut]
+    return float(hold.min()) if hold.size else float("nan")
+
+
+def fmt_bands(bands):
+    lines = []
+    for lo, hi, pct, rms in bands:
+        if pct is None:
+            lines.append(f"     {lo:>9.0f}-{hi:<11.0f}    -       -   (dump window)")
+        else:
+            lines.append(f"     {lo:>9.0f}-{hi:<11.0f} {pct:6.2f}% {rms:8.2f} m"
+                         f"  {'#' * int(round(pct / 2.0))}")
+    return lines
+
+
+def eye_bumps(wl, p, alt, step_m, nsamples, reclen=None):
+    """[m rms] height at the wavelengths a pilot at `alt` above the ground can resolve:
+    a feature spanning EYE_DEG of the view (lo = the pixel limit, hi = the point where it
+    stops being texture and becomes scenery). This is the number a terrain change has to
+    move; the geometry budget is already past it everywhere."""
+    lo = alt * math.tan(math.radians(EYE_DEG[0]))
+    hi = alt * math.tan(math.radians(EYE_DEG[1]))
+    if hi <= 2.0 * step_m or (reclen and lo >= reclen):
+        return lo, hi, None          # this dump's step or length cannot hold it
+    return lo, hi, band_rms(float(p[(wl >= lo) & (wl < hi)].sum()), nsamples)
+
+
+def verdict(b):
+    if b is None:
+        return "unresolved"
+    if b < 0.05:
+        return "nothing"
+    if b < 0.5:
+        return "faint"
+    if b < 5.0:
+        return "visible"
+    return "strong"
+
+
+def lod_ask(radius, dist, px, viewport_h, fov_deg):
+    """The depth the render tree is asked for at `dist`, from terragen.h's lodPxWidth:
+    a patch subdivides while (width/dist)*px_per_rad > px."""
+    px_per_rad = 0.5 * viewport_h / math.tan(math.radians(fov_deg) * 0.5)
+    for d in range(1, 25):
+        width = ROOT_ANGLE / (1 << (d - 1)) * radius
+        if (width / max(dist, 1.0)) * px_per_rad <= px:
+            return d, width / GRID_CELLS
+    return 24, ROOT_ANGLE / (1 << 23) * radius / GRID_CELLS
+
+
+def report(path, hdr, stack, holes, dropped, viewport_h, fov_deg, px_budget):
+    step_m, r = hdr["sm"], hdr["r"]
+    full = stack[:, :, 0]
+    relief = float(full.std())
+    wl, p = spectrum([row for row in full], step_m)
+
+    print(f"\n== {hdr['name']}  r={r:.0f} m  oct={hdr['oct']:.0f}  freq={hdr['freq']:.2f}"
+          f"  md={hdr['md']:.0f}  leaf cell={hdr['cm']:.2f} m   sample step={step_m:.1f} m"
+          f"  ({hdr['mode']}: {stack.shape[0]} cuts x {stack.shape[1]} samples)")
+    if holes or dropped:
+        print(f"   {holes} sample(s) bridged, {dropped} line(s) refused")
+    print(f"   relief rms {relief:.1f} m   asl {full.min():.0f} .. {full.max():.0f} m")
+    if relief < 1e-6:
+        # A banded giant samples a sphere at radius, and a body whose whole surface is
+        # under a Flat clamp samples a plane. Both are shapeless: say so instead of
+        # dividing by zero and printing nan knees.
+        print("   NO HEIGHT SIGNAL: every sample sits on the datum. surface.bands, or a"
+              " Flat sea with nothing above it. The mesh and the generator have nothing"
+              " to do here.")
+        return
+    wl, p = spectrum([row for row in full], step_m)
+    reclen = hdr["n"] * step_m     # one cut's length: nothing longer fits inside it
+    nall = stack.shape[0] * stack.shape[1]   # p sums the cuts, so energy divides by all
+    print(f"   spectrum knee (30 dB down): {knee_db(wl, p):.0f} m"
+          f"   (cut length {reclen:.0f} m, resolves {2 * step_m:.1f}..{reclen:.0f} m)")
+    print("   variance by wavelength band [m], whole slice:   share    rms")
+    for L in fmt_bands(band_table(wl, p, step_m, nall, reclen)):
+        print(L)
+    print(f"   what a pilot can SEE (a feature spanning {EYE_DEG[0]:.0f}..{EYE_DEG[1]:.0f}"
+          " deg of view):")
+    print("     at [m]   lambda [m]        field     mesh renders   verdict")
+    rows = []
+    for alt in EYE_ALT:
+        lo, hi, b = eye_bumps(wl, p, alt, step_m, nall, reclen)
+        if b is None:
+            print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f}    -"
+                  f"   (dump step {step_m:.1f} m)")
+            rows.append((alt, lo, hi, None, None))
+            continue
+        # The other half of the question: the generator's fault or the mesh's. The camera
+        # at this altitude picks a depth, that depth's cell carries lambda >= 2*cell, and
+        # everything finer is gone however good the field is there.
+        d, cell_m = lod_ask(r, alt, px_budget, viewport_h, fov_deg)
+        lam_min = 2.0 * cell_m
+        bmesh = band_rms(float(p[(wl >= max(lo, lam_min)) & (wl < hi)].sum()), nall)
+        cap = "  [md cap]" if d > hdr["md"] else ""
+        print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {bmesh:10.2f} m"
+              f"   {verdict(bmesh)}{cap}")
+        rows.append((alt, lo, hi, b, bmesh))
+    if hdr["sea"]:
+        share = 100.0 * float((full <= 1e-3).mean())
+        runs = []
+        for row in full:
+            runs += land_runs(row)
+        print(f"   Flat sea: {share:.1f}% of the slice is a plane. Land stretches only"
+              f" ({len(runs)} of >= 256 samples):")
+        if not runs:
+            print("     no land stretch long enough to periodogram")
+        else:
+            for L in fmt_bands(land_bands(runs, step_m)):
+                print(L)
+            print(f"     land knee (30 dB down, median stretch): {land_knee(runs, step_m):.0f} m")
+
+    print("   by patch depth:      cell [m]    loss vs full    share it can carry")
+    for j, d in enumerate(hdr["depths"]):
+        cell_m = ROOT_ANGLE / (1 << (d - 1)) / GRID_CELLS * r
+        loss = float((stack[:, :, 0] - stack[:, :, 1 + j]).std())
+        res = 100.0 * p[wl >= 2.0 * cell_m].sum() / p.sum()
+        print(f"     d={d:<3d} {cell_m:>13.2f} {loss:>9.2f} m ({100 * loss / max(1e-9, relief):5.2f}%)"
+              f" {res:9.3f}%")
+
+    print(f"   camera asks (fov {fov_deg:.0f}, {viewport_h} px tall, budget {px_budget} "
+          f"px/patch):")
+    for dist in ALT:
+        d, cell_m = lod_ask(r, dist, px_budget, viewport_h, fov_deg)
+        cap = "" if d <= hdr["md"] else f"   capped at md={hdr['md']:.0f}"
+        print(f"     at {dist:>8.0f} m  -> depth {d:<3d} cell {cell_m:>9.2f} m{cap}")
+
+    return {"name": hdr["name"], "ovr": hdr["ovr"] or "(authored)",
+            "mode": hdr["mode"], "step": step_m, "knee": knee_db(wl, p),
+            "relief": relief,
+            "field": {alt: b for alt, _, _, b, _ in rows},
+            "mesh": {alt: m for alt, _, _, _, m in rows}}
+
+
+def compare(records):
+    """Same body, two policies (or two dump windows): the table that answers 'yes, that's
+    better'. Columns are what a pilot sees -- field, then what the mesh renders there."""
+    by_name = {}
+    for rec in records:
+        by_name.setdefault(rec["name"], []).append(rec)
+    for name, recs in by_name.items():
+        if len(recs) < 2:
+            continue
+        print(f"\n== A/B {name}: bumps a pilot sees [m], field / mesh")
+        head = "".join(f"{alt:>15.0f} m" for alt in EYE_ALT)
+        print(f"   policy {'':<22} knee [m]   relief{head}")
+        for rec in recs:
+            cells = "".join(
+                (f"{rec['field'][alt]:>8.2f}/{rec['mesh'][alt]:<6.2f}"
+                 if rec["field"][alt] is not None and rec["mesh"][alt] is not None
+                 else f"{'-':>15}") for alt in EYE_ALT)
+            print(f"   {rec['ovr']:<22} {rec['knee']:>9.0f} {rec['relief']:>8.1f}{cells}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="read terrain probe rows")
+    ap.add_argument("dumps", nargs="+")
+    ap.add_argument("--viewport-h", type=int, default=1080)
+    ap.add_argument("--fov", type=float, default=60.0)
+    ap.add_argument("--terrain-px", type=int, default=512)
+    a = ap.parse_args()
+
+    records = []
+    for path in a.dumps:
+        hdr, stack, holes, dropped = read_dump(path)
+        if hdr is None:
+            print(f"{path}: no [ttrn] rows -- not a transect dump?", file=sys.stderr)
+            continue
+        rec = report(path, hdr, stack, holes, dropped, a.viewport_h, a.fov, a.terrain_px)
+        if rec:
+            records.append(rec)
+    compare(records)
+
+
+if __name__ == "__main__":
+    main()

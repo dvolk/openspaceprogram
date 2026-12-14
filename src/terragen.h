@@ -836,11 +836,16 @@ inline float terrainGridFade(float cell_angle, float frequency) {
 /* The fade for every patch at a subdivision depth. Heights must be a pure function
    of (position, depth) or neighbours disagree on a shared edge, hence the nominal
    cell angle: the root cube-face edge (acos 1/3) halved per level. */
-inline float terrainDepthFade(int depth, int grid_size, float frequency) {
+/* The nominal cell angle of every patch at a subdivision depth: the root cube-face
+   edge (acos 1/3) halved per level, over the grid's cells. One spelling, so the
+   audit can report the same cell the fade law reads. */
+inline float terrainDepthCellAngle(int depth, int grid_size) {
     const float root_angle = 1.2310f;   // acos(1/3), root cube-face edge
-    const float cell = root_angle / (float)(1 << (depth - 1))
-                       / (float)(grid_size - 1);
-    return terrainGridFade(cell, frequency);
+    return root_angle / (float)(1 << (depth - 1)) / (float)(grid_size - 1);
+}
+
+inline float terrainDepthFade(int depth, int grid_size, float frequency) {
+    return terrainGridFade(terrainDepthCellAngle(depth, grid_size), frequency);
 }
 
 /* Patch grid edge, and the depth a body's ROOT patches sit at: buildGridGeom() and

@@ -1067,6 +1067,25 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "trace the AUDIO_DEBUG=1 environment variable turns on, "
                  "which nothing in --help used to mention");
 
+    app.add_flag("--terrain-audit", args.terrain_audit,
+                 "Bill the geometry budget of every body in the loaded system and "
+                 "leave: authored relief vs the grid cell its deepest patch bakes, "
+                 "the leaf count the quadtree claims, a heightmap's texel pitch "
+                 "against that cell, and the depth-by-depth fade ladder. Facts, not "
+                 "judgements -- utils/terrain_audit.py reads the rows. Not what a "
+                 "camera builds: that is --terrain-log");
+
+    app.add_option("--terrain-transect", args.terrain_transect,
+                   "Walk one body's height signal along great circles and leave: "
+                   "NAME[,CIRCLES=4][,SAMPLES=16384][,oct=N|amp=m|freq=f|pers=p|"
+                   "det=m]. Prints asl [m] at full detail and as the deepest patch "
+                   "bakes it, so the gap between them, the wavelengths the relief "
+                   "actually carries, and any aliasing are readable. The k=v items "
+                   "override the height policy for this dump only, to A/B a generator "
+                   "change without editing JSON; the header repeats them. Reads with "
+                   "utils/terrain_audit.py, which prints what a pilot can see at each "
+                   "altitude and compares dumps of the same body");
+
     app.add_flag("--terrain-log", args.terrain_log,
                  "Periodically print the local body's terrain LOD to stdout: "
                  "the alive patch count, the deepest leaf depth, how many "
