@@ -42,12 +42,16 @@ static const glm::vec3 kTransectPlane[4][2] = {
 };
 
 /* Bench-only policy override, so an A/B of the height model costs no JSON edit:
-   [,oct=N][,amp=m][,freq=f][,pers=p][,det=m][,len=SPAN][,step=STEP][,sites=N]. The
-   header prints what it applied -- a dump that hides its policy is worse than no dump. */
+   [,oct=N][,amp=m][,freq=f][,pers=p][,det=m][,fine=m][,fineoct=N][,finep=f]
+   [,len=SPAN][,step=STEP][,sites=N]. The header prints what it applied -- a dump
+   that hides its policy is worse than no dump. */
 struct TransectOverride {
     int oct = -1;
     float amp = 0.0f, freq = 0.0f, pers = 0.0f, det = 0.0f;
     float len = 0.0f, step = 0.0f;   // span mode: short fine lines, not great circles
+    float fine = 0.0f;               // see benchFine below
+    int fineoct = 0;
+    float finep = 1.0f;              // per-octave weight INSIDE the fine range
     int sites = 8;
     bool any = false;
     std::string label;
@@ -75,6 +79,9 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
         else if(key == "freq") { o.freq = (float)num; }
         else if(key == "pers") { o.pers = (float)num; }
         else if(key == "det") { o.det = (float)num; }
+        else if(key == "fine") { o.fine = (float)num; }
+        else if(key == "fineoct") { o.fineoct = (int)num; }
+        else if(key == "finep") { o.finep = (float)num; }
         else if(key == "len") { o.len = (float)num; }
         else if(key == "step") { o.step = (float)num; }
         else if(key == "sites") { o.sites = (int)num; }
@@ -231,6 +238,11 @@ int runTerrainTransect(System &sys, const std::string &spec) {
     }
     /* One lock per row: the surfmap and mesh workers printf to the same stdout, and a
        row spliced mid-number parses as a plausible wrong height. */
+    /* benchFine prices a fine term BEFORE the generator changes: same octave
+       machinery, one range above `octaves`, cut by the same per-depth fade. A
+       procedural body has nothing there today (#1566, and det= is heightmap-only). */
+    const int foct = tp.surface.octaves;
+    const int fk = ovr.fineoct > 0 ? std::min(ovr.fineoct, 8) : 4;
     flockfile(stdout);
     for(int c = 0; c < (int)cuts.size(); c++) {
         const glm::vec3 &u = cuts[c].first;
@@ -239,9 +251,25 @@ int runTerrainTransect(System &sys, const std::string &spec) {
             const double a = dtheta * (double)i;
             const float ca = (float)std::cos(a), sa = (float)std::sin(a);
             const glm::vec3 d = ca * u + sa * v;
-            printf("[ttrn] S %d %d %.3f", c, i, (double)terrainHeight(d, tp) - datum);
+            double add = 0.0, addf[5];
+            for(int k = 0; k < nd; k++) { addf[k] = 0.0; }
+            if(ovr.fine != 0.0f) {
+                const glm::vec3 nq = (tp.surface.seed_rot * d) * tp.surface.frequency
+                                   + terrain_noise_off;
+                const float fp = std::max(0.0f, ovr.finep);
+                add = ovr.fine * terrainFbmOctaves(nq, foct, foct + fk,
+                                                   fp, (float)(foct + fk));
+                for(int k = 0; k < nd; k++) {
+                    const float cut = std::min(fades[k], (float)(foct + fk));
+                    addf[k] = cut > (float)foct ? ovr.fine * terrainFbmOctaves(
+                                  nq, foct, foct + fk, fp, cut) : 0.0;
+                }
+            }
+            printf("[ttrn] S %d %d %.3f", c, i,
+                   (double)terrainHeight(d, tp) - datum + add);
             for(int k = 0; k < nd; k++) {
-                printf(" %.3f", (double)terrainHeightFade(d, tp, fades[k]) - datum);
+                printf(" %.3f", (double)terrainHeightFade(d, tp, fades[k]) - datum
+                       + addf[k]);
             }
             printf("\n");
         }

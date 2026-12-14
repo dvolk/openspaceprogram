@@ -367,14 +367,18 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
                   f"   (dump step {step_m:.1f} m)")
             rows.append((alt, lo, hi, None, None))
             continue
-        # The other half of the question: the generator's fault or the mesh's. The camera
-        # at this altitude picks a depth, that depth's cell carries lambda >= 2*cell, and
-        # everything finer is gone however good the field is there.
+        # Generator's fault or the mesh's: the camera asks a depth, the tree STOPS at
+        # md, and only that cell renders here. Using the asked cell reports the field
+        # as if it rendered, which is how "field == mesh everywhere" got published.
         d, cell_m = lod_ask(r, hdr["cm"], int(hdr["md"]), alt, px_budget, viewport_h,
                             fov_deg)
+        capped = d > hdr["md"]
+        if capped:
+            cell_m = hdr["cm"]      # md is the deepest patch that exists
         lam_min = 2.0 * cell_m
         bmesh = band_rms(float(p[(wl >= max(lo, lam_min)) & (wl < hi)].sum()), nall)
-        cap = "  [md cap]" if d > hdr["md"] else ""
+        cap = f"  [md cap: cell {cell_m:.2f} m carries lambda >= {lam_min:.1f} m]" if capped \
+              else ""
         if b < q:   # under one float step: the reading is the ladder, not the ground
             cap += "  [under float quantum: no signal]"
         print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {bmesh:10.2f} m"

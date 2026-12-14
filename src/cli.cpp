@@ -1078,13 +1078,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_option("--terrain-transect", args.terrain_transect,
                    "Walk one body's height signal along great circles and leave: "
                    "NAME[,CIRCLES=4][,SAMPLES=16384][,oct=N|amp=m|freq=f|pers=p|"
-                   "det=m]. Prints asl [m] at full detail and as the deepest patch "
-                   "bakes it, so the gap between them, the wavelengths the relief "
-                   "actually carries, and any aliasing are readable. The k=v items "
-                   "override the height policy for this dump only, to A/B a generator "
-                   "change without editing JSON; the header repeats them. Reads with "
-                   "utils/terrain_audit.py, which prints what a pilot can see at each "
-                   "altitude and compares dumps of the same body");
+                   "det=m|fine=m|fineoct=N|finep=f]. Prints asl [m] at full detail and "
+                   "as the deepest patch bakes it, so the gap between them, the "
+                   "wavelengths the relief actually carries, and any aliasing are "
+                   "readable. The k=v items override the height policy for this dump "
+                   "only, to A/B a generator change without editing JSON; the header "
+                   "repeats them (fine= prices a fine octave range the generator does "
+                   "not have yet, see #1566). Reads with utils/terrain_audit.py, which "
+                   "prints what a pilot can see at each altitude and compares dumps "
+                   "of the same body");
 
     app.add_flag("--terrain-log", args.terrain_log,
                  "Periodically print the local body's terrain LOD to stdout: "
