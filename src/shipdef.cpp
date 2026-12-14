@@ -1416,6 +1416,13 @@ ShipDef shipDefFromJson(const nlohmann::json &doc, const PartsCatalog &catalog,
             }
         }
 
+        /* SWITCHED-OFF FUNCTIONS and HEALTH (#1554). Clamped, not refused: the same
+           keys ride saves, and a save is player data. Unknown bits are kept, so a
+           newer file does not come back with a feature silently re-enabled. */
+        const int off = optInt(pv, "funcs_off", 0, pctx);
+        sp.funcs_off = (off < 0) ? 0u : static_cast<uint32_t>(off);
+        sp.health = clampPartHealth(optInt(pv, "health", kPartHealthFull, pctx));
+
         /* A fuel link's from/to are required, distinct, and not its own id.
            parent/attach/angle/offset/stage are ignored. */
         if(sp.isFuelLink()) {
@@ -1894,6 +1901,8 @@ BuildShip BuildShip::fromShipDef(const ShipDef &def) {
         bp.angle = sp.angle;
         bp.roll = sp.roll;
         bp.trim = sp.trim;
+        bp.funcs_off = sp.funcs_off;   // #1554: the switches and the damage ride the editor
+        bp.health = sp.health;
         bp.offset = sp.offset;
         bp.shift = sp.shift;
         bp.authoredOffset = sp.offset;   // what the file said, for the window's reset
@@ -2137,6 +2146,8 @@ ShipDef BuildShip::toShipDef() const {
         sp.contactNormal = bp.contactNormal;
         sp.roll = bp.roll;
         sp.trim = bp.trim;
+        sp.funcs_off = bp.funcs_off;   // #1554
+        sp.health = bp.health;
         sp.stage = bp.stage;
         if(!controllerId.empty() && bp.id == controllerId) { def.controller = (int)i; }
         def.parts.push_back(sp);
@@ -2356,6 +2367,10 @@ bool save_ship_def(const BuildShip &bs, const char *path) {
         /* Trim, unlike roll/angle, is a signed small angle around a neutral: no
            wrap, and omitted at neutral so a def that never trims stays as it was. */
         if(sp.trim != 0.0) { pv["trim"] = sp.trim; }
+        /* #1554: omitted at the default, so a ship that switches nothing off and has
+           taken no damage stays byte for byte the file it was. */
+        if(sp.funcs_off != 0) { pv["funcs_off"] = static_cast<int>(sp.funcs_off); }
+        if(sp.health != kPartHealthFull) { pv["health"] = sp.health; }
         arr.push_back(pv);
     }
     doc["parts"] = arr;

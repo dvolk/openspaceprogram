@@ -3938,6 +3938,50 @@ int main() {
         CHECK(near(pod->clampTrim(12.0), 0.0));          // cannot steer: dropped
     }
 
+    /* #1554: which functions a part was left off for, and its health -- authored on the
+       ship file, carried through the VAB (dropping them here is how trim would have been
+       lost), health clamped rather than refused, and omitted by the writer at the default. */
+    {
+        const char *ok = "/tmp/test_shipload_funcs.json";
+        std::ofstream f(ok);
+        f << "{ \"parts\": [ { \"part\": \"capsule\", \"id\": \"c\" }, "
+             "{ \"part\": \"engine\", \"id\": \"e1\", \"parent\": \"c\", "
+             "\"funcs_off\": 3, \"health\": 40 }, "
+             "{ \"part\": \"engine\", \"id\": \"e2\", \"parent\": \"c\", \"health\": -5 } ] }";
+        f.close();
+        const char *rt = "/tmp/test_shipload_funcs_rt.json";
+        bool threw = false;
+        try {
+            const ShipDef d = load_ship_def(ok, cat);
+            CHECK(d.parts.size() == 3);
+            CHECK(d.parts[1].funcs_off == 3u && d.parts[1].health == 40);
+            CHECK(d.parts[0].funcs_off == 0u && d.parts[0].health == kPartHealthFull);
+            CHECK(d.parts[2].health == 0);   // clamped on the way in, not refused
+            const BuildShip bs = BuildShip::fromShipDef(d);
+            CHECK(bs.parts[1].funcs_off == 3u && bs.parts[1].health == 40);
+            CHECK(bs.parts[0].funcs_off == 0u && bs.parts[0].health == kPartHealthFull);
+            CHECK(save_ship_def(bs, rt));
+            const ShipDef rl = load_ship_def(rt, cat);
+            CHECK(rl.parts[1].funcs_off == 3u && rl.parts[1].health == 40);
+            CHECK(rl.parts[2].funcs_off == 0u && rl.parts[2].health == 0);
+            CHECK(rl.parts[0].funcs_off == 0u && rl.parts[0].health == kPartHealthFull);
+            std::ifstream rf(rt);
+            const std::string txt((std::istreambuf_iterator<char>(rf)),
+                                  std::istreambuf_iterator<char>());
+            rf.close();
+            size_t switches = 0, hp = 0;
+            for(size_t at = txt.find("funcs_off"); at != std::string::npos;
+                at = txt.find("funcs_off", at + 1)) { switches++; }
+            for(size_t at = txt.find("health"); at != std::string::npos;
+                at = txt.find("health", at + 1)) { hp++; }
+            CHECK(switches == 1);   // only e1, which has something to say
+            CHECK(hp == 2);         // e1's 40 and e2's 0; the capsule writes neither
+        } catch(const std::exception &) { threw = true; }
+        CHECK(!threw);
+        std::remove(ok);
+        std::remove(rt);
+    }
+
     // a negative chute_area must be rejected at catalog load
     {
         const char *bad = "/tmp/test_shipload_badcat.json";

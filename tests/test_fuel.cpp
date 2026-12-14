@@ -738,6 +738,39 @@ static void test_applythrust_scarcest_limits_burn() {
     }
 }
 
+/* #1554: a part's own thrust switch takes the engine out of the DRAIN, not just the force
+   law. The bug this pins is the mirror of #371's leak: mass leaves the tanks and buys
+   nothing, only here the hull is lighter and the player cannot see why. */
+static void test_a_switched_off_engine_drains_nothing() {
+    printf("== a switched-off or broken engine drains nothing (#1554) ==\n");
+    Ship s; s.v = new Vehicle;
+    Part *eng = addPart(s, 0, 0, true);
+    Part *tank = addPart(s, 100, 100);
+    link(s, eng, tank);
+    initShip(s);
+
+    eng->setFunc(kFuncThrust, false);
+    s.v->ApplyThrust_TESTONLY(50.0);
+    CHECK_REL(tank->resources.current[(int)ResourceType::Hydrogen], 100.0, 1e-9, "no H2 drawn");
+    CHECK_REL(tank->resources.current[(int)ResourceType::LOX], 100.0, 1e-9, "no LOX drawn");
+    CHECK_REL(eng->armedThrust, 0.0, 1e-9, "and nothing armed to push with");
+
+    /* Health answers the same door whatever the switch says (#1553 is what will break it). */
+    eng->health = 0;
+    eng->setFunc(kFuncThrust, true);
+    s.v->ApplyThrust_TESTONLY(50.0);
+    CHECK_REL(tank->resources.current[(int)ResourceType::Hydrogen], 100.0, 1e-9,
+              "a broken part draws nothing even switched on");
+    CHECK_REL(eng->armedThrust, 0.0, 1e-9, "and arms nothing");
+
+    eng->health = kPartHealthFull;
+    s.v->ApplyThrust_TESTONLY(50.0);
+    CHECK_REL(tank->resources.current[(int)ResourceType::Hydrogen], 50.0, 1e-6,
+              "whole and on again: the full flow, as the test above this one reads it");
+    CHECK_REL(eng->armedThrust, 200.0, 1e-5, "at its full rating");
+    destroyShip(s);
+}
+
 /* #371: the two propellants live in SEPARATE tanks holding different amounts,
    so the scarce one would run out first. ApplyThrust sizes the whole burn by
    s = min over propellants of (avail / desired) BEFORE draining, so the tanks
@@ -1537,6 +1570,7 @@ int main() {
     test_fuel_link_insufficient();
     printf("\n");
     test_applythrust_scarcest_limits_burn();
+    test_a_switched_off_engine_drains_nothing();
     printf("\n");
     test_applythrust_unbalanced_tanks();
     printf("\n");

@@ -23,6 +23,7 @@
 
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
+#include "shipdef.h"   // kPartHealthFull: one source for a part's undamaged default (#1554)
 
 #include "crew.h"      // NumSkills (SaveKerbal mirrors a roster entry, see below)
 #include "flightlog.h"   // FlightLog / FlightEvent (pure containers, no game types)
@@ -70,6 +71,11 @@ struct SavePart {
        player left it. Absent = neutral, so a pre-trim save loads untrimmed rather
        than refused -- the same shape as `chute` above. */
     double trim = 0.0;
+    /* Part::funcsOff / Part::health (#1554): which functions the player switched off
+       and how much punishment the part took. Absent = all on and undamaged, so an
+       older save loads as it did -- the same shape as `chute` and `trim` above. */
+    int funcs_off = 0;
+    int health = kPartHealthFull;
     glm::dvec3 pos = glm::dvec3(0.0);
     glm::dmat3 rot = glm::dmat3(1.0);
     double hull_margin = -1.0;
@@ -504,6 +510,8 @@ inline nlohmann::json savePartToJson(const SavePart &p) {
     j["stage"]  = p.stage;
     if(p.chute != 0) { j["chute"] = p.chute; }
     if(p.trim != 0.0) { j["trim"] = p.trim; }
+    if(p.funcs_off != 0) { j["funcs_off"] = p.funcs_off; }
+    if(p.health != kPartHealthFull) { j["health"] = p.health; }
     if(p.pos != glm::dvec3(0.0)) { j["pos"] = std::vector<double>({p.pos.x, p.pos.y, p.pos.z}); }
     if(p.rot != glm::dmat3(1.0)) { j["rot"] = mat3ToVec(p.rot); }
     if(p.hull_margin >= 0.0) { j["hull_margin"] = p.hull_margin; }
@@ -548,6 +556,8 @@ inline SavePart savePartFromJson(const nlohmann::json &j) {
     }
     if(j.contains("chute") && j["chute"].is_number()) { p.chute = j["chute"].get<int>(); }
     if(j.contains("trim") && j["trim"].is_number()) { p.trim = j["trim"].get<double>(); }
+    if(j.contains("funcs_off") && j["funcs_off"].is_number()) { p.funcs_off = j["funcs_off"].get<int>(); }
+    if(j.contains("health") && j["health"].is_number()) { p.health = j["health"].get<int>(); }
     if(j.contains("pos") && j["pos"].is_array()) { p.pos = vec3FromJson(j["pos"]); }
     if(j.contains("rot") && j["rot"].is_array()) { p.rot = mat3FromVec(j["rot"]); }
     if(j.contains("hull_margin") && j["hull_margin"].is_number()) { p.hull_margin = j["hull_margin"].get<double>(); }

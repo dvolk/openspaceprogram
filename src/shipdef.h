@@ -29,6 +29,22 @@
    stage box clamps to this so the editor cannot create what the loaders refuse. */
 inline constexpr int kMaxStage = 10000;
 
+/* A switchable part function (#1554): one bit in the switched-off set that ShipPart and
+   Part carry, a set bit meaning the player left it OFF. v1 wires an engine's thrust and
+   gimbal; later functions join the same set, so these two are a start, not the whole list. */
+enum PartFunc : uint32_t {
+    kFuncThrust = 1u << 0,   // the engine pushes, and asks for propellant to do it
+    kFuncVector = 1u << 1,   // the engine's gimbal steers (TVC)
+};
+
+/* How much punishment a part has taken: 0 = broken, and a broken part runs nothing
+   whatever the switches say. An int so the part window can print it and #1553 can
+   subtract without float drift. A file that omits it means an undamaged part. */
+inline constexpr int kPartHealthFull = 100;
+inline int clampPartHealth(int h) {
+    return h < 0 ? 0 : (h > kPartHealthFull ? kPartHealthFull : h);
+}
+
 enum class ResourceType {
     Hydrogen,
     LOX,
@@ -694,6 +710,11 @@ struct ShipPart {
        with the ship. NOT incidence: `roll` bolts a surface to the airframe (a build
        choice); trim is what the pilot sets so the airframe flies level untouched. */
     double trim = 0.0;
+    /* SWITCHED-OFF FUNCTIONS and HEALTH (#1554): what the build was left configured to do.
+       Authored here, edited in the part's window, saved with the ship -- the same life trim
+       lives, so an Apollo-style craft keeps its engine config across loads. */
+    uint32_t funcs_off = 0;
+    int health = kPartHealthFull;
     int stage;             // reserved for staging; 1 = single stage
     std::string from;      // fuel link only: source part id
     std::string to;        // fuel link only: destination part id
@@ -813,6 +834,11 @@ struct BuildPart {
        the same reason -- dropping it here would silently delete an authored or
        in-flight trim the moment a ship goes back through the VAB). */
     double trim = 0.0;
+    /* ShipPart::funcs_off and health (#1554). Round-trips exactly like trim: the part
+       window will edit them in flight, the VAB has no control for them yet, and dropping
+       them here would delete an engine's config the first time a ship met the editor. */
+    uint32_t funcs_off = 0;
+    int health = kPartHealthFull;
     double offset = 0.0;
     /* ShipPart::shift (#1047), edited here: the part window's gap and shift buttons
        write this and recomputePoses() re-solves. No undo exists for the VAB, so the

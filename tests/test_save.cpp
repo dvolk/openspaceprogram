@@ -72,6 +72,8 @@ int main() {
     tank.stage = 2;
     tank.chute = 1;          // deployed (ChuteDeployed, part.h)
     tank.trim = -12.0;       // as the pilot left it (Part::trimDeg, #492)
+    tank.funcs_off = 3;      // #1554: both functions switched off, as the part window leaves them
+    tank.health = 40;        // and the punishment it has taken (0 is broken, not gone)
     tank.pos = glm::dvec3(0.0, 0.0, -2.25);
     tank.rot = glm::dmat3(1.0);
     tank.hull_margin = 0.1;
@@ -137,6 +139,8 @@ int main() {
         CHECK(a.stage == b.stage);
         CHECK(a.chute == b.chute);
         CHECK(near(a.trim, b.trim));   // #492: a trimmed surface stays trimmed
+        CHECK(a.funcs_off == b.funcs_off);   // #1554: the switches a flight was left with
+        CHECK(a.health == b.health);         // ...and the health it was left at
         CHECK(vnear(a.pos, b.pos));
         CHECK(mnear(a.rot, b.rot));
         CHECK(near(a.hull_margin, b.hull_margin));
@@ -1382,6 +1386,34 @@ int main() {
         CHECK(!savePartToJson(sp).contains("trim"));
         sp.trim = 3.0;
         CHECK(near(savePartFromJson(savePartToJson(sp)).trim, 3.0));
+    }
+
+    /* #1554: the switches and the health a flight was left with -- read permissively like
+       trim, written only when not at the default, and clamped on the way into the Part by
+       loadGame rather than here. */
+    {
+        nlohmann::json t = nlohmann::json::object();
+        t["part"] = "engine";
+        t["id"] = "eng_l";
+        t["funcs_off"] = 3;
+        t["health"] = 40;
+        CHECK(savePartFromJson(t).funcs_off == 3);
+        CHECK(savePartFromJson(t).health == 40);
+        t["funcs_off"] = "no";
+        t["health"] = "totaled";
+        CHECK(savePartFromJson(t).funcs_off == 0);
+        CHECK(savePartFromJson(t).health == kPartHealthFull);
+        SavePart sp;
+        sp.part = "engine";
+        sp.id = "eng_l";
+        CHECK(!savePartToJson(sp).contains("funcs_off"));
+        CHECK(!savePartToJson(sp).contains("health"));
+        sp.funcs_off = 2;
+        sp.health = 0;      // broken: the part is carried, and runs nothing
+        const nlohmann::json back = savePartToJson(sp);
+        CHECK(back.contains("funcs_off") && back.contains("health"));
+        CHECK(savePartFromJson(back).funcs_off == 2);
+        CHECK(savePartFromJson(back).health == 0);
     }
 
     /* A reference keyed by STRING where a uid is expected reads back as 0 --

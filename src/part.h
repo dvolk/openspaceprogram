@@ -165,6 +165,11 @@ struct Part {
     /* Parachute state (ChuteState); inert for non-chute parts. Set by
        Vehicle::deployChutes on the stage press; save-persisted. */
     ChuteState chute = ChuteStowed;
+    /* Which functions this part was switched off for, and the punishment it has
+       taken (#1554). Copied from ShipPart at build and written back on save; the
+       laws read the can* family below, so both fields change what the hull does. */
+    uint32_t funcsOff = 0;
+    int health = kPartHealthFull;
 
     /* The part-tree edge: the part this one is welded to (nullptr for the
        root). Topology only -- no physics handle. */
@@ -211,6 +216,21 @@ struct Part {
     /* an air-breathing thruster (a jet engine): burns jet fuel only (air is
        the free oxidizer). Dead in vacuum. */
     bool isJet() const { return isThruster() && def->jet; }
+    /* Active rather than merely present (#1554): the structural test AND switched on
+       AND whole. The laws read these; the cards, readouts and checkPartInvariants
+       keep reading the is* family, so a switched-off engine stays an engine to see. */
+    bool funcOn(PartFunc f) const {
+        return health > 0 && (funcsOff & static_cast<uint32_t>(f)) == 0;
+    }
+    void setFunc(PartFunc f, bool on) {
+        if(on) { funcsOff &= ~static_cast<uint32_t>(f); }
+        else   { funcsOff |= static_cast<uint32_t>(f); }
+    }
+    // A dead engine has nothing to vector, and a nozzle only aims while it pushes.
+    bool canThrust() const { return isThruster() && funcOn(kFuncThrust); }
+    bool canVector() const {
+        return def->gimbal_max > 0.0 && funcOn(kFuncThrust) && funcOn(kFuncVector);
+    }
     bool isWheel() const { return def->torque > 0.0; }
     // Landing gear, NOT a reaction wheel (isWheel above is torque). The ground
     // law (Vehicle::applyGroundForces) rolls these on the surface.

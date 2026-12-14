@@ -530,6 +530,102 @@ static void test_a_shut_door_walks_the_nozzles_home() {
     destroyShip(v);
 }
 
+/* A PART'S OWN SWITCH (#1554): the thrust switch takes the push and the steering, the TVC
+   switch only the steering, and neither takes the part -- mass, card and rating stay. A
+   broken part (health 0) reads as thrust switched off whatever the switches say. */
+static void test_a_part_switch_takes_its_engine_out_of_the_laws() {
+    printf("== a part's thrust/TVC switches (#1554) ==\n");
+    Stack st = mkStack(0.0, 20000.0, 0.1, 5.0, 4000.0);
+    Vehicle *v = st.s.v;
+    const double push = v->availableThrust();
+    CHECK_NEAR(push, 20000.0, 1e-9, "the fixture: 5 kg/s at 4000 m/s, full throttle");
+    const double mass = v->getMass();
+    const double tvcFull = v->attitudeAuthority().tvcTorque;
+    CHECK_TRUE(tvcFull > 0.0, "and 1.25 m of nozzle lever turns the hull");
+
+    st.eng->setFunc(kFuncThrust, false);
+    CHECK_NEAR(v->availableThrust(), 0.0, 1e-9, "a switched-off engine is not available thrust");
+    CHECK_NEAR(v->producedThrust(), 0.0, 1e-9, "and the HUD does not quote it");
+    {
+        const Vehicle::AttitudeAuthority a = v->attitudeAuthority();
+        CHECK_TRUE(a.hasGimbals, "the hull still HAS the fitting -- the row says which is which");
+        CHECK_NEAR(a.tvcTorque, 0.0, 1e-12, "an engine that is not pushing has no TVC now");
+        CHECK_NEAR(a.heffMag, 0.0, 1e-12, "and no lever to spend it on");
+        const Vehicle::AttitudeAuthority hw = v->attitudeAuthorityHardware();
+        CHECK_NEAR(hw.tvcTorqueAvailable, tvcFull, 1e-9,
+                   "the hardware view still rates it, as #649 needs to quote the give-up");
+    }
+    CHECK_NEAR(v->getMass(), mass, 1e-9, "what it carries is still carried");
+    CHECK_TRUE(st.eng->isThruster(), "the part card still calls it an engine");
+    CHECK_NEAR(st.eng->thrust(), 20000.0, 1e-9, "at its own rating, still on the card");
+    st.eng->setFunc(kFuncThrust, true);
+    CHECK_NEAR(v->availableThrust(), push, 1e-9, "switched back on, back in the budget");
+
+    st.eng->setFunc(kFuncVector, false);
+    CHECK_NEAR(v->availableThrust(), push, 1e-9, "a shut nozzle still pushes its full rating");
+    CHECK_NEAR(v->attitudeAuthority().tvcTorque, 0.0, 1e-12, "but it is not steering");
+    {
+        /* The aim cone, same as #768's shut door: asked 45 deg off the mount, the part
+           can only bring the mount's own line, not cos(45 - gimbal_max). */
+        const glm::dvec3 ask = glm::normalize(st.z + st.x);
+        const double pi4 = std::numbers::pi_v<double> * 0.25;
+        CHECK_NEAR(v->availableAccelAlong(ask) * v->getMass(), push * std::cos(pi4), 1e-9,
+                   "a shut part's cone collapses to its mount");
+        st.eng->setFunc(kFuncVector, true);
+        CHECK_NEAR(v->availableAccelAlong(ask) * v->getMass(), push * std::cos(pi4 - 0.1), 1e-9,
+                   "open again, the same 0.1 rad comes back");
+    }
+
+    st.eng->health = 0;
+    CHECK_NEAR(v->availableThrust(), 0.0, 1e-9, "a broken part runs nothing, switches aside");
+    CHECK_NEAR(v->attitudeAuthority().tvcTorque, 0.0, 1e-12, "including the nozzle it has");
+    /* The SWITCH bit is intact -- funcOn() is false on health alone, which is the layering:
+       #1553 decides the damage, the player decides the switch, and neither owns the other. */
+    CHECK_TRUE(st.eng->isThruster() && (st.eng->funcsOff & kFuncThrust) == 0,
+               "still an engine, still switched on -- it is just hurt");
+    CHECK_NEAR(v->getMass(), mass, 1e-9, "and still on the mass figure");
+    st.eng->health = kPartHealthFull;
+    CHECK_NEAR(v->availableThrust(), push, 1e-9, "whole again, back in the budget");
+    destroyShip(v);
+}
+
+/* THE NOZZLE GOES HOME, PART BY PART (#1554). tvcLat_ is ONE aim shared by every gimballed
+   engine, so a per-part switch cannot lean on the mixer to zero it: the ask is driven
+   directly here, and the pin is that THIS part declines it while the others still answer. */
+static void test_a_part_tvc_switch_walks_just_that_nozzle_home() {
+    printf("== a part's TVC switch walks its own nozzle home (#1554) ==\n");
+    Stack st = mkStack(0.0, 10000.0, 0.1, 5.0, 4000.0);
+    for(PartDef &d : st.s.defs) {
+        if(d.name == std::string("engine")) { d.gimbal_rate = 1.5708; }   // the shipped nozzle speed
+    }
+    Vehicle *v = st.s.v;
+    const double h = 1.0 / 120.0;
+    auto offCentre = [&]() {
+        return std::fabs(st.eng->gimbal[0]) + std::fabs(st.eng->gimbal[1]);
+    };
+    CHECK_NEAR(offCentre(), 0.0, 1e-12, "centred before anything asks");
+    st.eng->armedThrust = 10000.0f;   // the fixture arms by hand, as mkStack does
+
+    v->tvcLat_ = st.x * 0.05;   // what actuateAttitude would leave, for SOME engine to answer
+    for(int i = 0; i < 20; i++) { v->applyThrustForce(h); }
+    CHECK_TRUE(offCentre() > 0.04, "an open part follows the shared aim out toward its stop");
+
+    st.eng->setFunc(kFuncVector, false);
+    for(int i = 0; i < 20; i++) { v->applyThrustForce(h); }
+    /* 20 substeps at 1.5708 rad/s is 0.26 rad of travel against a 0.05 rad deflection, and
+       gimbalStep arrives exactly, so this is a hard zero -- not a decay that looks tidy. */
+    CHECK_NEAR(offCentre(), 0.0, 1e-12,
+               "switched off, it walks home at its own rate while the ask stands for the others");
+    CHECK_TRUE(st.eng->armedThrust > 9000.0f,
+               "still pushing on the way -- this switch steers, it does not throttle");
+
+    st.eng->setFunc(kFuncVector, true);
+    for(int i = 0; i < 20; i++) { v->applyThrustForce(h); }
+    CHECK_TRUE(offCentre() > 0.04, "and back on, it answers the same standing ask");
+    v->tvcLat_ = glm::dvec3(0.0);
+    destroyShip(v);
+}
+
 /* WHAT THE SUBSTEP ACTUALLY SPENT (#599). Every rating in this model answers "could
    this build turn?". The question a player reads off the same row is "is it turning?",
    and until now that answer was thrown away at the end of the substep that computed it.
@@ -3029,6 +3125,8 @@ int main() {
     test_the_turn_authority_has_a_throttle_free_twin();
     test_the_tvc_switch_is_a_door();
     test_a_shut_door_walks_the_nozzles_home();
+    test_a_part_switch_takes_its_engine_out_of_the_laws();
+    test_a_part_tvc_switch_walks_just_that_nozzle_home();
     test_the_substep_remembers_what_the_actuators_spent();
     test_the_wheels_pay_for_the_share_they_answer();
     test_a_ship_with_nothing_has_nothing();

@@ -474,6 +474,8 @@ SaveShip saveShipFromVehicle(Vehicle *v,
         sp.stage = p->stage;
         sp.chute = p->chute;
         sp.trim = p->trimDeg;   // #492: as the pilot left it
+        sp.funcs_off = static_cast<int>(p->funcsOff);   // #1554: as the player left it
+        sp.health = p->health;
         sp.pos = p->localPos;
         sp.rot = p->localRot;
         sp.hull_margin = p->body->hull_margin;
@@ -948,6 +950,11 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
            data, and the worst a wild number does is hold a surface at full
            travel. clampTrim also drops a trim on a part that cannot steer. */
         p->trimDeg = pd->clampTrim(sp.trim);
+        /* #1554: the switches and the health this part was saved with, clamped on the
+           way in for the same reason trim is -- a save is player data, and a wild
+           number should cost that part, not the run. */
+        p->funcsOff = (sp.funcs_off > 0) ? static_cast<uint32_t>(sp.funcs_off) : 0u;
+        p->health = clampPartHealth(sp.health);
         if(i == 0) {
             v->setRoot(p);
         } else {

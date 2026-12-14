@@ -107,6 +107,10 @@ void build_ship_structure(Vehicle *ship, const ShipDef &def, Shader *partsshader
         part->stage = physical[i].stage;
         // Authored trim (load_ship_def refused it on a part that cannot use one).
         part->trimDeg = physical[i].trim;
+        /* #1554: the switches and the damage this build was left with, so a ship
+           loaded for a flight already knows which engines it is not going to light. */
+        part->funcsOff = physical[i].funcs_off;
+        part->health = clampPartHealth(physical[i].health);
 
         if(i == 0) {
             ship->setRoot(part);
@@ -3786,7 +3790,7 @@ double Vehicle::producedThrust() {
     const double rho = airProfileAtCom(atm, alt) ? airDensity(atm, alt) : 0.0;
     double t = 0;
     for(Part *p : parts) {
-        if(!p->isThruster() || p->stage < as) { continue; }
+        if(!p->canThrust() || p->stage < as) { continue; }   // #1554: an off engine is not quoted
         if(p->isJet()) {
             t += jetThrust(v_air, rho, atm, p->def->jet_fan_thrust,
                            p->jetFuelRate(), p->def->exhaust_velocity,
@@ -3927,7 +3931,10 @@ void Vehicle::applyThrustForce(double h) {
         if(!p->isThruster()) { continue; }
         if(p->def->gimbal_max > 0.0) {
             glm::dvec3 lat(0.0);
-            if(p->armedThrust != 0.0f) {
+            /* #1554: tvcLat_ is ONE aim shared by every gimballed engine, so a part whose
+               own TVC is off (or broken) has to decline it here: lat stays 0 and gimbalStep
+               walks the nozzle back to neutral at this part's gimbal_rate, not a hard snap. */
+            if(p->armedThrust != 0.0f && p->canVector()) {
                 lat = tvcLat_;
                 const double l = glm::length(lat);
                 if(l > p->def->gimbal_max) { lat *= p->def->gimbal_max / l; }
@@ -7999,7 +8006,9 @@ double Vehicle::ceilingSum(const glm::dvec3 *want) {
     if(want != nullptr) { frameS(sPos, sRot); }
     double t = 0;
     for(Part *p : parts) {
-        if(!p->isThruster() || p->stage < as) { continue; }
+        /* canThrust (#1554): a switched-off or broken engine is not available thrust,
+           so a burn plan cannot promise accel the hull is no longer willing to make. */
+        if(!p->canThrust() || p->stage < as) { continue; }
         double share = 1.0;
         if(want != nullptr) {
             /* Share of the ceiling the mount can bring along `want`. Measured from the
@@ -8010,11 +8019,10 @@ double Vehicle::ceilingSum(const glm::dvec3 *want) {
                AttitudeAuthority::tvcTorqueAvailable / availableTurnTorque: both budget
                the same gimbal lever; pricing the cone is #419's work. */
             const double off = acosUnit(glm::dot(sRot * p->localRot[2], *want));
-            /* #768: with the TVC door shut the nozzle cannot swing toward the ask, so
-               the cone this credits collapses to the mount's own aim. A plan that sized
-               a burn on a gimballed aim the player has declined over-promises the same
-               way a wheels-off hull would over-promise a turn. */
-            const double cone = tvc_enabled ? p->def->gimbal_max : 0.0;
+            /* #768: with the TVC door shut the nozzle cannot swing toward the ask, so the
+               cone collapses to the mount's own aim -- a plan cannot size a burn on reach the
+               player declined. #1554: this part's own switch collapses it the same way. */
+            const double cone = (tvc_enabled && p->canVector()) ? p->def->gimbal_max : 0.0;
             share = std::cos(std::max(0.0, off - cone));
         }
         t += share * partThrustCeiling(p, rho, atm);
@@ -8051,7 +8059,9 @@ bool Vehicle::canBurn() {
     bool want[(int)ResourceType::Num];
     double total[(int)ResourceType::Num];
     for(Part *p : parts) {
-        if(!p->isThruster() || p->stage < as) { continue; }
+        /* canThrust (#1554): an engine the player switched off never drains, so it
+           must not hold a stage's press hostage behind tanks only it would drink. */
+        if(!p->canThrust() || p->stage < as) { continue; }
         for(int r = 0; r < (int)ResourceType::Num; r++) {
             want[r] = p->def->propellant_rate[r] > 0.0;
         }
@@ -8086,7 +8096,9 @@ bool Vehicle::stageIsDue() {
     dueReach_.clear();   // a member, not a local: this runs every tick (#1131)
     bool burn[(int)ResourceType::Num] = {false};
     for(Part *p : parts) {
-        if(!p->isThruster() || p->stage < as) { continue; }
+        /* canThrust (#1554): a switched-off engine never drains, so the tanks it would
+           drink from must not hold this stage's press waiting for a burn that is not coming. */
+        if(!p->canThrust() || p->stage < as) { continue; }
         for(int r = 0; r < (int)ResourceType::Num; r++) {
             if(p->def->propellant_rate[r] > 0.0) { burn[r] = true; }
         }
@@ -8166,7 +8178,10 @@ void Vehicle::ApplyThrust(double step) {
        budget itself is the known limitation noted in vehicle.h). */
     double dvMass = dv_log_enabled ? getMass() : 0.0;
     for(Part *p : parts) {
-        if(!p->isThruster()) { continue; }
+        /* canThrust, not isThruster (#1554): a switched-off or broken engine neither
+           lights nor asks for propellant, and it is the only place an engine's PUSH is
+           decided -- armedThrust, the drain, --dv-log and the plume all follow it. */
+        if(!p->canThrust()) { continue; }
         if(p->stage < as) { continue; } /* not ignited yet */
         if(p->isJet()) {
             /* Air-breathing: ONE call answers the push and the drain (drag.h jetEngine).
@@ -8405,7 +8420,9 @@ Vehicle::AttitudeAuthority Vehicle::attitudeAuthorityRows(bool switchesApply) {
            The loader refuses such a part (shipdef.cpp); asserted here so the TVC door
            cannot skip the check on a hull whose nozzles are shut. */
         assert(p->def->gimbal_max <= std::numbers::pi_v<double> * 0.5);
-        if(switchesApply && !tvc_enabled) {
+        /* #1554: the part's own TVC switch joins #768's ship-wide half of this door, and
+           a broken engine has nothing to vector. hasGimbals above stays structural. */
+        if(switchesApply && !(tvc_enabled && p->canVector())) {
             /* #768's door: the TVC half of the mixer is sized by the figures below, so
                leaving them at 0 is what closes it -- tvcSplit takes 0 N m and the
                nozzles recentre rather than stick. The second reader is ceilingSum(),
