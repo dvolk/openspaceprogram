@@ -47,10 +47,11 @@ HDR = re.compile(r'\[ttrn\] v1 body="(?P<name>[^"]+)" r=(?P<r>[-\d.e+]+) md=(?P<
                  r'(?: ovr="(?P<ovr>[^"]*)")?')
 SAMP = re.compile(r'\[ttrn\] S (\d+) (\d+) (.+)$')
 
-# Decades the eye reads, [m]. The top band closes the sum: it is "the whole body",
-# which for a Flat-sea world is where the sea clamp's steps live.
+# Decades to bill, [m]. Bands are dashed when the dump cannot cover them, so the
+# printed shares do NOT sum to 100 -- the un-printed remainder is the part of the
+# spectrum this window cannot see, which is the honest reading.
 BANDS = [(0, 100), (100, 1e3), (1e3, 1e4), (1e4, 1e5), (1e5, 1e6), (1e6, 1e12)]
-GRID_CELLS = 48          # kGridVerts - 1: cells per patch edge
+GRID_CELLS = 48          # kGridVerts - 1; the one constant lod_ask cannot read
 ALT = [10.0, 100.0, 1e3, 5e3, 2e4]   # camera distance above the ground [m]
 # Altitudes to ask "what can a pilot see from here" at, [m] above the ground, and the
 # view span a feature must cover to count as texture rather than scenery.
@@ -340,12 +341,15 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
     reclen = hdr["n"] * step_m     # one cut's length: nothing longer fits inside it
     nall = stack.shape[0] * stack.shape[1]   # p sums the cuts, so energy divides by all
     # terrainHeight answers float metres: the field can only take q-sized steps, and a
-    # band rms under one step is that staircase, not ground. Earth's whole corpus is 80
-    # distinct heights on a 0.5 m ladder (q at 6.37e6 m).
+    # band rms under one step is that staircase, not ground. Earth's 240k-sample corpus
+    # is 67 distinct heights on a 0.5 m ladder (q at 6.37e6 m).
     q = hdr.get("q", 0.0)
     lev = len(np.unique(full))
+    bench = "fine=" in (hdr.get("ovr") or "")
     print(f"   float quantum q={q:.3g} m   distinct heights in this dump: {lev}"
-          f"   (q ladder: {(full.max() - full.min()) / max(q, 1e-9):.0f} steps)")
+          f"   (q ladder: {(full.max() - full.min()) / max(q, 1e-9):.0f} steps)"
+          + ("   [fine= is added in double: this dump is OFF the float ladder]"
+             if bench else ""))
     print(f"   spectrum knee (30 dB down): {knee_db(wl, p):.0f} m"
           f"   (cut length {reclen:.0f} m, resolves {2 * step_m:.1f}..{reclen:.0f} m)")
     print("   variance by wavelength band [m], whole slice:   share    rms")
@@ -377,12 +381,27 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
             cell_m = hdr["cm"]      # md is the deepest patch that exists
         lam_min = 2.0 * cell_m
         bmesh = band_rms(float(p[(wl >= max(lo, lam_min)) & (wl < hi)].sum()), nall)
-        cap = f"  [md cap: cell {cell_m:.2f} m carries lambda >= {lam_min:.1f} m]" if capped \
-              else ""
+        # Midpoint subdivision on a sphere leaves children unequal: at one depth, patch
+        # widths average 1.08-1.22x the nominal cell with a 238% spread by depth 10. A
+        # band thinner than that spread is a knife edge, so show the bracket instead.
+        soft = False
+        if capped:
+            lo2 = band_rms(float(p[(wl >= max(lo, lam_min / 1.25)) & (wl < hi)].sum()),
+                           nall)
+            hi2 = band_rms(float(p[(wl >= max(lo, lam_min * 1.25)) & (wl < hi)].sum()),
+                           nall)
+            if lo2 - hi2 > 0.3 * max(lo2, bmesh):
+                soft = True
+                cap = (f"  [md cap: band {lam_min:.1f}..{hi:.1f} m is thinner than the "
+                       f"patch-width spread -> {hi2:.2f}..{lo2:.2f}]")
+            else:
+                cap = f"  [md cap: cell {cell_m:.2f} m carries lambda >= {lam_min:.1f} m]"
+        else:
+            cap = ""
         if b < q:   # under one float step: the reading is the ladder, not the ground
             cap += "  [under float quantum: no signal]"
         print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {bmesh:10.2f} m"
-              f"   {verdict(bmesh)}{cap}")
+              f"   {'soft' if soft else verdict(bmesh)}{cap}")
         rows.append((alt, lo, hi, b, bmesh))
     if hdr["sea"]:
         share = 100.0 * float((full <= 1e-3).mean())
@@ -402,17 +421,26 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
     for j, d in enumerate(hdr["depths"]):
         cell_m = hdr["cm"] * float(1 << (int(hdr["md"]) - d))   # from the dump, not a copy
         loss = float((stack[:, :, 0] - stack[:, :, 1 + j]).std())
-        res = 100.0 * p[wl >= 2.0 * cell_m].sum() / p.sum()
-        print(f"     d={d:<3d} {cell_m:>13.2f} {loss:>9.2f} m ({100 * loss / max(1e-9, relief):5.2f}%)"
-              f" {res:9.3f}%")
+        # terrainFbmOctaves renormalizes by the octaves that SURVIVE the fade, so a
+        # band-limited column is re-loudened: a "loss" over 100% is that, not a signal.
+        lp = f"{loss:9.2f} m ({100 * loss / max(1e-9, relief):5.2f}%)" \
+            if loss <= relief * 1.02 else "        -   (>100%: the fade renormalizes)"
+        # Nothing above window/2 exists in this record, so a cell that coarse is
+        # unmeasurable here rather than carrying nothing.
+        res = (f"{100.0 * p[wl >= 2.0 * cell_m].sum() / p.sum():9.3f}%"
+               if 2.0 * cell_m < 0.9 * reclen else "        -   (window)")
+        print(f"     d={d:<3d} {cell_m:>13.2f} {lp} {res}")
 
     print(f"   camera asks (fov {fov_deg:.0f}, {viewport_h} px tall, budget {px_budget} "
           f"px/patch):")
     for dist in ALT:
         d, cell_m = lod_ask(r, hdr["cm"], int(hdr["md"]), dist, px_budget, viewport_h,
                             fov_deg)
-        cap = "" if d <= hdr["md"] else f"   capped at md={hdr['md']:.0f}"
-        print(f"     at {dist:>8.0f} m  -> depth {d:<3d} cell {cell_m:>9.2f} m{cap}")
+        if d > hdr["md"]:   # same clamp the pilot table uses: past md nothing exists
+            print(f"     at {dist:>8.0f} m  -> asks depth {d:<3d}, tree stops at md="
+                  f"{hdr['md']:.0f}: cell {hdr['cm']:>9.2f} m")
+            continue
+        print(f"     at {dist:>8.0f} m  -> depth {d:<3d} cell {cell_m:>9.2f} m")
 
     return {"name": hdr["name"], "ovr": hdr["ovr"] or "(authored)",
             "mode": hdr["mode"], "step": step_m, "knee": knee_db(wl, p),
@@ -457,8 +485,16 @@ def main():
     for path in a.dumps:
         hdr, stack, holes, dropped, bad_cuts = read_dump(path)
         if hdr is None or stack is None or len(stack) == 0:
-            print(f"{path}: no usable [ttrn] rows -- not a transect dump, or every cut "
-                  f"was too holey?", file=sys.stderr)
+            # Two different failures, and blaming the wrong one wastes the next hour.
+            with open(path, errors="replace") as f:
+                seen = next((ln.rstrip() for ln in f if "[ttrn] v1" in ln), None)
+            if seen is None:
+                why = "no [ttrn] v1 header: not a --terrain-transect dump?"
+            elif stack is None or len(stack) == 0:
+                why = "header read, but every cut was >5% holey (truncated pipe?)"
+            else:
+                why = "header fields this version does not recognize (older dump?)"
+            print(f"{path}: {why}", file=sys.stderr)
             unread += 1
             continue
         rec = report(hdr, stack, holes, dropped, bad_cuts, a.viewport_h, a.fov,

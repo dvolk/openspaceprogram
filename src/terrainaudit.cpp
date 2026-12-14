@@ -74,6 +74,23 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
             bad = true;
             continue;
         }
+        /* Range-check before the int cast and before anything is dropped: a value
+           that silently misses its `> 0` gate or overflows the cast leaves a dump
+           whose rows are the authored policy while the header claims otherwise. */
+        const bool integr = key == "oct" || key == "fineoct" || key == "sites";
+        if(integr && !(num >= 1.0 && num <= 2.0e6)) {
+            printf("[ttrn] bad override '%s': %s must be a positive whole number\n",
+                   part[k].c_str(), key.c_str());
+            bad = true;
+            continue;
+        }
+        if(!integr && !(num > 0.0)) {
+            printf("[ttrn] bad override '%s': %s must be > 0 (0 means \"do not apply\", "
+                   "and a dump must state what WAS applied)\n", part[k].c_str(),
+                   key.c_str());
+            bad = true;
+            continue;
+        }
         if(key == "oct") { o.oct = (int)num; }
         else if(key == "amp") { o.amp = (float)num; }
         else if(key == "freq") { o.freq = (float)num; }
@@ -91,8 +108,19 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
             continue;
         }
         o.any = true;
+        /* Label the APPLIED value, not the typed text: `fineoct=1e12` used to print
+           itself as asked while the clamp applied 8. */
+        const double got = key == "oct" ? (double)o.oct
+                         : key == "fineoct" ? (double)o.fineoct
+                         : key == "sites" ? (double)o.sites
+                         : key == "amp" ? o.amp : key == "freq" ? o.freq
+                         : key == "pers" ? o.pers : key == "det" ? o.det
+                         : key == "fine" ? o.fine : key == "finep" ? o.finep
+                         : key == "len" ? o.len : (double)o.step;
+        char applied[48];
+        std::snprintf(applied, sizeof applied, "%s=%g", key.c_str(), got);
         if(!o.label.empty()) { o.label += ","; }
-        o.label += key + "=" + val;
+        o.label += applied;
     }
     return o;
 }
@@ -209,13 +237,33 @@ int runTerrainTransect(System &sys, const std::string &spec) {
             cuts.push_back({ kTransectPlane[c][0], kTransectPlane[c][1] });
         }
     }
+    const int foct = tp.surface.octaves;
+    const int fk = ovr.fineoct > 0 ? std::min(ovr.fineoct, 8) : 4;
     assert(!cuts.empty() && nsamp > 0);
+    if((double)cuts.size() * (double)nsamp > 4.0e6) {   // arc mode too, not just span
+        printf("[ttrn] %zu rows: raise step= or lower SAMPLES/len= -- this is a "
+               "measurement, not a dump of the body\n", cuts.size() * (size_t)nsamp);
+        return 1;
+    }
+    /* A fine band the record cannot sample would alias into every band the analyzer
+       reads, and nothing there dashes for that: refuse and name both numbers. */
+    if(ovr.fine > 0.0f) {
+        const double lam_min_fine = (double)tp.radius
+                                  / ((double)tp.surface.frequency
+                                     * std::ldexp(1.0, foct + fk));
+        if(lam_min_fine < 2.0 * dtheta * (double)tp.radius) {
+            printf("[ttrn] fine band reaches %.3g m but step= resolves only %.3g m: "
+                   "smaller fineoct= or finer step=\n", lam_min_fine,
+                   2.0 * dtheta * (double)tp.radius);
+            return 1;
+        }
+    }
     /* Bill a ladder of depths, not just the leaf: fade_md is past surface.octaves on
        every shipped body, so a loss measured only at md is always zero (#1488). */
     int depths[5], nd = 0;
     for(int d = md; d >= 1 && nd < 5; d -= 2) { depths[nd++] = d; }
     assert(nd > 0);
-    printf("[ttrn] v1 body=\"%s\" r=%.0f md=%d cell_ang=%.4e cell_m=%.3f fade_md=%.2f "
+    printf("[ttrn] v1 body=\"%s\" r=%.0f md=%d cell_ang=%.4e cell_m=%.4g fade_md=%.2f "
            "oct=%d freq=%.3f amp=%.0f pers=%.3f sea=%d mode=%s circles=%d n=%d "
            "dtheta=%.4e step_m=%.4g wrapped=%d q=%.4g depths=",
            b->name.c_str(), tp.radius, md, cell_ang, cell_ang * tp.radius, fade_md,
@@ -236,13 +284,11 @@ int runTerrainTransect(System &sys, const std::string &spec) {
     for(int k = 0; k < nd; k++) {
         fades[k] = terrainDepthFade(depths[k], kGridVerts, tp.surface.frequency);
     }
-    /* One lock per row: the surfmap and mesh workers printf to the same stdout, and a
-       row spliced mid-number parses as a plausible wrong height. */
     /* benchFine prices a fine term BEFORE the generator changes: same octave
        machinery, one range above `octaves`, cut by the same per-depth fade. A
        procedural body has nothing there today (#1566, and det= is heightmap-only). */
-    const int foct = tp.surface.octaves;
-    const int fk = ovr.fineoct > 0 ? std::min(ovr.fineoct, 8) : 4;
+    /* One lock per row: the surfmap and mesh workers printf to the same stdout, and a
+       row spliced mid-number parses as a plausible wrong height. */
     flockfile(stdout);
     for(int c = 0; c < (int)cuts.size(); c++) {
         const glm::vec3 &u = cuts[c].first;
@@ -265,10 +311,10 @@ int runTerrainTransect(System &sys, const std::string &spec) {
                                   nq, foct, foct + fk, fp, cut) : 0.0;
                 }
             }
-            printf("[ttrn] S %d %d %.3f", c, i,
+            printf("[ttrn] S %d %d %.6g", c, i,
                    (double)terrainHeight(d, tp) - datum + add);
             for(int k = 0; k < nd; k++) {
-                printf(" %.3f", (double)terrainHeightFade(d, tp, fades[k]) - datum
+                printf(" %.6g", (double)terrainHeightFade(d, tp, fades[k]) - datum
                        + addf[k]);
             }
             printf("\n");
