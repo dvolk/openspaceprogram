@@ -216,9 +216,9 @@ const WinDef kWins[W_Count] = {
     },
     [W_NewGame] = {
         .name = "New Game", .label = "New Game",
-        // Docked right so it does not stack; capToWorkArea keeps a huge DPI on-screen.
-        // 480 tall since #1553: two impact rows pushed "Start" out of a 380 sheet, and a
-        // clipped button is one a scripted click -- or a player -- cannot reach.
+        /* Docked right so it does not stack; capToWorkArea keeps a huge DPI on-screen.
+           480 tall since #1553's impact rows walked "Start" out of the 380 seed, and a
+           ~470 px viewport still loses it: a docked window does not scroll. #1560. */
         .opts = { .slot = ui::Slot::Center, .right_of = "Title Menu",
                   .initial_size = ImVec2(400.0f, 480.0f),
                   .size_cb = &capToWorkArea,
