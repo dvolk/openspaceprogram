@@ -4411,13 +4411,15 @@ def rerun_reds_serially(results, case_files):
             unchecked.append(r[1])
             continue
         again = run_one(path)
+        # The cap is about game boots, so pay in wall time: a re-run that raised before the
+        # game started is free, one that ran and only THEN raised is not (#1539).
+        if again[5] > 0.0:
+            paid += 1
         if runner_error(again[3]):
             broken.append(r[1])
         elif verdict_state(again[2], again[6]) != "fail":
-            paid += 1
             green.append(r[1])
         else:
-            paid += 1
             red.append(r[1])
     return green, red, unchecked, broken
 

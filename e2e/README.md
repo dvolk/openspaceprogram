@@ -46,9 +46,13 @@ A case the runner itself could not grade -- the file did not parse, or the runne
 raised -- prints `RUNNER ERROR` instead of `FAIL`, and `summary.json` counts it
 under `runner_errors` rather than `failed`, so a sweep's red count means "the
 game said no that many times". Its diag names the frame that raised and, for an
-`OSError`, the path it was denied. Those cases join the serial re-run without
-eating the 12-cap: one that raises again costs nothing, and `--jobs 1` is the
-only place that family has ever reproduced (#1539).
+`OSError`, the path it was denied. Those cases join the serial re-run, and the
+cap counts game boots: a re-run that raises before the game starts is free and
+eats none of the 12, while one that boots and then raises pays for it. Alone is
+the only place that family has ever reproduced (#1539). `history.csv` keeps its
+12 columns and its `failed` there does include the drops -- a sweep that lost
+cases is not a clean run -- so read the split, and `runner_errors`, from
+`summary.json`.
 
 ## The e2e world (#1542)
 

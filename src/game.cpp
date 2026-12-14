@@ -2839,9 +2839,8 @@ static void reobserveEndOfFlight(Vehicle *v, double time) {
     v->flog.observe(time, v->m_parent ? v->m_parent->name : "");
 }
 
-/* The steps both endings ran as copies (#1558). One place: the copies have to move together,
-   and by the time #1553 landed they already disagreed about what they counted -- the loss
-   path summed `carried` after emptying the pockets, so it could only ever print 0. */
+/* The steps both endings ran as copies (#1558). One place: the copies had to move together on
+   every change, and nothing but a bed was watching whether they did. */
 Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
     fs.shipName = v->displayName();
     fs.log = v->flog;
@@ -2860,6 +2859,12 @@ Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScienc
         if(!bankScience) { suit->experiments.clear(); }
     }
     if(bankScience) {
+        /* A recovery REUSES Game::flightSummary, and a loss writes `lost` into that same
+           struct: slam a hull, fly the next one home, and the window reads "Ship lost!". */
+        fs.lost = false;
+        fs.lost_speed = 0.0;
+        fs.lostExperiments = 0;
+        fs.lostCrew = 0;
         std::map<std::string, double> bodyMult;
         for(TerrainBody *b : sys.bodies) { bodyMult[b->name] = b->science_mult; }
         const RecoverSummary rec = recoverMany(science, findings, bodyMult, time);
@@ -2873,9 +2878,13 @@ Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScienc
     /* The crew come home: suits peel off to the launch pad before the ship dies (part.h: a
        kerbal is a Part at one place). `afoot` rather than `home`: this function dereferences
        Game::home, and a local of the same name invites the wrong guess (#291). */
+    int carried = 0;
     for(Part *suit : afoot) {
         Part *cap = suit->container;
         if(cap != nullptr) { cap->removeSeat(suit); }
+        // Counted AFTER the clear above and before returnCrew may delete the suit: this is
+        // what the crew actually walk home with, so a wreck's 0 is a fact the bed can break.
+        carried += (int)suit->experiments.size();
         // returnCrew unowns the suit and whatever its pockets hold.
         returnCrew(sys, suit);
     }
@@ -2886,6 +2895,7 @@ Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScienc
     syncShipFocus();
     EndingTally t;
     t.crewHome = (int)afoot.size();
+    t.carried = carried;
     t.findings = std::move(findings);
     return t;
 }
@@ -2966,9 +2976,10 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     fs.lostCrew = t.crewHome;
 
     if(t.crewHome > 0) {
-        // Always 0: endFlight emptied the pockets first, so a wreck cannot farm science.
-        printf("[lost] %d crew returned to the roster from '%s' carrying 0 finding(s)\n",
-               t.crewHome, name.c_str());
+        // `carried` is 0 for a wreck because endFlight empties the pockets -- if that clear
+        // ever goes missing, this row says 1 and #1553-e goes red with it.
+        printf("[lost] %d crew returned to the roster from '%s' carrying %d finding(s)\n",
+               t.crewHome, name.c_str(), t.carried);
     }
     printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d "
            "active=%d\n",

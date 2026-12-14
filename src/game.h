@@ -1020,11 +1020,12 @@ struct Game {
     };
     FlightSummary flightSummary;
 
-    /* What an ending leaves behind (#1558): the seats that walked home and everything that
-       was aboard, which a recovery banks and a wreck prints. A wreck's crew carry nothing --
-       endFlight empties their pockets first. */
+    /* What an ending leaves behind (#1558): the seats that walked home, what their pockets
+       held at the moment the hull died, and everything that was aboard -- which a recovery
+       banks and a wreck prints. A wreck's crew come home empty-handed. */
     struct EndingTally {
         int crewHome = 0;
+        int carried = 0;
         std::vector<Experiment> findings;
     };
 
