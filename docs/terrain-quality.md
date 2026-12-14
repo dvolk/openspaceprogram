@@ -10,19 +10,29 @@ with a table, not a vibe.
 Companion: docs/terrain.md owns what the system *is* (patch tree, datums,
 collision, sea). This doc owns how to *judge* it. Neither is a spec.
 
+Every number below is re-derivable from the commit it cites. When a number is
+retracted, the retraction stays here — a doc that silently rewrites itself is
+how the same wrong theory gets re-proposed a month later.
+
 ## 1 · The instruments
 
 | Instrument | Answers | Never answers |
 |---|---|---|
-| `./osp --no-paint --terrain-audit` | every body's geometry budget: leaf depth, the cell that depth bakes, authored relief vs that cell, a heightmap's texel pitch vs that cell, the leaf count the quadtree claims, the depth-by-depth fade ladder | what a given camera actually builds (`--terrain-log`), whether the async builder keeps up |
+| `./osp --no-paint --terrain-audit` | every body's geometry budget: leaf depth, the cell that depth bakes, authored relief vs that cell, a heightmap's texel pitch vs that cell, the depth-by-depth fade ladder | what a given camera actually builds (`--terrain-log`), whether the async builder keeps up |
 | `./osp --no-paint --terrain-transect "NAME[,CIRCLES][,SAMPLES]"` | the height signal along great circles: what a world carries at all | the metre scale on a big body — a 16384-sample circle steps ~230 m on Kerbin, so the sub-460 m bands dash |
 | `--terrain-transect "NAME,len=SPAN,step=STEP,sites=N"` | the same field along short fine cuts at fixed sites: what a pilot's eye reads | the whole-body picture (a 20 km cut cannot hold a 100 km wavelength) |
-| `utils/terrain_audit.py DUMP...` | the reading: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts |
+| `utils/terrain_audit.py DUMP...` | the reading of a **transect** dump: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts. It does not parse `--terrain-audit` rows — read those with grep/awk |
+
+`leaves=` and `verts_md=` in an audit row are closed forms (`6·4^(md-1)` and
+that times 49²), not a count the quadtree kept — they ignore skirts, which make
+a real patch 51², and they bill *potential* leaves, not the handful a camera
+builds. `--terrain-log` bills what actually exists.
 
 The transect takes policy overrides for one dump only —
 `,oct=N|amp=m|freq=f|pers=p|det=m` — so a generator A/B costs one run instead of
 a JSON edit, and the header prints what it applied. A dump that hides its own
-policy is worse than no dump.
+policy is worse than no dump. Junk in a count or an override is refused, not
+`atoi`'d: `oct=12abc` used to apply 12 while the header claimed otherwise.
 
 ```
 SDL_VIDEODRIVER=offscreen ./osp --no-paint --terrain-transect "Kerbin,len=20000,step=0.5,sites=6" > tmp/taudit/span_Kerbin.txt
@@ -32,100 +42,171 @@ python3 utils/terrain_audit.py tmp/taudit/span_Kerbin.txt tmp/taudit/pers_Kerbin
 
 ## 2 · What the numbers mean, and how they were pinned
 
-`band rms = sqrt(2 · band energy / samples)`. Pinned by test, not by algebra:
-white noise of std 3.0 and a 10 m sine both answer exactly right (the factor 2
-is the one-sided rfft; `samples` is cuts × samples-per-cut because the analyzer
-SUMS periodograms across cuts), and a real Kerbin span agrees with an FFT
-band-pass filter to the last digit — 2.156 / 6.717 / 21.339 / 68.374 m for the
-1.7-17.6 / 17.5-176 / 175-1763 / 1763-17633 m bands.
+Four of these were wrong in the first version of this doc. Each entry says what
+the wrong version claimed, because that is the part that is easy to re-introduce.
 
-A band only **partly** inside a dump's window dashes instead of reporting a
-small number. Both ends: below the dump's Nyquist, and above its own cut
-length. The analyzer's first version summed the partial bands and printed
-`0.00%`, which read as "the generator puts nothing at 100 m-1 km" when the
-truth was "we did not look there". That wrong reading is why this sentence
-exists.
+**band rms** = `sqrt(2 · band energy / samples)`. Pinned by test, not by
+algebra: white noise of std 3.0 and a 10 m sine both answer exactly right (the
+factor 2 is the one-sided rfft; `samples` is cuts × samples-per-cut because the
+analyzer SUMS periodograms across cuts), and a real Kerbin span agrees with an
+FFT band-pass filter to the last digit — 2.156 / 6.717 / 21.339 / 68.374 m for
+the 1.7-17.6 / 17.5-176 / 175-1763 / 1763-17633 m bands.
 
-`H`, the spectral slope, is `rms(λ) ∝ λ^H`, fitted on the PSD over the decades
-the dump can hold (≥1 decade required, log-binned so one dense decade cannot
-outvote another). It is the one figure that compares a 13 km asteroid with a
-6371 km world, because it says how relief *splits between scales*, which is
-what survives a radius change. H=1 is power ∝ f^-2. The octave policy bills
-`log2(1/persistence)`; real relief is self-affine nearer 0.6-0.8.
+**A partly-covered band dashes; it never prints a small number.** Both ends:
+below the dump's Nyquist, and longer than the dump's own cut. The first version
+summed the partial bands and printed `0.00%`, which read as "the generator puts
+nothing at 100 m-1 km" when the truth was "we did not look there".
+
+**H, the spectral slope**, is `rms(λ) ∝ λ^H`, log-binned so one dense decade
+cannot outvote another. *For a 1-D profile of a self-affine surface the PSD per
+linear bin goes as f^-(2H+1), so `H = (slope - 1) / 2`.* The first version
+divided the slope by 2, which put **+0.5 on every H ever quoted from it** —
+including the corpus table below as it stood in `4fb05279`. Recovered exactly on
+synthetic fBm: true 0.2 / 0.5 / 0.8 answer 0.20 / 0.50 / 0.78.
+
+H **is only defined for the window it was fitted over**, and the window is
+printed with it. Same body, same step, wider cut (Mun, 0.5 m steps):
+
+| cut length | decades | H |
+|---|---|---|
+| 500 m | 2.4 | 0.45 |
+| 2 km | 3.0 | 0.48 |
+| 20 km | 4.0 | 0.50 |
+| 200 km | 5.0 | 0.75 |
+
+0.45-0.50 is the stable reading; 0.75 is the fit reaching the spectrum's own
+turnover. A great-circle dump is worse still: its step is hundreds of metres, so
+it spans 153 m..1257 km on Mun and straddles the 3.9 km knee, answering
+**H = 0.92** where the fine span says 0.50 (Kerbin: 1.06 vs 0.49). Those two
+numbers are not comparable, and the wide one is not the body's slope. **In an
+A/B, hold `len=`, `step=` and `sites=` identical or the table is measuring the
+window.**
+
+**q, the float quantum.** `terrainHeight()` returns `radius + relief` as a
+float, so a body's ground can only sit on ULP(radius) steps — 0.0625 m on
+Kerbin, **0.5 m on Earth**. Earth's whole 240 000-sample corpus is **67 distinct
+heights**, every one a multiple of 0.5 m. A band rms under one step is that
+ladder, not ground, and the pilot table tags it `[under float quantum: no
+signal]` (#1567). The rendered verts are already anchor-relative, so this is a
+property of the scalar query, not of the mesh.
+
+**per-cut rms.** Cuts land where `siteDirs` puts them, so one body does not have
+one relief: Kerbin reads 310 / 353 / 737 / 568 m across 4 / 6 / 8 / 16 site
+counts, and its "bumps at 100 m" swings 1.35..2.97 m, while **H stays 0.49 in
+every one**. Trust H, the band *shares*, and the field-vs-mesh agreement between
+runs. Read relief and the pilot columns as sample-local, and quote the site
+count next to them.
 
 ## 3 · Baseline, shipped corpus, 2026-12-14
 
-Budget (from `--terrain-audit`, both systems: 92 bodies in
-`res/systems/solar_system.json`, 19 in the default KSP-style one):
+Budget (from `--terrain-audit`; 19 bodies in the default KSP-style system, 92 in
+`res/systems/solar_system.json`):
 
 | body | r [m] | amp | md | cell at md [m] | amp/cell | fade at md | octaves |
 |---|---|---|---|---|---|---|---|
-| 2008 WA14 | 38 | 6 | 8 | 0.008 | 749 | 10.3 | 9 |
-| Gilly | 13 000 | 400 | 8 | 2.60 | 154 | 10.3 | 9 |
-| Mun | 200 000 | 2500 | 12 | 2.50 | 998 | 14.0 | 9 |
-| Kerbin | 600 000 | 5000 | 12 | 7.51 | 666 | 14.2 | 9 |
-| Eve | 700 000 | 5000 | 12 | 8.77 | 570 | 14.2 | 9 |
-| Earth (heightmap) | 6 371 000 | 8000 | 12 | 79.78 | 100 | 14.3 | 9 |
+| 2008 WA14 | 38 | 6 | 8 | 0.008 | 749 | 10.29 | 9 |
+| Gilly | 13 000 | 400 | 8 | 2.60 | 154 | 10.29 | 9 |
+| Pol | 44 000 | 600 | 10 | 2.20 | 272 | 12.29 | 9 |
+| Bop | 65 000 | 800 | 11 | 1.63 | 491 | 13.29 | 9 |
+| Mun | 200 000 | 2500 | 12 | 2.50 | 998 | 14.02 | 9 |
+| Moho | 250 000 | 800 | 12 | 3.13 | 256 | 14.29 | 9 |
+| Duna | 320 000 | 2500 | 12 | 4.01 | 624 | 14.29 | 9 |
+| Kerbin | 600 000 | 5000 | 12 | 7.51 | 666 | 14.15 | 9 |
+| Eve | 700 000 | 5000 | 12 | 8.77 | 570 | 14.15 | 9 |
+| Earth (heightmap) | 6 371 000 | 8000 | 12 | 79.78 | 100 | 14.29 | 9 |
 
 `md = 14 + round(log2(R / 600 km))` clamped to [8,12] (the skirt breaks
-numerically at depth ≥13), so leaf depth tracks radius and nothing else. The
-fade at leaf depth is 14-16 against 9 authored octaves: **the band-limit law
-never engages at the depth the tree actually reaches.** Potential leaves are
-2.517e7 at md=12 (6.04e10 vertices) and 9.83e4 at md=8.
+numerically at depth ≥13), so leaf depth tracks radius and nothing else. **The
+fade at leaf depth reads 10.3-14.3 octaves against 9 authored: the band-limit
+law never engages at the depth the tree actually reaches.** (An earlier draft of
+this table said "14-16", which was true of nothing measured.)
 
-What a pilot can see — rms height in the band spanning 1..10 degrees of view,
-20 km cuts at fixed sites, `field` vs `what the mesh at that altitude renders`:
+Measured signal — 6 cuts × 20 km at 0.5 m steps (`len=20000,step=0.5,sites=6`)
+at fixed sites, so one window and one step for every row:
 
-| body | relief rms | at 10 m | at 100 m | at 1 km | at 10 km | at 100 km | H (billed) |
-|---|---|---|---|---|---|---|---|
-| Kerbin | 818 m | 1.37 | 4.91 | 15.3 | 48.0 | 124 | 0.99 (0.74) |
-| Mun | 337 m | 0.89 | 3.20 | 9.98 | 32.6 | 123 | 1.01 (0.51) |
-| Moho | 120 m | 0.36 | 1.31 | 4.07 | 12.8 | 35.9 | 0.99 (1.00) |
-| Duna | 150 m | 0.36 | 1.29 | 4.01 | 12.6 | 33.5 | 0.99 (1.00) |
-| Eve | 1118 m | 0.31 | 1.11 | 3.45 | 10.8 | 43.2 | 0.99 (0.74) |
-| Pol | 142 m | 0.67 | 2.04 | 6.39 | 20.8 | — | 0.99 (1.00) |
-| Bop | 108 m | 0.75 | 2.31 | 7.28 | 23.5 | — | 0.99 (1.00) |
-| Gilly | 91 m | 0.17 | 0.62 | 2.01 | 12.9 | 72.7 | 1.13 (1.00) |
-| Earth | 123 m | 0.02 | 0.07 | 0.23 | 0.73 | 1.90 | 0.99 (1.00) |
+| body | relief rms [m] | per-cut range [m] | knee [m] | H (billed) | q [m] | distinct heights |
+|---|---|---|---|---|---|---|
+| Kerbin | 353 | 17..165 | 1053 | **0.49** (0.74) | 0.063 | 18 176 |
+| Mun | 447 | 51..384 | 1053 | **0.50** (0.51) | 0.016 | 78 174 |
+| Moho | 88 | 3.2..74 | 952 | **0.49** (1.00) | 0.016 | 19 547 |
+| Duna | 345 | 15..302 | 833 | **0.49** (1.00) | 0.031 | 42 058 |
+| Eve | 1473 | 31..252 | 1176 | **0.49** (0.74) | 0.063 | 26 082 |
+| Gilly | 84 | 42..125 | 952 | **0.74** (1.00) | 0.001 | 132 492 |
+| Pol | 142 | 17..179 | 1250 | **0.50** (1.00) | 0.004 | 78 373 |
+| Bop | 195 | 24..252 | 1333 | **0.49** (1.00) | 0.004 | 93 991 |
+| Earth | 107 | 0..9.5 | 645 | **0.48** (1.00) | **0.5** | **67** |
+| 2008 WA14 | 1.1 | 1.0..1.3 | 2 | 0.75 (1.00) | 4e-6 | 5 692 |
 
-`field` and `mesh renders` agree to within a percent everywhere the camera is
-capped (`md`), because the mesh at that depth carries everything the field has
-above it; the loss column against full detail is 0.00 m at md, 0.4% at d=6,
-2% at d=4.
+The (H) pair is measured then policy-billed. Note the columns that *do* separate
+the bodies: relief, knee, and the small-body rows (Gilly 0.74, WA14's 2 m knee
+against a 200 m cut).
+
+What a pilot can see — rms height in the band spanning 1..10 degrees of view at
+that altitude. `field` is the generator; `mesh renders` is what the patch depth
+that altitude's LOD picks actually carries. Same dumps as above; `—` = the dump
+cannot resolve that band, not "nothing there".
+
+| body | at 100 m | at 1 km | at 10 km | at 100 km |
+|---|---|---|---|---|
+| Mun | 3.62 | 11.29 | 37.00 | 129.14 |
+| Duna | 3.27 | 10.19 | 31.98 | 96.79 |
+| Bop | 1.50 | 4.70 | 15.45 | 50.43 |
+| Eve | 1.62 | 5.04 | 16.15 | 53.53 |
+| Kerbin | 1.35 | 4.20 | 13.26 | 49.13 |
+| Pol | 1.35 | 4.20 | 13.85 | 51.38 |
+| Moho | 0.61 | 1.90 | 5.98 | 17.36 |
+| Gilly | 0.27 | 1.02 | 10.63 | 65.09 |
+| Earth | 0.09 * | 0.27 * | 0.83 | 2.16 |
+| 2008 WA14 | 0.53 | 0.93 | — | — |
+
+\* under that body's float quantum (0.5 m), so it is the ladder, not ground.
+There is no "at 10 m" column: at a 0.5 m dump step that band is partly below
+Nyquist and dashes. The draft table here claimed Kerbin 1.37 m at 10 m; that
+reading was the partial band and is retracted.
+
+`field` and `mesh renders` agree to within a percent everywhere, and the loss
+against full detail is 0.00 m at each body's leaf depth, ~0.4% at d=6, ~2% at
+d=4. (Earlier drafts put the 100 m figures ~3.6× higher — those were the
+pre-fix site set, which happens to be a mountainous sample. Same body, different
+luck: see per-cut rms in §2.)
 
 ## 4 · What the measurements say
 
 1. **The LOD is not what makes the ground look the way it does.** Every shipped
    body resolves ~100% of its own variance at every depth a camera picks, and
-   the band-limit fade never engages at leaf depth. So `--terrain-px` cannot
-   change how terrain looks on these bodies; it only changes cost. Any future
-   claim of the form "the mesh is too coarse" has to name the wavelength, and
-   check it against the cell table above first.
-2. **The spectral slope is the noise basis's, not the authored policy's.** H
-   measures 0.99-1.13 on every procedural body, from a 13 km asteroid to a
-   6.4e6 m world, and it does not move with the knob the comments attribute it
-   to: Mun with persistence 0.25/0.5/0.7/0.9 (billed H 2.00/1.00/0.51/0.15)
-   measures 0.99/0.99/1.01/1.05 while its total relief moves 692→267 m. Even
-   `oct=1` — one simplex octave, mountains fold off entirely — measures
-   H=0.99. So `persistence` scales the macro relief; `octaves` adds macro
-   content; neither shapes the spectrum. The fine end is `glm::simplex`'s own
-   decay. Wanting a different *feel* means wanting spectral shaping the model
-   cannot currently express, not more octaves.
+   the band-limit fade never engages at leaf depth (10.3-14.3 vs 9 authored). So
+   `--terrain-px` cannot change how terrain looks on these bodies; it only
+   changes cost. Any future claim of the form "the mesh is too coarse" has to
+   name a wavelength and check it against the cell table above first. None of
+   the shipped bodies supports one.
+2. **The noise basis sets the slope; no authored knob touches it.** Measured H
+   over a 4-decade window is 0.49-0.50 on every big procedural body, while the
+   policy bills 0.51-1.00 — the model is *flatter* than its own octave policy
+   claims, and the gap is `persistence`'s arithmetic, not the noise. Holding the
+   window fixed (2 km cuts, 0.5 m steps, 6 sites on Mun): persistence
+   0.25 / 0.5 / 0.7 / 0.9 measures H = 0.47 / 0.47 / 0.48 / 0.48 while relief
+   moves 493 → 363 m and the bumps at 100 m move 0.69 → 2.17 m. `oct=1` — one
+   simplex octave, mountain fold off entirely — also measures 0.47. So
+   `persistence` rescales the whole spectrum and `octaves` adds macro content;
+   neither sets the split between scales. Wanting a different *feel* means
+   wanting spectral shaping the model cannot currently express (#1566).
 3. **Earth is the flat one, and the reason is arithmetic.** Its heightmap's
    texel pitch is 14 826 m while its leaf cell is 79.78 m: the mesh samples a
-   bilinear map 186× finer than the data exists, and the fade never band-limits
-   the authored part, so 79 m vertices interpolate a 15 km map. At eye scale a
-   pilot gets 0.07 m of bumpiness at 100 m altitude — nothing. This is the
-   mechanism behind the old "flat at airfield scale" reports, and it is the
-   same number the load-time warning should be quoting.
+   bilinear map 186× finer than the data exists, the fade never band-limits the
+   authored part, and the residual FBM's finest octave is a ~78 km wavelength.
+   Everything the probe can measure on Earth below ~1 km is at or under its 0.5 m
+   float quantum, so the honest statement is: *Earth has no authored relief at
+   eye scale that the game can even represent* (#1567 blocks measuring it).
+   That is the mechanism behind the old "flat at airfield scale" reports, and
+   the load-time warning should quote `hm_oversample`.
 4. **Small bodies spend budget on nothing.** "2008 WA14" (r=38 m) gets md=8 and
-   an 8 mm cell; Gilly gets a 2.6 m cell. Their authored relief is metres to
-   hundreds of metres. Cells 100-1000× finer than the signal is what the radius
-   law, not the signal, asks for.
-5. **Flat-sea worlds have a literally plane sea floor**, which dominates any
-   slice statistic: an Earth great-circle cut is 70% exactly-at-datum. Slice
-   statistics on those bodies must be land-only (the analyzer does this) or they
-   report the shore steps.
+   an 8 mm cell; Gilly a 2.6 m cell. Their authored relief is metres to hundreds
+   of metres, and WA14's spectrum knees at 2 m. Cells 100-1000× finer than the
+   signal is what the radius law asks for, not the signal (#1565).
+5. **Flat-sea worlds have a literally plane sea floor**: 83% of an Earth span
+   and 70% of a great circle sit exactly at the datum. Slice statistics on those
+   bodies must be land-only (the analyzer does this) or they report the shore
+   steps.
 
 ## 5 · From symptom to code path
 
@@ -134,39 +215,44 @@ measurement that decides it, so the argument stops being about impressions.
 
 | Symptom | Measure | If the number says this | Code path |
 |---|---|---|---|
-| "too smooth / no texture" | pilot table at the altitude the player is at | `field` is small (≲0.5 m) | generator: the octave amplitudes and the fold in `terrainRelief`, not the mesh |
-| "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the limiter | leaf depth law `TerrainBody::depthForRadius`, `--terrain-px` |
-| "potato / crinkled" | H, and the pilot rows against the relief rms | H far below the relief scale needs | the noise basis: octave count at fixed amplitude, the `(1-m²)` mountain fold |
-| "hills in the wrong place / wrong size" | band table share per decade | the meso decade (100 m-10 km) carries ≲2% | generator's octave scale spread: `surface.frequency`, per-scale bands (does not exist yet) |
-| "different worlds feel the same" | H plus relief_pct across the corpus | H identical everywhere | it is: see finding 2 |
-| "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | §4 of docs/terrain.md, not this doc |
+| "too smooth / no texture" | pilot table at the altitude the player is at | `field` small and `mesh renders` ≈ `field` | generator. Not `octaves`/`persistence` — those do not move the slope (finding 2); it needs per-scale bands or a filter, #1566 |
+| "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the limiter | leaf depth law `TerrainBody::depthForRadius`, `--terrain-px`. No shipped body shows this gap today |
+| reading is under `q` | audit + `[under float quantum]` tag | it is the ladder | #1567: the float-radius scalar, not the generator |
+| "potato / crinkled" | H and the pilot rows against relief | H above ~0.7 at the altitudes in play (Gilly 0.74) | the noise basis: octave count at fixed amplitude, the `(1-m²)` fold |
+| "hills in the wrong place / wrong size" | band table share per decade | the meso decade (100 m-10 km) carries ≲2% | generator's octave scale spread: `surface.frequency`; per-scale bands (do not exist yet) |
+| "different worlds feel the same" | H across the corpus | H identical (it is: 0.49-0.50) | finding 2, #1566 |
+| "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
-| "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (§6) |
+| "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 
 ## 6 · What this makes cheap that was expensive
 
-- A generator change is now a `k=v` on the command line, not a JSON edit, and
-  two dumps of one body print an A/B table with the pilot columns side by side.
+- A generator change is a `k=v` on the command line, not a JSON edit, and two
+  dumps of one body print an A/B table with the pilot columns side by side.
+  Compare only dumps with the same `len=`/`step=`/`sites=` (§2).
 - A perf claim can be argued before touching code: the fade at leaf depth is
   inert, so the depth ceiling is not carrying its budget. But collision lives
-  only at leaf depth (docs/terrain.md §5, #1355), so *cutting render depth is
-  gated on decoupling collision depth from it* — measure that first.
+  only at leaf depth (docs/terrain.md §5, #1355), so **cutting render depth is
+  gated on decoupling collision depth from it** — measure that first.
 - The corpus is one `--terrain-audit` run, so a new body type is comparable to
   the rest of it for free.
 
 ## 7 · Blind spots of this rig, stated
 
+- **Sampling.** A span is a few fixed lines, not a body. Relief and the pilot
+  columns move ~2× with the site count; H, band shares and the field/mesh
+  agreement do not. Quote `sites=`.
+- **Representation.** Heights are float metres of radius: see `q` in §2. On
+  Earth the rig cannot see below 0.5 m, and neither can the game's scalar
+  queries (#1567).
 - 1-D cuts of a 2-D field: a wavelength crosses a cut at an angle, so the
-  projected spectrum is a slice, not the radial one. Fine for slopes and band
-  shares, wrong for anisotropic features (ridges, craters) — which the model
-  does not author anyway.
-- Heights come out of `terrainHeight` as float metres and are printed at 3 dp;
-  at 6e5 m radius the float quantum is ~0.03 m. Anything claimed below that is
-  the print, not the ground.
-- The probes read the *analytic* field. They do not walk the built mesh, so
-  they cannot see skirt seams, vertex baking error, or what the job system
-  actually managed to build (`--terrain-log` does).
+  projected spectrum is a slice, not the radial one. Fine for slopes and shares,
+  wrong for anisotropic features (ridges, craters) — which the model does not
+  author anyway.
+- The probes read the *analytic* field. They do not walk the built mesh, so they
+  cannot see skirt seams, vertex baking error, or what the job system actually
+  managed to build (`--terrain-log` does).
 - Nothing here measures *appearance*: shading, palette, ambient occlusion, haze.
   A screenshot-diff rig is the missing half and is not built yet.
-- `H` needs at least a resolvable decade; a short span on a tiny body will
-  report nothing rather than a weak slope. That refusal is deliberate.
+- `H` refuses rather than guessing when the window cannot hold a decade. A short
+  span on a tiny body reports nothing. That refusal is deliberate.
