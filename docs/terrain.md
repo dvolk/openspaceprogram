@@ -9,6 +9,8 @@ them (the habits section says how) rather than trusting the text.
 Companion docs: docs/aero.md owns the air half of `surface.atmosphere`
 (density, drag, wind). This doc owns the ground: heights, the patch tree,
 collision, colour, the sea, and the shells that ride on top of them.
+docs/terrain-quality.md owns how to JUDGE the ground — the two probes, the
+analyzer, the corpus baseline, and a symptom-to-code-path rubric.
 
 ## 1 · Where everything lives
 
@@ -452,6 +454,16 @@ the palette ramp reads it.
   launch site and print both answers a wheel's ground law has: `ray=` (the
   collision world), `ana=` (the analytic surface) and `wheel=` what
   `wheel::strutGround` hands a wheel there. Repeatable; see 5's buried-bank table.
+- `--terrain-audit` — bill every body's geometry budget and leave: leaf depth,
+  the cell that depth bakes, authored relief against it, a heightmap's texel
+  pitch against that cell, the depth-by-depth fade ladder. Corpus-level; read
+  with docs/terrain-quality.md.
+- `--terrain-transect "NAME[,CIRCLES][,SAMPLES]"`, or
+  `"NAME,len=SPAN,step=STEP,sites=N"` for short fine cuts at fixed sites — one
+  body's height signal at full detail and as each depth of a ladder bakes it.
+  Takes `,oct=|amp=|freq=|pers=|det=m` to override the height policy for that
+  dump only, which makes a generator A/B one run. Read with
+  `utils/terrain_audit.py`.
 
 ## 11 · Tickets that define the frontier
 
@@ -532,7 +544,8 @@ together, don't fix one in isolation:
 The numbers in this doc (depths, budgets, thresholds, res) came from the code
 as of writing and will drift. To re-derive: run
 `SDL_VIDEODRIVER=offscreen ./osp --timeout 30 --terrain-log --terrain-sync` on
-the body of interest, read the `[terrain]` lines; `make test` for the pinned
+the body of interest, read the `[terrain]` lines; `--terrain-audit` for the
+whole corpus's budget in one leave; `make test` for the pinned
 math literals; the loader's refusal messages for the authored bounds. Where
 this doc and the code disagree, the code wins — and fix the sentence here in
 the same commit that changed it.
