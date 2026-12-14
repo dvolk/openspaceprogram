@@ -29,10 +29,14 @@ a real patch 51², and they bill *potential* leaves, not the handful a camera
 builds. `--terrain-log` bills what actually exists.
 
 The transect takes policy overrides for one dump only —
-`,oct=N|amp=m|freq=f|pers=p|det=m` — so a generator A/B costs one run instead of
-a JSON edit, and the header prints what it applied. A dump that hides its own
-policy is worse than no dump. Junk in a count or an override is refused, not
-`atoi`'d: `oct=12abc` used to apply 12 while the header claimed otherwise.
+`,oct=N|amp=m|freq=f|pers=p|det=m|fine=m|fineoct=N|finep=f` — so a generator
+A/B costs one run instead of a JSON edit, and the header prints what it applied.
+A dump that hides its own policy is worse than no dump. Junk in a count or an
+override is refused, not `atoi`'d: `oct=12abc` used to apply 12 while the header
+claimed otherwise. Note `det=` (detail_amplitude) is read only in the heightmap
+branch — on a procedural body it is a no-op, and a dump proves it (byte-identical
+rows with `det=800` on Mun). `fine=` is bench-only: it prices a fine octave
+range the generator does not have yet (#1566).
 
 ```
 SDL_VIDEODRIVER=offscreen ./osp --no-paint --terrain-transect "Kerbin,len=20000,step=0.5,sites=6" > tmp/taudit/span_Kerbin.txt
@@ -142,43 +146,54 @@ the bodies: relief, knee, and the small-body rows (Gilly 0.74, WA14's 2 m knee
 against a 200 m cut).
 
 What a pilot can see — rms height in the band spanning 1..10 degrees of view at
-that altitude. `field` is the generator; `mesh renders` is what the patch depth
-that altitude's LOD picks actually carries. Same dumps as above; `—` = the dump
-cannot resolve that band, not "nothing there".
+that altitude. `field / mesh` = what the generator puts there / what the patch
+depth that altitude actually reaches can carry. Same dumps as above; `—` = the
+dump cannot resolve that band, not "nothing there".
 
 | body | at 100 m | at 1 km | at 10 km | at 100 km |
 |---|---|---|---|---|
-| Mun | 3.62 | 11.29 | 37.00 | 129.14 |
-| Duna | 3.27 | 10.19 | 31.98 | 96.79 |
-| Bop | 1.50 | 4.70 | 15.45 | 50.43 |
-| Eve | 1.62 | 5.04 | 16.15 | 53.53 |
-| Kerbin | 1.35 | 4.20 | 13.26 | 49.13 |
-| Pol | 1.35 | 4.20 | 13.85 | 51.38 |
-| Moho | 0.61 | 1.90 | 5.98 | 17.36 |
-| Gilly | 0.27 | 1.02 | 10.63 | 65.09 |
-| Earth | 0.09 * | 0.27 * | 0.83 | 2.16 |
-| 2008 WA14 | 0.53 | 0.93 | — | — |
+| Mun | 3.62 / 3.20 | 11.29 / 11.20 | 37.00 / 37.00 | 129.14 / 129.14 |
+| Duna | 3.27 / 2.52 | 10.19 / 10.19 | 31.98 / 31.98 | 96.79 / 95.53 |
+| Bop | 1.50 / 1.42 | 4.70 / 4.70 | 15.45 / 15.30 | 50.43 / 50.43 |
+| Eve | 1.62 / **0.12** | 5.04 / 5.04 | 16.15 / 16.15 | 53.53 / 52.47 |
+| Kerbin | 1.35 / **0.54** | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 48.94 |
+| Pol | 1.35 / 1.22 | 4.20 / 4.19 | 13.85 / 13.85 | 51.38 / 50.81 |
+| Moho | 0.61 / 0.51 | 1.90 / 1.90 | 5.98 / 5.93 | 17.36 / 17.36 |
+| Gilly | 0.27 / 0.23 | 1.02 / 1.01 | 10.63 / 10.63 | 65.09 / 65.09 |
+| Earth | 0.09 * / **0.00** | 0.27 * / 0.09 | 0.83 / 0.83 | 2.16 / 2.16 |
+| 2008 WA14 | 0.53 / 0.53 | 0.93 / 0.93 | — | — |
 
 \* under that body's float quantum (0.5 m), so it is the ladder, not ground.
 There is no "at 10 m" column: at a 0.5 m dump step that band is partly below
 Nyquist and dashes. The draft table here claimed Kerbin 1.37 m at 10 m; that
 reading was the partial band and is retracted.
 
-`field` and `mesh renders` agree to within a percent everywhere, and the loss
-against full detail is 0.00 m at each body's leaf depth, ~0.4% at d=6, ~2% at
-d=4. (Earlier drafts put the 100 m figures ~3.6× higher — those were the
-pre-fix site set, which happens to be a mountainous sample. Same body, different
-luck: see per-cut rms in §2.)
+**Above ~1 km the two columns agree to a percent; at 100 m they do not**, and
+that gap is the leaf-cell ceiling, not the band-limit (§4 finding 1, #1568). On
+a 2 m-step dump Kerbin at 10 m altitude reads field 0.91 m / **mesh 0.00 m**:
+the tree stops at md=12, whose 7.51 m cells carry lambda >= 15 m, so the whole
+0.2-1.8 m eye band renders as nothing. An earlier version of this table printed
+`field` in the mesh column at those altitudes, because it used the depth the LOD
+*asks* for instead of the one that exists. That is how "the mesh carries
+everything" got published here and on #1488.
+
+The at-100 m figures also sit ~3.6x below the first draft's (Kerbin 4.91 ->
+1.35): the old dump used the pre-fix site set, which happened to be mountainous.
+Same body, different luck — see per-cut rms in §2.
 
 ## 4 · What the measurements say
 
-1. **The LOD is not what makes the ground look the way it does.** Every shipped
-   body resolves ~100% of its own variance at every depth a camera picks, and
-   the band-limit fade never engages at leaf depth (10.3-14.3 vs 9 authored). So
-   `--terrain-px` cannot change how terrain looks on these bodies; it only
-   changes cost. Any future claim of the form "the mesh is too coarse" has to
-   name a wavelength and check it against the cell table above first. None of
-   the shipped bodies supports one.
+1. **Two LOD questions, and only one of them is innocent.** The band-limit
+   *fade* is inert: it reads 10.3-14.3 octaves at leaf depth against 9 authored,
+   so it throws away 0.00 m at md, ~0.4% at d=6, ~2% at d=4 — which means
+   `--terrain-px` changes cost, not looks. The leaf-*cell ceiling* is not inert:
+   the tree stops at `md`, and below roughly 150 m the eye band is finer than
+   `2 x cell`, so the mesh renders a fraction of what the field has (Kerbin at
+   100 m: 0.54 of 1.35 m; at 10 m: **0.00 of 0.91 m**; Eve at 100 m: 0.12 of
+   1.62 m). That is #1568. An earlier version of this doc collapsed the two and
+   claimed "the LOD is not what makes the ground look the way it does" — true of
+   the fade, false of the ceiling, and the difference decides whether a
+   generator fix is even visible.
 2. **The noise basis sets the slope; no authored knob touches it.** Measured H
    over a 4-decade window is 0.49-0.50 on every big procedural body, while the
    policy bills 0.51-1.00 — the model is *flatter* than its own octave policy
@@ -216,7 +231,7 @@ measurement that decides it, so the argument stops being about impressions.
 | Symptom | Measure | If the number says this | Code path |
 |---|---|---|---|
 | "too smooth / no texture" | pilot table at the altitude the player is at | `field` small and `mesh renders` ≈ `field` | generator. Not `octaves`/`persistence` — those do not move the slope (finding 2); it needs per-scale bands or a filter, #1566 |
-| "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the limiter | leaf depth law `TerrainBody::depthForRadius`, `--terrain-px`. No shipped body shows this gap today |
+| "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the ceiling, not the generator | `TerrainBody::depthForRadius` + the md=12 clamp, `--terrain-px`. Kerbin at 10-100 m shows this today (#1568) |
 | reading is under `q` | audit + `[under float quantum]` tag | it is the ladder | #1567: the float-radius scalar, not the generator |
 | "potato / crinkled" | H and the pilot rows against relief | H above ~0.7 at the altitudes in play (Gilly 0.74) | the noise basis: octave count at fixed amplitude, the `(1-m²)` fold |
 | "hills in the wrong place / wrong size" | band table share per decade | the meso decade (100 m-10 km) carries ≲2% | generator's octave scale spread: `surface.frequency`; per-scale bands (do not exist yet) |
@@ -230,6 +245,14 @@ measurement that decides it, so the argument stops being about impressions.
 - A generator change is a `k=v` on the command line, not a JSON edit, and two
   dumps of one body print an A/B table with the pilot columns side by side.
   Compare only dumps with the same `len=`/`step=`/`sites=` (§2).
+- A term the game does not have yet is still priceable: `fine=30,fineoct=8,
+  finep=1` on Kerbin lifts the at-100 m field 2.86 → 3.38 m but only what
+  renders 1.16 → 1.32 m, because of the ceiling in finding 1. That answer cost
+  two dumps and no generator edit.
+- Through the existing octave weights the same term does nothing useful — it
+  parks its energy at the coarse end of its own range (isolated `fine=10`:
+  knee 52 m, 76% of variance at 100-1000 m). Another read of #1566: the weights
+  decide where energy lands and they are not authorable per scale.
 - A perf claim can be argued before touching code: the fade at leaf depth is
   inert, so the depth ceiling is not carrying its budget. But collision lives
   only at leaf depth (docs/terrain.md §5, #1355), so **cutting render depth is
