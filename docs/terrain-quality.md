@@ -191,8 +191,9 @@ Budget (from `--terrain-audit`; 19 bodies in the default KSP-style system, 92 in
 | Eve | 700 000 | 5000 | 12 | 8.77 | 570 | 14.15 | 9 |
 | Earth (heightmap) | 6 371 000 | 8000 | 12 | 79.78 | 100 | 14.29 | 9 |
 
-`md = 14 + round(log2(R / 600 km))` clamped to [8,12] (the skirt breaks
-numerically at depth ≥13), so leaf depth tracks radius and nothing else. **The
+`md = 14 + round(log2(R / 600 km))` clamped to [8,12] — a cost cap; the cap used to
+be the skirt's float32 wall, which measured nothing from depth 14 on (fixed, and the
+ladder is pinned: docs/terrain.md §4), so leaf depth tracks radius and nothing else. **The
 fade at leaf depth reads 10.3-14.3 octaves against 9 authored: the band-limit
 law never engages at the depth the tree actually reaches.** (An earlier draft of
 this table said "14-16", which was true of nothing measured.)

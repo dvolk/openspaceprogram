@@ -144,8 +144,15 @@ giants answer `None`. Classify only a `ready` body (#54).
 
 - **Root**: 6 cube-face patches at depth 1 (corners of a +/-1 cube, normalized).
 - **Depth cap**: `max_depth = clamp(14 + log2(radius/600km), 8, 12)`, set by
-  `AttachRoot` from `BuildRootGeoms`. The skirt breaks numerically at depth
-  >= 13.
+  `AttachRoot` from `BuildRootGeoms`. The cap used to be numerical: the skirt's wall
+  was sized from `acos(dot(p1,p2))`, and that reads 0 in float32 from depth 14 on
+  (dot rounds to 1.0 once the corner is ~1e-3 rad), so a deeper tree had no wall to
+  hide its LOD cracks. Measured at the time: the wall is one cell deep at depth 13
+  and **0.000 m** at 14. The wall is now sized from `patchWidthUnit(p1..p4)` — the
+  same measure the LOD bills (`GeoPatch::width_m`) — in double, and stays one cell
+  deep from depth 2 to 16 (test 11c). What the cap prices now is cost: each level is
+  4x the near-camera patches, and since collision only exists at the leaf, 4x the
+  collision hulls too (#1355).
 - **Grid**: 49x49 terrain vertices per patch (+1 ring of skirt = 51x51). The
   skirt is a 45-degree wall one cell outside the boundary; it hides LOD cracks
   and only rasterizes at the limb under backface culling. Its triangles are the

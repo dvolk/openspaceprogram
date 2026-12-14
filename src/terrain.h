@@ -219,9 +219,9 @@ struct TerrainBody {
         std::array<GridGeom, 6> geoms;
     };
 
-    /* The leaf depth a body of this radius gets: one extra level per radius
-       doubling, clamped because the skirt breaks numerically at depth >= 13.
-       One spelling, so --terrain-audit can say which bodies the clamp binds. */
+    /* The leaf depth a body of this radius gets: one extra level per radius doubling.
+       The [8,12] cap is a cost cap now, not the numerical one the skirt used to need
+       (fixed, test 11c): each level is 4x the near-camera patches and collision hulls. */
     static int depthForRadius(float r) {
         int md = 14 + (int)llround(std::log2((double)r / 600.0e3));
         if (md < 8) { md = 8; }

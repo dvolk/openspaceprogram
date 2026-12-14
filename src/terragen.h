@@ -807,6 +807,15 @@ inline COLOUR GetColourEarth(float v, float vmin, float vmax)
     return(c);
 }
 
+/* A patch's characteristic size on the UNIT sphere (x radius = metres): the mean
+   of its four edge chords. Corner-symmetric because the midpoint scheme leaves
+   unequal edges, which biased the LOD threshold between siblings. */
+inline double patchWidthUnit(const glm::vec3 &v0, const glm::vec3 &v1,
+                             const glm::vec3 &v2, const glm::vec3 &v3) {
+    return 0.25 * ((double)glm::length(v1 - v0) + (double)glm::length(v2 - v1)
+                 + (double)glm::length(v3 - v2) + (double)glm::length(v0 - v3));
+}
+
 // ---------------------------------------------------------------------------
 // The patch grid
 // ---------------------------------------------------------------------------
@@ -969,7 +978,10 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
        the flare hiding under the neighbouring surface. Normal/colour copy the
        adjacent edge vertex, hence this runs AFTER the normal pass. */
     if (has_skirt) {
-        const float edge_angle = std::acos(glm::clamp(glm::dot(p1, p2), -1.0f, 1.0f));
+        /* One cell of THIS patch, from the same measure GeoPatch::width_m bills. The
+           acos(dot) spelling reads 0 in float32 from depth 14 on, which is what pinned
+           max_depth at 12; test 11c measures the wall at every depth up to 16. */
+        const double patch_w = patchWidthUnit(p1, p2, p3, p4);
         auto skirt_vertex = [&](int i, int j, float u, float v, int si, int sj) {
             const TerrVert &src = geom.verts[(size_t)sj + (size_t)edge * (size_t)si];
             // Edge direction + radius recomputed analytically: src.pos is
@@ -983,7 +995,8 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             glm::vec3 tang = d_out - d_edge;
             tang -= d_edge * glm::dot(tang, d_edge);
             tang = glm::normalize(tang);
-            const float one_cell = edge_angle * h_edge / (float)(size - 1);
+            const float one_cell = (float)(patch_w * (double)h_edge
+                                           / (double)(size - 1));
             const float flare = one_cell;   // patch-proportional length
             const float drop = flare;       // 45° wall
             const glm::vec3 pos = anchored(d_edge, h_edge)
@@ -1063,15 +1076,6 @@ inline void subdivideCorners(const glm::vec3 &v0, const glm::vec3 &v1,
     quad[1][0] = v01; quad[1][1] = v1;  quad[1][2] = v12; quad[1][3] = cn;
     quad[2][0] = cn;  quad[2][1] = v12; quad[2][2] = v2;  quad[2][3] = v23;
     quad[3][0] = v30; quad[3][1] = cn;  quad[3][2] = v23; quad[3][3] = v3;
-}
-
-/* A patch's characteristic size on the UNIT sphere (x radius = metres): the mean
-   of its four edge chords. Corner-symmetric because the midpoint scheme leaves
-   unequal edges, which biased the LOD threshold between siblings. */
-inline double patchWidthUnit(const glm::vec3 &v0, const glm::vec3 &v1,
-                             const glm::vec3 &v2, const glm::vec3 &v3) {
-    return 0.25 * ((double)glm::length(v1 - v0) + (double)glm::length(v2 - v1)
-                 + (double)glm::length(v3 - v2) + (double)glm::length(v0 - v3));
 }
 
 /* Screen pixels per radian of a perspective camera whose fov is VERTICAL

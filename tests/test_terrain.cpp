@@ -649,6 +649,42 @@ int main() {
         check(pin_below > 0.15 && pin_below < 0.35, "cell law: a quarter of a face is fine");
     }
 
+    // 11c. The skirt wall down a real branch of the tree: the wall's size comes from
+    //      the patch's corner angle, which float32 stops resolving deep, and a zero
+    //      wall means LOD cracks. Ring vertex vs boundary vertex = the wall's depth.
+    {
+        const TerrainParams t = kerbin();
+        const int edge = 51;
+        glm::vec3 q0 = p1, q1 = p2, q2 = p3, q3 = p4;
+        for(int depth = 2; depth <= 16; depth++) {
+            if(depth > 2) {   // down one branch, the real midpoint scheme
+                const glm::vec3 v01 = glm::normalize(q0 + q1);
+                const glm::vec3 v30 = glm::normalize(q3 + q0);
+                const glm::vec3 cn  = glm::normalize(q0 + q1 + q2 + q3);
+                q1 = v01; q2 = cn; q3 = v30;
+            }
+            const GridGeom g = buildGridGeom(t, true, depth, q0, q1, q2, q3);
+            const double cell = (double)patchWidthUnit(q0, q1, q2, q3)
+                              * (double)t.radius / (double)(kGridVerts - 1);
+            double drop = 0.0;
+            for(int j = 1; j <= 49; j++) {
+                const glm::dvec3 w_edge = glm::dvec3(g.verts[(size_t)j + (size_t)1 * edge].pos)
+                                        + g.anchor;
+                const glm::dvec3 w_ring = glm::dvec3(g.verts[(size_t)j + (size_t)0 * edge].pos)
+                                        + g.anchor;
+                drop += (double)glm::length(w_edge) - (double)glm::length(w_ring);
+            }
+            drop /= 49.0;
+            std::printf("  skirt wall: depth %2d, cell %9.3f m, wall drop %9.3f m"
+                        "  (%.1f%% of a cell)\n",
+                        depth, cell, drop, 100.0 * drop / cell);
+            if(depth >= 10) {
+                check(drop > 0.5 * cell,
+                      "skirt: the wall is still one cell deep at this depth");
+            }
+        }
+    }
+
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
     //     carries the body's spin, so subtracting only its translation measures
     //     distance to a phantom camera rotated away by the spin (up to 2*|p|).
