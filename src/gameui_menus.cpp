@@ -430,12 +430,16 @@ void drawFlightSummary(Game &g) {
     drawWin(g, W_FlightSummary, [&] {
         const Game::FlightSummary &fs = g.flightSummary;
         ImGui::PushFont(g.bigger);
-        ImGui::TextUnformatted("Flight complete!");
+        ImGui::TextUnformatted(fs.lost ? "Ship lost!" : "Flight complete!");
         ImGui::PopFont();
         ImGui::Spacing();
+        /* #1553: the same window, one branch. A loss keeps the journal and the crew line
+           because those are true either way; what changes is that nothing was banked. */
         ImGui::TextWrapped(
-            "Congratulations — a successful flight. "
-            "The vessel and its crew are home.");
+            fs.lost ? "The vessel came apart on impact. Its science is not recovered, "
+                      "and the crew walked home to the roster."
+                    : "Congratulations — a successful flight. "
+                      "The vessel and its crew are home.");
         ImGui::Spacing();
         ImGui::Text("Vessel: %s", fs.shipName.c_str());
         const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
@@ -452,9 +456,16 @@ void drawFlightSummary(Game &g) {
             }
         }
         if(fmt_cal_time(cal, fs.end_t, stamp, sizeof stamp)) {
-            ImGui::Text("Recovered: %s", stamp);
+            ImGui::Text("%s: %s", fs.lost ? "Lost" : "Recovered", stamp);
         }
-        if(fs.scienceGained > 0) {
+        if(fs.lost) {
+            /* uiText, not Text: this is the one line that tells the player the findings
+               are gone rather than banked, and a case should be able to name it. */
+            uiText("Science: not recovered%s",
+                   fs.lostExperiments > 0
+                       ? " -- the findings aboard went down with the hull" : "");
+            ImGui::TextDisabled("Impact at %.1f m/s", fs.lost_speed);
+        } else if(fs.scienceGained > 0) {
             ImGui::Spacing();
             ImGui::Text("Science: +%d", fs.scienceGained);
             if(!fs.newExperiments.empty()) {

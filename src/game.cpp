@@ -2918,3 +2918,65 @@ void Game::recoverActive() {
     fflush(stdout);
     toast("Recovered %s", name.c_str());
 }
+
+/* #1553: the impact half of a mission's end, deliberately NOT recoverActive with a flag:
+   the science is lost rather than banked, and the crew still come home -- a destroyed hull
+   is not a dead crew, and the roster belongs to the career, not to the vessel. */
+void Game::loseVehicleToImpact(Vehicle *v, double speed) {
+    /* An EVA kerbal is a vehicle too, and this is not the model for killing one: there
+       is no hull to lose and no summary to show. #1553's options do not cover them. */
+    if(v == nullptr || v->isEva()) { return; }
+    const bool wasActive = (v == ship);
+    const std::string name = v->displayName();
+    // Same re-observation recoverActive does: the summary's SoI journal should end on
+    // the frame the hull died, not the last one switchFrames/railsTick happened to run.
+    if(v->onRails) { v->railsTick(time, 0.0); } else { v->switchFrames(time); }
+    v->flog.observe(time, v->m_parent ? v->m_parent->name : "");
+
+    FlightSummary fs;
+    fs.shipName = name;
+    fs.log = v->flog;
+    fs.end_t = time;
+    fs.lost = true;
+    fs.lost_speed = speed;
+    /* Count the findings, then drop them: this is the whole difference from a recovery.
+       The parts (and their experiments) free with the hull; nothing banks a score. */
+    for(Part *p : v->parts) { fs.lostExperiments += (int)p->experiments.size(); }
+    for(Part *suit : vehicleSeats(v)) {
+        fs.lostExperiments += (int)suit->experiments.size();
+    }
+
+    int crewHome = 0;
+    {
+        std::vector<Part *> afoot = vehicleSeats(v);
+        for(Part *suit : afoot) {
+            Part *cap = suit->container;
+            if(cap != nullptr) { cap->removeSeat(suit); }
+            returnCrew(sys, suit);
+        }
+        crewHome = (int)afoot.size();
+        if(crewHome > 0) {
+            printf("[lost] %d crew returned to the roster from '%s'\n",
+                   crewHome, name.c_str());
+        }
+    }
+
+    flightSummary = std::move(fs);
+    retire(v);
+    syncShipFocus();
+    if(wasActive) {
+        // Only the hull you were FLYING takes the floor away. A discarded stage slamming
+        // downrange is a loss the log records, not a reason to throw you to the hub.
+        enterSpaceCenter(*this);
+        setWinOpen(W_FlightSummary, true);
+    }
+
+    printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d\n",
+           time, name.c_str(), speed, flightSummary.lostExperiments, crewHome);
+    if(flightSummary.lostExperiments > 0) {
+        printf("[science] %d finding(s) lost with '%s' -- not banked\n",
+               flightSummary.lostExperiments, name.c_str());
+    }
+    fflush(stdout);
+    toast("%s destroyed on impact", name.c_str());
+}

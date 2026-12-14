@@ -1,0 +1,36 @@
+# The two #1553 options are a CAREER setting, so they have to survive the whole carrier
+# chain: the New Game sheet's ticks -> Game::args -> save.json -> a load -> Game::args
+# again. This bed walks that chain without flying anything: the crash behaviour it enables
+# is flight/1553-a and -b, and the JSON round trip is test_save.
+#
+# The sheet is clicked, not scripted through the CLI, because the sheet is the player's
+# route and because the CLI would bypass the very copy the bed is about -- the drafted
+# checkbox that Start commits. The load line prints the pair for the same reason the
+# new-game line does: a setting that changes what a career costs has to be readable before
+# the save file is opened.
+#
+# Mutation: drop either SaveMeta write and the FILE line raises; drop either restore in
+# save.cpp and the last CHECK raises -- the new-game line still matches, which is exactly
+# why the claim is an ORDER on the output rather than a substring in it. Blind spot: nothing
+# here re-enters the sheet after the load, so a load that restored the args but not the
+# sheet's draft is invisible -- the draft is reseeded from the args on open, which no
+# headless case reads.
+NAME the-impact-options-ride-the-save
+CLAIM Ticking both impact options on the New Game sheet starts a career with them, writes them into the save file, and restores them when that save is loaded.
+KIND invariant
+ARGS --timeout 26 --ui-click 1500,"Title Menu/New Game"
+ARGS --ui-click 2200,"New Game/Break the parts an impact hits##newgame_impact_damage"
+ARGS --ui-click 2600,"New Game/Destroy the ship on a hard impact##newgame_impact_destroy"
+ARGS --ui-click 3000,"New Game/Start"
+ARGS --sim-press 6000,0,F5,8000,0,F9
+EXPECT [game] new game 'game1' (exhaust 1.00x hull lift 1.00x) impact damage/destroy
+EXPECT Loaded game from
+FILE saves/*/quicksave-00/save.json '"impact_damage": true' '"impact_destroy": true'
+FORBID error:
+FORBID FAILED
+LIMIT 90
+# The pair has to come back AFTER the load line, not merely somewhere in the run: the
+# new-game line prints it too, so a substring anywhere would pass on a save that loaded
+# with both options silently off. out.index() is the shape 92-title-load-spin uses.
+CHECK "Loaded game from" in out
+CHECK out.rindex("impact damage/destroy") > out.index("Loaded game from")

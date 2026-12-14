@@ -1875,10 +1875,14 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
        rides along outside the parens: the load picks by slug, and this is what
        says WHICH one. Cases match "(active: <name>)" as a substring. */
     if(active != nullptr) {
-        printf("Loaded game from %s (active: %s) [%s]\n", b->dir.c_str(),
-               active->displayName().c_str(), activeSlug.c_str());
+        printf("Loaded game from %s (active: %s) [%s] impact %s/%s\n", b->dir.c_str(),
+               active->displayName().c_str(), activeSlug.c_str(),
+               g.args.impact_damage ? "damage" : "off",
+               g.args.impact_destroy ? "destroy" : "off");
     } else {
-        printf("Loaded game from %s (active: (none))\n", b->dir.c_str());
+        printf("Loaded game from %s (active: (none)) impact %s/%s\n", b->dir.c_str(),
+               g.args.impact_damage ? "damage" : "off",
+               g.args.impact_destroy ? "destroy" : "off");
     }
     /* #456: the build collected one sentence per geometry-drifted or
        unverifiable ship. Said HERE, after the load succeeded: a build that

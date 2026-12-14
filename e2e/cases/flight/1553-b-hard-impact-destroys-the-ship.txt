@@ -1,0 +1,33 @@
+# --impact-destroy (#1553): a slam past the destroy threshold ends the mission. The hull
+# is retired, its science is NOT banked, and the crew still come home to the roster -- the
+# three things the ticket asks a loss to mean, each with its own line here. The [flash]
+# seam still reports the contact: destroying a ship does not stop the game noticing it.
+#
+# Same fall as flight/1553-a (a racer at 260 m/s, pitch -85, from 5200 m ASL -- 5200
+# because Kerbin's relief is 5000 m and the loader refuses an air bed under the peaks), no
+# throttle: the first contact is 170 m/s and the loss lands on the same frame.
+#
+# Mutation: drop --impact-destroy and every [lost] EXPECT raises while [flash] still
+# passes (that pair is what says the option is what ended the flight); add
+# --impact-damage and the FORBID of [damage] raises. Blind spots: this bed never runs an
+# experiment, so it cannot see that a loss banks nothing -- there is no score here to
+# compare against, only the row that says nothing was banked.
+NAME hard-impact-destroys-the-ship
+CLAIM With --impact-destroy, a slam past the threshold retires the vessel, reports the loss with its speed, returns the crew to the roster, and opens the Flight Summary saying the science was not recovered.
+KIND invariant
+ARGS --time-accel 1 --timeout 34 --impact-destroy --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --ui-list 30000
+EXPECT [flash]
+EXPECT [lost]
+EXPECT vessel='crashy'
+EXPECT crew_home=1
+EXPECT 1 crew returned to the roster from 'crashy'
+EXPECT crashy destroyed on impact
+# The window the player actually reads, from --ui-list at 30 s: the loss opens it and the
+# banked-science row says it plainly. (uiText, so the dump sees it.)
+EXPECT window="Flight Summary" label="Science: not recovered"
+# The two options are independent: destroying the hull does not also break parts.
+FORBID [damage]
+FORBID error:
+FORBID FAILED
+LIMIT 120

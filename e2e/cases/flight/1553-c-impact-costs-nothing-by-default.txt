@@ -1,0 +1,27 @@
+# Both #1553 options are off by default, and off has to MEAN something: the same fall that
+# breaks parts in flight/1553-a and loses the hull in flight/1553-b costs nothing here. The
+# seam still reports -- [flash] is what the game has always done at >= 10 m/s -- and the
+# hull flies on with its engine whole.
+#
+# Same bed as the other two (a racer at 260 m/s, pitch -85, from 5200 m ASL), throttle held
+# from 2.5 s so the burn rows prove the engine is still working after the crash.
+#
+# Mutation: add either --impact-damage or --impact-destroy and the matching FORBID raises.
+# Turn the damage on by default in the code and this reddens while the other two go green,
+# which is the pair that says the default is the thing being pinned, not the behaviour.
+NAME impact-costs-nothing-by-default
+CLAIM With neither impact option set, a 170 m/s contact reports itself and changes nothing else: no part breaks, no vessel is lost, and the held throttle keeps burning.
+KIND invariant
+ARGS --time-accel 1 --timeout 34 --drain-log --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --sim-press 2000,0,SPACE,2500,33000,T
+EXPECT [drainlog]
+EXPECT [flash]
+FORBID [damage]
+FORBID [lost]
+FORBID error:
+FORBID FAILED
+LIMIT 120
+# The engine is still an engine at the end of a wrecked landing: rows keep coming and the
+# last ones still show the full rating with the throttle held.
+CHECK len([r for r in drainlog if r["thrust"] > 49000.0]) >= 6
+CHECK all(r["thrust"] > 49000.0 for r in drainlog[-3:])

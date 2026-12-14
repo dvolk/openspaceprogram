@@ -116,6 +116,24 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
    10 m/s is the issue's threshold -- NORMAL closing speed, not ground speed. */
 static constexpr double kHardImpactSpeed = 10.0;
 static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0
+/* #1553: --impact-destroy ends the mission past this. 3x the report floor, because 10 m/s
+   is a heavy touchdown people make on purpose. The tuning awaits a structural model:
+   docs/parts.md. */
+static constexpr double kDestroyImpactSpeed = 30.0;
+
+/* A vessel this substep is going to lose, with its worst contact. Collected because
+   retire() erases from Game::vehicles while the reports below are still walking it, and
+   one hull can take several contacts in one substep. */
+static void noteDoomed(std::vector<std::pair<Vehicle *, double>> &doomed,
+                       Vehicle *v, double speed) {
+    for(std::pair<Vehicle *, double> &d : doomed) {
+        if(d.first == v) {
+            if(speed > d.second) { d.second = speed; }
+            return;
+        }
+    }
+    doomed.push_back(std::make_pair(v, speed));
+}
 
 static Vehicle *vehicleForBody(Game &g, const Body *b) {
     if(b == nullptr) { return nullptr; }
@@ -162,10 +180,22 @@ static void printImpact(Game &g, double t, Vehicle *v, Part *part,
            speed, impulseCell, target,
            point.x, point.y, point.z, normal.x, normal.y, normal.z);
     fflush(stdout);
+    /* #1553: --impact-damage breaks the part that took the contact -- health to zero, and
+       #1554's laws do the rest (cold engine, dead nozzle, the part window saying so). The
+       size of a scratch waits for a structural model: docs/parts.md. */
+    if(g.args.impact_damage && part != nullptr && part->health > 0) {
+        part->setHealth(0);
+        printf("[damage] t=%.3f ship=\"%s\" part=%s uid=%llu health=%d speed=%.2f "
+               "kind=%s\n",
+               t, v->displayName().c_str(), part->id.c_str(),
+               (unsigned long long)part->uid, part->health, speed, kind);
+        fflush(stdout);
+    }
 }
 
 static void reportRigidImpacts(Game &g, double t,
-                               const std::vector<ContactImpact> &raw) {
+                               const std::vector<ContactImpact> &raw,
+                               std::vector<std::pair<Vehicle *, double>> &doomed) {
     for(const ContactImpact &ci : raw) {
         if(ci.speed < kHardImpactSpeed) { continue; }
         for(int side = 0; side < 2; side++) {
@@ -187,17 +217,24 @@ static void reportRigidImpacts(Game &g, double t,
             const glm::dvec3 normal = sideA ? ci.normal : -ci.normal;
             printImpact(g, t, v, part, point, normal, ci.speed, ci.impulse,
                         other, "rigid");
+            if(g.args.impact_destroy && ci.speed >= kDestroyImpactSpeed) {
+                noteDoomed(doomed, v, ci.speed);
+            }
         }
     }
 }
 
-static void reportSuspensionImpacts(Game &g, double t) {
+static void reportSuspensionImpacts(Game &g, double t,
+                                    std::vector<std::pair<Vehicle *, double>> &doomed) {
     for(Vehicle *v : g.vehicles) {
         const Vehicle::SuspensionImpact si = v->suspImpact;
         v->suspImpact = Vehicle::SuspensionImpact{};
         if(si.speed < kHardImpactSpeed) { continue; }
         printImpact(g, t, v, si.part, si.point, si.normal, si.speed, -1.0,
                     si.ground, "suspension");
+        if(g.args.impact_destroy && si.speed >= kDestroyImpactSpeed) {
+            noteDoomed(doomed, v, si.speed);
+        }
     }
 }
 
@@ -206,10 +243,18 @@ static void reportSuspensionImpacts(Game &g, double t) {
    retire or the force pass can run again. */
 static void reportImpacts(Game &g, double t) {
     static std::vector<ContactImpact> raw;
+    static std::vector<std::pair<Vehicle *, double>> doomed;
     raw.clear();
+    doomed.clear();
     take_contact_impacts(raw);
-    reportRigidImpacts(g, t, raw);
-    reportSuspensionImpacts(g, t);
+    reportRigidImpacts(g, t, raw, doomed);
+    reportSuspensionImpacts(g, t, doomed);
+    /* Now, and only now: loseVehicleToImpact() retires, which erases from
+       Game::vehicles, and both walks above are reading that list. A hull lost here is
+       out of the list before the substep loop's next pass and before updateDocking(). */
+    for(const std::pair<Vehicle *, double> &d : doomed) {
+        g.loseVehicleToImpact(d.first, d.second);
+    }
 }
 
 void tick(Game &g) {
