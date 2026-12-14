@@ -22,10 +22,13 @@
 # raise. Blind spots: the impact INSTANT is not pinned (17.256 s live, another value under
 # --pin-steps), and no uid= is pinned either -- Part::uid comes from a process counter, so a
 # pinned number would ride the boot's 8-entry roster rather than this hull.
+# --jobs-sync: on a pinned clock the terrain-patch worker never gets the wall instant it
+# needs, the ground under the hull never gets a collider, and the fall reports nothing.
+# #1559.
 NAME hard-impact-breaks-the-parts-it-hits
 CLAIM With --impact-damage, a hard contact zeroes the struck part that has a law to stop: an engine burning 49984N minutes earlier takes no thrust and drains nothing for the rest of the run, while the capsule that took the same contact stays whole.
 KIND invariant
-ARGS --time-accel 1 --timeout 34 --drain-log --impact-damage --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --time-accel 1 --timeout 34 --drain-log --jobs-sync --impact-damage --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
 ARGS --sim-press 2000,0,SPACE,2500,33000,T
 EXPECT [drainlog]
 EXPECT [flash]

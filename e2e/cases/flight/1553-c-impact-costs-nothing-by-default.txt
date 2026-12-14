@@ -9,10 +9,13 @@
 # Mutation: add either --impact-damage or --impact-destroy and the matching FORBID raises.
 # Turn the damage on by default in the code and this reddens while the other two go green,
 # which is the pair that says the default is the thing being pinned, not the behaviour.
+# --jobs-sync: on a pinned clock the terrain-patch worker never gets the wall instant it
+# needs, the ground under the hull never gets a collider, and the fall reports nothing.
+# #1559.
 NAME impact-costs-nothing-by-default
 CLAIM With neither impact option set, a 170 m/s contact reports itself and changes nothing else: no part breaks, no vessel is lost, and the held throttle keeps burning.
 KIND invariant
-ARGS --time-accel 1 --timeout 34 --drain-log --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --time-accel 1 --timeout 34 --drain-log --jobs-sync --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
 ARGS --sim-press 2000,0,SPACE,2500,33000,T
 EXPECT [drainlog]
 EXPECT [flash]

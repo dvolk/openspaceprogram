@@ -20,14 +20,15 @@
 # engine is struck and no [damage] row prints even with the option on; flight/1553-a is
 # where the write itself is pinned.
 #
-# DO NOT --pin-steps this case: under the pinned clock the un-throttled fall never reaches
-# the ground at all (r = 599,109 m at the 30 s quicksave, ~970 m inside Kerbin, no [flash]
-# row in 3 of 3 runs), so every [lost] EXPECT raises for a reason that has nothing to do
-# with the loss. That is #1559, not this bed.
+# Why --jobs-sync is here: on the pinned clock this run spends 34 s of sim in ~3 s of wall, and
+# a terrain patch's collider is a JOB -- the worker never gets the wall instant it needs, so the
+# ground under the hull is never built and the fall reports nothing at all (the quicksave leaves
+# the hull ~970 m inside Kerbin with no [flash] row). Live, or pinned with --jobs-sync, the
+# contact lands on the same frame: t=24.328, 175.92 m/s. #1559, the sibling of #1538.
 NAME a-lost-hull-drops-the-science-it-carries
 CLAIM With both impact options on, a finding recorded by a seated crew member is reported as lost with the hull and does not ride home in that crew member's pockets.
 KIND invariant
-ARGS --time-accel 1 --timeout 34 --impact-destroy --impact-damage --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --time-accel 1 --timeout 34 --jobs-sync --impact-destroy --impact-damage --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
 ARGS --ui-focus 2000,crashy/capsule_1
 ARGS --sim-mouse 2100,0,CUR,CUR,RMB
 ARGS --ui-click 3000,"crashy > Capsule (2m)##0/Exp##exp0"
