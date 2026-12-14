@@ -1,9 +1,11 @@
 #include "terrainaudit.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -51,22 +53,36 @@ struct TransectOverride {
     std::string label;
 };
 
-static TransectOverride readOverride(const std::vector<std::string> &part) {
+static TransectOverride readOverride(const std::vector<std::string> &part, bool &bad) {
     TransectOverride o;
     for(size_t k = 1; k < part.size(); k++) {
         const size_t eq = part[k].find('=');
         if(eq == std::string::npos) { continue; }
         const std::string key = part[k].substr(0, eq), val = part[k].substr(eq + 1);
-        const char *v = val.c_str();
-        if(key == "oct") { o.oct = std::atoi(v); }
-        else if(key == "amp") { o.amp = (float)std::atof(v); }
-        else if(key == "freq") { o.freq = (float)std::atof(v); }
-        else if(key == "pers") { o.pers = (float)std::atof(v); }
-        else if(key == "det") { o.det = (float)std::atof(v); }
-        else if(key == "len") { o.len = (float)std::atof(v); }
-        else if(key == "step") { o.step = (float)std::atof(v); }
-        else if(key == "sites") { o.sites = std::atoi(v); }
-        else { continue; }
+        /* Reject a value with trailing junk: atoi("12abc")=12 would report a policy in
+           the header that the user never asked for, and the whole point of printing
+           ovr= is that a dump states its policy. */
+        char *end = nullptr;
+        const double num = std::strtod(val.c_str(), &end);
+        if(end == val.c_str() || *end != '\0' || !std::isfinite(num)) {
+            printf("[ttrn] bad override '%s': %s must be a number\n",
+                   part[k].c_str(), key.c_str());
+            bad = true;
+            continue;
+        }
+        if(key == "oct") { o.oct = (int)num; }
+        else if(key == "amp") { o.amp = (float)num; }
+        else if(key == "freq") { o.freq = (float)num; }
+        else if(key == "pers") { o.pers = (float)num; }
+        else if(key == "det") { o.det = (float)num; }
+        else if(key == "len") { o.len = (float)num; }
+        else if(key == "step") { o.step = (float)num; }
+        else if(key == "sites") { o.sites = (int)num; }
+        else {
+            printf("[ttrn] unknown override '%s'\n", key.c_str());
+            bad = true;
+            continue;
+        }
         o.any = true;
         if(!o.label.empty()) { o.label += ","; }
         o.label += key + "=" + val;
@@ -81,11 +97,19 @@ static std::vector<glm::vec3> siteDirs(int n) {
     for(int k = 0; k < n; k++) {
         const double y = 1.0 - 2.0 * ((double)k + 0.5) / (double)n;
         const double r = std::sqrt(std::max(0.0, 1.0 - y * y));
-        const double th = 2.5095385 * (double)k;   // golden angle: no lat band clusters
+        const double th = 2.39996323 * (double)k;   // golden angle: no lat/az clustering
         out.push_back(glm::vec3((float)(r * std::cos(th)), (float)y,
                                 (float)(r * std::sin(th))));
     }
     return out;
+}
+
+// A positional count, or -1: atoi("foo")=0 would silently dump one cut.
+static int readCount(const std::string &s) {
+    char *end = nullptr;
+    const double num = std::strtod(s.c_str(), &end);
+    if(end == s.c_str() || *end != '\0' || !std::isfinite(num)) { return -1; }
+    return (int)num;
 }
 
 int runTerrainTransect(System &sys, const std::string &spec) {
@@ -100,21 +124,24 @@ int runTerrainTransect(System &sys, const std::string &spec) {
     const std::string name = part[0];
     // A leading item holding '=' is a policy override, not a count.
     if(part.size() > 1 && !part[1].empty() && part[1].find('=') == std::string::npos) {
-        circles = std::atoi(part[1].c_str());
+        circles = readCount(part[1]);
+        if(circles < 0) { printf("[ttrn] not a cut count: '%s'\n", part[1].c_str()); return 1; }
     }
     if(part.size() > 2 && !part[2].empty() && part[2].find('=') == std::string::npos) {
-        nsamp = std::atoi(part[2].c_str());
+        nsamp = readCount(part[2]);
+        if(nsamp < 0) { printf("[ttrn] not a sample count: '%s'\n", part[2].c_str()); return 1; }
     }
     circles = std::clamp(circles, 1, 4);
-    if(nsamp < 256) { nsamp = 256; }
-    const TransectOverride ovr = readOverride(part);
+    bool bad = false;
+    const TransectOverride ovr = readOverride(part, bad);
+    if(bad) { return 1; }
 
     TerrainBody *b = nullptr;
     for(TerrainBody *c : sys.bodies) {
         if(c->name == name) { b = c; break; }
     }
     if(b == nullptr) {
-        printf("[ttrn] no body '%s' in this system. Bodies: %s\n", name.c_str(), "");
+        printf("[ttrn] no body '%s' in this system. Bodies:\n", name.c_str());
         for(TerrainBody *c : sys.bodies) { printf("  %s\n", c->name.c_str()); }
         return 1;
     }
@@ -133,15 +160,37 @@ int runTerrainTransect(System &sys, const std::string &spec) {
     const float fade_md = terrainDepthFade(md, kGridVerts, tp.surface.frequency);
     const double cell_ang = terrainDepthCellAngle(md, kGridVerts);
     const double datum = tp.seaLevelRadius();
+    if(!std::isfinite(datum) || !std::isfinite(fade_md) || !(tp.surface.frequency > 0.0f)) {
+        printf("[ttrn] '%s': non-finite cell/fade (r=%.0f freq=%g), not dumpable\n",
+               b->name.c_str(), tp.radius, tp.surface.frequency);
+        return 1;
+    }
+    /* terrainHeight returns float metres, so the ground can only sit on ULP(radius)
+       steps: 0.06 m on Kerbin, 0.5 m on Earth. Bill the step the field can actually
+       take, or the analyzer reports that staircase as terrain (#1567). */
+    const float q = std::nextafterf((float)datum, std::numeric_limits<float>::infinity())
+                  - (float)datum;
     /* Two modes, one row format. A great circle's step is hundreds of metres on a big
        body, so it cannot hold what a pilot's eye reads; len=/step= cuts short fine lines
        at fixed sites instead. */
     const bool span = ovr.len > 0.0f && ovr.step > 0.0f;
     std::vector<std::pair<glm::vec3, glm::vec3>> cuts;
-    double dtheta = 2.0 * std::numbers::pi / (double)nsamp;
+    double dtheta = 2.0 * std::numbers::pi / (double)std::max(256, nsamp);
+    bool wrapped = false;
     if(span) {
-        nsamp = (int)((double)ovr.len / (double)ovr.step);
-        if(nsamp < 256) { nsamp = 256; }
+        /* A cut cannot be longer than the body: past one revolution it retraces the
+         * same ground and the analyzer would report bands the world does not have.
+         * Bound the double before the int cast -- (int)2e12 is UB, not a big n. */
+        double n = (double)ovr.len / (double)ovr.step;
+        if(n * ((double)ovr.step / (double)tp.radius) > 2.0 * std::numbers::pi) {
+            n = 2.0 * std::numbers::pi * (double)tp.radius / (double)ovr.step;
+            wrapped = true;
+        }
+        if(n > 2.0e6) {   // refuse rather than print 100 MB and call it a measurement
+            printf("[ttrn] %g samples in one cut: raise step= or lower len=\n", n);
+            return 1;
+        }
+        nsamp = (int)std::max(256.0, n);
         circles = std::clamp(ovr.sites, 1, 16);
         dtheta = (double)ovr.step / (double)tp.radius;   // arc step as an angle
         for(const glm::vec3 &d : siteDirs(circles)) {
@@ -153,18 +202,21 @@ int runTerrainTransect(System &sys, const std::string &spec) {
             cuts.push_back({ kTransectPlane[c][0], kTransectPlane[c][1] });
         }
     }
+    assert(!cuts.empty() && nsamp > 0);
     /* Bill a ladder of depths, not just the leaf: fade_md is past surface.octaves on
        every shipped body, so a loss measured only at md is always zero (#1488). */
     int depths[5], nd = 0;
     for(int d = md; d >= 1 && nd < 5; d -= 2) { depths[nd++] = d; }
+    assert(nd > 0);
     printf("[ttrn] v1 body=\"%s\" r=%.0f md=%d cell_ang=%.4e cell_m=%.3f fade_md=%.2f "
            "oct=%d freq=%.3f amp=%.0f pers=%.3f sea=%d mode=%s circles=%d n=%d "
-           "dtheta=%.4e step_m=%.2f depths=",
+           "dtheta=%.4e step_m=%.4g wrapped=%d q=%.4g depths=",
            b->name.c_str(), tp.radius, md, cell_ang, cell_ang * tp.radius, fade_md,
            tp.surface.octaves, tp.surface.frequency, (double)tp.surface.amplitude,
            tp.surface.persistence,
            (tp.surface.has_sea && tp.surface.ocean_mode == OceanMode::Flat),
-           span ? "span" : "arc", circles, nsamp, dtheta, dtheta * tp.radius);
+           span ? "span" : "arc", circles, nsamp, dtheta, dtheta * tp.radius,
+           (int)wrapped, (double)q);
     for(int k = 0; k < nd; k++) { printf("%d%s", depths[k], k + 1 < nd ? "," : ""); }
     printf(" ovr=\"%s\"\n", ovr.label.c_str());
     printf("[ttrn] One-D cuts of a 2-D field: a wavelength crosses a cut at an angle, "
@@ -173,7 +225,14 @@ int runTerrainTransect(System &sys, const std::string &spec) {
            "scale is NOT resolved here -- the analyzer dashes those numbers, and a span "
            "dashes wavelengths longer than its own length.\n");
     printf("[ttrn] S circle i asl_full asl@depth...\n");
-    for(size_t c = 0; c < cuts.size(); c++) {
+    float fades[5];
+    for(int k = 0; k < nd; k++) {
+        fades[k] = terrainDepthFade(depths[k], kGridVerts, tp.surface.frequency);
+    }
+    /* One lock per row: the surfmap and mesh workers printf to the same stdout, and a
+       row spliced mid-number parses as a plausible wrong height. */
+    flockfile(stdout);
+    for(int c = 0; c < (int)cuts.size(); c++) {
         const glm::vec3 &u = cuts[c].first;
         const glm::vec3 &v = cuts[c].second;
         for(int i = 0; i < nsamp; i++) {
@@ -182,13 +241,12 @@ int runTerrainTransect(System &sys, const std::string &spec) {
             const glm::vec3 d = ca * u + sa * v;
             printf("[ttrn] S %d %d %.3f", c, i, (double)terrainHeight(d, tp) - datum);
             for(int k = 0; k < nd; k++) {
-                const float fade = terrainDepthFade(depths[k], kGridVerts,
-                                                    tp.surface.frequency);
-                printf(" %.3f", (double)terrainHeightFade(d, tp, fade) - datum);
+                printf(" %.3f", (double)terrainHeightFade(d, tp, fades[k]) - datum);
             }
             printf("\n");
         }
     }
+    funlockfile(stdout);
     return 0;
 }
 
@@ -210,8 +268,8 @@ int runTerrainAudit(System &sys) {
         const int md = TerrainBody::depthForRadius((float)r);
         const int md_live = b->max_depth;
         const int attached = (md_live == md);
-        const double patch_ang = 1.2310f / (double)(1 << (md - 1));
         const double cell_ang = terrainDepthCellAngle(md, kGridVerts);
+        const double patch_ang = cell_ang * (kGridVerts - 1);   // one spelling, not 1.2310f
         const double cell_m = cell_ang * r;
         const double fade = terrainDepthFade(md, kGridVerts, s.frequency);
         const double leaves = 6.0 * std::pow(4.0, (double)(md - 1));

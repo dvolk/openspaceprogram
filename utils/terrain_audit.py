@@ -42,14 +42,15 @@ HDR = re.compile(r'\[ttrn\] v1 body="(?P<name>[^"]+)" r=(?P<r>[-\d.e+]+) md=(?P<
                  r'sea=(?P<sea>[01])(?: mode=(?P<mode>arc|span))? '
                  r'circles=(?P<nc>\d+) n=(?P<n>\d+) '
                  r'dtheta=(?P<dt>[-\d.e+]+) step_m=(?P<sm>[-\d.e+]+) '
-                 r'depths=(?P<depths>[\d,]+)(?: ovr="(?P<ovr>[^"]*)")?')
+                 r'(?:wrapped=(?P<wrapped>[01]) )?(?:q=(?P<q>[-\d.e+]+) )?'
+                 r'depths=(?P<depths>[\d,]+)'
+                 r'(?: ovr="(?P<ovr>[^"]*)")?')
 SAMP = re.compile(r'\[ttrn\] S (\d+) (\d+) (.+)$')
 
 # Decades the eye reads, [m]. The top band closes the sum: it is "the whole body",
 # which for a Flat-sea world is where the sea clamp's steps live.
 BANDS = [(0, 100), (100, 1e3), (1e3, 1e4), (1e4, 1e5), (1e5, 1e6), (1e6, 1e12)]
 GRID_CELLS = 48          # kGridVerts - 1: cells per patch edge
-ROOT_ANGLE = 1.2310      # acos(1/3), the root cube-face edge [rad]
 ALT = [10.0, 100.0, 1e3, 5e3, 2e4]   # camera distance above the ground [m]
 # Altitudes to ask "what can a pilot see from here" at, [m] above the ground, and the
 # view span a feature must cover to count as texture rather than scenery.
@@ -70,8 +71,9 @@ def read_dump(path):
                 hdr = {"name": m.group("name"), "sea": int(m.group("sea")),
                        "mode": m.group("mode") or "arc", "ovr": m.group("ovr") or ""}
                 for k in ("r", "md", "ca", "cm", "fade", "oct", "freq", "amp", "pers",
-                          "nc", "n", "dt", "sm"):
-                    hdr[k] = float(m.group(k))
+                          "nc", "n", "dt", "sm", "q"):
+                    if m.group(k) is not None:
+                        hdr[k] = float(m.group(k))
                 hdr["depths"] = [int(v) for v in m.group("depths").split(",")]
                 continue
             m = SAMP.search(line)
@@ -87,22 +89,32 @@ def read_dump(path):
                 continue
             circles.setdefault(int(m.group(1)), {})[int(m.group(2))] = vals
     if not hdr or not circles:
-        return None, None, 0, 0
+        return None, None, 0, 0, 0
+    if not (hdr["sm"] > 0.0):
+        # A step that rounds to zero in the header makes every wavelength inf; reading
+        # it anyway invents a spectrum from nothing.
+        print(f"{hdr['name']}: header step_m={hdr['sm']} is not positive -- dump refused",
+              file=sys.stderr)
+        return None, None, 0, 0, 0
     n, cols = int(hdr["n"]), 1 + len(hdr["depths"])
-    stacked, holes = [], 0
+    stacked, holes, bad_cuts = [], 0, 0
     for row in circles.values():
         arr = np.full((n, cols), np.nan)
         for i, vals in row.items():
             if 0 <= i < n:
                 arr[i] = vals
+        arr[~np.isfinite(arr)] = np.nan   # a "nan" height is a hole, not a sample
         good = ~np.isnan(arr[:, 0])
         holes += int((~good).sum())
+        if (~good).sum() > 0.05 * n:
+            bad_cuts += 1     # bridging this much invents most of the record: refuse it
+            continue
         if not good.all():
             idx = np.arange(n)
             for j in range(cols):
                 arr[:, j] = np.interp(idx, idx[good], arr[good, j])
         stacked.append(arr)
-    return hdr, np.array(stacked), holes, dropped
+    return hdr, np.array(stacked), holes, dropped, bad_cuts
 
 
 def band_rms(energy, nsamples):
@@ -153,27 +165,29 @@ def land_runs(x, min_len=256):
 
 
 def land_bands(runs, step_m):
-    """Band share and rms per run, combined weighted by each run's own variance. Runs
-    differ in length, so their power arrays differ in size: averaging the SHARE keeps the
-    sum legal and keeps an islet from counting as much as a continent."""
+    """Band share and rms over the land stretches only. The denominator is EVERY run's
+    variance, so the shares form a partition of the land signal and the shortfall is
+    exactly "the decades this window could not measure" -- per-band denominators made
+    them sum past 100%. A run qualifies for a band only if it holds it end to end:
+    lo above Nyquist and hi inside its own length."""
     per = []
     for x in runs:
         wl, p = periodogram(x, step_m)
         t = float(p.sum())
         if t > 0.0:
             per.append((wl, p, t, len(x) * step_m, len(x)))
+    total = sum(t for _, _, t, _, _ in per)
     out = []
     for lo, hi in BANDS:
-        acc_e, acc_t, nsum = 0.0, 0.0, 0
-        if hi > 2.0 * step_m:
+        acc_e, nsum = 0.0, 0
+        if lo >= 2.0 * step_m:
             for wl, p, t, runlen, nrun in per:
-                if lo >= runlen or lo < 2.0 * step_m:
-                    continue      # this stretch cannot hold the band end to end
+                if hi > runlen:
+                    continue          # this stretch is shorter than the band
                 acc_e += float(p[(wl >= lo) & (wl < hi)].sum())
-                acc_t += t
                 nsum += nrun
         rms = band_rms(acc_e, nsum) if nsum > 0 else None
-        out.append((lo, hi, 100.0 * acc_e / acc_t if acc_t > 0.0 else None, rms))
+        out.append((lo, hi, 100.0 * acc_e / total if nsum > 0 and total > 0 else None, rms))
     return out
 
 
@@ -198,7 +212,7 @@ def band_table(wl, p, step_m, nsamples, reclen=None):
     total = p.sum()
     out = []
     for lo, hi in BANDS:
-        if hi <= 2.0 * step_m or (reclen and lo >= reclen) or lo < 2.0 * step_m:
+        if hi <= 2.0 * step_m or (reclen and hi > reclen) or lo < 2.0 * step_m:
             out.append((lo, hi, None, None))
         else:
             e = float(p[(wl >= lo) & (wl < hi)].sum())
@@ -223,6 +237,34 @@ def fmt_bands(bands):
     return lines
 
 
+def spectral_slope(wl, p, step_m, reclen):
+    """H in rms(λ) ∝ λ^H, fitted on the PSD. For a self-affine 1-D profile the PSD per
+    linear bin goes as f^-(2H+1), i.e. λ^(2H+1), so H = (slope - 1)/2 -- NOT slope/2:
+    that off-by-a-half reads +0.5 on every body and was caught by fitting synthetic fBm
+    of known H. Compares a 13 km asteroid with a 6371 km world, because it says how
+    relief SPLITS between scales, which survives a radius change. Window-dependent by
+    construction, so the caller prints the decades it fitted over: the corpus fits
+    shallower inside a 20 km span than across a whole great circle."""
+    lo = 2.2 * step_m            # a whisker off Nyquist: the last bins are the filter
+    hi = 0.9 * reclen            # and off the record length, where a finite cut rolls off
+    sel = (wl >= lo) & (wl <= hi)
+    if not np.any(sel) or hi < 10.0 * lo:      # less than a decade is not a slope
+        return None, 0.0
+    w = wl[sel]
+    edges = np.geomspace(w.min(), w.max(), min(24, max(4, int(8 * math.log10(hi / lo)))))
+    idx = np.digitize(w, edges)
+    xs, ys = [], []
+    for b in range(1, len(edges)):
+        m = idx == b
+        if m.sum() >= 3:
+            xs.append(math.log10(math.sqrt(edges[b - 1] * edges[b])))
+            ys.append(math.log10(float(p[sel][m].mean())))
+    if len(xs) < 3:
+        return None, math.log10(hi / lo)
+    slope = float(np.polyfit(xs, ys, 1)[0])
+    return (slope - 1.0) / 2.0, math.log10(w.max() / w.min())
+
+
 def eye_bumps(wl, p, alt, step_m, nsamples, reclen=None):
     """[m rms] height at the wavelengths a pilot at `alt` above the ground can resolve:
     a feature spanning EYE_DEG of the view (lo = the pixel limit, hi = the point where it
@@ -230,8 +272,10 @@ def eye_bumps(wl, p, alt, step_m, nsamples, reclen=None):
     move; the geometry budget is already past it everywhere."""
     lo = alt * math.tan(math.radians(EYE_DEG[0]))
     hi = alt * math.tan(math.radians(EYE_DEG[1]))
-    if hi <= 2.0 * step_m or (reclen and lo >= reclen):
-        return lo, hi, None          # this dump's step or length cannot hold it
+    # Partly outside the window is outside: a band straddling Nyquist used to report the
+    # resolvable sliver as if it were the band, which understated smoothness.
+    if lo < 2.0 * step_m or (reclen and hi > reclen):
+        return lo, hi, None
     return lo, hi, band_rms(float(p[(wl >= lo) & (wl < hi)].sum()), nsamples)
 
 
@@ -247,29 +291,43 @@ def verdict(b):
     return "strong"
 
 
-def lod_ask(radius, dist, px, viewport_h, fov_deg):
-    """The depth the render tree is asked for at `dist`, from terragen.h's lodPxWidth:
-    a patch subdivides while (width/dist)*px_per_rad > px."""
+def lod_ask(r, cell_m, md, dist, px, viewport_h, fov_deg):
+    """The depth the render tree is asked for at `dist`. Mirrors terrain.cpp: a patch
+    subdivides while lodPxWidth(width, dist, px_per_rad) > px, and `width` there is
+    patchWidthUnit's mean EDGE CHORD, not the arc the fade law reads. cell_m/md come
+    from the dump so no constant here can drift from terragen.h; chord = 2 sin(arc/2)
+    matters only near the root (at depth 12 the two differ by 1e-7)."""
     px_per_rad = 0.5 * viewport_h / math.tan(math.radians(fov_deg) * 0.5)
     for d in range(1, 25):
-        width = ROOT_ANGLE / (1 << (d - 1)) * radius
+        arc = cell_m * GRID_CELLS * math.ldexp(1.0, md - d) / r   # this patch's arc
+        width = 2.0 * math.sin(arc * 0.5) * r
         if (width / max(dist, 1.0)) * px_per_rad <= px:
             return d, width / GRID_CELLS
-    return 24, ROOT_ANGLE / (1 << 23) * radius / GRID_CELLS
+    return 24, width / GRID_CELLS
 
 
-def report(path, hdr, stack, holes, dropped, viewport_h, fov_deg, px_budget):
+def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget):
     step_m, r = hdr["sm"], hdr["r"]
     full = stack[:, :, 0]
     relief = float(full.std())
-    wl, p = spectrum([row for row in full], step_m)
 
     print(f"\n== {hdr['name']}  r={r:.0f} m  oct={hdr['oct']:.0f}  freq={hdr['freq']:.2f}"
           f"  md={hdr['md']:.0f}  leaf cell={hdr['cm']:.2f} m   sample step={step_m:.1f} m"
           f"  ({hdr['mode']}: {stack.shape[0]} cuts x {stack.shape[1]} samples)")
-    if holes or dropped:
-        print(f"   {holes} sample(s) bridged, {dropped} line(s) refused")
+    tail = f", {bad_cuts} cut(s) dropped" if bad_cuts else ""
+    if holes or dropped or bad_cuts:
+        print(f"   {holes} sample(s) bridged, {dropped} line(s) refused{tail}")
+    if hdr.get("wrapped"):
+        print("   note: len= asked for more than one revolution; the cut was cut short.")
+    percut = [float(row.std()) for row in full]
     print(f"   relief rms {relief:.1f} m   asl {full.min():.0f} .. {full.max():.0f} m")
+    if len(percut) > 1:
+        # Cuts land where siteDirs put them, so one body's relief is not one number: a
+        # Kerbin span reads 310..737 m across site counts. Trust H and the field/mesh
+        # agreement across runs; treat relief and the pilot rows as sample-local.
+        print(f"     per-cut rms {min(percut):.1f} .. {max(percut):.1f} m"
+              f"   ({len(percut)} cuts at fixed sites -- a spread this wide is sampling,"
+              " not a policy)")
     if relief < 1e-6:
         # A banded giant samples a sphere at radius, and a body whose whole surface is
         # under a Flat clamp samples a plane. Both are shapeless: say so instead of
@@ -277,15 +335,27 @@ def report(path, hdr, stack, holes, dropped, viewport_h, fov_deg, px_budget):
         print("   NO HEIGHT SIGNAL: every sample sits on the datum. surface.bands, or a"
               " Flat sea with nothing above it. The mesh and the generator have nothing"
               " to do here.")
-        return
+        return None
     wl, p = spectrum([row for row in full], step_m)
     reclen = hdr["n"] * step_m     # one cut's length: nothing longer fits inside it
     nall = stack.shape[0] * stack.shape[1]   # p sums the cuts, so energy divides by all
+    # terrainHeight answers float metres: the field can only take q-sized steps, and a
+    # band rms under one step is that staircase, not ground. Earth's whole corpus is 80
+    # distinct heights on a 0.5 m ladder (q at 6.37e6 m).
+    q = hdr.get("q", 0.0)
+    lev = len(np.unique(full))
+    print(f"   float quantum q={q:.3g} m   distinct heights in this dump: {lev}"
+          f"   (q ladder: {(full.max() - full.min()) / max(q, 1e-9):.0f} steps)")
     print(f"   spectrum knee (30 dB down): {knee_db(wl, p):.0f} m"
           f"   (cut length {reclen:.0f} m, resolves {2 * step_m:.1f}..{reclen:.0f} m)")
     print("   variance by wavelength band [m], whole slice:   share    rms")
     for L in fmt_bands(band_table(wl, p, step_m, nall, reclen)):
         print(L)
+    H, decades = spectral_slope(wl, p, step_m, reclen)
+    billed = math.log2(1.0 / hdr["pers"]) if hdr["pers"] > 0 else float("nan")
+    hs = "  -  " if H is None else f"{H:.2f}"
+    print(f"   spectral slope H (rms ∝ λ^H): {hs} over {decades:.1f} decades"
+          f"   [octave policy bills {billed:.2f}; Earth-like relief ~0.8]")
     print(f"   what a pilot can SEE (a feature spanning {EYE_DEG[0]:.0f}..{EYE_DEG[1]:.0f}"
           " deg of view):")
     print("     at [m]   lambda [m]        field     mesh renders   verdict")
@@ -300,10 +370,13 @@ def report(path, hdr, stack, holes, dropped, viewport_h, fov_deg, px_budget):
         # The other half of the question: the generator's fault or the mesh's. The camera
         # at this altitude picks a depth, that depth's cell carries lambda >= 2*cell, and
         # everything finer is gone however good the field is there.
-        d, cell_m = lod_ask(r, alt, px_budget, viewport_h, fov_deg)
+        d, cell_m = lod_ask(r, hdr["cm"], int(hdr["md"]), alt, px_budget, viewport_h,
+                            fov_deg)
         lam_min = 2.0 * cell_m
         bmesh = band_rms(float(p[(wl >= max(lo, lam_min)) & (wl < hi)].sum()), nall)
         cap = "  [md cap]" if d > hdr["md"] else ""
+        if b < q:   # under one float step: the reading is the ladder, not the ground
+            cap += "  [under float quantum: no signal]"
         print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {bmesh:10.2f} m"
               f"   {verdict(bmesh)}{cap}")
         rows.append((alt, lo, hi, b, bmesh))
@@ -323,7 +396,7 @@ def report(path, hdr, stack, holes, dropped, viewport_h, fov_deg, px_budget):
 
     print("   by patch depth:      cell [m]    loss vs full    share it can carry")
     for j, d in enumerate(hdr["depths"]):
-        cell_m = ROOT_ANGLE / (1 << (d - 1)) / GRID_CELLS * r
+        cell_m = hdr["cm"] * float(1 << (int(hdr["md"]) - d))   # from the dump, not a copy
         loss = float((stack[:, :, 0] - stack[:, :, 1 + j]).std())
         res = 100.0 * p[wl >= 2.0 * cell_m].sum() / p.sum()
         print(f"     d={d:<3d} {cell_m:>13.2f} {loss:>9.2f} m ({100 * loss / max(1e-9, relief):5.2f}%)"
@@ -332,20 +405,23 @@ def report(path, hdr, stack, holes, dropped, viewport_h, fov_deg, px_budget):
     print(f"   camera asks (fov {fov_deg:.0f}, {viewport_h} px tall, budget {px_budget} "
           f"px/patch):")
     for dist in ALT:
-        d, cell_m = lod_ask(r, dist, px_budget, viewport_h, fov_deg)
+        d, cell_m = lod_ask(r, hdr["cm"], int(hdr["md"]), dist, px_budget, viewport_h,
+                            fov_deg)
         cap = "" if d <= hdr["md"] else f"   capped at md={hdr['md']:.0f}"
         print(f"     at {dist:>8.0f} m  -> depth {d:<3d} cell {cell_m:>9.2f} m{cap}")
 
     return {"name": hdr["name"], "ovr": hdr["ovr"] or "(authored)",
             "mode": hdr["mode"], "step": step_m, "knee": knee_db(wl, p),
-            "relief": relief,
+            "relief": relief, "H": H, "decades": decades, "reclen": reclen,
             "field": {alt: b for alt, _, _, b, _ in rows},
             "mesh": {alt: m for alt, _, _, _, m in rows}}
 
 
 def compare(records):
     """Same body, two policies (or two dump windows): the table that answers 'yes, that's
-    better'. Columns are what a pilot sees -- field, then what the mesh renders there."""
+    better'. Columns are what a pilot sees -- field, then what the mesh renders there.
+    H belongs to (field, WINDOW), so the window travels with the row: an arc dump's H
+    against a span dump's is two different questions wearing one name."""
     by_name = {}
     for rec in records:
         by_name.setdefault(rec["name"], []).append(rec)
@@ -354,13 +430,15 @@ def compare(records):
             continue
         print(f"\n== A/B {name}: bumps a pilot sees [m], field / mesh")
         head = "".join(f"{alt:>15.0f} m" for alt in EYE_ALT)
-        print(f"   policy {'':<22} knee [m]   relief{head}")
+        print(f"   policy {'':<20} knee [m]   relief   H  fit   window  step [m]{head}")
         for rec in recs:
             cells = "".join(
                 (f"{rec['field'][alt]:>8.2f}/{rec['mesh'][alt]:<6.2f}"
                  if rec["field"][alt] is not None and rec["mesh"][alt] is not None
                  else f"{'-':>15}") for alt in EYE_ALT)
-            print(f"   {rec['ovr']:<22} {rec['knee']:>9.0f} {rec['relief']:>8.1f}{cells}")
+            h = f"{rec['H']:.2f}" if rec["H"] is not None else "  -"
+            print(f"   {rec['ovr']:<20} {rec['knee']:>9.0f} {rec['relief']:>8.1f} {h:>4}"
+                  f" {rec['decades']:>4.1f} {rec['reclen']:>9.0f} {rec['step']:>8.2f}{cells}")
 
 
 def main():
@@ -371,16 +449,22 @@ def main():
     ap.add_argument("--terrain-px", type=int, default=512)
     a = ap.parse_args()
 
-    records = []
+    records, unread = [], 0
     for path in a.dumps:
-        hdr, stack, holes, dropped = read_dump(path)
-        if hdr is None:
-            print(f"{path}: no [ttrn] rows -- not a transect dump?", file=sys.stderr)
+        hdr, stack, holes, dropped, bad_cuts = read_dump(path)
+        if hdr is None or stack is None or len(stack) == 0:
+            print(f"{path}: no usable [ttrn] rows -- not a transect dump, or every cut "
+                  f"was too holey?", file=sys.stderr)
+            unread += 1
             continue
-        rec = report(path, hdr, stack, holes, dropped, a.viewport_h, a.fov, a.terrain_px)
+        rec = report(hdr, stack, holes, dropped, bad_cuts, a.viewport_h, a.fov,
+                     a.terrain_px)
         if rec:
             records.append(rec)
     compare(records)
+    if unread:
+        # A rig that shrugs at a file it could not read is how a wrong number ships.
+        sys.exit(1)
 
 
 if __name__ == "__main__":
