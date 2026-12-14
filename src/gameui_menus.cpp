@@ -27,7 +27,6 @@
 #include "fmt.h"          // lowerCase: the Save/Load filter matches ASCII
 #include "game.h"         // g.* everywhere: gameui.h only names Game, so this TU asks.
 #include "gameui_share.h" // kStationRgba and the site row labels (#1464)
-#include "impact.h"       // the two thresholds this sheet quotes rather than restates (#1553)
 #include "resdir.h"       // resdir::path
 #include "save.h"         // save_game / load_game / list_saves / delete_save
 #include "scene.h"        // SceneId, SceneFrame, Backdrop

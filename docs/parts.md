@@ -165,8 +165,8 @@ function rather than in a printer and its two callers:
 * `kDestroyImpactSpeed = 30 m/s` ends the mission when the career set **`--impact-destroy`**.
   3x the report floor on purpose: 10 m/s is a heavy touchdown players make deliberately, and a
   30 m/s slam is not a landing anyone expects to walk away from.
-* Both thresholds live in `impact.h` now, not in tick.cpp, because the New Game sheet and
-  `--help` quote them; a header `static_assert` keeps the destroy floor from sinking under the
+* Both thresholds live in `impact.h` now, not in tick.cpp, because `--help` quotes
+  them; a header `static_assert` keeps the destroy floor from sinking under the
   report floor, where both walks' `continue` would make it dead code.
 * Both are off by default, which is what every pre-#1553 career played as: the seam reports and
   nothing bends. They are career settings — New Game sheet, `--impact-damage` /

@@ -114,7 +114,7 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
 
 /* #1487: the impact seam. One [flash] line per affected vessel and contact
    point, and the same event lights the red screen flash (drawImpactFlash).
-   The speed floors live in impact.h, where --help and the sheet can quote them. */
+   The speed floors live in impact.h, where --help quotes them. */
 static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0
 /* m under the authored surface before the [ground] tripwire speaks (#1559). A hull at
    rest on a slope, or one whose gear sinks a hand's width, reads a few metres: not that. */

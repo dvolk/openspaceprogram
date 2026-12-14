@@ -24,6 +24,15 @@ static void surfaceMapSize(ImGuiSizeCallbackData *d) {
         + (text + isp);        // caption row: cursor readout
 }
 
+/* The work-area clamp, now only for the ONE content-fit window: a fit is recomputed
+   every frame, so it cannot latch the way it did on a seed (61e1ae7f). The Game Debug
+   fit wants ~724 px, which otherwise walks off a 720-high screen (#116, #1395). */
+static void capFitToWorkArea(ImGuiSizeCallbackData *d) {
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float cap = vp->WorkSize.y - 2.0f * ui::Manager::Get().margin.y;
+    if(d->DesiredSize.y > cap) { d->DesiredSize.y = cap; }
+}
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 const WinDef kWins[W_Count] = {
@@ -50,11 +59,11 @@ const WinDef kWins[W_Count] = {
     },
     [W_Debug] = {
         .name = "Game Debug", .label = "Game Debug",
-        /* Content-fit up to 620x760 (#1388, #1395): imgui's own fit already keeps
-           it inside the work area at a healthy viewport. open_centered=false: at
-           the title the root menu owns the middle. */
+        /* Content-fit up to 620x760, clamped to the work area (#1388, #1395): the
+           fit wants ~724 px at scale 1 and more at a scaled DPI, which walks off a
+           720 screen. open_centered=false: the root menu owns the middle. */
         .opts = { .slot = ui::Slot::TopCenter, .max_size = ImVec2(620.0f, 760.0f),
-                  .closable = true,
+                  .size_cb = &capFitToWorkArea, .closable = true,
                   .default_open = false, .open_centered = false },
         // F1: diagnostics AND dev-only options; needed in every scene, before
         // a game exists.

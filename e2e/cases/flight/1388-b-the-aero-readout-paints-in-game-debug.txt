@@ -41,8 +41,8 @@ CHECK len([l for l in out.split("\n") if 'window="Telemetry"' in l and ('CdA:' i
 # The last row of a window that has outgrown the viewport is the one that goes, so the
 # bottom of the content is the number to watch (work area at 1080 is 1072).
 CHECK max(p["rect"][3] for p in uilist if p["window"] == "Game Debug") < 1080
-# And the top: a capped window keeps its title bar reachable, so its first row is near the
-# top of the screen. The aero block itself sits at the BOTTOM of this window by design.
+# And the top: a work-area-clamped window keeps its title bar reachable, so its first row
+# is near the top of the screen. The aero block sits at the BOTTOM of this window by design.
 CHECK min(p["rect"][1] for p in uilist if p["window"] == "Game Debug") < 300
 CHECK len([l for l in out.split("\n") if 'window="Game Debug"' in l and 'label="Acc:' in l and " clipped" not in l]) == 2
 # Contiguous block: 11 rows in an 18 px pitch span 194 px at ui_scale 1.0 and 270 px at

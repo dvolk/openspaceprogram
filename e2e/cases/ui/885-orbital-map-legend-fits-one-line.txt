@@ -56,7 +56,7 @@ CHECK len({u["rect"][1] for u in uilist if u["window"] == "Orbital Map" and u["t
 # y, which is why the line above alone does not cover it.
 CHECK max(u["rect"][2] for u in uilist if u["window"] == "Orbital Map" and u["text"]) < min(u["rect"][2] for u in uilist if u["window"] == "Orbital Map" and u["label"] == "##mapnav")
 # And it is ON SCREEN: the legend belongs to the control strip above the map surface. Without
-# this, a window placed off the viewport -- W_OrbitalMap has no capToWorkArea, and --height
+# this, a window placed off the viewport -- W_OrbitalMap has no size cap, and --height
 # 320 puts the whole row at y=-140, clipped -- still shows one distinct y and a right edge
 # inside ##mapnav, so every CHECK above would be green on a legend the player cannot see.
 CHECK max(u["rect"][3] for u in uilist if u["window"] == "Orbital Map" and u["text"]) <= min(u["rect"][1] for u in uilist if u["window"] == "Orbital Map" and u["label"] == "##mapnav")

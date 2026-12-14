@@ -6,7 +6,8 @@
 #
 # Re-pinned for #1378, which put the hull-lift scale on the same line: the row now reads
 # `(exhaust 2.00x hull lift 1.00x)`. That is the whole point of printing it -- a run says
-# which difficulty it started with, and an untouched hull dial says 1.00.
+# which difficulty it started with, and an untouched hull scale says 1.00 (the sheet row is
+# gone since a3740425; the number now comes from --hull-lift-scale or the save).
 NAME newgame-exhaust-clamp
 CLAIM The New Game sheet clamps a seeded exhaust scale into its band.
 KIND golden
