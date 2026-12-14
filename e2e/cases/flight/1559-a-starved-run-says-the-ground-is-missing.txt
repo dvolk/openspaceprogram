@@ -10,8 +10,9 @@
 # at 176 m/s, a tick being 2.9 m of travel at that speed -- so the 40 m ceiling means "spoke on
 # arrival" and goes red if it only notices a kilometre down. --sim-steps 2040 is 34 s x 60 Hz,
 # authored rather than left to --pin-steps so the t= pin holds in live mode too; if --timeout
-# moves, move it with it. --hold-jobs is wall-clock ms, and this fall ends in ~3 s of wall under
-# the step budget, so 30000 covers it on a slow box as well as a fast one. Blind to: whether the
+# moves, move it with it. --hold-jobs counts on the schedule clock, which the step budget
+# makes SIM milliseconds (main.cpp reads schedClockMs() for the span), so 0,30000 spans this
+# fall by construction and not by wall-clock luck. Blind to: whether the
 # worker WOULD have landed the patch in time -- that is the load question, and 1553-a's FORBID of
 # the same row is the control that the healthy path stays quiet.
 NAME starved-run-says-the-ground-is-missing
