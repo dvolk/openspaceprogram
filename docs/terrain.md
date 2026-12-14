@@ -201,8 +201,11 @@ machine-dependent, so counts are only pinnable with `--terrain-sync`.
   colliders, #850).
 - The mirror image (#1322): a collision leaf can be born UNDER a resting hull
   on a wall-clock tick, and the resting-contact solve twitches. `--terrain-sync`
-  makes the birth deterministic; a parked gearless hull is immune only because
-  its rest is the analytic strut law.
+  makes the birth deterministic. A hull parked on a deck is immune because a
+  surface pad's collider is never gated out; a hull on raw terrain with neither
+  gear nor legs has no support law at all (`applyGroundForces` returns at
+  vehicle.cpp:5862), so for it the leaf mesh IS the ground. docs/ground-contact.md
+  is the design note for who holds up a resting hull.
 - **The analytic height is always there.** `TerrainBody::GetTerrainHeight` (the
   full-detail `terrainHeight`) needs no collision and no `ready` tree. Spawning
   (vehicle.cpp), EVA, the shadow march, the surfmap bake and altitude readouts
@@ -443,6 +446,9 @@ the palette ramp reads it.
   is a trap: the budget is per patch, so very low values ask for tens of
   thousands of patches the single async builder never delivers — and collision
   only exists at max depth, so the ship gets no ground.
+- `--terrain-depth N` — debug: pin every body's leaf depth, past the radius law's
+  `[8,12]` cap; 0 = the law. The dial for measuring a deeper leaf (#1568), and the
+  reason `collision=0` poses are now visible (docs/ground-contact.md §2).
 - `--terrain-sync` — build LOD inline; deterministic tree + collision. Use it
   for anything reproducibility-pinned.
 - `--terrain-log` — periodic `[terrain]` LOD stats for the local body.
