@@ -14,12 +14,15 @@
 #             drawn within 2.0s; --ui-list dumps what is)
 #
 # Measured on the VAB palette at 1920x1080 (rows 18 px apart from y=42): unscrolled
-# the dump prints 25 palette rows and the last is "Jet (2m)" at 1642,474-1884,492,
-# while items= says 139 registered. --ui-scroll the list to the bottom and the same
-# dump prints the ladder at 1642,415-1884,433 and NO "Jet (2m)" -- the labelled set
-# is exactly the rows imgui thought were visible, and which rows those are follows
-# the scrollbar. So the registry never offers a clickable rect for a row that is
-# out of view, and the click never lands on a stranger: it says not found.
+# the dump prints 25 palette rows and the last is "Jet Fuel Tank (2m x 1m)" at
+# 1622,474-1884,492, while items= says 226 registered -- 84 of them the dim behavior
+# tags #1551 puts under each row, which are readout rows and labelled whether or not
+# they are visible (their labels are ours, not imgui's: #1150). --ui-scroll the list to
+# the bottom and the same dump prints the ladder at 1622,379-1884,397 and NO
+# "Jet Fuel Tank (2m x 1m)" -- the labelled WIDGET set is exactly the rows imgui thought
+# were visible, and which rows those are follows the scrollbar. So the registry never
+# offers a clickable rect for a row that is out of view, and the click never lands on a
+# stranger: it says not found.
 #
 # Two consequences pinned here. (1) The remedy is --ui-scroll, not a different
 # label: the second click presses. (2) A --ui-click keeps polling for 2.0 s, so a
@@ -64,9 +67,12 @@ FORBID error:
 # follows the scrollbar. Deliberately names no part -- it holds whatever the catalog is.
 # (The pattern is anchored to "[uilist] " because a --ui-click line carries the same
 # window= and label= fields, and the pressed line lands between the two dumps.)
+# It then stops at the rect and refuses a line whose flags end in " text": the #1551
+# behavior tags are readout rows, labelled at every scroll position, and their words
+# repeat across rows by design, so including them makes the sets overlap trivially.
 # r'' because the runner parses every CHECK on every run, and "\[" in a plain
 # literal is a SyntaxWarning that prints over the run's own output.
-CHECK len(set(re.findall(r'\[uilist\] window="Palette/palette_parts[^"]*" label="([^"]+)"', out.split("[uilist] loop=")[1])) & set(re.findall(r'\[uilist\] window="Palette/palette_parts[^"]*" label="([^"]+)"', out.split("[uilist] loop=")[2]))) == 0
+CHECK len(set(re.findall(r'\[uilist\] window="Palette/palette_parts[^"]*" label="([^"]+)" rect=[0-9.,-]+(?![^\n]* text)', out.split("[uilist] loop=")[1])) & set(re.findall(r'\[uilist\] window="Palette/palette_parts[^"]*" label="([^"]+)" rect=[0-9.,-]+(?![^\n]* text)', out.split("[uilist] loop=")[2]))) == 0
 # And the row the case is about: absent from the dump at rest, present once after the
 # scroll, exactly one not-found refusal in between.
 CHECK len([ln for ln in out.splitlines() if 'Ladder (2m)##ladder' in ln and 'rect=' in ln]) == 1

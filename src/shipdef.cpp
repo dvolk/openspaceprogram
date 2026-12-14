@@ -330,6 +330,61 @@ std::string geomFingerprintHex(uint64_t v) {
     return std::string(buf);
 }
 
+/* One tag per field a law reads, fixed order (#1551). Every test here is a field, not
+   a name: a part called "Engine" that pushes nothing gets no "thrust". Vocabulary and
+   the families that have nothing to say: the census in docs/parts.md. */
+std::string partBehaviors(const PartDef &d) {
+    std::string out;
+    auto add = [&out](const char *tag) {
+        if(!out.empty()) { out += ", "; }
+        out += tag;
+    };
+    auto addAxis = [&add](const char *verb, ControlAxis axis) {
+        add((std::string(verb) + " " + controlAxisName(axis)).c_str());
+    };
+    /* Order is a UI fact: the palette row cuts the run at the window edge, so the tags
+       that come first are the ones a player reads. Identity first, then how it moves the
+       hull, then what it carries, then the structural facts. */
+    if(d.crew_capacity > 0) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "crew %d", d.crew_capacity);
+        add(buf);
+    }
+    if(d.isThruster()) { add("thrust"); }
+    if(d.isThruster() && d.jet) { add("air-breathing"); }
+    if(d.rcs_thrust > 0.0) { add("RCS"); }
+    if(d.torque > 0.0) { add("attitude"); }
+    if(d.lift_area > 0.0 || d.body_lift > 0.0) { add("lift"); }
+    if(d.max_deflection > 0.0) { addAxis("steers", d.control_axis); }
+    if(d.isGearWheel()) {
+        add("gear");
+        if(d.wheel_steer > 0.0) { add("steers"); }
+    }
+    if(d.isLeg()) { add("leg"); }
+    if(d.chute_area > 0.0) { add("chute"); }
+    if(d.gimbal_max > 0.0) { add("gimbals"); }
+    if(d.power_gen > 0.0) { add("genset"); }
+    if(d.solar_area > 0.0) { add("solar"); }
+    if(d.batteryWh() > 0.0) { add("battery"); }
+    for(int r = 0; r < (int)ResourceType::Num; r++) {
+        if((ResourceType)r == ResourceType::EC) { continue; }
+        if(d.capacity[r] > 0.0) { add("fuel"); break; }
+    }
+    switch(d.experiment_storage) {
+        case ExpStorage::Instrument: add("science"); break;
+        case ExpStorage::Courier: add("carries science"); break;
+        case ExpStorage::Container: add("holds science"); break;
+        case ExpStorage::None: break;
+    }
+    if(d.inventory_capacity > 0) { add("storage"); }
+    if(d.decoupler) { add("decouples"); }
+    if(d.docking_port) { add("docks"); }
+    if(d.isLadder()) { add("ladder"); }
+    if(d.isFuelBarrier()) { add("fuel wall"); }
+    if(out.empty()) { add("structure"); }   // mass, drag, shape: no law to refuse
+    return out;
+}
+
 PartsCatalog load_parts_catalog(const char *path) {
     std::ifstream f(path);
     if(!f.is_open()) {
@@ -1077,6 +1132,7 @@ PartsCatalog load_parts_catalog(const char *path) {
             }
         }
 
+        d.behaviors = partBehaviors(d);
         cat.parts.push_back(d);
     }
     return cat;

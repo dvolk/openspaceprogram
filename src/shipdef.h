@@ -631,6 +631,11 @@ struct PartDef {
 
     bool isLadder() const { return has_ladder; }
 
+    /* What this part DOES, filled in once at load by partBehaviors() from the fields the
+       laws read (#1551). Derived rather than authored: a blurb typed into parts.json is a
+       second story about the same fields, and nothing would notice when the fields move. */
+    std::string behaviors;
+
     PartDef();
 
     /* The human-readable name: display_name, else the machine id (catalogs that
@@ -662,6 +667,11 @@ struct PartDef {
         propellant_rate[(int)r] = rate;
     }
 };
+
+/* The rule behind PartDef::behaviors: one tag per field a law reads, fixed order,
+   comma-separated ("thrust, gimbals"). Out of the loader so a test can ask it of a def
+   the catalog has no example of. Vocabulary: the census in docs/parts.md. */
+std::string partBehaviors(const PartDef &d);
 
 /* Engine-shroud condition: `child` sits on `parent`'s exhaust face -- below its
    centre in the PARENT'S own frame AND on the parent's axis. */

@@ -79,6 +79,41 @@ int main() {
     CHECK(cat.parts.size() >= 35);
     CHECK(cat.find("nope") == nullptr);
 
+    /* The behavior tags the palette prints (#1551), pinned per def rather than per rule:
+       what the player sees is the def's reading, so a field moving in parts.json shows up
+       here as a name changing. "structure" is the honest zero -- no law to refuse. */
+    {
+        auto bh = [&cat](const char *name) {
+            const PartDef *d = cat.find(name);
+            return d != nullptr ? d->behaviors : std::string("<no such def>");
+        };
+        CHECK(bh("engine") == "thrust, gimbals");
+        CHECK(bh("jet") == "thrust, air-breathing");
+        CHECK(bh("nuclear_engine") == "thrust");        // nothing to vector
+        CHECK(bh("rcs_box") == "RCS");
+        CHECK(bh("reaction_wheel") == "attitude");
+        CHECK(bh("capsule") == "crew 1, attitude, battery, holds science, ladder");
+        CHECK(bh("wing") == "lift");
+        CHECK(bh("rudder") == "steers yaw");
+        CHECK(bh("elevator") == "steers pitch");
+        CHECK(bh("aileron") == "steers roll");
+        CHECK(bh("chute") == "chute");
+        CHECK(bh("gear") == "gear");
+        CHECK(bh("gear_nose") == "gear, steers");       // the pair #1550 turns on
+        CHECK(bh("leg") == "leg");
+        CHECK(bh("rtg") == "genset");
+        CHECK(bh("solar_panel") == "solar");
+        CHECK(bh("battery") == "battery");
+        CHECK(bh("tank_r1h1") == "fuel");
+        CHECK(bh("decoupler_r1") == "decouples, fuel wall");
+        CHECK(bh("docking_port_r1") == "docks, fuel wall");
+        CHECK(bh("cargo") == "storage");
+        CHECK(bh("barometer") == "science");
+        CHECK(bh("nose_cap") == "structure");
+        // The palette prints a row for every def it lists, so none may be blank.
+        for(const PartDef &d : cat.parts) { CHECK(!d.behaviors.empty()); }
+    }
+
     // Every shipped ship def loads against the live catalog (#1542): the e2e bed
     // flies a frozen snapshot, so this is the C++ loader's witness on live content.
     // Parts/sites/systems/roster/experiments load in their own tests.

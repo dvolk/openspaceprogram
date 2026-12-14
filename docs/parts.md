@@ -96,6 +96,50 @@ The last row is the one to keep in mind while adding families: most of the catal
 refuse, so `isBreakable()` answers false for it and the seam writes nothing. #1555 adds the law
 first, then the bit — not the other way round.
 
+## What the parts list says a part does
+
+The VAB palette used to print `pd.label()` and nothing else (#1551): 85 rows of names, where
+"Engine (2m)" and "Orbital Engine (2m)" differ by a word and a capsule's reaction wheels appear
+in no name at all. Each row now carries `PartDef::behaviors`, filled once at catalog load by
+`partBehaviors()` (shipdef.cpp) — one tag per field a law reads, so the list cannot claim
+something the sim does not. Nothing is authored: a `blurb` written into parts.json would be a
+second story about the same fields, and the fields move.
+
+| tag | granted by | what a player learns |
+|---|---|---|
+| `crew N` | `crew_capacity` | the seats, and that it is a command part |
+| `thrust` | `isThruster()` — propellant plus `exhaust_velocity` | it pushes |
+| `air-breathing` | `jet` | it starves above the atmosphere |
+| `RCS` | `rcs_thrust` | translation thrust; no gimbal involved |
+| `attitude` | `torque` — a capsule is a reaction wheel | it turns the hull |
+| `lift` | `lift_area` or `body_lift` | the wings, and the lifting bodies |
+| `steers pitch/yaw/roll` | `max_deflection` plus `control_axis` | which control surface it is |
+| `gear`, `steers` | `wheel_radius`, `wheel_steer` | the pair #1550 turned on: only one gear steers |
+| `leg`, `chute` | `leg_foot`, `chute_area` | landing and recovery |
+| `gimbals` | `gimbal_max` | which engines vector — the nuclear engine does not |
+| `genset`, `solar`, `battery` | `power_gen`, `solar_area`, stored Wh | the EC story of the hull |
+| `fuel` | capacity of any propellant | a suit carries some, which is why a kerbal def reads it |
+| `science` / `carries science` / `holds science` | `experiment_storage` | runs a reading / a suit pocket / banks findings |
+| `storage` | `inventory_capacity` | inventory |
+| `decouples`, `docks` | `decoupler`, `docking_port` | separation events |
+| `ladder` | `has_ladder` | a way down on foot |
+| `fuel wall` | `isFuelBarrier()` | propellant does not flow across it, which is the fuel-group rule |
+| `structure` | nothing above | mass, drag and shape. The honest zero |
+
+The order is a UI fact, not alphabetical: the row cuts the run at the window edge, so whatever
+comes first is what a player actually reads. Identity first, then how it moves the hull, then
+what it carries, then structure. `fitTagRun()` (gameui_vab.cpp) cuts at a tag boundary and adds
+" ...", because imgui would otherwise clip mid-word. The palette is 300 px wide to give that
+column room and no wider: the beds that click the 3D view at x=960 on a 1280x720 screen stop
+reaching what they aim at once the panel's left edge passes that point. The armed part's whole
+run prints under the list, wrapped, and the `below` row count includes those rows — the same
+bottom-edge trap that #1560 is about.
+
+Pinned twice: `tests/test_shipload.cpp` pins the string def by def, which is where a field change
+surfaces, and `e2e/cases/vab/1551-a-the-parts-list-says-what-a-part-does.txt` pins that the
+palette prints it, with the fixed main gear and the steerable nose gear reading differently.
+Neither says a part can break — that is `isBreakable()`, in the section below.
+
 ## Who writes health
 
 Nothing did until #1553. The one writer is the impact seam in tick.cpp, in `applyImpactCost` —

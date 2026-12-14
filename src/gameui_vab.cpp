@@ -333,6 +333,27 @@ static void ensureStagingCache(Game &g, uint64_t sig, double gLaunch) {
     }
 }
 
+/* The palette row's tag run, cut at a tag boundary to fit the row (#1551): imgui clips
+   mid-word, which reads as a broken label rather than a short row. Whole tags only, and
+   " ..." says the rest is there but off the edge. */
+static std::string fitTagRun(const std::string &tags, float avail) {
+    std::string shown;
+    bool dropped = false;
+    for(size_t at = 0; at < tags.size(); ) {
+        const size_t comma = tags.find(", ", at);
+        const size_t end = comma == std::string::npos ? tags.size() : comma;
+        const std::string trial = shown.empty()
+            ? tags.substr(at, end - at) : shown + ", " + tags.substr(at, end - at);
+        float need = ImGui::CalcTextSize(trial.c_str()).x;
+        if(end < tags.size()) { need += ImGui::CalcTextSize(" ...").x; }
+        if(need > avail) { dropped = true; break; }
+        shown = trial;
+        if(end >= tags.size()) { break; }
+        at = end + 2;
+    }
+    return dropped && !shown.empty() ? shown + " ..." : shown;
+}
+
 void drawVabUI(Game &g) {
     /* Clear the ladder's hover tint above every gate: nothing in the ladder clears
        it once the window is gone, and it would strand on an index of a build that
@@ -766,17 +787,25 @@ void drawVabUI(Game &g) {
     // Palette: arm a catalog part, then hover the ship and LMB to place it (snaps to the
     // hovered stack port, or surface-attaches). Hover/ghost targeting comes from the 3D
     // pick, so list hover must not overwrite g.vab.hover.
-    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 290, 8),
+    /* 300 wide, not the old 280: the row carries the part's behavior tags (#1551) and at
+       280 the two-tag rows truncated. No wider: a bed at 1280x720 clicks the 3D view at
+       x=960, and a panel whose left edge passes that point covers what the case aims at. */
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 310, 8),
                             ImGuiCond_Once);
     // Resizable: default size at creation, then the user owns it. A negative child height
     // is an offset from the bottom edge. The list is reserved at its max so the window
     // needs no scrollbar.
-    ImGui::SetNextWindowSize(ImVec2(280, 660), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(300, 660), ImGuiCond_FirstUseEver);
     ImGui::Begin("Palette", nullptr);
+    /* The child is the window minus the block below, so a row added there has to be
+       counted here or it walks off the bottom -- the New Game sheet's bug (#1560). The
+       armed part's behavior run gets two rows: its line plus the wrap. */
+    const bool partArmed = !g.vab.armed.empty() && g.vab.armedAsm < 0;
     const float below = ImGui::GetStyle().ItemSpacing.y * 9.0f + 1.0f
         + ImGui::GetTextLineHeight()
         + ImGui::GetFrameHeight() * 3.0f
-        + ImGui::GetTextLineHeight() * 4.0f;
+        + ImGui::GetTextLineHeight() * 4.0f
+        + (partArmed ? ImGui::GetTextLineHeight() * 2.0f : 0.0f);
     ImGui::BeginChild("palette_parts", ImVec2(0.0f, -below), true);
     for(size_t i = 0; i < g.parts.parts.size(); i++) {
         const PartDef &pd = g.parts.parts[i];
@@ -795,6 +824,17 @@ void drawVabUI(Game &g) {
             g.vab.armed = armed ? std::string("") : pd.name;
             g.vab.armedAsm = -1;     // exclusive with a subassembly
             g.vab.ghostRoll = 0.0;   // a fresh part starts unrolled
+        }
+        /* What it DOES, dim on the same row (#1551): derived from the def, so it cannot
+           disagree with the fields the laws read. The offset is the label's width plus the
+           padding Selectable insets its own text by -- SameLine measures the row. */
+        if(!pd.behaviors.empty()) {
+            const float lx = ImGui::CalcTextSize(pd.label().c_str()).x
+                           + ImGui::GetStyle().FramePadding.x * 2.0f + 10.0f;
+            ImGui::SameLine(lx);
+            uiTextDisabled("%s",
+                           fitTagRun(pd.behaviors,
+                                     ImGui::GetContentRegionAvail().x).c_str());
         }
     }
     ImGui::EndChild();
@@ -824,6 +864,13 @@ void drawVabUI(Game &g) {
             ImGui::Text("armed: %s",
                         ad != nullptr ? ad->label().c_str()
                                       : g.vab.armed.c_str());
+            /* The whole run, wrapped: the list row cuts it at the window edge and the
+               tail is the part no player can guess (holds science, ladder). */
+            if(ad != nullptr && !ad->behaviors.empty()) {
+                ImGui::PushTextWrapPos(0.0f);
+                uiTextDisabled("%s", ad->behaviors.c_str());
+                ImGui::PopTextWrapPos();
+            }
         }
         if(g.vab.ghostValid) {
             ImGui::Text("roll: %.0f deg (Q/E)", g.vab.ghostRollUsed);

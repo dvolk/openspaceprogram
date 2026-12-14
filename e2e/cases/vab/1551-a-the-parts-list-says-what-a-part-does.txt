@@ -1,0 +1,26 @@
+# #1551: the palette is a wall of names, so the row now carries the behaviors the def
+# actually grants. This pins the two things a player can tell apart: a gimballed engine
+# and an air-breathing one, and the fixed main gear against the steerable nose gear --
+# the pair #1550 turned on, where the difference is one field (wheel_steer) and used to
+# live only in the display name somebody typed.
+# Redden it by dropping the SameLine row in gameui_vab.cpp's palette loop, or by making
+# partBehaviors() stop reading wheel_steer (then the two gear rows print the same tag and
+# the second CHECK goes red). Blind to: which rows a given window height actually clips,
+# and the tag RUN's fit -- a row that truncates still carries its first tags here.
+# The derivation itself is pinned def by def in tests/test_shipload.cpp.
+NAME parts-list-says-what-a-part-does
+CLAIM The VAB palette states what each part does, and reads the two gears differently.
+KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
+ARGS --timeout 8 --frame-cap 30
+ARGS --startship racer,res/ships/racer.json,Kerbin,rot-orbit
+ARGS --sim-press 1000,0,4
+ARGS --ui-list 3000
+EXPECT label="thrust, gimbals"
+EXPECT label="thrust, air-breathing"
+EXPECT label="steers yaw"
+EXPECT label="structure"
+# "gear" appears exactly once: the main gear's row. The nose gear's row is the one with
+# steers, so the two cannot be the same label printed twice.
+CHECK len(re.findall(r'label="gear" rect', out)) == 1
+CHECK len(re.findall(r'label="gear, steers" rect', out)) == 1
