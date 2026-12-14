@@ -3435,7 +3435,7 @@ def known_red_verdict(known, diag, n_checks):
                    % (KNOWN_RED_PREFIX, known, nchk, n_checks, known)] + marked)
 
 
-def verdict_word(passed, known):
+def verdict_word(passed, known, err=False):
     """The column a case prints in.
 
     `passed` is what run_case returned, which for a KNOWN-RED case is the
@@ -3445,29 +3445,45 @@ def verdict_word(passed, known):
     designed" and False means "stale, or red for a reason the keyword does not
     witness" (#1330). verdict_state() is the readable spelling of the same two
     values -- prefer it anywhere the word is more than decoration."""
-    state = verdict_state(passed, known)
+    state = verdict_state(passed, known, err)
     return {"pass": "PASS", "fail": "FAIL",
             "known-red": "KNOWN-RED %s" % known,
-            "known-red-stale": "KNOWN-RED STALE"}[state]
+            "known-red-stale": "KNOWN-RED STALE",
+            "runner-error": "RUNNER ERROR"}[state]
 
 
-def verdict_state(passed, known):
-    """pass | fail | known-red | known-red-stale, from the same two values
-    verdict_word() reads. One spelling, so the table, the counts and summary.json
-    cannot disagree about which bucket a witness sits in (#1330)."""
+# The runner could not grade this case: the file did not parse, or run_case raised --
+# usually before the game booted, which is why those rows read 0.0s (#1539).
+RUNNER_ERROR = "runner error: "
+
+
+def runner_error(diag):
+    """Whether a result's own diag says the harness failed rather than the game.
+    run_one() is the only writer of the tag, at its two give-up sites."""
+    return bool(diag) and diag[0].startswith(RUNNER_ERROR)
+
+
+def verdict_state(passed, known, err=False):
+    """pass | fail | known-red | known-red-stale | runner-error, from the same
+    values verdict_word() reads. One spelling, so the table, the counts and
+    summary.json cannot disagree about which bucket a witness sits in (#1330),
+    and a sweep's red count can mean "the game said no" (#1539)."""
+    if err:
+        return "runner-error"
     if not known:
         return "pass" if passed else "fail"
     return "known-red" if passed else "known-red-stale"
 
 
 def verdict_counts(results):
-    """(green, red_as_designed, failed) for a batch. A stale witness counts as
-    failed, an expected red as neither, and every case lands in exactly one of
-    the three (#1330)."""
-    states = [verdict_state(r[2], r[6]) for r in results]
+    """(green, red_as_designed, failed, runner_errors) for a batch. A stale witness
+    counts as failed, an expected red as neither, and every case lands in exactly
+    one of the four (#1330, #1539)."""
+    states = [verdict_state(r[2], r[6], runner_error(r[3])) for r in results]
     designed = states.count("known-red")
+    broken = states.count("runner-error")
     failed = states.count("fail") + states.count("known-red-stale")
-    return len(results) - failed - designed, designed, failed
+    return len(results) - failed - designed - broken, designed, failed, broken
 
 
 def check_verdict(expr, check_globals):
@@ -4134,7 +4150,7 @@ def run_one(path):
         case = parse_cases(path)
     except ValueError as e:
         return filebase, filebase, False, \
-            ["bad case file: %s" % e], "", 0.0, ""
+            [RUNNER_ERROR + "bad case file: %s" % e], "", 0.0, ""
     try:
         passed, diag, out, duration = run_case(case)
     except Exception as e:
@@ -4148,7 +4164,7 @@ def run_one(path):
         if(isinstance(e, OSError) and getattr(e, "filename", None)):
             where += " on %s" % e.filename
         return filebase, case["name"], False, \
-            ["runner error: %r%s" % (e, where)], "", 0.0, ""
+            [RUNNER_ERROR + "%r%s" % (e, where)], "", 0.0, ""
     return filebase, case["name"], passed, diag, out, duration, case["known_red"]
 
 
@@ -4265,7 +4281,8 @@ def print_progress(idx, total, res):
         pass
     sample_foreign_cpu()
     print("[%d/%d] %s %s (%.1fs)" % (idx, total, name,
-                                     verdict_word(passed, known), dur),
+                                     verdict_word(passed, known,
+                                                  runner_error(diag)), dur),
           flush=True)
     for line in diag:
         print("        %s" % line, flush=True)
@@ -4377,34 +4394,50 @@ def should_rerun_reds(jobs, peak_load, failed):
 def rerun_reds_serially(results, case_files):
     """Run each red alone and report which ones the tree actually has (#1475). Reports only:
     green alone is a case measuring its machine (#1483), not a pass. Capped so a broken tree
-    does not pay for a second serial sweep."""
+    does not pay for a second serial sweep. A case the runner dropped joins the same queue:
+    alone is the only place a harness bug like #1539 has ever shown, and a re-run that drops
+    again costs nothing, so it does not eat the cap that a real red would pay."""
     paths = {}
     for p in case_files:
         paths.setdefault(os.path.splitext(os.path.basename(p))[0], p)
-    green, red, unchecked = [], [], []
+    green, red, unchecked, broken = [], [], [], []
+    paid = 0
     for r in results:
-        if verdict_state(r[2], r[6]) != "fail":
+        state = verdict_state(r[2], r[6], runner_error(r[3]))
+        if state not in ("fail", "runner-error"):
             continue
         path = paths.get(r[0])
-        if path is None or len(green) + len(red) >= SERIAL_RERUN_CAP:
+        if path is None or paid >= SERIAL_RERUN_CAP:
             unchecked.append(r[1])
             continue
         again = run_one(path)
-        (green if verdict_state(again[2], again[6]) != "fail" else red).append(r[1])
-    return green, red, unchecked
+        if runner_error(again[3]):
+            broken.append(r[1])
+        elif verdict_state(again[2], again[6]) != "fail":
+            paid += 1
+            green.append(r[1])
+        else:
+            paid += 1
+            red.append(r[1])
+    return green, red, unchecked, broken
 
 
-def rerun_note(green, red, unchecked):
+def rerun_note(green, red, unchecked, broken=None):
     """Which reds survive being run alone, and which the cap left unexamined -- an unchecked
-    red must not read as a passing one (#1475)."""
-    if not (green or red or unchecked):
+    red must not read as a passing one (#1475). `broken` names the cases that still could not
+    run: that one is the harness's, and it now has a traceback to point at (#1539)."""
+    if not (green or red or unchecked or broken):
         return None
-    out = ["#1475: reds re-run at --jobs 1 -- %d green, %d still red" % (len(green), len(red))]
+    out = ["#1475: reds re-run at --jobs 1 -- %d green, %d still red%s"
+           % (len(green), len(red), ", %d never ran twice" % len(broken) if broken else "")]
     if green:
         out.append("  green alone (box-shaped; the case still presses on wall clock, #1483): "
                    + ", ".join(green))
     if red:
         out.append("  red alone (tree-shaped; chase these): " + ", ".join(red))
+    if broken:
+        out.append("  runner error alone too (harness-shaped; the diag names the frame): "
+                   + ", ".join(broken))
     if unchecked:
         out.append("  NOT re-checked, over the %d cap: " % SERIAL_RERUN_CAP
                    + ", ".join(unchecked))
@@ -4426,7 +4459,8 @@ def record_alone_split(run_dir, rerun):
             summary = json.load(f)
     except (OSError, ValueError):
         return          # the artifacts already failed to save; nothing to amend
-    summary["alone"] = {"green": rerun[0], "red": rerun[1], "unchecked": rerun[2]}
+    summary["alone"] = {"green": rerun[0], "red": rerun[1], "unchecked": rerun[2],
+                        "broken": rerun[3]}
     try:
         with open(js, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2)
@@ -4442,20 +4476,24 @@ def format_summary(results, jobs=None):
     if not results:
         return "0/0 passed"
     width = max(len(r[1]) for r in results)
-    vwidth = max(len(verdict_word(r[2], r[6])) for r in results)
+    vwidth = max(len(verdict_word(r[2], r[6], runner_error(r[3]))) for r in results)
     lines = []
     for filebase, name, passed, diag, out, dur, known in results:
         lines.append("%-*s  %6.1fs  %*s" % (width, name, dur, vwidth,
-                                            verdict_word(passed, known)))
+                                            verdict_word(passed, known,
+                                                         runner_error(diag))))
         for line in diag:
             lines.append("        %s" % line)
-    green, designed, failed = verdict_counts(results)
+    green, designed, failed, broken = verdict_counts(results)
     lines.append("-" * (width + 14 + max(0, vwidth - 6)))
-    # Three buckets, so a witness never shares a word with a regression and
-    # never disappears from the count either (#1330).
-    lines.append("%d/%d passed%s"
+    # Four buckets, so a witness never shares a word with a regression, a case the runner
+    # dropped never counts as one either, and none of them disappears from the count
+    # (#1330, #1539).
+    lines.append("%d/%d passed%s%s"
                  % (green, len(results),
-                    ", %d known-red" % designed if designed else ""))
+                    ", %d known-red" % designed if designed else "",
+                    ", %d runner error%s" % (broken, "s" if broken > 1 else "")
+                    if broken else ""))
     if failed and jobs and jobs > 1:
         # Only when the box was actually pushed past its ceiling (#1475): a note telling
         # the reader to distrust the red has to bring evidence, or it is noise on 2 workers.
@@ -4470,7 +4508,7 @@ def write_run_artifacts(results, meta):
     one history.csv row. Returns (run_dir, history_path)."""
     run_dir = new_run_dir()
     total = len(results)
-    green, designed, fails = verdict_counts(results)
+    green, designed, fails, broken = verdict_counts(results)
     cases = []
     for filebase, name, passed, diag, out, dur, known in results:
         with open(os.path.join(run_dir, filebase + ".log"), "w",
@@ -4479,7 +4517,7 @@ def write_run_artifacts(results, meta):
         entry = {
             "file": filebase + ".txt",
             "name": name,
-            "verdict": verdict_state(passed, known),
+            "verdict": verdict_state(passed, known, runner_error(diag)),
             "passed": passed,
             "duration_s": round(dur, 3),
             "diag": diag,
@@ -4503,6 +4541,7 @@ def write_run_artifacts(results, meta):
         "passed": green,
         "failed": fails,
         "red_as_designed": designed,
+        "runner_errors": broken,
         "cases": cases,
     }
     with open(os.path.join(run_dir, "summary.json"), "w",
@@ -4549,7 +4588,9 @@ def write_run_artifacts(results, meta):
             "all" if not summary["selectors"] else ";".join(summary["selectors"]),
             total,
             green,
-            fails,
+            # A case the runner dropped is not a game red, but it is a failed run: folded
+            # in here so the 12-field invariant below keeps meaning n-passed-failed.
+            fails + broken,
             "%.1f" % summary["duration_s"],
             os.path.relpath(run_dir, REPO_ROOT),
         ])
@@ -4762,8 +4803,8 @@ def self_test():
                      % (keep,))
     # The columns and the count, so the table, summary.json and the exit code all
     # agree about which bucket a witness sits in.
-    def _row(passed, known):
-        return ("f", "n", passed, [], "", 0.0, known)
+    def _row(passed, known, diag=()):
+        return ("f", "n", passed, list(diag), "", 0.0, known)
     if verdict_state(True, "#1216") != "known-red":
         fails.append("an expected red is not its own state")
     if verdict_state(False, "#1216") != "known-red-stale":
@@ -4775,8 +4816,22 @@ def self_test():
     if verdict_word(True, "") != "PASS" or verdict_word(False, "") != "FAIL":
         fails.append("KNOWN-RED changed what an ordinary case prints")
     if verdict_counts([_row(True, ""), _row(False, ""), _row(True, "#1216"),
-                       _row(False, "#1216")]) != (1, 1, 2):
-        fails.append("verdict_counts() miscounted the three buckets")
+                       _row(False, "#1216")]) != (1, 1, 2, 0):
+        fails.append("verdict_counts() miscounted the buckets")
+    # #1539: one sweep reported 28 game reds that were the runner raising. A case it could
+    # not grade gets its own bucket, so "54 failed" means the game said no 54 times.
+    dropped = _row(False, "", [RUNNER_ERROR + "PermissionError(13, 'nope') at x:1"])
+    if verdict_state(False, "", runner_error(dropped[3])) != "runner-error":
+        fails.append("a case the runner dropped counts as a game red")
+    if verdict_word(False, "", True) != "RUNNER ERROR":
+        fails.append("a dropped case shares the FAIL column")
+    if verdict_counts([dropped, _row(True, ""), _row(False, ""),
+                       _row(True, "#1216")]) != (1, 1, 1, 1):
+        fails.append("the buckets no longer add up to the case count")
+    etab = format_summary([dropped, _row(True, "")])
+    if "1/2 passed, 1 runner error" not in etab or "RUNNER ERROR" not in etab:
+        fails.append("the summary line hides a dropped case among the reds: %r"
+                     % (etab.splitlines()[-1],))
     table = format_summary([_row(True, ""), _row(False, ""),
                             _row(True, "#1216")])
     if not re.search(r"^1/3 passed, 1 known-red$", table, re.M):
@@ -4832,18 +4887,28 @@ def self_test():
         fails.append("the serial re-run block lost a bucket or a name: %r" % (blk,))
     if rerun_note([], [], []) is not None:
         fails.append("the serial re-run block printed for a sweep with nothing to re-run")
+    # A case the harness dropped twice, alone and quiet, is a reproducible harness bug --
+    # the one thing the #1539 sweep could not say about its 28.
+    bblk = rerun_note([], [], ["skipped-one"], ["dropped-one"])
+    if ("1 never ran twice" not in bblk or "dropped-one" not in bblk
+            or "harness-shaped" not in bblk):
+        fails.append("the serial re-run block hides a case the harness dropped again: %r"
+                     % (bblk,))
     # The split has to outlive the console: an overnight reader asks which reds this box
     # invented, and the answer has to be in the run's artifacts, not just its stdout.
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "summary.json"), "w", encoding="utf-8") as f:
             json.dump({"passed": 5, "failed": 3}, f)
-        record_alone_split(d, (["box-one"], ["tree-one"], ["capped-one"]))
+        record_alone_split(d, (["box-one"], ["tree-one"], ["capped-one"],
+                               ["dropped-one"]))
         with open(os.path.join(d, "summary.json"), encoding="utf-8") as f:
             alone = json.load(f).get("alone")
         with open(os.path.join(d, "summary.txt"), encoding="utf-8") as f:
             alone_txt = f.read()
-        if alone != {"green": ["box-one"], "red": ["tree-one"], "unchecked": ["capped-one"]} \
-                or "tree-one" not in alone_txt or "NOT re-checked" not in alone_txt:
+        if alone != {"green": ["box-one"], "red": ["tree-one"],
+                     "unchecked": ["capped-one"], "broken": ["dropped-one"]} \
+                or "tree-one" not in alone_txt or "NOT re-checked" not in alone_txt \
+                or "dropped-one" not in alone_txt:
             fails.append("a sweep's alone split did not reach its summary artifacts (#1475)")
     PEAK_LOAD = max(cores + 7.5, 23.5)
     global RERUN_DONE
@@ -4905,7 +4970,7 @@ def self_test():
         if str(os.getpid()) in seen:
             fails.append("the sampler counted the sweep itself as the neighbour")
     # A batch of nothing but witnesses is green, and says so (#1201).
-    if verdict_counts([_row(True, "#1216")]) != (0, 1, 0):
+    if verdict_counts([_row(True, "#1216")]) != (0, 1, 0, 0):
         fails.append("a witness-only batch is not counted green")
     if "known-red" in format_summary([_row(True, ""), _row(False, "")]):
         fails.append("an ordinary batch grew a known-red column it has none of")
@@ -5846,7 +5911,8 @@ def self_test():
           "put 26 on load on a 16-core box (#1475); the sampler behind that name is "
           "proven on a spinning child process, and a parallel sweep's reds get an automatic "
           "serial re-run whose gate stays shut on a serial sweep and with nothing red, while "
-          "its report keeps green, still-red and never-re-checked as three different answers")
+          "its report keeps green, still-red, never-re-checked and dropped-by-the-"
+          "runner as four different answers (#1475, #1539)")
     return 0
 
 
@@ -5998,7 +6064,8 @@ def main():
     # Decide the serial re-runs BEFORE printing: the load note has to know they happened,
     # and the box is quietest right after the sweep. Printing waits for the summary.
     rerun = None
-    if should_rerun_reds(args.jobs, PEAK_LOAD, verdict_counts(results)[2]):
+    counts = verdict_counts(results)
+    if should_rerun_reds(args.jobs, PEAK_LOAD, counts[2] + counts[3]):
         rerun = rerun_reds_serially(results, case_files)
         RERUN_DONE = True
 
@@ -6014,8 +6081,9 @@ def main():
     if stale:
         warn(stale)
     # verdict_counts(), not r[2]: a KNOWN-RED case's r[2] is True because its CHECKs went
-    # red as designed; a stale witness's is False because they went green (#1330).
-    return 1 if verdict_counts(results)[2] else 0
+    # red as designed; a stale witness's is False because they went green (#1330). A case
+    # the runner dropped is red for the harness, and a sweep is still not green (#1539).
+    return 1 if counts[2] or counts[3] else 0
 
 
 if __name__ == "__main__":

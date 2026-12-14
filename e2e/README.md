@@ -42,6 +42,14 @@ under `alone` and at the end of its `summary.txt`; a red the 12-cap left
 unexamined is named as unexamined, never counted as a pass. Read a red from a
 wide sweep as a hypothesis and the `red alone` list as the work.
 
+A case the runner itself could not grade -- the file did not parse, or the runner
+raised -- prints `RUNNER ERROR` instead of `FAIL`, and `summary.json` counts it
+under `runner_errors` rather than `failed`, so a sweep's red count means "the
+game said no that many times". Its diag names the frame that raised and, for an
+`OSError`, the path it was denied. Those cases join the serial re-run without
+eating the 12-cap: one that raises again costs nothing, and `--jobs 1` is the
+only place that family has ever reproduced (#1539).
+
 ## The e2e world (#1542)
 
 Every case flies the same e2e world -- `e2e/fixtures/world/res/` (systems, data,
