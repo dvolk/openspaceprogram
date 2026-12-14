@@ -645,6 +645,24 @@ void drawVabUI(Game &g) {
         BuildPart &bp = g.vab.build.parts[(size_t)sel];
         const char *selName = bp.def != nullptr ? bp.def->label().c_str() : "?";
         ImGui::Text("selected: %s (%s)", bp.id.c_str(), selName);
+        /* THE ENGINE'S OWN SWITCHES (#1554): the two the in-flight part window carries,
+           authored here so a hull comes with its engine config. They reach the delta-v
+           table as they reach the laws: a cold engine is carried mass, not a burn. */
+        if(bp.def != nullptr && bp.def->isThruster()) {
+            bool on = funcSwitchedOn(bp.funcs_off, kFuncThrust);
+            if(ImGui::Checkbox("Thrust##vab", &on)) { funcSwitch(bp.funcs_off, kFuncThrust, on); }
+            const bool gimballed = bp.def->gimbal_max > 0.0;
+            ImGui::BeginDisabled(!gimballed || !on);
+            bool vec = funcSwitchedOn(bp.funcs_off, kFuncVector);
+            if(ImGui::Checkbox("Thrust vectoring##vab", &vec)) {
+                funcSwitch(bp.funcs_off, kFuncVector, vec);
+            }
+            ImGui::EndDisabled();
+            if(!gimballed) { ImGui::TextDisabled("no gimbal on this engine"); }
+            if(bp.health != kPartHealthFull) {
+                ImGui::Text("Health: %d/%d", bp.health, kPartHealthFull);
+            }
+        }
         if(sel == 0) {
             ImGui::TextDisabled("root -- cannot rotate or delete");
         } else {

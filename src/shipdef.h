@@ -37,6 +37,16 @@ enum PartFunc : uint32_t {
     kFuncVector = 1u << 1,   // the engine's gimbal steers (TVC)
 };
 
+/* The bit convention for the switched-off set above, shared by Part (part.h), ShipPart
+   and BuildPart so the three cannot drift about which way a switch reads. */
+inline bool funcSwitchedOn(uint32_t funcsOff, PartFunc f) {
+    return (funcsOff & static_cast<uint32_t>(f)) == 0;
+}
+inline void funcSwitch(uint32_t &funcsOff, PartFunc f, bool on) {
+    if(on) { funcsOff &= ~static_cast<uint32_t>(f); }
+    else   { funcsOff |= static_cast<uint32_t>(f); }
+}
+
 /* How much punishment a part has taken: 0 = broken, and a broken part runs nothing
    whatever the switches say. An int so the part window can print it and #1553 can
    subtract without float drift. A file that omits it means an undamaged part. */
@@ -638,6 +648,10 @@ struct PartDef {
     /* Full thrust of one engine: T = (total propellant flow) x ve. Jets do
        NOT use this (their thrust is drag.h jetThrust). */
     double fullThrust() const { return totalPropellantRate() * exhaust_velocity; }
+    /* THE engine predicate, written once: a propellant flow AND an exhaust velocity, never
+       a part whose name happens to contain "engine". Part::isThruster (part.h) and the
+       staging roles both ask this, so flight and the editor cannot disagree. */
+    bool isThruster() const { return totalPropellantRate() > 0.0 && exhaust_velocity > 0.0; }
     /* The ONE wall rule: what splits a fuel group (see partitionFuelGroups).
        Part::isFuelBarrier, the staging snapshot and the VAB's loop check all go
        through here, so flight and the editor cannot disagree about what a wall
@@ -788,10 +802,9 @@ enum class StageRole : unsigned { None = 0, Engine = 1u, Decoupler = 2u, Chute =
 inline unsigned stageRoles(const PartDef *def) {
     if(def == nullptr) { return 0u; }
     unsigned r = 0u;
-    /* The same predicate flight uses (Part::isThruster, part.h:202): a thruster
-       is a propellant flow and an exhaust velocity, never a part whose name
-       happens to contain "engine". */
-    if(def->totalPropellantRate() > 0.0 && def->exhaust_velocity > 0.0) {
+    /* PartDef::isThruster above: a thruster is a propellant flow and an exhaust
+       velocity, never a part whose name happens to contain "engine". */
+    if(def->isThruster()) {
         r |= (unsigned)StageRole::Engine;
     }
     if(def->decoupler) { r |= (unsigned)StageRole::Decoupler; }

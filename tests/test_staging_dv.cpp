@@ -460,6 +460,13 @@ static void test_signature() {
     bs.parts[3].stage = 2;
     CHECK_TRUE(stagingSignature(bs, 9.81, 1.0) == base, "and back: the cache hits again");
 
+    /* The per-part switches (#1554): computeStaging reads them, so a hull that leaves one
+       engine cold cannot be served the rows of the hull that lights it. */
+    bs.parts[1].funcs_off = kFuncThrust;
+    CHECK_TRUE(stagingSignature(bs, 9.81, 1.0) != base, "an engine switched off");
+    bs.parts[1].funcs_off = 0;
+    CHECK_TRUE(stagingSignature(bs, 9.81, 1.0) == base, "and back on: the cache hits again");
+
     // The tree: a re-parent is a different ship even with the same parts.
     const int p = bs.parts[3].parent;
     bs.parts[3].parent = 1;
@@ -3479,9 +3486,64 @@ static void test_a_part_step_is_one_typed_decision() {
                "and leaves the nudged engine where the player left it");
 }
 
+/* #1554: an engine the design switched off is not part of the burn the delta-v table
+   promises. Its hull and its tanks ride on -- carried, not gone -- and its push does not,
+   so TWR drops and the fuel only it could reach stops counting as a burn. */
+static void test_a_switched_off_engine_promises_no_push() {
+    Catalog cat;
+    BuildShip bs;
+    const int t1 = addPart(bs, cat.tank(50, 50, 50), "tank1", -1, 1);
+    const int e1 = addPart(bs, cat.engine(10, 0.5, 1000.0), "eng1", t1, 1);
+    const int t2 = addPart(bs, cat.tank(50, 50, 50), "tank2", t1, 1);
+    const int e2 = addPart(bs, cat.engine(10, 0.5, 1000.0), "eng2", t2, 1);
+    const double g = 10.0;
+
+    const std::vector<StageRow> both = computeStaging(bs, g);
+    CHECK_TRUE(both.size() == 1, "one stage, two engines");
+    if(both.size() != 1) { return; }
+    CHECK_REL(both[0].massStart, 320.0, 1e-9, "wet: two tanks of 150 plus two engines of 10");
+    CHECK_TRUE(both[0].engines == 2, "both firing");
+    CHECK_REL(both[0].minTWR, 2000.0 / (320.0 * g), 1e-6, "two engines, twice the push");
+
+    bs.parts[e2].funcs_off = kFuncThrust;
+    const std::vector<StageRow> one = computeStaging(bs, g);
+    CHECK_TRUE(one.size() == 1, "still one row");
+    if(one.size() != 1) { return; }
+    CHECK_REL(one[0].massStart, both[0].massStart, 1e-9, "the cold engine rides on, mass and all");
+    CHECK_TRUE(one[0].engines == 1, "one engine firing, not two");
+    CHECK_REL(one[0].minTWR * 2.0, both[0].minTWR, 1e-6, "half the push at the same mass");
+    /* tank1 and tank2 hang off one parent with no fuel barrier between them, so they are
+       ONE fuel group and the surviving engine drinks both: the fuel is not stranded and
+       neither is the delta-v. What the switch takes is the push, and only the push. */
+    CHECK_REL(one[0].massEnd, both[0].massEnd, 1e-9, "one engine can still drink the whole group");
+    CHECK_REL(one[0].deltaV, 1000.0 * std::log(320.0 / 120.0), 1e-4, "the same ratio, flown slower");
+
+    /* All of a stage's engines cold: the row still exists (the stage is still there and
+       still carried) and promises nothing, rather than asserting or spinning the walk. */
+    bs.parts[e1].funcs_off = kFuncThrust;
+    const std::vector<StageRow> none = computeStaging(bs, g);
+    CHECK_TRUE(none.size() == 1, "a stage with nothing lit still gets its row");
+    if(none.size() != 1) { return; }
+    CHECK_TRUE(none[0].engines == 0, "no engine firing");
+    CHECK_REL(none[0].deltaV, 0.0, 1e-9, "and the table promises no burn");
+    CHECK_REL(none[0].massStart, both[0].massStart, 1e-9, "still the same hull, all of it");
+    CHECK_REL(none[0].massEnd, both[0].massStart, 1e-9, "and it ends the stage as heavy as it began");
+
+    /* The switch is the part's, not the def's: two instances of one engine def, one cold,
+       must not make the catalog entry cold for everyone -- and the OTHER instance still
+       carries the stage, at the same half push. */
+    bs.parts[e2].funcs_off = 0;
+    bs.parts[e1].funcs_off = kFuncThrust;
+    const std::vector<StageRow> other = computeStaging(bs, g);
+    CHECK_TRUE(other[0].engines == 1, "one engine firing, the other one");
+    CHECK_REL(other[0].minTWR * 2.0, both[0].minTWR, 1e-6, "still half the push");
+    CHECK_TRUE(bs.parts[t2].funcs_off == 0, "the switch sits on the engine, not its tank or its def");
+}
+
 int main() {
     test_two_stage();
     test_single_stage();
+    test_a_switched_off_engine_promises_no_push();
     test_asparagus();
     test_barrier_no_link();
     test_exhaust_scale();

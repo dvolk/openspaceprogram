@@ -210,27 +210,18 @@ struct Part {
     /* These all deref def: make_part is the only factory in src/ and sets it before
        the Part escapes (a fixture minting a bare Part must set def itself), so a null
        def here is a bug (#1414). BuildPart/ShipPart and dockCaptureRange guard. */
-    bool isThruster() const {
-        return def->totalPropellantRate() > 0.0 && def->exhaust_velocity > 0.0;
-    }
+    bool isThruster() const { return def->isThruster(); }
     /* an air-breathing thruster (a jet engine): burns jet fuel only (air is
        the free oxidizer). Dead in vacuum. */
     bool isJet() const { return isThruster() && def->jet; }
     /* Active rather than merely present (#1554): the structural test AND switched on
        AND whole. The laws read these; the cards, readouts and checkPartInvariants
        keep reading the is* family, so a switched-off engine stays an engine to see. */
-    bool funcOn(PartFunc f) const {
-        return health > 0 && (funcsOff & static_cast<uint32_t>(f)) == 0;
-    }
+    bool funcOn(PartFunc f) const { return health > 0 && funcSwitchedOn(funcsOff, f); }
     /* The switch by itself, with no health test: the part window shows what the player
        left it at even when the part is too hurt to run it (#1553 owns the hurting). */
-    bool switchedOn(PartFunc f) const {
-        return (funcsOff & static_cast<uint32_t>(f)) == 0;
-    }
-    void setFunc(PartFunc f, bool on) {
-        if(on) { funcsOff &= ~static_cast<uint32_t>(f); }
-        else   { funcsOff |= static_cast<uint32_t>(f); }
-    }
+    bool switchedOn(PartFunc f) const { return funcSwitchedOn(funcsOff, f); }
+    void setFunc(PartFunc f, bool on) { funcSwitch(funcsOff, f, on); }
     // A dead engine has nothing to vector, and a nozzle only aims while it pushes.
     bool canThrust() const { return isThruster() && funcOn(kFuncThrust); }
     bool canVector() const {

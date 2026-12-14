@@ -517,7 +517,10 @@ void stagingPropellantMask(const BuildShip &ship, bool *burn) {
     for(const BuildPart &bp : ship.parts) {
         const PartDef *def = bp.def;
         if(def == nullptr || def->jet) { continue; }
-        if(!(def->totalPropellantRate() > 0.0 && def->exhaust_velocity > 0.0)) { continue; }
+        if(!def->isThruster()) { continue; }
+        /* #1554: an engine the design switched off cannot burn what it would have burned,
+           so what only it could reach stays inert mass in the table rather than dv. */
+        if((bp.funcs_off & kFuncThrust) != 0) { continue; }
         for(int r = 0; r < (int)ResourceType::Num; r++) {
             if(def->propellant_rate[r] > 0.0) { burn[r] = true; }
         }
@@ -542,6 +545,7 @@ uint64_t stagingSignature(const BuildShip &ship, double g, double exhaust_scale)
         fnv::mix(h, (uint64_t)(uintptr_t)bp.def);
         fnv::mix(h, (uint64_t)(bp.parent + 1));
         fnv::mix(h, (uint64_t)bp.stage);
+        fnv::mix(h, (uint64_t)bp.funcs_off);   // #1554: computeStaging now reads the switches
         /* The ID, not just the shape: computeStaging resolves every fuel link by looking
            its endpoint ids up among the parts, so swapping the ids of two same-def parts
            can move a link across a fuel barrier and change the rows. Ids stay mixed in
@@ -616,8 +620,11 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
                                                       : seed.dryKg[i]);
             sp.fuel = std::max(0.0, seed.fuelKg.empty() ? partPropellantMass(*bp.def, burn)
                                                         : seed.fuelKg[i]);
-            if(bp.def->totalPropellantRate() > 0.0 && bp.def->exhaust_velocity > 0.0
-               && !bp.def->jet) {
+            if(bp.def->isThruster() && !bp.def->jet
+               && (bp.funcs_off & kFuncThrust) == 0) {
+                /* #1554: switched off, the engine still bills its mass and its tanks -- it
+                   is carried, not gone -- but it adds no push, so a stage with one cold
+                   engine reads the hotter one, as flight will. */
                 // Scale thrust only (not mdot): ve_eff = F/mdot scales, so
                 // delta-v and TWR track the difficulty knob like flight.
                 sp.thrust = bp.def->fullThrust() * exhaust_scale;
