@@ -34,10 +34,6 @@ struct Body;
 class StaticBuilding;
 struct Part;
 
-// --terrain-depth: pin every body's leaf depth, past the radius law's cap, so what a
-// deeper leaf buys and costs is measurable rather than arguable (#1568). 0 = the law.
-inline int terrain_depth_override = 0;
-
 // Patch-tree snapshot (--terrain-log). Read deep_off only when deepest > 0.
 struct TerrainLodStats {
     int patches = 0;        // alive patches, every level
@@ -223,16 +219,9 @@ struct TerrainBody {
         std::array<GridGeom, 6> geoms;
     };
 
-    /* The leaf depth a body of this radius gets: one extra level per radius doubling.
-       The [8,12] cap is a cost cap now, not the numerical one the skirt used to need
-       (fixed, test 11c): each level is 4x the near-camera patches and collision hulls. */
-    static int depthForRadius(float r) {
-        if(terrain_depth_override > 0) { return terrain_depth_override; }
-        int md = 14 + (int)llround(std::log2((double)r / 600.0e3));
-        if (md < 8) { md = 8; }
-        if (md > 12) { md = 12; }
-        return md;
-    }
+    // The law lives in terragen.h (terrainLeafDepth) as pure math, so the unit test
+    // can pin the law and the --terrain-depth override without a game-side build.
+    static int depthForRadius(float r) { return terrainLeafDepth(r); }
 
     // Worker-safe (const, pure math): no GL, no Bullet, no body-state write.
     RootGeoms BuildRootGeoms() const {

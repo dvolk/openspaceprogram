@@ -862,6 +862,21 @@ inline float terrainDepthFade(int depth, int grid_size, float frequency) {
 constexpr int kGridVerts = 49;
 constexpr int kRootGridDepth = 1;
 
+// --terrain-depth: pin every body's leaf depth past the cap, so what a deeper leaf
+// buys and costs is measured rather than argued (#1568). 0 = the law below.
+inline int terrain_depth_override = 0;
+
+/* The leaf depth a body of this radius gets: one extra level per radius doubling.
+   The [8,12] cap is a cost cap, not the numerical one the skirt used to need -- the
+   per-level cost and the collider gate are in docs (terrain-quality 4.6). */
+inline int terrainLeafDepth(float radius) {
+    if(terrain_depth_override > 0) { return terrain_depth_override; }
+    int md = 14 + (int)llround(std::log2((double)radius / 600.0e3));
+    if (md < 8) { md = 8; }
+    if (md > 12) { md = 12; }
+    return md;
+}
+
 /* The patch CHORD that a depth's nominal cell implies: kGridVerts-1 cells across,
    spelled as a chord because that is the unit GeoPatch::width_m bills in. The probe
    and the unit test pinning real-vs-nominal patch size both need it. */
@@ -978,10 +993,13 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
        the flare hiding under the neighbouring surface. Normal/colour copy the
        adjacent edge vertex, hence this runs AFTER the normal pass. */
     if (has_skirt) {
-        /* One cell of THIS patch, from the same measure GeoPatch::width_m bills. The
-           acos(dot) spelling reads 0 in float32 from depth 14 on, which is what pinned
-           max_depth at 12; test 11c measures the wall at every depth up to 16. */
+        /* One cell of THIS patch, sized the way GeoPatch::width_m sizes itself; the
+           acos(dot) spelling read zero -- docs/terrain.md 4, test 11c. */
         const double patch_w = patchWidthUnit(p1, p2, p3, p4);
+        // Midpoint subdivision in float32 stops producing distinct corners deep in the
+        // tree; that is what made the old wall vanish, so bill the assert here rather
+        // than render a 0-wide skirt again.
+        assert(patch_w > 0.0);
         auto skirt_vertex = [&](int i, int j, float u, float v, int si, int sj) {
             const TerrVert &src = geom.verts[(size_t)sj + (size_t)edge * (size_t)si];
             // Edge direction + radius recomputed analytically: src.pos is

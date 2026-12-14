@@ -11,13 +11,14 @@ Three channels touch the ground and only one of them holds anything up.
 
 | channel | where | answers | needs a terrain collider |
 |---|---|---|---|
-| strut / leg ground law | `Vehicle::groundContact` (vehicle.cpp:5749), `analyticGroundDist` (5788) | how far down is the ground under this foot | **no** — it falls back to the analytic height field, offset by `terrainMargin()` (physics.cpp:37) |
+| strut / leg ground law | `Vehicle::groundContact` (vehicle.cpp:5750), `analyticGroundDist` (5789) | how far down is the ground under this foot | **no** — it falls back to the analytic height field, offset by `terrainMargin()` (physics.cpp:37) |
 | Bullet manifolds | post-solve scan, physics.cpp:197 | what hit what, how fast → `[flash]`, `[damage]` | yes |
-| contact probe | `PhysicsEngine::BodyInContact` (physics.cpp:410) | EVA only | yes |
+| contact probe | `PhysicsEngine::BodyInContact` (physics.cpp:420) | EVA only | yes |
 
-`isGrounded()` (vehicle.cpp:9239) is analytic too: COM within `kShipGroundBand`
-= 100 m of the analytic surface and slower than `kShipGroundSpeed` = 3 m/s
-(constants.h:256). It never asks Bullet.
+`isGrounded()` (vehicle.cpp:9239) is analytic for terrain: COM within
+`kShipGroundBand` = 100 m of the analytic surface and slower than
+`kShipGroundSpeed` = 3 m/s (constants.h:256). It only asks Bullet inside a
+building bubble — the air-platform branch at 9249-9255, which must find the deck.
 
 So **a hull on gear or legs stands on maths, not on the mesh.** The mesh matters
 for shape — cliffs, banks, crater rims — for impacts, and for the hull that has
@@ -29,28 +30,32 @@ neither gear nor legs (vehicle.cpp:5862).
 `GeoPatch::Update` (terrain.cpp:406-427) subdivides a patch while it projects
 wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
-only where `depth >= max_depth` (terrain.cpp:329). The collider set is therefore
-a pure function of the camera. Measured with `--terrain-log`:
+only where `depth >= max_depth` (terrain.cpp:329). The set is therefore a function
+of the camera's *distance* — the measure is camera-to-patch-centroid, so view
+direction never prunes the tree (`patchCulled` is a render-side thing) — plus the
+half-budget hysteresis and whenever the builder got to it. Measured with
+`--terrain-log`:
 
 | pose | md | patches | deepest | collision |
 |---|---|---|---|---|
 | pad camera, shipped law | 12 | 454 | 12 | 40 |
 | pad camera, `--terrain-depth 14` | 14 | 550 | 14 | 48 |
-| camera ~100 m up, LOD ask stops short | 14 | 538 | 13 | **0** |
+| free camera 100 m up (a valley: `deep_off` 455 m), ask stops short | 14 | 538 | 13 | **0** |
 | camera 20 km above a parked ship | 12 | 286 | 8 | **0** |
 
 `collision=0` is not an edge case: it is what any pose gets whose LOD ask is
 shallower than `max_depth`, and a hull standing in that pose has nothing under
 it but the analytic field.
 
-And it arrives late. At a pad spawn with the default async builder, the first
-tick that reports a collider under the ship:
-
-| md | first `collision > 0` |
-|---|---|
-| 12 (shipped) | 6.0 s |
-| 13, 14 | 7.0 s |
-| 15, 16 | 8.0 s |
+Arrival is a race too, and the probe has to name its clock. Sampled finely
+(`--terrain-log --orbit-interval 0.05`), the first `[terrain]` row with a collider
+under a pad-spawned ship sits at sim t = **0.9 s** in a real-time run, at md 12 and
+md 16 alike. Fast-forwarded with `--sim-steps`, the same row reads t = 6.0 s (md
+12), 6.9 (14), 7.1 (16) — the single worker starves of wall instants, which is
+#1559's mechanism rather than a property of the cap. A draft of this note quoted
+only the starved numbers as "six seconds of no ground"; that was wrong, and the
+distinction is the point: the delay is load-dependent, so it is a race a player
+meets on a busy frame, not a fixed grace period.
 
 ## 3 · Where it breaks
 
@@ -62,9 +67,11 @@ tick that reports a collider under the ship:
    hulls (vehicle.cpp:5862) and geared hulls past their bump stops, where the
    strut curve deliberately hands the hull to collision at `kStopMax × travel`
    = 1.25 × travel (wheel.h:50). That handover has no witness row and no check
-   that a collider exists — which is the shape of #1216 / #1522, whose beds are
-   red today.
-3. **`isGrounded()` has no lower bound.** `alt < kShipGroundBand` (vehicle.cpp:9262)
+   that a collider exists. The beds that used to witness it — `flight/1216-a/b`,
+   `flight/1268-a/b` — are dead: `e2e/INDEX.md` says they now red for a missing
+   scripted arrival, not for the struts. So the handover currently has no live
+   witness at all.
+3. **`isGrounded()` has no lower bound.** `alt < kShipGroundBand` (vehicle.cpp:9261)
    calls a COM up to 100 m *under* the surface Landed, while
    `reportMissingGround` speaks at 10 m (tick.cpp:121). Science, recovery, rails
    and the camera all read the loose one, so a hull the tripwire calls buried is
@@ -88,7 +95,7 @@ which, unlike the collider set, always exists:
 
 - **grounded-pinned**: at rest (`|v|` under a threshold) with the analytic ground
   inside the band and its struts or a deck carrying it. Out of the Bullet world,
-  pose held in the body frame. `railFrozen` (vehicle.h:604) is already this
+  pose held in the body frame. `railFrozen` (vehicle.h:608) is already this
   mechanism; it is just driven by warp and proximity rather than by resting. A
   pinned hull cannot fall, and the park stops costing a `NeverSleep` re-solve
   every substep (vehicle.cpp:2179).
@@ -125,10 +132,12 @@ that pinning would paper over rather than solve.
    altitude. Acceptance: a bed that parks a hull on raw terrain, pulls the camera
    away, and asserts it has not moved — red today if the fall really happens,
    which is currently asserted only from play.
-2. **Seed the spawn column** (filed separately): the ship's column exists at the
-   first tick. Acceptance: `collision > 0` at t ≤ 0.5 s at a pad spawn (6.0 s
-   today), and `flight/1262-a` — the ground roll that answers two different runs
-   — stops diverging.
+2. **Take ground arrival off wall-clock luck** (#1570): a fast-forwarded start, a
+   quick load or a busy frame leaves the column undrilled while physics runs.
+   Acceptance: under `--sim-steps` fast-forward, the first `collision > 0` row at a
+   pad spawn stays near the real-time answer (0.9 s) instead of drifting to 6-7 s,
+   and `flight/1262-a` — the ground roll that answers two different runs — stops
+   diverging.
 3. **Grounded-pinned**, as above, reusing `railFrozen`. Acceptance: the bed from
    step 1 goes green; a pinned hull costs no Bullet island; `isGrounded()`'s
    100 m-under loophole gets split so "landed" and "underground" are different
@@ -137,15 +146,16 @@ that pinning would paper over rather than solve.
    no pose reports `collision=0` while a hull is within the band; a landing at
    speed still prints its `[flash]`.
 5. Only then **#1568's cap**: with the collider off the leaf depth, md 14 buys
-   the 100 m band for +48 patches, +32 draw calls and +0.3 ms/frame per level.
+   the 100 m band for +48 patches, +32 draw calls and ~0.2 ms/frame per level.
 
 ## 6 · What is still unmeasured
 
 - The live collision island's radius under a normal chase camera — the load-time
   probe measured the deck, not terrain.
 - The geometric disagreement between the analytic surface and a coarse leaf's
-  triangles. The transect bills the band-limit *fade* (0.00 m at md), not chord
-  sag, so it does not answer this.
+  triangles. The transect bills the band-limit *fade*, printed in octaves
+  (`fade_md=`), not the chord sag of a coarse triangle strip, so it cannot answer
+  this.
 - Whether a hull falls today outside a starved run. #1355 reports it from play
   and `1559-a` manufactures it with `--hold-jobs`; nothing reproduces the ESC
   case.

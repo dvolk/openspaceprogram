@@ -349,18 +349,25 @@ Same body, different luck — see per-cut rms in §2.
 
    Cost at one camera — pad, 1920×1080, 512 px budget, `--terrain-sync`:
 
-   | md | patches | draw calls | render ms/frame | first-frame drill | first collider (async) |
-   |----|---------|------------|-----------------|-------------------|------------------------|
-   | 12 | 454 | 418 | 2.03 | 2.10 s | 6 s |
-   | 13 | 502 | 450 | 2.32 | 2.31 s | 7 s |
-   | 14 | 550 | 482 | 2.56 | 2.42 s | 7 s |
-   | 16 | 646 | 546 | 2.80 | 2.96 s | 8 s |
+   | md | patches | draw calls | render ms/frame | first-frame drill (`--terrain-sync`) |
+   |----|---------|------------|-----------------|--------------------------------------|
+   | 12 | 454 | 418 | 2.03 | 2.10 s |
+   | 13 | 502 | 450 | 2.32 | 2.31 s |
+   | 14 | 550 | 482 | 2.56 | 2.42 s |
+   | 16 | 646 | 546 | 2.80 | 2.96 s |
 
-   +48 patches, +32 draw calls and +0.3 ms per frame per level — not 4x, because
-   the px budget bounds how many patches want to be deep, so a fixed camera pays
-   linearly. The price that is not geometry is time: the async builder needs
-   ~0.5-1 s more per level before the pad has a collider at all, on top of the 6 s
-   it already takes to get the first one.
+   +48 patches and +32 draw calls per level, and ~0.2 ms/frame (0.29 for the first
+   level, 0.12 for the last two) — not 4x, because the px budget bounds how many
+   patches want to be deep, so a fixed camera pays linearly.
+
+   Ground *arrival* depends on which clock the run gives the builder, so the probe
+   has to name it. Sampled at `--orbit-interval 0.05`, the first `[terrain]` row with
+   `collision > 0` at a pad spawn sits at sim t = **0.9 s** in a real-time run, at md
+   12 and md 16 alike. Under `--sim-steps`, which spends the sim in a fraction of the
+   wall time, the same row moves to t = 6.0 s (md 12), 6.9 (14), 7.1 (16): the single
+   worker is starved of wall instants — #1559's mechanism, not a property of the cap.
+   An earlier draft of this table quoted only the starved numbers as if they were the
+   player's.
 
    And the blocker, measured rather than asserted: `has_collision = depth >=
    body->max_depth` (terrain.cpp:329). With md pinned at 14 at a pose whose ask

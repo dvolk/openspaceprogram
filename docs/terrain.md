@@ -144,15 +144,23 @@ giants answer `None`. Classify only a `ready` body (#54).
 
 - **Root**: 6 cube-face patches at depth 1 (corners of a +/-1 cube, normalized).
 - **Depth cap**: `max_depth = clamp(14 + log2(radius/600km), 8, 12)`, set by
-  `AttachRoot` from `BuildRootGeoms`. The cap used to be numerical: the skirt's wall
-  was sized from `acos(dot(p1,p2))`, and that reads 0 in float32 from depth 14 on
-  (dot rounds to 1.0 once the corner is ~1e-3 rad), so a deeper tree had no wall to
-  hide its LOD cracks. Measured at the time: the wall is one cell deep at depth 13
-  and **0.000 m** at 14. The wall is now sized from `patchWidthUnit(p1..p4)` — the
-  same measure the LOD bills (`GeoPatch::width_m`) — in double, and stays one cell
-  deep from depth 2 to 16 (test 11c). What the cap prices now is cost: each level is
-  4x the near-camera patches, and since collision only exists at the leaf, 4x the
-  collision hulls too (#1355).
+  `AttachRoot` from `BuildRootGeoms`. The cap used to be numerical. The skirt's wall
+  was sized from `acos(dot(p1,p2))` on the patch's own corners, and deep in a midpoint
+  tree those float32 corners stop being distinct: on the corner branch the dot reads
+  exactly 1.0 from depth 13 on, so `acos` handed back 0 and the wall measured
+  **0.000 m** at 13, 14 and 15 — 99.5% of a cell at 12. A wall that size hides no LOD
+  crack, which is what the old "breaks numerically at depth >= 13" meant. The wall is
+  now sized from `patchWidthUnit(p1..p4)` — the mean of the four edge chords, the same
+  measure the LOD bills as `GeoPatch::width_m` — and test 11c walks the real tree:
+  98.8% of a cell at the root, 100.0% from depth 6 through 16. The corners are still
+  float32, so `assert(patch_w > 0.0)` guards the degeneracy rather than re-deriving it.
+  One chord serves all four edges, so on a patch with unequal edges (a corner kid at
+  depth 2 has 0.61 / 0.77 / 0.77 / 0.61 of its parent's) the wall is ~11% short on the
+  long edge and ~13% long on the short one; the old `p1->p2` spelling was worse, up to
+  21% short. What the cap prices now is cost, and it is not 4x: the px budget bounds
+  how many patches want to be deep, so at a fixed camera a level costs +48 patches,
+  +32 draw calls and ~0.2 ms/frame (docs/terrain-quality.md 4.6). Collision still only
+  exists at the leaf, which is why the cap cannot move before #1355 does.
 - **Grid**: 49x49 terrain vertices per patch (+1 ring of skirt = 51x51). The
   skirt is a 45-degree wall one cell outside the boundary; it hides LOD cracks
   and only rasterizes at the limb under backface culling. Its triangles are the

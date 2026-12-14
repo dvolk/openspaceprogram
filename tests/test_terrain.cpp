@@ -655,13 +655,12 @@ int main() {
     {
         const TerrainParams t = kerbin();
         const int edge = 51;
-        glm::vec3 q0 = p1, q1 = p2, q2 = p3, q3 = p4;
-        for(int depth = 2; depth <= 16; depth++) {
-            if(depth > 2) {   // down one branch, the real midpoint scheme
-                const glm::vec3 v01 = glm::normalize(q0 + q1);
-                const glm::vec3 v30 = glm::normalize(q3 + q0);
-                const glm::vec3 cn  = glm::normalize(q0 + q1 + q2 + q3);
-                q1 = v01; q2 = cn; q3 = v30;
+        glm::vec3 q0 = p1, q1 = p2, q2 = p3, q3 = p4;   // the depth-1 root face
+        for(int depth = 1; depth <= 16; depth++) {
+            if(depth > 1) {   // one step down one branch, by the game's own cut
+                glm::vec3 kid[4][4];
+                subdivideCorners(q0, q1, q2, q3, kid);
+                q0 = kid[0][0]; q1 = kid[0][1]; q2 = kid[0][2]; q3 = kid[0][3];
             }
             const GridGeom g = buildGridGeom(t, true, depth, q0, q1, q2, q3);
             const double cell = (double)patchWidthUnit(q0, q1, q2, q3)
@@ -678,11 +677,21 @@ int main() {
             std::printf("  skirt wall: depth %2d, cell %9.3f m, wall drop %9.3f m"
                         "  (%.1f%% of a cell)\n",
                         depth, cell, drop, 100.0 * drop / cell);
-            if(depth >= 10) {
-                check(drop > 0.5 * cell,
-                      "skirt: the wall is still one cell deep at this depth");
-            }
+            check(drop > 0.9 * cell && drop < 1.1 * cell,
+                  "skirt: the wall stays one cell deep at every depth");
         }
+    }
+
+    // 11d. The leaf-depth law, and the probe that moves it: the cap is a cost policy
+    //      now, so measuring a deeper leaf has to be possible without editing the law.
+    {
+        check(terrainLeafDepth(600.0e3f) == 12, "md law: Kerbin sits on the cap");
+        check(terrainLeafDepth(100.0e3f) == 11, "md law: 6x smaller, 3 levels down");
+        check(terrainLeafDepth(38.0f) == 8, "md law: an asteroid sits on the floor");
+        terrain_depth_override = 14;
+        check(terrainLeafDepth(600.0e3f) == 14, "md: --terrain-depth pins the law");
+        terrain_depth_override = 0;
+        check(terrainLeafDepth(600.0e3f) == 12, "md: and leaving it alone restores it");
     }
 
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
