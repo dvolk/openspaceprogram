@@ -1,0 +1,49 @@
+# --impact-destroy AND --impact-damage on one career, and the finding a lost hull was
+# carrying really going down with it (#1553).
+#
+# Two claims, one run:
+#
+# 1. Both options together -- the "hardcore" career, and the combination the other three
+#    beds never run (1553-a damage only, 1553-b destroy only, 1553-c neither). The save's
+#    own row records both ticks.
+# 2. A seat's pocket science. Ash runs the capsule's Experiment button mid-fall, so the
+#    finding sits on the SEAT's suit Part, not on the hull. A suit that comes home keeps
+#    whatever its pockets hold (returnCrew unowns it and the roster keeps the suit, pockets
+#    and all -- save.json's crew_pool carries them), so "not banked" is only true if the
+#    loss path drops them. It does, and `carrying 0 finding(s)` is the witness: delete the
+#    clear in Game::loseVehicleToImpact and that row reads `carrying 1 finding(s)`, because
+#    the suit that just walked home is the same object the count reads.
+#
+# Blind spots: the finding is never banked on a later flight here -- the pool carries it in
+# memory and in the quicksave, so a bed for "the next launch cannot cash it" would need a
+# VAB launch after the loss. And this fall destroys the hull on its FIRST contact, so no
+# engine is struck and no [damage] row prints even with the option on; flight/1553-a is
+# where the write itself is pinned.
+#
+# DO NOT --pin-steps this case: under the pinned clock the un-throttled fall never reaches
+# the ground at all (r = 599,109 m at the 30 s quicksave, ~970 m inside Kerbin, no [flash]
+# row in 3 of 3 runs), so every [lost] EXPECT raises for a reason that has nothing to do
+# with the loss. That is #1559, not this bed.
+NAME a-lost-hull-drops-the-science-it-carries
+CLAIM With both impact options on, a finding recorded by a seated crew member is reported as lost with the hull and does not ride home in that crew member's pockets.
+KIND invariant
+ARGS --time-accel 1 --timeout 34 --impact-destroy --impact-damage --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --ui-focus 2000,crashy/capsule_1
+ARGS --sim-mouse 2100,0,CUR,CUR,RMB
+ARGS --ui-click 3000,"crashy > Capsule (2m)##0/Exp##exp0"
+ARGS --sim-press 30000,0,F5
+# The finding exists before the crash, and is named as lost by it. The `t=` of the run is
+# not pinned: the same click prints 3.1 on the wall clock and 3.0 under --pin-steps.
+EXPECT 'Ash' recorded 'Flying low observation
+EXPECT [science] 1 finding(s) lost with 'crashy' -- not banked
+EXPECT [science]   lost: Flying low observation of Lowlands on Kerbin
+# What the returning crew actually hold. This is the claim, not a restatement of the row above.
+EXPECT carrying 0 finding(s)
+EXPECT [lost]
+EXPECT experiments_lost=1
+EXPECT crew_home=1
+# Both career options, in the save the run wrote at 30 s.
+FILE saves/*/quicksave-00/save.json '"impact_damage": true' '"impact_destroy": true'
+FORBID error:
+FORBID FAILED
+LIMIT 120

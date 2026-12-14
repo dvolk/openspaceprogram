@@ -230,6 +230,9 @@ struct Part {
     bool canVector() const {
         return def->gimbal_max > 0.0 && funcOn(kFuncThrust) && funcOn(kFuncVector);
     }
+    /* is*: would breaking this part change what the sim does? Only the two laws above read
+       health today, so a crushed gear or a holed tank is not breakable YET (#1555). */
+    bool isBreakable() const { return isThruster() || def->gimbal_max > 0.0; }
     bool isWheel() const { return def->torque > 0.0; }
     // Landing gear, NOT a reaction wheel (isWheel above is torque). The ground
     // law (Vehicle::applyGroundForces) rolls these on the surface.

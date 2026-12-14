@@ -27,6 +27,7 @@
 #include "fmt.h"          // lowerCase: the Save/Load filter matches ASCII
 #include "game.h"         // g.* everywhere: gameui.h only names Game, so this TU asks.
 #include "gameui_share.h" // kStationRgba and the site row labels (#1464)
+#include "impact.h"       // the two thresholds this sheet quotes rather than restates (#1553)
 #include "resdir.h"       // resdir::path
 #include "save.h"         // save_game / load_game / list_saves / delete_save
 #include "scene.h"        // SceneId, SceneFrame, Backdrop
@@ -375,19 +376,21 @@ void drawNewGame(Game &g) {
         ImGui::TextDisabled("Stored in the save file.");
 
         ImGui::Spacing();
-        ImGui::Text("Impact damage (failure)");
+        ImGui::Text("Impact costs (difficulty)");
         /* #1553: what a hard contact costs, chosen once per career. Off is what the
            game has always done -- the red flash and the [flash] line, nothing bent. */
         ImGui::Checkbox("Break the parts an impact hits##newgame_impact_damage",
                         &damageSel);
         /* uiTextDisabled, not TextDisabled: these two rows are the only place the sheet
            says what the ticks cost, so an e2e case can pin them without a printf. */
-        uiTextDisabled("A contact at 10 m/s or more zeroes those parts: the engine"
-                       " goes cold, its nozzle stops steering, the part window says so.");
+        uiTextDisabled("A contact at %.0f m/s or more zeroes those parts: the engine"
+                       " goes cold, its nozzle stops steering, the part window says so.",
+                       kHardImpactSpeed);
         ImGui::Checkbox("Destroy the ship on a hard impact##newgame_impact_destroy",
                         &destroySel);
-        uiTextDisabled("The mission ends: the vessel is gone, its science is not"
-                       " banked, the crew walk home to the roster.");
+        uiTextDisabled("Past %.0f m/s the mission ends: the vessel is gone, its science"
+                       " is not banked, the crew walk home to the roster.",
+                       kDestroyImpactSpeed);
         ImGui::TextDisabled("Stored in the save file.");
 
         ImGui::Spacing();
@@ -433,13 +436,19 @@ void drawFlightSummary(Game &g) {
         ImGui::TextUnformatted(fs.lost ? "Ship lost!" : "Flight complete!");
         ImGui::PopFont();
         ImGui::Spacing();
-        /* #1553: the same window, one branch. A loss keeps the journal and the crew line
-           because those are true either way; what changes is that nothing was banked. */
-        ImGui::TextWrapped(
-            fs.lost ? "The vessel came apart on impact. Its science is not recovered, "
-                      "and the crew walked home to the roster."
-                    : "Congratulations — a successful flight. "
-                      "The vessel and its crew are home.");
+        /* #1553: the same window, one branch. A loss keeps the journal because that is true
+           either way; what changes is that nothing was banked, and a hull with nobody in it
+           does not get a sentence about crew walking home. */
+        if(fs.lost) {
+            ImGui::TextWrapped("The vessel came apart on impact. Its science is not "
+                               "recovered.");
+            if(fs.lostCrew > 0) {
+                ImGui::TextWrapped("%d crew walked home to the roster.", fs.lostCrew);
+            }
+        } else {
+            ImGui::TextWrapped("Congratulations — a successful flight. "
+                               "The vessel and its crew are home.");
+        }
         ImGui::Spacing();
         ImGui::Text("Vessel: %s", fs.shipName.c_str());
         const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};

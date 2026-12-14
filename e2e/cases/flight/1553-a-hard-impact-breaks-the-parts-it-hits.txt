@@ -4,30 +4,39 @@
 # alloy that still weighs what it did -- the [drainlog] rows keep printing for the hull and
 # the [damage] line names the part that stopped.
 #
+# Only the engine is named, and that is deliberate: the seam writes health only to
+# Part::isBreakable() parts, and the only laws that read health today are canThrust/canVector
+# (docs/parts.md). The capsule took this very contact and stays whole, because the game has
+# no law a broken capsule would stop -- #1555 is that list. A [damage] row the sim does not
+# act on is the game making a promise it cannot keep, so the bed pins its absence.
+#
 # Bed shape: a racer thrown at Kerbin at 260 m/s, pitch -85 deg, from 5200 m ASL. 5200
 # because Kerbin's relief is 5000 m and the loader refuses an air bed under the peaks --
 # this hull is falling onto mountains either way. SPACE then a held T from 2.5 s to the
 # end of the run, so a zero after the crash can never be an un-throttled engine.
 #
-# Mutation: drop --impact-damage and both part EXPECTs raise while the burn CHECKs still
-# pass (that pair is what says the option is what broke it). Make the laws answer
-# isThruster() again instead of canThrust() and the last three CHECKs raise. Blind spot:
-# the impact INSTANT is not pinned -- 17.256 s live, another value under --pin-steps -- so
-# the damage EXPECTs name the part and its health, not the time, and the burn CHECKs count
-# rows rather than windows.
+# Mutation: drop --impact-damage and the [damage] EXPECT raises AND the three zero-burn
+# CHECKs raise -- the engine keeps burning. flight/1553-c is this same fall with the flag
+# off, and is the counterpart. Drop the isBreakable() gate and the capsule CHECK raises.
+# Make the laws answer isThruster() again instead of canThrust() and the last three CHECKs
+# raise. Blind spots: the impact INSTANT is not pinned (17.256 s live, another value under
+# --pin-steps), and no uid= is pinned either -- Part::uid comes from a process counter, so a
+# pinned number would ride the boot's 8-entry roster rather than this hull.
 NAME hard-impact-breaks-the-parts-it-hits
-CLAIM With --impact-damage, a hard contact zeroes the struck parts: an engine that was burning 49984N minutes earlier takes no thrust and drains nothing for the rest of the run.
+CLAIM With --impact-damage, a hard contact zeroes the struck part that has a law to stop: an engine burning 49984N minutes earlier takes no thrust and drains nothing for the rest of the run, while the capsule that took the same contact stays whole.
 KIND invariant
 ARGS --time-accel 1 --timeout 34 --drain-log --impact-damage --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
 ARGS --sim-press 2000,0,SPACE,2500,33000,T
 EXPECT [drainlog]
 EXPECT [flash]
 EXPECT [damage]
-EXPECT part=capsule_1 uid=9 health=0
-EXPECT part=engine_1 uid=12 health=0
 FORBID error:
 FORBID FAILED
 LIMIT 120
+# The struck engine, named on a line no other row reaches: uid is a process counter, so a
+# pinned uid would ride the roster rather than this hull.
+CHECK re.search(r"\[damage\][^\n]*part=engine_1[^\n]*health=0", out)
+CHECK not any(re.search(r"\[damage\][^\n]*part=capsule_1", ln) for ln in out.splitlines())
 # The engine burned -- so the zeros below are a dead part, not a quiet pilot.
 CHECK len([r for r in drainlog if r["thrust"] > 49000.0]) >= 3
 # And stopped, with the throttle still held: the tail of the run is all zero.

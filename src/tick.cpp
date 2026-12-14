@@ -9,6 +9,7 @@
 #include "keys.h"                // Slot, SlotProbe (the command map)
 #include "angmath.h"             // acosUnit: the one acos(clamp) spelling (#622)
 #include "eva.h"                 // Kerbal::armInput (the kerbal's controls)
+#include "impact.h"              // kHardImpactSpeed, kDestroyImpactSpeed (#1553)
 #include "drag.h"                // formatAlphaDeg: the one spelling of a refused AoA (#1058)
 #include "orbit.h"               // OrbitElements, computeOrbitElements
 #include "part.h"                // Part (the force and fuel rows)
@@ -113,13 +114,8 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
 
 /* #1487: the impact seam. One [flash] line per affected vessel and contact
    point, and the same event lights the red screen flash (drawImpactFlash).
-   10 m/s is the issue's threshold -- NORMAL closing speed, not ground speed. */
-static constexpr double kHardImpactSpeed = 10.0;
+   The speed floors live in impact.h, where --help and the sheet can quote them. */
 static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0
-/* #1553: --impact-destroy ends the mission past this. 3x the report floor, because 10 m/s
-   is a heavy touchdown people make on purpose. The tuning awaits a structural model:
-   docs/parts.md. */
-static constexpr double kDestroyImpactSpeed = 30.0;
 
 /* A vessel this substep is going to lose, with its worst contact. Collected because
    retire() erases from Game::vehicles while the reports below are still walking it, and
@@ -180,16 +176,25 @@ static void printImpact(Game &g, double t, Vehicle *v, Part *part,
            speed, impulseCell, target,
            point.x, point.y, point.z, normal.x, normal.y, normal.z);
     fflush(stdout);
-    /* #1553: --impact-damage breaks the part that took the contact -- health to zero, and
-       #1554's laws do the rest (cold engine, dead nozzle, the part window saying so). The
-       size of a scratch waits for a structural model: docs/parts.md. */
-    if(g.args.impact_damage && part != nullptr && part->health > 0) {
+}
+
+/* What one contact costs, in one place: --impact-damage breaks the struck part and
+   --impact-destroy lists the hull as this substep's victim. isBreakable keeps a printed
+   [damage] row meaning a law that just stopped, not a number nobody acts on (#1555). */
+static void applyImpactCost(Game &g, double t, Vehicle *v, Part *part, double speed,
+                            const char *kind,
+                            std::vector<std::pair<Vehicle *, double>> &doomed) {
+    if(g.args.impact_damage && part != nullptr && part->isBreakable() &&
+       part->health > 0) {
         part->setHealth(0);
         printf("[damage] t=%.3f ship=\"%s\" part=%s uid=%llu health=%d speed=%.2f "
                "kind=%s\n",
                t, v->displayName().c_str(), part->id.c_str(),
                (unsigned long long)part->uid, part->health, speed, kind);
         fflush(stdout);
+    }
+    if(g.args.impact_destroy && speed >= kDestroyImpactSpeed) {
+        noteDoomed(doomed, v, speed);
     }
 }
 
@@ -217,9 +222,7 @@ static void reportRigidImpacts(Game &g, double t,
             const glm::dvec3 normal = sideA ? ci.normal : -ci.normal;
             printImpact(g, t, v, part, point, normal, ci.speed, ci.impulse,
                         other, "rigid");
-            if(g.args.impact_destroy && ci.speed >= kDestroyImpactSpeed) {
-                noteDoomed(doomed, v, ci.speed);
-            }
+            applyImpactCost(g, t, v, part, ci.speed, "rigid", doomed);
         }
     }
 }
@@ -232,9 +235,7 @@ static void reportSuspensionImpacts(Game &g, double t,
         if(si.speed < kHardImpactSpeed) { continue; }
         printImpact(g, t, v, si.part, si.point, si.normal, si.speed, -1.0,
                     si.ground, "suspension");
-        if(g.args.impact_destroy && si.speed >= kDestroyImpactSpeed) {
-            noteDoomed(doomed, v, si.speed);
-        }
+        applyImpactCost(g, t, v, si.part, si.speed, "suspension", doomed);
     }
 }
 

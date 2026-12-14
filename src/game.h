@@ -1001,7 +1001,7 @@ struct Game {
        empty, so a Cancel mid-burn would leave the hull steering at a dead law (#610). */
     void cancelAscent();
 
-    // The Flight Summary window payload, written by recoverActive.
+    // The Flight Summary window payload, written by either ending of a flight.
     struct FlightSummary {
         std::string shipName;
         FlightLog log;
@@ -1011,10 +1011,12 @@ struct Game {
         std::vector<Experiment> newExperiments;
         /* #1553: this flight ended in an impact, not at the Runway. `lost_speed` is the
            closing speed that ended it; `lostExperiments` counts the findings that went
-           down with the hull instead of into the Lab. */
+           down with the hull instead of into the Lab, `lostCrew` the seats that walked
+           home from it. */
         bool lost = false;
         double lost_speed = 0.0;
         int lostExperiments = 0;
+        int lostCrew = 0;
     };
     FlightSummary flightSummary;
 

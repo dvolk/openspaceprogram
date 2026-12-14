@@ -7,11 +7,12 @@
 # because Kerbin's relief is 5000 m and the loader refuses an air bed under the peaks), no
 # throttle: the first contact is 170 m/s and the loss lands on the same frame.
 #
-# Mutation: drop --impact-destroy and every [lost] EXPECT raises while [flash] still
-# passes (that pair is what says the option is what ended the flight); add
-# --impact-damage and the FORBID of [damage] raises. Blind spots: this bed never runs an
-# experiment, so it cannot see that a loss banks nothing -- there is no score here to
-# compare against, only the row that says nothing was banked.
+# Mutation: drop --impact-destroy and every [lost] EXPECT raises while [flash] still passes
+# (that pair is what says the option is what ended the flight). Adding --impact-damage moves
+# nothing here: this hull dies on its FIRST contact, which strikes the capsule, and a capsule
+# has no law to stop (#1555) -- flight/1553-a is where the write itself is pinned. Blind
+# spots: whether a loss really drops the science aboard is flight/1553-e's claim, not this
+# one; and the summary's prose is seen here only as registered labels, not read for sense.
 NAME hard-impact-destroys-the-ship
 CLAIM With --impact-destroy, a slam past the threshold retires the vessel, reports the loss with its speed, returns the crew to the roster, and opens the Flight Summary saying the science was not recovered.
 KIND invariant

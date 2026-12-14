@@ -74,26 +74,47 @@ would make one cold engine steer every other one.
 
 ## Who writes health
 
-Nothing did until #1553. The one writer is the impact seam in tick.cpp:
+Nothing did until #1553. The one writer is the impact seam in tick.cpp, in `applyImpactCost` —
+both report walks call it, so the damage half and the destroy half of one contact live in one
+function rather than in a printer and its two callers:
 
 * `kHardImpactSpeed = 10 m/s` (normal closing speed, not ground speed) is the seam's report
   floor — the `[flash]` line — and also what breaks a part when the career set
-  **`--impact-damage`**: the parts named by that contact get `setHealth(0)`. One hit, all the
+  **`--impact-damage`**: the part named by that contact gets `setHealth(0)`. One hit, all the
   way down. The counter is per part and can carry intermediate values, but nothing scales them
   yet: **the size of a scratch is waiting for a structural model**, and any number invented
   before that is a guess with a decimal point on it.
+* The write asks `Part::isBreakable()` first. Only `canThrust`/`canVector` read health, so today
+  that is thrusters and gimballed nozzles: a capsule, gear, chute, RCS block or tank hit by the
+  same contact stays whole. **A `[damage]` row the sim never acts on is the game promising what
+  it will not do** — the part window would read "broken, runs nothing" over a part that goes on
+  commanding, steering and flying. #1555 is the list of families that still have no `can*`.
 * `kDestroyImpactSpeed = 30 m/s` ends the mission when the career set **`--impact-destroy`**.
   3x the report floor on purpose: 10 m/s is a heavy touchdown players make deliberately, and a
   30 m/s slam is not a landing anyone expects to walk away from.
+* Both thresholds live in `impact.h` now, not in tick.cpp, because the New Game sheet and
+  `--help` quote them; a header `static_assert` keeps the destroy floor from sinking under the
+  report floor, where both walks' `continue` would make it dead code.
 * Both are off by default, which is what every pre-#1553 career played as: the seam reports and
   nothing bends. They are career settings — New Game sheet, `--impact-damage` /
   `--impact-destroy`, `SaveMeta.impact_damage` / `impact_destroy` — and a command-line flag
   beats the save (`cli_given`), like the exhaust and hull-lift scales.
 * Destruction is collected per substep and applied after both impact walks, because
   `Game::retire()` erases from `Game::vehicles` while those walks are reading it.
-* A lost hull is not a dead crew: `Game::loseVehicleToImpact` returns the seats to the roster,
-  retires the vessel, and banks NOTHING — the experiments aboard go down with it. The Flight
-  Summary reads as a loss rather than a recovery.
+* A lost hull is not a dead crew: `Game::loseVehicleToImpact` returns the seats to the roster and
+  retires the vessel. Banking nothing is the claim, not a count: a seat's suit keeps whatever its
+  pockets hold through `returnCrew`, and the roster keeps that suit — save.cpp's `crew_pool`
+  writes its `experiments` — so without an explicit `suit->experiments.clear()` the finding rides
+  home and the next flight banks it, which makes crashing on purpose a science farm. The loss
+  names every finding it drops (`[science]   lost: …`) and prints what the returning crew
+  actually hold (`carrying 0 finding(s)`), which is the row a bed can hold it to.
+* Only the hull the player was **flying** ends a mission visibly: the Flight Summary write, the
+  hub switch and the warp pull-down (`time_accel`, never upward, the rule `cancelAscent` sets)
+  are gated on it. A discarded stage slamming downrange is a `[lost]` line. What a non-active
+  loss should cost its crew — today they walk home from another world — is #1557, and what an
+  impact should cost a kerbal at all is #1556.
+* Both endings print the SoI journal through one `printFlightJournal`; the rest of the
+  choreography they still copy from each other is #1558.
 
 ## Adding a function bit
 
@@ -131,4 +152,13 @@ lower): `flight/1553-a` with `--impact-damage`, `flight/1553-b` with `--impact-d
 `flight/1553-c` with neither. The three together are each other's mutation: same hull, same
 trajectory, different price. `save/1553-d` walks the options from the New Game sheet into
 `save.json` and back out of a load, pinned as an ORDER on the output because the new-game line
-prints the same words the load line does.
+prints the same words the load line does. `flight/1553-e` runs BOTH options and the one question
+the other four cannot: a seat records a finding mid-fall, and `carrying 0 finding(s)` says the
+loss dropped it rather than sending it home in the kerbal's pockets.
+
+Two rules those beds keep honest, and one thing they are blind to. `1553-a` EXPECTs the engine's
+`[damage]` row and CHECKs that the capsule which took the same contact has none — that pair is
+what `isBreakable()` is for, and neither bed pins a `uid=` number, because `Part::uid` comes from
+a process counter and would ride the boot's roster. They are blind to the impact INSTANT (the
+live and `--pin-steps` clocks differ), and `1553-b` never runs an experiment, so the science
+claim belongs to `1553-e` alone.

@@ -2690,8 +2690,9 @@ void Vehicle::refreshCompound() {
     /* A burn is what usually trips that gate, and burning changes only the
        masses: while the parts still fingerprint as the geometry the compound
        was built from, update the SAME body in place via refreshMassProps().
-       Staging, docking and part damage change the fingerprint and pay the full
-       rebuild; so does anything that leaves the mirrors inconsistent. */
+       Staging and docking change the fingerprint and pay the full rebuild; so
+       does anything that leaves the mirrors inconsistent. Health does not: a
+       hurt engine weighs and displaces air exactly as it did whole (#1553). */
     if(!(aeroGeomValid && aeroGeomFingerprint(parts) == aeroGeomKey)
        || !refreshMassProps()) {
         rebuildCompound();

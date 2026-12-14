@@ -2813,6 +2813,24 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
     return true;
 }
 
+/* One finished flight's SoI journal, printed the same way by both endings (#1558): a hull
+   that came home and a hull that came apart crossed the same boundaries. */
+static void printFlightJournal(const Game &g, const Game::FlightSummary &fs) {
+    const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
+    char dur[32];
+    fmt_cal_duration(cal, fs.end_t - fs.log.start_t, dur, sizeof dur);
+    printf("[flight] vessel='%s' duration=%s events=%zu\n",
+           fs.shipName.c_str(), dur, fs.log.events.size());
+    for(const FlightEvent &e : fs.log.events) {
+        char ts[48];
+        if(!fmt_cal_compact(cal, e.t, ts, sizeof ts)) {
+            snprintf(ts, sizeof ts, "t=%.0f", e.t);
+        }
+        printf("[flight] %s %s %s\n", ts, e.enter ? "entered" : "left",
+               e.body.c_str());
+    }
+}
+
 /* Recover the active vessel -- the end of a flight. Unlike ui_remove_vehicle this
    allows the last vessel (the hub is a legal shipless floor) and absorbs the
    crew. Lands on the hub with the Flight Summary. */
@@ -2898,23 +2916,7 @@ void Game::recoverActive() {
                    measured(e).c_str());
         }
     }
-    {
-        char dur[32];
-        fmt_cal_duration(sys.home ? sys.home->cal : Calendar{},
-                         time - flightSummary.log.start_t, dur, sizeof dur);
-        printf("[flight] vessel='%s' duration=%s events=%zu\n",
-               flightSummary.shipName.c_str(), dur,
-               flightSummary.log.events.size());
-        for(const FlightEvent &e : flightSummary.log.events) {
-            char ts[48];
-            if(!fmt_cal_compact(sys.home ? sys.home->cal : Calendar{},
-                                e.t, ts, sizeof ts)) {
-                snprintf(ts, sizeof ts, "t=%.0f", e.t);
-            }
-            printf("[flight] %s %s %s\n", ts,
-                   e.enter ? "entered" : "left", e.body.c_str());
-        }
-    }
+    printFlightJournal(*this, flightSummary);
     fflush(stdout);
     toast("Recovered %s", name.c_str());
 }
@@ -2924,13 +2926,17 @@ void Game::recoverActive() {
    is not a dead crew, and the roster belongs to the career, not to the vessel. */
 void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     /* An EVA kerbal is a vehicle too, and this is not the model for killing one: there
-       is no hull to lose and no summary to show. #1553's options do not cover them. */
+       is no hull to lose and no summary to show. #1556 asks what an impact should cost. */
     if(v == nullptr || v->isEva()) { return; }
+    /* A hull on rails has no body in the Bullet world and runs no ground forces, so no
+       impact can name it. recoverActive's rails arm is live there (a grounded railed hull
+       is a legal recovery); copied here it is a branch nothing reaches. */
+    assert(!v->onRails);
     const bool wasActive = (v == ship);
     const std::string name = v->displayName();
     // Same re-observation recoverActive does: the summary's SoI journal should end on
     // the frame the hull died, not the last one switchFrames/railsTick happened to run.
-    if(v->onRails) { v->railsTick(time, 0.0); } else { v->switchFrames(time); }
+    v->switchFrames(time);
     v->flog.observe(time, v->m_parent ? v->m_parent->name : "");
 
     FlightSummary fs;
@@ -2939,43 +2945,64 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     fs.end_t = time;
     fs.lost = true;
     fs.lost_speed = speed;
-    /* Count the findings, then drop them: this is the whole difference from a recovery.
-       The parts (and their experiments) free with the hull; nothing banks a score. */
-    for(Part *p : v->parts) { fs.lostExperiments += (int)p->experiments.size(); }
-    for(Part *suit : vehicleSeats(v)) {
-        fs.lostExperiments += (int)suit->experiments.size();
+    /* The findings go down with the hull: the whole difference from a recovery. A seat's
+       pockets ride home with its kerbal and the roster keeps the suit, so clearing HERE is
+       what makes "not banked" true -- else crashing on purpose farms science. */
+    std::vector<Experiment> gone;
+    for(Part *p : v->parts) {
+        gone.insert(gone.end(), p->experiments.begin(), p->experiments.end());
     }
+    for(Part *suit : vehicleSeats(v)) {
+        gone.insert(gone.end(), suit->experiments.begin(), suit->experiments.end());
+        suit->experiments.clear();
+    }
+    fs.lostExperiments = (int)gone.size();
 
     int crewHome = 0;
+    int carried = 0;
     {
         std::vector<Part *> afoot = vehicleSeats(v);
         for(Part *suit : afoot) {
             Part *cap = suit->container;
             if(cap != nullptr) { cap->removeSeat(suit); }
+            // 0 by the drop above: the row says the crew came home empty-handed.
+            carried += (int)suit->experiments.size();
             returnCrew(sys, suit);
         }
         crewHome = (int)afoot.size();
         if(crewHome > 0) {
-            printf("[lost] %d crew returned to the roster from '%s'\n",
-                   crewHome, name.c_str());
+            printf("[lost] %d crew returned to the roster from '%s' carrying %d finding(s)\n",
+                   crewHome, name.c_str(), carried);
         }
     }
+    fs.lostCrew = crewHome;
 
-    flightSummary = std::move(fs);
     retire(v);
+    // No handoff to a neighbour: this hull is gone, and the flight with it.
     syncShipFocus();
+
+    printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d "
+           "active=%d\n",
+           time, name.c_str(), speed, fs.lostExperiments, crewHome,
+           wasActive ? 1 : 0);
+    if(!gone.empty()) {
+        printf("[science] %zu finding(s) lost with '%s' -- not banked\n",
+               gone.size(), name.c_str());
+        for(const Experiment &e : gone) {
+            printf("[science]   lost: %s%s\n", experimentName(e).c_str(),
+                   measured(e).c_str());
+        }
+    }
     if(wasActive) {
-        // Only the hull you were FLYING takes the floor away. A discarded stage slamming
-        // downrange is a loss the log records, not a reason to throw you to the hub.
+        /* Only the hull you were FLYING takes the floor away: the summary, the hub, the
+           clock. A discarded stage slamming downrange is a loss the log records, not a
+           window for a ship nobody is looking at -- #1557 asks what it should cost. */
+        flightSummary = fs;
+        // cancelAscent's rule: the clock comes back with the hull, never upward.
+        if(time_accel > 1) { time_accel = 1; }
         enterSpaceCenter(*this);
         setWinOpen(W_FlightSummary, true);
-    }
-
-    printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d\n",
-           time, name.c_str(), speed, flightSummary.lostExperiments, crewHome);
-    if(flightSummary.lostExperiments > 0) {
-        printf("[science] %d finding(s) lost with '%s' -- not banked\n",
-               flightSummary.lostExperiments, name.c_str());
+        printFlightJournal(*this, fs);
     }
     fflush(stdout);
     toast("%s destroyed on impact", name.c_str());
