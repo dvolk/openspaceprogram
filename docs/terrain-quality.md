@@ -80,11 +80,13 @@ What a pilot can see — rms height in the band spanning 1..10 degrees of view,
 |---|---|---|---|---|---|---|---|
 | Kerbin | 818 m | 1.37 | 4.91 | 15.3 | 48.0 | 124 | 0.99 (0.74) |
 | Mun | 337 m | 0.89 | 3.20 | 9.98 | 32.6 | 123 | 1.01 (0.51) |
-| Moho | 120 m | — | — | — | — | — | 0.99 (1.00) |
-| Duna | 150 m | — | — | — | — | — | 0.99 (1.00) |
-| Eve | 1118 m | 0.53 | 1.92 | 5.97 | 18.7 | 74.8 | 0.99 (0.74) |
-| Gilly | 91 m | 1.03 | 3.21 | 10.1 | 27.4 | — | 1.13 (1.00) |
-| Earth | 123 m | 0.04 | 0.13 | 0.40 | 1.26 | 3.29 | 0.99 (1.00) |
+| Moho | 120 m | 0.36 | 1.31 | 4.07 | 12.8 | 35.9 | 0.99 (1.00) |
+| Duna | 150 m | 0.36 | 1.29 | 4.01 | 12.6 | 33.5 | 0.99 (1.00) |
+| Eve | 1118 m | 0.31 | 1.11 | 3.45 | 10.8 | 43.2 | 0.99 (0.74) |
+| Pol | 142 m | 0.67 | 2.04 | 6.39 | 20.8 | — | 0.99 (1.00) |
+| Bop | 108 m | 0.75 | 2.31 | 7.28 | 23.5 | — | 0.99 (1.00) |
+| Gilly | 91 m | 0.17 | 0.62 | 2.01 | 12.9 | 72.7 | 1.13 (1.00) |
+| Earth | 123 m | 0.02 | 0.07 | 0.23 | 0.73 | 1.90 | 0.99 (1.00) |
 
 `field` and `mesh renders` agree to within a percent everywhere the camera is
 capped (`md`), because the mesh at that depth carries everything the field has
@@ -113,7 +115,7 @@ above it; the loss column against full detail is 0.00 m at md, 0.4% at d=6,
    texel pitch is 14 826 m while its leaf cell is 79.78 m: the mesh samples a
    bilinear map 186× finer than the data exists, and the fade never band-limits
    the authored part, so 79 m vertices interpolate a 15 km map. At eye scale a
-   pilot gets 0.13 m of bumpiness at 100 m altitude — nothing. This is the
+   pilot gets 0.07 m of bumpiness at 100 m altitude — nothing. This is the
    mechanism behind the old "flat at airfield scale" reports, and it is the
    same number the load-time warning should be quoting.
 4. **Small bodies spend budget on nothing.** "2008 WA14" (r=38 m) gets md=8 and
