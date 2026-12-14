@@ -3300,9 +3300,8 @@ double Vehicle::burnShare(double available, double desired) {
 void Vehicle::enginePropellantMask(bool *burn, bool includeJets) const {
     for(int r = 0; r < (int)ResourceType::Num; r++) { burn[r] = false; }
     for(Part *p : parts) {
-        /* canThrust (#1554): propellant only a switched-off engine would burn is inert
-           mass. The delta-v figures and the TWR denominator below are promises of push,
-           so they answer with the switch, like every other law. */
+        /* canThrust, not isThruster (#1554): what only a switched-off engine would burn is
+           inert mass. These figures promise push, so they answer the switch, docs/parts.md. */
         if(!p->canThrust()) { continue; }
         if(p->isJet() && !includeJets) { continue; }
         for(int r = 0; r < (int)ResourceType::Num; r++) {

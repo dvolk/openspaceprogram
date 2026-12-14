@@ -506,9 +506,8 @@ double partPropellantMass(const PartDef &def, const bool *burn) {
     return m;
 }
 
-/* Does this part push in the table (#1554)? A structural engine, switched on and whole.
-   A cold or broken one still bills its mass and its tanks -- it just promises no burn --
-   which is the same split flight makes in vehicle.cpp's ApplyThrust. */
+/* Push in the table (#1554): structural, switched on, whole. A cold or broken engine still bills
+   its mass and its tanks, it just promises no burn -- the same split as flight, docs/parts.md. */
 static bool pushesInTable(const BuildPart &bp) {
     return bp.def != nullptr && bp.def->isThruster() && !bp.def->jet
         && bp.health > 0 && funcSwitchedOn(bp.funcs_off, kFuncThrust);
@@ -626,9 +625,6 @@ std::vector<StageRow> computeStaging(const BuildShip &ship, double g,
             sp.fuel = std::max(0.0, seed.fuelKg.empty() ? partPropellantMass(*bp.def, burn)
                                                         : seed.fuelKg[i]);
             if(pushesInTable(bp)) {
-                /* #1554: switched off, the engine still bills its mass and its tanks -- it
-                   is carried, not gone -- but it adds no push, so a stage with one cold
-                   engine reads the hotter one, as flight will. */
                 // Scale thrust only (not mdot): ve_eff = F/mdot scales, so
                 // delta-v and TWR track the difficulty knob like flight.
                 sp.thrust = bp.def->fullThrust() * exhaust_scale;

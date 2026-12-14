@@ -214,9 +214,9 @@ struct Part {
     /* an air-breathing thruster (a jet engine): burns jet fuel only (air is
        the free oxidizer). Dead in vacuum. */
     bool isJet() const { return isThruster() && def->jet; }
-    /* Active rather than merely present (#1554): the structural test AND switched on
-       AND whole. The laws read these; the cards, readouts and checkPartInvariants
-       keep reading the is* family, so a switched-off engine stays an engine to see. */
+    /* Active rather than merely present (#1554): structural AND switched on AND whole. The laws
+       read these; cards, readouts and checkPartInvariants keep reading is*, so a cold engine
+       stays an engine to see and to weigh. Reasons and the full law list: docs/parts.md. */
     bool funcOn(PartFunc f) const { return health > 0 && funcSwitchedOn(funcsOff, f); }
     /* The switch by itself, with no health test: the part window shows what the player
        left it at even when the part is too hurt to run it (#1553 owns the hurting). */

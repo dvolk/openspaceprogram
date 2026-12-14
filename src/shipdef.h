@@ -31,7 +31,7 @@ inline constexpr int kMaxStage = 10000;
 
 /* A switchable part function (#1554): one bit in the switched-off set that ShipPart and
    Part carry, a set bit meaning the player left it OFF. v1 wires an engine's thrust and
-   gimbal; later functions join the same set, so these two are a start, not the whole list. */
+   gimbal; docs/parts.md is the checklist for adding the next one to every carrier at once. */
 enum PartFunc : uint32_t {
     kFuncThrust = 1u << 0,   // the engine pushes, and asks for propellant to do it
     kFuncVector = 1u << 1,   // the engine's gimbal steers (TVC)
