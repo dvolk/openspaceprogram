@@ -941,7 +941,8 @@ static std::string systemHomeName(const std::string &path) {
 }
 
 bool Game::startNewGame(const std::string &name, const std::string &sysPath,
-                        float exhaustScale, float hullLiftScale) {
+                        float exhaustScale, float hullLiftScale,
+                        bool impactDamage, bool impactDestroy) {
     /* THE guard, and the only one that can fire: the New Game sheet is drawn
        only by the Title scene. Checked BEFORE the switch -- switchSystem tears
        the running career down, so a guard after it could only notice a game it
@@ -978,6 +979,9 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     }
     if(hullLiftScale > 3.0f) { hullLiftScale = 3.0f; }
     args.hull_lift_scale = hullLiftScale;
+    // #1553: what an impact costs. No clamping to do -- they are permissions.
+    args.impact_damage = impactDamage;
+    args.impact_destroy = impactDestroy;
     // The game's identity is minted AFTER the switch, so a failed switch costs
     // nothing. gameName first: mintGameDir names the game after it. The
     // same-second bump checks fs::exists, and no dir exists yet (#1102).
@@ -993,8 +997,12 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     /* The difficulty rides in the line because it changes every engine's thrust
        for the whole game: a save whose burns look wrong is read before the save
        file is opened. #1378's hull-lift scale joins it for the same reason. */
-    printf("[game] new game '%s' (exhaust %.2fx hull lift %.2fx) -> %s\n",
-           name.c_str(), exhaustScale, hullLiftScale, gdir.c_str());
+    /* The impact pair rides AFTER the paren so 1378-b's golden line keeps matching; the
+       difficulty pair inside it is that case's witness. */
+    printf("[game] new game '%s' (exhaust %.2fx hull lift %.2fx) impact %s/%s -> %s\n",
+           name.c_str(), exhaustScale, hullLiftScale,
+           impactDamage ? "damage" : "off", impactDestroy ? "destroy" : "off",
+           gdir.c_str());
     fflush(stdout);
     newGame();
     return true;

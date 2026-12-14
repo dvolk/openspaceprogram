@@ -1321,6 +1321,8 @@ void save_game(Game &g, const std::string &dir) {
     meta.time_accel = g.time_accel;
     meta.exhaust_scale = g.args.exhaust_scale;
     meta.hull_lift_scale = g.args.hull_lift_scale;
+    meta.impact_damage = g.args.impact_damage;     // #1553: what impacts cost in this career
+    meta.impact_destroy = g.args.impact_destroy;
     meta.science_score = g.science.score;
     meta.recovered = g.science.recovered;
     meta.ascent_ask = g.ascent_ask;   // the Guidance window's fields, not a mission (#612 stage 2)
@@ -1680,6 +1682,13 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     // what the catalogue authors.
     if(!g.args.cli_given.hull_lift_scale) {
         g.args.hull_lift_scale = meta.hull_lift_scale;
+    }
+    /* #1553: the same rule for what impacts cost -- a career that plays with breaking
+       parts keeps playing that way after a load, and an old save has no key at all,
+       which reads as both off: the game that save actually played. */
+    if(!g.args.cli_given.impact_damage) { g.args.impact_damage = meta.impact_damage; }
+    if(!g.args.cli_given.impact_destroy) {
+        g.args.impact_destroy = meta.impact_destroy;
     }
 
     StaticBuilding *homePad = homeCrewPad(g.sys);

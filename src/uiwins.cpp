@@ -217,8 +217,10 @@ const WinDef kWins[W_Count] = {
     [W_NewGame] = {
         .name = "New Game", .label = "New Game",
         // Docked right so it does not stack; capToWorkArea keeps a huge DPI on-screen.
+        // 480 tall since #1553: two impact rows pushed "Start" out of a 380 sheet, and a
+        // clipped button is one a scripted click -- or a player -- cannot reach.
         .opts = { .slot = ui::Slot::Center, .right_of = "Title Menu",
-                  .initial_size = ImVec2(400.0f, 380.0f),
+                  .initial_size = ImVec2(400.0f, 480.0f),
                   .size_cb = &capToWorkArea,
                   .closable = true, .default_open = false },
         .role = WinRole::Transient, .inList = false,

@@ -284,6 +284,21 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "(the default requires it grounded on the home body). A "
                  "permission, not a way to act: the orbit cases pair it with a "
                  "click on the same button.");
+    /* #1553: the two impact-cost options. This CLI11 keeps flags among its options, so
+       the cli_given block below can reach them with get_option() like every other knob. */
+    app.add_flag("--impact-damage", args.impact_damage,
+                 "A hard contact (>= 10 m/s closing) breaks the parts that took "
+                 "it: their health goes to 0, so their functions stop -- the "
+                 "struck engine goes cold, its nozzle stops steering, and the "
+                 "part window says so. Off by default: the [flash] seam reports "
+                 "the hit and nothing bends. A new-game setting stored in the "
+                 "save; given here, the command line wins.");
+    app.add_flag("--impact-destroy", args.impact_destroy,
+                 "A slam past the destroy threshold ends the mission instead of "
+                 "crediting it: the vessel is gone, its science is NOT banked, "
+                 "the flight summary reads as a loss, and the crew come back to "
+                 "the roster. Off by default. A new-game setting stored in the "
+                 "save; given here, the command line wins.");
     app.add_flag("--dev-scenarios", args.dev_scenarios,
                  "Add the dev-only start beds (orbit, ellipse, escape, "
                  "distance-ladder, heliocentric) to the VAB's scenario "
@@ -2051,6 +2066,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
         app.get_option("--exhaust-scale")->count() > 0;
     args.cli_given.hull_lift_scale =
         app.get_option("--hull-lift-scale")->count() > 0;
+    args.cli_given.impact_damage =
+        app.get_option("--impact-damage")->count() > 0;
+    args.cli_given.impact_destroy =
+        app.get_option("--impact-destroy")->count() > 0;
     args.cli_given.start_time =
         app.get_option("--start-time")->count() > 0;
     args.cli_given.cam_shake =

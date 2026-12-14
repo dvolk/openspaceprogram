@@ -959,6 +959,10 @@ int main() {
     /* 0 on purpose: the hull-lift scale's low end is a real setting (wings-only), so the
        round trip has to prove zero survives the write instead of reading back as 1. */
     meta.hull_lift_scale = 0.0f;
+    /* #1553: both on, because on is the interesting case -- a default-false pair that
+       never gets written would round-trip true against a reader that ignores the keys. */
+    meta.impact_damage = true;
+    meta.impact_destroy = true;
     meta.science_score = 7;
     // A touched Guidance ask: non-default in every field, so it must be written.
     meta.ascent_ask = AscentAsk{ 80e3, 150e3, true, 28.0 };
@@ -987,6 +991,20 @@ int main() {
     CHECK(metaOut.active_ship_recorded == true);   // this build always records
     CHECK(near(metaOut.exhaust_scale, meta.exhaust_scale));
     CHECK(metaOut.hull_lift_scale == 0.0f);   // 0 is a setting, not a missing value
+    CHECK(metaOut.impact_damage == true);     // #1553
+    CHECK(metaOut.impact_destroy == true);
+    /* A save that predates #1553 has neither key, and reads as both off -- the game
+       that save actually played. A non-boolean (a hand-edited 1) reads as off too:
+       these are permissions to break things, so nothing but literal true enables them. */
+    {
+        const nlohmann::json old = nlohmann::json::parse(
+            "{\"format\":" + std::to_string(kSaveFormat) + ","
+            "\"system\":\"res/systems/ksp_system.json\","
+            "\"impact_damage\":1,\"impact_destroy\":\"yes\"}");
+        const SaveMeta oldOut = saveMetaFromJson(old);
+        CHECK(oldOut.impact_damage == false);
+        CHECK(oldOut.impact_destroy == false);
+    }
     CHECK(metaOut.science_score == 7);
     /* The ask is four fields, and the defaulted == is how the save decides whether
        to write them, so == is also the honest round-trip claim (#612 stage 2). */

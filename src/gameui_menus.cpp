@@ -278,6 +278,9 @@ void drawNewGame(Game &g) {
     static float exhaustSel = 1.0f;
     // Same draft rule for the hull-lift scale: draft until Start.
     static float hullLiftSel = 1.0f;
+    // #1553: the two impact-cost permissions, drafted until Start like the sliders.
+    static bool damageSel = false;
+    static bool destroySel = false;
     {
         std::error_code ec;
         const auto mtime = std::filesystem::last_write_time(
@@ -322,6 +325,8 @@ void drawNewGame(Game &g) {
             exhaustSel = std::clamp(g.args.exhaust_scale, kExhaustUiMin, kExhaustUiMax);
             hullLiftSel = std::clamp(g.args.hull_lift_scale,
                                      kHullLiftUiMin, kHullLiftUiMax);
+            damageSel = g.args.impact_damage;
+            destroySel = g.args.impact_destroy;
         }
         ImGui::TextWrapped(
             "Name the game, choose a star system, engine performance and how much "
@@ -370,6 +375,22 @@ void drawNewGame(Game &g) {
         ImGui::TextDisabled("Stored in the save file.");
 
         ImGui::Spacing();
+        ImGui::Text("Impact damage (failure)");
+        /* #1553: what a hard contact costs, chosen once per career. Off is what the
+           game has always done -- the red flash and the [flash] line, nothing bent. */
+        ImGui::Checkbox("Break the parts an impact hits##newgame_impact_damage",
+                        &damageSel);
+        /* uiTextDisabled, not TextDisabled: these two rows are the only place the sheet
+           says what the ticks cost, so an e2e case can pin them without a printf. */
+        uiTextDisabled("A contact at 10 m/s or more zeroes those parts: the engine"
+                       " goes cold, its nozzle stops steering, the part window says so.");
+        ImGui::Checkbox("Destroy the ship on a hard impact##newgame_impact_destroy",
+                        &destroySel);
+        uiTextDisabled("The mission ends: the vessel is gone, its science is not"
+                       " banked, the crew walk home to the roster.");
+        ImGui::TextDisabled("Stored in the save file.");
+
+        ImGui::Spacing();
         if(ImGui::Button("Start", ImVec2(120.0f, 0.0f))) {
             if(systems.empty()) {
                 g.toast("No systems in res/systems");
@@ -384,8 +405,12 @@ void drawNewGame(Game &g) {
                 const std::string gameName = nameBuf;
                 const float exhaust = exhaustSel;   // static: copy, do not capture
                 const float hullLift = hullLiftSel; // ... same reason, same window
-                g.requestWorldOp([&g, gameName, path, exhaust, hullLift] {
-                    if(g.startNewGame(gameName, path, exhaust, hullLift)) {
+                const bool damage = damageSel;      // #1553, same draft rule
+                const bool destroy = destroySel;
+                g.requestWorldOp([&g, gameName, path, exhaust, hullLift,
+                                  damage, destroy] {
+                    if(g.startNewGame(gameName, path, exhaust, hullLift,
+                                      damage, destroy)) {
                         setWinOpen(W_NewGame, false);
                     }
                 });

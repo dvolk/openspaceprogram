@@ -328,6 +328,10 @@ struct SaveMeta {
        authored `body_lift`. 0 is a real setting -- wings-only -- so unlike exhaust_scale
        the clamp admits zero. A save is not portable across scales, same as exhaust. */
     float hull_lift_scale = 1.0f;
+    /* #1553: what an impact costs in this career, chosen at new game. Absent (an
+       older save) = both off, which is what that save played as. */
+    bool impact_damage = false;
+    bool impact_destroy = false;
     /* The career score + the append-only log of every bank (0/empty for a save
        that predates science). */
     int science_score = 0;
@@ -1043,6 +1047,8 @@ inline nlohmann::json saveMetaToJson(const SaveMeta &m) {
     j["active_ship"] = m.active_ship;
     j["exhaust_scale"] = m.exhaust_scale;
     j["hull_lift_scale"] = m.hull_lift_scale;
+    j["impact_damage"]  = m.impact_damage;    // #1553: written always, like the scales
+    j["impact_destroy"] = m.impact_destroy;
     if(m.science_score != 0) { j["science_score"] = m.science_score; }
     if(!m.recovered.empty()) { j["recovered"] = recoveredListToJson(m.recovered); }
     /* The ask, in three states, and the writer keeps the first two honest.
@@ -1143,6 +1149,14 @@ inline SaveMeta saveMetaFromJson(const nlohmann::json &j) {
             m.hull_lift_scale = (m.hull_lift_scale < 0.0f) ? 0.0f : 1.0f;
         }
         if(m.hull_lift_scale > 3.0f) { m.hull_lift_scale = 3.0f; }
+    }
+    /* #1553: a permission to break things, so anything that is not literally true
+       reads as off -- a hand-edited "1" or "yes" must not start destroying hulls. */
+    if(j.contains("impact_damage") && j["impact_damage"].is_boolean()) {
+        m.impact_damage = j["impact_damage"].get<bool>();
+    }
+    if(j.contains("impact_destroy") && j["impact_destroy"].is_boolean()) {
+        m.impact_destroy = j["impact_destroy"].get<bool>();
     }
     if(j.contains("science_score") && j["science_score"].is_number()) {
         m.science_score = j["science_score"].get<int>();

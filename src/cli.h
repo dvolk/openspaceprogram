@@ -27,6 +27,8 @@ struct GameArgs {
         bool terrain_px = false;
         bool exhaust_scale = false;
         bool hull_lift_scale = false;
+        bool impact_damage = false;    // #1553: --impact-damage beats the save
+        bool impact_destroy = false;   // ...and --impact-destroy
         bool start_time = false;   // an explicit epoch: a new game keeps it
         bool cam_shake = false;
         bool time_accel = false;     // overrides a paused load
@@ -98,6 +100,11 @@ struct GameArgs {
        0 = wings-only, 1 = exactly what the catalogue authors. The single-scalar revert
        for opting hull families in. Save-scoped, synced per tick, like exhaust_scale. */
     float hull_lift_scale = 1.0f;
+    /* #1553: what an impact costs, chosen at new game, stored in the save; both off is
+       today's behaviour. damage zeroes the struck parts' health, destroy ends the
+       mission -- thresholds and reasoning in docs/parts.md. */
+    bool impact_damage = false;
+    bool impact_destroy = false;
     float cam_shake = 1.0f;   // camera shake at high accel (0 = off)
     double drag_cd = 1.2;       // drag BILL multiplier: hull form, surfaces' shape (Profile=),
                                 // induced drag lift pays -- never lift itself (#502). 0 = off
