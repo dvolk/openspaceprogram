@@ -2831,6 +2831,73 @@ static void printFlightJournal(const Game &g, const Game::FlightSummary &fs) {
     }
 }
 
+/* Re-run SoI detection at an ending: switchFrames/railsTick run before the physics substeps,
+   so a crossing in those (or while paused) leaves m_parent stale. Each ending reads the hull
+   right after -- recover's grounded-at-home test, the loss's journal row -- so it goes first. */
+static void reobserveEndOfFlight(Vehicle *v, double time) {
+    if(v->onRails) { v->railsTick(time, 0.0); } else { v->switchFrames(time); }
+    v->flog.observe(time, v->m_parent ? v->m_parent->name : "");
+}
+
+/* The steps both endings ran as copies (#1558). One place: the copies have to move together,
+   and by the time #1553 landed they already disagreed about what they counted -- the loss
+   path summed `carried` after emptying the pockets, so it could only ever print 0. */
+Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
+    fs.shipName = v->displayName();
+    fs.log = v->flog;
+    fs.end_t = time;
+
+    /* Harvest every experiment aboard -- the hull's parts and each seat's suit -- BEFORE the
+       retire below frees them; recoverMany de-dups by key. A wreck empties the pockets here,
+       which is what makes "not banked" true -- else crashing on purpose farms science. */
+    std::vector<Experiment> findings;
+    for(Part *p : v->parts) {
+        findings.insert(findings.end(), p->experiments.begin(), p->experiments.end());
+    }
+    std::vector<Part *> afoot = vehicleSeats(v);
+    for(Part *suit : afoot) {
+        findings.insert(findings.end(), suit->experiments.begin(), suit->experiments.end());
+        if(!bankScience) { suit->experiments.clear(); }
+    }
+    if(bankScience) {
+        std::map<std::string, double> bodyMult;
+        for(TerrainBody *b : sys.bodies) { bodyMult[b->name] = b->science_mult; }
+        const RecoverSummary rec = recoverMany(science, findings, bodyMult, time);
+        fs.scienceGained = rec.gained;
+        fs.repeatScience = rec.repeat;
+        fs.newExperiments = rec.fresh;
+    } else {
+        fs.lostExperiments = (int)findings.size();
+    }
+
+    /* The crew come home: suits peel off to the launch pad before the ship dies (part.h: a
+       kerbal is a Part at one place). `afoot` rather than `home`: this function dereferences
+       Game::home, and a local of the same name invites the wrong guess (#291). */
+    for(Part *suit : afoot) {
+        Part *cap = suit->container;
+        if(cap != nullptr) { cap->removeSeat(suit); }
+        // returnCrew unowns the suit and whatever its pockets hold.
+        returnCrew(sys, suit);
+    }
+    // Part windows on the ship would dangle with it, and the crew are already
+    // home: out of the list, out of every reference, out of the world.
+    retire(v);
+    // No handoff to a neighbour: the flight is over.
+    syncShipFocus();
+    EndingTally t;
+    t.crewHome = (int)afoot.size();
+    t.findings = std::move(findings);
+    return t;
+}
+
+/* The floor an ending takes: the hub, with the Flight Summary open. Only the hull you were
+   FLYING gets here -- a discarded stage slamming downrange is a loss the log records, not a
+   window for a ship nobody is looking at (#1557). */
+void Game::takeHubFloor() {
+    enterSpaceCenter(*this);
+    setWinOpen(W_FlightSummary, true);
+}
+
 /* Recover the active vessel -- the end of a flight. Unlike ui_remove_vehicle this
    allows the last vessel (the hub is a legal shipless floor) and absorbs the
    crew. Lands on the hub with the Flight Summary. */
@@ -2847,10 +2914,7 @@ void Game::recoverActive() {
               name.c_str());
         return;
     }
-    // Re-run SoI detection first: switchFrames/railsTick run before the physics
-    // substeps, so a crossing in those (or while paused) leaves m_parent stale.
-    if(v->onRails) { v->railsTick(time, 0.0); } else { v->switchFrames(time); }
-    v->flog.observe(time, v->m_parent ? v->m_parent->name : "");
+    reobserveEndOfFlight(v, time);
     // A flight ends only when the ship is HOME: grounded in the home body's
     // SoI. --recover-anywhere skips the check.
     if(!args.recover_anywhere && (v->m_parent != home || !v->isGrounded())) {
@@ -2858,50 +2922,8 @@ void Game::recoverActive() {
               name.c_str());
         return;
     }
-    flightSummary.shipName = name;
-    flightSummary.log = v->flog;
-    flightSummary.end_t = time;
-    /* Harvest every experiment aboard -- the ship's parts and each seat's suit
-       -- BEFORE the delete below frees them. recoverMany de-dups by key, so a
-       finding held by N kerbals banks once. */
-    std::vector<Experiment> loot;
-    for(Part *p : v->parts) {
-        loot.insert(loot.end(), p->experiments.begin(), p->experiments.end());
-    }
-    for(Part *suit : vehicleSeats(v)) {
-        loot.insert(loot.end(), suit->experiments.begin(), suit->experiments.end());
-    }
-    std::map<std::string, double> bodyMult;
-    for(TerrainBody *b : sys.bodies) {
-        bodyMult[b->name] = b->science_mult;
-    }
-    const RecoverSummary rec = recoverMany(science, loot, bodyMult, time);
-    flightSummary.scienceGained = rec.gained;
-    flightSummary.repeatScience = rec.repeat;
-    flightSummary.newExperiments = rec.fresh;
-
-    /* The crew come home: suits peel off to the launch pad before the ship dies
-       (part.h: a kerbal is a Part at one place). `afoot` rather than `home`: this
-       function dereferences Game::home, and a local of the same name invites the
-       wrong guess (#291). */
-    {
-        std::vector<Part *> afoot = vehicleSeats(v);
-        for(Part *suit : afoot) {
-            Part *cap = suit->container;
-            if(cap != nullptr) { cap->removeSeat(suit); }
-            // returnCrew unowns the suit and whatever its pockets hold.
-            returnCrew(sys, suit);
-        }
-    }
-
-    // Part windows on the ship would dangle with it, and the crew are already
-    // home: out of the list, out of every reference, out of the world.
-    retire(v);
-
-    // No handoff to a neighbour: the flight is over.
-    syncShipFocus();
-    enterSpaceCenter(*this);
-    setWinOpen(W_FlightSummary, true);
+    endFlight(v, flightSummary, true);
+    takeHubFloor();
 
     printf("[recover] t=%.1f '%s' recovered\n", time, name.c_str());
     if(flightSummary.scienceGained > 0) {
@@ -2934,61 +2956,28 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     assert(!v->onRails);
     const bool wasActive = (v == ship);
     const std::string name = v->displayName();
-    // Same re-observation recoverActive does: the summary's SoI journal should end on
-    // the frame the hull died, not the last one switchFrames/railsTick happened to run.
-    v->switchFrames(time);
-    v->flog.observe(time, v->m_parent ? v->m_parent->name : "");
-
     FlightSummary fs;
-    fs.shipName = name;
-    fs.log = v->flog;
-    fs.end_t = time;
     fs.lost = true;
     fs.lost_speed = speed;
-    /* The findings go down with the hull: the whole difference from a recovery. A seat's
-       pockets ride home with its kerbal and the roster keeps the suit, so clearing HERE is
-       what makes "not banked" true -- else crashing on purpose farms science. */
-    std::vector<Experiment> gone;
-    for(Part *p : v->parts) {
-        gone.insert(gone.end(), p->experiments.begin(), p->experiments.end());
-    }
-    for(Part *suit : vehicleSeats(v)) {
-        gone.insert(gone.end(), suit->experiments.begin(), suit->experiments.end());
-        suit->experiments.clear();
-    }
-    fs.lostExperiments = (int)gone.size();
+    // The summary's SoI journal ends on the frame the hull died, not the last one
+    // switchFrames happened to run.
+    reobserveEndOfFlight(v, time);
+    const EndingTally t = endFlight(v, fs, false);
+    fs.lostCrew = t.crewHome;
 
-    int crewHome = 0;
-    int carried = 0;
-    {
-        std::vector<Part *> afoot = vehicleSeats(v);
-        for(Part *suit : afoot) {
-            Part *cap = suit->container;
-            if(cap != nullptr) { cap->removeSeat(suit); }
-            // 0 by the drop above: the row says the crew came home empty-handed.
-            carried += (int)suit->experiments.size();
-            returnCrew(sys, suit);
-        }
-        crewHome = (int)afoot.size();
-        if(crewHome > 0) {
-            printf("[lost] %d crew returned to the roster from '%s' carrying %d finding(s)\n",
-                   crewHome, name.c_str(), carried);
-        }
+    if(t.crewHome > 0) {
+        // Always 0: endFlight emptied the pockets first, so a wreck cannot farm science.
+        printf("[lost] %d crew returned to the roster from '%s' carrying 0 finding(s)\n",
+               t.crewHome, name.c_str());
     }
-    fs.lostCrew = crewHome;
-
-    retire(v);
-    // No handoff to a neighbour: this hull is gone, and the flight with it.
-    syncShipFocus();
-
     printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d "
            "active=%d\n",
-           time, name.c_str(), speed, fs.lostExperiments, crewHome,
+           time, name.c_str(), speed, fs.lostExperiments, t.crewHome,
            wasActive ? 1 : 0);
-    if(!gone.empty()) {
+    if(!t.findings.empty()) {
         printf("[science] %zu finding(s) lost with '%s' -- not banked\n",
-               gone.size(), name.c_str());
-        for(const Experiment &e : gone) {
+               t.findings.size(), name.c_str());
+        for(const Experiment &e : t.findings) {
             printf("[science]   lost: %s%s\n", experimentName(e).c_str(),
                    measured(e).c_str());
         }
@@ -3000,9 +2989,8 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
         flightSummary = fs;
         // cancelAscent's rule: the clock comes back with the hull, never upward.
         if(time_accel > 1) { time_accel = 1; }
-        enterSpaceCenter(*this);
-        setWinOpen(W_FlightSummary, true);
-        printFlightJournal(*this, fs);
+        takeHubFloor();
+        printFlightJournal(*this, flightSummary);
     }
     fflush(stdout);
     toast("%s destroyed on impact", name.c_str());

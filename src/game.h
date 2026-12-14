@@ -1020,6 +1020,14 @@ struct Game {
     };
     FlightSummary flightSummary;
 
+    /* What an ending leaves behind (#1558): the seats that walked home and everything that
+       was aboard, which a recovery banks and a wreck prints. A wreck's crew carry nothing --
+       endFlight empties their pockets first. */
+    struct EndingTally {
+        int crewHome = 0;
+        std::vector<Experiment> findings;
+    };
+
     // --- science (career score + the unique experiments recovered) --------
     Career science;
 
@@ -1249,6 +1257,11 @@ struct Game {
        is NOT banked, the crew still come home, the summary reads as a loss. Called from
        tick.cpp's impact seam, after the substep's victims are collected. */
     void loseVehicleToImpact(Vehicle *v, double speed);
+    /* The steps both endings share (#1558): summary header, findings, crew, retirement,
+       focus sweep. bankScience=false is a wreck -- findings counted against the flight, not
+       banked, pockets emptied. Callers re-observe the hull first and print their own piece. */
+    EndingTally endFlight(Vehicle *v, FlightSummary &fs, bool bankScience);
+    void takeHubFloor();
     /* #1276: a launch pad or runway tops the hull up: every tank the hull was BUILT
        to carry (Part::capacityOf > 0) refills via Part::fillTanks(), the same top-up
        that seeds a fresh hull (#383); a tank above its catalog ceiling keeps the
