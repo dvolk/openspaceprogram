@@ -329,17 +329,19 @@ void drawNewGame(Game &g) {
             damageSel = g.args.impact_damage;
             destroySel = g.args.impact_destroy;
         }
-        ImGui::TextWrapped(
-            "Name the game, choose a star system, engine performance and how much "
-            "the hull itself lifts, then start.");
+        /* One sentence, no option list: the sheet grows a difficulty row every now and
+           then, and an enumeration of them goes stale first (#1556 has one queued). */
+        ImGui::TextWrapped("Name the game, choose a system and the difficulty, then start.");
         ImGui::Spacing();
 
+        /* The hint rides the label line, always shown: a row that only appears when the
+           name goes bad makes the sheet taller mid-typing, and Start -- already at the
+           dock node's bottom border -- slides under the chrome, which eats the click. */
         ImGui::Text("Game name");
+        ImGui::SameLine();
+        ImGui::TextDisabled("(no / \\ : * ? \" < > | or control chars)");
         ImGui::SetNextItemWidth(220);
         ImGui::InputText("##newgame_name", nameBuf, sizeof(nameBuf));
-        if(!gameNameUsable(nameBuf)) {
-            ImGui::TextDisabled("(no / \\ : * ? \" < > | or control chars)");
-        }
         ImGui::Spacing();
 
         ImGui::Text("System");

@@ -222,6 +222,23 @@ const char *labelOf(ImGuiID id) {
     return nullptr;
 }
 
+/* A row can sit under a window's OWN chrome (title bar, dock border, splitter): those
+   register with an id and no label, so the refusal read "nothing was hovered" while the
+   pointer was on chrome the registry already had a rect for (#1560). */
+std::string chromeNote(ImGuiID id) {
+    for(const UiItem &it : g_done) {
+        if(it.id == 0 || it.id != id || !it.label.empty()) { continue; }
+        char rect[64];
+        snprintf(rect, sizeof(rect), "%.0f,%.0f-%.0f,%.0f",
+                 it.rect.Min.x, it.rect.Min.y, it.rect.Max.x, it.rect.Max.y);
+        std::string note = " (the pointer is on unlabelled window chrome at rect=";
+        note += rect;
+        note += " -- the row aimed at is under it)";
+        return note;
+    }
+    return std::string();
+}
+
 /* The dump is one line per item, read by line; readout rows (#601) carry game text, so
    escape what the parser has to read back. Backslash FIRST, or the escapes are not
    decodable -- and a label ending in one used to swallow the rest of the row. */
@@ -414,7 +431,8 @@ void uiInputFrame(ImGuiContext *ctx, ImGuiContextHook *hook) {
             failClick(c, now, lab != nullptr
                 ? std::string("MISMATCH hovered \"") + lab
                   + "\" at release (the item moved or is covered)"
-                : "MISMATCH nothing was hovered at release");
+                : "MISMATCH nothing was hovered at release"
+                  + chromeNote(ctx->HoveredId));
             failed = true;
         } else if(ctx->HoveredIdIsDisabled) {
             // It turned disabled between the pass we aimed at and the press.
