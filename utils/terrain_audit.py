@@ -307,6 +307,12 @@ def lod_ask(r, cell_m, md, dist, px, viewport_h, fov_deg):
     return 24, width / GRID_CELLS
 
 
+# A depth's real patches are NOT the nominal cell -- the tree roots in 6 cube faces,
+# so cell size is positional. ./osp --terrain-mesh bills it; numbers in
+# docs/terrain-quality.md. The credit below uses the FINE end of the range.
+REAL_CELL = (1.13, 1.28)
+
+
 def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget):
     step_m, r = hdr["sm"], hdr["r"]
     full = stack[:, :, 0]
@@ -379,23 +385,25 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
         capped = d > hdr["md"]
         if capped:
             cell_m = hdr["cm"]      # md is the deepest patch that exists
-        lam_min = 2.0 * cell_m
-        bmesh = band_rms(float(p[(wl >= max(lo, lam_min)) & (wl < hi)].sum()), nall)
-        # Midpoint subdivision on a sphere leaves children unequal: at one depth, patch
-        # widths average 1.08-1.22x the nominal cell with a 238% spread by depth 10. A
-        # band thinner than that spread is a knife edge, so show the bracket instead.
+        # Credit the FINE end of the real-cell range: the most the mesh could render
+        # anywhere on the body, so a field/mesh gap that survives it is not a pose
+        # accident. The coarse end rides along in the tag when the two disagree.
+        lam_fine = 2.0 * cell_m * REAL_CELL[0]
+        lam_coarse = 2.0 * cell_m * REAL_CELL[1]
+        carry_fine = band_rms(float(p[(wl >= max(lo, lam_fine)) & (wl < hi)].sum()),
+                              nall)
+        carry_coarse = band_rms(float(p[(wl >= max(lo, lam_coarse))
+                                         & (wl < hi)].sum()), nall)
+        bmesh = carry_fine
         soft = False
         if capped:
-            lo2 = band_rms(float(p[(wl >= max(lo, lam_min / 1.25)) & (wl < hi)].sum()),
-                           nall)
-            hi2 = band_rms(float(p[(wl >= max(lo, lam_min * 1.25)) & (wl < hi)].sum()),
-                           nall)
-            if lo2 - hi2 > 0.3 * max(lo2, bmesh):
+            rng = (f"real cell {cell_m * REAL_CELL[0]:.2f}..{cell_m * REAL_CELL[1]:.2f} m"
+                   f" (lambda >= {lam_fine:.1f}..{lam_coarse:.1f})")
+            if carry_fine - carry_coarse > 0.3 * max(carry_fine, bmesh):
                 soft = True
-                cap = (f"  [md cap: band {lam_min:.1f}..{hi:.1f} m is thinner than the "
-                       f"patch-width spread -> {hi2:.2f}..{lo2:.2f}]")
+                cap = f"  [md cap: {rng} -> {carry_coarse:.2f}..{carry_fine:.2f}]"
             else:
-                cap = f"  [md cap: cell {cell_m:.2f} m carries lambda >= {lam_min:.1f} m]"
+                cap = f"  [md cap: {rng}]"
         else:
             cap = ""
         if b < q:   # under one float step: the reading is the ladder, not the ground
@@ -417,7 +425,7 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
                 print(L)
             print(f"     land knee (30 dB down, median stretch): {land_knee(runs, step_m):.0f} m")
 
-    print("   by patch depth:      cell [m]    loss vs full    share it can carry")
+    print("   by patch depth:   cell [m] (real, --terrain-mesh)   loss vs full    share it can carry")
     for j, d in enumerate(hdr["depths"]):
         cell_m = hdr["cm"] * float(1 << (int(hdr["md"]) - d))   # from the dump, not a copy
         loss = float((stack[:, :, 0] - stack[:, :, 1 + j]).std())
@@ -426,10 +434,12 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
         lp = f"{loss:9.2f} m ({100 * loss / max(1e-9, relief):5.2f}%)" \
             if loss <= relief * 1.02 else "        -   (>100%: the fade renormalizes)"
         # Nothing above window/2 exists in this record, so a cell that coarse is
-        # unmeasurable here rather than carrying nothing.
-        res = (f"{100.0 * p[wl >= 2.0 * cell_m].sum() / p.sum():9.3f}%"
-               if 2.0 * cell_m < 0.9 * reclen else "        -   (window)")
-        print(f"     d={d:<3d} {cell_m:>13.2f} {lp} {res}")
+        # unmeasurable here rather than carrying nothing. The share reads the FINE end
+        # of the real-cell range, same as the pilot table: the most any pose gets.
+        res = (f"{100.0 * p[wl >= 2.0 * cell_m * REAL_CELL[0]].sum() / p.sum():9.3f}%"
+               if 2.0 * cell_m * REAL_CELL[0] < 0.9 * reclen else "        -   (window)")
+        print(f"     d={d:<3d} {cell_m:>7.2f} ({cell_m * REAL_CELL[0]:>6.2f}..{cell_m * REAL_CELL[1]:<6.2f})"
+              f" {lp} {res}")
 
     print(f"   camera asks (fov {fov_deg:.0f}, {viewport_h} px tall, budget {px_budget} "
           f"px/patch):")
@@ -438,7 +448,8 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
                             fov_deg)
         if d > hdr["md"]:   # same clamp the pilot table uses: past md nothing exists
             print(f"     at {dist:>8.0f} m  -> asks depth {d:<3d}, tree stops at md="
-                  f"{hdr['md']:.0f}: cell {hdr['cm']:>9.2f} m")
+                  f"{hdr['md']:.0f}: cell {hdr['cm']:>9.2f} m (real"
+                  f" {hdr['cm'] * REAL_CELL[0]:.2f}..{hdr['cm'] * REAL_CELL[1]:.2f})")
             continue
         print(f"     at {dist:>8.0f} m  -> depth {d:<3d} cell {cell_m:>9.2f} m")
 

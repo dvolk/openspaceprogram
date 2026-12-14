@@ -23,6 +23,7 @@
 #include "skybox.h"
 #include "surfmap.h"   // surfmapCompute (the M key's surface map)
 #include "system.h"    // System (the body a view is taken in)
+#include "terrainaudit.h"  // logTerrainMesh (--terrain-mesh)
 #include "texture.h"
 
 // GLM's gtx extensions hard-error without this.
@@ -629,16 +630,20 @@ void refreshWorld(Game &g) {
            Bullet body. Under --sim-steps the tree REQUESTS the same patches but the
            workers' hand-back timing is machine-dependent, so counts are not pinn-able
            (#475) -- unless --terrain-sync built them inline. */
-        if(g.args.terrain_log && planet == localBody && planet->ready) {
+        if((g.args.terrain_log || g.args.terrain_mesh) && planet == localBody
+           && planet->ready) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateTerrain, now_ms, g.orbit_log_interval_ms)) {
                 const TerrainLodStats s =
                     planet->lodStats(planet->CameraInBodyFrame(camera));
-                printf("[terrain] t=%.1fs body=\"%s\" patches=%d deepest=%d "
-                       "max_depth=%d collision=%d deep_off=%.6g m "
-                       "cam_r=%.6g m\n",
-                       g.time, planet->name.c_str(), s.patches, s.deepest,
-                       planet->max_depth, s.collision, s.deep_off, s.cam_r);
+                if(g.args.terrain_log) {
+                    printf("[terrain] t=%.1fs body=\"%s\" patches=%d deepest=%d "
+                           "max_depth=%d collision=%d deep_off=%.6g m "
+                           "cam_r=%.6g m\n",
+                           g.time, planet->name.c_str(), s.patches, s.deepest,
+                           planet->max_depth, s.collision, s.deep_off, s.cam_r);
+                }
+                if(g.args.terrain_mesh) { logTerrainMesh(planet, g.time, s.cam_r, s.deep_off); }
                 fflush(stdout);
             }
         }

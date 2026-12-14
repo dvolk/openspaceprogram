@@ -1095,6 +1095,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "leaf is from the camera (deep_off) -- the instrument for "
                  "the terrain-LOD e2e cases");
 
+    app.add_flag("--terrain-mesh", args.terrain_mesh,
+                 "With --terrain-log, also print the live patch tree per depth: "
+                 "how many patches, and their REAL edge-chord widths (min/mean/max) "
+                 "against the chord the LOD law implies there. The analytic transect "
+                 "rig sizes a depth from one nominal cell; this bills how unequal the "
+                 "real ones are, which is the error bar on every 'what the mesh "
+                 "renders' figure in docs/terrain-quality.md. Pair it with "
+                 "--terrain-sync so the tree is the sim's, not the frame rate's");
+
     app.add_flag("--tq-log", args.tq_log,
                  "Print the spurious-torque probe once per tick: the hull "
                  "origin's COM lag (|dcom|), the net force (|F|), the "

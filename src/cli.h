@@ -235,6 +235,7 @@ struct GameArgs {
     bool cam_gizmo = false;       // draw the frames the camera is built from
     bool audio_log = false;       // the [aud] audio-event trace
     bool terrain_log = false;     // the local body's patch-tree LOD
+    bool terrain_mesh = false;    // per-depth patch widths of the live tree
     bool tq_log = false;           // COM-lag x net-force spurious-torque probe
     bool fuel_log = false;        // per-fuel-group fuel mass + links
     bool drain_log = false;      // per-fuel-group drain rate (kg/s)

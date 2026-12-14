@@ -326,7 +326,8 @@ int runTerrainTransect(System &sys, const std::string &spec) {
 
 int runTerrainAudit(System &sys) {
     printf("[taudit] v1 -- authored + derived geometry budget per body.\n"
-           "[taudit] Blind to: what a given camera actually builds (--terrain-log), the\n"
+           "[taudit] Blind to: what a given camera actually builds (--terrain-log for\n"
+           "[taudit] counts, --terrain-mesh for the patch widths at each depth), the\n"
            "[taudit] async builder keeping up, skirts, palette/shading, and that a\n"
            "[taudit] heightmap is a coarse SAMPLE of real ground rather than the ground.\n");
     printf("[taudit] BODY name kind sea r amp peak oct freq pers det hm texel_m "
@@ -386,4 +387,50 @@ int runTerrainAudit(System &sys) {
         }
     }
     return 0;
+}
+
+/* Patches at one depth are not the nominal cell, and the gap is positional (the
+   tree roots in 6 cube faces). Bill it from the real tree: a replica of the
+   subdivision rules goes stale silently. Measured numbers: docs/terrain-quality.md. */
+struct DepthWidths {
+    double sum = 0.0, mn = 0.0, mx = 0.0;
+    int n = 0;
+};
+
+static void walkTree(const GeoPatch *p, std::vector<DepthWidths> &by_depth)
+{
+    if(!p) { return; }
+    if((size_t)p->depth >= by_depth.size()) { by_depth.resize((size_t)p->depth + 1); }
+    DepthWidths &w = by_depth[(size_t)p->depth];
+    if(!w.n) { w.mn = w.mx = p->width_m; }
+    else {
+        w.mn = std::min(w.mn, p->width_m);
+        w.mx = std::max(w.mx, p->width_m);
+    }
+    w.sum += p->width_m;
+    w.n++;
+    for(GeoPatch *kid : p->kids) { walkTree(kid, by_depth); }
+}
+
+void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_off)
+{
+    std::vector<DepthWidths> by_depth;
+    for(GeoPatch *root : b->patches) { walkTree(root, by_depth); }
+    const double r = b->params().radius;
+    printf("[tmesh] t=%.1fs body=\"%s\" r=%.6g md=%d cam_r=%.6g deep_off=%.6g\n",
+           t, b->name.c_str(), r, b->max_depth, cam_r, deep_off);
+    for(size_t d = 1; d < by_depth.size(); d++) {
+        const DepthWidths &w = by_depth[d];
+        if(!w.n) { continue; }
+        /* The chord the LOD law implies at this depth: the patch spans kGridVerts-1
+           cells of terrainDepthCellAngle, and width_m is a chord, not an arc. */
+        const double arc = (double)terrainDepthCellAngle((int)d, kGridVerts)
+                         * (kGridVerts - 1);
+        const double nom = 2.0 * std::sin(arc * 0.5) * r;
+        printf("[tmesh] d=%zu n=%d w_min=%.6g w_mean=%.6g w_max=%.6g nom=%.6g "
+               "mean_over_nom=%.4f spread=%.4g\n",
+               d, w.n, w.mn, w.sum / w.n, w.mx, nom, (w.sum / w.n) / nom,
+               (w.mx - w.mn) / (0.5 * (w.mx + w.mn)));
+    }
+    fflush(stdout);
 }

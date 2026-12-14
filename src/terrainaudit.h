@@ -5,8 +5,14 @@
 #include <string>
 
 struct System;
+struct TerrainBody;
 
 int runTerrainAudit(System &sys);
+
+/* --terrain-mesh: the patch tree a live camera left standing, one row per depth,
+   with REAL patch widths at that depth. The transect rig sizes a depth from the
+   nominal cell; these rows say how far the real ones are from it. */
+void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_off);
 
 /* One body's height signal: NAME[,CIRCLES][,SAMPLES][,len=][,step=][,policy k=v].
    Full detail and as each depth of a ladder bakes it, so the gap between them is a
