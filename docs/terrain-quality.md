@@ -113,30 +113,46 @@ count next to them.
 
 **a mesh number is only as hard as the cell it came from.** The `mesh` column
 credits the depth the LOD law reaches with the band that depth can carry. The
-cell that depth really has is **1.13-1.28x** the one the law implies, and which
-end applies depends on where on the body the camera stands: `--terrain-mesh`
-bills the live tree and finds the mean md patch width at **1.138x** the nominal
-law on Kerbin at lat 45 / lon 270 and **1.278x** at the KSC pad. Mun at that
-same site reads 1.1384 where Kerbin reads 1.1382, so the factor is geometry —
-the tree roots in 6 cube faces and the local cell density is positional — not
-the body. Within one pose the patches at a depth agree to **<0.4%** past depth
-10; the unequal-siblings effect `GeoPatch`'s ctor warns about is real but dies
-out by depth ~6 (13-19% spread at d=3-4, 0.3% at d=6). Kerbin's leaf grid pitch
-is therefore **8.5-9.6 m**, not the 7.51 m `--terrain-audit` bills, and its
-depth-md grid carries lambda >= **17.0-19.2 m**, not 15.0.
+cell that depth really has runs from the law's own value up to **1.281x** it,
+depending on where on the body the patch sits: the tree roots in 6 cube faces
+and midpoint subdivision over a face leaves corner patches at the law's size and
+face-centre patches 28% wider. Enumerated over every patch of one face (the
+`cell law` case in `tests/test_terrain.cpp`, exhaustive, not sampled):
 
-The analyzer credits the **fine** end of that range — the most the mesh could
-render anywhere on the body — so a field/mesh gap that survives it is not a
-pose accident; when the coarse end would answer >30% less, the row prints
-verdict `soft` with both. A `soft` row cannot tell "nothing renders there" from
-"some of it does"; a hard row can.
+| depth | min | mean | max | below 1.13 |
+|---|---|---|---|---|
+| 4 | 1.048 | 1.178 | 1.274 | 19% |
+| 6 | 1.012 | 1.180 | 1.280 | 24% |
+| 8 | 1.003 | 1.181 | 1.281 | 24% |
+| 10 | 1.0007 | 1.1806 | 1.2810 | 24% |
 
-Two retractions sit in this paragraph on purpose. The rig's first pass credited
-the nominal cell as if it were exact. Its second said patch widths "average
-1.08-1.22x the nominal cell and span a 238% spread by depth 10", read off a
-one-off replica of `subdivideCorners` — the replica was wrong, and the real
-spread is positional rather than across siblings. Both mistakes made the leaf
-ceiling look smaller than it is, which is the direction that matters for #1568.
+so at leaf depth the mean cell is **1.18x** the billed one and a quarter of the
+face sits below 1.13x. `--terrain-mesh` bills the same ratio for a live pose and
+names the lat/lon of its finest and coarsest patch — Kerbin's pad reads 1.278,
+lat 45 / lon 270 reads 1.138, a cube corner (lat 35.26, lon 315) reads 1.001 —
+which is exactly why the range is pinned by enumeration: one pose samples a
+neighbourhood, and its patches agree to well under 1%. The unequal-siblings
+effect `GeoPatch`'s ctor warns about is real but does not survive that far down:
+13-19% spread at d=3-4, 0.3% by d=6.
+
+Kerbin's leaf grid therefore pitches **7.5-9.6 m** (mean 8.9) and its md grid
+carries lambda >= **15.0-19.2 m**, not the single 15.0 m that
+`--terrain-audit`'s 7.51 m cell implies.
+
+The analyzer credits the **fine** end — the most the mesh could render anywhere
+on the body — so a field/mesh gap that survives it is not a pose accident; when
+the coarse end answers more than 30% less, the row prints verdict `soft` with
+the bracket. A `soft` row cannot tell "nothing renders there" from "some of it
+does"; a hard row can. What the whole spread *cannot* do is soften the ceiling:
+the law's cell is the best case, so every field/mesh gap here is a floor.
+
+Three retractions sit in this paragraph on purpose. The rig's first pass
+credited the nominal cell as if it were exact. Its second said patch widths
+"average 1.08-1.22x the nominal cell and span a 238% spread by depth 10", read
+off a one-off replica of `subdivideCorners` — the replica was wrong. Its third
+claimed a 1.13 lower bound off four sampled poses, which all happened to sit far
+from a cube corner. Only the enumeration is trustworthy, and it is a unit test
+now, so a subdivision change reddens something.
 
 ## 3 · Baseline, shipped corpus, 2026-12-14
 
@@ -162,10 +178,10 @@ fade at leaf depth reads 10.3-14.3 octaves against 9 authored: the band-limit
 law never engages at the depth the tree actually reaches.** (An earlier draft of
 this table said "14-16", which was true of nothing measured.)
 
-`cell at md` and `amp/cell` are the **law's** cell. The patches the tree builds
-are 1.13-1.28x wider than that depending on where on the body they sit, so
-Kerbin's leaf grid really pitches 8.5-9.6 m and its `amp/cell` is a shade under
-666 (§2; `--terrain-mesh` bills the widths per pose).
+`cell at md` and `amp/cell` are the **law's** cell — which is the *finest* cell
+the tree ever builds. Real patches run 1.0007-1.281x that with position, mean
+1.18x, so Kerbin's leaf grid pitches 7.5-9.6 m and its true `amp/cell` is
+520-666 (§2).
 
 Measured signal — 6 cuts × 20 km at 0.5 m steps (`len=20000,step=0.5,sites=6`)
 at fixed sites, so one window and one step for every row:
@@ -189,36 +205,39 @@ against a 200 m cut).
 
 What a pilot can see — rms height in the band spanning 1..10 degrees of view at
 that altitude. `field / mesh` = what the generator puts there / what the patch
-depth that altitude actually reaches can carry, at the **fine** end of the
-measured cell range (§2). Same dumps as above; `—` = the dump cannot resolve
-that band, not "nothing there".
+depth that altitude actually reaches can carry. The mesh figure is the **best
+case** anywhere on the body (the finest real cell, §2); a `†` row also gives the
+bracket down to the coarse end, which is where most of the body actually sits.
+Same dumps as above; `—` = the dump cannot resolve that band, not "nothing
+there".
 
 | body | at 100 m | at 1 km | at 10 km | at 100 km |
 |---|---|---|---|---|
-| Mun | 3.62 / 3.11 | 11.29 / 11.11 | 37.00 / 36.93 | 129.14 / 129.14 |
-| Duna | 3.27 / 2.37 | 10.19 / 10.17 | 31.98 / 31.98 | 96.79 / 94.67 |
-| Bop | 1.50 / 1.40 | 4.70 / 4.70 | 15.45 / 15.17 | 50.43 / 50.29 |
-| Eve | 1.62 / **0.00** | 5.04 / 5.00 | 16.15 / 16.15 | 53.53 / 51.94 |
-| Kerbin | 1.35 / **0 .. 0.27** † | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 48.74 |
-| Pol | 1.35 / 1.19 | 4.20 / 4.16 | 13.85 / 13.85 | 51.38 / 50.56 |
-| Moho | 0.61 / 0.49 | 1.90 / 1.90 | 5.98 / 5.89 | 17.36 / 17.36 |
-| Gilly | 0.27 / 0.23 | 1.02 / 1.00 | 10.63 / 10.62 | 65.09 / 65.09 |
-| Earth | 0.09 * / 0.00 | 0.27 * / 0.00 | 0.83 / 0.83 | 2.16 / 2.16 |
+| Mun | 3.62 / 3.20 | 11.29 / 11.20 | 37.00 / 37.00 | 129.14 / 129.14 |
+| Duna | 3.27 / 2.51 | 10.19 / 10.19 | 31.98 / 31.98 | 96.79 / 95.53 |
+| Bop | 1.50 / 1.42 | 4.70 / 4.70 | 15.45 / 15.29 | 50.43 / 50.43 |
+| Eve | 1.62 / **0 .. 0.11** † | 5.04 / 5.04 | 16.15 / 16.15 | 53.53 / 52.47 |
+| Kerbin | 1.35 / **0 .. 0.54** † | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 48.94 |
+| Pol | 1.35 / 1.22 | 4.20 / 4.19 | 13.85 / 13.85 | 51.38 / 50.81 |
+| Moho | 0.61 / 0.51 | 1.90 / 1.90 | 5.98 / 5.93 | 17.36 / 17.36 |
+| Gilly | 0.27 / 0.23 | 1.02 / 1.01 | 10.63 / 10.63 | 65.09 / 65.09 |
+| Earth | 0.09 * / 0.00 | 0.27 * / **0 .. 0.09** † | 0.83 / 0.83 | 2.16 / 2.16 |
 | 2008 WA14 | 0.53 / 0.53 | 0.93 / 0.93 | — | — |
 
 \* under that body's float quantum (0.5 m), so it is the ladder, not ground.
 † verdict `soft`: the credited band is a sliver at the edge of the real cell, so
-the answer is a bracket — 0.00 m of it renders depending on where on the body the
-camera is. Every `soft` row still says the field exceeds what the mesh can carry.
+the answer is a bracket — at the coarse end *none* of it renders, and that coarse
+end describes most of the body (the mean cell is 1.18x). Every `soft` row still
+says the field exceeds what the mesh can carry.
 
-This column has now been wrong three ways, all in the same direction. Kerbin at
-100 m read 0.54 (credited the nominal 7.51 m cell as if the tree had one), then
-0.00..0.79 (a ±1.25 spread guessed from a replica of the subdivision rules), and
-now 0.00..0.27 off the real widths `--terrain-mesh` bills. Eve's at-100 m went
-0.12 → 0.00: with the real 9.9-11.2 m cell, its whole 1.7-17.6 m eye band sits
-*under* the cut-off, so the honest verdict is `nothing`, not `faint`. Earth's
-at-1 km went 0.09 → 0.00 for the same reason (real cell 90-102 m, band tops at
-176 m).
+So read Kerbin at 100 m as "the mesh renders between nothing and 0.54 of 1.35 m":
+**60-100% of the eye band is lost**, and Eve's is 93-100%. That is the range the
+measurements support. This column has been wrong three times, each error in the
+direction that flattered the mesh: a single 0.54 (one cell for the whole body),
+then 0.00..0.79 (a ±1.25 spread guessed from a replica of the subdivision rules),
+then a fine end of 1.13x sampled from four poses that all sat away from a cube
+corner, which made Eve's row read as a hard `nothing`. The pinned enumeration in
+`tests/test_terrain.cpp` is what the numbers now come from.
 
 There is no "at 10 m" column: at a 0.5 m dump step that band is partly below
 Nyquist and dashes. The draft table here claimed Kerbin 1.37 m at 10 m; that
@@ -226,10 +245,11 @@ reading was the partial band and is retracted.
 
 **Above ~1 km the two columns agree to a percent; at 100 m they do not**, and
 that gap is the leaf-cell ceiling, not the band-limit (§4 finding 1, #1568). On
-a fine dump (`len=2000,step=0.02`) Kerbin at 10 m altitude reads field 0.91 m /
-**mesh 0.00 m**, and that row is hard, not soft: the tree stops at md=12, whose
-8.5-9.6 m cells carry lambda >= 17-19 m, so the whole 0.2-1.8 m eye band renders
-as nothing. An earlier version of this table printed
+a fine dump (`len=2000,step=0.02,sites=4`) Kerbin at 10 m altitude reads field
+0.91 m / **mesh 0.00 m**, and that row is hard, not soft even across the cell
+spread: the tree stops at md=12, whose 7.5-9.6 m cells carry lambda >= 15-19 m,
+so the whole 0.2-1.8 m eye band renders as nothing. An earlier version of this
+table printed
 `field` in the mesh column at those altitudes, because it used the depth the LOD
 *asks* for instead of the one that exists. That is how "the mesh carries
 everything" got published here and on #1488.
@@ -251,11 +271,11 @@ Same body, different luck — see per-cut rms in §2.
    spectrum needs to know the weights are renormalized.)
    The leaf-*cell ceiling* is not inert:
    the tree stops at `md`, and below roughly 100-150 m the eye band is finer
-   than `2 x cell` — 17-19 m on Kerbin with the real cell — so the mesh renders
-   a fraction of what the field has (Kerbin at 100 m: at most 0.27 of 1.35 m,
-   and possibly nothing; at 10 m: **0.00 of 0.91 m** — hard, not soft; Eve at
-   100 m: **0.00 of 1.62 m**, also hard — with a 9.9-11.2 m cell the whole
-   1.7-17.6 m band is under the cut-off). That is
+   than `2 x cell` — 15-19 m on Kerbin across the real cell spread — so the mesh
+   renders a fraction of what the field has (Kerbin at 100 m: **0 .. 0.54 of
+   1.35 m**, i.e. 60-100% lost; at 10 m: **0.00 of
+   0.91 m** — hard at both ends of the cell spread; Eve at
+   100 m: **0 .. 0.11 of 1.62 m**, 93-100% lost). That is
    #1568. An earlier version of this doc collapsed the two and
    claimed "the LOD is not what makes the ground look the way it does" — true of
    the fade, false of the ceiling, and the difference decides whether a
@@ -313,10 +333,12 @@ measurement that decides it, so the argument stops being about impressions.
   Compare only dumps with the same `len=`/`step=`/`sites=` (§2).
 - A term the game does not have yet is still priceable: `fine=30,fineoct=8,
   finep=1` on Kerbin lifts the at-100 m field 2.86 → 3.38 m but only what
-  renders 0.56 → 0.58 m, because of the ceiling in finding 1 — the new content
-  is nearly all in wavelengths the md grid cannot carry. That answer cost two
-  dumps and no generator edit. (Both mesh figures are `soft` rows; the useful
-  part is the ratio, not the value.)
+  the mesh can render moves: 0 .. 1.16 m → 0 .. 1.32 m across the real-cell
+  spread, because of the ceiling in finding 1 — the new content is nearly all
+  in wavelengths the md grid cannot carry. That answer cost two
+  dumps and no generator edit. (Both mesh figures are `soft` rows, and at the
+  fine end of the cell spread the base mesh already renders 1.16 of the 2.86;
+  the useful part is that the *gain* is 0.16 m against a field gain of 0.52 m.)
 - Through the existing octave weights the same term does nothing useful — it
   parks its energy at the coarse end of its own range (isolated `fine=10`:
   knee 52 m, 76% of variance at 100-1000 m). Another read of #1566: the weights
@@ -343,10 +365,14 @@ measurement that decides it, so the argument stops being about impressions.
 - The transect probes read the *analytic* field. They do not walk the built
   mesh, so they cannot see skirt seams, vertex baking error, or what the job
   system managed to build (`--terrain-log` counts, `--terrain-mesh` widths).
-  `REAL_CELL` in the analyzer is pinned to `--terrain-mesh` output from a
-  handful of sites (two on Kerbin plus one each on Mun and Eve at the same
-  coordinates), not a whole-sphere map: a subdivision change would need those
-  runs redone, and the analyzer will not notice on its own.
+  `REAL_CELL` in the analyzer is pinned by the `cell law` case in
+  `tests/test_terrain.cpp`, which streams one cube face of the subdivision rules
+  to depth 10 (262 144 patches) and asserts the ratio bounds — 1.0007 .. 1.2810
+  at md today — so a subdivision change reddens a test before the docs drift.
+  A live `--terrain-mesh` run is still what says *which end of that bracket this
+  pose sits at* (`at_min=`/`at_max=` name lat/lon), but one pose samples a
+  neighbourhood, not a body: four sampled sites missed the corner end entirely
+  and under-billed the loss on Eve.
 - Nothing here measures *appearance*: shading, palette, ambient occlusion, haze.
   A screenshot-diff rig is the missing half and is not built yet.
 - `H` refuses rather than guessing when the window cannot hold a decade. A short
