@@ -72,6 +72,29 @@ per-part refusal happens inside `applyThrustForce` — the part that refuses lea
 `gimbalStep` walks its nozzle back to neutral at its own `gimbal_rate`. Filtering in the mixer
 would make one cold engine steer every other one.
 
+## Who writes health
+
+Nothing did until #1553. The one writer is the impact seam in tick.cpp:
+
+* `kHardImpactSpeed = 10 m/s` (normal closing speed, not ground speed) is the seam's report
+  floor — the `[flash]` line — and also what breaks a part when the career set
+  **`--impact-damage`**: the parts named by that contact get `setHealth(0)`. One hit, all the
+  way down. The counter is per part and can carry intermediate values, but nothing scales them
+  yet: **the size of a scratch is waiting for a structural model**, and any number invented
+  before that is a guess with a decimal point on it.
+* `kDestroyImpactSpeed = 30 m/s` ends the mission when the career set **`--impact-destroy`**.
+  3x the report floor on purpose: 10 m/s is a heavy touchdown players make deliberately, and a
+  30 m/s slam is not a landing anyone expects to walk away from.
+* Both are off by default, which is what every pre-#1553 career played as: the seam reports and
+  nothing bends. They are career settings — New Game sheet, `--impact-damage` /
+  `--impact-destroy`, `SaveMeta.impact_damage` / `impact_destroy` — and a command-line flag
+  beats the save (`cli_given`), like the exhaust and hull-lift scales.
+* Destruction is collected per substep and applied after both impact walks, because
+  `Game::retire()` erases from `Game::vehicles` while those walks are reading it.
+* A lost hull is not a dead crew: `Game::loseVehicleToImpact` returns the seats to the roster,
+  retires the vessel, and banks NOTHING — the experiments aboard go down with it. The Flight
+  Summary reads as a loss rather than a recovery.
+
 ## Adding a function bit
 
 1. `PartFunc` entry in shipdef.h (a power of two).
@@ -101,3 +124,11 @@ Three beds, one per journey, and each names the mutation that reddens it:
 `save/1554-c` also carries two harness facts worth knowing: the harness drops log rows printed
 before the last `Loaded game from` line (the sim clock rewinds), and a loaded hull sits at warp 0,
 so a case that wants post-load rows has to press PERIOD (`WarpUp`) itself.
+
+For the impact half (#1553), three beds share one fall — a racer thrown at Kerbin at 260 m/s,
+pitch −85 deg, from 5200 m ASL (Kerbin's relief is 5000 m, so the loader refuses an air bed any
+lower): `flight/1553-a` with `--impact-damage`, `flight/1553-b` with `--impact-destroy`, and
+`flight/1553-c` with neither. The three together are each other's mutation: same hull, same
+trajectory, different price. `save/1553-d` walks the options from the New Game sheet into
+`save.json` and back out of a load, pinned as an ORDER on the output because the new-game line
+prints the same words the load line does.
