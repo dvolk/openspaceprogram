@@ -22,6 +22,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --no-paint --terrain-transect "NAME[,CIRCLES][,SAMPLES]"` | the height signal along great circles: what a world carries at all | the metre scale on a big body — a 16384-sample circle steps ~230 m on Kerbin, so the sub-460 m bands dash |
 | `--terrain-transect "NAME,len=SPAN,step=STEP,sites=N"` | the same field along short fine cuts at fixed sites: what a pilot's eye reads | the whole-body picture (a 20 km cut cannot hold a 100 km wavelength) |
 | `utils/terrain_audit.py DUMP...` | the reading of a **transect** dump: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts. It does not parse `--terrain-audit` rows — read those with grep/awk |
+| `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 
 `leaves=` and `verts_md=` in an audit row are closed forms (`6·4^(md-1)` and
 that times 49²), not a count the quadtree kept — they ignore skirts, which make
@@ -49,12 +50,16 @@ python3 utils/terrain_audit.py tmp/taudit/span_Kerbin.txt tmp/taudit/pers_Kerbin
 Four of these were wrong in the first version of this doc. Each entry says what
 the wrong version claimed, because that is the part that is easy to re-introduce.
 
-**band rms** = `sqrt(2 · band energy / samples)`. Pinned by test, not by
-algebra: white noise of std 3.0 and a 10 m sine both answer exactly right (the
-factor 2 is the one-sided rfft; `samples` is cuts × samples-per-cut because the
-analyzer SUMS periodograms across cuts), and a real Kerbin span agrees with an
-FFT band-pass filter to the last digit — 2.156 / 6.717 / 21.339 / 68.374 m for
-the 1.7-17.6 / 17.5-176 / 175-1763 / 1763-17633 m bands.
+**band rms** = `sqrt(2 · band energy / samples)`, and it is **variance-additive**:
+the squares of the band rms values sum to the total variance, so a pure tone of
+amplitude A reads `A/√2`, not A. Pinned by test — `python3
+utils/test_terrain_audit.py` — not by algebra: white noise of std 3.0 answers its
+own σ, a bin-centred 16 m tone of A=4 answers 2.83, and duplicating the cuts
+leaves the figure unchanged (the factor 2 is the one-sided rfft; `samples` is
+cuts × samples-per-cut because the analyzer SUMS periodograms across cuts). A
+real Kerbin span agrees with an FFT band-pass filter to the last digit — 2.156 /
+6.717 / 21.339 / 68.374 m for the 1.7-17.6 / 17.5-176 / 175-1763 / 1763-17633 m
+bands.
 
 **A partly-covered band dashes; it never prints a small number.** Both ends:
 below the dump's Nyquist, and longer than the dump's own cut. The first version
@@ -66,7 +71,11 @@ cannot outvote another. *For a 1-D profile of a self-affine surface the PSD per
 linear bin goes as f^-(2H+1), so `H = (slope - 1) / 2`.* The first version
 divided the slope by 2, which put **+0.5 on every H ever quoted from it** —
 including the corpus table below as it stood in `4fb05279`. Recovered exactly on
-synthetic fBm: true 0.2 / 0.5 / 0.8 answer 0.20 / 0.50 / 0.78.
+synthetic fBm: true 0.2 / 0.5 / 0.8 answer 0.20 / 0.50 / 0.78, and an exact
+power-law spectrum answers 0.201 / 0.501 / 0.802 (same test file). Read H as
+**±0.02**: one realization of a 4-decade fit scatters by that much, so the
+corpus's 0.49-vs-0.50 differences are not signal, and the 0.78 above is inside
+noise of 0.8.
 
 H **is only defined for the window it was fitted over**, and the window is
 printed with it. Same body, same step, wider cut (Mun, 0.5 m steps):
@@ -100,6 +109,19 @@ counts, and its "bumps at 100 m" swings 1.35..2.97 m, while **H stays 0.49 in
 every one**. Trust H, the band *shares*, and the field-vs-mesh agreement between
 runs. Read relief and the pilot columns as sample-local, and quote the site
 count next to them.
+
+**a mesh number is only as hard as the cell it came from.** The `mesh` column
+credits the depth the LOD law reaches with the band that depth can carry,
+sized from the *nominal* cell. Real patches at one depth are not uniformly that
+size: midpoint subdivision on a sphere leaves unequal children, so measured
+over the actual tree, patch widths average **1.08-1.22x** the nominal cell and
+the min-to-max spread grows to **238%** by depth 10. The soft test is a probe,
+not a law: re-credit the band with the cell pushed 1.25x each way, and if the
+two answers differ by more than 30% the row prints verdict `soft` plus that
+pair. A `soft` row cannot tell "nothing renders there" from "some of it does";
+a hard row can. All of this only applies where the tree is capped at `md` —
+above ~1 km the asked depth exists and the cell is far coarser than the band,
+so those rows stay hard.
 
 ## 3 · Baseline, shipped corpus, 2026-12-14
 
@@ -155,24 +177,36 @@ dump cannot resolve that band, not "nothing there".
 | Mun | 3.62 / 3.20 | 11.29 / 11.20 | 37.00 / 37.00 | 129.14 / 129.14 |
 | Duna | 3.27 / 2.52 | 10.19 / 10.19 | 31.98 / 31.98 | 96.79 / 95.53 |
 | Bop | 1.50 / 1.42 | 4.70 / 4.70 | 15.45 / 15.30 | 50.43 / 50.43 |
-| Eve | 1.62 / **0.12** | 5.04 / 5.04 | 16.15 / 16.15 | 53.53 / 52.47 |
-| Kerbin | 1.35 / **0.54** | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 48.94 |
+| Eve | 1.62 / **0 .. 0.76** † | 5.04 / 5.04 | 16.15 / 16.15 | 53.53 / 52.47 |
+| Kerbin | 1.35 / **0 .. 0.79** † | 4.20 / 4.20 | 13.26 / 13.26 | 49.13 / 48.94 |
 | Pol | 1.35 / 1.22 | 4.20 / 4.19 | 13.85 / 13.85 | 51.38 / 50.81 |
 | Moho | 0.61 / 0.51 | 1.90 / 1.90 | 5.98 / 5.93 | 17.36 / 17.36 |
 | Gilly | 0.27 / 0.23 | 1.02 / 1.01 | 10.63 / 10.63 | 65.09 / 65.09 |
-| Earth | 0.09 * / **0.00** | 0.27 * / 0.09 | 0.83 / 0.83 | 2.16 / 2.16 |
+| Earth | 0.09 * / 0.00 | 0.27 * / **0 .. 0.15** † | 0.83 / 0.83 | 2.16 / 2.16 |
 | 2008 WA14 | 0.53 / 0.53 | 0.93 / 0.93 | — | — |
 
 \* under that body's float quantum (0.5 m), so it is the ladder, not ground.
+† verdict `soft`: the eye band at that altitude is thinner than the spread in
+real patch widths at the depth the LOD reaches there (§2), so the honest answer
+is a bracket, not a number. Every `soft` row still says the field exceeds what
+the mesh can carry — the bracket only blunts *how much*. An earlier version of
+this table printed single figures for these three cells (Kerbin 0.54, Eve 0.12,
+Earth 0.09 at 1 km), which was the nominal-cell fiction again, one level down.
+The rest are hard: their credited band starts well above the cell, so
+patch-size fuzz cannot move them. Earth's two neighbours show why the fuzz
+matters — its 79.78 m cell sits exactly between the 100 m row (nothing) and the
+1 km row (a 16 m sliver of a 159 m band).
+
 There is no "at 10 m" column: at a 0.5 m dump step that band is partly below
 Nyquist and dashes. The draft table here claimed Kerbin 1.37 m at 10 m; that
 reading was the partial band and is retracted.
 
 **Above ~1 km the two columns agree to a percent; at 100 m they do not**, and
 that gap is the leaf-cell ceiling, not the band-limit (§4 finding 1, #1568). On
-a 2 m-step dump Kerbin at 10 m altitude reads field 0.91 m / **mesh 0.00 m**:
-the tree stops at md=12, whose 7.51 m cells carry lambda >= 15 m, so the whole
-0.2-1.8 m eye band renders as nothing. An earlier version of this table printed
+a fine dump (`len=2000,step=0.02`) Kerbin at 10 m altitude reads field 0.91 m /
+**mesh 0.00 m**, and that row is hard, not soft: the tree stops at md=12, whose
+7.51 m cells carry lambda >= 15 m, so the whole 0.2-1.8 m eye band renders as
+nothing. An earlier version of this table printed
 `field` in the mesh column at those altitudes, because it used the depth the LOD
 *asks* for instead of the one that exists. That is how "the mesh carries
 everything" got published here and on #1488.
@@ -186,11 +220,18 @@ Same body, different luck — see per-cut rms in §2.
 1. **Two LOD questions, and only one of them is innocent.** The band-limit
    *fade* is inert: it reads 10.3-14.3 octaves at leaf depth against 9 authored,
    so it throws away 0.00 m at md, ~0.4% at d=6, ~2% at d=4 — which means
-   `--terrain-px` changes cost, not looks. The leaf-*cell ceiling* is not inert:
+   `--terrain-px` changes cost, not looks. (The depth ladder's `loss vs full`
+   column dashes above 100% now, because `terrainFbmOctaves` normalizes by the
+   octaves that SURVIVE the fade: a band-limited column is re-loudened, not
+   attenuated. It printed 135.60% on a synthetic case; nothing in the shipped
+   corpus reaches that, since the fade is inert at md. Anyone shaping the
+   spectrum needs to know the weights are renormalized.)
+   The leaf-*cell ceiling* is not inert:
    the tree stops at `md`, and below roughly 150 m the eye band is finer than
    `2 x cell`, so the mesh renders a fraction of what the field has (Kerbin at
-   100 m: 0.54 of 1.35 m; at 10 m: **0.00 of 0.91 m**; Eve at 100 m: 0.12 of
-   1.62 m). That is #1568. An earlier version of this doc collapsed the two and
+   100 m: at most 0.79 of 1.35 m, and possibly nothing; at 10 m: **0.00 of
+   0.91 m** — hard, not soft; Eve at 100 m: at most 0.76 of 1.62 m). That is
+   #1568. An earlier version of this doc collapsed the two and
    claimed "the LOD is not what makes the ground look the way it does" — true of
    the fade, false of the ceiling, and the difference decides whether a
    generator fix is even visible.
@@ -248,7 +289,8 @@ measurement that decides it, so the argument stops being about impressions.
 - A term the game does not have yet is still priceable: `fine=30,fineoct=8,
   finep=1` on Kerbin lifts the at-100 m field 2.86 → 3.38 m but only what
   renders 1.16 → 1.32 m, because of the ceiling in finding 1. That answer cost
-  two dumps and no generator edit.
+  two dumps and no generator edit. (Those two mesh figures are `soft` rows; the
+  useful part is the ratio, not the value.)
 - Through the existing octave weights the same term does nothing useful — it
   parks its energy at the coarse end of its own range (isolated `fine=10`:
   knee 52 m, 76% of variance at 100-1000 m). Another read of #1566: the weights
@@ -274,7 +316,10 @@ measurement that decides it, so the argument stops being about impressions.
   author anyway.
 - The probes read the *analytic* field. They do not walk the built mesh, so they
   cannot see skirt seams, vertex baking error, or what the job system actually
-  managed to build (`--terrain-log` does).
+  managed to build (`--terrain-log` does). The patch-width spread behind every
+  `soft` row in §2 came from a one-off replica of the subdivision rules, not
+  from these probes: if the subdivision ever changes, that factor is stale and
+  nothing here will notice.
 - Nothing here measures *appearance*: shading, palette, ambient occlusion, haze.
   A screenshot-diff rig is the missing half and is not built yet.
 - `H` refuses rather than guessing when the window cannot hold a decade. A short
