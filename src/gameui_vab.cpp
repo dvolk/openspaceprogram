@@ -573,9 +573,12 @@ void drawVabUI(Game &g) {
         if(ImGui::Button("LAUNCH")) { vabLaunch(g); }
     });
 
-    ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Once);
+    /* The other raw window in this file, so the same rule as the Palette's: the seed is
+       reference DPI and nothing else scales it, or the rows outgrow the frame (#1551). */
+    ImGui::SetNextWindowPos(ImVec2(8.0f * g.ui_scale, 8.0f * g.ui_scale), ImGuiCond_Once);
     // Resizable: default size at creation, then the user owns the size.
-    ImGui::SetNextWindowSize(ImVec2(340, 410), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(340.0f * g.ui_scale, 410.0f * g.ui_scale),
+                             ImGuiCond_FirstUseEver);
     ImGui::Begin("VAB", nullptr);
     ImGui::Text("Vehicle: %s (%d parts)", g.vab.build.name.c_str(),
                 (int)g.vab.build.parts.size());
