@@ -1,6 +1,6 @@
 // impact.h -- the floors that decide what a hard contact costs (#1553).
-// tick.cpp applies them; --help and the New Game sheet quote them, so a threshold change
-// cannot leave the copy behind. Tuning history: docs/parts.md.
+// tick.cpp applies them and --help quotes them, so a threshold change cannot
+// leave the copy behind. Tuning history: docs/parts.md.
 #pragma once
 
 #include <cstdio>   // snprintf
