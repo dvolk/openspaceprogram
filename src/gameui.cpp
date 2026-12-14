@@ -3126,6 +3126,24 @@ void drawPartWindows(Game &g) {
                             def->capacity[r],
                             resourceUnit((ResourceType)r));
             }
+            /* THE PART'S OWN SYSTEMS (#1554): which functions the player left switched on
+               and the health that decides whether any of them run -- per part, and it
+               rides the save, so an engine config is set once rather than every flight. */
+            if(ship->parts[part]->isThruster()) {
+                Part *ep = ship->parts[part];
+                ImGui::Separator();
+                bool thrust = ep->switchedOn(kFuncThrust);
+                if(ImGui::Checkbox("Thrust", &thrust)) { ep->setFunc(kFuncThrust, thrust); }
+                if(!thrust) { uiText("  off -- the rating above is what it WOULD do"); }
+                const bool gimballed = def->gimbal_max > 0.0;
+                ImGui::BeginDisabled(!gimballed || !thrust);
+                bool vec = ep->switchedOn(kFuncVector);
+                if(ImGui::Checkbox("Thrust vectoring", &vec)) { ep->setFunc(kFuncVector, vec); }
+                ImGui::EndDisabled();
+                if(!gimballed) { uiText("  no gimbal on this engine -- nothing to vector"); }
+                uiText("Health: %d/%d%s", ep->health, kPartHealthFull,
+                       ep->health > 0 ? "" : " -- broken, runs nothing");
+            }
             /* THE ENGINE ANSWERING FOR ITSELF (#1207): the figures the drain's own jetEngine call
                left behind (Part::jetArmed*), so card and fuel gauge cannot disagree. Dashes until
                asked -- an invented answer would be a prediction. */

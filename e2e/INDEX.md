@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 610 |
+| `invariant` | a behaviour or a player route the game must keep | 611 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 23 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **727** |
+| | **total** | **728** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -556,7 +556,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1124-b-saved-seam-rcs-pointing-dial-refused.txt` | invariant | A dock seam carrying an out-of-range RCS pointing dial is refused with the seam named, not loaded into the hull that will leave when the seam is cut. |
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 
-## ui (100)
+## ui (101)
 
 | case | kind | pins |
 |---|---|---|
@@ -660,6 +660,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1435-c-f1-panel-in-the-vab-clears-the-top-bar.txt` | invariant | With Game Debug open in the VAB, its rows start below the VAB top bar's rows. |
 | `ui/1507-digits-free-by-default.txt` | invariant | Number keys 1-4 do not jump scenes out of the box. |
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
+| `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
 ## render (112)
 

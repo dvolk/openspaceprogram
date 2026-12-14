@@ -222,6 +222,11 @@ struct Part {
     bool funcOn(PartFunc f) const {
         return health > 0 && (funcsOff & static_cast<uint32_t>(f)) == 0;
     }
+    /* The switch by itself, with no health test: the part window shows what the player
+       left it at even when the part is too hurt to run it (#1553 owns the hurting). */
+    bool switchedOn(PartFunc f) const {
+        return (funcsOff & static_cast<uint32_t>(f)) == 0;
+    }
     void setFunc(PartFunc f, bool on) {
         if(on) { funcsOff &= ~static_cast<uint32_t>(f); }
         else   { funcsOff |= static_cast<uint32_t>(f); }
