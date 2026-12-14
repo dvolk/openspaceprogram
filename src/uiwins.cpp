@@ -24,15 +24,6 @@ static void surfaceMapSize(ImGuiSizeCallbackData *d) {
         + (text + isp);        // caption row: cursor readout
 }
 
-/* A MAXIMUM applied after auto-fit: turns an over-tall window's overflow into a
-   scroll range instead of rows off the bottom (#116, #1395). */
-static void capToWorkArea(ImGuiSizeCallbackData *d) {
-    const ImGuiViewport *vp = ImGui::GetMainViewport();
-    const float margin = ui::Manager::Get().margin.y;
-    const float cap = vp->WorkSize.y - 2.0f * margin;
-    if(d->DesiredSize.y > cap) { d->DesiredSize.y = cap; }
-}
-
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 const WinDef kWins[W_Count] = {
@@ -41,29 +32,29 @@ const WinDef kWins[W_Count] = {
     [W_Settings] = {
         .name = "Settings", .label = "Settings",
         /* Bounded seed, NOT a content fit: a fit shrinks the control column and
-           a Dummy does not bring it back (#1433). */
+           a Dummy does not bring it back (#1433). 700 fits the 720-high minimum
+           resolution; a bigger screen is the player's drag, not our guess. */
         .opts = { .slot = ui::Slot::BottomCenter,
-                  .initial_size = ImVec2(600.0f, 1000.0f),
-                  .size_cb = &capToWorkArea, .closable = true,
-                  .default_open = false },
+                  .initial_size = ImVec2(600.0f, 700.0f),
+                  .closable = true, .default_open = false },
         .role = WinRole::Persistent, .inList = false,
     },
     [W_Controls] = {
         .name = "Controls", .label = "Controls",
-        // Content taller than the viewport: bounded + capped so the wheel
-        // reaches every row.
+        // Content is taller than any screen: the seed is the scroll viewport
+        // and the wheel reaches the rest (#116).
         .opts = { .slot = ui::Slot::BottomCenter,
-                  .initial_size = ImVec2(600.0f, 1000.0f),
-                  .size_cb = &capToWorkArea, .closable = true,
-                  .default_open = false },
+                  .initial_size = ImVec2(600.0f, 700.0f),
+                  .closable = true, .default_open = false },
         .role = WinRole::Persistent, .inList = false,
     },
     [W_Debug] = {
         .name = "Game Debug", .label = "Game Debug",
-        /* Content-fit up to 620x760, capped to the work area (#1388, #1395).
-           open_centered=false: at the title the root menu owns the middle. */
+        /* Content-fit up to 620x760 (#1388, #1395): imgui's own fit already keeps
+           it inside the work area at a healthy viewport. open_centered=false: at
+           the title the root menu owns the middle. */
         .opts = { .slot = ui::Slot::TopCenter, .max_size = ImVec2(620.0f, 760.0f),
-                  .size_cb = &capToWorkArea, .closable = true,
+                  .closable = true,
                   .default_open = false, .open_centered = false },
         // F1: diagnostics AND dev-only options; needed in every scene, before
         // a game exists.
@@ -71,10 +62,9 @@ const WinDef kWins[W_Count] = {
     },
     [W_Telemetry] = {
         .name = "Telemetry", .label = "Telemetry",
-        // Uncapped, the series combos clip at a short viewport with no scroll
-        // range. MiddleLeft is only a fallback; ui.h re-slots it.
+        // 620 fits the series rows; the combos scroll if a viewport is shorter.
+        // MiddleLeft is only a fallback; ui.h re-slots it.
         .opts = { .slot = ui::Slot::MiddleLeft, .initial_size = ImVec2(880.0f, 620.0f),
-                  .size_cb = &capToWorkArea,
                   .closable = true, .default_open = false },
         // F2: flight overlay.
         .role = WinRole::Persistent, .inList = false,
@@ -216,12 +206,11 @@ const WinDef kWins[W_Count] = {
     },
     [W_NewGame] = {
         .name = "New Game", .label = "New Game",
-        /* Docked right so it does not stack; capToWorkArea keeps a huge DPI on-screen.
-           480 tall since #1553's impact rows walked "Start" out of the 380 seed, and a
-           ~470 px viewport still loses it: a docked window does not scroll. #1560. */
+        /* Docked right so it does not stack. 480 tall since #1553's impact rows
+           walked "Start" out of the 380 seed; a docked window does not scroll, so
+           below a ~490 px viewport "Start" hangs off screen (#1560). */
         .opts = { .slot = ui::Slot::Center, .right_of = "Title Menu",
                   .initial_size = ImVec2(400.0f, 480.0f),
-                  .size_cb = &capToWorkArea,
                   .closable = true, .default_open = false },
         .role = WinRole::Transient, .inList = false,
     },
