@@ -567,18 +567,19 @@ Read the two consequences in order:
    only wavelengths under 2×cell = 160 m. The `mesh@1km 0.05 m` column three tables up
    is a single-point probe and it is wrong as a band statement — it was always labelled
    "probe samples, not a band energy", and here the band energy disagrees with it.
-2. **What the cap does block is worth less than the noise refining it adds.** Under the
-   cap the field's own per-sample floor is 0.083 m at a 1276 m mesh cell and **0.009 m**
-   at a 5 m cell, but the drawn surface's floor stays **0.200..0.255 m right across that
-   256× range of cell**. A floor that ignores the mesh's own spacing is not terrain, and
-   `terrainHeightFade()` returns `float(t.radius + relief)`: the relief is rounded at the
-   RADIUS's spacing — 0.5 m ULP at 6.371e6 m — before `buildGridGeom`'s anchor
-   subtraction can do anything about it (#1567). So opening the cap to 16 buys metres of
-   staircase where the ground has centimetres. The order of work is quantum, then cap.
+2. **What the cap does block was worth less than the noise refining it added.** Under
+   the cap the field's own per-sample floor is 0.083 m at a 1276 m mesh cell and
+   **0.009 m** at a 5 m cell, but the drawn surface's floor stayed **0.200..0.255 m right
+   across that 256× range of cell**. A floor that ignores the mesh's own spacing is not
+   terrain. That was #1567, now fixed; the next section is the story.
 
-**The mechanism, priced across three bodies.** If the floor is the radius's float32
-spacing rather than the mesh, it must scale with radius and not with cell. Added noise
-(drawn² − field@mesh-pitch², one cap each):
+**The mechanism: the float32 DIRECTION, not the stored height (#1567, fixed).** The
+radius's float32 spacing is the right ORDER of magnitude (0.5 m at 6.371e6 m) but it was
+the wrong VALUE. `terrainSpherePoint()` did the patch bilinear and the normalize in
+float32; a unit direction's ULP times the radius is 0.3-0.6 m, and the vertex position IS
+that direction times the height, so the error comes out radial. `buildGridGeom`'s anchor
+arithmetic was already double-clean, which is why reading only the anchor story went
+nowhere. Added noise (drawn² − field@mesh-pitch²) scales with RADIUS, not with cell:
 
 | body | radius | ULP at radius | ULP/√12 | added, measured |
 |---|---|---|---|---|
@@ -586,10 +587,27 @@ spacing rather than the mesh, it must scale with radius and not with cell. Added
 | Kerbin | 6.0e5 | 0.0625 m | 0.018 m | 0.015 m (cell 7.5 m) |
 | Mun | 2.0e5 | 0.0156 m | 0.005 m | 0.011 m (cell 20 m) |
 
-A 32× span of ULP against a 19× span of measurement: log-log slope ~1, and on Mun the
-quantum sits *below* the ground's own floor at that pitch, so it is invisible there.
-Every number is 1.4-2× the single-rounding prediction, which is what two roundings
-(vertex height and the patch anchor) plus the `dir × height` multiply should cost.
+A 32× span of ULP against a 19× span of measurement: log-log slope ~1. And it is FLAT in
+cell, which interpolation error is not (Earth, cap swept 8..16):
+
+| Earth, 6 spans | cell 1276 m | 319 m | 80 m | 20 m | 5 m |
+|---|---|---|---|---|---|
+| field floor | 0.083 | 0.077 | 0.037 | 0.018 | 0.009 |
+| drawn floor, before | 0.217 | 0.269 | 0.210 | 0.255 | 0.255 |
+| drawn floor, after | -- | -- | 0.001 | -- | 0.0005 |
+
+Fix: `terrainSpherePointD()` does the bilinear and the normalize in double, and the bake
+uses it. `terrainHeightFade()` returns double too — `float(radius + relief)` rounds the
+relief at 0.5 m on Earth, and that one did show up, in the FIELD rows (0.0091 → 0.0005 m).
+On land at the shipped cap the same probe reads 0.480 m → 0.001 m.
+
+What it buys and what it does not. 0.25 m of bump on an 80 m cell perturbs normals ~0.2°,
+so at cap 12 the pixels barely move (ground gradient energy −0.3%). On a 5 m cell it was
+~5°, and there the fix takes **29.6% of fine and 42.4% of mid-band gradient energy** out
+of a 120 m eye over mountains (`tmp/appear/Earth_mtn120_base16.png` vs `_dq16.png`). The
+payoff is sequencing: the leaf cap (#1568) can be raised without buying a shimmer 6× the
+real signal — the likeliest reason earlier attempts at finer geopatch detail read as worse
+instead of better.
 
 Three method traps, all hit for real while writing this, all now pinned in
 `utils/test_terrain_audit.py` (`test_mesh_copy_bills_one`,

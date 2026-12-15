@@ -220,7 +220,7 @@ struct TerrainBody {
 
     COLOUR (*colour_func)(float v, float vmin, float vmax) = nullptr;
 
-    float GetTerrainHeight(const glm::vec3& p) const {
+    double GetTerrainHeight(const glm::vec3& p) const {
         return terrainHeight(p, params());
     }
     /* [m above datum] Highest ground this body can have RIGHT NOW: what
@@ -274,7 +274,7 @@ struct TerrainBody {
                 const float rr = std::sqrt(std::max(0.0f, 1.0f - y * y));
                 const glm::vec3 d(rr * std::cos(i * golden), y,
                                   rr * std::sin(i * golden));
-                hi = std::max(hi, terrainHeight(d, tp0) - radius);
+                hi = std::max(hi, (float)(terrainHeight(d, tp0) - (double)radius));
             }
             maxh = std::max(1.0f, (hi - surface.sea_level) * 1.05f);
         }

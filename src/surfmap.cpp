@@ -225,7 +225,7 @@ void surfmapCompute(Game &g) {
                            that is ~3e-4 K and through the ramp ~1e-7 of a stop -- under every
                            printed digit, and the floor/ceiling they price are unaffected because
                            both are computed in double from this same value. */
-                        const float hgt = terrainHeight(
+                        const float hgt = (float)terrainHeight(
                             (glm::vec3)equirectDirAt(trig, i, j), tp);
                         (*grid)[(size_t)j * w + i] = hgt;
                         const double e = (double)hgt - sea_r;

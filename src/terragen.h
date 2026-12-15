@@ -921,18 +921,20 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
 
 /* Height (m, from the body center) at a unit direction, band-limited by `fade`.
    A Flat-sea body clamps its sea floor to sea_level: the clamp IS the sea, so
-   physics, spawning and rendering agree. A Mesh-sea body keeps true relief. */
-inline float terrainHeightFade(const glm::vec3& p, const TerrainParams& t,
+   physics, spawning and rendering agree. A Mesh-sea body keeps true relief.
+   DOUBLE: float at 6.371e6 m has 0.5 m ULP, which rounds the relief away before
+   any anchor subtraction can recover it (#1567). */
+inline double terrainHeightFade(const glm::vec3& p, const TerrainParams& t,
                                float fade) {
     const Surface &s = t.surface;
     if (s.bands) {
-        return t.radius;
+        return (double)t.radius;
     }
     float relief = terrainRelief(p, t, fade);
     if (s.ocean_mode == OceanMode::Flat && s.has_sea && relief < s.sea_level) {
         relief = s.sea_level;
     }
-    return t.radius + relief;
+    return (double)t.radius + (double)relief;
 }
 
 /* terrainHeight's fade IS this surface's octave ceiling, so a term authored ABOVE
@@ -948,7 +950,7 @@ inline int terrainOctaveCeil(const Surface &s) {
 
 /* Full-detail height (every octave): what physics, spawning, shadows and the
    surface map query, and what a max-depth patch bakes, so they agree. */
-inline float terrainHeight(const glm::vec3& p, const TerrainParams& t) {
+inline double terrainHeight(const glm::vec3& p, const TerrainParams& t) {
     return terrainHeightFade(p, t, (float)terrainOctaveCeil(t.surface));
 }
 
@@ -968,7 +970,7 @@ inline glm::vec3 seaColorAt(const Surface &s, const glm::vec3 &dir) {
    band-limited. The H spelling's `height` MUST be what terrainHeight(p, t)
    answers -- the sea test and the palette both key on it (#841). */
 inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t,
-                                      float height, float jitter_scale = -1.0f) {
+                                      double height, float jitter_scale = -1.0f) {
     const Surface &s = t.surface;
     if (s.bands) {
         COLOUR cb = s.BandColor(p);
@@ -986,7 +988,7 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     }
     const float jitter =
         glm::simplex((s.seed_rot * p) * jitter_scale + terrain_noise_off) * 50.0f;
-    const float h = height + jitter;
+    const float h = (float)height + jitter;
 
     COLOUR c;
     if (s.palette.empty()) {
@@ -1128,6 +1130,17 @@ inline glm::vec3 terrainSpherePoint(const glm::vec3& v0, const glm::vec3& v1,
                           (1.0f - x) * y * (v3 - v0));
 }
 
+/* Double spelling of the same bilinear+normalize, for the bake. Float32 here rounds
+   the DIRECTION, and a direction's ULP times the radius is 0.4 m on Earth (#1567). */
+inline glm::dvec3 terrainSpherePointD(const glm::vec3& v0, const glm::vec3& v1,
+                                      const glm::vec3& v2, const glm::vec3& v3,
+                                      const double x, const double y)
+{
+    const glm::dvec3 a(v0), b(v1), c(v2), e(v3);
+    return glm::normalize(a + x * (1.0 - y) * (b - a)
+                        + x * y * (c - a) + (1.0 - x) * y * (e - a));
+}
+
 // The octave fade for one grid cell: keep wavelengths >= 2 cells (Nyquist),
 // boundary octave partially weighted. A zero/tiny cell = "resolve everything".
 inline float terrainGridFade(float cell_angle, float frequency) {
@@ -1249,22 +1262,24 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
     // The patch anchor (see GridGeom): quad centroid at the band-limited height.
     const glm::dvec3 cdir = glm::normalize(glm::dvec3(p1) + glm::dvec3(p2)
                                          + glm::dvec3(p3) + glm::dvec3(p4));
-    const glm::dvec3 anchor = cdir * (double)height_at(glm::vec3(cdir));
+    const glm::dvec3 anchor = cdir * height_at(glm::vec3(cdir));
     geom.anchor = anchor;
-    auto anchored = [&](const glm::vec3 &d, float h) {
-        return glm::vec3(glm::dvec3(d) * (double)h - anchor);
+    auto anchored = [&](const glm::dvec3 &d, double h) {
+        return glm::vec3(d * h - anchor);
     };
 
     for (int i = 0; i < size; i++) {
         for (int j = 0; j < size; j++) {
-            const glm::vec3 d = terrainSpherePoint(p1, p2, p3, p4,
-                                                   i*frac, j*frac);
-            const float height = height_at(d);
+            const glm::dvec3 dd = terrainSpherePointD(p1, p2, p3, p4,
+                                                      i * (double)frac,
+                                                      j * (double)frac);
+            const glm::vec3 d = (glm::vec3)dd;
+            const double height = height_at(d);
 
             // Vertex color (palette / band / sea / contrast), jitter band-limited.
             const glm::vec3 color = terrainSurfaceColor(d, t, jitter_scale);
             geom.verts[(size_t)(j + off) + (size_t)edge * (i + off)] =
-                TerrVert(anchored(d, height), d, color);
+                TerrVert(anchored(dd, height), d, color);
         }
     }
 
@@ -1272,8 +1287,8 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
        heightfield one cell outside -- same-depth neighbours use the same fade, so
        seam normals match. The skirt copies the edge normals. */
     auto pos_at = [&](float u, float v) {
-        const glm::vec3 d = terrainSpherePoint(p1, p2, p3, p4, u, v);
-        return anchored(d, height_at(d));
+        const glm::dvec3 d = terrainSpherePointD(p1, p2, p3, p4, u, v);
+        return anchored(d, height_at((glm::vec3)d));
     };
     for (int i = off; i < off + size; i++) {
         for (int j = off; j < off + size; j++) {
@@ -1310,13 +1325,13 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const TerrVert &src = geom.verts[(size_t)sj + (size_t)edge * (size_t)si];
             // Edge direction + radius recomputed analytically: src.pos is
             // anchor-relative, so its length is no longer the radius.
-            const glm::vec3 d_edge = terrainSpherePoint(p1, p2, p3, p4,
-                                                        (si - off) * frac,
-                                                        (sj - off) * frac);
-            const float h_edge = height_at(d_edge);
+            const glm::dvec3 d_edge = terrainSpherePointD(p1, p2, p3, p4,
+                                                          (si - off) * (double)frac,
+                                                          (sj - off) * (double)frac);
+            const float h_edge = (float)height_at((glm::vec3)d_edge);
             // Outward edge tangent: one cell past the boundary, radial removed.
-            const glm::vec3 d_out = terrainSpherePoint(p1, p2, p3, p4, u, v);
-            glm::vec3 tang = d_out - d_edge;
+            const glm::dvec3 d_out = terrainSpherePointD(p1, p2, p3, p4, u, v);
+            glm::dvec3 tang = d_out - d_edge;
             tang -= d_edge * glm::dot(tang, d_edge);
             tang = glm::normalize(tang);
             const float one_cell = (float)(patch_w * (double)h_edge
@@ -1324,8 +1339,8 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const float flare = one_cell;   // patch-proportional length
             const float drop = flare;       // 45° wall
             const glm::vec3 pos = anchored(d_edge, h_edge)
-                                + flare * tang
-                                - drop * d_edge;
+                                + (float)flare * (glm::vec3)tang
+                                - drop * (glm::vec3)d_edge;
             geom.verts[(size_t)j + (size_t)edge * (size_t)i] =
                 TerrVert(pos, src.normal, src.color);
         };
