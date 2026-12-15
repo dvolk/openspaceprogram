@@ -108,3 +108,43 @@ python3 utils/terrain_look.py run --poses tmp/appear/poses_eb_m400r300.json \
 
 The variant system files live in `tmp/earthband/` (gitignored): `sys_pal.json`
 (dense stops), `sys_pal_lat.json` (latitude ramp, w 0.8, fade 1500 m).
+
+## Erratum, same day
+
+The sections above are left as written; two figures in them are wrong.
+
+- **§2 used the wrong divisor.** `tt = (h - sea) / max_height`, and `max_height` is
+  the engine's: `(authoredPeak - sea_level) * 1.05`, where `authoredPeak` is the
+  map's tallest texel plus the relief amplitudes the body authorizes — for Earth
+  6281 + 250 + 400 = 6931, so `max_height` is **7278 m**, not 6281. Confirm with
+  `./osp --system S --terrain-audit | grep 'BODY "Earth"'`, which prints
+  `peak=6931`. Corrected stops and shares (from
+  `utils/terrain_hypsometry.py res/heightmaps/earth/earth_hm.i16
+  res/systems/solar_system.json Earth`):
+
+  ```
+     0..  873 m  58.15% of Earth's land
+    873.. 2547 m  24.18%
+   2547.. 4367 m  16.80%
+   4367.. 5968 m   0.87%
+   5968.. 7278 m   0.00%
+  ```
+
+  The Los Angeles basin spans `tt` 0..0.0037 (not 0.0043), and the height ramp's
+  ±50 m colour jitter is ±0.0069 of `tt` (not ±0.008).
+- **§1 quoted a prefix, not the bill.** "784 samples" is the first 28 of each cut —
+  3.9% of the dump. The whole dump, same transect, read through
+  `utils/terrain_audit.py` (its base-level row):
+
+  ```
+  land 4911, of it pinned AT the datum 716 (14.58%)
+  map below the datum 1864, of it standing above it 96 (5.15%), worst +77.5 m
+  map exactly at the datum 393, every one of them standing 30.2 .. 79.4 m
+  ```
+
+  Schiphol's cut (circle 11) is 256 samples of map exactly 0.0 with the field at
+  55.0 .. 79.4 m. Changi's (circle 21) is map -6.8 .. 15.4 against a field of
+  69.9 .. 81.8 m.
+- The analysis script now lives in the repo as `utils/terrain_hypsometry.py`; the
+  `tmp/earthband/` path in the Reproduce section is gitignored and will not exist
+  on another checkout.
