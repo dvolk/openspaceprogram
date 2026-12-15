@@ -623,6 +623,25 @@ int main(int argc, char **argv)
     /* CLI11's Range passes NaN, and every `>= 0` test above reads NaN as "unset",
        so a NaN dial would vanish rather than poison the height -- but the operator
        would never learn their number was dropped (#1579). */
+    /* --terrain-rough is a VECTOR option, so it reaches here without CLI11's Range
+       and without any finite check. A NaN REF becomes NaN metres of roughness in
+       the sampler, and every height behind it reads NaN. */
+    if(!args.terrain_rough.empty()) {
+        for(const double v : args.terrain_rough) {
+            if(!std::isfinite(v) || v < 0.0) {
+                printf("error: --terrain-rough wants finite, non-negative REF"
+                       " [FLOOR] [CAP] numbers\n");
+                return 1;
+            }
+        }
+        terrain_rough_ref = (float)args.terrain_rough[0];
+        if(args.terrain_rough.size() > 1) {
+            terrain_rough_floor = (float)args.terrain_rough[1];
+        }
+        if(args.terrain_rough.size() > 2) {
+            terrain_rough_cap = (float)args.terrain_rough[2];
+        }
+    }
     if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)) {
         printf("error: --terrain-relief-site and --terrain-relief-margin want a"
                " real number, not NaN\n");

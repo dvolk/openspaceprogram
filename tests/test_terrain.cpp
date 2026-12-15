@@ -706,6 +706,45 @@ int main() {
               "collider law: an over-asked dial clamps to the cap, not to no ground");
     }
 
+    // 11f2. The roughness prefactor (#1580): the map's own local peak-to-peak, so
+    //         one authored amplitude can stop being a lie across a 0..2700 m world.
+    {
+        Surface s;
+        s.relief_rough_ref = 1000.0f;
+        s.relief_rough_floor = 0.15f;
+        s.relief_rough_cap = 3.0f;
+        check(terrainRoughScale(500.0f, s) == 0.5f,
+              "rough law: proportional in the middle");
+        check(terrainRoughScale(0.0f, s) == 0.15f,
+              "rough law: the floor keeps some detail on flat map");
+        check(terrainRoughScale(9000.0f, s) == 3.0f,
+              "rough law: the cap bounds it where the map is savage");
+        s.relief_rough_ref = 0.0f;
+        check(terrainRoughScale(500.0f, s) == 1.0f,
+              "rough law: ref 0 is the shipped constant, untouched");
+
+        // The field itself, on a map with one spike: the window is square in TEXELS
+        // and wraps longitude, so the spike must show up 2 texels away in every
+        // direction and across the seam, but not 3.
+        Heightmap hm;
+        hm.w = 8;
+        hm.h = 8;
+        hm.m.assign((size_t)hm.w * hm.h, 0);
+        hm.m[(size_t)4 * hm.w + 1] = 500;      // row 4, just off the seam column
+        hm.buildRoughness();
+        check(hm.hasRoughness(), "rough field: built");
+        check(hm.roughPercentile(true, 1.0) == 500.0f,
+              "rough field: the peak-to-peak is the spike");
+        const glm::vec3 east(1.0f, 0.0f, 0.0f);    // lon 0, lat 0 -> col 0, row 4
+        const float at_seam = hm.sampleRough(east);
+        check(at_seam > 0.0f, "rough field: the window wraps the antimeridian");
+        const glm::vec3 far = glm::normalize(
+            glm::vec3(std::cos(3.0f * 2.0f * std::numbers::pi / (float)hm.w), 0.0f,
+                      std::sin(3.0f * 2.0f * std::numbers::pi / (float)hm.w)));
+        check(hm.sampleRough(far) == 0.0f,
+              "rough field: three texels off, the spike is out of the window");
+    }
+
     // 11f. The authored-site exemption on its own (#1579): it is the only thing
     //      between a near-field band and a runway, and until now nothing pinned
     //      its shape -- the survey is the only caller, and it never runs here.

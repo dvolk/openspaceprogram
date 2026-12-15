@@ -345,6 +345,7 @@ struct GameArgs {
     // Debug: radius [m] around each authored site inside which the FBM relief
     // vanishes (#1579). -1 = as authored, which is off.
     float terrain_relief_site = -1.0f;
+    std::vector<double> terrain_rough;   // REF [FLOOR] [CAP], #1580
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;

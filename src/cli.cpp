@@ -1557,6 +1557,18 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " (#1578)")
         ->check(CLI::Range(-1.0, 20000.0));
 
+    app.add_option("--terrain-rough", args.terrain_rough,
+                   "Debug: REF [FLOOR] [CAP] -- scale a mapped body's near-field"
+                   " band by the MAP's own local roughness instead of one constant"
+                   " (#1580). REF [m] is the local peak-to-peak of the heightmap"
+                   " (a +/-2 texel window) at which the band reaches full size;"
+                   " FLOOR and CAP are the band's shares where the map is flatter"
+                   " and rougher than that, so 0.2 and 1.0 mean 'never below a"
+                   " fifth, never above the authored metres'. Earth's land runs 0"
+                   " to 2700 m of roughness at this scale, which is why one"
+                   " constant reads as dunes on a plain and nothing on a massif.")
+        ->expected(1, 3);
+
     app.add_option("--terrain-relief-site", args.terrain_relief_site,
                    "Debug: radius [m] around every authored world_buildings entry"
                    " inside which a mapped body's near-field band vanishes (#1579)."

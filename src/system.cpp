@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -1194,6 +1195,63 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 if(terrain_micro_octaves > 0) { s.micro_octaves = terrain_micro_octaves; }
                 if(terrain_micro_persistence > 0.0f) {
                     s.micro_persistence = terrain_micro_persistence;
+                }
+            }
+            /* #1580: the band's prefactor read off the map itself. Built HERE, at
+               load: one map is shared across bodies and the tree builds on workers,
+               so a sampler must never be the first to ask for the field. */
+            s.relief_rough_ref = (float)numLeaf(sv, "relief_rough_ref", body->name,
+                                                "surface", s.relief_rough_ref);
+            s.relief_rough_floor = (float)numLeaf(sv, "relief_rough_floor",
+                                                  body->name, "surface",
+                                                  s.relief_rough_floor);
+            s.relief_rough_cap = (float)numLeaf(sv, "relief_rough_cap", body->name,
+                                                "surface", s.relief_rough_cap);
+            /* The dial lands only where a map can carry it: it is a system-wide
+               ask, and one asteroid with no heightmap must not deny a boot. */
+            if(terrain_rough_ref >= 0.0f && s.heightmap) {
+                s.relief_rough_ref = terrain_rough_ref;
+                if(terrain_rough_floor >= 0.0f) {
+                    s.relief_rough_floor = terrain_rough_floor;
+                }
+                if(terrain_rough_cap >= 0.0f) { s.relief_rough_cap = terrain_rough_cap; }
+            }
+            if(s.relief_rough_ref > 0.0f) {
+                if(!s.heightmap) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.relief_rough_ref\" needs"
+                                               " a \"heightmap\": the prefactor IS the"
+                                               " map's own local roughness (#1580)");
+                }
+                if(s.relief_rough_floor > s.relief_rough_cap) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.relief_rough_floor\" above"
+                                               " \"relief_rough_cap\" empties the band"
+                                               " at every texel (#1580)");
+                }
+                if(s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
+                    const auto t0 = std::chrono::steady_clock::now();
+                    s.heightmap->buildRoughness();
+                    const double ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - t0).count();
+                    printf("[terrain] %s: near-field band scaled by the map's own"
+                           " roughness: full at %.0f m, floored at %.2fx, capped at"
+                           " %.2fx (field %dx%d uint16 = %.1f MB in %.0f ms; land"
+                           " roughness p50=%.0f p90=%.0f max=%.0f m, all texels"
+                           " p50=%.0f -- pick REF against those, #1580)\n",
+                           body->name.c_str(), s.relief_rough_ref,
+                           s.relief_rough_floor, s.relief_rough_cap,
+                           s.heightmap->w, s.heightmap->h,
+                           (double)s.heightmap->w * s.heightmap->h * 2.0 / 1e6, ms,
+                           s.heightmap->roughPercentile(true, 0.5),
+                           s.heightmap->roughPercentile(true, 0.9),
+                           s.heightmap->roughPercentile(true, 1.0),
+                           s.heightmap->roughPercentile(false, 0.5));
+                    terrain_rough_landed++;
+                } else {
+                    printf("[terrain] %s: relief_rough_ref set but the near-field"
+                           " band is off, so the prefactor changes nothing (#1580)\n",
+                           body->name.c_str());
                 }
             }
             /* The site list reports AFTER the micro dial: the exemption only shapes
@@ -2641,6 +2699,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     if(terrain_residual_amplitude >= 0.0f && terrain_residual_landed == 0) {
         printf("[terrain] --terrain-residual applied to NO body: none of them has"
                " a surface block\n");
+    }
+    if(terrain_rough_ref >= 0.0f && terrain_rough_landed == 0) {
+        printf("[terrain] --terrain-rough applied to NO body: none of them has a"
+               " near-field band on a heightmap to scale (#1580)\n");
     }
     if(terrain_relief_site_margin >= 0.0f && relief_site_bodies == 0) {
         printf("[terrain] --terrain-relief-site applied to NO body: none of them has"

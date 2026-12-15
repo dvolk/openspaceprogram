@@ -194,19 +194,23 @@ struct Heightmap {
         range_ = { (float)*mm.first, (float)*mm.second };
     }
 
+    /* [m] The map's own local peak-to-peak over a (2r+1)^2 texel window (#1580),
+       the key one band amplitude cannot be. Built at LOAD, never lazily: the map
+       is shared across bodies and the tree builds on worker threads. */
+    void buildRoughness(int r = 2) const;
+    bool hasRoughness() const { return !rough_.empty(); }
+    // [m] Field summaries, filled with the field. LAND means map metres above the
+    // file's own sea datum (0), which is what a prefactor gets chosen against.
+    float roughPercentile(bool land, double q) const;
+    float sampleRough(const glm::vec3 &p) const;
+
     // Bilinear sample at a unit direction in the body's ROTATING frame.
     // Longitude wraps, latitude clamps at the poles. Does NOT apply seed_rot.
     float sample(const glm::vec3 &p) const {
         assert(w >= 2 && h >= 2 && (int)m.size() == w * h);
         if(w < 2 || h < 2) { return 0.0f; }
-        /* equirectLonLat does not normalize, so a non-finite p makes (int)u /
-           (int)v undefined -- memory unsafety, not a wrong height. */
-        assert(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)
-               && p.x * p.x + p.y * p.y + p.z * p.z > 0.0f);
-        float lon, lat, u, v;
-        equirectLonLat(p, lon, lat);
-        equirectPixel(lon, lat, w, h, u, v);
-        v = glm::clamp(v, 0.0f, (float)h - 1.000001f);
+        float u, v;
+        if(!pixelUV(p, u, v)) { return 0.0f; }
         const int i0 = ((int)u % w + w) % w;
         const int j0 = std::min((int)v, h - 2);
         const float fu = u - std::floor(u);
@@ -219,10 +223,117 @@ struct Heightmap {
         return a * (1.0f - fv) + b * fv;
     }
 
+    /* Pixel coordinates of a unit direction, in the map's own convention. Shared
+       by the height and roughness samples so the wrap and the pole clamp cannot
+       drift apart. */
+    bool pixelUV(const glm::vec3 &p, float &u, float &v) const {
+        /* equirectLonLat does not normalize, so a non-finite p makes (int)u /
+           (int)v undefined -- memory unsafety, not a wrong height. */
+        assert(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)
+               && p.x * p.x + p.y * p.y + p.z * p.z > 0.0f);
+        if(!(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z))) {
+            return false;
+        }
+        float lon, lat;
+        equirectLonLat(p, lon, lat);
+        equirectPixel(lon, lat, w, h, u, v);
+        v = glm::clamp(v, 0.0f, (float)h - 1.000001f);
+        return true;
+    }
+
 private:
     // Filled by recomputeRange().
     mutable std::pair<float, float> range_ = { 0.0f, 0.0f };
+    // [m] Local peak-to-peak per texel, filled by buildRoughness(). Mutable for
+    // the same reason range_ is: one shared map, filled once at load.
+    mutable std::vector<uint16_t> rough_;
+    mutable std::vector<uint32_t> rough_hist_, rough_hist_land_;
 };
+
+/* Separable min/max over a rolling row ring: 10 reads/texel, not (2r+1)^2. Lon
+   wraps (a map seam is not a cliff); lat clamps, like sample(). Rows live in the
+   ring mod (2r+1) -- one window spans at most that many consecutive rows. */
+inline void Heightmap::buildRoughness(int r) const {
+    if(rough_.size() == (size_t)w * h) { return; }
+    assert(w >= 3 && h >= 3);
+    rough_.assign((size_t)w * h, 0);
+    const int span = 2 * r + 1;
+    std::vector<int16_t> lo((size_t)span * w), hi((size_t)span * w);
+    // p50/p90 for the loader line, exact rather than sampled: 65536 possible p2p
+    // values, so the histogram is the cheap honest answer.
+    rough_hist_.assign(65536, 0);
+    rough_hist_land_.assign(65536, 0);
+    for(int j = 0; j < h; j++) {
+        const int16_t *row = &m[(size_t)j * w];
+        int16_t *rlo = &lo[(size_t)(j % span) * w];
+        int16_t *rhi = &hi[(size_t)(j % span) * w];
+        for(int i = 0; i < w; i++) {
+            int16_t mn = row[i], mx = row[i];
+            for(int k = -r; k <= r; k++) {
+                if(k == 0) { continue; }
+                const int ii = ((i + k) % w + w) % w;
+                mn = std::min(mn, row[ii]);
+                mx = std::max(mx, row[ii]);
+            }
+            rlo[i] = mn;
+            rhi[i] = mx;
+        }
+        const int c = j - r;                 // the window this row completes
+        if(c < 0) { continue; }
+        for(int i = 0; i < w; i++) {
+            int16_t mn = INT16_MAX, mx = INT16_MIN;
+            for(int k = -r; k <= r; k++) {
+                const int jj = std::clamp(c + k, 0, h - 1);
+                mn = std::min(mn, lo[(size_t)(jj % span) * w + i]);
+                mx = std::max(mx, hi[(size_t)(jj % span) * w + i]);
+            }
+            const uint16_t p2p = (uint16_t)std::max(0, (int)mx - (int)mn);
+            rough_[(size_t)c * w + i] = p2p;
+            rough_hist_[p2p]++;
+            if(m[(size_t)c * w + i] > 0) { rough_hist_land_[p2p]++; }
+        }
+    }
+}
+
+// q in [0,1] over the field (or its land-only subset); 0 without a field.
+inline float Heightmap::roughPercentile(bool land, double q) const {
+    const std::vector<uint32_t> &h = land ? rough_hist_land_ : rough_hist_;
+    if(h.empty()) { return 0.0f; }
+    uint64_t total = 0;
+    for(const uint32_t n : h) { total += n; }
+    if(total == 0) { return 0.0f; }
+    const uint64_t want = (uint64_t)((double)total * glm::clamp(q, 0.0, 1.0));
+    if(q >= 1.0) {                       // the max is the last occupied bin, and
+        for(size_t v = h.size(); v-- > 0;) {   // `run > want` can never fire here
+            if(h[v]) { return (float)v; }
+        }
+        return 0.0f;
+    }
+    uint64_t run = 0;
+    for(size_t v = 0; v < h.size(); v++) {
+        run += h[v];
+        if(run > want) { return (float)v; }
+    }
+    return 0.0f;
+}
+
+// Bilinear over the roughness field, same pixel math as the height sample.
+inline float Heightmap::sampleRough(const glm::vec3 &p) const {
+    if(rough_.empty() || w < 2 || h < 2) { return 0.0f; }
+    float u, v;
+    if(!pixelUV(p, u, v)) { return 0.0f; }
+    const int i0 = ((int)u % w + w) % w;
+    const int j0 = std::min((int)v, h - 2);
+    const float fu = u - std::floor(u);
+    const float fv = v - (float)j0;
+    const int i1 = (i0 + 1) % w;
+    const size_t r0 = (size_t)j0 * w;
+    const float a = (float)rough_[r0 + i0] * (1.0f - fu)
+                  + (float)rough_[r0 + i1] * fu;
+    const float b = (float)rough_[r0 + w + i0] * (1.0f - fu)
+                  + (float)rough_[r0 + w + i1] * fu;
+    return a * (1.0f - fv) + b * fv;
+}
 
 // Throws on a bad file: a named heightmap is data, no silent fallback to noise.
 inline std::shared_ptr<const Heightmap> loadHeightmap(const std::string &path) {
@@ -357,6 +468,12 @@ struct Surface {
     /* Unit directions of this body's authored sites (rotating frame), filled at
        load ONLY when relief_site_margin > 0. */
     std::vector<ReliefSite> relief_sites;
+    /* [m] Local map roughness at which the near-field band reaches FULL size:
+       the band scales by clamp(rough/ref, floor, cap) instead of being one
+       constant over a 0..2700 m world (#1580). ref 0 = the constant, authored. */
+    float relief_rough_ref = 0.0f;
+    float relief_rough_floor = 0.0f;   // [0,1] band share kept where the map is flat
+    float relief_rough_cap = 1.0f;     // [>=floor] band share where the map is rough
     /* [m] Relief at octaves ABOVE surface.octaves, for a mapped body: a 2700x1350
        map is 15 km texels interpolated, so it carries nothing between that and the
        float quantum (#1279) while its mesh could draw far finer. 0 = no change. */
@@ -643,8 +760,25 @@ inline float terrain_relief_site_margin = -1.0f;
    nothing to act on. */
 inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
+/* --terrain-rough (#1580): the roughness prefactor without re-authoring. REF is
+   the local map roughness [m] at which the band reaches full size; FLOOR and CAP
+   are the band's shares at the flat and rough ends. <0 = as authored. */
+inline float terrain_rough_ref = -1.0f;
+inline float terrain_rough_floor = -1.0f;
+inline float terrain_rough_cap = -1.0f;
+inline int terrain_rough_landed = 0;
+
 inline int relief_site_bodies = 0;   // bodies whose map can carry the margin
 inline int relief_site_active = 0;   // ... and whose near-field band is on
+
+/* The band's local prefactor (#1580): `rough` [m] is the map's own peak-to-peak
+   under the sample, and the band is a share of its authored amplitude. ref 0 = the
+   constant, which is what ships. */
+inline float terrainRoughScale(float rough, const Surface &s) {
+    if(s.relief_rough_ref <= 0.0f) { return 1.0f; }
+    return std::clamp(rough / s.relief_rough_ref, s.relief_rough_floor,
+                      s.relief_rough_cap);
+}
 
 // [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
 // height. Ungated, the band lifts a 30 m shelf through the flat sea (#1581); it
@@ -703,11 +837,17 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
            this term, not the residual: a masked residual deletes the lowlands
            (#1578); an ungated band lifts a shelf through the sea (#1581). */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
+            /* One constant over a world that runs 0..2700 m of 30 km roughness is
+               #1580: 250 m is a dune field on a plain and invisible on a massif. */
+            float amp = s.micro_amplitude;
+            if(s.heightmap->hasRoughness()) {
+                amp *= terrainRoughScale(s.heightmap->sampleRough(p), s);
+            }
             h += terrainFbmOctaves(q, octaves,
                                    octaves + std::min(s.micro_octaves,
                                                       kMaxTerrainOctaves - octaves),
                                    s.micro_persistence, fade)
-               * s.micro_amplitude
+               * amp
                * terrainLandMask(map_h, s.relief_land_margin)
                * terrainSiteMask(p, s, t.radius);
         }
