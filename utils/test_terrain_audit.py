@@ -160,6 +160,32 @@ def test_mesh_quantum_reads_as_a_floor():
     assert abs(excess - 0.25) < 0.05, f"floor reads {excess:.3f} m, want ~0.25"
 
 
+def test_mesh_noise_decimates_the_FINER_side():
+    """cap 16 on Earth: a 5 m mesh cell against a 10 m field step. The mesh is the finer
+    probe, so it must be decimated; decimating the field (the old code's unconditional
+    cell/step) leaves the two columns at different pitches and reads curvature as a
+    quantum. An exact copy down to the common pitch must still add nothing."""
+    field = hills(2048, 10.0, 6, sigma=2.0)
+    cell, step = 5.0, 10.0
+    mesh = [np.repeat(x, 2) for x in field]        # the same ground, at a 5 m pitch
+    nz_m, nz_f = T.mesh_noise(mesh, field, cell, step)
+    assert abs(nz_m - nz_f) < 0.15 * nz_m + 1e-9, f"copy added {nz_m:.4f} vs {nz_f:.4f}"
+
+
+def test_measured_quantum_reads_the_ladder_and_its_removal():
+    """The rig's quantum must come from the dump, not from ULP(radius): a 0.5 m ladder
+    reads 0.5, and the same ground left smooth reads far below it. That difference is
+    exactly what #1567 moved, and an asserted q would have missed it."""
+    rng = np.random.default_rng(7)
+    smooth = rng.standard_normal(4000) * 120.0
+    laddered = np.round(smooth * 2.0) / 2.0        # 0.5 m steps, Earth's old q
+    assert abs(T.measured_quantum(laddered) - 0.5) < 0.02
+    # A continuous record is not zero: its floor is the gap between order statistics
+    # (~sigma/n), so compare the two sides rather than assert an absolute floor.
+    assert T.measured_quantum(smooth) < 0.2 * T.measured_quantum(laddered)
+    assert T.measured_quantum(np.array([3.0, 3.0, 3.0])) == 0.0
+
+
 def test_iid_noise_estimator():
     """The second-difference estimator must read the noise it is given, and read ~0 on
     smooth ground -- otherwise every quantum claim in the docs is invented."""

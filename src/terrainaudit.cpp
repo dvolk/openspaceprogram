@@ -208,9 +208,9 @@ int runTerrainTransect(System &sys, const std::string &spec) {
                b->name.c_str(), tp.radius, tp.surface.frequency);
         return 1;
     }
-    /* terrainHeight returns float metres, so the ground can only sit on ULP(radius)
-       steps: 0.06 m on Kerbin, 0.5 m on Earth. Bill the step the field can actually
-       take, or the analyzer reports that staircase as terrain (#1567). */
+    /* PREDICTED quantum only: #1567 removed the float(radius + relief) ladder, so this
+       is what the field USED to sit on (0.06 m Kerbin, 0.5 m Earth). The analyzer
+       measures the ladder from the dump's own distinct heights and prints both. */
     const float q = std::nextafterf((float)datum, std::numeric_limits<float>::infinity())
                   - (float)datum;
     /* Two modes, one row format. A great circle's step is hundreds of metres on a big

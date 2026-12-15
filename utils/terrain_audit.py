@@ -121,6 +121,24 @@ def read_dump(path):
     return hdr, np.array(stacked), holes, dropped, bad_cuts
 
 
+def measured_quantum(values):
+    """[m] The step the dumped heights actually TAKE: the modal gap between distinct
+    values. A genuinely varied field scatters its gaps, so the median of the smaller
+    half wins. Unlike an asserted ULP(radius), this moves when the code's storage
+    moves -- which is the signal worth having. It only sees a COMMON LATTICE, though:
+    #1567's drawn error was per-vertex scatter, which reads 7e-5 m here and 0.255 m
+    through iid_noise, so a clean row here is not proof the bake adds nothing."""
+    u = np.unique(values)
+    if len(u) < 3:
+        return 0.0
+    g = np.diff(u)
+    g = g[g > 0]
+    if not len(g):
+        return 0.0
+    lo = g[g <= np.percentile(g, 60.0)]
+    return float(np.median(lo)) if len(lo) else float(g.min())
+
+
 def band_rms(energy, nsamples):
     """[m] Convert banded periodogram energy to an rms height. Pinned by test, not by
     Parseval algebra: white noise of std 3.0 and a 10 m sine both answer right ONLY with
@@ -358,14 +376,17 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
     wl, p = spectrum([row for row in full], step_m)
     reclen = hdr["n"] * step_m     # one cut's length: nothing longer fits inside it
     nall = stack.shape[0] * stack.shape[1]   # p sums the cuts, so energy divides by all
-    # terrainHeight answers float metres: the field can only take q-sized steps, and a
-    # band rms under one step is that staircase, not ground. Earth's 240k-sample corpus
-    # is 67 distinct heights on a 0.5 m ladder (q at 6.37e6 m).
-    q = hdr.get("q", 0.0)
+    # The field's OWN quantum: the modal gap between distinct dumped heights, not an
+    # asserted ULP(radius), so it moves when the code's storage moves. Earth before
+    # #1567: 8 distinct at 0.5 m; after: 924 distinct at 0.002 m (the dump's print floor).
+    q_pred = hdr.get("q", 0.0)
+    q = measured_quantum(full)
     lev = len(np.unique(full))
     bench = "fine=" in (hdr.get("ovr") or "")
-    print(f"   float quantum q={q:.3g} m   distinct heights in this dump: {lev}"
-          f"   (q ladder: {(full.max() - full.min()) / max(q, 1e-9):.0f} steps)"
+    print(f"   quantum: measured {q:.3g} m (distinct heights {lev})"
+          f"   radius-ULP prediction {q_pred:.3g} m"
+          + ("   [ladder GONE: the dump is finer than the radius's float step]"
+             if q_pred > 0 and q < 0.25 * q_pred else "")
           + ("   [fine= is added in double: this dump is OFF the float ladder]"
              if bench else ""))
     print(f"   spectrum knee (30 dB down): {knee_db(wl, p):.0f} m"
@@ -419,8 +440,8 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
                 cap = f"  [md cap: {rng}]"
         else:
             cap = ""
-        if b < q:   # under one float step: the reading is the ladder, not the ground
-            cap += "  [under float quantum: no signal]"
+        if b < q:   # under the step this dump can represent: not ground
+            cap += "  [under the dump's quantum: no signal]"
         print(f"     {alt:>6.0f}  {lo:>8.1f}-{hi:<9.1f} {b:8.2f} m {carry_fine:10.2f} m"
               f"   {'soft' if soft else verdict(carry_fine)}{cap}")
         rows.append((alt, lo, hi, b, carry_fine))
@@ -584,17 +605,22 @@ def mesh_bands(rows, field, cell, step):
 
 
 def mesh_noise(rows, field, cell, step):
-    """(drawn, field) per-sample independent noise [m], BOTH read at the MESH's pitch.
-    A second difference is not scale-free: on real ground it reads the ground's own
-    curvature at that pitch, and curvature grows as the pitch does. Comparing a mesh
-    row at an 80 m cell against a field cut stepped at 5 m once priced 0.21 m of
-    quantum out of a floor that was really 0.04 m of the same terrain. Both windows are
+    """(drawn, field) per-sample independent noise [m], both read at the COARSER of the
+    two pitches -- the finest pitch both probes can agree on. A second difference is not
+    scale-free: on real ground it reads the ground's curvature at whatever pitch you hand
+    it, and curvature grows as the pitch does. Billing a mesh row at an 80 m cell against
+    a field cut stepped at 5 m once priced 0.21 m of quantum out of a floor that was
+    really 0.04 m of that same terrain. Whichever side is finer loses samples, so a cell
+    finer than the field step decimates the MESH, not the field. Both windows are
     CENTRED, since the M row is centred on the cut."""
-    k = max(1, int(round(cell / step)))
-    n = min([len(r) for r in rows] + [len(f) // k for f in field])
-    nz_m = math.sqrt(np.mean([iid_noise(r[(len(r) - n) // 2:][:n]) ** 2 for r in rows]))
-    nz_f = math.sqrt(np.mean([iid_noise(f[(len(f) - n * k) // 2::k][:n]) ** 2
-                              for f in field]))
+    pitch = max(cell, step)
+    msrc = [r[::max(1, int(round(pitch / cell)))] for r in rows]
+    fsrc = [f[::max(1, int(round(pitch / step)))] for f in field]
+    n = min([len(r) for r in msrc] + [len(f) for f in fsrc])
+    if n < 4:
+        return float("nan"), float("nan")
+    nz_m = math.sqrt(np.mean([iid_noise(r[(len(r) - n) // 2:][:n]) ** 2 for r in msrc]))
+    nz_f = math.sqrt(np.mean([iid_noise(f[(len(f) - n) // 2:][:n]) ** 2 for f in fsrc]))
     return nz_m, nz_f
 
 
@@ -632,14 +658,20 @@ def mesh_report(path, hdr, stack):
                   f"{part}[{a:.0f},{b:.0f})")
         print("    * = partial band: the instrument windows clip it, so the band's own "
               "share is not billed")
-        # terrainHeightFade() returns float(radius + relief), so the relief is rounded
-        # at the RADIUS's spacing before the anchor subtraction can help.
-        r = hdr.get("r", 0.0)
-        ulp = 2.0 ** (math.floor(math.log2(r)) - 23) if r > 0 else 0.0
-        ex = math.sqrt(max(0.0, nz_m ** 2 - nz_f ** 2))
-        print(f"    independent noise, both at the mesh pitch: drawn {nz_m:.3f} m, "
-              f"field {nz_f:.3f} m -> {ex:.3f} m added, vs {ulp / math.sqrt(12):.3f} m "
-              f"expected from float32 ULP {ulp:.4g} m at r={r:.0f} (#1567)")
+        # Where the drawn floor sits above the ground's own floor at the same pitch is
+        # the storage quantum (#1567) -- but the bake band-limits, so a drawn floor BELOW
+        # the field floor is normal and says nothing either way. Report the sign.
+        pitch = max(cell, step)
+        if not math.isfinite(nz_m):
+            print("    noise: no window both probes can share at a common pitch")
+        elif nz_m > nz_f:
+            print(f"    independent noise at a {pitch:g} m pitch: drawn {nz_m:.3f} m, "
+                  f"field {nz_f:.3f} m -> {math.sqrt(nz_m ** 2 - nz_f ** 2):.3f} m "
+                  f"ADDED by the bake (#1567)")
+        else:
+            print(f"    independent noise at a {pitch:g} m pitch: drawn {nz_m:.3f} m, "
+                  f"field {nz_f:.3f} m -> none added, but the bake band-limits here so "
+                  f"this row cannot detect any")
 
 
 def main():
