@@ -466,7 +466,9 @@ quarter of *Kerbin's* day): 4 poses at 25-300 m AGL, `micro 120 8 0.6` moves
 its **bands** barely move — fine 1.02-1.20x, mid 0.96-1.37x, coarse 1.01-1.07x.
 That is the honest version of "it changes the look": the silhouette and the
 shading shift, the frame does not get any shape in it. The same policy at
-md 16 reads fine 1.34-2.24x, mid **1.77-5.30x**, coarse 1.12-1.46x.
+md 16 reads fine 1.34-2.24x, mid **1.77-5.30x**, coarse 1.12-1.46x. Those figures
+predate #1567, so every denominator there already carried 0.25 m of mesh shimmer; the
+re-run below is the one to quote.
 
 Two ceilings sit in front of any Earth fix, and neither is the generator: the
 mesh's md-12 cell is **79.8 m** while the px law asks depth **22 at 10 m AGL**
@@ -475,7 +477,34 @@ body than on Kerbin — and #1573 decided whether the column drilled at all. The
 term is implemented and dialable but **unauthored** (default 0, and 10 Earth
 beds quote ground numbers that would have to be re-pinned in the same commit).
 
+**The same A/B, re-read after #1567 (2026-12-15, later).** With the mesh's 0.25 m
+shimmer gone, the three policies separate cleanly on 6 lit Earth poses at 120-250 m AGL
+(`tmp/appear/poses_earth_lit.json`, ground gradient energy, best/worst over the 6):
+
+| change | grad fine | grad mid | grad coarse |
+|---|---|---|---|
+| cap 12 → cap 16, field as shipped | −1.3% .. +7.1% | −1.3% .. +15.5% | +0.1% .. +2.4% |
+| cap 12, add `micro 120 8 0.6` | +8.2% .. +82% | +3.9% .. +166% | +0.4% .. +14% |
+| micro at cap 12 → micro at cap 16 | +12.6% .. +70% | +52% .. +270% | +16% .. +53% |
+
+So the two are multiplicative, and neither alone is the lever:
+
+- Raising the leaf cap on the shipped field buys nothing, because the shipped field has
+  nothing in the band to draw. This is the number that makes #1568 a follower ticket.
+- The micro term at the shipped cap 12 does land (+8-82% fine) but the 79.8 m cell caps
+  how much of it reaches a screen pixel.
+- Together the mid band goes up 1.5-3.7×. That is the first combination in this project
+  that puts *shape*, not just luma movement, into Earth's near field.
+
+Cost: `--terrain-depth 16` adds four subdivision levels, ~72-80 patches per level at the
+pad pose against the ~300 the shipped cap reaches, so about 2× the alive patches. The micro
+term is a per-vertex noise evaluation, the same count as the existing octaves.
+
+Whether it looks *better* is still an eye call — `micro` is unauthored (default 0) and
+authoring it re-pins 10 Earth beds. Shots: `tmp/appear/Earth_*_q12b/_q12m/_q16b/_q16m.png`.
+
 **The LOD asked how far a patch's CENTRE was, not how near its ground is (#1573).**
+
 `GeoPatch::Update` measured camera→centroid slant range, which for the root face
 under a 400 m camera is 507 km, not 400 m. Subdivision began when
 `0.5*H/tan(fov/2) * (width_m / dist_centroid) > terrain_px`, so with shipped
