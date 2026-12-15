@@ -96,6 +96,30 @@ def sun_elev(log):
     return None if last is None or last == '-' else float(last)
 
 
+DAYS = {}
+
+
+def body_day(system, body):
+    """[s] The body's ROTATION period, read from the system JSON it is being shot in.
+    The night retry steps a quarter of a day, so an authored guess is a live bug: 10800
+    for Kerbin (21555 s) walks only 135 degrees and every shot comes out at night."""
+    key = (system or 'res/systems/ksp_system.json', body)
+    if key not in DAYS:
+        day = 21600.0
+        try:
+            doc = json.load(open(os.path.join(ROOT, key[0])))
+            for b in doc.get('bodies', []):
+                if b.get('name') == body:
+                    w = b.get('rotating', {}).get('rot_ang_speed')
+                    if w:
+                        day = 2 * math.pi / w
+                    break
+        except (OSError, ValueError):
+            pass
+        DAYS[key] = day
+    return DAYS[key]
+
+
 def tree_state(log):
     """Last --terrain-log row. The rig scores a MESH, so it has to know the mesh
     actually drilled: #1573 is a window-height cliff where the LOD never
@@ -360,6 +384,9 @@ def cmd_table(ns):
                 continue
             fmt = lambda x: '-' if x is None else f"{x:.3f}"
             flag = '  NO GROUND' if min(m['gnd_a'], m['gnd_b']) < 0.05 else ''
+            clk = os.path.join(OUT, f"clock_{p['body']}_{p['name']}.json")
+            if os.path.isfile(clk) and not json.load(open(clk)).get('lit', True):
+                flag += '  NIGHT -- measures nothing'
             print(f"{p['name']:8s} {v:9s} {m['px']:6.2f} {m['rms']:6.3f} "
                   f"{m['maxd']:5.0f} "
                   f"{m['gnd_a'] * 100:7.1f} -> {m['gnd_b'] * 100:6.1f}  "
@@ -370,7 +397,8 @@ def cmd_table(ns):
     print("gnd% = share of frame that is not sky; luma = mean luma of those "
           "pixels (a fall in it can be the sky, not the ground); hzr = horizon "
           "row as a fraction of frame height. A NO GROUND row is a failed shot: "
-          "its rms means nothing.")
+          "its rms means nothing. A NIGHT row was shot on the night side, and "
+          "means nothing for the same reason (clock_*.json beside the PNG).")
     print("grad columns are variant/base ratios of BAND-PASSED |grad|: the energy "
           "after 0, 2 and 8 px blur, differenced. fine = detail sharper than ~4 "
           "screen px (the texture's scale), mid = 4-16 px, coarse = broader shape. "
@@ -443,6 +471,7 @@ def main():
         # body's day until the frame is lit, and SAY which time it settled on:
         # the pair is only reproducible if the clock is part of it.
         p['time'] = int(p.get('time', 0))
+        lit, elev = False, None
         for _ in range(4):
             for rep in range(ns.repeat):
                 name = shot_name(p, ns.variant) + (
@@ -494,10 +523,14 @@ def main():
             lit = elev >= ns.min_sun if elev is not None else bright >= ns.min_lit
             if lit or png is None:
                 break
-            p['time'] += int(p.get('day', 21600)) // 4   # a quarter of THAT day
+            p['time'] += int(p.get('day') or body_day(ns.system, p['body'])) // 4
         else:
             print(f"{name}: STILL DARK after 4 quarter-day steps at t={p['time']} "
                   f"-- this pose measures nothing")
+        # A table cannot tell a night frame from a dark foreground -- pixels cannot
+        # say it (#404) -- so the clock and the verdict ride beside the PNG (#1595).
+        with open(os.path.join(OUT, f"clock_{p['body']}_{p['name']}.json"), 'w') as f:
+            json.dump({"t": p['time'], "sun": elev, "lit": bool(lit)}, f)
     # Keep the lit clock: the next variant of this pose must shoot the same hour.
     with open(ns.poses, 'w') as f:
         json.dump(poses, f, indent=1)

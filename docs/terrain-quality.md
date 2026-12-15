@@ -1220,10 +1220,12 @@ shortest swell. At a matched slope that removes 22-27% of the fine band at 120 m
 2 km — the aliased far field — and leaves the near field alone.
 
 **The rig lesson, and it generalises past water:** an appearance claim must name the
-star's elevation *and* the camera's elevation. `--sun-place` pins the first; the
-second decides whether the effect under test can exist in the frame at all. A pair
-that is pixel-identical is not always evidence that a dial does nothing — check what
-geometry the dial needs.
+star's elevation *and* the camera's elevation. `--sun-place` only REPORTS the first —
+it does not place the star, and the lever is the clock, which the rig advances by a
+quarter of the body's rotation (read from the system JSON, since an authored guess put
+every Kerbin sea shot at night). The second decides whether the effect under test can
+exist in the frame at all. A pair that is pixel-identical is not always evidence that a
+dial does nothing — check what geometry the dial needs.
 
 **The sea's shimmer is authored data now, and it has three bands (#1585, 2026-12-15).**
 `surface.sea_glint` and `surface.sea_waves` sit beside `sea_color` in the body JSON,
@@ -1283,6 +1285,30 @@ Kerbin authors neither key, so it keeps 0.035/3.0 but gained chop and ripple —
 `--no-ocean` leaves the frame pixel-identical (0.00% of pixels), and case 149 only reads
 the atlas fact that a shell was built. So the mesh-sea path's appearance is unverified,
 now and in principle (`#1595`).
+
+**The shell does draw; the rig could not point at it (#1595, resolved same day).**
+At Kerbin — the one shipped body with a Mesh sea — `--no-ocean` moves **39-48% of the
+frame at 20 m, 100 m, 400 m and 2 km above the datum**, so #1494's "the shell disappears
+when the camera is near it" is Earth's tessellation sag, not a draw gate that also
+afflicts a 600 km body. Two rig traps made that invisible, and both are now fixed in
+`utils/terrain_look.py`:
+
+* `--free-cam-llh LON LAT CLEAR` measures CLEAR above the **terrain**, so every coast
+  pose the `sites` command offers (samples a few metres off the datum) parks the camera
+  *inside* the water with the shell behind it: `--no-ocean` then reads 0.00% and the
+  path looks dead. A shell pose needs `clear = target_asl − bed_asl`, with `bed_asl`
+  from the transect. Kerbin's deep water — −1049 m at lon 85.14, lat 0, found by
+  `--terrain-transect Kerbin,4000000,8000` — is at a longitude no transect pick offered.
+* The night retry stepped a quarter of the pose's authored `day`; an authored 10800
+  against Kerbin's real 21555 s rotation spanned 135°, so every Kerbin sea frame came
+  back at sun −35.9°…−5.9° and was **still scored**. The period is now read from the
+  system JSON, and a pose that stays dark prints `NIGHT -- measures nothing` in the
+  table instead of a plausible-looking row (`clock_*.json` beside each PNG).
+
+Measured once the pose was lit (sun +35.5°, Kerbin, 20/100/400 m above the datum), the
+three bands moved the shell's shipped look too, which the commit only claimed for Earth:
+fine band **×1.66 at all three heights**, mid ×1.47 / ×1.38 / ×1.08, ground luma
+162.2 → 162.3. Kerbin's sea gained texture; nobody had to look, because no bed scores it.
 
 **Where the wave phase itself runs out of precision.** `bodyPos0` is float32 absolute
 body metres, so on Earth its ULP is 0.5 m: `waveRipple`'s `k = 1.1` quantizes its phase
