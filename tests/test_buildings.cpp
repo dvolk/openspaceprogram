@@ -3051,10 +3051,11 @@ int main(int argc, char **argv) {
             const float amp_keep = terrain_micro_amplitude;
             const float mar_keep = terrain_relief_site_margin;
             const int landed_keep = terrain_micro_landed;
-            /* Grade at what SHIPS, not a dialled 45 m: the band and its exemption are
-               both authored now, so retuning either has to redden this, not stay green
-               against a number the game never loads. */
+            /* Grade at what SHIPS, not a dialled 45 m. This pins the DATA: deleting
+               the band takes the strip bill to 24/80 and the margin to 63/80, but
+               retuning either stays green -- the site core is wider than a runway. */
             terrain_micro_amplitude = -1.0f;
+            terrain_micro_landed = 0;
             terrain_relief_site_margin = -1.0f;
             {
                 System band;

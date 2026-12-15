@@ -818,6 +818,13 @@ inline float terrainRoughScale(float rough, const Surface &s) {
                       s.relief_rough_cap);
 }
 
+// [m] Ceiling of the near-field band at a point: the land standing above the datum.
+// A Flat sea CLAMPS the field at sea_level, so an uncapped band bathtubs low land
+// (Los Angeles, 19 m on the map, filled with sea at 400 m). Sea-mode-agnostic (#1581).
+inline float terrainMicroAmp(const Surface &s, float map_h) {
+    return std::min(s.micro_amplitude, std::max(0.0f, map_h - s.sea_level));
+}
+
 // [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
 // height. Ungated, the band lifts a 30 m shelf through the flat sea (#1581); it
 // cannot ride the residual, whose height IS the lowlands (#1578).
@@ -875,23 +882,22 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
            this term, not the residual: a masked residual deletes the lowlands
            (#1578); an ungated band lifts a shelf through the sea (#1581). */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
-            /* One constant over a world that runs 0..2700 m of 30 km roughness is
-               #1580: 250 m is a dune field on a plain and invisible on a massif. */
-            float amp = s.micro_amplitude;
-            if(s.heightmap->hasRoughness()) {
-                amp *= terrainRoughScale(s.heightmap->sampleRough(p), s);
+            float amp = terrainMicroAmp(s, map_h);
+            if(amp > 0.0f) {   // ~70% of a wide Earth slice sits AT the datum
+                /* One constant over a world that runs 0..2700 m of 30 km roughness is
+                   #1580: 250 m is a dune field on a plain and invisible on a massif. */
+                if(s.heightmap->hasRoughness()) {
+                    amp *= terrainRoughScale(s.heightmap->sampleRough(p), s);
+                }
+                amp *= terrainLandMask(map_h, s.relief_land_margin)
+                     * terrainSiteMask(p, s, t.radius);
+                if(amp > 0.0f) {
+                    h += terrainFbmOctaves(q, octaves,
+                                           octaves + std::min(s.micro_octaves,
+                                                              kMaxTerrainOctaves - octaves),
+                                           s.micro_persistence, fade) * amp;
+                }
             }
-            /* Base level: a trough may not reach the sea. A Flat-sea body clamps the
-               field AT sea_level, so where the land stands lower than the band is tall
-               its troughs bake as bathtub flats; under the sea it domes the floor. */
-            amp = std::min(amp, std::max(0.0f, map_h - s.sea_level));
-            h += terrainFbmOctaves(q, octaves,
-                                   octaves + std::min(s.micro_octaves,
-                                                      kMaxTerrainOctaves - octaves),
-                                   s.micro_persistence, fade)
-               * amp
-               * terrainLandMask(map_h, s.relief_land_margin)
-               * terrainSiteMask(p, s, t.radius);
         }
         return h;
     }

@@ -22,7 +22,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --no-paint --terrain-transect "NAME[,CIRCLES][,SAMPLES]"` | the height signal along great circles: what a world carries at all | the metre scale on a big body — a 16384-sample circle steps ~230 m on Kerbin, so the sub-460 m bands dash |
 | `--terrain-transect "NAME,len=SPAN,step=STEP,sites=N"` | the same field along short fine cuts at fixed sites: what a pilot's eye reads | the whole-body picture (a 20 km cut cannot hold a 100 km wavelength) |
 | `--terrain-transect "NAME,…,mesh=D,meshpatch=N"` | the **drawn** surface: N baked patches laid along the cut, read from `buildGridGeom`, so the mesh's spacing, its band-limit and the anchor-relative float it stores are all in it. The reader bills drawn against field over the same ground | anything the tree decides at runtime — it is not a walk of the live quadtree, so it cannot see where the builder stopped (#1568), and one patch (49 samples) leaks so badly a band-limited copy reads 2.9× (#1567) |
-| `--terrain-transect "NAME,…,at=SITE;SITE"` | puts a cut through **named** `world_buildings` places rather than only the fixed golden-angle list, which is blind to low coastal land — the land where a near-field band runs into base level. A mapped dump also carries the map's own height per sample, so the reader can bill `land pinned AT the datum` and `sea floor pushed through it` (#1566) | the two bills read 0 on the fixed 16 cuts even with the band's base-level cap **removed**; aimed at three airfields the same removal reads 11 of 1280 land samples pinned and the slice's flat-sea share moving 54.5% → 54.9%. An aim is part of the measurement |
+| `--terrain-transect "NAME,…,at=SITE;SITE"` | puts a cut through **named** `world_buildings` places rather than only the fixed golden-angle list, which is blind to low coastal land — the land where a near-field band runs into base level. A mapped dump also carries the map's own height per sample, in metres above the datum the header prints as `sea_m=`, so the reader bills land / pinned / sea / domed / at-datum separately (#1566) | the two bills read 0 on the fixed 16 cuts even with the band's base-level cap **removed**; aimed at three airfields the same removal reads 11 of 1280 land samples pinned and the slice's flat-sea share moving 54.5% → 54.9%. An aim is part of the measurement |
 | `utils/terrain_audit.py DUMP...` | the reading of a **transect** dump: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts. It does not parse `--terrain-audit` rows — read those with grep/awk |
 | `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
@@ -60,7 +60,12 @@ override is refused, not `atoi`'d: `oct=12abc` used to apply 12 while the header
 claimed otherwise. Note `det=` (detail_amplitude) is read only in the heightmap
 branch — on a procedural body it is a no-op, and a dump proves it (byte-identical
 rows with `det=800` on Mun). `fine=` is bench-only: it prices a fine octave
-range the generator does not have yet (#1566).
+range the generator does not have yet (#1566). It adds its own term OUTSIDE
+`terrainRelief()`, so it carries neither the site exemption nor the base-level cap:
+the same cuts that read clean for what ships bill `fine=400` at 57 of 871 land samples
+pinned at the datum and 812 of 1689 sea-floor samples domed up through the water. Any
+`fine=` sweep in this file priced a field the generator cannot currently produce, and
+its numbers should be read as a question, not a cost.
 
 ```
 SDL_VIDEODRIVER=offscreen ./osp --no-paint --terrain-transect "Kerbin,len=20000,step=0.5,sites=6" > tmp/taudit/span_Kerbin.txt
@@ -1046,20 +1051,22 @@ near-field relief reads as the Himalaya or as over-relief is still a PNG pair.
 
 Earth now ships `micro_amplitude 400`, `micro_octaves 6`, `relief_rough_ref 300`,
 `relief_site_margin 3000` (all four `solar_system*.json`, from
-`utils/make_solar_system.py`). The loader says what it applied, every load:
+`utils/make_solar_system.py`). The loader prints what it applied, every boot:
 
 ```
-[terrain] Earth: near-field band scaled by the map's own roughness: full at 300 m, floored at 0.00x, capped at 1.00x (...)
+[terrain] Earth: near-field band scaled by the map's own roughness: full at 300 m, floored at 0.00x, capped at 1.00x (field 2700x1350 uint16 = 7.3 MB in 75 ms; land roughness p50=169 p90=928 max=7537 m, all texels p50=392 -- pick REF against those, #1580)
 [terrain] Earth: near-field band flat within 3000 m of 34 authored sites (#1579)
-[terrain] Earth: near-field relief +400 m over octaves 9..15, pers 0.60
+[terrain] Earth: near-field relief +400 m over octaves 9..14, pers 0.60, rough ref 300 m
 ```
 
-Octave `i` carries wavelength `r / (frequency * 2^(i+1))` (#1580), so 9..15 is 6.2 km
-down to 0.39 km: entirely inside the gap the 14.8 km texels leave, and above the
-cap-12 mesh's 160 m Nyquist, so every bit of it is drawable. The extra pair of octaves
-the earlier sweeps used (`8`, reaching 0.2 km) bought nothing and cost 5%: at the 6 lit
-poses `6` against `8` moved fine/mid within 1% (alps mid 3.081 vs 3.064) and the Tibet
-cost pose read 2.53 s against 2.68 s.
+Octave `i` carries wavelength `r / (frequency * 2^(i+1))` (#1580), so the term runs
+indices 9..14 -- 6.2 km down to 195 m. The loader names the last index that RUNS; it
+used to print the half-open end, an index the generator never reaches. That range sits
+inside the gap the 14.8 km texels leave. The margin against the cap-12 mesh's 160 m
+Nyquist is 1.22x, so the finest octave is only just drawable: going finer (8 octaves,
+97 m) was below the mesh and bought nothing -- at the 6 lit poses 6 against 8 moved
+fine/mid within 1% (alps mid 3.081 vs 3.064) and the Tibet cost pose read 2.53 s
+against 2.68 s.
 
 Field, `--terrain-transect "Earth,len=5000,step=10,sites=16"` + `utils/terrain_audit.py`:
 
@@ -1083,9 +1090,9 @@ Pixels — the 6 lit Earth poses, 800x450, grad ratios against the same pose bef
 
 Schiphol's 1.7% is the roughness key doing its job: that texel's own peak-to-peak is
 0 m, so the prefactor there is 0 and the airfield's ground stays the shipped plane.
-Measured off the file, Earth's 20 airfield texels run 0 m (Schiphol) to 1578 m (Los
-Angeles) of ±2-texel roughness; land percentiles are p10 44, p50 188, p90 960,
-p99 2441 m, against the authored REF of 300.
+The prefactor's spread is printed on every boot (land p50 169 m, p90 928 m, max 7537 m
+of ±2-texel roughness), which is where the REF of 300 was placed. Earth's 20 airfield
+texels run 0 m (Schiphol) to 1578 m (Los Angeles) of the same measure.
 
 **The band needed a base level, and a number did not show it.** At 400 m with no base
 law, Los Angeles fills with sea: its texel stands 19 m ASL while its roughness field
@@ -1109,10 +1116,20 @@ real one.
 400 steps, offscreen, median of 3 whole-run wall): 2.02 s before, 2.54 s now, +25%.
 Patches and colliders are untouched (230/24) — the band moves heights, not the tree.
 
-**What holds it.** `tests/test_buildings.cpp` grades Earth's 20 strips at the AUTHORED
-band and margin instead of a dialled 45 m: steps 0.21..1.25 m against the 4 m budget,
-plus `CHECK`s that the authored amplitude and margin are non-zero, so the pin cannot go
-inert by deleting the data. No e2e bed measures this change: every flight case flies
+**What holds it.** `terrainMicroAmp()` is pinned directly in `tests/test_terrain.cpp`:
+tall land gets the band whole, an 19 m texel gets 19 m, the datum and below get nothing,
+and the ceiling is measured from the datum, not from zero; a field case over an 18 m
+map checks the ground stands 5..40 m, which the clamp alone would fail (it pins at 0)
+and the uncapped band would fail (it reaches ~78 m). `tests/test_buildings.cpp` grades
+Earth's 20 strips at the AUTHORED band and margin instead of a dialled 45 m: deck steps
+0.21..1.25 m against the 4 m budget, ground 0.12..1.17 m, plus `CHECK`s that the
+authored amplitude and margin are non-zero. That last pair is the load-bearing part:
+the site core is 1300 m, wider than a 2000 m runway's farthest corner, so the deck sits
+at mask 0 either way and its step count is bit-identical for micro 0, 400 or 2000.
+`utils/terrain_strips.py` prices the same rule across all 20 airfields: 43 of 80 surveyed
+headings past the 4 m budget as shipped, 24 with the band deleted, 63 with the exemption
+deleted. No
+e2e bed measures this change: every flight case flies
 `e2e/fixtures/world/res/systems/solar_system*.json`, which carries no `micro_*` keys.
 The analyzer dump and the strip pin are the bed.
 
@@ -1127,11 +1144,15 @@ The analyzer dump and the strip pin are the bed.
 
 the cap removed reads 11 of 1280 land samples pinned at the datum and the slice's flat-sea
 share 54.9%, against 0 pinned and 54.5% with it. So `--terrain-transect` takes
-`at=SITE;SITE` (a cut start at an authored `world_buildings` id, refused loudly if a bare
-word follows -- a comma-separated list is eaten by the spec's own commas, and half an
-applied ask is what the header exists to prevent), a mapped dump carries
-`[ttrn] H circle i map_m` rows, and `utils/terrain_audit.py` bills pin and dome from them
-through `base_level()`, pinned by two new cases in `utils/test_terrain_audit.py`.
+`at=SITE;SITE` (a cut start at an authored `world_buildings` id; ids inside `at=` are
+`;`-separated because a comma list is eaten by the spec's own commas, and the header's
+`circles=` counts what was cut, not what was asked), a mapped dump carries
+`[ttrn] H circle i map_m` rows -- the map alone, no bands and no sea clamp, in metres
+above the datum the header now prints as `sea_m=` -- and `utils/terrain_audit.py` bills
+pin, dome, at-datum and unknown through `base_level()`, pinned by three cases in
+`utils/test_terrain_audit.py`. The bill is only as good as its aim: the analyzer's fixed
+cuts and a `--ground-line` that stops short of the datum both read clean while the
+ground reads as a sea to the player.
 
 ### Earth's sea: two thirds of the planet is one colour (#1584, 2026-12-15)
 

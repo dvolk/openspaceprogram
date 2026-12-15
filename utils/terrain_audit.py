@@ -39,7 +39,8 @@ HDR = re.compile(r'\[ttrn\] v1 body="(?P<name>[^"]+)" r=(?P<r>[-\d.e+]+) md=(?P<
                  r'cell_ang=(?P<ca>[-\d.e+]+) cell_m=(?P<cm>[-\d.e+]+) '
                  r'fade_md=(?P<fade>[-\d.e+]+) oct=(?P<oct>\d+) freq=(?P<freq>[-\d.e+]+) '
                  r'amp=(?P<amp>[-\d.e+]+) pers=(?P<pers>[-\d.e+]+) '
-                 r'sea=(?P<sea>[01])(?: mode=(?P<mode>arc|span))? '
+                 r'sea=(?P<sea>[01]) sea_m=(?P<sea_m>[-\d.e+]+) '
+                 r'(?:mode=(?P<mode>arc|span))? '
                  r'circles=(?P<nc>\d+) n=(?P<n>\d+) '
                  r'dtheta=(?P<dt>[-\d.e+]+) step_m=(?P<sm>[-\d.e+]+) '
                  r'(?:wrapped=(?P<wrapped>[01]) )?(?:q=(?P<q>[-\d.e+]+) )?'
@@ -76,6 +77,7 @@ def read_dump(path):
                 if not m:
                     continue
                 hdr = {"name": m.group("name"), "sea": int(m.group("sea")),
+                       "sea_m": float(m.group("sea_m") or 0.0),
                        "mode": m.group("mode") or "arc", "ovr": m.group("ovr") or ""}
                 for k in ("r", "md", "ca", "cm", "fade", "oct", "freq", "amp", "pers",
                           "nc", "n", "dt", "sm", "q"):
@@ -128,7 +130,9 @@ def read_dump(path):
             continue
         if not good.all():
             idx = np.arange(n)
-            for j in range(cols):
+            # Bridge the height columns only: interpolating the map column would invent
+            # a base level where the dump has no sample.
+            for j in range(mcol):
                 arr[:, j] = np.interp(idx, idx[good], arr[good, j])
         stacked.append(arr)
     return hdr, np.array(stacked), holes, dropped, bad_cuts
@@ -153,15 +157,22 @@ def measured_quantum(values):
 
 
 def base_level(full, mapcol):
-    """(land samples, land PINNED at the datum, sea floor pushed through it). A Flat-sea
-    body clamps relief AT sea_level, so a near-field band taller than the local land
-    stands bakes as bathtub flats, and one under the sea domes the floor up through it.
-    Neither is visible in an S row -- datum is datum -- which is why the dump carries the
-    map's own height. Both are 0 for a band capped by base level."""
+    """(land, land PINNED at the datum, sea, sea floor PUSHED through it, unknown). A
+    Flat-sea body clamps relief AT sea_level, so a near-field band taller than the local
+    land stands bakes as bathtub flats, and one under the sea domes the floor up through
+    it. Neither is visible in an S row -- datum is datum -- which is why the dump carries
+    the map's own height. Both are 0 for a band capped by base level. The land/sea split
+    is the MAP's, not the field's: the map sits exactly at the datum where its own floor
+    is, and a bridged sample has no map value at all, so land + sea misses samples and
+    `unknown` says how many. Folding them into land is how this row ends up contradicting
+    the flat-sea share printed above it."""
     land = mapcol > 0.0
+    sea = mapcol < 0.0
     return (int(np.count_nonzero(land)),
             int(np.count_nonzero(land & (full <= 1e-3))),
-            int(np.count_nonzero((mapcol < 0.0) & (full >= 1.0))))
+            int(np.count_nonzero(sea)),
+            int(np.count_nonzero(sea & (full >= 1.0))),
+            int(np.count_nonzero(~np.isfinite(mapcol))))
 
 
 def band_rms(energy, nsamples):
@@ -486,10 +497,13 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
 
     mcol = 1 + len(hdr["depths"])
     if stack.shape[2] > mcol:
-        land, pinned, domed = base_level(full, stack[:, :, mcol])
-        print(f"   base level: land pinned AT the datum {pinned} of {land} "
-              f"({100.0 * pinned / max(1, land):.2f}%)   sea floor pushed through it "
-              f"{domed}")
+        land, pinned, sea, domed, unk = base_level(full, stack[:, :, mcol])
+        print(f"   base level (datum {hdr['sea_m']:.4g}): land {land}, of it pinned AT "
+              f"the datum {pinned} ({100.0 * pinned / max(1, land):.2f}%)   map below the "
+              f"datum {sea}, of it standing above it {domed}   map exactly at the datum "
+              f"{full.size - land - sea - unk}")
+        if unk:
+            print("     the bridged samples have no map value: billed in neither column")
 
     print("   by patch depth:   cell [m] (real, --terrain-mesh)   loss vs full    share it can carry")
     for j, d in enumerate(hdr["depths"]):

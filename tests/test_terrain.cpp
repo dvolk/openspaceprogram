@@ -798,6 +798,57 @@ int main() {
               "site mask: a margin with no sites exempts nothing");
     }
 
+    // 11g. The near-field band's ceiling is how far the map stands above the datum
+    //      (#1566). Uncapped, a 400 m band over an 18 m texel puts most of the ground
+    //      under the sea, and a Flat sea clamps that into a bathtub.
+    {
+        Surface s;
+        s.micro_amplitude = 400.0f;
+        check(terrainMicroAmp(s, 3000.0f) == 400.0f,
+              "base level: tall land gets the band whole");
+        check(terrainMicroAmp(s, 19.0f) == 19.0f,
+              "base level: low land gets its own height, not the band's");
+        check(terrainMicroAmp(s, 0.0f) == 0.0f,
+              "base level: at the datum there is no land, and no shelf to lift (#1581)");
+        check(terrainMicroAmp(s, -4000.0f) == 0.0f,
+              "base level: no band under the sea floor");
+        s.sea_level = 800.0f;
+        check(terrainMicroAmp(s, 900.0f) == 100.0f,
+              "base level: measured from the datum, not from zero");
+
+        TerrainParams t = kerbin();
+        t.radius = 6000.0e3f;
+        auto hm = std::make_shared<Heightmap>();
+        hm->w = 16;
+        hm->h = 8;
+        hm->m.assign((size_t)hm->w * hm->h, 18);   // a 80 km texel standing 18 m
+        hm->recomputeRange();
+        hm->buildRoughness();                      // a plain: rough 0 -> the floor applies
+        t.surface.heightmap = hm;
+        t.surface.has_sea = true;
+        t.surface.ocean_mode = OceanMode::Flat;
+        t.surface.detail_amplitude = 0.0f;
+        t.surface.octaves = 9;
+        t.surface.micro_amplitude = 400.0f;
+        t.surface.micro_octaves = 6;
+        t.surface.relief_rough_ref = 300.0f;
+        float lo = 1e30f, hi = -1e30f;
+        for(int i = 0; i < 400; i++) {
+            const double z = 1.0 - 2.0 * (i + 0.5) / 400.0;
+            const double r = std::sqrt(std::max(0.0, 1.0 - z * z));
+            const double phi = i * 2.39996323;     // golden angle, so no lon/lat fold
+            const glm::vec3 p((float)(r * std::cos(phi)), (float)z,
+                              (float)(r * std::sin(phi)));
+            const float h = terrainHeight(p, t) - t.seaLevelRadius();
+            lo = std::min(lo, h);
+            hi = std::max(hi, h);
+        }
+        // Uncapped, the floor sits AT the datum (the clamp, not the law) and the ceiling
+        // near 78 m. Capped, an 18 m texel holds 15..21 m: relief it can keep.
+        check(lo > 5.0f && hi < 40.0f,
+              "base level: field floor and ceiling come from the land, not the band");
+    }
+
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
     //     carries the body's spin, so subtracting only its translation measures
     //     distance to a phantom camera rotated away by the spin (up to 2*|p|).

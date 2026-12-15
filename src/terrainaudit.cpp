@@ -69,9 +69,10 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
     for(size_t k = 1; k < part.size(); k++) {
         const size_t eq = part[k].find('=');
         if(eq == std::string::npos) {
-            /* Only NAME,CIRCLES,SAMPLES are positional, so a bare word here is a typo --
-               like a comma-separated at= list, which the spec's own commas eat. Half an
-               applied ask with the header claiming all of it is what this bench refuses. */
+            if(k <= 2) { continue; }   // NAME,CIRCLES,SAMPLES are positional
+            /* A bare word past those two is a typo -- like a comma-separated at= list,
+               which the spec's own commas eat. Half an applied ask with the header
+               claiming all of it is what this bench refuses. */
             printf("[ttrn] not an override: '%s' -- expected key=value, and a cut list "
                    "inside at= is ';'-separated\n", part[k].c_str());
             bad = true;
@@ -79,24 +80,33 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
         }
         const std::string key = part[k].substr(0, eq), val = part[k].substr(eq + 1);
         if(key == "at") {
-            const size_t was = o.at.size();
+            size_t asked = 0;
+            std::string applied;
             for(size_t from = 0;;) {
                 const size_t sc = val.find(';', from);
                 const std::string id = val.substr(from,
                                         sc == std::string::npos ? sc : sc - from);
-                if(!id.empty()) { o.at.push_back(id); }
+                if(!id.empty()) {
+                    asked++;
+                    if(std::find(o.at.begin(), o.at.end(), id) == o.at.end()) {
+                        o.at.push_back(id);
+                        if(!applied.empty()) { applied += ";"; }
+                        applied += id;
+                    }
+                }
                 if(sc == std::string::npos) { break; }
                 from = sc + 1;
             }
-            if(o.at.size() == was) {
+            if(!asked) {
                 printf("[ttrn] bad override '%s': name a world_buildings id\n",
                        part[k].c_str());
                 bad = true;
                 continue;
             }
+            if(applied.empty()) { continue; }   // every id here is already in the list
             o.any = true;
             if(!o.label.empty()) { o.label += ","; }
-            o.label += "at=" + val;
+            o.label += "at=" + applied;   // what was applied, not what was typed
             continue;
         }
         /* Reject a value with trailing junk: atoi("12abc")=12 would report a policy in
@@ -332,13 +342,14 @@ int runTerrainTransect(System &sys, const std::string &spec) {
     for(int d = md; d >= 1 && nd < 5; d -= 2) { depths[nd++] = d; }
     assert(nd > 0);
     printf("[ttrn] v1 body=\"%s\" r=%.0f md=%d cell_ang=%.4e cell_m=%.4g fade_md=%.2f "
-           "oct=%d freq=%.3f amp=%.0f pers=%.3f sea=%d mode=%s circles=%d n=%d "
-           "dtheta=%.4e step_m=%.4g wrapped=%d q=%.4g depths=",
+           "oct=%d freq=%.3f amp=%.0f pers=%.3f sea=%d sea_m=%.4g mode=%s circles=%d "
+           "n=%d dtheta=%.4e step_m=%.4g wrapped=%d q=%.4g depths=",
            b->name.c_str(), tp.radius, md, cell_ang, cell_ang * tp.radius, fade_md,
            tp.surface.octaves, tp.surface.frequency, (double)tp.surface.amplitude,
            tp.surface.persistence,
            (tp.surface.has_sea && tp.surface.ocean_mode == OceanMode::Flat),
-           span ? "span" : "arc", circles, nsamp, dtheta, dtheta * tp.radius,
+           (double)tp.surface.sea_level,
+           span ? "span" : "arc", (int)cuts.size(), nsamp, dtheta, dtheta * tp.radius,
            (int)wrapped, (double)q);
     for(int k = 0; k < nd; k++) { printf("%d%s", depths[k], k + 1 < nd ? "," : ""); }
     printf(" ovr=\"%s\"\n", ovr.label.c_str());
@@ -390,10 +401,11 @@ int runTerrainTransect(System &sys, const std::string &spec) {
             }
             printf("\n");
             if(tp.surface.heightmap) {
-                /* The map before every band and before the flat-sea clamp: the only way
-                   a reader can tell real sea from land a band pushed down to the datum. */
+                /* The map before every band, on the SAME datum as the S rows: the only
+                   way a reader can tell real sea from land a band pushed down to it. */
                 printf("[ttrn] H %d %d %.6g\n", c, i,
-                       (double)tp.surface.heightmap->sample(d));
+                       (double)tp.surface.heightmap->sample(d)
+                       - (double)tp.surface.sea_level);
             }
         }
     }

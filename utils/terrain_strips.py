@@ -8,8 +8,11 @@ prices what a change LOOKS like, this prices whether the shipped airfields still
 load under it.
 
 Reddened by: any mutation that raises near-field relief off an authored site. As a
-worked baseline, --terrain-micro 400 takes Earth from 21/80 surveyed headings over
-budget to 72/80; adding --terrain-relief-site 3000 (#1579) brings it to 61/80.
+worked baseline at what ships (band 400 m scaled by the map's roughness, capped at base
+level, site margin 3000): shipped 43/80 surveyed headings past budget; delete the band
+(--terrain-micro 0) and it is 24/80, delete the exemption (--terrain-relief-site 0) and
+it is 63/80. Retuning the band's amplitude does NOT redden it: the site core is 1300 m,
+wider than a 2000 m runway's farthest corner, so the whole deck sits at mask 0.
 
 Tolerance: BUDGET defaults to 4.00 m, the same deck-step figure make test enforces
 against a runway footprint (tests/test_buildings.cpp, #1496). It is NOT the same

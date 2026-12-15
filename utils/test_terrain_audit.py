@@ -205,17 +205,24 @@ def test_base_level_reads_pin_and_dome():
     full = np.array([[0.0, 0.0, 5.0, 120.0]])
     mp = np.array([[50.0, 5.0, -10.0, 200.0]])
     got = T.base_level(full, mp)
-    assert got == (3, 2, 1), f"want (3 land, 2 pinned, 1 domed), got {got}"
+    want = (3, 2, 1, 1, 0)      # land, pinned, sea, domed, unknown
+    assert got == want, f"want {want}, got {got}"
     # A band capped at base level reads no pin and no dome.
-    assert T.base_level(np.array([[50.0, 5.0, 0.0, 200.0]]), mp) == (3, 0, 0)
+    assert T.base_level(np.array([[50.0, 5.0, 0.0, 200.0]]), mp) == (3, 0, 1, 0, 0)
+    # A sample the map leaves AT its floor, and a missing one, are neither land nor sea:
+    # they cannot silently inflate the land count. unknown bills only the missing one;
+    # the caller's "exactly at the datum" is what is left over.
+    mp2 = np.array([[0.0, 40.0, np.nan]])
+    assert T.base_level(np.array([[5.0, 30.0, 20.0]]), mp2) == (1, 0, 0, 0, 1)
 
 
 def test_dump_wires_the_map_column():
     import os
     import tempfile
     hdr = ('[ttrn] v1 body="Test" r=600000 md=12 cell_ang=1.2 cell_m=79.78 '
-           'fade_md=14.29 oct=6 freq=0.002 amp=5000 pers=0.5 sea=1 mode=span '
-           'circles=1 n=4 dtheta=1.3e-05 step_m=8.0 wrapped=0 q=0.06 depths=10,8\n')
+           'fade_md=14.29 oct=6 freq=0.002 amp=5000 pers=0.5 sea=1 sea_m=-2.9e-05 '
+           'mode=span circles=1 n=4 dtheta=1.3e-05 step_m=8.0 wrapped=0 q=0.06 '
+           'depths=10,8\n')
     s = ["[ttrn] S circle i asl_full asl@depth...\n",
          "[ttrn] H circle i map_m  (the map alone: no bands, no sea clamp)\n"]
     rows = [(0.0, 0.0, 50.0), (0.0, 0.0, 5.0), (5.0, 4.0, -10.0), (120.0, 110.0, 200.0)]
@@ -230,7 +237,27 @@ def test_dump_wires_the_map_column():
     assert h is not None and stack is not None, "dump refused"
     assert dropped == 0 and holes == 0 and bad == 0, (dropped, holes, bad)
     assert stack.shape == (1, 4, 4), f"3 sample cols + the map: got {stack.shape}"
-    assert T.base_level(stack[:, :, 0], stack[:, :, 3]) == (3, 2, 1)
+    land, pinned, sea, domed, unk = T.base_level(stack[:, :, 0], stack[:, :, 3])
+    assert (land, pinned, sea, domed, unk) == (3, 2, 1, 1, 0)
+    # A sample the boot log spliced, so no H row: the spectrum may bridge it, the base
+    # level bill may not. Interpolating the map column would invent a coastline.
+    s2 = list(s) + ["[ttrn] S 0 2 6.0 5.0 5.0\n"]      # replaces i2's H row with none
+    rows2 = [(0.0, 0.0, 50.0), (0.0, 0.0, 5.0), (6.0, 5.0, None), (120.0, 110.0, 200.0)]
+    s2 = ["[ttrn] S circle i asl_full asl@depth...\n",
+          "[ttrn] H circle i map_m  (the map alone: no bands, no sea clamp)\n"]
+    for i, (f, d, mv) in enumerate(rows2):
+        s2.append(f"[ttrn] S 0 {i} {f} {d} {d}\n")
+        if mv is not None:
+            s2.append(f"[ttrn] H 0 {i} {mv}\n")
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "d.txt")
+        with open(p, "w") as fh:
+            fh.write(hdr + "".join(s2))
+        h2, st2, holes2, dropped2, bad2 = T.read_dump(p)
+    assert h2 is not None and st2 is not None, "dump with a missing H row refused"
+    assert not np.isfinite(st2[0, 2, 3]), "the map column got bridged"
+    assert T.base_level(st2[:, :, 0], st2[:, :, 3])[4] == 1, "the gap is not billed"
+    assert T.base_level(st2[:, :, 0], st2[:, :, 3])[:4] == (3, 2, 0, 0)
 
 
 if __name__ == "__main__":

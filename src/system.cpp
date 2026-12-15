@@ -1357,9 +1357,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            " (kMaxTerrainOctaves bounds the store)");
             }
             if(s.micro_amplitude > 0.0f) {
+                /* Name the last octave that RUNS: the term is [octaves,
+                   octaves + micro_octaves), so a half-open print names a term index the
+                   generator never reaches (#1566). */
                 printf("[terrain] %s: near-field relief +%.0f m over octaves %d..%d, "
-                       "pers %.2f\n", body->name.c_str(), s.micro_amplitude,
-                       s.octaves, s.octaves + s.micro_octaves, s.micro_persistence);
+                       "pers %.2f, rough ref %.0f m\n", body->name.c_str(),
+                       s.micro_amplitude, s.octaves,
+                       s.octaves + s.micro_octaves - 1, s.micro_persistence,
+                       s.relief_rough_ref);
             }
             s.bands = boolLeaf(sv, "bands", body->name, "surface", false);
             /* A banded world has no radiating skin, so a lag there has nothing to slow --
