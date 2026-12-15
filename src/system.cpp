@@ -206,6 +206,7 @@ static const char *const kBodyKeys[]
         "has_sea", "orbits", "surface", "inertial", "rotating" };
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
+        "micro_amplitude", "micro_octaves", "micro_persistence",
         "heightmap", "palette", "sea_level", "sea_color", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
@@ -1100,6 +1101,41 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             s.detail_amplitude = numLeaf(sv, "detail_amplitude", body->name, "surface",
                                          s.detail_amplitude);
+            s.micro_amplitude = (float)numLeaf(sv, "micro_amplitude", body->name,
+                                               "surface", s.micro_amplitude);
+            s.micro_octaves = (int)numLeaf(sv, "micro_octaves", body->name, "surface",
+                                           (double)s.micro_octaves);
+            s.micro_persistence = (float)numLeaf(sv, "micro_persistence", body->name,
+                                                 "surface", s.micro_persistence);
+            /* --terrain-micro prices MAPPED bodies, so it lands only where there is
+               a texel floor: the Sun has a surface block, and reaching it would be
+               the refusal below on the CLI's own account. */
+            if(terrain_micro_amplitude >= 0.0f && s.heightmap) {
+                s.micro_amplitude = terrain_micro_amplitude;
+                if(terrain_micro_octaves > 0) { s.micro_octaves = terrain_micro_octaves; }
+                if(terrain_micro_persistence > 0.0f) {
+                    s.micro_persistence = terrain_micro_persistence;
+                }
+            }
+            /* micro_* is read only in terrainRelief's heightmap branch, so on a
+               procedural body it is an unobservable knob -- the silence #195 billed
+               for detail_amplitude. */
+            if(s.micro_amplitude > 0.0f && !s.heightmap) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.micro_amplitude\" needs a"
+                                           " \"heightmap\" -- a procedural body has"
+                                           " no texel floor for it to lift off (#1566)");
+            }
+            if(s.micro_amplitude > 0.0f && (s.micro_octaves < 1 || s.micro_octaves > 8)) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.micro_octaves\" must be 1..8"
+                                           " (kMaxTerrainOctaves bounds the store)");
+            }
+            if(s.micro_amplitude > 0.0f) {
+                printf("[terrain] %s: near-field relief +%.0f m over octaves %d..%d, "
+                       "pers %.2f\n", body->name.c_str(), s.micro_amplitude,
+                       s.octaves, s.octaves + s.micro_octaves, s.micro_persistence);
+            }
             s.bands = boolLeaf(sv, "bands", body->name, "surface", false);
             /* A banded world has no radiating skin, so a lag there has nothing to slow --
                and the map WOULD honour it silently (surfmap.h lets a banded world paint a

@@ -1516,6 +1516,17 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "read is texture rather than shape")
         ->check(CLI::Range(0.0, 1.0));
 
+    app.add_option("--terrain-micro", args.terrain_micro,
+                   "Debug: AMP [NOCT] [PERS] -- author a MAPPED body's near-field "
+                   "relief at load instead of in JSON. A heightmap is a coarse "
+                   "sample (Earth's 2700x1350 is 15 km texels, interpolated), so a "
+                   "mapped world carries no shape between that texel floor and the "
+                   "float radius quantum (#1279) even where its mesh could draw much "
+                   "finer. Sets surface.micro_amplitude [m] over NOCT octaves above "
+                   "surface.octaves, falling by PERS each octave; the loader prints "
+                   "what it applied")
+        ->expected(1, 3);
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "
@@ -2131,6 +2142,20 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                args.free_cam_llh[1]);
         *exit_code = 1;
         return false;
+    }
+    // Refuse the dial here rather than mid-load, where the message is a system
+    // error naming whichever body happened to parse first.
+    if(!args.terrain_micro.empty()) {
+        const double amp = args.terrain_micro[0];
+        const double noct = args.terrain_micro.size() > 1 ? args.terrain_micro[1] : 6.0;
+        const double pers = args.terrain_micro.size() > 2 ? args.terrain_micro[2] : 0.6;
+        if(amp < 0.0 || amp > 2000.0 || noct < 1 || noct > 8 || pers <= 0.0
+           || pers > 1.0) {
+            printf("error: --terrain-micro wants AMP [0..2000] [NOCT 1..8] "
+                   "[PERS 0..1]; got AMP=%.0f NOCT=%.0f PERS=%.2f\n", amp, noct, pers);
+            *exit_code = 1;
+            return false;
+        }
     }
 
     args.window_mode =

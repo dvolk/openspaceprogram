@@ -87,7 +87,7 @@ def tree_state(log):
     return {k: float(v) for k, v in NUM_RE.findall(rows[-1])}
 
 
-def pose_args(p, width, height, frames, shot_ms):
+def pose_args(p, width, height, frames, shot_ms, system=''):
     # --sim-steps is FRAME-clocked: an event at or after frames/hz ms can never
     # fire, and the game says so in a NOTE. Budget from the frame count, hz=60.
     budget_ms = int(frames / 60.0 * 1000)
@@ -97,7 +97,12 @@ def pose_args(p, width, height, frames, shot_ms):
         print(f"  shot at {shot_ms} ms is past the {budget_ms} ms frame budget; "
               f"firing at {int(budget_ms * 0.8)} ms")
         shot_ms = int(budget_ms * 0.8)
-    a = ['--width', str(width), '--height', str(height),
+    a = []
+    if system:
+        # Earth lives in solar_system.json, not the default system: a corpus that
+        # cannot name its system cannot shoot a mapped body at all.
+        a += ['--system', system]
+    a += ['--width', str(width), '--height', str(height),
          '--startship', f"test,res/ships/racer.json,{p['body']},pad",
          '--start-time', str(p.get('time', 0)),
          '--free-cam-llh', str(p['lon']), str(p['lat']), str(p['clear']),
@@ -197,7 +202,8 @@ def cmd_diff(a, b):
 
 def cmd_sites(ns):
     body = ns.body
-    log = run_game(['--terrain-transect', f'{body},4,{ns.samples}'],
+    sysargs = ['--system', ns.system] if ns.system else []
+    log = run_game(sysargs + ['--terrain-transect', f'{body},4,{ns.samples}'],
                    os.path.join(OUT, 'probe'))
     rows = {}
     for line in log.splitlines():
@@ -302,11 +308,16 @@ def main():
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('sites')
     s.add_argument('--body', default='Kerbin')
+    s.add_argument('--system', default='',
+                   help='system JSON to read the body from; Earth lives in '
+                        'res/systems/solar_system.json, not the default one')
     s.add_argument('--samples', type=int, default=1024)
     s.add_argument('--json', default=os.path.join(OUT, 'sites.json'))
 
     r = sub.add_parser('run')
     r.add_argument('--poses', default=os.path.join(OUT, 'poses.json'))
+    r.add_argument('--system', default='',
+                   help='system JSON for every pose (see sites --system)')
     r.add_argument('--width', type=int, default=960)
     r.add_argument('--height', type=int, default=540)
     r.add_argument('--frames', type=int, default=600)
@@ -356,7 +367,8 @@ def main():
                 name = (f"{p['name']}_{ns.variant}"
                         + ('_rep%d' % rep if ns.repeat > 1 else ''))
                 clear_shots(data)
-                a = pose_args(p, ns.width, ns.height, ns.frames, ns.shot_ms)
+                a = pose_args(p, ns.width, ns.height, ns.frames, ns.shot_ms,
+                              ns.system)
                 if not ns.async_build:
                     # An appearance shot needs a CONVERGED tree: on the async
                     # builder a far camera shows holes for seconds (#1570 as a
@@ -364,7 +376,9 @@ def main():
                     a += ['--terrain-sync']
                 for fl in ns.flag:
                     k, sep, v = fl.partition('=')
-                    a += ['--' + k, v] if sep else ['--' + k]
+                    # A space splits: --flag terrain-micro=120 8 0.6 has to reach
+                    # a CLI that takes AMP [NOCT] [PERS] as separate arguments.
+                    a += (['--' + k] + v.split()) if sep else ['--' + k]
                 log = run_game(a, data)
                 png = collect(data, name)
                 if png is None:
@@ -376,10 +390,11 @@ def main():
             line = [l for l in log.splitlines() if 'freecam' in l]
             tree = tree_state(log)
             warn = ''
-            if tree is not None and tree['deep_off'] > 10.0 * (p['clear'] + 1.0):
-                # The nearest deepest leaf is nowhere near the camera: this frame
-                # is a coarse ball, not the ground the pair is supposed to price
-                # (#1573 is a window-height cliff, so it can arrive by args).
+            # deep_off is the nearest deepest leaf's CENTROID, so a healthy pose
+            # still reads a whole patch width there (4.9 km on Earth at md 12).
+            # The stall signature is a shallow tree or no collider anywhere.
+            if tree is not None and (tree['deepest'] < tree['max_depth']
+                                     or tree['collision'] == 0):
                 warn = (f"  TREE STALLED deepest={int(tree['deepest'])}/"
                         f"{int(tree['max_depth'])} patches="
                         f"{int(tree['patches'])} collision="
@@ -390,7 +405,7 @@ def main():
                   + (f"  [{line[0].split('] ', 1)[1]}]" if line else '') + warn)
             if bright >= ns.min_lit or png is None:
                 break
-            p['time'] += 5400
+            p['time'] += int(p.get('day', 21600)) // 4   # a quarter of THAT day
     # Keep the lit clock: the next variant of this pose must shoot the same hour.
     with open(ns.poses, 'w') as f:
         json.dump(poses, f, indent=1)

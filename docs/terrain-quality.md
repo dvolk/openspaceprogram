@@ -27,6 +27,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) |
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
+| `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with `--terrain-transect` (field) and the rig (pixels) | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
 attribute a change to the mesh: `--time-accel 0` (clock and sun pinned) +
@@ -413,6 +414,38 @@ the leaf cap alone changed 3 of 5 frames by exactly nothing. The px budget, not
 the cap, is what binds at shipped settings — and the md raise is the one that
 also drops the collider (`collision=0`, above).
 
+### Earth's empty band, and what fills it (#1574, 2026-12-15)
+
+Earth's map is 2700x1350 = **14.8 km texels**, bilinear between them, and its
+residual (`detail_amplitude 250`) walks octaves 2..8 = wavelengths ~1600 km down
+to ~25 km. So between ~25 km and the 0.5 m float quantum (#1567) the field is
+flat by construction. Measured, 6 land sites, 2 km cuts at 5 m step — bumps a
+pilot sees, field / what the md-12 mesh renders:
+
+| policy | knee | at 1 km | at 10 km | H |
+|---|---|---|---|---|
+| shipped | 33 m | 0.05 / 0.01 m | 0.12 / 0.12 m | 0.41 |
+| `--terrain-micro 120 8 0.6` | 105 m | 0.32 / 0.05 m | 1.58 / 1.58 m | **0.77** |
+
+The shipped 0.05 m is below the float quantum, so the analyzer tags it
+`[under float quantum: no signal]`: that reading is the ladder, not the ground.
+H landing at 0.77 against the analyzer's "Earth-like ~0.8" says the octave
+amplitude law was never the problem — the band's existence was.
+
+Through the rig (Earth poses live in `solar_system.json`, so pass
+`--system`; a `day` field on a pose sets the night-retry step, since 5400 s is a
+quarter of *Kerbin's* day): 4 poses at 25-300 m AGL, `micro 120 8 0.6` moves
+41-58% of pixels at luma rms 3.3-10.1 (max 192, biggest at the 25 m skim), with
+edge energy barely moving (1.01-1.12x) — shape at 100 m-12 km, not the detail
+texture. The horizon stops being a ruler. `micro 45` gives 37-53% / rms 1.3-1.6.
+
+Two ceilings sit in front of any Earth fix, and neither is the generator: the
+mesh's md-12 cell is **79.8 m** while the px law asks depth **22 at 10 m AGL**
+(19 at 100 m, 13 at 5 km) — #1568 bites an order of magnitude harder on a big
+body than on Kerbin — and #1573 decides whether the column drills at all. The
+term is implemented and dialable but **unauthored** (default 0, and 10 Earth
+beds quote ground numbers that would have to be re-pinned in the same commit).
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -428,6 +461,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "different worlds feel the same" | H across the corpus | H identical (it is: 0.49-0.50) | finding 2, #1566 |
 | "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
+| "a mapped world has no shape at eye scale" | pilot rows at the altitude in play, against `q` and `texel_m` | field rms lands at or under `q` | the band between the texel pitch and `q` does not exist: `--terrain-micro` (#1574). Then check the mesh can draw it at all — Earth's md-12 cell is 79.8 m against a depth-22 ask at 10 m (#1568) |
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | the LOD measures the patch's *centroid* distance (#1573): at shipped px/fov the face under a camera only subdivides once viewport height clears ~432 px |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 

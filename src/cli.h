@@ -329,6 +329,9 @@ struct GameArgs {
     // Debug: gain on the ground detail texture (its albedo mix and the normal
     // perturbation it drives). 1 = shipped, 0 = no ground texture at all.
     float terrain_texture = 1.0f;
+    // Debug: AMP[,OCTAVES[,PERSISTENCE]] authoring a mapped body's near-field
+    // relief at load, so the band its heightmap texels cannot carry is an A/B.
+    std::vector<double> terrain_micro;
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;

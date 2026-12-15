@@ -600,6 +600,16 @@ int main(int argc, char **argv)
     // probes read it too, so the override has to be set first.
     terrain_depth_override = args.terrain_depth;
     terrain_detail_mix = args.terrain_texture;
+    if(!args.terrain_micro.empty()) {
+        // Read by the surface loader, which prints the policy it ended up with.
+        terrain_micro_amplitude = (float)args.terrain_micro[0];
+        if(args.terrain_micro.size() > 1) {
+            terrain_micro_octaves = (int)args.terrain_micro[1];
+        }
+        if(args.terrain_micro.size() > 2) {
+            terrain_micro_persistence = (float)args.terrain_micro[2];
+        }
+    }
     /* The two dials are validated with the SAVE side's verdict rather than a second
        opinion: CLI11's Range lets NaN through, and a NaN dial is not cosmetic --
        rcsPlan's gate cannot see it, and one save round trip quietly restores FULL

@@ -333,6 +333,12 @@ struct Surface {
        `detail_amplitude` [m] is the fine residual on top. No mountain fold. */
     std::shared_ptr<const Heightmap> heightmap;
     float detail_amplitude = 250.0f;
+    /* [m] Relief at octaves ABOVE surface.octaves, for a mapped body: a 2700x1350
+       map is 15 km texels interpolated, so it carries nothing between that and the
+       float quantum (#1279) while its mesh could draw far finer. 0 = no change. */
+    float micro_amplitude = 0.0f;
+    int micro_octaves = 6;          // count above surface.octaves
+    float micro_persistence = 0.6f;
     bool has_sea = false;
     float sea_level = 0.0f;      // [m] above base radius; floor is flat here
     glm::vec3 sea_color = glm::vec3(0.1f, 0.1f, 0.8f);
@@ -360,7 +366,8 @@ struct Surface {
             return 0.0f;
         }
         if(heightmap) {
-            return heightmap->maxMetres() + std::max(0.0f, detail_amplitude);
+            return heightmap->maxMetres()
+                 + std::max(0.0f, detail_amplitude + micro_amplitude);
         }
         return amplitude;
     }
@@ -585,6 +592,13 @@ inline float terrainFbmOctaves(const glm::vec3& q, int first, int last,
     return (norm > 0.0f) ? sum / norm : 0.0f;   // [-1, 1]
 }
 
+/* --terrain-micro: prices a mapped body's near-field band before it is authored.
+   The loader applies it and prints what it used -- a policy a run hides is worse
+   than no policy. <0 = not given. */
+inline float terrain_micro_amplitude = -1.0f;
+inline int terrain_micro_octaves = 0;
+inline float terrain_micro_persistence = -1.0f;
+
 // Signed relief [m] relative to the base radius at unit direction p (before the
 // sea-floor clamp). Heightmap body: authored metres + a fine residual, no fold.
 inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
@@ -601,6 +615,16 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         if (s.detail_amplitude > 0.0f && octaves > 2) {
             h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade)
                * s.detail_amplitude;
+        }
+        /* The band the map's texels cannot carry. `fade` cuts it like every other
+           octave, so a shallow patch never pays for it. A procedural body has no
+           equivalent term yet (#1566). */
+        if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
+            h += terrainFbmOctaves(q, octaves,
+                                   octaves + std::min(s.micro_octaves,
+                                                      kMaxTerrainOctaves - octaves),
+                                   s.micro_persistence, fade)
+               * s.micro_amplitude;
         }
         return h;
     }
@@ -661,10 +685,21 @@ inline float terrainHeightFade(const glm::vec3& p, const TerrainParams& t,
     return t.radius + relief;
 }
 
+/* terrainHeight's fade IS this surface's octave ceiling, so a term authored ABOVE
+   surface.octaves (micro) is dead data unless the ceiling follows it: the mesh at
+   depth would draw metres that physics, the surfmap and the bake never query. */
+inline int terrainOctaveCeil(const Surface &s) {
+    const int oct = std::min(s.octaves, kMaxTerrainOctaves);
+    if(s.heightmap && s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
+        return std::min(oct + s.micro_octaves, kMaxTerrainOctaves);
+    }
+    return oct;
+}
+
 /* Full-detail height (every octave): what physics, spawning, shadows and the
    surface map query, and what a max-depth patch bakes, so they agree. */
 inline float terrainHeight(const glm::vec3& p, const TerrainParams& t) {
-    return terrainHeightFade(p, t, (float)t.surface.octaves);
+    return terrainHeightFade(p, t, (float)terrainOctaveCeil(t.surface));
 }
 
 /* The surface color at a unit direction in the body's rotating frame: the exact
