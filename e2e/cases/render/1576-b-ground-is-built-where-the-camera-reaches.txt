@@ -1,0 +1,30 @@
+# GROUND IS BUILT WHERE THE CAMERA REACHES, NOT ONLY AT THE CAP (#1576).
+# 20 km up over Tibet the LOD's ask stops at depth 10. Colliders used to exist only at the
+# cap (12), so the tree drew 214 patches of ground on screen and built ZERO collision
+# meshes -- the ground you see is not the ground a hull stands on. --terrain-collider-depth
+# 10 moves the collider to a level the ask actually reaches: same 214 patches, 24 meshes.
+# MUTATION, measured on this binary: the same ARGS without the dial report collision=0 with
+# deepest=10 still drawing. That zero is the shipped hole, pinned here as the thing the dial
+# closes rather than as expected behaviour at the default.
+# 24 is the count of depth-10 patches under this camera in the converged tree (400 steps,
+# --terrain-sync, --terrain-px 512, 960x540). The pose is a --free-cam-llh place, so it does
+# not drift with the ship or with time.
+# Blind spots: it proves colliders EXIST at the reachable level, not that a hull resting on
+# them stays put at 20 km, and it says nothing about the async case -- on the job worker the
+# first seconds show the same hole (#1570), which --terrain-sync deliberately removes.
+NAME ground-is-built-where-the-camera-reaches
+CLAIM Pinning the collision level below the visual cap gives a far camera collision meshes under the ground it draws.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --startship test,res/ships/racer.json,Earth,pad --width 960 --height 540 --terrain-px 512
+ARGS --free-cam-llh 90.0 27.29 20000 --free-cam-look 90 -6
+ARGS --terrain-sync --terrain-log --time-accel 0 --sim-steps 400 --terrain-collider-depth 10
+EXPECT [terrain]
+EXPECT [freecam] place +90.00000 +27.29000 +20000 m
+FORBID error:
+CHECK last(terrain)["deepest"] == 10
+CHECK last(terrain)["max_depth"] == 12
+CHECK last(terrain)["collision"] == 24
+# Not vacuous: the screen is full of ground in the run that builds the meshes.
+CHECK last(terrain)["patches"] == 214
+LIMIT 120

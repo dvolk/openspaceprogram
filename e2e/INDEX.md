@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 624 |
+| `invariant` | a behaviour or a player route the game must keep | 626 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 24 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **741** |
+| | **total** | **743** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -671,7 +671,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (116)
+## render (118)
 
 | case | kind | pins |
 |---|---|---|
@@ -791,6 +791,8 @@ witness that stopped witnessing asserts nothing.
 | `render/1572-a-the-free-camera-takes-a-place-not-a-world-coordinate.txt` | invariant | --free-cam-llh puts the free camera over a map point and --free-cam-look points it by compass, so a pose is a place rather than a world coordinate. |
 | `render/1572-b-a-compass-heading-without-a-place-refuses-the-boot.txt` | harness | A compass heading without the point it is a heading FROM refuses the boot. |
 | `render/1573-a-a-small-window-still-gets-ground-under-the-ship.txt` | invariant | A small window still gets depth-12 ground under the ship, not a 6-patch planet. |
+| `render/1576-a-a-finer-visual-mesh-does-not-move-the-ground.txt` | invariant | Raising the terrain's visual cap while pinning the collider level draws more mesh but hands a hull exactly as much ground as shipped. |
+| `render/1576-b-ground-is-built-where-the-camera-reaches.txt` | invariant | Pinning the collision level below the visual cap gives a far camera collision meshes under the ground it draws. |
 
 ## harness (23)
 
