@@ -493,8 +493,9 @@ struct SurfmapState {
     std::string elev_name;
     /* Shared rather than owned outright: a bake still running keeps its own
        reference while the slot moves on; what it reads is const. */
-    /* The float terrainHeight() ANSWERED, m from the body centre (#841): storing
-       the sample makes a hit and a miss the same number; subtract sea_r for elevation. */
+    /* What terrainHeight() answered -- double since #1567, stored here as float
+       metres from the body centre (#841): subtract sea_r for elevation; a stored
+       sample makes a hit and a miss the same number. 0.5 m steps on Earth here. */
     std::shared_ptr<const std::vector<float> > elev_grid;   // [elev_w * elev_h]
     /* Already ABOVE DATUM (grid value minus sea_r), which is what the temperature and wind ramps
        are priced from -- do not subtract again. */

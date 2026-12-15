@@ -3,7 +3,8 @@
 A test-CLI mode, not shipped gameplay: it screens a body for where a runway
 strip can go, using the same rule `check_pad_grounding` asks of a shipped
 site. It replaced the throwaway `tmp/runway_probe.cpp` that sited the original
-ksc_runway; #1496 re-sited ksc under the banked rule (1.94 m of ground).
+ksc_runway; #1496 re-sited ksc under the banked rule (1.88 m of ground, which
+is what it grades since #1567 took the height query to double).
 
 ## Usage
 
