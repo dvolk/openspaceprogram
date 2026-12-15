@@ -176,6 +176,9 @@ struct TerrainBody {
     bool hasClassifiableSurface() const { return !isStar() && !surface.bands; }
     double seed = 0.0;   // noise-domain offset; 0 = legacy pattern
     int max_depth = 14;  // set by AttachRoot from the radius
+    /* Depth holding the Bullet collider. Defaults to max_depth, as it shipped: one
+       level, so parent and child never both hold a hull (#1576). */
+    int collider_depth = 14;
     bool ready = false;  // root terrain attached; Draw/Update skip until then
     Surface surface;
     Frame *frame = nullptr;       // owned; deleted by ~TerrainBody
@@ -298,6 +301,9 @@ struct TerrainBody {
     // Main thread: apply the worker-built root terrain and flip `ready`.
     void AttachRoot(const RootGeoms &r) {
         max_depth = r.max_depth;
+        collider_depth = terrain_collider_depth > 0
+                       ? std::min(terrain_collider_depth, r.max_depth)
+                       : r.max_depth;
         surface.max_height = r.max_height;
         refreshParamsCache();   // the palette ramp reads max_height
         const glm::vec3 p1 = glm::normalize(glm::vec3( 1, 1, 1));
@@ -690,8 +696,11 @@ struct TerrainBody {
         s.cam_r = glm::length(cam_bf);
         for(const GeoPatch *p : alive) {
             s.patches++;
-            if(p->kids[0] != NULL) { continue; }   // leaves carry the detail
+            // Counted before the leaf skip: --terrain-collider-depth puts the
+            // collider on a patch that HAS kids, and skipping it reports a hull
+            // standing on nothing (#1576).
             if(p->collision != NULL) { s.collision++; }
+            if(p->kids[0] != NULL) { continue; }   // leaves carry the detail
             const double off = glm::length(
                 cam_bf - p->centroid_height * (glm::dvec3)p->centroid);
             if(p->depth > s.deepest) { s.deepest = p->depth; s.deep_off = off; }

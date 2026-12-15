@@ -26,7 +26,8 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
 | `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
 | `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
-| `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) |
+| `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
+| `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and which level *should* ship, which is #1576's decision rather than the dial's |
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with `--terrain-transect` (field) and the rig (pixels) | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 
@@ -555,6 +556,31 @@ drew ground the whole time. Kerbin shows the same rule from the other side: md
 pinned to 14 or 20 with the ask stopping at 13 logs `collision=0` tree-wide. So a
 deeper Earth mesh and #1355's contact fix are one design, not two, and
 `--terrain-depth` (#1568) stays a booby-trapped A/B until that is settled.
+
+**The decoupling is one comparison, and at that pose it is free (#1576).**
+`--terrain-collider-depth L` grants the Bullet body at `depth == L`, one level so
+a parent and its child never both hold a hull; 0 = follow the cap, which is the
+same set the old `>=` rule picked, because nothing is ever built past the cap. At
+the 120 m Tibet cost pose, `--terrain-sync`, median of 3:
+
+```
+build                    patches  colliders  wall
+cap 12 (shipped)            230        24     2.02 s
+cap 16                      294        16     2.38 s
+cap 16, collider 12         294        24     2.38 s
+```
+
+So the deeper mesh costs the tree and not the ground under the hull: cap 12's
+collider coverage comes back while the mesh still draws at 16. What a level rule
+cannot do is cover a tree that stopped above it. At a 20 km camera the ask stops
+at depth 10, so shipped logs `collision=0` with ground drawn -- that hole is in
+the game today, not only in the A/B -- and only a level at or shallower than the
+reached depth puts anything back (collider 10 -> 16, collider 8 -> 24). Each
+collider keeps about 0.2 MB of CPU geometry (maxRSS +2.5 MB for +12 of them),
+which is what "every leaf carries one" would cost at a few hundred leaves a body.
+`--terrain-log`'s `collision` field had to move up past the leaf skip to show any
+of this: it counted only leaves, so a collider held by a patch that has kids read
+as a hull standing on nothing.
 
 **The runways set the ceiling on that band, and it is ~10x below the visible
 one (#1574 × #1496).** Earth's twenty shipped strips grade 0.00-1.00 m of ground

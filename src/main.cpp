@@ -599,6 +599,7 @@ int main(int argc, char **argv)
     // Before any body builds: the leaf depth is read at AttachRoot, and the audit
     // probes read it too, so the override has to be set first.
     terrain_depth_override = args.terrain_depth;
+    terrain_collider_depth = args.terrain_collider_depth;
     terrain_detail_mix = args.terrain_texture;
     if(!args.terrain_micro.empty()) {
         // Read by the surface loader, which prints the policy it ended up with.

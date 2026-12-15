@@ -932,6 +932,10 @@ constexpr int kRootGridDepth = 1;
 // buys and costs is measured rather than argued (#1568). 0 = the law below.
 inline int terrain_depth_override = 0;
 
+/* --terrain-collider-depth: the depth that holds the Bullet mesh, separate from the
+   visual cap (#1576). 0 = follow the cap, which is how it ships. */
+inline int terrain_collider_depth = 0;
+
 /* The leaf depth a body of this radius gets: one extra level per radius doubling.
    The [8,12] cap is a cost cap, not the numerical one the skirt used to need -- the
    per-level cost and the collider gate are in docs (terrain-quality 4.6). */

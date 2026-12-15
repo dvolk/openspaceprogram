@@ -325,8 +325,10 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     // Mean of the four edge chords, NOT one edge: midpoint subdivision leaves
     // siblings unequal-edged and a single edge biases the LOD threshold.
     width_m = (double)body->radius * patchWidthUnit(v0, v1, v2, v3);
-    // Leaf patches (depth == max_depth) get the collision mesh.
-    bool has_collision = depth >= body->max_depth;
+    // Exactly one depth carries the collision mesh, so parent and child never
+    // both hold a hull. It used to BE the visual cap; --terrain-collider-depth
+    // pulls it up so a deeper cap stops meaning "no ground under you yet" (#1576).
+    bool has_collision = depth == body->collider_depth;
     // GridGeom (pure math) -> Mesh (GL upload): main thread only.
     std::vector<PosNorColVertex> pv(geom.verts.size());
     for(size_t i = 0; i < pv.size(); i++) {

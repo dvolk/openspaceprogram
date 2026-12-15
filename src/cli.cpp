@@ -1508,6 +1508,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "exists at all (docs/ground-contact.md). 0 = the law (#1568)")
         ->check(CLI::Range(0, 16));
 
+    app.add_option("--terrain-collider-depth", args.terrain_collider_depth,
+                   "Debug: which patch depth carries the Bullet collision mesh,"
+                   " separate from --terrain-depth. Shipped they are the same level,"
+                   " so raising the visual cap moves the ground a hull can stand on"
+                   " deeper down, where it takes longer to build or never arrives"
+                   " (#1576). One level only, so a parent and its child never both"
+                   " hold a hull. 0 = follow the cap")
+        ->check(CLI::Range(0, 16));
+
     app.add_option("--terrain-texture", args.terrain_texture,
                    "Debug: gain on the ground detail texture -- both its albedo "
                    "modulation and the shading-normal perturbation it drives. "

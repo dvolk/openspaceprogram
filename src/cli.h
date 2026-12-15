@@ -326,6 +326,10 @@ struct GameArgs {
     // Debug: pin every body's terrain leaf depth, past the radius law's [8,12] cap.
     // 0 = the law. This is the dial that measures #1568's ceiling.
     int terrain_depth = 0;
+    // Debug: which depth holds the Bullet collider, separate from the visual cap
+    // (0 = follow it). The A/B that keeps --terrain-depth from booby-trapping the
+    // ground under a hull (#1576).
+    int terrain_collider_depth = 0;
     // Debug: gain on the ground detail texture (its albedo mix and the normal
     // perturbation it drives). 1 = shipped, 0 = no ground texture at all.
     float terrain_texture = 1.0f;
