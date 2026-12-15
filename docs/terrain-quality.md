@@ -569,6 +569,35 @@ airfield is an engineered pad in reality — budget it on slope, let the deck's 
 fill meet whatever ground is there — and then the band has room. Until then
 Earth's near field is priced in fields lost, and `--authored` says how many.
 
+**The second ceiling is the sea, and it bites before the grading rule (#1578).**
+`--terrain-audit` bills Earth `amp=8000 peak=6531`: the map carries 6.5 km of
+relief. The ground the player stands on does not — `--ground-line heathrow` reads
+`ana= +11.500` at the deck, and inside one 14.8 km texel the mesh draws a plane.
+"Earth is flat" is a statement about its sites, not about its corpus. The long end
+of the field has a dial now (`--terrain-residual AMP`, priced against siting by
+`--survey Earth --authored --residual AMP`), and it fails on the datum rather
+than on the deck:
+
+```
+detail_amplitude   own heading   any heading   how they fail
+250 shipped            20/20         20/20
+400                    14/20         15/20     6 under water
+700                    11/20         12/20     8 water, 4 banks, 1 budget
+1000                    8/20         11/20     9 water, 3 budget
+4000                    1/20          8/20
+```
+
+Nine of the twelve failures at 1000 m are the site standing under sea: the
+survey's dry floor is 5 m and these decks clear the datum by single digits to low
+double digits. So two ceilings, independent of each other and of the octave law —
+the **datum** (any dial measured in tens of metres floods the anchor points) and
+the **mesh cap** (#1576). The escapes are priced in #1578: engineered pads;
+re-siting inland, where relief is affordable; coast-masked relief
+(`res *= smoothstep(0, margin, texel height)`, honest cost being that it keeps
+Earth flat exactly where the players are, since the sites are coastal); or paint —
+with the detail texture out of frame the fine band falls to 0.02-0.20x, so the
+texture is already carrying most of this world's crispness.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -578,6 +607,7 @@ measurement that decides it, so the argument stops being about impressions.
 |---|---|---|---|
 | "too smooth / no texture" | pilot table at the altitude the player is at | `field` small and `mesh renders` ≈ `field` | generator. Not `octaves`/`persistence` — those do not move the slope (finding 2); it needs per-scale bands or a filter, #1566 |
 | "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the ceiling, not the generator | `TerrainBody::depthForRadius` + the md=12 clamp, `--terrain-px`. Kerbin at 10-100 m shows this today (#1568) |
+| "flat where I fly" while the body's `peak` is kilometres | `--ground-line SITE` `ana=` at the deck, then `--survey BODY --authored --residual AMP` | the site clears sea by ~10 m, and any dial in tens of metres puts it under | the datum, not the generator: #1578 (engineered pads, re-siting inland, a coast mask, or the detail texture) |
 | reading is under `q` | audit + `[under float quantum]` tag | it is the ladder | #1567: the float-radius scalar, not the generator |
 | "potato / crinkled" | H and the pilot rows against relief | H above ~0.7 at the altitudes in play (Gilly 0.74) | the noise basis: octave count at fixed amplitude, the `(1-m²)` fold |
 | "hills in the wrong place / wrong size" | band table share per decade | the meso decade (100 m-10 km) carries ≲2% | generator's octave scale spread: `surface.frequency`; per-scale bands (do not exist yet) |
