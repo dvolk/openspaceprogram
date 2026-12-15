@@ -1192,7 +1192,29 @@ a sun at elevation *e* only to a camera at −*e*. At the geometry where it must
 | glint 1.5 + wave | 21.4 | 43.07 | 255.0 | 3.541% | 1.693% |
 
 Usable band 0.3–1.0; 1.5 blows the sun path out. Waves alone are scale-independent:
-fine band ×1.30 at 40 m, ×2.04 at 400 m.
+fine band ×1.30 at 40 m, ×2.04 at 400 m. (Those wave rows quote a dial that had no
+unit — see below.)
+
+**The wave dial had no unit, and the two sea paths had drifted anyway (#1590).** The
+flat path multiplied the shared field by the raw dial; the ocean shell multiplied it
+by 0.040. The field's own |wn| rms is 0.865, so one dial value meant two different
+seas, and `wave 0.8` — a value this section used — was a **34 degree** normal field.
+That is not weather, it is the sea going dark: ground luma 216.5 → 153.6 at 2 km over
+the Atlantic, 21.7 → 16.6 at 120 m, while the fine band went up 4-42×. `waveField` is
+now normalized to unit slope rms and the flat dial reads **slope, with 1.0 = the
+shell's authored 0.035**, so one number drives both paths. Old dial X is new X × 24.7;
+re-measured at mid-Pacific, new dial 2.47 reproduces this section's `wave 0.1` rows to
+8% (fine ×1.305 at 40 m against ×1.30, ×2.173 at 400 m against ×2.04) with ground luma
+moved by 0.5 rather than 24.
+
+`waveFade` had the same class of shortcut: it took a **camera distance** (fade across
+20..80 km) because that was the handy quantity, while the aliasing rule it stands for
+is about a **pixel** — at 2 km a pixel is 4 m straight down and 300 m at the horizon,
+so one distance window flattened sea the camera could still resolve and kept waves
+where a pixel already averages them. That is the "no dial value fits both" report. It
+now takes `length(fwidth(bodyPos0))` and fades across 100..300 m against the 203 m
+shortest swell. At a matched slope that removes 22-27% of the fine band at 120 m and
+2 km — the aliased far field — and leaves the near field alone.
 
 **The rig lesson, and it generalises past water:** an appearance claim must name the
 star's elevation *and* the camera's elevation. `--sun-place` pins the first; the

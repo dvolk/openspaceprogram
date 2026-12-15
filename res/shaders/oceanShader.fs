@@ -25,9 +25,11 @@ void main()
     vec3 sunDir = -lightDirection;               // towards the sun
 
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585).
+    // 0.035 slope rms is the look this path was tuned to; the shared field is now
+    // unit rms, so the flat-sea dial and this constant mean the same thing.
     vec3 wn = mat3(Normal) * waveField(bodyPos0, time);
     wn -= dot(wn, N) * N;
-    N = normalize(N + wn * (0.04 * waveFade(length(worldPos0 - cameraPos))));
+    N = normalize(N + wn * (0.035 * waveFade(length(fwidth(bodyPos0)))));
 
     // Fresnel: water reflects more at glancing angles (horizon) and is
     // more transparent looking straight down.

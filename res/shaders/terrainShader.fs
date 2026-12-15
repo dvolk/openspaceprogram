@@ -108,7 +108,11 @@ void main()
     if(water > 0.0 && waterParams.z > 0.0) {
         vec3 wn = mat3(Normal) * waveField(bodyPos0, waterTime);
         wn -= dot(wn, N) * N;
-        Nd = normalize(Nd + wn * (waterParams.z * waveFade(length(up0 - camRel))));
+        // WAVE is a slope now, and 1.0 is the shell's authored 0.035 m/m: one unit
+        // for both sea paths, which is the point of sharing the field. It rode the
+        // raw field -- 20x this -- which read as the sea going dark, not wavy.
+        Nd = normalize(Nd + wn * (waterParams.z * 0.035
+                                * waveFade(length(fwidth(bodyPos0)))));
     }
 
     float NdotL = dot(-lightDirection, Nd);
