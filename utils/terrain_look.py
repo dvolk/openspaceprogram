@@ -132,8 +132,11 @@ def pose_args(p, width, height, frames, shot_ms, system=''):
          '--sim-press', f'{shot_ms},0,F12']
     for k, v in p.get('flags', {}).items():
         # --flag NAME=VALUE splits on spaces for the CLI, but a pose JSON's flags
-        # dict is keyed however the author wrote it; accept both spellings.
-        a += [k if k.startswith('--') else '--' + k, str(v)]
+        # dict is keyed however the author wrote it; accept both spellings. A JSON
+        # LIST is one argv per element, which is how a multi-value option like
+        # --terrain-water GLINT WAVE gets here at all ("1 1" is not a double).
+        flag = k if k.startswith('--') else '--' + k
+        a += [flag] + ([str(x) for x in v] if isinstance(v, list) else [str(v)])
     return a
 
 
