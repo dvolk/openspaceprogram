@@ -355,24 +355,49 @@ int main() {
             if((double)glm::length(v.pos) > extent) { small = false; break; }
         }
         check(small, "anchor: vertex data is patch-scale, not radius-scale");
-        // Round trip: re-derive the baker's own float direction + height,
-        // and the anchored vertex must sit within float-at-patch-scale
-        // rounding of it (sub-mm here; a body-centred bake would be off
-        // by ~6 cm, orders past the tolerance).
+        // Round trip: re-derive the baker's own direction + height (the double
+        // spelling now, #1567); the anchored vertex must sit within float-at-patch-
+        // scale rounding of it -- sub-mm, where a body-centred bake is off by ~6 cm.
         const float frac = 1.0f / 48.0f;
         bool precise = true;
         for(int i = 1; i <= 49 && precise; i++) {
             for(int j = 1; j <= 49; j++) {
                 const TerrVert &v = g.verts[(size_t)j + (size_t)i * 51];
-                const glm::vec3 d = terrainSpherePoint(q0, q1, q2, q3,
-                                                       (i - 1) * frac,
-                                                       (j - 1) * frac);
-                const double h = (double)terrainHeightFade(d, t, fade);
+                const glm::dvec3 d = terrainSpherePointD(q0, q1, q2, q3,
+                                                         (i - 1) * (double)frac,
+                                                         (j - 1) * (double)frac);
+                const double h = terrainHeightFade((glm::vec3)d, t, fade);
                 const glm::dvec3 w = glm::dvec3(v.pos) + g.anchor;
-                if(glm::length(w - glm::dvec3(d) * h) > 1e-2) { precise = false; break; }
+                if(glm::length(w - d * h) > 1e-2) { precise = false; break; }
             }
         }
         check(precise, "anchor: round trip to the height field is sub-cm");
+    }
+
+    // 7c. The bake's storage quantum (#1567). 7b re-derived the baker's OWN float
+    //     direction, so a rounded one cancelled on both sides; bands make the height
+    //     exactly the radius, so the gap has nowhere to hide (~5 deg at 5 m cells).
+    {
+        TerrainParams t = kerbin();
+        t.radius = 6371000.0f;              // Earth: the body where it was visible
+        t.surface.bands = true;             // height() == radius, exactly and no noise
+        t.surface.band_count = 9;
+        t.surface.palette.push_back(PaletteStop{0.0f, glm::vec3(0.1f, 0.1f, 0.3f)});
+        t.surface.palette.push_back(PaletteStop{1.0f, glm::vec3(0.9f, 0.8f, 0.6f)});
+        glm::vec3 q0 = p1, q1 = p2, q2 = p3, q3 = p4;
+        for(int lvl = 1; lvl < 12; lvl++) {     // down to a real max-depth patch
+            const glm::vec3 v01 = glm::normalize(q0 + q1);
+            const glm::vec3 v30 = glm::normalize(q3 + q0);
+            const glm::vec3 cn  = glm::normalize(q0 + q1 + q2 + q3);
+            q1 = v01; q2 = cn; q3 = v30;
+        }
+        const GridGeom g = buildGridGeom(t, false, 12, q0, q1, q2, q3);
+        double worst = 0.0;
+        for(const auto &v : g.verts) {
+            worst = std::max(worst, std::fabs(glm::length(glm::dvec3(v.pos)
+                                                       + g.anchor) - (double)t.radius));
+        }
+        check(worst < 1e-3, "bake: a constant height stays flat, not at the quantum");
     }
 
     // 8. The grid WITH a skirt (a child patch): 51x51 vertices, the inner

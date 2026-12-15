@@ -2557,7 +2557,10 @@ int main(int argc, char **argv) {
            1e-9 a lattice change shows up as, so a re-graded site still goes red. */
         struct StripWant { const char *id; double ground; };
         static const StripWant kStripWant[] = {
-            {"ksc_runway", 1.94},
+            // Re-pinned after #1567: terrainHeight() answers double now, so the strip
+            // survey no longer samples a height quantized at ULP(radius) (0.031 m on
+            // Kerbin). Only the runway moved past the 0.05 m band, by 0.06 m.
+            {"ksc_runway", 1.88},
             {"north_airstrip", 1.92},
             {"south_airstrip", 1.81},
             {"equator_airstrip", 0.87},
