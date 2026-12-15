@@ -25,6 +25,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
 | `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
+| `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) |
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with `--terrain-transect` (field) and the rig (pixels) | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
@@ -516,6 +517,33 @@ gives a Bullet body only to `depth >= max_depth`, so raising the visual cap
 thins the ground that can hold a ship — at that pose `collision` went 24 → 16.
 A deeper Earth mesh and #1355's contact fix are one design, not two.
 
+**The runways set the ceiling on that band, and it is ~10x below the visible
+one (#1574 × #1496).** Earth's twenty shipped strips grade 0.00-1.00 m of ground
+today, and `--survey Earth --authored` re-grades exactly those rows:
+
+```
+micro amp    own heading    any heading    what the pixels say (4 Earth poses)
+0 shipped    20 / 20        20 / 20        -
+5            19 / 20        19 / 20        Beijing only: its ground goes under sea
+10           16 / 20        18 / 20        rms 0.5-1.2 at md 12, 1.0-1.7 at md 16
+20            0 / 20        12 / 20        -
+45            0 / 20         0 / 20        rms 3.3-10.1 at md 12, 3.9-10.8 at md 16
+```
+
+The cause is one fact the siting rule leans on: inside a 14.8 km texel the ground
+is ONE bilinear plane, so a 2 km strip laid along the contour holds. A band with a
+~100 m knee has no contour to lay anything along. Authoring `micro_amplitude: 10`
+in res/systems is already enough to turn `make test` red with 27 failures: four
+strips over the 4 m step budget, banks that cannot bury that much relief inside
+the 6 m slab, and pads standing below the ground (Beijing's goes under sea).
+Dubai and Los Angeles survive at some heading; Cairo survives at none.
+
+So the shippable amplitude and the one that changes how Earth looks are about
+10x apart, and the gap is not an amplitude choice: it is the grading rule. An
+airfield is an engineered pad in reality — budget it on slope, let the deck's own
+fill meet whatever ground is there — and then the band has room. Until then
+Earth's near field is priced in fields lost, and `--authored` says how many.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -532,6 +560,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
 | "a mapped world has no shape at eye scale" | pilot rows at the altitude in play, against `q` and `texel_m` | field rms lands at or under `q` | the band between the texel pitch and `q` does not exist: `--terrain-micro` (#1574). Then check the mesh can draw it at all — Earth's md-12 cell is 79.8 m against a depth-22 ask at 10 m (#1568) |
+| "authoring eye-scale relief put the runways in a hillside" | `--ground-line` along 12 azimuths, flattest range | flattest over 4 m | #1496's grading rides one fact: inside a 14.8 km texel the ground is one bilinear plane, so a strip laid along the contour holds. A near-field band has no contour to follow, so every deck fails (#1574 × #1496) |
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 

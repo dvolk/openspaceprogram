@@ -36,9 +36,14 @@
 //
 //   build/<arch>/tests/test_buildings --survey Kerbin --near 0.29,270.29,250
 //   build/<arch>/tests/test_buildings --survey Earth --at 50.0333,8.5706,112
+//   build/<arch>/tests/test_buildings --survey Earth --authored
 //
 // The first asks "find me somewhere flat near here"; the second asks "does THIS
-// coordinate work, at THIS heading" (#1281) and grades that point alone.
+// coordinate work, at THIS heading" (#1281) and grades that point alone; the
+// third grades every strip the shipped table carries, which is the question a
+// generator change asks: did the world I ship keep its runways. --micro
+// AMP,NOCT,PERS puts a candidate near-field band into the terrain first, so a
+// policy can be priced against the siting rule before anyone authors it (#1574).
 //
 // Run it without --survey and it is a plain test; with it, the survey runs from
 // inside the shipped-system loop, since that is where the loaded terrain is, and
@@ -70,6 +75,7 @@
 #include "atmo.h"      // WindLevel: the authored rows stripWind resolves for #1294
 #include "system.h"
 #include "terrain.h"
+#include "terragen.h"   // the terrain_micro_* bench dials --micro writes
 #include "tchecks.h"
 #include "tload.h"
 
@@ -425,6 +431,10 @@ struct SurveyOpts {
        lattice. heading is only honoured when fixedHeading is set -- otherwise the
        azimuth search runs as it does for a sweep and the flattest answer wins. */
     std::vector<SurveyAsk> at;
+    /* Grade the rows the shipped system carries instead of asking points: the
+       question a generator change asks is "did the world I ship keep its
+       strips", and no sweep of candidates answers that. */
+    bool authored = false;
     /* #1339: threads for a lattice sweep. Default 1: this tool runs beside the
        desktop it was typed on, and taking every core of a 16-core box to save an
        author twenty seconds is a trade they did not agree to. */
@@ -1306,6 +1316,53 @@ static long runAsk(const System &sys, const std::string &logical,
     return passes;
 }
 
+/* The shipped table itself, graded: does the world we ship still hold its strips
+   after a generator change? Each row is asked at the heading it carries (what a
+   player gets) and with the azimuth search (a bad place vs a bad heading). */
+static long runAuthored(const System &sys, const std::string &logical,
+                        const SurveyOpts &o) {
+    TerrainBody *hb = sys.find(o.body);
+    assert(hb != nullptr);   // the caller checks, and lists bodies if not
+    const double sag = deckSagFloor(hb, o.len / 2.0 + kBankReach,
+                                    o.wid / 2.0 + kBankReach);
+    printf("[survey] %s body %s strip %gx%g m budget %.2f m of ground (deck "
+           "steps up to %.2f m including its %.2f m flat-deck floor) -- every "
+           "shipped strip on this body\n", logical.c_str(), o.body.c_str(),
+           o.len, o.wid, o.budget, o.budget + sag, sag);
+    long rows = 0, pads = 0, own = 0, any = 0;
+    for(const WorldBuilding &wb : sys.world_buildings) {
+        if(wb.body != o.body || wb.orbital) { continue; }
+        if(std::find(wb.flags.begin(), wb.flags.end(), "RUNWAY")
+           == wb.flags.end()) {
+            pads++;   // a pad is graded by the slab band, not this budget
+            continue;
+        }
+        rows++;
+        SurveyAsk ask;
+        ask.lat = wb.lat_deg;
+        ask.lon = wb.lon_deg;
+        ask.heading = wb.heading_deg;
+        ask.fixedHeading = true;
+        const AskResult a = gradePoint(hb, o, ask);
+        ask.fixedHeading = false;
+        const AskResult b = gradePoint(hb, o, ask);
+        if(a.ok) { own++; }
+        if(b.ok) { any++; }
+        const std::string gate = a.ok ? std::string("-")
+                                      : std::string(a.rep.name ? a.rep.name
+                                                               : "rejected");
+        printf("[survey] --authored %-18s %9.4f/%9.4f hdg %6.1f | its heading: "
+               "%-3s %6.2f m (%s) | any heading: %-3s %6.2f m, %d of %d clear\n",
+               wb.id.c_str(), snapDeg4(wb.lat_deg), wrapLonDeg(snapDeg4(wb.lon_deg)),
+               wb.heading_deg, a.ok ? "yes" : "no", a.site.uneven, gate.c_str(),
+               b.ok ? "yes" : "no", b.site.uneven, b.bearingsOk, b.bearings);
+    }
+    printf("[survey] --authored %s: %ld of %ld strips grade at their own "
+           "heading, %ld at some heading (%ld rows are pads, not strips)\n",
+           o.body.c_str(), own, rows, any, pads);
+    return own;
+}
+
 static SurveyOpts g_survey;
 
 /* Reads `want` numbers from argv into v: one per argv entry, or several in one
@@ -1391,6 +1448,21 @@ static bool parseSurveyArgs(int argc, char **argv) {
             g_survey.at.push_back(ask);
             continue;
         }
+        if(a == "--authored") { g_survey.authored = true; continue; }
+        if(a == "--micro") {
+            /* AMP,NOCT,PERS: the same globals the game's --terrain-micro sets, so
+               the siting rule can price a generator policy before anyone authors
+               it -- a band that drowns twenty runways is not a look decision. */
+            const std::vector<double> v = takeNums(argc, argv, i, 3);
+            if((int)v.size() < 3 || v[0] < 0.0 || v[0] > 2000.0
+               || v[1] < 1.0 || v[1] > 8.0 || v[2] <= 0.0 || v[2] > 1.0) {
+                return false;
+            }
+            terrain_micro_amplitude = (float)v[0];
+            terrain_micro_octaves = (int)v[1];
+            terrain_micro_persistence = (float)v[2];
+            continue;
+        }
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
            && a != "--limit" && a != "--grade" && a != "--az-step"
@@ -1440,7 +1512,10 @@ static bool parseSurveyArgs(int argc, char **argv) {
                || (g_survey.azstep >= 0.5 && g_survey.azstep <= 90.0))
            && g_survey.limit > 0 && g_survey.arad_km > 0.0   // jobs: checked inline
            && g_survey.arad_km <= 20000.0
-           && std::fabs(g_survey.alon) <= 360.0;
+           && std::fabs(g_survey.alon) <= 360.0
+           // One point list or the shipped table, never both: which one answers
+           // the question changes what the exit code means.
+           && !(g_survey.authored && (!g_survey.at.empty() || g_survey.near));
 }
 
 int main(int argc, char **argv) {
@@ -1449,7 +1524,8 @@ int main(int argc, char **argv) {
             printf("usage: %s [--survey BODY [--size LEN,WID] "
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
                    "[--budget M] [--grade M] [--az-step DEG] [--grid DEG] "
-                   "[--jobs N] [--limit N]]\n", argv[0]);
+                   "[--jobs N] [--limit N] [--authored] [--micro AMP,NOCT,PERS]]\n",
+                   argv[0]);
             return 1;
         }
         if(argc < 3) {
@@ -2758,9 +2834,13 @@ int main(int argc, char **argv) {
                        nothing: "does this point work, and at this heading" is a
                        different question from "find me somewhere flat", and
                        answering the first with a 600 km sweep is not an answer. */
-                    surveySites += g_survey.at.empty()
-                                       ? runSurvey(sys, logical, g_survey)
-                                       : runAsk(sys, logical, g_survey);
+                    if(g_survey.authored) {
+                        surveySites += runAuthored(sys, logical, g_survey);
+                    } else if(g_survey.at.empty()) {
+                        surveySites += runSurvey(sys, logical, g_survey);
+                    } else {
+                        surveySites += runAsk(sys, logical, g_survey);
+                    }
                 }
             }
         }
@@ -3069,7 +3149,7 @@ int main(int argc, char **argv) {
             printf("  (every body a file defines is in its own bodies block)\n");
             return 1;
         }
-        if(surveySites == 0 && !g_survey.near) {
+        if(surveySites == 0 && !g_survey.near && !g_survey.authored) {
             /* Sweeping a whole body and grading nothing is the tool going quiet
                on a question it used to answer: a terrain block it stopped
                reading, a budget nobody could meet, a strip length the body's own

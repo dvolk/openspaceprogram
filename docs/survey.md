@@ -12,7 +12,11 @@ build/<arch>/tests/test_buildings --survey BODY
     [--size LEN,WID] [--near LAT,LON,RADIUS_KM] [--budget M] [--grade M]
     [--az-step DEG] [--grid DEG] [--jobs N] [--limit N]
     or --at LAT,LON[,HEADING] (repeatable) to grade asked points instead
-    of sweeping a lattice (#1281).
+    of sweeping a lattice (#1281),
+    or --authored to grade every strip the shipped table carries.
+    --micro AMP,NOCT,PERS puts a candidate near-field band into a mapped body's
+    terrain first, so a generator policy can be priced against this rule before
+    anyone edits res/systems.
 ```
 
 - `--grid` pins the lattice so widening `--near` searches more ground at the
@@ -39,6 +43,17 @@ deck stands on -- not a step. Standing dry (5 m above sea). So this screens
 with that rule rather than a copy of it, and reads the terrain through the
 loaded body -- procedural noise or a mapped body's heightmap, straight from
 res/systems.
+
+`--authored` answers the question a **generator** change asks. Not "find me flat
+ground" but "did the world I ship keep its runways": every shipped RUNWAY row is
+graded at the heading it carries (what a player gets) and again with the azimuth
+search, which separates a hopeless place from a wrong heading. The shipped test
+already refuses a strip that fails this rule (`CHECK(earthStrips == 20)`), so the
+mode exists to say WHICH field, by how much, and whether re-heading would save
+it -- rather than leaving an author to read that out of 27 red FAIL lines after
+an edit. `--micro 10,8,0.6` on Earth costs 4 of the 20 fields their heading;
+`--micro 45` leaves none anywhere. The ladder, and why the look dies at the same
+amplitude the runways do, is in docs/terrain-quality.md §4.
 
 ## Lattices and measured timings (2026-12)
 
