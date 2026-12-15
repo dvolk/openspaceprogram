@@ -583,6 +583,21 @@ def mesh_bands(rows, field, cell, step):
     return out
 
 
+def mesh_noise(rows, field, cell, step):
+    """(drawn, field) per-sample independent noise [m], BOTH read at the MESH's pitch.
+    A second difference is not scale-free: on real ground it reads the ground's own
+    curvature at that pitch, and curvature grows as the pitch does. Comparing a mesh
+    row at an 80 m cell against a field cut stepped at 5 m once priced 0.21 m of
+    quantum out of a floor that was really 0.04 m of the same terrain. Both windows are
+    CENTRED, since the M row is centred on the cut."""
+    k = max(1, int(round(cell / step)))
+    n = min([len(r) for r in rows] + [len(f) // k for f in field])
+    nz_m = math.sqrt(np.mean([iid_noise(r[(len(r) - n) // 2:][:n]) ** 2 for r in rows]))
+    nz_f = math.sqrt(np.mean([iid_noise(f[(len(f) - n * k) // 2::k][:n]) ** 2
+                              for f in field]))
+    return nz_m, nz_f
+
+
 def mesh_report(path, hdr, stack):
     """Drawn vs field, band by band, and ONLY where both dumps can see the band."""
     mesh = read_mesh(path)
@@ -597,9 +612,7 @@ def mesh_report(path, hdr, stack):
             print(f"  md {depth}: every cut was holey, nothing to bill")
             continue
         bands = mesh_bands(rows, field, cell, step)
-        mrows, frows = shared_segment(rows, field, cell, step)
-        nz_m = math.sqrt(np.mean([iid_noise(x) ** 2 for x in mrows]))
-        nz_f = math.sqrt(np.mean([iid_noise(x) ** 2 for x in frows]))
+        nz_m, nz_f = mesh_noise(rows, field, cell, step)
         billed = [x for x in bands if x[2] is not None]
         if not billed:
             print(f"  md {depth}: no band fits both windows (mesh cell {cell:g} m, "
@@ -619,8 +632,14 @@ def mesh_report(path, hdr, stack):
                   f"{part}[{a:.0f},{b:.0f})")
         print("    * = partial band: the instrument windows clip it, so the band's own "
               "share is not billed")
-        print(f"    per-sample independent noise on the profile: drawn {nz_m:.3f} m, "
-              f"field {nz_f:.3f} m  <- the height quantum the vertex stores (#1567)")
+        # terrainHeightFade() returns float(radius + relief), so the relief is rounded
+        # at the RADIUS's spacing before the anchor subtraction can help.
+        r = hdr.get("r", 0.0)
+        ulp = 2.0 ** (math.floor(math.log2(r)) - 23) if r > 0 else 0.0
+        ex = math.sqrt(max(0.0, nz_m ** 2 - nz_f ** 2))
+        print(f"    independent noise, both at the mesh pitch: drawn {nz_m:.3f} m, "
+              f"field {nz_f:.3f} m -> {ex:.3f} m added, vs {ulp / math.sqrt(12):.3f} m "
+              f"expected from float32 ULP {ulp:.4g} m at r={r:.0f} (#1567)")
 
 
 def main():

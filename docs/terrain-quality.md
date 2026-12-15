@@ -553,12 +553,12 @@ a row along the cut, read out of `buildGridGeom` itself, so the mesh's own spaci
 band-limit and the float height it actually stores are all in the signal. The reader
 bills drawn against field over the **same ground**. Earth, 6 spans, drawn/field:
 
-| policy | cap | 160 m..1 km | 1..10 km | below 160 m | per-vertex noise |
-|---|---|---|---|---|---|
-| micro 120 | 12 | 0.98 | **0.97** | not drawable (Nyquist 160 m) | 0.48 m |
-| micro 120 | 16 | 1.12 | 0.98 | sees 10 m | **0.26 m** |
-| shipped | 12 | 1.14 | 0.95 | not drawable | 0.20 m |
-| shipped | 16 | 1.20 | 0.92 | sees 10 m | **0.26 m** |
+| policy | cap | 160 m..1 km | 1..10 km | below 160 m |
+|---|---|---|---|---|
+| micro 120 | 12 | 0.98 | **0.97** | not drawable (Nyquist 160 m) |
+| micro 120 | 16 | 1.12 | 0.98 | sees 10 m |
+| shipped | 12 | 1.14 | 0.95 | not drawable |
+| shipped | 16 | 1.20 | 0.92 | sees 10 m |
 
 Read the two consequences in order:
 
@@ -567,17 +567,34 @@ Read the two consequences in order:
    only wavelengths under 2×cell = 160 m. The `mesh@1km 0.05 m` column three tables up
    is a single-point probe and it is wrong as a band statement — it was always labelled
    "probe samples, not a band energy", and here the band energy disagrees with it.
-2. **What the cap does block is worth less than the noise refining it adds.** On Earth the
-   real relief under 160 m measures 0.009..0.064 m rms at a 5 m sampling; the drawn
-   surface at that same sampling carries **0.255..0.264 m** of per-sample independent
-   noise, at *either* cap. That is the stored height quantum — float32 at 6.371e6 m has
-   ULP 0.5 m (#1567). So opening the cap to 16 before #1567 is fixed buys roughly 6×
-   more fake than real, at exactly the scale the eye reads as ground detail. The order
-   of work is quantum, then cap.
+2. **What the cap does block is worth less than the noise refining it adds.** Under the
+   cap the field's own per-sample floor is 0.083 m at a 1276 m mesh cell and **0.009 m**
+   at a 5 m cell, but the drawn surface's floor stays **0.200..0.255 m right across that
+   256× range of cell**. A floor that ignores the mesh's own spacing is not terrain, and
+   `terrainHeightFade()` returns `float(t.radius + relief)`: the relief is rounded at the
+   RADIUS's spacing — 0.5 m ULP at 6.371e6 m — before `buildGridGeom`'s anchor
+   subtraction can do anything about it (#1567). So opening the cap to 16 buys metres of
+   staircase where the ground has centimetres. The order of work is quantum, then cap.
 
-Two method traps, both hit for real while writing this, both now pinned in
+**The mechanism, priced across three bodies.** If the floor is the radius's float32
+spacing rather than the mesh, it must scale with radius and not with cell. Added noise
+(drawn² − field@mesh-pitch², one cap each):
+
+| body | radius | ULP at radius | ULP/√12 | added, measured |
+|---|---|---|---|---|
+| Earth | 6.371e6 | 0.5 m | 0.144 m | 0.207 m (cell 80 m) |
+| Kerbin | 6.0e5 | 0.0625 m | 0.018 m | 0.015 m (cell 7.5 m) |
+| Mun | 2.0e5 | 0.0156 m | 0.005 m | 0.011 m (cell 20 m) |
+
+A 32× span of ULP against a 19× span of measurement: log-log slope ~1, and on Mun the
+quantum sits *below* the ground's own floor at that pitch, so it is invisible there.
+Every number is 1.4-2× the single-rounding prediction, which is what two roundings
+(vertex height and the patch anchor) plus the `dir × height` multiply should cost.
+
+Three method traps, all hit for real while writing this, all now pinned in
 `utils/test_terrain_audit.py` (`test_mesh_copy_bills_one`,
-`test_mesh_trims_to_the_field_span`, `test_mesh_quantum_reads_a_floor`):
+`test_mesh_trims_to_the_field_span`, `test_mesh_quantum_reads_as_a_floor`,
+`test_mesh_noise_needs_the_same_pitch`):
 
 - One patch is 49 samples, and a 49-point periodogram leaks badly: a band-limited copy
   measured 2.9× the field it was band-limited FROM. Bill a row of patches (4 at md 12,
@@ -585,10 +602,12 @@ Two method traps, both hit for real while writing this, both now pinned in
 - The M row is centred on the cut's midpoint and is usually longer than the field span,
   so untrimmed it samples ground the field never visited: 1.7× from the same copy.
   Both columns get trimmed to the shared segment before any rms.
-- A band ratio still carries single-realization error (a 5 km span holds ~3-4 independent
-  wavelengths per band, so ±15% is noise). The quantum claim does not depend on it: the
-  second-difference estimator in `iid_noise()` is placement-robust, and that is what the
-  0.26 m above comes from.
+- A second difference is NOT scale-free: on real ground it reads the ground's curvature
+  at its own pitch. Billing a mesh row at an 80 m cell against a field cut stepped at 5 m
+  once priced 0.21 m of quantum out of a floor that was really 0.04 m of the same
+  terrain, and it flattered every quantum number in the first draft of this section.
+  `mesh_noise()` decimates the field to the MESH pitch first; the estimator itself is
+  placement-robust, which is the property that makes it usable at all.
 
 **The trap in the same number: md used to be the collider rule too (#1576).**
 A Bullet body used to go to any `depth >= max_depth`; now it goes to

@@ -134,6 +134,19 @@ def test_mesh_trims_to_the_field_span():
     assert abs((hi - lo) - span) < 45.0, f"billed {hi - lo:.0f} m vs span {span:.0f} m"
 
 
+def test_mesh_noise_needs_the_same_pitch():
+    """An EXACT decimated copy adds no noise. Read the field at its own finer step
+    instead of the mesh pitch and the second difference bills the ground's curvature as
+    a quantum: an 80 m cell once priced 0.21 m of #1567 out of a 0.04 m terrain floor."""
+    field = hills(4096, 5.0, 6, sigma=2.0)
+    cell, step = 40.0, 5.0
+    mesh = [x[::8] for x in field]
+    nz_m, nz_f = T.mesh_noise(mesh, field, cell, step)
+    assert abs(nz_m - nz_f) < 0.15 * nz_m + 1e-9, f"copy added {nz_m:.4f} vs {nz_f:.4f}"
+    naive = math.sqrt(np.mean([T.iid_noise(x) ** 2 for x in field]))
+    assert nz_f > 2.0 * naive, f"no trap to pin: {nz_f:.4f} vs {naive:.4f}"
+
+
 def test_mesh_quantum_reads_as_a_floor():
     """The height quantum a vertex stores is per-sample and INDEPENDENT, so it adds in
     quadrature at short wavelengths: 0.25 m of it must surface as ~0.25 m of excess
