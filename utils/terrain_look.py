@@ -128,21 +128,32 @@ def luma(path):
 
 
 def bands_box(a, r):
-    """Mean over a separable box, numpy-only (no scipy in this repo's env)."""
-    k = 1.0 / (2 * r + 1) ** 2
-    c = np.cumsum(np.pad(a, ((r + 1, r), (r + 1, r))), axis=0)
-    c = np.cumsum(c, axis=1)
-    return (c[2 * r + 1:, 2 * r + 1:] - c[2 * r + 1:, :-2 * r - 1]
-            - c[:-2 * r - 1, 2 * r + 1:] + c[:-2 * r - 1, :-2 * r - 1]) * k
+    """Mean over a separable box, numpy-only (no scipy in this repo's env).
+    Edge padding, because zero padding makes every mean an average over a grid
+    that is ~20% outside the image: a 17 px box then reads 13% under a 1 px box
+    for content that never changed (#1577)."""
+    if r <= 0:
+        return a
+    p = np.pad(a, ((r, r), (r, r)), mode='edge')
+    c = np.pad(np.cumsum(np.cumsum(p, axis=0), axis=1), ((1, 0), (1, 0)))
+    w = 2 * r + 1
+    return (c[w:, w:] - c[:-w, w:] - c[w:, :-w] + c[:-w, :-w]) / float(w * w)
+
+
+def grad_mag(a):
+    return np.hypot(np.diff(a, axis=1, prepend=a[:, :1]),
+                    np.diff(a, axis=0, prepend=a[:1, :]))
 
 
 def bands(img):
-    """Mean |grad| at three smoothing scales. The fine band is where the detail
-    texture lives (its own texel pitch on the ground is 0.25 m landed / 32 m
-    flying); mid and coarse are where the mesh's shape lives."""
-    g = np.hypot(np.diff(img, axis=1, prepend=img[:, :1]),
-                 np.diff(img, axis=0, prepend=img[:1, :]))
-    return [g.mean(), bands_box(g, 2).mean(), bands_box(g, 8).mean()]
+    """Band-passed |grad|: blur the IMAGE first, then difference the energies,
+    so the three columns answer three wavelengths instead of quoting one
+    gradient field three times (#1577). Fine is where the detail texture lives
+    (its texel pitch on the ground is 0.25 m landed / 32 m flying); mid and
+    coarse are where the mesh's shape lives."""
+    e = [grad_mag(img if r == 0 else bands_box(img, r)).mean()
+         for r in (0, 2, 8)]
+    return [e[0] - e[1], e[1] - e[2], e[2]]
 
 
 def ground_frac(rgb):
@@ -304,8 +315,11 @@ def cmd_table(ns):
                   f"{m['coarse_b'] / m['coarse_a']:6.3f}{flag}")
     print("gnd% = share of frame that is not sky; hzr = horizon row as a fraction "
           "of frame height. A NO GROUND row is a failed shot: its rms means nothing.")
-    print("grad columns are the variant/base ratio of mean |grad| at 1 px, 5 px "
-          "and 17 px; >1 means the variant put MORE edge energy there.")
+    print("grad columns are variant/base ratios of BAND-PASSED |grad|: the energy "
+          "after 0, 2 and 8 px blur, differenced. fine = detail sharper than ~4 "
+          "screen px (the texture's scale), mid = 4-16 px, coarse = broader shape. "
+          "Screen px are not ground metres, so compare a variant only against the "
+          "same pose; >1 means the variant put MORE energy in that band.")
     return 0
 
 
