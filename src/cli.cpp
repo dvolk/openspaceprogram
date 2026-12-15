@@ -1605,6 +1605,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " spawning and orbits cannot see it. 0 = as authored (off)")
         ->check(CLI::Range(0.0, 50000.0));
 
+    app.add_option("--terrain-pal-lat", args.terrain_pal_lat,
+                   "Debug: WEIGHT [0..1] of a body's authored surface.palette_lat"
+                   " ramp, keyed on |sin(latitude)| and multiplied into the height"
+                   " colour (#1599). Earth's land sits 55% inside one height-palette"
+                   " span, so height alone paints most of it one colour; latitude is"
+                   " free on a mapped body. 0 = height only (as shipped), 1 = the"
+                   " latitude tint applies whole.")
+        ->check(CLI::Range(0.0, 1.0));
+
     app.add_option("--terrain-water", args.terrain_water,
                    "Debug: GLINT [WAVE] -- override every sea body's authored"
                    " surface.sea_glint / surface.sea_waves (#1585). GLINT is the"

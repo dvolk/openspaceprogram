@@ -40,6 +40,27 @@ struct PaletteStop {
     glm::vec3 color = glm::vec3(0.0f);
 };
 
+/* [0,1] ramp over authored stops: the colour between its neighbours, and their end
+   colour beyond the ends. A linear scan: a body's ramp is a handful of stops. */
+inline glm::vec3 paletteAt(const std::vector<PaletteStop> &stops, float t) {
+    if (stops.empty()) {
+        return glm::vec3(1.0f);
+    }
+    if (t <= stops.front().t) {
+        return stops.front().color;
+    }
+    if (t >= stops.back().t) {
+        return stops.back().color;
+    }
+    for (size_t i = 1; i < stops.size(); i++) {
+        if (t <= stops[i].t) {
+            const float f = (t - stops[i-1].t) / (stops[i].t - stops[i-1].t);
+            return glm::mix(stops[i-1].color, stops[i].color, f);
+        }
+    }
+    return glm::vec3(1.0f);
+}
+
 /* How a body's sea renders (system JSON "surface.ocean"; default "mesh").
    Mesh: true relief everywhere, a transparent shell at sea_level paints the
    water. Flat: the terrain is clamped to sea_level -- scale-proof, for a body
@@ -504,6 +525,12 @@ struct Surface {
     };
     HubCamView hub_camera;
     std::vector<PaletteStop> palette;  // empty => type-based default palette
+    /* A second ramp keyed on |sin(latitude)|, blended over the height colour and
+       faded out by `palette_lat_alt` metres so rock and snow stay the height ramp's.
+       Latitude is free on a mapped body: the map already lives in it (#1599). */
+    std::vector<PaletteStop> palette_lat;
+    float palette_lat_w = 0.0f;      // [0,1] share from latitude; 0 = height only
+    float palette_lat_alt = 0.0f;    // [m ASL] climate stops ruling above this
     float max_height = 1.0f;     // [m] highest relief above sea level,
                                  // measured by TerrainBody::BuildRootGeoms
     /* [m above the datum] The highest ground this surface can have BEFORE the
@@ -584,24 +611,8 @@ struct Surface {
     std::vector<RingParams> rings;  // optional; flat annuli in the equator
 
     COLOUR PaletteColor(float t) const {
-        const std::vector<PaletteStop> &s = palette;
-        if (s.empty()) {
-            return { 1.0f, 1.0f, 1.0f };
-        }
-        if (t <= s.front().t) {
-            return { s.front().color.x, s.front().color.y, s.front().color.z };
-        }
-        if (t >= s.back().t) {
-            return { s.back().color.x, s.back().color.y, s.back().color.z };
-        }
-        for (size_t i = 1; i < s.size(); i++) {
-            if (t <= s[i].t) {
-                float f = (t - s[i-1].t) / (s[i].t - s[i-1].t);
-                glm::vec3 c = glm::mix(s[i-1].color, s[i].color, f);
-                return { c.x, c.y, c.z };
-            }
-        }
-        return { 1.0f, 1.0f, 1.0f };
+        const glm::vec3 c = paletteAt(palette, t);
+        return { c.x, c.y, c.z };
     }
 
     // Gas-giant color at unit direction p: a triangle wave through the
@@ -772,6 +783,10 @@ inline float terrain_sea_shelf_depth = -1.0f;
 /* --terrain-water (#1585): override a body's authored surface.sea_glint /
    surface.sea_waves. -1 = dial not given; resolved onto every sea body below, so the
    Flat path and the Mesh shell read one pair. */
+/* --terrain-pal-lat WEIGHT: how much of the land colour comes from the latitude
+   ramp, without re-authoring the body (#1599). <0 = dial not given. */
+inline float terrain_palette_lat_w = -1.0f;
+
 inline float terrain_water_glint = -1.0f;
 inline float terrain_water_wave = -1.0f;
 inline int sea_look_bodies = 0;   // seas the --terrain-water dial actually landed on
@@ -1029,6 +1044,22 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     color = float(0.5) * color + glm::vec3(brightness,
                                            brightness,
                                            brightness);
+
+    /* Height says snow or rock; latitude says desert, steppe, forest, tundra. On a
+       body whose map is geographic, latitude is free (same frame as the texels), so
+       the low country -- where the height ramp has nothing to say -- gets a colour. */
+    const float latw = terrain_palette_lat_w >= 0.0f ? terrain_palette_lat_w
+                                                     : s.palette_lat_w;
+    if (!s.palette_lat.empty() && latw > 0.0f) {
+        float lon, lat;
+        equirectLonLat(p, lon, lat);
+        float w = latw;
+        if (s.palette_lat_alt > 0.0f) {
+            w *= 1.0f - std::clamp(((float)height - (float)t.seaLevelRadius())
+                                       / s.palette_lat_alt, 0.0f, 1.0f);
+        }
+        color = glm::mix(color, paletteAt(s.palette_lat, std::fabs(std::sin(lat))), w);
+    }
 
     /* A Flat-sea body paints its own sea. Decided at FULL height detail while the
        height clamp runs at the grid's band-limited detail, so with a non-zero

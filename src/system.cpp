@@ -210,7 +210,9 @@ static const char *const kSurfaceKeys[]
         "micro_amplitude", "micro_octaves", "micro_persistence",
         "relief_land_margin", "relief_site_margin", "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
-        "heightmap", "palette", "sea_level", "sea_color", "sea_shelf_depth",
+        "heightmap", "palette", "palette_lat", "palette_lat_w",
+        "palette_lat_alt",
+        "sea_level", "sea_color", "sea_shelf_depth",
         "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
@@ -1090,12 +1092,18 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     s.hub_camera.fov = f;
                 }
             }
-            if(sv.contains("palette") && sv["palette"].is_array()) {
+            /* Checked rather than read, and refused rather than `continue`d: a dropped
+               stop is a colour the ground never gets, and nlohmann's type_error names
+               no body, no stop and no key (#515). Two ramps share this shape. */
+            auto readStops = [&](const char *key, std::vector<PaletteStop> &out) {
+                if(!sv.contains(key) || !sv[key].is_array()) {
+                    return;
+                }
                 int stop_no = 0;
-                for(const nlohmann::json &stop : sv["palette"]) {
+                for(const nlohmann::json &stop : sv[key]) {
                     ++stop_no;
                     const std::string at = " stop " + std::to_string(stop_no)
-                                         + " of surface.palette";
+                                         + std::string(" of surface.") + key;
                     /* Checked rather than read, and refused rather than `continue`d: a
                        dropped stop is a colour the ground never gets, and a mistyped
                        element otherwise aborts with nlohmann's type_error, which names no
@@ -1113,15 +1121,34 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     }
                     PaletteStop ps;
                     ps.t = (float)stop[0].get<double>();
-                    const glm::vec3 rgb = rgbFrom(stop[1], body->name,
-                                                  at + "'s colour");
-                    ps.color = rgb;
-                    s.palette.push_back(ps);
+                    ps.color = rgbFrom(stop[1], body->name, at + "'s colour");
+                    out.push_back(ps);
                 }
-                std::sort(s.palette.begin(), s.palette.end(),
+                std::sort(out.begin(), out.end(),
                           [](const PaletteStop &a, const PaletteStop &b) {
                               return a.t < b.t;
                           });
+            };
+            readStops("palette", s.palette);
+            readStops("palette_lat", s.palette_lat);
+            if(sv.contains("palette_lat_w")) {
+                if(!sv["palette_lat_w"].is_number()
+                   || !(sv["palette_lat_w"].get<double>() >= 0.0
+                        && sv["palette_lat_w"].get<double>() <= 1.0)) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.palette_lat_w\" needs a"
+                                               " finite [0..1] weight");
+                }
+                s.palette_lat_w = (float)sv["palette_lat_w"].get<double>();
+            }
+            if(sv.contains("palette_lat_alt")) {
+                if(!sv["palette_lat_alt"].is_number()
+                   || !(sv["palette_lat_alt"].get<double>() >= 0.0)) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.palette_lat_alt\" needs a"
+                                               " finite altitude [m ASL], 0 = none");
+                }
+                s.palette_lat_alt = (float)sv["palette_lat_alt"].get<double>();
             }
             // Optional authored macro relief (terragen.h Heightmap): a missing
             // or bad file is a data bug, not a silent fallback.

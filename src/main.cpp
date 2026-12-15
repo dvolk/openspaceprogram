@@ -624,6 +624,9 @@ int main(int argc, char **argv)
     if(args.terrain_sea_shelf >= 0.0f) {
         terrain_sea_shelf_depth = args.terrain_sea_shelf;
     }
+    if(args.terrain_pal_lat >= 0.0f) {
+        terrain_palette_lat_w = args.terrain_pal_lat;
+    }
     /* A NaN GLINT reaches the shader as a NaN multiplier, and every water pixel
        reads NaN: the same trap --terrain-rough had, and the same finite gate. */
     if(!args.terrain_water.empty()) {
@@ -662,9 +665,10 @@ int main(int argc, char **argv)
         }
     }
     if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)
-       || std::isnan(args.terrain_sea_shelf)) {
-        printf("error: --terrain-relief-site, --terrain-relief-margin and"
-               " --terrain-sea-shelf want a real number, not NaN\n");
+       || std::isnan(args.terrain_sea_shelf) || std::isnan(args.terrain_pal_lat)) {
+        printf("error: --terrain-relief-site, --terrain-relief-margin,"
+               " --terrain-sea-shelf and --terrain-pal-lat want a real number,"
+               " not NaN\n");
         return 1;
     }
     /* The two dials are validated with the SAVE side's verdict rather than a second

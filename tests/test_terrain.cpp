@@ -278,6 +278,48 @@ int main() {
         check(glm::distance(eq, pole) > 0.1f, "bands: equator != pole color");
     }
 
+    // 6b. The latitude ramp (#1599): a climate colour for the low country, with the
+    //     height ramp ruling again above palette_lat_alt. Weight 0 must be exactly the
+    //     shipped colour, or the dial is not a dial.
+    {
+        TerrainParams t = kerbin();
+        t.surface.has_sea = false;
+        t.surface.max_height = 4000.0f;
+        t.surface.palette.push_back(PaletteStop{0.0f, glm::vec3(0.2f, 0.4f, 0.2f)});
+        t.surface.palette.push_back(PaletteStop{1.0f, glm::vec3(0.9f, 0.9f, 0.9f)});
+        const glm::vec3 eq(1, 0, 0), pol(0, 1, 0);
+        const glm::vec3 eq_h = terrainSurfaceColor(eq, t);
+        t.surface.palette_lat.push_back(PaletteStop{0.0f, glm::vec3(0.8f, 0.2f, 0.2f)});
+        t.surface.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.2f, 0.2f, 0.8f)});
+        check(glm::distance(terrainSurfaceColor(eq, t), eq_h) < 1e-6f,
+              "palette lat: a ramp with no weight changes nothing");
+        t.surface.palette_lat_w = 1.0f;
+        check(glm::distance(terrainSurfaceColor(eq, t), eq_h) > 0.1f,
+              "palette lat: the low country takes the climate colour");
+        check(glm::distance(terrainSurfaceColor(eq, t), terrainSurfaceColor(pol, t)) > 0.3f,
+              "palette lat: equator and pole differ");
+        // Above palette_lat_alt the height ramp rules: 1 m is below every hill here.
+        t.surface.palette_lat_alt = 1.0f;
+        check(terrainHeight(eq, t) - t.seaLevelRadius() > 10.0,
+              "palette lat: the test point actually stands above the fade");
+        check(glm::distance(terrainSurfaceColor(eq, t), eq_h) < 1e-6f,
+              "palette lat: past the fade altitude the height colour returns");
+        // A Flat sea paints its own sea whatever the climate ramp says.
+        t.surface.palette_lat_alt = 0.0f;
+        t.surface.has_sea = true;
+        t.surface.sea_level = 3000.0f;
+        t.surface.ocean_mode = OceanMode::Flat;
+        bool all_sea = true;
+        for(const auto &p : dirs) {
+            if(terrainHeight(p, t) <= t.seaLevelRadius()
+               && glm::distance(terrainSurfaceColor(p, t), t.surface.sea_color) > 1e-4f) {
+                all_sea = false;
+                break;
+            }
+        }
+        check(all_sea, "palette lat: the sea keeps its own colour");
+    }
+
     // A root-style patch quad (the same corners TerrainBody::Create uses).
     const glm::vec3 p1 = glm::normalize(glm::vec3( 1, 1, 1));
     const glm::vec3 p2 = glm::normalize(glm::vec3(-1, 1, 1));
