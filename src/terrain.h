@@ -43,7 +43,8 @@ struct Part;
 struct TerrainLodStats {
     int patches = 0;        // alive patches, every level
     int deepest = 0;        // the deepest leaf's depth
-    int collision = 0;      // leaves carrying a Bullet body
+    int collision = 0;      // patches at the body's collider_depth: a level-
+                            // complete run counts 4x its leaf count (#1576)
     double deep_off = 0;    // [m] camera -> nearest deepest leaf
     double cam_r = 0;       // [m] camera -> body centre
 };

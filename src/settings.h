@@ -11,9 +11,8 @@
 #include "keys.h"
 
 /* terrain_px range: the per-patch screen-px LOD budget. The fine end is cut
-   off deliberately: collision meshes only exist at max_depth (terrain.cpp),
-   subdivision is async on a single worker (job.h), and the budget is per
-   patch -- an over-asked setting never drills to max_depth, so no ground. */
+   off deliberately: the hull lives at one level, the body's collider_depth
+   (#1576), and an over-asked budget never drills to it on one worker (job.h). */
 constexpr int kTerrainPxMin = 128;
 constexpr int kTerrainPxMax = 1024;
 

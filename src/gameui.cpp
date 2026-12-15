@@ -666,7 +666,7 @@ void drawUIReadouts(Game &g) {
         ImGui::TextDisabled("In flight: scroll (free/first cam) or Alt+scroll nudges FOV\nfor that flight only; leaving Flight restores this. (Alt\nalso drops RCS authority to a third while it is\nheld, #1164 -- the keys keep working, gentler.)");
         // Terrain LOD: a patch subdivides while it projects wider than args.terrain_px.
         // The budget is per patch, so a low value explodes the patch count and the
-        // async builder never reaches max_depth -- where the collision meshes live.
+        // async builder never reaches the collider level -- where the hulls live.
         {
             constexpr int terrain_px_table[] = { 1024, 512, 256, 128 };
             constexpr int nlevels = 4;

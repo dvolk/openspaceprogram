@@ -662,8 +662,9 @@ void refreshWorld(Game &g) {
         planet->Update(camera, g.args.terrain_px, g.jobs, g.args.terrain_sync);
 
         /* --terrain-log: the local body's tree as the LOD left it. deep_off is the
-           camera-to-nearest-deepest-leaf distance; collision counts leaves with a
-           Bullet body. Under --sim-steps the tree REQUESTS the same patches but the
+           camera-to-nearest-deepest-leaf distance; collision counts patches at
+           collider_depth, not leaves: a whole level reads 4x its leaves (#1576).
+           Under --sim-steps the tree REQUESTS the same patches but the
            workers' hand-back timing is machine-dependent, so counts are not pinn-able
            (#475) -- unless --terrain-sync built them inline. */
         if((g.args.terrain_log || g.args.terrain_mesh) && planet == localBody

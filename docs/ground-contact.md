@@ -30,8 +30,10 @@ neither gear nor legs (vehicle.cpp:5862).
 `GeoPatch::Update` (terrain.cpp:406-427) subdivides a patch while it projects
 wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
-only where `depth >= max_depth` (terrain.cpp:329). The set is therefore a function
-of the camera's *distance* — the measure is camera-to-patch-centroid, so view
+only where `depth == collider_depth` -- the body's one collision level, pinned at
+`min(--terrain-collider-depth, max_depth)` when the dial is set and `max_depth`
+otherwise (#1576: terrain.cpp:240-242, set at 1092-1094; the old rule was
+`depth >= max_depth`). The set is therefore a function of the camera's *distance* — the measure is camera-to-patch-centroid, so view
 direction never prunes the tree (`patchCulled` is a render-side thing) — plus the
 half-budget hysteresis and whenever the builder got to it. Measured with
 `--terrain-log`:
@@ -44,8 +46,8 @@ half-budget hysteresis and whenever the builder got to it. Measured with
 | camera 20 km above a parked ship | 12 | 286 | 8 | **0** |
 
 `collision=0` is not an edge case: it is what any pose gets whose LOD ask is
-shallower than `max_depth`, and a hull standing in that pose has nothing under
-it but the analytic field.
+shallower than `collider_depth`, and a hull standing in that pose has nothing
+under it but the analytic field.
 
 Arrival is a race too, and the probe has to name its clock. Sampled finely
 (`--terrain-log --orbit-interval 0.05`), the first `[terrain]` row with a collider

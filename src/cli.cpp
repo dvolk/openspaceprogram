@@ -1495,17 +1495,19 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "The fine end is expensive: the budget is per patch, so "
                    "the low end asks for tens of thousands of them and the "
                    "single async builder never catches up (the tree stays "
-                   "shallow under the camera) -- and since collision meshes "
-                   "only exist at max depth, that means no ground under the "
-                   "ship. Adjustable in the Settings window")
+                   "shallow under the camera) -- and since the ground's hull "
+                   "lives at one patch level, the body's collider_depth, that "
+                   "means no ground under the ship. Adjustable in the Settings "
+                   "window")
         ->check(CLI::Range(kTerrainPxMin, kTerrainPxMax));
 
     app.add_option("--terrain-depth", args.terrain_depth,
                    "Debug: pin every body's terrain leaf depth, overriding the "
                    "radius law clamp(14 + log2(R/600km), 8, 12). A leaf is where "
-                   "the mesh AND its collision hull stop subdividing, so a deeper "
-                   "cap also raises the depth a column must reach before the ground "
-                   "exists at all (docs/ground-contact.md). 0 = the law (#1568)")
+                   "the MESH stops subdividing; where the collision hull stops is "
+                   "a separate level -- see --terrain-collider-depth -- so a deeper "
+                   "cap only raises the ceiling that level may sit at. 0 = the law "
+                   "(#1568)")
         ->check(CLI::Range(0, 16));
 
     app.add_option("--terrain-collider-depth", args.terrain_collider_depth,
