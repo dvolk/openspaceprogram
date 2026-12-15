@@ -28,6 +28,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and which level *should* ship, which is #1576's decision rather than the dial's |
+| `./osp --sun-place LON LAT` | the star's elevation over one place, and the subsolar meridian beside it: `[sun] ... elev=-40.86 deg subsolar=+15.88,-23.03`. This is what says whether an appearance shot is lit at all — mean luma cannot, because a shadowed foreground measures as dark as a body turned away (a night ocean frame averaged 37.6 luma with a ground of 2.6) | the geometric horizon only: a hill shadows a frame this calls day, and the hull's own shadow test is `--sky-dim-log`'s `lit=`, taken at the ship (#1583) |
 | `./osp --terrain-rough REF [FLOOR] [CAP]` | scales a mapped body's near-field band by the **map's own local roughness** rather than one constant: the band is `clamp(rough/REF, FLOOR, CAP)` of its authored metres, `rough` being the heightmap's ±2 texel peak-to-peak, and the loader prints the field's land p50/p90/max so REF is chosen against them | the residual (it scales the band only), and every siting question — a 4 m deck fails under any band, so that is `--terrain-relief-site`'s job (#1580 vs #1579) |
 | `python3 utils/terrain_strips.py --variant "..."` | how many authored strips a terrain change puts past the deck-step budget, one boot per arm: every runway of a body walked along four headings, `ana=` spread against the 4.00 m `make test` enforces | the collision world, a strip's real 60 m footprint with its banks, and how the ground reads. Counts are looser than the suite's, so only the comparison between arms means anything |
 | `./osp --terrain-relief-site M` | whether a near-field band can be made legal on an *authored* world: each `world_buildings` row keeps its ground flat out to its deck (`kSiteCoreApronM` past the half-length, clamped to `kSiteCoreMarginFrac × M`), ramping to full relief at M. Graded by `make test` — Earth's 20 strips at micro 45 — and by `--ground-line` through a site | `--terrain-transect` at all: its `fine=` bench adds its own term instead of calling `terrainRelief`, so it never consults `terrainSiteMask` and reads the dial as dead (#1579). Also nothing off-site, and nothing on a body with no heightmap — the loader says so now rather than silently dropping the ask |
@@ -852,12 +853,27 @@ a 4 m deck; only proximity exempts one (#1579). Roughness changes how bad, not
 whether.
 
 What it buys is spatial honesty in the amplitude, and with `cap > 1` the freedom to
-put shape where the map already has shape: at `--terrain-rough 1000 0.15 3` the
-Himalaya's mid band goes 2.449 → 3.048 with its luma rms 9.45 → 39.6, the Alps
-3.072 → 3.588, Tibet 1.640 → 2.098, while the Dutch lowland calms *below* its base
-frame (1.576 → 0.895) and the Nebraska plains drop 5.161 → 4.721. Whether 1200 m
-of extra near-field relief reads as the Himalaya or as over-relief is a PNG pair,
-not a table.
+put shape where the map already has shape. Mid screen band, variant/base ratio, at
+the hour `--sun-place` settled for each pose:
+
+| pose (sun elevation) | `--terrain-micro 400` | + `--terrain-rough 1000 0.15 3` |
+|---|---|---|
+| himalaya (+4.6°) | 2.187 | 2.794 |
+| alps (+13.4°) | 2.659 | 3.035 |
+| tibet (+37.4°) | 1.157 | 1.397 |
+| netherlands (+6.5°) | 1.766 | 1.144 |
+| nebraska (+23.6°) | 1.944 | 1.099 |
+| us20, 20 km up (+13.0°) | 13.697 | 2.343 |
+
+The ranges gain and the plains come back toward base, because there the map's own
+roughness floors the band at 0.15x. The 20 km row is the band appearing at an
+altitude where the map's texels never reach.
+
+The hour is part of the number, not a nicety. This table was first taken at 2.5°–6.6°
+with Nebraska at −1.7° — night — and Tibet read 1.640 → 2.098 there against 1.157 →
+1.397 at +37°. A raking sun is a legitimate look; what it is not is comparable, so a
+pose names its `elev` or its pair means nothing (#1583). Whether 1200 m of added
+near-field relief reads as the Himalaya or as over-relief is still a PNG pair.
 
 ## 5 · From symptom to code path
 
