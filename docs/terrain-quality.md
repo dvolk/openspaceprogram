@@ -30,6 +30,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and which level *should* ship, which is #1576's decision rather than the dial's |
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with `--terrain-transect` (field) and the rig (pixels) | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
+| `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
 attribute a change to the mesh: `--time-accel 0` (clock and sun pinned) +
@@ -716,6 +717,58 @@ of near-field relief reads as Earth or as noise, and whether a 3 km flat disc
 around every airfield is acceptable from the air. That is the PNG pair, and the
 ramp at the disc's edge is where it will fail first.
 
+**The band is aimed correctly; the prefactor is the defect (#1580).** Octave `i`
+carries wavelength `r / (frequency * 2^(i+1))` — `terrainGridFade`'s keep-2-cells
+law inverted, and `terrainaudit.cpp`'s `fine=` refusal spells the same expression.
+No `2*pi`: one radian on a unit sphere is one unit of the noise argument. (I got
+this wrong first and re-derived it from the fade law, which is why it is spelled
+out here.) For Earth, with a 14.84 km map texel and a ~30 km Nyquist:
+
+```
+ oct        km   band   share  against the map
+   2     796.4 residual  50.4% map already draws it
+   5      99.5 residual    6.3% map already draws it
+   8      12.4 residual    0.8% invented
+   9       6.2   micro   42.0% invented
+  10       3.1   micro   25.2% invented
+  11       1.6   micro   15.1% invented
+  14       0.2   micro    3.3% invented
+```
+
+Two things fall out. `micro_amplitude` is already aimed inside the gap (6.2 km
+down to 0.2 km), so it needs no re-aiming. And the 250 m `detail_amplitude`
+residual is a **macro** field on a mapped body: octaves 2..8 are 796 km to 12.4
+km, half of the term at 796 km, laid over a map that already draws every one of
+those wavelengths — which is also the term three airports stand on, so it cannot
+simply be zeroed (#1578's datum finding).
+
+The world's own law, measured off the map (rms height difference between land
+texels `lag` apart): 122 m at 14.8 km, 186 m at 29.7, 266 at 59.4, 370 at 118.7,
+509 at 237.5, 696 at 475. Consecutive ratios give H = 0.61, 0.52, 0.48, 0.46,
+0.45 before flattening at basin size. An fBm with persistence `p` has amplitude
+~ `lambda^log2(1/p)`, so the authored `micro_persistence: 0.6` (H = 0.585) already
+has Earth's shape.
+
+What one number cannot do is serve the spread. Peak-to-peak over a ±2 texel
+(~30 km) window: 0 m at Schiphol, 25 m in the Amazon, 150 m at Kansas, 490 m in
+the Appalachians, 1562 m in the Alps, 2666 m in the Himalaya; land percentiles p10
+50, p50 276, p90 1281, p99 2945 m. At the same `--terrain-micro 400` the frames
+argue opposite ways — over Nebraska the mid band goes to 2.30x and the pose
+becomes dune country the map never had, while at the Himalaya the same 400 m
+reads as too little for a slope carrying 2666 m at that scale.
+
+And the sites are not the flat places: of Earth's 34 `world_buildings` rows, 16
+sit on 300 m or more of 30 km roughness (pameungpeuk 3379, los_angeles 1578,
+xichang 1506). So #1579's proximity disc and local roughness are orthogonal keys
+that compose — the disc keeps a deck gradeable, roughness decides how much shape
+the ground around it should have. Height above the datum (#1578) does neither.
+
+The escape this points at is a **roughness field built from the heightmap at
+load** (peak-to-peak over a ±2 texel window, sliding min/max, ~3.6 MB as `uint8`)
+sampled beside the height, scaling the FBM terms by `roughness / relief_ref` with
+`relief_ref` near the land median. One extra bilinear fetch per sample; the load
+pass is O(texels). Unbuilt, priced in #1580.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -733,6 +786,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
 | "a mapped world has no shape at eye scale" | pilot rows at the altitude in play, against `q` and `texel_m` | field rms lands at or under `q` | the band between the texel pitch and `q` does not exist: `--terrain-micro` (#1574). Then check the mesh can draw it at all — Earth's md-12 cell is 79.8 m against a depth-22 ask at 10 m (#1568) |
+| "the band fixes the ranges and ruins the plains" | `utils/terrain_rough.py probes`/`sites` at the poses in question | 30 km roughness spans tens of metres to kilometres (Earth: 0 at Schiphol, 3379 m at Pameungpeuk) | the amplitude is a global constant: `surface.micro_amplitude` wants a per-place prefactor from the map's own roughness (#1580), with #1579's site disc still holding the decks flat |
 | "authoring eye-scale relief put the runways in a hillside" | `--ground-line` along 12 azimuths, flattest range | flattest over 4 m | #1496's grading rides one fact: inside a 14.8 km texel the ground is one bilinear plane, so a strip laid along the contour holds. A near-field band has no contour to follow, so every deck fails (#1574 × #1496) |
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
