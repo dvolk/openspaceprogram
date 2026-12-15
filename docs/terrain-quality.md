@@ -28,6 +28,8 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and which level *should* ship, which is #1576's decision rather than the dial's |
+| `./osp --terrain-rough REF [FLOOR] [CAP]` | scales a mapped body's near-field band by the **map's own local roughness** rather than one constant: the band is `clamp(rough/REF, FLOOR, CAP)` of its authored metres, `rough` being the heightmap's ±2 texel peak-to-peak, and the loader prints the field's land p50/p90/max so REF is chosen against them | the residual (it scales the band only), and every siting question — a 4 m deck fails under any band, so that is `--terrain-relief-site`'s job (#1580 vs #1579) |
+| `python3 utils/terrain_strips.py --variant "..."` | how many authored strips a terrain change puts past the deck-step budget, one boot per arm: every runway of a body walked along four headings, `ana=` spread against the 4.00 m `make test` enforces | the collision world, a strip's real 60 m footprint with its banks, and how the ground reads. Counts are looser than the suite's, so only the comparison between arms means anything |
 | `./osp --terrain-relief-site M` | whether a near-field band can be made legal on an *authored* world: each `world_buildings` row keeps its ground flat out to its deck (`kSiteCoreApronM` past the half-length, clamped to `kSiteCoreMarginFrac × M`), ramping to full relief at M. Graded by `make test` — Earth's 20 strips at micro 45 — and by `--ground-line` through a site | `--terrain-transect` at all: its `fine=` bench adds its own term instead of calling `terrainRelief`, so it never consults `terrainSiteMask` and reads the dial as dead (#1579). Also nothing off-site, and nothing on a body with no heightmap — the loader says so now rather than silently dropping the ask |
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
@@ -812,11 +814,50 @@ xichang 1506). So #1579's proximity disc and local roughness are orthogonal keys
 that compose — the disc keeps a deck gradeable, roughness decides how much shape
 the ground around it should have. Height above the datum (#1578) does neither.
 
-The escape this points at is a **roughness field built from the heightmap at
-load** (peak-to-peak over a ±2 texel window, sliding min/max, ~3.6 MB as `uint8`)
-sampled beside the height, scaling the FBM terms by `roughness / relief_ref` with
-`relief_ref` near the land median. One extra bilinear fetch per sample; the load
-pass is O(texels). Unbuilt, priced in #1580.
+**The prefactor now has a key, and it is the map itself (#1580).**
+`Heightmap::buildRoughness()` fills, once per map at load, the peak-to-peak of the
+map's own height over a ±2 texel window — 10 reads per texel by a separable min/max
+over a rolling row ring, longitude wrapping and latitude clamping exactly like
+`sample()` — stored as `uint16` metres (7.3 MB for 2700x1350, 75 ms to fill).
+`terrainRelief` multiplies the band by `terrainRoughScale(rough, surface)` =
+`clamp(rough / relief_rough_ref, floor, cap)`, and `--terrain-rough REF [FLOOR]
+[CAP]` dials it from the command line. `ref 0` (the default, and every authored
+body) keeps the old constant and builds no field. The loader prints the field's
+land p50/p90/max so REF is picked against numbers.
+
+The field agrees with an independent numpy pass over the same file: land p50 169 m,
+p90 923/928, max 7537 m — "land" being the file's own sea datum, not the shader's
+coast mask. The percentiles differ from the ±2 texel figures quoted above (p50 276)
+because those were cos-lat corrected to metres; the field's window is in texels,
+which is what a per-sample fetch can afford.
+
+Measured with `--ground-line` over 6 km, as the spread of `ana=`:
+
+| site (its own map roughness) | no band | `--terrain-micro 400` | + `--terrain-rough 300` |
+|---|---|---|---|
+| schiphol (0 m) | 1.00 m, mean +54.75 | 90.50 m, clipped to the datum at +0.00 | **1.00 m, mean +54.75 — the shipped line again** |
+| charles_de_gaulle (63 m) | 4.00 m | 123.50 m | 29.50 m |
+| pameungpeuk (3379 m) | 51.00 m | 201.00 m | unchanged — the ratio is capped at 1 |
+
+So the shelf #1581 measured lifting through a flat sea needs no datum gate where
+the map is flat: the band has nowhere to stand. That covers the *band*. The
+residual's sea poke still wants the land/water mask this asset cannot supply
+(#757, #755).
+
+What it is not: a siting tool. `utils/terrain_strips.py` walks 20 authored Earth
+strips x 4 headings against the 4.00 m deck budget that `make test` enforces —
+shipped 21/80 over, micro 400 72/80, + `--terrain-relief-site 3000` 61/80, +
+`--terrain-rough 1000 0.15` 77/80, + both 55/80. Any near-field band at all breaks
+a 4 m deck; only proximity exempts one (#1579). Roughness changes how bad, not
+whether.
+
+What it buys is spatial honesty in the amplitude, and with `cap > 1` the freedom to
+put shape where the map already has shape: at `--terrain-rough 1000 0.15 3` the
+Himalaya's mid band goes 2.449 → 3.048 with its luma rms 9.45 → 39.6, the Alps
+3.072 → 3.588, Tibet 1.640 → 2.098, while the Dutch lowland calms *below* its base
+frame (1.576 → 0.895) and the Nebraska plains drop 5.161 → 4.721. Whether 1200 m
+of extra near-field relief reads as the Himalaya or as over-relief is a PNG pair,
+not a table.
 
 ## 5 · From symptom to code path
 
@@ -835,7 +876,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
 | "a mapped world has no shape at eye scale" | pilot rows at the altitude in play, against `q` and `texel_m` | field rms lands at or under `q` | the band between the texel pitch and `q` does not exist: `--terrain-micro` (#1574). Then check the mesh can draw it at all — Earth's md-12 cell is 79.8 m against a depth-22 ask at 10 m (#1568) |
-| "the band fixes the ranges and ruins the plains" | `utils/terrain_rough.py probes`/`sites` at the poses in question | 30 km roughness spans tens of metres to kilometres (Earth: 0 at Schiphol, 3379 m at Pameungpeuk) | the amplitude is a global constant: `surface.micro_amplitude` wants a per-place prefactor from the map's own roughness (#1580), with #1579's site disc still holding the decks flat |
+| "the band fixes the ranges and ruins the plains" | `utils/terrain_rough.py probes`/`sites` at the poses in question | 30 km roughness spans tens of metres to kilometres (Earth: 0 at Schiphol, 3379 m at Pameungpeuk) | the prefactor is `surface.relief_rough_ref` / `--terrain-rough` (#1580) — and the decks still need #1579's disc, which roughness does not replace |
 | "authoring eye-scale relief put the runways in a hillside" | `--ground-line` along 12 azimuths, flattest range | flattest over 4 m | #1496's grading rides one fact: inside a 14.8 km texel the ground is one bilinear plane, so a strip laid along the contour holds. A near-field band has no contour to follow, so every deck fails (#1574 × #1496) |
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
