@@ -341,9 +341,9 @@ struct Surface {
        `detail_amplitude` [m] is the fine residual on top. No mountain fold. */
     std::shared_ptr<const Heightmap> heightmap;
     float detail_amplitude = 250.0f;
-    /* [m] Map height at which the two FBM terms reach full size; below it they
-       ramp to zero. A residual worth drawing floods a coastal deck, which clears
-       sea by ~10 m (#1578). 0 = no mask, as every body is authored. */
+    /* [m] Map height where the near-field band reaches full size; below it the band
+       ramps to zero. NOT the residual: the lowlands stand on that term (#1578, and
+       #1581 is why the band needs the gate at all). 0 = no gate, as authored. */
     float relief_land_margin = 0.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -639,9 +639,9 @@ inline float terrain_relief_site_margin = -1.0f;
 inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
 
-// [0,1] How much of a mapped body's FBM relief stands where the map itself is at
-// map_h: 0 at the datum, smoothstepped to 1 at `margin`. Without it, raising the
-// residual floods every coastal site, whose clearance is ~10 m (#1578).
+// [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
+// height. Ungated, the band lifts a 30 m shelf through the flat sea (#1581); it
+// cannot ride the residual, whose height IS the lowlands (#1578).
 inline float terrainLandMask(float map_h, float margin) {
     if(margin <= 0.0f) { return 1.0f; }
     const float t = std::clamp(map_h / margin, 0.0f, 1.0f);
@@ -685,20 +685,21 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     if (s.heightmap) {
         const float map_h = s.heightmap->sample(p);
         float h = map_h;
-        const float land = terrainLandMask(map_h, s.relief_land_margin);
         if (s.detail_amplitude > 0.0f && octaves > 2) {
             h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade)
-               * s.detail_amplitude * land;
+               * s.detail_amplitude;
         }
-        /* The band the map's texels cannot carry; `fade` cuts it like every other
-           octave, and a procedural body has no equivalent yet (#1566). The site
-           exemption rides THIS term only: masking the residual too drowns sites. */
+        /* The band the map's texels cannot carry (#1566). Both gates here ride
+           this term, not the residual: a masked residual deletes the lowlands
+           (#1578); an ungated band lifts a shelf through the sea (#1581). */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
             h += terrainFbmOctaves(q, octaves,
                                    octaves + std::min(s.micro_octaves,
                                                       kMaxTerrainOctaves - octaves),
                                    s.micro_persistence, fade)
-               * s.micro_amplitude * land * terrainSiteMask(p, s, t.radius);
+               * s.micro_amplitude
+               * terrainLandMask(map_h, s.relief_land_margin)
+               * terrainSiteMask(p, s, t.radius);
         }
         return h;
     }

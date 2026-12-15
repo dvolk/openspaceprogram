@@ -1546,16 +1546,18 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
         ->check(CLI::Range(-1.0, 4000.0));
 
     app.add_option("--terrain-relief-margin", args.terrain_relief_margin,
-                   "Debug: metres of map height over which --terrain-residual and"
-                   " --terrain-micro ramp in from the sea datum (0 = no mask, as"
-                   " authored). Without it the two cannot both be raised: the residual"
-                   " is added before the sea clamp, so a 1 km residual puts Earth's"
-                   " coastal decks, which clear sea by ~10 m, under water (#1578)")
+                   "Debug: metres of map height over which the near-field band"
+                   " (--terrain-micro) ramps in from the sea datum (0 = no gate, as"
+                   " authored). The gate exists because relief is added before the"
+                   " sea clamp, so an ungated band lifts a 30 m shelf clean through"
+                   " the flat sea (#1581). The residual is deliberately NOT gated:"
+                   " masking it deletes the lowlands, whose height IS that term"
+                   " (#1578)")
         ->check(CLI::Range(-1.0, 20000.0));
 
     app.add_option("--terrain-relief-site", args.terrain_relief_site,
                    "Debug: radius [m] around every authored world_buildings entry"
-                   " inside which a mapped body's FBM relief vanishes (#1579)."
+                   " inside which a mapped body's near-field band vanishes (#1579)."
                    " Unlike --terrain-relief-margin this does not flatten the"
                    " lowlands: it keeps the generator off the ~20 places that must"
                    " stay gradeable and leaves the rest of the world free to carry"

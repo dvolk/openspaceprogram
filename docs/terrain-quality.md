@@ -674,6 +674,22 @@ mask the relief inside a radius of each `world_buildings` entry and leave the
 rest of the world alone. That is #1578's "engineered pads" idea, inverted --
 instead of building the site up, keep the generator off it.
 
+**Since #1581 this mask rides the near-field band only, and it is a sea gate
+there.** A band added under the sea clamp lifts a shallow shelf clean through the
+flat sea: 120 m over the Dogger Bank (map floor 0 to -31 m), `--terrain-micro 400`
+changes 57.5% of the frame and lifts the horizon row 0.422 -> 0.413, while the
+same dial over a 4.4 km Atlantic floor changes nothing at all. Masking the
+residual to fix that is worse than the bug: at any margin >= 50,
+`--ground-line schiphol,0,300,6000,100` answers `ana= +0.000` at all 61 points
+against `+54.5 .. +55.5` shipped, because the whole Dutch lowland is a map texel
+of exactly 0 and its ground IS the residual. Gating the band only (margin 100)
+returns that line to `+54.5 .. +55.5` and drops the Dogger frame to 5.75% of
+pixels with max delta 1 m; at the Himalaya, Andes, Rockies and Alps poses the
+gated and ungated frames are row-for-row identical, since the map there stands
+kilometres above the datum. A datum gate is not a siting key either: at
+`--micro 400 --relief-margin 100`, 68 of Earth's 80 surveyed strip headings are
+still over the 4 m budget, which is what #1579's disc is for.
+
 **Proximity is the key that works, and it makes the near-field band legal (#1579).**
 `relief_site_margin` (dial `--terrain-relief-site M`) exempts the authored
 `world_buildings` entries: each holds its ground flat out to its own deck

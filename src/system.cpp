@@ -1123,16 +1123,17 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.relief_land_margin = terrain_relief_margin;
             }
             if(s.heightmap && s.relief_land_margin > 0.0f) {
-                printf("[terrain] %s: FBM relief ramps in from the datum over the"
-                       " first %.0f m of map height\n", body->name.c_str(),
-                       s.relief_land_margin);
+                printf("[terrain] %s: near-field band ramps in from the datum over"
+                       " the first %.0f m of map height (the residual stays"
+                       " ungated: masking it deletes the lowlands, #1581)\n",
+                       body->name.c_str(), s.relief_land_margin);
             }
             s.relief_site_margin = (float)numLeaf(sv, "relief_site_margin",
                                                   body->name, "surface",
                                                   s.relief_site_margin);
             if(terrain_relief_site_margin >= 0.0f) {
                 // A dial on a procedural body has nothing to mask: #1579 masks the
-                // two FBM terms of a MAPPED body. An AUTHORED margin there is the
+                // near-field band of a MAPPED body. An AUTHORED margin there is the
                 // typo the refusal below is for.
                 s.relief_site_margin = s.heightmap ? terrain_relief_site_margin : 0.0f;
             }
