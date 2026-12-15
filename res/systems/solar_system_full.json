@@ -240,6 +240,8 @@
         "heightmap": "res/heightmaps/earth/earth_hm.i16",
         "detail_amplitude": 250,
         "ocean": "flat",
+        "sea_glint": 0.3,
+        "sea_waves": 1.0,
         "palette": [
           [
             0.0,

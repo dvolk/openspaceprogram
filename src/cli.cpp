@@ -1599,13 +1599,13 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
         ->check(CLI::Range(0.0, 50000.0));
 
     app.add_option("--terrain-water", args.terrain_water,
-                   "Debug: GLINT [WAVE] -- put the water look on the FLAT-sea"
-                   " path, which is the one Earth uses (#1585). GLINT is the"
-                   " sun's specular lobe, WAVE the normal perturbation it needs"
-                   " to break up: with WAVE at 0 a geometrically flat sea mirrors"
-                   " the whole sun as one blaze. Both default to 0, which is how"
-                   " the game ships. The Mesh-sea bodies already get this from"
-                   " oceanShader.fs, so this never doubles up on them.")
+                   "Debug: GLINT [WAVE] -- override every sea body's authored"
+                   " surface.sea_glint / surface.sea_waves (#1585). GLINT is the"
+                   " sun's specular lobe, WAVE the normal field it needs to break"
+                   " up: with WAVE at 0 a geometrically flat sea mirrors the whole"
+                   " sun as one blaze. Both live in the body's JSON, for either"
+                   " renderer; an absent WAVE keeps the authored one, a 0 turns"
+                   " that half off.")
         ->expected(1, 2);
 
     app.add_option("--terrain-relief-site", args.terrain_relief_site,

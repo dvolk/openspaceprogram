@@ -211,7 +211,7 @@ static const char *const kSurfaceKeys[]
         "relief_land_margin", "relief_site_margin", "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
         "heightmap", "palette", "sea_level", "sea_color", "sea_shelf_depth",
-        "ocean", "bands",
+        "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
         "clouds", "rings", "hub_camera" };
@@ -991,6 +991,36 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.ocean_mode = parseOceanMode(sv["ocean"].get<std::string>(),
                                               body->name);
             }
+            /* The sea's shimmer, authored beside its colour (#1585): both renderers
+               read the pair, so a body has ONE sea however it draws it. The unit is
+               common/water.glsl's -- waves 1.0 = the 0.035 m/m slope the shell got. */
+            s.sea_glint = (float)numLeaf(sv, "sea_glint", body->name, "surface",
+                                         s.sea_glint);
+            s.sea_waves = (float)numLeaf(sv, "sea_waves", body->name, "surface",
+                                         s.sea_waves);
+            if(!(s.sea_glint >= 0.0f && s.sea_glint <= 10.0f)) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_glint\" must be a number"
+                                           " in [0, 10] (0 = no sun glint)");
+            }
+            if(!(s.sea_waves >= 0.0f && s.sea_waves <= 10.0f)) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_waves\" must be a number"
+                                           " in [0, 10] (0 = a painted plane; 10 is"
+                                           " ~0.35 m/m, past a storm sea)");
+            }
+            if(!s.has_sea
+               && (sv.contains("sea_glint") || sv.contains("sea_waves"))) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_glint\"/\"sea_waves\""
+                                           " with no sea does nothing -- they move"
+                                           " water's shading (#1585)");
+            }
+            if(terrain_water_glint >= 0.0f) { s.sea_glint = terrain_water_glint; }
+            if(terrain_water_wave >= 0.0f) { s.sea_waves = terrain_water_wave; }
+            if(terrain_water_glint >= 0.0f || terrain_water_wave >= 0.0f) {
+                sea_look_bodies++;
+            }
             /* #1509: presence is the mode switch (surface overlook vs the globe
                turntable). Pose pieces are optional; scene.cpp fills absent ones
                from the default overlook. Metres/dirs in the ROTATING frame. */
@@ -1114,7 +1144,6 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                          + "': \"surface.sea_shelf_depth\" must be"
                                            " >= 0 (0 = paint it flat)");
             }
-            if(s.has_sea && s.ocean_mode == OceanMode::Flat) { flat_sea_bodies++; }
             if(s.sea_shelf_depth > 0.0f && !s.has_sea) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.sea_shelf_depth\" with no"
@@ -2760,11 +2789,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                " a flat sea on a heightmap, which is the only floor this can read"
                " (#1584)\n");
     }
-    if((terrain_water_glint > 0.0f || terrain_water_wave > 0.0f)
-       && flat_sea_bodies == 0) {
+    if((terrain_water_glint >= 0.0f || terrain_water_wave >= 0.0f)
+       && sea_look_bodies == 0) {
         printf("[terrain] --terrain-water applied to NO body: none of them has a"
-               " flat sea, and a Mesh body's ocean shell already has this look"
-               " (#1585)\n");
+               " sea, flat or mesh, for it to shimmer (#1585)\n");
     }
 
     cleanup.commit = true;   // build complete: the caller now owns the bodies

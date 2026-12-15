@@ -14,6 +14,7 @@ uniform mat4 Normal;           // body-to-world (shared with VS)
 uniform vec3 camRel;           // camera relative to body centre (small numbers)
 uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
+uniform vec2 seaParams;        // authored surface.sea_glint, surface.sea_waves (#1585)
 
 #include "common/haze.glsl"
 #include "common/water.glsl"
@@ -24,21 +25,22 @@ void main()
     vec3 V = normalize(worldPos0 - cameraPos);   // camera -> surface
     vec3 sunDir = -lightDirection;               // towards the sun
 
-    // Wave normals (common/water.glsl, shared with the flat-sea path #1585).
-    // 0.035 slope rms is the look this path was tuned to; the shared field is now
-    // unit rms, so the flat-sea dial and this constant mean the same thing.
-    vec3 wn = mat3(Normal) * waveField(bodyPos0, time);
+    // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
+    // field is unit rms, so 0.035 is this path's authored slope and the body's
+    // sea_waves=1 asks for exactly that -- on either renderer.
+    vec3 wn = mat3(Normal) * waveNormal(bodyPos0, time, length(fwidth(bodyPos0)));
     wn -= dot(wn, N) * N;
-    N = normalize(N + wn * (0.035 * waveFade(length(fwidth(bodyPos0)))));
+    N = normalize(N + wn * (0.035 * seaParams.y));
 
     // Fresnel: water reflects more at glancing angles (horizon) and is
     // more transparent looking straight down.
     float cosTheta = clamp(dot(N, -V), 0.0, 1.0);
     float fresnel = pow(1.0 - cosTheta, 4.0);
 
-    // Specular sun highlight (Blinn-Phong, tight lobe for a sharp glint).
+    // Specular sun highlight (Blinn-Phong, tight lobe for a sharp glint). 3.0 is
+    // this path's authored peak, so sea_glint=1 is the look the shell was tuned to.
     vec3 H = normalize(sunDir - V);
-    float spec = pow(max(dot(N, H), 0.0), 512.0) * 3.0;
+    float spec = pow(max(dot(N, H), 0.0), 512.0) * (3.0 * seaParams.x);
 
     // Depth approximation: looking straight down = more water between
     // camera and sea floor = darker.  Glancing = shallow = lighter.

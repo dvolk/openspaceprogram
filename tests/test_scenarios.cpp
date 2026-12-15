@@ -2011,6 +2011,14 @@ static void check_body_claims() {
             g_failures++;
         }
     }
+    /* #1585: the sea's shimmer is authored data now, so the same guards apply. A
+       steep number is a typo for a slope, and Mun is dry: both refuse the boot. */
+    expect_refuses("waves_too_steep", bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["sea_waves"] = 40.0;
+                   }), "sea_waves\" must be a number");
+    expect_refuses("glint_needs_a_sea", bpatched("Mun", [](nlohmann::json &bv) {
+                       bv["surface"]["sea_glint"] = 1.0;
+                   }), "with no sea does nothing");
     expect_refuses("atmo_color_string", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["atmosphere"]["color"] = {0.4, 0.6, "0.8"};
                    }), "surface.atmosphere.color channel 2");

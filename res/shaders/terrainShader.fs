@@ -106,13 +106,13 @@ void main()
     // normal here rather than only the glint below.
     float water = waterMask();
     if(water > 0.0 && waterParams.z > 0.0) {
-        vec3 wn = mat3(Normal) * waveField(bodyPos0, waterTime);
-        wn -= dot(wn, N) * N;
         // WAVE is a slope now, and 1.0 is the shell's authored 0.035 m/m: one unit
         // for both sea paths, which is the point of sharing the field. It rode the
         // raw field -- 20x this -- which read as the sea going dark, not wavy.
-        Nd = normalize(Nd + wn * (waterParams.z * 0.035
-                                * waveFade(length(fwidth(bodyPos0)))));
+        vec3 wn = mat3(Normal) * waveNormal(bodyPos0, waterTime,
+                                            length(fwidth(bodyPos0)));
+        wn -= dot(wn, N) * N;
+        Nd = normalize(Nd + wn * (waterParams.z * 0.035));
     }
 
     float NdotL = dot(-lightDirection, Nd);

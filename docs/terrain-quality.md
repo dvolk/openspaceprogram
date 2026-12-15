@@ -1173,9 +1173,11 @@ Earth's land sits within 2 m of the datum, but the mask runs on the **rendered**
 surface, which carries `detail_amplitude` (250 m on Earth), and the game's own
 `--terrain-transect Earth,2,20000` puts **0.083% of samples** in 0 < asl ≤ 2 m — 20×
 more, which is ~423 000 km², a ~2 km band along every coastline. There, dry sand
-gets animated wave normals and a glint. That is opt-in only, and it is the honest
-number; a mask with no false positives needs a bit baked per vertex (4 bytes per
-terrain vertex, forever) or a per-patch flag.
+gets animated wave normals and a glint. A mask with no false positives needs a bit
+baked per vertex (4 bytes per terrain vertex, forever) or a per-patch flag. 2 m is
+not sloppiness: `up0` is a float32 position and Earth's radius rounds at 0.5 m ULP,
+so a tighter test loses real sea. The band became live when the shimmer shipped
+(below), and is now `#1592`.
 
 The glint nearly produced a false negative. On the whole existing sea corpus (sun
 +39.5°, camera −3°) GLINT 0, 0.6 and 2.0 are **pixel-identical**: a flat sea mirrors
@@ -1221,6 +1223,48 @@ star's elevation *and* the camera's elevation. `--sun-place` pins the first; the
 second decides whether the effect under test can exist in the frame at all. A pair
 that is pixel-identical is not always evidence that a dial does nothing — check what
 geometry the dial needs.
+
+**The sea's shimmer is authored data now, and it has three bands (#1585, 2026-12-15).**
+`surface.sea_glint` and `surface.sea_waves` sit beside `sea_color` in the body JSON,
+validated to `[0, 10]` (10 is ~0.35 m/m, past a storm sea), refused on a body with no
+sea, and read by **both** renderers: the flat path as `waterParams`, and the shell,
+which until now hardcoded its own 0.035 and 3.0 and now takes a `seaParams` uniform.
+`--terrain-water GLINT [WAVE]` overrides every body; absent WAVE keeps the authored
+one, and a 0 turns that half off. Earth authors `0.3 / 1.0`.
+
+Why 0.3 and not 1.0: the mirror band only exists at the sun's **azimuth** as well as
+its elevation. Sweeping az 0/90/180/270 at a fixed sun (+26.6 deg) and camera (−26 deg,
+400 m), az 0, 90 and 270 are pixel-identical to glint 0; az 180 is the sun's bearing and
+there glint 1.0 moves a pixel by 232 of 255 — clipping — while 0.3 peaks at 73 with the
+fine band still ×1.66. A corpus that does not aim at the bearing reports every glint
+value as 1.000.
+
+`waveField` alone stops at 203 m, so a camera tens of metres up had nothing shorter
+than a long slow undulation. `waveChop` (~42-48 m, half the swell's slope) and
+`waveRipple` (~6-9 m, half the chop's) fill it, each fading on its own
+`length(fwidth(bodyPos0))` window (100-300 m, 21-60 m, 3-8 m), so a band vanishes
+before a pixel can average it. All three are unit-rms, so the dial is still the slope;
+a close camera, where all three are live, gets up to 1.15× the asked slope in total.
+
+Shipped look against the previous shipped look, mid-Pacific, camera −3 deg, dial at
+the authored 0.3/1.0, `utils/terrain_look.py`:
+
+| camera | fine | mid | coarse | ground luma | ground share |
+|---|---|---|---|---|---|
+| 2 m | ×1.15 | ×1.07 | ×1.01 | 18.1 → 17.8 | 54.3 → 54.3 |
+| 40 m | ×1.28 | ×1.23 | ×1.03 | 19.8 → 19.6 | 53.6 → 53.6 |
+| 400 m | ×1.98 | ×1.80 | ×1.02 | 26.9 → 26.9 | 46.4 → 46.3 |
+
+More texture at every altitude, brightness and framing unmoved — which is the shape
+the #1590 unit bug made impossible to reach, since every earlier attempt to raise the
+wave gain read as the sea going dark instead.
+
+The gate that would have made it read as dirt: gating `terrain_detail.png` off water
+(`mix(... * (1.0 - water))`) was tried and measured, and **reverted**: with all three
+wave bands live it still takes the fine band to ×0.42 at 2 m and ×0.54 at 40 m,
+because 6 m is coarser than a 0.25 m dirt texel. See `#1593` for what a close sea
+needs instead. And with the dial shipping, the mask's 2 m band is no longer a debug
+cost: `#1592`.
 
 ### The ground goes black before the sky does (dusk, #1589)
 
@@ -1277,7 +1321,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 | "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
-| "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the flat-sea path has no water carrier: `--terrain-water GLINT [WAVE]` (#1585). A glint claim must name sun elev AND camera elev, or it measures nothing |
+| "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the carrier exists and is authored: `surface.sea_glint` / `surface.sea_waves`, three wave bands in `common/water.glsl` (#1585, #1590). Below ~100 m the fine band is still the soil map, not water (#1593). A glint claim must name sun elev, camera elev AND sun azimuth, or it measures nothing |
 | "the ground renders black while the sky is still blue" | the rig across sunrise at `--min-sun -40 --min-lit 0`: sky luma vs the lower band | ground reads **0.00 with sd 0** while the dome reads 30-60 | not the shader and not a missing draw: skylight gain 0.094 falls under 1/255 once the star is down. `--terrain-skylight` prices a gain (0.5 buys −3° and doubles day); the lever is camera exposure, not the light budget (#1589) |
 
 ## 6 · What this makes cheap that was expensive

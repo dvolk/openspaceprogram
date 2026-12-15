@@ -2117,12 +2117,14 @@ def build_base(verbose_air=False):
           'heightmap': 'res/heightmaps/earth/earth_hm.i16',
           'detail_amplitude': 250,
           # The ocean shell is a 128-ring UV sphere, so its flat faces sag
-          # ~radius/13300 below sea level: ~480 m here, and the sea floor
-          # pokes through the water. The flat sea (floor clamped to sea
-          # level, terrain painted sea_color) has no waves or reflections
-          # but works at any scale. Kerbin (600 km, ~45 m of sag) keeps the
-          # shell.
+          # ~radius/13300 below sea level: ~480 m here, enough for the sea floor
+          # to poke through. Kerbin (600 km, ~45 m of sag) keeps the shell.
           'ocean': 'flat',
+          # The sea's shimmer (#1585): the wave unit is common/water.glsl's (1.0 =
+          # 0.035 m/m of slope). GLINT 1.0 CLIPS the sun's mirror band (measured
+          # peak pixel delta 232/255); 0.3 leaves it at 73. See docs/terrain-quality.
+          'sea_glint': 0.3,
+          'sea_waves': 1.0,
           'palette': [[0.0, [0.55, 0.50, 0.35]],
                       [0.12, [0.12, 0.42, 0.15]],
                       [0.35, [0.30, 0.42, 0.18]],

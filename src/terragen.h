@@ -488,6 +488,11 @@ struct Surface {
        that makes the sea a plane stops also erasing how deep it is. */
     float sea_shelf_depth = 0.0f;
     OceanMode ocean_mode = OceanMode::Mesh;  // how the sea renders (see above)
+    /* How the sea SHIMMERS, authored like its colour (#1585). Both paths read the
+       pair, and the wave unit is common/water.glsl's: 1.0 = the 0.035 m/m slope the
+       shell was tuned to, so 0,0 is a painted plane and 1,1 is each path's look. */
+    float sea_glint = 1.0f;
+    float sea_waves = 1.0f;
     /* Hub overlook (#1509): "surface.hub_camera" present = surface mode, absent
        = the globe turntable. Pose params are in the body's ROTATING frame (glued
        to the ground); absent pieces fall back to the default overlook. */
@@ -764,12 +769,12 @@ inline float terrain_relief_site_margin = -1.0f;
    <0 = dial not given, 0 = off as shipped. */
 inline float terrain_sea_shelf_depth = -1.0f;
 
-/* --terrain-water (#1585): waves and a sun glint on the FLAT-sea path, which is
-   the one Earth uses; a Mesh body's ocean shell is a different shader. 0 = off.
-   Lives here, not in terrain.h, so the load summary below can count what it hit. */
-inline float terrain_water_glint = 0.0f;
-inline float terrain_water_wave = 0.0f;
-inline int flat_sea_bodies = 0;
+/* --terrain-water (#1585): override a body's authored surface.sea_glint /
+   surface.sea_waves. -1 = dial not given; resolved onto every sea body below, so the
+   Flat path and the Mesh shell read one pair. */
+inline float terrain_water_glint = -1.0f;
+inline float terrain_water_wave = -1.0f;
+inline int sea_look_bodies = 0;   // seas the --terrain-water dial actually landed on
 
 /* How many bodies each dial above actually landed on. The load summary says so: a
    dial that changes nothing reads as a broken idea, not as a dial that found
@@ -793,7 +798,7 @@ inline int relief_site_active = 0;   // ... and whose near-field band is on
 inline void resetDialLandingCounts() {
     terrain_micro_landed = terrain_residual_landed = shelf_tint_bodies = 0;
     terrain_rough_landed = relief_site_bodies = relief_site_active = 0;
-    flat_sea_bodies = 0;
+    sea_look_bodies = 0;
 }
 
 /* The band's local prefactor (#1580): `rough` [m] is the map's own peak-to-peak
