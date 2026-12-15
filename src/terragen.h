@@ -604,6 +604,12 @@ inline float terrain_micro_persistence = -1.0f;
    difference; #1575 priced the short end. <0 = not given. */
 inline float terrain_residual_amplitude = -1.0f;
 
+/* How many bodies each dial above actually landed on. The load summary says so: a
+   dial that changes nothing reads as a broken idea, not as a dial that found
+   nothing to act on. */
+inline int terrain_micro_landed = 0;
+inline int terrain_residual_landed = 0;
+
 // Signed relief [m] relative to the base radius at unit direction p (before the
 // sea-floor clamp). Heightmap body: authored metres + a fine residual, no fold.
 inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,

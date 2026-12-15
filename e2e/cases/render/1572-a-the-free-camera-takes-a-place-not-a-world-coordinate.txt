@@ -2,11 +2,12 @@ NAME free-cam-map-point-pose
 CLAIM --free-cam-llh puts the free camera over a map point and --free-cam-look points it by compass, so a pose is a place rather than a world coordinate.
 KIND invariant
 # Lon/lat are the atlas spelling (a world_buildings entry uses the same pair);
-# 400 m is metres above the ANALYTIC ground, not above the mesh. The pose sits
-# 600 km from the pad ship, so "a deep leaf near the camera" can only pass if the
-# LOD followed the camera. --terrain-sync because an appearance pose needs a
-# converged tree: on the job worker the first seconds of a fresh camera show
-# holes in the ground, which is #1570 seen as a rendering artefact.
+# 400 m is metres above the ANALYTIC ground, not above the mesh. What proves the
+# camera MOVED is the [freecam] echo: the pad ship's camera also reads cam_r >
+# 600000 with deepest=12, so those CHECKs are floors here, not the proof.
+# --terrain-sync because an appearance pose needs a converged tree: on the job
+# worker the first seconds of a fresh camera show holes in the ground, which is
+# #1570 seen as a rendering artefact.
 # The window is pinned because the LOD's budget is in REAL px (lodPxPerRad): a shorter
 # window asks a shallower tree, so `deepest == 12` is a claim about this window too.
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 800 --height 450

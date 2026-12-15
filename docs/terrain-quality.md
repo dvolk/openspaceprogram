@@ -523,8 +523,22 @@ and sharper (rig, 4 Earth poses at 25-300 m AGL, 800x450, bands per #1577):
 
 Deeper mesh on its own moves little — refining a plane buys nothing — but it is
 what lets the authored band put energy into the mid band at all, where the eye
-reads shape. Cost at a 120 m pose, 400 frames, `--terrain-sync`: 230 patches /
-2.39 s shipped; md 16 294 / 2.45; micro 230 / 2.67; both 294 / 3.04 s (+27%).
+reads shape. Cost, at the rig's 120 m Tibet pose (`800x450`, `--terrain-px 512`,
+`--time-accel 0 --sim-steps 400 --terrain-sync`, `SDL_VIDEODRIVER=offscreen`),
+median of three reps of whole-run wall, of which about 1.8 s is load:
+
+```
+policy            wall s   patches
+shipped           2.01      230
+md 16             2.38      294    +18%
+micro 120 8 0.6   2.59      230    +29%
+both              3.11      294    +55%
+```
+
+Two protocol traps, both hit for real while writing this: a `--timeout` probe
+cannot see cost at all (osp paces to real time), and the same command WITHOUT
+`SDL_VIDEODRIVER=offscreen` does not finish 400 steps in 90 s at either cap, which
+looks like the cap being slow when it is the display path.
 
 **The trap in the same number: md is also the collider rule (#1576).**
 `terrain.cpp:329` gives a Bullet body only to `depth >= max_depth`. At Earth's pad

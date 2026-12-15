@@ -422,7 +422,8 @@ static double footprintDist(const GeoPatch *p, const glm::dvec3 &cam_bf) {
     }
     double best = -1.0;
     // Corners sit at the patch's mean surface radius: relief is noise against a
-    // chord, and 4 height samples per patch per frame are not affordable.
+    // chord, and 4 height samples per patch per frame are not affordable. The ask
+    // then errs by relief x width, and only flips past ~37 deg mean patch slope.
     for(int i = 0; i < 4; i++) {
         const glm::dvec3 a = p->centroid_height * vs[i];
         const glm::dvec3 ab = p->centroid_height * (vs[(i + 1) & 3] - vs[i]);

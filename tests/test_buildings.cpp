@@ -1331,31 +1331,37 @@ static long runAuthored(const System &sys, const std::string &logical,
            o.len, o.wid, o.budget, o.budget + sag, sag);
     long rows = 0, pads = 0, own = 0, any = 0;
     for(const WorldBuilding &wb : sys.world_buildings) {
-        if(wb.body != o.body || wb.orbital) { continue; }
+        if(wb.body != o.body || wb.orbital || wb.air) { continue; }
         if(std::find(wb.flags.begin(), wb.flags.end(), "RUNWAY")
            == wb.flags.end()) {
             pads++;   // a pad is graded by the slab band, not this budget
             continue;
         }
         rows++;
+        // Grade the deck the row SHIPS, not the --size default: a 1500 m strip
+        // graded at 2000 m reports a figure the game never asked for.
+        SurveyOpts ro = o;
+        if(wb.length_m > 0.0) { ro.len = wb.length_m; }
         SurveyAsk ask;
         ask.lat = wb.lat_deg;
         ask.lon = wb.lon_deg;
         ask.heading = wb.heading_deg;
         ask.fixedHeading = true;
-        const AskResult a = gradePoint(hb, o, ask);
+        const AskResult a = gradePoint(hb, ro, ask);
         ask.fixedHeading = false;
-        const AskResult b = gradePoint(hb, o, ask);
+        const AskResult b = gradePoint(hb, ro, ask);
         if(a.ok) { own++; }
         if(b.ok) { any++; }
         const std::string gate = a.ok ? std::string("-")
                                       : std::string(a.rep.name ? a.rep.name
                                                                : "rejected");
-        printf("[survey] --authored %-18s %9.4f/%9.4f hdg %6.1f | its heading: "
-               "%-3s %6.2f m (%s) | any heading: %-3s %6.2f m, %d of %d clear\n",
+        printf("[survey] --authored %-18s %9.4f/%9.4f %4.0fx%-4.0f hdg %6.1f | "
+               "its heading: %-3s %6.2f m (%s) | any heading: %-3s %6.2f m, "
+               "%d of %d clear\n",
                wb.id.c_str(), snapDeg4(wb.lat_deg), wrapLonDeg(snapDeg4(wb.lon_deg)),
-               wb.heading_deg, a.ok ? "yes" : "no", a.site.uneven, gate.c_str(),
-               b.ok ? "yes" : "no", b.site.uneven, b.bearingsOk, b.bearings);
+               ro.len, ro.wid, wb.heading_deg, a.ok ? "yes" : "no", a.site.uneven,
+               gate.c_str(), b.ok ? "yes" : "no", b.site.uneven, b.bearingsOk,
+               b.bearings);
     }
     printf("[survey] --authored %s: %ld of %ld strips grade at their own "
            "heading, %ld at some heading (%ld rows are pads, not strips)\n",
@@ -1452,15 +1458,18 @@ static bool parseSurveyArgs(int argc, char **argv) {
         if(a == "--micro") {
             /* AMP,NOCT,PERS: the same globals the game's --terrain-micro sets, so
                the siting rule can price a generator policy before anyone authors
-               it -- a band that drowns twenty runways is not a look decision. */
+               it -- a band that drowns twenty runways is not a look decision.
+               1-3 values, like the game's own, so a dial typed for osp works here
+               too (omitted fields keep the authored octaves/persistence). */
             const std::vector<double> v = takeNums(argc, argv, i, 3);
-            if((int)v.size() < 3 || v[0] < 0.0 || v[0] > 2000.0
-               || v[1] < 1.0 || v[1] > 8.0 || v[2] <= 0.0 || v[2] > 1.0) {
+            if((int)v.size() < 1 || v[0] < 0.0 || v[0] > 2000.0
+               || ((int)v.size() > 1 && (v[1] < 1.0 || v[1] > 8.0))
+               || ((int)v.size() > 2 && (v[2] <= 0.0 || v[2] > 1.0))) {
                 return false;
             }
             terrain_micro_amplitude = (float)v[0];
-            terrain_micro_octaves = (int)v[1];
-            terrain_micro_persistence = (float)v[2];
+            if((int)v.size() > 1) { terrain_micro_octaves = (int)v[1]; }
+            if((int)v.size() > 2) { terrain_micro_persistence = (float)v[2]; }
             continue;
         }
         if(a == "--residual") {

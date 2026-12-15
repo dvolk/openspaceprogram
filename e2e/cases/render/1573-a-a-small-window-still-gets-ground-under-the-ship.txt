@@ -15,8 +15,8 @@ CHECK len(terrain) > 3
 CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 12
 CHECK last(terrain)["collision"] > 0
 CHECK last(terrain)["deep_off"] < 1000.0
-# 100, not the measured 186: the old law read 14 patches here, and a pinned count would
-# fight every future patch-size change without saying anything about depth.
+# 100, not the measured count: the old law read 14 patches here, and pinning a
+# count would fight every future patch-size change without saying anything about depth.
 CHECK last(terrain)["patches"] > 100
 LIMIT 60
 # Blind to: a pose with no ship in it (see 1572-a for the free camera), and anything that

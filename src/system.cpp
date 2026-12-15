@@ -1104,6 +1104,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             if(terrain_residual_amplitude >= 0.0f
                && s.detail_amplitude != terrain_residual_amplitude) {
                 s.detail_amplitude = terrain_residual_amplitude;
+                terrain_residual_landed++;
                 printf("[terrain] %s: residual amplitude set to +%.0f m"
                        " (--terrain-residual)\n", body->name.c_str(),
                        s.detail_amplitude);
@@ -1119,6 +1120,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                the refusal below on the CLI's own account. */
             if(terrain_micro_amplitude >= 0.0f && s.heightmap) {
                 s.micro_amplitude = terrain_micro_amplitude;
+                terrain_micro_landed++;
                 if(terrain_micro_octaves > 0) { s.micro_octaves = terrain_micro_octaves; }
                 if(terrain_micro_persistence > 0.0f) {
                     s.micro_persistence = terrain_micro_persistence;
@@ -2545,6 +2547,16 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
            path, sys.bodies.size(),
            sys.home ? sys.home->name.c_str() : "(none)", sys.belts.size(),
            sys.world_buildings.size());
+    /* A relief dial that lands nowhere looks like a failed idea rather than a dial
+       with nothing to act on -- say which it was (#1574 priced it, #1578 hit it). */
+    if(terrain_micro_amplitude >= 0.0f && terrain_micro_landed == 0) {
+        printf("[terrain] --terrain-micro applied to NO body: none of them has a"
+               " heightmap (the band lifts off the texel floor)\n");
+    }
+    if(terrain_residual_amplitude >= 0.0f && terrain_residual_landed == 0) {
+        printf("[terrain] --terrain-residual applied to NO body: none of them has"
+               " a surface block\n");
+    }
 
     cleanup.commit = true;   // build complete: the caller now owns the bodies
     return sys;

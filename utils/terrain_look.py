@@ -81,7 +81,8 @@ def tree_state(log):
     actually drilled: #1573 is a window-height cliff where the LOD never
     subdivides the face under the camera, and a frame from that is a 640 km ball
     with the detail texture painted on it."""
-    rows = [l for l in log.splitlines() if l.startswith('[terrain]')]
+    rows = [l for l in log.splitlines()
+            if l.startswith('[terrain]') and 'patches=' in l]
     if not rows:
         return None
     return {k: float(v) for k, v in NUM_RE.findall(rows[-1])}
@@ -111,7 +112,9 @@ def pose_args(p, width, height, frames, shot_ms, system=''):
          '--sim-press', f'{int(shot_ms * 0.3)},0,TAB',
          '--sim-press', f'{shot_ms},0,F12']
     for k, v in p.get('flags', {}).items():
-        a += [k, str(v)]
+        # --flag NAME=VALUE splits on spaces for the CLI, but a pose JSON's flags
+        # dict is keyed however the author wrote it; accept both spellings.
+        a += [k if k.startswith('--') else '--' + k, str(v)]
     return a
 
 
