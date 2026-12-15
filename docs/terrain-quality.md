@@ -529,7 +529,11 @@ reads shape. Cost at a 120 m pose, 400 frames, `--terrain-sync`: 230 patches /
 **The trap in the same number: md is also the collider rule (#1576).**
 `terrain.cpp:329` gives a Bullet body only to `depth >= max_depth`. At Earth's pad
 under `--terrain-sync` a cap of 12 is 314 patches / 24 colliders and a cap of 16
-is 434 / 32, so the collider set gets *bigger* once the tree is built. What bites
+is 434 / 32, so the collider set gets *bigger* once the tree is built. The count
+is not the point and it does not move the same way everywhere: at a Kerbin pad
+pose the same dial goes the other way (cap 12 is 314 patches / 36 colliders, cap
+14 is 354 / 16). What the rule fixes is which level carries ground — if the px
+ask never reaches the cap, nothing does. What bites
 is the arrival: asynchronously the cap-16 run still reads `collision=0` at
 t=1.9 s where cap 12 arrived at ~1.6 s, and a 5 s run at a 300 m camera never
 reached 16 at all (`deepest=11`, `collision=0` in every sample) while the mesh
