@@ -151,6 +151,10 @@ public:
     // Enter Free at an explicit pose (--free-cam-*); orthogonalises up against
     // forward, then recomputes the view.
     void setFreePose(const glm::dvec3& p, const glm::dvec3& fwd, const glm::dvec3& up);
+    /* --free-cam-llh names a place, and a place needs the body transform, which
+       only the paint pass has. main.cpp sets this; the paint pass resolves it on
+       its first frame, before the LOD pass reads the camera, then clears it. */
+    bool free_cam_llh_pending = false;
 
 private:
     // Unit focus->camera offset; pitch positive toward ref -z.

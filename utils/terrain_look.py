@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Appearance rig: judge a terrain change on pixels, not on prose (#1568).
+
+    sites  --body Kerbin                 find poses from the height field
+    run    [--poses poses.json] [...]    shoot a corpus, print the pair table
+    diff   A.png B.png                   metrics for one pair
+
+WHAT THE NUMBERS MEAN. They say HOW MUCH a frame moved and at what image scale
+(Grad fine/mid/coarse), not whether it moved for the better. The pair of PNGs is
+the evidence; the table only says where to look and catches a change that moved
+nothing. A diff of 0.000 over a mesh change means the mesh is not what the frame
+was reading -- which is a result, not a broken rig.
+
+WHAT THE BED IS BLIND TO: it pins the sim (--time-accel 0, fixed frames), so it
+cannot see anything time-dependent -- collider arrival, async build cost, the
+sun moving. It frames a still landscape, so it is blind to motion artefacts
+(popping during a flight) and to anything off-axis.
+
+POSES come from the game's own height signal (--terrain-transect, whose cut
+planes are the constants in terrainaudit.cpp:40), so a pose is a place, stated as
+lon/lat/clear -- not a world coordinate that rots when the body spins or the
+seed changes.
+
+DETERMINISM: two runs of one pose at 240 frames gave byte-identical PNGs
+--repeat 2 re-bills that, because a rig that cannot repeat a frame cannot
+attribute a change to the mesh.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'tmp', 'appear')
+
+# The great-circle planes of --terrain-transect (terrainaudit.cpp kTransectPlane).
+# Copy, not import: the rig must be able to name a place without the game.
+CUTS = [((1, 0, 0), (0, 1, 0)),
+        ((1, 0, 0), (0, 0, 1)),
+        ((0, 1, 0), (0, 0, 1)),
+        (tuple(map(lambda x: x / math.sqrt(3), (1, 1, 1))),
+         tuple(map(lambda x: x / math.sqrt(6), (1, -2, 1))))]
+
+
+def run_game(args, data_dir, timeout=600):
+    env = dict(os.environ, SDL_VIDEODRIVER='offscreen')
+    cmd = ['./osp', '--data-dir', data_dir] + args
+    r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True,
+                       timeout=timeout)
+    return r.stdout + r.stderr
+
+
+def shot_dir(data_dir):
+    return os.path.join(data_dir, 'screenshots')
+
+
+def collect(data_dir, name):
+    """Move the run's shot to OUT/<name>.png. One shot per run, so newest wins."""
+    d = shot_dir(data_dir)
+    files = sorted(os.listdir(d)) if os.path.isdir(d) else []
+    if not files:
+        return None
+    src = os.path.join(d, files[-1])
+    dst = os.path.join(OUT, name + '.png')
+    shutil.move(src, dst)
+    return dst
+
+
+NUM_RE = re.compile(r'([a-z_]+)=(-?[0-9.]+(?:e-?[0-9]+)?)')
+
+
+def tree_state(log):
+    """Last --terrain-log row. The rig scores a MESH, so it has to know the mesh
+    actually drilled: #1573 is a window-height cliff where the LOD never
+    subdivides the face under the camera, and a frame from that is a 640 km ball
+    with the detail texture painted on it."""
+    rows = [l for l in log.splitlines() if l.startswith('[terrain]')]
+    if not rows:
+        return None
+    return {k: float(v) for k, v in NUM_RE.findall(rows[-1])}
+
+
+def pose_args(p, width, height, frames, shot_ms):
+    # --sim-steps is FRAME-clocked: an event at or after frames/hz ms can never
+    # fire, and the game says so in a NOTE. Budget from the frame count, hz=60.
+    budget_ms = int(frames / 60.0 * 1000)
+    if shot_ms is None:
+        shot_ms = int(budget_ms * 0.8)
+    elif shot_ms >= budget_ms:
+        print(f"  shot at {shot_ms} ms is past the {budget_ms} ms frame budget; "
+              f"firing at {int(budget_ms * 0.8)} ms")
+        shot_ms = int(budget_ms * 0.8)
+    a = ['--width', str(width), '--height', str(height),
+         '--startship', f"test,res/ships/racer.json,{p['body']},pad",
+         '--start-time', str(p.get('time', 0)),
+         '--free-cam-llh', str(p['lon']), str(p['lat']), str(p['clear']),
+         '--free-cam-look', str(p.get('az', 0)), str(p.get('el', -4.0)),
+         '--time-accel', '0', '--sim-steps', str(frames), '--terrain-log',
+         '--sim-press', f'{int(shot_ms * 0.3)},0,TAB',
+         '--sim-press', f'{shot_ms},0,F12']
+    for k, v in p.get('flags', {}).items():
+        a += [k, str(v)]
+    return a
+
+
+def clear_shots(data_dir):
+    """One shot per run means the newest file is THIS run's -- only if the last
+    run's is gone. A stale PNG silently scores the wrong frame."""
+    d = shot_dir(data_dir)
+    if os.path.isdir(d):
+        shutil.rmtree(d)
+
+
+def luma(path):
+    return np.asarray(Image.open(path).convert('L'), dtype=np.float64)
+
+
+def bands_box(a, r):
+    """Mean over a separable box, numpy-only (no scipy in this repo's env)."""
+    k = 1.0 / (2 * r + 1) ** 2
+    c = np.cumsum(np.pad(a, ((r + 1, r), (r + 1, r))), axis=0)
+    c = np.cumsum(c, axis=1)
+    return (c[2 * r + 1:, 2 * r + 1:] - c[2 * r + 1:, :-2 * r - 1]
+            - c[:-2 * r - 1, 2 * r + 1:] + c[:-2 * r - 1, :-2 * r - 1]) * k
+
+
+def bands(img):
+    """Mean |grad| at three smoothing scales. The fine band is where the detail
+    texture lives (its own texel pitch on the ground is 0.25 m landed / 32 m
+    flying); mid and coarse are where the mesh's shape lives."""
+    g = np.hypot(np.diff(img, axis=1, prepend=img[:, :1]),
+                 np.diff(img, axis=0, prepend=img[:1, :]))
+    return [g.mean(), bands_box(g, 2).mean(), bands_box(g, 8).mean()]
+
+
+def ground_frac(rgb):
+    """Sky is bright and blue-dominant; ground and sea are not. A shot with no
+    ground in frame is a FAILED shot, not an appearance result -- the coarse
+    --terrain-px variants do exactly that, and the rms would read as a big
+    improvement while the ground simply left the frustum."""
+    r, g, b = rgb[..., 0].astype(np.int32), rgb[..., 1].astype(np.int32), rgb[..., 2].astype(np.int32)
+    return float(((b <= r + 20) | (b < 90)).mean())
+
+
+def horizon_row(rgb):
+    """Topmost row where half the scanline is ground. None = nothing to horizon."""
+    sky = ground_frac(rgb)
+    if sky < 0.02:
+        return None
+    for j in range(rgb.shape[0]):
+        if ground_frac(rgb[j:j + 1, :, :]) > 0.5:
+            return j / rgb.shape[0]
+    return None
+
+
+def metrics(a, b):
+    ra, rb = rgb_img(a), rgb_img(b)
+    if ra.shape != rb.shape:
+        return None
+    ia, ib = luma(a), luma(b)
+    d = ib - ia
+    ga, gb = bands(ia), bands(ib)
+    return dict(px=float((d != 0).mean()) * 100.0,
+                rms=float(np.sqrt((d * d).mean())),
+                maxd=float(np.abs(d).max()),
+                gnd_a=ground_frac(ra), gnd_b=ground_frac(rb),
+                hzr_a=horizon_row(ra), hzr_b=horizon_row(rb),
+                fine_a=ga[0], fine_b=gb[0],
+                mid_a=ga[1], mid_b=gb[1],
+                coarse_a=ga[2], coarse_b=gb[2])
+
+
+def rgb_img(path):
+    return np.asarray(Image.open(path).convert('RGB'))
+
+
+def cmd_diff(a, b):
+    m = metrics(a, b)
+    if m is None:
+        print('shapes differ -- not comparable')
+        return 1
+    print(f"{a}\n{b}")
+    print(f"  pixels changed  {m['px']:6.2f}%   rms luma {m['rms']:7.3f}   "
+          f"max {m['maxd']:6.1f}")
+    for tag, k in (('fine', 'fine'), ('mid', 'mid'), ('coarse', 'coarse')):
+        print(f"  grad {tag:6s}  {m[k + '_a']:8.3f} -> {m[k + '_b']:8.3f}   "
+              f"({(m[k + '_b'] - m[k + '_a']) / max(m[k + '_a'], 1e-9) * 100:+7.1f}%)")
+    return 0
+
+
+def cmd_sites(ns):
+    body = ns.body
+    log = run_game(['--terrain-transect', f'{body},4,{ns.samples}'],
+                   os.path.join(OUT, 'probe'))
+    rows = {}
+    for line in log.splitlines():
+        f = line.split()
+        if len(f) >= 5 and f[0] == '[ttrn]' and f[1] == 'S':
+            try:
+                rows[(int(f[2]), int(f[3]))] = float(f[4])
+            except ValueError:
+                continue   # the "S circle i asl_full" header
+    if not rows:
+        print('no [ttrn] rows; the transect did not run. Tail:')
+        print('\n'.join(log.splitlines()[-12:]))
+        return 1
+
+    dtheta = 2.0 * math.pi / max(256, ns.samples)
+    step_m = 0.0
+    for line in log.splitlines():
+        if '[ttrn] v1 ' in line:
+            for tok in line.split():
+                if tok.startswith('step_m='):
+                    step_m = float(tok.split('=', 1)[1])
+    pts = []
+    for (c, i), asl in rows.items():
+        a = dtheta * i
+        u, v = CUTS[c % 4]
+        d = tuple(math.cos(a) * u[k] + math.sin(a) * v[k] for k in range(3))
+        lat = math.degrees(math.asin(max(-1.0, min(1.0, d[1]))))
+        lon = math.degrees(math.atan2(-d[2], d[0])) % 360.0
+        pts.append(dict(cut=c, i=i, lon=lon, lat=lat, asl=asl))
+    pts.sort(key=lambda p: (p['cut'], p['i']))
+
+    picks = []
+    for c in sorted(set(p['cut'] for p in pts)):
+        line = [p for p in pts if p['cut'] == c]
+        # Steepest neighbour drop: the cliff this cut runs along.
+        k = max(range(len(line) - 1),
+                key=lambda j: abs(line[j + 1]['asl'] - line[j]['asl']))
+        hi = max(line, key=lambda p: p['asl'])
+        j = next((q for q in range(len(line) - 1)
+                  if line[q]['asl'] < 0.0 <= line[q + 1]['asl']), None)
+        picks.append(dict(name=f"c{c}-cliff", body=body, lon=round(line[k]['lon'], 4),
+                          lat=round(line[k]['lat'], 4), clear=120,
+                          drop=round(abs(line[k + 1]['asl'] - line[k]['asl']), 1),
+                          asl=round(line[k]['asl'], 1), az=90.0, el=-6.0))
+        picks.append(dict(name=f"c{c}-peak", body=body, lon=round(hi['lon'], 4),
+                          lat=round(hi['lat'], 4), clear=120,
+                          drop=0.0, asl=round(hi['asl'], 1), az=90.0, el=-6.0))
+        if j is not None:
+            picks.append(dict(name=f"c{c}-coast", body=body,
+                              lon=round(line[j]['lon'], 4), lat=round(line[j]['lat'], 4),
+                              clear=30, drop=0.0, asl=round(line[j]['asl'], 1),
+                              az=90.0, el=-3.0))
+    for p in picks:
+        print(f"{p['name']:12s} lon {p['lon']:9.4f} lat {p['lat']:8.4f} "
+              f"ground {p['asl']:8.1f} m asl   step {step_m:.0f} m")
+    with open(ns.json, 'w') as f:
+        json.dump(picks, f, indent=1)
+    print(f"wrote {ns.json}")
+    return 0
+
+
+def cmd_table(ns):
+    """One row per (pose, variant): how far the frame moved from --base, and
+    which image scale moved. Nothing here says better -- see the header."""
+    poses = json.load(open(ns.poses))
+    hdr = f"{'pose':8s} {'vs':9s} {'px%':>6s} {'rms':>6s} {'maxd':>5s} " \
+          f"{'gnd% base->var':>17s} {'hzr base->var':>14s} " \
+          f"{'fine':>6s} {'mid':>6s} {'coarse':>6s}"
+    print(hdr)
+    print('-' * len(hdr))
+    for p in poses:
+        a = os.path.join(OUT, f"{p['name']}_{ns.base}.png")
+        if not os.path.isfile(a):
+            print(f"{p['name']:8s} no base shot {a}")
+            continue
+        for v in ns.vs:
+            b = os.path.join(OUT, f"{p['name']}_{v}.png")
+            if not os.path.isfile(b):
+                print(f"{p['name']:8s} {v:9s} MISSING {b}")
+                continue
+            m = metrics(a, b)
+            if m is None:
+                print(f"{p['name']:8s} {v:9s} shape mismatch")
+                continue
+            fmt = lambda x: '-' if x is None else f"{x:.3f}"
+            flag = '  NO GROUND' if min(m['gnd_a'], m['gnd_b']) < 0.05 else ''
+            print(f"{p['name']:8s} {v:9s} {m['px']:6.2f} {m['rms']:6.3f} "
+                  f"{m['maxd']:5.0f} "
+                  f"{m['gnd_a'] * 100:7.1f} -> {m['gnd_b'] * 100:6.1f}  "
+                  f"{fmt(m['hzr_a']):>6s} -> {fmt(m['hzr_b']):<6s} "
+                  f"{m['fine_b'] / m['fine_a']:6.3f} {m['mid_b'] / m['mid_a']:6.3f} "
+                  f"{m['coarse_b'] / m['coarse_a']:6.3f}{flag}")
+    print("gnd% = share of frame that is not sky; hzr = horizon row as a fraction "
+          "of frame height. A NO GROUND row is a failed shot: its rms means nothing.")
+    print("grad columns are the variant/base ratio of mean |grad| at 1 px, 5 px "
+          "and 17 px; >1 means the variant put MORE edge energy there.")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    s = sub.add_parser('sites')
+    s.add_argument('--body', default='Kerbin')
+    s.add_argument('--samples', type=int, default=1024)
+    s.add_argument('--json', default=os.path.join(OUT, 'sites.json'))
+
+    r = sub.add_parser('run')
+    r.add_argument('--poses', default=os.path.join(OUT, 'poses.json'))
+    r.add_argument('--width', type=int, default=960)
+    r.add_argument('--height', type=int, default=540)
+    r.add_argument('--frames', type=int, default=600)
+    r.add_argument('--shot-ms', type=int, default=None,
+                   help='when to fire F12; default 80%% of the frame budget')
+    r.add_argument('--variant', default='', help='tag appended to the PNG name')
+    r.add_argument('--flag', action='append', default=[], metavar='NAME=VALUE',
+                   help='game flag for every pose in this run, e.g. '
+                        '--flag terrain-depth=14 --flag terrain-texture=0')
+    r.add_argument('--repeat', type=int, default=1,
+                   help='shoot each pose twice: a repeat check, not a second pose')
+    r.add_argument('--async', dest='async_build', action='store_true',
+                   help='leave the terrain builder on the job worker; the shot '
+                        'then shows what the tree had reached, not what it can be')
+    r.add_argument('--min-lit', type=float, default=18.0,
+                   help='mean luma under which the pose is assumed to be on the '
+                        'night side; the clock advances a quarter day and retries')
+
+    d = sub.add_parser('diff')
+    d.add_argument('a')
+    d.add_argument('b')
+
+    t = sub.add_parser('table')
+    t.add_argument('--poses', default=os.path.join(OUT, 'poses.json'))
+    t.add_argument('--base', default='base')
+    t.add_argument('--vs', action='append', default=[],
+                   help='variant tag to score against --base (repeatable)')
+    ns = ap.parse_args()
+    os.makedirs(OUT, exist_ok=True)
+    if ns.cmd == 'sites':
+        return cmd_sites(ns)
+    if ns.cmd == 'diff':
+        return cmd_diff(ns.a, ns.b)
+    if ns.cmd == 'table':
+        return cmd_table(ns)
+
+    poses = json.load(open(ns.poses))
+    data = os.path.join(OUT, 'd')
+    os.makedirs(data, exist_ok=True)
+    for p in poses:
+        # A pose on the night side measures nothing. Advance a quarter of the
+        # body's day until the frame is lit, and SAY which time it settled on:
+        # the pair is only reproducible if the clock is part of it.
+        p['time'] = int(p.get('time', 0))
+        for _ in range(4):
+            for rep in range(ns.repeat):
+                name = (f"{p['name']}_{ns.variant}"
+                        + ('_rep%d' % rep if ns.repeat > 1 else ''))
+                clear_shots(data)
+                a = pose_args(p, ns.width, ns.height, ns.frames, ns.shot_ms)
+                if not ns.async_build:
+                    # An appearance shot needs a CONVERGED tree: on the async
+                    # builder a far camera shows holes for seconds (#1570 as a
+                    # rendering artefact), and the pair would be scoring that.
+                    a += ['--terrain-sync']
+                for fl in ns.flag:
+                    k, sep, v = fl.partition('=')
+                    a += ['--' + k, v] if sep else ['--' + k]
+                log = run_game(a, data)
+                png = collect(data, name)
+                if png is None:
+                    print(f"{name}: NO SHOT")
+                    print('\n'.join([l for l in log.splitlines()
+                                     if 'freecam' in l or 'error' in l.lower()][:6]))
+                    break
+            bright = luma(png).mean() if png else 0.0
+            line = [l for l in log.splitlines() if 'freecam' in l]
+            tree = tree_state(log)
+            warn = ''
+            if tree is not None and tree['deep_off'] > 10.0 * (p['clear'] + 1.0):
+                # The nearest deepest leaf is nowhere near the camera: this frame
+                # is a coarse ball, not the ground the pair is supposed to price
+                # (#1573 is a window-height cliff, so it can arrive by args).
+                warn = (f"  TREE STALLED deepest={int(tree['deepest'])}/"
+                        f"{int(tree['max_depth'])} patches="
+                        f"{int(tree['patches'])} collision="
+                        f"{int(tree['collision'])} deep_off="
+                        f"{tree['deep_off']:.0f} m (#1573)")
+            deep = '-' if tree is None else f"{int(tree['deepest'])}"
+            print(f"{name}: t={p['time']} lit {bright:5.1f} deepest {deep}"
+                  + (f"  [{line[0].split('] ', 1)[1]}]" if line else '') + warn)
+            if bright >= ns.min_lit or png is None:
+                break
+            p['time'] += 5400
+    # Keep the lit clock: the next variant of this pose must shoot the same hour.
+    with open(ns.poses, 'w') as f:
+        json.dump(poses, f, indent=1)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

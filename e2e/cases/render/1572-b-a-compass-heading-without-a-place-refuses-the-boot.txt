@@ -1,0 +1,9 @@
+NAME free-cam-look-needs-a-place
+CLAIM A compass heading without the point it is a heading FROM refuses the boot.
+KIND harness
+# Keeping the orbit camera's direction instead would shoot whatever way the ship
+# happened to face: a pose rig that quietly changes its own framing is worse than
+# no rig, and the pair would be scoring two different shots.
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad --free-cam-look 90 -12 --timeout 3
+EXIT 1
+EXPECT error: --free-cam-look needs --free-cam-llh LON LAT CLEAR for the local north/east/up basis

@@ -326,6 +326,9 @@ struct GameArgs {
     // Debug: pin every body's terrain leaf depth, past the radius law's [8,12] cap.
     // 0 = the law. This is the dial that measures #1568's ceiling.
     int terrain_depth = 0;
+    // Debug: gain on the ground detail texture (its albedo mix and the normal
+    // perturbation it drives). 1 = shipped, 0 = no ground texture at all.
+    float terrain_texture = 1.0f;
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;
@@ -337,6 +340,11 @@ struct GameArgs {
     std::vector<double> free_cam_pos;
     std::vector<double> free_cam_fwd;
     std::vector<double> free_cam_up;
+    // The same pose in terrain terms: LON LAT CLEAR [deg deg m above the analytic
+    // ground] and AZ EL look [deg, az 0 = north, el 0 = along the horizon]. Needs
+    // the body transform, so it resolves in the paint pass, not at parse.
+    std::vector<double> free_cam_llh;
+    std::vector<double> free_cam_look;
     bool use_free_cam = false;
 };
 

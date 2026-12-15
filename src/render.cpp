@@ -619,6 +619,42 @@ void refreshWorld(Game &g) {
         planet->transform = planet->frame->GetBodyDrawTransform(rf);
     }
 
+    /* --free-cam-llh names a PLACE, which needs the body transform: resolve it
+       after that transform loop and before the LOD pass below reads the camera,
+       so the tree grows around the shot rather than around the orbit camera. */
+    if(camera->free_cam_llh_pending) {
+        camera->free_cam_llh_pending = false;
+        const std::vector<double> &llh = g.args.free_cam_llh;
+        const std::vector<double> &look = g.args.free_cam_look;
+        if(localBody != nullptr && llh.size() == 3) {
+            glm::dvec3 p, up, east, north;
+            localBody->mapPointPose(llh[0], llh[1], llh[2], p, up, east, north);
+            /* A place alone does not say what to look at, and the orbit camera's
+               direction is the ship's, not the shot's: no --free-cam-look means
+               north along the local horizon. */
+            glm::dvec3 f, u = up;
+            if(look.size() == 2 || g.args.free_cam_fwd.empty()) {
+                constexpr double d2r = std::numbers::pi / 180.0;
+                const double az = (look.size() == 2 ? look[0] : 0.0) * d2r;
+                const double el = (look.size() == 2 ? look[1] : 0.0) * d2r;
+                f = std::cos(el) * (std::cos(az) * north + std::sin(az) * east)
+                  + std::sin(el) * up;
+            } else {
+                f = camera->GetForward();
+                u = camera->up;
+            }
+            camera->setFreePose(p, f, u);
+            printf("[freecam] place %+.5f %+.5f +%.0f m, look %+.1f az %+.1f el "
+                   "-> pos %.0f %.0f %.0f fwd %.4f %.4f %.4f\n",
+                   llh[0], llh[1], llh[2],
+                   look.size() == 2 ? look[0] : 0.0, look.size() == 2 ? look[1] : 0.0,
+                   p.x, p.y, p.z, camera->GetForward().x, camera->GetForward().y,
+                   camera->GetForward().z);
+        } else {
+            printf("[freecam] --free-cam-llh: no local body to measure the place from\n");
+        }
+    }
+
     for(auto&& planet : planets) {
         // LOD may post async subdivision jobs; their continuations run in
         // jobs.poll() BEFORE the paint pass draws. --terrain-sync builds them

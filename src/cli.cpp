@@ -1508,6 +1508,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "exists at all (docs/ground-contact.md). 0 = the law (#1568)")
         ->check(CLI::Range(0, 16));
 
+    app.add_option("--terrain-texture", args.terrain_texture,
+                   "Debug: gain on the ground detail texture -- both its albedo "
+                   "modulation and the shading-normal perturbation it drives. "
+                   "1 = shipped, 0 = the ground texture is out of the frame. "
+                   "Pair it with --terrain-depth to price how much of the ground "
+                   "read is texture rather than shape")
+        ->check(CLI::Range(0.0, 1.0));
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "
@@ -1587,6 +1595,24 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_option("--free-cam-up", args.free_cam_up,
                    "Initial free camera up direction: X Y Z (default: 0 1 0)")
         ->expected(3);
+
+    app.add_option("--free-cam-llh", args.free_cam_llh,
+                   "Put the free camera over a MAP POINT instead of a world "
+                   "coordinate: LON LAT CLEAR [deg, deg, metres above the ground "
+                   "the terrain math says is there, not above the mesh]. Same "
+                   "lon/lat as the atlas and a world_buildings entry. Resolved "
+                   "on the first painted frame, so pair it with --time-accel 0 "
+                   "or a short --sim-steps run: the body spins under a camera "
+                   "that has been told where it stands")
+        ->expected(3);
+
+    app.add_option("--free-cam-look", args.free_cam_look,
+                   "Point the free camera by compass instead of a vector: "
+                   "AZ EL [deg] -- azimuth clockwise from north (0 = north, "
+                   "90 = east), elevation above the local horizon (0 = along "
+                   "it, negative = looking down). Needs --free-cam-llh, which "
+                   "supplies the local basis")
+        ->expected(2);
 
     // app.parse(), NOT the CLI11_PARSE macro: the macro does `return (app).exit(e)`,
     // an int implicitly converted to bool here (0=false), inverting help vs.
@@ -2088,7 +2114,24 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     // Any of the --free-cam-* options opts in to starting in free-cam mode.
     args.use_free_cam = !args.free_cam_pos.empty() || !args.free_cam_fwd.empty()
-                            || !args.free_cam_up.empty();
+                            || !args.free_cam_up.empty() || !args.free_cam_llh.empty()
+                            || !args.free_cam_look.empty();
+    /* A compass heading is meaningless without the point it is a heading FROM,
+       and silently keeping the orbit camera's direction would be a shot of
+       wherever the ship happened to face. */
+    if(!args.free_cam_look.empty() && args.free_cam_llh.empty()) {
+        printf("error: --free-cam-look needs --free-cam-llh LON LAT CLEAR for the "
+               "local north/east/up basis\n");
+        *exit_code = 1;
+        return false;
+    }
+    if(!args.free_cam_llh.empty()
+       && (args.free_cam_llh[1] < -90.0 || args.free_cam_llh[1] > 90.0)) {
+        printf("error: --free-cam-llh latitude must be in [-90, 90]; got %+.5f\n",
+               args.free_cam_llh[1]);
+        *exit_code = 1;
+        return false;
+    }
 
     args.window_mode =
         exclusive  ? WindowMode::Exclusive

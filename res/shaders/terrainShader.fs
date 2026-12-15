@@ -15,6 +15,9 @@ uniform vec3 camRel;       // camera relative to body centre (small numbers)
 uniform vec3 hazeColor;    // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;   // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
 uniform vec2 skyParams;    // skylight gain, twilight depth below horizon (dot units)
+uniform float detailMix;   // --terrain-texture: scales both carriers at once; 0 takes
+                           // the ground texture out of the frame, so a pair can price
+                           // how much of the ground read is texture rather than shape
 
 #include "common/haze.glsl"
 
@@ -82,7 +85,7 @@ void main()
     // world via mat3(Normal), project onto the tangent plane, subtract.
     vec3 grad = mat3(Normal) * detailGradient(bodyPos0, bNorm, texScaleLanded);
     grad -= dot(grad, N) * N;
-    vec3 Nd = normalize(N - grad * 0.15);
+    vec3 Nd = normalize(N - grad * (0.15 * detailMix));
 
     float NdotL = dot(-lightDirection, Nd);
     float diffuse = max(NdotL, 0.0);
@@ -98,13 +101,12 @@ void main()
     vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
 
     // Detail texture: darken-only modulation of the baked vertex colour.
-    // Two scales multiplied (see texScaleLanded/Flying): the landed layer
-    // is the ground read, the flying layer adds regional tonal patches.
-    // The map is centred on 255 (identity) with a floor of 90, so the
-    // product never re-colours sea or gas-giant bands -- only darkens.
+    // Two scales multiplied (see texScaleLanded/Flying). The map sits at 181+-23 on
+    // 255 (measured), so the product lands 0.28..0.85 and mix() darkens the baked
+    // colour by 6..29% -- it never re-colours sea or gas-giant bands.
     float detail = triplanar(bodyPos0, bNorm, texScaleLanded)
                  * triplanar(bodyPos0, bNorm, texScaleFlying);
-    vec3 albedo = color0.rgb * mix(1.0, detail, 0.4);
+    vec3 albedo = color0.rgb * mix(1.0, detail, 0.4 * detailMix);
 
     fragColor = vec4(applyHaze(albedo * (diffuse + ambient), up0, -lightDirection), 1.0);
 }

@@ -599,6 +599,7 @@ int main(int argc, char **argv)
     // Before any body builds: the leaf depth is read at AttachRoot, and the audit
     // probes read it too, so the override has to be set first.
     terrain_depth_override = args.terrain_depth;
+    terrain_detail_mix = args.terrain_texture;
     /* The two dials are validated with the SAVE side's verdict rather than a second
        opinion: CLI11's Range lets NaN through, and a NaN dial is not cosmetic --
        rcsPlan's gate cannot see it, and one save round trip quietly restores FULL
@@ -1420,6 +1421,9 @@ int main(int argc, char **argv)
             u = glm::dvec3(args.free_cam_up[0], args.free_cam_up[1], args.free_cam_up[2]);
         }
         cam->setFreePose(p, f, u);
+        /* --free-cam-llh is the same pose in terrain terms, and a terrain place
+           needs a body transform, which only the paint pass has (camera.h). */
+        cam->free_cam_llh_pending = args.free_cam_llh.size() == 3;
     }
 
     int screenshot_count = 0;

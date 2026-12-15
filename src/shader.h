@@ -50,10 +50,10 @@ constexpr bool noHoles(const auto &names) {
 
 namespace TerrainU {
 enum Slot : int { MVP, Normal, LightDirection, Anchor, CamRel, HazeColor,
-                  HazeParams, SkyParams, COUNT };
+                  HazeParams, SkyParams, DetailMix, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
     "MVP", "Normal", "lightDirection", "anchor", "camRel",
-    "hazeColor", "hazeParams", "skyParams" };
+    "hazeColor", "hazeParams", "skyParams", "detailMix" };
 static_assert(noHoles(NAMES), "terrainShader: NAMES has a hole, COUNT is wrong");
 }
 

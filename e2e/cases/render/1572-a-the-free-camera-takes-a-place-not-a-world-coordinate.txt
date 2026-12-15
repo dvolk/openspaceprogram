@@ -1,0 +1,24 @@
+NAME free-cam-map-point-pose
+CLAIM --free-cam-llh puts the free camera over a map point and --free-cam-look points it by compass, so a pose is a place rather than a world coordinate.
+KIND invariant
+# Lon/lat are the atlas spelling (a world_buildings entry uses the same pair);
+# 400 m is metres above the ANALYTIC ground, not above the mesh. The pose sits
+# 600 km from the pad ship, so "a deep leaf near the camera" can only pass if the
+# LOD followed the camera. --terrain-sync because an appearance pose needs a
+# converged tree: on the job worker the first seconds of a fresh camera show
+# holes in the ground, which is #1570 seen as a rendering artefact.
+# The window is NOT free: at shipped px/fov the LOD only subdivides the face
+# under a camera once viewport height clears ~432 px (#1573), so a shorter bed
+# would score a 6-patch planet and call it the pose's fault.
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 800 --height 450
+ARGS --free-cam-llh 315.0 24.2121 400 --free-cam-look 90 -12
+ARGS --timeout 6 --terrain-sync --terrain-log --orbit-interval 2
+EXPECT [freecam] place +315.00000 +24.21210 +400 m, look +90.0 az -12.0 el
+FORBID error:
+FORBID no local body to measure the place from
+FORBID no uniform named detailMix
+CHECK len(terrain) > 2
+CHECK last(terrain)["deepest"] == 12
+CHECK last(terrain)["cam_r"] > 600000
+CHECK last(terrain)["deep_off"] < 2000
+LIMIT 90

@@ -28,6 +28,11 @@
 
 class btRigidBody;
 
+// --terrain-texture: gain on both ground-texture carriers (albedo mix and the
+// normal perturbation). 1 = shipped; 0 takes the texture out of the frame, so a
+// screenshot pair prices how much of the ground read is texture vs shape.
+inline float terrain_detail_mix = 1.0f;
+
 struct TerrainBody;
 class Vehicle;
 struct Body;
@@ -135,6 +140,21 @@ struct TerrainBody {
     /* Mean-sea sphere radius (#404). Apsides are radii from the CENTRE, so
        altitude subtracts THIS, not `radius`. */
     double seaLevelRadius() const { return (double)radius + (double)surface.sea_level; }
+    /* A place on this body at CLEAR metres above the ANALYTIC ground -- the
+       surface the mesh reaches for, so a pinned pose does not slide when the mesh
+       changes. Needs `transform`, so the paint pass calls it (--free-cam-llh). */
+    void mapPointPose(double lon_deg, double lat_deg, double clear, glm::dvec3 &pos,
+                      glm::dvec3 &up, glm::dvec3 &east, glm::dvec3 &north) const {
+        constexpr double d2r = std::numbers::pi / 180.0;
+        const glm::dvec3 d = equirectDir(wrapLonDeg(lon_deg) * d2r, lat_deg * d2r);
+        const double r = (double)terrainHeight((glm::vec3)d, params()) + clear;
+        const glm::dmat3 R(transform);
+        const glm::dvec3 be = equirectEast(d);
+        pos = glm::dvec3(transform * glm::dvec4(d * r, 1.0));
+        up = R * d;
+        east = R * be;
+        north = R * equirectNorth(d, be);
+    }
     /* Gravity at the DATUM sphere, not the mean radius, so a raised sea makes
        the air lighter (#697). One owner for base_p, datum density and
        dragAtm() (#960). */
@@ -631,6 +651,7 @@ struct TerrainBody {
         shader->setUniform_vec3(TerrainU::HazeColor, surface.atmosphere.color);
         shader->setUniform_vec4(TerrainU::HazeParams, hazeParams(haze));
         shader->setUniform_vec2(TerrainU::SkyParams, skyParams());
+        shader->setUniform_vec1(TerrainU::DetailMix, terrain_detail_mix);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

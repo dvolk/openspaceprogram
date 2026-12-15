@@ -26,6 +26,15 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
 | `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) |
+| `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
+
+The rig's determinism recipe, because a rig that cannot repeat a frame cannot
+attribute a change to the mesh: `--time-accel 0` (clock and sun pinned) +
+`--sim-steps N` (the shot is frame-clocked, so budget F12 from `N/60` ms) +
+`--terrain-sync` (the tree is a function of camera history, not of worker
+timing). Those three gave byte-identical PNGs across runs. Keep the window
+taller than ~432 px: under that the LOD never subdivides the face under the
+camera at all (#1573), and every pose becomes the same 6-patch planet.
 
 `leaves=` and `verts_md=` in an audit row are closed forms (`6·4^(md-1)` and
 that times 49²), not a count the quadtree kept — they ignore skirts, which make
@@ -377,6 +386,33 @@ Same body, different luck — see per-cut rms in §2.
    predates the cap question: at md 12, with the camera 20 km above a parked
    ship, the tree already reads `deepest=8 collision=0`.
 
+### What carries the near-field ground read: texture, not shape (#1572, 2026-12-15)
+
+The appearance rig shoots one pose corpus twice and diffs the PNGs. Over Kerbin
+ground at 3-10 m AGL, looking down:
+
+| what the variant changes | pixels changed | luma rms | fine \|grad\| vs base |
+|---|---|---|---|
+| `--terrain-texture 0` — ground texture out of the frame | ~100% | 18.9-19.2 | 0.011-0.055x |
+| `--terrain-px 128` — 4x finer LOD | 0.00% (byte-identical) | 0.000 | 1.000x |
+| `--terrain-px 128 --terrain-depth 16` — 16x leaf triangles | small | 1.6-1.7 | 1.376x |
+
+The ground *texture* moves that frame ~11x more than four extra subdivision
+levels. `res/textures/terrain_detail.png` is 2048² at mean 181 ± 23 (of 255),
+triplanar at 0.25 m texel pitch landed and 32 m flying, mixed as
+`mix(1.0, detail, 0.4)` on albedo, and at the landed scale it also perturbs the
+shading normal by `0.15 * grad`. Its own spectrum is blue: ~14.7% of variance in
+the finest band (~0.55 m wavelength), ~35% across 0.5-2 m, <0.2% above 100 m. So
+"the polys are big" is not by itself an appearance claim — the lo-fi read is
+mostly this texture, and any geometry change at eye scale has to beat it, not
+just move pixels.
+
+The same corpus bills the other dial: at shipped `--terrain-px 512` the LOD never
+asks past depth 12 (`--terrain-log` reads `max_depth=14 deepest=12`), so raising
+the leaf cap alone changed 3 of 5 frames by exactly nothing. The px budget, not
+the cap, is what binds at shipped settings — and the md raise is the one that
+also drops the collider (`collision=0`, above).
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -392,6 +428,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "different worlds feel the same" | H across the corpus | H identical (it is: 0.49-0.50) | finding 2, #1566 |
 | "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
+| "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | the LOD measures the patch's *centroid* distance (#1573): at shipped px/fov the face under a camera only subdivides once viewport height clears ~432 px |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 
 ## 6 · What this makes cheap that was expensive
@@ -444,7 +481,13 @@ measurement that decides it, so the argument stops being about impressions.
   pose sits at* (`at_min=`/`at_max=` name lat/lon), but one pose samples a
   neighbourhood, not a body: four sampled sites missed the corner end entirely
   and under-billed the loss on Eve.
-- Nothing here measures *appearance*: shading, palette, ambient occlusion, haze.
-  A screenshot-diff rig is the missing half and is not built yet.
+- **Appearance is measured, not judged** (since #1572). `utils/terrain_look.py`
+  says how far a frame moved and at what image scale; the PNG pair is the verdict,
+  and a diff of 0.000 over a mesh change is a finding, not a broken rig. What
+  stays blind: the sim is pinned (`--time-accel 0`, fixed frames), so it cannot
+  see collider arrival, async build cost or the sun moving; a still landscape is
+  blind to popping during a flight and to anything off-axis; and a shading,
+  palette or haze change only reaches the table through the pixels it moves, so
+  the pose corpus, not the metric, is what has to be aimed at it.
 - `H` refuses rather than guessing when the window cannot hold a decade. A short
   span on a tiny body reports nothing. That refusal is deliberate.
