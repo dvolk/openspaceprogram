@@ -208,7 +208,8 @@ static const char *const kBodyKeys[]
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
         "micro_amplitude", "micro_octaves", "micro_persistence",
-        "relief_land_margin", "relief_site_margin",
+        "relief_land_margin", "relief_site_margin", "relief_rough_ref",
+        "relief_rough_floor", "relief_rough_cap",
         "heightmap", "palette", "sea_level", "sea_color", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",

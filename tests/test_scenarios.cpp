@@ -1957,6 +1957,12 @@ static void check_body_claims() {
     expect_refuses("sea_color_range", bpatched("Mun", [](nlohmann::json &bv) {
                        bv["surface"]["sea_color"] = {0.4, 2.5, 0.8};
                    }), "surface.sea_color channel 1");
+    /* A live key left out of kSurfaceKeys refuses the boot with the typo message, so
+       the prefactor is only reachable from the CLI. Mun has no map: it must refuse for
+       the heightmap reason, since the typo sentence here would mean still unlisted. */
+    expect_refuses("rough_ref_is_whitelisted", bpatched("Mun", [](nlohmann::json &bv) {
+                       bv["surface"]["relief_rough_ref"] = 1000.0;
+                   }), "relief_rough_ref\" needs a \"heightmap\"");
     expect_refuses("atmo_color_string", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["atmosphere"]["color"] = {0.4, 0.6, "0.8"};
                    }), "surface.atmosphere.color channel 2");
