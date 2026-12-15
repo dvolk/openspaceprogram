@@ -32,8 +32,9 @@ wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
 only where `depth == collider_depth` -- the body's one collision level, pinned at
 `min(--terrain-collider-depth, max_depth)` when the dial is set and `max_depth`
-otherwise (#1576: terrain.cpp:240-242, set at 1092-1094; the old rule was
-`depth >= max_depth`). The set is therefore a function of the camera's *distance* — the measure is camera-to-patch-centroid, so view
+otherwise (#1576). The law is `terrainColliderDepth` (terragen.h), applied in
+`TerrainBody::AttachRoot` and read by `GeoPatch` (terrain.cpp:331); the old rule
+was `depth >= max_depth`. The set is therefore a function of the camera's *distance* — the measure is camera-to-patch-centroid, so view
 direction never prunes the tree (`patchCulled` is a render-side thing) — plus the
 half-budget hysteresis and whenever the builder got to it. Measured with
 `--terrain-log`:

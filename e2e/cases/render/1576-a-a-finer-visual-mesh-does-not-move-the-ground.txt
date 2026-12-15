@@ -22,6 +22,7 @@ ARGS --terrain-sync --terrain-log --time-accel 0 --sim-steps 400 --terrain-depth
 EXPECT [terrain]
 FORBID error:
 CHECK last(terrain)["deepest"] == 16
+CHECK last(terrain)["collider"] == 12
 CHECK last(terrain)["collision"] == 24
 # More drawn mesh than shipped, at the same collider count: the two are no longer tied.
 CHECK last(terrain)["patches"] == 434

@@ -694,6 +694,18 @@ int main() {
         check(terrainLeafDepth(600.0e3f) == 12, "md: and leaving it alone restores it");
     }
 
+    // 11e. Where the hull lives. The collision rule is one line of math, and both
+    //      its failure modes are silent: a level the visual tree never builds, and
+    //      a dial that over-reaches. docs/ground-contact.md 2.
+    {
+        check(terrainColliderDepth(12, 0) == 12,
+              "collider law: unset dial follows the leaf cap, as it ships");
+        check(terrainColliderDepth(16, 12) == 12,
+              "collider law: a dial sets the level below a deeper cap");
+        check(terrainColliderDepth(12, 16) == 12,
+              "collider law: an over-asked dial clamps to the cap, not to no ground");
+    }
+
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
     //     carries the body's spin, so subtracting only its translation measures
     //     distance to a phantom camera rotated away by the spin (up to 2*|p|).

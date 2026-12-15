@@ -24,6 +24,7 @@ EXPECT [freecam] place +90.00000 +27.29000 +20000 m
 FORBID error:
 CHECK last(terrain)["deepest"] == 10
 CHECK last(terrain)["max_depth"] == 12
+CHECK last(terrain)["collider"] == 10
 CHECK last(terrain)["collision"] == 24
 # Not vacuous: the screen is full of ground in the run that builds the meshes.
 CHECK last(terrain)["patches"] == 214

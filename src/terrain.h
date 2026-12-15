@@ -302,9 +302,7 @@ struct TerrainBody {
     // Main thread: apply the worker-built root terrain and flip `ready`.
     void AttachRoot(const RootGeoms &r) {
         max_depth = r.max_depth;
-        collider_depth = terrain_collider_depth > 0
-                       ? std::min(terrain_collider_depth, r.max_depth)
-                       : r.max_depth;
+        collider_depth = terrainColliderDepth(r.max_depth, terrain_collider_depth);
         surface.max_height = r.max_height;
         refreshParamsCache();   // the palette ramp reads max_height
         const glm::vec3 p1 = glm::normalize(glm::vec3( 1, 1, 1));

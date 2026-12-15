@@ -675,10 +675,11 @@ void refreshWorld(Game &g) {
                     planet->lodStats(planet->CameraInBodyFrame(camera));
                 if(g.args.terrain_log) {
                     printf("[terrain] t=%.1fs body=\"%s\" patches=%d deepest=%d "
-                           "max_depth=%d collision=%d deep_off=%.6g m "
+                           "max_depth=%d collider=%d collision=%d deep_off=%.6g m "
                            "cam_r=%.6g m\n",
                            g.time, planet->name.c_str(), s.patches, s.deepest,
-                           planet->max_depth, s.collision, s.deep_off, s.cam_r);
+                           planet->max_depth, planet->collider_depth, s.collision,
+                           s.deep_off, s.cam_r);
                 }
                 if(g.args.terrain_mesh) { logTerrainMesh(planet, g.time, s.cam_r, s.deep_off); }
                 fflush(stdout);

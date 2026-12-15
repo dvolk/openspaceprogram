@@ -913,7 +913,7 @@ CAM_RE = rowRE(
 )
 TERRAIN_RE = rowRE(
     r"\[terrain\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+patches=(\d+)\s+"
-    r"deepest=(\d+)\s+max_depth=(\d+)\s+collision=(\d+)\s+"
+    r"deepest=(\d+)\s+max_depth=(\d+)\s+collider=(\d+)\s+collision=(\d+)\s+"
     r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m"
 )
 # --terrain-mesh (src/terrainaudit.cpp): one pose header plus one row per patch depth. Two
@@ -2576,11 +2576,14 @@ def parse_cam(out):
 def parse_terrain(out):
     rows = []
     for m in TERRAIN_RE.finditer(out):
-        (t, body, patches, deepest, max_depth, collision,
+        (t, body, patches, deepest, max_depth, collider, collision,
          deep_off, cam_r) = m.groups()
         rows.append({
             "t": float(t), "body": body, "patches": int(patches),
             "deepest": int(deepest), "max_depth": int(max_depth),
+            # Which level holds the hull: the number the 4x collision-vs-leaves
+            # reading needs, and the one --terrain-collider-depth moves (#1576).
+            "collider": int(collider),
             "collision": int(collision), "deep_off": float(deep_off),
             "cam_r": float(cam_r),
         })

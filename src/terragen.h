@@ -993,6 +993,13 @@ inline int terrainLeafDepth(float radius) {
     return md;
 }
 
+/* Which depth carries the Bullet hull: the dial, else the leaf cap. The clamp is
+   the guard: an unclamped dial above the cap matches no patch, so an over-ask
+   would read as zero ground rather than as an over-ask (#1576). */
+inline int terrainColliderDepth(int max_depth, int dial) {
+    return dial > 0 ? std::min(dial, max_depth) : max_depth;
+}
+
 /* The patch CHORD that a depth's nominal cell implies: kGridVerts-1 cells across,
    spelled as a chord because that is the unit GeoPatch::width_m bills in. The probe
    and the unit test pinning real-vs-nominal patch size both need it. */
