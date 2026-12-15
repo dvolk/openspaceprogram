@@ -3042,6 +3042,49 @@ int main(int argc, char **argv) {
            rather than only on Kerbin. */
         if(logical.find("solar_system") != std::string::npos) {
             CHECK(earthStrips == 20);
+            /* #1579's exemption, graded where its strips are graded: the site list
+               is what holds Earth's authored runways inside their step budget under
+               a near-field band, and nothing in this file watched the list itself. */
+            const float amp_keep = terrain_micro_amplitude;
+            const float mar_keep = terrain_relief_site_margin;
+            const int landed_keep = terrain_micro_landed;
+            terrain_micro_amplitude = 45.0f;
+            terrain_relief_site_margin = 3000.0f;
+            {
+                System band;
+                if(load_shipped(logical.c_str(), band)) {
+                    TerrainBody *earth = band.find("Earth");
+                    CHECK(earth != nullptr);
+                    if(earth != nullptr) {
+                        /* Counted with the loader's own filter, so the two can never
+                           disagree silently -- an `air` platform, an orbital dock --
+                           and flatten a disc where no building stands (#1579). */
+                        size_t earth_rows = 0;
+                        for(const WorldBuilding &w : band.world_buildings) {
+                            if(w.body == "Earth" && !w.orbital && !w.air) {
+                                earth_rows++;
+                            }
+                        }
+                        CHECK(earth->surface.relief_sites.size() == earth_rows);
+                    }
+                    int over = 0, graded = 0;
+                    for(const WorldBuilding &w : band.world_buildings) {
+                        if(w.body != "Earth") { continue; }
+                        double step = 0.0, ground = 0.0;
+                        TerrainBody *hb = band.find(w.body);
+                        if(hb != nullptr
+                           && check_pad_grounding(logical, w, hb, &step, &ground)) {
+                            graded++;
+                            if(ground > kStripStepBudget) { over++; }
+                        }
+                    }
+                    CHECK(graded == earthStrips);
+                    CHECK(over == 0);
+                }
+            }
+            terrain_micro_amplitude = amp_keep;
+            terrain_relief_site_margin = mar_keep;
+            terrain_micro_landed = landed_keep;
         }
         /* A body's DEFAULT site is the first VAB_LAUNCH_PAD ON THAT BODY
            (find_launch_site filters by body, and so does the VAB dropdown),
