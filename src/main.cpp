@@ -620,6 +620,9 @@ int main(int argc, char **argv)
     if(args.terrain_relief_site >= 0.0f) {
         terrain_relief_site_margin = args.terrain_relief_site;
     }
+    if(args.terrain_sea_shelf >= 0.0f) {
+        terrain_sea_shelf_depth = args.terrain_sea_shelf;
+    }
     /* CLI11's Range passes NaN, and every `>= 0` test above reads NaN as "unset",
        so a NaN dial would vanish rather than poison the height -- but the operator
        would never learn their number was dropped (#1579). */
@@ -642,9 +645,10 @@ int main(int argc, char **argv)
             terrain_rough_cap = (float)args.terrain_rough[2];
         }
     }
-    if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)) {
-        printf("error: --terrain-relief-site and --terrain-relief-margin want a"
-               " real number, not NaN\n");
+    if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)
+       || std::isnan(args.terrain_sea_shelf)) {
+        printf("error: --terrain-relief-site, --terrain-relief-margin and"
+               " --terrain-sea-shelf want a real number, not NaN\n");
         return 1;
     }
     /* The two dials are validated with the SAVE side's verdict rather than a second

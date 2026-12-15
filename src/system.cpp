@@ -210,7 +210,8 @@ static const char *const kSurfaceKeys[]
         "micro_amplitude", "micro_octaves", "micro_persistence",
         "relief_land_margin", "relief_site_margin", "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
-        "heightmap", "palette", "sea_level", "sea_color", "ocean", "bands",
+        "heightmap", "palette", "sea_level", "sea_color", "sea_shelf_depth",
+        "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
         "clouds", "rings", "hub_camera" };
@@ -1101,6 +1102,39 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 }
                 s.heightmap = loadHeightmap(
                     resdir::path(sv["heightmap"].get<std::string>()));
+            }
+            /* Bathymetry tint (#1584): a Flat sea is a plane painted one constant
+               colour. Colour only -- the height clamp stays, so physics and
+               spawning keep agreeing. Read after the map: it is the map's floor. */
+            s.sea_shelf_depth = (float)numLeaf(sv, "sea_shelf_depth", body->name,
+                                               "surface", s.sea_shelf_depth);
+            if(s.sea_shelf_depth < 0.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_shelf_depth\" must be"
+                                           " >= 0 (0 = paint it flat)");
+            }
+            if(s.sea_shelf_depth > 0.0f && s.ocean_mode != OceanMode::Flat) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_shelf_depth\" on a"
+                                           " \"ocean\": \"mesh\" world does nothing"
+                                           " -- the shell paints the water, not the"
+                                           " ground under it");
+            }
+            if(s.sea_shelf_depth > 0.0f && !s.heightmap) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_shelf_depth\" needs a"
+                                           " \"heightmap\": a procedural body has no"
+                                           " floor under its sea to read (#1584)");
+            }
+            if(terrain_sea_shelf_depth >= 0.0f && s.has_sea && s.heightmap
+               && s.ocean_mode == OceanMode::Flat) {
+                s.sea_shelf_depth = terrain_sea_shelf_depth;
+                shelf_tint_bodies++;
+            }
+            if(s.sea_shelf_depth > 0.0f) {
+                printf("[terrain] %s: sea colour spans the map's floor over %.0f m"
+                       " of depth; the sea stays a plane, this is colour only"
+                       " (#1584)\n", body->name.c_str(), s.sea_shelf_depth);
             }
             s.detail_amplitude = numLeaf(sv, "detail_amplitude", body->name, "surface",
                                          s.detail_amplitude);
@@ -2712,6 +2746,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     if(relief_site_bodies > 0 && relief_site_active == 0) {
         printf("[terrain] relief_site_margin is set but the near-field band is off"
                " on every body, so it changes nothing (#1581)\n");
+    }
+    if(terrain_sea_shelf_depth > 0.0f && shelf_tint_bodies == 0) {
+        printf("[terrain] --terrain-sea-shelf applied to NO body: none of them has"
+               " a flat sea on a heightmap, which is the only floor this can read"
+               " (#1584)\n");
     }
 
     cleanup.commit = true;   // build complete: the caller now owns the bodies

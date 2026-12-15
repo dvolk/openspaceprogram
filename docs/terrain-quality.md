@@ -875,6 +875,80 @@ with Nebraska at −1.7° — night — and Tibet read 1.640 → 2.098 there aga
 pose names its `elev` or its pair means nothing (#1583). Whether 1200 m of added
 near-field relief reads as the Himalaya or as over-relief is still a PNG pair.
 
+### Earth's sea: two thirds of the planet is one colour (#1584, 2026-12-15)
+
+Every number here is the map's own, from `res/heightmaps/earth/earth_hm.i16`
+(2700x1350 int16, -8000..6281 m), not a frame. Earth is `"ocean": "flat"`, so
+`terrainHeightFade()` clamps relief to `sea_level` — "the clamp IS the sea" — and
+`terrainSurfaceColorH()` paints the result with one constant, `sea_color`. The
+detail texture can only darken (`terrainShader.fs`: map at 181±23 of 255, product
+0.28..0.85), so it adds mottling and no depth cue.
+
+66.6% of Earth's texels are below the datum. `utils/sea_depths.py` prints their
+distribution and prices a ramp against it:
+
+| depth [m] | share of sea |
+|---|---|
+| 0..50 | 5.64% |
+| 50..200 | 4.33% |
+| 200..500 | 3.68% |
+| 500..1000 | 2.59% |
+| 1000..2000 | 5.17% |
+| 2000..4000 | 32.04% |
+| 4000+ | 46.55% |
+
+Mean depth **3403 m**, median 3875 m. That distribution is why the obvious fix
+fails: a band that lightens water "near the shore" touches a sliver of the world.
+The first attempt
+was a one-sided exponential, `sea_color * (1 + 0.6*(1-exp(-depth/shelf)))`; at
+`shelf 6000` it brightened the ocean enough that the rig's sky test reclassified
+the whole sea as sky (ground share 53% → 0.1%), and at `shelf 300` it moved the
+frame by 0.046 luma rms — nothing.
+
+What works is a ramp **centred on its own middle**, so it adds spread at the shipped
+mean brightness. `--terrain-sea-shelf DEPTH_M` (`surface.sea_shelf_depth`) reads the
+MAP's floor, not `terrainRelief`, whose procedural term is 250 m of noise on Earth:
+
+```cpp
+const float depth = std::max(0.0f, s.sea_level - s.heightmap->sample(p));
+const float k = 1.0f - 2.0f * std::clamp(depth / s.sea_shelf_depth, 0.0f, 1.0f);
+color = s.sea_color * (1.0f + 0.45f * k);
+```
+
+Over all 2.43M sea texels, and `sea_color = [0, 0.18, 0.5]` (luma 0.1627):
+
+| shelf | mean k | sea luma | sd | pinned at the deep end |
+|---|---|---|---|---|
+| 3500 | −0.574 | 0.1206 | 0.0513 | 59.7% |
+| **7000** | **+0.028** | **0.1647** | 0.0363 | 0.1% |
+| 14000 | +0.514 | 0.2003 | 0.0181 | 0.0% |
+
+The dial that holds the mean is the one whose midpoint sits at the sea's mean depth,
+so Earth's is ≈2×3400 m. Below that the ramp saturates and the planet just darkens;
+above it the spread collapses and the planet just brightens.
+
+**This is an orbital cue, not a beach cue.** The map's texel pitch is 14.8 km and a
+camera 120 m up sees ~40 km of water — two or three texels — so no tuning of a
+map-keyed colour can resolve at deck level. Measured at one place, same hour
+(+39.5°), same rig:
+
+| camera | rms luma vs base | pixels changed | mid-band grad |
+|---|---|---|---|
+| 120 m | 0.94 | 56% | 1.11 |
+| 20 km | 0.78 | 49% | 0.95 |
+| 200 km | **4.55** | **85%** | 1.16 |
+
+Anything wanted at the waterline needs a scale finer than the map: wave normals,
+sun glitter, foam at the coast, or a water shader path of its own. Colour is baked
+**per vertex**, so the cue's resolution is also the patch vertex spacing — at 200 km
+the tree sat at `deepest 7`.
+
+Two things this is NOT: it is not the height path (the clamp stays, so physics,
+spawning and orbits cannot see it), and it is not a fix for the sea-floor datum being
+wrong — "depth" here is map metres below 0, so the Dead Sea reads as sea (#757, #755).
+The height-side twin, where an ungated near-field band lifts seabeds *through* the
+plane, is #1581.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -896,6 +970,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "authoring eye-scale relief put the runways in a hillside" | `--ground-line` along 12 azimuths, flattest range | flattest over 4 m | #1496's grading rides one fact: inside a 14.8 km texel the ground is one bilinear plane, so a strip laid along the contour holds. A near-field band has no contour to follow, so every deck fails (#1574 × #1496) |
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
+| "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
 
 ## 6 · What this makes cheap that was expensive
 

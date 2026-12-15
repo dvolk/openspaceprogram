@@ -1577,6 +1577,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " constant reads as dunes on a plain and nothing on a massif.")
         ->expected(1, 3);
 
+    app.add_option("--terrain-sea-shelf", args.terrain_sea_shelf,
+                   "Debug: depth [m] at which the sea's colour ramp bottoms out"
+                   " (#1584). The sea level clamp throws the bathymetry away, so"
+                   " two thirds of Earth is ONE constant colour; this reads the"
+                   " map's floor back and tints only the colour, centred on the"
+                   " ramp's middle so it adds variation without brightening the"
+                   " planet. The surface height is untouched, so physics,"
+                   " spawning and orbits cannot see it. 0 = as authored (off)")
+        ->check(CLI::Range(0.0, 50000.0));
+
     app.add_option("--terrain-relief-site", args.terrain_relief_site,
                    "Debug: radius [m] around every authored world_buildings entry"
                    " inside which a mapped body's near-field band vanishes (#1579)."

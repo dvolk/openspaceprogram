@@ -346,6 +346,9 @@ struct GameArgs {
     // vanishes (#1579). -1 = as authored, which is off.
     float terrain_relief_site = -1.0f;
     std::vector<double> terrain_rough;   // REF [FLOOR] [CAP], #1580
+    // Debug: depth [m] over which a Flat sea lightens toward the shore (#1584).
+    // -1 = as authored, which is off.
+    float terrain_sea_shelf = -1.0f;
     // Debug: LON LAT whose star elevation --sun-place prints. A night pose and a
     // shadowed foreground measure the same in pixels; only the frames know.
     std::vector<double> sun_place;

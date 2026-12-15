@@ -1963,6 +1963,49 @@ static void check_body_claims() {
     expect_refuses("rough_ref_is_whitelisted", bpatched("Mun", [](nlohmann::json &bv) {
                        bv["surface"]["relief_rough_ref"] = 1000.0;
                    }), "relief_rough_ref\" needs a \"heightmap\"");
+    /* #1584: the depth cue reads the map's floor, so it needs a map. Kerbin's sea
+       defaults to the MESH shell, so each patch says which sea it means; the
+       heightmap sentence also proves the key is whitelisted, not typo-rejected. */
+    expect_refuses("shelf_needs_map", bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["ocean"] = "flat";
+                       bv["surface"]["sea_shelf_depth"] = 7000.0;
+                   }), "sea_shelf_depth\" needs a \"heightmap\"");
+    expect_refuses("shelf_on_mesh_sea", bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["ocean"] = "mesh";
+                       bv["surface"]["sea_shelf_depth"] = 7000.0;
+                   }), "mesh\" world does nothing");
+    expect_refuses("shelf_negative", bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["ocean"] = "flat";
+                       bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
+                       bv["surface"]["sea_shelf_depth"] = -5.0;
+                   }), "sea_shelf_depth\" must be >= 0");
+    // Positive control: the same key on a mapped flat sea is legal data, and lands.
+    {
+        const std::string ok = "tmp/test_scenarios_mix_shelf_ok.json";
+        {
+            std::ofstream o(ok);
+            o << bpatched("Kerbin", [](nlohmann::json &bv) {
+                    bv["surface"]["ocean"] = "flat";
+                    bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
+                    bv["surface"]["sea_shelf_depth"] = 7000.0;
+                });
+        }
+        try {
+            const System sys = load_system(ok.c_str(), nullptr, nullptr);
+            TerrainBody *kerbin = nullptr;
+            for(TerrainBody *b : sys.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; break; }
+            }
+            if(kerbin == nullptr || kerbin->surface.sea_shelf_depth != 7000.0f) {
+                printf("  shelf_on_mapped_sea: loaded, but the dial did not land"
+                       " on the body\n");
+                g_failures++;
+            }
+        } catch(const std::exception &e) {
+            printf("  shelf_on_mapped_sea: refused legal data: %s\n", e.what());
+            g_failures++;
+        }
+    }
     expect_refuses("atmo_color_string", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["atmosphere"]["color"] = {0.4, 0.6, "0.8"};
                    }), "surface.atmosphere.color channel 2");

@@ -483,6 +483,10 @@ struct Surface {
     bool has_sea = false;
     float sea_level = 0.0f;      // [m] above base radius; floor is flat here
     glm::vec3 sea_color = glm::vec3(0.1f, 0.1f, 0.8f);
+    /* [m] Bathymetry tint: 0 = every water pixel paints sea_color flat. Above 0,
+       water this deep or shallower lightens toward the shore, so the height clamp
+       that makes the sea a plane stops also erasing how deep it is. */
+    float sea_shelf_depth = 0.0f;
     OceanMode ocean_mode = OceanMode::Mesh;  // how the sea renders (see above)
     /* Hub overlook (#1509): "surface.hub_camera" present = surface mode, absent
        = the globe turntable. Pose params are in the body's ROTATING frame (glued
@@ -755,11 +759,17 @@ inline float terrain_relief_margin = -1.0f;
    world_buildings entry (#1579). <0 = not given. */
 inline float terrain_relief_site_margin = -1.0f;
 
+/* --terrain-sea-shelf: the bathymetry tint without re-authoring the body (#1584).
+   DEPTH [m] is where the ramp bottoms out, centred on its middle so it adds
+   variation instead of brightness. <0 = dial not given, 0 = off as shipped. */
+inline float terrain_sea_shelf_depth = -1.0f;
+
 /* How many bodies each dial above actually landed on. The load summary says so: a
    dial that changes nothing reads as a broken idea, not as a dial that found
    nothing to act on. */
 inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
+inline int shelf_tint_bodies = 0;
 /* --terrain-rough (#1580): the roughness prefactor without re-authoring. REF is
    the local map roughness [m] at which the band reaches full size; FLOOR and CAP
    are the band's shares at the flat and rough ends. <0 = as authored. */
@@ -976,6 +986,16 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     if (s.ocean_mode == OceanMode::Flat && s.has_sea
         && height <= (float)t.seaLevelRadius()) {
         color = s.sea_color;
+        if (s.sea_shelf_depth > 0.0f && s.heightmap) {
+            /* The clamp throws the bathymetry away, so 66% of a flat-sea world is
+               ONE colour (#1584). Read the MAP, not terrainRelief: the procedural
+               term is noise, so a cue keyed on it is texture, not geography. */
+            const float depth = std::max(0.0f, s.sea_level
+                                       - s.heightmap->sample(p));
+            const float k = 1.0f - 2.0f * std::clamp(depth / s.sea_shelf_depth,
+                                                     0.0f, 1.0f);
+            color = s.sea_color * (1.0f + 0.45f * k);
+        }
     }
     return color;
 }
