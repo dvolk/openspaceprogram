@@ -39,12 +39,26 @@ direction never prunes the tree (`patchCulled` is a render-side thing) — plus 
 half-budget hysteresis and whenever the builder got to it. Measured with
 `--terrain-log`:
 
+Every row below is `--system res/systems/ksp_system.json --startship racer,
+res/ships/racer.json,Kerbin,pad --terrain-sync --terrain-log --time-accel 0
+--sim-steps 400`, default window, default `--terrain-px 512`, re-measured after
+#1573 -- the earlier version of this table predates the LOD fix and its counts
+were off by hundreds. The free-camera rows add `--free-cam-llh 268.8318 -1.0122
+CLEAR --free-cam-look 90 -6`.
+
 | pose | md | patches | deepest | collision |
 |---|---|---|---|---|
-| pad camera, shipped law | 12 | 454 | 12 | 40 |
-| pad camera, `--terrain-depth 14` | 14 | 550 | 14 | 48 |
-| free camera 100 m up (a valley: `deep_off` 455 m), ask stops short | 14 | 538 | 13 | **0** |
-| camera 20 km above a parked ship | 12 | 286 | 8 | **0** |
+| pad camera, shipped law | 12 | 754 | 12 | 84 |
+| pad camera, `--terrain-depth 14` | 14 | 898 | 14 | 64 |
+| free camera 100 m over the pad, `--terrain-depth 14` | 14 | 890 | 14 | 64 |
+| free camera 20 km over the pad, shipped cap | 12 | 386 | 8 | **0** |
+
+Two things this table does not say in the shape the old one did. A camera 100 m
+up now *does* drill to the cap: pre-#1573 the ask stopped at 13 there and the row
+read `collision=0`, which was #1573's bug, not a property of the pose. And the
+collider count is not monotone in the cap -- cap 14 answers 64 where cap 12
+answers 84, because the count is patches *at one level*, and a deeper cap spreads
+the ground near the camera over smaller patches one level further down.
 
 `collision=0` is not an edge case: it is what any pose gets whose LOD ask is
 shallower than `collider_depth`, and a hull standing in that pose has nothing

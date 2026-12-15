@@ -28,8 +28,9 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and which level *should* ship, which is #1576's decision rather than the dial's |
+| `./osp --terrain-relief-site M` | whether a near-field band can be made legal on an *authored* world: each `world_buildings` row keeps its ground flat out to its deck (`kSiteCoreApronM` past the half-length, clamped to `kSiteCoreMarginFrac × M`), ramping to full relief at M. Graded by `make test` — Earth's 20 strips at micro 45 — and by `--ground-line` through a site | `--terrain-transect` at all: its `fine=` bench adds its own term instead of calling `terrainRelief`, so it never consults `terrainSiteMask` and reads the dial as dead (#1579). Also nothing off-site, and nothing on a body with no heightmap — the loader says so now rather than silently dropping the ask |
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
-| `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with `--terrain-transect` (field) and the rig (pixels) | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
+| `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
@@ -542,14 +543,20 @@ cannot see cost at all (osp paces to real time), and the same command WITHOUT
 `SDL_VIDEODRIVER=offscreen` does not finish 400 steps in 90 s at either cap, which
 looks like the cap being slow when it is the display path.
 
-**The trap in the same number: md is also the collider rule (#1576).**
-`terrain.cpp:329` gives a Bullet body only to `depth >= max_depth`. At Earth's pad
-under `--terrain-sync` a cap of 12 is 314 patches / 24 colliders and a cap of 16
-is 434 / 32, so the collider set gets *bigger* once the tree is built. The count
-is not the point and it does not move the same way everywhere: at a Kerbin pad
-pose the same dial goes the other way (cap 12 is 314 patches / 36 colliders, cap
-14 is 354 / 16). What the rule fixes is which level carries ground — if the px
-ask never reaches the cap, nothing does. What bites
+**The trap in the same number: md used to be the collider rule too (#1576).**
+A Bullet body used to go to any `depth >= max_depth`; now it goes to
+`depth == collider_depth`, one level per body, which `--terrain-collider-depth`
+moves and the cap only ceilings. These counts moved once between doc revisions,
+so each is quoted with the window that produced it: at Earth's pad under
+`--terrain-sync` with `--width 960 --height 540 --terrain-px 512`, cap 12 is 314
+patches / 24 colliders and cap 16 is 434 / 32; the same pose at the default
+window is **786 / 72**, which is what a reader gets who types the documented
+command without the rig's window. At a Kerbin pad the dial goes the other way —
+shipped cap 12 is 754 / 84, `--terrain-depth 14` is 898 / 64 — and the reason is
+the rule itself: the count is patches *at one level*, so a deeper cap spreads the
+ground under the camera over smaller patches one level down, and 4x the leaves
+inside one completed level is still one level of ground. What the rule fixes is
+which level carries ground — if the px ask never reaches it, nothing does. What bites
 is the arrival: asynchronously the cap-16 run still reads `collision=0` at
 t=1.9 s where cap 12 arrived at ~1.6 s, and a 5 s run at a 300 m camera never
 reached 16 at all (`deepest=11`, `collision=0` in every sample) while the mesh
@@ -562,7 +569,8 @@ deeper Earth mesh and #1355's contact fix are one design, not two, and
 `--terrain-collider-depth L` grants the Bullet body at `depth == L`, one level so
 a parent and its child never both hold a hull; 0 = follow the cap, which is the
 same set the old `>=` rule picked, because nothing is ever built past the cap. At
-the 120 m Tibet cost pose, `--terrain-sync`, median of 3:
+the same 120 m Tibet cost pose as the table above (`800x450`, `--terrain-px 512`),
+`--terrain-sync`, median of 3:
 
 ```
 build                    patches  colliders  wall
@@ -693,7 +701,12 @@ still over the 4 m budget, which is what #1579's disc is for.
 **Proximity is the key that works, and it makes the near-field band legal (#1579).**
 `relief_site_margin` (dial `--terrain-relief-site M`) exempts the authored
 `world_buildings` entries: each holds its ground flat out to its own deck
-(`length_m/2 + 300 m`), then ramps back to full relief at M metres. Distances are
+(`length_m/2 + kSiteCoreApronM`, i.e. +300 m), then ramps back to full relief at
+M metres. The core is clamped to `kSiteCoreMarginFrac × M` (0.9), so a dial under
+~1.4 km cannot cover a 2 km strip at all — `--terrain-relief-site 1200` and `3000`
+behave identically out to 1 km because the flat radius is 1080 m in both. Orbital
+and air rows are not sites: an air platform anchors on its own drifting lat/lon,
+so treating one as ground would flatten a disc at lat 0/lon 0. Distances are
 chords, not `acos(1-dot)` — at 3 km the angle is 5e-4 rad and `1-dot` keeps no
 digits in float32. Two scoping choices, both forced by measurement:
 
@@ -703,6 +716,17 @@ digits in float32. Two scoping choices, both forced by measurement:
 - **Size the ramp in relief, not in metres.** A 45 m band at half strength still
   puts 20 m across a 2 km deck, so a margin sized to the deck leaves the deck
   inside the slope; with no flat core, 45 m only reached 16/20 at 8 km.
+
+**What is per-site and what is per body, before the list grows.** `core` comes
+from the row's own `length_m`; the ramp's outer edge is one `relief_site_margin`
+shared by the body. So a point pad and a 2 km strip both return to full relief at
+the same radius from their own centres, and the ramp's steepness — relief metres
+per ground metre — differs per site by whatever its core took off. And because the
+mask is a minimum over sites, two airfields 4 km apart under a 3 km margin leave
+nothing between them at full relief. Both are fine at Earth's 34 rows, and no
+shipped pair exercises the overlap; if the list grows toward harbours and road
+junctions, the knob to revisit is whether the outer radius rides the row as well,
+and that change wants a graded overlapping pair in the suite with it.
 
 Earth's 20 rows, graded at their own heading:
 
@@ -725,9 +749,18 @@ tib    120 m over Tibet                  --              1.20 1.15 1.07
 tanz   150 m over the Pacific            --              1.00 1.00 1.00  (sea clamp)
 ```
 
-Cost at the 120 m Tibet cost pose, median of 3: shipped 2.02 s, micro 200 2.31
-(+14%), micro 200 + margin 2.38 — so the per-sample site scan itself is ~+3% —
-micro 400 + margin 2.45. Patches and colliders are untouched (230/24): the band
+Cost at the 120 m Tibet cost pose (`800x450`, `--terrain-px 512`), median of 3:
+shipped 2.02 s, micro 200 2.31 (+14%), micro 200 + margin 2.38 — so the site scan
+itself is ~+3% of wall — micro 400 + margin 2.45. Wall is the wrong unit for that
+last figure though, and it undersells what the mask actually does: `terrainSiteMask`
+is called twice per grid vertex (the colour path re-samples `terrainHeight`,
+terragen.h's "Same picture, measuring its own height"), so a patch pays ≈2·49² plus
+an anchor and ~200 skirt stencils ≈ **5.1k mask calls**, each a linear scan over
+`relief_sites` with no spatial index. 34 sites is a shipped count, not a ceiling;
+at a few hundred the scan stops being free, and `Surface` now holds that vector, so
+every `TerrainParams` copy heap-allocates — once per subdivision job
+(`terrain.cpp:245`) and twice per body in `BuildRootGeoms`. Neither is worth fixing
+today; both are why the next number here should be calls per patch, not seconds. Patches and colliders are untouched (230/24): the band
 moves heights, not the tree. What the numbers cannot decide is whether 200-400 m
 of near-field relief reads as Earth or as noise, and whether a 3 km flat disc
 around every airfield is acceptable from the air. That is the PNG pair, and the
