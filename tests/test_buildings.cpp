@@ -3051,14 +3051,19 @@ int main(int argc, char **argv) {
             const float amp_keep = terrain_micro_amplitude;
             const float mar_keep = terrain_relief_site_margin;
             const int landed_keep = terrain_micro_landed;
-            terrain_micro_amplitude = 45.0f;
-            terrain_relief_site_margin = 3000.0f;
+            /* Grade at what SHIPS, not a dialled 45 m: the band and its exemption are
+               both authored now, so retuning either has to redden this, not stay green
+               against a number the game never loads. */
+            terrain_micro_amplitude = -1.0f;
+            terrain_relief_site_margin = -1.0f;
             {
                 System band;
                 if(load_shipped(logical.c_str(), band)) {
                     TerrainBody *earth = band.find("Earth");
                     CHECK(earth != nullptr);
                     if(earth != nullptr) {
+                        CHECK(earth->surface.micro_amplitude > 0.0f);
+                        CHECK(earth->surface.relief_site_margin > 0.0f);
                         /* Counted with the loader's own filter, so the two can never
                            disagree silently -- an `air` platform, an orbital dock --
                            and flatten a disc where no building stands (#1579). */

@@ -1041,6 +1041,80 @@ with Nebraska at −1.7° — night — and Tibet read 1.640 → 2.098 there aga
 pose names its `elev` or its pair means nothing (#1583). Whether 1200 m of added
 near-field relief reads as the Himalaya or as over-relief is still a PNG pair.
 
+### Earth's band is authored, and it needs a base level (#1566, 2026-12-16)
+
+Earth now ships `micro_amplitude 400`, `micro_octaves 6`, `relief_rough_ref 300`,
+`relief_site_margin 3000` (all four `solar_system*.json`, from
+`utils/make_solar_system.py`). The loader says what it applied, every load:
+
+```
+[terrain] Earth: near-field band scaled by the map's own roughness: full at 300 m, floored at 0.00x, capped at 1.00x (...)
+[terrain] Earth: near-field band flat within 3000 m of 34 authored sites (#1579)
+[terrain] Earth: near-field relief +400 m over octaves 9..15, pers 0.60
+```
+
+Octave `i` carries wavelength `r / (frequency * 2^(i+1))` (#1580), so 9..15 is 6.2 km
+down to 0.39 km: entirely inside the gap the 14.8 km texels leave, and above the
+cap-12 mesh's 160 m Nyquist, so every bit of it is drawable. The extra pair of octaves
+the earlier sweeps used (`8`, reaching 0.2 km) bought nothing and cost 5%: at the 6 lit
+poses `6` against `8` moved fine/mid within 1% (alps mid 3.081 vs 3.064) and the Tibet
+cost pose read 2.53 s against 2.68 s.
+
+Field, `--terrain-transect "Earth,len=5000,step=10,sites=16"` + `utils/terrain_audit.py`:
+
+| policy | knee | 100 m..1 km | land only | H | bumps a pilot sees at 10 km |
+|---|---|---|---|---|---|
+| before | 161 m | 1.32 m | 2.36 m | 0.42 | 1.97 m (visible) |
+| shipped now | 263 m | 5.19 m | 9.28 m | 0.50 | 9.45 m (strong) |
+
+Flat sea stays 68.8% of the slice in both rows: the band puts nothing under the water.
+
+Pixels — the 6 lit Earth poses, 800x450, grad ratios against the same pose before:
+
+| pose | px% | ground luma | fine | mid | coarse |
+|---|---|---|---|---|---|
+| himalaya, 250 m | 53.1 | 23.3 -> 29.7 | 1.54 | 2.49 | 1.33 |
+| alps, 250 m | 52.6 | 71.0 -> 71.1 | 1.47 | 3.08 | 1.15 |
+| nebraska, 150 m | 53.3 | 31.9 -> 36.0 | 1.34 | 1.70 | 1.06 |
+| schiphol, 120 m | 1.7 | 70.1 -> 70.2 | 1.01 | 1.01 | 1.00 |
+| tibet, 120 m | 57.8 | 62.6 -> 61.9 | 1.19 | 1.15 | 1.07 |
+| us20, 20 km up | 15.1 | 141.5 -> 141.5 | 1.21 | 2.08 | 1.00 |
+
+Schiphol's 1.7% is the roughness key doing its job: that texel's own peak-to-peak is
+0 m, so the prefactor there is 0 and the airfield's ground stays the shipped plane.
+Measured off the file, Earth's 20 airfield texels run 0 m (Schiphol) to 1578 m (Los
+Angeles) of ±2-texel roughness; land percentiles are p10 44, p50 188, p90 960,
+p99 2441 m, against the authored REF of 300.
+
+**The band needed a base level, and a number did not show it.** At 400 m with no base
+law, Los Angeles fills with sea: its texel stands 19 m ASL while its roughness field
+says 1578 m, so troughs of up to 400 m hit `terrainHeightFade()`'s flat-sea clamp and
+bake as bathtub flats over the basin. `--ground-line los_angeles,0,90,6000,50` reads
+`ana= +65.3` as shipped and `ana= +0.000` through the basin with that band — the audit
+never saw it, because its 16 fixed cuts don't cross Los Angeles and its flat-sea share
+stayed 68.8% either way. The term is now capped by the land's own height above the sea,
+`amp = min(amp, map_h - sea_level)`: the same line reads 59..62 m, zero of 2500 land
+samples sits at the datum, and under the sea the cap is 0, which is #1581's
+`relief_land_margin` job done without deleting the lowlands (#1578).
+
+**What it does not fix.** That cap reads the coarse map, so a coastal basin whose texel
+stands 19 m up gets a 19 m band even where its neighbourhood carries 1578 m of
+roughness — Los Angeles and the Netherlands stay flat. That is the 14.8 km texel, not
+the generator: the source GeoTIFFs are 5400x2700 (7.4 km) and the bake decimates 2x, so
+re-baking at native 5400x2700 is the cheap next step and a land-only 30 m DEM is the
+real one.
+
+**Cost.** At the 120 m Tibet cost pose (800x450, `--terrain-px 512`, `--terrain-sync`,
+400 steps, offscreen, median of 3 whole-run wall): 2.02 s before, 2.54 s now, +25%.
+Patches and colliders are untouched (230/24) — the band moves heights, not the tree.
+
+**What holds it.** `tests/test_buildings.cpp` grades Earth's 20 strips at the AUTHORED
+band and margin instead of a dialled 45 m: steps 0.21..1.25 m against the 4 m budget,
+plus `CHECK`s that the authored amplitude and margin are non-zero, so the pin cannot go
+inert by deleting the data. No e2e bed measures this change: every flight case flies
+`e2e/fixtures/world/res/systems/solar_system*.json`, which carries no `micro_*` keys.
+The analyzer dump and the strip pin are the bed.
+
 ### Earth's sea: two thirds of the planet is one colour (#1584, 2026-12-15)
 
 Every number here is the map's own, from `res/heightmaps/earth/earth_hm.i16`

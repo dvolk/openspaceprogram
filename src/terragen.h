@@ -881,6 +881,10 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             if(s.heightmap->hasRoughness()) {
                 amp *= terrainRoughScale(s.heightmap->sampleRough(p), s);
             }
+            /* Base level: a trough may not reach the sea. A Flat-sea body clamps the
+               field AT sea_level, so where the land stands lower than the band is tall
+               its troughs bake as bathtub flats; under the sea it domes the floor. */
+            amp = std::min(amp, std::max(0.0f, map_h - s.sea_level));
             h += terrainFbmOctaves(q, octaves,
                                    octaves + std::min(s.micro_octaves,
                                                       kMaxTerrainOctaves - octaves),

@@ -2116,6 +2116,14 @@ def build_base(verbose_air=False):
           # Fine noise is residual only.
           'heightmap': 'res/heightmaps/earth/earth_hm.i16',
           'detail_amplitude': 250,
+          # The band the map's 14.8 km texels cannot carry (#1566): 6.2 km down to
+          # 0.4 km, scaled by the map's own roughness so a plain stays a plain.
+          'micro_amplitude': 400,
+          'micro_octaves': 6,
+          'relief_rough_ref': 300,
+          # Relief resumes 3 km out from each authored deck's apron (#1579): the
+          # 2000 m runways grade against the ground, not against a 400 m band.
+          'relief_site_margin': 3000,
           # The ocean shell is a 128-ring UV sphere, so its flat faces sag
           # ~radius/13300 below sea level: ~480 m here, enough for the sea floor
           # to poke through. Kerbin (600 km, ~45 m of sag) keeps the shell.
