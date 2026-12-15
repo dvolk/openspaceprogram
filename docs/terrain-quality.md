@@ -109,6 +109,14 @@ numbers are not comparable, and the wide one is not the body's slope. **In an
 A/B, hold `len=`, `step=` and `sites=` identical or the table is measuring the
 window.**
 
+The `step=` end of the window bites hardest on a mapped body. Earth at
+`len=2000` answers **H 0.41 → 0.77** when the micro band is added at
+`step=0.5` (it resolves 10..2000 m), but **0.48 with or without it at
+`step=0.05`** (0.1..2000 m): the two extra decades are #1567's 0.5 m ladder —
+this dump holds 5 distinct heights — and a ladder is flat, so it drags the fit
+down. Quote `step=` beside H. On a body whose fine end is the quantum, the knee
+and the pilot column carry the argument, not H.
+
 **q, the float quantum.** `terrainHeight()` returns `radius + relief` as a
 float, so a body's ground can only sit on ULP(radius) steps — 0.0625 m on
 Kerbin, **0.5 m on Earth**. Earth's whole 240 000-sample corpus is **67 distinct
@@ -474,6 +482,39 @@ at deepest 9→10, `high` 34.3% / rms 2.21 at 7→8). Two blind spots: a
 `--timeout` probe cannot see this at all (osp paces to real time, so 10 s reads
 10.4 s either way), and the rig is frame-clocked, so it prices neither the async
 build nor the collider churn implied by 40→84 colliders (#1355 owns that).
+
+**Earth's near field is one decision, not two: the map term and the mesh cap
+(#1574 + #1568).** The `micro` term authors relief the map's texels cannot carry;
+the leaf cap decides how much of it the mesh can actually draw. Earth, 6 land
+sites, `len=2000,step=0.05` (resolves 0.1..2000 m), bumps a pilot sees:
+
+```
+policy             knee    field@1km   mesh@1km    field@10km  mesh@10km
+shipped            33 m    0.05 m      0.01 m      0.12 m      0.12 m
+micro 120, md 12   105 m   0.32 m      0.05 m      1.58 m      1.58 m
+micro 120, md 16   105 m   0.32 m      0.32 m      1.58 m      1.58 m
+micro 45,  md 16    83 m   0.13 m      0.13 m
+```
+
+At md 12 the cell is 79.8 m, so **84% of the bump the generator authored at 1 km
+is never drawn**. md 16 (cell 4.99 m) draws all of it. In pixels (rig, 4 Earth
+poses at 25-300 m AGL, 800x450):
+
+| variant | px changed | luma rms | max | edge energy |
+|---|---|---|---|---|
+| md 16 alone | 22-42% | 0.5-1.5 | 4-31 | 1.16-1.28x |
+| micro 120, md 12 | 42-58% | 3.3-10.1 | 121-192 | 1.01-1.12x |
+| micro 120, md 16 | 47-58% | 3.9-10.8 | 121-195 | 1.29-1.91x |
+
+Deeper mesh on its own moves few levels — refining a plane buys nothing — but it
+is what lets the authored band put edge energy into the frame at all. Cost at a
+120 m pose, 400 frames, `--terrain-sync`: 230 patches / 2.39 s shipped; md 16
+294 / 2.45; micro 230 / 2.67; both 294 / 3.04 s (+27%).
+
+**The trap in the same number: md is also the collider rule.** `terrain.cpp:329`
+gives a Bullet body only to `depth >= max_depth`, so raising the visual cap
+thins the ground that can hold a ship — at that pose `collision` went 24 → 16.
+A deeper Earth mesh and #1355's contact fix are one design, not two.
 
 ## 5 · From symptom to code path
 
