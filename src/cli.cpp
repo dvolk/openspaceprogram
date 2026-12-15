@@ -1536,6 +1536,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " barely move a 2 km runway (-1 = as authored)")
         ->check(CLI::Range(-1.0, 4000.0));
 
+    app.add_option("--terrain-relief-margin", args.terrain_relief_margin,
+                   "Debug: metres of map height over which --terrain-residual and"
+                   " --terrain-micro ramp in from the sea datum (0 = no mask, as"
+                   " authored). Without it the two cannot both be raised: the residual"
+                   " is added before the sea clamp, so a 1 km residual puts Earth's"
+                   " coastal decks, which clear sea by ~10 m, under water (#1578)")
+        ->check(CLI::Range(-1.0, 20000.0));
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "

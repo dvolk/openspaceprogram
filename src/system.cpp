@@ -207,6 +207,7 @@ static const char *const kBodyKeys[]
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
         "micro_amplitude", "micro_octaves", "micro_persistence",
+        "relief_land_margin",
         "heightmap", "palette", "sea_level", "sea_color", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
@@ -1111,6 +1112,21 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             s.micro_amplitude = (float)numLeaf(sv, "micro_amplitude", body->name,
                                                "surface", s.micro_amplitude);
+            s.relief_land_margin = (float)numLeaf(sv, "relief_land_margin", body->name,
+                                                  "surface", s.relief_land_margin);
+            if(s.relief_land_margin < 0.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.relief_land_margin\" must be"
+                                           " >= 0 (0 = no mask)");
+            }
+            if(terrain_relief_margin >= 0.0f) {
+                s.relief_land_margin = terrain_relief_margin;
+            }
+            if(s.heightmap && s.relief_land_margin > 0.0f) {
+                printf("[terrain] %s: FBM relief ramps in from the datum over the"
+                       " first %.0f m of map height\n", body->name.c_str(),
+                       s.relief_land_margin);
+            }
             s.micro_octaves = (int)numLeaf(sv, "micro_octaves", body->name, "surface",
                                            (double)s.micro_octaves);
             s.micro_persistence = (float)numLeaf(sv, "micro_persistence", body->name,

@@ -335,6 +335,9 @@ struct GameArgs {
     // Debug: metres for surface.detail_amplitude, the long end of the field.
     // -1 = whatever the system authored.
     float terrain_residual = -1.0f;
+    // Debug: metres of map height over which that residual and the micro band ramp
+    // in from the sea datum. -1 = as authored (0 = no mask).
+    float terrain_relief_margin = -1.0f;
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;

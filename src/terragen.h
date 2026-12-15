@@ -333,6 +333,10 @@ struct Surface {
        `detail_amplitude` [m] is the fine residual on top. No mountain fold. */
     std::shared_ptr<const Heightmap> heightmap;
     float detail_amplitude = 250.0f;
+    /* [m] Map height at which the two FBM terms reach full size; below it they
+       ramp to zero. A residual worth drawing floods a coastal deck, which clears
+       sea by ~10 m (#1578). 0 = no mask, as every body is authored. */
+    float relief_land_margin = 0.0f;
     /* [m] Relief at octaves ABOVE surface.octaves, for a mapped body: a 2700x1350
        map is 15 km texels interpolated, so it carries nothing between that and the
        float quantum (#1279) while its mesh could draw far finer. 0 = no change. */
@@ -604,11 +608,25 @@ inline float terrain_micro_persistence = -1.0f;
    difference; #1575 priced the short end. <0 = not given. */
 inline float terrain_residual_amplitude = -1.0f;
 
+/* --terrain-relief-margin: the field's land margin without re-authoring the body.
+   Unmasked, a 1 km residual puts six of Earth's twenty authored sites under water.
+   <0 = not given. */
+inline float terrain_relief_margin = -1.0f;
+
 /* How many bodies each dial above actually landed on. The load summary says so: a
    dial that changes nothing reads as a broken idea, not as a dial that found
    nothing to act on. */
 inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
+
+// [0,1] How much of a mapped body's FBM relief stands where the map itself is at
+// map_h: 0 at the datum, smoothstepped to 1 at `margin`. Without it, raising the
+// residual floods every coastal site, whose clearance is ~10 m (#1578).
+inline float terrainLandMask(float map_h, float margin) {
+    if(margin <= 0.0f) { return 1.0f; }
+    const float t = std::clamp(map_h / margin, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
 
 // Signed relief [m] relative to the base radius at unit direction p (before the
 // sea-floor clamp). Heightmap body: authored metres + a fine residual, no fold.
@@ -622,10 +640,12 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     const int octaves = std::min(s.octaves, kMaxTerrainOctaves);
 
     if (s.heightmap) {
-        float h = s.heightmap->sample(p);
+        const float map_h = s.heightmap->sample(p);
+        float h = map_h;
+        const float land = terrainLandMask(map_h, s.relief_land_margin);
         if (s.detail_amplitude > 0.0f && octaves > 2) {
             h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade)
-               * s.detail_amplitude;
+               * s.detail_amplitude * land;
         }
         /* The band the map's texels cannot carry. `fade` cuts it like every other
            octave, so a shallow patch never pays for it. A procedural body has no
@@ -635,7 +655,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
                                    octaves + std::min(s.micro_octaves,
                                                       kMaxTerrainOctaves - octaves),
                                    s.micro_persistence, fade)
-               * s.micro_amplitude;
+               * s.micro_amplitude * land;
         }
         return h;
     }

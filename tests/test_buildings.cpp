@@ -1380,6 +1380,10 @@ static std::vector<double> takeNums(int argc, char **argv, int &i, int want) {
     std::vector<double> v;
     while(i + 1 < argc && (int)v.size() < want) {
         const std::string tok = argv[++i];
+        // A following flag is the end of THIS flag's numbers, not a bad number:
+        // "--micro 45 --grid 2" reads as micro=45, grid=2. Only a token that
+        // isn't a flag and isn't a number is a typo.
+        if(tok.rfind("--", 0) == 0) { --i; break; }
         size_t pos = 0;
         while(pos <= tok.size() && (int)v.size() < want) {
             const size_t comma = tok.find(',', pos);
@@ -1483,6 +1487,15 @@ static bool parseSurveyArgs(int argc, char **argv) {
             terrain_residual_amplitude = (float)v[0];
             continue;
         }
+        if(a == "--relief-margin") {
+            // Ramps both FBM terms in over N metres of MAP height instead of
+            // everywhere, which is what makes a big residual survivable for a
+            // coastal deck (#1578). 0 = everywhere, as authored.
+            const std::vector<double> v = takeNums(argc, argv, i, 1);
+            if((int)v.size() < 1 || v[0] < 0.0 || v[0] > 20000.0) { return false; }
+            terrain_relief_margin = (float)v[0];
+            continue;
+        }
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
            && a != "--limit" && a != "--grade" && a != "--az-step"
@@ -1545,7 +1558,7 @@ int main(int argc, char **argv) {
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
                    "[--budget M] [--grade M] [--az-step DEG] [--grid DEG] "
                    "[--jobs N] [--limit N] [--authored] [--micro AMP,NOCT,PERS]"
-                   " [--residual AMP]]\n",
+                   " [--residual AMP] [--relief-margin M]]\n",
                    argv[0]);
             return 1;
         }

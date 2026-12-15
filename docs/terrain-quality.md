@@ -606,11 +606,46 @@ survey's dry floor is 5 m and these decks clear the datum by single digits to lo
 double digits. So two ceilings, independent of each other and of the octave law —
 the **datum** (any dial measured in tens of metres floods the anchor points) and
 the **mesh cap** (#1576). The escapes are priced in #1578: engineered pads;
-re-siting inland, where relief is affordable; coast-masked relief
-(`res *= smoothstep(0, margin, texel height)`, honest cost being that it keeps
-Earth flat exactly where the players are, since the sites are coastal); or paint —
-with the detail texture out of frame the fine band falls to 0.02-0.20x, so the
-texture is already carrying most of this world's crispness.
+re-siting inland, where relief is affordable; coast-masked relief, measured below;
+or paint — with the detail texture out of frame the fine band falls to 0.02-0.20x,
+so the texture is already carrying most of this world's crispness.
+
+**Coast-masked relief buys siting and spends exactly the appearance (#1578).**
+`relief_land_margin` (dial `--terrain-relief-margin M`) ramps both FBM terms in
+from the datum over the first M metres of *map* height, so a site at the coast
+feels none of a dial raised for the interior. Siting on Earth's 20 rows, graded
+at their own heading:
+
+```
+margin m   residual 1000   residual 4000   micro 20   micro 45   micro 120
+   0            8/20           1/20          2/20       0/20        0/20
+ 200           11/20           5/20
+ 300                                       14/20      10/20        7/20
+1000           17/20          15/20         16/20      15/20       14/20
+```
+
+Four kilometres of relief goes from unauthorable (1/20) to nearly free (15/20),
+which is the unlock #1578 asked for. The cost is visible in the rig (800x450,
+`--terrain-sync`, band ratios against the same pose):
+
+```
+pose      map m     micro 45        micro 45 + margin 1000
+tib        ~4500    .99 .98 1.00     .99 .98 1.00     (mask fully open)
+utah       ~1800   1.01 1.04 1.01    1.01 1.04 1.01
+jinx        ~120   1.02 1.01 1.01     .96 .95 1.00
+neth         ~0    1.11 1.13 0.97     .42 .49 1.05     (shape removed)
+```
+
+At 4-5 km the mask changes nothing; at the sea datum it removes the shipped
+residual too, so the near field goes *flatter than shipped*. A key measured in
+map height therefore protects the anchor points by flattening the lowlands, and
+Earth's sites are lowlands: `--residual 0`, the bare bilinear map, already leaves
+schiphol, changi and jfk **under water** -- those three decks are dry today only
+because the +250 m residual happens to lift them, not because the map says so.
+The right key is proximity to the authored sites, not height above the datum:
+mask the relief inside a radius of each `world_buildings` entry and leave the
+rest of the world alone. That is #1578's "engineered pads" idea, inverted --
+instead of building the site up, keep the generator off it.
 
 ## 5 · From symptom to code path
 
