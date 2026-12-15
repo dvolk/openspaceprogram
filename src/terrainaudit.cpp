@@ -44,8 +44,8 @@ static const glm::vec3 kTransectPlane[4][2] = {
 
 /* Bench-only policy override, so an A/B of the height model costs no JSON edit:
    [,oct=N][,amp=m][,freq=f][,pers=p][,det=m][,fine=m][,fineoct=N][,finep=f]
-   [,len=SPAN][,step=STEP][,sites=N]. The header prints what it applied -- a dump
-   that hides its policy is worse than no dump. */
+   [,len=SPAN][,step=STEP][,sites=N][,mesh=D][,meshpatch=N]. The header prints what it
+   applied -- a dump that hides its policy is worse than no dump. */
 struct TransectOverride {
     int oct = -1;
     float amp = 0.0f, freq = 0.0f, pers = 0.0f, det = 0.0f;
@@ -53,6 +53,8 @@ struct TransectOverride {
     float fine = 0.0f;               // see benchFine below
     int fineoct = 0;
     float finep = 1.0f;              // per-octave weight INSIDE the fine range
+    int mesh = 0;                    // see the M rows: what the MESH carries
+    int meshpatch = 0;               // patches in a row, so the M profile has length
     int sites = 8;
     bool any = false;
     std::string label;
@@ -78,7 +80,8 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
         /* Range-check before the int cast and before anything is dropped: a value
            that silently misses its `> 0` gate or overflows the cast leaves a dump
            whose rows are the authored policy while the header claims otherwise. */
-        const bool integr = key == "oct" || key == "fineoct" || key == "sites";
+        const bool integr = key == "oct" || key == "fineoct" || key == "sites"
+                         || key == "mesh" || key == "meshpatch";
         if(integr && !(num >= 1.0 && num <= 2.0e6)) {
             printf("[ttrn] bad override '%s': %s must be a positive whole number\n",
                    part[k].c_str(), key.c_str());
@@ -103,6 +106,8 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
         else if(key == "len") { o.len = (float)num; }
         else if(key == "step") { o.step = (float)num; }
         else if(key == "sites") { o.sites = (int)num; }
+        else if(key == "mesh") { o.mesh = (int)num; }
+        else if(key == "meshpatch") { o.meshpatch = std::min((int)num, 24); }
         else {
             printf("[ttrn] unknown override '%s'\n", key.c_str());
             bad = true;
@@ -114,6 +119,8 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
         const double got = key == "oct" ? (double)o.oct
                          : key == "fineoct" ? (double)o.fineoct
                          : key == "sites" ? (double)o.sites
+                         : key == "mesh" ? (double)o.mesh
+                         : key == "meshpatch" ? (double)o.meshpatch
                          : key == "amp" ? o.amp : key == "freq" ? o.freq
                          : key == "pers" ? o.pers : key == "det" ? o.det
                          : key == "fine" ? o.fine : key == "finep" ? o.finep
@@ -319,6 +326,51 @@ int runTerrainTransect(System &sys, const std::string &spec) {
                        + addf[k]);
             }
             printf("\n");
+        }
+    }
+    /* M rows price the DRAWN surface, not the field: buildGridGeom is the bake the
+       renderer uploads, so the mesh's spacing, band-limit and float anchor (#1567) are
+       in it. One patch per cut: blind to where the live tree would stop (#1568). */
+    if(ovr.mesh > 0) {
+        /* Ceiling is the LIVE cap, not the law's md: --terrain-depth is exactly the
+           question this probe is for, and at the default the two are the same. */
+        const int cap = b->max_depth > 0 ? b->max_depth : md;
+        const int D = std::min(ovr.mesh, cap);
+        const double cellD = cell_ang * std::pow(2.0, md - D);
+        const double half = 0.5 * cellD * (kGridVerts - 1);
+        const int mid = kGridVerts / 2;
+        const int P = std::max(1, std::min(ovr.meshpatch, 24));
+        const int nrow = (P - 1) * (kGridVerts - 1) + kGridVerts;
+        printf("[ttrn] M depth=%d cell_m=%.4g patch_m=%.4g nyq_m=%.4g n=%d cap=%d "
+               "patches=%d\n", D, cellD * tp.radius, 2.0 * half * tp.radius,
+               2.0 * cellD * tp.radius, nrow, cap, P);
+        for(int c = 0; c < (int)cuts.size(); c++) {
+            for(int k = 0; k < P; k++) {
+                // Patch centres step along the CUT's own great circle.
+                const double a = dtheta * 0.5 * (double)nsamp
+                               + ((double)k - 0.5 * (double)(P - 1)) * 2.0 * half;
+                const glm::dvec3 m = std::cos(a) * (glm::dvec3)cuts[c].first
+                                   + std::sin(a) * (glm::dvec3)cuts[c].second;
+                const glm::dvec3 tg = -std::sin(a) * (glm::dvec3)cuts[c].first
+                                    + std::cos(a) * (glm::dvec3)cuts[c].second;
+                const glm::dvec3 sd = glm::normalize(glm::cross(m, tg));
+                auto corner = [&](double u, double v) {
+                    return (glm::vec3)glm::normalize(m + u * half * sd
+                                                   + v * half * tg);
+                };
+                const GridGeom g = buildGridGeom(tp, false, D, corner(-1.0, -1.0),
+                                                 corner(1.0, -1.0), corner(1.0, 1.0),
+                                                 corner(-1.0, 1.0));
+                // Stitch: neighbours share the seam vertex, so only the last patch
+                // emits its far edge.
+                const int last = (k == P - 1) ? kGridVerts : kGridVerts - 1;
+                for(int j = 0; j < last; j++) {
+                    const glm::dvec3 p = g.anchor + (glm::dvec3)g.verts[(size_t)j
+                                                      + (size_t)kGridVerts * mid].pos;
+                    printf("[ttrn] M %d %d %.6g\n", c,
+                           k * (kGridVerts - 1) + j, glm::length(p) - datum);
+                }
+            }
         }
     }
     funlockfile(stdout);

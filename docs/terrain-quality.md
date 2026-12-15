@@ -21,6 +21,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --no-paint --terrain-audit` | every body's geometry budget: leaf depth, the cell that depth bakes, authored relief vs that cell, a heightmap's texel pitch vs that cell, the depth-by-depth fade ladder | what a given camera actually builds (`--terrain-log`), whether the async builder keeps up |
 | `./osp --no-paint --terrain-transect "NAME[,CIRCLES][,SAMPLES]"` | the height signal along great circles: what a world carries at all | the metre scale on a big body — a 16384-sample circle steps ~230 m on Kerbin, so the sub-460 m bands dash |
 | `--terrain-transect "NAME,len=SPAN,step=STEP,sites=N"` | the same field along short fine cuts at fixed sites: what a pilot's eye reads | the whole-body picture (a 20 km cut cannot hold a 100 km wavelength) |
+| `--terrain-transect "NAME,…,mesh=D,meshpatch=N"` | the **drawn** surface: N baked patches laid along the cut, read from `buildGridGeom`, so the mesh's spacing, band-limit and stored height quantum are all in it. The reader bills drawn against field over the same ground | anything the tree decides at runtime — it is not a walk of the live quadtree, so it cannot see where the builder stopped (#1568), and one patch (49 samples) leaks so badly a band-limited copy reads 2.9× (#1567) |
 | `utils/terrain_audit.py DUMP...` | the reading of a **transect** dump: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts. It does not parse `--terrain-audit` rows — read those with grep/awk |
 | `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
@@ -545,6 +546,49 @@ Two protocol traps, both hit for real while writing this: a `--timeout` probe
 cannot see cost at all (osp paces to real time), and the same command WITHOUT
 `SDL_VIDEODRIVER=offscreen` does not finish 400 steps in 90 s at either cap, which
 looks like the cap being slow when it is the display path.
+
+**What the MESH carries, band by band, and it is not the cap (#1567 outranks #1568).**
+`--terrain-transect "Earth,…,mesh=D,meshpatch=N"` adds M rows: N baked patches laid in
+a row along the cut, read out of `buildGridGeom` itself, so the mesh's own spacing, its
+band-limit and the float height it actually stores are all in the signal. The reader
+bills drawn against field over the **same ground**. Earth, 6 spans, drawn/field:
+
+| policy | cap | 160 m..1 km | 1..10 km | below 160 m | per-vertex noise |
+|---|---|---|---|---|---|
+| micro 120 | 12 | 0.98 | **0.97** | not drawable (Nyquist 160 m) | 0.48 m |
+| micro 120 | 16 | 1.12 | 0.98 | sees 10 m | **0.26 m** |
+| shipped | 12 | 1.14 | 0.95 | not drawable | 0.20 m |
+| shipped | 16 | 1.20 | 0.92 | sees 10 m | **0.26 m** |
+
+Read the two consequences in order:
+
+1. **The cap is not what loses the micro band.** At the shipped cap 12 the drawn mesh
+   carries 97% of the field's 1..10 km power and 98% of 160 m..1 km. A cap of 12 blocks
+   only wavelengths under 2×cell = 160 m. The `mesh@1km 0.05 m` column three tables up
+   is a single-point probe and it is wrong as a band statement — it was always labelled
+   "probe samples, not a band energy", and here the band energy disagrees with it.
+2. **What the cap does block is worth less than the noise refining it adds.** On Earth the
+   real relief under 160 m measures 0.009..0.064 m rms at a 5 m sampling; the drawn
+   surface at that same sampling carries **0.255..0.264 m** of per-sample independent
+   noise, at *either* cap. That is the stored height quantum — float32 at 6.371e6 m has
+   ULP 0.5 m (#1567). So opening the cap to 16 before #1567 is fixed buys roughly 6×
+   more fake than real, at exactly the scale the eye reads as ground detail. The order
+   of work is quantum, then cap.
+
+Two method traps, both hit for real while writing this, both now pinned in
+`utils/test_terrain_audit.py` (`test_mesh_copy_bills_one`,
+`test_mesh_trims_to_the_field_span`, `test_mesh_quantum_reads_a_floor`):
+
+- One patch is 49 samples, and a 49-point periodogram leaks badly: a band-limited copy
+  measured 2.9× the field it was band-limited FROM. Bill a row of patches (4 at md 12,
+  24 at md 16 for these tables).
+- The M row is centred on the cut's midpoint and is usually longer than the field span,
+  so untrimmed it samples ground the field never visited: 1.7× from the same copy.
+  Both columns get trimmed to the shared segment before any rms.
+- A band ratio still carries single-realization error (a 5 km span holds ~3-4 independent
+  wavelengths per band, so ±15% is noise). The quantum claim does not depend on it: the
+  second-difference estimator in `iid_noise()` is placement-robust, and that is what the
+  0.26 m above comes from.
 
 **The trap in the same number: md used to be the collider rule too (#1576).**
 A Bullet body used to go to any `depth >= max_depth`; now it goes to

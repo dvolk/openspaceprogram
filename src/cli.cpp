@@ -1084,9 +1084,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "readable. The k=v items override the height policy for this dump "
                    "only, to A/B a generator change without editing JSON; the header "
                    "repeats them (fine= prices a fine octave range the generator does "
-                   "not have yet, see #1566). Reads with utils/terrain_audit.py, which "
-                   "prints what a pilot can see at each altitude and compares dumps "
-                   "of the same body");
+                   "not have yet, see #1566). mesh=D[,meshpatch=N] adds M rows: N "
+                   "baked patches in a row at depth D, i.e. what the DRAWN surface "
+                   "carries -- its spacing, its band-limit and the height quantum it "
+                   "stores (#1567). Reads with utils/terrain_audit.py, which prints "
+                   "what a pilot can see at each altitude, bills drawn against field "
+                   "over the SAME ground, and compares dumps of the same body");
 
     app.add_flag("--terrain-log", args.terrain_log,
                  "Periodically print the local body's terrain LOD to stdout: "

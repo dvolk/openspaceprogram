@@ -90,6 +90,76 @@ def test_lod_ask_uses_real_width():
     assert lo > 12 and hi > 12, f"100 m should ask past md: {lo}..{hi}"
 
 
+def hills(n, step, cuts, sigma=2.0, seed=5, nyq=None):
+    """A 1-D self-affine profile: pink noise (power ~ 1/f^3), so bands differ by orders
+    of magnitude and a band-limited copy is tellable from the original. nyq [m] zeroes
+    wavelengths shorter than it, which is what the patch's fade does to a real mesh."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(cuts):
+        w = np.fft.rfftfreq(n, d=step)
+        ph = rng.standard_normal(len(w)) + 1j * rng.standard_normal(len(w))
+        amp = np.zeros(len(w))
+        amp[1:] = 1.0 / w[1:] ** 1.5
+        if nyq is not None:
+            amp[w > 0] = np.where(1.0 / w[1:] >= nyq, amp[1:], 0.0)
+        x = np.fft.irfft(ph * amp, n)
+        out.append(x * (sigma / x.std()))
+    return out
+
+
+def test_mesh_copy_bills_one():
+    """A mesh row band-limited FROM the field's own ground bills 1.0. The M row is
+    centred on the cut's midpoint and is usually LONGER than the field span, so any
+    comparison that does not trim both sides to the shared segment is measuring
+    different ground -- which is how a band-limited copy once read 1.7x."""
+    field = hills(2048, 20.0, 6, nyq=160.0)      # 40.9 km span, 20 m step
+    mesh = [x[::4] for x in field]               # the same ground at an 80 m mesh cell
+    bands = T.mesh_bands(mesh, field, 80.0, 20.0)
+    got = [b[2] / b[3] for b in bands if b[2] is not None and b[3] > 1e-9]
+    assert got, "nothing billed"
+    assert all(abs(r - 1.0) < 0.02 for r in got), f"copy ratios {['%.3f' % r for r in got]}"
+
+
+def test_mesh_trims_to_the_field_span():
+    """When the M row is longer than the field span, the ground billed is the SPAN:
+    the union of the billed ranges must cover it, and none may exceed it."""
+    field = hills(1024, 20.0, 6)                 # 20.4 km
+    mesh = hills(4096, 20.0, 6)                  # 81.9 km of it, same cell
+    bands = [b for b in T.mesh_bands(mesh, field, 20.0, 20.0) if b[2] is not None]
+    assert bands, "nothing billed"
+    lo, hi = min(b[4] for b in bands), max(b[5] for b in bands)
+    span = 1023 * 20.0
+    assert lo >= 0.0 and hi <= span + 20.0, f"billed [{lo:.0f},{hi:.0f}] outside span"
+    assert abs((hi - lo) - span) < 45.0, f"billed {hi - lo:.0f} m vs span {span:.0f} m"
+
+
+def test_mesh_quantum_reads_as_a_floor():
+    """The height quantum a vertex stores is per-sample and INDEPENDENT, so it adds in
+    quadrature at short wavelengths: 0.25 m of it must surface as ~0.25 m of excess
+    where the real relief is smaller than it. That is the #1567 measurement."""
+    field = hills(4096, 5.0, 6, sigma=0.04)      # Earth-like sub-100 m relief
+    rng = np.random.default_rng(3)
+    mesh = [x + rng.standard_normal(len(x)) * 0.25 for x in field]
+    band = [b for b in T.mesh_bands(mesh, field, 5.0, 5.0)
+            if b[2] is not None and b[0] == 0][0]
+    excess = math.sqrt(max(0.0, band[2] ** 2 - band[3] ** 2))
+    assert abs(excess - 0.25) < 0.05, f"floor reads {excess:.3f} m, want ~0.25"
+
+
+def test_iid_noise_estimator():
+    """The second-difference estimator must read the noise it is given, and read ~0 on
+    smooth ground -- otherwise every quantum claim in the docs is invented."""
+    rng = np.random.default_rng(11)
+    t = np.arange(4096)
+    smooth = 3.0 * np.sin(2 * np.pi * t / 900.0)
+    for sigma in (0.1, 0.25, 0.5):
+        noisy = smooth + rng.standard_normal(len(t)) * sigma
+        got = T.iid_noise(noisy)
+        assert abs(got - sigma) < 0.06 * sigma + 0.004, f"sigma {sigma}: got {got:.3f}"
+    assert T.iid_noise(smooth) < 1e-3, "smooth ground read noise"
+
+
 if __name__ == "__main__":
     fails = 0
     for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:

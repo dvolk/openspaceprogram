@@ -46,6 +46,9 @@ HDR = re.compile(r'\[ttrn\] v1 body="(?P<name>[^"]+)" r=(?P<r>[-\d.e+]+) md=(?P<
                  r'depths=(?P<depths>[\d,]+)'
                  r'(?: ovr="(?P<ovr>[^"]*)")?')
 SAMP = re.compile(r'\[ttrn\] S (\d+) (\d+) (.+)$')
+MHDR = re.compile(r'\[ttrn\] M depth=(?P<d>\d+) cell_m=(?P<cm>[-\d.e+]+) '
+                  r'patch_m=(?P<pm>[-\d.e+]+) nyq_m=(?P<ny>[-\d.e+]+) n=(?P<n>\d+)')
+MSAMP = re.compile(r'\[ttrn\] M (\d+) (\d+) ([-\d.e+]+)$')
 
 # Decades to bill, [m]. Bands are dashed when the dump cannot cover them, so the
 # printed shares do NOT sum to 100 -- the un-printed remainder is the part of the
@@ -498,6 +501,128 @@ def compare(records):
                   f" {rec['decades']:>4.1f} {rec['reclen']:>9.0f} {rec['step']:>8.2f}{cells}")
 
 
+def read_mesh(path):
+    """M rows: one BAKED patch per cut at a billed depth -- the drawn surface's own
+    spacing, band-limit and float anchor, which no analytic row can show. The header
+    row opens each group; [(depth, cell_m, {cut: {i: h}})]."""
+    out, cur = [], None
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = MHDR.match(line)
+            if m:
+                cur = (int(m.group("d")), float(m.group("cm")), {})
+                out.append(cur)
+                continue
+            m = MSAMP.match(line)
+            if m and cur is not None:
+                cur[2].setdefault(int(m.group(1)), {})[int(m.group(2))] = float(m.group(3))
+    return [c for c in out if c[2]]
+
+
+def bridged_series(circles, keep=0.8):
+    """One series per cut, holes interpolated. Same rule as the S rows: a cut that is
+    mostly hole is refused, because bridging it invents most of the record."""
+    rows = []
+    for c in sorted(circles):
+        row = circles[c]
+        n = max(row) + 1
+        arr = np.full(n, np.nan)
+        for i, v in row.items():
+            arr[i] = v
+        good = np.isfinite(arr)
+        if good.sum() < keep * n:
+            continue
+        rows.append(np.interp(np.arange(n), np.flatnonzero(good), arr[good]))
+    return rows
+
+
+def iid_noise(series):
+    """[m] rms of the per-sample INDEPENDENT noise on a profile, from its second
+    difference: var(x[i-1] - 2x[i] + x[i+1]) = 6*var(noise) when the noise is iid and
+    the ground is smooth across a sample. Placement-robust, unlike a band rms: the
+    drawn row and the field cut sample the same ground at different PHASES, so a single
+    5 km realization can put 15% between their band estimates for no reason at all."""
+    d2 = np.diff(series, n=2)
+    return math.sqrt(float(np.mean(d2 ** 2)) / 6.0)
+
+
+def shared_segment(rows, field, cell, step):
+    """Trim both probes to the ground they share -- see mesh_bands."""
+    n = min(len(r) for r in rows)
+    seg = min((n - 1) * cell, len(field[0]) * step)
+    j0 = (n - int(seg / cell)) // 2
+    i0 = (len(field[0]) - int(seg / step)) // 2
+    return ([r[j0:j0 + int(seg / cell)] for r in rows],
+            [f[i0:i0 + int(seg / step)] for f in field])
+
+
+def mesh_bands(rows, field, cell, step):
+    """Drawn vs field, band by band, BOTH billed over the ground the two probes share.
+    The M row is centred on the cut's midpoint and is often longer than the field span,
+    so each side is trimmed to the overlap before any rms: a mesh series from a wider
+    stretch of ground bills against terrain the field never sampled, which is how a
+    band-limited copy once read 1.7x the field it was band-limited FROM (pinned below).
+    Returns [(blo, bhi, drawn, field, billed_lo, billed_hi)] with None where either
+    window cannot hold the wavelength."""
+    mrows, frows = shared_segment(rows, field, cell, step)
+    wl, p = spectrum(mrows, cell)
+    fwl, fp = spectrum(frows, step)
+    lo_m, hi_m = 2.0 * cell, (len(mrows[0]) - 1) * cell
+    lo_f, hi_f = 2.0 * step, (len(frows[0]) - 1) * step
+    out = []
+    for blo, bhi in BANDS:
+        a, b = max(blo, lo_m, lo_f), min(bhi, hi_m, hi_f)
+        sel = (wl >= a) & (wl < b)
+        fsel = (fwl >= a) & (fwl < b)
+        if b <= a or not sel.any() or not fsel.any():
+            out.append((blo, bhi, None, None, 0.0, 0.0))
+            continue
+        out.append((blo, bhi,
+                    band_rms(p[sel].sum(), len(mrows) * len(mrows[0])),
+                    band_rms(fp[fsel].sum(), len(frows) * len(frows[0])), a, b))
+    return out
+
+
+def mesh_report(path, hdr, stack):
+    """Drawn vs field, band by band, and ONLY where both dumps can see the band."""
+    mesh = read_mesh(path)
+    if not mesh:
+        return
+    step, ncut = hdr["sm"], len(stack)
+    field = [stack[k][:, 0] for k in range(ncut)]
+    print("\n[drawn] the MESH's spectrum at the same sites (mesh=DEPTH in the dump)")
+    for depth, cell, circles in mesh:
+        rows = bridged_series(circles)
+        if not rows:
+            print(f"  md {depth}: every cut was holey, nothing to bill")
+            continue
+        bands = mesh_bands(rows, field, cell, step)
+        mrows, frows = shared_segment(rows, field, cell, step)
+        nz_m = math.sqrt(np.mean([iid_noise(x) ** 2 for x in mrows]))
+        nz_f = math.sqrt(np.mean([iid_noise(x) ** 2 for x in frows]))
+        billed = [x for x in bands if x[2] is not None]
+        if not billed:
+            print(f"  md {depth}: no band fits both windows (mesh cell {cell:g} m, "
+                  f"field step {step:g} m)")
+            continue
+        wide = max(billed, key=lambda x: x[5] - x[4])
+        print(f"  md {depth}: mesh cell {cell:g} m, {len(rows)} cuts; both columns "
+              f"billed over the same ground, {wide[4]:.0f}..{wide[5]:.0f} m here")
+        print("    band [m]          drawn    field  drawn/field    billed [m]")
+        for blo, bhi, d, f, a, b in bands:
+            if d is None:
+                print(f"    {blo:>8.0f}..{bhi:<9.0f}       --      --")
+                continue
+            part = " *" if (a > blo or b < bhi) else "  "
+            ratio = f"{d / f:6.2f}" if f > 0.0 else ""
+            print(f"    {blo:>8.0f}..{bhi:<9.0f} {d:8.3f} {f:7.3f} {ratio:>11}"
+                  f"{part}[{a:.0f},{b:.0f})")
+        print("    * = partial band: the instrument windows clip it, so the band's own "
+              "share is not billed")
+        print(f"    per-sample independent noise on the profile: drawn {nz_m:.3f} m, "
+              f"field {nz_f:.3f} m  <- the height quantum the vertex stores (#1567)")
+
+
 def main():
     ap = argparse.ArgumentParser(description="read terrain probe rows")
     ap.add_argument("dumps", nargs="+")
@@ -524,6 +649,7 @@ def main():
             continue
         rec = report(hdr, stack, holes, dropped, bad_cuts, a.viewport_h, a.fov,
                      a.terrain_px)
+        mesh_report(path, hdr, stack)
         if rec:
             records.append(rec)
     compare(records)
