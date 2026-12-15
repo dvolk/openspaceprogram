@@ -207,7 +207,7 @@ static const char *const kBodyKeys[]
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
         "micro_amplitude", "micro_octaves", "micro_persistence",
-        "relief_land_margin",
+        "relief_land_margin", "relief_site_margin",
         "heightmap", "palette", "sea_level", "sea_color", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
@@ -1126,6 +1126,41 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 printf("[terrain] %s: FBM relief ramps in from the datum over the"
                        " first %.0f m of map height\n", body->name.c_str(),
                        s.relief_land_margin);
+            }
+            s.relief_site_margin = (float)numLeaf(sv, "relief_site_margin",
+                                                  body->name, "surface",
+                                                  s.relief_site_margin);
+            if(terrain_relief_site_margin >= 0.0f) {
+                // A dial on a procedural body has nothing to mask: #1579 masks the
+                // two FBM terms of a MAPPED body. An AUTHORED margin there is the
+                // typo the refusal below is for.
+                s.relief_site_margin = s.heightmap ? terrain_relief_site_margin : 0.0f;
+            }
+            if(s.relief_site_margin > 0.0f) {
+                if(!s.heightmap) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.relief_site_margin\""
+                                               " needs a \"heightmap\": it masks the"
+                                               " two FBM terms of a mapped body"
+                                               " (#1579)");
+                }
+                if(s.relief_site_margin > 100000.0f) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.relief_site_margin\""
+                                               " above 100 km masks the world, not"
+                                               " the sites");
+                }
+                for(const WorldBuilding &wb : sys.world_buildings) {
+                    if(wb.body != body->name || wb.orbital) { continue; }
+                    // The flat core is the deck itself plus an apron; the ramp to
+                    // full relief runs out to relief_site_margin (#1579).
+                    const float core = std::min((float)wb.length_m * 0.5f + 300.0f,
+                                                0.9f * s.relief_site_margin);
+                    s.relief_sites.push_back(ReliefSite{glm::vec3(wb.dir()), core});
+                }
+                printf("[terrain] %s: FBM relief masked within %.0f m of %d"
+                       " authored sites\n", body->name.c_str(),
+                       s.relief_site_margin, (int)s.relief_sites.size());
             }
             s.micro_octaves = (int)numLeaf(sv, "micro_octaves", body->name, "surface",
                                            (double)s.micro_octaves);

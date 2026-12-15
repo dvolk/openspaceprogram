@@ -324,6 +324,14 @@ inline void airProfileOffsetRange_K(const std::vector<AtmoLayer> &L, double top_
     assert(off_lo <= off_hi);
 }
 
+/* An authored site's relief exemption: flat inside `core`, full at the surface's
+   relief_site_margin. The core is there because a ramp bills in RELIEF, not in
+   metres: half of a 45 m band is still 20 m across a 2 km deck (#1579). */
+struct ReliefSite {
+    glm::vec3 dir;   // unit direction, rotating frame
+    float core;      // [m] ground held flat to here
+};
+
 struct Surface {
     float amplitude = 2500.0f;   // [m] tallest relief above the base radius
     int octaves = 9;             // noise octaves: continents 0..5, mountains 2..N-1
@@ -337,6 +345,13 @@ struct Surface {
        ramp to zero. A residual worth drawing floods a coastal deck, which clears
        sea by ~10 m (#1578). 0 = no mask, as every body is authored. */
     float relief_land_margin = 0.0f;
+    /* [m] Radius around an authored site at which the FBM terms return to full
+       size. Decouples "the world has shape" from "the shipped strips grade": on
+       Earth the sites ARE the lowlands, so height above the datum cannot (#1579). */
+    float relief_site_margin = 0.0f;
+    /* Unit directions of this body's authored sites (rotating frame), filled at
+       load ONLY when relief_site_margin > 0. */
+    std::vector<ReliefSite> relief_sites;
     /* [m] Relief at octaves ABOVE surface.octaves, for a mapped body: a 2700x1350
        map is 15 km texels interpolated, so it carries nothing between that and the
        float quantum (#1279) while its mesh could draw far finer. 0 = no change. */
@@ -613,6 +628,11 @@ inline float terrain_residual_amplitude = -1.0f;
    <0 = not given. */
 inline float terrain_relief_margin = -1.0f;
 
+/* --terrain-relief-site: the authored-site margin above, without re-authoring the
+   body: the radius inside which the FBM terms vanish around each world_buildings
+   entry (#1579). <0 = not given. */
+inline float terrain_relief_site_margin = -1.0f;
+
 /* How many bodies each dial above actually landed on. The load summary says so: a
    dial that changes nothing reads as a broken idea, not as a dial that found
    nothing to act on. */
@@ -626,6 +646,29 @@ inline float terrainLandMask(float map_h, float margin) {
     if(margin <= 0.0f) { return 1.0f; }
     const float t = std::clamp(map_h / margin, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+// [0,1] How much FBM relief stands at p given the authored sites: the minimum over
+// them, so ground between two sites gets the quieter of the two ramps. See
+// ReliefSite above for the core and the chord-not-acos choice.
+inline float terrainSiteMask(const glm::vec3& p, const Surface &s, double radius) {
+    if(s.relief_site_margin <= 0.0f || s.relief_sites.empty()) { return 1.0f; }
+    const float rr = (float)radius;
+    const float outer = s.relief_site_margin / rr;
+    float m = 1.0f;
+    for (const ReliefSite &q : s.relief_sites) {
+        const glm::vec3 d = p - q.dir;
+        const float chord2 = glm::dot(d, d);
+        if (chord2 >= outer * outer) { continue; }
+        const float core = q.core / rr;
+        if (core >= outer) { return 0.0f; }   // core authored past the margin
+        const float u = std::clamp((std::sqrt(chord2) - core) / (outer - core),
+                                   0.0f, 1.0f);
+        const float sm = u * u * (3.0f - 2.0f * u);
+        if (sm < m) { m = sm; }
+        if (m <= 0.0f) { break; }
+    }
+    return m;
 }
 
 // Signed relief [m] relative to the base radius at unit direction p (before the
@@ -647,15 +690,15 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade)
                * s.detail_amplitude * land;
         }
-        /* The band the map's texels cannot carry. `fade` cuts it like every other
-           octave, so a shallow patch never pays for it. A procedural body has no
-           equivalent term yet (#1566). */
+        /* The band the map's texels cannot carry; `fade` cuts it like every other
+           octave, and a procedural body has no equivalent yet (#1566). The site
+           exemption rides THIS term only: masking the residual too drowns sites. */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
             h += terrainFbmOctaves(q, octaves,
                                    octaves + std::min(s.micro_octaves,
                                                       kMaxTerrainOctaves - octaves),
                                    s.micro_persistence, fade)
-               * s.micro_amplitude * land;
+               * s.micro_amplitude * land * terrainSiteMask(p, s, t.radius);
         }
         return h;
     }

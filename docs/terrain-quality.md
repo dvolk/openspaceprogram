@@ -673,6 +673,49 @@ mask the relief inside a radius of each `world_buildings` entry and leave the
 rest of the world alone. That is #1578's "engineered pads" idea, inverted --
 instead of building the site up, keep the generator off it.
 
+**Proximity is the key that works, and it makes the near-field band legal (#1579).**
+`relief_site_margin` (dial `--terrain-relief-site M`) exempts the authored
+`world_buildings` entries: each holds its ground flat out to its own deck
+(`length_m/2 + 300 m`), then ramps back to full relief at M metres. Distances are
+chords, not `acos(1-dot)` — at 3 km the angle is 5e-4 rad and `1-dot` keeps no
+digits in float32. Two scoping choices, both forced by measurement:
+
+- **Exempt the micro term only.** Exempting the shipped residual as well flattened
+  the apron *below* shipped (mid band 0.76x at Schiphol) and put schiphol, changi
+  and jfk under sea, because their dryness IS that residual (#1578).
+- **Size the ramp in relief, not in metres.** A 45 m band at half strength still
+  puts 20 m across a 2 km deck, so a margin sized to the deck leaves the deck
+  inside the slope; with no flat core, 45 m only reached 16/20 at 8 km.
+
+Earth's 20 rows, graded at their own heading:
+
+```
+exemption                    micro 45  micro 120  micro 200  micro 400
+none (as authored)             0/20      0/20       --         --
+3 km, both FBM terms          17/20     17/20      17/20       --
+3 km + deck core, micro only  20/20      --        20/20      20/20
+```
+
+The 17/20 rows fail on the datum airports above, not on grading. Pixels,
+`--terrain-sync`, 800x450, band ratios against the same pose (fine/mid/coarse):
+
+```
+pose   what it is                       micro 200        micro 400 + exemption
+nebr   150 m, no site in the frame      1.17 1.53 1.05   1.31 2.30 1.16
+neth   120 m over Schiphol               --              1.13 1.67 1.03  (10% of px)
+edge   3 km off, looking back across it  --              1.16 1.45 1.12
+tib    120 m over Tibet                  --              1.20 1.15 1.07
+tanz   150 m over the Pacific            --              1.00 1.00 1.00  (sea clamp)
+```
+
+Cost at the 120 m Tibet cost pose, median of 3: shipped 2.02 s, micro 200 2.31
+(+14%), micro 200 + margin 2.38 — so the per-sample site scan itself is ~+3% —
+micro 400 + margin 2.45. Patches and colliders are untouched (230/24): the band
+moves heights, not the tree. What the numbers cannot decide is whether 200-400 m
+of near-field relief reads as Earth or as noise, and whether a 3 km flat disc
+around every airfield is acceptable from the air. That is the PNG pair, and the
+ramp at the disc's edge is where it will fail first.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the

@@ -342,6 +342,9 @@ struct GameArgs {
     // Debug: metres of map height over which that residual and the micro band ramp
     // in from the sea datum. -1 = as authored (0 = no mask).
     float terrain_relief_margin = -1.0f;
+    // Debug: radius [m] around each authored site inside which the FBM relief
+    // vanishes (#1579). -1 = as authored, which is off.
+    float terrain_relief_site = -1.0f;
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;

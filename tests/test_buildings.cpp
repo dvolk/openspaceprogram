@@ -1496,6 +1496,15 @@ static bool parseSurveyArgs(int argc, char **argv) {
             terrain_relief_margin = (float)v[0];
             continue;
         }
+        if(a == "--relief-site") {
+            // Radius inside which the FBM terms vanish around each authored site
+            // (#1579) -- the mask that can coexist with a near-field band, unlike
+            // the datum mask, because Earth's sites are not the only lowlands.
+            const std::vector<double> v = takeNums(argc, argv, i, 1);
+            if((int)v.size() < 1 || v[0] < 0.0 || v[0] > 100000.0) { return false; }
+            terrain_relief_site_margin = (float)v[0];
+            continue;
+        }
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
            && a != "--limit" && a != "--grade" && a != "--az-step"
@@ -1558,7 +1567,7 @@ int main(int argc, char **argv) {
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
                    "[--budget M] [--grade M] [--az-step DEG] [--grid DEG] "
                    "[--jobs N] [--limit N] [--authored] [--micro AMP,NOCT,PERS]"
-                   " [--residual AMP] [--relief-margin M]]\n",
+                   " [--residual AMP] [--relief-margin M] [--relief-site M]]\n",
                    argv[0]);
             return 1;
         }

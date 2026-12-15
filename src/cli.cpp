@@ -1553,10 +1553,21 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " coastal decks, which clear sea by ~10 m, under water (#1578)")
         ->check(CLI::Range(-1.0, 20000.0));
 
+    app.add_option("--terrain-relief-site", args.terrain_relief_site,
+                   "Debug: radius [m] around every authored world_buildings entry"
+                   " inside which a mapped body's FBM relief vanishes (#1579)."
+                   " Unlike --terrain-relief-margin this does not flatten the"
+                   " lowlands: it keeps the generator off the ~20 places that must"
+                   " stay gradeable and leaves the rest of the world free to carry"
+                   " shape. 2 km strips need a radius past their half-length"
+                   " (-1 = as authored, which is off)")
+        ->check(CLI::Range(-1.0, 100000.0));
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "
-                 "alone. Collision meshes only exist on max-depth leaves, so "
+                 "alone. Collision meshes only exist at the collider level (the "
+                 "leaf cap, unless --terrain-collider-depth names another), so "
                  "the off mode means the ground under a hull changes on a "
                  "tick chosen by frame rate: two identical --sim-steps runs "
                  "diverge there (#1262) and [terrain] patch/collision counts "
