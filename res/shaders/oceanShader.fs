@@ -16,6 +16,7 @@ uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
 
 #include "common/haze.glsl"
+#include "common/water.glsl"
 
 void main()
 {
@@ -23,21 +24,10 @@ void main()
     vec3 V = normalize(worldPos0 - cameraPos);   // camera -> surface
     vec3 sunDir = -lightDirection;               // towards the sun
 
-    // Wave normal perturbation: three sine pairs at different scales and
-    // speeds, computed in body space so the pattern is fixed to the planet
-    // surface and rotates with it. Faded out with camera distance -- the
-    // sine frequencies alias into moiré once a pixel covers more than a
-    // wavelength (roughly above ~50 km), so the ocean goes flat from orbit.
-    float dist = length(worldPos0 - cameraPos);
-    float waveFade = 1.0 - smoothstep(20000.0, 80000.0, dist);
-    vec3 p = bodyPos0;
-    float w1 = sin(p.x * 0.031 + time * 1.2) * cos(p.z * 0.027 + time * 0.9);
-    float w2 = sin(p.z * 0.019 - time * 0.7) * cos(p.y * 0.023 + time * 1.1);
-    float w3 = sin(p.y * 0.013 + time * 0.5) * cos(p.x * 0.017 - time * 0.8);
-    vec3 waveN = vec3(w1 + w3 * 0.5, w2 * 0.7, w2 + w1 * 0.5);
-    vec3 wn = mat3(Normal) * waveN;
+    // Wave normals (common/water.glsl, shared with the flat-sea path #1585).
+    vec3 wn = mat3(Normal) * waveField(bodyPos0, time);
     wn -= dot(wn, N) * N;
-    N = normalize(N + wn * 0.04 * waveFade);
+    N = normalize(N + wn * (0.04 * waveFade(length(worldPos0 - cameraPos))));
 
     // Fresnel: water reflects more at glancing angles (horizon) and is
     // more transparent looking straight down.

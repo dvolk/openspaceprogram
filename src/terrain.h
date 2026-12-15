@@ -33,12 +33,6 @@ class btRigidBody;
 // screenshot pair prices how much of the ground read is texture vs shape.
 inline float terrain_detail_mix = 1.0f;
 
-/* --terrain-water (#1585): the water look from oceanShader.fs on the FLAT-sea path,
-   which is the one Earth uses. GLINT is the sun's lobe, WAVE the normals it needs
-   to break up. 0 = off, as shipped. */
-inline float terrain_water_glint = 0.0f;
-inline float terrain_water_wave = 0.0f;
-
 struct TerrainBody;
 class Vehicle;
 struct Body;

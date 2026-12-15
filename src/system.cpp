@@ -471,6 +471,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         throw std::runtime_error(std::string("system: no bodies in ") + path);
     }
     expectKnownKeys(doc, kRootLevel, path);
+    resetDialLandingCounts();
     const nlohmann::json &bodies = doc["bodies"];
     const std::string home_name = doc.value("home", std::string(""));
 
@@ -1112,6 +1113,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.sea_shelf_depth\" must be"
                                            " >= 0 (0 = paint it flat)");
+            }
+            if(s.has_sea && s.ocean_mode == OceanMode::Flat) { flat_sea_bodies++; }
+            if(s.sea_shelf_depth > 0.0f && !s.has_sea) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.sea_shelf_depth\" with no"
+                                           " sea of its own does nothing -- the tint"
+                                           " paints water (#1584)");
             }
             if(s.sea_shelf_depth > 0.0f && s.ocean_mode != OceanMode::Flat) {
                 throw std::runtime_error("system: '" + body->name
@@ -2751,6 +2759,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         printf("[terrain] --terrain-sea-shelf applied to NO body: none of them has"
                " a flat sea on a heightmap, which is the only floor this can read"
                " (#1584)\n");
+    }
+    if((terrain_water_glint > 0.0f || terrain_water_wave > 0.0f)
+       && flat_sea_bodies == 0) {
+        printf("[terrain] --terrain-water applied to NO body: none of them has a"
+               " flat sea, and a Mesh body's ocean shell already has this look"
+               " (#1585)\n");
     }
 
     cleanup.commit = true;   // build complete: the caller now owns the bodies

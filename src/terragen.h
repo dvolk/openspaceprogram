@@ -760,9 +760,16 @@ inline float terrain_relief_margin = -1.0f;
 inline float terrain_relief_site_margin = -1.0f;
 
 /* --terrain-sea-shelf: the bathymetry tint without re-authoring the body (#1584).
-   DEPTH [m] is where the ramp bottoms out, centred on its middle so it adds
-   variation instead of brightness. <0 = dial not given, 0 = off as shipped. */
+   DEPTH [m] is where the darkening bottoms out; shallower water sits between.
+   <0 = dial not given, 0 = off as shipped. */
 inline float terrain_sea_shelf_depth = -1.0f;
+
+/* --terrain-water (#1585): waves and a sun glint on the FLAT-sea path, which is
+   the one Earth uses; a Mesh body's ocean shell is a different shader. 0 = off.
+   Lives here, not in terrain.h, so the load summary below can count what it hit. */
+inline float terrain_water_glint = 0.0f;
+inline float terrain_water_wave = 0.0f;
+inline int flat_sea_bodies = 0;
 
 /* How many bodies each dial above actually landed on. The load summary says so: a
    dial that changes nothing reads as a broken idea, not as a dial that found
@@ -780,6 +787,14 @@ inline int terrain_rough_landed = 0;
 
 inline int relief_site_bodies = 0;   // bodies whose map can carry the margin
 inline int relief_site_active = 0;   // ... and whose near-field band is on
+
+/* load_system runs again on every system switch, so each load answers for itself:
+   without this a later system that gave a dial nothing to act on stays silent. */
+inline void resetDialLandingCounts() {
+    terrain_micro_landed = terrain_residual_landed = shelf_tint_bodies = 0;
+    terrain_rough_landed = relief_site_bodies = relief_site_active = 0;
+    flat_sea_bodies = 0;
+}
 
 /* The band's local prefactor (#1580): `rough` [m] is the map's own peak-to-peak
    under the sample, and the band is a share of its authored amplitude. ref 0 = the
@@ -937,6 +952,16 @@ inline float terrainHeight(const glm::vec3& p, const TerrainParams& t) {
     return terrainHeightFade(p, t, (float)terrainOctaveCeil(t.surface));
 }
 
+/* One Flat-sea colour for both the 3D bake and the atlas picture (#1584).
+   One-sided: 1.9% of earth_hm.i16 sits EXACTLY at the datum (a shoal mask in
+   the source DEM), so a cue bright at depth 0 paints 45 km artefact plateaus. */
+inline glm::vec3 seaColorAt(const Surface &s, const glm::vec3 &dir) {
+    if (s.sea_shelf_depth <= 0.0f || !s.heightmap) { return s.sea_color; }
+    const float depth = std::max(0.0f, s.sea_level - s.heightmap->sample(dir));
+    return s.sea_color * (1.0f - 0.45f * std::clamp(depth / s.sea_shelf_depth,
+                                                    0.0f, 1.0f));
+}
+
 /* The surface color at a unit direction in the body's rotating frame: the exact
    per-vertex color the grid bakes. Height is FULL detail even on coarse grids (a
    fade would shift palette bands between LOD depths); only the color JITTER is
@@ -985,17 +1010,7 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
        sea_level a coarse patch gets a sea-level plain in its inland palette (#193). */
     if (s.ocean_mode == OceanMode::Flat && s.has_sea
         && height <= (float)t.seaLevelRadius()) {
-        color = s.sea_color;
-        if (s.sea_shelf_depth > 0.0f && s.heightmap) {
-            /* The clamp throws the bathymetry away, so 66% of a flat-sea world is
-               ONE colour (#1584). Read the MAP, not terrainRelief: the procedural
-               term is noise, so a cue keyed on it is texture, not geography. */
-            const float depth = std::max(0.0f, s.sea_level
-                                       - s.heightmap->sample(p));
-            const float k = 1.0f - 2.0f * std::clamp(depth / s.sea_shelf_depth,
-                                                     0.0f, 1.0f);
-            color = s.sea_color * (1.0f + 0.45f * k);
-        }
+        color = seaColorAt(s, p);
     }
     return color;
 }

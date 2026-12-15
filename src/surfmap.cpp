@@ -379,7 +379,7 @@ void surfmapCompute(Game &g) {
                     const bool under_sea = ocean && tp.surface.has_sea
                         && (double)hgt <= sea_r;
                     c = under_sea
-                        ? tp.surface.sea_color
+                        ? seaColorAt(tp.surface, (glm::vec3)d)
                         : terrainSurfaceColorH((glm::vec3)d, tp, hgt);
                 } else {
                     // Only a banded body reaches here (see want_elev): its colour comes from

@@ -1976,9 +1976,13 @@ static void check_body_claims() {
                    }), "mesh\" world does nothing");
     expect_refuses("shelf_negative", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["ocean"] = "flat";
-                       bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
                        bv["surface"]["sea_shelf_depth"] = -5.0;
                    }), "sea_shelf_depth\" must be >= 0");
+    /* Mun has no water at all, so the sea sentence is the true reason rather than
+       the mesh one it used to reach (the mode test ran first). */
+    expect_refuses("shelf_needs_a_sea", bpatched("Mun", [](nlohmann::json &bv) {
+                       bv["surface"]["sea_shelf_depth"] = 500.0;
+                   }), "with no sea of its own");
     // Positive control: the same key on a mapped flat sea is legal data, and lands.
     {
         const std::string ok = "tmp/test_scenarios_mix_shelf_ok.json";
@@ -1997,12 +2001,13 @@ static void check_body_claims() {
                 if(b->name == "Kerbin") { kerbin = b; break; }
             }
             if(kerbin == nullptr || kerbin->surface.sea_shelf_depth != 7000.0f) {
-                printf("  shelf_on_mapped_sea: loaded, but the dial did not land"
-                       " on the body\n");
+                printf("  shelf_lands_on_mapped_flat_sea: loaded, but the dial did"
+                       " not land on the body\n");
                 g_failures++;
             }
         } catch(const std::exception &e) {
-            printf("  shelf_on_mapped_sea: refused legal data: %s\n", e.what());
+            printf("  shelf_lands_on_mapped_flat_sea: refused legal data: %s\n",
+                   e.what());
             g_failures++;
         }
     }

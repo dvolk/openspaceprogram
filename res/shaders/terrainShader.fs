@@ -25,6 +25,7 @@ uniform vec4 waterParams;  // --terrain-water: x sea-level radius [m], y glint g
 uniform float waterTime;
 
 #include "common/haze.glsl"
+#include "common/water.glsl"
 
 // Triplanar projection: sample the detail texture on the three
 // body-space planes, blend by the normal's dominant axis. The texture
@@ -80,22 +81,12 @@ vec3 detailGradient(vec3 pos, vec3 norm, float scale) {
 }
 
 /* A Flat sea is terrain geometry sitting EXACTLY at seaLevelRadius, so a radius
-   test is the water mask -- no extra vertex attribute. On Earth only 0.004% of the
-   planet's land lies within 2 m of the datum, so the false band is negligible. */
+   test is the water mask -- no extra vertex attribute. Cost, measured by
+   --terrain-transect: 0.083% of the planet is land within 2 m of the datum, a ~2 km
+   band along every coast, and it gets waves on it. */
 float waterMask() {
     if(waterParams.w < 0.5) { return 0.0; }
     return abs(length(up0) - waterParams.x) < 2.0 ? 1.0 : 0.0;
-}
-
-/* Wave normals as oceanShader.fs builds them: three sine pairs fixed to the body,
-   faded past 20-80 km where the frequencies alias into moire at altitude. */
-vec3 waveNormal(vec3 p, vec3 N) {
-    float w1 = sin(p.x * 0.031 + waterTime * 1.2) * cos(p.z * 0.027 + waterTime * 0.9);
-    float w2 = sin(p.z * 0.019 - waterTime * 0.7) * cos(p.y * 0.023 + waterTime * 1.1);
-    float w3 = sin(p.y * 0.013 + waterTime * 0.5) * cos(p.x * 0.017 - waterTime * 0.8);
-    vec3 wn = mat3(Normal) * vec3(w1 + w3 * 0.5, w2 * 0.7, w2 + w1 * 0.5);
-    wn -= dot(wn, N) * N;
-    return wn;
 }
 
 void main()
@@ -115,8 +106,9 @@ void main()
     // normal here rather than only the glint below.
     float water = waterMask();
     if(water > 0.0 && waterParams.z > 0.0) {
-        float wf = 1.0 - smoothstep(20000.0, 80000.0, length(up0 - camRel));
-        Nd = normalize(Nd + waveNormal(bodyPos0, N) * (waterParams.z * wf));
+        vec3 wn = mat3(Normal) * waveField(bodyPos0, waterTime);
+        wn -= dot(wn, N) * N;
+        Nd = normalize(Nd + wn * (waterParams.z * waveFade(length(up0 - camRel))));
     }
 
     float NdotL = dot(-lightDirection, Nd);

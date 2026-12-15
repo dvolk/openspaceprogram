@@ -905,43 +905,64 @@ was a one-sided exponential, `sea_color * (1 + 0.6*(1-exp(-depth/shelf)))`; at
 the whole sea as sky (ground share 53% → 0.1%), and at `shelf 300` it moved the
 frame by 0.046 luma rms — nothing.
 
-What works is a ramp **centred on its own middle**, so it adds spread at the shipped
-mean brightness. `--terrain-sea-shelf DEPTH_M` (`surface.sea_shelf_depth`) reads the
-MAP's floor, not `terrainRelief`, whose procedural term is 250 m of noise on Earth:
+What ships is a ramp keyed on the MAP's floor, not on `terrainRelief`, whose
+procedural term is 250 m of noise on Earth. `--terrain-sea-shelf DEPTH_M`
+(`surface.sea_shelf_depth`) is **one-sided** — `sea_color` at the datum, darkening
+to 55% of it at `DEPTH_M` — and it is the whole look of one place, `seaColorAt()` in
+`terragen.h`, which the atlas picture (`surfmap.cpp`) calls too so the two views
+cannot disagree:
 
 ```cpp
 const float depth = std::max(0.0f, s.sea_level - s.heightmap->sample(p));
-const float k = 1.0f - 2.0f * std::clamp(depth / s.sea_shelf_depth, 0.0f, 1.0f);
-color = s.sea_color * (1.0f + 0.45f * k);
+return s.sea_color * (1.0f - 0.45f * std::clamp(depth / s.sea_shelf_depth, 0.0f, 1.0f));
 ```
+
+**Why one-sided: the map's shallow end is a mask, not a bathymetry.** 70 304 texels
+— 1.93% of the planet, 2.90% of its sea — sit EXACTLY at the datum. Not rounding:
+3 454 connected blobs, the biggest 13 304 texels (~1 700 km across), centred on the
+Kara Sea, the Barents Sea, the Yellow Sea, the Arafura Bank and the Caspian. The
+source DEM floors shallow water at 0, so the file knows *that* a sea is shallow but
+not how shallow. A cue bright at the datum therefore paints plateaus with hard
+edges, and where a whole view falls inside one blob the frame shifts uniformly. The
+shape before this one (a ramp centred on its own middle, adding spread at constant
+mean) did exactly that at lon 44.05 / lat −18.48, a shoal off Madagascar: at
+`shelf 7000` it moved **mean ground luma 32.9 → 47.2, +43%**, while its rms read only
+0.49. The rms metric is blind to a near-uniform shift, which is how that shape
+survived its own first table. Under the shipped law the same pose is a pixel-perfect
+no-op.
 
 Over all 2.43M sea texels, and `sea_color = [0, 0.18, 0.5]` (luma 0.1627):
 
-| shelf | mean k | sea luma | sd | pinned at the deep end |
+| shelf | mean darkening | sea luma | sd | pinned at the deep end |
 |---|---|---|---|---|
-| 3500 | −0.574 | 0.1206 | 0.0513 | 59.7% |
-| **7000** | **+0.028** | **0.1647** | 0.0363 | 0.1% |
-| 14000 | +0.514 | 0.2003 | 0.0181 | 0.0% |
+| 3500 | 0.79 | 0.1051 | 0.0256 | 59.7% |
+| 7000 | 0.49 | 0.1271 | 0.0181 | 0.1% |
+| 14000 | 0.24 | 0.1449 | 0.0091 | 0.0% |
 
-The dial that holds the mean is the one whose midpoint sits at the sea's mean depth,
-so Earth's is ≈2×3400 m. Below that the ramp saturates and the planet just darkens;
-above it the spread collapses and the planet just brightens.
+So the cue is: open ocean darkens, shallow seas stay exactly as authored. Under the
+sea's mean depth the ramp saturates and the planet just darkens; far above it the
+spread collapses.
 
-**This is an orbital cue, not a beach cue.** The map's texel pitch is 14.8 km and a
-camera 120 m up sees ~40 km of water — two or three texels — so no tuning of a
-map-keyed colour can resolve at deck level. Measured at one place, same hour
-(+39.5°), same rig:
+**An orbital cue, not a beach cue — and the low number is a tint, not a texture.**
+The map's texel pitch is 14.8 km and a camera 120 m up sees ~40 km of water, two or
+three texels. One place (lon 168.93 / lat 38.09, deep North Pacific), one hour (sun
++26.6°), one rig, `shelf 7000` against base:
 
-| camera | rms luma vs base | pixels changed | mid-band grad |
-|---|---|---|---|
-| 120 m | 0.94 | 56% | 1.11 |
-| 20 km | 0.78 | 49% | 0.95 |
-| 200 km | **4.55** | **85%** | 1.16 |
+| camera | rms luma | max pixel | ground luma | coarse grad |
+|---|---|---|---|---|
+| 120 m | 4.58 | **7** | 21.7 → 16.1 | 1.03 |
+| 200 km, ocean | 5.76 | 8 | 20.7 → 16.0 | **1.17** |
+| 200 km, Yellow Sea | 0.07 | 1 | 43.3 → 43.3 | 1.00 |
+
+At 120 m the change is a darkening you cannot localize — `max pixel 7` against an rms
+of 4.6, coarse-band ratio 1.03. At 200 km the coarse band gains 17%: ocean-basin
+geography appearing. The third row is the mask talking: over the Yellow Sea the cue
+does nothing at all, because the file has no depth to read there.
 
 Anything wanted at the waterline needs a scale finer than the map: wave normals,
-sun glitter, foam at the coast, or a water shader path of its own. Colour is baked
-**per vertex**, so the cue's resolution is also the patch vertex spacing — at 200 km
-the tree sat at `deepest 7`.
+sun glitter, foam at the coast, or a water shader path of its own (#1585). Colour is
+baked **per vertex**, so the cue's resolution is also the patch vertex spacing — at
+200 km the tree sat at `deepest 7`.
 
 Two things this is NOT: it is not the height path (the clamp stays, so physics,
 spawning and orbits cannot see it), and it is not a fix for the sea-floor datum being
@@ -977,9 +998,18 @@ reads.
 
 `--terrain-water GLINT [WAVE]` (d3b879bf) puts oceanShader.fs's look on the path
 Earth uses, per fragment, both defaulting to 0. The mask is a radius test on
-`bodyPos0` against `seaLevelRadius()`: a Flat sea sits exactly on the datum, and on
-Earth only **0.004% of the planet's land** lies within 2 m of it, so there are no
-coastal false positives and no vertex attribute grows.
+`bodyPos0` against `seaLevelRadius()`: a Flat sea sits exactly on the datum. The
+wave law itself is now shared — `res/shaders/common/water.glsl`, included by the
+shell and the flat path alike — because two copies of three sines drift.
+
+The mask's cost was first priced off the wrong quantity. The map says 0.004% of
+Earth's land sits within 2 m of the datum, but the mask runs on the **rendered**
+surface, which carries `detail_amplitude` (250 m on Earth), and the game's own
+`--terrain-transect Earth,2,20000` puts **0.083% of samples** in 0 < asl ≤ 2 m — 20×
+more, which is ~423 000 km², a ~2 km band along every coastline. There, dry sand
+gets animated wave normals and a glint. That is opt-in only, and it is the honest
+number; a mask with no false positives needs a bit baked per vertex (4 bytes per
+terrain vertex, forever) or a per-patch flag.
 
 The glint nearly produced a false negative. On the whole existing sea corpus (sun
 +39.5°, camera −3°) GLINT 0, 0.6 and 2.0 are **pixel-identical**: a flat sea mirrors
