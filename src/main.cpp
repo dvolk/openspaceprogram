@@ -620,6 +620,14 @@ int main(int argc, char **argv)
     if(args.terrain_relief_site >= 0.0f) {
         terrain_relief_site_margin = args.terrain_relief_site;
     }
+    /* CLI11's Range passes NaN, and every `>= 0` test above reads NaN as "unset",
+       so a NaN dial would vanish rather than poison the height -- but the operator
+       would never learn their number was dropped (#1579). */
+    if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)) {
+        printf("error: --terrain-relief-site and --terrain-relief-margin want a"
+               " real number, not NaN\n");
+        return 1;
+    }
     /* The two dials are validated with the SAVE side's verdict rather than a second
        opinion: CLI11's Range lets NaN through, and a NaN dial is not cosmetic --
        rcsPlan's gate cannot see it, and one save round trip quietly restores FULL

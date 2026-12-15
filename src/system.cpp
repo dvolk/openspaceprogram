@@ -1132,18 +1132,18 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                   body->name, "surface",
                                                   s.relief_site_margin);
             if(terrain_relief_site_margin >= 0.0f) {
-                // A dial on a procedural body has nothing to mask: #1579 masks the
-                // near-field band of a MAPPED body. An AUTHORED margin there is the
-                // typo the refusal below is for.
+                /* The dial rides the near-field band, which only a mapped body has
+                   (#1579); a system-wide dial lands nowhere if none does. */
+                if(s.heightmap) { relief_site_bodies++; }
                 s.relief_site_margin = s.heightmap ? terrain_relief_site_margin : 0.0f;
             }
             if(s.relief_site_margin > 0.0f) {
                 if(!s.heightmap) {
                     throw std::runtime_error("system: '" + body->name
                                              + "': \"surface.relief_site_margin\""
-                                               " needs a \"heightmap\": it masks the"
-                                               " two FBM terms of a mapped body"
-                                               " (#1579)");
+                                               " needs a \"heightmap\": it gates the"
+                                               " near-field band that only a mapped"
+                                               " body has (#1579, #1581)");
                 }
                 if(s.relief_site_margin > 100000.0f) {
                     throw std::runtime_error("system: '" + body->name
@@ -1152,16 +1152,20 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                " the sites");
                 }
                 for(const WorldBuilding &wb : sys.world_buildings) {
-                    if(wb.body != body->name || wb.orbital) { continue; }
+                    // `air` anchors on air_lat/air_lon and drifts with the wind:
+                    // wb.dir() there reads lat 0 lon 0, a disc in the open sea.
+                    if(wb.body != body->name || wb.orbital || wb.air) { continue; }
                     // The flat core is the deck itself plus an apron; the ramp to
                     // full relief runs out to relief_site_margin (#1579).
                     const float core = std::min((float)wb.length_m * 0.5f + 300.0f,
                                                 0.9f * s.relief_site_margin);
                     s.relief_sites.push_back(ReliefSite{glm::vec3(wb.dir()), core});
                 }
-                printf("[terrain] %s: FBM relief masked within %.0f m of %d"
-                       " authored sites\n", body->name.c_str(),
-                       s.relief_site_margin, (int)s.relief_sites.size());
+                if(s.relief_sites.empty()) {
+                    printf("[terrain] %s: relief_site_margin set but the body has no"
+                           " surface world_buildings, so there is nothing to exempt"
+                           " (#1579)\n", body->name.c_str());
+                }
             }
             s.micro_octaves = (int)numLeaf(sv, "micro_octaves", body->name, "surface",
                                            (double)s.micro_octaves);
@@ -1176,6 +1180,21 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 if(terrain_micro_octaves > 0) { s.micro_octaves = terrain_micro_octaves; }
                 if(terrain_micro_persistence > 0.0f) {
                     s.micro_persistence = terrain_micro_persistence;
+                }
+            }
+            /* The site list reports AFTER the micro dial: the exemption only shapes
+               the near-field band, so before the dial lands the report is a guess
+               and would call a priced run inert (#1581). */
+            if(s.relief_site_margin > 0.0f && !s.relief_sites.empty()) {
+                if(s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
+                    printf("[terrain] %s: near-field band flat within %.0f m of %d"
+                           " authored sites (#1579)\n", body->name.c_str(),
+                           s.relief_site_margin, (int)s.relief_sites.size());
+                    relief_site_active++;
+                } else {
+                    printf("[terrain] %s: %d sites exempt but the near-field band is"
+                           " off, so the exemption changes nothing\n",
+                           body->name.c_str(), (int)s.relief_sites.size());
                 }
             }
             /* micro_* is read only in terrainRelief's heightmap branch, so on a
@@ -2608,6 +2627,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     if(terrain_residual_amplitude >= 0.0f && terrain_residual_landed == 0) {
         printf("[terrain] --terrain-residual applied to NO body: none of them has"
                " a surface block\n");
+    }
+    if(terrain_relief_site_margin >= 0.0f && relief_site_bodies == 0) {
+        printf("[terrain] --terrain-relief-site applied to NO body: none of them has"
+               " a heightmap, so there is no near-field band to gate (#1579)\n");
+    }
+    if(relief_site_bodies > 0 && relief_site_active == 0) {
+        printf("[terrain] relief_site_margin is set but the near-field band is off"
+               " on every body, so it changes nothing (#1581)\n");
     }
 
     cleanup.commit = true;   // build complete: the caller now owns the bodies

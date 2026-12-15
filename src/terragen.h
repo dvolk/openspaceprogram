@@ -629,8 +629,8 @@ inline float terrain_residual_amplitude = -1.0f;
 inline float terrain_relief_margin = -1.0f;
 
 /* --terrain-relief-site: the authored-site margin above, without re-authoring the
-   body: the radius inside which the FBM terms vanish around each world_buildings
-   entry (#1579). <0 = not given. */
+   body: the radius inside which the near-field band vanishes around each
+   world_buildings entry (#1579). <0 = not given. */
 inline float terrain_relief_site_margin = -1.0f;
 
 /* How many bodies each dial above actually landed on. The load summary says so: a
@@ -638,6 +638,8 @@ inline float terrain_relief_site_margin = -1.0f;
    nothing to act on. */
 inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
+inline int relief_site_bodies = 0;   // bodies whose map can carry the margin
+inline int relief_site_active = 0;   // ... and whose near-field band is on
 
 // [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
 // height. Ungated, the band lifts a 30 m shelf through the flat sea (#1581); it
