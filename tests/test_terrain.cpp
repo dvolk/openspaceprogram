@@ -397,6 +397,8 @@ int main() {
             worst = std::max(worst, std::fabs(glm::length(glm::dvec3(v.pos)
                                                        + g.anchor) - (double)t.radius));
         }
+        // 1e-3 m is ~4 ULP of a float32 pos at a depth-12 Earth patch's own span
+        // (~3.8 km, ULP 2.4e-4 m). The quantum this refuses is 0.5 m: ULP(radius).
         check(worst < 1e-3, "bake: a constant height stays flat, not at the quantum");
     }
 
