@@ -49,6 +49,9 @@ SAMP = re.compile(r'\[ttrn\] S (\d+) (\d+) (.+)$')
 MHDR = re.compile(r'\[ttrn\] M depth=(?P<d>\d+) cell_m=(?P<cm>[-\d.e+]+) '
                   r'patch_m=(?P<pm>[-\d.e+]+) nyq_m=(?P<ny>[-\d.e+]+) n=(?P<n>\d+)')
 MSAMP = re.compile(r'\[ttrn\] M (\d+) (\d+) ([-\d.e+]+)$')
+# The heightmap's own sample at the same point (mapped bodies only). S rows cannot
+# answer "is this datum the sea, or land pushed down to it": this column can.
+HROW = re.compile(r'\[ttrn\] H (\d+) (\d+) ([-\d.e+]+)$')
 
 # Decades to bill, [m]. Bands are dashed when the dump cannot cover them, so the
 # printed shares do NOT sum to 100 -- the un-printed remainder is the part of the
@@ -65,7 +68,7 @@ EYE_DEG = (1.0, 10.0)
 def read_dump(path):
     """Rows arrive by (circle, index). A boot log can splice its line into a sample
     row, so index by i and bridge the gap instead of shifting every later sample."""
-    hdr, circles, dropped = None, {}, 0
+    hdr, circles, maps, dropped = None, {}, {}, 0
     with open(path) as f:
         for line in f:
             if hdr is None:
@@ -79,6 +82,11 @@ def read_dump(path):
                     if m.group(k) is not None:
                         hdr[k] = float(m.group(k))
                 hdr["depths"] = [int(v) for v in m.group("depths").split(",")]
+                continue
+            hm = HROW.match(line.strip())
+            if hm:
+                maps.setdefault(int(hm.group(1)), {})[int(hm.group(2))] = \
+                    float(hm.group(3))
                 continue
             m = SAMP.search(line)
             if not m:
@@ -100,13 +108,18 @@ def read_dump(path):
         print(f"{hdr['name']}: header step_m={hdr['sm']} is not positive -- dump refused",
               file=sys.stderr)
         return None, None, 0, 0, 0
-    n, cols = int(hdr["n"]), 1 + len(hdr["depths"])
+    n, cols = int(hdr["n"]), 1 + len(hdr["depths"]) + (1 if maps else 0)
+    mcol = 1 + len(hdr["depths"])
     stacked, holes, bad_cuts = [], 0, 0
-    for row in circles.values():
+    for cid, row in circles.items():
         arr = np.full((n, cols), np.nan)
         for i, vals in row.items():
             if 0 <= i < n:
-                arr[i] = vals
+                arr[i, :mcol] = vals
+        if maps:
+            for i, v in maps.get(cid, {}).items():
+                if 0 <= i < n:
+                    arr[i, mcol] = v
         arr[~np.isfinite(arr)] = np.nan   # a "nan" height is a hole, not a sample
         good = ~np.isnan(arr[:, 0])
         holes += int((~good).sum())
@@ -137,6 +150,18 @@ def measured_quantum(values):
         return 0.0
     lo = g[g <= np.percentile(g, 60.0)]
     return float(np.median(lo)) if len(lo) else float(g.min())
+
+
+def base_level(full, mapcol):
+    """(land samples, land PINNED at the datum, sea floor pushed through it). A Flat-sea
+    body clamps relief AT sea_level, so a near-field band taller than the local land
+    stands bakes as bathtub flats, and one under the sea domes the floor up through it.
+    Neither is visible in an S row -- datum is datum -- which is why the dump carries the
+    map's own height. Both are 0 for a band capped by base level."""
+    land = mapcol > 0.0
+    return (int(np.count_nonzero(land)),
+            int(np.count_nonzero(land & (full <= 1e-3))),
+            int(np.count_nonzero((mapcol < 0.0) & (full >= 1.0))))
 
 
 def band_rms(energy, nsamples):
@@ -458,6 +483,13 @@ def report(hdr, stack, holes, dropped, bad_cuts, viewport_h, fov_deg, px_budget)
             for L in fmt_bands(land_bands(runs, step_m)):
                 print(L)
             print(f"     land knee (30 dB down, median stretch): {land_knee(runs, step_m):.0f} m")
+
+    mcol = 1 + len(hdr["depths"])
+    if stack.shape[2] > mcol:
+        land, pinned, domed = base_level(full, stack[:, :, mcol])
+        print(f"   base level: land pinned AT the datum {pinned} of {land} "
+              f"({100.0 * pinned / max(1, land):.2f}%)   sea floor pushed through it "
+              f"{domed}")
 
     print("   by patch depth:   cell [m] (real, --terrain-mesh)   loss vs full    share it can carry")
     for j, d in enumerate(hdr["depths"]):

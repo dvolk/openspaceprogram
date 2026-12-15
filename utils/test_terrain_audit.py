@@ -199,6 +199,40 @@ def test_iid_noise_estimator():
     assert T.iid_noise(smooth) < 1e-3, "smooth ground read noise"
 
 
+def test_base_level_reads_pin_and_dome():
+    """Datum is datum in an S row: only the map column separates real sea from land a
+    band pushed down to it, or a sea floor a band domed up through the water."""
+    full = np.array([[0.0, 0.0, 5.0, 120.0]])
+    mp = np.array([[50.0, 5.0, -10.0, 200.0]])
+    got = T.base_level(full, mp)
+    assert got == (3, 2, 1), f"want (3 land, 2 pinned, 1 domed), got {got}"
+    # A band capped at base level reads no pin and no dome.
+    assert T.base_level(np.array([[50.0, 5.0, 0.0, 200.0]]), mp) == (3, 0, 0)
+
+
+def test_dump_wires_the_map_column():
+    import os
+    import tempfile
+    hdr = ('[ttrn] v1 body="Test" r=600000 md=12 cell_ang=1.2 cell_m=79.78 '
+           'fade_md=14.29 oct=6 freq=0.002 amp=5000 pers=0.5 sea=1 mode=span '
+           'circles=1 n=4 dtheta=1.3e-05 step_m=8.0 wrapped=0 q=0.06 depths=10,8\n')
+    s = ["[ttrn] S circle i asl_full asl@depth...\n",
+         "[ttrn] H circle i map_m  (the map alone: no bands, no sea clamp)\n"]
+    rows = [(0.0, 0.0, 50.0), (0.0, 0.0, 5.0), (5.0, 4.0, -10.0), (120.0, 110.0, 200.0)]
+    for i, (f, d, m) in enumerate(rows):
+        s.append(f"[ttrn] S 0 {i} {f} {d} {d}\n")
+        s.append(f"[ttrn] H 0 {i} {m}\n")
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "d.txt")
+        with open(p, "w") as fh:
+            fh.write(hdr + "".join(s))
+        h, stack, holes, dropped, bad = T.read_dump(p)
+    assert h is not None and stack is not None, "dump refused"
+    assert dropped == 0 and holes == 0 and bad == 0, (dropped, holes, bad)
+    assert stack.shape == (1, 4, 4), f"3 sample cols + the map: got {stack.shape}"
+    assert T.base_level(stack[:, :, 0], stack[:, :, 3]) == (3, 2, 1)
+
+
 if __name__ == "__main__":
     fails = 0
     for fn in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:

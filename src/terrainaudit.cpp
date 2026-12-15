@@ -44,8 +44,8 @@ static const glm::vec3 kTransectPlane[4][2] = {
 
 /* Bench-only policy override, so an A/B of the height model costs no JSON edit:
    [,oct=N][,amp=m][,freq=f][,pers=p][,det=m][,fine=m][,fineoct=N][,finep=f]
-   [,len=SPAN][,step=STEP][,sites=N][,mesh=D][,meshpatch=N]. The header prints what it
-   applied -- a dump that hides its policy is worse than no dump. */
+   [,len=SPAN][,step=STEP][,sites=N][,at=SITE_ID][,mesh=D][,meshpatch=N]. The header
+   prints what it applied -- a dump that hides its policy is worse than no dump. */
 struct TransectOverride {
     int oct = -1;
     float amp = 0.0f, freq = 0.0f, pers = 0.0f, det = 0.0f;
@@ -56,6 +56,10 @@ struct TransectOverride {
     int mesh = 0;                    // see the M rows: what the MESH carries
     int meshpatch = 0;               // patches in a row, so the M profile has length
     int sites = 8;
+    /* Cut starts at authored world_buildings ids, one per at=. The golden-angle sites
+       land where they land, and low coastal land -- where a near-field band runs into
+       base level -- is a small share of the world, so a fixed list can be blind to it. */
+    std::vector<std::string> at;
     bool any = false;
     std::string label;
 };
@@ -64,8 +68,37 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
     TransectOverride o;
     for(size_t k = 1; k < part.size(); k++) {
         const size_t eq = part[k].find('=');
-        if(eq == std::string::npos) { continue; }
+        if(eq == std::string::npos) {
+            /* Only NAME,CIRCLES,SAMPLES are positional, so a bare word here is a typo --
+               like a comma-separated at= list, which the spec's own commas eat. Half an
+               applied ask with the header claiming all of it is what this bench refuses. */
+            printf("[ttrn] not an override: '%s' -- expected key=value, and a cut list "
+                   "inside at= is ';'-separated\n", part[k].c_str());
+            bad = true;
+            continue;
+        }
         const std::string key = part[k].substr(0, eq), val = part[k].substr(eq + 1);
+        if(key == "at") {
+            const size_t was = o.at.size();
+            for(size_t from = 0;;) {
+                const size_t sc = val.find(';', from);
+                const std::string id = val.substr(from,
+                                        sc == std::string::npos ? sc : sc - from);
+                if(!id.empty()) { o.at.push_back(id); }
+                if(sc == std::string::npos) { break; }
+                from = sc + 1;
+            }
+            if(o.at.size() == was) {
+                printf("[ttrn] bad override '%s': name a world_buildings id\n",
+                       part[k].c_str());
+                bad = true;
+                continue;
+            }
+            o.any = true;
+            if(!o.label.empty()) { o.label += ","; }
+            o.label += "at=" + val;
+            continue;
+        }
         /* Reject a value with trailing junk: atoi("12abc")=12 would report a policy in
            the header that the user never asked for, and the whole point of printing
            ovr= is that a dump states its policy. */
@@ -217,6 +250,11 @@ int runTerrainTransect(System &sys, const std::string &spec) {
        body, so it cannot hold what a pilot's eye reads; len=/step= cuts short fine lines
        at fixed sites instead. */
     const bool span = ovr.len > 0.0f && ovr.step > 0.0f;
+    if(!ovr.at.empty() && !span) {
+        printf("[ttrn] at= needs len= and step=: a named site starts a short fine cut,"
+               " not one of the fixed great circles\n");
+        return 1;
+    }
     std::vector<std::pair<glm::vec3, glm::vec3>> cuts;
     double dtheta = 2.0 * std::numbers::pi / (double)std::max(256, nsamp);
     bool wrapped = false;
@@ -237,6 +275,28 @@ int runTerrainTransect(System &sys, const std::string &spec) {
         circles = std::clamp(ovr.sites, 1, 16);
         dtheta = (double)ovr.step / (double)tp.radius;   // arc step as an angle
         for(const glm::vec3 &d : siteDirs(circles)) {
+            glm::vec3 up = std::fabs(d.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0);
+            cuts.push_back({ d, glm::normalize(glm::cross(up, d)) });
+        }
+        for(const std::string &nm : ovr.at) {
+            const WorldBuilding *hit = nullptr;
+            for(const WorldBuilding &wb : sys.world_buildings) {
+                if(wb.body == b->name && wb.id == nm && !wb.orbital && !wb.air) {
+                    hit = &wb;
+                    break;
+                }
+            }
+            if(!hit) {
+                printf("[ttrn] no surface site '%s' on %s. Ids:\n", nm.c_str(),
+                       b->name.c_str());
+                for(const WorldBuilding &wb : sys.world_buildings) {
+                    if(wb.body == b->name && !wb.orbital && !wb.air) {
+                        printf("  %s\n", wb.id.c_str());
+                    }
+                }
+                return 1;
+            }
+            const glm::vec3 d = glm::vec3(hit->dir());
             glm::vec3 up = std::fabs(d.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0);
             cuts.push_back({ d, glm::normalize(glm::cross(up, d)) });
         }
@@ -288,6 +348,9 @@ int runTerrainTransect(System &sys, const std::string &spec) {
            "scale is NOT resolved here -- the analyzer dashes those numbers, and a span "
            "dashes wavelengths longer than its own length.\n");
     printf("[ttrn] S circle i asl_full asl@depth...\n");
+    if(tp.surface.heightmap) {
+        printf("[ttrn] H circle i map_m  (the map alone: no bands, no sea clamp)\n");
+    }
     float fades[5];
     for(int k = 0; k < nd; k++) {
         fades[k] = terrainDepthFade(depths[k], kGridVerts, tp.surface.frequency);
@@ -326,6 +389,12 @@ int runTerrainTransect(System &sys, const std::string &spec) {
                        + addf[k]);
             }
             printf("\n");
+            if(tp.surface.heightmap) {
+                /* The map before every band and before the flat-sea clamp: the only way
+                   a reader can tell real sea from land a band pushed down to the datum. */
+                printf("[ttrn] H %d %d %.6g\n", c, i,
+                       (double)tp.surface.heightmap->sample(d));
+            }
         }
     }
     /* M rows price the DRAWN surface, not the field: buildGridGeom is the bake the

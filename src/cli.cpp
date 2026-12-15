@@ -1078,7 +1078,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_option("--terrain-transect", args.terrain_transect,
                    "Walk one body's height signal along great circles and leave: "
                    "NAME[,CIRCLES=4][,SAMPLES=16384][,oct=N|amp=m|freq=f|pers=p|"
-                   "det=m|fine=m|fineoct=N|finep=f]. Prints asl [m] at full detail and "
+                   "det=m|fine=m|fineoct=N|finep=f][,len=m][,step=m][,sites=N]"
+                   "[,at=SITE_ID;SITE_ID][,mesh=D][,meshpatch=N]. Prints asl [m] at "
+                   "full detail and "
                    "as the deepest patch bakes it, so the gap between them, the "
                    "wavelengths the relief actually carries, and any aliasing are "
                    "readable. The k=v items override the height policy for this dump "
@@ -1089,7 +1091,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "carries -- its spacing, its band-limit and the height quantum it "
                    "stores (#1567). Reads with utils/terrain_audit.py, which prints "
                    "what a pilot can see at each altitude, bills drawn against field "
-                   "over the SAME ground, and compares dumps of the same body");
+                   "over the SAME ground, and compares dumps of the same body. len= and "
+                   "step= cut short fine lines instead of great circles; at= starts one "
+                   "at an authored world_buildings id, because the fixed site list can "
+                   "miss low coastal land. A mapped body also dumps the map's own height "
+                   "per sample, which is how a reader tells sea from land a band has "
+                   "pinned down to it");
 
     app.add_flag("--terrain-log", args.terrain_log,
                  "Periodically print the local body's terrain LOD to stdout: "
