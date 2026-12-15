@@ -125,13 +125,19 @@ this dump holds 5 distinct heights — and a ladder is flat, so it drags the fit
 down. Quote `step=` beside H. On a body whose fine end is the quantum, the knee
 and the pilot column carry the argument, not H.
 
-**q, the float quantum.** `terrainHeight()` returns `radius + relief` as a
-float, so a body's ground can only sit on ULP(radius) steps — 0.0625 m on
-Kerbin, **0.5 m on Earth**. Earth's whole 240 000-sample corpus is **67 distinct
-heights**, every one a multiple of 0.5 m. A band rms under one step is that
-ladder, not ground, and the pilot table tags it `[under float quantum: no
-signal]` (#1567). The rendered verts are already anchor-relative, so this is a
-property of the scalar query, not of the mesh.
+**q, the height quantum.** Until #1567 `terrainHeight()` returned `radius +
+relief` as a float, so a body's ground could only sit on ULP(radius) steps —
+0.0625 m on Kerbin, **0.5 m on Earth**: Earth's whole 240 000-sample corpus was
+**67 distinct heights**, every one a multiple of 0.5 m. The dump header still
+prints that radius figure, now labelled a PREDICTION, and the analyzer answers
+with the gap the dump's own distinct heights actually take, because the two
+disagreeing is the signal: the same corpus at 6 sites x 1000 @ 5 m read 8
+distinct at 0.5 m before #1567 and 924 distinct at 0.002 m after it, and 0.002
+m is that dump's `%.6g` print floor, not a ladder. A band rms under the
+measured quantum is a ladder, not ground, and the pilot table tags it
+`[under the dump's quantum: no signal]`. The modal gap only sees a COMMON
+lattice — #1567's mesh error was per-vertex scatter, invisible to it — so the
+drawn side is billed by `iid_noise` instead, in the `[drawn]` block.
 
 **per-cut rms.** Cuts land where `siteDirs` puts them, so one body does not have
 one relief: Kerbin reads 310 / 353 / 737 / 568 m across 4 / 6 / 8 / 16 site
@@ -343,9 +349,11 @@ Same body, different luck — see per-cut rms in §2.
    texel pitch is 14 826 m while its leaf cell is 79.78 m: the mesh samples a
    bilinear map 186× finer than the data exists, the fade never band-limits the
    authored part, and the residual FBM's finest octave is a ~78 km wavelength.
-   Everything the probe can measure on Earth below ~1 km is at or under its 0.5 m
-   float quantum, so the honest statement is: *Earth has no authored relief at
-   eye scale that the game can even represent* (#1567 blocks measuring it).
+   Everything the probe could measure on Earth below ~1 km then sat at or under its
+   0.5 m float quantum, so the honest statement at the time was: *Earth has no authored
+   relief at eye scale* (#1567 was blocking the measurement, not causing the flatness).
+   With the quantum gone the same probe reads a 0.001 m floor, so the claim now rests on
+   the band numbers alone — and they say the band is empty until someone authors it.
    That is the mechanism behind the old "flat at airfield scale" reports, and
    the load-time warning should quote `hm_oversample`.
 4. **Small bodies spend budget on nothing.** "2008 WA14" (r=38 m) gets md=8 and
@@ -445,8 +453,8 @@ also drops the collider (`collision=0`, above).
 
 Earth's map is 2700x1350 = **14.8 km texels**, bilinear between them, and its
 residual (`detail_amplitude 250`) walks octaves 2..8 = wavelengths ~1600 km down
-to ~25 km. So between ~25 km and the 0.5 m float quantum (#1567) the field is
-flat by construction. Measured, 6 land sites, 2 km cuts at 5 m step — bumps a
+to ~25 km. So between ~25 km and the quantum the field then had (0.5 m, #1567) the
+field is flat by construction. Measured, 6 land sites, 2 km cuts at 5 m step — bumps a
 pilot sees, field / what the md-12 mesh renders:
 
 | policy | knee | at 1 km | at 10 km | H |
@@ -454,8 +462,11 @@ pilot sees, field / what the md-12 mesh renders:
 | shipped | 33 m | 0.05 / 0.01 m | 0.12 / 0.12 m | 0.41 |
 | `--terrain-micro 120 8 0.6` | 105 m | 0.32 / 0.05 m | 1.58 / 1.58 m | **0.77** |
 
-The shipped 0.05 m is below the float quantum, so the analyzer tags it
-`[under float quantum: no signal]`: that reading is the ladder, not the ground.
+The shipped 0.05 m was under that dump's quantum, so the analyzer tagged it
+`[under float quantum: no signal]`: that reading was the ladder, not the ground. The tag
+is now `[under the dump's quantum: no signal]`, measured off the dump's own distinct
+heights, and after #1567 it no longer fires on Earth — the flatness survives on the band
+numbers, which is where it should have rested anyway.
 H landing at 0.77 against the analyzer's "Earth-like ~0.8" says the octave
 amplitude law was never the problem — the band's existence was.
 
@@ -506,22 +517,39 @@ authoring it re-pins 10 Earth beds. Shots: `tmp/appear/Earth_*_q12b/_q12m/_q16b/
 **What each amplitude buys, per cap** (`micro AMP 8 0.6` swept, band rms [m] field→drawn,
 `tmp/quantum/sweep.py`):
 
-| cap | amp | cell | 100 m..1 km field→drawn | 1..10 km field→drawn | added noise |
+| cap | amp | cell | 100 m..1 km field→drawn | 1..10 km field→drawn | iid floor drawn / field |
 |---|---|---|---|---|---|
-| 12 | 0 | 79.8 m | 0.12 → 0.10 (0.83) | 0.18 → 0.18 (1.04) | 0.000 |
-| 12 | 40 | 79.8 m | 0.60 → 0.57 (0.94) | 1.41 → 1.42 (1.01) | 0.000 |
-| 12 | 120 | 79.8 m | 1.92 → 1.82 (0.95) | 4.46 → 4.49 (1.01) | 0.000 |
-| 12 | 200 | 79.8 m | 3.25 → 3.08 (0.95) | 7.52 → 7.57 (1.01) | 0.000 |
-| 16 | 120 | 5.0 m | 1.96 → 1.96 (1.00) | 1.97 → 1.98 (1.01) | 0.000 |
+| 12 | 0 | 79.8 m | 0.12 → 0.10 (0.83) | 0.18 → 0.18 (1.04) | 0.001 / 0.001 |
+| 12 | 40 | 79.8 m | 0.60 → 0.57 (0.94) | 1.41 → 1.42 (1.01) | 0.152 / 0.227 |
+| 12 | 120 | 79.8 m | 1.92 → 1.82 (0.95) | 4.46 → 4.49 (1.01) | 0.458 / 0.682 |
+| 12 | 200 | 79.8 m | 3.25 → 3.08 (0.95) | 7.52 → 7.57 (1.01) | 0.767 / 1.139 |
+| 16 | 0 | 5.0 m | 0.10 → 0.10 (1.00) | 0.09 → 0.09 (1.00) | 0.001 / 0.001 |
+| 16 | 120 | 5.0 m | 1.96 → 1.96 (1.00) | 1.97 → 1.98 (1.01) | 0.084 / 0.085 |
+| 16 | 200 | 5.0 m | 3.31 → 3.32 (1.00) | 3.34 → 3.36 (1.00) | 0.141 / 0.141 |
 
 - The shipped cap already carries 94-95% of the 100 m..1 km band, so authoring `micro`
   is NOT gated on #1568 for that band. The cap only decides how far below the cell's
   Nyquist the term reaches: 160 m at cap 12, 10 m at cap 16.
-- `added noise` is 0.000 at every cap and amplitude — the bake's fade cuts the micro
-  octaves a cell cannot hold, so it never stores jitter (test_terrain 7c keeps that
-  alive). The per-sample variation that grows with amplitude at cap 12 (0.15 → 0.76 m)
-  is the GROUND's own variation at an 80 m pitch, which is why `mesh_noise()` bills
-  against the field decimated to the mesh pitch rather than the 10 m field step.
+- The last column is each probe's own per-sample floor at the common pitch, NOT a
+  difference, and the sign is the whole story. Cap 16 is the sensitive row: the common
+  pitch equals the field step, so nothing is aliased on the field side, and drawn matches
+  field to 0.001 m at every amplitude — the bake stores no jitter a probe can see. At
+  cap 12 the drawn floor sits BELOW the field's (0.458 against 0.682 at amp 120) because
+  the 79.8 m cell band-limits micro content the 10 m field still carries; that row cannot
+  resolve the ask either way. Reading "no added noise" off it would be inventing a result,
+  which is what an earlier draft of this table did.
+- Both rigs, if this table ever needs re-deriving (`mesh=D` is clamped to the LIVE cap,
+  so the cap-16 rows need `--terrain-depth 16` as well as `mesh=16`):
+
+  ```
+  SDL_VIDEODRIVER=offscreen ./osp --system res/systems/solar_system.json \
+    --terrain-transect "Earth,len=5000,step=10,sites=6,mesh=12,meshpatch=12" \
+    --terrain-micro 120 8 0.6 > tmp/sw_12_120.txt
+  SDL_VIDEODRIVER=offscreen ./osp --system res/systems/solar_system.json \
+    --terrain-depth 16 --terrain-transect "Earth,len=5000,step=10,sites=6,mesh=16,meshpatch=12" \
+    --terrain-micro 120 8 0.6 > tmp/sw_16_120.txt
+  python3 utils/terrain_audit.py tmp/sw_12_120.txt tmp/sw_16_120.txt
+  ```
 
 **The LOD asked how far a patch's CENTRE was, not how near its ground is (#1573).**
 
@@ -617,8 +645,8 @@ Read the two consequences in order:
    is a single-point probe and it is wrong as a band statement — it was always labelled
    "probe samples, not a band energy", and here the band energy disagrees with it.
 2. **What the cap does block was worth less than the noise refining it added.** Under
-   the cap the field's own per-sample floor is 0.083 m at a 1276 m mesh cell and
-   **0.009 m** at a 5 m cell, but the drawn surface's floor stayed **0.200..0.255 m right
+   the cap the field's own per-sample floor is 0.234 m at a 1276 m mesh cell and
+   **0.009 m** at a 5 m cell, but the drawn surface's floor stayed **0.20..0.36 m right
    across that 256× range of cell**. A floor that ignores the mesh's own spacing is not
    terrain. That was #1567, now fixed; the next section is the story.
 
@@ -639,11 +667,19 @@ nowhere. Added noise (drawn² − field@mesh-pitch²) scales with RADIUS, not wi
 A 32× span of ULP against a 19× span of measurement: log-log slope ~1. And it is FLAT in
 cell, which interpolation error is not (Earth, cap swept 8..16):
 
-| Earth, 6 spans | cell 1276 m | 319 m | 80 m | 20 m | 5 m |
+| Earth, drawn floor / field floor [m], each at its own pitch | 1276 m | 319 m | 80 m | 20 m | 5 m |
 |---|---|---|---|---|---|
-| field floor | 0.083 | 0.077 | 0.037 | 0.018 | 0.009 |
-| drawn floor, before | 0.217 | 0.269 | 0.210 | 0.255 | 0.255 |
-| drawn floor, after | -- | -- | 0.001 | -- | 0.0005 |
+| before | 0.359 / 0.234 | 0.242 / 0.056 | 0.197 / 0.046 | 0.255 / 0.018 | 0.255 / 0.009 |
+| after | 0.232 / 0.228 | 0.009 / 0.010 | 0.001 / 0.001 | 0.001 / 0.001 | 0.001 / 0.001 |
+
+One rig per cap, before and after from the same spans (`step=5`, 6 spans,
+`meshpatch=24`, `len` ~140 cells so the field can be decimated to the mesh pitch;
+`--terrain-depth D` goes with `mesh=D`, because `mesh=D` alone is clamped to the live
+cap): `tmp/quantum/celltable.py` then `tmp/quantum/floors.py`. After the fix the drawn
+floor equals the field floor at every cap, which is the statement the earlier draft could
+only make at two. At cap 8 the ground's own curvature at a 1276 m pitch is 0.23 m, so the
+quantum hides in it: the caps that show it are the ones where the field floor drops under
+the drawn floor.
 
 Fix: `terrainSpherePointD()` does the bilinear and the normalize in double, and the bake
 uses it. `terrainHeightFade()` returns double too — `float(radius + relief)` rounds the
@@ -1207,7 +1243,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "too smooth / no texture" | pilot table at the altitude the player is at | `field` small and `mesh renders` ≈ `field` | generator. Not `octaves`/`persistence` — those do not move the slope (finding 2); it needs per-scale bands or a filter, #1566 |
 | "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the ceiling, not the generator | `TerrainBody::depthForRadius` + the md=12 clamp, `--terrain-px`. Kerbin at 10-100 m shows this today (#1568) |
 | "flat where I fly" while the body's `peak` is kilometres | `--ground-line SITE` `ana=` at the deck, then `--survey BODY --authored --residual AMP` | the site clears sea by ~10 m, and any dial in tens of metres puts it under | the datum, not the generator: #1578 (engineered pads, re-siting inland, a coast mask, or the detail texture) |
-| reading is under `q` | audit + `[under float quantum]` tag | it is the ladder | #1567: the float-radius scalar, not the generator |
+| reading sits under the dump's own quantum | audit's quantum line + `[under the dump's quantum]` tag | it is a lattice | #1567: the float-radius scalar, not the generator |
 | "potato / crinkled" | H and the pilot rows against relief | H above ~0.7 at the altitudes in play (Gilly 0.74) | the noise basis: octave count at fixed amplitude, the `(1-m²)` fold |
 | "hills in the wrong place / wrong size" | band table share per decade | the meso decade (100 m-10 km) carries ≲2% | generator's octave scale spread: `surface.frequency`; per-scale bands (do not exist yet) |
 | "different worlds feel the same" | H across the corpus | H identical (it is: 0.49-0.50) | finding 2, #1566 |
@@ -1251,9 +1287,12 @@ measurement that decides it, so the argument stops being about impressions.
 - **Sampling.** A span is a few fixed lines, not a body. Relief and the pilot
   columns move ~2× with the site count; H, band shares and the field/mesh
   agreement do not. Quote `sites=`.
-- **Representation.** Heights are float metres of radius: see `q` in §2. On
-  Earth the rig cannot see below 0.5 m, and neither can the game's scalar
-  queries (#1567).
+- **Representation.** Until #1567 heights were float metres of radius, so on Earth
+  neither the rig nor the game's scalar queries could see below 0.5 m. §2's quantum line
+  measures the ladder off the dump instead of asserting it from the radius. What the rig
+  still cannot do: price a PER-VERTEX error with the modal-gap quantum — #1567's drawn
+  scatter read 7e-5 m there against 0.255 m through `iid_noise` — and see under the
+  dump's `%.6g` print floor, which scales with the value (~0.002 m at 100 m asl).
 - 1-D cuts of a 2-D field: a wavelength crosses a cut at an angle, so the
   projected spectrum is a slice, not the radial one. Fine for slopes and shares,
   wrong for anisotropic features (ridges, craters) — which the model does not
@@ -1261,6 +1300,8 @@ measurement that decides it, so the argument stops being about impressions.
 - The transect probes read the *analytic* field. They do not walk the built
   mesh, so they cannot see skirt seams, vertex baking error, or what the job
   system managed to build (`--terrain-log` counts, `--terrain-mesh` widths).
+  `mesh=D` is clamped to the LIVE cap, so a cap-16 row needs `--terrain-depth 16`
+  as well; without it the probe bakes at 12 and reports 79.8 m cells as if asked.
   `--terrain-mesh` bills the **local** body only, and that is the tree's nature
   rather than the probe's: a body you are not standing on has no patch tree yet,
   so a cross-body mesh survey costs one run per body.
