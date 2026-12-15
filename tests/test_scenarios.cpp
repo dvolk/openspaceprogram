@@ -2066,6 +2066,82 @@ static void check_body_claims() {
         }
         terrain_water_glint = -1.0f;  // later loads answer for themselves (#1585)
     }
+    /* #1599: the dead combinations a body file can carry unnoticed -- a share with no
+       stops behind it, and a ramp on a banded world, which paints bandColor() and
+       never consults a height ramp. */
+    auto lat_stops = nlohmann::json::array({
+        {0.0, {0.30, 0.38, 0.22}},
+        {1.0, {0.78, 0.74, 0.60}},
+    });
+    expect_refuses("pal_lat_share_without_stops", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat_w"] = 0.8;
+                   }), "no \"surface.palette_lat\" stops to blend");
+    expect_refuses("pal_lat_share_range", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat"] = lat_stops;
+                       bv["surface"]["palette_lat_w"] = 2.0;
+                   }), "needs a finite [0..1] weight");
+    expect_refuses("pal_lat_fade_negative", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat"] = lat_stops;
+                       bv["surface"]["palette_lat_alt"] = -5.0;
+                   }), "needs a finite altitude [m ASL]");
+    expect_refuses("pal_lat_on_bands", bpatched("Jool", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat"] = lat_stops;
+                   }), "on a banded world");
+    /* The authored pair has to land on the body, and --terrain-pal-lat has to replace
+       it and bill the landing, or the load summary lies about what the dial did. */
+    {
+        const std::string ok = "tmp/test_scenarios_pal_lat_ok.json";
+        {
+            std::ofstream o(ok);
+            o << bpatched("Kerbin", [&](nlohmann::json &bv) {
+                    bv["surface"]["palette_lat"] = lat_stops;
+                    bv["surface"]["palette_lat_w"] = 0.4;
+                    bv["surface"]["palette_lat_alt"] = 900.0;
+                });
+        }
+        try {
+            const System sys = load_system(ok.c_str(), nullptr, nullptr);
+            TerrainBody *kerbin = nullptr;
+            for(TerrainBody *b : sys.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; break; }
+            }
+            if(kerbin == nullptr) {
+                printf("  pal_lat_authored: Kerbin gone from the patched"
+                       " system\n");
+                g_failures++;
+                throw std::runtime_error("kerbin missing");
+            }
+            const Surface &sfc = kerbin->surface;
+            if(sfc.palette_lat.size() != 2 || sfc.palette_lat_w != 0.4f
+               || sfc.palette_lat_alt != 900.0f || palette_lat_bodies != 0) {
+                printf("  pal_lat_authored: loaded, but the ramp did not land as"
+                       " authored (stops=%zu w=%g alt=%g billed=%d)\n",
+                       sfc.palette_lat.size(), sfc.palette_lat_w, sfc.palette_lat_alt,
+                       palette_lat_bodies);
+                g_failures++;
+            }
+            terrain_palette_lat_w = 0.9f;
+            terrain_palette_lat_alt = 1500.0f;
+            const System dialed = load_system(ok.c_str(), nullptr, nullptr);
+            for(TerrainBody *b : dialed.bodies) {
+                if(b->name != "Kerbin") { continue; }
+                kerbin = b;
+            }
+            if(kerbin->surface.palette_lat_w != 0.9f
+               || kerbin->surface.palette_lat_alt != 1500.0f
+               || palette_lat_bodies != 1) {
+                printf("  pal_lat_cli_override: the dial did not replace the authored"
+                       " pair (w=%g alt=%g billed=%d)\n",
+                       kerbin->surface.palette_lat_w,
+                       kerbin->surface.palette_lat_alt, palette_lat_bodies);
+                g_failures++;
+            }
+        } catch(const std::exception &e) {
+            printf("  pal_lat_authored: refused legal data: %s\n", e.what());
+            g_failures++;
+        }
+        terrain_palette_lat_w = terrain_palette_lat_alt = -1.0f;
+    }
     expect_refuses("atmo_color_string", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["atmosphere"]["color"] = {0.4, 0.6, "0.8"};
                    }), "surface.atmosphere.color channel 2");

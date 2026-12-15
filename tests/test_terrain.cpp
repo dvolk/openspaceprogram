@@ -304,6 +304,30 @@ int main() {
               "palette lat: the test point actually stands above the fade");
         check(glm::distance(terrainSurfaceColor(eq, t), eq_h) < 1e-6f,
               "palette lat: past the fade altitude the height colour returns");
+        /* Half way up the fade both ramps speak, so the colour is their midpoint to the
+           digit: a weight folded into the wrong term leaves the endpoints alone and
+           only this sees it. */
+        t.surface.palette_lat_alt = 2.0f * (terrainHeight(eq, t) - t.seaLevelRadius());
+        const glm::vec3 half = terrainSurfaceColor(eq, t);
+        const glm::vec3 climate_eq(0.8f, 0.2f, 0.2f);   // palette_lat's t=0 stop
+        check(glm::distance(half, 0.5f * (eq_h + climate_eq)) < 1e-4f,
+              "palette lat: mid-fade blends the two ramps evenly");
+        /* The key is |sin(latitude)|, not signed latitude: mirror a point through the
+           equator with the height ramp flat, and the colour has to follow. */
+        TerrainParams k = kerbin();
+        k.surface.has_sea = false;
+        k.surface.max_height = 4000.0f;
+        k.surface.palette.push_back(PaletteStop{0.0f, glm::vec3(0.5f, 0.5f, 0.5f)});
+        k.surface.palette_lat.push_back(PaletteStop{0.0f, glm::vec3(0.9f, 0.1f, 0.1f)});
+        k.surface.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.1f, 0.1f, 0.9f)});
+        k.surface.palette_lat_w = 1.0f;
+        const glm::vec3 n_a = glm::normalize(glm::vec3(0.3f, 0.6f, -0.5f));
+        const glm::vec3 n_b = glm::normalize(glm::vec3(0.3f, -0.6f, 0.5f));
+        const glm::vec3 n_eq = glm::normalize(glm::vec3(0.95f, -0.02f, 0.1f));
+        check(glm::distance(terrainSurfaceColor(n_a, k), terrainSurfaceColor(n_b, k)) < 1e-6f,
+              "palette lat: the key is symmetric about the equator");
+        check(glm::distance(terrainSurfaceColor(n_eq, k), terrainSurfaceColor(n_a, k)) > 0.3f,
+              "palette lat: latitude, not direction, drives the key");
         // A Flat sea paints its own sea whatever the climate ramp says.
         t.surface.palette_lat_alt = 0.0f;
         t.surface.has_sea = true;

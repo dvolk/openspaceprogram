@@ -624,8 +624,23 @@ int main(int argc, char **argv)
     if(args.terrain_sea_shelf >= 0.0f) {
         terrain_sea_shelf_depth = args.terrain_sea_shelf;
     }
-    if(args.terrain_pal_lat >= 0.0f) {
-        terrain_palette_lat_w = args.terrain_pal_lat;
+    if(!args.terrain_pal_lat.empty()) {
+        for(const double v : args.terrain_pal_lat) {
+            if(!std::isfinite(v) || v < 0.0) {
+                printf("error: --terrain-pal-lat wants a finite WEIGHT [0..1]"
+                       " and a finite non-negative ALT [m ASL]\n");
+                return 1;
+            }
+        }
+        if(args.terrain_pal_lat[0] > 1.0) {
+            printf("error: --terrain-pal-lat WEIGHT is a [0..1] share, got %g\n",
+                   args.terrain_pal_lat[0]);
+            return 1;
+        }
+        terrain_palette_lat_w = (float)args.terrain_pal_lat[0];
+        if(args.terrain_pal_lat.size() > 1) {
+            terrain_palette_lat_alt = (float)args.terrain_pal_lat[1];
+        }
     }
     /* A NaN GLINT reaches the shader as a NaN multiplier, and every water pixel
        reads NaN: the same trap --terrain-rough had, and the same finite gate. */
@@ -665,7 +680,7 @@ int main(int argc, char **argv)
         }
     }
     if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)
-       || std::isnan(args.terrain_sea_shelf) || std::isnan(args.terrain_pal_lat)) {
+       || std::isnan(args.terrain_sea_shelf)) {
         printf("error: --terrain-relief-site, --terrain-relief-margin,"
                " --terrain-sea-shelf and --terrain-pal-lat want a real number,"
                " not NaN\n");

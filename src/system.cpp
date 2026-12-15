@@ -1099,6 +1099,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 if(!sv.contains(key) || !sv[key].is_array()) {
                     return;
                 }
+                out.clear();
                 int stop_no = 0;
                 for(const nlohmann::json &stop : sv[key]) {
                     ++stop_no;
@@ -1133,6 +1134,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             readStops("palette_lat", s.palette_lat);
             if(sv.contains("palette_lat_w")) {
                 if(!sv["palette_lat_w"].is_number()
+                   || !std::isfinite(sv["palette_lat_w"].get<double>())
                    || !(sv["palette_lat_w"].get<double>() >= 0.0
                         && sv["palette_lat_w"].get<double>() <= 1.0)) {
                     throw std::runtime_error("system: '" + body->name
@@ -1143,12 +1145,36 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("palette_lat_alt")) {
                 if(!sv["palette_lat_alt"].is_number()
+                   || !std::isfinite(sv["palette_lat_alt"].get<double>())
                    || !(sv["palette_lat_alt"].get<double>() >= 0.0)) {
                     throw std::runtime_error("system: '" + body->name
                                              + "': \"surface.palette_lat_alt\" needs a"
                                                " finite altitude [m ASL], 0 = none");
                 }
                 s.palette_lat_alt = (float)sv["palette_lat_alt"].get<double>();
+            }
+            /* Weight or fade without stops is a knob pointed at nothing: the colour path
+               asks the stops first, so it silently changes nothing. Refused like the sea
+               shelf refuses its own dead combinations (#1584). */
+            if((s.palette_lat_w > 0.0f || s.palette_lat_alt > 0.0f)
+               && s.palette_lat.empty()) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.palette_lat_w\" and"
+                                           " \"palette_lat_alt\" with no"
+                                           " \"surface.palette_lat\" stops to blend"
+                                           " (#1599)");
+            }
+            // --terrain-pal-lat lands at load, like every other terrain dial.
+            if(terrain_palette_lat_w >= 0.0f && !s.palette_lat.empty()) {
+                s.palette_lat_w = terrain_palette_lat_w;
+                if(terrain_palette_lat_alt >= 0.0f) {
+                    s.palette_lat_alt = terrain_palette_lat_alt;
+                }
+                palette_lat_bodies++;
+                printf("[terrain] %s: latitude ramp over %d stops, weight %.2f,"
+                       " height ramp above %.0f m ASL\n",
+                       body->name.c_str(), (int)s.palette_lat.size(),
+                       s.palette_lat_w, s.palette_lat_alt);
             }
             // Optional authored macro relief (terragen.h Heightmap): a missing
             // or bad file is a data bug, not a silent fallback.
@@ -1400,6 +1426,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                phantom lag `level lag`. Refuse it; a giant's weather lag wants its own law.
                Checked against lagTauAuthored, not lagTauActive: a STATED 0.0 on a giant is
                the loudest version of the same claim (#727). */
+            if(s.bands && (!s.palette_lat.empty() || s.palette_lat_w > 0.0f)) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': a latitude palette"
+                                           " (\"surface.palette_lat\" /"
+                                           " \"palette_lat_w\") on a banded world --"
+                                           " a giant paints its bands, not a height"
+                                           " ramp. Drop the ramp or drop \"bands\"");
+            }
             if(s.bands && lagTauAuthored(s.lag_tau)) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.lag_tau\" on a banded world -- a"
@@ -2821,6 +2855,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
         printf("[terrain] --terrain-sea-shelf applied to NO body: none of them has"
                " a flat sea on a heightmap, which is the only floor this can read"
                " (#1584)\n");
+    }
+    if((terrain_palette_lat_w >= 0.0f || terrain_palette_lat_alt >= 0.0f)
+       && palette_lat_bodies == 0) {
+        printf("[terrain] --terrain-pal-lat applied to NO body: none of them authors"
+               " a surface.palette_lat ramp to blend over its height colours (#1599)\n");
     }
     if((terrain_water_glint >= 0.0f || terrain_water_wave >= 0.0f)
        && sea_look_bodies == 0) {

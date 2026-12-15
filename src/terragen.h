@@ -530,7 +530,7 @@ struct Surface {
        Latitude is free on a mapped body: the map already lives in it (#1599). */
     std::vector<PaletteStop> palette_lat;
     float palette_lat_w = 0.0f;      // [0,1] share from latitude; 0 = height only
-    float palette_lat_alt = 0.0f;    // [m ASL] climate stops ruling above this
+    float palette_lat_alt = 0.0f;    // [m ASL] the height ramp rules above this
     float max_height = 1.0f;     // [m] highest relief above sea level,
                                  // measured by TerrainBody::BuildRootGeoms
     /* [m above the datum] The highest ground this surface can have BEFORE the
@@ -783,10 +783,6 @@ inline float terrain_sea_shelf_depth = -1.0f;
 /* --terrain-water (#1585): override a body's authored surface.sea_glint /
    surface.sea_waves. -1 = dial not given; resolved onto every sea body below, so the
    Flat path and the Mesh shell read one pair. */
-/* --terrain-pal-lat WEIGHT: how much of the land colour comes from the latitude
-   ramp, without re-authoring the body (#1599). <0 = dial not given. */
-inline float terrain_palette_lat_w = -1.0f;
-
 inline float terrain_water_glint = -1.0f;
 inline float terrain_water_wave = -1.0f;
 inline int sea_look_bodies = 0;   // seas the --terrain-water dial actually landed on
@@ -805,6 +801,14 @@ inline void assertSeaLook(const Surface &s) {
 inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
 inline int shelf_tint_bodies = 0;
+
+/* --terrain-pal-lat WEIGHT [ALT]: how much of the land colour comes from the body's
+   latitude ramp, and above what altitude [m ASL] the height ramp rules again. <0 =
+   dial not given. Resolved onto the body at load, like every other terrain dial. */
+inline float terrain_palette_lat_w = -1.0f;
+inline float terrain_palette_lat_alt = -1.0f;
+inline int palette_lat_bodies = 0;  // bodies whose ramp the dial reached
+
 /* --terrain-rough (#1580): the roughness prefactor without re-authoring. REF is
    the local map roughness [m] at which the band reaches full size; FLOOR and CAP
    are the band's shares at the flat and rough ends. <0 = as authored. */
@@ -820,6 +824,7 @@ inline int relief_site_active = 0;   // ... and whose near-field band is on
    without this a later system that gave a dial nothing to act on stays silent. */
 inline void resetDialLandingCounts() {
     terrain_micro_landed = terrain_residual_landed = shelf_tint_bodies = 0;
+    palette_lat_bodies = 0;
     terrain_rough_landed = relief_site_bodies = relief_site_active = 0;
     sea_look_bodies = 0;
 }
@@ -1048,17 +1053,16 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     /* Height says snow or rock; latitude says desert, steppe, forest, tundra. On a
        body whose map is geographic, latitude is free (same frame as the texels), so
        the low country -- where the height ramp has nothing to say -- gets a colour. */
-    const float latw = terrain_palette_lat_w >= 0.0f ? terrain_palette_lat_w
-                                                     : s.palette_lat_w;
-    if (!s.palette_lat.empty() && latw > 0.0f) {
-        float lon, lat;
-        equirectLonLat(p, lon, lat);
-        float w = latw;
+    if (!s.palette_lat.empty() && s.palette_lat_w > 0.0f) {
+        float w = s.palette_lat_w;
         if (s.palette_lat_alt > 0.0f) {
             w *= 1.0f - std::clamp(((float)height - (float)t.seaLevelRadius())
                                        / s.palette_lat_alt, 0.0f, 1.0f);
         }
-        color = glm::mix(color, paletteAt(s.palette_lat, std::fabs(std::sin(lat))), w);
+        // |sin(geographic latitude)| == |unit y|, the key BandColor uses, so there is
+        // no asin() for the sea to pay and then throw away.
+        const float latk = std::clamp(std::fabs(p.y), 0.0f, 1.0f);
+        color = glm::mix(color, paletteAt(s.palette_lat, latk), w);
     }
 
     /* A Flat-sea body paints its own sea. Decided at FULL height detail while the
