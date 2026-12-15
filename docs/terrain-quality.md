@@ -949,6 +949,61 @@ wrong — "depth" here is map metres below 0, so the Dead Sea reads as sea (#757
 The height-side twin, where an ungated near-field band lifts seabeds *through* the
 plane, is #1581.
 
+### What the sea's texture actually is, and the glint dial (#1585, 2026-12-15)
+
+Flip Earth to `"ocean": "mesh"` and two things break at once, so it is not a data
+edit: the shell is not drawn below ~5 km (rms against `--no-ocean`: 0.0014 at 40 m,
+**exactly 0.0000** at 100 m, then 39.3 at 5 km), and the flat-sea clamp that makes
+the datum real goes away, so 4 km of seabed becomes terrain and the palette paints it
+dry-land tan — blue-dominant pixels in the lower frame fall from 100% to 0.1%. Kerbin
+(600 km, also a mesh sea) shows the shell fine at 40 m, so the shell fault is
+scale-dependent. `#1585` carries the measurements.
+
+What the flat path has instead, measured with `--terrain-texture 0` (both carriers
+off) against shipped, at mid-Pacific, camera 3° below horizontal:
+
+| camera | fine band shipped | fine band, texture off | ratio |
+|---|---|---|---|
+| 2 m | 0.078 | 0.010 | 8.1x |
+| 40 m | 0.301 | 0.006 | 47.8x |
+| 400 m | 0.219 | 0.009 | 24.5x |
+| 2000 m | 0.116 | 0.020 | 5.9x |
+
+So **Earth's ocean is painted with the dirt texture**: the shared `terrain_detail.png`
+triplanar layer at a soil scale (512 m tile, 4-256 m mottling) is the only thing
+between it and a flat fill. The luma sd barely moves (3.83 vs 3.58 at 40 m), which
+says the albedo darkening contributes little and the *detail normal* is what the eye
+reads.
+
+`--terrain-water GLINT [WAVE]` (d3b879bf) puts oceanShader.fs's look on the path
+Earth uses, per fragment, both defaulting to 0. The mask is a radius test on
+`bodyPos0` against `seaLevelRadius()`: a Flat sea sits exactly on the datum, and on
+Earth only **0.004% of the planet's land** lies within 2 m of it, so there are no
+coastal false positives and no vertex attribute grows.
+
+The glint nearly produced a false negative. On the whole existing sea corpus (sun
++39.5°, camera −3°) GLINT 0, 0.6 and 2.0 are **pixel-identical**: a flat sea mirrors
+a sun at elevation *e* only to a camera at −*e*. At the geometry where it must appear
+(sun +8.3°, camera −8.3°, azimuth 238.8° = the sun's bearing from the place):
+
+| variant | mean | sd | p99 | px > 150 | clipped |
+|---|---|---|---|---|---|
+| base | 7.8 | 2.10 | 9.2 | 0.000% | 0 |
+| wave 0.1 only | 10.5 | 2.92 | 13.7 | 0.000% | 0 |
+| glint 0.3 + wave | 11.4 | 8.93 | 64.5 | 0.000% | 0 |
+| glint 0.6 + wave | 13.2 | 17.12 | 118.2 | 0.219% | 0 |
+| glint 1.0 + wave | 15.6 | 28.18 | 187.9 | 1.597% | 0.001% |
+| glint 1.5 + wave | 21.4 | 43.07 | 255.0 | 3.541% | 1.693% |
+
+Usable band 0.3–1.0; 1.5 blows the sun path out. Waves alone are scale-independent:
+fine band ×1.30 at 40 m, ×2.04 at 400 m.
+
+**The rig lesson, and it generalises past water:** an appearance claim must name the
+star's elevation *and* the camera's elevation. `--sun-place` pins the first; the
+second decides whether the effect under test can exist in the frame at all. A pair
+that is pixel-identical is not always evidence that a dial does nothing — check what
+geometry the dial needs.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -971,6 +1026,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 | "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
+| "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the flat-sea path has no water carrier: `--terrain-water GLINT [WAVE]` (#1585). A glint claim must name sun elev AND camera elev, or it measures nothing |
 
 ## 6 · What this makes cheap that was expensive
 
