@@ -466,6 +466,7 @@ struct TerrainBody {
         ocean->shader->setUniform_vec3(OceanU::CamRel, glm::vec3(camera->GetPos() - center));
         ocean->shader->setUniform_vec3(OceanU::HazeColor, surface.atmosphere.color);
         ocean->shader->setUniform_vec4(OceanU::HazeParams, hazeParams(haze));
+        assertSeaLook(surface);
         ocean->shader->setUniform_vec2(OceanU::SeaParams,
             glm::vec2(surface.sea_glint, surface.sea_waves));
 
@@ -668,9 +669,10 @@ struct TerrainBody {
         shader->setUniform_vec1(TerrainU::DetailMix, terrain_detail_mix);
         // Only a Flat sea: a Mesh body already draws its own shell with these
         // effects, and layering both would double the water (#1585). Both read the
-        // body's authored pair, so one body's sea means one sea on either path.
+        // body's authored pair; each path still shapes its own glint lobe (#1594).
         const bool water = surface.has_sea && surface.ocean_mode == OceanMode::Flat
                          && (surface.sea_glint > 0.0f || surface.sea_waves > 0.0f);
+        assertSeaLook(surface);
         shader->setUniform_vec4(TerrainU::WaterParams, water
             ? glm::vec4((float)seaLevelRadius(), surface.sea_glint,
                         surface.sea_waves, 1.0f)

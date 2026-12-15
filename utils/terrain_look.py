@@ -22,7 +22,9 @@ because a shadowed foreground measures as dark as a body turned away.
 POSES come from the game's own height signal (--terrain-transect, whose cut
 planes are the constants in terrainaudit.cpp:40), so a pose is a place, stated as
 lon/lat/clear -- not a world coordinate that rots when the body spins or the
-seed changes.
+seed changes. A pose may also carry "flags": {name: value}, appended to that pose's
+command; a LIST value is one argv per element, which is how a two-value option
+(--terrain-water GLINT WAVE) or a bare switch (empty list, e.g. --no-ocean) gets in.
 
 DETERMINISM: two runs of one pose at 240 frames gave byte-identical PNGs
 --repeat 2 re-bills that, because a rig that cannot repeat a frame cannot

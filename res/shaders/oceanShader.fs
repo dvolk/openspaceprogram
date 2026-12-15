@@ -26,8 +26,8 @@ void main()
     vec3 sunDir = -lightDirection;               // towards the sun
 
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
-    // field is unit rms, so 0.035 is this path's authored slope and the body's
-    // sea_waves=1 asks for exactly that -- on either renderer.
+    // field is unit rms, so 0.035 is this path's authored swell slope and the body's
+    // sea_waves=1 asks for that same swell either way. The glint lobe stays per path.
     vec3 wn = mat3(Normal) * waveNormal(bodyPos0, time, length(fwidth(bodyPos0)));
     wn -= dot(wn, N) * N;
     N = normalize(N + wn * (0.035 * seaParams.y));

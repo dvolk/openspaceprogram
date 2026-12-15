@@ -288,7 +288,10 @@ calls `wheel::strutGround` (that law plus the lean projection) rather than resta
 ## 6 · The sea
 
 Authored per body in the system JSON: `has_sea` (body key), `surface.sea_level`,
-`surface.sea_color`, `surface.ocean` ("mesh" | "flat", default "mesh").
+`surface.sea_color`, `surface.sea_shelf_depth` (#1584), `surface.sea_glint` /
+`surface.sea_waves` (#1585, the shimmer: wave 1.0 = 0.035 m/m of slope, glint 1.0 =
+each path's own authored peak — they are NOT the same peak, #1594), `surface.ocean`
+("mesh" | "flat", default "mesh").
 `sea_level` present implies `has_sea`; `"ocean"` with no sea REFUSES (a
 renderer named with no sea does nothing). A sea on a banded world is REFUSED at
 load (#843): a giant has no surface to stand on. A datum standing at or above
@@ -300,9 +303,11 @@ the loader prints rather than refuses.
 `TerrainBody::BuildOcean`, built on demand in `Finish`. Land pokes through via
 the depth test. Drawn after opaque terrain, blended, depth-write OFF, face
 culling flipped when the camera is inside the shell. The shader
-(`oceanShader.fs`) does body-space sine wave normals (faded out between 20 and
-80 km so they don't moire from orbit), Fresnel, a tight sun glint, and alpha
-0.82..0.98.
+(`oceanShader.fs`) does body-space sine wave normals from `common/water.glsl` — three
+bands (swell ~153-294 m, chop ~34-37 m, ripple ~4.6-5.5 m), each faded across its own
+`length(fwidth(bodyPos0))` window, i.e. metres of surface per pixel, opening at half its
+wavelength where it would alias (#1590) — plus Fresnel, a tight sun glint, and alpha
+0.82..0.98. Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 Known problems (#1494): the shell disappears when the camera is near it, and on
 Earth (huge radius, coarse sphere) terrain pokes through. An analytic

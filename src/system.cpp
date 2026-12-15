@@ -1016,10 +1016,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            " with no sea does nothing -- they move"
                                            " water's shading (#1585)");
             }
-            if(terrain_water_glint >= 0.0f) { s.sea_glint = terrain_water_glint; }
-            if(terrain_water_wave >= 0.0f) { s.sea_waves = terrain_water_wave; }
-            if(terrain_water_glint >= 0.0f || terrain_water_wave >= 0.0f) {
-                sea_look_bodies++;
+            if(s.has_sea) {
+                if(terrain_water_glint >= 0.0f) { s.sea_glint = terrain_water_glint; }
+                if(terrain_water_wave >= 0.0f) { s.sea_waves = terrain_water_wave; }
+                if(terrain_water_glint >= 0.0f
+                   || terrain_water_wave >= 0.0f) { sea_look_bodies++; }
             }
             /* #1509: presence is the mode switch (surface overlook vs the globe
                turntable). Pose pieces are optional; scene.cpp fills absent ones

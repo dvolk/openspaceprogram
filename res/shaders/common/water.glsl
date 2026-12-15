@@ -12,17 +12,15 @@ vec3 waveField(vec3 p, float t) {
     return vec3(w1 + w3 * 0.5, w2 * 0.7, w2 + w1 * 0.5) * 1.157;
 }
 
-// The swell has nothing shorter than 203 m, so a camera tens of metres up sees a
-// sheet, not a sea. These are ~48 m and ~42 m, and their |vec3| rms is 1.0 too, so
-// one gain still means one slope.
+// A band is a product of two sinusoids, so its spectrum sits on the DIAGONAL
+// wavevector: sqrt(0.031^2+0.027^2) is 153 m, not the 203 m its axis constants
+// read as. Shortest swell ~153 m, chop ~34-37 m, ripple ~4.6-5.5 m, |vec3| rms 1.
 vec3 waveChop(vec3 p, float t) {
     float c1 = sin(p.x * 0.13 + t * 2.3) * cos(p.z * 0.11 - t * 1.7);
     float c2 = sin(p.z * 0.15 + t * 1.9) * cos(p.y * 0.12 + t * 2.1);
     return vec3(c1, c2, c1 + c2);
 }
 
-// Even the chop stops at 42 m, which at eye level over the bow is still a sheet:
-// ~6-9 m ripple, half the chop's slope again, same unit rms.
 vec3 waveRipple(vec3 p, float t) {
     float r1 = sin(p.x * 0.9 + t * 4.1) * cos(p.z * 0.7 - t * 3.3);
     float r2 = sin(p.z * 1.1 + t * 3.7) * cos(p.y * 0.8 + t * 4.5);
@@ -30,10 +28,14 @@ vec3 waveRipple(vec3 p, float t) {
 }
 
 // One entry point so the paths cannot disagree. px is metres of surface per pixel,
-// length(fwidth(bodyPos0)): a band aliases once a pixel covers half of it. Slope
-// halves at each shorter band, so a close camera gets up to 1.15x the dial total.
+// length(fwidth(bodyPos0)); each window opens at half that band's diagonal wavelength
+// -- the pixel where it would alias -- and closes near 2x. Slope halves per band.
 vec3 waveNormal(vec3 p, float t, float px) {
-    return waveField(p, t) * (1.0 - smoothstep(100.0, 300.0, px))
-         + waveChop(p, t) * (1.0 - smoothstep(21.0, 60.0, px)) * 0.5
-         + waveRipple(p, t) * (1.0 - smoothstep(3.0, 8.0, px)) * 0.25;
+    if(px > 300.0) { return vec3(0.0); }   // orbit: a pixel spans the whole swell
+    vec3 n = waveField(p, t) * (1.0 - smoothstep(76.0, 300.0, px));
+    float fChop = 1.0 - smoothstep(17.0, 60.0, px);
+    if(fChop > 0.0) { n += waveChop(p, t) * (fChop * 0.5); }
+    float fRipple = 1.0 - smoothstep(2.3, 8.0, px);
+    if(fRipple > 0.0) { n += waveRipple(p, t) * (fRipple * 0.25); }
+    return n;
 }

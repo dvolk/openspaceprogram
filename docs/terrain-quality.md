@@ -1163,10 +1163,11 @@ says the albedo darkening contributes little and the *detail normal* is what the
 reads.
 
 `--terrain-water GLINT [WAVE]` (d3b879bf) puts oceanShader.fs's look on the path
-Earth uses, per fragment, both defaulting to 0. The mask is a radius test on
-`bodyPos0` against `seaLevelRadius()`: a Flat sea sits exactly on the datum. The
-wave law itself is now shared — `res/shaders/common/water.glsl`, included by the
-shell and the flat path alike — because two copies of three sines drift.
+Earth uses, per fragment, both then defaulting to 0 — an authored pair now, see
+below. The mask is a radius test on `bodyPos0` against `seaLevelRadius()`: a Flat
+sea sits exactly on the datum. The wave law itself is now shared —
+`res/shaders/common/water.glsl`, included by the shell and the flat path alike —
+because two copies of three sines drift.
 
 The mask's cost was first priced off the wrong quantity. The map says 0.004% of
 Earth's land sits within 2 m of the datum, but the mask runs on the **rendered**
@@ -1239,21 +1240,27 @@ there glint 1.0 moves a pixel by 232 of 255 — clipping — while 0.3 peaks at 
 fine band still ×1.66. A corpus that does not aim at the bearing reports every glint
 value as 1.000.
 
-`waveField` alone stops at 203 m, so a camera tens of metres up had nothing shorter
-than a long slow undulation. `waveChop` (~42-48 m, half the swell's slope) and
-`waveRipple` (~6-9 m, half the chop's) fill it, each fading on its own
-`length(fwidth(bodyPos0))` window (100-300 m, 21-60 m, 3-8 m), so a band vanishes
-before a pixel can average it. All three are unit-rms, so the dial is still the slope;
-a close camera, where all three are live, gets up to 1.15× the asked slope in total.
+`waveField` alone stops at 153 m — a band is a product of two sinusoids, so its
+spectrum sits on the **diagonal** wavevector, and `sqrt(0.031²+0.027²)` gives 153 m,
+not the 203 m its axis constants read as. Either way a camera tens of metres up has
+nothing shorter than a long slow undulation. `waveChop` (~34-37 m, half the swell's
+slope) and `waveRipple` (~4.6-5.5 m, half the chop's) fill it. Each band fades on its
+own `length(fwidth(bodyPos0))` window that **opens at half its diagonal wavelength** —
+the pixel where it would alias — and closes near 2×: 76-300 m, 17-60 m, 2.3-8 m. That
+anchoring is the fix for the windows #1590 first shipped (100/21/3), which each started
+~1.3-1.5× past their own Nyquist and so let a little aliased texture through; re-run
+after tightening, the fine band at 400 m fell ×1.98 → ×1.91. All three are unit-rms, so
+the dial is still the slope; a close camera, where all three are live, gets up to
+1.15× the asked slope in total (`sqrt(1+0.25+0.0625)`, not 1.75).
 
 Shipped look against the previous shipped look, mid-Pacific, camera −3 deg, dial at
 the authored 0.3/1.0, `utils/terrain_look.py`:
 
 | camera | fine | mid | coarse | ground luma | ground share |
 |---|---|---|---|---|---|
-| 2 m | ×1.15 | ×1.07 | ×1.01 | 18.1 → 17.8 | 54.3 → 54.3 |
-| 40 m | ×1.28 | ×1.23 | ×1.03 | 19.8 → 19.6 | 53.6 → 53.6 |
-| 400 m | ×1.98 | ×1.80 | ×1.02 | 26.9 → 26.9 | 46.4 → 46.3 |
+| 2 m | ×1.14 | ×1.07 | ×1.01 | 18.1 → 17.8 | 54.3 → 54.3 |
+| 40 m | ×1.28 | ×1.22 | ×1.03 | 19.8 → 19.6 | 53.6 → 53.6 |
+| 400 m | ×1.91 | ×1.80 | ×1.02 | 26.9 → 26.9 | 46.4 → 46.3 |
 
 More texture at every altitude, brightness and framing unmoved — which is the shape
 the #1590 unit bug made impossible to reach, since every earlier attempt to raise the
@@ -1265,6 +1272,25 @@ wave bands live it still takes the fine band to ×0.42 at 2 m and ×0.54 at 40 m
 because 6 m is coarser than a 0.25 m dirt texel. See `#1593` for what a close sea
 needs instead. And with the dial shipping, the mask's 2 m band is no longer a debug
 cost: `#1592`.
+
+**Two things the shared pair does NOT unify.** The glint: the shell multiplies its
+`pow(dot(N,H), 512)` lobe by 3.0, the flat path its `pow(dot(Nd,Hs), 256)` by 1.0, so
+`sea_glint = 1` is ~3× brighter and about twice as wide on the shell — and Earth's 0.3
+was measured on the flat path. The waves agree at 1.0; the glint is a per-path number
+until someone picks one lobe (`#1594`). And the shell's look moved with these bands —
+Kerbin authors neither key, so it keeps 0.035/3.0 but gained chop and ripple — while
+**no rig here can frame the shell at all**: at every Kerbin ocean pose the rig can find,
+`--no-ocean` leaves the frame pixel-identical (0.00% of pixels), and case 149 only reads
+the atlas fact that a shell was built. So the mesh-sea path's appearance is unverified,
+now and in principle (`#1595`).
+
+**Where the wave phase itself runs out of precision.** `bodyPos0` is float32 absolute
+body metres, so on Earth its ULP is 0.5 m: `waveRipple`'s `k = 1.1` quantizes its phase
+at ~0.55 m, ~8 steps per 4.6 m wavelength — fine at the 2.3-8 m window, one body-radius
+of scale from being an artifact. `waterTime` is `(float)time`, and at t ≈ 8.4e6 s (97
+days of sim, routine with `--time-accel`) its ULP is 1 s, which is 4.5 rad of ripple
+phase: the sea stops flowing and teleports. Both predate this change; the bands make
+them load-bearing (`#1596`).
 
 ### The ground goes black before the sky does (dusk, #1589)
 

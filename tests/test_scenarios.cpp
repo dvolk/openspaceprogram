@@ -2019,6 +2019,53 @@ static void check_body_claims() {
     expect_refuses("glint_needs_a_sea", bpatched("Mun", [](nlohmann::json &bv) {
                        bv["surface"]["sea_glint"] = 1.0;
                    }), "with no sea does nothing");
+    /* And the positive control, same shape as the shelf block above: the pair has to
+       land on the body (it is read straight into a shader uniform), and the CLI dial
+       has to win over the authored value -- in that order, or a typo'd file survives. */
+    {
+        const std::string ok = "tmp/test_scenarios_sealook_ok.json";
+        {
+            std::ofstream o(ok);
+            o << bpatched("Kerbin", [](nlohmann::json &bv) {
+                    bv["surface"]["ocean"] = "flat";
+                    bv["surface"]["sea_glint"] = 0.25;
+                    bv["surface"]["sea_waves"] = 2.0;
+                });
+        }
+        try {
+            const System sys = load_system(ok.c_str(), nullptr, nullptr);
+            TerrainBody *kerbin = nullptr;
+            for(TerrainBody *b : sys.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; break; }
+            }
+            if(kerbin == nullptr || kerbin->surface.sea_glint != 0.25f
+               || kerbin->surface.sea_waves != 2.0f) {
+                printf("  sea_look_authored: loaded, but the pair did not land on"
+                       " the body\n");
+                g_failures++;
+            }
+        } catch(const std::exception &e) {
+            printf("  sea_look_authored: refused legal data: %s\n", e.what());
+            g_failures++;
+        }
+        terrain_water_glint = 4.0f;   // --terrain-water GLINT, as main.cpp would set it
+        try {
+            const System sys = load_system(ok.c_str(), nullptr, nullptr);
+            TerrainBody *kerbin = nullptr;
+            for(TerrainBody *b : sys.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; break; }
+            }
+            if(kerbin == nullptr || kerbin->surface.sea_glint != 4.0f) {
+                printf("  sea_look_cli_override: the dial did not replace the"
+                       " authored value\n");
+                g_failures++;
+            }
+        } catch(const std::exception &e) {
+            printf("  sea_look_cli_override: refused legal data: %s\n", e.what());
+            g_failures++;
+        }
+        terrain_water_glint = -1.0f;  // later loads answer for themselves (#1585)
+    }
     expect_refuses("atmo_color_string", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["atmosphere"]["color"] = {0.4, 0.6, "0.8"};
                    }), "surface.atmosphere.color channel 2");

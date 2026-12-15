@@ -776,6 +776,14 @@ inline float terrain_water_glint = -1.0f;
 inline float terrain_water_wave = -1.0f;
 inline int sea_look_bodies = 0;   // seas the --terrain-water dial actually landed on
 
+/* The pair is range-checked once at load; it leaves C++ only into a shader, where
+   an out-of-range value is a blown specular lobe or a normal that is mostly wave.
+   Assert at the handoff, since pixels are a slow place to discover it. */
+inline void assertSeaLook(const Surface &s) {
+    assert(s.sea_glint >= 0.0f && s.sea_glint <= 10.0f
+           && s.sea_waves >= 0.0f && s.sea_waves <= 10.0f);
+}
+
 /* How many bodies each dial above actually landed on. The load summary says so: a
    dial that changes nothing reads as a broken idea, not as a dial that found
    nothing to act on. */

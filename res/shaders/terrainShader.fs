@@ -18,10 +18,10 @@ uniform vec2 skyParams;    // skylight gain, twilight depth below horizon (dot u
 uniform float detailMix;   // --terrain-texture: scales both carriers at once; 0 takes
                            // the ground texture out of the frame, so a pair can price
                            // how much of the ground read is texture rather than shape
-uniform vec4 waterParams;  // --terrain-water: x sea-level radius [m], y glint gain,
-                           // z wave strength, w on/off. A Flat sea is terrain painted
-                           // one colour, while only Mesh bodies reach oceanShader.fs
-                           // (#1585); these carry that look onto the path Earth uses.
+uniform vec4 waterParams;  // surface.sea_glint / sea_waves, --terrain-water overriding:
+                           // x sea-level radius [m], y glint gain, z wave slope, w on.
+                           // A Flat sea is terrain painted one colour; only Mesh bodies
+                           // reach oceanShader.fs, so this is how Earth's sea shimmers.
 uniform float waterTime;
 
 #include "common/haze.glsl"

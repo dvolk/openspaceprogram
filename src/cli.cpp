@@ -1606,7 +1606,8 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " sun as one blaze. Both live in the body's JSON, for either"
                    " renderer; an absent WAVE keeps the authored one, a 0 turns"
                    " that half off.")
-        ->expected(1, 2);
+        ->expected(1, 2)
+        ->check(CLI::Range(0.0, 10.0));   // same cap as the JSON key (#1585)
 
     app.add_option("--terrain-relief-site", args.terrain_relief_site,
                    "Debug: radius [m] around every authored world_buildings entry"
