@@ -1256,6 +1256,8 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
     const float jitter_scale =
         std::min(t.radius / 16.0f, std::pow(2.0f, fade - 2.0f));
     auto height_at = [&](const glm::vec3 &d) {
+        // The field's query takes a float direction: <=0.4 m of lateral displacement
+        // on Earth. Left float, since TerrVert::dir is float whatever the sample does.
         return terrainHeightFade(d, t, fade);
     };
 
@@ -1328,14 +1330,13 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const glm::dvec3 d_edge = terrainSpherePointD(p1, p2, p3, p4,
                                                           (si - off) * (double)frac,
                                                           (sj - off) * (double)frac);
-            const float h_edge = (float)height_at((glm::vec3)d_edge);
+            const double h_edge = height_at((glm::vec3)d_edge);
             // Outward edge tangent: one cell past the boundary, radial removed.
             const glm::dvec3 d_out = terrainSpherePointD(p1, p2, p3, p4, u, v);
             glm::dvec3 tang = d_out - d_edge;
             tang -= d_edge * glm::dot(tang, d_edge);
             tang = glm::normalize(tang);
-            const float one_cell = (float)(patch_w * (double)h_edge
-                                           / (double)(size - 1));
+            const float one_cell = (float)(patch_w * h_edge / (double)(size - 1));
             const float flare = one_cell;   // patch-proportional length
             const float drop = flare;       // 45° wall
             const glm::vec3 pos = anchored(d_edge, h_edge)
