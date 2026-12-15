@@ -1131,13 +1131,30 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             s.relief_site_margin = (float)numLeaf(sv, "relief_site_margin",
                                                   body->name, "surface",
                                                   s.relief_site_margin);
+            if(s.relief_site_margin < 0.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.relief_site_margin\" must be"
+                                           " 0 (no exemption) or a radius in metres");
+            }
+            /* A margin past half the body is not an exemption, it is the world.
+               The dial clamps to this; an authored value is refused by it. */
+            const float site_cap = std::min(100000.0f, 0.5f * body->radius);
             if(terrain_relief_site_margin >= 0.0f) {
                 /* The dial rides the near-field band, which only a mapped body has
                    (#1579); a system-wide dial lands nowhere if none does. */
                 if(s.heightmap) { relief_site_bodies++; }
-                s.relief_site_margin = s.heightmap ? terrain_relief_site_margin : 0.0f;
+                s.relief_site_margin = s.heightmap
+                                     ? std::min(terrain_relief_site_margin, site_cap)
+                                     : 0.0f;
             }
             if(s.relief_site_margin > 0.0f) {
+                if(s.relief_site_margin > site_cap) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.relief_site_margin\""
+                                               " above 100 km, or half the body's"
+                                               " radius, masks the world, not the"
+                                               " sites");
+                }
                 if(!s.heightmap) {
                     throw std::runtime_error("system: '" + body->name
                                              + "': \"surface.relief_site_margin\""
@@ -1145,20 +1162,17 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                " near-field band that only a mapped"
                                                " body has (#1579, #1581)");
                 }
-                if(s.relief_site_margin > 100000.0f) {
-                    throw std::runtime_error("system: '" + body->name
-                                             + "': \"surface.relief_site_margin\""
-                                               " above 100 km masks the world, not"
-                                               " the sites");
-                }
+
                 for(const WorldBuilding &wb : sys.world_buildings) {
                     // `air` anchors on air_lat/air_lon and drifts with the wind:
                     // wb.dir() there reads lat 0 lon 0, a disc in the open sea.
                     if(wb.body != body->name || wb.orbital || wb.air) { continue; }
                     // The flat core is the deck itself plus an apron; the ramp to
                     // full relief runs out to relief_site_margin (#1579).
-                    const float core = std::min((float)wb.length_m * 0.5f + 300.0f,
-                                                0.9f * s.relief_site_margin);
+                    const float core = std::min((float)wb.length_m * 0.5f
+                                                    + kSiteCoreApronM,
+                                                kSiteCoreMarginFrac
+                                                    * s.relief_site_margin);
                     s.relief_sites.push_back(ReliefSite{glm::vec3(wb.dir()), core});
                 }
                 if(s.relief_sites.empty()) {

@@ -332,6 +332,11 @@ struct ReliefSite {
     float core;      // [m] ground held flat to here
 };
 
+/* How the loader sizes a core: an apron past the deck's own half-length, then a
+   clamp short of relief_site_margin so the ramp has somewhere to ramp (#1579). */
+constexpr float kSiteCoreApronM = 300.0f;
+constexpr float kSiteCoreMarginFrac = 0.9f;
+
 struct Surface {
     float amplitude = 2500.0f;   // [m] tallest relief above the base radius
     int octaves = 9;             // noise octaves: continents 0..5, mountains 2..N-1
@@ -663,7 +668,10 @@ inline float terrainSiteMask(const glm::vec3& p, const Surface &s, double radius
         const float chord2 = glm::dot(d, d);
         if (chord2 >= outer * outer) { continue; }
         const float core = q.core / rr;
-        if (core >= outer) { return 0.0f; }   // core authored past the margin
+        // The loader clamps core to kSiteCoreMarginFrac x margin, so this is a
+        // guard for that invariant, not a path; per-site zero, not global.
+        assert(core <= outer);
+        if (core >= outer) { m = 0.0f; break; }
         const float u = std::clamp((std::sqrt(chord2) - core) / (outer - core),
                                    0.0f, 1.0f);
         const float sm = u * u * (3.0f - 2.0f * u);

@@ -706,6 +706,32 @@ int main() {
               "collider law: an over-asked dial clamps to the cap, not to no ground");
     }
 
+    // 11f. The authored-site exemption on its own (#1579): it is the only thing
+    //      between a near-field band and a runway, and until now nothing pinned
+    //      its shape -- the survey is the only caller, and it never runs here.
+    {
+        const double R = 600.0e3;
+        Surface s;
+        s.relief_site_margin = 3000.0f;
+        const glm::vec3 q(1.0f, 0.0f, 0.0f);        // the site's deck direction
+        s.relief_sites.push_back(ReliefSite{q, 800.0f});
+        check(terrainSiteMask(glm::vec3(0.0f, 1.0f, 0.0f), s, R) == 1.0f,
+              "site mask: past the margin the relief stands full");
+        check(terrainSiteMask(q, s, R) == 0.0f,
+              "site mask: inside the core the ground stays flat");
+        // Halfway up the ramp by CHORD, which is what terrainSiteMask measures; a
+        // rotation angle would need the 2*sin(theta/2) conversion it skips.
+        const double outer = s.relief_site_margin / R, core = 800.0 / R;
+        const double want = core + 0.5 * (outer - core);
+        const double th = 2.0 * std::asin(want / 2.0);
+        const glm::vec3 mid((float)std::cos(th), (float)std::sin(th), 0.0f);
+        const float m = terrainSiteMask(mid, s, R);
+        check(m > 0.49f && m < 0.51f, "site mask: the ramp reads half at its middle");
+        s.relief_sites.clear();
+        check(terrainSiteMask(q, s, R) == 1.0f,
+              "site mask: a margin with no sites exempts nothing");
+    }
+
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
     //     carries the body's spin, so subtracting only its translation measures
     //     distance to a phantom camera rotated away by the spin (up to 2*|p|).
