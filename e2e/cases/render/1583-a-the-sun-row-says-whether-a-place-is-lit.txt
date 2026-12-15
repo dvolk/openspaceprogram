@@ -1,0 +1,28 @@
+# A NIGHT SHOT MEASURES NOTHING, AND LUMA CANNOT SAY SO (#1583).
+# The appearance rig judged "is this pose lit" from mean frame luma. On one ocean pose a
+# night frame whose sky still glowed averaged 37.6, above the rig's 18 floor, while its
+# ground averaged 2.6; the same test then believed a black frame was a result. --sun-place
+# answers from the frames the sim holds instead: elev is asin(dot(local up, to sun)), so
+# its SIGN is the whole question, and subsolar= names the meridian that is at noon.
+# MUTATION, measured on this binary: feed skyAtPlace the CLI's degrees rather than the
+# radians equirect.h wants (the bug this bed was written for). The row then reads
+# elev=+1.20 subsolar=+0.28,-0.40 for a place the frame shows black, and both CHECKs
+# below go red. Dropping --sun-place reddens the EXPECT.
+# TOLERANCE: 0.05 deg on numbers printed at 0.01, which absorbs libm ordering and is
+# still 40 deg short of what the mutation above produces. The pose's hour is pinned
+# (--start-time, --time-accel 0) so the sim clock never moves under the row.
+# Blind spots: elev is the GEOMETRIC horizon -- a hill shadows a frame this calls day,
+# and the hull's own shadow test lives in --sky-dim-log's lit= at the ship, not here. It
+# witnesses one body at one place; a body with no star is a dash in both columns.
+NAME the-sun-row-says-whether-a-place-is-lit
+CLAIM --sun-place prints the star's elevation over the place a shot is taken at, so a terrain pose can be marked night instead of guessed from pixel luma.
+KIND harness
+ARGS --system res/systems/solar_system.json
+ARGS --startship racer,res/ships/racer.json,Earth,pad --free-cam-llh 250 25 40 --free-cam-look 90 -3
+ARGS --start-time 39600 --time-accel 0 --sim-steps 120 --terrain-log --sun-place 250 25
+EXPECT [sun]
+FORBID error:
+CHECK last(sun)["body"] == "Earth"
+CHECK abs(last(sun)["elev"] + 40.86) < 0.05
+CHECK abs(last(sun)["subsolar"][0] - 15.88) < 0.05
+LIMIT 120

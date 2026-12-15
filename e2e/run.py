@@ -580,6 +580,13 @@ SKYDIM_RE = rowRE(
     r"\[skydim\]\s+t=([\d.]+)s\s+sun_off=([-\d.]+)\s+limb=([-\d.]+)\s+"
     r"in_view=([-\d.]+)\s+lit=([-\d.]+)\s+fade=([-\d.]+)\s+gain=([-\d.]+)"
 )
+# --sun-place (#1583): the star's elevation over one named place, sign kept -- a negative
+# reading says the pose is night, which pixel luma gets wrong both ways. A body with no
+# star dashes both columns rather than answering 0, which would read as a sunrise.
+SUN_RE = rowRE(
+    r"\[sun\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+place=([-+\d.]+),([-+\d.]+)\s+"
+    r"elev=([-+\d.]+|-)\s+deg\s+subsolar=([-+\d.]+,[-+\d.]+|-)"
+)
 # --leg-log (#1158): one row per suspension element -- a gear wheel or a leg footpad -- and
 # where its own DRAWN contact face sits relative to the ground. gap= is that distance ("air"
 # when the contact ray misses), comp= the compression the ride height comes from, travel= the
@@ -1126,6 +1133,7 @@ ROW_PARSERS = [
     ("bedpad", BEDPAD_RE, "out"),
     # Whole run, not the post-load slice: a fade question spans the load it is asking about.
     ("skydim", SKYDIM_RE, "out"),
+    ("sun", SUN_RE, "out"),
     # Also the whole run: --ground-line prints at boot and the process exits there.
     ("gline", GLINE_RE, "out"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
@@ -2705,6 +2713,18 @@ def parse_gline(out):
     return rows
 
 
+def parse_sun(out):
+    rows = []
+    num = lambda x: None if x == "-" else float(x)
+    for m in SUN_RE.finditer(out):
+        (t, body, lon, lat, elev, subsolar) = m.groups()
+        rows.append({"t": float(t), "body": body, "lon": float(lon),
+                     "lat": float(lat), "elev": num(elev),
+                     "subsolar": None if subsolar == "-"
+                     else [float(x) for x in subsolar.split(",")]})
+    return rows
+
+
 def parse_skydim(out):
     rows = []
     for m in SKYDIM_RE.finditer(out):
@@ -3891,6 +3911,7 @@ def run_case(case):
     # stands on that same pad.
     bedpad = parse_scoped(out, parse_bedpad)
     skydim = parse_scoped(out, parse_skydim)
+    sun = parse_scoped(out, parse_sun)
     gline = parse_scoped(out, parse_gline)
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
@@ -3951,7 +3972,7 @@ def run_case(case):
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "pad": padshadow,
-        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "gline": gline, "leglog": leglog, "grndlog": grndlog,
+        "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "sun": sun, "gline": gline, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "fleet": fleet,
         "maprail": maprail,
@@ -5351,6 +5372,10 @@ def self_test():
         ("SKYDIM_RE", SKYDIM_RE, '[skydim] t=5.0s sun_off=12.4 limb=-2.1 in_view=1.00 '
          'lit=1.00 fade=0.87 gain=0.335',
          [("fade=0.87", "fade=nan"), (" gain=0.335", ""), ("in_view=1.00 ", "")]),
+        ("SUN_RE", SUN_RE, '[sun] t=39600.0s body="Earth" place=+250.00000,+25.00000 '
+         'elev=-40.86 deg subsolar=+15.88,-23.03',
+         [("elev=-40.86", "elev=nan"), (" subsolar=+15.88,-23.03", ""),
+          ("place=+250.00000,+25.00000 ", "")]),
         ("GLINE_RE", GLINE_RE, '[gline] d=  +34.00 ana=+161.000 ray=+161.103'
          ' over_ground= +0.103 wheel=+161.103 tilt= 30.0',
          [("ray=+161.103", "ray=abc"), (" wheel=+161.103", ""),

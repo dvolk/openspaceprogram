@@ -14,7 +14,10 @@ was reading -- which is a result, not a broken rig.
 WHAT THE BED IS BLIND TO: it pins the sim (--time-accel 0, fixed frames), so it
 cannot see anything time-dependent -- collider arrival, async build cost, the
 sun moving. It frames a still landscape, so it is blind to motion artefacts
-(popping during a flight) and to anything off-axis.
+(popping during a flight) and to anything off-axis. A pose on the night side
+scores as a perfect no-op, so `run` reads the engine's [sun] elevation for the
+place and advances the clock until the star is up: pixels cannot make that call,
+because a shadowed foreground measures as dark as a body turned away.
 
 POSES come from the game's own height signal (--terrain-transect, whose cut
 planes are the constants in terrainaudit.cpp:40), so a pose is a place, stated as
@@ -74,6 +77,21 @@ def collect(data_dir, name):
 
 
 NUM_RE = re.compile(r'([a-z_]+)=(-?[0-9.]+(?:e-?[0-9]+)?)')
+SUN_RE = re.compile(r'\[sun\] .*?elev=([-+]?\d*\.?\d+|-) deg')
+
+
+def sun_elev(log):
+    """[deg] The star's elevation over the pose, from the game's [sun] row: the
+    only honest "is this place lit". Whole-frame luma is not -- measured on one
+    ocean pose, a night frame whose sky still glowed ran a mean of 37.6, above
+    the --min-lit floor, with a ground that measured 2.6. None if the row is
+    absent, so the luma fallback keeps an older build working."""
+    last = None
+    for line in log.splitlines():
+        m = SUN_RE.search(line)
+        if m:
+            last = m.group(1)
+    return None if last is None or last == '-' else float(last)
 
 
 def tree_state(log):
@@ -108,6 +126,7 @@ def pose_args(p, width, height, frames, shot_ms, system=''):
          '--start-time', str(p.get('time', 0)),
          '--free-cam-llh', str(p['lon']), str(p['lat']), str(p['clear']),
          '--free-cam-look', str(p.get('az', 0)), str(p.get('el', -4.0)),
+         '--sun-place', str(p['lon']), str(p['lat']),
          '--time-accel', '0', '--sim-steps', str(frames), '--terrain-log',
          '--sim-press', f'{int(shot_ms * 0.3)},0,TAB',
          '--sim-press', f'{shot_ms},0,F12']
@@ -159,6 +178,19 @@ def bands(img):
     return [e[0] - e[1], e[1] - e[2], e[2]]
 
 
+def ground_mask(rgb):
+    r, g, b = rgb[..., 0].astype(np.int32), rgb[..., 1].astype(np.int32), rgb[..., 2].astype(np.int32)
+    return (b <= r + 20) | (b < 90)
+
+
+def ground_frac(rgb):
+    """Sky is bright and blue-dominant; ground and sea are not. A shot with no
+    ground in frame is a FAILED shot, not an appearance result -- the coarse
+    --terrain-px variants do exactly that, and the rms would read as a big
+    improvement while the ground simply left the frustum."""
+    return float(ground_mask(rgb).mean())
+
+
 def ground_frac(rgb):
     """Sky is bright and blue-dominant; ground and sea are not. A shot with no
     ground in frame is a FAILED shot, not an appearance result -- the coarse
@@ -166,6 +198,16 @@ def ground_frac(rgb):
     improvement while the ground simply left the frustum."""
     r, g, b = rgb[..., 0].astype(np.int32), rgb[..., 1].astype(np.int32), rgb[..., 2].astype(np.int32)
     return float(((b <= r + 20) | (b < 90)).mean())
+
+
+def ground_luma(rgb, lum):
+    """Mean luma over the pixels the sky test calls ground. Reported, never
+    judged: at night the dark sky counts as ground, so this says more about the
+    sky than the terrain. Whether a place is lit comes from the engine's
+    --sun-place row, not from pixels."""
+    r, g, b = rgb[..., 0].astype(np.int32), rgb[..., 1].astype(np.int32), rgb[..., 2].astype(np.int32)
+    m = (b <= r + 20) | (b < 90)
+    return float(lum[m].mean()) if m.any() else 0.0
 
 
 def horizon_row(rgb):
@@ -190,6 +232,7 @@ def metrics(a, b):
                 rms=float(np.sqrt((d * d).mean())),
                 maxd=float(np.abs(d).max()),
                 gnd_a=ground_frac(ra), gnd_b=ground_frac(rb),
+                lum_a=ground_luma(ra, ia), lum_b=ground_luma(rb, ib),
                 hzr_a=horizon_row(ra), hzr_b=horizon_row(rb),
                 fine_a=ga[0], fine_b=gb[0],
                 mid_a=ga[1], mid_b=gb[1],
@@ -208,6 +251,7 @@ def cmd_diff(a, b):
     print(f"{a}\n{b}")
     print(f"  pixels changed  {m['px']:6.2f}%   rms luma {m['rms']:7.3f}   "
           f"max {m['maxd']:6.1f}")
+    print(f"  ground luma     {m['lum_a']:7.2f} -> {m['lum_b']:7.2f}")
     for tag, k in (('fine', 'fine'), ('mid', 'mid'), ('coarse', 'coarse')):
         print(f"  grad {tag:6s}  {m[k + '_a']:8.3f} -> {m[k + '_b']:8.3f}   "
               f"({(m[k + '_b'] - m[k + '_a']) / max(m[k + '_a'], 1e-9) * 100:+7.1f}%)")
@@ -290,7 +334,8 @@ def cmd_table(ns):
     which image scale moved. Nothing here says better -- see the header."""
     poses = json.load(open(ns.poses))
     hdr = f"{'pose':8s} {'vs':9s} {'px%':>6s} {'rms':>6s} {'maxd':>5s} " \
-          f"{'gnd% base->var':>17s} {'hzr base->var':>14s} " \
+          f"{'gnd% base->var':>17s} {'luma base->var':>14s} " \
+          f"{'hzr base->var':>14s} " \
           f"{'fine':>6s} {'mid':>6s} {'coarse':>6s}"
     print(hdr)
     print('-' * len(hdr))
@@ -313,11 +358,14 @@ def cmd_table(ns):
             print(f"{p['name']:8s} {v:9s} {m['px']:6.2f} {m['rms']:6.3f} "
                   f"{m['maxd']:5.0f} "
                   f"{m['gnd_a'] * 100:7.1f} -> {m['gnd_b'] * 100:6.1f}  "
+                  f"{m['lum_a']:6.1f} -> {m['lum_b']:6.1f}  "
                   f"{fmt(m['hzr_a']):>6s} -> {fmt(m['hzr_b']):<6s} "
                   f"{m['fine_b'] / m['fine_a']:6.3f} {m['mid_b'] / m['mid_a']:6.3f} "
                   f"{m['coarse_b'] / m['coarse_a']:6.3f}{flag}")
-    print("gnd% = share of frame that is not sky; hzr = horizon row as a fraction "
-          "of frame height. A NO GROUND row is a failed shot: its rms means nothing.")
+    print("gnd% = share of frame that is not sky; luma = mean luma of those "
+          "pixels (a fall in it can be the sky, not the ground); hzr = horizon "
+          "row as a fraction of frame height. A NO GROUND row is a failed shot: "
+          "its rms means nothing.")
     print("grad columns are variant/base ratios of BAND-PASSED |grad|: the energy "
           "after 0, 2 and 8 px blur, differenced. fine = detail sharper than ~4 "
           "screen px (the texture's scale), mid = 4-16 px, coarse = broader shape. "
@@ -357,7 +405,12 @@ def main():
                         'then shows what the tree had reached, not what it can be')
     r.add_argument('--min-lit', type=float, default=18.0,
                    help='mean luma under which the pose is assumed to be on the '
-                        'night side; the clock advances a quarter day and retries')
+                        'night side; only used if the build prints no [sun] row')
+    r.add_argument('--min-sun', type=float, default=3.0,
+                   help='star elevation [deg] over the pose below which the clock '
+                        'advances a quarter day and retries. 3, not 0: a rising '
+                        'sun still rakes the relief, and elev is the geometric '
+                        'horizon, so 0 lets a hill finish the job')
 
     d = sub.add_parser('diff')
     d.add_argument('a')
@@ -410,6 +463,7 @@ def main():
                                      if 'freecam' in l or 'error' in l.lower()][:6]))
                     break
             bright = luma(png).mean() if png else 0.0
+            elev = sun_elev(log)
             line = [l for l in log.splitlines() if 'freecam' in l]
             tree = tree_state(log)
             warn = ''
@@ -429,11 +483,16 @@ def main():
                 warn = (f"  TREE STALLED at a near pose deepest="
                         f"{int(tree['deepest'])}/{int(tree['max_depth'])} (#1573)")
             deep = '-' if tree is None else f"{int(tree['deepest'])}"
-            print(f"{name}: t={p['time']} lit {bright:5.1f} deepest {deep}"
+            sun = f"{elev:+6.1f} deg" if elev is not None else f"{bright:6.1f} lum"
+            print(f"{name}: t={p['time']} sun {sun} deepest {deep}"
                   + (f"  [{line[0].split('] ', 1)[1]}]" if line else '') + warn)
-            if bright >= ns.min_lit or png is None:
+            lit = elev >= ns.min_sun if elev is not None else bright >= ns.min_lit
+            if lit or png is None:
                 break
             p['time'] += int(p.get('day', 21600)) // 4   # a quarter of THAT day
+        else:
+            print(f"{name}: STILL DARK after 4 quarter-day steps at t={p['time']} "
+                  f"-- this pose measures nothing")
     # Keep the lit clock: the next variant of this pose must shoot the same hour.
     with open(ns.poses, 'w') as f:
         json.dump(poses, f, indent=1)

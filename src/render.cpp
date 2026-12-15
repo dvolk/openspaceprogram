@@ -14,6 +14,7 @@
 #include "constants.h"  // kNodeAnRgb/kNodeDnRgb (the plane overlay's node ticks)
 #include "gimbal.h"     // gimbalRot (the plume swings with the gimballed thrust)
 #include "hsi.h"        // approach(): the strip figures the HSI card and gate ladder share (#1243)
+#include "insolation.h"  // starFromBody/skyAtPlace: --sun-place asks the sky, not the pixels
 #include "mesh.h"
 #include "orbit.h"
 #include "part.h"
@@ -466,6 +467,35 @@ static double groundFrameWeight(Game &g, Vehicle *ship) {
 
 /* State half of the 3D pass. The terrain LOD owns the ground's Bullet collision
    bodies, so skipping it changes collision outcomes, not just pixels (#24). */
+/* [sun] for --sun-place: the star's elevation over a named place, from the frames the
+   sim holds. Dash both columns for a body with no star rather than print 0, which
+   reads as sunrise -- a different answer from "there is no sun here". */
+static void logSunPlace(Game &g, TerrainBody *planet)
+{
+    StarFromBody sv;
+    if(g.sun != nullptr && g.sun->frame != nullptr && planet->frame != nullptr
+       && planet->frame->getRotFrame() != nullptr) {
+        sv = starFromBody(planet->frame->root_pos, g.sun->frame->root_pos,
+                          planet->frame->getRotFrame()->root_orient);
+    }
+    const double lon = g.args.sun_place[0], lat = g.args.sun_place[1];
+    // The CLI speaks degrees, equirect.h speaks radians: passing one as the other
+    // answers a different place (250 deg became 284 deg, and 25 deg of latitude
+    // became -8), and the row still looks plausible.
+    const SkyAtZenith sk = skyAtPlace(sv, glm::radians(lon), glm::radians(lat));
+    char elev[16], subsolar[24];
+    if(sk.valid) { snprintf(elev, sizeof elev, "%+.2f", glm::degrees(sk.elev_rad)); }
+    else { snprintf(subsolar, sizeof subsolar, "-"); snprintf(elev, sizeof elev, "-"); }
+    if(sv.valid) {
+        double ss_lon = 0.0, ss_lat = 0.0;   // radians, from equirectLonLat
+        subsolarLonLat(sv, ss_lon, ss_lat);
+        snprintf(subsolar, sizeof subsolar, "%+.2f,%+.2f",
+                 glm::degrees(ss_lon), glm::degrees(ss_lat));
+    }
+    std::printf("[sun] t=%.1fs body=\"%s\" place=%+.5f,%+.5f elev=%s deg subsolar=%s\n",
+                g.time, planet->name.c_str(), lon, lat, elev, subsolar);
+}
+
 void refreshWorld(Game &g) {
     Vehicle *ship = g.ship;
     // Render frame: the ship's frame, or the home body's when there is no ship.
@@ -667,9 +697,11 @@ void refreshWorld(Game &g) {
            Under --sim-steps the tree REQUESTS the same patches but the
            workers' hand-back timing is machine-dependent, so counts are not pinn-able
            (#475) -- unless --terrain-sync built them inline. */
-        if((g.args.terrain_log || g.args.terrain_mesh) && planet == localBody
-           && planet->ready) {
+        if((g.args.terrain_log || g.args.terrain_mesh || !g.args.sun_place.empty())
+           && planet == localBody && planet->ready) {
             const Uint32 now_ms = g.logClockMs();
+            // One gate for these three rows: they get read together, and a second
+            // logDue on the same gate in the same frame answers false.
             if(g.logDue(kGateTerrain, now_ms, g.orbit_log_interval_ms)) {
                 const TerrainLodStats s =
                     planet->lodStats(planet->CameraInBodyFrame(camera));
@@ -682,6 +714,9 @@ void refreshWorld(Game &g) {
                            s.deep_off, s.cam_r);
                 }
                 if(g.args.terrain_mesh) { logTerrainMesh(planet, g.time, s.cam_r, s.deep_off); }
+                /* elev is the GEOMETRIC horizon, so a hill can still shadow a frame
+                   this calls day; --sky-dim-log's lit= is the hull's own shadow ray. */
+                if(!g.args.sun_place.empty()) { logSunPlace(g, planet); }
                 fflush(stdout);
             }
         }

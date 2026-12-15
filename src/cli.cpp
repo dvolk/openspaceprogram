@@ -1106,6 +1106,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "body. Pair it with --terrain-sync so the tree is the sim's, not "
                  "the frame rate's; --terrain-log adds the counts");
 
+    app.add_option("--sun-place", args.sun_place,
+                   "Print the star's elevation [deg] over LON LAT (the local "
+                   "body) on the --orbit-interval cadence: [sun] with the "
+                   "subsolar point beside it. A landscape shot whose elevation "
+                   "is negative is a night shot -- pixels cannot say that, "
+                   "because a shadowed foreground measures as dark as a body "
+                   "turned away from its star");
+
     app.add_flag("--tq-log", args.tq_log,
                  "Print the spurious-torque probe once per tick: the hull "
                  "origin's COM lag (|dcom|), the net force (|F|), the "
@@ -2193,6 +2201,19 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
        && (args.free_cam_llh[1] < -90.0 || args.free_cam_llh[1] > 90.0)) {
         printf("error: --free-cam-llh latitude must be in [-90, 90]; got %+.5f\n",
                args.free_cam_llh[1]);
+        *exit_code = 1;
+        return false;
+    }
+    if(!args.sun_place.empty() && args.sun_place.size() != 2) {
+        printf("error: --sun-place wants LON LAT, two numbers; got %zu\n",
+               args.sun_place.size());
+        *exit_code = 1;
+        return false;
+    }
+    if(!args.sun_place.empty()
+       && (args.sun_place[1] < -90.0 || args.sun_place[1] > 90.0)) {
+        printf("error: --sun-place latitude must be in [-90, 90]; got %+.5f\n",
+               args.sun_place[1]);
         *exit_code = 1;
         return false;
     }

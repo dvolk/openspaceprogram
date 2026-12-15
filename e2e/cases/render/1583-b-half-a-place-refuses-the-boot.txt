@@ -1,0 +1,14 @@
+# HALF A PLACE IS NOT A PLACE (#1583).
+# --sun-place takes LON LAT and hands them to a convention that wants radians. A latitude
+# that never arrives would leave the row reading the longitude as a latitude, which is a
+# number in the right shape and wrong by whatever the pose's latitude happens to be --
+# the same silent-degradation the arity check exists for, one column over.
+# MUTATION: drop the size check and CLI11 accepts one token, so the boot prints a row
+# instead of refusing and the EXIT line reddens. The latitude bound ([-90, 90]) is a
+# second door on the same argument; --sun-place 315 95 refuses there.
+NAME half-a-place-refuses-the-boot
+CLAIM --sun-place wants both numbers of a place; a bare longitude is refused at the door rather than half-answer
+KIND harness
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad --timeout 3 --sun-place 315
+EXIT 1
+EXPECT error: --sun-place wants LON LAT, two numbers; got 1
