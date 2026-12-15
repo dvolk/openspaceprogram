@@ -400,14 +400,45 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
     }
 }
 
+/* Distance [m] to the nearest point of this patch's FOOTPRINT (#1573). The
+   centroid read the 693 km face under a 400 m camera as 507 km away, so the
+   first subdivision tracked viewport height rather than the camera being near. */
+static double footprintDist(const GeoPatch *p, const glm::dvec3 &cam_bf) {
+    const double r_cam = glm::length(cam_bf);
+    if(r_cam <= 0.0) { return 0.0; }
+    const glm::dvec3 u = cam_bf / r_cam;
+    const glm::dvec3 vs[4] = {(glm::dvec3)p->v0, (glm::dvec3)p->v1,
+                              (glm::dvec3)p->v2, (glm::dvec3)p->v3};
+    bool nadir_inside = true;
+    for(int i = 0; i < 4; i++) {
+        const glm::dvec3 n = glm::cross(vs[i], vs[(i + 1) & 3]);
+        if(glm::dot((glm::dvec3)p->centroid, n) * glm::dot(u, n) < 0.0) {
+            nadir_inside = false;
+            break;
+        }
+    }
+    if(nadir_inside) {   // the camera is over this patch: the gap is straight up
+        return std::max(1.0, std::fabs(r_cam - p->centroid_height));
+    }
+    double best = -1.0;
+    // Corners sit at the patch's mean surface radius: relief is noise against a
+    // chord, and 4 height samples per patch per frame are not affordable.
+    for(int i = 0; i < 4; i++) {
+        const glm::dvec3 a = p->centroid_height * vs[i];
+        const glm::dvec3 ab = p->centroid_height * (vs[(i + 1) & 3] - vs[i]);
+        const double t = glm::clamp(glm::dot(cam_bf - a, ab) / glm::dot(ab, ab),
+                                    0.0, 1.0);
+        const double d = glm::length(cam_bf - (a + t * ab));
+        if(best < 0.0 || d < best) { best = d; }
+    }
+    return best;
+}
+
 void GeoPatch::Update(const glm::dvec3 &cam_bf, double px_per_rad,
                       int max_patch_px, JobRunner &jobs, bool sync) {
-    // Distance to this patch's OWN surface point.
-    const glm::dvec3 centroid_pos = centroid_height * (glm::dvec3)centroid;
-    const double dist = glm::length(cam_bf - centroid_pos);
-
-    // The budget is in REAL px so it follows FOV, zoom and window size (see
-    // lodPxPerRad for why the aspect cancels out).
+    // Nearest point of the footprint: see footprintDist (#1573). The budget is
+    // in REAL px so it follows FOV, zoom and window size (lodPxPerRad).
+    const double dist = footprintDist(this, cam_bf);
     const double px_width = lodPxWidth(width_m, dist, px_per_rad);
 
     if(depth < body->max_depth and px_width > (double)max_patch_px and

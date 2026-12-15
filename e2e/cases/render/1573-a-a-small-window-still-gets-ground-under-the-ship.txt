@@ -1,0 +1,20 @@
+NAME terrain-lod-small-window
+CLAIM A small window still gets depth-12 ground under the ship, not a 6-patch planet.
+KIND invariant
+# What reddens this: measuring a patch's CENTROID slant range again. The root face under
+# a 400 m ship is 507 km from its centroid, so at shipped px/fov the px ask stayed under
+# 512 until the VIEWPORT cleared ~432 px -- scale-free, so every body did it.
+ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 640 --height 360
+ARGS --terrain-px 512 --timeout 12 --terrain-log --orbit-interval 2
+EXPECT [terrain]
+FORBID error:
+CHECK len(terrain) > 3
+CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 12
+CHECK last(terrain)["collision"] > 0
+CHECK last(terrain)["deep_off"] < 1000.0
+# 100, not the measured 186: the old law read 14 patches here, and a pinned count would
+# fight every future patch-size change without saying anything about depth.
+CHECK last(terrain)["patches"] > 100
+LIMIT 60
+# Blind to: a pose with no ship in it (see 1572-a for the free camera), and anything that
+# moves -- the window's height is what this bed is about, not the camera's history.

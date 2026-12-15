@@ -33,9 +33,10 @@ The rig's determinism recipe, because a rig that cannot repeat a frame cannot
 attribute a change to the mesh: `--time-accel 0` (clock and sun pinned) +
 `--sim-steps N` (the shot is frame-clocked, so budget F12 from `N/60` ms) +
 `--terrain-sync` (the tree is a function of camera history, not of worker
-timing). Those three gave byte-identical PNGs across runs. Keep the window
-taller than ~432 px: under that the LOD never subdivides the face under the
-camera at all (#1573), and every pose becomes the same 6-patch planet.
+timing). Those three gave byte-identical PNGs across runs. Any window works:
+until #1573 was fixed the LOD measured a patch's centroid, so a pose below
+~432 px of viewport height never subdivided the face under the camera and every
+short-window pose was the same 6-patch planet.
 
 `leaves=` and `verts_md=` in an audit row are closed forms (`6·4^(md-1)` and
 that times 49²), not a count the quadtree kept — they ignore skirts, which make
@@ -442,9 +443,37 @@ texture. The horizon stops being a ruler. `micro 45` gives 37-53% / rms 1.3-1.6.
 Two ceilings sit in front of any Earth fix, and neither is the generator: the
 mesh's md-12 cell is **79.8 m** while the px law asks depth **22 at 10 m AGL**
 (19 at 100 m, 13 at 5 km) — #1568 bites an order of magnitude harder on a big
-body than on Kerbin — and #1573 decides whether the column drills at all. The
+body than on Kerbin — and #1573 decided whether the column drilled at all. The
 term is implemented and dialable but **unauthored** (default 0, and 10 Earth
 beds quote ground numbers that would have to be re-pinned in the same commit).
+
+**The LOD asked how far a patch's CENTRE was, not how near its ground is (#1573).**
+`GeoPatch::Update` measured camera→centroid slant range, which for the root face
+under a 400 m camera is 507 km, not 400 m. Subdivision began when
+`0.5*H/tan(fov/2) * (width_m / dist_centroid) > terrain_px`, so with shipped
+defaults (fov 60°, px 512) on Kerbin's 693 km root face it needed **H > 432 px**
+— scale-free, so every body, and the reason a 480x270 bed saw `deepest=2`.
+Measured at the pad with the ship camera (patches / deepest / colliders):
+
+```
+480x270     10 / 2 / 0      →    154 / 12 / 8
+800x450     14 / 3 / 0      →    202 / 12 / 16
+1920x1080   454 / 12 / 40   →    754 / 12 / 84
+```
+
+The fix measures the nearest point of the patch's FOOTPRINT (`footprintDist`:
+nadir inside the quad → altitude above that patch; otherwise the distance to the
+corner segments, all on the patch's mean surface radius). The tree now builds
+what the px law asks, which makes `--terrain-px` the honest size dial (px 640 →
+558/48, px 768 → 450/36 at 1080p). Cost, as wall time of a 400-frame
+`--terrain-sync` run: 3.31/3.32 s before, 4.79/4.92 s after — about +45%, and it
+is the cost of the tree that was always supposed to be there, not of the maths.
+Pixels barely move where the tree had already drilled (`skim` 0.18% / rms 0.10,
+`coast` 0.17% / rms 0.14); the short poses move a lot (`peak` 18.7% / rms 1.77
+at deepest 9→10, `high` 34.3% / rms 2.21 at 7→8). Two blind spots: a
+`--timeout` probe cannot see this at all (osp paces to real time, so 10 s reads
+10.4 s either way), and the rig is frame-clocked, so it prices neither the async
+build nor the collider churn implied by 40→84 colliders (#1355 owns that).
 
 ## 5 · From symptom to code path
 
@@ -462,7 +491,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "shimmer/fighting at grazing angles" | `--terrain-log`, `--terrain-sync` | skirt/LOD crack | docs/terrain.md §4, not this doc |
 | "ground flat near a landing site" | audit `hm_oversample` and `cell_m` | oversample ≫1 | heightmap path: `system.cpp` load, `terrainRelief`'s heightmap branch |
 | "a mapped world has no shape at eye scale" | pilot rows at the altitude in play, against `q` and `texel_m` | field rms lands at or under `q` | the band between the texel pitch and `q` does not exist: `--terrain-micro` (#1574). Then check the mesh can draw it at all — Earth's md-12 cell is 79.8 m against a depth-22 ask at 10 m (#1568) |
-| "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | the LOD measures the patch's *centroid* distance (#1573): at shipped px/fov the face under a camera only subdivides once viewport height clears ~432 px |
+| "the ground is a smooth ball, everywhere, at any altitude" | `--terrain-log` at the player's own window height | `deepest` 1-2 and `collision=0` while `cam_r` sits on the surface | that WAS the centroid-distance law (#1573, now `footprintDist`); if it still reads so, it is the ask itself — check `--terrain-px` against the window, and `--terrain-depth` against the body's radius |
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 
 ## 6 · What this makes cheap that was expensive

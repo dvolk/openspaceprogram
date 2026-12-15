@@ -7,9 +7,8 @@ KIND invariant
 # LOD followed the camera. --terrain-sync because an appearance pose needs a
 # converged tree: on the job worker the first seconds of a fresh camera show
 # holes in the ground, which is #1570 seen as a rendering artefact.
-# The window is NOT free: at shipped px/fov the LOD only subdivides the face
-# under a camera once viewport height clears ~432 px (#1573), so a shorter bed
-# would score a 6-patch planet and call it the pose's fault.
+# The window is pinned because the LOD's budget is in REAL px (lodPxPerRad): a shorter
+# window asks a shallower tree, so `deepest == 12` is a claim about this window too.
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 800 --height 450
 ARGS --free-cam-llh 315.0 24.2121 400 --free-cam-look 90 -12
 ARGS --timeout 6 --terrain-sync --terrain-log --orbit-interval 2

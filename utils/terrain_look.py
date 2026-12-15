@@ -265,6 +265,12 @@ def cmd_sites(ns):
     return 0
 
 
+def shot_name(p, variant):
+    """Two corpora can both hold a pose called 'skim'. Without the body in the
+    filename, one table row silently scores against the other body's frame."""
+    return f"{p['body']}_{p['name']}_{variant}"
+
+
 def cmd_table(ns):
     """One row per (pose, variant): how far the frame moved from --base, and
     which image scale moved. Nothing here says better -- see the header."""
@@ -275,12 +281,12 @@ def cmd_table(ns):
     print(hdr)
     print('-' * len(hdr))
     for p in poses:
-        a = os.path.join(OUT, f"{p['name']}_{ns.base}.png")
+        a = os.path.join(OUT, shot_name(p, ns.base) + '.png')
         if not os.path.isfile(a):
             print(f"{p['name']:8s} no base shot {a}")
             continue
         for v in ns.vs:
-            b = os.path.join(OUT, f"{p['name']}_{v}.png")
+            b = os.path.join(OUT, shot_name(p, v) + '.png')
             if not os.path.isfile(b):
                 print(f"{p['name']:8s} {v:9s} MISSING {b}")
                 continue
@@ -364,8 +370,8 @@ def main():
         p['time'] = int(p.get('time', 0))
         for _ in range(4):
             for rep in range(ns.repeat):
-                name = (f"{p['name']}_{ns.variant}"
-                        + ('_rep%d' % rep if ns.repeat > 1 else ''))
+                name = shot_name(p, ns.variant) + (
+                    '_rep%d' % rep if ns.repeat > 1 else '')
                 clear_shots(data)
                 a = pose_args(p, ns.width, ns.height, ns.frames, ns.shot_ms,
                               ns.system)
@@ -392,14 +398,19 @@ def main():
             warn = ''
             # deep_off is the nearest deepest leaf's CENTROID, so a healthy pose
             # still reads a whole patch width there (4.9 km on Earth at md 12).
-            # The stall signature is a shallow tree or no collider anywhere.
-            if tree is not None and (tree['deepest'] < tree['max_depth']
-                                     or tree['collision'] == 0):
-                warn = (f"  TREE STALLED deepest={int(tree['deepest'])}/"
+            if tree is not None and tree['collision'] == 0:
+                # True at ANY altitude: a patch only gets a Bullet body at md, and
+                # the px ask can stop below md (#1355). Fine for a still frame,
+                # load-bearing for anything that lands.
+                warn = (f"  NO COLLIDER deepest={int(tree['deepest'])}/"
                         f"{int(tree['max_depth'])} patches="
-                        f"{int(tree['patches'])} collision="
-                        f"{int(tree['collision'])} deep_off="
-                        f"{tree['deep_off']:.0f} m (#1573)")
+                        f"{int(tree['patches'])} (#1355)")
+            elif tree is not None and p['clear'] < 100 \
+                    and tree['deepest'] < tree['max_depth']:
+                # A pose metres over the ground that did not reach md is the
+                # #1573 signature: the frame is a coarse ball, not the ground.
+                warn = (f"  TREE STALLED at a near pose deepest="
+                        f"{int(tree['deepest'])}/{int(tree['max_depth'])} (#1573)")
             deep = '-' if tree is None else f"{int(tree['deepest'])}"
             print(f"{name}: t={p['time']} lit {bright:5.1f} deepest {deep}"
                   + (f"  [{line[0].split('] ', 1)[1]}]" if line else '') + warn)
