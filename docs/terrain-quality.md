@@ -503,6 +503,26 @@ term is a per-vertex noise evaluation, the same count as the existing octaves.
 Whether it looks *better* is still an eye call — `micro` is unauthored (default 0) and
 authoring it re-pins 10 Earth beds. Shots: `tmp/appear/Earth_*_q12b/_q12m/_q16b/_q16m.png`.
 
+**What each amplitude buys, per cap** (`micro AMP 8 0.6` swept, band rms [m] field→drawn,
+`tmp/quantum/sweep.py`):
+
+| cap | amp | cell | 100 m..1 km field→drawn | 1..10 km field→drawn | added noise |
+|---|---|---|---|---|---|
+| 12 | 0 | 79.8 m | 0.12 → 0.10 (0.83) | 0.18 → 0.18 (1.04) | 0.000 |
+| 12 | 40 | 79.8 m | 0.60 → 0.57 (0.94) | 1.41 → 1.42 (1.01) | 0.000 |
+| 12 | 120 | 79.8 m | 1.92 → 1.82 (0.95) | 4.46 → 4.49 (1.01) | 0.000 |
+| 12 | 200 | 79.8 m | 3.25 → 3.08 (0.95) | 7.52 → 7.57 (1.01) | 0.000 |
+| 16 | 120 | 5.0 m | 1.96 → 1.96 (1.00) | 1.97 → 1.98 (1.01) | 0.000 |
+
+- The shipped cap already carries 94-95% of the 100 m..1 km band, so authoring `micro`
+  is NOT gated on #1568 for that band. The cap only decides how far below the cell's
+  Nyquist the term reaches: 160 m at cap 12, 10 m at cap 16.
+- `added noise` is 0.000 at every cap and amplitude — the bake's fade cuts the micro
+  octaves a cell cannot hold, so it never stores jitter (test_terrain 7c keeps that
+  alive). The per-sample variation that grows with amplitude at cap 12 (0.15 → 0.76 m)
+  is the GROUND's own variation at an 80 m pitch, which is why `mesh_noise()` bills
+  against the field decimated to the mesh pitch rather than the 10 m field step.
+
 **The LOD asked how far a patch's CENTRE was, not how near its ground is (#1573).**
 
 `GeoPatch::Update` measured camera→centroid slant range, which for the root face
