@@ -1350,7 +1350,7 @@ void paintWorld(Game &g) {
     const bool haze = g.draw_haze && !g.args.no_haze;
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
-            planet->Draw(camera, sun, rf, !g.args.no_skirt, haze);
+            planet->Draw(camera, sun, rf, !g.args.no_skirt, haze, g.time);
         }
     }
 

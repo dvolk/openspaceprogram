@@ -349,6 +349,9 @@ struct GameArgs {
     // Debug: depth [m] over which a Flat sea lightens toward the shore (#1584).
     // -1 = as authored, which is off.
     float terrain_sea_shelf = -1.0f;
+    // Debug: GLINT [WAVE] -- the water look (glint + wave normals) on the
+    // flat-sea path, which is the one Earth uses (#1585).
+    std::vector<double> terrain_water;
     // Debug: LON LAT whose star elevation --sun-place prints. A night pose and a
     // shadowed foreground measure the same in pixels; only the frames know.
     std::vector<double> sun_place;

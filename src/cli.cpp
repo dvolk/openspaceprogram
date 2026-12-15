@@ -1587,6 +1587,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " spawning and orbits cannot see it. 0 = as authored (off)")
         ->check(CLI::Range(0.0, 50000.0));
 
+    app.add_option("--terrain-water", args.terrain_water,
+                   "Debug: GLINT [WAVE] -- put the water look on the FLAT-sea"
+                   " path, which is the one Earth uses (#1585). GLINT is the"
+                   " sun's specular lobe, WAVE the normal perturbation it needs"
+                   " to break up: with WAVE at 0 a geometrically flat sea mirrors"
+                   " the whole sun as one blaze. Both default to 0, which is how"
+                   " the game ships. The Mesh-sea bodies already get this from"
+                   " oceanShader.fs, so this never doubles up on them.")
+        ->expected(1, 2);
+
     app.add_option("--terrain-relief-site", args.terrain_relief_site,
                    "Debug: radius [m] around every authored world_buildings entry"
                    " inside which a mapped body's near-field band vanishes (#1579)."

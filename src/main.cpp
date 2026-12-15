@@ -623,6 +623,21 @@ int main(int argc, char **argv)
     if(args.terrain_sea_shelf >= 0.0f) {
         terrain_sea_shelf_depth = args.terrain_sea_shelf;
     }
+    /* A NaN GLINT reaches the shader as a NaN multiplier, and every water pixel
+       reads NaN: the same trap --terrain-rough had, and the same finite gate. */
+    if(!args.terrain_water.empty()) {
+        for(const double v : args.terrain_water) {
+            if(!std::isfinite(v) || v < 0.0) {
+                printf("error: --terrain-water wants finite, non-negative GLINT"
+                       " [WAVE] numbers\n");
+                return 1;
+            }
+        }
+        terrain_water_glint = (float)args.terrain_water[0];
+        if(args.terrain_water.size() > 1) {
+            terrain_water_wave = (float)args.terrain_water[1];
+        }
+    }
     /* CLI11's Range passes NaN, and every `>= 0` test above reads NaN as "unset",
        so a NaN dial would vanish rather than poison the height -- but the operator
        would never learn their number was dropped (#1579). */

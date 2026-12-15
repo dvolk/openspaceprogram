@@ -33,6 +33,12 @@ class btRigidBody;
 // screenshot pair prices how much of the ground read is texture vs shape.
 inline float terrain_detail_mix = 1.0f;
 
+/* --terrain-water (#1585): the water look from oceanShader.fs on the FLAT-sea path,
+   which is the one Earth uses. GLINT is the sun's lobe, WAVE the normals it needs
+   to break up. 0 = off, as shipped. */
+inline float terrain_water_glint = 0.0f;
+inline float terrain_water_wave = 0.0f;
+
 struct TerrainBody;
 class Vehicle;
 struct Body;
@@ -643,7 +649,7 @@ struct TerrainBody {
     /* Opaque terrain: one walk per pass, so the skirt pass redoes the cull and
        the per-leaf double MVP compose. skirt=false (--no-skirt A/B) prices it. */
     void Draw(const Camera* camera, TerrainBody *sun, Frame *renderFrame,
-              bool skirt = true, bool haze = true) {
+              bool skirt = true, bool haze = true, double time = 0.0) {
         if(!ready) return;
         sunlightVec = glm::vec3(SunlightDir(this, sun, renderFrame));
 
@@ -657,6 +663,15 @@ struct TerrainBody {
         shader->setUniform_vec4(TerrainU::HazeParams, hazeParams(haze));
         shader->setUniform_vec2(TerrainU::SkyParams, skyParams());
         shader->setUniform_vec1(TerrainU::DetailMix, terrain_detail_mix);
+        // Only a Flat sea: a Mesh body already draws its own shell with these
+        // effects, and layering both would double the water (#1585).
+        const bool water = surface.has_sea && surface.ocean_mode == OceanMode::Flat
+                         && (terrain_water_glint > 0.0f || terrain_water_wave > 0.0f);
+        shader->setUniform_vec4(TerrainU::WaterParams, water
+            ? glm::vec4((float)seaLevelRadius(), terrain_water_glint,
+                        terrain_water_wave, 1.0f)
+            : glm::vec4(0.0f));
+        shader->setUniform_vec1(TerrainU::WaterTime, (float)time);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);
