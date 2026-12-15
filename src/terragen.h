@@ -599,6 +599,11 @@ inline float terrain_micro_amplitude = -1.0f;
 inline int terrain_micro_octaves = 0;
 inline float terrain_micro_persistence = -1.0f;
 
+/* --terrain-residual: price another surface.detail_amplitude before it is authored.
+   This is the LONG end of a mapped body's field, where a 2 km deck cannot feel the
+   difference; #1575 priced the short end. <0 = not given. */
+inline float terrain_residual_amplitude = -1.0f;
+
 // Signed relief [m] relative to the base radius at unit direction p (before the
 // sea-floor clamp). Heightmap body: authored metres + a fine residual, no fold.
 inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,

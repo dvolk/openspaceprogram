@@ -610,6 +610,9 @@ int main(int argc, char **argv)
             terrain_micro_persistence = (float)args.terrain_micro[2];
         }
     }
+    if(args.terrain_residual >= 0.0f) {
+        terrain_residual_amplitude = args.terrain_residual;
+    }
     /* The two dials are validated with the SAVE side's verdict rather than a second
        opinion: CLI11's Range lets NaN through, and a NaN dial is not cosmetic --
        rcsPlan's gate cannot see it, and one save round trip quietly restores FULL

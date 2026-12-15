@@ -332,6 +332,9 @@ struct GameArgs {
     // Debug: AMP[,OCTAVES[,PERSISTENCE]] authoring a mapped body's near-field
     // relief at load, so the band its heightmap texels cannot carry is an A/B.
     std::vector<double> terrain_micro;
+    // Debug: metres for surface.detail_amplitude, the long end of the field.
+    // -1 = whatever the system authored.
+    float terrain_residual = -1.0f;
     // Build those patches inline instead of on the job worker (--terrain-sync),
     // so the ground's collision hull lands on the same tick every run.
     bool terrain_sync = false;

@@ -1101,6 +1101,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             s.detail_amplitude = numLeaf(sv, "detail_amplitude", body->name, "surface",
                                          s.detail_amplitude);
+            if(terrain_residual_amplitude >= 0.0f
+               && s.detail_amplitude != terrain_residual_amplitude) {
+                s.detail_amplitude = terrain_residual_amplitude;
+                printf("[terrain] %s: residual amplitude set to +%.0f m"
+                       " (--terrain-residual)\n", body->name.c_str(),
+                       s.detail_amplitude);
+            }
             s.micro_amplitude = (float)numLeaf(sv, "micro_amplitude", body->name,
                                                "surface", s.micro_amplitude);
             s.micro_octaves = (int)numLeaf(sv, "micro_octaves", body->name, "surface",

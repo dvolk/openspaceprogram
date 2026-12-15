@@ -1527,6 +1527,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "what it applied")
         ->expected(1, 3);
 
+    app.add_option("--terrain-residual", args.terrain_residual,
+                   "Debug: metres for surface.detail_amplitude on every body -- the"
+                   " residual the generator walks ABOVE its heightmap texels, i.e. the"
+                   " long end of the field. Cheap on the siting rule where"
+                   " --terrain-micro is not: after the best-fit grade a deck of length"
+                   " L keeps only ~(L/lambda)^3 of a bump, so wavelengths of tens of km"
+                   " barely move a 2 km runway (-1 = as authored)")
+        ->check(CLI::Range(-1.0, 4000.0));
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "

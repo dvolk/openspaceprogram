@@ -1463,6 +1463,17 @@ static bool parseSurveyArgs(int argc, char **argv) {
             terrain_micro_persistence = (float)v[2];
             continue;
         }
+        if(a == "--residual") {
+            // The long end of the same field: what surface.detail_amplitude is
+            // on this body, replaced -- so a wavelength choice can be priced
+            // against the strip rule rather than argued from a picture.
+            const std::vector<double> v = takeNums(argc, argv, i, 1);
+            if((int)v.size() < 1 || v[0] < 0.0 || v[0] > 4000.0) {
+                return false;
+            }
+            terrain_residual_amplitude = (float)v[0];
+            continue;
+        }
         const int want = a == "--size" ? 2 : a == "--near" ? 3 : 1;
         if(a != "--size" && a != "--near" && a != "--budget"
            && a != "--limit" && a != "--grade" && a != "--az-step"
@@ -1524,7 +1535,8 @@ int main(int argc, char **argv) {
             printf("usage: %s [--survey BODY [--size LEN,WID] "
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
                    "[--budget M] [--grade M] [--az-step DEG] [--grid DEG] "
-                   "[--jobs N] [--limit N] [--authored] [--micro AMP,NOCT,PERS]]\n",
+                   "[--jobs N] [--limit N] [--authored] [--micro AMP,NOCT,PERS]"
+                   " [--residual AMP]]\n",
                    argv[0]);
             return 1;
         }
