@@ -37,9 +37,11 @@ CHECK all(s["sit"] == "landed" for s in surf)
 CHECK all(abs(s["lat"] - 29.3117) < 0.01 for s in surf)
 CHECK all(abs(s["lon"] - 258.3428) < 0.01 for s in surf)
 # The ride over the deck's own plane, not the altimeter: alt_agl with this site's authored
-# 1.81 m subtracted. alt_asl 13.72 m is where that plane stands above Kerbin's sea at the
-# spawn, which is what keeps this strip dry (its lowest ground is 9.7 m ASL).
-CHECK all(2.55 < s["alt_agl"] - 1.81 < 2.65 for s in surf)
+# 1.81 m subtracted, which measured 2.5578 once #1567 widened the height query -- that left
+# this band 7.8 mm from its floor, so it is re-centred on the measurement, not widened (#1591).
+# alt_asl 13.72 m is where that plane stands above Kerbin's sea at the spawn, which is what
+# keeps this strip dry (its lowest ground is 9.7 m ASL).
+CHECK all(2.51 < s["alt_agl"] - 1.81 < 2.61 for s in surf)
 CHECK all(13.45 < s["alt_asl"] < 13.95 for s in surf)
 CHECK all(3.9 < s["pitch"] < 4.3 for s in surf)
 CHECK all(abs(s["roll"]) < 1.5 for s in surf)
