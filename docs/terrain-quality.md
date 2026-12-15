@@ -1034,6 +1034,39 @@ second decides whether the effect under test can exist in the frame at all. A pa
 that is pixel-identical is not always evidence that a dial does nothing — check what
 geometry the dial needs.
 
+### The ground goes black before the sky does (dusk, #1589)
+
+One flat site on Earth (lon 70.40 / lat 44.10, 30 m AGL, looking at the horizon),
+swept across sunrise with the rig at `--min-sun -40 --min-lit 0`. Ground luma is the
+lower band; the gain columns are `--terrain-skylight`:
+
+| sun elev | sky above horizon | ground, the law | ground 0.2 | ground 0.5 |
+|---|---|---|---|---|
+| −7.8° | 45.5 | **0.00** | 0.00 | 0.00 |
+| −4.5° | 53.1 | **0.00** | 0.00 | 1.00 |
+| −3.0° | 57.8 | 0.93 | 1.01 | 3.01 |
+| +0.1° | 88.6 | 2.20 | 3.67 | 7.28 |
+| +4.5° | 186.7 | 10.00 | 12.89 | 21.61 |
+| +9.8° | 216.9 | 20.10 | 24.43 | 38.72 |
+
+Two facts, and the second is the one that bites. Once the star is down, skylight is
+the ground's only light, and Earth's gain is `0.35*(1-exp(-tau))` = **0.094**, so
+with `diffuse` at zero the surface sits at a few tenths of a percent. And below about
+**−4.5° that is under 1/255**: the ground is exactly `#000000` with sd 0, every
+feature quantized away, leaving a black plane under a bright blue dome with a hard
+line between them. That is the "ground renders black" frame, and it is not a missing
+draw — the terrain is there, it just has nothing to show.
+
+The dial prices a fix and argues against itself: at gain 0.5 the dusk ground reads
+3.0 at −3°, but the day ground goes 20.1 → 38.7 and ground/sky at +9.8° goes 9.3% →
+17.9%. Buying dusk with daylight is the wrong trade, which points at **camera
+exposure** rather than the light budget: the dome and the ground sit ~150:1 apart at
+−3° and an 8-bit sink cannot carry that at either end.
+
+The rig is blind to this band by default. `--min-sun 3` and `--min-lit 40` reject
+every pose in it, so no appearance measurement this project has taken has looked at
+dusk at all.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
@@ -1057,6 +1090,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 | "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
 | "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the flat-sea path has no water carrier: `--terrain-water GLINT [WAVE]` (#1585). A glint claim must name sun elev AND camera elev, or it measures nothing |
+| "the ground renders black while the sky is still blue" | the rig across sunrise at `--min-sun -40 --min-lit 0`: sky luma vs the lower band | ground reads **0.00 with sd 0** while the dome reads 30-60 | not the shader and not a missing draw: skylight gain 0.094 falls under 1/255 once the star is down. `--terrain-skylight` prices a gain (0.5 buys −3° and doubles day); the lever is camera exposure, not the light budget (#1589) |
 
 ## 6 · What this makes cheap that was expensive
 

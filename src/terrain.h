@@ -33,6 +33,11 @@ class btRigidBody;
 // screenshot pair prices how much of the ground read is texture vs shape.
 inline float terrain_detail_mix = 1.0f;
 
+/* --terrain-skylight: the #1498 gain, which is 0.35*(1-exp(-tau)) and lands at 0.094
+   on Earth. Below the horizon that IS the ground's only light, so this dial prices
+   how much a dusk look costs. <0 = the law, 0 = no skylight at all. */
+inline float terrain_skylight_gain = -1.0f;
+
 struct TerrainBody;
 class Vehicle;
 struct Body;
@@ -636,7 +641,9 @@ struct TerrainBody {
         const AtmosphereParams &a = surface.atmosphere;
         if(!a.physical()) { return glm::vec2(0.0f); }
         const double tau = a.sea_level_density * kHazeExtinction * hazeScaleHeight();
-        return glm::vec2((float)(kSkyIrradiance * (1.0 - std::exp(-tau))),
+        const float law = (float)(kSkyIrradiance * (1.0 - std::exp(-tau)));
+        return glm::vec2(terrain_skylight_gain >= 0.0f ? terrain_skylight_gain
+                                                       : law,
                          (float)(0.05 + 0.25 * std::min(tau, 1.0)));
     }
 

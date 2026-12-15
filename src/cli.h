@@ -333,6 +333,9 @@ struct GameArgs {
     // Debug: gain on the ground detail texture (its albedo mix and the normal
     // perturbation it drives). 1 = shipped, 0 = no ground texture at all.
     float terrain_texture = 1.0f;
+    // Debug: the skylight gain, which the law sets from the air column. <0 = the
+    // law. With the star down that gain is the ground's only light (#1498).
+    float terrain_skylight = -1.0f;
     // Debug: AMP[,OCTAVES[,PERSISTENCE]] authoring a mapped body's near-field
     // relief at load, so the band its heightmap texels cannot carry is an A/B.
     std::vector<double> terrain_micro;

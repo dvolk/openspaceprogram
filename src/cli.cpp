@@ -1535,6 +1535,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "read is texture rather than shape")
         ->check(CLI::Range(0.0, 1.0));
 
+    app.add_option("--terrain-skylight", args.terrain_skylight,
+                   "Debug: the skylight gain (#1498). The law sets it from the air "
+                   "column as 0.35*(1-exp(-tau)), which lands at 0.094 on Earth, and "
+                   "once the star is under the horizon that gain is the ground's ONLY "
+                   "light -- so this is the dial that prices a dusk look. -1 = the "
+                   "law, 0 = no skylight")
+        ->check(CLI::Range(0.0, 1.0));
+
     app.add_option("--terrain-micro", args.terrain_micro,
                    "Debug: AMP [NOCT] [PERS] -- author a MAPPED body's near-field "
                    "relief at load instead of in JSON. A heightmap is a coarse "
