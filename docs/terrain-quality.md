@@ -400,16 +400,26 @@ Same body, different luck — see per-cut rms in §2.
 ### What carries the near-field ground read: texture, not shape (#1572, 2026-12-15)
 
 The appearance rig shoots one pose corpus twice and diffs the PNGs. Over Kerbin
-ground at 3-10 m AGL, looking down:
+at 15-6000 m AGL (`tmp/appear/poses.json`: skim, cliff, coast, peak, far),
+800x450, bands per #1577 — energy after 0 / 2 / 8 px blur, differenced, so fine
+is detail sharper than ~4 screen px and coarse is shape and the horizon:
 
-| what the variant changes | pixels changed | luma rms | fine \|grad\| vs base |
-|---|---|---|---|
-| `--terrain-texture 0` — ground texture out of the frame | ~100% | 18.9-19.2 | 0.011-0.055x |
-| `--terrain-px 128` — 4x finer LOD | 0.00% (byte-identical) | 0.000 | 1.000x |
-| `--terrain-px 128 --terrain-depth 16` — 16x leaf triangles | small | 1.6-1.7 | 1.376x |
+| variant | px changed | luma rms | fine | mid | coarse |
+|---|---|---|---|---|---|
+| `--terrain-texture 0` — ground texture out of frame | 45-62% | 4.1-18.5 | **0.04-0.36x** | 0.04-0.79x | 0.84-1.05x |
+| `--terrain-px 128` — 4x finer LOD ask | 0.9-38.5% | 0.13-1.54 | 1.01-1.08x | 1.00-1.27x | 1.00-1.02x |
+| `--terrain-px 128 --terrain-depth 16` — leaf triangles | 18-36% at the three near poses | 0.5-1.1 | **1.45-2.08x** | **1.16-1.73x** | 1.00-1.03x |
 
-The ground *texture* moves that frame ~11x more than four extra subdivision
-levels. `res/textures/terrain_detail.png` is 2048² at mean 181 ± 23 (of 255),
+Take the texture out and the fine band falls to 4-36% of shipped: on the near
+poses the paint is 3-23x the crispness of the same ground without it, and the
+coarse band barely moves because coarse was never the paint. A 4x finer LOD ask
+alone buys almost nothing once #1573 let the tree drill anyway (it used to be
+byte-identical at md 12; now it moves 0.9-38.5% of pixels and takes `peak` from
+deepest 10 to 12). Fine triangles plus a deeper leaf cap are where geometry
+shows up — and at `peak`/`far` that pair changes nothing, because the px law
+never asks past depth 12 out there.
+
+`res/textures/terrain_detail.png` is 2048² at mean 181 ± 23 (of 255),
 triplanar at 0.25 m texel pitch landed and 32 m flying, mixed as
 `mix(1.0, detail, 0.4)` on albedo, and at the landed scale it also perturbs the
 shading normal by `0.15 * grad`. Its own spectrum is blue: ~14.7% of variance in
@@ -445,9 +455,11 @@ amplitude law was never the problem — the band's existence was.
 Through the rig (Earth poses live in `solar_system.json`, so pass
 `--system`; a `day` field on a pose sets the night-retry step, since 5400 s is a
 quarter of *Kerbin's* day): 4 poses at 25-300 m AGL, `micro 120 8 0.6` moves
-41-58% of pixels at luma rms 3.3-10.1 (max 192, biggest at the 25 m skim), with
-edge energy barely moving (1.01-1.12x) — shape at 100 m-12 km, not the detail
-texture. The horizon stops being a ruler. `micro 45` gives 37-53% / rms 1.3-1.6.
+41-58% of pixels at luma rms 3.3-10.1 (max 192, biggest at the 25 m skim) while
+its **bands** barely move — fine 1.02-1.20x, mid 0.96-1.37x, coarse 1.01-1.07x.
+That is the honest version of "it changes the look": the silhouette and the
+shading shift, the frame does not get any shape in it. The same policy at
+md 16 reads fine 1.34-2.24x, mid **1.77-5.30x**, coarse 1.12-1.46x.
 
 Two ceilings sit in front of any Earth fix, and neither is the generator: the
 mesh's md-12 cell is **79.8 m** while the px law asks depth **22 at 10 m AGL**
@@ -497,25 +509,34 @@ micro 120, md 16   105 m   0.32 m      0.32 m      1.58 m      1.58 m
 micro 45,  md 16    83 m   0.13 m      0.13 m
 ```
 
-At md 12 the cell is 79.8 m, so **84% of the bump the generator authored at 1 km
-is never drawn**. md 16 (cell 4.99 m) draws all of it. In pixels (rig, 4 Earth
-poses at 25-300 m AGL, 800x450):
+At md 12 the cell is 79.8 m, so the mesh renders **0.05 of the 0.32 m** the field
+carries at 1 km; md 16 (cell 4.99 m) renders 0.32 at the same sample points.
+Those two columns are single-point probe samples, not a band energy — a per-level
+mesh spectrum is #1571's unfinished work — but the pixel side agrees with them,
+and sharper (rig, 4 Earth poses at 25-300 m AGL, 800x450, bands per #1577):
 
-| variant | px changed | luma rms | max | edge energy |
-|---|---|---|---|---|
-| md 16 alone | 22-42% | 0.5-1.5 | 4-31 | 1.16-1.28x |
-| micro 120, md 12 | 42-58% | 3.3-10.1 | 121-192 | 1.01-1.12x |
-| micro 120, md 16 | 47-58% | 3.9-10.8 | 121-195 | 1.29-1.91x |
+| variant | px changed | luma rms | fine | mid | coarse |
+|---|---|---|---|---|---|
+| md 16 alone | 32-42% | 0.9-1.5 | 1.18-1.41x | 1.43-2.51x | 1.04-1.07x |
+| micro 120, md 12 | 42-58% | 3.3-10.1 | 1.02-1.20x | 0.96-1.37x | 1.01-1.07x |
+| micro 120, md 16 | 47-58% | 3.9-10.8 | 1.34-2.24x | **1.77-5.30x** | 1.12-1.46x |
 
-Deeper mesh on its own moves few levels — refining a plane buys nothing — but it
-is what lets the authored band put edge energy into the frame at all. Cost at a
-120 m pose, 400 frames, `--terrain-sync`: 230 patches / 2.39 s shipped; md 16
-294 / 2.45; micro 230 / 2.67; both 294 / 3.04 s (+27%).
+Deeper mesh on its own moves little — refining a plane buys nothing — but it is
+what lets the authored band put energy into the mid band at all, where the eye
+reads shape. Cost at a 120 m pose, 400 frames, `--terrain-sync`: 230 patches /
+2.39 s shipped; md 16 294 / 2.45; micro 230 / 2.67; both 294 / 3.04 s (+27%).
 
-**The trap in the same number: md is also the collider rule.** `terrain.cpp:329`
-gives a Bullet body only to `depth >= max_depth`, so raising the visual cap
-thins the ground that can hold a ship — at that pose `collision` went 24 → 16.
-A deeper Earth mesh and #1355's contact fix are one design, not two.
+**The trap in the same number: md is also the collider rule (#1576).**
+`terrain.cpp:329` gives a Bullet body only to `depth >= max_depth`. At Earth's pad
+under `--terrain-sync` a cap of 12 is 314 patches / 24 colliders and a cap of 16
+is 434 / 32, so the collider set gets *bigger* once the tree is built. What bites
+is the arrival: asynchronously the cap-16 run still reads `collision=0` at
+t=1.9 s where cap 12 arrived at ~1.6 s, and a 5 s run at a 300 m camera never
+reached 16 at all (`deepest=11`, `collision=0` in every sample) while the mesh
+drew ground the whole time. Kerbin shows the same rule from the other side: md
+pinned to 14 or 20 with the ask stopping at 13 logs `collision=0` tree-wide. So a
+deeper Earth mesh and #1355's contact fix are one design, not two, and
+`--terrain-depth` (#1568) stays a booby-trapped A/B until that is settled.
 
 **The runways set the ceiling on that band, and it is ~10x below the visible
 one (#1574 × #1496).** Earth's twenty shipped strips grade 0.00-1.00 m of ground

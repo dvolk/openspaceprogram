@@ -3,9 +3,12 @@ CLAIM A small window still gets depth-12 ground under the ship, not a 6-patch pl
 KIND invariant
 # What reddens this: measuring a patch's CENTROID slant range again. The root face under
 # a 400 m ship is 507 km from its centroid, so at shipped px/fov the px ask stayed under
-# 512 until the VIEWPORT cleared ~432 px -- scale-free, so every body did it.
+# 512 and the tree stopped at 3 -- scale-free, so every body did it (#1573).
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 640 --height 360
-ARGS --terrain-px 512 --timeout 12 --terrain-log --orbit-interval 2
+# sync because the px ask is per radian (lodPxPerRad, so it scales with the window's
+# height): left async, "deepest == 12" also measures how much of the tree the job worker
+# finished inside 12 s of wall clock, which is not what this bed claims.
+ARGS --terrain-px 512 --timeout 12 --terrain-sync --terrain-log --orbit-interval 2
 EXPECT [terrain]
 FORBID error:
 CHECK len(terrain) > 3
