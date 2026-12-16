@@ -38,8 +38,12 @@ SHOT_RE = re.compile(r"^Screenshot saved: (\S+) \((\d+)x(\d+)\)")
 
 def find_def(name):
     """A ship stem must live where the editor's own lookup finds it, because the
-    load is driven through the VAB's filter box by NAME, not by path."""
+    load is driven through the VAB's filter box by NAME, not by path. An existing
+    path passes through, so a scratch def can sit in the run's own --data-dir."""
     if name.endswith(".json"):
+        p = os.path.abspath(name)
+        if os.path.isfile(p):
+            return os.path.basename(p)[:-5], p
         name = os.path.basename(name)[:-5]
     for d in (os.path.join(ROOT, "res", "ships"),
               os.path.expanduser("~/.local/share/openspaceprogram/ships")):
@@ -51,18 +55,35 @@ def find_def(name):
 
 def shoot(osp, name, path, views, size, out):
     """One headless run; returns {view: (png, hull, halfH)} for the views asked for."""
-    # Entering the VAB from the CLI is the same recipe as e2e/cases/vab: go to the
-    # editor (key 4), filter the vehicle list, load, then the views.
+    # How a player reaches the editor, as e2e/cases/vab drives it: the 4 key, then the
+    # picker. #1507 shipped that slot UNBOUND, so it goes in a scratch settings.json
+    # under --data-dir rather than into whoever's binds this run would otherwise edit.
+    datadir = os.path.join(out, "data")
+    os.makedirs(datadir, exist_ok=True)
+    with open(os.path.join(datadir, "settings.json"), "w") as f:
+        json.dump({"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}, f)
+    dev = bool(json.load(open(path)).get("testship"))
+
+    steps = ["--sim-press", "800,0,4"]
+    t = 1300
+    if dev:
+        # A testship is hidden from the Load picker until Game Debug uncovers it, and
+        # the menu has to close before the picker click can land.
+        steps += ["--sim-press", "%d,0,F1" % t,
+                  "--ui-click", "%d,Game Debug/Dev vehicles in the VAB picker" % (t + 500),
+                  "--sim-press", "%d,0,F1" % (t + 1000)]
+        t += 1500
+    steps += ["--ui-type", "%d,VAB TopBar/##vehfilter,%s" % (t, name),
+              "--ui-click", "%d,VAB TopBar/##vabload" % (t + 500),
+              "--ui-click", "%d,%s" % (t + 1100, name),
+              "--ui-click", "%d,VAB TopBar/Load" % (t + 1700),
+              "--sim-press", "%d,0,Tab" % (t + 2300)]
+    t += 2500
+
     args = [osp, "--startship", "%s,%s,Kerbin,flying-cruise" % (name, os.path.relpath(path, ROOT)),
             "--width", str(size[0]), "--height", str(size[1]),
-            "--timeout", str(4.0 + 0.7 * len(views) + 1.0),
-            "--sim-press", "800,0,4",
-            "--ui-type", "1500,VAB TopBar/##vehfilter,%s" % name,
-            "--ui-click", "2000,VAB TopBar/##vabload",
-            "--ui-click", "2600,%s" % name,
-            "--ui-click", "3200,VAB TopBar/Load",
-            "--sim-press", "3800,0,Tab"]
-    t = 4000
+            "--data-dir", datadir,
+            "--timeout", str(t / 1000.0 + 0.7 * len(views) + 1.0)] + steps
     keys = dict(VIEWS)
     press = []
     for v in views:
