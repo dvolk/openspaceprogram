@@ -1412,11 +1412,19 @@ resolution, so the widening the paragraph above asked for was not needed to see 
 `1571-a` holds the row's grammar without pinning the shares. `max_height` is untouched — the
 palette still wants the true ceiling, which is the whole point of the two numbers being different.
 Unmeasured is now all-lowland instead of the 1.0f default's mountain; nothing classifies a body
-before `AttachRoot` (#54), which until this commit the Surface Map did — a biome census asked for
-a deferred body in `solar_system_full.json` printed `lowlands=100.0` for a world whose land had
-never been walked. `biomeLayerFor` now takes the body's `ready` flag and refuses with
-`not built`, the same three-word vocabulary the banded refusal uses, and the window re-bakes when
-the root lands. The latitude half of #1607 is still open.
+before `AttachRoot` (#54), which until this commit the Surface Map did. Same command, both
+builds, `--system res/systems/solar_system_full.json --surfmap-map biome --surfmap-body Titan`:
+
+```
+before  [surfmap] t=2.1s body="Titan" 64x32 map=biome ... biome=lowlands=100.0
+after   [surfmap] t=5.7s body="Titan" 64x32 map=biome ... biome=lowlands=75.3,midlands=20.0,mountains=4.7
+```
+
+One bucket at 100% for a world whose ground had never been walked, against the thirds a p75/p95
+cut of a procedural body's own land should give. `biomeLayerFor` now takes the body's `ready`
+flag and refuses with `not built`, the vocabulary the banded refusal already uses, and the window
+re-bakes when the root lands; `test_surfmap` pins both halves. The latitude half of #1607 is
+still open.
 
 The census's own resolution is part of the reading: it prints 0.1 of area, so a bucket that is
 genuinely almost empty and a bucket that is exactly empty look alike until the print is widened.
