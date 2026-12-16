@@ -5045,22 +5045,29 @@ def self_test():
         fails.append("--pin-steps accepted an end line that never printed")
     if expect_hit("Timeout reached (10.", "other output", False):
         fails.append("an unpinned run accepted Sim steps reached for a timeout EXPECT")
-    # And the sampler has to see a real process, or the sentence above is decoration.
+    # And the sampler has to see a real process, or the sentence above is decoration. The old
+    # 60%-of-a-core floor was a bet on the scheduler and went red under -j load (#1600), so the
+    # window must be right (near one core, not 10x that) and shaped (clearly above an idler).
     if os.path.isdir("/proc"):
         kid = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+        lazy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
         try:
             time.sleep(0.4)
             sample_foreign_cpu()          # first call only starts the clock
             time.sleep(1.0)
             seen = sample_foreign_cpu()
         finally:
-            kid.kill()
-            kid.wait()
-        if str(kid.pid) not in seen:
+            for k in (kid, lazy):
+                k.kill()
+                k.wait()
+        spin = seen.get(str(kid.pid))
+        if spin is None:
             fails.append("sample_foreign_cpu() never saw a spinning child process")
-        elif seen[str(kid.pid)][1] < 60.0:
-            fails.append("sample_foreign_cpu() read a spinning child at %.0f%% of a core"
-                         % seen[str(kid.pid)][1])
+        else:
+            idle = seen.get(str(lazy.pid), ("", 0.0))[1]
+            if not (5.0 <= spin[1] <= 250.0) or spin[1] < idle + 10.0:
+                fails.append("sample_foreign_cpu() read a spinner at %.0f%% against an idling "
+                             "sibling at %.0f%%" % (spin[1], idle))
         if str(os.getpid()) in seen:
             fails.append("the sampler counted the sweep itself as the neighbour")
     # A batch of nothing but witnesses is green, and says so (#1201).
