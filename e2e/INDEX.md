@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 631 |
+| `invariant` | a behaviour or a player route the game must keep | 632 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **751** |
+| | **total** | **752** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -674,7 +674,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (122)
+## render (123)
 
 | case | kind | pins |
 |---|---|---|
@@ -800,6 +800,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1576-b-ground-is-built-where-the-camera-reaches.txt` | invariant | Pinning the collision level below the visual cap gives a far camera collision meshes under the ground it draws. |
 | `render/1583-a-the-sun-row-says-whether-a-place-is-lit.txt` | harness | --sun-place prints the star's elevation over the place a shot is taken at, so a terrain pose can be marked night instead of guessed from pixel luma. |
 | `render/1583-b-half-a-place-refuses-the-boot.txt` | harness | --sun-place wants both numbers of a place; a bare longitude is refused at the door rather than half-answer |
+| `render/1611-a-boot-never-asks-for-a-uniform-no-stage-declares.txt` | invariant | A default boot prints no "which no stage declares" line: every uniform the C++ side names exists in some shader stage's source. |
 
 ## harness (24)
 

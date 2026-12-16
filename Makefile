@@ -469,6 +469,11 @@ $(TESTDIR)/test_gimbal: $(TESTDIR)/obj/test_gimbal.o
 $(TESTDIR)/test_actuators: $(TESTDIR)/obj/test_actuators.o
 	$(CXX) -o $@ $^
 
+# The loader's uniform-name scan (#1611): text over shader source, no GL and no res/, so the
+# same link shape as the pure-math tests above.
+$(TESTDIR)/test_glslname: $(TESTDIR)/obj/test_glslname.o
+	$(CXX) -o $@ $^
+
 # wheel.h: the landing-gear ground law. Pure math -- no Bullet, no GL.
 $(TESTDIR)/test_wheels: $(TESTDIR)/obj/test_wheels.o
 	$(CXX) -o $@ $^
@@ -763,7 +768,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
         test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
-        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks
+        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo
 # root -- some need res/). `make test` runs the whole set.

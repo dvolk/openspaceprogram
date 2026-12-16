@@ -1,0 +1,17 @@
+# THREE "the compiler optimized it out" LINES PRINT ON EVERY BOOT (#1611): sunShader.vs asks for
+# Normal, lightDirection and color, the program links, and the linker keeps none of them. #1586
+# took the WARNING off those lines because a healthy run that shouts costs someone a debugging
+# session. What that bought is what is pinned here: a FOURTH such line, from a name the C++ side
+# mistyped, looked identical and grepped as clean. The loader can tell the two apart without a GPU
+# -- a name that appears in neither stage's source, comments stripped, was never declared -- so
+# the typo gets its own sentence, WARNING and all, and this case forbids that sentence at boot.
+# Deliberately NOT pinned: how many routine lines a boot prints. That count belongs to the shader
+# compiler, not to us -- three on this box's driver, possibly another number elsewhere -- so the
+# bed stays blind to it and grades only the typo sentence, which is driver-independent.
+NAME boot-never-asks-for-a-uniform-no-stage-declares
+CLAIM A default boot prints no "which no stage declares" line: every uniform the C++ side names exists in some shader stage's source.
+KIND invariant
+ARGS --timeout 3 --no-paint
+EXPECT Shader m_program
+EXPECT Main loop starting
+FORBID which no stage declares

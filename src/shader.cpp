@@ -6,6 +6,7 @@
 #include <map>
 #include "shader.h"
 #include "gldebug.h"
+#include "glslname.h"
 #include "camera.h"
 #include "resdir.h"
 
@@ -18,9 +19,14 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
 {
     m_program = glCreateProgram();
     check_gl_error();
-    m_shaders[0] = CreateShader(LoadShader(vertexFile), GL_VERTEX_SHADER);
+    /* Keep both sources. GL's reflection lists only the uniforms that SURVIVE linking, so it
+       cannot tell a uniform the compiler dropped from a name the C++ side mistyped; the source
+       can, and the difference is worth a line at load rather than a silent draw (#1611). */
+    const std::string vsSrc = LoadShader(vertexFile);
+    const std::string fsSrc = LoadShader(fragmentFile);
+    m_shaders[0] = CreateShader(vsSrc, GL_VERTEX_SHADER);
     check_gl_error();
-    m_shaders[1] = CreateShader(LoadShader(fragmentFile), GL_FRAGMENT_SHADER);
+    m_shaders[1] = CreateShader(fsSrc, GL_FRAGMENT_SHADER);
     check_gl_error();
 
     printf("Shader m_program: %d, vertex shader file %s\n", m_program, vertexFile.c_str());
@@ -56,14 +62,22 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
                   << MAX_NUM_UNIFORMS << "; the extra names are dropped "
                   "(bump MAX_NUM_UNIFORMS in shader.h)" << std::endl;
     }
+    const std::string declared = glslStripComments(vsSrc) + "\n" + glslStripComments(fsSrc);
     for(unsigned int i = 0; i < uniformNames.size() && i < MAX_NUM_UNIFORMS; i++) {
         m_uniforms[i] = glGetUniformLocation(m_program, uniformNames[i]);
         check_gl_error();
 
         if(m_uniforms[i] == GL_INVALID_INDEX) {
-            printf("[shader] %s asks for no uniform named %s (the compiler optimized it out?)\n",
-                   vertexFile.c_str(),
-                   uniformNames[i]);
+            /* Two answers used to print as one line (#1611). The linker dropping a uniform the
+               source declares is routine -- #1586 took the WARNING off it for that reason. A
+               name no stage declares is a typo, and its draw silently skips it. */
+            if(glslNames(declared, uniformNames[i])) {
+                printf("[shader] %s asks for no uniform named %s (the compiler optimized it out?)\n",
+                       vertexFile.c_str(), uniformNames[i]);
+            } else {
+                printf("WARNING: [shader] %s asks for \"%s\", which no stage declares: the draw "
+                       "will skip it silently\n", vertexFile.c_str(), uniformNames[i]);
+            }
         }
     }
 
