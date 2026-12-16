@@ -1856,8 +1856,8 @@ static void test_the_lifting_body_pair_is_fitted() {
         }
         printf("[pair] %d of %d catalogued parts declare supersonic cd anchors\n",
                declared, (int)cat.parts.size());
-        CHECK_TRUE(declared == 62, "#635: the body families author the supersonic band"
-                   " (66 before #1211 deleted the four fuselages)");
+        CHECK_TRUE(declared == 63, "#635: the body families author the supersonic band"
+                   " (66 before #1211 deleted the four fuselages; 63 since #1605's disc)");
         CHECK_TRUE(surfacesWith == 0, "and no lifting/steering surface does");
         CHECK_TRUE(cheaperSup == 0, "no part is cheaper at Mach 6 than at Mach 0.2");
         CHECK_TRUE(overCap == 0, "no supersonic anchor escapes the fitted rule's cap");

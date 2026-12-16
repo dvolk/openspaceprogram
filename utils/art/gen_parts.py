@@ -63,6 +63,13 @@ JET_MASS_PER_M2   = 700.0        # kg, engine mass at radius = 1 m (~129 N/kg)
 
 JET_FUEL_DENSITY = 70.0          # kg/m^3, jet fuel (separate resource from H2/LOX)
 
+# Propeller (air, and no burn anywhere), src/drag.h propeller: ONE disc under TWO ceilings
+# -- the blades' static push in the 1.225 kg/m3 rating air, and the watts the shaft can
+# turn. Both scale with the disc, the way the jet's fan and mouth scale with the nacelle.
+PROP_THRUST_AT_R1  = 6000.0      # N of static push at radius = 1 m (a 2 m disc)
+PROP_SHAFT_W_AT_R1 = 150000.0    # W at the shaft at radius = 1 m
+PROP_MASS_AT_R1    = 150.0       # kg of motor, blades and mount at radius = 1 m
+
 MASS_DENSITY = {
     "capsule":        183.0,
     "reaction_wheel": 128.0,
@@ -233,6 +240,10 @@ DRAG_CD = {
     # which is what a rocket ascent sees.
     "jet":            {"drag": 0.6, "drag_forward": 0.15, "drag_side": 1.0,
                        "drag_backward": 0.9},
+    # The same nacelle mesh and the same bill (#1605): the disc hangs off the front of it,
+    # and drag.h propeller() already bills the momentum that push is made of.
+    "propeller":      {"drag": 0.6, "drag_forward": 0.15, "drag_side": 1.0,
+                       "drag_backward": 0.9},
     "adapter":        {"drag": 0.2, "drag_forward": 0.9, "drag_side": 1.0,
                        "drag_backward": 0.9},
     # cone (apex = +Z): tip-first sleek, flat base blunt
@@ -382,6 +393,8 @@ DRAG_CD_SUP = {
     # (ram drag) is nowhere in the aero bill at all, which is #1207 -- that is where
     # this argument belongs, not as a hand-cut against a measured number.
     "jet":            (0.421, 1.213, 2.000),
+    # The same measured nacelle: prop_r1h2 reuses engine.obj (#1605).
+    "propeller":      (0.421, 1.213, 2.000),
     # The pucks (wheel / battery / rtg / mono tank / decoupler / dock port / pod).
     # barometer, thermometer and rcs_box stay out: they are a 0.05 m stick and a small
     # cube, and the puck's measurement says nothing about either.
@@ -469,6 +482,7 @@ BODY_LIFT_REFUSAL = {
     "orbital_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
     "nuclear_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
     "jet":            "#1383, and #1207 first: a nacelle's intake momentum defect is not in the aero bill at all; -1.982/rad, ceiling 0.813",
+    "propeller":      "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992 -- and the disc's push is momentum billed by drag.h propeller(), never hull lift",
     "adapter":        "#1383; -1.982/rad (flat-ended) to -0.458 (conical), ceiling 1.992",
     "nose_cap":       "#1383; -1.185/rad -- h/r 0.50, a wall with a dimple (#1211); ceiling 1.179",
     # THE ONES THAT WOULD OPT IN NEXT. These are the only hull families whose own mesh
@@ -531,6 +545,9 @@ PARTS = [
     # A jet small enough for a light aeroplane: 6.0 kN on a 43.75 kg engine, which is
     # 137 N/kg -- enough to get 200 kg of airframe flying (#490).
     ("jet_r0.25h1",    "jet",            "meshes/engine_r0.25h1.obj",           "textures/jet_engine.png"),
+    # For the skies a jet cannot breathe (#1605): a 2 m disc on 150 kW, paid in watts. The
+    # nacelle mesh is the 2 m engine's; the disc is a rating, not geometry.
+    ("prop_r1h2",      "propeller",      "meshes/engine.obj",                   "textures/jet_engine.png"),
     ("jet_tank_r0.4h2",  "jet_tank",     "meshes/tank_r0.4h2.obj",              "textures/fuel_tank.png"),
     ("jet_tank_r1h1",  "jet_tank",       "meshes/tank_r1h1.obj",                "textures/fuel_tank.png"),
     ("jet_tank_r1h3",  "jet_tank",       "meshes/tank_r1h3.obj",                "textures/fuel_tank.png"),
@@ -999,6 +1016,7 @@ DISPLAY_BASE = {
     "orbital_engine": "Orbital Engine",
     "nuclear_engine": "Nuclear Engine",
     "jet":            "Jet",
+    "propeller":      "Propeller",
     "jet_tank":       "Jet Fuel Tank",
     "fuel_tank":      "Fuel Tank",
     "mono_tank":      "Mono Tank",
@@ -1126,6 +1144,17 @@ def generate(name, ptype, mesh, texture):
         e["jet"] = True
         e["jet_fan_thrust"] = clean(fan)
         e["jet_intake_area"] = intake
+    elif ptype == "propeller":
+        # A disc moves air it keeps: no propellant, no exhaust velocity, and no question
+        # about what the air is MADE OF (#1605). The two ratings are that law's ceilings;
+        # Vehicle::applyPropellers meters the watts against the EC pool.
+        e["mass"] = clean(PROP_MASS_AT_R1 * radius * radius)
+        e["radius"] = radius
+        e["height"] = height
+        e["propeller"] = True
+        e["prop_thrust"] = clean(PROP_THRUST_AT_R1 * radius * radius)
+        e["prop_shaft_power"] = clean(PROP_SHAFT_W_AT_R1 * radius * radius)
+        e["prop_area"] = clean(math.pi * radius * radius)
     elif ptype == "fuel_tank":
         capacity = volume * PROP_DENSITY
         dry = volume * TANK_DRY_DENSITY
