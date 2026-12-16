@@ -1,0 +1,35 @@
+# A DISC ON A SMALL STORE (#1605): prop_pod is a capsule (2000 Wh), a 150 kW propeller and
+# nothing that makes power, so the store IS the flight plan. Measured on Eve: the first [powerlog]
+# cadence at warp 10 lands at t=3.5 s reading 1999.9 Wh with prop=0.0W, the disc pulls
+# 150000.0 W while the sun is up, and at t=59.4 s the pool reads 0.0 Wh with prop=0.0W and
+# powered=0 -- the brown-out latch (#642) shutting the drums on the same empty pool that just
+# stopped the disc. Warp 10x because 2000 Wh at 150 kW is 48 s of sim and the case wants the
+# crossing inside one 8 s wall run, not a 90 s one.
+# What reddens: the pass buying watts the hull does not have. applyPropellers meters the ask
+# against powerTick's pre-disc surplus plus whatever the store can hand over in one step, so a
+# dry pool settles the share to 0 and the disc STOPS instead of running on a bill nobody pays.
+# Blind to the mid-run dip (measured 115903 -> 128707 W once sunlit flips to 0): that is the sky
+# crossing under the blades' ceiling, not the pool, and [powerlog] has no bound= to tell them off.
+# Bands: 0.35 W on the net= identity (0.1 W print, four signed terms, measured exact). The first
+# row's charge pin is >1999.0 rather than ==2000.0 because that cadence lands 3.5 s of sim -- and
+# 100 W of life support -- after the spawn.
+NAME a-disc-on-a-small-store-stops-when-the-store-is-gone
+CLAIM On Eve, a propeller with no generator runs the store down to 0.0 Wh and then spends nothing, on the same rows that show it spending, while the EC gate shuts with it.
+KIND invariant
+ARGS --timeout 8 --no-paint --time-accel 10 --power-log --startship prop,res/ships/prop_pod.json,Eve,flying-cruise
+ARGS --sim-press 500,60000,T
+EXPECT [powerlog]
+FORBID error:
+FORBID FAILED
+CHECK len(power) >= 12
+CHECK all(abs(r["net"] - (r["gen"] - r["const_draw"] - r["active"] - r["prop"])) < 0.35 for r in power)
+CHECK all(0.0 <= r["charge"] <= r["capacity"] for r in power)
+CHECK power[0]["charge"] > 1999.0 and power[0]["prop"] == 0.0
+# The disc is working: full rating, while there is charge to pay for it.
+CHECK any(r["prop"] > 100000.0 and r["charge"] > 0.0 for r in power)
+# The pool only ever falls -- nothing on this hull generates.
+CHECK all(b["charge"] <= a["charge"] for a, b in zip(power, power[1:]))
+# The crossing, and what comes after it: dry, no watts, gate shut.
+CHECK any(a["charge"] > 0.0 and b["charge"] == 0.0 for a, b in zip(power, power[1:]))
+CHECK last(power)["charge"] == 0.0 and last(power)["prop"] == 0.0
+CHECK last(power)["powered"] == 0

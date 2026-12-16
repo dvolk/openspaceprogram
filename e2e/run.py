@@ -636,13 +636,13 @@ DRAINLOG_RE = rowRE(
 # --power-log (vehicle.cpp power_log): the whole electrical model in one row. gen/const_draw
 # are watts, charge/capacity watt-hours pooled across the battery parts; powered= gates the
 # reaction wheels, so no power means no attitude control. charge MOVES by
-# (gen - const_draw - active) x dt, so active= is that third term printed rather than
-# inferred (#643) -- wheelDrawWatts(), what the hull is BILLING this substep.
+# (gen - const_draw - active - prop) x dt, so active= and prop= are those terms printed rather
+# than inferred (#643, #1605): what the hull is BILLING, not what its drums or discs are rated at.
 POWER_RE = rowRE(
     r"\[powerlog\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+powered=(\d+)\s+"
     r"gen=([-\d.]+)W\s+solar=([-\d.]+)W\s+sunlit=(\d)\s+"
     r"const_draw=([-\d.]+)W\s+charge=([-\d.]+)Wh\s+"
-    r"capacity=([-\d.]+)Wh\s+active=([-\d.]+)W\s+net=([-\d.]+)W"
+    r"capacity=([-\d.]+)Wh\s+active=([-\d.]+)W\s+prop=([-\d.]+)W\s+net=([-\d.]+)W"
     # #659: the net powerTick balanced on, so a readout quotes a printed figure instead of
     # re-adding the terms. NOT optional: printer and parser ship in the same tree, so a row
     # missing the field is a printer that LOST it, and the strict arm makes that a row #408
@@ -2445,12 +2445,14 @@ def parse_power(out):
     rows = []
     for m in POWER_RE.finditer(out):
         (t, ship, powered, gen, solar, sunlit, const_draw, charge, capacity,
-         active, net) = m.groups()
+         active, prop, net) = m.groups()
         rows.append({
             "t": float(t), "ship": ship, "powered": int(powered),
             "gen": float(gen), "const_draw": float(const_draw),
             "charge": float(charge), "capacity": float(capacity),
             "active": float(active),
+            # #1605: the disc's shaft watts, billed by the same powerTick that pays net=.
+            "prop": float(prop),
             # #1050: solar is inside gen; sunlit is the hull's shadow record.
             "solar": float(solar), "sunlit": int(sunlit),
             # What powerTick balanced on (#659); None on a pre-#659 row.
@@ -5470,7 +5472,7 @@ def self_test():
     # holds a whole row. '\s+' eats the newline and hands back a row anyway.
     split_row = ('[powerlog] t=16.7s ship="ctlprobe" powered=1 \n'
                  'gen=1200.0W solar=1200.0W sunlit=1 const_draw=25.9W charge=294.1Wh '
-                 'capacity=300.0Wh active=0.0W net=1174.1W')
+                 'capacity=300.0Wh active=0.0W prop=0.0W net=1174.1W')
     if parse_power(split_row):
         fails.append("parse_power read a row that no line contains: %r -- its columns came "
                      "from either side of a newline (#1451)" % (parse_power(split_row),))
@@ -5620,9 +5622,15 @@ def self_test():
     # lost the field, or ever grew a dash, drops out and #408 names it.
     good_power = ('[powerlog] t=5.0s ship="power_test" powered=1 gen=296.5W solar=0.0W '
                   'sunlit=1 const_draw=600.0W charge=11996.3Wh capacity=12000.0Wh '
-                  'active=2475.0W net=-2778.5W')
+                  'active=2475.0W prop=0.0W net=-2778.5W')
     if parse_power(good_power)[0]["net"] != -2778.5:
         fails.append("parse_power lost the #659 net= column")
+    # #1605: prop= is the disc's shaft bill. It rides net=, so a parser that lost it while
+    # gen=/net= survived would let a hull that pays for a propeller look like one that does not.
+    if parse_power(good_power)[0]["prop"] != 0.0:
+        fails.append("parse_power lost the #1605 prop= column")
+    if POWER_RE.match(good_power.replace(" prop=0.0W", "")) is not None:
+        fails.append("POWER_RE matched a [powerlog] row missing prop= (#1605)")
     # #1050's two columns: gen= already contains solar, so a parser that lost solar= while
     # gen= survived would let every old CHECK pass -- a case wanting the variable term would
     # read a KeyError, not a failure. Hence pins on both fields and on a row missing either.

@@ -1,0 +1,43 @@
+# A PROPELLER ON EVE (#1605) -- the ticket's whole reason for existing. Eve's air is CO2 95.32%
+# with 0.13% O2 (res/systems/ksp_system.json), a sky nothing can burn in: measured on the same
+# bed alone, skiff's jet makes 352 N there (--drain-log, throttle held) while prop_skiff's 2 m
+# disc puts up 2034 -> 2127 N and pays exactly 150000.0 W for it. The two cannot be compared in
+# ONE run: only the ACTIVE ship's rows print, so the jet figure is quoted from a separate probe
+# and this bed stays blind to it. What the rows DO pin: the push is real, [powerlog]'s balance
+# carries the disc's term, and the store falls at the disc's rate (measured ~43 Wh/s, against
+# the 0.028 Wh/s that its 100 W of life support alone would move).
+# T is HELD 0.5-4.5 s, not latched: plain Thrust (tick.cpp:494) arms only while the key is down,
+# the latch being a different binding (events.cpp:424). That window is the arm that reddens on a
+# stale record -- ApplyThrust does not run on a coasting tick, so the push AND the disc's bill
+# have to fall back together. Measured: from t=4.9 s every [powerlog] row reads prop=0.0W and
+# net=-100.0W with the store parked, and [dv] reads thrust=0.0N. The bed is blind to WHICH of
+# the law's two ceilings binds -- [powerlog] has no bound= column, the part card does.
+# Bands: the 0.1 W print on four signed terms puts the net= identity inside 0.35 W (measured
+# exact); the 100 kW and 1500 N gates sit half-way to zero from the measured figures, so a law
+# that moved by a third reddens instead of drifting under a loose pin.
+# Column-name trap, for whoever edits this: `prop=` on a [dv] row is propellant KILOGRAMS
+# (parse_dv, #1333) and `prop=` on a [powerlog] row is the disc's WATTS (parse_power, #1605).
+NAME a-disc-pushes-and-pays-in-a-sky-you-cannot-burn-in
+CLAIM On Eve, a propeller pushes the hull and pays for that push in watts: [powerlog]'s net= balances with its new prop= term, the disc spends near its rating while the burn is held, and push and bill stop together when it is not.
+KIND invariant
+ARGS --timeout 6 --no-paint --power-log --dv-log --startship prop,res/ships/prop_skiff.json,Eve,flying-cruise
+ARGS --sim-press 500,4000,T
+EXPECT [powerlog]
+EXPECT [dv]
+FORBID error:
+FORBID FAILED
+CHECK len(power) >= 8
+# The identity #659 struck, with the disc's term in it: every printed row has to add up.
+CHECK all(abs(r["net"] - (r["gen"] - r["const_draw"] - r["active"] - r["prop"])) < 0.35 for r in power)
+# Before the key goes down (the first row lands at 0.4 s, the press at 0.5 s): nothing armed.
+CHECK power[0]["prop"] == 0.0 and power[0]["t"] < 0.5
+CHECK max(r["prop"] for r in power) > 100000.0
+# The push, from the row that knows nothing about electricity.
+CHECK max(r["thrust"] for r in dv) > 1500.0
+CHECK all(r["dv_rocket"] == 0.0 for r in dv)
+# Released at 4.5 s, and the row that says so is the same one the pilot's Power window reads.
+CHECK all(r["prop"] == 0.0 for r in power if r["t"] > 5.0)
+CHECK all(r["thrust"] == 0.0 for r in dv if r["t"] > 5.0)
+# The pool, inside the hold: that fall is the disc's, an order and a half above the 100 W of
+# air. The window ends at 4.0 s so it never straddles the release.
+CHECK (win := [r for r in power if 1.5 < r["t"] < 4.0]) and abs(win[0]["charge"] - win[-1]["charge"]) / (win[-1]["t"] - win[0]["t"]) > 30.0

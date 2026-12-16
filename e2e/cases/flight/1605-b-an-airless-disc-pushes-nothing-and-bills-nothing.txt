@@ -1,0 +1,26 @@
+# THE SAME HULL OVER MUN (#1605): no air, so the disc answers "no air" and the pool is never
+# asked. With T held the whole run (a plain Thrust press, not the latch -- tick.cpp:494), every
+# [powerlog] row reads prop=0.0W and every
+# [dv] row reads thrust=0.0N, and the store falls at life support's rate -- measured 0.026 Wh/s
+# against the 0.0278 Wh/s those 100 W imply, and against the 41.7 Wh/s the same hull spends on
+# Eve. Warp 20x to make that fall visible at all: at 1x the whole 6 s run moves 0.2 Wh, which is
+# two ticks of the row's 0.1 Wh print. This is the arm that reddens if the pass ever buys watts
+# out of a sky that is not there, and the reason the ship's card reads "no air" rather than a
+# blank: the part is still fitted and still weighs its mass, only the answer is zero.
+NAME an-airless-disc-pushes-nothing-and-bills-nothing
+CLAIM Over Mun, with the burn held, the propeller arms no push and spends no watts, and the store falls no faster than life support alone.
+KIND invariant
+ARGS --timeout 6 --no-paint --time-accel 20 --power-log --dv-log --startship prop,res/ships/prop_skiff.json,Mun,flying-cruise
+ARGS --sim-press 500,6000,T
+EXPECT [powerlog]
+EXPECT [dv]
+FORBID error:
+FORBID FAILED
+CHECK len(power) >= 6
+CHECK all(r["prop"] == 0.0 for r in power)
+CHECK all(r["thrust"] == 0.0 for r in dv)
+# The balance still adds up with the disc term in it -- at zero, which is the point.
+CHECK all(abs(r["net"] - (r["gen"] - r["const_draw"] - r["active"] - r["prop"])) < 0.35 for r in power)
+# Two orders slower than the Eve arm: nothing is being paid for. The 1.0 Wh/s ceiling is 40x the
+# measured fall and 40x under the 41.7 Wh/s a paying disc would show.
+CHECK (win := [r for r in power if r["charge"] > 0.0]) and abs(win[0]["charge"] - win[-1]["charge"]) / (win[-1]["t"] - win[0]["t"]) < 1.0

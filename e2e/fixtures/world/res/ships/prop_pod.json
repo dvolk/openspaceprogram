@@ -1,0 +1,18 @@
+{
+  "name": "prop_pod",
+  "testship": true,
+  "parts": [
+    {
+      "part": "capsule_r0.5h1.5",
+      "id": "pod",
+      "stage": 1
+    },
+    {
+      "part": "prop_r1h2",
+      "id": "prop",
+      "parent": "pod",
+      "attach": "down",
+      "stage": 1
+    }
+  ]
+}
