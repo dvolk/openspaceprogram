@@ -199,13 +199,13 @@ const WinDef kWins[W_Count] = {
         .role = WinRole::Persistent, .inList = false,
     },
     [W_Hsi] = {
-        /* TopLeft under Surface: used together with the TARGET window, so they
-           must not cover each other. Declared size: the fit is ONE-SHOT and the
-           refusal rows vary the width. Switch lives on TARGET (#1253). */
+        /* Bottom-left corner (#1604), sharing the Orbital Map's slot: the two are not
+           opened together. open_centered=false is the load-bearing part -- an anchorless
+           summoned window centres itself, and its switch lives on TARGET (#1253). */
         .name = "HSI", .label = "HSI",
-        .opts = { .slot = ui::Slot::TopLeft, .below = "Surface",
+        .opts = { .slot = ui::Slot::BottomLeft,
                   .initial_size = ImVec2(451.0f, 470.0f),
-                  .closable = true, .default_open = false },
+                  .closable = true, .default_open = false, .open_centered = false },
         .role = WinRole::Persistent, .inList = false,
     },
     [W_TitleMenu] = {
