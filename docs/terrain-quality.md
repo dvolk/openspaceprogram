@@ -1270,22 +1270,33 @@ float brightness = (c.r + c.g + c.b) / 6;
 color = float(0.5) * color + glm::vec3(brightness, brightness, brightness);
 ```
 
-`sum/6` is half the colour's own mean, so it pulls the brightest channel down and
-the darkest up at once. `--no-wash` bills the same pipeline without it:
+`sum/6` is the colour's own mean halved, so the line is exactly
+`mix(color, grey(color), 0.5)`: brightness preserved, chroma cut in half. It is the
+only desaturation in the chain -- texture, light and camera all run after it and
+nothing undoes it -- and it runs on every land pixel of every body, after the
+palette branch, so even the no-palette default colour gets it. Nothing authors it
+and nothing measured it until `--no-wash` billed the same pipeline without it:
 
 | latitude weight | engine | `--no-wash` | cost |
 |---|---|---|---|
 | 0.00 | 24 colours, biggest 21.73%, 3.27 bits | 28, 14.87%, 3.53 | 4 colours, **+6.9 points** into one colour |
 | 0.80 | 54, 19.72%, 4.07 | 68, 15.81%, 4.43 | **14 colours (21%)**, +3.9 points, −0.36 bits |
 
-Where the authored stops land, 4-bit buckets:
+Where the authored stops land, 4-bit buckets, and the widest channel gap each one
+could show:
 
 ```
-authored  (2,6,2) (4,6,3) (7,6,4) (8,8,5) (9,9,8) (14,14,15)
-washed    (3,5,3) (4,5,4) (6,6,5) (8,7,6) (9,9,8) (14,14,14)
+  tt   authored   washed     spread
+  0.00 (8,8,5)    (8,7,6)    3 -> 2
+  0.12 (2,6,2)    (3,5,3)    4 -> 2
+  0.35 (4,6,3)    (4,5,4)    3 -> 1
+  0.60 (7,6,4)    (6,6,5)    3 -> 1
+  0.82 (9,9,8)    (9,9,8)    1 -> 1
+  1.00 (14,14,15) (14,14,14) 1 -> 0
 ```
 
-The ice stop loses its blue outright. The latitude blend runs *after* the wash, so
+The ice stop loses its blue outright and the forest stop halves its green. The
+latitude blend runs *after* the wash, so
 its belt colours keep their hue -- which is most of why #1599 reads as an
 improvement while the height ramp's own contribution stays greyed. No dial authors
 this mix and nothing measures it; it is one line that applies to every body, so it
