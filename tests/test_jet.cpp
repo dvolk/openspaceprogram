@@ -348,7 +348,7 @@ static const double PA = 7.0, PT_RATED = 1500.0, P_BIG = 90000.0;
 static void test_prop_at_rest() {
     printf("== a propeller on the pad: the machine, and the watts it needs ==\n");
 
-    const PropS h = propeller(0.0, RHO0, PT_RATED, P_BIG, PA);
+    const PropellerS h = propeller(0.0, RHO0, PT_RATED, P_BIG, PA);
     CHECK_REL(h.thrust, PT_RATED, 1e-9, "the rating is what the blades put up at rest");
     CHECK_TRUE(h.bound == kPropBoundMachine, "and the blades are what bind it, not the shaft");
     CHECK_REL(h.wake, std::sqrt(2.0 * PT_RATED / (RHO0 * PA)), 1e-12,
@@ -360,14 +360,14 @@ static void test_prop_at_rest() {
 
     /* A 90 kW shaft needs only ~14 kW here. The surplus buys nothing at rest, and that is the
        machine ceiling doing its job: at this disc loading the blades cannot push harder. */
-    const PropS starved = propeller(0.0, RHO0, PT_RATED, 1000.0, PA);
+    const PropellerS starved = propeller(0.0, RHO0, PT_RATED, 1000.0, PA);
     CHECK_TRUE(starved.bound == kPropBoundShaft, "1 kW on the shaft is the whole story now");
     CHECK_REL(starved.thrust, std::cbrt(2.0 * RHO0 * PA * 1.0e6), 1e-6,
               "T = cbrt(2 rho A P^2) at rest under a power ceiling");
     CHECK_REL(starved.watts, 1000.0, 1e-6, "and the stream costs exactly the ceiling");
     CHECK_TRUE(starved.thrust < h.thrust, "a smaller shaft is a slower climb, not a free hover");
 
-    const PropS none = propeller(0.0, RHO0, 0.0, P_BIG, PA);
+    const PropellerS none = propeller(0.0, RHO0, 0.0, P_BIG, PA);
     CHECK_TRUE(none.thrust == 0.0, "a disc with no blade rating pushes nothing at rest");
 }
 
@@ -377,7 +377,7 @@ static void test_prop_at_rest() {
 static void test_prop_gate_shape() {
     printf("== a propeller in half the air it was rated in ==\n");
 
-    const PropS half = propeller(0.0, 0.5 * RHO0, PT_RATED, P_BIG, PA);
+    const PropellerS half = propeller(0.0, 0.5 * RHO0, PT_RATED, P_BIG, PA);
     CHECK_TRUE(half.bound == kPropBoundMachine, "half air still binds on the blades, not the watts");
     CHECK_REL(half.thrust, 0.5 * PT_RATED, 1e-9, "half the intake, half the static thrust");
     CHECK_REL(half.wake, std::sqrt(2.0 * 0.5 * PT_RATED / (0.5 * RHO0 * PA)), 1e-12,
@@ -390,16 +390,16 @@ static void test_prop_gate_shape() {
 static void test_prop_broken_numbers() {
     printf("== a propeller fed a broken rating, shaft figure or density ==\n");
 
-    const PropS neg = propeller(0.0, RHO0, -PT_RATED, P_BIG, PA);
+    const PropellerS neg = propeller(0.0, RHO0, -PT_RATED, P_BIG, PA);
     CHECK_TRUE(neg.thrust == 0.0 && neg.wake == 0.0 && neg.watts == 0.0,
                "a negative rating is a disc that pushes nothing, not a NaN");
-    const PropS nan = propeller(0.0, RHO0, PT_RATED, std::nan(""), PA);
+    const PropellerS nan = propeller(0.0, RHO0, PT_RATED, std::nan(""), PA);
     CHECK_TRUE(nan.thrust == 0.0 && nan.watts == 0.0,
                "a NaN shaft figure closes the throttle instead of hiding the ceiling");
-    const PropS huge = propeller(0.0, RHO0, PT_RATED, HUGE_VAL, PA);
+    const PropellerS huge = propeller(0.0, RHO0, PT_RATED, HUGE_VAL, PA);
     CHECK_TRUE(huge.thrust == 0.0 && huge.watts == 0.0,
                "and an endless one does too: watts are not the limit, the blades are");
-    const PropS inf_air = propeller(0.0, HUGE_VAL, PT_RATED, P_BIG, PA);
+    const PropellerS inf_air = propeller(0.0, HUGE_VAL, PT_RATED, P_BIG, PA);
     CHECK_TRUE(inf_air.thrust == 0.0 && inf_air.bound == kPropBoundNoAir,
                "a non-finite density is refused at the door, not multiplied into a NaN");
 }
@@ -415,12 +415,12 @@ static void test_prop_air_and_speed() {
 
     /* Denser than rated air buys nothing past the rating: the intake gate clamps at 1 exactly as
        the jet's does, so a part's two numbers cannot drift apart by construction. */
-    const PropS rich = propeller(0.0, 2.0 * RHO0, PT_RATED, P_BIG, PA);
+    const PropellerS rich = propeller(0.0, 2.0 * RHO0, PT_RATED, P_BIG, PA);
     CHECK_REL(rich.thrust, PT_RATED, 1e-9, "thicker air cannot buy past the blade rating");
 
     /* Fast, with the shaft binding: every newton costs about v joules per second, so T -> P/v.
        5% at 200 m/s is the asymptote arriving, not a tuned constant. */
-    const PropS fast = propeller(200.0, RHO0, PT_RATED, 1000.0, PA);
+    const PropellerS fast = propeller(200.0, RHO0, PT_RATED, 1000.0, PA);
     CHECK_TRUE(fast.bound == kPropBoundShaft, "at 200 m/s a 1 kW shaft is the ceiling");
     CHECK_REL(fast.thrust * 200.0, 1000.0, 0.05, "T v -> P: a propeller's high-speed straight line");
 
@@ -428,7 +428,7 @@ static void test_prop_air_and_speed() {
        closes it -- drag.h says so in the bound -- while the propeller never asks what the air is
        MADE of. #1605 is this pair of lines. */
     const JetS j = jetEngine(80.0, RHO0, 0.0, FAN, PUMP, V_E, A);
-    const PropS pr = propeller(80.0, RHO0, PT_RATED, P_BIG, PA);
+    const PropellerS pr = propeller(80.0, RHO0, PT_RATED, P_BIG, PA);
     CHECK_TRUE(j.thrust == 0.0, "a jet in a sky with no oxidizer is a hole in the hull");
     CHECK_TRUE(j.bound == kJetBoundSky, "and it names the oxidizer as the reason");
     CHECK_TRUE(pr.thrust > 0.0, "the same air pushes a propeller");

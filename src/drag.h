@@ -1734,13 +1734,13 @@ inline double jetThrust(double v, double rho, const DragAtmosphere &a,
 /* A PROPELLER is the jet's stream with the fire taken out (#1605): T = 1/2 rho A (w^2 - v^2) off a
    disc of area A, and the shaft paying the stream's kinetic-energy rate T (v+w)/2. Neither ceiling
    asks what the air is MADE of -- a sky with no oxidizer is a hole in a jet, a runway for this. */
-enum PropBound : unsigned char {
+enum PropellerBound : unsigned char {
     kPropBoundUnasked = 0,   // no drain tick has reached this part since it spawned
     kPropBoundNoAir,         // no air or no disc: nothing can flow through
     kPropBoundMachine,       // the authored static thrust, gated by the air's density
     kPropBoundShaft,         // the watts the shaft can turn
 };
-inline const char *propBoundName(int b) {
+inline const char *propellerBoundName(int b) {
     switch(b) {
         case kPropBoundNoAir:   return "no air";
         case kPropBoundMachine: return "blades";
@@ -1748,7 +1748,7 @@ inline const char *propBoundName(int b) {
         default:                return "-";
     }
 }
-struct PropS {
+struct PropellerS {
     double thrust = 0.0;   // [N] along the mount
     double wake = 0.0;     // [m/s] the stream leaves at; 0 when nothing flows
     double air = 0.0;      // [kg/s] of air the disc moves
@@ -1758,8 +1758,8 @@ struct PropS {
 /* T_rated is the static thrust the blades put up in RATED air (kAirSeaLevelDensity, the same
    rating condition an intake gate uses); P_shaft the watts the motor can turn. The machine ceiling
    is the same fan gate the jet uses, so a part's two numbers cannot drift apart by construction. */
-inline PropS propeller(double v, double rho, double T_rated, double P_shaft, double A) {
-    PropS s;
+inline PropellerS propeller(double v, double rho, double T_rated, double P_shaft, double A) {
+    PropellerS s;
     const double d = jetIntakeGate(rho);
     if(d <= 0.0 || !(A > 0.0) || !std::isfinite(rho)) { s.bound = kPropBoundNoAir; return s; }
     const double speed = (v < 0.0) ? 0.0 : v;
