@@ -1263,11 +1263,17 @@ bake (`--surfmap-map biome`, the row above):
 
 Two readings, neither of them about the picture:
 
-- **The top two buckets are priced off the wrong number.** `biomeFromAltitude` cuts at 0.5 and 0.8
-  of `surface.max_height`, the measured extreme of the noise field, and a noise field almost never
-  reaches its own extreme. Three quarters of Earth's land, every range in it, is `lowlands`; the
-  mountain bucket holds no pixels at all at 64..256 and rounds to `0.0` at 512. Percentiles, or the
-  body's relief rather than its extreme, is what would make the words mean what players assume.
+- **The top two buckets are priced off a number the ground is not allowed to reach.**
+  `biomeFromAltitude` cuts at 0.5 and 0.8 of `surface.max_height`, and that divisor is the engine's,
+  not the map's — `(authoredPeak − sea_level) × 1.05`, which for Earth is 7278 m (see the #1599
+  section above for how it is built). So `midlands` starts at 3639 m ASL and `mountains` at 5822 m,
+  while the tallest texel the map holds is 6281 m and the peak the body can authorize is 6931 m.
+  The cursor says what that costs: over Tibet (lat +28.6 lon +87.9) it reads
+  `elev 4.7 km  biome midlands`, over the altiplano (lat −30.0 lon 290.0) `elev 4.4 km  biome
+  midlands`. The mountain bucket holds no pixels at all at 64..256 and rounds to `0.0` at 512, so
+  the tallest range a player can find sits one word below the top one. Pricing the cuts off a
+  percentile of the actual elevations, or off `authoredPeak` rather than a number 5% above it, is
+  what would make the words mean what players assume.
 - **A height-only law now openly disagrees with the map under it.** #1599 gave land a latitude ramp,
   so a polar frame can be white while the cursor beside it says `lowlands`. That is not cosmetic:
   `SciDef::biome_specific_in` gates science payouts on the word and saves store it per experiment,
