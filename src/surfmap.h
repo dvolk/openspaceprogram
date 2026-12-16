@@ -425,15 +425,15 @@ inline void biomeColor(Biome b, unsigned char &r, unsigned char &g, unsigned cha
    every other map mean, so an equirect grid does not count its pole pixels as continents. Empty
    buckets are left out, so a world that is all ocean reads as one word. */
 constexpr int kBiomeHistN = 5;   // Biome::None .. Biome::Mountain, in enum order
+// The bucket array is indexed straight from the enum, and the worker loop that fills it never
+// sees the bound. A new biome without this line is a stack smash on a worker thread.
+static_assert((int)Biome::Mountain == kBiomeHistN - 1, "biome buckets follow Biome's order");
 inline void biomeCensus(const double w[kBiomeHistN], double total, char *buf, int n) {
-    static const char *kKey[kBiomeHistN] = {
-        "none", "ocean", "lowlands", "midlands", "mountains"
-    };
     int off = 0;
     for(int i = 0; i < kBiomeHistN; i++) {
         if(off >= n - 1 || !(w[i] > 0.0) || !(total > 0.0)) { continue; }
         const int wrote = snprintf(buf + off, (size_t)(n - off), "%s%s=%.1f",
-                                   (off > 0) ? "," : "", kKey[i], 100.0 * w[i] / total);
+                                   (off > 0) ? "," : "", biomeName((Biome)i), 100.0 * w[i] / total);
         if(wrote <= 0 || wrote >= n - off) { break; }
         off += wrote;
     }
