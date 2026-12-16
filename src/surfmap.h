@@ -388,20 +388,23 @@ inline void windRampEnds(const std::vector<WindLevel> &rows, double elev_lo, dou
     }
 }
 
-/* The BIOME layer (#1571), decided once per bake. The law is terragen.h:biomeFromAltitude, so this
-   answers only whether there is a solid ground to class at all: a banded world's picture must say
-   so rather than paint the palette under a "biome" label (#727). */
+/* The BIOME layer (#1571), decided once per bake. The law is terragen.h:biomeFromAltitude, so
+   this answers whether there is ground to class at all AND whether that ground has been walked:
+   a banded world and an unattached body both refuse rather than paint an answer (#727, #1607). */
 struct BiomeLayer {
     bool ok = false;
     std::string legend;      // the sentence for --surfmap-log's note=
     std::string block;       // the same refusal in three words, for the cursor row
 };
 
-inline BiomeLayer biomeLayerFor(const Surface &s) {
+inline BiomeLayer biomeLayerFor(const Surface &s, bool built) {
     BiomeLayer bl;
     if(s.bands) {
         bl.legend = "this world is banded: it has no solid ground to class into regions";
         bl.block = "banded";
+    } else if(!built) {
+        bl.legend = "this body's terrain has not built yet: its region cuts come from that build";
+        bl.block = "not built";
     } else {
         bl.ok = true;
     }

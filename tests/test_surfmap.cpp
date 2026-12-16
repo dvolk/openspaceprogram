@@ -1039,11 +1039,17 @@ static void biomePicture() {
     solid.max_height = 5000.0f;
     banded.bands = true;
 
-    const BiomeLayer yes = biomeLayerFor(solid);
+    const BiomeLayer yes = biomeLayerFor(solid, true);
     check(yes.ok && yes.block.empty(), "a solid world has regions to paint");
-    const BiomeLayer no = biomeLayerFor(banded);
+    const BiomeLayer no = biomeLayerFor(banded, true);
     check(!no.ok && !no.block.empty() && !no.legend.empty(),
           "a banded world refuses, with a word for the cursor and a sentence for the log");
+    // The cuts come from the root build, so a solid world whose ground has never been
+    // walked must refuse too: it would otherwise census one bucket at 100% and read
+    // like a finding (#1607). The census lied exactly this way before this check.
+    const BiomeLayer unbuilt = biomeLayerFor(solid, false);
+    check(!unbuilt.ok && unbuilt.block == "not built" && !unbuilt.legend.empty(),
+          "an unattached body refuses the biome picture, not a one-bucket census");
 
     // Every bucket the law can answer must have a colour, or the picture paints the refused grey
     // for ground that has a name.

@@ -89,9 +89,11 @@ void surfmapCompute(Game &g) {
        touches a body pointer. A wind needs no sun and no clock, so unlike the temperature
        layer it does not care what instant the map is baked at. */
     const WindLayer wl = want_wind ? windLayerFor(body->surface) : WindLayer{};
-    /* The biome layer (#1571) is a yes/no plus a reason. It reads only `bands`, which AttachRoot
-       does not move, so unlike max_height it needs no snapshot care. */
-    const BiomeLayer bl = want_biome ? biomeLayerFor(body->surface) : BiomeLayer{};
+    /* The biome layer (#1571) is a yes/no plus a reason. It reads `bands` AND the p75/p95
+       region cuts, which AttachRoot moves (#1607), so unlike the wind layer it does care
+       when the bake happens. */
+    const BiomeLayer bl = want_biome ? biomeLayerFor(body->surface, body->ready)
+                                     : BiomeLayer{};
 
     // The worker colours from THIS snapshot: surface.max_height is applied LATER by
     // AttachRoot on the main thread, so a live per-pixel read would race it.

@@ -1102,7 +1102,7 @@ inline glm::vec3 terrainSurfaceColor(const glm::vec3& p, const TerrainParams& t,
 }
 
 // ---------------------------------------------------------------------------
-// Biomes: altitude above sea level relative to the body's measured max_height.
+// Biomes: named regions of a body's own land, cut at percentiles of it (#1607).
 // SOLID bodies only (#52); classify only a body you know is ready (#54).
 // ---------------------------------------------------------------------------
 

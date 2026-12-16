@@ -12,11 +12,14 @@ max(1, (authoredPeak() - sea_level) * 1.05) and authoredPeak() adds the authored
 residual and near-field band to the map's peak. Confirm with
 `./osp --system S --terrain-audit | grep peak=`: the peak column is authoredPeak.
 
-Then it bills the COLOUR the land actually gets -- terrainSurfaceColorH()'s ramp
-and the #1599 latitude blend, minus the +-50 m height jitter, because this bills
-the palette's span and not its speckle. `--check` asserts the #1599 law as a
-bound: no single colour owns a fifth of the land, and the latitude ramp must move
-that number. Earth shipped at 21.9% with no ramp and 13.9% at weight 0.8.
+Then it bills the COLOUR the land actually gets -- terrainSurfaceColorH()'s ramp,
+the wash and the #1599 latitude blend, minus the +-50 m height jitter and minus
+the residual and near-field band, which this cannot replay. So the counts are a
+FLOOR on what the player sees, not a measurement of it: the engine adds up to
+detail+micro metres more spread on top. `--check` asserts the #1599 law: a body
+with a sea authors a latitude ramp, and the ramp raises the land's colour count
+and its entropy. Earth reads 24 colours / 3.27 bits with no ramp, 54 / 4.07 at
+the authored weight 0.8.
 """
 import json
 import struct
@@ -105,15 +108,18 @@ def ramp(st, k):
 
 
 # row 0 = north (the equirect layout heightmap_params.json states), so latitude
-# is free here exactly as it is in the engine.
-latk = np.broadcast_to(
-    np.abs(np.sin(np.deg2rad(90.0 - (np.arange(h)[:, None] + 0.5) * 180.0 / h))),
-    (h, w))[s > sea]
+# is free here exactly as it is in the engine. Shares are weighted by cos(lat),
+# because a texel that far north covers that much of the ground -- the same
+# weighting the [surfmap] biome census uses, and the one a raw pixel count lacks.
+LAT = np.broadcast_to(90.0 - (np.arange(h)[:, None] + 0.5) * 180.0 / h, (h, w))
+latk = np.abs(np.sin(np.deg2rad(LAT)))[s > sea]
+wt = np.cos(np.deg2rad(LAT))[s > sea]
 
 
 def landcolours(w_lat):
     c = ramp(stops, (land - sea) / mh)
-    c = 0.5 * (c + c.sum(axis=1, keepdims=True) / 6.0)   # the shader's wash
+    b = c.sum(axis=1, keepdims=True) / 6.0              # terrainSurfaceColorH's wash
+    c = 0.5 * c + np.repeat(b, 3, axis=1)
     if lats and w_lat > 0.0:
         fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / lat_alt,
                                                   0.0, 1.0)
@@ -122,18 +128,20 @@ def landcolours(w_lat):
     return c
 
 
-print("\nland COLOUR bill (no height jitter -- this bills the palette's span, "
-      "not its speckle):")
+print("\nland COLOUR bill (area-weighted by cos lat, as the biome census is; no "
+      "height jitter -- this bills the palette's span, not its speckle):")
 print("   weight   colours   biggest colour   entropy   rms spread")
 
 
 def bill(w_lat):
     c = landcolours(w_lat)
     q = np.round(np.clip(c, 0.0, 1.0) * 15.0).astype(np.int64)
-    cnt = np.bincount((q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2])
-    p = cnt[cnt > 0] / land.size
-    return (int(cnt.size), 100.0 * p.max(), float(-(p * np.log2(p)).sum()),
-            float(np.sqrt(((c - c.mean(axis=0)) ** 2).sum(axis=1).mean())))
+    cnt = np.bincount((q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2], weights=wt)
+    p = cnt[cnt > 0] / wt.sum()
+    mean = (c * wt[:, None]).sum(axis=0) / wt.sum()
+    spread = np.sqrt((wt * ((c - mean) ** 2).sum(axis=1)).sum() / wt.sum())
+    return (int((cnt > 0).sum()), 100.0 * p.max(), float(-(p * np.log2(p)).sum()),
+            float(spread))
 
 
 rows = {}
@@ -144,23 +152,30 @@ for wl in sorted({0.0, lat_w, 0.25, 0.5, 0.75}):
 if not lats:
     print("   (no surface.palette_lat authored: every row above is the same look)")
 
-# --check: the #1599 law, stated as a bound rather than a value. No single colour
-# may own a fifth of a mapped body's land; a palette that drifts back to even
-# fractions of the tallest mountain reddens here (Earth's shipped one reads 21.9).
+# --check: the #1599 law, gated on the two figures that move monotonically -- the ramp must
+# add colours and at least 0.3 bits of entropy. The biggest colour is printed, not gated:
+# the blend can merge two belts, so at 0.5 Earth reads worse than with no ramp at all.
 if "--check" in sys.argv:
     bad = []
     if not lats:
         bad.append(f"{BODY}: no surface.palette_lat, so the low country gets "
-                   f"only the height ramp")
+                   f"only the height ramp -- #1599")
     else:
-        ncol, modal, ent, spread = bill(lat_w)
-        if modal > 20.0:
-            bad.append(f"{BODY}: one land colour covers {modal:.2f}% of the land "
-                       f"(bound 20%) -- #1599")
-        if rows[0.0][1] - modal <= 0.0:
-            bad.append(f"{BODY}: the ramp does not spread the land at all")
+        ncol, modal, ent, spread = rows[lat_w]
+        if ncol <= rows[0.0][0]:
+            bad.append(f"{BODY}: the ramp adds no land colours "
+                       f"({ncol} vs {rows[0.0][0]})")
+        if ent - rows[0.0][2] < 0.3:
+            bad.append(f"{BODY}: the ramp adds only {ent - rows[0.0][2]:.2f} bits "
+                       f"of land colour entropy, under 0.3")
+        if modal > rows[0.0][1]:
+            bad.append(f"{BODY}: the ramp leaves one colour owning more of the "
+                       f"land than the height ramp does ({modal:.2f}% vs "
+                       f"{rows[0.0][1]:.2f}%)")
     for b in bad:
         print(f"CHECK FAIL {b}")
-    print(f"CHECK {'OK  ' if not bad else 'FAIL'} {BODY}: biggest land colour "
-          f"{rows[lat_w][1] if lats else rows[0.0][1]:.2f}% of the land")
+    endt = rows[lat_w][2] if lats else rows[0.0][2]
+    encol = rows[lat_w][0] if lats else rows[0.0][0]
+    print(f"CHECK {'OK  ' if not bad else 'FAIL'} {BODY}: land colours "
+          f"{rows[0.0][0]} -> {encol}, entropy {rows[0.0][2]:.2f} -> {endt:.2f} bits")
     sys.exit(1 if bad else 0)

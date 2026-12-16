@@ -270,7 +270,7 @@ struct TerrainBody {
             const int N = 2048;
             const float golden = 2.39996322972865332f;   // golden angle
             float hi = -FLT_MAX;
-            land.reserve(N / 2);
+            land.reserve(N);
             for (int i = 0; i < N; i++) {
                 const float y = 1.0f - 2.0f * (i + 0.5f) / (float)N;
                 const float rr = std::sqrt(std::max(0.0f, 1.0f - y * y));
@@ -289,14 +289,16 @@ struct TerrainBody {
                 maxh = std::max(1.0f, (hi - surface.sea_level) * 1.05f);
             }
         }
-        // p75 / p95 of that land, read off the sorted walk: the spiral is
-        // area-uniform, like the census that consumes these (#1607).
+        // p75 / p95 of that land off the sorted walk: the spiral is area-uniform
+        // like the census that consumes these (#1607). Below 32 samples the cuts
+        // land on one sample, so that world claims no regions: all Lowland.
         float bmid = 0.0f, bhigh = 0.0f;
-        if (land.size() >= 4) {
+        if (land.size() >= 32) {
             std::sort(land.begin(), land.end());
             const double q = (double)(land.size() - 1);
             bmid = land[(size_t)(0.75 * q)];
             bhigh = land[(size_t)(0.95 * q)];
+            assert(bmid <= bhigh && bhigh <= maxh);
         }
 
         // Bake with the computed max_height (the palette ramp reads it);

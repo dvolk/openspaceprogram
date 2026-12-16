@@ -1189,10 +1189,13 @@ void drawUIReadouts(Game &g) {
         // Auto-compute when there is no map, a different body's map, or the wrong
         // PICTURE: px holds one base at a time, so a type change re-bakes rather than
         // relabelling (#745). Not mid-sweep: the last one lands for its posted body.
+        // A biome refusal naming a body that has not built is the one refusal that expires:
+        // once its terrain and therefore its region cuts land, the map can answer (#1607).
         if(g.surfmap.in_flight == 0 &&
            (!g.surfmap.valid || g.surfmap.body_name != sm_body->name
             || g.surfmap.baked_type != g.surfmap.map_type
-            || g.surfmap.baked_level != g.surfmap.level)) {
+            || g.surfmap.baked_level != g.surfmap.level
+            || (g.surfmap.biome_block == "not built" && sm_body->ready))) {
             surfmapCompute(g);
         }
 
