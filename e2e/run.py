@@ -409,6 +409,11 @@ SURFMAP_RE = rowRE(
     r"wind_rows=(\d+)\s+wind_cells=(\d+)"
     r"\s+wind_bands=(\d+)\s+wind_arrow_rows=(\d+)\s+wind_rows_from=(grid|bands))?"
     r"(?:\s+wind=-\s+note=\"([^\"]*)\")?"
+    # #1571: the biome census -- each named bucket's share of the picture's AREA, cos-lat weighted,
+    # empty buckets left out. Refused as temp=/wind= are (a dash plus a note naming which absence);
+    # census and note are one alternation, so a row carrying both cannot parse at all.
+    r"(?:(?:\s+biome=-\s+note=\"([^\"]*)\")"
+    r"|(?:\s+biome=([a-z]+=[\d.]+(?:,[a-z]+=[\d.]+)*)))?"
     # #839: did THIS bake sample the ground's heights, or reuse the previous bake's grid? The
     # column prints after every tail because the tails above are positional. `-` is an absent
     # QUESTION, not a miss. The group is deliberately NOT optional, so a row that lost the
@@ -2047,7 +2052,8 @@ def parse_surfmap(out):
          rel_lo, rel_hi, rel_off_lo, rel_off_hi, rel_term_lo, rel_term_hi,
          mean4, datum4, anchor, note,
          wmin, wmean, wmax, welo, wehi, wrlo, wrhi, wrows, wcells,
-         wbands, warrowrows, wrowsfrom, wnote, elev_cache, sweep_ms) = m.groups()
+         wbands, warrowrows, wrowsfrom, wnote,
+         bnote, bcensus, elev_cache, sweep_ms) = m.groups()
         # A temperature row that carries neither its numbers nor a reason is a MALFORMED row, not
         # a ground row: the whole temp tail is optional in the regex, so a regression mangling
         # only those columns would otherwise turn every temperature row into a ground row. Fail
@@ -2059,6 +2065,12 @@ def parse_surfmap(out):
                 + m.group(0))
         # Same law for the wind map (#769): a row that says it drew one while printing neither
         # its numbers nor a reason is a mangled row, not a refusal.
+        # And the same for the biome picture (#1571): the census travels with the picture, so a
+        # map=biome row that printed neither is a mangled row rather than a refusal.
+        if mtype == "biome" and bcensus is None and bnote is None:
+            raise ValueError(
+                "surfmap row claims map=biome but carries neither biome= nor note=: "
+                + m.group(0))
         if mtype == "wind" and wmin is None and wnote is None:
             raise ValueError(
                 "surfmap row claims map=wind but carries neither wind= nor note=: "
@@ -2125,6 +2137,13 @@ def parse_surfmap(out):
             "wind_arrow_rows": None if warrowrows is None else int(warrowrows),
             "wind_rows_from": wrowsfrom,
             "wind_note": wnote,
+            # #1571: {bucket: percent of the picture's area}, e.g. {'ocean': 71.5, 'lowlands':
+            # 27.7}. They sum to 100 within rounding, since every pixel lands in a bucket; an empty
+            # bucket is absent from the dict rather than 0.0, so a CHECK can ask for one by name.
+            "biome": None if bcensus is None else
+                     {kv.split("=")[0]: float(kv.split("=")[1])
+                      for kv in bcensus.split(",")},
+            "biome_note": bnote,
         })
     return rows
 

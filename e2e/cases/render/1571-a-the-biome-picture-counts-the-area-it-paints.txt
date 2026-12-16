@@ -1,0 +1,30 @@
+# #1571: the Surface Map can paint BIOMES -- one flat colour per named region -- and logs the census
+# of what it painted, which is the direct answer to "is this just a quantized heightmap?". Reddens:
+# dropping the biome= column; a census that does not cover the whole picture; a biome bake whose
+# albedo columns print colours averaged from category names; a sweep that stops reading the ground's
+# height (elev_cache=- on a picture that needs it); a cursor that stops naming the region its pixel
+# was painted for. The hover pixel is the map rect ##smnav publishes (548,359-1052,611 at 1600x900)
+# at 11% across, 61% down: lat -20 lon 40 in the map's own frame, which the probe reports as the sea
+# floor at the datum, so the word there must be ocean. Census tolerance 0.4 = four buckets each
+# rounded to 0.1 of area share. Blind to WHICH pixels are which region (a still picture has no face
+# for that here) and to whether the bucket thresholds are worth having: the measured shares go in
+# the issue, for a human.
+NAME the biome picture counts the area it paints and names the pixel under the cursor
+CLAIM A biome bake colours every pixel by the body's region law, logs each region's share of the area, and reads the cursor's word from that same law.
+KIND invariant
+ARGS --timeout 12
+ARGS --system res/systems/solar_system.json
+ARGS --startship v,res/ships/skiff_trim.json,Earth,pad
+ARGS --width 1600 --height 900
+ARGS --surfmap-log --surfmap-n 128 --surfmap-map biome --surfmap-body Earth
+ARGS --ui-click 2500,"Windows/Surface Map"
+ARGS --sim-mouse 5000,0,604,513,0
+ARGS --ui-list 6000
+CHECK last(surfmap)["map"] == "biome" and last(surfmap)["body"] == "Earth"
+CHECK (lambda b: b is not None and abs(sum(b.values()) - 100.0) < 0.4 and all(0.0 <= v <= 100.0 for v in b.values()) and b.get("ocean", 0.0) > 50.0 and b.get("lowlands", 0.0) > 0.0)(last(surfmap)["biome"])
+# A law picture has no albedo to average: the base pixels are category colours, and their mean is a number no reader can check.
+CHECK last(surfmap)["albedo"] is None and last(surfmap)["shaded"] is None
+CHECK last(surfmap)["elev_cache"] in ("hit", "miss")
+CHECK (lambda ls: len(ls) == 1 and re.search(r"elev (-[\d.]+ (km|m)|0\.0 m)  biome ocean", ls[0]))([r["label"] for r in uilist if r["window"] == "Surface Map" and r["label"].startswith("cursor:")])
+FORBID biome=-
+FORBID biome - (

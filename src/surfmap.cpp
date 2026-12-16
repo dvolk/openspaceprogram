@@ -58,9 +58,13 @@ void surfmapCompute(Game &g) {
     const bool ocean = (type == kMapGroundOcean);
     const bool want_temp = (type == kMapTemperature);
     const bool want_wind = (type == kMapWind);
+    const bool want_biome = (type == kMapBiome);
     /* Read from the table rather than written as "temp or wind", so a new picture is one row
        in kSurfMapTypes and not a new pair of conditions here (#745). */
     const bool want_field = kSurfMapTypes[type].scalar_field;
+    /* Is this picture coloured by a LAW instead of the body's palette? When the law has nothing
+       to say, the pixels go grey rather than falling back to the albedo (#727). */
+    const bool want_law = kSurfMapTypes[type].law_colours;
 
     /* The terminator at the REQUEST instant, read BEFORE the temperature layer: a world
        with no star has no day side to price. has_sun = there IS a terminator; baked = it
@@ -85,6 +89,9 @@ void surfmapCompute(Game &g) {
        touches a body pointer. A wind needs no sun and no clock, so unlike the temperature
        layer it does not care what instant the map is baked at. */
     const WindLayer wl = want_wind ? windLayerFor(body->surface) : WindLayer{};
+    /* The biome layer (#1571) is a yes/no plus a reason. It reads only `bands`, which AttachRoot
+       does not move, so unlike max_height it needs no snapshot care. */
+    const BiomeLayer bl = want_biome ? biomeLayerFor(body->surface) : BiomeLayer{};
 
     // The worker colours from THIS snapshot: surface.max_height is applied LATER by
     // AttachRoot on the main thread, so a live per-pixel read would race it.
@@ -106,6 +113,7 @@ void surfmapCompute(Game &g) {
        answer, never the question. A banded body is excluded: its colour answers from the band
        table, so a ground+ocean picture would be one flat sphere in sea_color. */
     const bool want_elev = (want_wind && wl.ok) || (want_temp && tl.ok && tl.relief)
+                        || (want_biome && bl.ok)
                         || (!want_field && !tp.surface.bands);
     /* #839: the heights the previous bake sampled, if they were for this body at this size.
        terrainHeight() is the expensive half of the sweep, so re-sampling the same hill is
@@ -127,7 +135,8 @@ void surfmapCompute(Game &g) {
     // touches game state, and Game is non-copyable.
     g.jobs.post("Surface map", [&g, tp, sea_r, sun_dir, w, h, baked, has_sun, ocean,
                                 type, level = g.surfmap.level, want_temp, tl,
-                                want_wind, wl, want_field, want_elev,
+                                want_wind, wl, want_biome, bl,
+                                want_field, want_law, want_elev,
                                 elev_hit, elev_hit_lo, elev_hit_hi,
                                 log, n_sites, body_name, t_now, epoch]()
                 -> std::function<void()> {
@@ -160,6 +169,11 @@ void surfmapCompute(Game &g) {
         /* Arrow cells drawn, counted where they are drawn: a wind map whose grid silently
            draws nothing is otherwise invisible. */
         int wind_cells = 0;
+        /* [sr] Biome census (#1571): the weighted pixel count per bucket, and the total they are
+           a share of. Counted, not derived from the colours, so the log cannot report a bucket the
+           picture never painted. */
+        double bhist[kBiomeHistN] = {0.0, 0.0, 0.0, 0.0, 0.0};
+        double btot = 0.0;
         /* How many latitude bands the table has, how many rows of arrows were drawn, and which
            row set: too many or too few bands both fall back to the uniform grid, so the counts
            alone cannot say which fired and wind_rows_from= names the path out loud. */
@@ -365,7 +379,19 @@ void surfmapCompute(Game &g) {
                     const double cw = trig.cos_lat[(size_t)j];   // cos(latitude)
                     wwt += cw;
                     wsum += cw * spd;
-                } else if(want_field) {
+                } else if(want_biome && bl.ok) {
+                    /* The elevation is the wind branch's own -- grid minus the sea-radius datum --
+                       and the law is the HUD's and a science finding's, so the colour, the cursor's
+                       word and the finding cannot name three regions for one place (#1571). */
+                    const double alt = (double)(*elevs)[(size_t)j * w + i] - sea_r;
+                    const Biome bm = biomeFromAltitude(alt, tp.surface);
+                    unsigned char br = 0, bg = 0, bc = 0;
+                    biomeColor(bm, br, bg, bc);
+                    c = glm::vec3(br / 255.0f, bg / 255.0f, bc / 255.0f);
+                    const double cw = trig.cos_lat[(size_t)j];
+                    bhist[(int)bm] += cw;
+                    btot += cw;
+                } else if(want_law) {
                     /* Asked for a temperature this world does not have, so the picture says so.
                        Falling back to the albedo would put a ground picture under a
                        "temperature" label -- the map lying about what it is (#727). */
@@ -493,7 +519,7 @@ void surfmapCompute(Game &g) {
                map the base colours are RAMP COLOURS, so the albedo columns dash rather than
                averaging the palette. */
             char alb_s[64], shd_s[64];
-            if(want_field) {
+            if(want_law) {
                 snprintf(alb_s, sizeof alb_s, "-");
                 snprintf(shd_s, sizeof shd_s, "-");
             } else {
@@ -573,6 +599,18 @@ void surfmapCompute(Game &g) {
                     printf(" wind=- note=\"%s\"", wl.legend.c_str());
                 }
             }
+            if(want_biome) {
+                /* biome= is what the picture is made of, by area. The census IS the answer to
+                   "is this just a heightmap?": four buckets of altitude and nothing else, so the
+                   share of pixels that changes name at a bucket seam is the whole picture. */
+                char bh_s[128];
+                if(bl.ok) {
+                    biomeCensus(bhist, btot, bh_s, sizeof bh_s);
+                    printf(" biome=%s", bh_s);
+                } else {
+                    printf(" biome=- note=\"%s\"", bl.legend.c_str());
+                }
+            }
             /* #839: whether this bake SAMPLED the ground's heights or reused the previous bake's
                grid. Placed after every tail and before sweep_ms= because the harness reads the
                tails by position. `-` is an absent QUESTION, not a miss: the picture reads no
@@ -588,6 +626,7 @@ void surfmapCompute(Game &g) {
         std::shared_ptr<std::vector<unsigned char> > pshpx =
             std::make_shared<std::vector<unsigned char> >(std::move(shpx));
         return [&g, ppx, pshpx, w, h, body_name, type, level, want_temp, tl, want_wind, wl,
+                want_biome, bl,
                 sun_dir, has_sun, t_now,
                 have_t = (want_temp && tl.ok),
                 elev_mine, elo_pub = elo, ehi_pub = ehi,
@@ -635,6 +674,10 @@ void surfmapCompute(Game &g) {
             g.surfmap.wind_ok = want_wind && wl.ok;
             g.surfmap.wind_rows = (want_wind && wl.ok) ? wl.rows : std::vector<WindLevel>();
             g.surfmap.wind_block = want_wind ? wl.block : std::string();
+            /* The biome picture publishes only its verdict (#1571): the cursor asks the body's own
+               law for the word, and needs to know whether THIS picture painted that law at all. */
+            g.surfmap.biome_ok = want_biome && bl.ok;
+            g.surfmap.biome_block = want_biome ? bl.block : std::string();
             /* #839: the heights this bake sampled join the slot, so the next bake of this body at
                this size paints from them. elo/ehi travel with it -- the palette ends are priced
                from them, not recomputed. AFTER the epoch check: a map for a world that no longer

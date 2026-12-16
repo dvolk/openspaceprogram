@@ -17,6 +17,7 @@
 #include <numbers>
 #include <initializer_list>
 #include <cstring>
+#include <cstdlib>   // std::abs on the palette distances
 #include <memory>
 #include "tchecks.h"
 
@@ -1029,6 +1030,66 @@ static void groundBearing() {
    two rects at slightly different latitudes and let through exactly the pair the ticket is about:
    two names on the SAME latitude, where the y ranges are identical. Hence the pins below name the
    shipped pair's shape rather than trusting "they overlap". */
+/* The biome PICTURE (#1571) -- the map's own half: refusal, palette, census. The law is
+   terragen.h:biomeFromAltitude (pinned in test_terrain.cpp), and how the buckets TILE the sphere
+   needs a bake, which e2e render/1571-a reads. */
+static void biomePicture() {
+    Surface solid, banded;
+    solid.has_sea = true;
+    solid.max_height = 5000.0f;
+    banded.bands = true;
+
+    const BiomeLayer yes = biomeLayerFor(solid);
+    check(yes.ok && yes.block.empty(), "a solid world has regions to paint");
+    const BiomeLayer no = biomeLayerFor(banded);
+    check(!no.ok && !no.block.empty() && !no.legend.empty(),
+          "a banded world refuses, with a word for the cursor and a sentence for the log");
+
+    // Every bucket the law can answer must have a colour, or the picture paints the refused grey
+    // for ground that has a name.
+    const Biome kAll[5] = { Biome::None, Biome::Ocean, Biome::Lowland, Biome::Midlands,
+                            Biome::Mountain };
+    int col[5][3];
+    for(int i = 0; i < 5; i++) {
+        unsigned char r = 0, g = 0, b = 0;
+        biomeColor(kAll[i], r, g, b);
+        col[i][0] = r; col[i][1] = g; col[i][2] = b;
+    }
+    check(col[(int)Biome::None][0] == col[(int)Biome::None][1]
+          && col[(int)Biome::None][0] == col[(int)Biome::None][2],
+          "Biome::None is a grey, matching the refused-field grey the sweep paints");
+    for(int i = 0; i < 5; i++) {
+        for(int j = i + 1; j < 5; j++) {
+            const int d = std::abs(col[i][0] - col[j][0]) + std::abs(col[i][1] - col[j][1])
+                        + std::abs(col[i][2] - col[j][2]);
+            // 60 summed channel steps: below that two buckets are one colour painted twice, and
+            // the seams ARE the picture (#1571's whole point).
+            check(d >= 60, "no two biomes sit within eyeshot of each other");
+        }
+    }
+
+    // The census: shares of the picture's AREA, empty buckets left out rather than printed 0.0.
+    const double w[kBiomeHistN] = { 0.0, 71.5, 27.7, 0.7, 0.0 };
+    char buf[64];
+    biomeCensus(w, 99.9, buf, sizeof buf);
+    check(std::strcmp(buf, "ocean=71.6,lowlands=27.7,midlands=0.7") == 0,
+          "the census lists the filled buckets as area shares, in enum order");
+    biomeCensus(w, 0.0, buf, sizeof buf);
+    check(std::strcmp(buf, "-") == 0, "a picture with no weighted pixel at all dashes");
+    char tiny[8];
+    biomeCensus(w, 99.9, tiny, sizeof tiny);
+    // Half a number on a log line reads as a whole one, so a cramped buffer says nothing at all.
+    check(std::strcmp(tiny, "-") == 0, "a cramped census buffer refuses instead of truncating");
+
+    // The census must be able to hold every bucket at once: the longest name pair sets the need.
+    const double full[kBiomeHistN] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
+    char wide[128];
+    biomeCensus(full, 5.0, wide, sizeof wide);
+    check(std::strcmp(wide, "none=20.0,ocean=20.0,lowlands=20.0,midlands=20.0,"
+                            "mountains=20.0") == 0,
+          "all five buckets fit the log's buffer, comma separated");
+}
+
 static void labelDeclutter() {
     // The northern pair as the window really hands it over: same y range, the strip's longer
     // name drawn first, the pad's shorter one starting 0.06 px further along. The _l pair is the
@@ -1635,6 +1696,7 @@ int main() {
     windLayers();
     groundTrackArrow();
     groundBearing();
+    biomePicture();
     labelDeclutter();
 
     if(g_failures == 0) {

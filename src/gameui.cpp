@@ -1872,13 +1872,31 @@ void drawUIReadouts(Game &g) {
                 // #726's kept-apart absences could silently merge again.
                 assert(wn > 0 && wn < (int)sizeof wind_s);
             }
+            /* #1571: the NAME the pixel under the cursor was painted for, through the sweep's own
+               law -- so the word cannot name a region other than the colour it sits under. Live
+               height, not the baked grid, exactly as the temperature cursor does it. */
+            char biome_s[48] = "";
+            if(g.surfmap.baked_type == kMapBiome) {
+                int bn;
+                if(!sm_bake_here) {
+                    bn = snprintf(biome_s, sizeof biome_s, "  biome - (rebaking)");
+                } else if(g.surfmap.biome_ok) {
+                    bn = snprintf(biome_s, sizeof biome_s, "  biome %s",
+                                  biomeName(biomeFromAltitude(sm_elev, sm_body->surface)));
+                } else {
+                    bn = snprintf(biome_s, sizeof biome_s, "  biome - (%s)",
+                                  g.surfmap.biome_block.empty() ? "unavailable"
+                                                                : g.surfmap.biome_block.c_str());
+                }
+                assert(bn > 0 && bn < (int)sizeof biome_s);
+            }
             // Wrap at the window: the payload of a crowded readout is its TAIL -- the
             // "(+N here: ...)" names are the only way to find a mark the board dropped (#1319).
             ImGui::PushTextWrapPos(0.0f);
-            uiTextDisabled("cursor: lat %+.1f  lon %.1f  elev %s%s%s%s",
+            uiTextDisabled("cursor: lat %+.1f  lon %.1f  elev %s%s%s%s%s",
                            glm::degrees(lat), glm::degrees(lon),
                            fmt_dist(sm_elev, elev_s, sizeof elev_s),
-                           gt_s, wind_s, site_s);
+                           gt_s, wind_s, biome_s, site_s);
             ImGui::PopTextWrapPos();
         } else {
             uiTextDisabled("cursor: lat --  lon --  elev --");

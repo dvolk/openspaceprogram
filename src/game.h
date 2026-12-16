@@ -482,6 +482,11 @@ struct SurfmapState {
     bool wind_ok = false;
     std::vector<WindLevel> wind_rows;
     std::string wind_block;
+    /* What the BIOME layer decided about these pixels (#1571). The word comes from the body's law
+       at the cursor's elevation, so only the verdict travels: a refused bake must not let the
+       cursor answer as if it had painted one. */
+    bool biome_ok = false;
+    std::string biome_block;
     bool valid = false;
     int rev = 0;
     /* #839: the heights the last bake sampled, kept for the next -- terrainHeight()

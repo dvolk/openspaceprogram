@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>         // snprintf: the biome census, so a test can reach it
 #include <numbers>
 #include <string>
 #include <utility>
@@ -45,6 +46,7 @@ enum SurfMapType {
     kMapGroundOcean,        // the same sweep with the sea painted over the floor
     kMapTemperature,        // the ground's modelled temperature at this instant (#724)
     kMapWind,               // the air's own motion over this ground (#688's data, #769's picture)
+    kMapBiome,              // which named region this ground is (#1571)
     kMapTypeCount
 };
 enum SurfLevel {
@@ -59,15 +61,20 @@ struct SurfMapTypeSpec {
     /* Is this picture a SCALAR FIELD coloured by surfmapRamp? Both "paint grey when the field is
        absent" and "the albedo columns dash" read this, rather than a list of today's fields. */
     bool scalar_field;
+    /* Does this picture's colour come from a LAW rather than the body's palette? True for the ramp
+       fields and for the biome table: the albedo columns would average colours that name things,
+       which is a number no reader can check (#1571). */
+    bool law_colours;
 };
 
 /* A type with ONE level renders that level as a label rather than as a menu offering a
    single choice: a dropdown that cannot be taken up is a widget lying about a choice. */
 inline constexpr SurfMapTypeSpec kSurfMapTypes[kMapTypeCount] = {
-    { "ground",         { kLevelGround }, 1, false },
-    { "ground+ocean",   { kLevelGround }, 1, false },
-    { "temperature",    { kLevelGround }, 1, true  },
-    { "wind",           { kLevelGround }, 1, true  },
+    { "ground",         { kLevelGround }, 1, false, false },
+    { "ground+ocean",   { kLevelGround }, 1, false, false },
+    { "temperature",    { kLevelGround }, 1, true,  true  },
+    { "wind",           { kLevelGround }, 1, true,  true  },
+    { "biome",          { kLevelGround }, 1, false, true  },
 };
 inline constexpr const char *kSurfLevelNames[kLevelCount] = { "ground" };
 
@@ -379,6 +386,58 @@ inline void windRampEnds(const std::vector<WindLevel> &rows, double elev_lo, dou
         }
         s = e;
     }
+}
+
+/* The BIOME layer (#1571), decided once per bake. The law is terragen.h:biomeFromAltitude, so this
+   answers only whether there is a solid ground to class at all: a banded world's picture must say
+   so rather than paint the palette under a "biome" label (#727). */
+struct BiomeLayer {
+    bool ok = false;
+    std::string legend;      // the sentence for --surfmap-log's note=
+    std::string block;       // the same refusal in three words, for the cursor row
+};
+
+inline BiomeLayer biomeLayerFor(const Surface &s) {
+    BiomeLayer bl;
+    if(s.bands) {
+        bl.legend = "this world is banded: it has no solid ground to class into regions";
+        bl.block = "banded";
+    } else {
+        bl.ok = true;
+    }
+    assert(bl.ok || (!bl.legend.empty() && !bl.block.empty()));
+    return bl;
+}
+
+/* One FLAT colour per biome (#1571): the law answers a NAME, so a ramp would invent an order it
+   does not have and smooth over the bucket seams, which are the whole finding. Tested distinct. */
+inline void biomeColor(Biome b, unsigned char &r, unsigned char &g, unsigned char &c) {
+    switch(b) {
+        case Biome::Ocean:    r = 40;  g = 86;  c = 168; break;
+        case Biome::Lowland:  r = 92;  g = 158; c = 84;  break;
+        case Biome::Midlands: r = 198; g = 176; c = 96;  break;
+        case Biome::Mountain: r = 152; g = 148; c = 152; break;
+        default:              r = 86;  g = 86;  c = 86;  break;  // the refused-field grey
+    }
+}
+
+/* The census: what share of the picture fell in each bucket (#1571). Weighted by cos(lat) like
+   every other map mean, so an equirect grid does not count its pole pixels as continents. Empty
+   buckets are left out, so a world that is all ocean reads as one word. */
+constexpr int kBiomeHistN = 5;   // Biome::None .. Biome::Mountain, in enum order
+inline void biomeCensus(const double w[kBiomeHistN], double total, char *buf, int n) {
+    static const char *kKey[kBiomeHistN] = {
+        "none", "ocean", "lowlands", "midlands", "mountains"
+    };
+    int off = 0;
+    for(int i = 0; i < kBiomeHistN; i++) {
+        if(off >= n - 1 || !(w[i] > 0.0) || !(total > 0.0)) { continue; }
+        const int wrote = snprintf(buf + off, (size_t)(n - off), "%s%s=%.1f",
+                                   (off > 0) ? "," : "", kKey[i], 100.0 * w[i] / total);
+        if(wrote <= 0 || wrote >= n - off) { break; }
+        off += wrote;
+    }
+    if(off == 0) { snprintf(buf, (size_t)n, "-"); }
 }
 
 /* A wind (east, north) [m/s] as a pixel delta on the equirect map (#769). Row 0 is the north

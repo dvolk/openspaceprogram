@@ -1,0 +1,26 @@
+# #1571: ask a banded world for a biome picture and it refuses the way the temperature and wind
+# pictures do -- a dash plus a sentence naming WHICH absence, never the band palette sitting under a
+# "biome" label (#727) -- and the cursor carries the same decision in one word (#726 keeps the
+# absences apart). Reddens: dropping the note, so a refusal and a census-less bake look alike;
+# letting the sweep fall through to the band colours, which paints Jupiter in stripes and hands the
+# census buckets for a world with no ground; sampling heights the picture cannot class (elev_cache=
+# hit/miss rather than the '-' that says the question was never asked). The hover pixel is anywhere
+# inside the map rect: every point of a refused picture reads the same words.
+NAME a banded world refuses the biome picture in the log and on the cursor
+CLAIM A banded world's biome bake dashes its census, names why in the log, and says the same reason in one word under the cursor.
+KIND invariant
+ARGS --timeout 10
+ARGS --system res/systems/solar_system.json
+ARGS --startship v,res/ships/skiff_trim.json,Earth,pad
+ARGS --width 1600 --height 900
+ARGS --surfmap-log --surfmap-n 64 --surfmap-map biome --surfmap-body Jupiter
+ARGS --ui-click 2500,"Windows/Surface Map"
+ARGS --sim-mouse 5000,0,800,480,0
+ARGS --ui-list 6000
+CHECK last(surfmap)["map"] == "biome" and last(surfmap)["body"] == "Jupiter"
+CHECK last(surfmap)["biome"] is None and "banded" in last(surfmap)["biome_note"]
+CHECK last(surfmap)["albedo"] is None and last(surfmap)["shaded"] is None
+CHECK last(surfmap)["elev_cache"] == "-"
+CHECK (lambda ls: len(ls) == 1 and "biome - (banded)" in ls[0])([r["label"] for r in uilist if r["window"] == "Surface Map" and r["label"].startswith("cursor:")])
+FORBID biome=ocean
+FORBID biome - (unavailable)
