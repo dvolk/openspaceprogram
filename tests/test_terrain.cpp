@@ -936,8 +936,16 @@ int main() {
                   "band head: both near-field terms spend the same headroom at every h");
         }
         s.has_sea = false;
-        check(terrainBandHead(s, -31.0f) == FLT_MAX,
-              "band head: a world with no sea has no datum to cross");
+        /* The one body of the fork (#1617): with no sea the band is unbounded and the
+           micro term is not. Pin the difference so it is a documented fork, not an
+           unvisited one -- unbounded micro there means ground nothing can clamp. */
+        for(const float h : {-31.0f, 3000.0f}) {
+            check(terrainBandHead(s, h) == FLT_MAX,
+                  "band head: a world with no sea has no datum to cross");
+            check(terrainMicroAmp(s, h) == std::min(s.micro_amplitude,
+                                                    std::max(0.0f, h - s.sea_level)),
+                  "band head: the no-sea fork bounds the band only, not the micro term");
+        }
     }
     {
         TerrainParams t = kerbin();
