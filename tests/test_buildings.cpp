@@ -1317,6 +1317,43 @@ static long runAsk(const System &sys, const std::string &logical,
     return passes;
 }
 
+/* [m] The texel a direction lands on, un-interpolated. Docs quote texels where this file
+   quotes samples, and over a coastline the two part by hundreds of metres (#1608). */
+static int nearestTexel(const Heightmap &hm, const glm::vec3 &p) {
+    float u, v;
+    if(!hm.pixelUV(p, u, v)) { return 0; }
+    const int i = ((int)std::lround(u) % hm.w + hm.w) % hm.w;
+    const int j = std::clamp((int)std::lround(v), 0, hm.h - 1);
+    return (int)hm.m[(size_t)j * hm.w + i];
+}
+
+/* #1608: one pin cannot see what the site floor does -- its ask is ABSOLUTE (datum +
+   relief_site_floor), so a deep map error makes the flat patch WIDER, not taller. Ring the
+   site to the margin and count where that ask outcrops the map. */
+struct GroundBill { int samples = 0, dry = 0; double deep = 1e300; };
+static GroundBill billApron(const Surface &sf, const glm::dvec3 &dir, double margin,
+                            double radius) {
+    GroundBill b;
+    const glm::dvec3 ax = std::fabs(dir.x) < 0.9 ? glm::dvec3(1, 0, 0) : glm::dvec3(0, 1, 0);
+    const glm::dvec3 e1 = glm::normalize(glm::cross(dir, ax));
+    const glm::dvec3 e2 = glm::normalize(glm::cross(dir, e1));
+    for(int a = 0; a < 8; a++) {
+        const double th = (std::numbers::pi / 4.0) * (double)a;
+        const glm::dvec3 away = std::cos(th) * e1 + std::sin(th) * e2;
+        for(int k = 1; k <= 4; k++) {
+            const double reach = margin * 0.25 * (double)k;
+            const glm::vec3 p = glm::normalize(dir + (reach / radius) * away);
+            const double mapAsl = (double)sf.heightmap->sample(p) - (double)sf.sea_level;
+            b.samples++;
+            if(mapAsl < b.deep) { b.deep = mapAsl; }
+            const double ask = (double)sf.relief_site_floor
+                             * (1.0 - (double)terrainSiteMask(p, sf, radius));
+            if(ask > std::max(mapAsl, 0.0)) { b.dry++; }   // land the law stands ABOVE the datum
+        }
+    }
+    return b;
+}
+
 /* The shipped table itself, graded: does the world we ship still hold its strips
    after a generator change? Each row is asked at the heading it carries (what a
    player gets) and with the azimuth search (a bad place vs a bad heading). */
@@ -1330,9 +1367,47 @@ static long runAuthored(const System &sys, const std::string &logical,
            "steps up to %.2f m including its %.2f m flat-deck floor) -- every "
            "shipped strip on this body\n", logical.c_str(), o.body.c_str(),
            o.len, o.wid, o.budget, o.budget + sag, sag);
+    /* #1608: the site floor is ONE number per body while the map error it corrects is per
+       row, and one pin cannot see either. What each column means, and the numbers it came
+       with, are in docs/survey.md. */
+    const Surface &sf = hb->surface;
+    const bool mapped = (bool)sf.heightmap;
+    if(mapped) {
+        printf("[survey] %s ground: site floor %.0f m above the datum over a %.0f m margin"
+               " -- map=/tex= heightmap, floor= the law's ask, ana= drawn, gen= ana-map,"
+               " deep= lowest map in the margin, dry= ring samples it outcrops, m asl\n",
+               logical.c_str(), (double)sf.relief_site_floor,
+               (double)sf.relief_site_margin);
+    }
     long rows = 0, pads = 0, own = 0, any = 0;
+    long under = 0, island = 0;    // map at/under the datum; floor outcrops most of its apron
+    double worstGen = 0.0, worstDry = 0.0;   // biggest invented step; driest apron
+    std::string worstDryId;
     for(const WorldBuilding &wb : sys.world_buildings) {
         if(wb.body != o.body || wb.orbital || wb.air) { continue; }
+        if(mapped) {
+            const glm::vec3 d = glm::vec3(wb.dir());
+            const double mapAsl = (double)sf.heightmap->sample(d) - (double)sf.sea_level;
+            const double anaAsl = hb->GetTerrainHeight(d) - hb->seaLevelRadius();
+            const float inside = 1.0f - terrainSiteMask(d, sf, (double)hb->radius);
+            const double floorAsl = (double)sf.relief_site_floor * inside;
+            if(mapAsl <= 0.0) { under++; }
+            if(anaAsl - mapAsl > worstGen) { worstGen = anaAsl - mapAsl; }
+            const GroundBill gb = billApron(sf, wb.dir(), (double)sf.relief_site_margin,
+                                            (double)hb->radius);
+            if(gb.dry * 2 > gb.samples) { island++; }
+            if(gb.samples > 0 && (double)gb.dry / (double)gb.samples > worstDry) {
+                worstDry = (double)gb.dry / (double)gb.samples;
+                worstDryId = wb.id;
+            }
+            printf("[survey] --ground %-18s %9.4f/%9.4f %s map=%8.1f tex=%6d floor=%7.1f"
+                   " ana=%8.1f gen=%7.1f deep=%8.1f dry=%d/%d\n",
+                   wb.id.c_str(), snapDeg4(wb.lat_deg), wrapLonDeg(snapDeg4(wb.lon_deg)),
+                   std::find(wb.flags.begin(), wb.flags.end(), "RUNWAY")
+                       == wb.flags.end() ? "pad " : "strip",
+                   mapAsl, nearestTexel(*sf.heightmap, d), floorAsl, anaAsl,
+                   anaAsl - mapAsl, gb.deep, gb.dry, gb.samples);
+        }
         if(std::find(wb.flags.begin(), wb.flags.end(), "RUNWAY")
            == wb.flags.end()) {
             pads++;   // a pad is graded by the slab band, not this budget
@@ -1367,6 +1442,13 @@ static long runAuthored(const System &sys, const std::string &logical,
     printf("[survey] --authored %s: %ld of %ld strips grade at their own "
            "heading, %ld at some heading (%ld rows are pads, not strips)\n",
            o.body.c_str(), own, rows, any, pads);
+    if(mapped) {
+        printf("[survey] --authored %s ground: %ld of %ld rows lie at or under the datum ON"
+               " THE MAP; %ld stand where the floor outcrops most of its own apron (worst"
+               " %s, %.0f%% of the ring); the generator stands up to %.1f m above the map"
+               " (#1608)\n", o.body.c_str(), under, rows + pads, island,
+               worstDryId.c_str(), 100.0 * worstDry, worstGen);
+    }
     return own;
 }
 

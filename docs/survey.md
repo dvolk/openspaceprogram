@@ -56,6 +56,47 @@ an edit. `--micro 10,8,0.6` on Earth costs 4 of the 20 fields their heading;
 `--micro 45` leaves none anywhere. The ladder, and why the look dies at the same
 amplitude the runways do, is in docs/terrain-quality.md §4.
 
+## The ground bill (`--authored` on a mapped body, #1608)
+
+`--authored` on a body that carries a heightmap prints one `--ground` row per surface
+site — strips *and* pads, since the site exemption stands on all of them — plus a summary:
+
+```
+[survey] Earth ground: site floor 15 m above the datum over a 3000 m margin -- map=/tex=
+         heightmap, floor= the law's ask, ana= drawn, gen= ana-map, deep= lowest map in
+         the margin, dry= ring samples it outcrops, m asl
+[survey] --ground schiphol  52.2932/4.7536 strip map=0.0 tex=0 floor=15.0 ana=15.0
+         gen=15.0 deep=0.0 dry=25/32
+[survey] --authored Earth ground: 5 of 34 rows lie at or under the datum ON THE MAP; 7
+         stand where the floor outcrops most of its own apron (worst schiphol, 78% of the
+         ring); the generator stands up to 73.1 m above the map (#1608)
+```
+
+The columns separate three things that used to be argued about with one number:
+
+- `map=` is the bilinear sample at the row's pin, `tex=` the nearest texel. Earth's map is
+  2700x1350, a ~14.8 km cell, so a pin near a coastline can read +14.6 while its own texel
+  neighbour is a 4.4 km ocean floor. Docs that quote "the cell" and tools that quote the
+  sample part by hundreds of metres; `pameungpeuk` is the case (see docs/terrain-quality.md
+  §4, where the −160 m figure is a reading a few hundred metres off the pin, not the pin's).
+- `floor=` is what `surface.relief_site_floor` asks at that pin and `ana=` what the engine
+  draws. The ask is ABSOLUTE (`sea_level + floor x the site mask`), so a deep map error
+  makes the flat patch WIDER, never taller: the floor cannot stand more than `floor` metres
+  above the datum anywhere. `gen= ana-map` is every generator term together, floor included
+  (negative means the bands cut the ground down, which they do at 14 of Earth's 34 rows).
+- `dry=n/32` is the one that shows the artifact a player actually sees: 32 samples ringing
+  the site at 750/1500/2250/3000 m x 8 azimuths, counting where the floor's ask stands above
+  `max(map, datum)` — ground the law raises out of what the map calls sea. `deep=` is the
+  lowest map reading inside the margin, which says how much of that is the map's coastline.
+
+Measured on `res/systems/solar_system.json`, 2026-12-16: 7 of 34 rows outcrop more than half
+their own ring (wenchang 24/32, sriharikota 24/32, alcantara 21/32, barreira_do_inferior
+21/32, schiphol 25/32, changi 24/32, jfk 24/32), the rest 0. Zeroing the floor
+(`relief_site_floor: 0`) takes `dry` to 0/32 at every row AND reddens `make test_buildings`
+on schiphol and changi, which stand under water without it — so the shelves are the price of
+those decks standing dry, and the bill exists to put that price on a table rather than under
+a low pass.
+
 ## Lattices and measured timings (2026-12)
 
 Candidates are screened on a 10 m lattice, and a candidate only takes a

@@ -1248,6 +1248,17 @@ combinations refuse the boot — a floor with no authored sites to stand on, and
 negative one. That leaves 28 samples standing above the datum on cuts the map puts
 below it, and those are the authored pads, on purpose.
 
+Corrected 2026-12-16 (#1608: `--survey Earth --authored` now prints a `--ground` row per
+site, docs/survey.md). The pin readings behind "exactly 0 m / −160 m" were cuts taken
+hundreds of metres OFF the pin. At the pins, Earth's 34 authored rows sample the map between
+−18.1 m (wenchang) and 2103 m, with 5 at or below the datum; `pameungpeuk` reads +14.6 m
+(texel 11) while the map falls to −78.9 m inside its own 3 km margin, that texel straddling a
+4.4 km ocean floor. The floor's harm is smaller than this paragraph implies, and shaped
+differently: its ask is absolute, so no floor stands more than 15 m above the datum anywhere,
+and a deep map error buys WIDTH not height — 7 of 34 rows outcrop over half their apron ring
+as a 15 m shelf (worst schiphol, 78% of the ring). Zeroing the floor takes that to 0 and puts
+schiphol and changi under water.
+
 ### The region law is four buckets of height, and the census says so (#1571, 2026-12-16)
 
 Asked directly — "is the biome picture just a quantized heightmap?" — the answer is now a number
