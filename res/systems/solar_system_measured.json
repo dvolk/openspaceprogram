@@ -243,6 +243,7 @@
         "micro_octaves": 6,
         "relief_rough_ref": 300,
         "relief_site_margin": 3000,
+        "relief_site_floor": 15,
         "ocean": "flat",
         "sea_glint": 0.3,
         "sea_waves": 1.0,

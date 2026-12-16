@@ -1636,6 +1636,15 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " (-1 = as authored, which is off)")
         ->check(CLI::Range(-1.0, 100000.0));
 
+    app.add_option("--terrain-site-floor", args.terrain_site_floor,
+                   "Debug: metres above the datum that an authored site's ground"
+                   " holds inside its core (#1602). On a 14.8 km map a coastal cell"
+                   " can read AT the datum where a real airfield stands -- Earth's"
+                   " heathrow, schiphol, jfk and changi all do -- and once the"
+                   " near-field bands stop crossing the datum the runway is under"
+                   " water. 0 = the map decides alone.")
+        ->check(CLI::Range(0.0, 5000.0));
+
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "
                  "worker, so the tree is a function of the camera history "

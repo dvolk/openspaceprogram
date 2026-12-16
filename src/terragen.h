@@ -486,6 +486,10 @@ struct Surface {
        size. Decouples "the world has shape" from "the shipped strips grade": on
        Earth the sites ARE the lowlands, so height above the datum cannot (#1579). */
     float relief_site_margin = 0.0f;
+    /* [m ASL] Floor the ground holds inside an authored site's core: a 14.8 km cell can
+       be AT the datum where an airfield stands, and the datum ceiling (#1602) would
+       then leave the runway in the sea. 0 = the map decides alone. */
+    float relief_site_floor = 0.0f;
     /* Unit directions of this body's authored sites (rotating frame), filled at
        load ONLY when relief_site_margin > 0. */
     std::vector<ReliefSite> relief_sites;
@@ -817,7 +821,11 @@ inline float terrain_rough_floor = -1.0f;
 inline float terrain_rough_cap = -1.0f;
 inline int terrain_rough_landed = 0;
 
+/* --terrain-site-floor: the authored-site floor without re-authoring (#1602). */
+inline float terrain_site_floor = -1.0f;
+
 inline int relief_site_bodies = 0;   // bodies whose map can carry the margin
+inline int site_floor_bodies = 0;    // ... and whose sites got a floor
 inline int relief_site_active = 0;   // ... and whose near-field band is on
 
 /* load_system runs again on every system switch, so each load answers for itself:
@@ -826,6 +834,7 @@ inline void resetDialLandingCounts() {
     terrain_micro_landed = terrain_residual_landed = shelf_tint_bodies = 0;
     palette_lat_bodies = 0;
     terrain_rough_landed = relief_site_bodies = relief_site_active = 0;
+    site_floor_bodies = 0;
     sea_look_bodies = 0;
 }
 
@@ -843,6 +852,14 @@ inline float terrainRoughScale(float rough, const Surface &s) {
 // (Los Angeles, 19 m on the map, filled with sea at 400 m). Sea-mode-agnostic (#1581).
 inline float terrainMicroAmp(const Surface &s, float map_h) {
     return std::min(s.micro_amplitude, std::max(0.0f, map_h - s.sea_level));
+}
+
+/* [m] Ceiling the two near-field bands SHARE: how far the ground stands above the
+   datum on the map alone, because the Flat-sea clamp asks the SUMMED field. Budget it
+   ACROSS both terms (#1601, #1602): per-term caps cross, clamping the sum re-pins it. */
+inline float terrainBandHead(const Surface &s, float map_h) {
+    if (!s.has_sea) { return FLT_MAX; }
+    return std::max(0.0f, map_h - s.sea_level);
 }
 
 // [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
@@ -894,15 +911,17 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     if (s.heightmap) {
         const float map_h = s.heightmap->sample(p);
         float h = map_h;
+        float head = terrainBandHead(s, map_h);
         if (s.detail_amplitude > 0.0f && octaves > 2) {
-            h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade)
-               * s.detail_amplitude;
+            const float damp = std::min(s.detail_amplitude, head);
+            head -= damp;
+            h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade) * damp;
         }
         /* The band the map's texels cannot carry (#1566). Both gates here ride
            this term, not the residual: a masked residual deletes the lowlands
            (#1578); an ungated band lifts a shelf through the sea (#1581). */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
-            float amp = terrainMicroAmp(s, map_h);
+            float amp = std::min(terrainMicroAmp(s, map_h), head);
             if(amp > 0.0f) {   // ~70% of a wide Earth slice sits AT the datum
                 /* One constant over a world that runs 0..2700 m of 30 km roughness is
                    #1580: 250 m is a dune field on a plain and invisible on a massif. */
@@ -917,6 +936,15 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
                                                               kMaxTerrainOctaves - octaves),
                                            s.micro_persistence, fade) * amp;
                 }
+            }
+        }
+        /* An authored place stands above the sea even where a 14.8 km cell cannot say
+           so. Ramped by the same core mask that keeps the band off runways, so the
+           pad is flat under the runway and blends out over the apron. */
+        if (s.relief_site_floor > 0.0f && !s.relief_sites.empty()) {
+            const float inside = 1.0f - terrainSiteMask(p, s, t.radius);
+            if (inside > 0.0f) {
+                h = std::max(h, s.sea_level + s.relief_site_floor * inside);
             }
         }
         return h;

@@ -914,6 +914,88 @@ int main() {
         check(lo > 5.0f && hi < 40.0f,
               "base level: field floor and ceiling come from the land, not the band");
     }
+    // 11h. The two bands SHARE one ceiling, and capping each term separately still
+    //      crosses it when both dip at once: the Flat-sea clamp then pinned 14.58% of
+    //      Earth's land samples AT the datum, four airfields among them (#1601, #1602).
+    {
+        Surface s;
+        s.has_sea = true;
+        check(terrainBandHead(s, 9.0f) == 9.0f,
+              "band head: a 9 m texel owns 9 m, not the band's 250");
+        check(terrainBandHead(s, -31.0f) == 0.0f,
+              "band head: the sea floor owns nothing to lift it through the sea");
+        s.sea_level = 500.0f;
+        check(terrainBandHead(s, 620.0f) == 120.0f,
+              "band head: measured from the datum, not from zero");
+        s.has_sea = false;
+        check(terrainBandHead(s, -31.0f) == FLT_MAX,
+              "band head: a world with no sea has no datum to cross");
+    }
+    {
+        TerrainParams t = kerbin();
+        t.radius = 6000.0e3f;
+        auto hm = std::make_shared<Heightmap>();
+        hm->w = 16;
+        hm->h = 8;
+        hm->m.assign((size_t)hm->w * hm->h, 9);    // an 80 km texel standing 9 m
+        hm->recomputeRange();
+        hm->buildRoughness();
+        t.surface.heightmap = hm;
+        t.surface.has_sea = true;
+        t.surface.ocean_mode = OceanMode::Flat;
+        t.surface.octaves = 9;
+        t.surface.detail_amplitude = 250.0f;       // Earth's residual
+        t.surface.micro_amplitude = 400.0f;
+        t.surface.micro_octaves = 6;
+        t.surface.relief_rough_ref = 300.0f;
+        float lo = 1e30f, hi = -1e30f;
+        for(int i = 0; i < 400; i++) {
+            const double z = 1.0 - 2.0 * (i + 0.5) / 400.0;
+            const double r = std::sqrt(std::max(0.0, 1.0 - z * z));
+            const double phi = i * 2.39996323;
+            const glm::vec3 p((float)(r * std::cos(phi)), (float)z,
+                              (float)(r * std::sin(phi)));
+            const float h = terrainHeight(p, t) - t.seaLevelRadius();
+            lo = std::min(lo, h);
+            hi = std::max(hi, h);
+        }
+        // Shared ceiling: the field cannot leave the map's side of the datum, and a 9 m
+        // texel cannot stand more than 9 m above it however loud the bands are.
+        check(lo >= 0.0f && hi <= 18.0f + 0.001f,
+              "band head: 250 m residual + 400 m band cannot cross a 9 m texel's datum");
+    }
+    // 11i. An authored place stands above the sea where a coarse cell cannot say so:
+    //      the datum ceiling (#1602) took heathrow, schiphol, jfk and changi under
+    //      water, because their 14.8 km texels read exactly AT the datum.
+    {
+        TerrainParams t = kerbin();
+        t.radius = 6000.0e3f;
+        auto hm = std::make_shared<Heightmap>();
+        hm->w = 16;
+        hm->h = 8;
+        hm->m.assign((size_t)hm->w * hm->h, 0);    // the cell is at the datum
+        hm->recomputeRange();
+        hm->buildRoughness();
+        t.surface.heightmap = hm;
+        t.surface.has_sea = true;
+        t.surface.ocean_mode = OceanMode::Flat;
+        t.surface.octaves = 9;
+        t.surface.detail_amplitude = 0.0f;   // the floor alone, so this block fails on
+        t.surface.micro_amplitude = 0.0f;    // the floor and not on the band law
+        t.surface.micro_octaves = 6;
+        t.surface.relief_site_margin = 3000.0f;
+        const glm::vec3 site = glm::normalize(glm::vec3(1.0f, 0.1f, 0.0f));
+        t.surface.relief_sites.push_back(ReliefSite{site, 1300.0f});
+        const glm::vec3 away = glm::normalize(glm::vec3(-1.0f, 0.1f, 0.0f));
+        t.surface.relief_site_floor = 15.0f;
+        const float on = terrainHeight(site, t) - t.seaLevelRadius();
+        const float off = terrainHeight(away, t) - t.seaLevelRadius();
+        check(on >= 15.0f - 0.01f, "site floor: the deck stands its 15 m up");
+        check(off < 15.0f, "site floor: nothing far from an authored site gets one");
+        t.surface.relief_site_floor = 0.0f;
+        check(terrainHeight(site, t) - t.seaLevelRadius() < 0.01f,
+              "site floor: 0 leaves the map to decide alone");
+    }
 
     // 12. The LOD's camera position must be in BODY-FIXED axes: `transform`
     //     carries the body's spin, so subtracting only its translation measures

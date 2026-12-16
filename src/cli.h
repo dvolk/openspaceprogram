@@ -348,6 +348,7 @@ struct GameArgs {
     // Debug: radius [m] around each authored site inside which the FBM relief
     // vanishes (#1579). -1 = as authored, which is off.
     float terrain_relief_site = -1.0f;
+    float terrain_site_floor = -1.0f;
     std::vector<double> terrain_rough;   // REF [FLOOR] [CAP], #1580
     // Debug: depth [m] over which a Flat sea lightens toward the shore (#1584).
     // -1 = as authored, which is off.

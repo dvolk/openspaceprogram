@@ -2142,6 +2142,61 @@ static void check_body_claims() {
         }
         terrain_palette_lat_w = terrain_palette_lat_alt = -1.0f;
     }
+    /* #1602: an authored site's floor is data, so the dead combinations refuse the
+       boot: a floor standing on cores that do not exist, and a negative one. */
+    expect_refuses("site_floor_needs_sites", bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["relief_site_floor"] = 15.0;
+                   }), "stands on the sites' cores");
+    expect_refuses("site_floor_negative", bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["ocean"] = "flat";
+                       bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
+                       bv["surface"]["relief_site_margin"] = 3000.0;
+                       bv["surface"]["relief_site_floor"] = -5.0;
+                   }), "must be 0 (the map decides alone)");
+    /* And it has to land, both authored and from --terrain-site-floor, or the load
+       summary bills a dial that changed nothing. */
+    {
+        const std::string ok = "tmp/test_scenarios_site_floor_ok.json";
+        {
+            std::ofstream o(ok);
+            o << bpatched("Kerbin", [](nlohmann::json &bv) {
+                    bv["surface"]["ocean"] = "flat";
+                    bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
+                    bv["surface"]["relief_site_margin"] = 3000.0;
+                    bv["surface"]["relief_site_floor"] = 15.0;
+                });
+        }
+        try {
+            const System sys = load_system(ok.c_str(), nullptr, nullptr);
+            TerrainBody *kerbin = nullptr;
+            for(TerrainBody *b : sys.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; break; }
+            }
+            if(kerbin == nullptr || kerbin->surface.relief_site_floor != 15.0f
+               || kerbin->surface.relief_sites.empty()) {
+                printf("  site_floor_authored: loaded, but the floor did not land"
+                       " with its sites (floor=%g sites=%zu)\n",
+                       kerbin ? kerbin->surface.relief_site_floor : -1.0f,
+                       kerbin ? kerbin->surface.relief_sites.size() : 0);
+                g_failures++;
+            }
+            terrain_site_floor = 30.0f;
+            const System dialed = load_system(ok.c_str(), nullptr, nullptr);
+            for(TerrainBody *b : dialed.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; }
+            }
+            if(kerbin->surface.relief_site_floor != 30.0f || site_floor_bodies != 1) {
+                printf("  site_floor_cli_override: the dial did not replace the"
+                       " authored floor (floor=%g billed=%d)\n",
+                       kerbin->surface.relief_site_floor, site_floor_bodies);
+                g_failures++;
+            }
+        } catch(const std::exception &e) {
+            printf("  site_floor_authored: refused legal data: %s\n", e.what());
+            g_failures++;
+        }
+        terrain_site_floor = -1.0f;
+    }
     expect_refuses("atmo_color_string", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["atmosphere"]["color"] = {0.4, 0.6, "0.8"};
                    }), "surface.atmosphere.color channel 2");

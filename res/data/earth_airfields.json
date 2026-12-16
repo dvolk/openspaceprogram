@@ -104,7 +104,7 @@
       "body": "Earth",
       "lat_deg": 25.1779,
       "lon_deg": 55.4253,
-      "height_m": 0.5,
+      "height_m": 1.0,
       "heading_deg": 160.0,
       "length_m": 2000.0,
       "flags": [

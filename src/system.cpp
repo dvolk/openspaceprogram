@@ -208,7 +208,8 @@ static const char *const kBodyKeys[]
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
         "micro_amplitude", "micro_octaves", "micro_persistence",
-        "relief_land_margin", "relief_site_margin", "relief_rough_ref",
+        "relief_land_margin", "relief_site_margin", "relief_site_floor",
+        "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
         "heightmap", "palette", "palette_lat", "palette_lat_w",
         "palette_lat_alt",
@@ -1307,6 +1308,34 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                            " surface world_buildings, so there is nothing to exempt"
                            " (#1579)\n", body->name.c_str());
                 }
+            }
+            /* A 14.8 km cell can read AT the datum where a real airfield stands, and
+               the band ceiling (#1602) would then leave four runways in the sea. Read
+               after the sites: the floor rides their cores, not the map's luck. */
+            s.relief_site_floor = (float)numLeaf(sv, "relief_site_floor", body->name,
+                                                 "surface", s.relief_site_floor);
+            if(s.relief_site_floor < 0.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.relief_site_floor\" must be"
+                                           " 0 (the map decides alone) or metres above"
+                                           " the datum");
+            }
+            if(terrain_site_floor >= 0.0f) {
+                if(!s.relief_sites.empty()) { site_floor_bodies++; }
+                s.relief_site_floor = s.relief_sites.empty()
+                                    ? 0.0f : terrain_site_floor;
+            }
+            if(s.relief_site_floor > 0.0f && s.relief_sites.empty()) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.relief_site_floor\" stands on"
+                                           " the sites' cores, so it needs"
+                                           " \"relief_site_margin\" and surface"
+                                           " world_buildings (#1602)");
+            }
+            if(s.relief_site_floor > 0.0f) {
+                printf("[terrain] %s: %d authored sites stand at least %.0f m above"
+                       " the datum\n", body->name.c_str(),
+                       (int)s.relief_sites.size(), s.relief_site_floor);
             }
             s.micro_octaves = (int)numLeaf(sv, "micro_octaves", body->name, "surface",
                                            (double)s.micro_octaves);
@@ -2846,6 +2875,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
     if(terrain_relief_site_margin >= 0.0f && relief_site_bodies == 0) {
         printf("[terrain] --terrain-relief-site applied to NO body: none of them has"
                " a heightmap, so there is no near-field band to gate (#1579)\n");
+    }
+    if(terrain_site_floor >= 0.0f && site_floor_bodies == 0) {
+        printf("[terrain] --terrain-site-floor applied to NO body: none of them has"
+               " authored sites whose cores could stand on it (#1602)\n");
     }
     if(relief_site_bodies > 0 && relief_site_active == 0) {
         printf("[terrain] relief_site_margin is set but the near-field band is off"

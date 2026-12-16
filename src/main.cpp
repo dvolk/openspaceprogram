@@ -621,6 +621,9 @@ int main(int argc, char **argv)
     if(args.terrain_relief_site >= 0.0f) {
         terrain_relief_site_margin = args.terrain_relief_site;
     }
+    if(args.terrain_site_floor >= 0.0f) {
+        terrain_site_floor = args.terrain_site_floor;
+    }
     if(args.terrain_sea_shelf >= 0.0f) {
         terrain_sea_shelf_depth = args.terrain_sea_shelf;
     }
@@ -679,7 +682,8 @@ int main(int argc, char **argv)
             terrain_rough_cap = (float)args.terrain_rough[2];
         }
     }
-    if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_relief_margin)
+    if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_site_floor)
+       || std::isnan(args.terrain_relief_margin)
        || std::isnan(args.terrain_sea_shelf)) {
         printf("error: --terrain-relief-site, --terrain-relief-margin,"
                " --terrain-sea-shelf and --terrain-pal-lat want a real number,"

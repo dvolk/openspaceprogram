@@ -2124,6 +2124,10 @@ def build_base(verbose_air=False):
           # Relief resumes 3 km out from each authored deck's apron (#1579): the
           # 2000 m runways grade against the ground, not against a 400 m band.
           'relief_site_margin': 3000,
+          # Eight of Earth's 34 authored decks sit on map cells that read AT the datum
+          # (heathrow, schiphol, jfk, changi) or below it, so once the bands stop
+          # crossing it (#1602) the deck has to author its own ground. The cell cannot.
+          'relief_site_floor': 15,
           # The ocean shell is a 128-ring UV sphere, so its flat faces sag
           # ~radius/13300 below sea level: ~480 m here, enough for the sea floor
           # to poke through. Kerbin (600 km, ~45 m of sag) keeps the shell.
