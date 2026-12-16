@@ -393,9 +393,9 @@ DRAG_CD_SUP = {
     # (ram drag) is nowhere in the aero bill at all, which is #1207 -- that is where
     # this argument belongs, not as a hand-cut against a measured number.
     "jet":            (0.421, 1.213, 2.000),
-    # Measured over meshes/propeller.obj, not the nacelle it used to borrow. The side
-    # column is the BLADE-SPAN broadside (1.387), not an average: along its own blade axis
-    # the same disc reads 0.066, so take the worse of two answers a hull can both present.
+    # Measured over meshes/propeller.obj, not the nacelle it used to borrow: 1.535 along
+    # the shaft, 1.387 broadside to the blade faces, 1.680 back. All three clear the cap,
+    # so the row bills 1.125 on every axis; the axes it cannot split is #1618.
     "propeller":      (1.535, 1.387, 1.680),
     # The pucks (wheel / battery / rtg / mono tank / decoupler / dock port / pod).
     # barometer, thermometer and rcs_box stay out: they are a 0.05 m stick and a small

@@ -7,22 +7,24 @@ already exists: a spinner hub under straight blades, each lofted from a root sec
 a tip section with the pitch washing out toward the tip, which is what a fixed-pitch
 prop looks like.
 
-    gen_propeller.py                        # the shipped 2 m disc
-    gen_propeller.py --blades 3 --radius 0.6 --name prop_r0.6
+    gen_propeller.py                                  # the shipped 2 m disc, into res/
+    gen_propeller.py --out tmp/probe --blades 4       # a scratch tree, never res/
 
 Part frame, like every other part here: +Z is the stack axis AND the direction the disc
 pushes (src/vehicle.cpp:partThrustDir is partRot[2]), the disc lies in XY, blades run
-radially, and the mesh is centred on the origin, so mesh_geom()'s box pins still apply.
-`radius` therefore means the DISC radius only for an even blade count, whose widest span
-is tip-to-tip: a 2-blade 1 m prop measures radius 1.0, while a 3-blade one measures
-0.933 wherever its blades sit -- and since prop_area and both ratings ride that radius,
-the shipped part is 2-blade. Each blade root starts buried in the spinner, filling out to
-full chord over the inner third of the span, and main() asserts that buried section still
-fits the barrel -- otherwise the joint reads as barbs stabbed through the nose.
+radially, and the box is centred on the origin -- main() asserts it, because a child
+stacks at height/2 and mesh_geom() mints `radius`, which prop_area and both ratings ride,
+from the widest half-span. That assert is also why --blades offers only even counts: three
+blades cannot sit symmetrically, and their widest half-span reads 0.893 of the disc they
+actually sweep.
+
+Each blade root starts buried in the spinner and fills out to full chord over the inner
+third of the span; main() asserts the buried section still fits the barrel.
 
 Flat per-face normals, CCW winding seen from outside, one uv island per face at one scale
-(gen_lathe.pack) -- the lathed family's conventions, so texel density is equal across the
-part by construction rather than by eye.
+(gen_lathe.pack) -- the lathed family's convention. The shipped texture is a flat fill, so
+today that layout only has to be non-degenerate; a PAINTED propeller owes a bigger canvas
+and a re-laid-out mesh, not just a new PNG.
 """
 
 import argparse
@@ -207,7 +209,8 @@ def uv_layout(m, margin):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--radius", type=float, default=1.0, help="tip radius (m)")
-    ap.add_argument("--blades", type=int, default=2, choices=(2, 3, 4))
+    ap.add_argument("--blades", type=int, default=2, choices=(2, 4),
+                    help="an odd count cannot centre its box, so its radius lies")
     ap.add_argument("--stations", type=int, default=4,
                     help="spanwise sections per blade; the taper is linear, so more "
                          "than 4 buys nothing but faces")
@@ -232,18 +235,28 @@ def main():
     if a.radius <= a.hub_r or a.chord_tip <= 0.0 or a.thick_tip <= 0.0:
         ap.error("the tip must clear the hub and keep a chord and a thickness, or a "
                  "blade closes on itself and the loft degenerates")
+    if a.stations < 1 or a.segs < 3:
+        ap.error("a loft needs a section to span and a ring needs three corners")
     # The root section is buried in the spinner barrel, so it has to fit inside it: at
     # full --chord-root and 30 deg the corners swing 0.18 m along Z and stab out of the
-    # nose as barbs. The slid profile puts the nose's length past the barrel's front end.
+    # nose as barbs. abs() because a reversed blade (-pitch) swings the other way.
     rc = a.chord_root * ROOT_CHORD / 2.0
     rt = a.thick_root * ROOT_CHORD / 2.0
     p = math.radians(a.pitch_root)
-    assert rc * math.sin(p) + rt * math.cos(p) <= a.hub_half - a.spinner / 2.0, \
+    assert abs(rc * math.sin(p)) + abs(rt * math.cos(p)) <= a.hub_half - a.spinner / 2.0, \
            "the root section stands proud of the spinner; raise --hub-half"
-    assert math.hypot(a.hub_r * 0.75, rc * math.cos(p) + rt * math.sin(p)) <= a.hub_r, \
+    tang = abs(rc * math.cos(p)) + abs(rt * math.sin(p))
+    assert math.hypot(a.hub_r * 0.75, tang) <= a.hub_r, \
            "the root section stands proud of the spinner; raise --hub-r"
 
     m = build(a)
+    # tests/test_shipload.cpp reddens an off-centre part mesh -- a child stacks at
+    # height/2 -- and an odd blade count is how that happens; catch it at the source.
+    for d in range(3):
+        lo, hi = min(v[d] for v in m.verts), max(v[d] for v in m.verts)
+        assert abs(lo + hi) < 1e-9, \
+               "the mesh box is off-centre on %s (%.3f .. %.3f)" % ("xyz"[d], lo, hi)
+
     uvs, bases, uv_scale = uv_layout(m, a.margin)
     normals = [unit(cross(sub(m.verts[i[1]], m.verts[i[0]]),
                           sub(m.verts[i[2]], m.verts[i[0]]))) for i in m.faces]

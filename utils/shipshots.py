@@ -34,6 +34,7 @@ LANDSCAPE = ("nose", "tail", "right", "left")
 
 VIEW_RE = re.compile(r"^\[vab\] view (\w+): hull ([0-9. x-]+m), frame half-height ([0-9.]+) m")
 SHOT_RE = re.compile(r"^Screenshot saved: (\S+) \((\d+)x(\d+)\)")
+LOAD_RE = re.compile(r"^\[vab\] loaded (\S+) \((\d+) parts\)")
 
 
 def find_def(name):
@@ -63,6 +64,14 @@ def shoot(osp, name, path, views, size, out):
     with open(os.path.join(datadir, "settings.json"), "w") as f:
         json.dump({"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}, f)
     dev = bool(json.load(open(path)).get("testship"))
+    # The picker lists res/ships and the run's own ships/, nothing else, so a def that
+    # resolved from anywhere else has to be staged here or the name click below lands
+    # on an empty popup.
+    shipsdir = os.path.join(datadir, "ships")
+    os.makedirs(shipsdir, exist_ok=True)
+    staged = os.path.join(shipsdir, name + ".json")
+    if os.path.abspath(staged) != os.path.abspath(path):
+        shutil.copyfile(path, staged)
 
     steps = ["--sim-press", "800,0,4"]
     t = 1300
@@ -94,8 +103,12 @@ def shoot(osp, name, path, views, size, out):
 
     env = dict(os.environ, SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy")
     run = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True)
-    shots, pending = {}, None
+    shots, pending, loaded = {}, None, set()
     for line in run.stdout.splitlines():
+        m = LOAD_RE.match(line)
+        if m:
+            loaded.add(m.group(1))
+            continue
         m = VIEW_RE.match(line)
         if m:
             pending = (m.group(1), m.group(2), float(m.group(3)))
@@ -107,6 +120,11 @@ def shoot(osp, name, path, views, size, out):
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "%s-run.log" % name), "w") as f:
         f.write(" ".join(args) + "\n\n" + run.stdout + "\n" + run.stderr)
+    # An EMPTY build frames a 10 m box, so a load that never happened still prints view
+    # lines and saves blank PNGs. Ask the game what it loaded, not the camera.
+    if name not in loaded:
+        sys.exit("the editor never loaded %s (loaded: %s; exit %d); see %s-run.log"
+                 % (name, ", ".join(sorted(loaded)) or "nothing", run.returncode, name))
     for v in views:
         if v not in shots:
             sys.exit("view %s produced no screenshot (exit %d); see %s-run.log"
