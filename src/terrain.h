@@ -245,6 +245,8 @@ struct TerrainBody {
         // garbage (#230).
         int max_depth = 0;
         float max_height = 0.0f;
+        float biome_mid_m = 0.0f;   // [m ASL] p75/p95 of the land walked below
+        float biome_high_m = 0.0f;
         std::array<GridGeom, 6> geoms;
     };
 
@@ -257,26 +259,44 @@ struct TerrainBody {
         const int md = depthForRadius(radius);
 
         // Highest relief above sea level: sizes the palette ramp and shells.
+        // The biome cuts want the opposite figure -- where the LAND is -- so the
+        // spiral is walked for every solid body, a mapped one included (#1607).
         float maxh;
+        std::vector<float> land;
         if (surface.bands) {
             maxh = 0.0f;   // gas giant: smooth sphere
-        } else if (surface.heightmap) {
-            // The true peak, not a point sample -- sampling saturates the
-            // palette. Same law Surface::authoredPeak() uses.
-            maxh = std::max(1.0f, (surface.authoredPeak() - surface.sea_level) * 1.05f);
         } else {
             const TerrainParams tp0 = params();
             const int N = 2048;
             const float golden = 2.39996322972865332f;   // golden angle
             float hi = -FLT_MAX;
+            land.reserve(N / 2);
             for (int i = 0; i < N; i++) {
                 const float y = 1.0f - 2.0f * (i + 0.5f) / (float)N;
                 const float rr = std::sqrt(std::max(0.0f, 1.0f - y * y));
                 const glm::vec3 d(rr * std::cos(i * golden), y,
                                   rr * std::sin(i * golden));
-                hi = std::max(hi, (float)(terrainHeight(d, tp0) - (double)radius));
+                const float raw = (float)(terrainHeight(d, tp0) - (double)radius);
+                hi = std::max(hi, raw);
+                const float rel = raw - surface.sea_level;
+                if(!surface.has_sea || rel > 0.0f) { land.push_back(rel); }
             }
-            maxh = std::max(1.0f, (hi - surface.sea_level) * 1.05f);
+            if (surface.heightmap) {
+                // The true peak, not a point sample -- sampling saturates the
+                // palette. Same law Surface::authoredPeak() uses.
+                maxh = std::max(1.0f, (surface.authoredPeak() - surface.sea_level) * 1.05f);
+            } else {
+                maxh = std::max(1.0f, (hi - surface.sea_level) * 1.05f);
+            }
+        }
+        // p75 / p95 of that land, read off the sorted walk: the spiral is
+        // area-uniform, like the census that consumes these (#1607).
+        float bmid = 0.0f, bhigh = 0.0f;
+        if (land.size() >= 4) {
+            std::sort(land.begin(), land.end());
+            const double q = (double)(land.size() - 1);
+            bmid = land[(size_t)(0.75 * q)];
+            bhigh = land[(size_t)(0.95 * q)];
         }
 
         // Bake with the computed max_height (the palette ramp reads it);
@@ -295,6 +315,8 @@ struct TerrainBody {
         RootGeoms r;
         r.max_depth = md;
         r.max_height = maxh;
+        r.biome_mid_m = bmid;
+        r.biome_high_m = bhigh;
         r.geoms[0] = buildGridGeom(tp, true, kRootGridDepth, p1, p2, p3, p4);
         r.geoms[1] = buildGridGeom(tp, true, kRootGridDepth, p4, p3, p7, p8);
         r.geoms[2] = buildGridGeom(tp, true, kRootGridDepth, p1, p4, p8, p5);
@@ -309,6 +331,8 @@ struct TerrainBody {
         max_depth = r.max_depth;
         collider_depth = terrainColliderDepth(r.max_depth, terrain_collider_depth);
         surface.max_height = r.max_height;
+        surface.biome_mid_m = r.biome_mid_m;
+        surface.biome_high_m = r.biome_high_m;
         refreshParamsCache();   // the palette ramp reads max_height
         const glm::vec3 p1 = glm::normalize(glm::vec3( 1, 1, 1));
         const glm::vec3 p2 = glm::normalize(glm::vec3(-1, 1, 1));

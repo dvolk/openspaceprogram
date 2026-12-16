@@ -552,6 +552,10 @@ struct Surface {
         }
         return amplitude;
     }
+    /* [m ASL] Where the biome buckets sit, measured from a walk of this body's own
+       ground (TerrainBody::BuildRootGeoms). 0 = never measured, which is all lowland. */
+    float biome_mid_m = 0.0f;
+    float biome_high_m = 0.0f;
 
     /* Does this ground have a height term in the temperature law (#793)? One
        predicate for the map sweep, its cursor, the underfoot readout and a hull's
@@ -1129,15 +1133,15 @@ enum class Biome : unsigned char {
     Mountain,
 };
 
-// Altitude above SEA level [m] (negative = below). Dry bodies have no ocean;
-// max_height <= 0 is all lowland, else every point would be a mountain.
+/* Altitude above SEA level [m] (negative = below). Dry bodies have no ocean. The
+   buckets cut at percentiles of the land a body has, not fractions of max_height:
+   that ceiling left Earth's mountains at 0.04% of the surface (#1607). */
 inline Biome biomeFromAltitude(double alt, const Surface &s) {
     if(s.bands) { return Biome::None; }
     if(s.has_sea && alt <= 0.0) { return Biome::Ocean; }
-    const double mh = (double)s.max_height;
-    if(mh <= 0.0) { return Biome::Lowland; }
-    if(alt >= 0.8 * mh) { return Biome::Mountain; }
-    if(alt >= 0.5 * mh) { return Biome::Midlands; }
+    if(s.biome_high_m <= 0.0f) { return Biome::Lowland; }
+    if(alt >= (double)s.biome_high_m) { return Biome::Mountain; }
+    if(alt >= (double)s.biome_mid_m) { return Biome::Midlands; }
     return Biome::Lowland;
 }
 

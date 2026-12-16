@@ -1052,19 +1052,18 @@ int main() {
 
     // 13. Biome classification.
     //     biomeFromAltitude takes altitude ABOVE SEA LEVEL [m] and the body's
-    //     Surface: <= 0 with a sea is Ocean; the solid biomes cut the
-    //     [0, max_height] range at 50% (Midlands) and 80% (Mountain); a
-    //     banded body (no solid surface) is None. biomeAt is that same
-    //     decision applied to terrainHeight at a direction.
+    //     Surface: <= 0 with a sea is Ocean; the solid biomes cut at the
+    //     measured percentiles biome_mid_m / biome_high_m (#1607); unmeasured
+    //     (0) is all lowland; a banded body (no solid surface) is None.
     {
-        Surface oceanic = kerbin().surface;   // max_height 2500
+        Surface oceanic = kerbin().surface;
         oceanic.has_sea = true;
+        oceanic.biome_mid_m = 1250.0f;   // what a walk of this field would say
+        oceanic.biome_high_m = 2000.0f;
         Surface dry = oceanic;
         dry.has_sea = false;                  // a basin is land, not sea
         Surface unmeasured = dry;             // pre-AttachRoot (Surface's default)
-        unmeasured.max_height = 1.0f;
-        Surface flat = dry;
-        flat.max_height = 0.0f;               // defensive guard: no real body gets here
+        unmeasured.biome_mid_m = unmeasured.biome_high_m = 0.0f;
         Surface banded = dry;
         banded.bands = true;                  // a gas giant
 
@@ -1073,33 +1072,47 @@ int main() {
         check(biomeFromAltitude(0.0, dry) == Biome::Lowland, "biome: dry body at sea level is lowland");
         check(biomeFromAltitude(-50.0, dry) == Biome::Lowland, "biome: dry body's basin is lowland");
 
-        const double mh = 2500.0;
         check(biomeFromAltitude(0.1, oceanic) == Biome::Lowland,
               "biome: just above sea level is lowland");
-        check(biomeFromAltitude(0.5 * mh - 1.0, oceanic) == Biome::Lowland,
-              "biome: just under 50% is lowland");
-        check(biomeFromAltitude(0.5 * mh, oceanic) == Biome::Midlands,
-              "biome: at 50% is midlands");
-        check(biomeFromAltitude(0.8 * mh - 1.0, oceanic) == Biome::Midlands,
-              "biome: just under 80% is midlands");
-        check(biomeFromAltitude(0.8 * mh, oceanic) == Biome::Mountain,
-              "biome: at 80% is mountain");
-        check(biomeFromAltitude(2.0 * mh, oceanic) == Biome::Mountain,
+        check(biomeFromAltitude(1250.0 - 1.0, oceanic) == Biome::Lowland,
+              "biome: just under the mid cut is lowland");
+        check(biomeFromAltitude(1250.0, oceanic) == Biome::Midlands,
+              "biome: at the mid cut is midlands");
+        check(biomeFromAltitude(2000.0 - 1.0, oceanic) == Biome::Midlands,
+              "biome: just under the high cut is midlands");
+        check(biomeFromAltitude(2000.0, oceanic) == Biome::Mountain,
+              "biome: at the high cut is mountain");
+        check(biomeFromAltitude(9000.0, oceanic) == Biome::Mountain,
               "biome: above the range is still mountain");
 
+        // The cuts are the land's, not the ceiling's: two bodies with the same
+        // max_height classify one height two ways, which 0.5/0.8 of max_height
+        // cannot express (#1607).
+        Surface jagged = oceanic;
+        jagged.max_height = 7278.0f;      // Earth's measured ceiling
+        jagged.biome_mid_m = 1750.0f;     // p75 of its land
+        jagged.biome_high_m = 3400.0f;    // p95 of its land
+        Surface plateau = jagged;
+        plateau.biome_mid_m = 3000.0f;
+        plateau.biome_high_m = 5000.0f;
+        check(biomeFromAltitude(2500.0, jagged) == Biome::Midlands,
+              "biome: a cut is the land's percentile, not a share of max_height");
+        check(biomeFromAltitude(2500.0, plateau) == Biome::Lowland,
+              "biome: the same ceiling with higher cuts answers lowland");
+
         check(biomeFromAltitude(100.0, banded) == Biome::None, "biome: banded body has none");
-        // Unmeasured (pre-AttachRoot): max_height is the 1.0f default, so the
-        // bands scale to metres -- a high sample reads mountain. Documented,
-        // not special-cased: callers classify bodies after the heavy phase.
-        check(biomeFromAltitude(100.0, unmeasured) == Biome::Mountain,
-              "biome: unmeasured body scales by the default max_height");
-        check(biomeFromAltitude(100.0, flat) == Biome::Lowland, "biome: zero max_height is lowland");
+        // Unmeasured is all lowland. It used to scale off max_height's 1.0f
+        // default, so a pre-AttachRoot sample read mountain (#1607).
+        check(biomeFromAltitude(100.0, unmeasured) == Biome::Lowland,
+              "biome: unmeasured is lowland, not the default max_height's mountain");
 
         // biomeAt: the same decision on a real height field -- must agree
         // with biomeFromAltitude fed terrainHeight minus the sea-level datum.
-        const TerrainParams kp = kerbin();
+        TerrainParams kp = kerbin();
         const double alt = (double)terrainHeight({0.0, 0.0, 1.0}, kp)
                          - kp.seaLevelRadius();
+        kp.surface.biome_mid_m = 0.0f;         // so a land sample answers midlands
+        kp.surface.biome_high_m = 1.0e9f;      // rather than the all-lowland default
         check(biomeAt({0.0, 0.0, 1.0}, kp) == biomeFromAltitude(alt, kp.surface),
               "biome: biomeAt matches the altitude-based decision");
         TerrainParams banded_body = kp;

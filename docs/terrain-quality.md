@@ -1318,6 +1318,28 @@ Two readings, neither of them about the picture:
   `SciDef::biome_specific_in` gates science payouts on the word and saves store it per experiment,
   so re-spacing the buckets moves payouts and old saves. Filed as #1607.
 
+**The first half is fixed; the second is not.** `biomeFromAltitude` no longer reads `max_height`:
+`BuildRootGeoms` walks the same golden spiral it already walked for the ceiling — now for every
+solid body, mapped ones included — and cuts at p75 and p95 of the land that walk found
+(`Surface::biome_mid_m` / `biome_high_m`). The spiral is area-uniform, so the cuts mean what the
+area-weighted census reads, which the map's per-texel percentiles do not: an equirect texel is
+`cos(lat)` of the ground. Earth at 128, before → after:
+
+| bucket | before | after | share of the LAND after |
+|---|---|---|---|
+| ocean | 71.1 | 71.1 | — |
+| lowlands | 28.2 | 21.5 | 74.4% |
+| midlands | 0.6 | 5.9 | 20.4% |
+| mountains | 0.0 | 1.5 | 5.2% |
+
+Kerbin — procedural, so this is the sampled path rather than a map — reads 47.0 / 39.1 / 10.7 / 3.2,
+the same thirds of its land. The census print stayed at 0.1 of area: the new buckets are 15x its
+resolution, so the widening the paragraph above asked for was not needed to see this change, and
+`1571-a` holds the row's grammar without pinning the shares. `max_height` is untouched — the
+palette still wants the true ceiling, which is the whole point of the two numbers being different.
+Unmeasured is now all-lowland instead of the 1.0f default's mountain; nothing classifies a body
+before `AttachRoot` (#54). The latitude half of #1607 is still open.
+
 The census's own resolution is part of the reading: it prints 0.1 of area, so a bucket that is
 genuinely almost empty and a bucket that is exactly empty look alike until the print is widened.
 Any bucket change should come with that widening, or the change cannot be seen.
