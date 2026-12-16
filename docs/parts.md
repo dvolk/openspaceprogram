@@ -80,7 +80,7 @@ catalog (`res/data/parts.json`, 88 entries, counted 2026-12-16), family by famil
 | family (count) | what it does in the sim | what a switch or zero health would cost | status |
 |---|---|---|---|
 | `engine` 3, `orbital_engine` 3, `nuclear_engine` 1 | thrust, and `gimbal_max` on all of them | a cold nozzle: no thrust, no aim | **shipped** |
-| `jet` 2 | air-breathing thrust | no thrust, no intake | shipped (same bit) |
+| `jet` 2 (`jet`, `jet_r0.25h1` — on their own `meshes/jet.obj` nacelles since #1621: a duct with a mouth at +Z and a centrebody, not the engine bell they wore, and none of the engine's shroud) | air-breathing thrust | no thrust, no intake | shipped (same bit) |
 | `propeller` 1 (`prop_r1`: 6000 N static, 150 kW at the shaft, 3.14 m² disc, on its own `meshes/propeller.obj` — a 2-blade disc, not the nacelle it borrowed) | a disc's push, bought in shaft watts; not a thruster — it throws no mass, so `staging.cpp pushesInTable` leaves it out the way it leaves a jet out | no push, and no watts billed | shipped (same bit) |
 | `reaction_wheel` 3 **and `capsule` 5** | `Part::isWheel()` is `def->torque > 0.0`, so a capsule IS a reaction wheel | a dead wheel stops contributing torque — and takes the capsule's wheel with it | #1555 |
 | `wing` 5, `aileron` 2, `elevator` 2, `rudder` 2, `liftbody` 2 | `max_deflection`, `cl_control`, the aero levers | a jammed surface: control authority gone, lift still there | #1555 |

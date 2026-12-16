@@ -388,11 +388,10 @@ DRAG_CD_SUP = {
     "orbital_engine": (0.421, 1.213, 2.000),
     "nuclear_engine": (0.421, 1.213, 2.000),
     "adapter":        (1.228, 0.924, 2.000),
-    # The 2 m nacelle. Its nose is NOT cut below the measurement here even though
-    # jetThrust prices the momentum its intake captures: the intake's momentum DEFECT
-    # (ram drag) is nowhere in the aero bill at all, which is #1207 -- that is where
-    # this argument belongs, not as a hand-cut against a measured number.
-    "jet":            (0.421, 1.213, 2.000),
+    # Measured over meshes/jet.obj, the nacelle that replaced the bell (#1621): 0.933
+    # exhaust-on, 1.268 broadside, 1.864 mouth-on. Slots kept as the bell's row had them --
+    # whether the family has fwd/bwd transposed is #1622, not an art commit's call.
+    "jet":            (0.933, 1.268, 1.864),
     # Measured over meshes/propeller.obj, not the nacelle it used to borrow: 1.535 along
     # the shaft, 1.387 broadside to the blade faces, 1.680 back. All three clear the cap,
     # so the row bills 1.125 on every axis; the axes it cannot split is #1618.
@@ -427,7 +426,7 @@ DRAG_CD_SUP = {
 # not a pointed shoulder).
 DRAG_CD_SUP_BY_NAME = {
     "capsule_cyl_r1h2": (2.000, 1.331, 2.000),
-    "jet_r0.25h1":      (0.293, 1.299, 2.000),
+    "jet_r0.25h1":      (0.883, 1.302, 1.849),
     # Measured over the shipped cone meshes with utils/aero_faceprobe on 2026-11-26
     # (it sat in tmp/n1099/ then -- #1214 moved it under version control).
     # The axial column is Newtonian's `2 sin^2(theta)` on the base disc to three
@@ -477,13 +476,13 @@ BODY_LIFT_REFUSAL = {
     "decoupler":      "#1383; -1.915/rad (the barrels) to -0.354 (the radial disc), ceiling 2.089",
     "rcs":            "#1383; -1.525/rad, and the 2.310 ceiling is the proof the pair rule prices allowance rather than lift: a 0.3 m cube may claim 2.2 of body_lift and the gate is untroubled",
     "cargo":          "#1383; -1.508/rad (blunt box), ceiling 2.202",
-    # Engines and the nacelle. The bell's mouth is measured (drag_forward_sup 0.421),
-    # so this family is not short of geometry -- it is short of a SUBSONIC law, and the
-    # jet owes its intake momentum defect to #1207 before any hull-lift number.
+    # Engines and the nacelle. The nacelle's ends are measured (drag_forward_sup 0.778), so
+    # this family is not short of geometry -- it is short of a SUBSONIC law, and the jet
+    # owes its intake momentum defect to #1207 before any hull-lift number.
     "engine":         "#1383; -1.982/rad, ceiling 1.992",
     "orbital_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
     "nuclear_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
-    "jet":            "#1383, and #1207 first: a nacelle's intake momentum defect is not in the aero bill at all; -1.982/rad, ceiling 0.813",
+    "jet":            "#1383, and #1207 first: a nacelle's intake momentum defect is not in the aero bill at all; -1.627 (2 m) to -1.451 (0.5 m) measured over the nacelle's own mesh, it read -1.982 while the family wore engine.obj; ceiling 0.813",
     "propeller":      "#1383; -0.599/rad measured over the disc's own mesh (it read -1.982 while the family wore engine.obj), ceiling 0.813 -- and the disc's push is momentum billed by drag.h propeller(), never hull lift",
     "adapter":        "#1383; -1.982/rad (flat-ended) to -0.458 (conical), ceiling 1.992",
     "nose_cap":       "#1383; -1.185/rad -- h/r 0.50, a wall with a dimple (#1211); ceiling 1.179",
@@ -543,10 +542,13 @@ PARTS = [
     ("orbital_engine_r1.5h1.5","orbital_engine", "meshes/orbital_engine_r1.5h1.5.obj",     "textures/engine.png"),
     ("orbital_engine_r2.25h2.25","orbital_engine","meshes/orbital_engine_r2.25h2.25.obj", "textures/engine.png"),
     ("nuclear_engine",   "nuclear_engine", "meshes/nuclear_engine.obj",             "textures/engine.png"),
-    ("jet",            "jet",            "meshes/engine.obj",                   "textures/jet_engine.png"),
+    # The nacelle (#1621), not the bell it used to wear: a cowl with its mouth at +Z --
+    # the direction it pushes -- and a centrebody. The box is not a free knob: radius and
+    # height off this mesh mint the mass, jet_intake_area, jet_fan_thrust and the pump.
+    ("jet",            "jet",            "meshes/jet.obj",                      "textures/jet_engine.png"),
     # A jet small enough for a light aeroplane: 6.0 kN on a 43.75 kg engine, which is
     # 137 N/kg -- enough to get 200 kg of airframe flying (#490).
-    ("jet_r0.25h1",    "jet",            "meshes/engine_r0.25h1.obj",           "textures/jet_engine.png"),
+    ("jet_r0.25h1",    "jet",            "meshes/jet_r0.25h1.obj",              "textures/jet_engine.png"),
     # For the skies a jet cannot breathe (#1605): a 2 m disc on 150 kW, paid in watts.
     # The disc is its own mesh now, from gen_propeller.py: a spinner under two blades,
     # tip-to-tip along X, since radius is the mesh's widest half-span and prop_area's disc.
@@ -679,11 +681,9 @@ EXTRA_FIELDS = {
                                    "shroud_texture": "textures/engine_shroud.png"},
     "nuclear_engine":            {"shroud": "meshes/nuclear_engine_shroud.obj",
                                   "shroud_texture": "textures/engine_shroud.png"},
-    # the jet reuses the engine mesh, so it gets the engine's shroud too
-    "jet":                   {"shroud": "meshes/engine_shroud.obj",
-                              "shroud_texture": "textures/engine_shroud.png"},
-    "jet_r0.25h1":           {"shroud": "meshes/engine_r0.25h1_shroud.obj",
-                              "shroud_texture": "textures/engine_shroud.png"},
+    # No shroud for the nacelle. A shroud fairings an open bell when a part hangs off its
+    # exhaust face; the duct is already a closed cowl, so wrapping it just doubles the
+    # silhouette. These rows existed only because the family wore the engine's mesh.
     "capsule":           {"crew_capacity": 1, "experiment_storage": "container"},
     "capsule_r0.5h1.5":  {"crew_capacity": 1, "experiment_storage": "container"},
     "capsule_r1.5h3":    {"crew_capacity": 3, "experiment_storage": "container"},
