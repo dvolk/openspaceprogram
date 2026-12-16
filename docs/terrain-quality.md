@@ -1805,15 +1805,22 @@ the dome still had light and the ground had been switched off. `skyParams.z`
 level across that window:
 
 ```glsl
-float duskGate = clamp(sunAlt * 2.0 + 0.5, 0.0, 1.0)
-               * (1.0 - smoothstep(-0.08, 0.22, sunAlt));
+float duskGate = domeGlow(sunAlt) * (1.0 - skyDay(sunAlt));
 twi = mix(twi, 1.0, duskGate * skyParams.z);
 ```
 
 Both factors are the dome's: the second is the complement of its `skyDay` ramp and
 the first is its glow ramp — minus the dome's view term (`glow = dot(sunDir,V)²`,
 squared), because this is an ambient and not a reflection. That asymmetry is real
-and the west-facing row below is where it shows. `mix` toward 1 is also the cap: the
+and the west-facing row below is where it shows. Writing them as literals was the
+follow-up bug: four programs spelled the day gate four ways, and the fill copied
+two of them by hand, so any retune of the dome would drift the ground again — which
+is how #1589 arrived in the first place. They are `res/shaders/common/daylight.glsl`
+now (#1624), called by the dome, the haze and this fill; the cloud deck passes its
+own wider window `(0.1, 0.25)` to `skyRamp()` because a cloud top clears the horizon
+before the ground beneath it does. Verified as a pure refactor: the four
+`--look-hist` poses (dusk, two day, and one at 9 km where the deck fills the lower
+band) print byte-identical rows before and after. `mix` toward 1 is also the cap: the
 gate's own peak is 0.4138 (at 0.6° *below* the horizon), so `GAIN` = 1 lifts a dusk
 ground 41% of the way to the noon level and no further, and the window is shut past
 +12.7°, where the term is a no-op. That 0.4138 is why the dial's range is (-1, 1]:

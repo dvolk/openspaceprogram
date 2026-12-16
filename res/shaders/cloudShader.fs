@@ -13,6 +13,8 @@ uniform float drift;          // horizontal UV offset (sim time * wind)
 uniform vec3 planetCenter;    // body centre, world coords (for the camera's local vertical)
 uniform sampler2D coverage_tex;   // the baked deck map (equirectangular R8)
 
+#include "common/daylight.glsl"
+
 void main()
 {
     vec3 N = normalize(worldNormal0);
@@ -34,7 +36,10 @@ void main()
     // it never reads as a black disc over the starfield.
     vec3 camUp = normalize(cameraPos - planetCenter);
     float sunAlt = dot(sunDir, camUp);
-    float day = smoothstep(-0.1, 0.25, sunAlt);
+    /* The deck's own window, and it is wider than the dome's: a cloud top clears the
+       horizon before the ground under it does, so these are arguments and not a
+       second spelling of the same law (#1624). */
+    float day = skyRamp(sunAlt, 0.1, 0.25);
 
     vec3 base = color * (0.12 + 0.95 * diff);
     // Warm edge when the sun sits behind the deck (forward scatter), the

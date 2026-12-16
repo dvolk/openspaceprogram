@@ -13,6 +13,8 @@ uniform vec3 lightDirection;   // direction light travels (sun -> planet), same 
 uniform float inside;          // 1 when the camera is inside the shell (surface view)
 uniform vec3 planetCenter;     // body centre, world coords (for the camera's local vertical)
 
+#include "common/daylight.glsl"
+
 void main()
 {
     vec3 N = normalize(worldNormal0);
@@ -37,7 +39,7 @@ void main()
         // anti-sun deep). Night falls to 0 so the starfield shows.
         vec3 camUp = normalize(cameraPos - planetCenter);
         float sunAlt = dot(sunDir, camUp);                 // -1..+1
-        float skyDay = smoothstep(-0.08, 0.22, sunAlt);    // 0 night .. 1 day
+        float dayLit = skyDay(sunAlt);                     // 0 night .. 1 day
 
         float local = dot(sunDir, N);                      // -1..+1 point facing
         float glow = max(0.0, dot(sunDir, V)); glow *= glow;  // towards the sun
@@ -46,10 +48,10 @@ void main()
         sky = mix(sky, vec3(0.85, 0.90, 1.0), 0.45 * haze);       // horizon haze
         sky += glow * vec3(1.0, 0.55, 0.30) * 0.55;               // warm sun glow
 
-        float aBase = skyDay * (0.9 + 0.35 * haze) * (0.8 + 0.2 * (0.5 + 0.5 * local));
-        // Dawn/dusk + daytime glare toward the sun; fades out on the true
-        // night side (sun well below the horizon) so it never neons the dark.
-        a = max(aBase, glow * 0.35 * clamp(sunAlt * 2.0 + 0.5, 0.0, 1.0));
+        float aBase = dayLit * (0.9 + 0.35 * haze) * (0.8 + 0.2 * (0.5 + 0.5 * local));
+        // Dawn/dusk glare toward the sun, on the dome's own glow window: it is what
+        // keeps the sky lit ten degrees after the day ramp above closes (#1589).
+        a = max(aBase, glow * 0.35 * domeGlow(sunAlt));
         a *= intensity * 2.0;
     } else {
         // Orbital view: Fresnel limb term, 0 at the disc centre, 1 at the

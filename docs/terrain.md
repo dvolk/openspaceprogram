@@ -359,9 +359,13 @@ underside shows without both faces double-blending.
   datum, #245), `H` the scale height — a layered body uses
   `height / kAtmoScaleHeights`, its mean e-fold. Tint is `atmosphere.color`
   mixed 0.45 toward the dome's horizon white `(0.85, 0.90, 1.0)`, gated by the
-  dome's own `smoothstep(-0.08, 0.22)` of the sun's altitude AT THE FRAGMENT
+  dome's own `skyDay()` of the sun's altitude AT THE FRAGMENT
   (like the dome's orbital branch — a sunlit camera can look at a night limb),
-  so the night side keeps crisp dark terrain. Derived from the PHYSICAL half only:
+  so the night side keeps crisp dark terrain. `skyDay()`/`domeGlow()` live in
+  `res/shaders/common/daylight.glsl` (#1624): the dome, this haze and the
+  terrain's dusk fill all call it, and a program that tunes its own window — the
+  cloud deck, whose top clears the horizon before the ground under it does —
+  passes its numbers to `skyRamp()` instead of spelling the ramp again. Derived from the PHYSICAL half only:
   rim-only bodies get none, no new JSON keys. The midpoint is an approximation
   — a chord's true altitude dips below its endpoints' mean, so the orbital limb
   is under-fogged; the rim shell owns that look anyway. Settings checkbox

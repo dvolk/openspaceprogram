@@ -16,6 +16,7 @@ uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
 uniform vec2 seaParams;        // authored surface.sea_glint, surface.sea_waves (#1585)
 
+#include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
 

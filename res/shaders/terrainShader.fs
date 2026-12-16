@@ -26,6 +26,7 @@ uniform vec4 waterParams;  // surface.sea_glint / sea_waves, --terrain-water ove
                            // reach oceanShader.fs, so this is how Earth's sea shimmers.
 uniform float waterTime;
 
+#include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
 
@@ -131,8 +132,7 @@ void main()
     /* The dome stays lit to sunAlt -0.25 while this ramp closes at skyParams.y, so
        dusk is a black plane under a bright sky (#1589). The gate is the dome's own
        day window, which is also what shuts this off past ~13 deg of sun elevation. */
-    float duskGate = clamp(sunAlt * 2.0 + 0.5, 0.0, 1.0)
-                   * (1.0 - smoothstep(-0.08, 0.22, sunAlt));
+    float duskGate = domeGlow(sunAlt) * (1.0 - skyDay(sunAlt));
     twi = mix(twi, 1.0, duskGate * skyParams.z);
     vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
 
