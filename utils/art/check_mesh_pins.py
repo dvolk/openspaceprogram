@@ -78,7 +78,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))         # the repo root
 # Generators that name their own output inside the repo. They get --out <temp tree>, so the
 # gate never touches a shipped file; the others take a destination path as an argument.
 IN_PLACE = {"gen_gear.py", "gen_leg.py", "gen_ladder.py", "gen_kerbal.py",
-            "gen_platform.py", "gen_station.py", "gen_hull.py"}
+            "gen_platform.py", "gen_station.py", "gen_hull.py", "gen_propeller.py"}
 
 # (script, argv, [paths under res/ that run writes]).
 PINS = [
@@ -169,6 +169,12 @@ PINS = [
     # gen_hull.py asserts the section's convexity and the solid's winding at the source;
     # the byte pin below is what says the committed hull is that generator's output.
     ("gen_hull.py", [], ["meshes/liftbody_4m.obj", "meshes/liftbody_2m.obj"]),
+    # The propeller disc (#1605's part). Defaults only: `radius` is the mesh's widest
+    # half-span, which prop_area and both ratings ride, and only an even blade count
+    # makes that the swept disc radius. gen_parts.py's rows read this same mesh.
+    ("gen_propeller.py", [], ["meshes/propeller.obj"]),
+    ("gen_flat_tex.py", ["--rgb", "74", "76", "82", "--size", "8"],
+     ["textures/propeller.png"]),
 ]
 
 # Assets that declare a generator but do not reproduce from it. Each needs a reason, and a

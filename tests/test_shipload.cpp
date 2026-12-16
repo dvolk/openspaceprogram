@@ -113,8 +113,8 @@ int main() {
         /* A PROPELLER (#1605) pushes without being a thruster, so it gets its own tag rather
            than borrowing "thrust" -- and the tag is the only way the palette tells a player
            where the shaft-watt engine is. */
-        CHECK(bh("prop_r1h2") == "propeller");
-        if(const PartDef *pp = cat.find("prop_r1h2"); pp != nullptr) {
+        CHECK(bh("prop_r1") == "propeller");
+        if(const PartDef *pp = cat.find("prop_r1"); pp != nullptr) {
             CHECK(pp->propeller && !pp->isThruster());
             CHECK(pp->prop_thrust > 0.0 && pp->prop_shaft_power > 0.0 && pp->prop_area > 0.0);
         } else {

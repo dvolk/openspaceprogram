@@ -613,14 +613,14 @@
       "drag_backward_sup": 1.125
     },
     {
-      "name": "prop_r1h2",
+      "name": "prop_r1",
       "type": "propeller",
       "display_name": "Propeller (2m)",
-      "mesh": "meshes/engine.obj",
-      "texture": "textures/jet_engine.png",
+      "mesh": "meshes/propeller.obj",
+      "texture": "textures/propeller.png",
       "mass": 150,
       "radius": 1.0,
-      "height": 2.0,
+      "height": 0.33,
       "propeller": true,
       "prop_thrust": 6000,
       "prop_shaft_power": 150000,
@@ -629,8 +629,8 @@
       "drag_forward": 0.15,
       "drag_side": 1.0,
       "drag_backward": 0.9,
-      "drag_forward_sup": 0.351,
-      "drag_side_sup": 1.011,
+      "drag_forward_sup": 1.125,
+      "drag_side_sup": 1.125,
       "drag_backward_sup": 1.125
     },
     {

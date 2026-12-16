@@ -15,7 +15,7 @@
       "stage": 1
     },
     {
-      "part": "prop_r1h2",
+      "part": "prop_r1",
       "id": "prop",
       "parent": "bat",
       "attach": "down",

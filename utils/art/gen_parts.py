@@ -393,8 +393,10 @@ DRAG_CD_SUP = {
     # (ram drag) is nowhere in the aero bill at all, which is #1207 -- that is where
     # this argument belongs, not as a hand-cut against a measured number.
     "jet":            (0.421, 1.213, 2.000),
-    # The same measured nacelle: prop_r1h2 reuses engine.obj (#1605).
-    "propeller":      (0.421, 1.213, 2.000),
+    # Measured over meshes/propeller.obj, not the nacelle it used to borrow. The side
+    # column is the BLADE-SPAN broadside (1.387), not an average: along its own blade axis
+    # the same disc reads 0.066, so take the worse of two answers a hull can both present.
+    "propeller":      (1.535, 1.387, 1.680),
     # The pucks (wheel / battery / rtg / mono tank / decoupler / dock port / pod).
     # barometer, thermometer and rcs_box stay out: they are a 0.05 m stick and a small
     # cube, and the puck's measurement says nothing about either.
@@ -482,7 +484,7 @@ BODY_LIFT_REFUSAL = {
     "orbital_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
     "nuclear_engine": "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992",
     "jet":            "#1383, and #1207 first: a nacelle's intake momentum defect is not in the aero bill at all; -1.982/rad, ceiling 0.813",
-    "propeller":      "#1383; -1.982/rad (reuses the engine mesh), ceiling 1.992 -- and the disc's push is momentum billed by drag.h propeller(), never hull lift",
+    "propeller":      "#1383; -0.599/rad measured over the disc's own mesh (it read -1.982 while the family wore engine.obj), ceiling 0.813 -- and the disc's push is momentum billed by drag.h propeller(), never hull lift",
     "adapter":        "#1383; -1.982/rad (flat-ended) to -0.458 (conical), ceiling 1.992",
     "nose_cap":       "#1383; -1.185/rad -- h/r 0.50, a wall with a dimple (#1211); ceiling 1.179",
     # THE ONES THAT WOULD OPT IN NEXT. These are the only hull families whose own mesh
@@ -545,9 +547,10 @@ PARTS = [
     # A jet small enough for a light aeroplane: 6.0 kN on a 43.75 kg engine, which is
     # 137 N/kg -- enough to get 200 kg of airframe flying (#490).
     ("jet_r0.25h1",    "jet",            "meshes/engine_r0.25h1.obj",           "textures/jet_engine.png"),
-    # For the skies a jet cannot breathe (#1605): a 2 m disc on 150 kW, paid in watts. The
-    # nacelle mesh is the 2 m engine's; the disc is a rating, not geometry.
-    ("prop_r1h2",      "propeller",      "meshes/engine.obj",                   "textures/jet_engine.png"),
+    # For the skies a jet cannot breathe (#1605): a 2 m disc on 150 kW, paid in watts.
+    # The disc is its own mesh now, from gen_propeller.py: a spinner under two blades,
+    # tip-to-tip along X, since radius is the mesh's widest half-span and prop_area's disc.
+    ("prop_r1",        "propeller",      "meshes/propeller.obj",                "textures/propeller.png"),
     ("jet_tank_r0.4h2",  "jet_tank",     "meshes/tank_r0.4h2.obj",              "textures/fuel_tank.png"),
     ("jet_tank_r1h1",  "jet_tank",       "meshes/tank_r1h1.obj",                "textures/fuel_tank.png"),
     ("jet_tank_r1h3",  "jet_tank",       "meshes/tank_r1h3.obj",                "textures/fuel_tank.png"),
