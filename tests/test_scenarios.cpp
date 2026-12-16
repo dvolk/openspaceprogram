@@ -2185,10 +2185,11 @@ static void check_body_claims() {
             for(TerrainBody *b : dialed.bodies) {
                 if(b->name == "Kerbin") { kerbin = b; }
             }
-            if(kerbin->surface.relief_site_floor != 30.0f || site_floor_bodies != 1) {
+            if(kerbin == nullptr || kerbin->surface.relief_site_floor != 30.0f
+               || site_floor_bodies != 1) {
                 printf("  site_floor_cli_override: the dial did not replace the"
                        " authored floor (floor=%g billed=%d)\n",
-                       kerbin->surface.relief_site_floor, site_floor_bodies);
+                       kerbin ? kerbin->surface.relief_site_floor : -1.0f, site_floor_bodies);
                 g_failures++;
             }
         } catch(const std::exception &e) {

@@ -18,15 +18,16 @@
 #
 #   Timeout reached (40.0 s); exiting main loop.
 #     the sim advanced 159.7 s in 40.0 s of wall clock.
-#     WARNING: the 10-frame catch-up cap (167 ms/frame at 60 Hz) discarded another
-#     46.4 s of sim time, so this run fell short of its --timeout x --time-accel.
+#     [frame] caveat: the 10-frame catch-up cap (167 ms/frame at 60 Hz) discarded
+#     another 46.4 s of sim time, so this run fell short of its --timeout x --time-accel.
 #
 # What is pinned here is the SELF-CONSISTENCY: the advanced figure must match the
 # sim clock the [orbinfo] rows sampled. That holds on a saturated box and an idle
 # one alike, which is the point -- a case can read how far its run actually got
-# instead of assuming. The WARNING is deliberately NOT pinned: whether it fires
+# instead of assuming. The caveat line is deliberately NOT pinned: whether it fires
 # depends on the machine, and a case that fails only on slow hardware is worse than
-# no case at all.
+# no case at all. It reads caveat, not WARNING (#1586): a hammered box fires it on a
+# healthy run, and 1586-a greps the whole boot for alarm words.
 NAME timeout-run-says-what-it-simulated
 CLAIM A wall-clock run prints how much sim time it simulated, and that figure agrees with the sim clock its own log rows sampled.
 KIND invariant

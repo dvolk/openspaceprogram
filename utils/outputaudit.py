@@ -32,8 +32,10 @@ WORDS = (
 )
 WORD_RE = re.compile(r"(?i)\b(" + "|".join(WORDS) + r")\b")
 
-# A line that says out of band that it IS red: keep those, they are the point.
-RED_RE = re.compile(r"(?i)^\s*(FAILED|FAIL|error\b|check failed|\d+ red\b)")
+# A line that says out of band that it IS red: keep those, they are the point. The optional
+# [tag] prefix matters: `[terrain] error: ...` is real red, and without it --fail-only hides
+# exactly the failures it exists to surface while still exiting 0 under --strict.
+RED_RE = re.compile(r"(?i)^\s*(?:\[[a-z0-9_./-]+\]\s*)?(FAILED|FAIL|error\b|check failed|\d+ red\b)")
 # Our own line tags, e.g. "[shader]", "[solar]", "[buildings]".
 TAG_RE = re.compile(r"^\s*\[([a-z0-9_./-]+)\]")
 
@@ -82,6 +84,15 @@ SELFTEST = [
     ('[buildings] caveat: runway grading left 0.036 m of bank\n', False),
 ]
 
+# What RED_RE calls red, on the same lines. A tagged error is red: --fail-only must keep it.
+SELFTEST_RED = [
+    ('[terrain] error: a transect row came back with no samples\n', True),
+    ('[scenarios] FAIL: the deck sits below the ground\n', True),
+    ('[surfmap] caveat: this world is banded, the picture is refused\n', False),
+    ('[fuel] pump ceiling answered at 0.4 kg/s\n', False),
+    ('  27 checks, 0 red\n', False),
+]
+
 
 def selftest():
     bad = 0
@@ -99,6 +110,17 @@ def selftest():
     # The renamed shader row must be invisible here: that is what the rename buys.
     if "shader" in hits:
         print("WRONG   the [shader] row still trips the grep")
+        bad += 1
+    for line, want in SELFTEST_RED:
+        got = bool(RED_RE.match(line))
+        if got != want:
+            print(f"WRONG   red={int(got)} want={int(want)}  {line.rstrip()}")
+            bad += 1
+    # And the filter has to survive that: a tagged error is not a false alarm.
+    kept = audit([l for l, _ in SELFTEST_RED])
+    tag_err = kept.get("terrain", [])
+    if len(tag_err) != 1 or not RED_RE.match(tag_err[0][0]):
+        print(f"WRONG   the tagged error row is not counted red ({len(tag_err)})")
         bad += 1
     # The point of the tool: the false hits outnumber the real ones in a healthy log.
     print(f"---- selftest {'no good' if bad else 'ok'} ({len(SELFTEST)} lines, {bad} wrong)")

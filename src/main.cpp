@@ -2003,7 +2003,10 @@ int main(int argc, char **argv)
                     printf("  the sim advanced %.1f s in %.1f s of wall clock.\n",
                            game.sim_seconds_ran, elapsed_s);
                     if(game.sim_seconds_dropped > 0.5) {
-                        printf("  WARNING: the %d-frame catch-up cap (%.0f ms/frame at "
+                        // Not red: the run completed and says how much of it the cap took. An
+                        // alarm word here would make a loaded box look broken, and #1586-a's
+                        // canary would go red for a machine reason rather than a code one.
+                        printf("  [frame] caveat: the %d-frame catch-up cap (%.0f ms/frame at "
                                "%.0f Hz) discarded another %.1f s of sim time, so this "
                                "run fell short of its --timeout x --time-accel. Pin frames "
                                "with --sim-steps if the case measures sim seconds (#402).\n",
