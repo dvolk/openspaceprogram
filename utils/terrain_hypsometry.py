@@ -31,17 +31,32 @@ import numpy as np
 # 0.5, and --no-wash is --wash 0 (#1623). Everything else is positional.
 CHECK = "--check" in sys.argv
 ARGS, WASH, i = [], 0.5, 1
+
+
+def wash_value(tok):
+    try:
+        w = float(tok)
+    except ValueError:
+        sys.exit(f"usage: --wash F, with F in [0..1], got {tok!r}")
+    if not 0.0 <= w <= 1.0:
+        sys.exit(f"--wash {tok!r}: F is a share of a colour, so it lives in [0..1]")
+    return w
+
+
 while i < len(sys.argv):
     a = sys.argv[i]
     if a == "--wash":
         if i + 1 >= len(sys.argv):
             sys.exit("usage: --wash F, with F in [0..1]")
-        WASH = float(sys.argv[i + 1])
+        WASH = wash_value(sys.argv[i + 1])
         i += 2
+    elif a.startswith("--wash="):
+        WASH = wash_value(a[7:])
+        i += 1
     elif a == "--no-wash":
         WASH = 0.0
         i += 1
-    elif a.startswith("--"):
+    elif a.startswith("-"):
         i += 1
     else:
         ARGS.append(a)
@@ -174,9 +189,9 @@ for wl in sorted({0.0, lat_w, 0.25, 0.5, 0.75}):
 if not lats:
     print("   (no surface.palette_lat authored: every row above is the same look)")
 
-# The trust anchor, cross-checked in #1623: this pipeline's mean over the WHOLE map,
-# unweighted like `./osp --surfmap-map ground --surfmap-log`'s albedo=[...]. It tracks
-# that row as the wash moves; the offset is jitter and 128x64 sampling, not the model.
+# The trust anchor (#1623): this pipeline's whole-map mean, unweighted like the
+# engine's albedo=[...]. It tracks that row as the wash moves; the offset is the
+# jitter, the bake's grid and any shelf tint, none of which this model replays.
 sea_col = np.array(sv.get("sea_color") or [0.0, 0.0, 0.0])
 sea_px = s.size - land.size
 mean_land = landcolours(lat_w).mean(axis=0)

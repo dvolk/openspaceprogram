@@ -1619,14 +1619,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_option("--terrain-colour-wash", args.terrain_colour_wash,
                    "Debug: W [0..1] -- the share of every land colour that"
-                   " terrainSurfaceColorH mixes toward that colour's own grey, where"
-                   " the shipped value is 0.5 (#1623). Each pixel keeps its own"
-                   " brightness and loses its chroma, so the mean the rig prints"
-                   " barely moves -- Earth's ground map goes [0.1206 0.2622 0.4329]"
-                   " at 0.5 to [0.1192 0.2743 0.4223] at 0 -- while the colour"
-                   " histogram bills the real cost: Earth's land carries 54 colours"
-                   " there and 68 at 0. Colour only: height, physics and the biome"
-                   " law cannot see it.")
+                   " terrainSurfaceColorH washes toward that colour's own grey, where"
+                   " the shipped value is 0.5 (#1623). Each colour keeps its own"
+                   " brightness and loses its chroma, so no mean the rig prints shows"
+                   " the cost: Earth's ground map (`--surfmap-body Earth --surfmap-map"
+                   " ground --surfmap-n 1024`) goes [0.1185 0.2610 0.4333] at 0.5 to"
+                   " [0.1170 0.2729 0.4229] at 0 -- while the colour histogram bills it"
+                   " plainly: Earth's land carries 54 colours there and 68 at 0. Colour"
+                   " only: height, physics and the biome law cannot see it.")
         ->check(CLI::Range(0.0, 1.0));
 
     app.add_option("--terrain-water", args.terrain_water,

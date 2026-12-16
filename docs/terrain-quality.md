@@ -1267,15 +1267,17 @@ light or the camera:
 
 ```cpp
 float brightness = (c.r + c.g + c.b) / 6;
-color = float(0.5) * color + glm::vec3(brightness, brightness, brightness);
+return (1 - W) * glm::vec3(c.r, c.g, c.b)
+     + (2 * W) * glm::vec3(brightness, brightness, brightness);   // W = 0.5
 ```
 
-`sum/6` is the colour's own mean halved, so the line is exactly
-`mix(color, grey(color), 0.5)`: brightness preserved, chroma cut in half. It is the
-only desaturation in the chain -- texture, light and camera all run after it and
-nothing undoes it -- and it runs on every land pixel of every body, after the
-palette branch, so even the no-palette default colour gets it. Nothing authors it
-and nothing measured it until `--no-wash` billed the same pipeline without it:
+`sum/6` is the colour's own mean halved, so at the shipped `W = 0.5` the line is
+exactly `mix(color, grey(color), 0.5)`: brightness preserved, chroma cut in half. It
+is the only desaturation in the chain -- texture, light and camera all run after it
+and nothing undoes it -- and `colourWash` now sits behind both colour paths, so every
+land pixel of every body gets it, banded giants included, and the no-palette default
+colour too. Nothing authored it and nothing measured it until `--no-wash` billed the
+same pipeline without it:
 
 | latitude weight | engine | `--no-wash` | cost |
 |---|---|---|---|

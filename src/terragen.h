@@ -531,6 +531,10 @@ struct Surface {
     std::vector<PaletteStop> palette_lat;
     float palette_lat_w = 0.0f;      // [0,1] share from latitude; 0 = height only
     float palette_lat_alt = 0.0f;    // [m ASL] the height ramp rules above this
+    /* The share of this body's colour that washes toward that colour's own grey, on
+       BOTH colour paths -- palette land and banded giants (#1623). Not authored:
+       --terrain-colour-wash resolves onto it at load, like every other dial. */
+    float colour_wash = 0.5f;
     float max_height = 1.0f;     // [m] highest relief above sea level,
                                  // measured by TerrainBody::BuildRootGeoms
     /* [m above the datum] The highest ground this surface can have BEFORE the
@@ -808,10 +812,11 @@ inline float terrain_palette_lat_w = -1.0f;
 inline float terrain_palette_lat_alt = -1.0f;
 inline int palette_lat_bodies = 0;  // bodies whose ramp the dial reached
 
-/* The share of every land colour's chroma mixed toward that colour's own grey, as
-   terrainSurfaceColorH does it: 0.5 = the shipped look, whose cost #1623 bills. The
-   dial is colour-only -- height, physics and the biome law cannot see it. */
-inline float terrain_colour_wash = 0.5f;
+/* --terrain-colour-wash: overrides every body's Surface::colour_wash. <0 = dial not
+   given. Resolved onto the body at load, like every other terrain dial: the surfmap
+   worker colours from a snapshot of params(), so a live per-pixel read would race it. */
+inline float terrain_colour_wash = -1.0f;
+inline int colour_wash_bodies = 0;  // bodies the dial reached
 
 /* --terrain-rough (#1580): the roughness prefactor without re-authoring. REF is
    the local map roughness [m] at which the band reaches full size; FLOOR and CAP
@@ -836,6 +841,7 @@ inline void resetDialLandingCounts() {
     terrain_rough_landed = relief_site_bodies = relief_site_active = 0;
     site_floor_bodies = 0;
     sea_look_bodies = 0;
+    colour_wash_bodies = 0;
 }
 
 /* The band's local prefactor (#1580): `rough` [m] is the map's own peak-to-peak
@@ -1032,6 +1038,15 @@ inline glm::vec3 seaColorAt(const Surface &s, const glm::vec3 &dir) {
                                                     0.0f, 1.0f));
 }
 
+/* The chroma mix both colour paths apply. `2W*(sum/6)` is `W*mean`, so W = 0.5 keeps
+   each colour's brightness and costs only its chroma -- which is why no mean-albedo
+   check ever noticed, and why #1623 had to bill the colour histogram instead. */
+inline glm::vec3 colourWash(const COLOUR &c, float W) {
+    const float brightness = (c.r + c.g + c.b) / 6;
+    return (1.0f - W) * glm::vec3(c.r, c.g, c.b)
+         + (2.0f * W) * glm::vec3(brightness, brightness, brightness);
+}
+
 /* The surface color at a unit direction in the body's rotating frame: the exact
    per-vertex color the grid bakes. Height is FULL detail even on coarse grids (a
    fade would shift palette bands between LOD depths); only the color JITTER is
@@ -1041,13 +1056,7 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
                                       double height, float jitter_scale = -1.0f) {
     const Surface &s = t.surface;
     if (s.bands) {
-        COLOUR cb = s.BandColor(p);
-        glm::vec3 color = glm::vec3(cb.r, cb.g, cb.b);
-        float brightness = (cb.r + cb.g + cb.b) / 6;
-        color = float(0.5) * color + glm::vec3(brightness,
-                                               brightness,
-                                               brightness);
-        return color;
+        return colourWash(s.BandColor(p), s.colour_wash);
     }
 
     // color jitter so wide palette bands don't look flat
@@ -1069,12 +1078,8 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
         c = s.PaletteColor(tt);
     }
 
-    glm::vec3 color = glm::vec3(c.r, c.g, c.b);
-    float brightness = (c.r + c.g + c.b) / 6;
-    // 2*w*brightness == w*mean, so the shipped 0.5 keeps the old mix bit for bit.
-    color = (1.0f - terrain_colour_wash) * color
-          + (2.0f * terrain_colour_wash)
-          * glm::vec3(brightness, brightness, brightness);
+    // One wash for both colour paths, so the dial cannot miss one of them (#1623).
+    glm::vec3 color = colourWash(c, s.colour_wash);
 
     /* Height says snow or rock; latitude says desert, steppe, forest, tundra. On a
        body whose map is geographic, latitude is free (same frame as the texels), so

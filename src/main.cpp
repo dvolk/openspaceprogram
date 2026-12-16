@@ -684,8 +684,9 @@ int main(int argc, char **argv)
     }
     if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_site_floor)
        || std::isnan(args.terrain_sea_shelf) || std::isnan(args.terrain_colour_wash)) {
-        printf("error: --terrain-relief-site, --terrain-sea-shelf, --terrain-pal-lat"
-               " and --terrain-colour-wash want a real number, not NaN\n");
+        printf("error: --terrain-relief-site, --terrain-site-floor,"
+               " --terrain-sea-shelf and --terrain-colour-wash want a real number,"
+               " not NaN\n");
         return 1;
     }
     /* The two dials are validated with the SAVE side's verdict rather than a second

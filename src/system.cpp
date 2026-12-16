@@ -706,6 +706,13 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
 
         /* Legacy flat fields act as defaults for the surface parameters. */
         Surface &s = body->surface;
+        /* The wash is not an authored key, so the dial is the only way in. Resolved
+           here rather than read per pixel: the surfmap worker colours from a COPY of
+           params(), and a live global read would race it (#1623). */
+        if(terrain_colour_wash >= 0.0f) {
+            s.colour_wash = terrain_colour_wash;
+            colour_wash_bodies++;
+        }
         s.has_sea = boolLeaf(bv, "has_sea", body->name, "", false);
         /* dd2f5c65 rewrote the height model and deleted the last reads of the terrain
            height exponent; the rows stayed in the files (only ever 1 or 3) and read
@@ -2846,6 +2853,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
            sys.world_buildings.size());
     /* A relief dial that lands nowhere looks like a failed idea rather than a dial
        with nothing to act on -- say which it was (#1574 priced it, #1578 hit it). */
+    if(terrain_colour_wash >= 0.0f) {
+        printf("[terrain] --terrain-colour-wash %.2f on %zu bodies: every colour keeps"
+               " its brightness and loses chroma; the shipped value is 0.50 (#1623)\n",
+               terrain_colour_wash, sys.bodies.size());
+    }
     if(terrain_micro_amplitude >= 0.0f && terrain_micro_landed == 0) {
         printf("[terrain] --terrain-micro applied to NO body: none of them has a"
                " heightmap (the band lifts off the texel floor)\n");
