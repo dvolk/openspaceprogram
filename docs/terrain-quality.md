@@ -39,6 +39,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
+| `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights. `--check` states the law as a bound and runs in `make test-py` | the frame. It bills the ramp with no jitter, no texture, no lighting and no camera, so a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
 | `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0`. The cursor beside it says the word for its own pixel, from the same law that painted it (#1571) | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), and a banded world refuses the whole bake with a sentence naming which absence |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
@@ -1193,14 +1194,41 @@ has the frames):
   `surface.palette_lat_w` or `--terrain-pal-lat W`. Latitude is free: the heightmap
   already lives in geographic latitude. Above the fade the height ramp rules
   bit-identically (alps and himalaya: 0.00% of pixels), so it cannot spoil the
-  mountains; at low altitude it moves 40-55% of pixels. Earth authors NOTHING yet
-  (weight 0 = shipped look), because which colour goes where is an art call.
+  mountains; at low altitude it moves 40-55% of pixels. Nothing was authored when this was
+  measured (weight 0 = shipped look); what shipped, and its bill, is below.
 
 Two traps. The ramp's colour jitter is ±50 m of height, i.e. ±0.0069 of `tt`, so
 stops closer than ~0.02 smear into speckle rather than reading as bands. And on
 flat ground near the datum the height jitter is itself carrying high-frequency
 *colour*: the latitude ramp smoothed it away (neth fine 0.718). A palette claim must
 say whether it added colour variation or replaced the jitter's.
+
+Earth authors it now: `surface.palette_lat`, eight stops on |sin(lat)| at the
+climatology belts (equatorial forest, the Hadley desert at ~25 deg,
+mediterranean, temperate, boreal ~59, tundra ~74, ice), `palette_lat_w` 0.8,
+`palette_lat_alt` 1500 m. The bill that states the complaint moves:
+
+```
+   weight   colours   biggest colour   entropy   rms spread
+     0.00      2184          21.86%     3.00      0.1005
+     0.50      2458          13.93%     4.17      0.1483
+     0.75      3004          13.93%     4.53      0.1878
+     0.80      3004          13.93%     4.58      0.1963   <- authored
+```
+
+`python3 utils/terrain_hypsometry.py --check` asserts that as a law — no single
+colour may own a fifth of the land, and the latitude ramp has to move the number —
+and it runs in `make test-py`. The shipped palette is its own red case: run it
+against `git show HEAD:res/systems/solar_system.json` and it exits 1 at 21.86%.
+The rig agrees the fade does its job: alps and himalaya are bit-identical at every
+weight (0.0% of pixels, both `grad` scales), while neth moves 30.8% of pixels with
+luma rms 2.0/255. What 0.8 costs is the plains' speckle, which is the trap above:
+`grad fine` 0.343 → 0.304 at weight 0.5 and → 0.283 at 0.8, so the ramp is
+replacing the jitter's colour variation with its own. 0.5 → 0.8 buys 0.41 bits of
+entropy for 6.4 points of that speckle; `--terrain-pal-lat W` re-asks the question
+in one boot, so the last word is a pair of eyes and not the table. The
+percentile-stop idea was measured and NOT taken: it moves the mountain country
+(himalaya 1.19) and leaves the plains at 1.009.
 
 ### The two near-field bands shared no ceiling, so low land crossed the datum (#1601, #1602, 2026-12-16)
 
@@ -1627,7 +1655,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 | "the sea shows dry ground" (the North Sea, the Baltic, any shelf) | `--terrain-transect` with `at=SITE`, then `utils/terrain_audit.py`'s base-level row | Earth, 20 airfield cuts (7168 samples): 96 of the 1864 the map puts below the datum stand above it, worst +77.5 m; all 393 at-datum texels stand 30..79 m up | the Flat-sea clamp asks the **summed** field, and neither near-field band was gated by the map (#1601). Fixed: both share one ceiling, `terrainBandHead` = `max(0, map − datum)` — the lift is 0 of 1864 and no at-datum texel stands. The bake still cannot tell 0 m land from 0 m sea (1.93% of texels), which is why a deck authors `relief_site_floor` rather than trusting a band |
 | "the airfield is a flat plain", or a low coast reads as open water | same rows: `map_m` against the field, and the audit's `pinned AT the datum` count | Earth, same cuts: 716 of 4911 land samples sit exactly at the datum; heathrow 228 of 256 (map 9..41 m, field 0..11.5), narita 188, beijing 149, istanbul 139 | the same law, mirror image: the bands pushed low land under the datum, where the clamp flattened it and the Flat-sea paint covered it (#1602). Fixed by the shared ceiling: pinned 0, and heathrow's ground reads land again (0.6,13.4,38.1 → 36.3,36.0,33.8). A deck the map puts AT the datum needs `surface.relief_site_floor` / `--terrain-site-floor`, not a louder band |
-| "the low country is one colour" | `python3 utils/terrain_hypsometry.py res/heightmaps/earth/earth_hm.i16 res/systems/solar_system.json Earth` | 58.15% of Earth's land lies inside the first stop span (0..873 m ASL at `max_height` 7278); the LA basin spans `tt` 0..0.0037 | stops where the land is, and/or a latitude ramp blended over the height ramp: `surface.palette_lat` / `--terrain-pal-lat` (#1599) |
+| "the low country is one colour" | `python3 utils/terrain_hypsometry.py res/heightmaps/earth/earth_hm.i16 res/systems/solar_system.json Earth [--check]` | 58.15% of Earth's land lies inside the first stop span (0..873 m ASL at `max_height` 7278); the LA basin spans `tt` 0..0.0037. Its colour bill: one colour owned 21.86% of the land and the whole ramp carried 3.00 bits of entropy | the latitude ramp is authored now (`surface.palette_lat`, weight 0.8, height ramp rules above 1500 m ASL): 13.93% and 4.58 bits. `--check` fails any palette that lets one colour own a fifth of the land (#1599) |
 | "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
 | "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the carrier exists and is authored: `surface.sea_glint` / `surface.sea_waves`, three wave bands in `common/water.glsl` (#1585, #1590). Below ~100 m the fine band is still the soil map, not water (#1593). A glint claim must name sun elev, camera elev AND sun azimuth, or it measures nothing |
 | "the ground renders black while the sky is still blue" | the rig across sunrise at `--min-sun -40 --min-lit 0`: sky luma vs the lower band | ground reads **0.00 with sd 0** while the dome reads 30-60 | not the shader and not a missing draw: skylight gain 0.094 falls under 1/255 once the star is down. `--terrain-skylight` prices a gain (0.5 buys −3° and doubles day); the lever is camera exposure, not the light budget (#1589) |

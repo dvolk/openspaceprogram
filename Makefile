@@ -1003,6 +1003,7 @@ test-py: test-gen
 		$(PY) utils/art/gen_parts.py --check && \
 		$(MAKE) test-art && \
 		$(PY) utils/heightmaps/gen_earth_hm.py --verify && \
+		$(PY) utils/terrain_hypsometry.py --check && \
 		$(PY) utils/skybox/make_skybox.py --verify --out res/skybox/dsm_1024_g3_ds2; \
 	fi
 

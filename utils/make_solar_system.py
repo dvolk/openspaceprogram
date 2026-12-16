@@ -2143,6 +2143,19 @@ def build_base(verbose_air=False):
                       [0.60, [0.45, 0.40, 0.30]],
                       [0.82, [0.60, 0.58, 0.55]],
                       [1.0, [0.95, 0.95, 0.97]]],
+          # Latitude ramp (#1599): the height ramp has nothing to say under ~1.5 km,
+          # where 70% of the land sits. Stops are the climatology belts (Hadley desert
+          # ~25 deg, taiga ~59, tundra ~74); the fade leaves rock and snow to height.
+          'palette_lat': [[0.00, [0.13, 0.34, 0.13]],   # equatorial forest
+                          [0.26, [0.30, 0.42, 0.20]],   # ~15 deg monsoon/savanna
+                          [0.42, [0.62, 0.55, 0.36]],   # ~25 deg the desert belt
+                          [0.55, [0.34, 0.44, 0.22]],   # ~33 deg mediterranean
+                          [0.72, [0.24, 0.38, 0.20]],   # ~46 deg temperate
+                          [0.86, [0.30, 0.38, 0.30]],   # ~59 deg boreal
+                          [0.96, [0.62, 0.64, 0.62]],   # ~74 deg tundra
+                          [1.00, [0.86, 0.88, 0.92]]],  # ice
+          'palette_lat_w': 0.8,
+          'palette_lat_alt': 1500.0,
           # Earth is the one body that authors a LAYER TABLE instead of a scale height
           # (#552 A4): the 1976 standard atmosphere's levels, lapse rates in K/m (the
           # standard states K/km). Base pressures above the datum are NOT authored --
