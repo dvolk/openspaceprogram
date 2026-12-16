@@ -39,6 +39,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
+| `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0`. The cursor beside it says the word for its own pixel, from the same law that painted it (#1571) | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), and a banded world refuses the whole bake with a sentence naming which absence |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
 attribute a change to the mesh: `--time-accel 0` (clock and sun pinned) +
@@ -1246,6 +1247,35 @@ over the apron; `--terrain-site-floor M` dials it without re-authoring. The dead
 combinations refuse the boot — a floor with no authored sites to stand on, and a
 negative one. That leaves 28 samples standing above the datum on cuts the map puts
 below it, and those are the authored pads, on purpose.
+
+### The region law is four buckets of height, and the census says so (#1571, 2026-12-16)
+
+Asked directly — "is the biome picture just a quantized heightmap?" — the answer is now a number
+instead of an opinion. Earth, `res/systems/solar_system.json`, area-weighted share of the whole
+bake (`--surfmap-map biome`, the row above):
+
+| grid | ocean | lowlands | midlands | mountains |
+|---|---|---|---|---|
+| 64 | 71.5 | 27.7 | 0.7 | no column |
+| 128 | 71.1 | 28.2 | 0.6 | no column |
+| 256 | 71.2 | 28.0 | 0.7 | no column |
+| 512 | 71.3 | 28.0 | 0.7 | 0.0 |
+
+Two readings, neither of them about the picture:
+
+- **The top two buckets are priced off the wrong number.** `biomeFromAltitude` cuts at 0.5 and 0.8
+  of `surface.max_height`, the measured extreme of the noise field, and a noise field almost never
+  reaches its own extreme. Three quarters of Earth's land, every range in it, is `lowlands`; the
+  mountain bucket holds no pixels at all at 64..256 and rounds to `0.0` at 512. Percentiles, or the
+  body's relief rather than its extreme, is what would make the words mean what players assume.
+- **A height-only law now openly disagrees with the map under it.** #1599 gave land a latitude ramp,
+  so a polar frame can be white while the cursor beside it says `lowlands`. That is not cosmetic:
+  `SciDef::biome_specific_in` gates science payouts on the word and saves store it per experiment,
+  so re-spacing the buckets moves payouts and old saves. Filed as #1607.
+
+The census's own resolution is part of the reading: it prints 0.1 of area, so a bucket that is
+genuinely almost empty and a bucket that is exactly empty look alike until the print is widened.
+Any bucket change should come with that widening, or the change cannot be seen.
 
 ### Earth's sea: two thirds of the planet is one colour (#1584, 2026-12-15)
 
