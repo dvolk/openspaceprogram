@@ -2147,6 +2147,14 @@ static void check_body_claims() {
     expect_refuses("site_floor_needs_sites", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["relief_site_floor"] = 15.0;
                    }), "stands on the sites' cores");
+    /* The dial is not a licence for bad data: an authored floor standing on cores
+       that do not exist refuses even with --terrain-site-floor set. */
+    terrain_site_floor = 30.0f;
+    expect_refuses("site_floor_dial_not_a_license",
+                   bpatched("Kerbin", [](nlohmann::json &bv) {
+                       bv["surface"]["relief_site_floor"] = 15.0;
+                   }), "stands on the sites' cores");
+    terrain_site_floor = -1.0f;
     expect_refuses("site_floor_negative", bpatched("Kerbin", [](nlohmann::json &bv) {
                        bv["surface"]["ocean"] = "flat";
                        bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";

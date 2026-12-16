@@ -1320,17 +1320,19 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            " 0 (the map decides alone) or metres above"
                                            " the datum");
             }
-            if(terrain_site_floor >= 0.0f) {
-                if(!s.relief_sites.empty()) { site_floor_bodies++; }
-                s.relief_site_floor = s.relief_sites.empty()
-                                    ? 0.0f : terrain_site_floor;
-            }
+            // Authored data is validated BEFORE the dial, which used to zero a floor
+            // standing on cores that do not exist and silence the refusal below (#1602).
             if(s.relief_site_floor > 0.0f && s.relief_sites.empty()) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.relief_site_floor\" stands on"
                                            " the sites' cores, so it needs"
                                            " \"relief_site_margin\" and surface"
                                            " world_buildings (#1602)");
+            }
+            if(terrain_site_floor >= 0.0f) {
+                if(!s.relief_sites.empty()) { site_floor_bodies++; }
+                s.relief_site_floor = s.relief_sites.empty()
+                                    ? 0.0f : terrain_site_floor;
             }
             if(s.relief_site_floor > 0.0f) {
                 printf("[terrain] %s: %d authored sites stand at least %.0f m above"
