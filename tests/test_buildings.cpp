@@ -352,7 +352,8 @@ static bool check_pad_grounding(const std::string &logical,
         if(stripGround) { *stripGround = ground; }
         /* Print a strip only when the ground under it is worth reading. Earth's
            twenty rows used to all grade 0.00 m, which was 80 rows of nothing a
-           run (#1000 is about exactly this); since #1567 they grade 0.12..1.17 m.
+           run (#1000 is about exactly this); this line is now where their range
+           lives -- no test asserts it, so it cannot go stale on a generator move.
            The gate is "any ground at all", not "half the budget": a fraction
            hides the small-but-real cases. ksc_runway's 0.54 m of ground cleared
            the old 0.5 threshold by 0.04, and a slightly calmer site would have

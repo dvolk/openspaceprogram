@@ -850,7 +850,7 @@ geom-strict: tests
 # Runs the whole list rather than stopping at the first red test: the old
 # `$(foreach ... || exit 1; )` aborted it, so one failure near the front hid which tests
 # never ran (nine silently skipped in tmp/maketest_526b.log). The summary exists because
-# the per-test "N checks, M failures" lines scroll away over 52 tests. No dependency on
+# the per-test "N checks, M red" lines scroll away over 52 tests. No dependency on
 # the game binary: no unit test spawns ./osp (they link the code they test), and e2e
 # passes --game the binary it asked for.
 # The commit gate's own rule, checked before the tests: a comment run over 3 lines is

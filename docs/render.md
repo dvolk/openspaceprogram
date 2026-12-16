@@ -117,4 +117,8 @@ passes `--gl-debug`. Two different refusals hide behind that one sentence: an
 index past the registered list, and an in-range index whose location the linker
 dropped. And the warning line names the program's VERTEX file whatever the
 stage (`reportAttribLocations` prints `shaderProgramFileName[0]`), so
-`sunShader.vs has no uniform named color` is about the program, not that file.
+`[shader] sunShader.vs asks for no uniform named color` is about the program, not that
+file. (#1586 renamed the line: the old spelling carried a `WARNING`, which every red-hunting
+grep reads, and three of these per boot are legitimate -- the compiler optimizing a uniform
+out. What the rename costs is the ability to tell those three from a FOURTH, which would be a
+mistyped name; nothing pins the count yet.)
