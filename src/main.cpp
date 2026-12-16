@@ -624,6 +624,9 @@ int main(int argc, char **argv)
     if(args.terrain_sea_shelf >= 0.0f) {
         terrain_sea_shelf_depth = args.terrain_sea_shelf;
     }
+    if(args.terrain_colour_wash >= 0.0f) {
+        terrain_colour_wash = args.terrain_colour_wash;
+    }
     if(!args.terrain_pal_lat.empty()) {
         for(const double v : args.terrain_pal_lat) {
             if(!std::isfinite(v) || v < 0.0) {
@@ -680,9 +683,9 @@ int main(int argc, char **argv)
         }
     }
     if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_site_floor)
-       || std::isnan(args.terrain_sea_shelf)) {
-        printf("error: --terrain-relief-site, --terrain-sea-shelf and"
-               " --terrain-pal-lat want a real number, not NaN\n");
+       || std::isnan(args.terrain_sea_shelf) || std::isnan(args.terrain_colour_wash)) {
+        printf("error: --terrain-relief-site, --terrain-sea-shelf, --terrain-pal-lat"
+               " and --terrain-colour-wash want a real number, not NaN\n");
         return 1;
     }
     /* The two dials are validated with the SAVE side's verdict rather than a second

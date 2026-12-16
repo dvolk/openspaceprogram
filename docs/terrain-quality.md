@@ -39,7 +39,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
-| `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--no-wash` bills the same pipeline without the colour wash, which is how #1623 was priced. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
+| `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--wash F` / `--no-wash` bills the same pipeline with the colour wash set to F (the engine paints 0.5), which is how #1623 was priced; it also prints the whole-map colour mean of whatever it is billing, sea included, so the model can be checked against `[surfmap] map=ground albedo=[...]`. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
 | `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0`. The cursor beside it says the word for its own pixel, from the same law that painted it (#1571) | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), and a banded world refuses the whole bake with a sentence naming which absence |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
@@ -1296,12 +1296,35 @@ could show:
 ```
 
 The ice stop loses its blue outright and the forest stop halves its green. The
-latitude blend runs *after* the wash, so
-its belt colours keep their hue -- which is most of why #1599 reads as an
-improvement while the height ramp's own contribution stays greyed. No dial authors
-this mix and nothing measures it; it is one line that applies to every body, so it
-is a cheaper lever than any further stop tuning, and the two bills above are the
-before/after already in hand.
+latitude blend runs *after* the wash, so its belt colours keep their hue -- which is
+most of why #1599 reads as an improvement while the height ramp's own contribution
+stays greyed. No system file authors this mix: it is one line that applies to every
+body, so it is a cheaper lever than any further stop tuning, and the two bills above
+are the before/after already in hand.
+
+**The bill is checkable, not taken on faith.** The tool now prints the same
+pipeline's whole-map mean, and that mean tracks the engine's own published
+`[surfmap] ... map=ground albedo=[...]` (1024 px, shade off) count for count as the
+mix is dialed, offset only by the map's jitter and that sampling:
+
+| wash | `--surfmap-map ground` | `terrain_hypsometry.py` |
+|---|---|---|
+| 0.50 (shipped) | [0.1185 0.2610 0.4333] | [0.1167 0.2598 0.4336] |
+| 0.25 | [0.1178 0.2669 0.4281] | [0.1160 0.2657 0.4285] |
+| 0.00 | [0.1170 0.2729 0.4229] | [0.1152 0.2716 0.4233] |
+
+Green moves +0.0119 in the engine and +0.0118 in the bill; blue −0.0104 and −0.0103.
+That is what licenses the histogram two tables above: the model is not being trusted
+for its colour counts on the strength of its colour counts.
+
+`--terrain-colour-wash W` (0..1, default 0.5) puts the same dial in the game, so the
+call is a pair of eyes with a number beside it and not a table read in a terminal:
+
+```
+./osp --startship test,res/ships/racer.json,Kerbin,pad        # or Earth, any pose
+./osp ... --terrain-colour-wash 0                             # the same pose unwashed
+./osp ... --surfmap-log --surfmap-body Earth --surfmap-map ground --sim-press 3000,0,M
+```
 
 ### The two near-field bands shared no ceiling, so low land crossed the datum (#1601, #1602, 2026-12-16)
 

@@ -808,6 +808,11 @@ inline float terrain_palette_lat_w = -1.0f;
 inline float terrain_palette_lat_alt = -1.0f;
 inline int palette_lat_bodies = 0;  // bodies whose ramp the dial reached
 
+/* The share of every land colour's chroma mixed toward that colour's own grey, as
+   terrainSurfaceColorH does it: 0.5 = the shipped look, whose cost #1623 bills. The
+   dial is colour-only -- height, physics and the biome law cannot see it. */
+inline float terrain_colour_wash = 0.5f;
+
 /* --terrain-rough (#1580): the roughness prefactor without re-authoring. REF is
    the local map roughness [m] at which the band reaches full size; FLOOR and CAP
    are the band's shares at the flat and rough ends. <0 = as authored. */
@@ -1066,9 +1071,10 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
 
     glm::vec3 color = glm::vec3(c.r, c.g, c.b);
     float brightness = (c.r + c.g + c.b) / 6;
-    color = float(0.5) * color + glm::vec3(brightness,
-                                           brightness,
-                                           brightness);
+    // 2*w*brightness == w*mean, so the shipped 0.5 keeps the old mix bit for bit.
+    color = (1.0f - terrain_colour_wash) * color
+          + (2.0f * terrain_colour_wash)
+          * glm::vec3(brightness, brightness, brightness);
 
     /* Height says snow or rock; latitude says desert, steppe, forest, tundra. On a
        body whose map is geographic, latitude is free (same frame as the texels), so

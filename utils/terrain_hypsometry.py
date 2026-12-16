@@ -27,8 +27,25 @@ import sys
 
 import numpy as np
 
-ARGS = [a for a in sys.argv[1:] if not a.startswith("-")]
-NOWASH = "--no-wash" in sys.argv   # what the palette would do without the engine's wash
+# --check asserts the law; --wash F bills the chroma mix at F instead of the engine's
+# 0.5, and --no-wash is --wash 0 (#1623). Everything else is positional.
+CHECK = "--check" in sys.argv
+ARGS, WASH, i = [], 0.5, 1
+while i < len(sys.argv):
+    a = sys.argv[i]
+    if a == "--wash":
+        if i + 1 >= len(sys.argv):
+            sys.exit("usage: --wash F, with F in [0..1]")
+        WASH = float(sys.argv[i + 1])
+        i += 2
+    elif a == "--no-wash":
+        WASH = 0.0
+        i += 1
+    elif a.startswith("--"):
+        i += 1
+    else:
+        ARGS.append(a)
+        i += 1
 PATH = ARGS[0] if len(ARGS) > 0 else "res/heightmaps/earth/earth_hm.i16"
 SYS = ARGS[1] if len(ARGS) > 1 else "res/systems/solar_system.json"
 BODY = ARGS[2] if len(ARGS) > 2 else "Earth"
@@ -117,11 +134,12 @@ latk = np.abs(np.sin(np.deg2rad(LAT)))[s > sea]
 wt = np.cos(np.deg2rad(LAT))[s > sea]
 
 
-def landcolours(w_lat):
+def landcolours(w_lat, wash=WASH):
     c = ramp(stops, (land - sea) / mh)
-    if not NOWASH:   # terrainSurfaceColorH's wash, before the latitude blend
-        b = c.sum(axis=1, keepdims=True) / 6.0
-        c = 0.5 * c + np.repeat(b, 3, axis=1)
+    # terrainSurfaceColorH's chroma mix, before the latitude blend. 2W*(sum/6) is
+    # W*mean, so W=0.5 -- the engine's value -- keeps the shipped arithmetic.
+    b = c.sum(axis=1, keepdims=True) / 6.0
+    c = (1.0 - wash) * c + np.repeat((2.0 * wash) * b, 3, axis=1)
     if lats and w_lat > 0.0:
         fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / lat_alt,
                                                   0.0, 1.0)
@@ -131,13 +149,14 @@ def landcolours(w_lat):
 
 
 print("\nland COLOUR bill (area-weighted by cos lat, as the biome census is; no "
-      "height jitter -- this bills the palette's span, not its speckle"
-      + (", wash OFF -- what the engine does NOT paint" if NOWASH else "") + "):")
+      "height jitter -- this bills the palette's span, not its speckle; wash "
+      f"{WASH:.2f}" + (" = as shipped" if WASH == 0.5 else ", engine paints 0.50")
+      + "):")
 print("   weight   colours   biggest colour   entropy   rms spread")
 
 
-def bill(w_lat):
-    c = landcolours(w_lat)
+def bill(w_lat, wash=WASH):
+    c = landcolours(w_lat, wash)
     q = np.round(np.clip(c, 0.0, 1.0) * 15.0).astype(np.int64)
     cnt = np.bincount((q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2], weights=wt)
     p = cnt[cnt > 0] / wt.sum()
@@ -155,10 +174,23 @@ for wl in sorted({0.0, lat_w, 0.25, 0.5, 0.75}):
 if not lats:
     print("   (no surface.palette_lat authored: every row above is the same look)")
 
+# The trust anchor, cross-checked in #1623: this pipeline's mean over the WHOLE map,
+# unweighted like `./osp --surfmap-map ground --surfmap-log`'s albedo=[...]. It tracks
+# that row as the wash moves; the offset is jitter and 128x64 sampling, not the model.
+sea_col = np.array(sv.get("sea_color") or [0.0, 0.0, 0.0])
+sea_px = s.size - land.size
+mean_land = landcolours(lat_w).mean(axis=0)
+whole = (land.size * mean_land + sea_px * sea_col) / s.size
+print(f"\nwhole-map colour mean: [{whole[0]:.4f} {whole[1]:.4f} {whole[2]:.4f}]"
+      f"   (sea {100.0 * sea_px / s.size:.1f}% at {list(sea_col)},"
+      f" land {list(np.round(mean_land, 4))})")
+
 # --check: the #1599 law, gated on the two figures that move monotonically -- the ramp must
 # add colours and at least 0.3 bits of entropy. The biggest colour is printed, not gated:
 # the blend can merge two belts, so at 0.5 Earth reads worse than with no ramp at all.
-if "--check" in sys.argv:
+if CHECK:
+    # The law bills the SHIPPED pipeline: --wash is a probe, not a moving goalpost.
+    rows = {wl: bill(wl, 0.5) for wl in (0.0, lat_w)}
     bad = []
     if not lats:
         bad.append(f"{BODY}: no surface.palette_lat, so the low country gets "

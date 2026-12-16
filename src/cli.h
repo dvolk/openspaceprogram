@@ -352,6 +352,9 @@ struct GameArgs {
     // -1 = as authored, which is off.
     float terrain_sea_shelf = -1.0f;
     std::vector<double> terrain_pal_lat;   // WEIGHT [ALT], #1599
+    // Debug: W in [0..1] -- the share of every land colour's chroma mixed toward that
+    // colour's own grey (#1623). -1 = as shipped, which is 0.5.
+    float terrain_colour_wash = -1.0f;
     // Debug: GLINT [WAVE] -- the water look (glint + wave normals) on the
     // flat-sea path, which is the one Earth uses (#1585).
     std::vector<double> terrain_water;
