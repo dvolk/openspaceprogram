@@ -1563,19 +1563,20 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "once the star is under the horizon that gain is the ground's ONLY "
                    "light -- so this is the dial that prices a dusk look. -1 = the "
                    "law, 0 = no skylight")
-        ->check(CLI::Range(0.0, 1.0));
+        ->check(CLI::Range(-1.0, 1.0));
 
     app.add_option("--terrain-dusk", args.terrain_dusk,
                    "Debug: GAIN on the sky dome's after-sunset light that the ground"
                    " keeps as well (#1589). The dome draws a glow down to sunAlt -0.25"
-                   " (14 deg below the horizon) while the ground's skylight gate"
-                   " closes 7 deg down, so between those the ground is exactly #000000"
-                   " under a still-bright sky -- a black plane with a hard line. GAIN"
-                   " is the share of the DAY skylight a dusk ground keeps, and it rides"
-                   " (1 - the day ramp), so a frame with the star above ~13 deg is"
-                   " bit-for-bit what it was. -1 = the shipped 1.5, 0 = the black plane"
-                   " back")
-        ->check(CLI::Range(0.0, 4.0));
+                   " (14 deg below the horizon) while the ground's skylight ramp"
+                   " closes at surface-dependent skyParams.y (Earth: 7 deg), so"
+                   " between those the ground is exactly #000000 under a still-bright"
+                   " sky -- a black plane with a hard line. The fill is"
+                   " (1 - twi) * gate * GAIN and that gate peaks at 0.41, so GAIN = 1"
+                   " lifts a dusk ground 41% of the way to the noon level and no"
+                   " further, and a frame with the star above ~13 deg is bit-for-bit"
+                   " what it was. -1 = the shipped 1.0, 0 = the black plane back")
+        ->check(CLI::Range(-1.0, 1.0));
 
     app.add_option("--terrain-micro", args.terrain_micro,
                    "Debug: AMP [NOCT] [PERS] -- author a MAPPED body's near-field "

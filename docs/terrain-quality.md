@@ -36,7 +36,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-rough REF [FLOOR] [CAP]` | scales a mapped body's near-field band by the **map's own local roughness** rather than one constant: the band is `clamp(rough/REF, FLOOR, CAP)` of its authored metres, `rough` being the heightmap's ±2 texel peak-to-peak, and the loader prints the field's land p50/p90/max so REF is chosen against them | the residual (it scales the band only), and every siting question — a 4 m deck fails under any band, so that is `--terrain-relief-site`'s job (#1580 vs #1579) |
 | `python3 utils/terrain_strips.py --variant "..."` | how many authored strips a terrain change puts past the deck-step budget, one boot per arm: every runway of a body walked along four headings, `ana=` spread against the 4.00 m `make test` enforces | the collision world, a strip's real 60 m footprint with its banks, and how the ground reads. Counts are looser than the suite's, so only the comparison between arms means anything |
 | `./osp --terrain-relief-site M` | whether a near-field band can be made legal on an *authored* world: each `world_buildings` row keeps its ground flat out to its deck (`kSiteCoreApronM` past the half-length, clamped to `kSiteCoreMarginFrac × M`), ramping to full relief at M. Graded by `make test` — Earth's 20 strips at the **authored** band and margin, not a dialled 45 m — and by `--ground-line` through a site | `--terrain-transect` at all: its `fine=` bench adds its own term instead of calling `terrainRelief`, so it never consults `terrainSiteMask` and reads the dial as dead (#1579). Also nothing off-site, and nothing on a body with no heightmap — the loader says so now rather than silently dropping the ask |
-| `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape. `bands --poses P --base B --vs V` reads sky vs ground luma by **frame row** — plus the ground band's sd and its share above pure black — which is the only reading a dusk frame allows, because the sky COLOUR test files a dark blue dome as ground (#1589) | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
+| `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape. `split --poses P --base B --vs V` reads sky vs ground luma by **frame row** — plus the ground band's sd and its share above pure black — which is the only reading a dusk frame allows, because the sky COLOUR test files a dusk dome as ground either way: it is not blue-dominant toward the sun, and it is under 90 away from it (#1589) | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
 | `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--wash F` / `--no-wash` bills the same pipeline with the colour wash set to F (the engine paints 0.5), which is how #1623 was priced; `--shelf D` bills `seaColorAt()`'s depth ramp as if the body authored that shelf, and an authored value is picked up on its own (#1584); it also prints the whole-map colour mean of whatever it is billing, sea included, so the model can be checked against `[surfmap] map=ground albedo=[...]`. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
@@ -1758,8 +1758,10 @@ them load-bearing (`#1596`).
 ### The ground goes black before the sky does (dusk, #1589)
 
 One flat site on Earth (lon 70.40 / lat 44.10, 30 m AGL, looking at the horizon),
-swept across sunrise with the rig at `--min-sun -40 --min-lit 0`. Ground luma is the
-lower band; the gain columns are `--terrain-skylight`:
+swept across sunrise with the rig at `--min-sun -40 --min-lit 0`. **This table is the
+law before #1589**; the current binary reproduces it with `--terrain-dusk 0`, and its
+own numbers are the `split` table further down. Ground luma is the lower band; the
+gain columns are `--terrain-skylight`:
 
 | sun elev | sky above horizon | ground, the law | ground 0.2 | ground 0.5 |
 |---|---|---|---|---|
@@ -1781,65 +1783,91 @@ draw — the terrain is there, it just has nothing to show.
 The dial prices a fix and argues against itself: at gain 0.5 the dusk ground reads
 3.0 at −3°, but the day ground goes 20.1 → 38.7 and ground/sky at +9.8° goes 9.3% →
 17.9%. Buying dusk with daylight is the wrong trade, which points at **camera
-exposure** rather than the light budget: the dome and the ground sit ~150:1 apart at
-−3° and an 8-bit sink cannot carry that at either end.
+exposure** rather than the light budget: the dome and the ground sit two orders of
+magnitude apart at −3° and an 8-bit sink cannot carry that at either end.
 
 The rig is blind to this band by default. `--min-sun 3` and `--min-lit 40` reject
 every pose in it, so no appearance measurement this project has taken has looked at
 dusk at all. It is blind in a second way too, which is worse because it is silent:
-the sky test is `(b <= r+20) | (b < 90)`, and a dusk dome is blue-dominant and under
-90, so `gnd%` and `luma` in `table` count the dusk SKY as ground. That band cannot
-be measured through the colour test at all.
+the sky test is `(b <= r+20) | (b < 90)`, and a dusk frame fails it either way —
+toward the sun the dome measures RGB 53.5/42.9/39.5, so the first clause files it as
+ground, and away from the sun it is dark enough for `b < 90` to do it. So `gnd%` and
+`luma` in `table` count the dusk SKY as ground, and that band cannot be measured
+through the colour test at all.
 
 **The law was the gap, not the gain (#1589, 2026-12-16).** The two shaders gate
 daylight differently. `atmosphereShader.fs` carries a glow term down to
 `sunAlt` −0.25 (14° under the horizon) — that is the dusk sky the eye reads — while
 the ground's `twi` ramp closes at `skyParams.y`, and Earth's is 0.128, i.e. 7°. So
-the dome still had light and the ground had been switched off. `skyParams.z` is now
-the share of the DAY skylight a dusk ground keeps, gated by the dome's own two terms
-and multiplied by `(1 - twi)`:
+the dome still had light and the ground had been switched off. `skyParams.z`
+(`kDuskGain` = 1.0, `--terrain-dusk`) now mixes the ground's skylight toward the day
+level across that window:
 
 ```glsl
 float duskGate = clamp(sunAlt * 2.0 + 0.5, 0.0, 1.0)
                * (1.0 - smoothstep(-0.08, 0.22, sunAlt));
-twi += (1.0 - twi) * duskGate * skyParams.z;
+twi = mix(twi, 1.0, duskGate * skyParams.z);
 ```
 
-`--terrain-dusk GAIN` overrides it; the shipped value is `kDuskGain` = 1.5. Measured
-with the new `bands` arm, which splits sky from ground by FRAME ROW instead of by
-colour (same site, 30 m AGL, east for `dk*_E` and west for `dk*_W`,
-`tmp/appear/poses_dusk19.json`; the ground columns are off → 1.5 → 3.0):
+Both factors are the dome's: the second is the complement of its `skyDay` ramp and
+the first is its glow ramp — minus the dome's view term (`glow = dot(sunDir,V)²`,
+squared), because this is an ambient and not a reflection. That asymmetry is real
+and the west-facing row below is where it shows. `mix` toward 1 is also the cap: the
+gate's own peak is 0.4138 (at 0.6° *below* the horizon), so `GAIN` = 1 lifts a dusk
+ground 41% of the way to the noon level and no further, and the window is shut past
++12.7°, where the term is a no-op. That 0.4138 is why the dial's range is (-1, 1]:
+the previous `twi + (1 - twi)*gate*gain` spelling only broke past `gain` 2.42 —
+1/0.4138 — where a dusk ground started carrying more skylight than a noon one, and
+went non-monotone before that, darkening as the sun rose.
+
+Measured with the new `split` arm, which splits sky from ground by FRAME ROW instead
+of by colour (one site, 30 m AGL, `dk*_E` facing east and `dk*_W` west, corpus
+`tmp/appear/poses_dusk19.json`; every column is off → shipped):
 
 | sun elev | sky | ground | ground sd | ground >0 | ground/sky |
 |---|---|---|---|---|---|
-| −12.7° | 29.5 | 0.00 → 0.65 → 1.00 | 0.00 → 0.48 → 0.00 | 0.0% → 64.9% → 100% | 0.0% → 2.2% → 3.4% |
-| −6.1° | 45.7 | 0.00 → 2.28 → 4.00 | 0.00 → 0.45 → 0.00 | 0.0% → 100% → 100% | 0.0% → 5.0% → 8.8% |
-| −3.0° | 55.0 | 0.27 → 3.02 → 5.63 | 0.47 → 0.15 → 0.50 | 26.5% → 100% → 100% | 0.5% → 5.5% → 10.2% |
-| +0.1° | 86.0 | 2.09 → 4.52 → 6.77 | 1.18 → 0.90 → 1.07 | 100% | 2.4% → 5.3% → 7.9% |
-| **+15.4°** | 209.1 | 25.78 → 25.78 → 25.78 | 1.10 → 1.10 | 100% | 12.3% (day control: identical) |
-| **+19.3°** | 203.0 | 31.14 → 31.14 → 31.14 | 1.19 → 1.19 | 100% | 15.3% (day control: identical) |
+| −12.7° | 29.5 | 0.00 → **0.00** | 0.00 | 0.0% → 0.0% | 0.0% |
+| −6.1° E | 45.7 | 0.00 → 2.00 | 0.00 | 0.0% → 100% | 0.0% → 4.4% |
+| −6.1° W | 9.6 | 0.00 → 2.00 | 0.00 | 0.0% → 100% | 0.0% → 20.8% |
+| −3.0° | 55.0 | 0.27 → 2.57 | 0.47 → 0.51 | 26.5% → 100% | 0.5% → 4.7% |
+| +0.1° | 86.0 | 2.09 → 3.74 | 1.18 → 0.98 | 100% | 2.4% → 4.4% |
+| +3.1° | 149.9 | 6.68 → 7.82 | 1.51 → 1.57 | 100% | 4.5% → 5.2% |
+| +5.9° | 208.7 | 11.74 → 12.17 | 1.33 → 1.35 | 100% | 5.6% → 5.8% |
+| +8.5° | 215.1 | 16.18 → 16.35 | 1.42 → 1.40 | 100% | 7.5% → 7.6% |
+| **+15.4°** | 209.1 | 25.78 → 25.78 | 1.10 | 100% | 12.3% (identical) |
+| **+19.3°** | 177.2 | 30.98 → 30.98 | 1.22 | 100% | 17.5% (identical) |
 
-Ground/sky at −3° goes 0.5% → 5.5%, against 12.3% at +15.4°, and the fill dies with
-the dome's glow at −14.5°, so the night side is untouched and there is no washed
-night. The two day rows are identical to the pixel in every variant, which is what
-`(1 - twi)` and the day gate are for.
+What that buys, and what it does not. The black plane is gone from about −7° up: at
+−6.1° the ground band goes from 0.0% of pixels above `#000000` to 100%, and
+ground/sky at −3° goes 0.5% → 4.7% against 12.3% at +15.4°, so the ratio is at least
+the same order of magnitude as day. It is not structure: at −6.1° the whole band is
+the single value 2, sd 0.00, because the fill is a level and not a light with a
+direction — the detail texture's 0.28..0.85 spread lands across ~0.003 of radiance,
+inside one 1/255 step. And at −12.7° the ground is still exactly zero: a mix capped
+at the day level cannot lift that far in 8 bits, which is the exposure half of #1589
+and is untouched. Past +12.7° the two day controls are identical to the byte; in the
++3°..+9° band, where the fill's *relative* effect is largest and which the first
+corpus never shot, the ground lifts 1-17%.
 
-The `>0` and `sd` pairs are the honest part. `off` at −6.1° is not dark, it is
-**literally zero across the whole ground band**: sd 0, and 0.0% of the band above
-`#000000`. At 1.5 every pixel is off zero with some spread left. At 3.0 the deep-dusk
-poses are one flat value — every pixel of the ground band is exactly 4, sd 0.00 — and
-the ratio has reached the daylight one, so 3.0 buys level by throwing away the
-structure 1.5 keeps. And the structure at 1.5 is still thin (sd 0.45 at −6.1°): a
-detail texture landing 0.28..0.85 on a light of ~0.003 is a spread of 0.0008..0.0026
-against a 0.0039 quantization step. Killing the black plane was one gate; recovering
-dusk's feature detail is the exposure question this section opened, and it is open.
+Only Earth was shot, and the law is body-dependent through
+`skyParams.y = 0.05 + 0.25·min(tau,1)`. `tmp/dusk_law.py` mirrors the two shaders so
+the unshot bodies can still be bounded: on a thin-air world (Mars, tau ≈ 0.003,
+y ≈ 0.05) the multiplier on `twi` is enormous but the ambient is
+`skyParams.x · twi` with `skyParams.x` = 0.001, so nothing visible moves; on a body
+with tau ≥ 1 (Venus, y = 0.30) the ground's ramp was never closed at −6° (`twi`
+0.245) and the fill takes it to 0.462 — a 1.9× brighter dusk ground, unmeasured. A
+rim-only body (`atmosphere.physical()` false) gets `skyParams = 0` and keeps the
+black plane whole.
 
 ```
 python3 utils/terrain_look.py run --poses tmp/appear/poses_dusk19.json \
     --system res/systems/solar_system.json --variant off --frames 240 \
     --min-sun=-40 --min-lit 0 --flag terrain-dusk=0
-python3 utils/terrain_look.py bands --poses tmp/appear/poses_dusk19.json \
-    --base off --vs law --vs x3
+python3 utils/terrain_look.py run --poses tmp/appear/poses_dusk19.json \
+    --system res/systems/solar_system.json --variant law --frames 240 \
+    --min-sun=-40 --min-lit 0
+python3 utils/terrain_look.py split --poses tmp/appear/poses_dusk19.json \
+    --base off --vs law
 ```
 
 ## 5 · From symptom to code path
@@ -1868,7 +1896,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "the low country is one colour" | `python3 utils/terrain_hypsometry.py res/heightmaps/earth/earth_hm.i16 res/systems/solar_system.json Earth [--check]` | 58.15% of Earth's land lies inside the first stop span (0..873 m ASL at `max_height` 7278); the LA basin spans `tt` 0..0.0037. Its colour bill: 24 colours, two of them owning 42.2% of the land, 3.27 bits of entropy | the latitude ramp is authored now (`surface.palette_lat`, weight 0.8, height ramp rules above 1500 m ASL): 54 colours, 4.07 bits, and no colour above 19.7%. `--check` fails a palette whose ramp adds no colours or under 0.3 bits (#1599) |
 | "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
 | "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the carrier exists and is authored: `surface.sea_glint` / `surface.sea_waves`, three wave bands in `common/water.glsl` (#1585, #1590). Below ~100 m the fine band is still the soil map, not water (#1593). A glint claim must name sun elev, camera elev AND sun azimuth, or it measures nothing |
-| "the ground renders black while the sky is still blue" | the rig across sunrise at `--min-sun -40 --min-lit 0`, read with `bands` (the colour test files a dusk dome as ground): sky luma vs the lower band | ground reads **0.00 with sd 0 and 0.0% of the band above #000000** while the dome reads 30-60 | the dome and the ground gated daylight differently: the dome's glow reaches sunAlt −0.25, the ground's skylight ramp 7° down. `skyParams.z` / `--terrain-dusk` fills the ground across that window (1.5 ships; day frames bit-identical). What remains is the ~150:1 spread at −3°, which only exposure can carry — `--terrain-skylight` is the wrong lever (0.5 buys −3° and doubles day) (#1589) |
+| "the ground renders black while the sky is still blue" | the rig across sunrise at `--min-sun -40 --min-lit 0`, read with `split` (the colour test files a dusk dome as ground): sky luma vs the lower band | ground reads **0.00 with sd 0 and 0.0% of the band above #000000** while the dome reads 30-60 | the dome and the ground gated daylight differently: the dome's glow reaches sunAlt −0.25, the ground's skylight ramp 7° down on Earth. `skyParams.z` / `--terrain-dusk` mixes the ground toward the day level across that window (1.0 ships; frames past +12.7° are byte-identical). At −3° the spread goes 204:1 → 21:1 and the band leaves zero, but −12.7° is still exactly black and the band at −6.1° is one value: level, not structure. Carrying the rest is exposure (#1589, #1506) |
 
 ## 6 · What this makes cheap that was expensive
 

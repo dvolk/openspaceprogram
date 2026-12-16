@@ -4,6 +4,8 @@
     sites  --body Kerbin                 find poses from the height field
     run    [--poses poses.json] [...]    shoot a corpus, print the pair table
     diff   A.png B.png                   metrics for one pair
+    table  [--base B] [--vs V]           score stored variants against a base
+    split  [--base B] [--vs V]           sky vs ground luma by FRAME ROW (#1589)
 
 WHAT THE NUMBERS MEAN. They say HOW MUCH a frame moved and at what image scale
 (Grad fine/mid/coarse), not whether it moved for the better. The pair of PNGs is
@@ -231,10 +233,11 @@ def ground_luma(rgb, lum):
 
 def band_luma(path, frac):
     """(sky, ground) mean luma by FRAME POSITION: the top and bottom `frac` of the
-    rows. Deliberately colour-blind, because the sky test above is not: a dusk dome
-    is blue-dominant and under 90, so it reads as ground and any ground/sky figure
-    built on it is the sky twice (#1589). Only honest for a pose aimed at the
-    horizon, which is what the dusk set is."""
+    rows. Deliberately colour-blind, because the sky test above is not and a dusk
+    frame fails it both ways: toward the sun the dome is red-dominant (measured
+    53.5/42.9/39.5), so `b <= r + 20` files it as ground, and a dusk dome away from
+    the sun is under 90, so the other clause does. Only honest for a pose aimed at
+    the horizon, which is what the dusk corpus is."""
     L = luma(path)
     n = L.shape[0]
     sky, gnd = L[:int(n * frac)], L[int(n * (1.0 - frac)):]
@@ -410,9 +413,9 @@ def cmd_table(ns):
     return 0
 
 
-def cmd_bands(ns):
-    """The dusk instrument (#1589): sky luma and ground luma split by FRAME ROW, so
-    a dark blue dome cannot be counted as ground. One row per (pose, variant)."""
+def cmd_split(ns):
+    """The dusk instrument (#1589): sky luma and ground luma split by FRAME ROW, so a
+    dusk dome cannot be counted as ground. One row per (pose, variant)."""
     poses = json.load(open(ns.poses))
     hdr = f"{'pose':9s} {'sun':>8s} {'sky base->var':>16s} " \
           f"{'ground base->var':>19s} {'ground sd base->var':>22s} " \
@@ -425,13 +428,22 @@ def cmd_bands(ns):
             print(f"{p['name']:9s} no base shot {a}")
             continue
         clk = os.path.join(OUT, f"clock_{p['body']}_{p['name']}.json")
-        sun = json.load(open(clk)).get('sun') if os.path.isfile(clk) else None
+        sun, lit = None, True
+        if os.path.isfile(clk):
+            c = json.load(open(clk))
+            sun, lit = c.get('sun'), bool(c.get('lit', True))
         sun_s = f"{sun:+8.1f}" if sun is not None else f"{'-':>8s}"
+        night = '' if lit else '  NIGHT -- measures nothing'
         sa = band_luma(a, ns.frac)
         for v in ns.vs:
             b = os.path.join(OUT, shot_name(p, v) + '.png')
             if not os.path.isfile(b):
                 print(f"{p['name']:9s} {v:9s} MISSING {b}")
+                continue
+            if luma(a).shape != luma(b).shape:
+                # The row split is a fraction of the frame, so two differently
+                # sized frames are not even reading the same band of sky.
+                print(f"{p['name']:9s} {v:9s} shape mismatch")
                 continue
             sb = band_luma(b, ns.frac)
             print(f"{p['name']:9s} {sun_s} "
@@ -440,12 +452,13 @@ def cmd_bands(ns):
                   f"{sa[2]:6.2f} -> {sb[2]:5.2f}   "
                   f"{sa[3]:7.1f}% -> {sb[3]:5.1f}%   "
                   f"{100.0 * sa[1] / max(sa[0], 1e-9):7.2f} -> "
-                  f"{100.0 * sb[1] / max(sb[0], 1e-9):6.2f}%")
-    print("sky/ground are the mean luma of the top/bottom rows, sd and >0 are read over the "
-          "ground band. Both are colour-blind, so they need a pose aimed at the "
-          "horizon. The table's gnd%/luma columns use the sky COLOUR test, which a "
-          "dusk dome fails: it reads as ground there, so read this instead below "
-          "~3 deg sun. >0 is the one that says whether the ground is dark or absent.")
+                  f"{100.0 * sb[1] / max(sb[0], 1e-9):6.2f}%{night}")
+    print("sky/ground are the mean luma of the top/bottom rows, sd and >0 are read "
+          "over the ground band. Both are colour-blind, so they need a pose aimed at "
+          "the horizon. The table's gnd%/luma columns use the sky COLOUR test, and a "
+          "dusk frame fails it either way: a dusk dome toward the sun is not "
+          "blue-dominant, and a dark one is under 90, so both land as ground. Read "
+          "this below ~3 deg sun. >0 is the one that says dark versus absent.")
     return 0
 
 
@@ -497,12 +510,12 @@ def main():
     t.add_argument('--vs', action='append', default=[],
                    help='variant tag to score against --base (repeatable)')
 
-    bd = sub.add_parser('bands')
+    bd = sub.add_parser('split')
     bd.add_argument('--poses', default=os.path.join(OUT, 'poses.json'))
     bd.add_argument('--base', default='base')
     bd.add_argument('--vs', action='append', default=[])
     bd.add_argument('--frac', type=float, default=0.25,
-                    help='fraction of the rows read as sky / as ground')
+                    help='fraction of the rows read as sky / as ground (0..0.5]')
     ns = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     if ns.cmd == 'sites':
@@ -511,8 +524,12 @@ def main():
         return cmd_diff(ns.a, ns.b)
     if ns.cmd == 'table':
         return cmd_table(ns)
-    if ns.cmd == 'bands':
-        return cmd_bands(ns)
+    if ns.cmd == 'split':
+        if not 0.0 < ns.frac <= 0.5:
+            sys.exit(f"--frac {ns.frac}: it is the share of the rows read from each "
+                     "end, so (0, 0.5]. Above that sky and ground overlap and the "
+                     "ratio double-counts the middle of the frame.")
+        return cmd_split(ns)
 
     poses = json.load(open(ns.poses))
     data = os.path.join(OUT, 'd')

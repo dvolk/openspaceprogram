@@ -128,12 +128,12 @@ void main()
     vec3 bounce = vec3(0.02, 0.018, 0.015) * smoothstep(-0.02, 0.15, sunAlt);
     vec3 skyTint = mix(vec3(1.0), hazeColor, 0.5);
     float twi = smoothstep(-skyParams.y, 0.3, sunAlt);
-    /* The dome stays lit to sunAlt -0.25 (atmosphereShader.fs) while this gate
-       closes at -skyParams.y, so dusk is a black plane under a bright sky (#1589).
-       (1 - twi) leaves any frame past ~13 deg sun elevation bit-for-bit unchanged. */
+    /* The dome stays lit to sunAlt -0.25 while this ramp closes at skyParams.y, so
+       dusk is a black plane under a bright sky (#1589). The gate is the dome's own
+       day window, which is also what shuts this off past ~13 deg of sun elevation. */
     float duskGate = clamp(sunAlt * 2.0 + 0.5, 0.0, 1.0)
                    * (1.0 - smoothstep(-0.08, 0.22, sunAlt));
-    twi += (1.0 - twi) * duskGate * skyParams.z;
+    twi = mix(twi, 1.0, duskGate * skyParams.z);
     vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
 
     // Detail texture: darken-only modulation of the baked vertex colour.

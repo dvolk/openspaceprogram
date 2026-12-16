@@ -38,10 +38,10 @@ inline float terrain_detail_mix = 1.0f;
    how much a dusk look costs. <0 = the law, 0 = no skylight at all. */
 inline float terrain_skylight_gain = -1.0f;
 
-/* kDuskGain / --terrain-dusk: the dome stays lit to sunAlt -0.25 while this gate
-   closes at -0.128, so dusk ground is exactly #000000 under a bright sky (#1589).
-   Share of the DAY skylight a dusk ground keeps; <0 = the shipped gain. */
-inline constexpr float kDuskGain = 1.5f;
+/* kDuskGain / --terrain-dusk: the ground's skylight ramp closes at sunAlt
+   -skyParams.y while the dome stays lit to -0.25, so dusk ground is #000000 under a
+   bright sky (#1589). This mixes it back toward the day level across that window. */
+inline constexpr float kDuskGain = 1.0f;
 inline float terrain_dusk_gain = -1.0f;
 
 struct TerrainBody;
