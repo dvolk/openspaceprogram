@@ -1593,8 +1593,12 @@ inline double jetStreamPower(double T, double v, double w) {
    4P/(rho A) = 0 in u = w + v, monotone above u = 2v. Seeded at the v = 0 root so Newton comes
    down onto it rather than overshooting into the u < 2v branch, where the equation lies. */
 inline double powerWakeSpeed(double v, double rho, double A, double P) {
-    if(!(rho > 0.0) || !(A > 0.0) || !(P > 0.0)) { return (v > 0.0) ? v : 0.0; }
     const double lo = (v > 0.0) ? v : 0.0;
+    // A NaN or endless P is broken part data, not a sky. Fail CLOSED here rather than let Newton
+    // return NaN and have every `ceiling < w` comparison treat it as "not binding": that is a
+    // ceiling -- and an engine -- that silently disappears.
+    if(!(P > 0.0) || !std::isfinite(P)) { return lo; }
+    if(!(rho > 0.0) || !(A > 0.0)) { return lo; }
     const double k = 4.0 * P / (rho * A);
     double u = 2.0 * lo + std::cbrt(k);
     for(int i = 0; i < 24; i++) {
@@ -1612,7 +1616,6 @@ inline double powerWakeSpeed(double v, double rho, double A, double P) {
 /* The wake speed the FUEL LINE affords: the same cubic priced in watts, the burner's Q * pump.
    Named separately because the jet's ceiling list reads in fuel, not in power (#1206). */
 inline double jetPumpWakeSpeed(double v, double rho, double A, double pump) {
-    if(!(rho > 0.0) || !(A > 0.0) || !(pump > 0.0)) { return (v > 0.0) ? v : 0.0; }
     return powerWakeSpeed(v, rho, A, kJetFuelHeatPerKg * pump);
 }
 
@@ -1684,7 +1687,7 @@ inline JetS jetEngine(double v, double rho, double oxidizer_share,
                       double T_fan, double pump, double v_e, double A) {
     JetS s;
     const double d = jetIntakeGate(rho);
-    if(d <= 0.0 || !(A > 0.0) || !(v_e > 0.0)) {
+    if(d <= 0.0 || !(A > 0.0) || !(v_e > 0.0) || !std::isfinite(rho)) {
         s.bound = kJetBoundNoAir;
         return s;                                    // no air, no duct, no nozzle
     }
@@ -1707,7 +1710,7 @@ inline JetS jetEngine(double v, double rho, double oxidizer_share,
     s.wake = w;
     s.air = jetAirRate(speed, w, rho, A);
     s.bound = bound;
-    s.thrust = (T < 0.0) ? 0.0 : T;
+    s.thrust = (T > 0.0) ? T : 0.0;      // NaN from a broken ceiling fails closed, not through
     s.burn = jetStreamPower(s.thrust, speed, w) / kJetFuelHeatPerKg;
     return s;
 }
@@ -1758,16 +1761,20 @@ struct PropS {
 inline PropS propeller(double v, double rho, double T_rated, double P_shaft, double A) {
     PropS s;
     const double d = jetIntakeGate(rho);
-    if(d <= 0.0 || !(A > 0.0)) { s.bound = kPropBoundNoAir; return s; }
+    if(d <= 0.0 || !(A > 0.0) || !std::isfinite(rho)) { s.bound = kPropBoundNoAir; return s; }
     const double speed = (v < 0.0) ? 0.0 : v;
-    double w = std::sqrt(speed * speed + 2.0 * T_rated * d / (rho * A));
+    // The rating seeds the wake, so a negative or NaN one (a throttle, a damage multiplier) would
+    // make w NaN and NO ceiling could rescue it: NaN < w is false. A jet cannot fail this way --
+    // its seed is the loader-validated exhaust_velocity.
+    const double rated = (T_rated > 0.0) ? T_rated : 0.0;
+    double w = std::sqrt(speed * speed + 2.0 * rated * d / (rho * A));
     unsigned char bound = kPropBoundMachine;
     const double shaftW = powerWakeSpeed(speed, rho, A, P_shaft);
     if(shaftW < w) { w = shaftW; bound = kPropBoundShaft; }
     const double T = jetStreamThrust(speed, w, rho, A);
     s.wake = w;
     s.air = jetAirRate(speed, w, rho, A);
-    s.thrust = (T < 0.0) ? 0.0 : T;
+    s.thrust = (T > 0.0) ? T : 0.0;      // NaN from a broken ceiling fails closed, not through
     s.watts = jetStreamPower(s.thrust, speed, w);
     s.bound = bound;
     return s;

@@ -371,6 +371,39 @@ static void test_prop_at_rest() {
     CHECK_TRUE(none.thrust == 0.0, "a disc with no blade rating pushes nothing at rest");
 }
 
+/* The gate's SHAPE, not its ends (#1605): every other check runs at rated air or with the shaft
+   binding, so "gate = anything above vacuum" passes them all. Half the air buying half the static
+   thrust is the one that cannot. */
+static void test_prop_gate_shape() {
+    printf("== a propeller in half the air it was rated in ==\n");
+
+    const PropS half = propeller(0.0, 0.5 * RHO0, PT_RATED, P_BIG, PA);
+    CHECK_TRUE(half.bound == kPropBoundMachine, "half air still binds on the blades, not the watts");
+    CHECK_REL(half.thrust, 0.5 * PT_RATED, 1e-9, "half the intake, half the static thrust");
+    CHECK_REL(half.wake, std::sqrt(2.0 * 0.5 * PT_RATED / (0.5 * RHO0 * PA)), 1e-12,
+              "the wake keeps the induced value for the thrust it is actually making");
+}
+
+/* Broken numbers into either ceiling (#1605). The rating SEEDS the wake, so an unclamped negative
+   or NaN one leaves w NaN, and every `x < w` ceiling answers false against it: the NaN goes out as
+   thrust. A jet is safe only because its seed is the loader-validated exhaust_velocity. */
+static void test_prop_broken_numbers() {
+    printf("== a propeller fed a broken rating, shaft figure or density ==\n");
+
+    const PropS neg = propeller(0.0, RHO0, -PT_RATED, P_BIG, PA);
+    CHECK_TRUE(neg.thrust == 0.0 && neg.wake == 0.0 && neg.watts == 0.0,
+               "a negative rating is a disc that pushes nothing, not a NaN");
+    const PropS nan = propeller(0.0, RHO0, PT_RATED, std::nan(""), PA);
+    CHECK_TRUE(nan.thrust == 0.0 && nan.watts == 0.0,
+               "a NaN shaft figure closes the throttle instead of hiding the ceiling");
+    const PropS huge = propeller(0.0, RHO0, PT_RATED, HUGE_VAL, PA);
+    CHECK_TRUE(huge.thrust == 0.0 && huge.watts == 0.0,
+               "and an endless one does too: watts are not the limit, the blades are");
+    const PropS inf_air = propeller(0.0, HUGE_VAL, PT_RATED, P_BIG, PA);
+    CHECK_TRUE(inf_air.thrust == 0.0 && inf_air.bound == kPropBoundNoAir,
+               "a non-finite density is refused at the door, not multiplied into a NaN");
+}
+
 static void test_prop_air_and_speed() {
     printf("== a propeller's air, its speed limit, and the sky a jet cannot eat ==\n");
 
@@ -448,6 +481,8 @@ int main() {
     test_shipped_parts_fill_their_nozzles();
     test_air_is_free();
     test_prop_at_rest();
+    test_prop_gate_shape();
+    test_prop_broken_numbers();
     test_prop_air_and_speed();
     test_regressions();
     printf("\n%d checks, %d red\n", g_checks, g_failures);
