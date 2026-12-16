@@ -3633,6 +3633,6 @@ int main() {
     test_the_ladder_steps_clamp_at_the_ends_of_the_save_range();
     test_a_part_step_is_one_typed_decision();
 
-    printf("test_staging_dv: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_staging_dv: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

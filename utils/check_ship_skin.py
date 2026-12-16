@@ -80,7 +80,7 @@ Usage:  python3 utils/check_ship_skin.py                 # advisory: res/ships +
         python3 utils/check_ship_skin.py --emit-allow     # the WAIVERS literals, sorted
         python3 utils/check_ship_skin.py --strict         # offenders exit non-zero
         python3 utils/check_ship_skin.py --self-test      # the checker's own pins
-Exit:   0 clean or (by default) offenders -- which print as WARN -- 1 offenders under --strict,
+Exit:   0 clean or (by default) offenders -- which print as caveat -- 1 offenders under --strict,
         a refused row (the loader would not load that ship), a malformed def, or a self-test
         failure; 2 bad input. Advisory by default since 2026-11-25: the offender pile is the
         #153 rule itself, and it moves every time a mesh is edited by hand.
@@ -746,7 +746,7 @@ def main(argv):
             nchecks, fails = self_test(td)
         for f in fails:
             print("SELF-TEST FAIL " + f)
-        print("self-test: %d checks, %d failures" % (nchecks, len(fails)))
+        print("self-test: %d checks, %d red" % (nchecks, len(fails)))
         return 1 if fails else 0
 
     try:
@@ -819,7 +819,7 @@ def main(argv):
     # load, so it stays an error in either mode. --strict reddens the gaps too.
     if gaps:
         print("%s check_ship_skin: %d attach rows outside %g cm -- see #153%s"
-              % ("" if args.strict else "WARN:", gaps, 100 * args.tol,
+              % ("" if args.strict else "caveat:", gaps, 100 * args.tol,
                  "" if args.strict else "; --strict reddens these"))
     if refused:
         print("check_ship_skin: %d rows the loader refuses" % len(refused))

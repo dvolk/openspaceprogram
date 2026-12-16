@@ -1331,7 +1331,7 @@ int main() {
     test_gear_stow_deep();
     test_gear_stow_burn();
 
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }
     printf("test_inertia: all checks passed\n");
     return 0;

@@ -165,9 +165,9 @@ int main() {
     test_validate();
 
     if(g_failures == 0) {
-        printf("test_bodylimits: %d checks, 0 failures\n", g_checks);
+        printf("test_bodylimits: %d checks, 0 red\n", g_checks);
         return 0;
     }
-    printf("test_bodylimits: %d checks, %d failure(s)\n", g_checks, g_failures);
+    printf("test_bodylimits: %d checks, %d red\n", g_checks, g_failures);
     return 1;
 }

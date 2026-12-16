@@ -388,7 +388,7 @@ int main() {
     printf("\n");
     test_an_axis_only_touched_settles_empty();
 
-    printf("\n%d checks, %d failures\n", g_checks, g_failures);
+    printf("\n%d checks, %d red\n", g_checks, g_failures);
     if(g_failures == 0) {
         printf("ALL TESTS PASSED\n");
         return 0;

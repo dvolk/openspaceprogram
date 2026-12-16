@@ -579,6 +579,6 @@ int main() {
     test_a_drum_and_a_fin_on_one_line_share_it();
     test_a_bell_is_a_line_with_a_sense();
     test_a_reused_scratch_answers_for_its_own_rows();
-    printf("test_actuators: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_actuators: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

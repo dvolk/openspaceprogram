@@ -1596,7 +1596,7 @@ int main() {
     printf("\n");
     test_a_fill_tops_up_and_never_takes();
 
-    printf("\n%d checks, %d failures\n", g_checks, g_failures);
+    printf("\n%d checks, %d red\n", g_checks, g_failures);
     if(g_failures == 0) {
         printf("ALL TESTS PASSED\n");
         return 0;

@@ -1393,7 +1393,7 @@ def parse_shipswitch(text):
 # A word that IS a column name is not a note: [gear] prints refused=<why> and [force] prints
 # refused=<number>, and treating those rows as notes hid them from every dropped-row pass
 # (#1449). The prose notes this filter exists for never put an = after the word.
-NOTE_WORDS = re.compile(r"\b(WARNING|FAILED|refused|no-solution|no active ship)\b(?!\s*=)")
+NOTE_WORDS = re.compile(r"\b(WARNING|FAILED|caveat|refused|no-solution|no active ship)\b(?!\s*=)")
 # A number that blew up prints "inf" or "-nan", and every number field in the parsers above
 # is [-\d.e+]+ -- it takes the sign and stops at the letters, so the field never closes, the
 # whole row fails to match and disappears: len(<list>) comes up short, last() is an older row,
@@ -5523,7 +5523,7 @@ def self_test():
         fails.append("NOTE_WORDS hid a [gear] row that carries a refused= column")
     for note in ('[toast] Launch refused: fuel links form a cycle',
                  '[vab] fuel link refused (a loop cannot drain): a->b',
-                 '[solar] WARNING: no body in this system receives any insolation',
+                 '[solar] caveat: no body in this system receives any insolation',
                  '[porkchop] t=3.1s target="Mun" no-solution dep=[0,1]s tof=[60,1]s'):
         if not NOTE_WORDS.search(note):
             fails.append("NOTE_WORDS stopped matching the note %r" % note)

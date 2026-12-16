@@ -630,7 +630,7 @@ int main() {
     test_child_below();
     test_press_due_on_asparagus_stack();
 
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }
     printf("test_staging: all checks passed\n");
     return 0;

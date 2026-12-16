@@ -158,6 +158,6 @@ int main() {
     test_one_law_both_widths();
     test_a_nan_walks_through();
     test_the_laundering_step();
-    printf("test_angmath: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_angmath: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

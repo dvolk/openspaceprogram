@@ -641,6 +641,6 @@ int main() {
                    "a hub under the surface: the analytic answer offers nothing");
     }
 
-    printf("test_wheels: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_wheels: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

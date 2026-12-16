@@ -16,7 +16,7 @@ that stopped rounding the same way.
 
 ADVISORY BY DEFAULT since 2026-11-25, at the owner's insistence and correctly: this is two
 people making a cozy space sim, not a release pipeline, and art gets hand-edited. Drift prints
-WARN lines and `make test` stays green; `--strict` reddens it. A SELFTEST failure -- a rule
+caveat lines and `make test` stays green; `--strict` reddens it. A SELFTEST failure -- a rule
 that stopped being able to fail -- is red either way, because that is the one failure mode
 where green means nothing.
 
@@ -1377,7 +1377,7 @@ def main():
         if rel not in {o for _, _, outs in PINS for o in outs} and rel not in UNPINNED:
             unclaimed.append(rel)
 
-    tag = "FAIL" if strict else "WARN"
+    tag = "FAIL" if strict else "caveat"
     for line in drift:
         hard = line in st_fail
         print("%s: %s" % ("FAIL" if hard else tag, line))

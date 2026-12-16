@@ -2782,6 +2782,6 @@ int main() {
     test_dyn_pressure_and_its_peak();
     test_the_force_list_closes_on_the_aero_columns();
     test_hinge_travel();
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

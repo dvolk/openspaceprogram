@@ -9,6 +9,7 @@
 - Performance is very important as we might scale up the game a lot later.
 - Write concise comments: the constraint or the trap, <=3 lines (utils/git-hooks/pre-commit rejects longer new inline runs; file-header blocks and docstrings are not gated), one #issue cite at most. Measured numbers and design history go ONCE into docs/<area>.md (or the commit/issue) - not into code comments, and not repeated per e2e case. A comment a change makes wrong is fixed or deleted in that same commit.
 - e2e case headers <= ~20 lines: which mutation reddens it, where each tolerance came from, what the bed is blind to.
+- Alarm words are reserved for red: `error:`, `FAILED`, `fail`. An informational line says `caveat:` or carries its own `[tag]` - agents grep those words, so a healthy run that prints one costs someone a debugging session (#1586). Audit any log with `python3 utils/outputaudit.py <log> [--strict]`; e2e 1586-a guards a green boot and `make test` verdicts read `N checks, N red`.
 - Upon completing your work: spawn a subagent to do a full adversarial quality pass through it for any remaining bugs, code smells, issues or QoL improvements. Vary subagent effort description by change complexity. Trivial changes don't need a subagent review. Smaller commits can be batched to one subagent.
 - Always run subagents and commands in the foreground / wait for them to finish.
 - Source code in ./src/. build -> 'make', tests -> 'make test', e2e -> 'python3 e2e/run.py <selector> [<selector>...]', run game -> 'SDL_VIDEODRIVER=offscreen ./osp --timeout <s>'

@@ -613,7 +613,7 @@ int main() {
         CHECK_TRUE(glm::length(v2_I - v1) < 1e-6 * glm::length(v1), buf);
     }
 
-    printf("\n%d checks, %d failures\n", g_checks, g_failures);
+    printf("\n%d checks, %d red\n", g_checks, g_failures);
     if(g_failures == 0) {
         printf("ALL TESTS PASSED\n");
         return 0;

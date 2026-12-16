@@ -149,7 +149,7 @@ static void test_asks_it_cannot_land_say_so() {
     for(double alt : {10e3, 400e3}) {
         AscentTarget t; t.apo_asl = t.peri_asl = alt; t.inc_rad = -1.0;
         const Flight f = simulate(t, 1.0/120.0, 1500);
-        printf("   [moho %.0fkm] done=%d failed=%d peri=%.1f km apo=%.1f km why=\"%s\"\n",
+        printf("   [moho %.0fkm] done=%d miss=%d peri=%.1f km apo=%.1f km why=\"%s\"\n",
                alt/1e3, (int)f.done, (int)f.failed, f.peri/1e3, f.apo/1e3, f.why.c_str());
         CHECK_TRUE(!f.done, "an out-of-envelope ask never reads Done");
         CHECK_TRUE(f.failed, "and it ends Failed, with the reason recorded");
@@ -295,7 +295,7 @@ static void test_the_shape_at_the_tick_rates_the_game_uses() {
     for(double dt : {1.0/120.0, 1.0/60.0, 10.0/60.0}) {
         AscentTarget t; t.apo_asl = t.peri_asl = 100e3; t.inc_rad = -1.0;
         const Flight f = simulate(t, dt, 900);
-        printf("   [dt %.5fs] done=%d failed=%d peri=%.1f km apo=%.1f km fuel=%.0f kg t=%.1fs why=\"%s\"\n",
+        printf("   [dt %.5fs] done=%d miss=%d peri=%.1f km apo=%.1f km fuel=%.0f kg t=%.1fs why=\"%s\"\n",
                dt, (int)f.done, (int)f.failed, f.peri/1e3, f.apo/1e3, f.fuel, f.t, f.why.c_str());
         CHECK_TRUE(f.done, "the ask is still reached at this tick rate");
         CHECK_NEAR(f.peri, 100e3, 13e3, "periapsis still at the ask");
@@ -1150,6 +1150,6 @@ int main() {
     test_the_air_holds_the_nose_up();
     test_the_air_is_measured_above_the_hull();
     test_a_mission_armed_in_flight_measures_from_the_datum();
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

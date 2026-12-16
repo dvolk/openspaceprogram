@@ -652,6 +652,6 @@ int main() {
        a body without a knob has no underfoot reading, which is what the readout tests and
        the '#' columns in --solar-log show. */
 
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

@@ -1,0 +1,19 @@
+# #1586: an agent greps a run's output for error / fail / warning to learn whether anything
+# broke, and this game used to print those words while everything was fine -- shader uniform
+# lookups, art caveats, a belt count the row budget trimmed, a summary line reading "0
+# failures". The grep came back useless and got trusted anyway. The rule the code now keeps:
+# an informational line carries `caveat:` or its own tag, and the alarm words belong to actual
+# red. This case owns the GAME half; `make test` says `N checks, N red`, and
+# utils/outputaudit.py lists what any log still carries so the next offender can be named.
+#
+# Bed: a 3 s boot of the e2e world with no flags, which is the shortest run that walks the
+# shader mint, the system loader and the UI. The bed is blind to nothing on this axis by
+# design: a boot that really does go wrong trips these words and reddens the case, which is
+# the coupling -- the words are not banned, they are reserved. Out of scope and stated so:
+# the CLI's `error:` refusals (cli.cpp), printed when the CLI refuses a malformed flag, where
+# the word is accurate. Tests drive that path on purpose; no healthy boot emits one.
+NAME green-boot-says-none-of-the-alarm-words
+CLAIM A healthy boot prints none of the alarm words, so grepping a clean run's output for them finds only real red.
+KIND harness
+ARGS --timeout 3
+CHECK not re.search(r"(?i)\b(warning|error|fail\w*|panic|abort\w*|fatal|exception|crash\w*)\b", out)

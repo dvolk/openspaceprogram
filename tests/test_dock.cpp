@@ -2526,7 +2526,7 @@ int main() {
     test_an_authored_dock_becomes_a_seam();
     test_an_authored_pair_that_is_not_a_dock_gets_no_seam();
 
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }
     printf("test_dock: all checks passed\n");
     return 0;

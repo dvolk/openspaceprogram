@@ -10,9 +10,9 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 626 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
-| `harness` | CLI/test-engine plumbing, not game spec | 26 |
+| `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **745** |
+| | **total** | **746** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -796,7 +796,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1583-a-the-sun-row-says-whether-a-place-is-lit.txt` | harness | --sun-place prints the star's elevation over the place a shot is taken at, so a terrain pose can be marked night instead of guessed from pixel luma. |
 | `render/1583-b-half-a-place-refuses-the-boot.txt` | harness | --sun-place wants both numbers of a place; a bare longitude is refused at the door rather than half-answer |
 
-## harness (23)
+## harness (24)
 
 | case | kind | pins |
 |---|---|---|
@@ -823,3 +823,4 @@ witness that stopped witnessing asserts nothing.
 | `harness/1422-a-ui-scroll-window-name-vs-row-name.txt` | harness | A slash-free --ui-scroll target takes the window only if it can scroll; "Name/" takes the window reading and refuses rather than scrolling a same-named row. |
 | `harness/1431-a-missed-path-names-its-neighbours.txt` | harness | A --ui-click that finds nothing names the closest live rows, and stays quiet when nothing is close. |
 | `harness/1442-a-ui-scroll-refuses-a-name-that-is-both-window-and-row.txt` | harness | --ui-scroll "Settings" refuses as ambiguous when a scrollable Settings window and a same-named row are both up, and "Settings/" aims the window. |
+| `harness/1586-a-green-boot-says-none-of-the-alarm-words.txt` | harness | A healthy boot prints none of the alarm words, so grepping a clean run's output for them finds only real red. |

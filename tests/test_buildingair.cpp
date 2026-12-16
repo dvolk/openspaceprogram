@@ -92,6 +92,6 @@ int main() {
     CHECK_NEAR(glm::length(p1.up - p2.up), 0.0, 0.02,
                "up continuous across the faceAlong pick boundary");
 
-    printf("test_buildingair: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_buildingair: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

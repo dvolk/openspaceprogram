@@ -1404,6 +1404,6 @@ int main() {
         CHECK_TRUE(etaSeconds(bogusLine) < 0.0, "and the same for a NaN line rate");
     }
 
-    printf("test_hsi: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_hsi: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

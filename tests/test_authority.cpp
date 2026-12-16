@@ -3156,7 +3156,7 @@ int main() {
     test_the_fallback_convention_does_not_chase_the_bigger_number();
     test_a_law_can_name_its_own_aim();
     test_a_turn_rate_ceiling_clamps_the_law_and_not_the_hardware();
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     if(g_failures) { printf("FAILED\n"); return 1; }
     printf("test_authority: all checks passed\n");
     return 0;

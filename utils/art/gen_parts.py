@@ -1507,7 +1507,7 @@ def main():
                          "script, without writing anything")
     ap.add_argument("--strict", action="store_true",
                     help="with --check, exit non-zero on drift. Default is advisory "
-                         "(WARN, exit 0): the numbers get hand-edited too, and this is a "
+                         "(caveat, exit 0): the numbers get hand-edited too, and this is a "
                          "two-person project, not a release pipeline.")
     ap.add_argument("--body-lift-ledger", action="store_true",
                     help="print the per-family body_lift ledger (which hull defs may "
@@ -1547,7 +1547,7 @@ def main():
     if a.check:
         ok = check(parts, a.out)
         if not ok and not a.strict:
-            print("WARN: parts.json drifted from gen_parts.py -- advisory, not a build "
+            print("caveat: parts.json drifted from gen_parts.py -- advisory, not a build "
                   "failure. Reconcile by hand or run 'python3 utils/art/gen_parts.py' "
                   "(it overwrites the JSON). --strict reddens this.")
         raise SystemExit(0 if (ok or not a.strict) else 1)

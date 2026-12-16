@@ -1514,7 +1514,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     char pb[32], sb[32];
                     std::snprintf(pb, sizeof pb, "%g", (double)peak);
                     std::snprintf(sb, sizeof sb, "%g", (double)s.sea_level);
-                    printf("Warning: %s's mean-sea datum stands at %s m, at or above its "
+                    printf("caveat: %s's mean-sea datum stands at %s m, at or above its "
                            "highest ground (%s m) -- every point on this body is under "
                            "the sea, and its palette and sky shells have no relief to "
                            "read\n", body->name.c_str(), sb, pb);
@@ -2530,7 +2530,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             /* The author asked for one thing and the budget granted another; a silent
                reduction reads as "this body has 5 belts" in the dossier. */
             if(gi.clamped) {
-                printf("Warning: %s: wind_gen's Rhines scale asked for %d belts per"
+                printf("caveat: %s: wind_gen's Rhines scale asked for %d belts per"
                        " hemisphere and the 64-row budget kept %d (%zu anchors)\n",
                        body->name.c_str(), gi.asked, (gi.bands - 1) / 2, anchors);
             }
@@ -2780,7 +2780,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                         " luminosity of 0"
                       : " (a star's output is derived from its authored"
                         " surface.temperature, which this one does not author)");
-        printf("[solar] WARNING: no body in this system receives any insolation: the"
+        printf("[solar] caveat: no body in this system receives any insolation: the"
                " frame-tree root '%s' has no derived luminosity%s.\n",
                sys.root->name.c_str(), why);
     }

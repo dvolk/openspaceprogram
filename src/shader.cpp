@@ -61,7 +61,7 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
         check_gl_error();
 
         if(m_uniforms[i] == GL_INVALID_INDEX) {
-            printf("WARNING: shader %s has no uniform named %s (optimized out by shader compiler?)\n",
+            printf("[shader] %s asks for no uniform named %s (the compiler optimized it out?)\n",
                    vertexFile.c_str(),
                    uniformNames[i]);
         }

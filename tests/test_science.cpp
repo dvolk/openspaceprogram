@@ -653,6 +653,6 @@ int main() {
         printf("test_science: all OK\n");
         return 0;
     }
-    printf("test_science: %d failure(s)\n", g_failures);
+    printf("test_science: %d red\n", g_failures);
     return 1;
 }

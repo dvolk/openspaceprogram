@@ -807,7 +807,7 @@ int main() {
     {
         nlohmann::json j = read_json("res/systems/old_system.json");
         j["bodies"][0]["surface"].erase("temperature");
-        expect_loaded(j, "a star with no temperature loads dark, not aborted",
+        expect_loaded(j, "a star with no temperature loads dark, does not stop the boot",
                       [&](const System &sys) {
             check(sys.root && !thermalAuthored(sys.root->surface.temperature),
                   "the omitted key reads the sentinel");

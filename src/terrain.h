@@ -357,7 +357,7 @@ struct TerrainBody {
         const float relief = surface.authoredPeak();
         if(surface.clouds.height < relief) {
             // An authoring slip, not terrain noise, so it is loud.
-            printf("Warning: %s cloud deck sits %.0f m above the datum, under its "
+            printf("caveat: %s cloud deck sits %.0f m above the datum, under its "
                    "relief (%.0f m) -- author surface.clouds.height above the "
                    "relief (#719)\n", name.c_str(), (double)surface.clouds.height,
                    (double)relief);

@@ -351,7 +351,7 @@ def self_test():
     assert msg == "", msg
     assert dv["Pla"] == 0.0, dv
 
-    print("sci_dist self-test ok: home resolution + moon-home warning")
+    print("sci_dist self-test ok: home resolution + moon-home caveat")
 
 
 if __name__ == "__main__":

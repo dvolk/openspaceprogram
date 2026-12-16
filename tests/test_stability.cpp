@@ -439,7 +439,7 @@ int main() {
     test_the_lift_acts_off_the_bolt(f);
     test_a_hull_reaching_upwind_keeps_the_strip(f);
     if(g_failures) {
-        printf("test_stability: %d failure(s)\n", g_failures);
+        printf("test_stability: %d red\n", g_failures);
         return 1;
     }
     printf("test_stability: all tests passed\n");

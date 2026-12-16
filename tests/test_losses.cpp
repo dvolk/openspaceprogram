@@ -273,6 +273,6 @@ int main() {
         CHECK_TRUE(L.burns == 0, "and no burn was ever counted");
     }
 
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

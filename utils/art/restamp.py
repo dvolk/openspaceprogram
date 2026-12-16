@@ -8,7 +8,7 @@ fixture's save refuse to load. That is the mechanism, not a test artifact: see #
 Stage-1 art commit that broke case 867 this way.
 
 tests/test_shipload.cpp sweeps the fixtures and prints the fix for each stale stamp; the sweep
-is advisory (WARN) since 2026-11-25, so this is the command that applies it. It runs that test,
+is advisory (caveat) since 2026-11-25, so this is the command that applies it. It runs that test,
 reads its own report rather than re-deriving hashes here -- a Python re-implementation of the
 mixer would be a second truth to keep in step -- and rewrites the recorded hex in place,
 touching nothing else in the file.

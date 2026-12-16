@@ -78,6 +78,6 @@ int main() {
     const glm::dvec3 expect(std::cos(rate * t), std::sin(rate * t), 0.0);
     CHECK_NEAR(glm::length(sp.orient * x0 - expect), 0.0, 1e-9, "spin advances rate*t");
 
-    printf("test_buildingorbit: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_buildingorbit: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

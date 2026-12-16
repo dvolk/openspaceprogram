@@ -277,8 +277,8 @@ int main() {
             }
         }
         if(staleStamps && !strictGeom) {
-            printf("WARN: %d of %d geom stamps under e2e/fixtures are stale -- advisory, not "
-                   "a failure. One command fixes them: python3 utils/art/restamp.py. Worth "
+            printf("caveat: %d of %d geom stamps under e2e/fixtures are stale -- advisory, not "
+                   "red. One command fixes them: python3 utils/art/restamp.py. Worth "
                    "fixing before the save cases next: a stale stamp is exactly what makes "
                    "the loader refuse a saved ship.\n", staleStamps, stamped);
         }

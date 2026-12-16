@@ -222,7 +222,7 @@ static void test_slew_law() {
             }
         }
     }
-    printf("   (%d configurations; per-tick form failed %d of them)\n",
+    printf("   (%d configurations; the per-tick form drifts in %d of them)\n",
            runs, old_fail);
 
     // Non-vacuous guard: the same harness must show the per-tick variant
@@ -429,7 +429,7 @@ int main() {
     printf("\n");
     test_torque_delivery();
 
-    printf("\n%d checks, %d failures\n", g_checks, g_failures);
+    printf("\n%d checks, %d red\n", g_checks, g_failures);
     if(g_failures == 0) {
         printf("ALL TESTS PASSED\n");
         return 0;

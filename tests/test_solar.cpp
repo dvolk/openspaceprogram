@@ -337,6 +337,6 @@ int main() {
                    "the day wraps inside the display rather than showing 24:00:00");
     }
 
-    printf("%d checks, %d failures\n", g_checks, g_failures);
+    printf("%d checks, %d red\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

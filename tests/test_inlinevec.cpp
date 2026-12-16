@@ -135,6 +135,6 @@ int main() {
     test_refilling_a_row_set_costs_nothing();
     test_it_is_still_a_value();
     test_the_stl_consumers_still_read_it();
-    printf("test_inlinevec: %d checks, %d failures\n", g_checks, g_failures);
+    printf("test_inlinevec: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
