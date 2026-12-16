@@ -72,6 +72,20 @@ tree.** The tree is a snapshot, not a fork -- never sync it with live content
 wholesale, only extend it when a case needs new semantics. A `res/` path that
 exists only in the e2e tree passes the case path check.
 
+A snapshot that must not be synced wholesale still goes stale, and staleness is
+only safe while it is legible. Every run prints one line -- `world fixture: N
+disagreeing path(s) behind res/systems` -- and `python3 utils/fixture_drift.py`
+names the bodies and the keys (`Earth.surface.palette_lat`, six ksp_system bodies
+missing `surface.atmosphere.wind_gen`, ...). It exits 0 on drift, because drift is
+the design; it exits nonzero only on an overlay hole, where a shipped system file
+has no fixture counterpart and the case silently flies the live world while its
+author believes it flies the frozen one. `--refresh` copies the shipped world in,
+which is an act to take on purpose and in its own commit: cases that quote the
+frozen figures (the wind rows of `flight/688`, say) will redden behind it and get
+re-pinned together with the refresh. Until someone does, a look pin's header names
+which planet its numbers came from -- see `render/1506-a`, whose Earth predates
+#1584 and #1599.
+
 Content correctness is NOT an e2e concern -- it lives in `make test`, cheaper
 and at the source: the generators' `--check` (`gen_parts.py --check --strict`,
 `gen_systems.py --check`, `make_solar_system.py --check`, `check_atmo_band.py`,

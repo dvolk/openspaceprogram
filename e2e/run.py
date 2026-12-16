@@ -4328,6 +4328,21 @@ def git_state():
         return "none", None
 
 
+def world_fixture_drift():
+    """How far behind res/systems the frozen e2e world (#1542) has fallen, as one
+    count. The freeze is the design; the silence about it was the bug (#1625)."""
+    try:
+        p = subprocess.run([sys.executable,
+                            os.path.join(REPO_ROOT, "utils", "fixture_drift.py")],
+                           cwd=REPO_ROOT, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    count = next((l.split(";")[0].strip() for l in p.stdout.splitlines()
+                  if "disagreeing path" in l), None)
+    holes = [l for l in p.stdout.splitlines() if l.startswith("PROBLEM")]
+    return count, ("; ".join(holes) if holes else None)
+
+
 def new_run_dir():
     """tmp/e2e/runs/<UTCstamp>/ (suffixed on collision). mkdir is atomic."""
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -6177,6 +6192,12 @@ def main():
         renderer = "xvfb-glx"
         print("GL: Xvfb/GLX software (no /dev/dri/renderD*)")
     commit, dirty = git_state()
+    drift, holes = world_fixture_drift()
+    if drift:
+        print("world fixture: %s behind res/systems (utils/fixture_drift.py)" % drift)
+    if holes:
+        # Not drift: an overlay hole, where a case silently flies the shipped world.
+        print("world fixture PROBLEM: %s" % holes)
     # Default to serial under Wine: concurrent wine+Xvfb+llvmpipe instances
     # overload a dev box and go flaky. An explicit --jobs wins.
     if args.jobs == DEFAULT_JOBS and GAME and wine_for(GAME):
