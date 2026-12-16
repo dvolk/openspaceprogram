@@ -1202,6 +1202,126 @@ static void test_the_four_thrust_readings() {
     delete vac;
 }
 
+/* A PROPELLER IS NOT A JET WITH THE FUEL FORGOTTEN (#1605): its push and its EC bill come out of
+   ONE drag.h call, so a hull cannot arm a thrust its watts did not buy -- #1206's failure shape,
+   wearing blades. */
+static Part *mkRigProp(std::deque<PartDef> &defs, const char *name, double mass,
+                       double T_rated, double P_shaft, double A, int stage) {
+    Body *b = new Body;
+    b->btBody = nullptr;
+    b->shape = new btBoxShape(btVector3(0.5f, 0.5f, 0.5f));
+    b->mass = mass;
+    defs.push_back(PartDef());
+    PartDef &d = defs.back();
+    d.name = name;
+    d.mass = (float)mass;
+    d.propeller = true;
+    d.prop_thrust = T_rated;
+    d.prop_shaft_power = P_shaft;
+    d.prop_area = A;
+    d.synthesizeNodes();
+    Part *p = new Part;
+    p->body = b;
+    p->def = &d;
+    p->stage = stage;
+    return p;
+}
+
+static Part *mkRigStore(std::deque<PartDef> &defs, const char *name, double wh, int stage) {
+    Body *b = new Body;
+    b->btBody = nullptr;
+    b->shape = new btBoxShape(btVector3(0.5f, 0.5f, 0.5f));
+    b->mass = 100.0;
+    defs.push_back(PartDef());
+    PartDef &d = defs.back();
+    d.name = name;
+    d.mass = 100.0f;
+    d.capacity[(int)ResourceType::EC] = wh;
+    d.synthesizeNodes();
+    Part *p = new Part;
+    p->body = b;
+    p->def = &d;
+    p->stage = stage;
+    return p;
+}
+
+static void test_propeller_one_answer_two_consumers() {
+    printf("== a propeller's push and its watts come from one call (#1605) ==\n");
+    std::deque<PartDef> defs;
+    Vehicle *v = new Vehicle;
+    v->name = "proprig";
+    Part *pod = mkRigPart(defs, "pod", 400.0, 0.0, 0.0, 1);
+    v->setRoot(pod);
+    Part *store = mkRigStore(defs, "store", 10000.0, 1);
+    v->attachMode(store, 0, AttachMode::Down, 0.0);
+    Part *prop = mkRigProp(defs, "prop", 150.0, 6000.0, 150000.0, 3.1416, 1);
+    v->attachMode(prop, 0, AttachMode::Down, 0.0);
+    v->init();
+    TerrainBody *air = mkPressureBody(1.225);
+    v->m_parent = air;
+    v->placeShip(glm::dvec3(0.0, 0.0, 600000.0 + 1000.0), glm::dmat3(1.0));
+    v->setThrottle(1.0);
+    const double rho = v->airDensityAtCom();
+    CHECK_TRUE(rho > 0.3 && rho < 1.6, "the rig sits in air near the rating condition");
+    const double h = 1.0 / 60.0;
+
+    /* powerTick first, as the tick layer runs it (#647): the pass sizes its share from the
+       surplus the last balance left, so a fixture that skips it asks about a hull that has
+       never paid for anything. */
+    v->powerTick(h);
+    v->ApplyThrust_TESTONLY(h);
+    const PropellerS want = propeller(0.0, rho, 6000.0, 150000.0, 3.1416);
+    CHECK_REL(prop->armedThrust, want.thrust, 1e-4, "the part arms the law's own push");
+    CHECK_REL(v->propDrawWatts(), want.watts, 1e-9, "and the hull owes the law's own watts");
+    CHECK_REL(want.watts, 0.5 * want.thrust * want.wake, 1e-9,
+              "T(v+w)/2 with v=0: the push and the spend close on each other");
+    CHECK_TRUE(prop->propArmedBound == want.bound,
+               "and the bound the card would print came off the same call");
+
+    const double before = store->resources.current[(int)ResourceType::EC];
+    v->powerTick(h);
+    const double paid = before - store->resources.current[(int)ResourceType::EC];
+    CHECK_REL(paid, want.watts * h / 3600.0, 1e-9,
+              "the pool pays what the pass settled, once -- not the plate rating, not twice");
+
+    /* Same hull, down at the datum where the air IS the rating condition: the bound moves from
+       the blades to the watts and the push goes UP -- denser air is a better sky for a disc, not
+       a broken one. Only the wiring shows it, since the ceiling names itself on the part card. */
+    v->placeShip(glm::dvec3(0.0, 0.0, 600000.0), glm::dmat3(1.0));
+    const double rho2 = v->airDensityAtCom();
+    CHECK_TRUE(rho2 > rho, "the datum air is denser than the 1000 m air");
+    v->clearThrust();
+    v->powerTick(h);
+    v->ApplyThrust_TESTONLY(h);
+    const PropellerS deep = propeller(0.0, rho2, 6000.0, 150000.0, 3.1416);
+    CHECK_TRUE(deep.bound == kPropBoundShaft, "in rated air 150 kW is the ceiling, not the blades");
+    CHECK_TRUE(prop->propArmedBound == kPropBoundShaft, "and the part says so, not the old answer");
+    CHECK_REL(prop->armedThrust, deep.thrust, 1e-4, "armed from the same call at the new density");
+    CHECK_TRUE(deep.thrust > want.thrust, "denser air pays more for the same watts");
+
+    /* No air: the disc moves nothing and the pool is asked for nothing. The part is still
+       there and still weighs its mass; only the answer is zero. */
+    air->surface.atmosphere.sea_level_density = 0.0f;
+    v->clearThrust();
+    v->powerTick(h);
+    v->ApplyThrust_TESTONLY(h);
+    CHECK_REL(prop->armedThrust, 0.0, 0.0, "no air, no push");
+    CHECK_REL(v->propDrawWatts(), 0.0, 0.0, "and no watts spent to produce it");
+
+    /* Air back, store empty: the watts are the ceiling, so the disc stops. This is the arm
+       that reddens if the pass ever buys thrust out of thin air. */
+    air->surface.atmosphere.sea_level_density = 1.225f;
+    store->resources.current[(int)ResourceType::EC] = 0.0;
+    v->clearThrust();
+    v->powerTick(h);
+    v->ApplyThrust_TESTONLY(h);
+    CHECK_REL(prop->armedThrust, 0.0, 0.0, "an empty pool stops the disc");
+    CHECK_REL(v->propDrawWatts(), 0.0, 0.0, "and bills nothing it did not deliver");
+
+    delete v->m_parent;
+    delete v;
+}
+
 int main() {
     test_inertia_diag();
     printf("\n");
@@ -1217,6 +1337,8 @@ int main() {
     test_can_burn();
     printf("\n");
     test_jet_last_grams();
+    printf("\n");
+    test_propeller_one_answer_two_consumers();
     printf("\n");
     test_the_throttle_setpoint_channel();
     printf("\n");

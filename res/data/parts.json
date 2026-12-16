@@ -613,6 +613,27 @@
       "drag_backward_sup": 1.125
     },
     {
+      "name": "prop_r1h2",
+      "type": "propeller",
+      "display_name": "Propeller (2m)",
+      "mesh": "meshes/engine.obj",
+      "texture": "textures/jet_engine.png",
+      "mass": 150.0,
+      "radius": 1.0,
+      "height": 2.0,
+      "propeller": true,
+      "prop_thrust": 6000.0,
+      "prop_shaft_power": 150000.0,
+      "prop_area": 3.1416,
+      "drag": 0.6,
+      "drag_forward": 0.15,
+      "drag_side": 1.0,
+      "drag_backward": 0.9,
+      "drag_forward_sup": 0.351,
+      "drag_side_sup": 1.011,
+      "drag_backward_sup": 1.125
+    },
+    {
       "name": "jet_tank_r0.4h2",
       "type": "jet_tank",
       "display_name": "Jet Fuel Tank (0.8m x 2m)",

@@ -371,6 +371,13 @@ struct PartDef {
                               // kg/m3, constants.h) -- the VTOL floor. Not "sea level":
                               // a body's own sea level is not the rating (#630).
     double jet_intake_area;   // m^2; effective intake/capture area (the ram term)
+    /* A PROPELLER (#1605): drag.h propeller(), paid by shaft watts instead of a burn. None
+       of the three numbers asks what the air is MADE OF, which is the point: a sky with no
+       oxidizer is a hole in a jet and a runway for this. Needs EC to pay the shaft. */
+    bool propeller = false;
+    double prop_thrust = 0.0;       // N; static push in RATED air (kAirSeaLevelDensity)
+    double prop_shaft_power = 0.0;  // W; what the shaft can turn
+    double prop_area = 0.0;         // m^2; swept disc
     double rcs_thrust;        // N; > 0 -> RCS translation authority (hydrazine mono).
                               // Rated thrust PER ACTUATOR (per bell). A rating with
                               // no rcs_nozzles is refused at load (#1120).

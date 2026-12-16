@@ -75,12 +75,13 @@ would make one cold engine steer every other one.
 ## Which parts could answer a switch
 
 #1554 asked for "a list of parts and what toggles they would have". Census of the shipped
-catalog (`res/data/parts.json`, 87 entries, counted 2026-12-14), family by family:
+catalog (`res/data/parts.json`, 88 entries, counted 2026-12-16), family by family:
 
 | family (count) | what it does in the sim | what a switch or zero health would cost | status |
 |---|---|---|---|
 | `engine` 3, `orbital_engine` 3, `nuclear_engine` 1 | thrust, and `gimbal_max` on all of them | a cold nozzle: no thrust, no aim | **shipped** |
 | `jet` 2 | air-breathing thrust | no thrust, no intake | shipped (same bit) |
+| `propeller` 1 (`prop_r1h2`: 6000 N static, 150 kW at the shaft, 3.14 m² disc) | a disc's push, bought in shaft watts; not a thruster — it throws no mass, so `staging.cpp pushesInTable` leaves it out the way it leaves a jet out | no push, and no watts billed | shipped (same bit) |
 | `reaction_wheel` 3 **and `capsule` 5** | `Part::isWheel()` is `def->torque > 0.0`, so a capsule IS a reaction wheel | a dead wheel stops contributing torque — and takes the capsule's wheel with it | #1555 |
 | `wing` 5, `aileron` 2, `elevator` 2, `rudder` 2, `liftbody` 2 | `max_deflection`, `cl_control`, the aero levers | a jammed surface: control authority gone, lift still there | #1555 |
 | `gear` 2 (`gear`, `gear_nose` at `wheel_steer` 20 deg), `leg` 1 | the suspension spring/damp, steering, the ground law | a crushed leg: no support on that corner, no steer, no brake | #1555 |

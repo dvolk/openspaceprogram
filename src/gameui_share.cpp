@@ -58,6 +58,11 @@ void drawPartPhysique(const PartDef &def) {
     } else if(def.isThruster()) {
         uiText("Thrust: %.0fN (%.1fkg/s @ %.0fm/s)",
                def.fullThrust(), def.totalPropellantRate(), def.exhaust_velocity);
+    } else if(def.propeller) {
+        /* Rated in RATED air, like a jet's fan: a body's own sea level is not the rating
+           (#630), and for a disc denser air is a better sky, not a broken one (#1605). */
+        uiText("Prop: %.0fN static in 1.225 kg/m3 air, %.1fkW at the shaft, %.2fm^2 disc",
+               def.prop_thrust, def.prop_shaft_power / 1000.0, def.prop_area);
     }
     if(const double act = def.powerActiveW(); act > 0.0) {
         uiText("Power: %.0f W while commanding (one drum at full demand)", act);

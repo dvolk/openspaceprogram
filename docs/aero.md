@@ -464,6 +464,13 @@ lone hull books −0.0 at every attitude and every scale, so this brake — like
   resolved. The jet gate bills a **mass** fraction against the engine's rated intake, halves
   combining by min, and the mouth is `jet_intake_area` × how much of its own shadow the flow
   actually reaches (#1207).
+- A PROPELLER (#1605) reads that gate's **density** share and no composition at all, which is the
+  point: a sky with no oxidizer is a hole in a jet and a runway for this. `drag.h propeller()` has
+  two ceilings — the blades, seeded by `jetIntakeGate(rho)`, and the watts the shaft can turn —
+  and answers one `PropellerS` that feeds push, part card and bill. The bill is real:
+  `Vehicle::applyPropellers` meters the ask against `powerTick`'s pre-disc surplus plus whatever
+  the EC store can hand over in one step, and `powerTick` then bills exactly what that pass
+  settled, so a dry pool stops the disc instead of running it on watts nobody paid for.
 - `air_follow` (#724) is one authored knob: the air nearest the ground follows the ground's
   temperature. Kerbin authors 0.35.
 

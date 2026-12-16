@@ -156,6 +156,14 @@ struct Part {
     float jetArmedWake = 0.0f;    // [m/s] the stream left at (== airspeed if unburnt)
     unsigned char jetArmedBound = 0;   // drag.h JetBound; 0 = never asked this flight
     float jetMouthFrac = 0.0f;    // [-] of this part's shadow the flow reached, this pass
+    /* THE PROPELLER'S LEDGER (#1605): same shape and lifetime as jetArmed* above -- the last
+       shaft tick's answer, written even when it is zero, so a dead battery, a buried disc and
+       a sky with no air are three different sentences on the card rather than one blank. */
+    float propArmedThrust = 0.0f;  // [N] along the mount, before the throttle
+    float propArmedWatts = 0.0f;   // [W] the shaft actually got, after the EC share
+    float propArmedAir = 0.0f;     // [kg/s] of air the disc moved
+    float propArmedWake = 0.0f;    // [m/s] the stream left at
+    unsigned char propArmedBound = 0;   // drag.h PropellerBound; 0 = never asked
     /* Which LIFTING SYSTEM this surface belongs to (#556/#555): an index into
        Vehicle::aeroSystems, -1 = not a lifting or steering surface. Written by
        Vehicle::groupLiftingSystems at every geometry rebuild, so it follows docking,
@@ -214,6 +222,9 @@ struct Part {
     /* an air-breathing thruster (a jet engine): burns jet fuel only (air is
        the free oxidizer). Dead in vacuum. */
     bool isJet() const { return isThruster() && def->jet; }
+    /* A PROPELLER (#1605): a disc driven by shaft watts. NOT a thruster -- it throws no mass
+       and asks nothing of the air's chemistry, so a sky with no oxidizer still flies it. */
+    bool isPropeller() const { return def->propeller; }
     /* Active rather than merely present (#1554): structural AND switched on AND whole. The laws
        read these; cards, readouts and checkPartInvariants keep reading is*, so a cold engine
        stays an engine to see and to weigh. Reasons and the full law list: docs/parts.md. */
@@ -227,6 +238,9 @@ struct Part {
     void setHealth(int h) { health = clampPartHealth(h); }
     // A dead engine has nothing to vector, and a nozzle only aims while it pushes.
     bool canThrust() const { return isThruster() && funcOn(kFuncThrust); }
+    /* The same switch drives a propeller (#1605): kFuncThrust is "this part's push is off",
+       not "this part burns fuel". The disc's push is metered in shaft watts, elsewhere. */
+    bool canDrive() const { return isPropeller() && funcOn(kFuncThrust); }
     bool canVector() const {
         return def->gimbal_max > 0.0 && funcOn(kFuncThrust) && funcOn(kFuncVector);
     }

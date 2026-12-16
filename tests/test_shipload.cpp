@@ -110,6 +110,16 @@ int main() {
         CHECK(bh("cargo") == "storage");
         CHECK(bh("barometer") == "science");
         CHECK(bh("nose_cap") == "structure");
+        /* A PROPELLER (#1605) pushes without being a thruster, so it gets its own tag rather
+           than borrowing "thrust" -- and the tag is the only way the palette tells a player
+           where the shaft-watt engine is. */
+        CHECK(bh("prop_r1h2") == "propeller");
+        if(const PartDef *pp = cat.find("prop_r1h2"); pp != nullptr) {
+            CHECK(pp->propeller && !pp->isThruster());
+            CHECK(pp->prop_thrust > 0.0 && pp->prop_shaft_power > 0.0 && pp->prop_area > 0.0);
+        } else {
+            CHECK(false, "the shipped catalogue has no propeller part (#1605)");
+        }
         // The palette prints a row for every def it lists, so none may be blank.
         for(const PartDef &d : cat.parts) { CHECK(!d.behaviors.empty()); }
     }
@@ -3676,6 +3686,23 @@ int main() {
               "\"nodes\": [{ \"id\": \"srf\", \"pos\": [0,0,0.5], \"dir\": [0,0,1], \"surface\": true }], "
               "\"sleeve\": \"meshes/gear_sleeve.obj\", \"sleeve_texture\": \"textures/gear.png\" } ] }",
               "\"sleeve\" needs its surface node flush with the mesh top" },
+            /* A PROPELLER (#1605) is not a thruster, so its three numbers stand on their own, and
+               optNumber never sees a mistyped key: "propeller_power" would load as a disc with no
+               watts and no push. These arms turn that silence into a refusal that names the part. */
+            { "{ \"parts\": [ { \"name\": \"p\", \"type\": \"propeller\", "
+              "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
+              "\"propeller\": true } ] }",
+              "\"propeller\" needs \"prop_thrust\"" },
+            { "{ \"parts\": [ { \"name\": \"p\", \"type\": \"propeller\", "
+              "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
+              "\"prop_thrust\": 6000, \"prop_shaft_power\": 150000 } ] }",
+              "need \"propeller\": true" },
+            { "{ \"parts\": [ { \"name\": \"p\", \"type\": \"propeller\", "
+              "\"mesh\": \"a.obj\", \"texture\": \"a.png\", \"mass\": 1.0, "
+              "\"propeller\": true, \"prop_thrust\": 6000, \"prop_shaft_power\": 150000, "
+              "\"prop_area\": 3.14, \"propellant\": { \"jetfuel\": 0.1 }, "
+              "\"exhaust_velocity\": 700 } ] }",
+              "cannot also have \"propellant\"" },
         };
         for(size_t k = 0; k < sizeof(catcases) / sizeof(catcases[0]); k++) {
             std::ofstream f(bad);

@@ -579,6 +579,14 @@ public:
        staleness is bounded by one powerTick -- EXCEPT a never-ticked hull reads 0.0,
        and the docking frame can be post-dock terms vs a pre-dock record. */
     double net_power_w_ = 0.0;
+    /* The shaft watts applyPropellers settled on for the last pass (#1605). A RECORD billed by
+       the next powerTick, riding clearThrust's per-tick release (#1333's trap, on the power
+       channel): ApplyThrust does not run on a coasting tick, so a coast bills the pool nothing. */
+    double prop_draw_w_ = 0.0;
+    /* powerTick's pre-disc balance (#1605): gen - constantDraw - activeDraw, floored at 0.
+       applyPropellers meters a disc against this rather than net_power_w_ because that figure
+       already has the disc's own watts out of it, which would meter the disc down by itself. */
+    double prop_afford_w_ = 0.0;
     /* The brown-out latch (#642). A hull whose generator cannot pay the wheels' bill
        drains its pool, the wheels cut, surplus recharges the pool, they re-arm --
        free-running that is a relaxation oscillator at the SUBSTEP rate, so the cut
@@ -983,6 +991,13 @@ public:
        from the bill, and an unreported new term reddens ui/601 instead of making
        the pilot's number wrong in silence. */
     double netPowerW() const { return net_power_w_; }
+    /* The shaft watts the last applyPropellers settled on (#1605): the same BILL-not-rating
+       split as wheelDrawWatts(), and the reason the part card and --power-log cannot disagree. */
+    double propDrawWatts() const { return prop_draw_w_; }
+    /* What the hull's own budget had left BEFORE the disc's bill, as of the last powerTick
+       (#1605): applyPropellers meters a disc against this, not against netPowerW(), which
+       already has the disc's own watts out of it. */
+    double propAffordWatts() const { return prop_afford_w_; }
     /* Is anyone ASKING for attitude authority this tick? NOT what it costs: since
        #648 the wheels' EC bill is what the mixer DELIVERED, so this says a command
        is live, not that it costs anything. powerTick() gates its bill on exactly
@@ -2590,6 +2605,10 @@ protected:
        its flow doesn't thrust. Stage gates WHEN it ignites, the fuel group WHAT
        it burns. */
     void ApplyThrust(double step);
+
+    /* Propellers (#1605), asked right after ApplyThrust and for the same tick. Separate because
+       nothing is consumed: the EC pool pays watts, and powerTick bills what THIS pass settled. */
+    void applyPropellers(double step);
 
     // --- physical rotation model -------------
     /* The inertia tensor about the COM in world axes (Bullet stores it DIAGONAL

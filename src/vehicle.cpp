@@ -3611,7 +3611,9 @@ void Vehicle::powerTick(double h) {
     /* Record the rate the bill was taken at, not just the Wh: the Systems window and
        --power-log print netPowerW() from here rather than re-adding the terms, so the
        number the pilot reads cannot drift from the number the sim paid (#659). */
-    net_power_w_ = totalGen - constantDraw - activeDraw;
+    const double preDiscW = totalGen - constantDraw - activeDraw;
+    prop_afford_w_ = (preDiscW > 0.0) ? preDiscW : 0.0;   // what a disc may be metered against
+    net_power_w_ = preDiscW - prop_draw_w_;               // #1605's shaft watts ride the bill
     const double netWh = net_power_w_ * h / 3600.0;
     if(netWh < 0.0) { drainEC(-netWh); }
     else if(netWh > 0.0) { chargeEC(netWh); }
@@ -3706,9 +3708,10 @@ void Vehicle::power_log(double time) {
        already contains solar, so a case can weigh the variable term on its own, and
        sunlit= is the only way to tell an eclipse from a panel facing the wrong way. */
     printf("[powerlog] t=%.1fs ship=\"%s\" powered=%d gen=%.1fW solar=%.1fW sunlit=%d "
-           "const_draw=%.1fW charge=%.1fWh capacity=%.1fWh active=%.1fW net=%.1fW\n",
+           "const_draw=%.1fW charge=%.1fWh capacity=%.1fWh active=%.1fW prop=%.1fW net=%.1fW\n",
+           // prop= is applyPropellers' last record: the same BILL-not-rating split as active= (#1605).
            time, displayName().c_str(), (int)powered_, gen, solarGenW(), (int)sunlit(),
-           constDraw, charge, capacity, active, netPowerW());
+           constDraw, charge, capacity, active, prop_draw_w_, netPowerW());
     fflush(stdout);
 }
 
@@ -3793,10 +3796,12 @@ double Vehicle::producedThrust() {
        tick, so a parked hull whose lever is still at its 1.0 default reads its full burn
        here. isThrusting() (vehicle.h, #849) is the "did an engine fire" question. */
     const int as = activeStage();
-    const double v_air = glm::length(airRelativeVel(get_center_of_mass()));
+    const glm::dvec3 vrel = airRelativeVel(get_center_of_mass());   // one air reading, both uses
+    const double v_air = glm::length(vrel);
     DragAtmosphere atm; double alt = 0.0;
     const double rho = airProfileAtCom(atm, alt) ? airDensity(atm, alt) : 0.0;
     double t = 0;
+    double tprop = 0.0;   // a disc's answer, with its own throttle already inside it
     for(Part *p : parts) {
         if(!p->canThrust() || p->stage < as) { continue; }   // #1554: an off engine is not quoted
         if(p->isJet()) {
@@ -3807,7 +3812,17 @@ double Vehicle::producedThrust() {
             t += p->thrust();
         }
     }
-    return t * thruster_util * exhaust_scale;
+    /* A propeller's rating is a push in air, so it belongs in this answer as much as a jet's
+       (#1605); its throttle scales both ceilings, so its number cannot ride the multiply below.
+       Asked at the part's axis and WITHOUT the EC share: what the part WOULD do, not can pay. */
+    for(Part *p : parts) {
+        if(!p->canDrive() || p->stage < as) { continue; }
+        tprop += propeller(glm::dot(vrel, partThrustDir(p)), rho,
+                           p->def->prop_thrust * (double)thruster_util,
+                           p->def->prop_shaft_power * (double)thruster_util,
+                           p->def->prop_area).thrust;
+    }
+    return (t * thruster_util + tprop) * exhaust_scale;
 }
 
 double Vehicle::getTWR() {
@@ -3935,8 +3950,11 @@ void Vehicle::applyThrustForce(double h) {
        sign. */
     const Part *tvcRef = attitudeRef();
     const glm::dvec3 shipZ = (tvcRef != nullptr) ? partAxis(tvcRef, 2) : glm::dvec3(0.0);
+    /* A propeller's push reaches the hull the same way an engine's does -- Part::armedThrust along
+       partThrustDir (#1605) -- so this loop is not thruster-only any more. A disc has no gimbal, so
+       the TVC work below stays engine-only. */
     for(Part *p : parts) {
-        if(!p->isThruster()) { continue; }
+        if(!p->isThruster() && !p->isPropeller()) { continue; }
         if(p->def->gimbal_max > 0.0) {
             glm::dvec3 lat(0.0);
             /* #1554: tvcLat_ is ONE aim shared by every gimballed engine, so a part whose
@@ -6660,7 +6678,7 @@ void Vehicle::tq_log(double time) {
         }
     }
     for(Part *p : parts) {
-        if(p->isThruster() && p->armedThrust != 0.0f) {
+        if((p->isThruster() || p->isPropeller()) && p->armedThrust != 0.0f) {
             F += partThrustDir(p) * (double)p->armedThrust;
         }
     }
@@ -6862,6 +6880,7 @@ void Vehicle::clearThrust() {
        WHEN the burn stopped. */
     lastPropFlow = 0.0;
     lastPropThrust = 0.0;
+    prop_draw_w_ = 0.0;   // #1605: same trap, power channel -- a coast bills no disc
     /* Same per-tick intent as the armed thrust it sits next to (#400 F3): a tick
        without the keys must not keep claiming the player is on the throttle. */
     throttleKeyHeld_ = false;
@@ -8160,6 +8179,57 @@ bool Vehicle::stageIsDue() {
     return (stageStamp_.drainAll ? allFuel : dropFuel) <= kStageEmptyKg;
 }
 
+/* A PROPELLER buys its stream with shaft watts instead of a burn, so it is metered apart from
+   ApplyThrust: no mass leaves the hull, the EC pool is the tank, and powerTick bills the watts
+   THIS pass settled on -- one answer feeding push, card and bill, as #1206 made the jet do. */
+void Vehicle::applyPropellers(double step) {
+    /* Publish first, every tick, as lastPropFlow does below: a hull at zero throttle, a hull in
+       vacuum and a hull with no disc each owe the pool nothing, not the last tick's figure.
+       clearThrust zeroes the same record BEFORE the commands arm, so a coasting tick bills 0. */
+    prop_draw_w_ = 0.0;
+    if(thruster_util == 0.0f) { return; }
+    const int as = activeStage();
+    double ask = 0.0;   // [W] the throttled demand of every live disc
+    int live = 0;
+    for(Part *p : parts) {
+        if(!p->canDrive() || p->stage < as) { continue; }
+        ask += p->def->prop_shaft_power * (double)thruster_util;
+        live++;
+    }
+    if(live == 0 || ask <= 0.0) { return; }
+    /* What this tick can pay: powerTick's pre-disc surplus plus whatever the store can hand over
+       in one step, so a genset-only hull still turns the disc and a store-only one flies until
+       dry. powerTick bills exactly what this pass settles, so the pair cannot overspend. */
+    double poolWh = 0.0;
+    for(Part *p : parts) {
+        if(p->isBattery()) { poolWh += p->resources.current[(int)ResourceType::EC]; }
+    }
+    const double afford = prop_afford_w_ + (step > 0.0 ? poolWh * 3600.0 / step : 0.0);
+    const double share = (ask > afford) ? afford / ask : 1.0;
+    // Same pairing the jet pass uses (#637): the density and the sky come from one profile.
+    DragAtmosphere atm; double alt = 0.0;
+    const double rho = airProfileAtCom(atm, alt) ? airDensity(atm, alt) : 0.0;
+    const glm::dvec3 vrel = airRelativeVel(get_center_of_mass());
+    for(Part *p : parts) {
+        if(!p->canDrive() || p->stage < as) { continue; }
+        /* The disc sees the flow ALONG its axis; cross-flow is the airframe's drag, billed in the
+           aero pass, not a second push here. The throttle scales BOTH ceilings -- blades and watts
+           are one machine -- which keeps T (v+w)/2 == watts closed under it. */
+        const double v = glm::dot(vrel, partThrustDir(p));
+        const PropellerS s = propeller(v, rho, p->def->prop_thrust * (double)thruster_util,
+                                       p->def->prop_shaft_power * (double)thruster_util * share,
+                                       p->def->prop_area);
+        p->propArmedThrust = (float)s.thrust;
+        p->propArmedWatts = (float)s.watts;
+        p->propArmedAir = (float)s.air;
+        p->propArmedWake = (float)s.wake;
+        p->propArmedBound = s.bound;
+        p->armedThrust = (float)(s.thrust * (double)exhaust_scale);
+        if(s.thrust > 0.0) { m_thrust = 1.0; }
+        prop_draw_w_ += s.watts;
+    }
+}
+
 void Vehicle::ApplyThrust(double step) {
     /* #1333: publish first, every tick. A hull coasting on zero throttle, an engine
        choked by its sky or starved of fuel, and a hull with no thruster at all all leave
@@ -8167,6 +8237,10 @@ void Vehicle::ApplyThrust(double step) {
        the last tick that did produce. Same rule jetArmed* follows (part.h:253). */
     lastPropFlow = 0.0;
     lastPropThrust = 0.0;
+    /* A disc is not a burn: it spends no mass, so it never touches the two figures above. It rides
+       the same command and the same throttle, and it has to run before the zero-throttle return --
+       that return is where "spent nothing" gets published for it too (#1605). */
+    applyPropellers(step);
     if(thruster_util == 0.0f) { return; } /* zero throttle: no burn, no plume */
     double spentKg = 0.0;    // kg this tick, as FuelDraw::drawn reported it
     double armedN = 0.0;     // N armed by the parts that spent it
@@ -9375,6 +9449,14 @@ bool Vehicle::goOnRails() {
         p->jetArmedAir = 0.0f;
         p->jetArmedWake = 0.0f;
         p->jetArmedBound = 0;
+        /* #1605: the disc's ledger goes with the jet's for the same reason -- no Thrust command
+           runs on rails, so a card left open across the transition would quote a push from a sky
+           the hull is no longer in. */
+        p->propArmedThrust = 0.0f;
+        p->propArmedWatts = 0.0f;
+        p->propArmedAir = 0.0f;
+        p->propArmedWake = 0.0f;
+        p->propArmedBound = 0;
         if(p->isRcs()) { for(double &f : p->rcsFired) { f = 0.0; } }
     }
     /* #1114: the ship trio, same rails-clear as the columns. The publish window
@@ -9399,6 +9481,7 @@ bool Vehicle::goOnRails() {
        anyway through actuatorsEngaged(); this is the readout that has no gate.) */
     attDel_ = AttitudeDelivery{};
     wheelSpendWatts_ = 0.0;
+    prop_draw_w_ = 0.0;   // #1605: powerTick bills this record, and no Thrust command runs here
 
     // out of the world: the one body
     if(hullInWorld()) { RemoveBody(hull); }

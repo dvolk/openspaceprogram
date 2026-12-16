@@ -1,0 +1,25 @@
+{
+  "name": "prop_skiff",
+  "testship": true,
+  "parts": [
+    {
+      "part": "capsule_r0.5h1.5",
+      "id": "pod",
+      "stage": 1
+    },
+    {
+      "part": "battery_r1.5h0.375",
+      "id": "bat",
+      "parent": "pod",
+      "attach": "down",
+      "stage": 1
+    },
+    {
+      "part": "prop_r1h2",
+      "id": "prop",
+      "parent": "bat",
+      "attach": "down",
+      "stage": 1
+    }
+  ]
+}

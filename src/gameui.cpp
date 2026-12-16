@@ -3159,18 +3159,22 @@ void drawPartWindows(Game &g) {
             /* THE PART'S OWN SYSTEMS (#1554): which functions the player left switched on
                and the health that decides whether any of them run -- per part, and it
                rides the save, so an engine config is set once rather than every flight. */
-            if(ship->parts[part]->isThruster()) {
+            if(ship->parts[part]->isThruster() || ship->parts[part]->isPropeller()) {
+                /* A disc runs on the same switch: kFuncThrust is "this part's push is off", not
+                   "it burns fuel" (#1605). Its TVC rows stay engine-only -- nothing to vector. */
                 Part *ep = ship->parts[part];
                 ImGui::Separator();
                 bool thrust = ep->switchedOn(kFuncThrust);
                 if(ImGui::Checkbox("Thrust", &thrust)) { ep->setFunc(kFuncThrust, thrust); }
                 if(!thrust) { uiText("  off -- the rating above is what it WOULD do"); }
-                const bool gimballed = def->gimbal_max > 0.0;
-                ImGui::BeginDisabled(!gimballed || !thrust);
-                bool vec = ep->switchedOn(kFuncVector);
-                if(ImGui::Checkbox("Thrust vectoring", &vec)) { ep->setFunc(kFuncVector, vec); }
-                ImGui::EndDisabled();
-                if(!gimballed) { uiText("  no gimbal on this engine -- nothing to vector"); }
+                if(ep->isThruster()) {
+                    const bool gimballed = def->gimbal_max > 0.0;
+                    ImGui::BeginDisabled(!gimballed || !thrust);
+                    bool vec = ep->switchedOn(kFuncVector);
+                    if(ImGui::Checkbox("Thrust vectoring", &vec)) { ep->setFunc(kFuncVector, vec); }
+                    ImGui::EndDisabled();
+                    if(!gimballed) { uiText("  no gimbal on this engine -- nothing to vector"); }
+                }
             }
             /* Health is every part's, not just the engine's (#1554); #1553 is what
                writes it. Quiet at full -- a row that always reads 100/100 teaches nothing. */
@@ -3193,6 +3197,25 @@ void drawPartWindows(Game &g) {
                 }
                 uiText("Mouth: %.2fm2 authored, %.0f%% of it reaching the flow",
                        def->jet_intake_area, 100.0 * jp->jetMouthFrac);
+            }
+            /* THE DISC ANSWERING FOR ITSELF (#1605): same rule as the jet row above -- these come
+               off applyPropellers, so the card and the --power-log bill cannot hold two answers.
+               "shaft power" and "no air" are not the same emergency; the card says which one. */
+            if(def->propeller) {
+                const Part *pp = ship->parts[part];
+                if(pp->propArmedBound != 0) {
+                    uiText("Prop (last armed): %.2fkN, %.1fkg/s air, wake %.0fm/s"
+                           " -- %.1fkW at the shaft, bound by %s",
+                           pp->propArmedThrust / 1000.0, pp->propArmedAir, pp->propArmedWake,
+                           pp->propArmedWatts / 1000.0, propellerBoundName(pp->propArmedBound));
+                } else {
+                    uiText("Prop (last armed): never asked -- no shaft tick yet");
+                }
+                uiText("Disc: %.2fm2 authored, %.0fkW rated, %.0f%% of the shaft unspent",
+                       def->prop_area, def->prop_shaft_power / 1000.0,
+                       def->prop_shaft_power > 0.0
+                           ? 100.0 * (1.0 - (double)pp->propArmedWatts / def->prop_shaft_power)
+                           : 0.0);
             }
             /* #497: the AoA row belongs to EVERY surface with one; deflection and trim stay
                steering-only (a wing has no travel). TRIM (#492) is the same number on both

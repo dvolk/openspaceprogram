@@ -352,6 +352,7 @@ std::string partBehaviors(const PartDef &d) {
     }
     if(d.isThruster()) { add("thrust"); }
     if(d.isThruster() && d.jet) { add("air-breathing"); }
+    if(d.propeller) { add("propeller"); }   // pushes without being a thruster (#1605)
     if(d.rcs_thrust > 0.0) { add("RCS"); }
     if(d.torque > 0.0) { add("attitude"); }
     if(d.lift_area > 0.0 || d.body_lift > 0.0) { add("lift"); }
@@ -673,6 +674,36 @@ PartsCatalog load_parts_catalog(const char *path) {
                                          + " m/s): an air-breathing engine needs a fuel "
                                            "line, not just a nozzle");
             }
+        }
+
+        /* A PROPELLER (#1605) throws no mass, so it is not a thruster and shares no numbers
+           with one. Both directions are refused at the door: optNumber is silent about a key
+           it never sees, so a mistyped number would load as a part with no watts at all. */
+        d.propeller = optBool(pv, "propeller", d.propeller, ctx);
+        d.prop_thrust = optNumber(pv, "prop_thrust", 0.0, ctx, "N");
+        if(d.prop_thrust < 0.0) {
+            throw std::runtime_error(ctx + "\"prop_thrust\" must be >= 0 (N)");
+        }
+        d.prop_shaft_power = optNumber(pv, "prop_shaft_power", 0.0, ctx, "W");
+        if(d.prop_shaft_power < 0.0) {
+            throw std::runtime_error(ctx + "\"prop_shaft_power\" must be >= 0 (W)");
+        }
+        d.prop_area = optNumber(pv, "prop_area", 0.0, ctx, "m^2");
+        if(d.prop_area < 0.0) {
+            throw std::runtime_error(ctx + "\"prop_area\" must be >= 0 (m^2)");
+        }
+        if(d.propeller) {
+            if(d.prop_thrust <= 0.0 || d.prop_shaft_power <= 0.0 || d.prop_area <= 0.0) {
+                throw std::runtime_error(ctx + "\"propeller\" needs \"prop_thrust\", "
+                                         "\"prop_shaft_power\" and \"prop_area\", all > 0");
+            }
+            if(d.isThruster()) {
+                throw std::runtime_error(ctx + "\"propeller\" cannot also have \"propellant\"/"
+                                         "\"exhaust_velocity\": a disc moves air it keeps");
+            }
+        } else if(d.prop_thrust > 0.0 || d.prop_shaft_power > 0.0 || d.prop_area > 0.0) {
+            throw std::runtime_error(ctx + "\"prop_thrust\"/\"prop_shaft_power\"/\"prop_area\" "
+                                     "need \"propeller\": true (a rating no law would read)");
         }
 
         if(pv.contains("capacity")) {
