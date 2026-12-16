@@ -927,6 +927,14 @@ int main() {
         s.sea_level = 500.0f;
         check(terrainBandHead(s, 620.0f) == 120.0f,
               "band head: measured from the datum, not from zero");
+        /* One headroom expression, spelled once (#1610): the band's ceiling is the shared
+           head with the part's own amplitude on top. Re-split the two and this grid goes
+           red instead of the law drifting between the copies. */
+        s.micro_amplitude = 400.0f;
+        for(const float h : {-4000.0f, -31.0f, 0.0f, 9.0f, 620.0f, 3000.0f}) {
+            check(terrainMicroAmp(s, h) == std::min(s.micro_amplitude, terrainBandHead(s, h)),
+                  "band head: both near-field terms spend the same headroom at every h");
+        }
         s.has_sea = false;
         check(terrainBandHead(s, -31.0f) == FLT_MAX,
               "band head: a world with no sea has no datum to cross");

@@ -847,11 +847,18 @@ inline float terrainRoughScale(float rough, const Surface &s) {
                       s.relief_rough_cap);
 }
 
+// [m] How far the MAP alone lets ground stand above the datum. One expression on
+// purpose (#1610): both near-field terms spend this budget, and a second copy of it
+// is a law that updates in one place and drifts in the other.
+inline float mapHeadroom(const Surface &s, float map_h) {
+    return std::max(0.0f, map_h - s.sea_level);
+}
+
 // [m] Ceiling of the near-field band at a point: the land standing above the datum.
 // A Flat sea CLAMPS the field at sea_level, so an uncapped band bathtubs low land
 // (Los Angeles, 19 m on the map, filled with sea at 400 m). Sea-mode-agnostic (#1581).
 inline float terrainMicroAmp(const Surface &s, float map_h) {
-    return std::min(s.micro_amplitude, std::max(0.0f, map_h - s.sea_level));
+    return std::min(s.micro_amplitude, mapHeadroom(s, map_h));
 }
 
 /* [m] Ceiling the two near-field bands SHARE: how far the ground stands above the
@@ -859,7 +866,7 @@ inline float terrainMicroAmp(const Surface &s, float map_h) {
    ACROSS both terms (#1601, #1602): per-term caps cross, clamping the sum re-pins it. */
 inline float terrainBandHead(const Surface &s, float map_h) {
     if (!s.has_sea) { return FLT_MAX; }
-    return std::max(0.0f, map_h - s.sea_level);
+    return mapHeadroom(s, map_h);
 }
 
 // [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
@@ -921,7 +928,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
            this term, not the residual: a masked residual deletes the lowlands
            (#1578); an ungated band lifts a shelf through the sea (#1581). */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
-            float amp = std::min(terrainMicroAmp(s, map_h), head);
+            float amp = std::min(terrainMicroAmp(s, map_h), head);   // what the residual left
             if(amp > 0.0f) {   // ~70% of a wide Earth slice sits AT the datum
                 /* One constant over a world that runs 0..2700 m of 30 km roughness is
                    #1580: 250 m is a dune field on a plain and invisible on a massif. */
