@@ -1060,6 +1060,9 @@ GATEHUD_RE = rowRE(
     r" m base=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] m"
     r" dir=\[([-\d.e+]+) ([-\d.e+]+) ([-\d.e+]+)\] out=([-\d.e+]+) m near=(\d+)\s+)?"
     r"laid=(\d+)\s+drawn=([01])"
+    # #1603: the rung position of the frame that walks the ladder. Optional, because a refused
+    # row paints no frame and so has no phase to report.
+    r"(?:\s+pulse=([-\d.e+]+) rungs)?"
 )
 # [orbinfo] is the ORBITAL window's own numbers; prg/rtg are the ONLY place the CONIC's
 # prograde angle prints. apo_* print "-" for an open conic, lan/lpe for a missing node line
@@ -2838,7 +2841,7 @@ def parse_gatehud(out):
     rows = []
     for m in GATEHUD_RE.finditer(out):
         (t, site, why, funnel, end, gates, along, step, wide, tall, bx, by, bz,
-         dx, dy, dz, out_m, near, laid, drawn) = m.groups()
+         dx, dy, dz, out_m, near, laid, drawn, pulse) = m.groups()
         rows.append({
             "t": float(t), "site": site, "why": why, "funnel": funnel, "end": end,
             "gates": int(gates),
@@ -2856,6 +2859,9 @@ def parse_gatehud(out):
             # loop's, and holding them equal pins that the loop bound is the cut count.
             "laid": int(laid),
             "drawn": int(drawn),
+            # #1603: where the frame that walks the ladder was painted, in rung units
+            # (0..count+1). None on a refused row -- nothing painted has no phase.
+            "pulse": num(pulse),
         })
     return rows
 

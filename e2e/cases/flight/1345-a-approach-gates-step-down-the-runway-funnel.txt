@@ -71,3 +71,10 @@ CHECK gatehud[0]["near"] > gatehud[-1]["near"]
 # the hull's height above the deck plane; pinning that they differ keeps a future edit from
 # quietly printing one as the other.
 CHECK all(r["along"] is not None and abs(r["along"] - r["out"]) > 50.0 for r in gatehud)
+# #1603: a frame WALKS the ladder. pulse= is its rung position (0..count+1), and its rate is the
+# painter's constant -- kLadderPulseHz, 3 rungs per second -- not the hull's speed, so it reads
+# even when the pair is nearly still. Rows are 0.5 s apart, so each steps 1.5 rungs INWARD; a
+# wrap at the face jumps the other way by the span (count+1), which is what the modulo reads.
+# A missing pulse= field reddens this, and so does a frozen phase (Hz=0). The Draw itself
+# has no face beyond the placement, exactly as 1146-a says of the docking rungs.
+CHECK (lambda p: len(p) >= 16 and all(0.0 <= v <= 11.0 for v in p) and all(abs(((q - a) % 11.0) - 9.5) < 0.4 for a, q in zip(p, p[1:])))([r["pulse"] for r in gatehud if r["drawn"] == 1])

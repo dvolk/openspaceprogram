@@ -63,4 +63,9 @@ CHECK (lambda r: len(r) >= 2 and abs((float(r[0]) - float(r[1])) - 0.09) < 0.03)
 # And it stops once the dock has consumed the intent -- in the gate's own token, never a word
 # this row coined.
 CHECK (lambda r: len(r) >= 1 and all(a == "noarm" for a in r))(re.findall(r'\[dockhud\] t=\S+ drawn=0 why=(\w+)', out))
+# #1603: the travelling frame, one law with the approach gates -- pulse= in RUNG units walking
+# INWARD at kLadderPulseHz, so on rows 1 s apart it lands 3 rungs nearer, wrapping at the face.
+# The pair crawls here at 0.09 m/s, which is the whole point: the ladder reads alive when the hull
+# does not, and near= stays wherever the geometry leaves it.
+CHECK (lambda p: len(p) >= 2 and all(0.0 < v <= 11.0 for v in p) and all(abs(((q - a) % 11.0) - 8.0) < 0.4 for a, q in zip(p, p[1:])))([float(x) for x in re.findall(r'drawn=1 pulse=([-\d.]+) rungs', out)])
 FORBID error:
