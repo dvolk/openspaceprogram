@@ -925,6 +925,9 @@ lint:
 
 .PHONY: test-gen
 test-gen: lint
+# A dial has to accept its own shipped default. #1589 shipped two whose -1 sentinel
+# their own validator refused; this scan found three more. Static, so nothing boots.
+	python3 utils/audit_cli_dials.py --check
 	python3 utils/sci_phase.py
 	python3 utils/sci_dist.py --self-test
 	python3 utils/sci_dist.py --check res/systems/*.json

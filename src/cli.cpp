@@ -1635,8 +1635,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " mean (a ramp centred on its middle put +43% mean luma on a"
                    " whole shoal, where the rms read nothing). The surface height"
                    " is untouched, so physics, spawning and orbits cannot see it."
-                   " Earth authors 7000 m; 0 = no tint at all.")
-        ->check(CLI::Range(0.0, 50000.0));
+                   " Earth authors 7000 m; 0 = no tint at all, -1 = each body's"
+                   " authored depth (as shipped).")
+        ->check(CLI::Range(-1.0, 50000.0));
 
     app.add_option("--terrain-pal-lat", args.terrain_pal_lat,
                    "Debug: WEIGHT [0..1] of a body's authored surface.palette_lat"
@@ -1657,8 +1658,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " ground --surfmap-n 1024`) goes [0.1185 0.2348 0.3605] at 0.5 to"
                    " [0.1170 0.2467 0.3501] at 0 -- while the colour histogram bills it"
                    " plainly: Earth's land carries 54 colours there and 68 at 0. Colour"
-                   " only: height, physics and the biome law cannot see it.")
-        ->check(CLI::Range(0.0, 1.0));
+                   " only: height, physics and the biome law cannot see it. -1 ="
+                   " the shipped 0.5.")
+        ->check(CLI::Range(-1.0, 1.0));
 
     app.add_option("--terrain-water", args.terrain_water,
                    "Debug: GLINT [WAVE] -- override every sea body's authored"
@@ -1687,8 +1689,9 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " can read AT the datum where a real airfield stands -- Earth's"
                    " heathrow, schiphol, jfk and changi all do -- and once the"
                    " near-field bands stop crossing the datum the runway is under"
-                   " water. 0 = the map decides alone.")
-        ->check(CLI::Range(0.0, 5000.0));
+                   " water. 0 = the map decides alone, -1 = each body's authored"
+                   " surface.relief_site_floor (as shipped).")
+        ->check(CLI::Range(-1.0, 5000.0));
 
     app.add_flag("--terrain-sync", args.terrain_sync,
                  "Build terrain LOD patches inline rather than on the job "

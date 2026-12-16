@@ -1320,8 +1320,8 @@ Green moves +0.0119 in the engine and +0.0118 in the bill; blue âˆ’0.0104 and âˆ
 That is what licenses the histogram two tables above: the model is not being trusted
 for its colour counts on the strength of its colour counts.
 
-`--terrain-colour-wash W` (0..1, default 0.5) puts the same dial in the game, so the
-call is a pair of eyes with a number beside it and not a table read in a terminal:
+`--terrain-colour-wash W` (0..1, or -1 = the shipped 0.5) puts the same dial in the
+game, so the call is a pair of eyes with a number beside it and not a table read in a terminal:
 
 ```
 ./osp --startship test,res/ships/racer.json,Kerbin,pad        # or Earth, any pose

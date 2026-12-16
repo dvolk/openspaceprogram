@@ -533,6 +533,37 @@ int main() {
         assert(code != 0);
     }
 
+    // 3g3) The -1 sentinel family (#1589): these ship -1 = "as authored", and a
+    // range starting at 0 is invisible until someone types back the value --help
+    // describes. utils/audit_cli_dials.py reads the text; this drives the parser.
+    {
+        const char *argv[] = {"osp", "--terrain-dusk", "-1", "--terrain-skylight", "-1",
+                              "--terrain-residual", "-1", "--terrain-relief-site", "-1",
+                              "--terrain-sea-shelf", "-1", "--terrain-colour-wash", "-1",
+                              "--terrain-site-floor", "-1"};
+        GameArgs args;
+        bool ok = false;
+        int code = -1;
+        run(15, (char **)argv, args, ok, code);
+        assert(ok);
+        assert(args.terrain_dusk == -1.0f && args.terrain_skylight == -1.0f);
+        assert(args.terrain_residual == -1.0f && args.terrain_relief_site == -1.0f);
+        assert(args.terrain_sea_shelf == -1.0f);
+        assert(args.terrain_colour_wash == -1.0f && args.terrain_site_floor == -1.0f);
+    }
+    // Widening the floor to the sentinel must not have widened the ceiling.
+    const char *over[][2] = {{"--terrain-dusk", "1.5"}, {"--terrain-colour-wash", "1.5"},
+                             {"--terrain-site-floor", "5001"}, {"--terrain-sea-shelf", "50001"}};
+    for(auto &o : over) {
+        GameArgs args;
+        const char *argv[] = {"osp", o[0], o[1]};
+        bool ok = true;
+        int code = 0;
+        run(3, (char **)argv, args, ok, code);
+        assert(!ok);
+        assert(code != 0);
+    }
+
     // 3h) cli_given.frame_cap / cli_given.idle_fps: what a scripted run reads to
     //     know the case ASKED for a frame rate or the idle throttle. Get these
     //     wrong and a case's own --frame-cap is silently lifted (its slow frames
