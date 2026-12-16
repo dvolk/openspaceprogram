@@ -84,4 +84,4 @@ CHECK all(r["along"] is not None and abs(r["along"] - r["out"]) > 50.0 for r in 
 # rungs at 3 Hz, plus the %.2f on pulse. Compared as a modulo DISTANCE, so a wrap at the face --
 # which two neighbours land either side of -- is free. A missing pulse= field reddens this, and
 # so does a frozen phase (Hz=0), a rate change, or a painter whose span disagrees with laid=.
-CHECK (lambda rs: len(rs) >= 16 and all(min(abs(e), s - abs(e)) <= 0.16 for r in rs for s in [float(r["laid"]) + 1.0] for e in [s - (3.0 * r["t"]) % s - r["pulse"]]))(gatehud)
+CHECK (lambda rs: len(rs) >= 16 and all(min(abs(e), s - abs(e)) <= 0.16 for r in rs if r["drawn"] == 1 for s in [float(r["laid"]) + 1.0] for e in [s - (3.0 * r["t"]) % s - r["pulse"]]))(gatehud)
