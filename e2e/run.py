@@ -412,7 +412,7 @@ SURFMAP_RE = rowRE(
     # #1571: the biome census -- each named bucket's share of the picture's AREA, cos-lat weighted,
     # empty buckets left out. Refused as temp=/wind= are (a dash plus a note naming which absence);
     # census and note are one alternation, so a row carrying both cannot parse at all.
-    r"(?:(?:\s+biome=-\s+note=\"([^\"]*)\")"
+    r"(?:(?:\s+biome=-)(?:\s+note=\"([^\"]*)\")?"
     r"|(?:\s+biome=([a-z]+=[\d.]+(?:,[a-z]+=[\d.]+)*)))?"
     # #839: did THIS bake sample the ground's heights, or reuse the previous bake's grid? The
     # column prints after every tail because the tails above are positional. `-` is an absent
@@ -5482,6 +5482,23 @@ def self_test():
     dashed = parse_surfmap(good_surfmap_row.replace("sweep_ms=29.6", "sweep_ms=-"))
     if len(dashed) != 1 or dashed[0]["sweep_ms"] is not None:
         fails.append("a dashed [surfmap] sweep_ms read as %r" % (dashed,))
+    # #1571: a bare "biome=-" matched no arm of the regex, so the row vanished from the list
+    # instead of raising the mangled-row error the temp= and wind= tails get. The printer no
+    # longer emits one (#727: a dash names WHICH absence); the regex refuses it by name anyway.
+    b_biome = ('[surfmap] t=2.6s body="Earth" 512x256 map=biome level=ground albedo=- shaded=- '
+               'shade=on ocean=off sites=34 '
+               'biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0 '
+               'elev_cache=miss sweep_ms=142.5')
+    brows = parse_surfmap(b_biome)
+    if len(brows) != 1 or brows[0]["biome"].get("mountains") != 0.0:
+        fails.append("a measured [surfmap] biome row read as %r" % (brows,))
+    try:
+        gone = parse_surfmap(b_biome.replace(
+            "biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0", "biome=-"))
+        fails.append("a bare [surfmap] biome=- read as %r instead of naming itself" % (gone,))
+    except ValueError as e:
+        if "biome" not in str(e):
+            fails.append("the bare-dash refusal did not name biome: %s" % e)
     # #1449: a guarded parser that could not read a row has to say so, and say WHICH kind.
     # A row the tail guard alone refused (a column this regex has not met) and a row the
     # pattern has no arm for at all are different bugs with different fixes.

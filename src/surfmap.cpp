@@ -606,7 +606,16 @@ void surfmapCompute(Game &g) {
                 char bh_s[128];
                 if(bl.ok) {
                     biomeCensus(bhist, btot, bh_s, sizeof bh_s);
-                    printf(" biome=%s", bh_s);
+                    // A dash owes its reason like every other refused field (#727): an empty
+                    // sweep and a census that did not fit the row are different absences, and
+                    // e2e/run.py refuses a bare "biome=-" rather than losing the row.
+                    if(bh_s[0] == '-' && bh_s[1] == 0) {
+                        printf(" biome=- note=\"%s\"", (btot > 0.0)
+                                                    ? "the census did not fit the row"
+                                                    : "no ground fell in any bucket");
+                    } else {
+                        printf(" biome=%s", bh_s);
+                    }
                 } else {
                     printf(" biome=- note=\"%s\"", bl.legend.c_str());
                 }
