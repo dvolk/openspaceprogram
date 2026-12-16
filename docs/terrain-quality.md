@@ -1423,8 +1423,11 @@ after   [surfmap] t=5.7s body="Titan" 64x32 map=biome ... biome=lowlands=75.3,mi
 One bucket at 100% for a world whose ground had never been walked, against the thirds a p75/p95
 cut of a procedural body's own land should give. `biomeLayerFor` now takes the body's `ready`
 flag and refuses with `not built`, the vocabulary the banded refusal already uses, and the window
-re-bakes when the root lands; `test_surfmap` pins both halves. The latitude half of #1607 is
-still open.
+re-bakes when the root lands; `test_surfmap` pins both halves. The `before` line above was
+captured by rebuilding without the fix; the refusal sentence itself has not been seen in a live
+run, because with 667 deferred bodies the map sweep queues behind the root builds and by the time
+it runs the body has usually attached -- which is also why the lie went unnoticed for so long. It
+is the classifier that is guarded, not the timing. The latitude half of #1607 is still open.
 
 The census's own resolution is part of the reading: it prints 0.1 of area, so a bucket that is
 genuinely almost empty and a bucket that is exactly empty look alike until the print is widened.
