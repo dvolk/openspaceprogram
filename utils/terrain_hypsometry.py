@@ -28,6 +28,7 @@ import sys
 import numpy as np
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("-")]
+NOWASH = "--no-wash" in sys.argv   # what the palette would do without the engine's wash
 PATH = ARGS[0] if len(ARGS) > 0 else "res/heightmaps/earth/earth_hm.i16"
 SYS = ARGS[1] if len(ARGS) > 1 else "res/systems/solar_system.json"
 BODY = ARGS[2] if len(ARGS) > 2 else "Earth"
@@ -118,8 +119,9 @@ wt = np.cos(np.deg2rad(LAT))[s > sea]
 
 def landcolours(w_lat):
     c = ramp(stops, (land - sea) / mh)
-    b = c.sum(axis=1, keepdims=True) / 6.0              # terrainSurfaceColorH's wash
-    c = 0.5 * c + np.repeat(b, 3, axis=1)
+    if not NOWASH:   # terrainSurfaceColorH's wash, before the latitude blend
+        b = c.sum(axis=1, keepdims=True) / 6.0
+        c = 0.5 * c + np.repeat(b, 3, axis=1)
     if lats and w_lat > 0.0:
         fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / lat_alt,
                                                   0.0, 1.0)
@@ -129,7 +131,8 @@ def landcolours(w_lat):
 
 
 print("\nland COLOUR bill (area-weighted by cos lat, as the biome census is; no "
-      "height jitter -- this bills the palette's span, not its speckle):")
+      "height jitter -- this bills the palette's span, not its speckle"
+      + (", wash OFF -- what the engine does NOT paint" if NOWASH else "") + "):")
 print("   weight   colours   biggest colour   entropy   rms spread")
 
 
