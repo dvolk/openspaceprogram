@@ -242,6 +242,7 @@ struct GameArgs {
     bool dv_log = false;         // the ship's delta-v budget (spent vs delivered)
     bool mass_log = false;       // every vehicle's mass, active or not
     bool power_log = false;      // power balance (gen/draw/pool/gate)
+    bool prop_log = false;       // per-disc shaft bill + the drawn disc's angle (#1619)
     bool steer_log = false;      // attitude bill: what it may spend, asked, spent
     bool prox_log = false;       // proximity engage/release + distances
     bool fleet_log = false;      // every vehicle's pose on ONE tick, vs the active hull

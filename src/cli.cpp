@@ -1188,6 +1188,18 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "wheels drain the battery; an RTG charges it, solar panels only "
                  "in sunlight and only facing it)");
 
+    app.add_flag("--prop-log", args.prop_log,
+                 "Print one row per PROPELLER on the flown ship every 0.5s of "
+                 "wall time: what the shaft was billed (W), the thrust, air and "
+                 "wake it bought and which ceiling bound it, then omega=, "
+                 "step=, spin= and swung= -- the rate, the angle ONE painted "
+                 "frame turned the mesh, the angle it stands at, and that angle "
+                 "read back off the model matrix the draw was handed. The sim "
+                 "has no tachometer (an rpm would need a blade pitch the disc "
+                 "model does not carry), so omega= is the drawn cue, not a "
+                 "reading; and the last four count PAINTED seconds, so at warp "
+                 "they lag the t= column, which counts sim seconds");
+
     app.add_flag("--steering-log", args.steer_log,
                  "Print the ship's attitude bill to stdout every 0.5s of wall "
                  "time, paused or not -- the N m it may spend about roll/pitch/yaw "

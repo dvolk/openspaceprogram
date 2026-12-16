@@ -559,7 +559,7 @@ enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
                kGateSteer, kGateSlew, kGateAscent, kGateRec, kGateSolar,
                kGateBldg, kGateRelVel, kGateSurfMark, kGateTgtMark, kGateLeg,
                kGateDockHud, kGateGateHud, kGateFleet, kGateForce, kGateMap,
-               kGatePadShadow,
+               kGatePadShadow, kGateProp,
                kGateCount };
 
 /* A headless test hook (cli.h --atlas-dump / --map-dump): fires act() once, at/after
@@ -953,6 +953,10 @@ struct Game {
     // sky steps instead of ramping.
     double sky_fade = 0.0;
     Uint32 sky_fade_last_ms = 0;
+
+    // One frame duration per painted frame, shared by every drawn disc (#1619). Calling
+    // smoothingDt per part would hand the first one the frame and the rest a zero.
+    Uint32 prop_spin_last_ms = 0;
 
     /* #1487: red screen flash on a hard impact. The seam (tick.cpp printImpact)
        sets it to 1; tick decays it; drawImpactFlash paints it under the windows. */

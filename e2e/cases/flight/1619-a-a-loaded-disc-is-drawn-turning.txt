@@ -1,0 +1,52 @@
+# A PROPELLER HAS TO LOOK DRIVEN (#1619). The part billed 150 kW of shaft and drew a static
+# mesh, so a player could not tell a loaded disc from a parked one -- no counterpart to an
+# engine's plume. Vehicle::Draw now turns the mesh about the part's +Z at a rate low-passed
+# from the shaft's demand (drag.h propspin::), and this bed reads the turn BACK OFF THE DRAW:
+# --prop-log's omega=/step=/spin= are the last PAINTED frame's and swung= is recovered from the
+# MODEL MATRIX the draw was handed. Deleting the rotation reddens here and nowhere else:
+# --power-log's prop= is the hull's bill, and passes over a frozen mesh.
+#
+# Where the numbers came from, all measured on this tree:
+# - omega converges on 50.2655 rad/s, the 8 rev/s full-demand rate propspin:: sets; the first
+#   billed rows read ~35, so the spool lag is pinned too, not just the landing.
+# - step= (one painted frame's turn) reads 0.8378 at --time-accel 4, because under --sim-steps
+#   a frame's dt IS 1/--physics-hz. An integration off the SIM clock puts 3.35 in that column --
+#   the #1612 failure, a warped animation strobing -- so the bed runs at warp 4, not 1.
+# - 1.58 rad is the 2-blade strobe floor (half a turn, pi/2), which propspin::kMaxStepRad caps.
+# - Thrust is held 1000..5000 ms of the scripted clock = sim t 4..20 s; the coast below starts
+#   at 26 s, well past kSpoolTau (0.4 s of PAINTED time, and painted time is scripted frames).
+# Blind to: a real frame rate -- under --sim-steps there is no wall clock, so the bed pins the
+# warp rule, not the 60 fps that sets kMaxStepRad -- and to WHICH mesh turns: the fixture's disc
+# still wears the engine bell, and nothing here reads the geometry.
+NAME a-loaded-disc-is-drawn-turning
+CLAIM A painted hull with its disc commanded draws the mesh turning at the shaft's demand, and a hull that stops asking coasts it back to rest.
+KIND golden
+ARGS --time-accel 4 --sim-steps 1200 --startship propskiff,res/ships/prop_skiff.json,Kerbin,flying-cruise
+ARGS --prop-log --power-log --sim-press 1000,4000,T
+LIMIT 40
+EXPECT [proplog]
+FORBID error:
+CHECK len(proplog) >= 20
+CHECK any(r["bound"] == "-" for r in proplog)
+CHECK any(r["bound"] == "shaft power" for r in proplog)
+# The hull's own bill agrees the disc is being driven, so "commanded" is not a label.
+CHECK any(r["prop"] > 140000.0 for r in power)
+# Parked before the command is ever given.
+CHECK all(r["omega"] == 0.0 and r["step"] == 0.0 and r["spin"] == 0.0 for r in proplog if r["bound"] == "-")
+# Spooled toward the cap, never snapped to it, and never past it.
+CHECK min([r["omega"] for r in proplog if r["bound"] == "shaft power"][:3]) < 40.0
+CHECK max(r["omega"] for r in proplog) > 49.0
+CHECK all(r["omega"] <= 50.2655 + 1e-4 for r in proplog)
+# swung= comes off the matrix the draw was handed, so a painter that integrates an angle and
+# forgets to multiply it in reads 0 here. The modulo is the +/-pi seam, where the wrap and the
+# atan2 can name one swing with opposite signs.
+CHECK all(abs((r["swung"] - r["spin"] + 3.14159265358979) % 6.28318530717958 - 3.14159265358979) < 1e-3 for r in proplog)
+# One painted frame's turn: the frame's dt, never the tick's, and under the aliasing floor.
+CHECK all(abs(r["step"] - r["omega"] / 60.0) < 1e-3 for r in proplog if r["omega"] > 1.0)
+CHECK all(r["step"] < 1.58 for r in proplog)
+# THE COAST, and the trap it steps over: clearThrust() zeroes armedThrust every tick but NOT
+# the per-part propArmedWatts ledger, which is the part card's "(last armed)" record. So late
+# rows still QUOTE 150 kW while the cue falls to rest -- the cue reads armedThrust, and this is
+# what reddens if it is ever pointed back at the ledger.
+CHECK any(r["watts"] > 140000.0 and r["omega"] < 0.5 for r in proplog if r["t"] >= 26.0)
+CHECK all(r["omega"] < 0.5 for r in proplog if r["t"] >= 26.0)

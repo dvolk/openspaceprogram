@@ -651,6 +651,15 @@ POWER_RE = rowRE(
     # and sunlit= is the hull's shadow record -- the only way a case can tell "Kerbin is
     # between me and the star" from "my panels face the wrong way", which solar= alone cannot.
 )
+# --prop-log (vehicle.cpp prop_log): one row per DISC (#1619). omega=/step=/spin= come off
+# the LAST painted frame, so a bed reads what the renderer did rather than what the law
+# wanted -- the same rule as --leg-log's sleeve=. step= is the strobe check: one frame's turn.
+PROPLOG_RE = rowRE(
+    r"\[proplog\]\s+t=([\d.]+)s\s+ship=\"([^\"]*)\"\s+uid=(\d+)\s+armed=(\d)\s+"
+    r"thrust=([-\d.]+)N\s+watts=([-\d.]+)W\s+air=([-\d.]+)kg/s\s+wake=([-\d.]+)m/s\s+"
+    r"bound=(shaft power|blades|no air|-)\s+omega=([-\d.]+)\s+step=([-\d.]+)\s+spin=([-\d.]+)\s+"
+    r"swung=([-\d.]+)"
+)
 # --dv-log (vehicle.cpp dv_log): the running delta-v budget, cumulative since the ship
 # existed. dv_del integrates the force the integrator was handed, dv_rocket the Tsiolkovsky
 # cost of the propellant drained, dv_along the delivered impulse projected onto the velocity.
@@ -1146,6 +1155,7 @@ ROW_PARSERS = [
     ("gline", GLINE_RE, "out"),
     ("leglog", LEGLOG_RE, "world"), ("grndlog", GRNDLOG_RE, "world"),
     ("drainlog", DRAINLOG_RE, "world"), ("power", POWER_RE, "world"), ("dv", DV_RE, "world"),
+    ("proplog", PROPLOG_RE, "world"),
     ("mass", MASS_RE, "world"), ("fleet", FLEET_RE, "world"),
     ("maprail", MAPRAIL_RE, "world"),
     ("gear", GEAR_RE, "world"), ("spin", SPIN_RE, "world"),
@@ -2298,6 +2308,25 @@ def parse_leglog(out):
             # c/k is the damping ratio in one read: the sizing scales the two together, so a
             # heavy hull whose k is 5x authored reads c 5x too.
             "c": float(c),
+        })
+    return rows
+
+
+def parse_proplog(out):
+    rows = []
+    for m in PROPLOG_RE.finditer(out):
+        (t, ship, uid, armed, thrust, watts, air, wake, bound,
+         omega, step, spin, swung) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "uid": int(uid), "armed": int(armed),
+            "thrust": float(thrust), "watts": float(watts), "air": float(air),
+            "wake": float(wake), "bound": bound,
+            # The painter's, not the law's: 0 until a frame turns the mesh, and -1-free by
+            # construction because a disc that draws nothing simply never advances (#1619).
+            "omega": float(omega), "step": float(step), "spin": float(spin),
+            # The angle recovered from the model matrix the draw was handed. A painter that
+            # computes an angle and never multiplies it in reports 0 here and reddens the bed.
+            "swung": float(swung),
         })
     return rows
 
@@ -3942,6 +3971,7 @@ def run_case(case):
     gline = parse_scoped(out, parse_gline)
     leglog = parse_scoped(world, parse_leglog)
     grndlog = parse_scoped(world, parse_grndlog)
+    proplog = parse_scoped(world, parse_proplog)
     forcelog = parse_scoped(world, parse_forcelog)
     forcelogrow = parse_scoped(world, parse_forcelogrow)
     forcelogsilent = parse_scoped(world, parse_forcesilent)
@@ -4001,6 +4031,7 @@ def run_case(case):
         "pad": padshadow,
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "sun": sun, "gline": gline, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
+        "proplog": proplog,
         "fleet": fleet,
         "maprail": maprail,
         "gear": gear,

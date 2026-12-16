@@ -855,6 +855,13 @@ void tick(Game &g) {
             }
         }
 
+        /* --prop-log: one row per disc -- the shaft's bill and the painter's angle. */
+        if(g.ship && g.args.prop_log) {
+            if(g.logDue(kGateProp, g.logClockMs(), kStateLogMs)) {
+                g.ship->prop_log(g.time);
+            }
+        }
+
         /* --steering-log: the attitude bill. Same 0.5s state gate as --power-log
            because it answers the same kind of question ("can it, and what is it
            paying?") about the same wall-clock cadence, and the row re-derives the

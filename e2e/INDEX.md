@@ -9,10 +9,10 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 632 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 89 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **752** |
+| | **total** | **753** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -39,7 +39,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (309)
+## flight (310)
 
 | case | kind | pins |
 |---|---|---|
@@ -352,6 +352,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1605-a-a-disc-pushes-and-pays-in-a-sky-you-cannot-burn-in.txt` | invariant | On Eve, a propeller pushes the hull and pays for that push in watts: [powerlog]'s net= balances with its new prop= term, the disc spends near its rating while the burn is held, and push and bill stop together when it is not. |
 | `flight/1605-b-an-airless-disc-pushes-nothing-and-bills-nothing.txt` | invariant | Over Mun, with the burn held, the propeller arms no push and spends no watts, and the store falls no faster than life support alone. |
 | `flight/1605-c-a-disc-on-a-small-store-stops-when-the-store-is-gone.txt` | invariant | On Eve, a propeller with no generator runs the store down to 0.0 Wh and then spends nothing, on the same rows that show it spending, while the EC gate shuts with it. |
+| `flight/1619-a-a-loaded-disc-is-drawn-turning.txt` | golden | A painted hull with its disc commanded draws the mesh turning at the shaft's demand, and a hull that stops asking coasts it back to rest. |
 
 ## crew (43)
 

@@ -164,6 +164,13 @@ struct Part {
     float propArmedAir = 0.0f;     // [kg/s] of air the disc moved
     float propArmedWake = 0.0f;    // [m/s] the stream left at
     unsigned char propArmedBound = 0;   // drag.h PropellerBound; 0 = never asked
+    /* How far the drawn disc has turned (#1619). Transient like gimbal[]/controlDefl: the
+       paint pass integrates it off Game::smoothingDt, never the warped sim clock (#1612),
+       and neither the hull nor the aero sees it. */
+    double propSpin = 0.0;        // [rad] about the part's +Z, wrapped to [-pi, pi]
+    double propSpinOmega = 0.0;   // [rad/s] drawn rate, low-passed toward shaft demand
+    double propSpinStep = 0.0;    // [rad] the LAST painted frame advanced it -- the strobe check
+    double propSpinSwung = 0.0;   // [rad] the angle the DRAWN matrix really swung by
     /* Which LIFTING SYSTEM this surface belongs to (#556/#555): an index into
        Vehicle::aeroSystems, -1 = not a lifting or steering surface. Written by
        Vehicle::groupLiftingSystems at every geometry rebuild, so it follows docking,

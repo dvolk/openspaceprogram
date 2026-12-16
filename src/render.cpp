@@ -1313,10 +1313,14 @@ void paintWorld(Game &g) {
                 if(padLog && p->parent == localBody) { printPadShadow(g, *p); }
             }
         }
+        /* One frame duration, shared by every drawn disc (#1619): a turn off the SIM clock
+           strobes at warp (#1612), and a paused world has nothing to animate. */
+        const double frame_dt = (g.time_accel == 0) ? 0.0
+                              : g.smoothingDt(g.prop_spin_last_ms);
         // Ships in another frame are transformed into the render frame by
         // Vehicle::Draw. The vehicles are one list; a ship's frame is its own.
         for(auto *s : g.vehicles) {
-            s->Draw(camera, rf);
+            s->Draw(camera, rf, frame_dt);
         }
     }
 

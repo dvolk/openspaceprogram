@@ -476,6 +476,19 @@ lone hull books −0.0 at every attitude and every scale, so this brake — like
   it has been for thruster hulls since before discs. `exhaust_scale` never touches a disc — it is
   nozzle expansion, the momentum of mass that LEAVES, and a disc throws none — at any of the three
   places thrust is quoted (armed push, `producedThrust`, `availableThrust`).
+- THE DRAWN DISC (#1619) is not a law. `PropellerS` bills thrust, watts, air, wake and a bound and
+  has no tachometer: an rpm would need a blade pitch the momentum model does not carry, and
+  inventing one would be a rating nobody can check. So `drag.h propspin::` converts the shaft's
+  *bill* into the rate `Vehicle::Draw` turns the mesh by — `demandFrac` is watts over the shaft
+  rating, `rateTo` a first-order lag so closing the throttle coasts the blades instead of switching
+  them off. Two numbers are choices and are stated as choices: 8 rev/s at full demand, and the 15
+  rev/s strobe floor it stays under — a 2-blade disc repeats every half turn, so a 60 Hz frame
+  aliases anything past that into a disc that looks like it runs backwards. The unit test pins that
+  the floor IS that frame rate's Nyquist, because the e2e bed cannot see a wall clock. The angle
+  integrates on the PAINTED frame (`Game::smoothingDt`), never the sim clock: warp buys more ticks
+  per frame, and #1612 is what an animation that rides them looks like. No force, hull or save
+  reads any of it, and `--prop-log`'s `swung=` is recovered from the model matrix so the bed cannot
+  survive the rotation going missing.
 - `air_follow` (#724) is one authored knob: the air nearest the ground follows the ground's
   temperature. Kerbin authors 0.35.
 

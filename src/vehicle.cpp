@@ -3715,6 +3715,22 @@ void Vehicle::power_log(double time) {
     fflush(stdout);
 }
 
+void Vehicle::prop_log(double time) {
+    /* One row per DISC, not one per hull: a hull can carry a starved prop beside a loaded
+       one. The last four columns are the LAST PAINTED frame's against this tick's bill --
+       t= counts sim seconds, those four count painted ones, so at warp they diverge. */
+    for(Part *p : parts) {
+        if(p->def == nullptr || !p->def->propeller) { continue; }
+        printf("[proplog] t=%.1fs ship=\"%s\" uid=%d armed=%d thrust=%.0fN watts=%.1fW "
+               "air=%.2fkg/s wake=%.1fm/s bound=%s omega=%.4f step=%.4f spin=%.4f swung=%.4f\n",
+               time, displayName().c_str(), (int)p->uid, (int)p->canDrive(),
+               p->propArmedThrust, p->propArmedWatts, p->propArmedAir, p->propArmedWake,
+               propellerBoundName(p->propArmedBound), p->propSpinOmega, p->propSpinStep,
+               p->propSpin, p->propSpinSwung);
+    }
+    fflush(stdout);
+}
+
 void Vehicle::steering_log(double time) {
     /* R/P/Y in the attitude basis, from actuators.h's split so this row and the
        flight windows cannot disagree about which column is which.
@@ -7764,7 +7780,7 @@ glm::dmat4 Vehicle::renderXform(Frame *renderFrame) const {
          * glm::dmat4(frame->GetOrientRelTo(renderFrame));
 }
 
-void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
+void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt) {
     // Light direction (sun -> ship COM) in the render frame's axes. The ship's own
     // position keeps it defined inside the sun's own SOI.
     const glm::dvec3 com_root =
@@ -7804,6 +7820,32 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame) {
         partPoseRelCom(p, pp, pr);
         if(p->def != nullptr && p->def->control_area > 0.0 && p->controlDefl != 0.0) {
             pr = glm::mat3_cast(controlSurfaceVisualRot(p->controlDefl, pr)) * pr;
+        }
+        /* A disc TURNS (#1619), about the mount's +Z -- the axis it pushes along. Drawn
+           only: the collision hull and the aero keep the part's nominal pose, and the law
+           has no swirl, so which way it winds is the painter's. */
+        if(p->def != nullptr && p->def->propeller) {
+            const glm::dmat3 pose = pr;   // the mount as physics left it, before the swing
+            const double full = propspin::kFullRevPerSec * 2.0 * std::numbers::pi;
+            /* armedThrust, not propArmedWatts: the ledger is the part card's "(last armed)"
+               record and outlives a coast, while clearThrust() zeroes the thrust every tick --
+               the same read the plume path makes. A coasting hull coasts its disc. */
+            const double ask = (p->armedThrust > 0.0f)
+                             ? propspin::demandFrac(p->propArmedWatts,
+                                                    p->def->prop_shaft_power)
+                             : 0.0;
+            p->propSpinOmega = propspin::rateTo(p->propSpinOmega, full * ask, frameDt);
+            p->propSpinStep = std::min(p->propSpinOmega * frameDt, propspin::kMaxStepRad);
+            /* Wrapped to [-pi, pi] rather than a full turn: the angle stays small, and the
+               read-back below has one answer for it instead of two. */
+            p->propSpin = std::remainder(p->propSpin + p->propSpinStep,
+                                         2.0 * std::numbers::pi);
+            pr = glm::mat3_cast(glm::angleAxis(p->propSpin, pr[2])) * pr;
+            /* What the matrix the draw was handed ACTUALLY swung by, recovered from the two
+               blade axes: delete the rotation above and this reads 0 while spin keeps
+               stepping, which is #1302's sleeve rule pointed at a turning disc. */
+            p->propSpinSwung = std::atan2(glm::dot(glm::cross(pose[0], pr[0]), pr[2]),
+                                          glm::dot(pose[0], pr[0]));
         }
         /* A landing strut TELESCOPES (#1166). `travel` is measured from the strut fully
            stretched, so the stroke it has not used used to be the air under the wheel --

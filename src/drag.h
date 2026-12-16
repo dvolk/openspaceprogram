@@ -1783,6 +1783,35 @@ inline double propellerThrust(double v, double rho, double T_rated, double P_sha
     return propeller(v, rho, T_rated, P_shaft, A).thrust;
 }
 
+/* THE DRAWN DISC (#1619). PropellerS has no tachometer -- an rpm would need a blade pitch the
+   momentum model does not carry -- so this is the painter's cue that the shaft is loaded.
+   Vehicle::Draw integrates the angle from it; no force, hull or save anywhere reads it. */
+namespace propspin {
+/* Under the strobe floor on purpose: a 2-blade disc repeats every half turn, so a 60 Hz frame
+   aliases anything past 15 rev/s into a disc that looks like it runs backwards. */
+constexpr double kFullRevPerSec = 8.0;    // 48 deg of travel a frame reads as a fast turn
+constexpr double kStrobeRevPerSec = 15.0;
+constexpr double kSpoolTau = 0.4;         // [s] of blade inertia: coast to a stop, don't snap
+static_assert(kFullRevPerSec < kStrobeRevPerSec, "a drawn disc must not strobe");
+/* The most a single painted frame may turn the mesh: what the floor above allows a 60 Hz
+   frame, which is half the 2-blade pattern. frameDt is wall clock, so boot, a stall or a
+   slow machine can hand over seconds -- and past this bound the pattern aliases anyway. */
+constexpr double kMaxStepRad = kStrobeRevPerSec * 2.0 * 3.14159265358979323846 / 60.0;
+
+// watts over the shaft rating, clamped. Negated compares so a NaN reads as "no demand".
+inline double demandFrac(double watts, double shaft_rating) {
+    if(!(shaft_rating > 0.0) || !(watts > 0.0)) { return 0.0; }
+    const double d = watts / shaft_rating;
+    return (d < 1.0) ? d : 1.0;
+}
+/* First-order approach to the target rate: lands on it, and no dt overshoots -- a cue the
+   player reads as inertia must not flicker past the demand that set it. */
+inline double rateTo(double now, double target, double dt) {
+    if(!(dt > 0.0)) { return now; }
+    return now + (target - now) * (1.0 - std::exp(-dt / kSpoolTau));
+}
+}
+
 /* Deflection SIGN for a surface at `ri` (rel. to COM): torque is ri x F, so a tail and a canard
    need OPPOSITE deflections for the same torque; `targetSign` is the wheel's sign for a positive
    stick (pitch/yaw -1, roll +1). Takes the MOUNT, never the live flow (#495) -- handed liftDir

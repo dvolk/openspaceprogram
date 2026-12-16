@@ -1580,6 +1580,10 @@ public:
     /* --power-log. */
     void power_log(double time);
 
+    /* --prop-log: one row per disc on the flown hull (#1619) -- what the shaft got and
+       what the painter last turned. Same BILL-not-rating split as --power-log. */
+    void prop_log(double time);
+
     /* --steering-log: the attitude bill as numbers, not as a window. The flight
        windows print these same figures for the player; this is the channel for a
        test or a bug report, so a case does not have to read a UI row to know what
@@ -2505,7 +2509,9 @@ public:
     /* This ship's part frame -> renderFrame. Usually the identity. */
     glm::dmat4 renderXform(Frame *renderFrame) const;
 
-    void Draw(const Camera* camera, Frame *renderFrame);
+    /* frameDt: the painted frame's duration (Game::smoothingDt), which is what a
+       disc's turn is integrated on -- the sim clock is warped, a frame is not (#1619). */
+    void Draw(const Camera* camera, Frame *renderFrame, double frameDt);
 
     // Single place to control the ship. While paused every command is dropped.
     /* step = the tick's simulated duration (Game::tickSim(): one 1/--physics-hz

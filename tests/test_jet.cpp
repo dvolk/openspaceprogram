@@ -439,6 +439,71 @@ static void test_prop_air_and_speed() {
               "T (v+w)/2 = 1/4 rho A (w-v)(w+v)^2, with the shaft paying it");
 }
 
+static void test_prop_spin_cue() {
+    /* THE DRAWN DISC (#1619): propspin:: is not a law -- it converts a shaft bill into the
+       angle Vehicle::Draw turns a mesh by. e2e/flight/1619-a reads that angle back off the
+       paint and pins the warp rule; what it cannot walk is this arithmetic, so it lives here. */
+    printf("== the drawn disc: watts to an angle (#1619) ==\n");
+    const double rating = 150000.0;   // prop_r1's shaft, the shipped row
+    CHECK_TRUE(propspin::demandFrac(rating, rating) == 1.0, "full bill, full cue");
+    CHECK_REL(propspin::demandFrac(75000.0, rating), 0.5, 1e-12, "half the bill, half the cue");
+    CHECK_TRUE(propspin::demandFrac(300000.0, rating) == 1.0, "the cue clamps, it does not overspin");
+    /* A disc that is not moving air has no cue, whatever its switch says -- and each of these
+       is a different reason the flight path can hand us a zero or a poison number. */
+    CHECK_TRUE(propspin::demandFrac(0.0, rating) == 0.0, "no bill, no turn");
+    CHECK_TRUE(propspin::demandFrac(-5000.0, rating) == 0.0, "a negative bill reads as no demand");
+    CHECK_TRUE(propspin::demandFrac(rating, 0.0) == 0.0, "a disc with no shaft rating turns visibly for nothing");
+    CHECK_TRUE(propspin::demandFrac(std::nan(""), rating) == 0.0, "NaN fails closed, not spinning");
+    CHECK_TRUE(propspin::demandFrac(rating, std::nan("")) == 0.0, "and a NaN rating does too");
+
+    const double pi = 3.14159265358979323846;
+    const double full = propspin::kFullRevPerSec * 2.0 * pi;
+    /* The spool: monotone toward the target, landing on it, and NEVER past it -- a cue read
+       as blade inertia must not flicker above the demand that set it. 1/60 s steps, the frame
+       the bed runs at, and the cap holds from a standing start and from a coast. */
+    double w = 0.0, prev = 0.0;
+    bool rising = true, capped = true;
+    for(int i = 0; i < 600; i++) {
+        w = propspin::rateTo(w, full, 1.0 / 60.0);
+        rising = rising && (w >= prev);
+        capped = capped && (w <= full + 1e-12);
+        prev = w;
+    }
+    CHECK(rising, "spooling up never steps back");
+    CHECK(capped, "spooling up never overshoots the cap");
+    CHECK_REL(w, full, 1e-7, "600 frames of demand lands on the rated cue");
+    /* And the coast: closing the throttle coasts the blades down over kSpoolTau rather than
+       switching them off, which is the difference between a disc and a decal. */
+    double c = full;
+    c = propspin::rateTo(c, 0.0, 1.0 / 60.0);
+    CHECK(c > full * 0.95, "one painted frame off the throttle barely moves a disc at speed");
+    const double tau = propspin::kSpoolTau;
+    c = full;
+    for(int i = 0; i < (int)(tau * 60.0); i++) { c = propspin::rateTo(c, 0.0, 1.0 / 60.0); }
+    /* One time constant leaves 1/e -- what makes kSpoolTau a claim rather than a dial. */
+    CHECK_REL(c, full / 2.71828182845904523536, 1e-6, "kSpoolTau is the decay's time constant");
+    prev = c;
+    bool falling = true, forward = true;
+    for(int i = 0; i < 600; i++) {
+        c = propspin::rateTo(c, 0.0, 1.0 / 60.0);
+        falling = falling && (c <= prev);
+        forward = forward && (c >= 0.0);
+        prev = c;
+    }
+    CHECK(falling, "coasting down is monotone");
+    CHECK(forward, "and never reverses the drawn direction");
+    CHECK(c < 1e-6, "and it does come to rest");
+    /* A dt of zero (or less) must not move the rate at all: a paused frame is not a step. */
+    CHECK_TRUE(propspin::rateTo(full, 0.0, 0.0) == full, "a zero dt asks for no step");
+    CHECK_TRUE(propspin::rateTo(full, 0.0, -1.0) == full, "and neither does a negative one");
+    /* The 60 fps half of the strobe rule, which e2e is blind to because --sim-steps has no
+       wall clock: one painted frame at full cue must stay under a half turn of the 2-blade
+       pattern, and the floor constant is exactly that half turn. */
+    CHECK(full / 60.0 < pi / 2.0, "at 60 fps a full-demand frame does not strobe");
+    CHECK_REL(propspin::kStrobeRevPerSec * 2.0 * pi / 60.0, pi / 2.0, 1e-12,
+              "kStrobeRevPerSec is the frame rate's own Nyquist for a 2-blade disc");
+}
+
 static void test_regressions() {
     printf("== the mistakes this law replaces ==\n");
 
@@ -484,6 +549,7 @@ int main() {
     test_prop_gate_shape();
     test_prop_broken_numbers();
     test_prop_air_and_speed();
+    test_prop_spin_cue();
     test_regressions();
     printf("\n%d checks, %d red\n", g_checks, g_failures);
     if(g_failures == 0) {
