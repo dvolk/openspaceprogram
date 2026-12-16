@@ -1,5 +1,5 @@
 NAME earth-approach-gates-keep-their-vocabulary-at-145-km
-CLAIM A hull 145 km out from an Earth airfield, sitting on its 3 deg path, gets the full ten-gate ladder -- 20 km rungs, 4 x 2 km squares, the rung 13.8 % of its range, and its lit gate 2.6 half-widths away, which is the same picture (42 deg) a Kerbin hull sees at 2.6 half-widths -- so the ladder's self-similarity is in ratio, measured in flight rather than from a probe.
+CLAIM A hull 145 km out from an Earth airfield, sitting on its 3 deg path, gets the full ten-gate ladder -- 20 km rungs, 4 x 2 km squares, the rung 13.8 % of its range, and its near gate 2.6 half-widths away, which is the same picture (42 deg) a Kerbin hull sees at 2.6 half-widths -- so the ladder's self-similarity is in ratio, measured in flight rather than from a probe.
 KIND invariant
 # #1346 asked whether the approach ladder should stop growing on Earth: the far end of the ladder is the
 # BODY'S RADIUS, not a range anyone chose -- planeReaches() scales with the sphere, so the law that ends
@@ -8,8 +8,8 @@ KIND invariant
 # 9330 m not the obvious along*tan(3) = 7599 m, because the funnel's height is measured above the deck's
 # TANGENT PLANE which on a sphere stands 1650 m further above the ground at 145 km. THE DECISION and the
 # call: LEAVE IT (option 1) -- the ladder is self-similar in RATIO not angular size (hsi.h's words at the
-# rung), and the ratio holds: Kerbin (1345-a) rung 10.3 % of range / lit gate 2.64 half-widths, Earth rung
-# 13.8 % / lit gate 2.61 half-widths. Option 2 (cap the rung) is not free: a 2 km ceiling on gateStep()
+# rung), and the ratio holds: Kerbin (1345-a) rung 10.3 % of range / near gate 2.64 half-widths, Earth rung
+# 13.8 % / near gate 2.61 half-widths. Option 2 (cap the rung) is not free: a 2 km ceiling on gateStep()
 # aborts on gateLadder()'s assert(n <= kGateCount); mutation pass: rung cap, wide = step*0.05 and nearGate
 # + 1 all die, and the per-gate reach cut cannot be seen at 145 km -- that stretch is flight/1345-b's. THE
 # FAR EDGE is left to #1350 (truncation at out = 10 * step, refusal at 222.3/20.13 km); see the trim notes.
@@ -29,10 +29,10 @@ CHECK all(r["gates"] == 10 and r["laid"] == 10 and r["drawn"] == 1 for r in gate
 CHECK all(r["step"] == 20000.0 and r["wide"] == 4000.0 and r["tall"] == 2000.0 for r in gatehud if r["why"] == "measured")
 # The rung is a fraction of the hull's range, not a chosen distance: 20 km at 145.2 km out. Kerbin's 1345-a row says the same at its own scale (500 m at 4.87 km).
 CHECK all(0.13 < r["step"] / r["out"] and r["step"] / r["out"] < 0.145 for r in gatehud if r["why"] == "measured")
-# The ladder brackets the hull, and the lit gate is close enough to read: measured out 145227.7 .. 144139.3 m, i.e. 5228 -> 4139 m beyond gate 7, and the rung flips at 150 km and 130 km, so this bed sits mid-rung with 4.8 km of margin on either side of `near`.
+# The ladder brackets the hull, and the near gate is close enough to read: measured out 145227.7 .. 144139.3 m, i.e. 5228 -> 4139 m beyond gate 7, and the rung flips at 150 km and 130 km, so this bed sits mid-rung with 4.8 km of margin on either side of `near`.
 CHECK all(r["near"] == 7 for r in gatehud if r["why"] == "measured")
 CHECK all(r["near"] * r["step"] < r["out"] and r["out"] < (r["near"] + 1) * r["step"] for r in gatehud if r["why"] == "measured")
-# 1.5..3 half-widths from the lit gate (measured 2.61 -> 2.07), which is 67 deg down to 37 deg of picture. Kerbin's 1345-a hull sits at 2.64 half-widths, inside the same band: the "same instrument, same angular scale, 30x along the ground" claim --
+# 1.5..3 half-widths from the near gate (measured 2.61 -> 2.07), which is 67 deg down to 37 deg of picture. Kerbin's 1345-a hull sits at 2.64 half-widths, inside the same band: the "same instrument, same angular scale, 30x along the ground" claim --
 # and CHECK cannot call atan, so distance IN HALF-WIDTHS is what is pinned.
 CHECK all(1.5 < abs(r["out"] - r["near"] * r["step"]) / (0.5 * r["wide"]) and abs(r["out"] - r["near"] * r["step"]) / (0.5 * r["wide"]) < 3.0 for r in gatehud if r["why"] == "measured")
 FORBID error:

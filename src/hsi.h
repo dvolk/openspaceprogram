@@ -393,7 +393,8 @@ struct GateLadder {
     glm::dvec3 rv = glm::dvec3(0.0);     // up, tilted back by the funnel: the tall axis
     /* Which gate the hull is level with, 1..kGateCount, or 0 when level with none:
        inside half a step of the threshold, or beyond the cut where the rung asks for a
-       gate gateLadder() declined. The painter lights it, the rest faint (#1146). */
+       gate gateLadder() declined. It is the card's and [gatehud]'s reading, not a lit
+       square: the painter's one white frame hops (#1603). */
     int nearGate = 0;
 };
 

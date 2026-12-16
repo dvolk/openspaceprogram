@@ -1067,15 +1067,16 @@ static void drawCamGizmo(Game &g) {
    never gets a guide and every drawn pair is same-frame (no frame lift to get wrong). The
    refusals that DO draw are the geometric ones the ladder helps fix; that split is
    Vehicle::dockGuideWanted(), pinned by tests/test_dock.cpp. */
-/* #1603: a frame that WALKS the ladder, so the instrument reads live rather than as a decal.
-   Rungs per second is one constant for both ladders, because a feel tweak should be one
-   number. Phase is SIM time: a paused world freezes it, and two runs at one t paint alike. */
+/* #1603: ONE white frame, hopping the ladder rung to rung rather than marking where the hull
+   sits level -- the rungs already gauge distance, so a second distance marker was one too many.
+   Phase is SIM time: a paused world freezes it and two runs at one t paint alike. */
 static constexpr double kLadderPulseHz = 3.0;
 
-// Rung units, walking inward from just past the far rung to the face and wrapping there.
-static double ladderPulse(double time, int rungs) {
-    const double span = (double)rungs + 1.0;
-    return span - std::fmod(time * kLadderPulseHz, span);
+// 1-based rung index, walking INWARD from the far rung to the near one and wrapping there.
+// 0 = the ladder laid nothing, so there is no rung to hop.
+static int ladderPulseRung(double time, int rungs) {
+    if(rungs < 1) { return 0; }
+    return rungs - (int)std::fmod(time * kLadderPulseHz, (double)rungs);
 }
 
 static void drawDockLadder(Game &g) {
@@ -1096,7 +1097,7 @@ static void drawDockLadder(Game &g) {
        that the target still carries this port), so no extra belt here. The ladder's distance
        is FACE to FACE -- the same two faces the capture gate measures, not port-centre or COM
        (which jumped metres when a stage press dropped the port). faceout IS [dock]'s d= for
-       an on-axis pair; the highlighted rung is the one at that gap. */
+       an on-axis pair, and near= names the rung sitting at that gap; the paint marks neither. */
     const glm::dvec3 targetPos = s.b->partPos(s.target);
     const glm::dvec3 armFace = Vehicle::dockFace(
         s.arm, ship->partPos(s.arm), ship->partRot(s.arm), targetPos).face;
@@ -1106,7 +1107,7 @@ static void drawDockLadder(Game &g) {
     const glm::dvec3 org = lad.face - camera->GetRenderOrigin();
     const double faceout = glm::dot(armFace - lad.face, lad.axis);
     const int nearRung = Vehicle::dockRungAt(faceout);
-    const double pu = ladderPulse(g.time, Vehicle::kDockRungCount);
+    const int pu = ladderPulseRung(g.time, Vehicle::kDockRungCount);
     glLineWidth(2.0f);
     g.lineshader->Bind();
     const glm::dmat4 VP = glm::dmat4(camera->GetProjection()) * camera->GetView();
@@ -1125,17 +1126,9 @@ static void drawDockLadder(Game &g) {
         const glm::dvec3 c = org + lad.axis * (Vehicle::kDockRungStep * i);
         g.lineshader->setUniform_mat4(Line2U::MVP,
             VP * glm::translate(c) * glm::dmat4(glm::dmat3(lad.ru * s2, lad.rv * s2, lad.axis)));
-        g.lineshader->setUniform_vec4(Line2U::Color, (i == nearRung)
-            ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the rung you are level with
+        g.lineshader->setUniform_vec4(Line2U::Color, (i == pu)
+            ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the one white frame, whichever rung it is on
             : glm::vec4(0.25f, 0.9f, 1.0f, 0.45f));  // cyan, like the plane overlay
-        g.ladder_sq->Draw(GL_LINE_LOOP);
-    }
-    /* The travelling frame, dim so it cannot be mistaken for the rung being level with. */
-    {
-        const glm::dvec3 pc = org + lad.axis * (Vehicle::kDockRungStep * pu);
-        g.lineshader->setUniform_mat4(Line2U::MVP,
-            VP * glm::translate(pc) * glm::dmat4(glm::dmat3(lad.ru * s2, lad.rv * s2, lad.axis)));
-        g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(1.0f, 1.0f, 1.0f, 0.4f));
         g.ladder_sq->Draw(GL_LINE_LOOP);
     }
     if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
@@ -1152,7 +1145,7 @@ static void drawDockLadder(Game &g) {
            only: --no-paint prints nothing. */
         printf("[dockhud] t=%.1fs target=\"%s\" port=%s why=%s rungs=%d edge=%.2f m "
                "step=%.2f m face=[%.3f %.3f %.3f] m axis=[%.4f %.4f %.4f] "
-               "faceout=%.3f m near=%d drawn=1 pulse=%.2f rungs\n",
+               "faceout=%.3f m near=%d drawn=1 pulse=%d rungs\n",
                g.time, s.b->displayName().c_str(), s.target->def->name.c_str(),
                Vehicle::dockWhyToken(s.why),
                Vehicle::kDockRungCount, Vehicle::kDockRungEdge,
@@ -1221,7 +1214,7 @@ static void drawApproachGates(Game &g) {
     glDepthMask(GL_FALSE);   // as drawDockLadder above: test on, write off (#1349)
     const glm::dvec3 base = off + O * L.base;
     const glm::dvec3 du = O * L.ru, dv = O * L.rv, dd = O * L.dir;
-    const double pu = ladderPulse(g.time, L.count);
+    const int pu = ladderPulseRung(g.time, L.count);
     int laid = 0;
     for(int n = 1; n <= L.count; n++) {
         /* The same square the docking ladder draws, scaled to the gate rather than a rung:
@@ -1230,19 +1223,11 @@ static void drawApproachGates(Game &g) {
         const glm::dvec3 c = base + dd * (L.step * n);
         g.lineshader->setUniform_mat4(Line2U::MVP,
             VP * glm::translate(c) * glm::dmat4(glm::dmat3(du * L.wide, dv * L.tall, dd)));
-        g.lineshader->setUniform_vec4(Line2U::Color, (n == L.nearGate)
-            ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the gate you are level with
+        g.lineshader->setUniform_vec4(Line2U::Color, (n == pu)
+            ? glm::vec4(1.0f, 1.0f, 1.0f, 0.9f)      // the one white frame (#1603)
             : glm::vec4(0.45f, 0.85f, 0.55f, 0.4f)); // green, so it reads as ground equipment
         g.ladder_sq->Draw(GL_LINE_LOOP);
         laid++;
-    }
-    /* The travelling frame (#1603), same dim white as the docking ladder's. */
-    {
-        const glm::dvec3 pc = base + dd * (L.step * pu);
-        g.lineshader->setUniform_mat4(Line2U::MVP,
-            VP * glm::translate(pc) * glm::dmat4(glm::dmat3(du * L.wide, dv * L.tall, dd)));
-        g.lineshader->setUniform_vec4(Line2U::Color, glm::vec4(1.0f, 1.0f, 1.0f, 0.4f));
-        g.ladder_sq->Draw(GL_LINE_LOOP);
     }
     if(!hadBlend) { glDisable(GL_BLEND); }   // leave the world pass's state as we found it
     glDepthMask(hadDepthWrite ? GL_TRUE : GL_FALSE);
@@ -1259,7 +1244,7 @@ static void drawApproachGates(Game &g) {
         const double out = glm::dot(a.hullPos - L.base, L.dir);
         printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s end=%s gates=%d along=%s step=%.1f m "
                "wide=%.1f m tall=%.1f m base=[%.3f %.3f %.3f] m dir=[%.4f %.4f %.4f] "
-               "out=%.1f m near=%d laid=%d drawn=1 pulse=%.2f rungs\n",
+               "out=%.1f m near=%d laid=%d drawn=1 pulse=%d rungs\n",
                g.time, site ? site->display_name.c_str() : "",
                hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
                hsi::endToken(a.read),   // "chosen" on every laid row: gateLadder() refuses else (#1287)

@@ -620,7 +620,7 @@ static void test_the_approach_ladder_runs_out_of_the_presented_face() {
     CHECK_TRUE(!A.v->dockLadder(tankA, portBPos).valid, "a tank presents no mouth");
     CHECK_TRUE(!A.v->dockLadder(nullptr, portBPos).valid, "and no port presents none");
 
-    /* WHICH RUNG. The painter lights the rung at the gap between the two PRESENTED faces --
+    /* WHICH RUNG. dockRungAt() names the rung at the gap between the two PRESENTED faces --
        the same two faces #1152's gate measures -- so this asks for that gap in the painter's
        own spelling (the armed port's face, then the target's ladder toward it) and holds it
        against the gate's faceGap. B is moved off the face first because the stack above sits

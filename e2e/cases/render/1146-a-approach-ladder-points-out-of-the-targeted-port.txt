@@ -54,7 +54,7 @@ EXPECT [dockhud] t=
 # The rung constants and the gate verdict the painter was working under, on every row it drew.
 CHECK (lambda r: len(r) >= 2 and all(a[0] == "toowide" and a[1] == "10" and a[2] == "2.00" and a[3] == "2.00" for a in r))(re.findall(r'\[dockhud\] t=\S+ target="dockstation" port=docking_port_r1 why=(\w+) rungs=(\d+) edge=([-\d.]+) m step=([-\d.]+) m ', out))
 # The bore the rungs run out of is unit length, the face gap sits inside the first rung, and
-# that rung is the highlighted one.
+# near= names that rung.
 CHECK (lambda r: len(r) >= 2 and all(abs(sum(float(v) * float(v) for v in a[0].split()) - 1.0) < 1e-3 and 0.05 < float(a[1]) < 1.0 and a[2] == "1" for a in r))(re.findall(r'axis=\[([-\d. ]+)\] faceout=([-\d.]+) m near=(\d+) drawn=1', out))
 # Two rows 1 s apart, closing at the fixture's 0.09 m/s. The band is the print step of the
 # gate rather than the physics: those rows measured 0.222 -> 0.132, so 0.090. (One capture
@@ -63,16 +63,21 @@ CHECK (lambda r: len(r) >= 2 and abs((float(r[0]) - float(r[1])) - 0.09) < 0.03)
 # And it stops once the dock has consumed the intent -- in the gate's own token, never a word
 # this row coined.
 CHECK (lambda r: len(r) >= 1 and all(a == "noarm" for a in r))(re.findall(r'\[dockhud\] t=\S+ drawn=0 why=(\w+)', out))
-# #1603: the travelling frame, one law with the approach gates -- pulse= in RUNG units walking
-# INWARD at kLadderPulseHz. The pair crawls here at 0.09 m/s, which is the whole point: the
-# ladder reads alive when the hull does not, and near= stays wherever the geometry leaves it.
-#   #1609: judged per ROW, not per row PAIR. Rows land on a wall-clock gate (logDue/logClockMs)
-# while the phase is SIM time, so the step between neighbours is frame timing, not the law --
-# the old fixed 8.0 rung step was that coupling and reddens a healthy draw on a slow frame.
-# Per row: pulse == span - (3t mod span), span the row's own rungs+1 rather than a written 11.0
-# (the count itself is pinned by the first CHECK). Tolerance 0.16 rungs: t= prints at %.1f, so
-# the phase input is quantized by up to 0.05 s = 0.15 rungs at 3 Hz, plus the %.2f on pulse.
-# Compared as a modulo DISTANCE, so a wrap at the face is free. Frozen phase (Hz=0), a rate
-# change, or a span that disagrees with rungs= all redden this.
-CHECK (lambda r: len(r) >= 2 and all(min(abs(e), s - abs(e)) <= 0.16 for t, g, p in r for s in [float(g) + 1.0] for e in [s - (3.0 * float(t)) % s - float(p)]))(re.findall(r'\[dockhud\] t=([\d.]+)s.*rungs=(\d+).*drawn=1 pulse=([-\d.]+) rungs', out))
+# #1603: the ONE white frame, hopping the ladder rung to rung. pulse= is a rung INDEX walking
+# INWARD at kLadderPulseHz and wrapping at the near rung. It lands ON a rung rather than sliding
+# between them, and it took over the rung the hull sits level with used to own: the rungs already
+# gauge distance, so a distance highlight was a second gauge on the same instrument. The pair
+# crawls here at 0.09 m/s, which is the point: the ladder reads alive when the hull does not, and
+# near= stays wherever the geometry leaves it.
+#   #1609: per ROW, not per row PAIR -- rows land on a wall-clock gate (logDue/logClockMs) while
+# the phase is SIM time, so neighbour spacing is frame timing, never the law. Per row:
+# pulse == rungs - int(3t mod rungs), the span read off the row's own rungs=, not written. No
+# fudge factor: t prints at %.1f, so tau is known only to +/-0.05 s, and a row passes when pulse
+# is a value the law could have printed from some tau in that window (a 0.01 s grid). Tighter is
+# impossible through a %.1f column, since some rows sit on a hop boundary; looser (+-1 hop) would
+# pass the span off-by-one -- measured at t=0.9s, where that mutant prints pulse=9 and the window
+# allows only 8. The integer-only capture is what pins the hop: the sliding law printed 7.31 and
+# matched nothing. A frozen phase (Hz=0), a rate change, or a span disagreeing with rungs= all
+# redden this.
+CHECK (lambda r: len(r) >= 2 and all(int(p) in {int(g) - int((3.0 * (float(t) + 0.01 * u)) % int(g)) for u in range(-5, 6)} for t, g, p in r))(re.findall(r'\[dockhud\] t=([\d.]+)s.*rungs=(\d+).*drawn=1 pulse=(\d+) rungs', out))
 FORBID error:
