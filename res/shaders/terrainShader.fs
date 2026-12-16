@@ -14,7 +14,9 @@ uniform vec3 lightDirection;
 uniform vec3 camRel;       // camera relative to body centre (small numbers)
 uniform vec3 hazeColor;    // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;   // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
-uniform vec2 skyParams;    // skylight gain, twilight depth below horizon (dot units)
+uniform vec3 skyParams;    // x skylight gain, y twilight depth below horizon (dot
+                           // units), z the share of the dome's dusk glow the ground
+                           // also catches (#1589)
 uniform float detailMix;   // --terrain-texture: scales both carriers at once; 0 takes
                            // the ground texture out of the frame, so a pair can price
                            // how much of the ground read is texture rather than shape
@@ -126,6 +128,12 @@ void main()
     vec3 bounce = vec3(0.02, 0.018, 0.015) * smoothstep(-0.02, 0.15, sunAlt);
     vec3 skyTint = mix(vec3(1.0), hazeColor, 0.5);
     float twi = smoothstep(-skyParams.y, 0.3, sunAlt);
+    /* The dome stays lit to sunAlt -0.25 (atmosphereShader.fs) while this gate
+       closes at -skyParams.y, so dusk is a black plane under a bright sky (#1589).
+       (1 - twi) leaves any frame past ~13 deg sun elevation bit-for-bit unchanged. */
+    float duskGate = clamp(sunAlt * 2.0 + 0.5, 0.0, 1.0)
+                   * (1.0 - smoothstep(-0.08, 0.22, sunAlt));
+    twi += (1.0 - twi) * duskGate * skyParams.z;
     vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
 
     // Detail texture: darken-only modulation of the baked vertex colour.

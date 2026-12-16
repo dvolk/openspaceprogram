@@ -337,6 +337,9 @@ struct GameArgs {
     // Debug: the skylight gain, which the law sets from the air column. <0 = the
     // law. With the star down that gain is the ground's only light (#1498).
     float terrain_skylight = -1.0f;
+    // Debug: the share of the dome's after-sunset glow the ground catches too.
+    // -1 = the shipped share (#1589).
+    float terrain_dusk = -1.0f;
     // Debug: AMP[,OCTAVES[,PERSISTENCE]] authoring a mapped body's near-field
     // relief at load, so the band its heightmap texels cannot carry is an A/B.
     std::vector<double> terrain_micro;

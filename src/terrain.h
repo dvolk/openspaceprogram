@@ -38,6 +38,12 @@ inline float terrain_detail_mix = 1.0f;
    how much a dusk look costs. <0 = the law, 0 = no skylight at all. */
 inline float terrain_skylight_gain = -1.0f;
 
+/* kDuskGain / --terrain-dusk: the dome stays lit to sunAlt -0.25 while this gate
+   closes at -0.128, so dusk ground is exactly #000000 under a bright sky (#1589).
+   Share of the DAY skylight a dusk ground keeps; <0 = the shipped gain. */
+inline constexpr float kDuskGain = 1.5f;
+inline float terrain_dusk_gain = -1.0f;
+
 struct TerrainBody;
 class Vehicle;
 struct Body;
@@ -666,14 +672,15 @@ struct TerrainBody {
     /* Skylight (#1498): gain from the scattered fraction, twilight depth from
        tau itself (frac saturates too early to tell thick air from thin).
        Not haze-gated: fog is a view effect, this is lighting. */
-    glm::vec2 skyParams() const {
+    glm::vec3 skyParams() const {
         const AtmosphereParams &a = surface.atmosphere;
-        if(!a.physical()) { return glm::vec2(0.0f); }
+        if(!a.physical()) { return glm::vec3(0.0f); }
         const double tau = a.sea_level_density * kHazeExtinction * hazeScaleHeight();
         const float law = (float)(kSkyIrradiance * (1.0 - std::exp(-tau)));
-        return glm::vec2(terrain_skylight_gain >= 0.0f ? terrain_skylight_gain
+        return glm::vec3(terrain_skylight_gain >= 0.0f ? terrain_skylight_gain
                                                        : law,
-                         (float)(0.05 + 0.25 * std::min(tau, 1.0)));
+                         (float)(0.05 + 0.25 * std::min(tau, 1.0)),
+                         terrain_dusk_gain >= 0.0f ? terrain_dusk_gain : kDuskGain);
     }
 
     /* Opaque terrain: one walk per pass, so the skirt pass redoes the cull and
@@ -691,7 +698,7 @@ struct TerrainBody {
             glm::vec3(camera->GetPos() - glm::dvec3(transform[3])));
         shader->setUniform_vec3(TerrainU::HazeColor, surface.atmosphere.color);
         shader->setUniform_vec4(TerrainU::HazeParams, hazeParams(haze));
-        shader->setUniform_vec2(TerrainU::SkyParams, skyParams());
+        shader->setUniform_vec3(TerrainU::SkyParams, skyParams());
         shader->setUniform_vec1(TerrainU::DetailMix, terrain_detail_mix);
         // Only a Flat sea: a Mesh body already draws its own shell with these
         // effects, and layering both would double the water (#1585). Both read the

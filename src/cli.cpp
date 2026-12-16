@@ -1565,6 +1565,18 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "law, 0 = no skylight")
         ->check(CLI::Range(0.0, 1.0));
 
+    app.add_option("--terrain-dusk", args.terrain_dusk,
+                   "Debug: GAIN on the sky dome's after-sunset light that the ground"
+                   " keeps as well (#1589). The dome draws a glow down to sunAlt -0.25"
+                   " (14 deg below the horizon) while the ground's skylight gate"
+                   " closes 7 deg down, so between those the ground is exactly #000000"
+                   " under a still-bright sky -- a black plane with a hard line. GAIN"
+                   " is the share of the DAY skylight a dusk ground keeps, and it rides"
+                   " (1 - the day ramp), so a frame with the star above ~13 deg is"
+                   " bit-for-bit what it was. -1 = the shipped 1.5, 0 = the black plane"
+                   " back")
+        ->check(CLI::Range(0.0, 4.0));
+
     app.add_option("--terrain-micro", args.terrain_micro,
                    "Debug: AMP [NOCT] [PERS] -- author a MAPPED body's near-field "
                    "relief at load instead of in JSON. A heightmap is a coarse "
