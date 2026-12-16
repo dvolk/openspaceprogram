@@ -2111,6 +2111,10 @@ def build_base(verbose_air=False):
                      'coverage': 0.9, 'freq': 8.0}}, False),
         ('earthfact.html', 'Earth', 3.0,
          {'amplitude': 8000, 'sea_level': 0.0, 'sea_color': [0.0, 0.18, 0.50],
+          # The sea is a plane, so its colour is the only depth cue there is (#1584):
+          # sea_color at the datum, darkening to 55% of it at 7000 m -- the point
+          # where basins separate without pinning (0.1% of the sea at the deep end).
+          'sea_shelf_depth': 7000,
           # Authored macro relief (GEBCO 2008 merge;
           # utils/heightmaps/gen_earth_hm.py + staging/heightmaps/earth/NOTES.md).
           # Fine noise is residual only.

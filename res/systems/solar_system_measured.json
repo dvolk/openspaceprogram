@@ -237,6 +237,7 @@
           0.18,
           0.5
         ],
+        "sea_shelf_depth": 7000,
         "heightmap": "res/heightmaps/earth/earth_hm.i16",
         "detail_amplitude": 250,
         "micro_amplitude": 400,

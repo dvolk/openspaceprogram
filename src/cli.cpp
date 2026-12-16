@@ -1601,10 +1601,13 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "Debug: depth [m] at which the sea's colour ramp bottoms out"
                    " (#1584). The sea level clamp throws the bathymetry away, so"
                    " two thirds of Earth is ONE constant colour; this reads the"
-                   " map's floor back and tints only the colour, centred on the"
-                   " ramp's middle so it adds variation without brightening the"
-                   " planet. The surface height is untouched, so physics,"
-                   " spawning and orbits cannot see it. 0 = as authored (off)")
+                   " map's floor back and tints only the colour. ONE-SIDED: the"
+                   " datum keeps sea_color and it darkens to 55% of it at DEPTH_M,"
+                   " so the planet darkens rather than gaining spread at constant"
+                   " mean (a ramp centred on its middle put +43% mean luma on a"
+                   " whole shoal, where the rms read nothing). The surface height"
+                   " is untouched, so physics, spawning and orbits cannot see it."
+                   " Earth authors 7000 m; 0 = no tint at all.")
         ->check(CLI::Range(0.0, 50000.0));
 
     app.add_option("--terrain-pal-lat", args.terrain_pal_lat,
@@ -1623,8 +1626,8 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " the shipped value is 0.5 (#1623). Each colour keeps its own"
                    " brightness and loses its chroma, so no mean the rig prints shows"
                    " the cost: Earth's ground map (`--surfmap-body Earth --surfmap-map"
-                   " ground --surfmap-n 1024`) goes [0.1185 0.2610 0.4333] at 0.5 to"
-                   " [0.1170 0.2729 0.4229] at 0 -- while the colour histogram bills it"
+                   " ground --surfmap-n 1024`) goes [0.1185 0.2348 0.3605] at 0.5 to"
+                   " [0.1170 0.2467 0.3501] at 0 -- while the colour histogram bills it"
                    " plainly: Earth's land carries 54 colours there and 68 at 0. Colour"
                    " only: height, physics and the biome law cannot see it.")
         ->check(CLI::Range(0.0, 1.0));

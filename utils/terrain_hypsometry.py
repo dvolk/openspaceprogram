@@ -28,9 +28,10 @@ import sys
 import numpy as np
 
 # --check asserts the law; --wash F bills the chroma mix at F instead of the engine's
-# 0.5, and --no-wash is --wash 0 (#1623). Everything else is positional.
+# 0.5, and --no-wash is --wash 0 (#1623). --shelf D bills seaColorAt's depth ramp as
+# if the body authored sea_shelf_depth D (#1584). Rest is positional.
 CHECK = "--check" in sys.argv
-ARGS, WASH, i = [], 0.5, 1
+ARGS, WASH, SHELF, i = [], 0.5, 0.0, 1
 
 
 def wash_value(tok):
@@ -41,6 +42,16 @@ def wash_value(tok):
     if not 0.0 <= w <= 1.0:
         sys.exit(f"--wash {tok!r}: F is a share of a colour, so it lives in [0..1]")
     return w
+
+
+def depth_value(tok):
+    try:
+        d = float(tok)
+    except ValueError:
+        sys.exit(f"usage: --shelf D, with D [m], got {tok!r}")
+    if d < 0.0:
+        sys.exit(f"--shelf {tok!r}: a depth, so >= 0 (0 = the sea stays one colour)")
+    return d
 
 
 while i < len(sys.argv):
@@ -55,6 +66,14 @@ while i < len(sys.argv):
         i += 1
     elif a == "--no-wash":
         WASH = 0.0
+        i += 1
+    elif a == "--shelf":
+        if i + 1 >= len(sys.argv):
+            sys.exit("usage: --shelf D, with D [m] the depth the ramp bottoms out at")
+        SHELF = depth_value(sys.argv[i + 1])
+        i += 2
+    elif a.startswith("--shelf="):
+        SHELF = depth_value(a[8:])
         i += 1
     elif a.startswith("-"):
         i += 1
@@ -190,15 +209,25 @@ if not lats:
     print("   (no surface.palette_lat authored: every row above is the same look)")
 
 # The trust anchor (#1623): this pipeline's whole-map mean, unweighted like the
-# engine's albedo=[...]. It tracks that row as the wash moves; the offset is the
-# jitter, the bake's grid and any shelf tint, none of which this model replays.
+# engine's albedo=[...], so it tracks that row as the wash moves; the offset is
+# the jitter and the bake's grid. The sea term is seaColorAt(), shelf included.
 sea_col = np.array(sv.get("sea_color") or [0.0, 0.0, 0.0])
-sea_px = s.size - land.size
+shelf = max(SHELF, float(sv.get("sea_shelf_depth") or 0.0))
+below = s[s <= sea]
+if shelf > 0.0:
+    shade = 1.0 - 0.45 * np.clip(np.maximum(0.0, sea - below) / shelf, 0.0, 1.0)
+    sea_term = (sea_col[None, :] * shade[:, None]).mean(axis=0)
+else:
+    sea_term = sea_col
+sea_px = below.size
 mean_land = landcolours(lat_w).mean(axis=0)
-whole = (land.size * mean_land + sea_px * sea_col) / s.size
+whole = (land.size * mean_land + sea_px * sea_term) / s.size
 print(f"\nwhole-map colour mean: [{whole[0]:.4f} {whole[1]:.4f} {whole[2]:.4f}]"
-      f"   (sea {100.0 * sea_px / s.size:.1f}% at {list(sea_col)},"
-      f" land {list(np.round(mean_land, 4))})")
+      f"   (sea {100.0 * sea_px / s.size:.1f}% at "
+      f"[{sea_term[0]:.4f} {sea_term[1]:.4f} {sea_term[2]:.4f}]"
+      f" from [{sea_col[0]:.4f} {sea_col[1]:.4f} {sea_col[2]:.4f}]"
+      f" at shelf {shelf:.0f} m,"
+      f" land [{mean_land[0]:.4f} {mean_land[1]:.4f} {mean_land[2]:.4f}])")
 
 # --check: the #1599 law, gated on the two figures that move monotonically -- the ramp must
 # add colours and at least 0.3 bits of entropy. The biggest colour is printed, not gated:

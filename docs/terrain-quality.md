@@ -39,7 +39,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/terrain_look.py run --poses P.json` | whether a ground change moved the **picture**: for each pose it shoots the frame twice (base + variant) and bills % pixels changed, luma rms, max delta, ground share, horizon row and mean \|grad\| at 1/5/17 px. A pose is a *place* (`--free-cam-llh LON LAT CLEAR` above the analytic ground) steered by compass (`--free-cam-look AZ EL`), and `--terrain-texture 0` takes the ground texture out of the frame, so a pair prices texture vs shape | whether the change is **better** — that verdict is the PNG pair, not the table. Also not: motion (popping, the async builder, a moving sun), and a frame whose tree stalled, which it flags rather than scores |
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
-| `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--wash F` / `--no-wash` bills the same pipeline with the colour wash set to F (the engine paints 0.5), which is how #1623 was priced; it also prints the whole-map colour mean of whatever it is billing, sea included, so the model can be checked against `[surfmap] map=ground albedo=[...]`. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
+| `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--wash F` / `--no-wash` bills the same pipeline with the colour wash set to F (the engine paints 0.5), which is how #1623 was priced; `--shelf D` bills `seaColorAt()`'s depth ramp as if the body authored that shelf, and an authored value is picked up on its own (#1584); it also prints the whole-map colour mean of whatever it is billing, sea included, so the model can be checked against `[surfmap] map=ground albedo=[...]`. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
 | `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0`. The cursor beside it says the word for its own pixel, from the same law that painted it (#1571) | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), and a banded world refuses the whole bake with a sentence naming which absence |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
@@ -1311,9 +1311,9 @@ mix is dialed, offset only by the map's jitter and that sampling:
 
 | wash | `--surfmap-map ground` | `terrain_hypsometry.py` |
 |---|---|---|
-| 0.50 (shipped) | [0.1185 0.2610 0.4333] | [0.1167 0.2598 0.4336] |
-| 0.25 | [0.1178 0.2669 0.4281] | [0.1160 0.2657 0.4285] |
-| 0.00 | [0.1170 0.2729 0.4229] | [0.1152 0.2716 0.4233] |
+| 0.50 (shipped) | [0.1185 0.2348 0.3605] | [0.1167 0.2336 0.3608] |
+| 0.25 | [0.1178 0.2407 0.3553] | [0.1160 0.2395 0.3557] |
+| 0.00 | [0.1170 0.2467 0.3501] | [0.1152 0.2454 0.3505] |
 
 Green moves +0.0119 in the engine and +0.0118 in the bill; blue −0.0104 and −0.0103.
 That is what licenses the histogram two tables above: the model is not being trusted
@@ -1546,6 +1546,26 @@ Anything wanted at the waterline needs a scale finer than the map: wave normals,
 sun glitter, foam at the coast, or a water shader path of its own (#1585). Colour is
 baked **per vertex**, so the cue's resolution is also the patch vertex spacing — at
 200 km the tree sat at `deepest 7`.
+
+**The cue was written and unbuilt; the key is in now.** Up to `eb508831` none of
+`solar_system*.json` gave Earth a `sea_shelf_depth`, so all that measurement described
+a law the game never ran, and two thirds of Earth was one swatch. Earth's ground
+picture at 1024 px, dial rather than key:
+
+| shelf | `[surfmap] map=ground albedo=` |
+|---|---|
+| off (what shipped for a day) | [0.1185 0.2610 0.4333] |
+| 7000 (authored now) | [0.1185 0.2348 0.3605] |
+| 3500 | [0.1185 0.2185 0.3153] |
+
+Authoring 7000 takes 17% of the planet's blue, which is a look decision and not
+mine to make by default. What is mine is that it be priced exactly, so
+`terrain_hypsometry.py` now carries `seaColorAt()`'s ramp in its sea term
+(`--shelf D`, and it picks up an authored `sea_shelf_depth` by itself). The sea
+term has no jitter and reads the same map, so the agreement is not statistical:
+at 7000 the bill moves green −0.0262 and blue −0.0728, the engine moves −0.0262
+and −0.0728. The same change closes the hole where the bill would have kept
+pricing a flat `sea_color` after anyone authored a shelf.
 
 Two things this is NOT: it is not the height path (the clamp stays, so physics,
 spawning and orbits cannot see it), and it is not a fix for the sea-floor datum being
