@@ -1589,14 +1589,13 @@ inline double jetStreamPower(double T, double v, double w) {
     return T * 0.5 * (lo + ((w > lo) ? w : lo));
 }
 
-/* The wake speed the FUEL LINE affords: 1/4 rho A (w - v)(w + v)^2 = Q * pump. With
-   u = w + v that is u^3 - 2 v u^2 - 4 Q pump / (rho A) = 0, monotone above u = 2v; the
-   v = 0 root, cbrt(4 Q pump / (rho A)), is an exact upper seed, so Newton comes down
-   onto the root instead of overshooting into the u < 2v branch where the equation lies. */
-inline double jetPumpWakeSpeed(double v, double rho, double A, double pump) {
-    if(!(rho > 0.0) || !(A > 0.0) || !(pump > 0.0)) { return (v > 0.0) ? v : 0.0; }
+/* The wake speed a POWER ceiling affords: 1/4 rho A (w - v)(w + v)^2 = P, i.e. u^3 - 2 v u^2 -
+   4P/(rho A) = 0 in u = w + v, monotone above u = 2v. Seeded at the v = 0 root so Newton comes
+   down onto it rather than overshooting into the u < 2v branch, where the equation lies. */
+inline double powerWakeSpeed(double v, double rho, double A, double P) {
+    if(!(rho > 0.0) || !(A > 0.0) || !(P > 0.0)) { return (v > 0.0) ? v : 0.0; }
     const double lo = (v > 0.0) ? v : 0.0;
-    const double k = 4.0 * kJetFuelHeatPerKg * pump / (rho * A);
+    const double k = 4.0 * P / (rho * A);
     double u = 2.0 * lo + std::cbrt(k);
     for(int i = 0; i < 24; i++) {
         const double f = u * u * u - 2.0 * lo * u * u - k;
@@ -1608,6 +1607,13 @@ inline double jetPumpWakeSpeed(double v, double rho, double A, double pump) {
         u = next;
     }
     return u - lo;
+}
+
+/* The wake speed the FUEL LINE affords: the same cubic priced in watts, the burner's Q * pump.
+   Named separately because the jet's ceiling list reads in fuel, not in power (#1206). */
+inline double jetPumpWakeSpeed(double v, double rho, double A, double pump) {
+    if(!(rho > 0.0) || !(A > 0.0) || !(pump > 0.0)) { return (v > 0.0) ? v : 0.0; }
+    return powerWakeSpeed(v, rho, A, kJetFuelHeatPerKg * pump);
 }
 
 /* The wake speed the air's own CHEMISTRY affords. When the oxidizer binds, the mass flow
@@ -1720,6 +1726,54 @@ inline JetS jetEngine(double v, double rho, const DragAtmosphere &a,
 inline double jetThrust(double v, double rho, const DragAtmosphere &a,
                         double T_fan, double m_f, double v_e, double A) {
     return jetEngine(v, rho, a, T_fan, m_f, v_e, A).thrust;
+}
+
+/* A PROPELLER is the jet's stream with the fire taken out (#1605): T = 1/2 rho A (w^2 - v^2) off a
+   disc of area A, and the shaft paying the stream's kinetic-energy rate T (v+w)/2. Neither ceiling
+   asks what the air is MADE of -- a sky with no oxidizer is a hole in a jet, a runway for this. */
+enum PropBound : unsigned char {
+    kPropBoundUnasked = 0,   // no drain tick has reached this part since it spawned
+    kPropBoundNoAir,         // no air or no disc: nothing can flow through
+    kPropBoundMachine,       // the authored static thrust, gated by the air's density
+    kPropBoundShaft,         // the watts the shaft can turn
+};
+inline const char *propBoundName(int b) {
+    switch(b) {
+        case kPropBoundNoAir:   return "no air";
+        case kPropBoundMachine: return "blades";
+        case kPropBoundShaft:   return "shaft power";
+        default:                return "-";
+    }
+}
+struct PropS {
+    double thrust = 0.0;   // [N] along the mount
+    double wake = 0.0;     // [m/s] the stream leaves at; 0 when nothing flows
+    double air = 0.0;      // [kg/s] of air the disc moves
+    double watts = 0.0;    // [W] the shaft spends; 0 when nothing flows
+    unsigned char bound = kPropBoundUnasked;
+};
+/* T_rated is the static thrust the blades put up in RATED air (kAirSeaLevelDensity, the same
+   rating condition an intake gate uses); P_shaft the watts the motor can turn. The machine ceiling
+   is the same fan gate the jet uses, so a part's two numbers cannot drift apart by construction. */
+inline PropS propeller(double v, double rho, double T_rated, double P_shaft, double A) {
+    PropS s;
+    const double d = jetIntakeGate(rho);
+    if(d <= 0.0 || !(A > 0.0)) { s.bound = kPropBoundNoAir; return s; }
+    const double speed = (v < 0.0) ? 0.0 : v;
+    double w = std::sqrt(speed * speed + 2.0 * T_rated * d / (rho * A));
+    unsigned char bound = kPropBoundMachine;
+    const double shaftW = powerWakeSpeed(speed, rho, A, P_shaft);
+    if(shaftW < w) { w = shaftW; bound = kPropBoundShaft; }
+    const double T = jetStreamThrust(speed, w, rho, A);
+    s.wake = w;
+    s.air = jetAirRate(speed, w, rho, A);
+    s.thrust = (T < 0.0) ? 0.0 : T;
+    s.watts = jetStreamPower(s.thrust, speed, w);
+    s.bound = bound;
+    return s;
+}
+inline double propellerThrust(double v, double rho, double T_rated, double P_shaft, double A) {
+    return propeller(v, rho, T_rated, P_shaft, A).thrust;
 }
 
 /* Deflection SIGN for a surface at `ri` (rel. to COM): torque is ri x F, so a tail and a canard

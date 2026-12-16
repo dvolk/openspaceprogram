@@ -7,6 +7,8 @@
 // so T = 1/2 rho A (w^2 - v^2), and the wake's kinetic-energy rate is exactly
 // Q * burn. w is the smallest of four ceilings, each an authored number in its own
 // currency (#1206, and the pass that found the two-stream law's 2x energy leak):
+/* The propeller half (#1605) is the same stream with a shaft instead of a burner: it needs air
+   and watts, and never asks what the air is made of. See test_prop_at_rest / _air_and_speed. */
 //   NOZZLE   w <= v_e                          exhaust_velocity
 //   MACHINE  w <= sqrt(v^2 + 2 T_fan d / rho A)   jet_fan_thrust, gate d
 //   SKY      w <= sqrt(v^2 + Q share / 3.48)   the body's oxidizer
@@ -338,6 +340,72 @@ static void test_air_is_free() {
     CHECK_TRUE(endurance > 1800.0 && endurance < 3600.0, "a jet crosses the ocean");
 }
 
+/* The propeller (#1605): the same stream, the shaft where the burner was. Checked against the
+   closed forms momentum theory gives at rest, and against the one case the jet cannot answer --
+   an oxidizer-free sky. Numbers: a 3 m disc (A = 7 m2) rated at 1500 N static, on a 90 kW shaft. */
+static const double PA = 7.0, PT_RATED = 1500.0, P_BIG = 90000.0;
+
+static void test_prop_at_rest() {
+    printf("== a propeller on the pad: the machine, and the watts it needs ==\n");
+
+    const PropS h = propeller(0.0, RHO0, PT_RATED, P_BIG, PA);
+    CHECK_REL(h.thrust, PT_RATED, 1e-9, "the rating is what the blades put up at rest");
+    CHECK_TRUE(h.bound == kPropBoundMachine, "and the blades are what bind it, not the shaft");
+    CHECK_REL(h.wake, std::sqrt(2.0 * PT_RATED / (RHO0 * PA)), 1e-12,
+              "the induced wake speed momentum theory gives at rest");
+    CHECK_REL(h.watts, std::pow(PT_RATED, 1.5) / std::sqrt(2.0 * RHO0 * PA), 1e-9,
+              "induced power T^1.5 / sqrt(2 rho A): the classic hover bill");
+    CHECK_REL(h.air, 0.5 * RHO0 * PA * h.wake, 1e-12, "the disc swallows 1/2 rho A w of air");
+    CHECK_TRUE(h.air > 0.0, "air moves through it, and none of it is carried: no burn to bill");
+
+    /* A 90 kW shaft needs only ~14 kW here. The surplus buys nothing at rest, and that is the
+       machine ceiling doing its job: at this disc loading the blades cannot push harder. */
+    const PropS starved = propeller(0.0, RHO0, PT_RATED, 1000.0, PA);
+    CHECK_TRUE(starved.bound == kPropBoundShaft, "1 kW on the shaft is the whole story now");
+    CHECK_REL(starved.thrust, std::cbrt(2.0 * RHO0 * PA * 1.0e6), 1e-6,
+              "T = cbrt(2 rho A P^2) at rest under a power ceiling");
+    CHECK_REL(starved.watts, 1000.0, 1e-6, "and the stream costs exactly the ceiling");
+    CHECK_TRUE(starved.thrust < h.thrust, "a smaller shaft is a slower climb, not a free hover");
+
+    const PropS none = propeller(0.0, RHO0, 0.0, P_BIG, PA);
+    CHECK_TRUE(none.thrust == 0.0, "a disc with no blade rating pushes nothing at rest");
+}
+
+static void test_prop_air_and_speed() {
+    printf("== a propeller's air, its speed limit, and the sky a jet cannot eat ==\n");
+
+    /* Thin air at rest, shaft binding: T goes as rho^(1/3), not rho -- the power ceiling is what
+       answers, and a thinner stream has to leave faster to carry the same watts. */
+    const double t0 = propellerThrust(0.0, RHO0, PT_RATED, 5000.0, PA);
+    const double th = propellerThrust(0.0, 0.5 * RHO0, PT_RATED, 5000.0, PA);
+    CHECK_REL(th / t0, std::pow(0.5, 1.0 / 3.0), 1e-6, "under a power ceiling T goes as rho^1/3");
+
+    /* Denser than rated air buys nothing past the rating: the intake gate clamps at 1 exactly as
+       the jet's does, so a part's two numbers cannot drift apart by construction. */
+    const PropS rich = propeller(0.0, 2.0 * RHO0, PT_RATED, P_BIG, PA);
+    CHECK_REL(rich.thrust, PT_RATED, 1e-9, "thicker air cannot buy past the blade rating");
+
+    /* Fast, with the shaft binding: every newton costs about v joules per second, so T -> P/v.
+       5% at 200 m/s is the asymptote arriving, not a tuned constant. */
+    const PropS fast = propeller(200.0, RHO0, PT_RATED, 1000.0, PA);
+    CHECK_TRUE(fast.bound == kPropBoundShaft, "at 200 m/s a 1 kW shaft is the ceiling");
+    CHECK_REL(fast.thrust * 200.0, 1000.0, 0.05, "T v -> P: a propeller's high-speed straight line");
+
+    /* The reason the part exists. Same air, same speed, same disc: the jet's chemistry ceiling
+       closes it -- drag.h says so in the bound -- while the propeller never asks what the air is
+       MADE of. #1605 is this pair of lines. */
+    const JetS j = jetEngine(80.0, RHO0, 0.0, FAN, PUMP, V_E, A);
+    const PropS pr = propeller(80.0, RHO0, PT_RATED, P_BIG, PA);
+    CHECK_TRUE(j.thrust == 0.0, "a jet in a sky with no oxidizer is a hole in the hull");
+    CHECK_TRUE(j.bound == kJetBoundSky, "and it names the oxidizer as the reason");
+    CHECK_TRUE(pr.thrust > 0.0, "the same air pushes a propeller");
+    CHECK_TRUE(pr.watts > 0.0, "and it pays watts, not kilograms");
+
+    /* Energy closes on the same identity the jet uses: the shaft's watts ARE the wake's bill. */
+    CHECK_REL(pr.watts, flowKE(80.0, pr.wake, RHO0, PA), 1e-9,
+              "T (v+w)/2 = 1/4 rho A (w-v)(w+v)^2, with the shaft paying it");
+}
+
 static void test_regressions() {
     printf("== the mistakes this law replaces ==\n");
 
@@ -379,6 +447,8 @@ int main() {
     test_energy_identity();
     test_shipped_parts_fill_their_nozzles();
     test_air_is_free();
+    test_prop_at_rest();
+    test_prop_air_and_speed();
     test_regressions();
     printf("\n%d checks, %d red\n", g_checks, g_failures);
     if(g_failures == 0) {
