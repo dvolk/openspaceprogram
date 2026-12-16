@@ -1341,14 +1341,17 @@ static GroundBill billApron(const Surface &sf, const glm::dvec3 &dir, double mar
         const double th = (std::numbers::pi / 4.0) * (double)a;
         const glm::dvec3 away = std::cos(th) * e1 + std::sin(th) * e2;
         for(int k = 1; k <= 4; k++) {
-            const double reach = margin * 0.25 * (double)k;
+            /* Ring CENTRES, not the margin edge: terrainSiteMask answers 0 at chord >= outer
+               and a hair inside it, so a ring on the boundary can print a 1e-4 m ask and count
+               as an outcrop. 0.5 m is far above that noise, far below the 15 m floor. */
+            const double reach = margin * ((double)k - 0.5) / 4.0;
             const glm::vec3 p = glm::normalize(dir + (reach / radius) * away);
             const double mapAsl = (double)sf.heightmap->sample(p) - (double)sf.sea_level;
             b.samples++;
             if(mapAsl < b.deep) { b.deep = mapAsl; }
             const double ask = (double)sf.relief_site_floor
                              * (1.0 - (double)terrainSiteMask(p, sf, radius));
-            if(ask > std::max(mapAsl, 0.0)) { b.dry++; }   // land the law stands ABOVE the datum
+            if(ask - std::max(mapAsl, 0.0) > 0.5) { b.dry++; }
         }
     }
     return b;
@@ -3456,6 +3459,41 @@ int main(int argc, char **argv) {
             CHECK(w.strip, "the strip still points");
             CHECK(!w.wind_valid, "but the wind pair dashes");
             CHECK_NEAR(w.bearing_deg, 0.0, 1e-9, "the bearing survives its body");
+        }
+        {
+            /* #1608's ground bill has to answer the LAW, not a printed guess. A constant
+               map makes every ring hand-computable: ask 15 m over a datum of 0 and a map
+               standing at X. A core at the loader's own clamp keeps every ring inside. */
+            Surface s;
+            auto hm = std::make_shared<Heightmap>();
+            hm->w = 8;
+            hm->h = 8;
+            hm->m.assign((size_t)hm->w * hm->h, -500);   // a shelf of sea floor
+            hm->recomputeRange();
+            s.heightmap = hm;
+            s.sea_level = 0.0f;
+            s.relief_site_floor = 15.0f;
+            s.relief_site_margin = 3000.0f;
+            const double rad = 100.0e3;
+            const glm::dvec3 site(1.0, 0.0, 0.0);
+            s.relief_sites = { ReliefSite{glm::vec3(site),
+                                          kSiteCoreMarginFrac * s.relief_site_margin} };
+            const GroundBill sea = billApron(s, site, 3000.0, rad);
+            CHECK(sea.samples == 32, "bill: 8 azimuths x 4 ring radii");
+            CHECK(sea.dry == 32, "bill: a floor over sea floor dries every ring");
+            CHECK_NEAR(sea.deep, -500.0, 1e-3, "bill: deep= is the MAP, not the drawn ground");
+            hm->m.assign((size_t)hm->w * hm->h, 500);
+            const GroundBill land = billApron(s, site, 3000.0, rad);
+            CHECK(land.dry == 0, "bill: a floor the map already beats outcrops nothing");
+            CHECK_NEAR(land.deep, 500.0, 1e-3, "bill: high country reads high");
+            hm->m.assign((size_t)hm->w * hm->h, 15);
+            CHECK(billApron(s, site, 3000.0, rad).dry == 0,
+                  "bill: a map AT the floor is not an outcrop");
+            hm->m.assign((size_t)hm->w * hm->h, 14);
+            const GroundBill one = billApron(s, site, 3000.0, rad);
+            CHECK(one.dry == 32, "bill: 1 m of outcrop counts, so 0.5 m is a floor not a blindfold");
+            CHECK(nearestTexel(*hm, glm::vec3(1.0f, 0.0f, 0.0f)) == 14,
+                  "texel=: the column a direction lands on, un-interpolated");
         }
     }
 

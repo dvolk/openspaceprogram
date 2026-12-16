@@ -62,14 +62,9 @@ amplitude the runways do, is in docs/terrain-quality.md §4.
 site — strips *and* pads, since the site exemption stands on all of them — plus a summary:
 
 ```
-[survey] Earth ground: site floor 15 m above the datum over a 3000 m margin -- map=/tex=
-         heightmap, floor= the law's ask, ana= drawn, gen= ana-map, deep= lowest map in
-         the margin, dry= ring samples it outcrops, m asl
-[survey] --ground schiphol  52.2932/4.7536 strip map=0.0 tex=0 floor=15.0 ana=15.0
-         gen=15.0 deep=0.0 dry=25/32
-[survey] --authored Earth ground: 5 of 34 rows lie at or under the datum ON THE MAP; 7
-         stand where the floor outcrops most of its own apron (worst schiphol, 78% of the
-         ring); the generator stands up to 73.1 m above the map (#1608)
+[survey] res/systems/solar_system_full.json ground: site floor 15 m above the datum over a 3000 m margin -- map=/tex= heightmap, floor= the law's ask, ana= drawn, gen= ana-map, deep= lowest map in the margin, dry= ring samples it outcrops, m asl
+[survey] --ground schiphol             52.2932/   4.7536 strip map=     0.0 tex=     0 floor=   15.0 ana=   15.0 gen=   15.0 deep=     0.0 dry=32/32
+[survey] --authored Earth ground: 5 of 34 rows lie at or under the datum ON THE MAP; 7 stand where the floor outcrops most of its own apron (worst wenchang, 100% of the ring); the generator stands up to 73.1 m above the map (#1608)
 ```
 
 The columns separate three things that used to be argued about with one number:
@@ -85,17 +80,24 @@ The columns separate three things that used to be argued about with one number:
   above the datum anywhere. `gen= ana-map` is every generator term together, floor included
   (negative means the bands cut the ground down, which they do at 14 of Earth's 34 rows).
 - `dry=n/32` is the one that shows the artifact a player actually sees: 32 samples ringing
-  the site at 750/1500/2250/3000 m x 8 azimuths, counting where the floor's ask stands above
-  `max(map, datum)` — ground the law raises out of what the map calls sea. `deep=` is the
-  lowest map reading inside the margin, which says how much of that is the map's coastline.
+  the site at the CENTRES of a quartered margin (750/1500/2250/3000 m would put a ring ON
+  `relief_site_margin`, where `terrainSiteMask` answers 0 and, a hair inside it, answers a
+  float epsilon — an ask of 1e-4 m would then count as an outcrop), 8 azimuths, counting
+  where the floor's ask beats `max(map, datum)` by more than 0.5 m: ground the law raises out
+  of what the map calls sea. `deep=` is the lowest map reading inside the margin, which says
+  how much of that is the map's coastline rather than the law's shelf. The ring arithmetic,
+  the 0.5 m threshold and `tex=` are pinned by unit checks in tests/test_buildings.cpp on a
+  constant-valued 8x8 map, where every ring's answer is hand-computable.
 
-Measured on `res/systems/solar_system.json`, 2026-12-16: 7 of 34 rows outcrop more than half
-their own ring (wenchang 24/32, sriharikota 24/32, alcantara 21/32, barreira_do_inferior
-21/32, schiphol 25/32, changi 24/32, jfk 24/32), the rest 0. Zeroing the floor
-(`relief_site_floor: 0`) takes `dry` to 0/32 at every row AND reddens `make test_buildings`
-on schiphol and changi, which stand under water without it — so the shelves are the price of
-those decks standing dry, and the bill exists to put that price on a table rather than under
-a low pass.
+Measured on the shipped Earth tables, 2026-12-16 (the survey prints the first system file it
+grades; Earth's four `solar_system*` variants share a terrain signature, so one pass answers
+for all four): 7 of 34 rows outcrop over half their own ring — wenchang, schiphol,
+sriharikota, changi and jfk at 32/32, alcantara 27/32, barreira_do_inferior 26/32 — three
+more do it partly (pameungpeuk 16/32, mumbai 14/32, narita 13/32), and the other 24 read 0.
+Zeroing the floor (`relief_site_floor: 0`) takes `dry` to 0/32 at every row AND reddens
+`make test_buildings` on schiphol and changi, which stand under water without it — so the
+shelves are the price of those decks standing dry, and the bill exists to put that price on a
+table rather than under a low pass.
 
 ## Lattices and measured timings (2026-12)
 
