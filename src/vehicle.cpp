@@ -3822,7 +3822,7 @@ double Vehicle::producedThrust() {
                            p->def->prop_shaft_power * (double)thruster_util,
                            p->def->prop_area).thrust;
     }
-    return (t * thruster_util + tprop) * exhaust_scale;
+    return t * thruster_util * exhaust_scale + tprop;
 }
 
 double Vehicle::getTWR() {
@@ -8009,15 +8009,20 @@ void Vehicle::adjustThrottle(float delta) {
     if(thruster_util < 0) { thruster_util = 0; }
 }
 
-/* FULL-THROTTLE push (N): rockets rated, jets at their v=0 peak (drag.h:jetEngine).
-   LOCAL density, not sea level -- #400 sizes burns with this, so sea level overstates
-   high-altitude jets. The intake gate (#630) is absolute; the mix caps wake speed
-   rather than gating the machine, so thin/oxygen-poor air honestly lowers the ceiling. */
+/* FULL-THROTTLE push (N): rockets rated, jets at their v=0 peak (drag.h:jetEngine),
+   discs at their hover peak (drag.h:propeller). LOCAL density, not sea level (#400);
+   the intake gate (#630) is absolute, so thin air honestly lowers the ceiling. */
 static double partThrustCeiling(const Part *p, double rho, const DragAtmosphere &atm) {
     if(p->isJet()) {
         return jetThrust(0.0, rho, atm,
                          p->def->jet_fan_thrust, p->jetFuelRate(),
                          p->def->exhaust_velocity, p->def->jet_intake_area);
+    }
+    if(p->isPropeller()) {
+        /* Hover, at the shaft's full watts: the EC metering is a bill, not a thruster
+           state, and no family's ceiling asks whether its tank has fuel (#1605). */
+        return propellerThrust(0.0, rho, p->def->prop_thrust,
+                               p->def->prop_shaft_power, p->def->prop_area);
     }
     return p->thrust();
 }
@@ -8032,10 +8037,12 @@ double Vehicle::ceilingSum(const glm::dvec3 *want) {
     glm::dmat3 sRot(1.0);
     if(want != nullptr) { frameS(sPos, sRot); }
     double t = 0;
+    double disc = 0;   // [N] the discs' share, kept apart from the nozzle knob below
     for(Part *p : parts) {
-        /* canThrust (#1554): a switched-off or broken engine is not available thrust,
-           so a burn plan cannot promise accel the hull is no longer willing to make. */
-        if(!p->canThrust() || p->stage < as) { continue; }
+        /* canThrust (#1554): a switched-off or broken engine is not available thrust, so a
+           burn plan cannot promise accel the hull is no longer willing to make. canDrive
+           (#1605): a disc is not a thruster but it does push, or a prop hull plans at 0. */
+        if((!p->canThrust() && !p->canDrive()) || p->stage < as) { continue; }
         double share = 1.0;
         if(want != nullptr) {
             /* Share of the ceiling the mount can bring along `want`. Measured from the
@@ -8052,9 +8059,12 @@ double Vehicle::ceilingSum(const glm::dvec3 *want) {
             const double cone = (tvc_enabled && p->canVector()) ? p->def->gimbal_max : 0.0;
             share = std::cos(std::max(0.0, off - cone));
         }
+        if(p->isPropeller()) { disc += share * partThrustCeiling(p, rho, atm); continue; }
         t += share * partThrustCeiling(p, rho, atm);
     }
-    return t * exhaust_scale;
+    /* exhaust_scale is nozzle EXPANSION -- it scales the momentum of mass that leaves the
+       hull, so a disc that throws no mass stays out of it, as in producedThrust(). */
+    return t * exhaust_scale + disc;
 }
 
 double Vehicle::availableThrust() {
@@ -8199,7 +8209,7 @@ void Vehicle::applyPropellers(double step) {
     if(live == 0 || ask <= 0.0) { return; }
     /* What this tick can pay: powerTick's pre-disc surplus plus whatever the store can hand over
        in one step, so a genset-only hull still turns the disc and a store-only one flies until
-       dry. powerTick bills exactly what this pass settles, so the pair cannot overspend. */
+       dry. powerTick bills exactly what this pass settles; the bound is this tick's, not the run's. */
     double poolWh = 0.0;
     for(Part *p : parts) {
         if(p->isBattery()) { poolWh += p->resources.current[(int)ResourceType::EC]; }
@@ -8224,7 +8234,7 @@ void Vehicle::applyPropellers(double step) {
         p->propArmedAir = (float)s.air;
         p->propArmedWake = (float)s.wake;
         p->propArmedBound = s.bound;
-        p->armedThrust = (float)(s.thrust * (double)exhaust_scale);
+        p->armedThrust = (float)s.thrust;   // exhaust_scale is nozzle expansion; a disc throws no mass
         if(s.thrust > 0.0) { m_thrust = 1.0; }
         prop_draw_w_ += s.watts;
     }

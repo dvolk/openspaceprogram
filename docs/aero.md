@@ -470,7 +470,12 @@ lone hull books −0.0 at every attitude and every scale, so this brake — like
   and answers one `PropellerS` that feeds push, part card and bill. The bill is real:
   `Vehicle::applyPropellers` meters the ask against `powerTick`'s pre-disc surplus plus whatever
   the EC store can hand over in one step, and `powerTick` then bills exactly what that pass
-  settled, so a dry pool stops the disc instead of running it on watts nobody paid for.
+  settled, so a dry pool stops the disc instead of running it on watts nobody paid for. The bound
+  is per tick and on the disc's own share: a hull whose gensets are already short can ask the
+  store for its deficit AND the disc in the same tick, and the unpaid remainder is dropped the way
+  it has been for thruster hulls since before discs. `exhaust_scale` never touches a disc — it is
+  nozzle expansion, the momentum of mass that LEAVES, and a disc throws none — at any of the three
+  places thrust is quoted (armed push, `producedThrust`, `availableThrust`).
 - `air_follow` (#724) is one authored knob: the air nearest the ground follows the ground's
   temperature. Kerbin authors 0.35.
 

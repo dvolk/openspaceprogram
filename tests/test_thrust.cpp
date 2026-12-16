@@ -1318,6 +1318,27 @@ static void test_propeller_one_answer_two_consumers() {
     CHECK_REL(prop->armedThrust, 0.0, 0.0, "an empty pool stops the disc");
     CHECK_REL(v->propDrawWatts(), 0.0, 0.0, "and bills nothing it did not deliver");
 
+    /* THE CEILINGS QUOTE A DISC TOO (#1605). availableThrust feeds Max TWR, the VAB figure and
+       guidance's can_thrust: gated only on canThrust, a prop hull read as an unpowered hull and
+       a burn plan sized itself at zero accel. */
+    store->resources.current[(int)ResourceType::EC] = 10000.0;
+    const double rhoNow = v->airDensityAtCom();
+    const double hover = propellerThrust(0.0, rhoNow, 6000.0, 150000.0, 3.1416);
+    CHECK_TRUE(hover > 0.0, "the rig is still in a sky a disc can bite");
+    CHECK_REL(v->availableThrust(), hover, 1e-9, "a disc hull is not an unpowered hull");
+    CHECK_REL(v->availableAccel() * v->getMass(), hover, 1e-6, "and a plan sizes its burn on it");
+    /* exhaust_scale is nozzle EXPANSION, the momentum of mass that leaves the hull. A disc throws
+       none, so the knob must not buy it push at the same bill -- at any of the three spellings. */
+    v->exhaust_scale = 2.0f;
+    CHECK_REL(v->availableThrust(), hover, 1e-9, "the ceiling ignores the nozzle knob");
+    CHECK_REL(v->producedThrust(), hover, 1e-4, "so does the rating the card quotes");
+    v->clearThrust();
+    v->powerTick(h);
+    v->ApplyThrust_TESTONLY(h);
+    CHECK_REL(prop->armedThrust, hover, 1e-4, "and so does the push the physics gets");
+    CHECK_REL(v->propDrawWatts(), propeller(0.0, rhoNow, 6000.0, 150000.0, 3.1416).watts, 1e-9,
+              "for the same watts, which was the whole bargain");
+
     delete v->m_parent;
     delete v;
 }

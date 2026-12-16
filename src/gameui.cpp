@@ -2605,6 +2605,12 @@ void drawUIReadouts(Game &g) {
             uiText("Const draw: %.1f W   (life support)", constDraw);
             uiText("Active:     %.1f W   (actuators, while commanding)",
                    activeDraw);
+            /* The disc's share of the bill (#1605). Only when it is spending: a hull with
+               a disc at zero throttle owes the pool nothing, and a row that always prints
+               would read as a term powerTick missed when it did not. */
+            if(const double pw = ship->propDrawWatts(); pw != 0.0) {
+                uiText("Disc:       %.1f W   (propeller shaft)", pw);
+            }
             /* #896: TIME, not watts -- how many hours this store lasts at this balance.
                Derived from the Net row so hours and watts cannot disagree (#659). NOT the
                VAB's rest-drain estimate. A level or charging balance prints a dash; the

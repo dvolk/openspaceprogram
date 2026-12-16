@@ -22,6 +22,8 @@ CLAIM On Eve, a propeller pushes the hull and pays for that push in watts: [powe
 KIND invariant
 ARGS --timeout 6 --no-paint --power-log --dv-log --startship prop,res/ships/prop_skiff.json,Eve,flying-cruise
 ARGS --sim-press 500,4000,T
+ARGS --ui-click 2500,"Windows/Systems"
+ARGS --ui-list 3500
 EXPECT [powerlog]
 EXPECT [dv]
 FORBID error:
@@ -41,3 +43,8 @@ CHECK all(r["thrust"] == 0.0 for r in dv if r["t"] > 5.0)
 # The pool, inside the hold: that fall is the disc's, an order and a half above the 100 W of
 # air. The window ends at 4.0 s so it never straddles the release.
 CHECK (win := [r for r in power if 1.5 < r["t"] < 4.0]) and abs(win[0]["charge"] - win[-1]["charge"]) / (win[-1]["t"] - win[0]["t"]) > 30.0
+# And the pilot can SEE the term: the Systems window's Disc row (#1605) is powerTick's record,
+# so it is pinned against the [powerlog] row rather than re-added -- #659's rule that a second
+# arithmetic of the bill is what drifts. Dropped row, zeroed row or a row that re-derives all
+# redden here. Dumped mid-hold, where the sim and the panel are quoting the same settled figure.
+CHECK abs(float(re.search(r'label="Disc: +([0-9.]+) W', out).group(1)) - max(r["prop"] for r in power)) < 0.1
