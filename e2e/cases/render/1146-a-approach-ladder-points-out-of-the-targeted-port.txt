@@ -64,8 +64,15 @@ CHECK (lambda r: len(r) >= 2 and abs((float(r[0]) - float(r[1])) - 0.09) < 0.03)
 # this row coined.
 CHECK (lambda r: len(r) >= 1 and all(a == "noarm" for a in r))(re.findall(r'\[dockhud\] t=\S+ drawn=0 why=(\w+)', out))
 # #1603: the travelling frame, one law with the approach gates -- pulse= in RUNG units walking
-# INWARD at kLadderPulseHz, so on rows 1 s apart it lands 3 rungs nearer, wrapping at the face.
-# The pair crawls here at 0.09 m/s, which is the whole point: the ladder reads alive when the hull
-# does not, and near= stays wherever the geometry leaves it.
-CHECK (lambda p: len(p) >= 2 and all(0.0 < v <= 11.0 for v in p) and all(abs(((q - a) % 11.0) - 8.0) < 0.4 for a, q in zip(p, p[1:])))([float(x) for x in re.findall(r'drawn=1 pulse=([-\d.]+) rungs', out)])
+# INWARD at kLadderPulseHz. The pair crawls here at 0.09 m/s, which is the whole point: the
+# ladder reads alive when the hull does not, and near= stays wherever the geometry leaves it.
+#   #1609: judged per ROW, not per row PAIR. Rows land on a wall-clock gate (logDue/logClockMs)
+# while the phase is SIM time, so the step between neighbours is frame timing, not the law --
+# the old fixed 8.0 rung step was that coupling and reddens a healthy draw on a slow frame.
+# Per row: pulse == span - (3t mod span), span the row's own rungs+1 rather than a written 11.0
+# (the count itself is pinned by the first CHECK). Tolerance 0.16 rungs: t= prints at %.1f, so
+# the phase input is quantized by up to 0.05 s = 0.15 rungs at 3 Hz, plus the %.2f on pulse.
+# Compared as a modulo DISTANCE, so a wrap at the face is free. Frozen phase (Hz=0), a rate
+# change, or a span that disagrees with rungs= all redden this.
+CHECK (lambda r: len(r) >= 2 and all(min(abs(e), s - abs(e)) <= 0.16 for t, g, p in r for s in [float(g) + 1.0] for e in [s - (3.0 * float(t)) % s - float(p)]))(re.findall(r'\[dockhud\] t=([\d.]+)s.*rungs=(\d+).*drawn=1 pulse=([-\d.]+) rungs', out))
 FORBID error:

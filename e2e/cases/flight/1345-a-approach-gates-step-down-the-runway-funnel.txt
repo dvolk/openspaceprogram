@@ -73,8 +73,15 @@ CHECK gatehud[0]["near"] > gatehud[-1]["near"]
 CHECK all(r["along"] is not None and abs(r["along"] - r["out"]) > 50.0 for r in gatehud)
 # #1603: a frame WALKS the ladder. pulse= is its rung position (0..count+1), and its rate is the
 # painter's constant -- kLadderPulseHz, 3 rungs per second -- not the hull's speed, so it reads
-# even when the pair is nearly still. Rows are 0.5 s apart, so each steps 1.5 rungs INWARD; a
-# wrap at the face jumps the other way by the span (count+1), which is what the modulo reads.
-# A missing pulse= field reddens this, and so does a frozen phase (Hz=0). The Draw itself
-# has no face beyond the placement, exactly as 1146-a says of the docking rungs.
-CHECK (lambda p: len(p) >= 16 and all(0.0 <= v <= 11.0 for v in p) and all(abs(((q - a) % 11.0) - 9.5) < 0.4 for a, q in zip(p, p[1:])))([r["pulse"] for r in gatehud if r["drawn"] == 1])
+# even when the pair is nearly still. The Draw itself has no face beyond the placement, exactly
+# as 1146-a says of the docking rungs.
+#   #1609: each row answers for ITSELF, not against its neighbour. Rows land on a wall-clock
+# gate (logDue/logClockMs) while the phase is SIM time, so their spacing is frame timing and was
+# never part of this law -- the old fixed 9.5 rung step was that coupling, and it reddens a
+# healthy draw on a slow frame. Per row: pulse == span - (3t mod span), span being the row's own
+# laid+1 rather than a written 11.0 (laid= is ten here; where the funnel cuts short, it is not).
+# Tolerance 0.16 rungs: t= prints at %.1f, so the phase input is quantized by up to 0.05 s = 0.15
+# rungs at 3 Hz, plus the %.2f on pulse. Compared as a modulo DISTANCE, so a wrap at the face --
+# which two neighbours land either side of -- is free. A missing pulse= field reddens this, and
+# so does a frozen phase (Hz=0), a rate change, or a painter whose span disagrees with laid=.
+CHECK (lambda rs: len(rs) >= 16 and all(min(abs(e), s - abs(e)) <= 0.16 for r in rs for s in [float(r["laid"]) + 1.0] for e in [s - (3.0 * r["t"]) % s - r["pulse"]]))(gatehud)
