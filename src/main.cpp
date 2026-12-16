@@ -1699,8 +1699,8 @@ int main(int argc, char **argv)
     if(args.no_paint) {
         // Say it in the log: a run that draws nothing looks like a run that
         // drew black.
-        printf("paint: off (--no-paint: no 3D pass; a screenshot frame "
-               "paints anyway)\n");
+        printf("paint: off (--no-paint: no 3D pass; a screenshot or a --look-hist "
+               "frame paints anyway)\n");
     }
     printf("logic tick: %.0f Hz (%.1f ms)\n",
            args.physics_hz, 1000.0 / args.physics_hz);
@@ -1942,6 +1942,7 @@ int main(int argc, char **argv)
     std::sort(look_frames.begin(), look_frames.end());
     look_frames.erase(std::unique(look_frames.begin(), look_frames.end()),
                       look_frames.end());
+    std::vector<unsigned char> look_px;   // scratch: one read per sample, not one alloc
 
     unsigned long long loop_frame = 0;
     while (running == true) {
@@ -2180,15 +2181,13 @@ int main(int argc, char **argv)
                 // Always covers the window: the effect chain, or a copy of the
                 // scene when no effect is on.
                 postfx->Composite(display.sceneTexture());
-                pf_comp = std::chrono::steady_clock::now();
-                /* --look-hist (#1506): here, not at the screenshot site, because
-                   imgui has not drawn yet -- the witness is of the world, not of
-                   the windows standing in it. */
+                /* --look-hist (#1506): here, not at the screenshot site, because imgui
+                   has not drawn yet -- the witness is of the world, not of the windows
+                   standing in it. Stamped after: an 8 MB read is not imgui's cost. */
                 if(look_due) {
-                    std::vector<unsigned char> px;
                     int lw = 0, lh = 0;
-                    if(display.ReadFrameBGRA(px, lw, lh)) {
-                        const LookBands lb = lookBands(px.data(), lw, lh);
+                    if(display.ReadFrameBGRA(look_px, lw, lh)) {
+                        const LookBands lb = lookBands(look_px.data(), lw, lh);
                         std::printf("[lookhist] t=%.1fs %dx%d sky=%.2f ground=%.2f"
                                     " sd=%.2f above0=%.1f%%\n",
                                     game.time, lw, lh, lb.sky, lb.ground, lb.sd,
@@ -2198,6 +2197,7 @@ int main(int argc, char **argv)
                     }
                     look_frames.erase(look_frames.begin());
                 }
+                pf_comp = std::chrono::steady_clock::now();
             } else {
                 // No 3D pass: hold the sub-phase marks together so --perf's
                 // split reads 0 rather than a stale interval.
@@ -2343,6 +2343,15 @@ int main(int argc, char **argv)
                 SDL_Delay(iter_cap_ms - used_ms);
             }
         }
+    }
+
+    /* --look-hist (#1506): a frame the run never reached is missing data, not a law
+       that passed. Same shape as the NOTE this file already makes for scripted input
+       events that never fired. */
+    if(!look_frames.empty()) {
+        printf("NOTE --look-hist never reached");
+        for(const long long f : look_frames) { printf(" %lld", f); }
+        printf(": the run stopped at frame %llu.\n", loop_frame);
     }
 
     /* --record (#662): the trace closes with the run. One file per RUN, not per

@@ -23,12 +23,13 @@ CLAIM At a high star the same witness lands on the daylight law, so the dusk fil
 KIND golden
 ARGS --system res/systems/solar_system.json
 ARGS --startship racer,res/ships/racer.json,Earth,pad --free-cam-llh 70.4 44.0993 30 --free-cam-look 90 -2
-ARGS --start-time 118800 --time-accel 0 --sim-steps 150 --terrain-sync --sun-place 70.4 44.0993 --look-hist 120
+ARGS --start-time 118800 --time-accel 0 --sim-steps 150 --terrain-sync --sun-place 70.4 44.0993 --look-hist 60,120
 EXPECT [lookhist]
 EXPECT [sun]
 FORBID error:
 FORBID readback failed
-CHECK len(look) == 1
+CHECK len(look) == 2
+CHECK look[0]["sky"] == look[1]["sky"] and look[0]["ground"] == look[1]["ground"]
 CHECK last(sun)["elev"] > 15.0
 CHECK last(look)["above0"] >= 99.0
 CHECK last(look)["ground"] >= 25.0

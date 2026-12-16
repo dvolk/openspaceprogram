@@ -17,13 +17,21 @@ struct LookBands {
     double above_black = 0.0;  // % of the band not sitting on #000000
 };
 
-/* bgra is a glReadPixels buffer, so row 0 is the BOTTOM of the frame and the sky is
-   the last rows. Luma is BT.601 rounded to 8 bits, which is what the appearance rig
-   weighs when it opens the same frame as a PNG. */
+/* One pixel's luma, in the 8 bits a PNG of the same frame would carry. PIL rounds a
+   true half down where std::round rounds up (~0.05% of colours, never the zero line),
+   which is the only way the two disagree. */
+inline double luma8(const unsigned char *px) {
+    return std::round(0.299 * px[2] + 0.587 * px[1] + 0.114 * px[0]);
+}
+
+/* bgra is a glReadPixels buffer, so row 0 is the BOTTOM of the frame and the sky is the
+   last rows. utils/terrain_look.py's band_luma weighs the same two bands off a PNG of the
+   same pose: if one moves, the other moves with it, or the rig and the bed disagree. */
 inline LookBands lookBands(const unsigned char *bgra, int w, int h,
                            double frac = kLookBandFrac) {
     assert(w > 0 && h > 0 && frac > 0.0 && frac <= 0.5);
     const int n = int(h * frac);
+    assert(n > 0);
     const double gn = double(w) * n;
     LookBands b;
     double ssum = 0.0, gsum = 0.0, gsq = 0.0;
@@ -32,9 +40,7 @@ inline LookBands lookBands(const unsigned char *bgra, int w, int h,
     for(int j = 0; j < n; ++j) {   // bottom band
         const unsigned char *row = bgra + size_t(w) * j * 4;
         for(int i = 0; i < w; ++i) {
-            const double y = std::round(0.299 * row[i * 4 + 2]
-                                      + 0.587 * row[i * 4 + 1]
-                                      + 0.114 * row[i * 4 + 0]);
+            const double y = luma8(row + i * 4);
             gsum += y;
             gsq += y * y;
             if(y > 0.0) { ++above; }
@@ -43,9 +49,7 @@ inline LookBands lookBands(const unsigned char *bgra, int w, int h,
     for(int j = h - n; j < h; ++j) {   // top band
         const unsigned char *row = bgra + size_t(w) * j * 4;
         for(int i = 0; i < w; ++i) {
-            ssum += std::round(0.299 * row[i * 4 + 2]
-                             + 0.587 * row[i * 4 + 1]
-                             + 0.114 * row[i * 4 + 0]);
+            ssum += luma8(row + i * 4);
         }
     }
 

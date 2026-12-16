@@ -656,6 +656,10 @@ bool Renderer::ReadFrameBGRA(std::vector<unsigned char> &out, int &w, int &h)
     if(w <= 0 || h <= 0) { return false; }
     out.resize(size_t(w) * h * 4);
     glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, out.data());
-    check_gl_error();
-    return true;
+    /* The read's own verdict, asked directly: an incomplete window (a minimised X11
+       surface) leaves the zeros resize put there, and "all black" is the exact
+       signature of the bug this witness exists to watch (#1589). */
+    const GLenum err = glGetError();
+    while(glGetError() != GL_NO_ERROR) {}
+    return err == GL_NO_ERROR;
 }

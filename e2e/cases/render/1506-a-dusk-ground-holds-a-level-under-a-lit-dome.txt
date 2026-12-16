@@ -14,7 +14,8 @@
 #     55.01 because it is a different program, which is the exact seam #1589 was.
 # TOLERANCE: ground 1.5 splits the shipped 3.00 from dusk-off 0.91; above0 99 splits 100 from
 # 90.4; ratio 0.03/0.15 brackets 0.0545 with the day frame at 0.19, so a fill that out-lights
-# noon is caught as well as one that quits. Frames 60 and 120 of one run print the same row.
+# noon is caught as well as one that quits. The case samples frames 60 and 120 and pins the two
+# rows equal (identical through 140 measured), so the "frames" axis is held, not assumed.
 # NO sd CHECK, deliberately: here sd measures quantization, not relief, and the BROKEN law
 # scores higher (0.32) than the shipped one (0.16) -- an sd floor would protect the bug.
 # Blind to: whether dusk reads right to an eye; the ground past ~8 deg of depression, still
@@ -24,12 +25,13 @@ CLAIM --look-hist's row bands put the ground off #000000 at a dusk pose, at a le
 KIND golden
 ARGS --system res/systems/solar_system.json
 ARGS --startship racer,res/ships/racer.json,Earth,pad --free-cam-llh 70.4 44.0993 30 --free-cam-look 90 -2
-ARGS --start-time 96000 --time-accel 0 --sim-steps 150 --terrain-sync --sun-place 70.4 44.0993 --look-hist 120
+ARGS --start-time 96000 --time-accel 0 --sim-steps 150 --terrain-sync --sun-place 70.4 44.0993 --look-hist 60,120
 EXPECT [lookhist]
 EXPECT [sun]
 FORBID error:
 FORBID readback failed
-CHECK len(look) == 1
+CHECK len(look) == 2
+CHECK look[0]["sky"] == look[1]["sky"] and look[0]["ground"] == look[1]["ground"]
 CHECK last(sun)["body"] == "Earth"
 CHECK -6.0 < last(sun)["elev"] < -1.0
 CHECK last(look)["sky"] >= 40.0

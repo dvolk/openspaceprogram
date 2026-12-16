@@ -237,7 +237,12 @@ def band_luma(path, frac):
     frame fails it both ways: toward the sun the dome is red-dominant (measured
     53.5/42.9/39.5), so `b <= r + 20` files it as ground, and a dusk dome away from
     the sun is under 90, so the other clause does. Only honest for a pose aimed at
-    the horizon, which is what the dusk corpus is."""
+    the horizon, which is what the dusk corpus is.
+
+    This is the PNG-side twin of lookBands() in src/lookhist.h, which weighs the same
+    two bands inside the engine and prints them as [lookhist] (#1506); the two are
+    equal only when n*frac is a whole number, so keep frac at 0.25 -- the shipped
+    default on both sides -- if a number here is meant to match a number there."""
     L = luma(path)
     n = L.shape[0]
     sky, gnd = L[:int(n * frac)], L[int(n * (1.0 - frac)):]

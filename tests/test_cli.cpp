@@ -11,6 +11,7 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "cli.h"
 #include "timestep.h"   // scriptedClockMs: the --sim-steps clock
@@ -560,6 +561,45 @@ int main() {
         assert(args.cli_given.idle_fps);
         assert(args.frame_cap == 30);
         assert(args.idle_fps == 5);
+    }
+
+    /* --look-hist (#1506): split by hand, because a numeric target makes CLI11 read
+       "120,200" as frame 120200 -- a run that prints nothing. So every spelling that
+       would boot a silent run has to be refused at the parse instead. */
+    {
+        GameArgs args;
+        const char *argv[] = {"osp", "--look-hist", "120,200"};
+        bool ok = false;
+        int code = -1;
+        run(3, (char **)argv, args, ok, code);
+        assert(ok);
+        assert(args.look_hist.size() == 2);
+        assert(args.look_hist[0] == 120 && args.look_hist[1] == 200);
+    }
+    for(const char *bad : {"120,", ",", "120,,200", "0", "x",
+                           "99999999999999999999"}) {
+        GameArgs args;
+        const std::vector<const char *> argv = {"osp", "--look-hist", bad};
+        bool ok = true;
+        int code = 0;
+        run((int)argv.size(), (char **)argv.data(), args, ok, code);
+        assert(!ok);
+        assert(code == 1);
+        assert(args.look_hist.empty());   // a half-parsed list is never committed
+        // The wording is printf, which run() cannot capture; the refusal is the
+        // contract here, and the message's text is for whoever types it.
+    }
+    for(const char *bad : {"-5", "", "--look-hist"}) {
+        // Refused before this file's split, so the code is CLI11's or the tail check's.
+        // The contract that matters: no run boots carrying a list with no frame in it.
+        GameArgs args;
+        const std::vector<const char *> argv = {"osp", "--look-hist", bad};
+        bool ok = true;
+        int code = 0;
+        run((int)argv.size(), (char **)argv.data(), args, ok, code);
+        assert(!ok);
+        assert(code != 0);
+        assert(args.look_hist.empty());
     }
 
     printf("test_cli: all checks passed\n");

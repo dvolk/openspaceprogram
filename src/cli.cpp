@@ -1947,28 +1947,34 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
         return false;
     }
 
-    /* #1506: CLI11 reads --look-hist 120,200 as ONE number with a thousands
-       separator (frame 120200, i.e. never), so the list is parsed here, commas
-       included. */
+    /* #1506: a numeric target makes CLI11 read "120,200" as one number with a
+       thousands separator -- frame 120200, i.e. a run that prints nothing -- so the
+       list arrives as strings and is split here. */
+    std::vector<long long> frames;
     for(const std::string &chunk : look_hist_raw) {
         size_t pos = 0;
-        while(pos < chunk.size()) {
+        while(true) {
             const size_t comma = chunk.find(',', pos);
             const std::string v = chunk.substr(
                 pos, comma == std::string::npos ? std::string::npos : comma - pos);
             char *end = nullptr;
+            errno = 0;
             const long long f = strtoll(v.c_str(), &end, 10);
-            if(v.empty() || end == v.c_str() || *end != '\0' || f < 1) {
+            // Every empty part -- "", ",", "120,", "120,,200" -- lands here.
+            const bool bad = v.empty() || end == v.c_str() || *end != '\0'
+                          || errno == ERANGE || f < 1;
+            if(bad) {
                 printf("error: --look-hist wants loop frame numbers counting from 1 "
                        "(--look-hist 120,200); got '%s'\n", v.c_str());
                 *exit_code = 1;
                 return false;
             }
-            args.look_hist.push_back(f);
+            frames.push_back(f);
             if(comma == std::string::npos) { break; }
             pos = comma + 1;
         }
     }
+    args.look_hist = frames;   // only a whole list is ever committed
 
     if(!sim_press.empty()) {
         if(sim_press.size() % 3 != 0) {
