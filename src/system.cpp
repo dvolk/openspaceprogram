@@ -208,7 +208,7 @@ static const char *const kBodyKeys[]
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
         "micro_amplitude", "micro_octaves", "micro_persistence",
-        "relief_land_margin", "relief_site_margin", "relief_site_floor",
+        "relief_site_margin", "relief_site_floor",
         "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
         "heightmap", "palette", "palette_lat", "palette_lat_w",
@@ -1240,22 +1240,6 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             s.micro_amplitude = (float)numLeaf(sv, "micro_amplitude", body->name,
                                                "surface", s.micro_amplitude);
-            s.relief_land_margin = (float)numLeaf(sv, "relief_land_margin", body->name,
-                                                  "surface", s.relief_land_margin);
-            if(s.relief_land_margin < 0.0f) {
-                throw std::runtime_error("system: '" + body->name
-                                         + "': \"surface.relief_land_margin\" must be"
-                                           " >= 0 (0 = no mask)");
-            }
-            if(terrain_relief_margin >= 0.0f) {
-                s.relief_land_margin = terrain_relief_margin;
-            }
-            if(s.heightmap && s.relief_land_margin > 0.0f) {
-                printf("[terrain] %s: near-field band ramps in from the datum over"
-                       " the first %.0f m of map height (the residual stays"
-                       " ungated: masking it deletes the lowlands, #1581)\n",
-                       body->name.c_str(), s.relief_land_margin);
-            }
             s.relief_site_margin = (float)numLeaf(sv, "relief_site_margin",
                                                   body->name, "surface",
                                                   s.relief_site_margin);

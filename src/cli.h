@@ -343,9 +343,6 @@ struct GameArgs {
     // Debug: metres for surface.detail_amplitude, the long end of the field.
     // -1 = whatever the system authored.
     float terrain_residual = -1.0f;
-    // Debug: metres of map height over which that residual and the micro band ramp
-    // in from the sea datum. -1 = as authored (0 = no mask).
-    float terrain_relief_margin = -1.0f;
     // Debug: radius [m] around each authored site inside which the FBM relief
     // vanishes (#1579). -1 = as authored, which is off.
     float terrain_relief_site = -1.0f;

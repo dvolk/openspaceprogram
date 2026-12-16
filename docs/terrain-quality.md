@@ -825,10 +825,13 @@ or paint — with the detail texture out of frame the fine band falls to 0.02-0.
 so the texture is already carrying most of this world's crispness.
 
 **Coast-masked relief buys siting and spends exactly the appearance (#1578).**
-`relief_land_margin` (dial `--terrain-relief-margin M`) ramps both FBM terms in
-from the datum over the first M metres of *map* height, so a site at the coast
-feels none of a dial raised for the interior. Siting on Earth's 20 rows, graded
-at their own heading:
+*The knob this section measured — `surface.relief_land_margin`, dial
+`--terrain-relief-margin` — is gone (#1598): the band's own datum ceiling (#1602)
+answers the shelf case the gate was built for, the key was authored 0 on every
+body, and the survey below is why the softer taper was not worth its second job.*
+`relief_land_margin` ramped both FBM terms in from the datum over the first M
+metres of *map* height, so a site at the coast felt none of a dial raised for
+the interior. Siting on Earth's 20 rows, graded at their own heading:
 
 ```
 margin m   residual 1000   residual 4000   micro 20   micro 45   micro 120
@@ -1106,8 +1109,22 @@ bake as bathtub flats over the basin. `--ground-line los_angeles,0,90,6000,50` r
 never saw it, because its 16 fixed cuts don't cross Los Angeles and its flat-sea share
 stayed 68.8% either way. The term is now capped by the land's own height above the sea,
 `amp = min(amp, map_h - sea_level)`: the same line reads 59..62 m, zero of 2500 land
-samples sits at the datum, and under the sea the cap is 0, which is #1581's
-`relief_land_margin` job done without deleting the lowlands (#1578).
+samples sits at the datum, and under the sea the cap is 0, which is #1581's datum
+gate done without deleting the lowlands (#1578). The second datum gate that used to
+sit beside it — `relief_land_margin`, authored 0 on every body and worth 11% less
+near-field when dialled — is deleted (#1598), so the band's amplitude is one spelling:
+
+```
+amp = min( min(micro_amplitude, map_h - sea_level), head )  # datum ceiling, shared budget
+    * clamp(map_rough / relief_rough_ref, floor, cap)       # the map's own shape (#1580)
+    * site_mask(p)                                          # the authored places (#1579)
+```
+
+`head` is `terrainBandHead()`: `map_h - sea_level` on a sea body and unbounded on a
+dry one, because #1601 budgets that ceiling ACROSS the residual and the band rather
+than per term. Nothing else multiplies the band, and deleting the margin moved no
+sample: 7044 `[ttrn]` rows across three aimed Earth cuts are byte-identical before
+and after.
 
 **What it does not fix.** That cap reads the coarse map, so a coastal basin whose texel
 stands 19 m up gets a 19 m band even where its neighbourhood carries 1578 m of

@@ -615,9 +615,6 @@ int main(int argc, char **argv)
     if(args.terrain_residual >= 0.0f) {
         terrain_residual_amplitude = args.terrain_residual;
     }
-    if(args.terrain_relief_margin >= 0.0f) {
-        terrain_relief_margin = args.terrain_relief_margin;
-    }
     if(args.terrain_relief_site >= 0.0f) {
         terrain_relief_site_margin = args.terrain_relief_site;
     }
@@ -683,11 +680,9 @@ int main(int argc, char **argv)
         }
     }
     if(std::isnan(args.terrain_relief_site) || std::isnan(args.terrain_site_floor)
-       || std::isnan(args.terrain_relief_margin)
        || std::isnan(args.terrain_sea_shelf)) {
-        printf("error: --terrain-relief-site, --terrain-relief-margin,"
-               " --terrain-sea-shelf and --terrain-pal-lat want a real number,"
-               " not NaN\n");
+        printf("error: --terrain-relief-site, --terrain-sea-shelf and"
+               " --terrain-pal-lat want a real number, not NaN\n");
         return 1;
     }
     /* The two dials are validated with the SAVE side's verdict rather than a second

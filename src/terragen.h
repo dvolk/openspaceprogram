@@ -478,10 +478,6 @@ struct Surface {
        `detail_amplitude` [m] is the fine residual on top. No mountain fold. */
     std::shared_ptr<const Heightmap> heightmap;
     float detail_amplitude = 250.0f;
-    /* [m] Map height where the near-field band reaches full size; below it the band
-       ramps to zero. NOT the residual: the lowlands stand on that term (#1578, and
-       #1581 is why the band needs the gate at all). 0 = no gate, as authored. */
-    float relief_land_margin = 0.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
        Earth the sites ARE the lowlands, so height above the datum cannot (#1579). */
@@ -773,11 +769,6 @@ inline float terrain_micro_persistence = -1.0f;
    difference; #1575 priced the short end. <0 = not given. */
 inline float terrain_residual_amplitude = -1.0f;
 
-/* --terrain-relief-margin: the field's land margin without re-authoring the body.
-   Unmasked, a 1 km residual puts six of Earth's twenty authored sites under water.
-   <0 = not given. */
-inline float terrain_relief_margin = -1.0f;
-
 /* --terrain-relief-site: the authored-site margin above, without re-authoring the
    body: the radius inside which the near-field band vanishes around each
    world_buildings entry (#1579). <0 = not given. */
@@ -873,15 +864,6 @@ inline float terrainBandHead(const Surface &s, float map_h) {
     return mapHeadroom(s, map_h);
 }
 
-// [0,1] The near-field band's land gate: 0 at the datum, 1 at `margin` of map
-// height. Ungated, the band lifts a 30 m shelf through the flat sea (#1581); it
-// cannot ride the residual, whose height IS the lowlands (#1578).
-inline float terrainLandMask(float map_h, float margin) {
-    if(margin <= 0.0f) { return 1.0f; }
-    const float t = std::clamp(map_h / margin, 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // [0,1] How much FBM relief stands at p given the authored sites: the minimum over
 // them, so ground between two sites gets the quieter of the two ramps. See
 // ReliefSite above for the core and the chord-not-acos choice.
@@ -928,9 +910,9 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             head -= damp;
             h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade) * damp;
         }
-        /* The band the map's texels cannot carry (#1566). Both gates here ride
-           this term, not the residual: a masked residual deletes the lowlands
-           (#1578); an ungated band lifts a shelf through the sea (#1581). */
+        /* The band the map's texels cannot carry (#1566). The datum gate IS the
+           shared headroom cap above: at map_h <= sea_level the head is 0, so the
+           band cannot lift a shelf through the sea (#1581) nor pin land to it. */
         if (s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
             float amp = std::min(terrainMicroAmp(s, map_h), head);   // what the residual left
             if(amp > 0.0f) {   // ~70% of a wide Earth slice sits AT the datum
@@ -939,8 +921,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
                 if(s.heightmap->hasRoughness()) {
                     amp *= terrainRoughScale(s.heightmap->sampleRough(p), s);
                 }
-                amp *= terrainLandMask(map_h, s.relief_land_margin)
-                     * terrainSiteMask(p, s, t.radius);
+                amp *= terrainSiteMask(p, s, t.radius);
                 if(amp > 0.0f) {
                     h += terrainFbmOctaves(q, octaves,
                                            octaves + std::min(s.micro_octaves,

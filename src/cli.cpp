@@ -1585,16 +1585,6 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " barely move a 2 km runway (-1 = as authored)")
         ->check(CLI::Range(-1.0, 4000.0));
 
-    app.add_option("--terrain-relief-margin", args.terrain_relief_margin,
-                   "Debug: metres of map height over which the near-field band"
-                   " (--terrain-micro) ramps in from the sea datum (0 = no gate, as"
-                   " authored). The gate exists because relief is added before the"
-                   " sea clamp, so an ungated band lifts a 30 m shelf clean through"
-                   " the flat sea (#1581). The residual is deliberately NOT gated:"
-                   " masking it deletes the lowlands, whose height IS that term"
-                   " (#1578)")
-        ->check(CLI::Range(-1.0, 20000.0));
-
     app.add_option("--terrain-rough", args.terrain_rough,
                    "Debug: REF [FLOOR] [CAP] -- scale a mapped body's near-field"
                    " band by the MAP's own local roughness instead of one constant"
@@ -1641,10 +1631,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_option("--terrain-relief-site", args.terrain_relief_site,
                    "Debug: radius [m] around every authored world_buildings entry"
                    " inside which a mapped body's near-field band vanishes (#1579)."
-                   " Unlike --terrain-relief-margin this does not flatten the"
-                   " lowlands: it keeps the generator off the ~20 places that must"
-                   " stay gradeable and leaves the rest of the world free to carry"
-                   " shape. 2 km strips need a radius past their half-length"
+                   " Unlike the datum ceiling (#1602) this is a place rule, not a"
+                   " height rule: it keeps the generator off the ~20 places that"
+                   " must stay gradeable and leaves the rest of the world free to"
+                   " carry shape. 2 km strips need a radius past their half-length"
                    " (-1 = as authored, which is off)")
         ->check(CLI::Range(-1.0, 100000.0));
 

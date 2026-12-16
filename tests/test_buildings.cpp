@@ -1573,15 +1573,6 @@ static bool parseSurveyArgs(int argc, char **argv) {
             terrain_residual_amplitude = (float)v[0];
             continue;
         }
-        if(a == "--relief-margin") {
-            // Ramps both FBM terms in over N metres of MAP height instead of
-            // everywhere, which is what makes a big residual survivable for a
-            // coastal deck (#1578). 0 = everywhere, as authored.
-            const std::vector<double> v = takeNums(argc, argv, i, 1);
-            if((int)v.size() < 1 || v[0] < 0.0 || v[0] > 20000.0) { return false; }
-            terrain_relief_margin = (float)v[0];
-            continue;
-        }
         if(a == "--relief-site") {
             // Radius inside which the FBM terms vanish around each authored site
             // (#1579) -- the mask that can coexist with a near-field band, unlike
@@ -1653,7 +1644,7 @@ int main(int argc, char **argv) {
                    "[--near LAT,LON,RADIUS_KM] [--at LAT,LON[,HEADING]] "
                    "[--budget M] [--grade M] [--az-step DEG] [--grid DEG] "
                    "[--jobs N] [--limit N] [--authored] [--micro AMP,NOCT,PERS]"
-                   " [--residual AMP] [--relief-margin M] [--relief-site M]]\n",
+                   " [--residual AMP] [--relief-site M]]\n",
                    argv[0]);
             return 1;
         }
