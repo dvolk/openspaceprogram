@@ -29,6 +29,7 @@
 #include <glm/gtx/polar_coordinates.hpp>
 
 #include "display.h"
+#include "lookhist.h"   // lookBands: --look-hist's row (#1506)
 #include "mesh.h"
 #include "shader.h"
 #include "camera.h"
@@ -1936,7 +1937,15 @@ int main(int argc, char **argv)
     */
     bool idled_last = false;   // so the [idle] line prints on transitions only
     bool hold_logged = false;  // the --hold-jobs span's two lines, once each (#748)
+    /* --look-hist (#1506): the frames to weigh, spent as the loop reaches them. */
+    std::vector<long long> look_frames = args.look_hist;
+    std::sort(look_frames.begin(), look_frames.end());
+    look_frames.erase(std::unique(look_frames.begin(), look_frames.end()),
+                      look_frames.end());
+
+    unsigned long long loop_frame = 0;
     while (running == true) {
+        loop_frame++;
         const Uint32 iter_start_ms = SDL_GetTicks();
         pf_iter = std::chrono::steady_clock::now();
 
@@ -2131,7 +2140,9 @@ int main(int argc, char **argv)
                to photograph it. The state pass and the imgui pass still run, so
                the tick, the world and every --ui-* tool behave exactly as painted
                -- only the pixels go away. A shot forces the paint. */
-            const bool paint = !args.no_paint || screenshot_requested;
+            const bool look_due = !look_frames.empty()
+                                && loop_frame >= (unsigned long long)look_frames.front();
+            const bool paint = !args.no_paint || screenshot_requested || look_due;
             if(paint) {
                 if(poly_mode == true) {
                     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -2170,6 +2181,23 @@ int main(int argc, char **argv)
                 // scene when no effect is on.
                 postfx->Composite(display.sceneTexture());
                 pf_comp = std::chrono::steady_clock::now();
+                /* --look-hist (#1506): here, not at the screenshot site, because
+                   imgui has not drawn yet -- the witness is of the world, not of
+                   the windows standing in it. */
+                if(look_due) {
+                    std::vector<unsigned char> px;
+                    int lw = 0, lh = 0;
+                    if(display.ReadFrameBGRA(px, lw, lh)) {
+                        const LookBands lb = lookBands(px.data(), lw, lh);
+                        std::printf("[lookhist] t=%.1fs %dx%d sky=%.2f ground=%.2f"
+                                    " sd=%.2f above0=%.1f%%\n",
+                                    game.time, lw, lh, lb.sky, lb.ground, lb.sd,
+                                    lb.above_black);
+                    } else {
+                        std::printf("[lookhist] t=%.1fs readback failed\n", game.time);
+                    }
+                    look_frames.erase(look_frames.begin());
+                }
             } else {
                 // No 3D pass: hold the sub-phase marks together so --perf's
                 // split reads 0 rather than a stale interval.

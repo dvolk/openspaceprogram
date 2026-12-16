@@ -340,6 +340,9 @@ struct GameArgs {
     // Debug: the share of the dome's after-sunset glow the ground catches too.
     // -1 = the shipped share (#1589).
     float terrain_dusk = -1.0f;
+    // Loop frames at which to weigh the painted frame and print [lookhist]
+    // (#1506): the coarse scene witness for lighting laws.
+    std::vector<long long> look_hist;
     // Debug: AMP[,OCTAVES[,PERSISTENCE]] authoring a mapped body's near-field
     // relief at load, so the band its heightmap texels cannot carry is an A/B.
     std::vector<double> terrain_micro;

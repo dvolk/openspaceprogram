@@ -1124,6 +1124,21 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "because a shadowed foreground measures as dark as a body "
                    "turned away from its star");
 
+    std::vector<std::string> look_hist_raw;
+    app.add_option("--look-hist", look_hist_raw,
+                   "Weigh the painted frame at these LOOP FRAME numbers (1 = the "
+                   "first; comma or space separated), one [lookhist] row each: mean "
+                   "luma of the top and bottom quarter of the frame's ROWS, the "
+                   "lower band's standard deviation, and its share of pixels off "
+                   "#000000. Frames, not sim seconds, because --sim-steps frame-"
+                   "clocks a scripted run and a frozen clock never reaches a later "
+                   "instant. Split by row and never by colour -- a dusk dome is red-"
+                   "dominant toward the star and dim away from it, so every colour "
+                   "test files it as ground. The automated witness for lighting laws "
+                   "(#1506), coarse on purpose so driver and MSAA noise cannot "
+                   "redden it. Read it beside --sun-place, which says where the star "
+                   "actually was. Each sample forces a paint even under --no-paint");
+
     app.add_flag("--tq-log", args.tq_log,
                  "Print the spurious-torque probe once per tick: the hull "
                  "origin's COM lag (|dcom|), the net force (|F|), the "
@@ -1930,6 +1945,29 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                kSurfmapNFloor, kSurfmapNFloor / 2);
         *exit_code = 1;
         return false;
+    }
+
+    /* #1506: CLI11 reads --look-hist 120,200 as ONE number with a thousands
+       separator (frame 120200, i.e. never), so the list is parsed here, commas
+       included. */
+    for(const std::string &chunk : look_hist_raw) {
+        size_t pos = 0;
+        while(pos < chunk.size()) {
+            const size_t comma = chunk.find(',', pos);
+            const std::string v = chunk.substr(
+                pos, comma == std::string::npos ? std::string::npos : comma - pos);
+            char *end = nullptr;
+            const long long f = strtoll(v.c_str(), &end, 10);
+            if(v.empty() || end == v.c_str() || *end != '\0' || f < 1) {
+                printf("error: --look-hist wants loop frame numbers counting from 1 "
+                       "(--look-hist 120,200); got '%s'\n", v.c_str());
+                *exit_code = 1;
+                return false;
+            }
+            args.look_hist.push_back(f);
+            if(comma == std::string::npos) { break; }
+            pos = comma + 1;
+        }
     }
 
     if(!sim_press.empty()) {

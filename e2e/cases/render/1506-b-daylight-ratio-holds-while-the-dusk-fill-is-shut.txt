@@ -1,0 +1,37 @@
+# THE DUSK FILL IS SHUT WHEN THE STAR IS UP (#1506, guarding #1589)
+# Same site and camera as 1506-a with the star 19.31 deg up: sky 177.19 luma, ground 33.82,
+# sd 1.32, ratio 0.1909. The fill's gate closes at sunAlt 0.22 (+12.7 deg), so a frame this
+# high must be the daylight law alone -- the first #1589 commit shipped a dial that could push
+# dusk past noon, and this is the half of the pair that would have noticed.
+# WORLD: the fixture Earth the harness overlays (#1625). On the tree's res/systems the same
+# pose reads ground=30.98 sd=1.25.
+# MUTATION, measured under the same overlay at this pose: --terrain-texture 0 (both detail
+# carriers off) gives ground=42.16 sd=0.37 -- the sd floor reddens and the ratio ceiling
+# (42.16/177.19 = 0.2379) reddens with it. Sampling frames 60 and 120 of one run prints the
+# same row twice, so the pin is not chasing settle or noise.
+# TOLERANCE: ratio 0.15/0.22 brackets the measured 0.1909 with ~15% above and ~21% below,
+# which is where the texture mutation lands outside; ground 25 and sd 0.8 sit under the
+# measured 33.82 / 1.32 by the same margin. Printed at 0.01 luma.
+# Blind to: the palette, measured under the same overlay -- --terrain-skylight 0 gives 27.90
+# (a band this high is SUN-lit, not sky-lit), --terrain-colour-wash 0 gives 35.51, and
+# --terrain-pal-lat 0 changes nothing at all because the fixture predates #1599. So this case
+# pins the day frame's brightness and relief, not its colours: those live in
+# utils/terrain_hypsometry.py's bill and in the eye. Sea, clouds and haze sit outside a
+# bottom-quarter mean too.
+NAME daylight-ratio-holds-while-the-dusk-fill-is-shut
+CLAIM At a high star the same witness lands on the daylight law, so the dusk fill cannot be lifting the day frame.
+KIND golden
+ARGS --system res/systems/solar_system.json
+ARGS --startship racer,res/ships/racer.json,Earth,pad --free-cam-llh 70.4 44.0993 30 --free-cam-look 90 -2
+ARGS --start-time 118800 --time-accel 0 --sim-steps 150 --terrain-sync --sun-place 70.4 44.0993 --look-hist 120
+EXPECT [lookhist]
+EXPECT [sun]
+FORBID error:
+FORBID readback failed
+CHECK len(look) == 1
+CHECK last(sun)["elev"] > 15.0
+CHECK last(look)["above0"] >= 99.0
+CHECK last(look)["ground"] >= 25.0
+CHECK 0.15 <= last(look)["ground"] / last(look)["sky"] <= 0.22
+CHECK last(look)["sd"] >= 0.8
+LIMIT 90

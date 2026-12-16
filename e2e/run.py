@@ -298,6 +298,13 @@ PADSHADOW_RE = rowRE(
     r"\[padshadow\]\s+t=([\d.]+)s\s+id=(\S+)\s+body=(\S+)\s+"
     r"elev=([-\d.]+|-) deg\s+lit=(\d)\s+march=(\d)\s+driven=(\d)"
 )
+# --look-hist's scene witness (#1506, src/lookhist.h): mean luma of the top and bottom
+# quarter of the frame's ROWS, the lower band's sd and its share off #000000. Bands are
+# rows, never colour -- every colour test files a dusk dome as ground (#1589).
+LOOKHIST_RE = rowRE(
+    r"\[lookhist\]\s+t=([-\d.]+)s\s+(\d+)x(\d+)\s+sky=([-\d.]+)\s+ground=([-\d.]+)"
+    r"\s+sd=([-\d.]+)\s+above0=([-\d.]+)%"
+)
 # --map-dump's station marks (src/gameui.cpp, #872): the maps draw pure imgui
 # geometry, so this is the only witness a marker exists. pts=0 on an air platform is
 # the feature (no conic to draw); pos vs anchor differ only by placement pose, so
@@ -1140,6 +1147,7 @@ ROW_PARSERS = [
     ("mapb", MAP_RE, "world"), ("mapbldg", MAPBLDG_RE, "world"),
     ("dbg", DBG_RE, "world"), ("bldg", BLDG_RE, "world"),
     ("padshadow", PADSHADOW_RE, "world"),
+    ("lookhist", LOOKHIST_RE, "world"),
     ("plane", PLANE_RE, "world"), ("xfer", XFER_RE, "world"),
     ("relvel", RELVEL_RE, "world"), ("tgtmark", TGTMARK_RE, "world"),
     ("porkchop", PORKCHOP_RE, "world"), ("surfmap", SURFMAP_RE, "world"),
@@ -1843,6 +1851,17 @@ def parse_padshadow(out):
             "t": float(t), "id": bid, "body": body,
             "elev": None if elev == "-" else float(elev),
             "lit": int(lit), "march": int(march), "driven": int(driven),
+        })
+    return rows
+
+
+def parse_lookhist(out):
+    rows = []
+    for m in LOOKHIST_RE.finditer(out):
+        (t, w, h, sky, ground, sd, above0) = m.groups()
+        rows.append({
+            "t": float(t), "w": int(w), "h": int(h), "sky": float(sky),
+            "ground": float(ground), "sd": float(sd), "above0": float(above0),
         })
     return rows
 
@@ -3953,6 +3972,7 @@ def run_case(case):
     dbg = parse_scoped(world, parse_dbg)
     bldg = parse_scoped(world, parse_bldg)
     padshadow = parse_scoped(world, parse_padshadow)
+    lookhist = parse_scoped(world, parse_lookhist)
     xfer = parse_scoped(world, parse_xfer)
     porkchop = parse_scoped(world, parse_porkchop)
     surfmap = parse_scoped(world, parse_surfmap)
@@ -4029,6 +4049,7 @@ def run_case(case):
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "pad": padshadow,
+        "look": lookhist,
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "sun": sun, "gline": gline, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "proplog": proplog,

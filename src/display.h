@@ -39,6 +39,10 @@ public:
     void onResize(int width, int height);
     // Queues the grab + worker-thread PNG encode; true = queued, poll ShotState.
     bool SaveScreenshot(const char *filename);
+    /* The window's pixels, bottom-up, without an encode: --look-hist weighs them
+       (#1506). Call it while the 3D composite is still the window's content, before
+       the imgui draw, or the witness reads its own windows. */
+    bool ReadFrameBGRA(std::vector<unsigned char> &out, int &w, int &h);
     enum class ShotState { None, Saved, Failed };
     ShotState PollScreenshot();
     // Reconfigure the live window; the fullscreen modes ignore width/height.

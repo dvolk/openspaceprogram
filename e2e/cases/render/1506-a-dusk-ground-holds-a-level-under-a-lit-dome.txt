@@ -1,0 +1,39 @@
+# DUSK KEEPS A LEVEL, AND ONLY A ROW SPLIT CAN SEE IT (#1506, guarding #1589)
+# One Earth pose, star 2.96 deg down, camera 30 m over a flat site: --look-hist weighs the top
+# and bottom quarter of the frame's ROWS. The dome reads 55.01 luma and the ground 3.00 with
+# every pixel off #000000. The split is by ROW because no colour test works at dusk: toward the
+# star the dome is RGB 53.5/42.9/39.5 (red-dominant, so a colour rule files it as ground) and
+# away from it it is under 90 luma (the same rule files it as ground again).
+# WORLD: the fixture Earth the harness overlays (e2e/fixtures/world, whose surface block
+# predates #1584/#1599 -- #1625). On the tree's res/systems the same pose reads ground=2.57
+# sd=0.51, so a hand run differing from these numbers is not broken.
+# MUTATIONS, measured under the same overlay at this pose:
+#   --terrain-dusk 0 (the pre-#1589 law, still a dial): ground=0.91 above0=90.4% ratio=0.0165
+#     -- reddens ground, above0 and the ratio floor together.
+#   --terrain-skylight 0 (Earth authors 0.094): ground=0.01 above0=1.0%. The dome stays at
+#     55.01 because it is a different program, which is the exact seam #1589 was.
+# TOLERANCE: ground 1.5 splits the shipped 3.00 from dusk-off 0.91; above0 99 splits 100 from
+# 90.4; ratio 0.03/0.15 brackets 0.0545 with the day frame at 0.19, so a fill that out-lights
+# noon is caught as well as one that quits. Frames 60 and 120 of one run print the same row.
+# NO sd CHECK, deliberately: here sd measures quantization, not relief, and the BROKEN law
+# scores higher (0.32) than the shipped one (0.16) -- an sd floor would protect the bug.
+# Blind to: whether dusk reads right to an eye; the ground past ~8 deg of depression, still
+# black, which is why #1589 stays open; clouds, hulls and the ocean shader.
+NAME dusk-ground-holds-a-level-under-a-lit-dome
+CLAIM --look-hist's row bands put the ground off #000000 at a dusk pose, at a level within an order of magnitude of the day frame.
+KIND golden
+ARGS --system res/systems/solar_system.json
+ARGS --startship racer,res/ships/racer.json,Earth,pad --free-cam-llh 70.4 44.0993 30 --free-cam-look 90 -2
+ARGS --start-time 96000 --time-accel 0 --sim-steps 150 --terrain-sync --sun-place 70.4 44.0993 --look-hist 120
+EXPECT [lookhist]
+EXPECT [sun]
+FORBID error:
+FORBID readback failed
+CHECK len(look) == 1
+CHECK last(sun)["body"] == "Earth"
+CHECK -6.0 < last(sun)["elev"] < -1.0
+CHECK last(look)["sky"] >= 40.0
+CHECK last(look)["above0"] >= 99.0
+CHECK last(look)["ground"] >= 1.5
+CHECK 0.03 <= last(look)["ground"] / last(look)["sky"] <= 0.15
+LIMIT 90

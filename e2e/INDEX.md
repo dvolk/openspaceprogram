@@ -9,10 +9,10 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 632 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 90 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **753** |
+| | **total** | **755** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -675,7 +675,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (123)
+## render (125)
 
 | case | kind | pins |
 |---|---|---|
@@ -790,6 +790,8 @@ witness that stopped witnessing asserts nothing.
 | `render/1479-a-pad-lit-verdict-follows-the-star-through-a-dusk.txt` | golden | --pad-shadow-log's lit= tracks the star through a dusk and turns off while the star is still above the geometric horizon. |
 | `render/1479-b-a-parked-pad-reuses-its-shadow-verdict.txt` | golden | --pad-shadow-log's march= shows a parked pad reusing its verdict, and a reused verdict agreeing with the march it replaced. |
 | `render/1481-a-the-sky-dims-toward-its-dim-not-into-a-stray-number.txt` | invariant | A sun inside the view cone dims the sky by a ramping, bounded number that survives a quickload. |
+| `render/1506-a-dusk-ground-holds-a-level-under-a-lit-dome.txt` | golden | --look-hist's row bands put the ground off #000000 at a dusk pose, at a level within an order of magnitude of the day frame. |
+| `render/1506-b-daylight-ratio-holds-while-the-dusk-fill-is-shut.txt` | golden | At a high star the same witness lands on the daylight law, so the dusk fill cannot be lifting the day frame. |
 | `render/1523-a-a-load-starts-the-camera-shake-from-zero.txt` | invariant | A load zeroes the camera shake rather than inheriting the offset a mid-burn world left behind. |
 | `render/1569-a-the-live-patch-widths-sit-inside-the-cell-law-s-bracket.txt` | invariant | The patch widths the live tree builds sit inside the bracket the depth law enumerates. |
 | `render/1571-a-the-biome-picture-counts-the-area-it-paints.txt` | invariant | A biome bake colours every pixel by the body's region law, logs each region's share of the area, and reads the cursor's word from that same law. |

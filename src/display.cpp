@@ -648,3 +648,14 @@ Renderer::ShotState Renderer::PollScreenshot()
 {
     return m_shots ? m_shots->poll() : ShotState::None;
 }
+
+bool Renderer::ReadFrameBGRA(std::vector<unsigned char> &out, int &w, int &h)
+{
+    w = m_screen_width;
+    h = m_screen_height;
+    if(w <= 0 || h <= 0) { return false; }
+    out.resize(size_t(w) * h * 4);
+    glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, out.data());
+    check_gl_error();
+    return true;
+}
