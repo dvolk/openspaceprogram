@@ -1238,9 +1238,9 @@ has the frames):
   height colour and faded out above `surface.palette_lat_alt`, weight
   `surface.palette_lat_w` or `--terrain-pal-lat W`. Latitude is free: the heightmap
   already lives in geographic latitude. Above the fade line the height ramp rules
-  bit-identically — measured on the flat line, where alps and himalaya moved
-  0.00% of pixels; #1633 raises the line with latitude, and those two views have
-  not been re-shot since. At low altitude it moves 40-55% of pixels. Nothing was authored when this was
+  bit-identically above fade(|lat|). Re-shot on the raised line (#1635): himalaya
+  0.00%, neth 0.05%, alps 10.93% — the Alps' 1.5-3.1 km band is exactly what the
+  raise reached for. At low altitude the ramp itself moves 26-60% of pixels. Nothing was authored when this was
   measured (weight 0 = shipped look); what shipped, and its bill, is below.
 
 Two traps. The ramp's colour jitter is ±50 m of height, i.e. ±0.0069 of `tt`, so
@@ -1278,11 +1278,14 @@ the ramp must add colours, must add at least 0.3 bits of entropy, and must not
 leave one colour owning more of the land than the height ramp alone. It runs in
 `make test-py`, and the pre-#1599 palette is its own red case: pointed at the
 system file before this commit it exits 1 for want of `palette_lat`.
-The rig agreed the flat fade did its job: alps and himalaya were bit-identical at
-every weight (0.0% of pixels, both `grad` scales), while neth moved 30.8% of pixels
-with luma rms 2.0/255. #1633's raised line moves ground between 1.5 km and
-fade(\|lat\|) in the temperate band by design, so that parity is quoted as measured
-on the flat line until someone re-shoots it. What 0.8 costs is the plains' speckle, which is the trap above:
+The rig said the flat fade did its job: alps and himalaya were bit-identical at every
+weight. #1633 re-shot that set (`poses_earth_lit.json`, 960x540, `--terrain-pal-lat`
+as the only difference) and the parity holds where the raise cannot reach: against the
+flat line, himalaya 0.00% and neth 0.05% of pixels, while alps moves 10.93% — the
+ground between 1.5 km and fade(45 deg) = 3125 m, which is the part the raise was for.
+Against no ramp at all: himalaya 0.00%, alps 10.93%, neth 26.37%, nebr 55.31%, tib
+60.27%. The two high-plateau poses read the same in both columns because their ground
+sits above both fade lines: what moves them is the ramp, not the raise. What 0.8 costs is the plains' speckle, which is the trap above:
 `grad fine` 0.343 → 0.304 at weight 0.5 and → 0.283 at 0.8, so the ramp is
 replacing the jitter's colour variation with its own. 0.5 → 0.8 buys 0.41 bits of
 entropy for 6.4 points of that speckle; `--terrain-pal-lat W` re-asks the question
@@ -1384,7 +1387,10 @@ of band however loud the generator is; the sea floor owns nothing to lift it thr
 the sea.
 
 After: 0 pinned of 4911, 0 lifted of 1864, and the inland frames are bit-identical
-(nebr, alps, himalaya, tib: 0.00% of pixels). The cost is that near-field texture now
+(nebr, alps, himalaya, tib: 0.00% of pixels — that parity is a *baseline*, and #1633's
+palette raise broke it for colour while leaving the geometry claim standing: those frames
+now move 0.05-60% of pixels against a pre-#1633 shot, so the number is only ever valid
+against a same-palette reference). The cost is that near-field texture now
 tapers to nothing on a coastal plain, which is where the low country actually is, and
 Earth's strip grading moved with it. `--survey Earth --authored` re-measured the
 twenty rows: four went perfectly flat (their texels sit at the datum — schiphol,
