@@ -683,7 +683,12 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
             continue;
         }
         ColourTrace tr;
-        const glm::vec3 painted = terrainSurfaceColorH(d, tp, height, -1.0f, &tr);
+        glm::vec3 painted = terrainSurfaceColorH(d, tp, height, -1.0f, &tr);
+        if (!forced) {
+            float mslope = 0.0f, mconc = 0.0f;
+            terrainMaterialAt(d, tp, height, mslope, mconc);
+            painted = terrainMaterialColor(painted, mslope, mconc);
+        }
         float fade = 0.0f;
         const bool ramped = paletteLatWeight(s, latk, 0.0f) > 0.0f;
         if(ramped) { paletteLatWeight(s, latk, (float)asl, &fade); }
@@ -771,7 +776,11 @@ int runGroundMesh(System &sys, const std::vector<std::string> &specs) {
             return 1;
         }
         if(lvl > 0.0) { root->seedColumnTo(dir, (int)lvl); }
-        const glm::vec3 law = terrainSurfaceColorH(dir, tp, terrainHeight(dir, tp), -1.0f);
+        const double law_h = terrainHeight(dir, tp);
+        float mslope = 0.0f, mconc = 0.0f;
+        terrainMaterialAt(dir, tp, law_h, mslope, mconc);
+        const glm::vec3 law = terrainMaterialColor(
+            terrainSurfaceColorH(dir, tp, law_h, -1.0f), mslope, mconc);
         for(GeoPatch *p = root; p != nullptr; p = p->childHolding(dir)) {
             const GridGeom g = p->rebuildGeom();
             const glm::vec3 now = gridColourMean(g);

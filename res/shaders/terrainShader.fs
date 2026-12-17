@@ -30,26 +30,20 @@ uniform float waterTime;
 #include "common/haze.glsl"
 #include "common/water.glsl"
 
-// Triplanar projection: sample the detail texture on the three
-// body-space planes, blend by the normal's dominant axis. The texture
-// tiles seamlessly (torus-wrapped noise), so REPEAT wrap is clean.
-//
-// Two scales, sampled and multiplied in main(): the landed layer
-// (512 m tile -> ~4-256 m mottling, the ground read) and the flying
-// layer (65536 m tile -> ~512 m-32 km, regional tonal patches). Both
-// are darkening-only (the map is centred on 255), so their product
-// still only darkens -- it can never re-colour sea or gas-giant bands.
+// Triplanar projection: sample the detail map on the three body-space planes and
+// blend by the normal's dominant axis; the torus-wrapped map tiles seamlessly.
+// Scales: 512 m landed (the ground read) and 65536 m flying (regional tonal patches).
 const float texScaleLanded = 1.0 / 512.0;
 const float texScaleFlying = 1.0 / 65536.0;
 
-float triplanar(vec3 pos, vec3 norm, float scale) {
+vec3 triplanar(vec3 pos, vec3 norm, float scale) {
     vec3 blend = abs(norm);
     blend = max(blend - 0.2, 0.0);
     blend /= (blend.x + blend.y + blend.z + 0.00001);
 
-    float x = texture(detailTex, pos.yz * scale).r;
-    float y = texture(detailTex, pos.xz * scale).r;
-    float z = texture(detailTex, pos.xy * scale).r;
+    vec3 x = texture(detailTex, pos.yz * scale).rgb;
+    vec3 y = texture(detailTex, pos.xz * scale).rgb;
+    vec3 z = texture(detailTex, pos.xy * scale).rgb;
 
     return x * blend.x + y * blend.y + z * blend.z;
 }
@@ -98,12 +92,16 @@ void main()
     vec3 up = normalize(up0);
     vec3 bNorm = normalize(bodyNormal0);
 
-    // Detail normal: perturb the shading normal with the height gradient
-    // so micro-relief catches light. Gradient is body-space; rotate to
-    // world via mat3(Normal), project onto the tangent plane, subtract.
+    vec3 dl = triplanar(bodyPos0, bNorm, texScaleLanded);
+    vec3 df = triplanar(bodyPos0, bNorm, texScaleFlying);
+    // Fragment slope picks rock detail per pixel; G noise breaks the threshold edge.
+    float slope = clamp(1.0 - dot(N, up), 0.0, 1.0);
+    float rock = smoothstep(0.12, 0.42, slope + (dl.g - 0.5) * 0.10);
+
+    // Detail normal: the R height gradient, stronger on rock faces.
     vec3 grad = mat3(Normal) * detailGradient(bodyPos0, bNorm, texScaleLanded);
     grad -= dot(grad, N) * N;
-    vec3 Nd = normalize(N - grad * (0.15 * detailMix));
+    vec3 Nd = normalize(N - grad * ((0.15 + 0.30 * rock) * detailMix));
 
     // Water rides the rest of the lighting, so its waves perturb the shading
     // normal here rather than only the glint below.
@@ -136,13 +134,19 @@ void main()
     twi = mix(twi, 1.0, duskGate * skyParams.z);
     vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
 
-    // Detail texture: darken-only modulation of the baked vertex colour.
-    // Two scales multiplied (see texScaleLanded/Flying). The map sits at 181+-23 on
-    // 255 (measured), so the product lands 0.28..0.85 and mix() darkens the baked
-    // colour by 6..29% -- it never re-colours sea or gas-giant bands.
-    float detail = triplanar(bodyPos0, bNorm, texScaleLanded)
-                 * triplanar(bodyPos0, bNorm, texScaleFlying);
+    // Detail map: R mottle/grain (darken-only, two scales), G soil clumps, B rock
+    // grain. Snow/ice (bright, neutral base) skips soil variation.
+    float detail = dl.r * df.r;
     vec3 albedo = color0.rgb * mix(1.0, detail, 0.4 * detailMix);
+    float luma = dot(color0.rgb, vec3(0.299, 0.587, 0.114));
+    float mx = max(color0.r, max(color0.g, color0.b));
+    float mn = min(color0.r, min(color0.g, color0.b));
+    float snowish = smoothstep(0.55, 0.82, luma)
+                  * (1.0 - clamp((mx - mn) * 3.0, 0.0, 1.0));
+    float soilGain = 0.55 * detailMix * (1.0 - rock) * (1.0 - 0.75 * snowish);
+    albedo *= mix(1.0, 0.78 + 0.44 * dl.g, soilGain);
+    float rockGain = 0.85 * detailMix * rock;
+    albedo *= mix(1.0, 0.62 + 0.76 * dl.b, rockGain);
 
     // Sun glint: the mirror lobe the flat-sea path never had. Tight, and it rides
     // the wave normals -- with WAVE at 0 it mirrors the whole sun as one blaze.

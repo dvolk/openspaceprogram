@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""Generate the terrain detail texture: seamless tiling albedo modulation map.
-Value noise on a torus (tiles both axes); centred on white so the shader only darkens."""
+"""Generate the terrain detail texture: seamless tiling 3-channel ground map.
+
+  R = height/mottle carrier: albedo darkening and the fragment normal gradient
+  G = soil/vegetation clumps (mid frequency, neutral 0.5)
+  B = rock grain (higher-frequency ridged noise, neutral 0.5)
+
+Value noise on a torus (tiles both axes), domain-warped per channel.
+"""
 
 import argparse
-import random
 import struct
 import zlib
+
+import numpy as np
 
 
 def png_chunk(tag, data):
@@ -13,134 +20,113 @@ def png_chunk(tag, data):
     return c + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
 
 
-def write_png(dst, w, h, rgb):
-    """rgb: w*h*3 bytes, row-major, unfiltered."""
-    raw = b"".join(b"\x00" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h))
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)  # 8-bit RGB
+def write_png(dst, arr):
+    """arr: h*w*3 uint8, row-major, unfiltered RGB."""
+    h, w, _ = arr.shape
+    raw = b"".join(b"\x00" + arr[y].tobytes() for y in range(h))
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     png = (b"\x89PNG\r\n\x1a\n"
            + png_chunk(b"IHDR", ihdr)
-           + png_chunk(b"IDAT", zlib.compress(raw, 9))
+           + png_chunk(b"IDAT", zlib.compress(raw, 6))
            + png_chunk(b"IEND", b""))
     with open(dst, "wb") as f:
         f.write(png)
 
 
-def octave_noise(N, T, L, rng):
-    """Tileable value noise, N*N in [-1, 1]. Index wrap % L tiles for any L | N."""
-    lat = [rng.uniform(-1.0, 1.0) for _ in range(L * L)]
-    ux = [x * L / T for x in range(N)]
-    xs = [int(u) % L for u in ux]
-    fx = [u - int(u) for u in ux]
-    uy = [y * L / T for y in range(N)]
-    ys = [int(u) % L for u in uy]
-    fy = [u - int(u) for u in uy]
-    out = [0.0] * (N * N)
-    for y in range(N):
-        iy = ys[y]
-        gy = 6 * fy[y] ** 5 - 15 * fy[y] ** 4 + 10 * fy[y] ** 3
-        row0 = iy * L
-        row1 = ((iy + 1) % L) * L
-        o = y * N
-        for x in range(N):
-            ix = xs[x]
-            gx = 6 * fx[x] ** 5 - 15 * fx[x] ** 4 + 10 * fx[x] ** 3
-            i1 = (ix + 1) % L
-            top = lat[row0 + ix] * (1 - gx) + lat[row0 + i1] * gx
-            bot = lat[row1 + ix] * (1 - gx) + lat[row1 + i1] * gx
-            out[o + x] = top * (1 - gy) + bot * gy
-    return out
+def smoothstep(t):
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 
 
-def lattice_sample(lat, L, T, x, y):
-    """Bilinear lattice lookup at an arbitrary (possibly warped) pixel; tiles for any (T|N, L)."""
-    u = (x * L / T) % L
-    v = (y * L / T) % L
-    ix = int(u)
-    iy = int(v)
-    fx = u - ix
-    fy = v - iy
-    gx = 6 * fx ** 5 - 15 * fx ** 4 + 10 * fx ** 3
-    gy = 6 * fy ** 5 - 15 * fy ** 4 + 10 * fy ** 3
-    i1 = (ix + 1) % L
-    j1 = (iy + 1) % L
-    top = lat[iy * L + ix] * (1 - gx) + lat[iy * L + i1] * gx
-    bot = lat[j1 * L + ix] * (1 - gx) + lat[j1 * L + i1] * gx
-    return top * (1 - gy) + bot * gy
+def tile_noise(rng, n, cells, wx=None, wy=None, warp=0.0):
+    """Tileable smooth value noise in [-1, 1]; `cells` lattice cells per tile."""
+    lat = rng.uniform(-1.0, 1.0, (cells, cells)).astype(np.float32)
+    x = (np.arange(n, dtype=np.float32)[None, :] + 0.5) * (cells / n)
+    y = (np.arange(n, dtype=np.float32)[:, None] + 0.5) * (cells / n)
+    if wx is not None:
+        x = x + wx * warp
+        y = y + wy * warp
+    x0 = np.floor(x).astype(np.int64)
+    y0 = np.floor(y).astype(np.int64)
+    fx = x - x0
+    fy = y - y0
+    gx = smoothstep(fx)
+    gy = smoothstep(fy)
+    ix0 = x0 % cells
+    ix1 = (x0 + 1) % cells
+    iy0 = y0 % cells
+    iy1 = (y0 + 1) % cells
+    a = lat[iy0, ix0]
+    b = lat[iy0, ix1]
+    c = lat[iy1, ix0]
+    d = lat[iy1, ix1]
+    return (a + (b - a) * gx) * (1.0 - gy) + (c + (d - c) * gx) * gy
+
+
+def fbm(rng, n, octaves, wx, wy, warp, ridged=False):
+    acc = np.zeros((n, n), dtype=np.float32)
+    for cells, amp in octaves:
+        v = tile_noise(rng, n, cells, wx, wy, warp)
+        if ridged:
+            v = 1.0 - np.abs(v)
+        acc += amp * v
+    return acc
+
+
+def shape(acc, mean, spread, lo, hi):
+    z = (acc - acc.mean()) / max(float(acc.std()), 1e-6)
+    return np.clip(mean + spread * z, lo, hi)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("dst", help="destination .png")
-    ap.add_argument("--size", type=int, default=1024,
-                    help="square pixel size, a multiple of 128 (default 1024)")
+    ap.add_argument("--size", type=int, default=2048,
+                    help="square pixel size, a multiple of 128 (default 2048)")
     ap.add_argument("--seed", type=int, default=1337,
                     help="lattice RNG seed (default 1337)")
-    ap.add_argument("--warp", type=float, default=1.0,
-                    help="domain-warp strength, 0 = off (default 1.0). "
-                         "Displaces each octave's sampling coordinates with "
-                         "a low-frequency tileable field, breaking the "
-                         "regular cellular lattice that reads as 'digital' "
-                         "and giving organic ground-like clumps")
-    ap.add_argument("--contrast", type=float, default=1.6,
-                    help="contrast multiplier applied before re-centring on "
-                         "255 (default 1.6; 1.0 = the raw octave sum)")
+    ap.add_argument("--warp", type=float, default=0.35,
+                    help="domain-warp displacement in lattice cells (default 0.35)")
     a = ap.parse_args()
     if a.size < 128 or a.size % 128 != 0:
         ap.error("--size must be a multiple of 128 (>= 128)")
 
     n = a.size
-    # World periods 0.25..16 m at the default 64 m tile (fine grain to broad mottle)
-    octaves = [
-        (n // 128, 4, 10),    # 0.25 m grain
-        (n // 64, 8, 14),     # 0.5 m
-        (n // 32, 16, 18),    # 1 m
-        (n // 16, 32, 22),    # 2 m mottle
-        (n // 8, 64, 26),     # 4 m
-        (n // 4, 128, 24),    # 8 m broad
-        (n // 2, 256, 18),    # 16 m broad patches
-    ]
+    # Shared low-frequency warp fields, one pair per channel so the three
+    # patterns do not line up with each other.
+    wrng = np.random.default_rng(a.seed + 900)
+    warps = []
+    for i in range(3):
+        wx = tile_noise(np.random.default_rng(a.seed + 900 + i * 2), n, 4)
+        wy = tile_noise(np.random.default_rng(a.seed + 901 + i * 2), n, 4)
+        warps.append((wx, wy))
+    _ = wrng
 
-    # Domain warp: low-frequency tileable displacement, shared across octaves
-    wx = wy = None
-    if a.warp > 0.0:
-        wx = octave_noise(n, n // 8, 8, random.Random(a.seed + 900))
-        wy = octave_noise(n, n // 8, 8, random.Random(a.seed + 901))
+    # R: mottle/grain, features ~85 m down to ~2.6 m at the 512 m landed tile.
+    r_acc = fbm(np.random.default_rng(a.seed + 1), n, [
+        (6, 0.35), (12, 0.45), (24, 0.45), (48, 0.35),
+        (96, 0.25), (192, 0.15)], warps[0][0], warps[0][1], a.warp)
+    r = shape(r_acc, 0.72, 0.11, 0.40, 1.0)
 
-    img = [0.0] * (n * n)
-    for k, (T, L, A) in enumerate(octaves):
-        lat = [random.Random(a.seed + k).uniform(-1.0, 1.0) for _ in range(L * L)]
-        s = (T / 4.0) * a.warp   # warp displacement, in px (a quarter period)
-        if wx is None:
-            for y in range(n):
-                o = y * n
-                for x in range(n):
-                    img[o + x] = A * lattice_sample(lat, L, T, x, y)
-        else:
-            for y in range(n):
-                o = y * n
-                for x in range(n):
-                    i = o + x
-                    img[i] = A * lattice_sample(lat, L, T,
-                                                x + s * wx[i], y + s * wy[i])
+    # G: soil/vegetation clumps, soft and broad.
+    g_acc = fbm(np.random.default_rng(a.seed + 2), n, [
+        (4, 0.50), (8, 0.50), (16, 0.40), (32, 0.25), (64, 0.15)],
+        warps[1][0], warps[1][1], a.warp)
+    g = shape(g_acc, 0.50, 0.20, 0.04, 0.96)
 
-    # Contrast + re-centre on 255 (shader identity); clamp floor so pure black is not a hole
-    mean = sum(img) / len(img)
-    lo = 90
-    hi = 255
-    for i in range(n * n):
-        v = (img[i] - mean) * a.contrast + 255.0
-        img[i] = lo if v < lo else (hi if v > hi else v)
+    # B: rock grain, ridged and crisp (~21 m down to ~1.3 m).
+    b_acc = fbm(np.random.default_rng(a.seed + 3), n, [
+        (24, 0.40), (48, 0.45), (96, 0.40), (192, 0.30), (384, 0.20)],
+        warps[2][0], warps[2][1], a.warp, ridged=True)
+    b = shape(b_acc, 0.50, 0.22, 0.04, 0.96)
 
-    vmin = min(img)
-    rgb = bytearray(3 * n * n)
-    j = 0
-    for v in img:
-        rgb[j] = rgb[j + 1] = rgb[j + 2] = int(round(v))
-        j += 3
-
-    write_png(a.dst, n, n, rgb)
-    print("%s: %dx%d, seed %d, warp %g, contrast %g (range %d..255)"
-          % (a.dst, n, n, a.seed, a.warp, a.contrast, vmin))
+    rgb = np.stack([r, g, b], axis=-1)
+    arr = np.clip(np.round(rgb * 255.0), 0, 255).astype(np.uint8)
+    write_png(a.dst, arr)
+    for name, ch in (("R", r), ("G", g), ("B", b)):
+        print("%s: mean %.3f sd %.3f range %.0f..%.0f"
+              % (name, float(ch.mean()), float(ch.std()),
+                 float(ch.min() * 255), float(ch.max() * 255)))
+    print("%s: %dx%d, seed %d, warp %g" % (a.dst, n, n, a.seed, a.warp))
 
 
 if __name__ == "__main__":

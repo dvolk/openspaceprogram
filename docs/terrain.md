@@ -156,6 +156,16 @@ inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
 be what `terrainHeight(p, t)` answers: the sea test and the palette both key on
 it (#841).
 
+**Material pass** (`terrainMaterialColor`): applied after the palette in the
+mesh bake and by the analytic `--ground-colour`/`--ground-mesh` law. Steep ground
+(`slope` = 1 - cos tilt, measured from the patch's own band-limited cells; the
+probes sample `terrainHeight` at ±2 m) blends toward a desaturated warm rock
+colour; concave ground (`(4-neighbour mean - h)/step`) is darkened as AO. In the
+fragment shader the same slope is re-derived per pixel to pick rock grain vs
+soil mottling from the 3-channel `terrain_detail.png` (R = darken-only mottle and
+the normal gradient, G = soil clumps, B = rock grain) and to strengthen the
+detail normal on steep faces; `--terrain-texture 0` still removes all carriers.
+
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
 `biome_mid_m` / `biome_high_m` (p75/p95 of the land a root build walked) and the two climate words

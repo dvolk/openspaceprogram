@@ -193,8 +193,8 @@ PINS = [
 # new claim without a pin here fails the coverage check below.
 UNPINNED = {
     "textures/terrain_detail.png":
-        "gen_terrain_detail.py regenerates a 4.5 KB image against a 6.3 MB committed one -- "
-        "different size/format, so the shipped map is not this script's output today",
+        "gen_terrain_detail.py --size 2048 writes the 3-channel 12 MB map (numpy); "
+        "left unpinned: the noise is a look carrier, not a load-bearing dimension",
 }
 
 # Shelved on 2026-11-25: the owner edits these by hand, so they are not regenerated and not

@@ -1197,6 +1197,48 @@ inline glm::vec3 terrainSurfaceColor(const glm::vec3& p, const TerrainParams& t,
     return terrainSurfaceColorH(p, t, terrainHeight(p, t), jitter_scale);
 }
 
+/* Slope/curvature overlay shared by the bake and probes: `slope` = 1 - cos(tilt),
+   `concavity` = (4-neighbour mean - h)/step (>0 in a pit). Steep ground desaturates
+   toward rock; concave ground loses AO. */
+inline glm::vec3 terrainMaterialColor(const glm::vec3 &base, float slope,
+                                      float concavity) {
+    const float luma = glm::dot(base, glm::vec3(0.299f, 0.587f, 0.114f));
+    const glm::vec3 rock = glm::mix(base, glm::vec3(luma), 0.62f) * 0.80f
+                         + glm::vec3(0.035f, 0.030f, 0.025f);
+    const float rock_w = glm::smoothstep(0.12f, 0.42f, slope);
+    const float ao = 1.0f
+        - 0.40f * glm::clamp(concavity * 1.2f, 0.0f, 1.0f);
+    return glm::clamp(glm::mix(base, rock, rock_w) * ao,
+                      glm::vec3(0.0f), glm::vec3(1.0f));
+}
+
+/* Slope and concavity at one direction from the full-detail field, for the
+   probes. The mesh measures the same two from its own band-limited grid cells
+   (buildGridGeom), so the two agree to the cell, not to the bit. */
+inline void terrainMaterialAt(const glm::vec3 &p, const TerrainParams &t,
+                              double height, float &slope, float &concavity) {
+    slope = 0.0f;
+    concavity = 0.0f;
+    if(!(t.radius > 0.0f)) { return; }
+    const glm::vec3 up = glm::normalize(p);
+    const glm::vec3 ref = std::fabs(up.y) < 0.9f
+        ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 t1 = glm::normalize(glm::cross(up, ref));
+    const glm::vec3 t2 = glm::cross(up, t1);
+    const float eps = glm::clamp(2.0f / t.radius, 1e-5f, 1e-2f);
+    auto H = [&](float a, float b) {
+        return terrainHeight(glm::normalize(up + t1 * a + t2 * b), t);
+    };
+    const double xp = H(eps, 0.0f), xm = H(-eps, 0.0f);
+    const double yp = H(0.0f, eps), ym = H(0.0f, -eps);
+    const double step = (double)t.radius * (double)eps;
+    const float gx = (float)((xp - xm) / (2.0 * step));
+    const float gy = (float)((yp - ym) / (2.0 * step));
+    const float g2 = gx * gx + gy * gy;
+    slope = 1.0f - 1.0f / std::sqrt(1.0f + g2);
+    concavity = (float)((0.25 * (xp + xm + yp + ym) - height) / step);
+}
+
 // ---------------------------------------------------------------------------
 // Biomes: named regions of a body's own land, cut at percentiles of it (#1607).
 // SOLID bodies only (#52); classify only a body you know is ready (#54).
@@ -1500,6 +1542,10 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
         return glm::vec3(d * h - anchor);
     };
 
+    /* Directions and band-limited heights kept for the normal + material pass:
+       slope and concavity come from these cells, so same-depth neighbours agree. */
+    std::vector<glm::vec3> dirs((size_t)size * size);
+    std::vector<double> cell_h((size_t)size * size);
     for (int i = 0; i < size; i++) {
         for (int j = 0; j < size; j++) {
             const glm::dvec3 dd = terrainSpherePointD(p1, p2, p3, p4,
@@ -1507,23 +1553,34 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                                                       j * (double)frac);
             const glm::vec3 d = (glm::vec3)dd;
             const double height = height_at(d);
-
-            // Vertex color (palette / band / sea / contrast), jitter band-limited.
-            const glm::vec3 color = terrainSurfaceColor(d, t, jitter_scale);
+            dirs[(size_t)i * size + j] = d;
+            cell_h[(size_t)i * size + j] = height;
             geom.verts[(size_t)(j + off) + (size_t)edge * (i + off)] =
-                TerrVert(anchored(dd, height), d, color);
+                TerrVert(anchored(dd, height), d, glm::vec3(0.0f));
         }
     }
 
-    /* Normals: central differences. Stencils past the patch sample the band-limited
-       heightfield one cell outside -- same-depth neighbours use the same fade, so
-       seam normals match. The skirt copies the edge normals. */
+    /* Normals + material: central differences. Stencils past the patch sample the
+       band-limited heightfield one cell outside -- same-depth neighbours use the
+       same fade, so seam normals and material colours match. */
     auto pos_at = [&](float u, float v) {
         const glm::dvec3 d = terrainSpherePointD(p1, p2, p3, p4, u, v);
         return anchored(d, height_at((glm::vec3)d));
     };
+    auto h_cell = [&](int pi, int pj) -> double {
+        if (pi >= 0 && pi < size && pj >= 0 && pj < size) {
+            return cell_h[(size_t)pi * size + pj];
+        }
+        const glm::dvec3 dd = terrainSpherePointD(p1, p2, p3, p4,
+                                                  pi * (double)frac,
+                                                  pj * (double)frac);
+        return height_at((glm::vec3)dd);
+    };
+    const double cell_m = std::max(1e-6, patchWidthUnit(p1, p2, p3, p4)
+                                          * (double)t.radius / (double)(size - 1));
     for (int i = off; i < off + size; i++) {
         for (int j = off; j < off + size; j++) {
+            const int pi = i - off, pj = j - off;
             // x along j, y along i: the cross product sign matters for lighting
             const glm::vec3 x1 = (j - 1 >= off)
                 ? geom.verts[(size_t)(j-1) + (size_t)i*edge].pos
@@ -1539,6 +1596,23 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                 : pos_at((i + 1 - off) * frac, (j - off) * frac);
             const glm::vec3 n = glm::normalize(glm::cross(x2-x1, y2-y1));
             geom.verts[(size_t)j + (size_t)edge * (size_t)i].normal = -n;
+
+            const float gx = (float)((h_cell(pi, pj + 1) - h_cell(pi, pj - 1))
+                                     / (2.0 * cell_m));
+            const float gy = (float)((h_cell(pi + 1, pj) - h_cell(pi - 1, pj))
+                                     / (2.0 * cell_m));
+            const float slope = 1.0f - 1.0f / std::sqrt(1.0f + gx * gx + gy * gy);
+            const double h0 = cell_h[(size_t)pi * size + pj];
+            const float concavity =
+                (float)((0.25 * (h_cell(pi - 1, pj) + h_cell(pi + 1, pj)
+                                 + h_cell(pi, pj - 1) + h_cell(pi, pj + 1))
+                         - h0) / cell_m);
+            const glm::vec3 d = dirs[(size_t)pi * size + pj];
+            const glm::vec3 base = terrainSurfaceColorH(d, t,
+                                                        terrainHeight(d, t),
+                                                        jitter_scale);
+            geom.verts[(size_t)j + (size_t)edge * (size_t)i].color =
+                terrainMaterialColor(base, slope, concavity);
         }
     }
 
