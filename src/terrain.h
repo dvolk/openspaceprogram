@@ -337,7 +337,10 @@ struct TerrainBody {
     // Main thread: apply the worker-built root terrain and flip `ready`.
     void AttachRoot(const RootGeoms &r) {
         max_depth = r.max_depth;
-        collider_depth = terrainColliderDepth(r.max_depth, terrain_collider_depth);
+        // The body's LAW depth, not the cap: --terrain-depth alone measures mesh
+        // and leaves the ground where a hull already stands (#1576).
+        collider_depth = terrainColliderDepth(terrainLeafDepthLaw(radius),
+                                              max_depth, terrain_collider_depth);
         surface.max_height = r.max_height;
         surface.biome_mid_m = r.biome_mid_m;
         surface.biome_high_m = r.biome_high_m;

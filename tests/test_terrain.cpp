@@ -783,6 +783,8 @@ int main() {
         check(terrainLeafDepth(38.0f) == 8, "md law: an asteroid sits on the floor");
         terrain_depth_override = 14;
         check(terrainLeafDepth(600.0e3f) == 14, "md: --terrain-depth pins the law");
+        check(terrainLeafDepthLaw(600.0e3f) == 12,
+              "md law: the override moves the cap, never what the law says");
         terrain_depth_override = 0;
         check(terrainLeafDepth(600.0e3f) == 12, "md: and leaving it alone restores it");
     }
@@ -791,11 +793,13 @@ int main() {
     //      its failure modes are silent: a level the visual tree never builds, and
     //      a dial that over-reaches. docs/ground-contact.md 2.
     {
-        check(terrainColliderDepth(12, 0) == 12,
-              "collider law: unset dial follows the leaf cap, as it ships");
-        check(terrainColliderDepth(16, 12) == 12,
+        check(terrainColliderDepth(12, 12, 0) == 12,
+              "collider law: unset dial ships at the law depth, which is the cap");
+        check(terrainColliderDepth(12, 16, 0) == 12,
+              "collider law: --terrain-depth alone does not move the ground (#1576)");
+        check(terrainColliderDepth(12, 16, 14) == 14,
               "collider law: a dial sets the level below a deeper cap");
-        check(terrainColliderDepth(12, 16) == 12,
+        check(terrainColliderDepth(12, 12, 16) == 12,
               "collider law: an over-asked dial clamps to the cap, not to no ground");
     }
 

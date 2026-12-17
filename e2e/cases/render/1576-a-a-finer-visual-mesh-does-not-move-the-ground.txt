@@ -1,29 +1,30 @@
 # A FINER VISUAL MESH NEED NOT MOVE THE GROUND (#1576).
-# The collider used to ride the visual cap, so --terrain-depth 16 did two things at once:
-# it drew more mesh AND it pushed every collider two levels deeper, out of reach of the
-# level the camera asks for. --terrain-collider-depth pins the collider to a level of its
-# own. At the Earth pad, 400 synced steps then report 434 patches against shipped 314
-# while the collider count stays exactly shipped's 24: more shape, the same ground.
-# MUTATION, measured on this binary: run the same ARGS without --terrain-collider-depth
-# (default = the cap, which is the old rule) and the last row reads collision=32, not 24.
-# The three numbers here came from one deterministic ladder at this window and --terrain-px
-# 512: shipped 314/12/24, cap 16 434/16/32, cap 16 + collider 12 434/16/24. They are exact
-# because --terrain-sync plus --time-accel 0 plus a step count converges the tree; a wall
-# clock would make 434 a suggestion.
-# Blind spots: one body, one pose, the pad camera. It counts colliders from --terrain-log,
-# which witnesses the tree rather than Bullet's broadphase, so it cannot see a hull sink or
-# float -- that half is 1535's and 1260's ground-force bed.
+# The collider used to ride the visual cap, so --terrain-depth 16 did two things at once: it
+# drew more mesh AND it pushed every collider two levels deeper, out of reach of the level the
+# camera asks for -- an experiment that reported "the idea is bad" because the hull fell through
+# the world on its way to answering. The collider now defaults to the body's LAW depth rather
+# than the cap, and --terrain-collider-depth is how you move the ground on purpose.
+# At the Earth pad, 400 synced steps: shipped reads 314 patches / deepest 12 / collider 12 /
+# collision 24; cap 16 ALONE reads 434 / 16 / 12 / 24 -- more shape, the same ground.
+# MUTATION, measured on this binary: these same ARGS plus --terrain-collider-depth 16 read
+# collision=32. That is the ground moving with the mesh, and before the fix it was the default.
+# The counts are exact because --terrain-sync + --time-accel 0 + a step count converges the
+# tree at --terrain-px 512; a wall clock would make 434 a suggestion. World: the fixture the
+# harness injects (#1625) -- for this law the fixture and shipped Earth count the same.
+# Blind spots: one body, one pose, the pad camera. --terrain-log witnesses the tree, not
+# Bullet's broadphase, so a hull sinking or floating stays 1535's and 1260's ground-force bed.
 NAME a-deeper-visual-mesh-does-not-move-the-ground
-CLAIM Raising the terrain's visual cap while pinning the collider level draws more mesh but hands a hull exactly as much ground as shipped.
+CLAIM Raising the terrain's visual cap on its own draws more mesh but hands a hull exactly as much ground as shipped.
 KIND invariant
 ARGS --system res/systems/solar_system.json
 ARGS --startship racer,res/ships/racer.json,Earth,pad --width 960 --height 540 --terrain-px 512
-ARGS --terrain-sync --terrain-log --time-accel 0 --sim-steps 400 --terrain-depth 16 --terrain-collider-depth 12
+ARGS --terrain-sync --terrain-log --time-accel 0 --sim-steps 400 --terrain-depth 16
 EXPECT [terrain]
 FORBID error:
 CHECK last(terrain)["deepest"] == 16
+CHECK last(terrain)["max_depth"] == 16
 CHECK last(terrain)["collider"] == 12
 CHECK last(terrain)["collision"] == 24
-# More drawn mesh than shipped, at the same collider count: the two are no longer tied.
+# More drawn mesh than shipped, at the shipped collider count: the two are no longer tied.
 CHECK last(terrain)["patches"] == 434
 LIMIT 120

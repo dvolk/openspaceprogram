@@ -1557,11 +1557,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_option("--terrain-collider-depth", args.terrain_collider_depth,
                    "Debug: which patch depth carries the Bullet collision mesh,"
-                   " separate from --terrain-depth. Shipped they are the same level,"
-                   " so raising the visual cap moves the ground a hull can stand on"
-                   " deeper down, where it takes longer to build or never arrives"
-                   " (#1576). One level only, so a parent and its child never both"
-                   " hold a hull. 0 = follow the cap")
+                   " separate from --terrain-depth (#1576). Left alone, the ground a"
+                   " hull stands on stays at the body's law depth even when"
+                   " --terrain-depth raises the visual cap, so a deeper mesh can be"
+                   " judged without the hull falling through the world; name a level"
+                   " to move the ground with the mesh. One level only, so a parent and"
+                   " its child never both hold a hull. 0 = the law depth")
         ->check(CLI::Range(0, 16));
 
     app.add_option("--terrain-texture", args.terrain_texture,

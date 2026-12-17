@@ -1264,25 +1264,30 @@ constexpr int kRootGridDepth = 1;
 inline int terrain_depth_override = 0;
 
 /* --terrain-collider-depth: the depth that holds the Bullet mesh, separate from the
-   visual cap (#1576). 0 = follow the cap, which is how it ships. */
+   visual cap (#1576). 0 = the body's law depth, which is how it ships. */
 inline int terrain_collider_depth = 0;
 
 /* The leaf depth a body of this radius gets: one extra level per radius doubling.
    The [8,12] cap is a cost cap, not the numerical one the skirt used to need -- the
    per-level cost and the collider gate are in docs (terrain-quality 4.6). */
-inline int terrainLeafDepth(float radius) {
-    if(terrain_depth_override > 0) { return terrain_depth_override; }
+inline int terrainLeafDepthLaw(float radius) {
     int md = 14 + (int)llround(std::log2((double)radius / 600.0e3));
     if (md < 8) { md = 8; }
     if (md > 12) { md = 12; }
     return md;
 }
 
-/* Which depth carries the Bullet hull: the dial, else the leaf cap. The clamp is
-   the guard: an unclamped dial above the cap matches no patch, so an over-ask
-   would read as zero ground rather than as an over-ask (#1576). */
-inline int terrainColliderDepth(int max_depth, int dial) {
-    return dial > 0 ? std::min(dial, max_depth) : max_depth;
+// --terrain-depth moves the cap; the collider does not follow it (#1576).
+inline int terrainLeafDepth(float radius) {
+    if(terrain_depth_override > 0) { return terrain_depth_override; }
+    return terrainLeafDepthLaw(radius);
+}
+
+/* The depth carrying the Bullet hull: the dial, else the LAW depth, so a deeper
+   --terrain-depth measures mesh without moving the ground a hull stands on (#1576).
+   The clamp guards an over-ask, which would else read as zero ground. */
+inline int terrainColliderDepth(int law_depth, int cap_depth, int dial) {
+    return dial > 0 ? std::min(dial, cap_depth) : std::min(law_depth, cap_depth);
 }
 
 /* The patch CHORD that a depth's nominal cell implies: kGridVerts-1 cells across,
