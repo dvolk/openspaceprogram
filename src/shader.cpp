@@ -22,7 +22,9 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
     /* Keep both sources. GL's reflection lists only the uniforms that SURVIVE linking, so it
        cannot tell a uniform the compiler dropped from a name the C++ side mistyped; the source
        can, and the difference is worth a line at load rather than a silent draw (#1611). */
-    programTag = vertexFile;
+    /* Both files: the postfx programs share fx_quad.vs and differ only by their fs,
+       so a vertex-only tag cannot say which effect a uniform shout means. */
+    programTag = vertexFile + " + " + fragmentFile;
     const std::string vsSrc = LoadShader(vertexFile);
     const std::string fsSrc = LoadShader(fragmentFile);
     m_shaders[0] = CreateShader(vsSrc, GL_VERTEX_SHADER);
@@ -63,21 +65,19 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
                   << MAX_NUM_UNIFORMS << "; the extra names are dropped "
                   "(bump MAX_NUM_UNIFORMS in shader.h)" << std::endl;
     }
-    const std::string declared = glslStripComments(vsSrc) + "\n" + glslStripComments(fsSrc);
+    const std::string stage_src = glslStripComments(vsSrc) + "\n" + glslStripComments(fsSrc);
     for(unsigned int i = 0; i < uniformNames.size() && i < MAX_NUM_UNIFORMS; i++) {
         m_uniforms[i] = glGetUniformLocation(m_program, uniformNames[i]);
         check_gl_error();
 
         if(m_uniforms[i] == GL_INVALID_INDEX) {
-            /* Two answers used to print as one line (#1611). The linker dropping a uniform the
-               source declares is routine -- #1586 took the WARNING off it for that reason. A
-               name no stage declares is a typo, and its draw silently skips it. */
-            if(glslNames(declared, uniformNames[i])) {
+            /* Two answers used to print as one line (#1611). The linker dropping a uniform
+               the source names is routine -- #1586 took the WARNING off it for that reason.
+               A name no stage names at all is a typo, and its draw silently skips it. */
+            if(glslNames(stage_src, uniformNames[i])) {
                 printf("[shader] %s asks for no uniform named %s (the compiler optimized it out?)\n",
                        vertexFile.c_str(), uniformNames[i]);
             } else {
-                /* "names", not "declares": the scan looks for the identifier anywhere in
-                   either stage once comments are stripped, so a body mention counts. */
                 printf("WARNING: [shader] %s asks for \"%s\", which no stage names: the draw "
                        "will skip it silently\n", vertexFile.c_str(), uniformNames[i]);
             }
@@ -200,6 +200,9 @@ void Shader::setUniform_mat4(int index, const glm::mat4 & m4) {
 int Shader::uniformIndex(const std::string& name) {
     for(size_t i = 0; i < uniformNames.size(); i++) {
         if(strcmp(uniformNames[i], name.c_str()) == 0) {
+            /* An over-cap name stays in the list -- the load ERROR says so -- but has
+               no slot; handing back its index would read past m_uniforms (#1615). */
+            if(i >= MAX_NUM_UNIFORMS) { return -1; }
             return (int)i;
         }
     }

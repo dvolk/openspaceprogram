@@ -1,9 +1,9 @@
 #pragma once
 #include <string>
 
-/* GLSL source text without its comments, so a name that only ever appears in a note cannot pass
-   for a declaration (#1611). Cheap and once per shader load; the loader needs it to tell a
-   dropped uniform from a mistyped one, which reflection alone cannot do. */
+/* GLSL source text without its comments, so a name that only ever appears in a note cannot
+   pass for the stage naming it (#1611). Cheap and once per shader load; the loader needs it
+   to tell a dropped uniform from a mistyped one, which reflection alone cannot do. */
 inline std::string glslStripComments(const std::string &src) {
     std::string out;
     out.reserve(src.size());

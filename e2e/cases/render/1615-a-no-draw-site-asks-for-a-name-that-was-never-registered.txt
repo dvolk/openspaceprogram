@@ -1,22 +1,21 @@
 # NO DRAW SITE ASKS FOR A NAME THAT WAS NEVER REGISTERED (#1615).
-# #1611's scan reads the names a shader was handed at load, so it cannot see a typo on the
-# other side of that list: a draw site calling setUniform_*("...") with a name no one
-# registered hits uniformIndex's -1 and the setter touches nothing. Silent, once per frame.
-# uniformIndex now shouts once per program+name, listing what the program does know.
-# The bed boots the postfx chain because that is where the by-name setters live: one pass
-# loop sets scene + its def's frame context for every effect in the chain. And the shout
-# found a live one on the first run: that loop set resolution AND time on EVERY effect,
-# while each def declares only what its fs reads (fx_grain has no resolution, fx_sharpen
-# has no time), so two of the six sets were no-ops and indistinguishable from a typo. The
-# loop now walks def->extra_uniforms, so the def is the contract and an extra nothing can
-# supply asserts as the table bug it is.
-# MUTATION, measured: setUniform_vec1("tiem", ...) in that loop makes this bed print the
-# shout and go red; without the loop the bed is a FORBID-only tripwire, which is what
-# 1611-a is too. EXPECT [shader] keeps it from passing on a boot where the passes never ran.
-# Blind spots: it witnesses the names, not the values -- an effect whose uniform lands but
-# is wrong stays invisible here, and there is no bed that compares postfx output pixels.
-# Only effects reachable from --postfx are built, so a def typo that makes an effect
-# unloadable shows up as the chain going absent, not as this shout.
+# #1611's scan reads the names a shader was handed at load, so a typo on the other side
+# of that list stayed silent: setUniform_*("...") with an unregistered name hits
+# uniformIndex's -1 and the setter touches nothing, once per frame. uniformIndex now
+# shouts once per program+name, listing what the program does know.
+# It found a live one on the first boot: the pass loop set scene, resolution AND time on
+# EVERY effect while each FXDef declares only what its fs reads -- fx_grain has no
+# resolution, fx_sharpen no time -- so those sets were no-ops one keystroke from a typo.
+# The loop now walks def->extra_uniforms: the def is the contract, and an extra the loop
+# cannot supply asserts.
+# MUTATION, measured: setUniform_vec1("tiem", ...) in that loop prints the shout and this
+# bed goes red on its FORBID.
+# The tripwire is the absence it forbids, as in 1611-a. EXPECT [shader] only witnesses
+# that the effect programs got built, not that the passes drew. The second FORBID is the
+# other def/fs drift direction (a def listing an extra its fs never names), which
+# 1611-a's boot without --postfx never sees.
+# Blind spots: names, not values -- a uniform that lands but is wrong stays invisible, and
+# no bed compares postfx pixels.
 NAME no-draw-site-asks-for-a-name-that-was-never-registered
 CLAIM Every uniform a draw site asks for by name is registered on the program it binds, so no draw silently skips setting one.
 KIND invariant
@@ -24,4 +23,5 @@ ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json
 ARGS --width 640 --height 360 --postfx crt,grain,cas --timeout 12
 EXPECT [shader]
 FORBID which was never registered
+FORBID which no stage names
 LIMIT 90
