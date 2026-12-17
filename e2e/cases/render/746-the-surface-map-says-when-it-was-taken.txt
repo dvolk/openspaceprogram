@@ -19,12 +19,16 @@
 # moves it. The stamp is also checked against the log's own t= values, because a window
 # printing a plausible instant that no bake ever recorded is the same class of bug #687 is
 # about: a readout and a measurement that have drifted apart.
+# One more reason the mapped body is Kerbin and not Duna: a picture re-takes itself when the
+# body it draws gets its terrain measured (#1637), and the body you start on is the one the
+# load builds synchronously. Mapping a deferred body here would add a legitimate third bake and
+# blur the claim this case exists for -- that nothing redraws while the sim merely runs.
 NAME the-surface-map-says-when-it-was-taken
 CLAIM The Surface Map prints the sim instant its pixels were baked at: the stamp is unchanged across 5 s of flying, matches a --surfmap-log t= value, and moves when Refresh re-takes the picture.
 KIND invariant
 ARGS --width 1600 --height 900 --timeout 13 --system res/systems/ksp_system.json
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad
-ARGS --surfmap-log --surfmap-n 128 --surfmap-body Duna --surfmap-map temperature
+ARGS --surfmap-log --surfmap-n 128 --surfmap-body Kerbin --surfmap-map temperature
 ARGS --ui-click 2000,"Windows/Surface Map"
 ARGS --ui-list 4000
 ARGS --ui-list 9000

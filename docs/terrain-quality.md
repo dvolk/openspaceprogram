@@ -2246,6 +2246,46 @@ Surface Map colour snapshot, which is the same class of stale input on the other
 ground colour.
 
 
+
+### The colour picture could keep pixels from before the terrain (#1637, 2026-12-17)
+
+`--surfmap-log` has billed a bake as `albedo=[r g b]` for a while, so the Surface Map had a
+colour number. What it lacked was a rule for when its picture stops being the body's. The
+window re-baked on a body change, a picture-type change or a level change; when a biome map
+refused because a body had no region cuts, #1607 let that refusal expire by watching for the
+WORDS `not built` and re-baking once the body reported itself ready. Colour never refused
+anything. `ground`/`ground+ocean` paint with the analytic law, whose `tt` divides by
+`max_height` -- a default of 1 -- and whose fade line is floored at `biome_high_m` (#1634).
+Both are measured by the root walk, and on a 92-body world only the body you start on and the
+star build synchronously, so another planet's map can be baked from defaults and then never
+corrected -- while the window prints `baked t=5.8s` over it, which reads like an assurance.
+
+Open Mars on a fresh world (live `res/`, 64x32, `--surfmap-log`):
+
+| bake | `albedo` | what it is |
+|---|---|---|
+| t=1.5 s | 0.5599,0.4349,0.3712 | the unbaked body: max_height 1 puts every sample at the top of the height ramp |
+| t=5.8 s | 0.4386,0.3074,0.2531 | Mars |
+
+The fix is a stamp, not another block of words: `surfmapCompute` records the body's
+`attach_seq` next to the request instant, the publish keeps it, and the window's re-bake
+condition is "the stamp moved". It fires exactly once per attach. Scope, honestly: the
+pictures that actually change are `ground`, `ground+ocean` and the biome labels. Temperature
+and wind read only authored layers plus `terrainHeight()`, whose ceiling is the authored
+octaves, so for them the clause buys nothing and costs one sweep -- taken anyway, because "a
+picture must answer to the build it was baked from" is the law worth stating once, and the
+next measurement that moves (sea level, a relief law) would otherwise need its own clause.
+What the words clause really got wrong is not spinning (it fired once, then republished
+`biome_block` empty) but witness: only a biome bake ever sets that string.
+
+`render/1637-a` pins the pair on Mars: two `map=ground` bakes, the second's red channel more
+than 0.05 under the first's (measured gap 0.121), and the height cache going `miss` then `hit`
+-- which is only safe because heights read no attach-moved field; `surfmap.cpp` says so at the
+cache. Red arm measured under the harness: with #1607's words back there is exactly one bake.
+The bed runs the pinned world (#1625). Under `--pin-steps` the job runner runs inline, every
+body has terrain at frame 1, and the pair cannot exist -- one row, so the case declares that
+blind spot rather than pretending to hold there.
+
 ## 5 · From symptom to code path
 
 The rubric for a future "the terrain looks wrong" report. Each row names the

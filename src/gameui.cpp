@@ -1186,16 +1186,14 @@ void drawUIReadouts(Game &g) {
         static ImVec2 sm_pan = ImVec2(0.0f, 0.0f);
         static float sm_scale = 1.0f;
 
-        // Auto-compute when there is no map, a different body's map, or the wrong
-        // PICTURE: px holds one base at a time, so a type change re-bakes rather than
-        // relabelling (#745). Not mid-sweep: the last one lands for its posted body.
-        // A biome refusal naming a body that has not built is the one refusal that expires:
-        // once its terrain and therefore its region cuts land, the map can answer (#1607).
+        // Auto-compute when there is no map, another body's map, the wrong PICTURE (#745),
+        // or pixels that predate this body's measurements: the bake carries its attach_seq,
+        // which AttachRoot moves (#1637; #1607's words covered only the biome refusal).
         if(g.surfmap.in_flight == 0 &&
            (!g.surfmap.valid || g.surfmap.body_name != sm_body->name
             || g.surfmap.baked_type != g.surfmap.map_type
             || g.surfmap.baked_level != g.surfmap.level
-            || (g.surfmap.biome_block == "not built" && sm_body->ready))) {
+            || g.surfmap.baked_attach != sm_body->attach_seq)) {
             surfmapCompute(g);
         }
 

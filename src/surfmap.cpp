@@ -123,6 +123,8 @@ void surfmapCompute(Game &g) {
        still running holds its own grid. Keyed by name, not pointer. */
     std::shared_ptr<const std::vector<float> > elev_hit;
     double elev_hit_lo = 0.0, elev_hit_hi = 0.0;
+    // #1637's attach stamp does not key this grid: heights read no field AttachRoot moves.
+    // If that changes, key it by the stamp too, or a re-bake repaints from the old hills.
     if(want_elev && g.surfmap.elev_grid && g.surfmap.elev_w == w && g.surfmap.elev_h == h
        && g.surfmap.elev_name == body_name) {
         elev_hit = g.surfmap.elev_grid;
@@ -130,6 +132,7 @@ void surfmapCompute(Game &g) {
         elev_hit_hi = g.surfmap.elev_hi;
     }
     const double t_now = g.time;
+    const int attach = body->attach_seq;  // #1637: these pixels answer to THIS build
     const int epoch = g.cache_epoch;      // drop the map if the world changes
 
     g.surfmap.in_flight++;   // the window's "mapping ..." state
@@ -140,7 +143,7 @@ void surfmapCompute(Game &g) {
                                 want_wind, wl, want_biome, bl,
                                 want_field, want_law, want_elev,
                                 elev_hit, elev_hit_lo, elev_hit_hi,
-                                log, n_sites, body_name, t_now, epoch]()
+                                log, n_sites, body_name, t_now, attach, epoch]()
                 -> std::function<void()> {
         // px = the BASE picture; shpx = the terminator as a black overlay,
         // alpha = (1 - shade), so the "Sun shading" box is a free show/hide.
@@ -639,7 +642,7 @@ void surfmapCompute(Game &g) {
             std::make_shared<std::vector<unsigned char> >(std::move(shpx));
         return [&g, ppx, pshpx, w, h, body_name, type, level, want_temp, tl, want_wind, wl,
                 want_biome, bl,
-                sun_dir, has_sun, t_now,
+                sun_dir, has_sun, t_now, attach,
                 have_t = (want_temp && tl.ok),
                 elev_mine, elo_pub = elo, ehi_pub = ehi,
                 epoch]() {
@@ -662,6 +665,7 @@ void surfmapCompute(Game &g) {
             /* WHEN the picture is from (#746): the request instant, not the landing instant --
                the same stamp --surfmap-log prints, so both describe one bake. */
             g.surfmap.baked_t = t_now;
+            g.surfmap.baked_attach = attach;
             // The star this picture was baked under, so the cursor quotes the picture's number
             // rather than a fresh sample of a sun that has since moved.
             g.surfmap.baked_sun_dir = sun_dir;

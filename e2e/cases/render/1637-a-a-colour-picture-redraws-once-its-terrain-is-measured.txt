@@ -1,0 +1,30 @@
+NAME a colour picture redraws once its body's terrain is measured
+
+#1637: the Surface Map's colour picture is painted by the analytic colour law, which reads
+#measurements a body only has after its root terrain is sampled -- max_height (default 1!)
+#and the biome cut. The window re-baked on body, picture type or level, and #1607 let only
+#the biome refusal expire, by reading its WORDS ("not built"). Colour never refuses, so a
+#picture baked while the body was still deferred kept its pixels for the session. Now the
+#bake carries the body's attach_seq and the window re-bakes when it moves. What reddens
+#this: put #1607's words back and a ground bake never sets that block, so Mars bakes exactly
+#once -- the unbaked sheet, washed to the top of the height ramp (docs/terrain-quality.md
+#quotes both albedos). Two bakes at the SAME body/map/level is the whole shape of the fix,
+#so a third from a Refresh or a body switch is not mistaken for it; the albedo gap is 0.12
+#measured against a 0.05 floor. Blind to: a body whose terrain lands before the map opens
+#(nothing to correct), WHEN the second bake happens (a few hundred ms of slack), and
+#--pin-steps, which runs the job runner inline so every body has terrain at frame 1 and the
+#pair cannot exist -- one row, measured.
+KIND invariant
+
+CLAIM the Surface Map repaints a deferred body after its terrain is measured
+
+ARGS --timeout 12
+ARGS --system res/systems/solar_system.json
+ARGS --startship v,res/ships/skiff_trim.json,Earth,pad
+ARGS --surfmap-log --surfmap-n 64 --surfmap-map ground --surfmap-body Mars
+ARGS --ui-click 1500,"Windows/Surface Map"
+CHECK (lambda rows: len(rows) == 2)([r for r in surfmap if r["body"] == "Mars" and r["map"] == "ground" and r["level"] == "ground"])
+CHECK (lambda rows: len(rows) == 2 and rows[0]["albedo"][0] - rows[-1]["albedo"][0] > 0.05)([r for r in surfmap if r["body"] == "Mars" and r["map"] == "ground" and r["level"] == "ground"])
+CHECK (lambda rows: len(rows) == 2 and rows[0]["elev_cache"] == "miss" and rows[-1]["elev_cache"] == "hit")([r for r in surfmap if r["body"] == "Mars" and r["map"] == "ground" and r["level"] == "ground"])
+FORBID albedo nan
+LIMIT 90
