@@ -33,8 +33,8 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --sun-place LON LAT` | the star's elevation over one place, and the subsolar meridian beside it: `[sun] ... elev=-40.86 deg subsolar=+15.88,-23.03`. This is what says whether an appearance shot is lit at all — mean luma cannot, because a shadowed foreground measures as dark as a body turned away (a night ocean frame averaged 37.6 luma with a ground of 2.6) | the geometric horizon only: a hill shadows a frame this calls day, and the hull's own shadow test is `--sky-dim-log`'s `lit=`, taken at the ship (#1583) |
 | `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — at 14.8 km texel pitch heathrow, schiphol, jfk and changi all do (#1602) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
 | `./osp --terrain-pal-lat W [ALT] [POLAR_ALT]` | how much of a body's land colour comes from **latitude**: `surface.palette_lat` is a second ramp keyed on \|sin(lat)\|, blended over the height colour and faded out above `ALT` metres (`surface.palette_lat_alt`), that line rising to `POLAR_ALT` at \|lat\| 90 (`surface.palette_lat_alt_polar`, #1633), so rock and snow stay the height ramp's. Earth puts 58% of its land inside one span of its height ramp, so height alone paints every lowland one colour (#1599) | which colour *should* go there — the stops are authored, and a latitude-only key draws belts, not biomes: it cannot tell a west coast from an east coast. `0` removes the ramp and `0.8 1500 0` flattens its line, which is how the look arms below were shot |
-| `./osp --ground-colour BODY,LON,LAT[,ASL]` | what the painter puts on one point and **which law put it there**: `painted / height / lat` rgb, `latw` (the latitude ramp's blend weight), `fade` (the metres where `latw` hits zero *at that latitude* — the number #1633 was missing), the ramp line's `floor` (the biome cut under it, #1634), `tt`, the biome word, and `sea` / `sat` markers. Given ASL the point is painted there rather than read from the ground, so an ice sheet can be asked about without a hill. Repeatable; it exits before the window opens | whether the colour is *right*, and it reads the analytic painter, so no texture, lighting, atmosphere or sea shader is in the frame. A body whose root geometry was never built answers `max_height` 1 and says so: that is what a load-only unit test sees, which is why the colour bill lives in `1633-a` and not in `make test` |
-| `./osp --terrain-pal-floor M` | what stands **under** that fade line: the law floors it at `biome_high_m`, the p95 cut the biome buckets use to stop naming a climate for this ground, so below it the word under the cursor and the colour under it cannot disagree — Earth held a `desert` at 2 km under a line at 1678 m and called the same ground `mountains` from 2948 m (#1634). `0` = no floor, the pre-#1634 look; `M` pins one, which is how an arm prices a cut the census puts somewhere odd | how tall the body's land actually is: one number floors the line at every latitude, so a body whose p95 sits above its real uplands colours those uplands by climate too |
+| `./osp --ground-colour BODY,LON,LAT[,ASL]` | what the painter puts on one point and **which law put it there**: `painted / height / lat` rgb, `latw` (the latitude ramp's blend weight), `fade` (the metres where `latw` hits zero *at that latitude* — the number #1633 was missing), the ramp line's `cut`/`pin` (the measured p95 under the line and the dial over it, #1634), `tt`, the biome word, and `sea` / `sat` markers. Given ASL the point is painted there rather than read from the ground, so an ice sheet can be asked about without a hill. Repeatable; it exits before the window opens | whether the colour is *right*, and it reads the analytic painter, so no texture, lighting, atmosphere or sea shader is in the frame. A body whose root geometry was never built answers `max_height` 1 and says so: that is what a load-only unit test sees, which is why the colour bill lives in `1633-a` and not in `make test` |
+| `./osp --terrain-pal-floor M` | what stands **under** that fade line: the law floors it at `biome_high_m`, the p95 cut the biome buckets use to stop naming a climate for this ground, so below it the word under the cursor and the colour under it cannot disagree — Earth held a `desert` at 2 km under a line at 1678 m and called the same ground `mountains` from 2948 m (#1634); where the buckets say `polar` the climate has no ceiling, so the floor there is the top of the terrain. `0` = no floor, the pre-#1634 look; `M` pins one, which is how an arm prices a cut the census puts somewhere odd | how tall the body's land actually is: one number floors the line at every latitude, so a body whose p95 sits above its real uplands colours those uplands by climate too |
 | `./osp --terrain-rough REF [FLOOR] [CAP]` | scales a mapped body's near-field band by the **map's own local roughness** rather than one constant: the band is `clamp(rough/REF, FLOOR, CAP)` of its authored metres, `rough` being the heightmap's ±2 texel peak-to-peak, and the loader prints the field's land p50/p90/max so REF is chosen against them | the residual (it scales the band only), and every siting question — a 4 m deck fails under any band, so that is `--terrain-relief-site`'s job (#1580 vs #1579) |
 | `python3 utils/terrain_strips.py --variant "..."` | how many authored strips a terrain change puts past the deck-step budget, one boot per arm: every runway of a body walked along four headings, `ana=` spread against the 4.00 m `make test` enforces | the collision world, a strip's real 60 m footprint with its banks, and how the ground reads. Counts are looser than the suite's, so only the comparison between arms means anything |
 | `./osp --terrain-relief-site M` | whether a near-field band can be made legal on an *authored* world: each `world_buildings` row keeps its ground flat out to its deck (`kSiteCoreApronM` past the half-length, clamped to `kSiteCoreMarginFrac × M`), ramping to full relief at M. Graded by `make test` — Earth's 20 strips at the **authored** band and margin, not a dialled 45 m — and by `--ground-line` through a site | `--terrain-transect` at all: its `fine=` bench adds its own term instead of calling `terrainRelief`, so it never consults `terrainSiteMask` and reads the dial as dead (#1579). Also nothing off-site, and nothing on a body with no heightmap — the loader says so now rather than silently dropping the ask |
@@ -2121,44 +2121,55 @@ The fix is not a fourth authored number. The biome law already owns the height a
 stops naming a climate for this ground, so the painter floors its fade line there:
 
 ```cpp
-const float top = std::max(rise, s.palette_lat_floor >= 0.0f
-                                ? s.palette_lat_floor : s.biome_high_m);
+// paletteLatWeight(): the line climbs as latk^4, then takes the floor
+const float top = std::max(rise, paletteLatFloorM(s, latk));
+
+// paletteLatFloorM(), defined beside the biome law it reads
+if(s.palette_lat_floor >= 0.0f) { return s.palette_lat_floor; }   // pinned; 0 = none
+if(climateFromLatk(latk, s) == Biome::Polar) { return s.max_height; }
+return s.biome_high_m;
 ```
 
-Below `biome_high_m` the word and the colour are now the same claim; above it the buckets
-say `mountains` and the height ramp keeps its hands off. Measured on the shipped world:
+Below the floor the word and the colour are the same claim; above it the buckets say
+`mountains` and the height ramp keeps its hands off — with one exception the pairing itself
+exposed. `polar` is the bucket with **no ceiling**: the buckets call ground ice at any height,
+so a cut is not enough there. A body whose author leaves the pole flat
+(`--terrain-pal-lat 0.8 1500 1500`, no rise toward the pole) printed `polar` over the height
+ramp's rock at 3 km — `latw 0.000 fade 2948` — until the floor was made to read the climate
+law too: at an ice latitude it is `max_height`, not the cut. Measured on the shipped world
+(the |lat| 73 row moves because the ice floor, 7278 m, stands over that rise's 6936 m):
 
 | point | fade before → after | `latw` before → after | word |
 |-------|--------------------:|----------------------:|------|
 | Sahara belt, lon 15 lat 24, 2 km | 1678 → 2948 | 0.000 → **0.257** | desert |
 | Ethiopian highlands, lat 9, 2.2 km | 1504 → 2948 | 0.000 → **0.203** | midlands |
 | Himalaya, lon 88 lat 28, 5 km | 1816 → 2948 | 0.000 → 0.000 | mountains |
-| Greenland plateau, lat 73, 3 km | 6936 → 6936 | 0.454 → 0.454 | polar |
+| Greenland plateau, lat 73, 3 km | 6936 → **7278** | 0.454 → **0.470** | polar |
 
-The mountain promise is untouched because the floor is 2948 m: the 5 km row and the Alps'
-3.4 km slopes (`rise` 3125 m there) stay above it.
+The mountain promise is untouched because the cut is 2948 m: the 5 km row and the Alps'
+3.4 km slopes (`rise` 3125 m there) stay above it, and neither latitude reads ice.
 
-`utils/terrain_hypsometry.py` now prints the census itself, cos-weighted over the heightmap,
-next to its colour bill (`--check` runs it in `make test`): the height ramp paints 2.74% of
-the land alone and none of it under a climate word; with no floor under the fade line it is
-5.13% and **1.01%**. That is the whole of #1634 in one line, and it is the number to watch if
-the floor is ever argued away. The same census split:
+`utils/terrain_hypsometry.py` prints the census now, cos-weighted over the heightmap, under
+its colour bill (`--check` runs it in `make test`):
 
-| | land the height ramp paints | the visible lie | land changing colour | mean shift |
-|---|---:|---:|---:|---:|
-| shipped, no floor | 5.13% | **1.01%** | — | — |
-| floored at p95 | 2.74% | **0.00%** | 5.56% | 0.084 |
+> painter / biome agreement: under the shipped floor the height ramp paints 2.74% of the land
+> alone and 0.00% of that under a climate word — that second figure is 0 because the floor
+> makes it so. Dial the floor out and it is 5.13% and 1.01%, which is the price of the rule;
+> dialling it in recolours 5.56% of the land by a mean 0.084 rgb (median 0.080, worst 0.161).
 
-The lie was 1.01% of the land — the land a climate word covers, below the cut, where the two
-ramps sit more than 0.15 rgb apart; half of it (0.50%) was the dry belt. Fixing it moves
-5.56% of the land by a median 0.080 rgb, and **no** land moves hard (>0.3): the land newly
-under the line was already blended, just weaker. Colour variety goes slightly *up*: 53
-colours / biggest 15.87% / 4.30 bits → 54 / 15.92% / 4.39 bits.
+The 0.00% is a theorem of the law, not a measurement; what is measured is the 1.01% that comes
+back when the floor goes, and that is the number to watch. The lie was land a climate word
+covers where the two ramps sit more than 0.15 rgb apart, and half of it was the dry belt.
+Colour variety goes slightly *up*: 53 colours / biggest 15.87% / 4.30 bits → 54 / 15.92% /
+4.39 bits.
 
 Two honest caveats. The heightmap census puts the p95 at 3037 m and the engine's root walk
-at 2948 m — different samplers of the same law, and the bill above uses the census. And
-whether a tinted desert *looks* right is unjudged: all 18 Earth-facing render beds — the
-nine golden ones and nine more — pass, and `--terrain-pal-floor 0` is the one-dial arm back:
+at 2948 m — different samplers of the same law, and the bill above uses the census. A body
+whose root walk finds fewer than 32 land samples has no cut at all, and the buckets then call
+everything `lowlands` at every height while the painter's floor is a no-op: a near-all-sea
+body with a latitude ramp still labels a 3 km islet by a climate it is not painted with. And
+whether a tinted desert *looks* right is unjudged: all 19 Earth-facing render beds — the
+nine golden ones and ten more — pass, and `--terrain-pal-floor 0` is the one-dial arm back:
 
 ```
 ./osp --system res/systems/solar_system.json \

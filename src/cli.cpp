@@ -1662,8 +1662,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " buckets stop naming a climate for this ground, so the word under"
                    " the cursor and the colour under it cannot disagree: Earth held a"
                    " desert at 2 km under a fade line at 1678 m, and called the same"
-                   " ground mountains from 3037 m (#1634). 0 = no floor, the pre-#1634"
-                   " look; -1 = the measured cut, which is what ships.")
+                   " ground mountains from 2948 m. `polar` has no such ceiling -- the"
+                   " buckets call ground ice at any height -- so at a latitude whose"
+                   " ramp reads ice the floor is the top of the terrain instead"
+                   " (#1634). 0 = no floor, the pre-#1634 look; -1 = the law's own.")
         ->check(CLI::Range(-1.0, 50000.0));
 
     app.add_option("--terrain-colour-wash", args.terrain_colour_wash,

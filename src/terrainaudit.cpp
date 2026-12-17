@@ -586,8 +586,10 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
     printf("[gcol] v1 rgb = r,g,b in [0,1]. `ground` reads the terrain's own height,"
            " `forced` paints at the ASL given. latk = |sin lat|, the key both ramps"
            " share; latw = latitude ramp's blend weight; fade = m ASL where latw hits"
-           " zero AT THIS LATITUDE (0 = no fade line); the ramp line's floor = what stands"
-           " under that line, the biome cut unless pinned; tt = height-palette key after"
+           " zero AT THIS LATITUDE (0 = no fade line); the ramp line's `cut` is the measured"
+           " biome p95 under it and `pin` is --terrain-pal-floor, -1 meaning the law's own"
+           " floor stands (the cut, or the top of the terrain where the buckets say polar,"
+           " #1634). tt = height-palette key after"
            " the colour jitter; `sea` = the Flat-sea colour repainted it, `sat` = tt left"
            " [0,1] so the height palette sits pinned at an end. A body whose root geometry"
            " was never built warns on its ramp line: the height ramp there is junk.\n");
@@ -640,11 +642,10 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
         const float latk = std::clamp(std::fabs(d.y), 0.0f, 1.0f);
         if(told != b->name) {
             told = b->name;
-            printf("[gcol] %s latitude ramp w %.2f fade %.0f polar %.0f floor %.0f"
+            printf("[gcol] %s latitude ramp w %.2f fade %.0f polar %.0f cut %.0f pin %.0f"
                    " max_h %.0f stops",
                    b->name.c_str(), s.palette_lat_w, s.palette_lat_alt,
-                   s.palette_lat_alt_polar,
-                   s.palette_lat_floor >= 0.0f ? s.palette_lat_floor : s.biome_high_m,
+                   s.palette_lat_alt_polar, s.biome_high_m, s.palette_lat_floor,
                    s.max_height);
             for(const PaletteStop &st : s.palette_lat) {
                 printf(" %.2f=%.2f,%.2f,%.2f", st.t, st.color.r, st.color.g, st.color.b);

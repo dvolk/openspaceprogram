@@ -24,7 +24,7 @@ ARGS --system e2e/fixtures/systems/1607-lat-ramp.json
 ARGS --ground-colour Kerbin,0,25,2000
 ARGS --ground-colour Kerbin,0,25,2900
 CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.1 and "biome desert" in m.group(0))(re.search(r"lat 25 asl 2000\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade [\d.]+ tt [\d.]+ biome desert", out))
-CHECK (lambda m: m is not None and float(m.group(1)) > 2000.0)(re.search(r"Kerbin latitude ramp w [\d.]+ fade \d+ polar \d+ floor ([\d.]+)", out))
+CHECK (lambda m: m is not None and float(m.group(1)) > 2000.0)(re.search(r"Kerbin latitude ramp w [\d.]+ fade \d+ polar \d+ cut ([\d.]+) pin -1", out))
 CHECK (lambda m: m is not None and float(m.group(1)) > 2000.0)(re.search(r"lat 25 asl 2000\.0 forced.*? fade ([\d.]+)", out))
 CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0 and "biome mountains" in m.group(0))(re.search(r"lat 25 asl 2900\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade [\d.]+ tt [\d.]+ biome mountains", out))
 FORBID latw nan

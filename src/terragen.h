@@ -1056,9 +1056,12 @@ inline glm::vec3 colourWash(const COLOUR &c, float W) {
          + (2.0f * W) * glm::vec3(brightness, brightness, brightness);
 }
 
+// What stands under the fade line. Defined below, next to the biome law it reads (#1634).
+inline float paletteLatFloorM(const Surface &s, float latk);
+
 /* How much of the latitude ramp paints this ground: the authored weight at the sea, none
-   at the fade line. That line rises as latk^4 toward palette_lat_alt_polar and never sits
-   below the biome law's own mountain cut -- see "Colour" in docs/terrain.md (#1599, #1633). */
+   at the fade line. That line rises as latk^4 toward palette_lat_alt_polar and never below
+   paletteLatFloorM() -- the biome law's own ceiling (#1599, #1633, #1634). */
 inline float paletteLatWeight(const Surface &s, float latk, float asl,
                               float *fade_top = nullptr) {
     if(s.palette_lat.empty() || s.palette_lat_w <= 0.0f) { return 0.0f; }
@@ -1067,8 +1070,7 @@ inline float paletteLatWeight(const Surface &s, float latk, float asl,
     const float rise = s.palette_lat_alt_polar > 0.0f
         ? s.palette_lat_alt + (s.palette_lat_alt_polar - s.palette_lat_alt) * k2 * k2
         : s.palette_lat_alt;
-    const float top = std::max(rise, s.palette_lat_floor >= 0.0f
-                                    ? s.palette_lat_floor : s.biome_high_m);
+    const float top = std::max(rise, paletteLatFloorM(s, latk));
     if(fade_top) { *fade_top = top; }
     return s.palette_lat_w * (1.0f - std::clamp(asl / top, 0.0f, 1.0f));
 }
@@ -1181,6 +1183,15 @@ inline Biome climateFromLatk(float latk, const Surface &s) {
        && std::fabs(c.y - c.z) < 0.08f) { return Biome::Polar; }   // bright, colourless
     if(c.x > 0.45f && c.x > c.y && c.y >= c.z && c.x - c.z > 0.18f) { return Biome::Desert; }
     return Biome::None;
+}
+
+/* The floor under the latitude ramp's fade line (#1634): the p95 cut at which the buckets
+   above stop naming a climate, or the top of the terrain where they say `polar`, which has
+   no ceiling. The why is in "Colour" in docs/terrain.md. */
+inline float paletteLatFloorM(const Surface &s, float latk) {
+    if(s.palette_lat_floor >= 0.0f) { return s.palette_lat_floor; }   // pinned; 0 = none
+    if(climateFromLatk(latk, s) == Biome::Polar) { return s.max_height; }
+    return s.biome_high_m;
 }
 
 /* Altitude above SEA level [m] (negative = below). Dry bodies have no ocean. The

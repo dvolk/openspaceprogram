@@ -187,7 +187,7 @@ def fade_top(floor_v):
     return np.maximum(rise, floor_v)
 
 
-def landcolours(w_lat, wash=WASH):
+def landcolours(w_lat, wash=WASH, floor_v=biome_high):
     c = ramp(stops, (land - sea) / mh)
     # terrainSurfaceColorH's chroma mix, before the latitude blend. 2W*(sum/6) is
     # W*mean, so W=0.5 -- the engine's value -- keeps the shipped arithmetic.
@@ -196,7 +196,7 @@ def landcolours(w_lat, wash=WASH):
     if lats and w_lat > 0.0:
         # paletteLatWeight() as the engine runs it, biome floor and all (#1633, #1634):
         # fade_top() is this file's one copy, so that a drifting bill cannot quietly lie.
-        top = fade_top(biome_high)
+        top = fade_top(floor_v)
         fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / top, 0.0, 1.0)
         wl = (w_lat * fade)[:, None]
         c = c * (1.0 - wl) + ramp(lats, latk) * wl
@@ -230,24 +230,43 @@ if not lats:
     print("   (no surface.palette_lat authored: every row above is the same look)")
 
 
-def disagree(floor_v):
-    """(share of the land the height ramp paints alone, share of that which is still
-    under the mountain cut). Under the cut the buckets print a climate word, so that
-    second number is a cursor and a ground disagreeing over one point (#1634)."""
+lc = ramp(lats, latk)
+# climateFromLatk's ice test on the ramp at full weight: the word it names is the word
+# the cursor prints, and the buckets keep that word at ANY height (#1634).
+pol = (lc[:, 0] > 0.55) & (lc[:, 1] > 0.55) & (np.abs(lc[:, 0] - lc[:, 1]) < 0.08) \
+      & (np.abs(lc[:, 1] - lc[:, 2]) < 0.08)
+
+
+def law_floor():
+    """paletteLatFloorM(): the measured cut, or the top of the land wherever the ramp
+    reads ice -- there `mountains` is not a word the buckets will use."""
+    return np.where(pol, peak - sea, biome_high)
+
+
+def census(floor_v):
+    """(share of the land the height ramp paints alone, share of that under a climate
+    word). A climate word is ground the buckets have not called mountains, so the second
+    number is a cursor and a ground disagreeing over one point."""
     w = np.clip(1.0 - (land - sea) / fade_top(floor_v), 0.0, 1.0) * lat_w
-    gap = np.linalg.norm(landcolours(0.0) - ramp(lats, latk), axis=1)
     above = w <= 0.0
-    lie = above & ((land - sea) <= biome_high) & (gap > 0.15)
-    return (100.0 * wt[above].sum() / wt.sum(), 100.0 * wt[lie].sum() / wt.sum())
+    climate = ((land - sea) < biome_high) | pol
+    gap = np.linalg.norm(landcolours(0.0) - lc, axis=1)
+    return (100.0 * wt[above].sum() / wt.sum(),
+            100.0 * wt[above & climate & (gap > 0.15)].sum() / wt.sum())
 
 
 if lats and lat_w > 0.0:
-    floored, unfl = disagree(biome_high), disagree(0.0)
-    print(f"\npainter / biome agreement: the height ramp paints {floored[0]:.2f}% of the"
-          f" land alone and {floored[1]:.2f}% of that under a climate word; with no floor"
-          f" under the fade line it is {unfl[0]:.2f}% and {unfl[1]:.2f}% -- the cut is"
-          f" where the buckets stop naming a climate, so a fade line under it is the"
-          f" cursor disagreeing with the ground under it (#1634).")
+    floored, unfl = census(law_floor()), census(0.0)
+    shift = np.linalg.norm(landcolours(lat_w, WASH, law_floor())
+                           - landcolours(lat_w, WASH, 0.0), axis=1)
+    moved = shift > 0.05
+    print(f"\npainter / biome agreement: under the shipped floor the height ramp paints"
+          f" {floored[0]:.2f}% of the land alone and {floored[1]:.2f}% of that under a"
+          f" climate word -- that second figure is 0 because the floor makes it so. Dial"
+          f" the floor out and it is {unfl[0]:.2f}% and {unfl[1]:.2f}%, which is the price"
+          f" of the rule; dialling it in recolours {100.0 * wt[moved].sum() / wt.sum():.2f}%"
+          f" of the land by a mean {float(shift[moved].mean()):.3f} rgb (median"
+          f" {float(np.median(shift[moved])):.3f}, worst {float(shift.max()):.3f}).")
 
 # The trust anchor (#1623): this pipeline's whole-map mean, unweighted like the
 # engine's albedo=[...], so it tracks that row as the wash moves; the offset is

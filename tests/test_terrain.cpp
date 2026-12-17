@@ -320,13 +320,17 @@ int main() {
             f.surface.has_sea = false;
             f.surface.max_height = 8000.0f;
             f.surface.palette.push_back(PaletteStop{0.0f, glm::vec3(0.2f, 0.4f, 0.2f)});
+            // Earth-shaped: green to |lat| 40s, pale only past |lat| 67. A grey ramp that
+            // fades all the way in reads as an ICE latitude at |lat| 45 (#1634).
             f.surface.palette_lat.push_back(PaletteStop{0.0f, glm::vec3(0.2f, 0.4f, 0.2f)});
-            f.surface.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.9f, 0.9f, 0.95f)});
+            f.surface.palette_lat.push_back(PaletteStop{0.60f, glm::vec3(0.3f, 0.42f, 0.2f)});
+            f.surface.palette_lat.push_back(PaletteStop{0.92f, glm::vec3(0.62f, 0.64f, 0.62f)});
+            f.surface.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.86f, 0.88f, 0.92f)});
             f.surface.palette_lat_w = 0.8f;
             f.surface.palette_lat_alt = 1500.0f;
             float lo = 0.0f, hi = 0.0f;
             paletteLatWeight(f.surface, 0.0f, 0.0f, &lo);
-            paletteLatWeight(f.surface, 1.0f, 0.0f, &hi);
+            paletteLatWeight(f.surface, 0.5f, 0.0f, &hi);
             check(lo == 1500.0f && hi == 1500.0f, "polar fade: no rise means a flat line");
             f.surface.palette_lat_alt_polar = 8000.0f;
             paletteLatWeight(f.surface, 0.0f, 0.0f, &lo);
@@ -358,6 +362,17 @@ int main() {
             check(lo > 1600.0f && lo < 1700.0f,
                   "biome floor: pinning 0 is the pre-#1634 arm, cut and all");
             f.surface.palette_lat_floor = -1.0f;
+            /* `polar` is the one bucket with no ceiling: the law names ice at any height,
+               so an ice latitude floors the line at the top of the terrain instead, and an
+               author who leaves the pole flat cannot put grass on a 3.5 km ice sheet. */
+            f.surface.palette_lat_alt_polar = 1500.0f;
+            paletteLatWeight(f.surface, 0.966f, 0.0f, &hi);
+            check(hi == 8000.0f, "ice floor: an ice latitude runs to the terrain top");
+            check(paletteLatWeight(f.surface, 0.966f, 3500.0f) > 0.1f,
+                  "ice floor: 3.5 km under an ice word reads the climate ramp");
+            paletteLatWeight(f.surface, 0.6f, 0.0f, &lo);
+            check(lo == 2500.0f, "ice floor: the cut still rules the temperate band");
+            f.surface.palette_lat_alt_polar = 0.0f;
             /* The painter follows the line, and the parts the probe reads rebuild it. */
             const glm::vec3 pol(0, 1, 0), eqp(1, 0, 0);
             const double h3 = f.seaLevelRadius() + 3000.0;
@@ -368,11 +383,17 @@ int main() {
                       < 1e-5f,
                   "trace: the probe's parts rebuild the painted colour");
             check(tr.lat_w > 0.4f, "trace: a polar 3 km sheet reads the climate ramp");
+            // The rise measured with the floor held out of the way: dial it in and an ice
+            // latitude needs no rise at all, the law runs the line to the terrain top.
+            f.surface.palette_lat_floor = 0.0f;
             f.surface.palette_lat_alt_polar = 0.0f;
             check(glm::distance(ice, terrainSurfaceColorH(pol, f, h3)) > 0.05f,
                   "polar fade: the paint follows the line");
             check(glm::distance(hill, terrainSurfaceColorH(eqp, f, h3)) < 1e-6f,
                   "polar fade: a tropical hill sees no rise in the paint");
+            f.surface.palette_lat_floor = -1.0f;
+            check(glm::distance(ice, terrainSurfaceColorH(pol, f, h3)) < 1e-6f,
+                  "ice floor: an ice latitude reads ice with or without the rise");
         }
         /* The key is |sin(latitude)|, not signed latitude: mirror a point through the
            equator with the height ramp flat, and the colour has to follow. */

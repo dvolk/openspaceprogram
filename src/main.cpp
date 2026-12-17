@@ -650,6 +650,15 @@ int main(int argc, char **argv)
             terrain_palette_lat_alt_polar = (float)args.terrain_pal_lat[2];
         }
     }
+    // -1 is the only negative the dial means: 0 = no floor, >0 = that cut. A value in
+    // between used to read as "not given", which is how a typo hides (#1634).
+    if(!std::isfinite(args.terrain_pal_floor)
+       || (args.terrain_pal_floor < 0.0f && args.terrain_pal_floor != -1.0f)) {
+        printf("error: --terrain-pal-floor wants METRES: 0 = no floor, -1 = the law's own"
+               " (the measured cut), or a positive height. Got %g\n",
+               args.terrain_pal_floor);
+        return 1;
+    }
     if(args.terrain_pal_floor >= 0.0f) {
         terrain_palette_lat_floor = args.terrain_pal_floor;
     }

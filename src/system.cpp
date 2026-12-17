@@ -1172,6 +1172,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.palette_lat_alt_polar = (float)sv["palette_lat_alt_polar"].get<double>();
             }
             // --terrain-pal-lat lands at load, like every other terrain dial.
+            bool lat_billed = false;
             if(terrain_palette_lat_w >= 0.0f && !s.palette_lat.empty()) {
                 s.palette_lat_w = terrain_palette_lat_w;
                 if(terrain_palette_lat_alt >= 0.0f) {
@@ -1181,6 +1182,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     s.palette_lat_alt_polar = terrain_palette_lat_alt_polar;
                 }
                 palette_lat_bodies++;
+                lat_billed = true;
                 printf("[terrain] %s: latitude ramp over %d stops, weight %.2f,"
                        " height ramp above %.0f m ASL, %.0f at the pole\n",
                        body->name.c_str(), (int)s.palette_lat.size(),
@@ -1188,9 +1190,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             // --terrain-pal-floor pins what stands under that line; absent, the body's
             // measured biome cut does (#1634).
-            if(terrain_palette_lat_floor >= 0.0f && !s.palette_lat.empty()) {
+            // A ramp dialled to weight 0 has nothing to floor, and one body is one
+            // billing: the counter is the witness that a dial hit nothing at all (#1634).
+            if(terrain_palette_lat_floor >= 0.0f && !s.palette_lat.empty()
+               && s.palette_lat_w > 0.0f) {
                 s.palette_lat_floor = terrain_palette_lat_floor;
-                palette_lat_bodies++;
+                if(!lat_billed) { palette_lat_bodies++; }
                 printf("[terrain] %s: latitude fade line floored at %.0f m ASL\n",
                        body->name.c_str(), s.palette_lat_floor);
             }

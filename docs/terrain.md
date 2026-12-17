@@ -132,11 +132,12 @@ and paints water with a shell (section 6).
 `colour_func` default) sampled at `(height + jitter)` vs sea level over
 `max_height`, then a second ramp `surface.palette_lat` keyed on `latk = |sin(lat)|`
 blended over that with weight `palette_lat_w`, faded to none by `palette_lat_alt`
-metres ASL — a line that rises as |sin(lat)|⁴ to `surface.palette_lat_alt_polar` at
-|lat| 90, since a
-flat one ends below an ice sheet and paints it the height ramp's green (#1633), and floored
-at `biome_high_m`, because the same line sat at 1678 m under a belt the biome buckets call
-`desert` up to 2948 m: the cursor named a climate the ground wasn't painted with (#1634). Flat-
+metres ASL — a line that rises as |sin(lat)|⁴ to `surface.palette_lat_alt_polar` at |lat| 90
+(a flat one ends below an ice sheet and paints it the height ramp's green, #1633) and is
+floored by `paletteLatFloorM()`: the measured `biome_high_m` cut, or the top of the terrain
+wherever the buckets read `polar`, since that word has no height above which it stops. The
+floor exists because the same line sat at 1678 m under a belt the buckets call `desert` up to
+2948 m — the cursor named a climate the ground was not painted with (#1634). Flat-
 sea bodies paint `sea_color` at FULL-detail height while the
 clamp runs at band-limited height (#193 — a coarse patch otherwise gets an
 inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
