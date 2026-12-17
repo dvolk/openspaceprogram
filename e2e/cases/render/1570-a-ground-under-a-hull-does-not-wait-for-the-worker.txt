@@ -6,7 +6,7 @@
 # because the machine was busy. tick.cpp drills the hull's own column on the sim clock
 # instead; [groundseed] bills each drilling tick, and this run's last row (t=0.100) reached=1.
 # The drill spends 2 levels a tick, measured not styled: unbounded it built the whole column
-# (44 patches) in one frame, and that frame was the run's worst at 176 ms against 65 ms
+# (44 patches) in one frame, and that frame was the run's worst at 176 ms against 68 ms
 # elsewhere in the same run; budgeted, the seed window tops out at 84 ms. The levels CHECK
 # is what keeps it budgeted.
 # MUTATION, measured on this binary: delete the seedGroundUnderHulls() call and the first

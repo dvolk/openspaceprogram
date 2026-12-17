@@ -98,10 +98,11 @@ tree got deep somewhere". Four things this took to get right, all measured:
   samples the rotating-frame position), so that seed drilled a column spin then moved away
   from the hull: 44 patches built, `collision=0`, `deep_off` 6200 km.
 - Drilling the whole column at once is a hitch, not a free win: 44 patches in one frame,
-  and that frame was the worst of the run at **176 ms** against 65 ms everywhere else in
-  the same run. Total wall cost is nil (2.03 s either way, three runs each) -- the cost is
-  in the shape. The pass now spends 2 levels a tick, which measured 84 ms in the seed
-  window and completes an Earth column in 6 ticks (t=0.017→0.100 at a pad). The budget is
+  and that frame was the worst of the run at **176 ms** against 68 ms everywhere else in
+  that same run (1570-b's args plus `--perf --perf-interval 0.05`). Total wall cost is nil
+  -- 2.03 s either way, three runs each -- the cost is in the shape. The pass now spends 2
+  levels a tick, which measured 84 ms in the seed window and completes an Earth column in
+  6 ticks (t=0.017→0.100 at a pad). The budget is
   a patch count, not a deadline: a wall-clock budget would make the collider set depend on
   machine speed, which is #1262's subject. `render/1570-a` pins the budget with
   `max(levels) <= 2`.
