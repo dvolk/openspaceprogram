@@ -430,9 +430,10 @@ void GeoPatch::buildKidsNow() {
 GeoPatch *GeoPatch::seedColumnTo(const glm::dvec3 &dir) {
     if(depth >= body->collider_depth) { return this; }
     if(kids[0] == NULL) {
-        // An async build for THIS patch lands its own continuation; drilling now
-        // would build the children twice.
-        if(subdivide_in_flight) { return NULL; }
+        // A queued build may still be in the worker's hands. Build inline and
+        // clear the flag: its continuation rechecks the flag on this thread and
+        // discards its grids, as the collapse path does. Bailing left no ground.
+        subdivide_in_flight = false;
         buildKidsNow();
     }
     for(int q = 0; q < 4; q++) {
@@ -440,7 +441,7 @@ GeoPatch *GeoPatch::seedColumnTo(const glm::dvec3 &dir) {
             return kids[q]->seedColumnTo(dir);
         }
     }
-    return NULL;   // dir lies on a quadrant seam
+    return this;   // dir on a quadrant seam: no child to follow, stop here
 }
 
 /* Distance [m] to the nearest point of this patch's FOOTPRINT (#1573). The

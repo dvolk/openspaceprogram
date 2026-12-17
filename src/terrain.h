@@ -107,8 +107,8 @@ struct GeoPatch {
     void buildKidsNow();
 
     /* Drill the column holding `dir` (unit, in the tree's axes: the body's rotating
-       frame) down to collider_depth and return the patch that owes the collision
-       mesh; NULL if an async build for some level is already in flight. #1570. */
+       frame) down to collider_depth and return the patch it stops at; NULL only if
+       no root holds dir. Takes over a column a queued job owns. #1570. */
     GeoPatch *seedColumnTo(const glm::dvec3 &dir);
 
     // True when the unit direction u falls inside this patch's corner quad on the
@@ -760,21 +760,26 @@ struct TerrainBody {
     }
 
     /* #1570: the ground under a hull is the one thing this tree owes physics, and
-       the worker reaches it by wall-clock luck. Drill that column inline; returns
-       the patches built (0 = already there). Main thread: a patch uploads its mesh. */
+       the worker reaches it by wall-clock luck. Drill that column inline, taking
+       over a column a queued job owns, and return the patches built. Main thread:
+       a patch uploads its mesh. */
     int SeedColumnUnder(glm::dvec3 posInTreeAxes) {
         if(!ready) return 0;
         const double r = glm::length(posInTreeAxes);
         if(r < 1.0) return 0;
         const glm::dvec3 u = posInTreeAxes / r;
         const size_t before = alive.size();
+        GeoPatch *stop = nullptr;
         for(GeoPatch *root : patches) {
             if(root != nullptr && root->holdsDir(u)) {
-                root->seedColumnTo(u);
+                stop = root->seedColumnTo(u);
                 break;
             }
         }
-        return (int)(alive.size() - before);
+        assert(stop != nullptr);   // the six roots tile the sphere
+        const size_t after = alive.size();
+        assert(after >= before);   // a drill only ever adds patches
+        return (int)(after - before);
     }
 
     // LOD telemetry (--terrain-log): the live tree relative to the camera.

@@ -9,11 +9,16 @@
 # collision>0 row moves from t=0.2 back to t=4.8. Real time hides the hole, which is why
 # #1559 had to manufacture one with --hold-jobs; the bed is the fast-forwarded case on
 # purpose, and the row clock is sim time so the pin does not ride the machine.
-# 0.5 s is the real-time arrival this replaces, not a measured threshold.
+# 0.5 s is the real-time arrival this replaces, not a measured threshold: a very idle
+# machine's own worker could satisfy it, which is the benign direction (the mutation below
+# is what makes the pin mean anything). The 12 in the deepest CHECK is the fixture Earth's
+# law depth, so a radius or law change reddens this bed for an unrelated reason; the law
+# itself is pinned by 1569-a.
 # Blind spots: one column under the COM, so a hull straddling a quadrant seam still waits on
 # the LOD; where the px ask stops above collider_depth the collapse reclaims the column,
-# which is 1576-b's pose. --terrain-log counts tree patches, not Bullet manifolds, so a hull
-# sinking or floating stays 1535's and 1260's ground-force bed.
+# which is 1576-b's pose. A hull that ARRIVES at the surface rather than spawning there is
+# 1570-b. --terrain-log counts tree patches, not Bullet manifolds, so a hull sinking or
+# floating stays 1535's and 1260's ground-force bed.
 NAME ground-under-a-hull-does-not-wait-for-the-worker
 CLAIM Under a fast-forwarded start, the tree reports a collision mesh under a pad-spawned hull within the first sampled half second of sim rather than after five.
 KIND invariant

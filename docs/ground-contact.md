@@ -78,18 +78,37 @@ only the starved numbers as "six seconds of no ground"; that was wrong, and the
 distinction is the point: the delay is load-dependent, so it is a race a player
 meets on a busy frame, not a fixed grace period.
 
-#1570 took the pad case off that race. `seedGroundUnderHulls` (tick.cpp) drills the
-one column under a non-railed hull down to `collider_depth` inline, once per hull
-per body attach, and bills itself as `[groundseed] ... depth=12 built=44`. Measured
-on this binary at an Earth pad with `--orbit-interval 0.2`: the first `collision >
-0` row is t = **0.2 s** under `--sim-steps` (it was 4.8) and t = 0.1 s in real time,
-and `render/1570-a` pins the fast-forwarded half. It is one column under the COM,
-not a floor: a pose whose px ask stops above the level still reclaims it, so the 20
-km row above is unchanged, and a hull straddling a quadrant seam still waits on the
-LOD. `flight/1262-a` is still red — with the seed both boots report `deepest=12
-collision=4` by t=0.7 s, but they go on disagreeing about how far the worker reached
-(54 vs 50 frontier patches at the same sim instant), which is #1262's subject rather
-than this one.
+#1570 took that case off the race, and one round of review took the second case with
+it. `seedGroundUnderHulls` (tick.cpp) drills the one column under a non-railed hull
+down to `collider_depth` inline, once per hull per body attach, and bills itself as
+`[groundseed] ... depth=12 built=44`. Two ways the first version was wrong, both
+measured since:
+
+- It refused to drill a column a queued job already owned, and the caller latched
+  "seeded" anyway. A hull arriving mid-run then flew 40 further sim seconds with
+  `collision=0` while the starved worker got around to it, and the #1559 tripwire
+  printed `[ground]` at t=62.4. `seedColumnTo` now takes the column over: build
+  inline, clear the flag, and the queued continuation lands and discards its grids --
+  which is what the collapse path already did.
+- It seeded from `b->frame`, the non-rotating one. The tree lives in the axes that spin
+  *with* the body (`cameraInBodyFrame` undoes the render rotation; `GetTerrainHeight`
+  samples the rotating-frame position), so that seed drilled a column spin then moved
+  away from the hull: `built=44`, `collision=0`, and `deep_off` at 6200 km.
+
+Sampled at 0.2 s of sim at an Earth pad, the first `collision > 0` row is now
+t = **0.1 s** in real time and t = **0.2 s** under `--sim-steps` (it was 0.5 and 4.8),
+and `render/1570-a` pins the fast-forwarded half. For an arrival rather than a spawn
+(`flying-slow`: the hull crosses into the relief band at t=21.867) the seed prints
+there and the next sampled row reads `deepest=12 collision=4`, with the tripwire
+silent; `render/1570-b` pins that, and its mutation -- making the seed bail instead of
+take over -- reddens it twice. Wall cost over a 1200-step start: none measurable
+(2.03 s either way, three runs each) -- 44 patches built once is work the worker was
+going to do regardless. It is one column under the COM, not a floor: a pose whose px
+ask stops above the level still reclaims it, so the 20 km row above is unchanged, and a
+hull straddling a quadrant seam still waits on the LOD. `flight/1262-a` is still red --
+with the seed both boots report `deepest=12 collision=4` by t=0.7 s, but they go on
+disagreeing about how far the worker reached (54 vs 50 frontier patches at the same sim
+instant), which is #1262's subject rather than this one.
 
 ## 3 · Where it breaks
 
@@ -117,11 +136,12 @@ than this one.
    close it either, and #1568's visual win (the 100 m band going from 0.35 to
    0.79 of the field, docs/terrain-quality.md finding 4.6) is now measurable
    without the ground moving under the ship.
-5. **Nothing repairs a missing collider.** `reportMissingGround` (tick.cpp:267)
-   prints one `[ground]` row and latches `underGroundReported`. It does not
-   re-drill the column, re-seat the hull, or park it. #1561 covers its other
-   blind spot: it samples the column straight down, so a hull inside a cliff's
-   side stays quiet.
+5. **Nothing repairs a collider lost mid-visit.** #1570 drills once per hull per
+   attach, which is why arrival stopped being a race, but
+   `reportMissingGround` (tick.cpp:267) still only prints one `[ground]` row and
+   latches `underGroundReported`: it does not re-drill the column, re-seat the hull,
+   or park it. #1561 covers its other blind spot: it samples the column straight down,
+   so a hull inside a cliff's side stays quiet.
 
 ## 4 · The model this suggests
 
@@ -169,12 +189,14 @@ that pinning would paper over rather than solve.
    altitude. Acceptance: a bed that parks a hull on raw terrain, pulls the camera
    away, and asserts it has not moved — red today if the fall really happens,
    which is currently asserted only from play.
-2. **Take ground arrival off wall-clock luck** (#1570): a fast-forwarded start, a
-   quick load or a busy frame leaves the column undrilled while physics runs.
-   Acceptance: under `--sim-steps` fast-forward, the first `collision > 0` row at a
-   pad spawn stays near the real-time answer (0.9 s) instead of drifting to 6-7 s,
-   and `flight/1262-a` — the ground roll that answers two different runs — stops
-   diverging.
+2. **Take ground arrival off wall-clock luck** (#1570) -- done, §2. A fast-forwarded
+   start, a quick load or a busy frame left the column undrilled while physics ran.
+   The hull's own column is now drilled on the sim clock: the first `collision > 0`
+   row at a pad spawn is t = 0.2 s under `--sim-steps` (was 4.8) and 0.1 s in real
+   time, and an arriving hull gets the same treatment (`render/1570-a/b`). The
+   `flight/1262-a` half of that acceptance did not land: with the column seeded both
+   boots agree on `deepest=12 collision=4` by t=0.7 s but still disagree on the
+   frontier, so it stays red as #1262's.
 3. **Grounded-pinned**, as above, reusing `railFrozen`. Acceptance: the bed from
    step 1 goes green; a pinned hull costs no Bullet island; `isGrounded()`'s
    100 m-under loophole gets split so "landed" and "underground" are different
