@@ -34,6 +34,7 @@
 #include "shader.h"
 #include "camera.h"
 #include "body.h"
+#include "parsenum.h"   // parseNum: one number law for every dial the CLI sets
 #include "physics.h"
 #include "gldebug.h"
 #include "frame.h"
@@ -186,19 +187,6 @@ void postHeavyPhase(System &sys, const std::vector<TerrainBody *> &sync,
     }
 }
 
-// A finite decimal with nothing left over: "15.4" yes; "", "15.4x", " 15", "1e999" no.
-// from_chars rather than strtod because a command-line number is the same number in
-// every locale (strtod follows LC_NUMERIC, so a de_DE player's "-33.25" is "not a
-// number"), and because it refuses leading space and hex floats.
-static bool parseNumber(const std::string &s, double &val) {
-    double v = 0.0;
-    const std::from_chars_result res = std::from_chars(s.data(), s.data() + s.size(), v);
-    if(res.ec != std::errc() || res.ptr != s.data() + s.size() || !std::isfinite(v)) {
-        return false;
-    }
-    val = v;
-    return true;
-}
 
 /* --terrain-hold-body NAME,AFTER_S (#1642) resolved against THIS system. False plus a named
    reason, the way every other dial says a name missed. A held sync body would leave the
@@ -213,7 +201,7 @@ static bool resolveHeldBodies(const System &sys, const std::vector<TerrainBody *
             return false;
         }
         double after = 0.0;
-        if(!parseNumber(spec.substr(at + 1), after) || !(after >= 0.0)) {
+        if(!parseNum(spec.substr(at + 1), &after) || !(after >= 0.0)) {
             printf("error: --terrain-hold-body AFTER_S is a non-negative number: '%s'\n",
                    spec.c_str());
             return false;
@@ -311,7 +299,7 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
         } else if(key == "lat" || key == "lon") {
             bool &got = key == "lat" ? got_lat : got_lon;
             if(got) { err = at + '"' + key + "\" given twice"; return false; }
-            if(!parseNumber(val, num)) {
+            if(!parseNum(val, &num)) {
                 err = at + '"' + key + "\" is not a number";
                 return false;
             }
@@ -333,7 +321,7 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
             // air top is legal (a bed in vacuum is #816's question); below the datum
             // is not -- the sea is not an altitude.
             if(got_alt) { err = at + "\"alt\" given twice"; return false; }
-            if(!parseNumber(val, num)) {
+            if(!parseNum(val, &num)) {
                 err = at + '"' + key + "\" is not a number";
                 return false;
             }
@@ -354,7 +342,7 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
                       : key == "pitch" ? got_pitch : key == "roll" ? got_roll
                       : key == "yaw" ? got_yaw : got_aoa;
             if(got) { err = at + '"' + key + "\" given twice"; return false; }
-            if(!parseNumber(val, num)) {
+            if(!parseNum(val, &num)) {
                 err = at + '"' + key + "\" is not a number";
                 return false;
             }
@@ -394,7 +382,7 @@ static bool splitStartship(const std::string &spec, DebugStartShip &out,
                what a bed can carry is answered in build_start_vehicles. */
             bool &got = key == "ahead" ? got_ahead : key == "side" ? got_side : got_up;
             if(got) { err = at + '"' + key + "\" given twice"; return false; }
-            if(!parseNumber(val, num)) {
+            if(!parseNum(val, &num)) {
                 err = at + '"' + key + "\" is not a number (metres, signed)";
                 return false;
             }
@@ -1347,10 +1335,8 @@ int main(int argc, char **argv)
             const size_t comma = as.find(',');
             const bool inc_given = comma != std::string::npos;
             double alt = 0.0, inc = 0.0;
-            try {
-                alt = std::stod(comma == std::string::npos ? as : as.substr(0, comma));
-                if(inc_given) { inc = std::stod(as.substr(comma + 1)); }
-            } catch(const std::exception &) {
+            const std::string alt_txt = comma == std::string::npos ? as : as.substr(0, comma);
+            if(!parseNum(alt_txt, &alt) || (inc_given && !parseNum(as.substr(comma + 1), &inc))) {
                 throw std::runtime_error("--ascent wants ALTITUDE[,INCLINATION] in metres "
                                          "and degrees, got \"" + as + "\"");
             }

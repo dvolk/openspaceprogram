@@ -13,6 +13,7 @@
 
 #include "system.h"
 #include "equirect.h"    // equirectLonLatDeg: where a measured patch sits
+#include "parsenum.h"
 #include "terrain.h"
 #include "terragen.h"
 
@@ -113,9 +114,8 @@ static TransectOverride readOverride(const std::vector<std::string> &part, bool 
         /* Reject a value with trailing junk: atoi("12abc")=12 would report a policy in
            the header that the user never asked for, and the whole point of printing
            ovr= is that a dump states its policy. */
-        char *end = nullptr;
-        const double num = std::strtod(val.c_str(), &end);
-        if(end == val.c_str() || *end != '\0' || !std::isfinite(num)) {
+        double num = 0.0;
+        if(!parseNum(val, &num)) {
             printf("[ttrn] bad override '%s': %s must be a number\n",
                    part[k].c_str(), key.c_str());
             bad = true;
@@ -193,9 +193,8 @@ static std::vector<glm::vec3> siteDirs(int n) {
 
 // A positional count, or -1: atoi("foo")=0 would silently dump one cut.
 static int readCount(const std::string &s) {
-    char *end = nullptr;
-    const double num = std::strtod(s.c_str(), &end);
-    if(end == s.c_str() || *end != '\0' || !std::isfinite(num)) { return -1; }
+    double num = 0.0;
+    if(!parseNum(s, &num)) { return -1; }
     return (int)num;
 }
 
@@ -584,18 +583,6 @@ void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_of
    latitude ramp and the weight between them. The palette law had no pixel witness --
    --look-hist bins luma, not tan from green -- which is how #1633 survived a palette. */
 namespace {
-/* The probes read numbers off the command line, so they read them the way main.cpp's
-   parseNumber does: from_chars, because strtod follows LC_NUMERIC. */
-bool probeNum(const std::string &txt, double *out) {
-    double v = 0.0;
-    const std::from_chars_result r = std::from_chars(txt.data(), txt.data() + txt.size(), v);
-    if(r.ec != std::errc() || r.ptr != txt.data() + txt.size() || !std::isfinite(v)) {
-        return false;
-    }
-    *out = v;
-    return true;
-}
-
 std::vector<std::string> probeSplit(const std::string &spec) {
     std::vector<std::string> part;
     for(size_t from = 0;;) {
@@ -635,8 +622,8 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
             return 1;
         }
         double lon = 0.0, lat = 0.0, asl = 0.0;
-        if(!probeNum(part[1], &lon) || !probeNum(part[2], &lat)
-           || (part.size() == 4 && !probeNum(part[3], &asl))) {
+        if(!parseNum(part[1], &lon) || !parseNum(part[2], &lat)
+           || (part.size() == 4 && !parseNum(part[3], &asl))) {
             printf("[gcol] lon, lat and ASL want numbers: '%s'\n", spec.c_str());
             return 1;
         }
@@ -732,8 +719,8 @@ int runGroundMesh(System &sys, const std::vector<std::string> &specs) {
             return 1;
         }
         double lon = 0.0, lat = 0.0, lvl = 6.0;
-        if(!probeNum(part[1], &lon) || !probeNum(part[2], &lat)
-           || (part.size() == 4 && !probeNum(part[3], &lvl))) {
+        if(!parseNum(part[1], &lon) || !parseNum(part[2], &lat)
+           || (part.size() == 4 && !parseNum(part[3], &lvl))) {
             printf("[mcol] lon, lat and LEVELS want numbers: '%s'\n", spec.c_str());
             return 1;
         }
