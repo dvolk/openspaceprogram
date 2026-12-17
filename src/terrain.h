@@ -102,6 +102,19 @@ struct GeoPatch {
     // upload + Bullet collision. px_width doubles as queue priority.
     void requestSubdivide(JobRunner &jobs, double px_width, bool sync = false);
 
+    // Build the four children in the asking frame: what requestSubdivide's sync
+    // path does, and what #1570's spawn seed reuses.
+    void buildKidsNow();
+
+    /* Drill the column holding `dir` (unit, in the tree's axes: the body's rotating
+       frame) down to collider_depth and return the patch that owes the collision
+       mesh; NULL if an async build for some level is already in flight. #1570. */
+    GeoPatch *seedColumnTo(const glm::dvec3 &dir);
+
+    // True when the unit direction u falls inside this patch's corner quad on the
+    // sphere -- the test footprintDist uses to call a patch "under the camera".
+    bool holdsDir(const glm::dvec3 &u) const;
+
     int CountChildren() {
         int ret = 1;
         for(auto&& kid : kids) {
@@ -192,6 +205,7 @@ struct TerrainBody {
        (#1576), one level, so parent and child never both hold a hull. */
     int collider_depth = 14;
     bool ready = false;  // root terrain attached; Draw/Update skip until then
+    int attach_seq = 0;  // bumped by AttachRoot: a hull's #1570 seed latch keys on it
     Surface surface;
     Frame *frame = nullptr;       // owned; deleted by ~TerrainBody
     Frame *rot_frame = nullptr;
@@ -358,6 +372,7 @@ struct TerrainBody {
         patches[4] = new GeoPatch(this, shader, 1, p3, p2, p6, p7, r.geoms[4]);
         patches[5] = new GeoPatch(this, shader, 1, p8, p7, p6, p5, r.geoms[5]);
         ready = true;
+        attach_seq++;
     }
 
     /* Rim shell on demand: datum + max(peaks, cloud deck) + authored thickness
@@ -742,6 +757,24 @@ struct TerrainBody {
         for(auto&& patch : patches) {
             patch->Update(cam_bf, px_per_rad, max_patch_px, jobs, sync);
         }
+    }
+
+    /* #1570: the ground under a hull is the one thing this tree owes physics, and
+       the worker reaches it by wall-clock luck. Drill that column inline; returns
+       the patches built (0 = already there). Main thread: a patch uploads its mesh. */
+    int SeedColumnUnder(glm::dvec3 posInTreeAxes) {
+        if(!ready) return 0;
+        const double r = glm::length(posInTreeAxes);
+        if(r < 1.0) return 0;
+        const glm::dvec3 u = posInTreeAxes / r;
+        const size_t before = alive.size();
+        for(GeoPatch *root : patches) {
+            if(root != nullptr && root->holdsDir(u)) {
+                root->seedColumnTo(u);
+                break;
+            }
+        }
+        return (int)(alive.size() - before);
     }
 
     // LOD telemetry (--terrain-log): the live tree relative to the camera.

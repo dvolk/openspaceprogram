@@ -68,15 +68,28 @@ non-monotone and the knob looked unsafe.
 shallower than `collider_depth`, and a hull standing in that pose has nothing
 under it but the analytic field.
 
-Arrival is a race too, and the probe has to name its clock. Sampled finely
+Arrival was a race, and the probe had to name its clock. Sampled finely
 (`--terrain-log --orbit-interval 0.05`), the first `[terrain]` row with a collider
-under a pad-spawned ship sits at sim t = **0.9 s** in a real-time run, at md 12 and
-md 16 alike. Fast-forwarded with `--sim-steps`, the same row reads t = 6.0 s (md
+under a pad-spawned ship sat at sim t = **0.9 s** in a real-time run, at md 12 and
+md 16 alike. Fast-forwarded with `--sim-steps`, the same row read t = 6.0 s (md
 12), 6.9 (14), 7.1 (16) — the single worker starves of wall instants, which is
 #1559's mechanism rather than a property of the cap. A draft of this note quoted
 only the starved numbers as "six seconds of no ground"; that was wrong, and the
 distinction is the point: the delay is load-dependent, so it is a race a player
 meets on a busy frame, not a fixed grace period.
+
+#1570 took the pad case off that race. `seedGroundUnderHulls` (tick.cpp) drills the
+one column under a non-railed hull down to `collider_depth` inline, once per hull
+per body attach, and bills itself as `[groundseed] ... depth=12 built=44`. Measured
+on this binary at an Earth pad with `--orbit-interval 0.2`: the first `collision >
+0` row is t = **0.2 s** under `--sim-steps` (it was 4.8) and t = 0.1 s in real time,
+and `render/1570-a` pins the fast-forwarded half. It is one column under the COM,
+not a floor: a pose whose px ask stops above the level still reclaims it, so the 20
+km row above is unchanged, and a hull straddling a quadrant seam still waits on the
+LOD. `flight/1262-a` is still red — with the seed both boots report `deepest=12
+collision=4` by t=0.7 s, but they go on disagreeing about how far the worker reached
+(54 vs 50 frontier patches at the same sim instant), which is #1262's subject rather
+than this one.
 
 ## 3 · Where it breaks
 

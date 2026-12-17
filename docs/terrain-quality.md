@@ -753,8 +753,12 @@ the *law* (the 20 km camera, ask 10) still reports no ground. So a deeper Earth
 mesh and #1355's contact fix are one design, not two. What is settled
 is the confound: since #1576 the collider defaults to the body's **law** depth, so
 `--terrain-depth 16` alone reads `collider=12 collision=24` at the pad -- shipped's
-ground with 434 patches of mesh instead of 314 -- where it used to read 32. What is
-not settled is the arrival, and whether ground should track the camera at all.
+ground with 434 patches of mesh instead of 314 -- where it used to read 32. The
+arrival half has since come off the machine too: tick.cpp drills the column under a
+non-railed hull on the sim clock, so a fast-forwarded start reports ground at t=0.2 s
+rather than 4.8 (docs/ground-contact.md §2, `render/1570-a`). What is not settled is
+whether ground should track the camera at all: a pose whose ask stops above the level
+still has no collider until the dial or #1355's hull-keyed floor puts one there.
 
 **The decoupling is one comparison, and at that pose it is free (#1576).**
 `--terrain-collider-depth L` grants the Bullet body at `depth == L`, one level so

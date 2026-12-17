@@ -254,16 +254,7 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
        two scripted runs match under a parked hull (#1262). No alive/flag guards
        needed: nothing else can touch this patch before the attach. */
     if(sync) {
-        glm::vec3 quad[4][4];
-        subdivideCorners(v0, v1, v2, v3, quad);
-        for(int q = 0; q < 4; q++) {
-            const GridGeom geom = buildGridGeom(tp, true, child_depth,
-                                                quad[q][0], quad[q][1],
-                                                quad[q][2], quad[q][3]);
-            parent->kids[q] = new GeoPatch(body, shader, child_depth,
-                                           quad[q][0], quad[q][1],
-                                           quad[q][2], quad[q][3], geom);
-        }
+        buildKidsNow();
         subdivide_in_flight = false;
         return;
     }
@@ -402,6 +393,56 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
     }
 }
 
+/* True when the unit direction u falls inside this patch's corner quad on the
+   sphere: the test footprintDist uses to call a patch "under the camera", and the
+   seed uses to pick the child holding a hull. */
+bool GeoPatch::holdsDir(const glm::dvec3 &u) const {
+    const glm::dvec3 vs[4] = {(glm::dvec3)v0, (glm::dvec3)v1,
+                              (glm::dvec3)v2, (glm::dvec3)v3};
+    for(int i = 0; i < 4; i++) {
+        const glm::dvec3 n = glm::cross(vs[i], vs[(i + 1) & 3]);
+        if(glm::dot((glm::dvec3)centroid, n) * glm::dot(u, n) < 0.0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void GeoPatch::buildKidsNow() {
+    glm::vec3 quad[4][4];
+    subdivideCorners(v0, v1, v2, v3, quad);
+    const TerrainParams tp = body->params();
+    const int child_depth = depth + 1;
+    for(int q = 0; q < 4; q++) {
+        // has_skirt: children are always depth >= 2.
+        const GridGeom geom = buildGridGeom(tp, true, child_depth,
+                                            quad[q][0], quad[q][1],
+                                            quad[q][2], quad[q][3]);
+        kids[q] = new GeoPatch(body, shader, child_depth,
+                               quad[q][0], quad[q][1], quad[q][2], quad[q][3],
+                               geom);
+    }
+}
+
+/* #1570: the ground a hull stands on arrives when the one worker has spare
+   instants, which fast-forward stretches to seconds of sim. One chain, in the asking
+   frame, down to the level that carries it -- the ground, not the mesh. */
+GeoPatch *GeoPatch::seedColumnTo(const glm::dvec3 &dir) {
+    if(depth >= body->collider_depth) { return this; }
+    if(kids[0] == NULL) {
+        // An async build for THIS patch lands its own continuation; drilling now
+        // would build the children twice.
+        if(subdivide_in_flight) { return NULL; }
+        buildKidsNow();
+    }
+    for(int q = 0; q < 4; q++) {
+        if(kids[q] != NULL && kids[q]->holdsDir(dir)) {
+            return kids[q]->seedColumnTo(dir);
+        }
+    }
+    return NULL;   // dir lies on a quadrant seam
+}
+
 /* Distance [m] to the nearest point of this patch's FOOTPRINT (#1573). The
    centroid read the 693 km face under a 400 m camera as 507 km away, so the
    first subdivision tracked viewport height rather than the camera being near. */
@@ -411,15 +452,7 @@ static double footprintDist(const GeoPatch *p, const glm::dvec3 &cam_bf) {
     const glm::dvec3 u = cam_bf / r_cam;
     const glm::dvec3 vs[4] = {(glm::dvec3)p->v0, (glm::dvec3)p->v1,
                               (glm::dvec3)p->v2, (glm::dvec3)p->v3};
-    bool nadir_inside = true;
-    for(int i = 0; i < 4; i++) {
-        const glm::dvec3 n = glm::cross(vs[i], vs[(i + 1) & 3]);
-        if(glm::dot((glm::dvec3)p->centroid, n) * glm::dot(u, n) < 0.0) {
-            nadir_inside = false;
-            break;
-        }
-    }
-    if(nadir_inside) {   // the camera is over this patch: the gap is straight up
+    if(p->holdsDir(u)) {   // the camera is over this patch: the gap is up
         return std::max(1.0, std::fabs(r_cam - p->centroid_height));
     }
     double best = -1.0;

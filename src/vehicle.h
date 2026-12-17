@@ -619,6 +619,9 @@ public:
        reportMissingGround() sets it, and a hull that gets clear of every peak clears it,
        so a second excursion can report again. */
     bool underGroundReported = false;
+    /* Which TerrainBody attach already had this hull's column drilled for
+       collision (#1570). -1 = none; out of band clears it so a descent can seed. */
+    int ground_seed_attach = -1;
     /* Initialised, not just declared: game.cpp and save.cpp set
        onRails + railFrozen without goOnRails(), so the rail pose can be
        unwritten -- leaveRails() would then place the hull at garbage. */

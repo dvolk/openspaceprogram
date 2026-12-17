@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 632 |
+| `invariant` | a behaviour or a player route the game must keep | 633 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **755** |
+| | **total** | **756** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -675,7 +675,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (125)
+## render (126)
 
 | case | kind | pins |
 |---|---|---|
@@ -794,6 +794,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1506-b-daylight-ratio-holds-while-the-dusk-fill-is-shut.txt` | golden | At a high star the same witness lands on the daylight law, so the dusk fill cannot be lifting the day frame. |
 | `render/1523-a-a-load-starts-the-camera-shake-from-zero.txt` | invariant | A load zeroes the camera shake rather than inheriting the offset a mid-burn world left behind. |
 | `render/1569-a-the-live-patch-widths-sit-inside-the-cell-law-s-bracket.txt` | invariant | The patch widths the live tree builds sit inside the bracket the depth law enumerates. |
+| `render/1570-a-ground-under-a-hull-does-not-wait-for-the-worker.txt` | invariant | Under a fast-forwarded start, the tree reports a collision mesh under a pad-spawned hull within the first sampled half second of sim rather than after five. |
 | `render/1571-a-the-biome-picture-counts-the-area-it-paints.txt` | invariant | A biome bake colours every pixel by the body's region law, logs each region's share of the area, and reads the cursor's word from that same law. |
 | `render/1571-b-a-banded-world-refuses-the-biome-picture.txt` | invariant | A banded world's biome bake dashes its census, names why in the log, and says the same reason in one word under the cursor. |
 | `render/1572-a-the-free-camera-takes-a-place-not-a-world-coordinate.txt` | invariant | --free-cam-llh puts the free camera over a map point and --free-cam-look points it by compass, so a pose is a place rather than a world coordinate. |

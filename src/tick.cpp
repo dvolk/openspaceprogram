@@ -261,6 +261,34 @@ static void reportImpacts(Game &g, double t) {
     }
 }
 
+/* #1570: a patch's collider is a job, and the one worker spends its instants where
+   the camera pushes the LOD, so a starved start runs seconds of physics with the
+   hull on the analytic field alone. Drill its column once per attach, sim clock. */
+static void seedGroundUnderHulls(Game &g) {
+    for(Vehicle *v : g.vehicles) {
+        if(v->onRails || v->m_parent == nullptr) { continue; }
+        TerrainBody *b = v->m_parent;
+        glm::dvec3 posRot, velRot;
+        v->comStateIn(b->rot_frame, posRot, velRot);
+        const double r = glm::length(posRot);
+        if(r < 1.0 || r >= b->seaLevelRadius() + b->reliefBound()) {
+            v->ground_seed_attach = -1;   // clear of any surface: arm again
+            continue;
+        }
+        if(!b->ready || v->ground_seed_attach == b->attach_seq) { continue; }
+        /* The tree lives in the axes that spin WITH the body (cameraInBodyFrame
+           undoes the render rotation, GetTerrainHeight samples posRot): seeding off
+           b->frame drills a column that spin then moves away from the hull. */
+        const int built = b->SeedColumnUnder(posRot);
+        v->ground_seed_attach = b->attach_seq;
+        if(g.args.terrain_log) {
+            printf("[groundseed] t=%.3f hull=%-24s body=%-8s depth=%d built=%d\n",
+                   g.time, v->displayName().c_str(), b->name.c_str(),
+                   b->collider_depth, built);
+        }
+    }
+}
+
 /* #1559: a patch's collider is a job, so a run that starves the worker drives a hull
    through a mountain and prints nothing. The tripwire is the authored surface against
    Bullet: one row per hull per excursion. Why not just sync every job: docs/terrain.md. */
@@ -669,6 +697,10 @@ void tick(Game &g) {
             // The Bullet world's static content rides the active ship's frame;
             // re-express it before the substeps if that frame just changed.
             g.syncWorldFrame();
+
+            // Before the substeps: a hull that arrives on a surface should have
+            // ground in the same tick it arrives, not when the worker gets there.
+            seedGroundUnderHulls(g);
 
             // Integrate the step in substeps, re-applying gravity + thrust + rotation
             // before EACH: Bullet clears forces at each step, and velocity-dependent
