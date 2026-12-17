@@ -1087,6 +1087,9 @@ static void biomePicture() {
     biomeCensus(w, 100.0, tiny, sizeof tiny);
     // Half a number on a log line reads as a whole one, so a cramped buffer says nothing at all.
     check(std::strcmp(tiny, "-") == 0, "a cramped census buffer refuses instead of truncating");
+    char mid[40];   // room for three of the six buckets: the old code printed those and stopped
+    biomeCensus(w, 100.0, mid, sizeof mid);
+    check(std::strcmp(mid, "-") == 0, "a census that cannot fit whole dashes, never a partial area");
 
     // The census must be able to hold every bucket at once: the longest name pair sets the need.
     const double full[kBiomeHistN] = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };

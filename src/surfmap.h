@@ -434,15 +434,19 @@ constexpr int kBiomeHistN = 7;   // Biome::None .. Biome::Polar, in enum order
 // sees the bound. A new biome without this line is a stack smash on a worker thread.
 static_assert((int)Biome::Polar == kBiomeHistN - 1, "biome buckets follow Biome's order");
 inline void biomeCensus(const double w[kBiomeHistN], double total, char *buf, int n) {
+    // Whole census first: a row that runs out mid-bucket prints a share that reads as a
+    // whole area, which is worse than the dash (#1607). 160 is the seven-bucket print twice over.
+    char all[160];
     int off = 0;
     for(int i = 0; i < kBiomeHistN; i++) {
-        if(off >= n - 1 || !(w[i] > 0.0) || !(total > 0.0)) { continue; }
-        const int wrote = snprintf(buf + off, (size_t)(n - off), "%s%s=%.1f",
+        if(off >= (int)sizeof all - 1 || !(w[i] > 0.0) || !(total > 0.0)) { continue; }
+        const int wrote = snprintf(all + off, sizeof all - off, "%s%s=%.1f",
                                    (off > 0) ? "," : "", biomeName((Biome)i), 100.0 * w[i] / total);
-        if(wrote <= 0 || wrote >= n - off) { break; }
+        if(wrote <= 0 || wrote >= (int)(sizeof all) - off) { off = -1; break; }
         off += wrote;
     }
-    if(off == 0) { snprintf(buf, (size_t)n, "-"); }
+    if(off <= 0 || off >= n) { snprintf(buf, (size_t)n, "-"); return; }
+    snprintf(buf, (size_t)n, "%s", all);
 }
 
 /* A wind (east, north) [m/s] as a pixel delta on the equirect map (#769). Row 0 is the north

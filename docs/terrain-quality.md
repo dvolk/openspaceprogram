@@ -1520,8 +1520,10 @@ suggested: a separate table of latitudes is a law that updates in one place and 
 other, and `utils/terrain_hypsometry.py` already bills this same ramp for the colour. It also keeps
 the words honest. A latitude-only desert band (say latk 0.30..0.52) names the Yangtze delta,
 southern China and Florida `desert` for sitting at the right degrees; reading the ramp calls the
-ground desert exactly when the game paints it the colour of one, which is the disagreement #1599
-created. The trade is reach: this law misses cold deserts the palette paints green (Mojave,
+ground desert when the ramp that colours its low ground is tan, which is the disagreement #1599
+created. Read that last clause closely: the law samples the ramp at full weight, while the painter
+fades it out by altitude (`palette_lat_alt`, 1500 m on Earth). So the word belongs to the belt at
+any height, and above that fade line a belt's word can outrun its own paint. The trade is reach: this law misses cold deserts the palette paints green (Mojave,
 Patagonia), and its dry word is 7 degrees wide because the tan stop is flanked by greens. Widening
 the authored stop widens the word, with no second number to touch — which is the point.
 
@@ -1543,6 +1545,11 @@ census gains `desert=6.3,polar=3.8`, the cursor over lat +75 reads `polar` and o
 reads `desert` — while `1571-a` pins them absent on the ramp-free Earth, which is the arm that
 catches a law naming climate everywhere. Deleting the law by hand reddens `1607-a` and leaves
 `1571-a` green, which is what was measured rather than assumed here.
+
+That gap is where **#1633** lives: Earth's ice sheets stand 2-3 km, past the fade line, and the
+height ramp that replaces the latitude ramp stays green until about 4.8 km, so the cursor over the
+Greenland plateau reads `polar` over ground the painter has coloured green. The word is the truer
+of the two; the palette is the thing to fix, not the law.
 
 Not decided here, and worth a look: `SciDef::biome_specific_in` gates science payouts on the word
 and saves store it per experiment, so a ramped Earth now offers its four experiment families six

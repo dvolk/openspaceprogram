@@ -1,17 +1,19 @@
 # #1607: the biome NAME reads latitude, not only height. The ground's colour already ramps on
 # latitude (#1599); a name that ignores it calls an ice sheet and a dry belt both "lowlands".
 # Reddens: dropping latk from the region law (the census loses both words and the +75 cursor reads
-# midlands); naming climate where no ramp is authored (1571-a holds that arm, on a world whose
-# Earth has no palette_lat); letting the dry band outrank the rock ceiling, which is what keeps a
-# 5 km peak under a dry latitude in mountains. The world is
-# e2e/fixtures/systems/1607-lat-ramp.json: shipped ksp_system copied verbatim except Earth's three
+# midlands); naming climate where no ramp is authored, which reddens 1571-a instead, on a world
+# whose Earth has no palette_lat. The ORDER of the cuts is not this bed's arm: swapping the rock
+# ceiling with either belt leaves every probe here green, measured, because both probes stand under
+# the ceiling -- tests/test_terrain.cpp holds that order. The world is
+# e2e/fixtures/systems/1607-lat-ramp.json: shipped ksp_system field for field except Earth's three
 # authored palette_lat fields moved onto Kerbin, because the frozen e2e world (#1542) predates
-# #1599 and --res-overlay takes one directory. Kerbin's own height, sea, air and palette are
+# #1599 and --res-overlay takes one directory. tests/test_scenarios.cpp re-diffs that copy against
+# shipped every run, so it cannot drift quietly. Kerbin's own height, sea, air and palette are
 # untouched, so its census is Kerbin's land with two latitude belts renamed: the floors ask only
 # that each belt holds ground. The hover pixels are the Surface Map rect ##smnav publishes at
 # 1600x900 (548,359-1052,611): lat +75 lon 100 is 1.8 km of polar upland; lat +25 lon 300 is 269 m
 # inside the dry belt. Blind to the colour itself -- no look-hist here; tests/test_terrain.cpp pins
-# which end of the ramp is tan and which is pale, and that polar outranks mountains.
+# which end of the ramp is tan and which is pale.
 NAME the region name follows the latitude the ground colour paints
 CLAIM A body that authors a latitude colour ramp names its dry and polar belts in the census and under the cursor, not only its height buckets.
 KIND invariant

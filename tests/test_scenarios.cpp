@@ -60,6 +60,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <numbers>      // the lat in degrees the shipped palette bands are quoted in
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -1724,6 +1725,89 @@ static void check_fixture_air() {
     }
 }
 
+/* 1607-lat-ramp.json is a whole shipped system copied to add one axis to one body: 31 kB of
+   orbits, air and palettes the game moves without touching the copy. So every body is diffed here
+   field for field, three keys allowed to differ on exactly one body (#686). */
+static void check_lat_ramp_fixture() {
+    const char *path = "e2e/fixtures/systems/1607-lat-ramp.json";
+    std::ifstream fa(path), fs("res/systems/ksp_system.json");
+    if(!fa.is_open() || !fs.is_open()) {
+        printf("  cannot open %s or res/systems/ksp_system.json (run from the repo root)\n", path);
+        g_failures++;
+        return;
+    }
+    nlohmann::json fix = nlohmann::json::parse(fa);
+    const nlohmann::json shipped = nlohmann::json::parse(fs);
+    int drift = 0;
+    bool ramp_on_kerbin = false;
+    for(nlohmann::json &fb : fix["bodies"]) {
+        const std::string name = fb.value("name", std::string());
+        nlohmann::json stripped = fb;
+        for(const char *key : {"palette_lat", "palette_lat_w", "palette_lat_alt"}) {
+            if(name == "Kerbin" && stripped["surface"].contains(key)) {
+                ramp_on_kerbin = true;
+            }
+            stripped["surface"].erase(key);
+        }
+        const nlohmann::json *sb = nullptr;
+        for(const nlohmann::json &b : shipped["bodies"]) {
+            if(b.value("name", std::string()) == name) { sb = &b; break; }
+        }
+        if(sb == nullptr) {
+            printf("  %s: %s is not a shipped body -- the note claims verbatim copies\n",
+                   path, name.c_str());
+            drift++;
+            continue;
+        }
+        if(stripped != *sb) {
+            printf("  %s: body %s differs from shipped beyond the three latitude-ramp keys\n",
+                   path, name.c_str());
+            drift++;
+        }
+    }
+    CHECK(drift == 0, "1607-lat-ramp.json is still the shipped ksp_system plus three fields");
+    CHECK(ramp_on_kerbin,
+          "1607-lat-ramp.json still authors the ramp on Kerbin -- without it 1607-a measures a "
+          "world with no latitude colour, which is the arm 1571-a already holds");
+}
+
+/* The climate cuts come out of a palette, and until now only prose said where they fall. KSC sits
+   0.3 degrees outside its own desert belt, so a cosmetic widening of the tan moves the home pad's
+   word -- and its science key -- with nothing reddening (#1607). So: walk the shipped ramp. */
+static void check_shipped_climate_bands() {
+    System sys;
+    if(!load_shipped("res/systems/solar_system.json", sys)) { return; }
+    const TerrainBody *e = find_body(sys, "Earth");
+    if(e == nullptr) {
+        printf("  solar_system.json: no Earth to read the latitude ramp from\n");
+        g_failures++;
+        return;
+    }
+    double dry_lo = 0.0, dry_hi = 0.0, ice = 90.0;
+    bool any_dry = false, any_ice = false;
+    for(int i = 0; i <= 900; i++) {
+        const double lat = i / 10.0;
+        const float latk = (float)std::sin(lat * std::numbers::pi_v<double> / 180.0);
+        const Biome c = climateFromLatk(latk, e->surface);
+        if(c == Biome::Desert) {
+            if(!any_dry) { dry_lo = lat; any_dry = true; }
+            dry_hi = lat;
+        } else if(c == Biome::Polar) {
+            if(!any_ice) { ice = lat; any_ice = true; }
+        }
+    }
+    CHECK(any_dry && std::fabs(dry_lo - 21.2) < 0.2,
+          "the shipped ramp puts the dry belt's equator edge at |lat| 21.2, as the docs say");
+    CHECK(any_dry && std::fabs(dry_hi - 28.3) < 0.2,
+          "the shipped ramp puts the dry belt's pole edge at |lat| 28.3, as the docs say");
+    CHECK(any_ice && std::fabs(ice - 69.8) < 0.2,
+          "the shipped ramp starts the ice word at |lat| 69.8, as the docs say");
+    CHECK(climateFromLatk((float)std::sin(28.57 * std::numbers::pi_v<double> / 180.0),
+                          e->surface) != Biome::Desert,
+          "KSC at |lat| 28.57 stays out of the desert belt: widening the tan over the launch pad "
+          "would move its word and its science key, and that has to be a decision");
+}
+
 /* The BODY-level claims: its name, its type, the height model's octave count, the sea
    datum, the palette, the ring bands and the cloud deck. These are the keys the loader
    has historically DEFAULTED rather than refused, and a default here is not a missing
@@ -3316,6 +3400,8 @@ int main() {
     check_raised_sea();
     check_exponential_anchor();
     check_fixture_air();
+    check_lat_ramp_fixture();
+    check_shipped_climate_bands();
     if(g_failures) {
         printf("test_scenarios: %d FAILED\n", g_failures);
         return 1;

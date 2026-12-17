@@ -603,9 +603,9 @@ void surfmapCompute(Game &g) {
                 }
             }
             if(want_biome) {
-                /* biome= is what the picture is made of, by area. The census IS the answer to
-                   "is this just a heightmap?": four buckets of altitude and nothing else, so the
-                   share of pixels that changes name at a bucket seam is the whole picture. */
+                /* biome= is what the picture is made of, by area: altitude buckets plus, where
+                   a body authors one, the latitude belts. The census IS the answer to "is this
+                   just a heightmap?": the share of pixels that changes name at a bucket seam. */
                 char bh_s[128];
                 if(bl.ok) {
                     biomeCensus(bhist, btot, bh_s, sizeof bh_s);

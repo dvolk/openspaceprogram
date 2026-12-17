@@ -1127,9 +1127,9 @@ enum class Biome : unsigned char {
     Polar,     // ... and its ice stop
 };
 
-/* What the body's OWN latitude colour says the ground is, at latk = |sin(lat]|
-   (#1607). Derived from the ramp (#1599) rather than a second list of cuts, so the
-   word moves with the look; None = that ramp says nothing climatic. */
+/* What the body's OWN latitude colour ramp says the ground is, at latk = |sin(lat]| (#1607).
+   Read at the ramp's full weight, not at the height-faded blend the painter uses, so a belt's
+   word holds at any height -- which is where the plateau disagreement of #1633 lives. */
 inline Biome climateFromLatk(float latk, const Surface &s) {
     if(s.palette_lat.empty() || s.palette_lat_w <= 0.0f) { return Biome::None; }
     const glm::vec3 c = paletteAt(s.palette_lat, std::clamp(latk, 0.0f, 1.0f));
