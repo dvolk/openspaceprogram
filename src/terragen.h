@@ -1,7 +1,7 @@
 // terragen.h -- terrain generation as pure math (glm + STL only: no GL, no Bullet,
 // no game state), so tests can pin it. The game-side half is terrain.h.
-// Relief = amplitude/2.1 * (0.7*continents + 1.4*mask*mountains), sampled on the
-// UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 grid cells.
+// Relief = amplitude/2.28 * (0.7*continents + 1.4*mask*mountains + 0.18*hills)
+// on the UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 cells.
 
 #pragma once
 
@@ -471,7 +471,10 @@ constexpr float kSiteCoreMarginFrac = 0.9f;
 
 struct Surface {
     float amplitude = 2500.0f;   // [m] tallest relief above the base radius
-    int octaves = 9;             // noise octaves: continents 0..5, mountains 2..N-1
+    /* noise octaves: continents 0..5, mountains 2..N-1. Default 15 reaches the
+       mesh's eye band (~16 m wavelength on Kerbin) at leaf depth 14; a mapped
+       body authors 9 because its residual is a macro correction (Earth). */
+    int octaves = 15;
     float persistence = 0.5f;    // octave amplitude falloff
     float frequency = 1.0f;      // feature-size multiplier (unit-sphere noise)
     /* Authored macro relief ("surface.heightmap"): replaces the continents FBM;
@@ -740,9 +743,9 @@ struct TerrainParams {
 // ---------------------------------------------------------------------------
 
 /* [octaves] The most the height model resolves and the loader's ceiling for
-   surface.octaves. The renderer's deepest mesh cell is ~2^-12 rad, so past ~13 the
-   extra octaves are detail no geometry bakes; past ~90 the octave's float scale
-   overflows glm::simplex into NaN and the body loads with NaN heights anyway. */
+   surface.octaves. The mesh fade at the live leaf depth is ~14-16 on Kerbin, and
+   past ~18 the float direction no longer resolves the octave's noise coordinate;
+   past ~90 the octave's float scale overflows glm::simplex into NaN. */
 inline constexpr int kMaxTerrainOctaves = 24;
 
 /* glm::simplex ranks its skew-space components with step(): exactly axis-aligned
@@ -964,9 +967,18 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
 
     const int base_octaves = std::min(octaves, 6);
 
+    /* Domain warp: three low-frequency channels offset the sample point so
+       coastlines and ridgelines meander instead of closing into round blobs.
+       Pure function of p (no fade), so every depth resolves it and edges agree. */
+    const glm::vec3 wq = q * 0.65f;
+    const glm::vec3 w(
+        glm::simplex(wq + glm::vec3(13.7f, 4.1f, 7.9f)),
+        glm::simplex(wq + glm::vec3(2.3f, 17.1f, 5.5f)),
+        glm::simplex(wq + glm::vec3(9.4f, 3.8f, 21.7f)));
+    const glm::vec3 qw = q + w * 0.35f;
+
     /* ONE simplex per octave, then two weighted sums over it: the continents range
-       [0, base_octaves) and the mountain range [2, octaves) overlap on 2..5, and
-       tests/test_terrain.cpp pins relief literals that stay bit-identical.
+       [0, base_octaves) and the mountain range [2, octaves) overlap on 2..5.
        `fade` cuts both ranges at the same octave, so one run length serves both. */
     int nrun = 0;
     for (int i = 0; i < octaves; i++) {
@@ -974,7 +986,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         nrun = i + 1;
     }
     float nz[kMaxTerrainOctaves], am[kMaxTerrainOctaves], wv[kMaxTerrainOctaves];
-    glm::vec3 pp = q * 2.0f;   // octave 0 scale = 2
+    glm::vec3 pp = qw * 2.0f;   // octave 0 scale = 2
     float amp = 1.0f;
     for (int i = 0; i < nrun; i++, pp *= 2.0f, amp *= s.persistence) {
         nz[i] = glm::simplex(pp);
@@ -991,15 +1003,42 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     float h = 0.7f * continents;
     if (octaves > 2) {
         const float mask = glm::smoothstep(0.0f, 0.6f, continents);
-        sum = 0.0f; norm = 0.0f;
+        /* Broad massif from the summed-fBm fold, sharp crests from the ridged
+           multifractal ((1 - |n|)^2, weight feeds high octaves to crests).
+           Pure ridged read as wrinkled dunes: it has no uplift. */
+        float msum = 0.0f, mnorm = 0.0f;
+        float rsum = 0.0f, rnorm = 0.0f, weight = 1.0f;
         for (int i = 2; i < nrun; i++) {
-            sum += am[i] * wv[i] * nz[i];
-            norm += am[i];
+            const float a = am[i] * wv[i];
+            msum += a * nz[i];
+            mnorm += am[i];
+            float r = 1.0f - std::fabs(nz[i]);
+            r *= r;
+            rsum += a * r * weight;
+            rnorm += a;
+            weight = glm::clamp(r * 2.0f, 0.0f, 1.0f);
         }
-        const float m = (norm > 0.0f) ? sum / norm : 0.0f;
-        h += 1.4f * mask * (1.0f - m * m);
+        const float fold = (mnorm > 0.0f) ? 1.0f - glm::pow(msum / mnorm, 2.0f) : 0.0f;
+        const float ridges = (rnorm > 0.0f) ? rsum / rnorm : 0.0f;
+        /* Bounded to 1 so the model still normalizes its max to `amplitude`
+           (0.7*1 + 1.4*1 + 0.18*1 = 2.28). */
+        const float mountains = std::min(1.0f, 0.55f * fold + 1.05f * ridges);
+        h += 1.4f * mask * mountains;
     }
-    return h * (s.amplitude / 2.1f);
+    /* Plain fBm over octaves 4..N: rolling 1-30 km detail so lowlands are not
+       the smooth 6-octave continent field alone. Rounded, never ridged. */
+    if (nrun > 4) {
+        float hsum = 0.0f, hnorm = 0.0f;
+        for (int i = 4; i < nrun; i++) {
+            hsum += am[i] * wv[i] * nz[i];
+            hnorm += am[i];
+        }
+        const float hills = (hnorm > 0.0f) ? hsum / hnorm : 0.0f;
+        const float hillsMask = 0.35f
+            + 0.65f * glm::smoothstep(-0.1f, 0.45f, continents);
+        h += 0.18f * hillsMask * hills;
+    }
+    return h * (s.amplitude / 2.28f);
 }
 
 /* Height (m, from the body center) at a unit direction, band-limited by `fade`.

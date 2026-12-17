@@ -750,10 +750,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             expectKnownKeys(sv, kSurfaceLevel, body->name);
             s.amplitude   = numLeaf(sv, "amplitude", body->name, "surface",
                                     s.amplitude);
-            /* A COUNT with a hard ceiling, checked rather than defaulted: the height
-               model resolves ~13 octaves, and octave ~90's noise scale (2^91) overflows
-               the float simplex into NaN. Before this, "octaves": 100 loaded silently
-               and handed the mesh, palette and collision shape NaN heights. */
+            /* A COUNT with a hard ceiling, checked rather than defaulted: the mesh
+               fade reaches ~16 octaves, past ~18 the float direction loses the
+               octave coordinate, and octave ~90's scale overflows into NaN. */
             if(sv.contains("octaves")) {
                 if(!sv["octaves"].is_number()
                    || !std::isfinite(sv["octaves"].get<double>())

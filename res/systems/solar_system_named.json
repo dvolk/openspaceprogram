@@ -231,6 +231,7 @@
       "has_sea": true,
       "surface": {
         "amplitude": 8000,
+        "octaves": 9,
         "sea_level": 0.0,
         "sea_color": [
           0.0,

@@ -287,7 +287,15 @@ int main() {
         t.surface.max_height = 4000.0f;
         t.surface.palette.push_back(PaletteStop{0.0f, glm::vec3(0.2f, 0.4f, 0.2f)});
         t.surface.palette.push_back(PaletteStop{1.0f, glm::vec3(0.9f, 0.9f, 0.9f)});
-        const glm::vec3 eq(1, 0, 0), pol(0, 1, 0);
+        // Highest point on the equator, so the premise below does not rot with the
+        // generator's coastline.
+        glm::vec3 eq(1, 0, 0);
+        for(int i = 0; i < 64; i++) {
+            const float a = glm::two_pi<float>() * (float)i / 64.0f;
+            const glm::vec3 d(std::cos(a), 0.0f, std::sin(a));
+            if(terrainHeight(d, t) > terrainHeight(eq, t)) { eq = d; }
+        }
+        const glm::vec3 pol(0, 1, 0);
         const glm::vec3 eq_h = terrainSurfaceColor(eq, t);
         t.surface.palette_lat.push_back(PaletteStop{0.0f, glm::vec3(0.8f, 0.2f, 0.2f)});
         t.surface.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.2f, 0.2f, 0.8f)});
@@ -1510,14 +1518,14 @@ int main() {
         // mid-detail, at the mountain cut-off, and below it. The fades are the part a
         // rewrite gets wrong, because `fade` decides where each range STOPS as well as
         // how hard it pulls.
-        const std::array<double, 6> full = {{ -128.856033, -96.1986542, -21.9321442,
-                                              200.260788, -147.346222, 661.915161 }};
-        const std::array<double, 6> f328 = {{ -109.968285, -106.955727, -7.05692816,
-                                              318.401703, -177.685471, 578.511353 }};
-        const std::array<double, 6> f150 = {{ -144.785736, 31.4931164, 109.302727,
-                                              489.403656, -122.436493, 604.818115 }};
-        const std::array<double, 6> f040 = {{ -105.555862, 74.4869919, 55.6655045,
-                                              172.037567, -13.2767382, 237.571426 }};
+        const std::array<double, 6> full = {{ -230.037506, 162.86084, 999.229919,
+                                              48.0605774, -179.608185, 163.604584 }};
+        const std::array<double, 6> f328 = {{ -257.493835, 269.515045, 863.75824,
+                                              32.6228561, -217.666092, 209.740829 }};
+        const std::array<double, 6> f150 = {{ -306.587555, 74.7819366, 149.22995,
+                                              101.799744, -346.076019, 75.8430557 }};
+        const std::array<double, 6> f040 = {{ -164.581085, 42.6886635, 34.7242851,
+                                              122.95089, -240.751389, 59.9923668 }};
         for(size_t i = 0; i < d.size(); i++) {
             nearRelief(terrainRelief(d[i], t, 1000.0f), full[i],
                        "relief pin: octaves 9 at full detail");
@@ -1532,12 +1540,12 @@ int main() {
         // (octaves <= 6 has no mountain range at all) cannot slip through.
         Surface s6 = s; s6.octaves = 6;
         TerrainParams t6; t6.surface = s6; t6.radius = 600000.0f;
-        const std::array<double, 6> o6 = {{ -128.856033, -96.1986542, -21.9321442,
-                                            200.758514, -147.346222, 661.154236 }};
+        const std::array<double, 6> o6 = {{ -234.058319, 155.690079, 995.0672,
+                                            53.782692, -166.757629, 160.124466 }};
         Surface s2 = s; s2.octaves = 2;
         TerrainParams t2; t2.surface = s2; t2.radius = 60000.0f;
-        const std::array<double, 6> o2 = {{ -113.645042, -25.3569508, 52.4382744,
-                                            169.015839, -222.745102, 183.448883 }};
+        const std::array<double, 6> o2 = {{ -338.873322, 78.4160995, 240.586075,
+                                            -1.31865907, -290.89975, 51.6988182 }};
         for(size_t i = 0; i < d.size(); i++) {
             nearRelief(terrainRelief(d[i], t6, 1000.0f), o6[i],
                        "relief pin: octaves 6 (continents only)");

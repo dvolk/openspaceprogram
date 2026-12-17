@@ -96,15 +96,23 @@ terrainHeightFade(p, params, fade)  -- band-limited: what a patch bakes
 Both go through `terrainRelief`, which has three shapes:
 
 1. **Procedural** (no heightmap): octaves of 3-D simplex on the unit sphere,
-   octave i at noise scale 2^(i+1). Continents = octaves `[0, min(octaves,6))`;
-   mountains = octaves `[2, octaves)`, gated by
-   `smoothstep(0, 0.6, continents) * (1 - m*m)` so ranges sit on high ground.
-   `relief = amplitude/2.1 * (0.7*continents + 1.4*mask*mountains)`. One simplex
-   per octave is computed once and summed twice (the ranges overlap on 2..5);
-   tests pin bit-identical relief literals. `persistence` scales octave
+   octave i at noise scale 2^(i+1), sampled at a domain-warped point (three
+   low-frequency simplex channels shift it by up to 0.35 noise units, so
+   coastlines and ridges meander). Continents = octaves `[0, min(octaves,6))`;
+   mountains = octaves `[2, octaves)`, gated by `smoothstep(0, 0.6, continents)`
+   and a bounded mix of the summed-fBm fold (`1 - m*m`, broad massif) and a
+   ridged multifractal (`(1 - |n|)^2` with weight feedback, sharp crests).
+   Hills = plain fBm over octaves `[4, octaves)` on a soft land mask
+   (`0.35..1.0`), so lowlands carry rolling detail without crags.
+   `relief = amplitude/2.28 * (0.7*continents + 1.4*mask*min(1, 0.55*fold +
+   1.05*ridges) + 0.18*hills_mask*hills)`. The denominator is the sum of the
+   three maxima, so the model still normalizes its max to `amplitude`. One
+   simplex per octave is computed once and summed three ways (ranges overlap on
+   2..5); tests pin drift-tolerance relief literals. `persistence` scales octave
    amplitudes; `frequency` scales the noise domain; `seed` becomes `seed_rot`,
    a ROTATION — an additive offset tiles the surface in lattice stripes (float
-   quantization at high octaves).
+   quantization at high octaves). Default `octaves` is 15 (the leaf fade on
+   Kerbin is ~16; a mapped body authors 9 because its residual is macro-only).
 2. **Heightmap body** (Earth): authored metres from the HM16 file (int16,
    metres vs sea level, bilinear, lon wraps / lat clamps, `seed_rot` NOT
    applied) plus a fine FBM residual over octaves `[2, octaves)` scaled by
@@ -112,9 +120,11 @@ Both go through `terrainRelief`, which has three shapes:
    THROWS — no silent fallback to noise.
 3. **Banded giant** (`surface.bands`): smooth sphere at `radius`, colour only.
 
-Octaves are capped at `kMaxTerrainOctaves = 24` (the height model resolves ~13;
-past ~90 the noise scale overflows the float simplex into NaN — the loader
-refuses more than 24, naming the bound in the message).
+Octaves are capped at `kMaxTerrainOctaves = 24` (the mesh fade at the leaf a
+camera actually builds is ~14–16 on Kerbin; the float direction loses the high
+octaves' noise coordinates past ~18; past ~90 the noise scale overflows the
+float simplex into NaN — the loader refuses more than 24, naming the bound in
+the message).
 
 **Band-limiting.** A patch bakes with `terrainDepthFade(depth, ...)`: keep
 wavelengths >= 2 grid cells (Nyquist), computed from the NOMINAL cell angle

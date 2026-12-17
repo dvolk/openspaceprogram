@@ -2110,7 +2110,10 @@ def build_base(verbose_air=False):
           'clouds': {'color': [0.92, 0.82, 0.55], 'height': 55000,
                      'coverage': 0.9, 'freq': 8.0}}, False),
         ('earthfact.html', 'Earth', 3.0,
-         {'amplitude': 8000, 'sea_level': 0.0, 'sea_color': [0.0, 0.18, 0.50],
+         # Mapped body: octaves 9 is the macro residual band; the near field is
+         # micro_* below. Procedural bodies default to 15 (see terragen.h).
+         {'amplitude': 8000, 'octaves': 9, 'sea_level': 0.0,
+          'sea_color': [0.0, 0.18, 0.50],
           # The sea is a plane, so its colour is the only depth cue there is (#1584):
           # sea_color at the datum, darkening to 55% of it at 7000 m -- the point
           # where basins separate without pinning (0.1% of the sea at the deep end).
