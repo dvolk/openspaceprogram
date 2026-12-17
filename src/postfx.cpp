@@ -1,6 +1,7 @@
 #include "postfx.h"
 #include "gldebug.h"
 #include <cassert>
+#include <cstring>
 #include <iostream>
 #include <utility>
 #include <SDL3/SDL.h>
@@ -323,10 +324,19 @@ void PostFX::Composite(unsigned int sceneTexture)
             glBindTexture(GL_TEXTURE_2D, read);
             check_gl_error();
             e.shader->setUniform_i("scene", 0);
-            e.shader->setUniform_vec2("resolution",
-                                     glm::vec2((float)m_width, (float)m_height));
-            e.shader->setUniform_vec1("time",
-                                     (float)(SDL_GetTicks() / 1000.0));
+            /* Frame context only for the effects whose def asked for it. Setting the others
+               was a silent no-op, and a silent no-op is where a typo hides (#1615). An
+               extra this loop cannot supply is a table bug, not a runtime state. */
+            for(const char **u = e.def->extra_uniforms; u != nullptr && *u != nullptr; u++) {
+                if(strcmp(*u, "resolution") == 0) {
+                    e.shader->setUniform_vec2("resolution",
+                                              glm::vec2((float)m_width, (float)m_height));
+                } else if(strcmp(*u, "time") == 0) {
+                    e.shader->setUniform_vec1("time", (float)(SDL_GetTicks() / 1000.0));
+                } else {
+                    assert(!"postfx extra_uniforms names what the pass loop cannot supply");
+                }
+            }
             for(int i = 0; i < e.def->n_params; i++) {
                 e.shader->setUniform_vec1(e.def->params[i].name,
                                           e.param_values[i]);

@@ -1,0 +1,27 @@
+# NO DRAW SITE ASKS FOR A NAME THAT WAS NEVER REGISTERED (#1615).
+# #1611's scan reads the names a shader was handed at load, so it cannot see a typo on the
+# other side of that list: a draw site calling setUniform_*("...") with a name no one
+# registered hits uniformIndex's -1 and the setter touches nothing. Silent, once per frame.
+# uniformIndex now shouts once per program+name, listing what the program does know.
+# The bed boots the postfx chain because that is where the by-name setters live: one pass
+# loop sets scene + its def's frame context for every effect in the chain. And the shout
+# found a live one on the first run: that loop set resolution AND time on EVERY effect,
+# while each def declares only what its fs reads (fx_grain has no resolution, fx_sharpen
+# has no time), so two of the six sets were no-ops and indistinguishable from a typo. The
+# loop now walks def->extra_uniforms, so the def is the contract and an extra nothing can
+# supply asserts as the table bug it is.
+# MUTATION, measured: setUniform_vec1("tiem", ...) in that loop makes this bed print the
+# shout and go red; without the loop the bed is a FORBID-only tripwire, which is what
+# 1611-a is too. EXPECT [shader] keeps it from passing on a boot where the passes never ran.
+# Blind spots: it witnesses the names, not the values -- an effect whose uniform lands but
+# is wrong stays invisible here, and there is no bed that compares postfx output pixels.
+# Only effects reachable from --postfx are built, so a def typo that makes an effect
+# unloadable shows up as the chain going absent, not as this shout.
+NAME no-draw-site-asks-for-a-name-that-was-never-registered
+CLAIM Every uniform a draw site asks for by name is registered on the program it binds, so no draw silently skips setting one.
+KIND invariant
+ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --width 640 --height 360 --postfx crt,grain,cas --timeout 12
+EXPECT [shader]
+FORBID which was never registered
+LIMIT 90

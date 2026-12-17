@@ -8,10 +8,10 @@
 # Deliberately NOT pinned: how many routine lines a boot prints. That count belongs to the shader
 # compiler, not to us -- three on this box's driver, possibly another number elsewhere -- so the
 # bed stays blind to it and grades only the typo sentence, which is driver-independent.
-NAME boot-never-asks-for-a-uniform-no-stage-declares
-CLAIM A default boot prints no "which no stage declares" line: every uniform the C++ side names exists in some shader stage's source.
+NAME boot-never-asks-for-a-uniform-no-stage-names
+CLAIM A default boot prints no "which no stage names" line: every uniform the C++ side names appears in some shader stage's source.
 KIND invariant
 ARGS --timeout 3 --no-paint
 EXPECT Shader m_program
 EXPECT Main loop starting
-FORBID which no stage declares
+FORBID which no stage names

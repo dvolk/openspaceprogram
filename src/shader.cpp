@@ -22,6 +22,7 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
     /* Keep both sources. GL's reflection lists only the uniforms that SURVIVE linking, so it
        cannot tell a uniform the compiler dropped from a name the C++ side mistyped; the source
        can, and the difference is worth a line at load rather than a silent draw (#1611). */
+    programTag = vertexFile;
     const std::string vsSrc = LoadShader(vertexFile);
     const std::string fsSrc = LoadShader(fragmentFile);
     m_shaders[0] = CreateShader(vsSrc, GL_VERTEX_SHADER);
@@ -75,7 +76,9 @@ void Shader::FromFile(const std::string& vertexFile, const std::string& fragment
                 printf("[shader] %s asks for no uniform named %s (the compiler optimized it out?)\n",
                        vertexFile.c_str(), uniformNames[i]);
             } else {
-                printf("WARNING: [shader] %s asks for \"%s\", which no stage declares: the draw "
+                /* "names", not "declares": the scan looks for the identifier anywhere in
+                   either stage once comments are stripped, so a body mention counts. */
+                printf("WARNING: [shader] %s asks for \"%s\", which no stage names: the draw "
                        "will skip it silently\n", vertexFile.c_str(), uniformNames[i]);
             }
         }
@@ -200,6 +203,21 @@ int Shader::uniformIndex(const std::string& name) {
             return (int)i;
         }
     }
+    /* The loader checks the names it was handed at load (#1611), so a typo on the OTHER
+       side of that list stayed silent: this returns -1 and the setter touches nothing,
+       once per frame. Shout once per program+name, because a draw loop calls this. */
+    for(size_t i = 0; i < uniformMissReported.size(); i++) {
+        if(uniformMissReported[i] == name) { return -1; }
+    }
+    uniformMissReported.push_back(name);
+    std::string have;
+    for(size_t i = 0; i < uniformNames.size(); i++) {
+        have += (i ? ", " : "");
+        have += uniformNames[i];
+    }
+    printf("WARNING: [shader] %s draw asks for \"%s\", which was never registered; this "
+           "program knows [%s], so the value never lands\n",
+           programTag.c_str(), name.c_str(), have.c_str());
     return -1;
 }
 

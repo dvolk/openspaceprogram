@@ -177,6 +177,10 @@ private:
 
     std::vector<const char *> attribNames;
     std::vector<const char *> uniformNames;
+    // Which file made this program, so a load- or draw-side typo names something.
+    std::string programTag;
+    // A draw-side miss repeats every frame; the shout is once per program+name.
+    std::vector<std::string> uniformMissReported;
 };
 
 #endif
