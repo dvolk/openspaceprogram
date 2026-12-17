@@ -1929,8 +1929,10 @@ px budget, and a default-size window printed 394/475 for the same pair of caps.
 | 100 m | 12 / 14 / 16 | 754 / 890 / 974 | 649 / 734 / 775 | 1.82 / 1.95 / 2.04 | 0.54 / 0.57 / 0.62 | 10.8 / 14.0 / 11.4 |
 | 20 m | 12 / 14 / 16 | 754 / 890 / 1026 | 646 / 733 / 826 | 1.87 / 1.99 / 2.10 | 0.55 / 0.56 / 0.57 | 9.9 / 17.0 / 10.8 |
 
-Two levels costs +136 patches, +85 draws and +0.13 ms of work at a 100 m camera. One 17 ms frame
-shows at the 20 m camera with cap 14 and is not explained yet.
+Two levels costs +136 patches, +85 draws and +0.13 ms of work at a 100 m camera. The worst-frame
+column is not a cap signal: at the 20 m camera, three runs each read 16.9 / 10.5 / 19.0 ms at cap
+12 and 10.3 / 17.2 / 10.7 ms at cap 14, every one of them a window in the first ~2.5 s while the
+tree is still building. Steady windows never went over budget at either cap.
 
 **The deeper mesh and the ground share one builder.** At `--terrain-px 128` (the fine end, async,
 24 s): cap 12 leaves `patches=5998 collision=708`; cap 14 leaves `5970 … collision=564`. Same
