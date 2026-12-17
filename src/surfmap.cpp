@@ -39,13 +39,17 @@ bool sunDirRot(const TerrainBody *body, const TerrainBody *sun,
 }
 }   // namespace
 
+TerrainBody *surfmapTargetBody(const Game &g) {
+    // Default body = the active ship's parent; a combo pick pins the map.
+    if(g.surfmap.body != nullptr) { return g.surfmap.body; }
+    if(g.ship != nullptr && g.ship->m_parent != nullptr) { return g.ship->m_parent; }
+    return g.sys.home;
+}
+
 // Map `body` (default: the active ship's parent): snapshot on the main thread, sweep on
 // the worker, publish on the main thread -- a whole map is far too much for one frame.
 void surfmapCompute(Game &g) {
-    // Default body = the active ship's parent; a combo pick pins the map.
-    TerrainBody *body = g.surfmap.body
-        ? g.surfmap.body
-        : (g.ship ? g.ship->m_parent : g.sys.home);
+    TerrainBody *body = surfmapTargetBody(g);
     if(body == nullptr) { return; }
     const TerrainBody *sun = g.sun;
 

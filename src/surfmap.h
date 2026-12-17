@@ -589,4 +589,10 @@ struct SurfLabelBoard {
 // Request the surface map: snapshot inputs on the main thread, post the
 // sweep to the background worker (g.jobs).
 struct Game;
+struct TerrainBody;   // surfmapTargetBody()'s answer; the caller owns it
+/* Whose map the window draws and whose map a bake paints: ONE answer, because the
+   window re-asks every frame until the picture it wants exists, and a compute that
+   refused for a different reason would be asked forever (#1640). Null = nothing to map. */
+TerrainBody *surfmapTargetBody(const Game &g);
+
 void surfmapCompute(Game &g);

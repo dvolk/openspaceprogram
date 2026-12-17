@@ -1173,9 +1173,7 @@ void drawUIReadouts(Game &g) {
             ? sys.bodies[sm_sel - 1]
             : nullptr;
 
-        TerrainBody *sm_body = g.surfmap.body
-            ? g.surfmap.body
-            : (ship && ship->m_parent ? ship->m_parent : sys.home);
+        TerrainBody *sm_body = surfmapTargetBody(g);   // the same answer the bake will use
         if(sm_body == nullptr) {
             ImGui::Text("No body to map (no ship, no system bodies).");
             return;
