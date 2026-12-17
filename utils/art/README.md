@@ -29,11 +29,15 @@ through argv. `python3 utils/art/inspect_mesh_blender.py` cannot import `bpy` at
   file-face budget, uv paintability, texel density). The gate itself is stdlib, but the generators
   it runs need `trimesh`/`numpy`, so the regeneration half only runs under `make test` (test-art
   says so out loud when the modules are missing). 28 assets from 11 generators, ~3 s.
-  **Advisory by default** (owner's call, 2026-11-25): drift and rule hits print `WARN:` and
-  `make test` stays green; `--strict` reddens them. A self-test failure — a rule that stopped
-  being able to fail — is red in both modes. `make art-strict` runs the three strict gates
-  together and `make geom-strict` runs the save-fixture stamp sweep red; both are red today by
-  design (the shelved art's warnings, the #153 pile), so they are a pile to read, not a build.
+  **Advisory by default** (owner's call, 2026-11-25): drift prints `caveat:` and `make test`
+  stays green; `--strict` reddens it. Warts — how the shelved hand art shades, #1191's corner
+  normals and #1173's zero-uv-area shroud walls — are advisory in *every* mode, because they
+  are true of the shipped file and the regenerated file at the same moment: a gate red for
+  fourteen things that have always been true cannot report the one thing that changed (#1631).
+  A self-test failure — a rule that stopped being able to fail — is red in both modes.
+  `make art-strict` runs the three strict gates together and `make geom-strict` runs the
+  save-fixture stamp sweep red; they are red today by design (the #153 attach pile, the stamp
+  pile), so they are a pile to read, not a build.
 - `python3 utils/art/check_mesh_pins.py --committed` — the same rules over the shipped text, no
   generators, stdlib only, 0.13 s over the 82 shipped meshes. This is the half CI runs
   (`.gitea/workflows/lint.yml`).

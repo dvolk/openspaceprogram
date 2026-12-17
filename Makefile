@@ -837,10 +837,10 @@ test-art:
 		echo "test-art: SKIP generated-art drift pin -- missing python module: trimesh" >&2; \
 	fi
 
-# The strict side of the same switches (utils/art/README.md, "Editing art by hand"). These
-# are expected to be RED today and are not build gates: 14 hits from the shelved hand art
-# (adapter corner normals #1191, zero-uv-area shroud walls #1173) and the 32-row #153 attach
-# pile. Run one when you want the whole pile in front of you, or before adding a generated
+# The strict side of the same switches (utils/art/README.md, "Editing art by hand"). Red today
+# by the #153 attach pile and the stamp sweep, not by art warts: check_mesh_pins prints those
+# (#1191, #1173) as caveats in every mode, so a red there means a pin stopped being true
+# (#1631). Run one when you want the whole pile in front of you, or before adding a generated
 # asset so its drift has nowhere to hide.
 .PHONY: art-strict
 art-strict:

@@ -16,7 +16,10 @@ that stopped rounding the same way.
 
 ADVISORY BY DEFAULT since 2026-11-25, at the owner's insistence and correctly: this is two
 people making a cozy space sim, not a release pipeline, and art gets hand-edited. Drift prints
-caveat lines and `make test` stays green; `--strict` reddens it. A SELFTEST failure -- a rule
+caveat lines and `make test` stays green; `--strict` reddens it. Warts -- the same gate's
+findings about how the shelved hand art shades -- are advisory in every mode (#1631): a gate
+that is red for fourteen things that have always been true cannot report the one thing that
+changed. A SELFTEST failure -- a rule
 that stopped being able to fail -- is red either way, because that is the one failure mode
 where green means nothing.
 
@@ -62,8 +65,10 @@ review round); the summary line reports the rules run and the failures, so a rul
 silent stops the gate.
 
 Usage: python3 utils/art/check_mesh_pins.py [--verbose] [--committed] [--strict]
-`make art-strict` runs this with --strict alongside the other strict gates; `make geom-strict`
-runs the save-fixture stamp sweep red. Both are expected to be red today -- see their comments.
+`--strict` reddens DRIFT and unclaimed generated-asset claims. It has never reddened warts:
+the corner-normal and zero-uv-area findings describe hand-authored art that is byte-identical
+either way, so a red here always means a pin stopped being true. `make art-strict` runs this
+alongside the other strict gates; `make geom-strict` runs the save-fixture stamp sweep.
 """
 import math
 import os
@@ -1321,6 +1326,7 @@ def main():
 
     st_fail = self_test()
     drift = list(st_fail)
+    warts = []
 
     # House style over the whole catalogue, in both halves. The committed files are what a
     # player sees, and the regenerate half byte-compares, so a generator cannot drift into
@@ -1338,7 +1344,7 @@ def main():
                                check_density=rel in generated)
         unexcused, stale = apply_excuses(rel, probs, STYLE_OK)
         for p in unexcused:
-            drift.append("res/%s: %s" % (rel, p))
+            warts.append("res/%s: %s" % (rel, p))
         for frag in stale:
             drift.append("res/%s: STYLE_OK excuses %r, which no longer matches a problem, "
                          "so drop the row" % (rel, frag))
@@ -1351,7 +1357,7 @@ def main():
         for rel in sorted(TOPO):
             topo_ran += 1
             for why in topo_row(rel, os.path.join(REPO, "res", rel)):
-                drift.append("res/%s: %s" % (rel, why))
+                warts.append("res/%s: %s" % (rel, why))
     else:
         tmp = tempfile.mkdtemp(prefix="meshpins_", dir=os.path.join(REPO, "tmp"))
         for script, argv, outs in PINS:
@@ -1375,7 +1381,7 @@ def main():
                 if rel in TOPO:
                     topo_ran += 1
                     for why in topo_row(rel, made):
-                        drift.append("res/%s: %s" % (rel, why))
+                        warts.append("res/%s: %s" % (rel, why))
 
     # Coverage: every generated-asset CLAIM needs a pin or a reason.
     unclaimed = []
@@ -1390,10 +1396,15 @@ def main():
         if rel not in {o for _, _, outs in PINS for o in outs} and rel not in UNPINNED:
             unclaimed.append(rel)
 
+    # Two kinds of bad, and only one is news. `drift`: a claim that stopped being true -- a pin
+    # its generator no longer writes, an excuse naming a gone problem. `warts`: art that shades
+    # badly either way (#1191, #1173), so it prints always and reddens nothing.
     tag = "FAIL" if strict else "caveat"
     for line in drift:
         hard = line in st_fail
         print("%s: %s" % ("FAIL" if hard else tag, line))
+    for line in warts:
+        print("caveat: %s" % line)
     for rel in unclaimed:
         print("%s: res/%s claims to be generated but is neither pinned nor excused in "
               "utils/art/check_mesh_pins.py" % (tag, rel))
@@ -1407,12 +1418,16 @@ def main():
               "excused, %d claims unpinned"
               % (head, topo_ran, style_ran, len(STYLE_OK), len(SELFTEST) + len(SELFTEST_STYLE),
                  len(st_fail), len(UNPINNED), len(unclaimed)))
+    if warts:
+        print("note: %d advisory art warts (corner normals, zero-uv-area walls) -- they are "
+              "true of shipped and regenerated alike, so no mode reddens them: #1191, #1173"
+              % len(warts))
         if topo_ran < len(TOPO):
             print("note: %d of %d TOPO rows were skipped because their asset did not "
                   "regenerate byte-exact" % (len(TOPO) - topo_ran, len(TOPO)))
     if (drift or unclaimed) and not strict:
         print("note: art drift is advisory here -- utils/art/check_mesh_pins.py --strict "
-              "reddens it")
+              "reddens it (warts never do)")
     return 1 if (st_fail or ((drift or unclaimed) and strict)) else 0
 
 
