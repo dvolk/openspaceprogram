@@ -326,8 +326,8 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     // siblings unequal-edged and a single edge biases the LOD threshold.
     width_m = (double)body->radius * patchWidthUnit(v0, v1, v2, v3);
     // Exactly one depth carries the collision mesh, so parent and child never
-    // both hold a hull. It used to BE the visual cap; --terrain-collider-depth
-    // pulls it up so a deeper cap stops meaning "no ground under you yet" (#1576).
+    // both hold a hull. The level is the body's law depth capped by the visual
+    // cap, not the cap itself, so a finer mesh leaves the ground where it was.
     bool has_collision = depth == body->collider_depth;
     // GridGeom (pure math) -> Mesh (GL upload): main thread only.
     std::vector<PosNorColVertex> pv(geom.verts.size());

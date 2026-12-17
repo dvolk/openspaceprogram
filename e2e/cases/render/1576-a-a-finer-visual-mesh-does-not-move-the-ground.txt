@@ -5,12 +5,15 @@
 # the world on its way to answering. The collider now defaults to the body's LAW depth rather
 # than the cap, and --terrain-collider-depth is how you move the ground on purpose.
 # At the Earth pad, 400 synced steps: shipped reads 314 patches / deepest 12 / collider 12 /
-# collision 24; cap 16 ALONE reads 434 / 16 / 12 / 24 -- more shape, the same ground.
+# collision 24; cap 16 ALONE reads 434 / 16 / 12 / 24 -- more shape, the same ground. Those 24
+# are depth-12 ANCESTORS of the 32 depth-16 leaves the old rule made: same level, not same bits.
 # MUTATION, measured on this binary: these same ARGS plus --terrain-collider-depth 16 read
 # collision=32. That is the ground moving with the mesh, and before the fix it was the default.
-# The counts are exact because --terrain-sync + --time-accel 0 + a step count converges the
-# tree at --terrain-px 512; a wall clock would make 434 a suggestion. World: the fixture the
-# harness injects (#1625) -- for this law the fixture and shipped Earth count the same.
+# The ground counts are exact because --terrain-sync + --time-accel 0 + a step count converges
+# the tree at --terrain-px 512; a wall clock would make 24 a suggestion. The patch count is a
+# LOWER bound on purpose -- 1573 moved it by hundreds by itself, and this bed is not a mesh-cell
+# pin. World: the fixture the harness injects (#1625); its Earth has the same law depth as
+# shipped and, measured, the same four counts.
 # Blind spots: one body, one pose, the pad camera. --terrain-log witnesses the tree, not
 # Bullet's broadphase, so a hull sinking or floating stays 1535's and 1260's ground-force bed.
 NAME a-deeper-visual-mesh-does-not-move-the-ground
@@ -25,6 +28,6 @@ CHECK last(terrain)["deepest"] == 16
 CHECK last(terrain)["max_depth"] == 16
 CHECK last(terrain)["collider"] == 12
 CHECK last(terrain)["collision"] == 24
-# More drawn mesh than shipped, at the shipped collider count: the two are no longer tied.
-CHECK last(terrain)["patches"] == 434
+# More drawn mesh than shipped (314), at the shipped collider count: the two are no longer tied.
+CHECK last(terrain)["patches"] > 314
 LIMIT 120

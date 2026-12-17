@@ -188,8 +188,8 @@ struct TerrainBody {
     bool hasClassifiableSurface() const { return !isStar() && !surface.bands; }
     double seed = 0.0;   // noise-domain offset; 0 = legacy pattern
     int max_depth = 14;  // set by AttachRoot from the radius
-    /* Depth holding the Bullet collider. Defaults to max_depth, as it shipped: one
-       level, so parent and child never both hold a hull (#1576). */
+    /* Depth holding the Bullet collider: the body's law depth clamped to the cap
+       (#1576), one level, so parent and child never both hold a hull. */
     int collider_depth = 14;
     bool ready = false;  // root terrain attached; Draw/Update skip until then
     Surface surface;
@@ -337,8 +337,6 @@ struct TerrainBody {
     // Main thread: apply the worker-built root terrain and flip `ready`.
     void AttachRoot(const RootGeoms &r) {
         max_depth = r.max_depth;
-        // The body's LAW depth, not the cap: --terrain-depth alone measures mesh
-        // and leaves the ground where a hull already stands (#1576).
         collider_depth = terrainColliderDepth(terrainLeafDepthLaw(radius),
                                               max_depth, terrain_collider_depth);
         surface.max_height = r.max_height;

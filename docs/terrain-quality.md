@@ -29,7 +29,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
 | `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
-| `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost. That is now also the **default** -- unset means the body's law depth, so a deeper cap needs no second flag (#1576) | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and whether the ground level should track the camera at all, which is #1355's question, not the dial's |
+| `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost. That is now also the **default** -- unset means the body's law depth clamped to the cap, so a deeper cap needs no second flag (#1576) | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and whether the ground level should track the camera at all, which is #1355's question, not the dial's |
 | `./osp --sun-place LON LAT` | the star's elevation over one place, and the subsolar meridian beside it: `[sun] ... elev=-40.86 deg subsolar=+15.88,-23.03`. This is what says whether an appearance shot is lit at all — mean luma cannot, because a shadowed foreground measures as dark as a body turned away (a night ocean frame averaged 37.6 luma with a ground of 2.6) | the geometric horizon only: a hill shadows a frame this calls day, and the hull's own shadow test is `--sky-dim-log`'s `lit=`, taken at the ship (#1583) |
 | `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — at 14.8 km texel pitch heathrow, schiphol, jfk and changi all do (#1602) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
 | `./osp --terrain-pal-lat W [ALT]` | how much of a body's land colour comes from **latitude**: `surface.palette_lat` is a second ramp keyed on \|sin(lat)\|, blended over the height colour and faded out above `ALT` metres (`surface.palette_lat_alt`) so rock and snow stay the height ramp's. Earth puts 58% of its land inside one span of its height ramp, so height alone paints every lowland one colour (#1599) | which colour *should* go where — the stops are authored, and a latitude-only key draws belts, not biomes: it cannot tell a west coast from an east coast. Off unless the body authors the ramp, and a Flat sea keeps its own paint |
@@ -419,9 +419,13 @@ Same body, different luck — see per-cut rms in §2.
    body->max_depth` (terrain.cpp:329). With md pinned at 14 at a pose whose ask
    stops at 13, Kerbin logged `collision=0` — no collider anywhere in the tree. A
    deeper cap raises the depth a column must reach before the ground exists, so
-   #1568 cannot ship while the collider rides the leaf cap (#1355). The hole
+   #1568 could not ship while the collider rode the leaf cap (#1355). The hole
    predates the cap question: at md 12, with the camera 20 km above a parked
-   ship, the tree already reads `deepest=8 collision=0`.
+   ship, the tree already reads `deepest=8 collision=0`. *(Settled as filed:
+   76f93937 pinned the level to the body's law depth, so a raised cap leaves the
+   ground at 12 and the Kerbin rows above read 84 instead of 0/64. The far-camera
+   half — `deepest=8 collision=0` at 20 km — is still the game today, and it is
+   #1576-b's dial or #1355's hull-keyed floor, not the cap.)*
 
 ### What carries the near-field ground read: texture, not shape (#1572, 2026-12-15)
 
@@ -731,18 +735,22 @@ so each is quoted with the window that produced it: at Earth's pad under
 `--terrain-sync` with `--width 960 --height 540 --terrain-px 512`, cap 12 is 314
 patches / 24 colliders and cap 16 is 434 / 32; the same pose at the default
 window is **786 / 72**, which is what a reader gets who types the documented
-command without the rig's window. At a Kerbin pad the dial goes the other way —
-shipped cap 12 is 754 / 84, `--terrain-depth 14` is 898 / 64 — and the reason is
-the rule itself: the count is patches *at one level*, so a deeper cap spreads the
-ground under the camera over smaller patches one level down, and 4x the leaves
-inside one completed level is still one level of ground. What the rule fixes is
+command without the rig's window. At a Kerbin pad the dial used to go the other
+way — shipped cap 12 is 754 / 84, `--terrain-depth 14` was 898 / 64 — and the
+reason was the old rule: the count is patches *at one level*, so a deeper cap
+spread the ground under the camera over smaller patches one level down. Since
+76f93937 that non-monotonicity is gone by construction: with the level pinned to
+the law, the same Kerbin rows read 754 / 84 and 898 / **84** (docs/ground-
+contact.md §2), and a raised cap cannot move the ground at all. What the rule fixes is
 which level carries ground — if the px ask never reaches it, nothing does. What bites
 is the arrival: asynchronously the cap-16 run still reads `collision=0` at
 t=1.9 s where cap 12 arrived at ~1.6 s, and a 5 s run at a 300 m camera never
 reached 16 at all (`deepest=11`, `collision=0` in every sample) while the mesh
-drew ground the whole time. Kerbin shows the same rule from the other side: md
-pinned to 14 or 20 with the ask stopping at 13 logs `collision=0` tree-wide. So a
-deeper Earth mesh and #1355's contact fix are one design, not two. What is settled
+drew ground the whole time. Kerbin showed the same rule from the other side: md
+pinned to 14 or 20 with the ask stopping at 13 logged `collision=0` tree-wide —
+under the split that row is `collision=84`, and only a pose whose ask stops above
+the *law* (the 20 km camera, ask 10) still reports no ground. So a deeper Earth
+mesh and #1355's contact fix are one design, not two. What is settled
 is the confound: since #1576 the collider defaults to the body's **law** depth, so
 `--terrain-depth 16` alone reads `collider=12 collision=24` at the pad -- shipped's
 ground with 434 patches of mesh instead of 314 -- where it used to read 32. What is
@@ -750,20 +758,23 @@ not settled is the arrival, and whether ground should track the camera at all.
 
 **The decoupling is one comparison, and at that pose it is free (#1576).**
 `--terrain-collider-depth L` grants the Bullet body at `depth == L`, one level so
-a parent and its child never both hold a hull; 0 = the body's law depth -- the cap
-unless `--terrain-depth` overrides it, and an override alone leaves the ground where
-it shipped, because nothing is ever built past the cap. At
+a parent and its child never both hold a hull; 0 = the body's law depth clamped
+to the cap, so `--terrain-depth 16` alone keeps the ground at 12 while a cap
+*below* the law still pulls the ground down with it -- nothing is ever built
+past the cap. At
 the same 120 m Tibet cost pose as the table above (`800x450`, `--terrain-px 512`),
 `--terrain-sync`, median of 3:
 
 ```
 build                    patches  colliders  wall
 cap 12 (shipped)            230        24     2.02 s
-cap 16                      294        16     2.38 s
+cap 16 + collider 16        294        16     2.38 s
 cap 16, collider 12         294        24     2.38 s
 ```
 
-So the deeper mesh costs the tree and not the ground under the hull: cap 12's
+The middle row is what `--terrain-depth 16` used to buy on its own, before the
+collider stopped riding the cap; today that same single flag answers the bottom
+row. So the deeper mesh costs the tree and not the ground under the hull: cap 12's
 collider coverage comes back while the mesh still draws at 16. What a level rule
 cannot do is cover a tree that stopped above it. At a 20 km camera the ask stops
 at depth 10, so shipped logs `collision=0` with ground drawn -- that hole is in

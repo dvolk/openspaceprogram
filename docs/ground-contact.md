@@ -30,36 +30,39 @@ neither gear nor legs (vehicle.cpp:5862).
 `GeoPatch::Update` (terrain.cpp:406-427) subdivides a patch while it projects
 wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
-only where `depth == collider_depth` -- the body's one collision level, pinned at
-`min(--terrain-collider-depth, max_depth)` when the dial is set and the body's
-**law** depth otherwise, so raising `--terrain-depth` alone draws more mesh without
-moving the ground a hull stands on (#1576). The law is `terrainColliderDepth`
-(terragen.h), applied in `TerrainBody::AttachRoot` and read by `GeoPatch`
-(terrain.cpp:331); the old rule was `depth >= max_depth`. The set is therefore a function of the camera's *distance* — the measure is camera-to-patch-centroid, so view
-direction never prunes the tree (`patchCulled` is a render-side thing) — plus the
-half-budget hysteresis and whenever the builder got to it. Measured with
-`--terrain-log`:
+only where `depth == collider_depth` -- the body's one collision level, which is
+the body's **law** depth clamped to the visual cap, or `min(--terrain-collider-
+depth, cap)` when the dial is set. So raising `--terrain-depth` alone draws more
+mesh without moving the ground a hull stands on (#1576). The math is
+`terrainColliderDepth` (terragen.h), applied in `TerrainBody::AttachRoot` and
+read by `GeoPatch` (terrain.cpp:331); the old rule was `depth >= max_depth`. The
+set is therefore a function of the camera's *distance* — the measure is
+camera-to-patch-centroid, so view direction never prunes the tree (`patchCulled`
+is a render-side thing) — plus the half-budget hysteresis and whenever the
+builder got to it. Measured with `--terrain-log`:
 
 Every row below is `--system res/systems/ksp_system.json --startship racer,
 res/ships/racer.json,Kerbin,pad --terrain-sync --terrain-log --time-accel 0
 --sim-steps 400`, default window, default `--terrain-px 512`, re-measured after
-#1573 -- the earlier version of this table predates the LOD fix and its counts
-were off by hundreds. The free-camera rows add `--free-cam-llh 268.8318 -1.0122
-CLEAR --free-cam-look 90 -6`.
+#1576 -- the earlier version of this table predates the LOD fix (#1573) and its
+patch counts were off by hundreds. The free-camera rows add
+`--free-cam-llh 268.8318 -1.0122 <metres> --free-cam-look 90 -6`.
 
-| pose | md | patches | deepest | collision |
-|---|---|---|---|---|
-| pad camera, shipped law | 12 | 754 | 12 | 84 |
-| pad camera, `--terrain-depth 14` | 14 | 898 | 14 | 64 |
-| free camera 100 m over the pad, `--terrain-depth 14` | 14 | 890 | 14 | 64 |
-| free camera 20 km over the pad, shipped cap | 12 | 386 | 8 | **0** |
+| pose | cap | patches | deepest | collider | collision |
+|---|---|---|---|---|---|
+| pad camera, shipped | 12 | 754 | 12 | 12 | 84 |
+| pad camera, `--terrain-depth 14` | 14 | 898 | 14 | 12 | 84 |
+| free camera 100 m over the pad, `--terrain-depth 14` | 14 | 890 | 14 | 12 | 84 |
+| free camera 20 km over the pad, shipped cap | 12 | 386 | 8 | 12 | **0** |
 
-Two things this table does not say in the shape the old one did. A camera 100 m
-up now *does* drill to the cap: pre-#1573 the ask stopped at 13 there and the row
-read `collision=0`, which was #1573's bug, not a property of the pose. And the
-collider count is not monotone in the cap -- cap 14 answers 64 where cap 12
-answers 84, because the count is patches *at one level*, and a deeper cap spreads
-the ground near the camera over smaller patches one level further down.
+Two things this table now says that the old one could not. A camera 100 m up
+does drill to the cap: pre-#1573 the ask stopped at 13 there and the row read
+`collision=0`, which was #1573's bug, not a property of the pose. And once the
+cap is at or past the collider level, the collision count is **independent of
+the cap** -- cap 14 answers the same 84 as cap 12, because the count is patches
+*at one level*, and which patches exist there is decided by the splits above it.
+Before the split the same pair read 84 and 64, which is why the old table looked
+non-monotone and the knob looked unsafe.
 
 `collision=0` is not an edge case: it is what any pose gets whose LOD ask is
 shallower than `collider_depth`, and a hull standing in that pose has nothing
@@ -94,10 +97,13 @@ meets on a busy frame, not a fixed grace period.
    `reportMissingGround` speaks at 10 m (tick.cpp:121). Science, recovery, rails
    and the camera all read the loose one, so a hull the tripwire calls buried is
    reported as landed.
-4. **Raising the leaf cap widens the hole.** With md pinned at 14 at a pose whose
-   ask stops at 13, the whole body reports `collision=0`. #1568's visual win
-   (the 100 m band going from 0.35 to 0.79 of the field, docs/terrain-quality.md
-   finding 4.6) is blocked behind this ticket.
+4. **A pose whose ask stops above the level has no ground at all.** At 20 km the
+   ask stops at depth 8 while the level is the law's 12, so the body logs
+   `collision=0` with the whole landscape drawn. Raising the cap no longer
+   widens this — the level is the law, not the cap (#1576) — but it does not
+   close it either, and #1568's visual win (the 100 m band going from 0.35 to
+   0.79 of the field, docs/terrain-quality.md finding 4.6) is now measurable
+   without the ground moving under the ship.
 5. **Nothing repairs a missing collider.** `reportMissingGround` (tick.cpp:267)
    prints one `[ground]` row and latches `underGroundReported`. It does not
    re-drill the column, re-seat the hull, or park it. #1561 covers its other
@@ -128,8 +134,8 @@ which, unlike the collider set, always exists:
 
 One rule follows: **the collider set never decides whether a resting hull is
 supported.** Everything else in #1355's list — ESC to the Space Center, the
-camera pulling away, `--terrain-px` at its fine end, a deeper leaf cap — is an
-attack on that one rule.
+camera pulling away, `--terrain-px` at its fine end — is an attack on that one
+rule. A deeper leaf cap used to belong on that list too; #1576 took it off.
 
 What this does *not* fix, and needs its own answer: a pinned hull must be
 released by the right events (thrust, gear deploy, a neighbour's impact, crew

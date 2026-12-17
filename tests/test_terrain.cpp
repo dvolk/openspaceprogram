@@ -801,6 +801,8 @@ int main() {
               "collider law: a dial sets the level below a deeper cap");
         check(terrainColliderDepth(12, 12, 16) == 12,
               "collider law: an over-asked dial clamps to the cap, not to no ground");
+        check(terrainColliderDepth(12, 10, 0) == 10,
+              "collider law: a cap below the law pulls the ground down with it");
     }
 
     // 11f2. The roughness prefactor (#1580): the map's own local peak-to-peak, so
