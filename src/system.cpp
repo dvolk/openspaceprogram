@@ -1171,24 +1171,6 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 }
                 s.palette_lat_alt_polar = (float)sv["palette_lat_alt_polar"].get<double>();
             }
-            /* Weight or fade without stops is a knob pointed at nothing: the colour path
-               asks the stops first, so it silently changes nothing. Refused like the sea
-               shelf refuses its own dead combinations (#1584). A polar fade line is the
-               same kind of knob: it bends a line that a zero palette_lat_alt never drew. */
-            if((s.palette_lat_w > 0.0f || s.palette_lat_alt > 0.0f
-                || s.palette_lat_alt_polar > 0.0f)
-               && s.palette_lat.empty()) {
-                throw std::runtime_error("system: '" + body->name
-                                         + "': \"surface.palette_lat_w\" and"
-                                           " \"palette_lat_alt\" with no"
-                                           " \"surface.palette_lat\" stops to blend"
-                                           " (#1599)");
-            }
-            if(s.palette_lat_alt_polar > 0.0f && s.palette_lat_alt <= 0.0f) {
-                throw std::runtime_error("system: '" + body->name
-                                         + "': \"surface.palette_lat_alt_polar\" raises a fade"
-                                           " line that \"palette_lat_alt\" left at none (#1633)");
-            }
             // --terrain-pal-lat lands at load, like every other terrain dial.
             if(terrain_palette_lat_w >= 0.0f && !s.palette_lat.empty()) {
                 s.palette_lat_w = terrain_palette_lat_w;
@@ -1203,6 +1185,29 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                        " height ramp above %.0f m ASL, %.0f at the pole\n",
                        body->name.c_str(), (int)s.palette_lat.size(),
                        s.palette_lat_w, s.palette_lat_alt, s.palette_lat_alt_polar);
+            }
+            /* Weight or fade without stops is a knob pointed at nothing: the colour path
+               asks the stops first, so it silently changes nothing. Refused like the sea
+               shelf refuses its own dead combinations (#1584), and refused AFTER the dial
+               lands, so the dial cannot create what a body file is refused for either. */
+            if((s.palette_lat_w > 0.0f || s.palette_lat_alt > 0.0f
+                || s.palette_lat_alt_polar > 0.0f)
+               && s.palette_lat.empty()) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.palette_lat_w\" and"
+                                           " \"palette_lat_alt\" with no"
+                                           " \"surface.palette_lat\" stops to blend"
+                                           " (#1599)");
+            }
+            if(s.palette_lat_alt_polar > 0.0f && s.palette_lat_alt <= 0.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.palette_lat_alt_polar\" raises a fade"
+                                           " line that \"palette_lat_alt\" left at none (#1633)");
+            }
+            if(s.palette_lat_alt_polar > 0.0f && s.palette_lat_alt_polar < s.palette_lat_alt) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.palette_lat_alt_polar\" sits below the"
+                                           " line \"palette_lat_alt\" already drew (#1633)");
             }
             // Optional authored macro relief (terragen.h Heightmap): a missing
             // or bad file is a data bug, not a silent fallback.
@@ -2907,7 +2912,8 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                " a flat sea on a heightmap, which is the only floor this can read"
                " (#1584)\n");
     }
-    if((terrain_palette_lat_w >= 0.0f || terrain_palette_lat_alt >= 0.0f)
+    if((terrain_palette_lat_w >= 0.0f || terrain_palette_lat_alt >= 0.0f
+        || terrain_palette_lat_alt_polar >= 0.0f)
        && palette_lat_bodies == 0) {
         printf("[terrain] --terrain-pal-lat applied to NO body: none of them authors"
                " a surface.palette_lat ramp to blend over its height colours (#1599)\n");

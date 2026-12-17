@@ -313,8 +313,8 @@ int main() {
         check(glm::distance(half, 0.5f * (eq_h + climate_eq)) < 1e-4f,
               "palette lat: mid-fade blends the two ramps evenly");
         /* The fade line climbs with latitude, or an ice sheet above it keeps the height
-           ramp's green while the biome law calls it polar (#1633). latk^2 keeps the rise
-           out of the tropics; the checks below are the difference between the two. */
+           ramp's green while the biome law calls it polar (#1633). latk^4, so a temperate
+           peak stays the height ramp's: that exponent is what the Alps check below is for. */
         {
             TerrainParams f = kerbin();
             f.surface.has_sea = false;
@@ -332,7 +332,7 @@ int main() {
             paletteLatWeight(f.surface, 0.0f, 0.0f, &lo);
             paletteLatWeight(f.surface, 0.5f, 0.0f, &hi);
             check(lo == 1500.0f, "polar fade: the rise leaves the equator alone");
-            check(hi > 1500.0f && hi < 8000.0f, "polar fade: the line climbs between");
+            check(hi > 1500.0f && hi < 2500.0f, "polar fade: the climb stays temperate");
             paletteLatWeight(f.surface, 1.0f, 0.0f, &hi);
             check(hi == 8000.0f, "polar fade: the pole gets the authored number");
             check(paletteLatWeight(f.surface, 1.0f, 3000.0f) > 0.4f
@@ -340,6 +340,10 @@ int main() {
                   "polar fade: a polar 3 km sheet keeps its climate colour");
             check(paletteLatWeight(f.surface, 0.4f, 3000.0f) == 0.0f,
                   "polar fade: a tropical 3 km hill stays the height ramp's");
+            /* |lat| 45: a square lifted the line to 4750 m and painted the Alps with
+               temperate green at 3.4 km. The fourth power is what keeps that honest. */
+            check(paletteLatWeight(f.surface, 0.70710678f, 3400.0f) == 0.0f,
+                  "polar fade: a 3.4 km slope at |lat| 45 is still rock, not green");
             /* The painter follows the line, and the parts the probe reads rebuild it. */
             const glm::vec3 pol(0, 1, 0), eqp(1, 0, 0);
             const double h3 = f.seaLevelRadius() + 3000.0;

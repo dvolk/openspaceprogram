@@ -587,7 +587,9 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
            " `forced` paints at the ASL given. latk = |sin lat|, the key both ramps"
            " share; latw = latitude ramp's blend weight; fade = m ASL where latw hits"
            " zero AT THIS LATITUDE (0 = no fade line); tt = height-palette key after the"
-           " colour jitter; `sea` = the Flat-sea colour repainted it.\n");
+           " colour jitter; `sea` = the Flat-sea colour repainted it, `sat` = tt left [0,1]"
+           " so the height palette sits pinned at an end. A body whose root geometry was"
+           " never built warns on its ramp line, because the height ramp there is junk.\n");
     std::string told;   // the ramp summary is per body, and specs usually share one
     constexpr double kRad = std::numbers::pi / 180.0;
     for(const std::string &spec : specs) {
@@ -637,11 +639,16 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
         const float latk = std::clamp(std::fabs(d.y), 0.0f, 1.0f);
         if(told != b->name) {
             told = b->name;
-            printf("[gcol] %s latitude ramp w %.2f fade %.0f polar %.0f stops",
+            printf("[gcol] %s latitude ramp w %.2f fade %.0f polar %.0f max_h %.0f stops",
                    b->name.c_str(), s.palette_lat_w, s.palette_lat_alt,
-                   s.palette_lat_alt_polar);
+                   s.palette_lat_alt_polar, s.max_height);
             for(const PaletteStop &st : s.palette_lat) {
                 printf(" %.2f=%.2f,%.2f,%.2f", st.t, st.color.r, st.color.g, st.color.b);
+            }
+            if(s.max_height <= 1.0f) {
+                printf("  WARNING: max_height 1, so this body's root geometry was never"
+                       " built: tt, the biome cuts and anything off the height ramp are junk"
+                       " here (AttachRoot is what measures them)");
             }
             printf("\n");
         }
@@ -672,7 +679,8 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
                painted.r, painted.g, painted.b,
                tr.height_color.r, tr.height_color.g, tr.height_color.b,
                ramped ? latbuf : "-", tr.lat_w, fade, tr.tt,
-               biomeName(biomeFromAltitude(asl, latk, s)), tr.sea ? " sea" : "");
+               biomeName(biomeFromAltitude(asl, latk, s)),
+               tr.sea ? " sea" : (tr.tt > 1.0f || tr.tt < 0.0f ? " sat" : ""));
     }
     return 0;
 }

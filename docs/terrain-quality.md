@@ -32,8 +32,8 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost. That is now also the **default** -- unset means the body's law depth clamped to the cap, so a deeper cap needs no second flag (#1576) | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and whether the ground level should track the camera at all, which is #1355's question, not the dial's |
 | `./osp --sun-place LON LAT` | the star's elevation over one place, and the subsolar meridian beside it: `[sun] ... elev=-40.86 deg subsolar=+15.88,-23.03`. This is what says whether an appearance shot is lit at all — mean luma cannot, because a shadowed foreground measures as dark as a body turned away (a night ocean frame averaged 37.6 luma with a ground of 2.6) | the geometric horizon only: a hill shadows a frame this calls day, and the hull's own shadow test is `--sky-dim-log`'s `lit=`, taken at the ship (#1583) |
 | `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — at 14.8 km texel pitch heathrow, schiphol, jfk and changi all do (#1602) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
-| `./osp --terrain-pal-lat W [ALT] [POLAR_ALT]` | how much of a body's land colour comes from **latitude**: `surface.palette_lat` is a second ramp keyed on \|sin(lat)\|, blended over the height colour and faded out above `ALT` metres (`surface.palette_lat_alt`), that line rising to `POLAR_ALT` at \|lat\| 90 (`surface.palette_lat_alt_polar`, #1633), so rock and snow stay the height ramp's. Earth puts 58% of its land inside one span of its height ramp, so height alone paints every lowland one colour (#1599) |
-| `./osp --ground-colour BODY,LON,LAT[,ASL]` | what the painter puts on one point and **which law put it there**: `[gcol] ... painted r,g,b / height r,g,b / lat r,g,b / latw / fade / tt / biome`. `latw` is the latitude ramp's blend weight and `fade` the metres at which it hits zero *at that latitude*, which is the number #1633 was missing. Given ASL, the point is painted there rather than read from the ground, so an ice sheet can be asked about without a hill. Repeatable, and it exits before the window opens | whether the colour is *right*; it reads the analytic painter, so no texture, lighting, atmosphere or sea shader is in the frame, and a body whose geoms were never built answers `max_height` 1 (a load-only unit test is exactly that case, which is why the shipped-world colour bill lives in `1633-a` and not in `make test`) | which colour *should* go where — the stops are authored, and a latitude-only key draws belts, not biomes: it cannot tell a west coast from an east coast. Off unless the body authors the ramp, and a Flat sea keeps its own paint |
+| `./osp --terrain-pal-lat W [ALT] [POLAR_ALT]` | how much of a body's land colour comes from **latitude**: `surface.palette_lat` is a second ramp keyed on \|sin(lat)\|, blended over the height colour and faded out above `ALT` metres (`surface.palette_lat_alt`), that line rising to `POLAR_ALT` at \|lat\| 90 (`surface.palette_lat_alt_polar`, #1633), so rock and snow stay the height ramp's. Earth puts 58% of its land inside one span of its height ramp, so height alone paints every lowland one colour (#1599) | which colour *should* go there — the stops are authored, and a latitude-only key draws belts, not biomes: it cannot tell a west coast from an east coast, and a dry plateau under a green height stop stays green (#1633) |
+| `./osp --ground-colour BODY,LON,LAT[,ASL]` | what the painter puts on one point and **which law put it there**: `painted / height / lat` rgb, `latw` (the latitude ramp's blend weight), `fade` (the metres where `latw` hits zero *at that latitude* — the number #1633 was missing), `tt`, the biome word, and `sea` / `sat` markers. Given ASL the point is painted there rather than read from the ground, so an ice sheet can be asked about without a hill. Repeatable; it exits before the window opens | whether the colour is *right*, and it reads the analytic painter, so no texture, lighting, atmosphere or sea shader is in the frame. A body whose root geometry was never built answers `max_height` 1 and says so: that is what a load-only unit test sees, which is why the colour bill lives in `1633-a` and not in `make test` |
 | `./osp --terrain-rough REF [FLOOR] [CAP]` | scales a mapped body's near-field band by the **map's own local roughness** rather than one constant: the band is `clamp(rough/REF, FLOOR, CAP)` of its authored metres, `rough` being the heightmap's ±2 texel peak-to-peak, and the loader prints the field's land p50/p90/max so REF is chosen against them | the residual (it scales the band only), and every siting question — a 4 m deck fails under any band, so that is `--terrain-relief-site`'s job (#1580 vs #1579) |
 | `python3 utils/terrain_strips.py --variant "..."` | how many authored strips a terrain change puts past the deck-step budget, one boot per arm: every runway of a body walked along four headings, `ana=` spread against the 4.00 m `make test` enforces | the collision world, a strip's real 60 m footprint with its banks, and how the ground reads. Counts are looser than the suite's, so only the comparison between arms means anything |
 | `./osp --terrain-relief-site M` | whether a near-field band can be made legal on an *authored* world: each `world_buildings` row keeps its ground flat out to its deck (`kSiteCoreApronM` past the half-length, clamped to `kSiteCoreMarginFrac × M`), ramping to full relief at M. Graded by `make test` — Earth's 20 strips at the **authored** band and margin, not a dialled 45 m — and by `--ground-line` through a site | `--terrain-transect` at all: its `fine=` bench adds its own term instead of calling `terrainRelief`, so it never consults `terrainSiteMask` and reads the dial as dead (#1579). Also nothing off-site, and nothing on a body with no heightmap — the loader says so now rather than silently dropping the ask |
@@ -1237,9 +1237,10 @@ has the frames):
 - **A latitude ramp** — `surface.palette_lat` keyed on |sin(lat)|, blended over the
   height colour and faded out above `surface.palette_lat_alt`, weight
   `surface.palette_lat_w` or `--terrain-pal-lat W`. Latitude is free: the heightmap
-  already lives in geographic latitude. Above the fade the height ramp rules
-  bit-identically (alps and himalaya: 0.00% of pixels), so it cannot spoil the
-  mountains; at low altitude it moves 40-55% of pixels. Nothing was authored when this was
+  already lives in geographic latitude. Above the fade line the height ramp rules
+  bit-identically — measured on the flat line, where alps and himalaya moved
+  0.00% of pixels; #1633 raises the line with latitude, and those two views have
+  not been re-shot since. At low altitude it moves 40-55% of pixels. Nothing was authored when this was
   measured (weight 0 = shipped look); what shipped, and its bill, is below.
 
 Two traps. The ramp's colour jitter is ±50 m of height, i.e. ±0.0069 of `tt`, so
@@ -1256,10 +1257,10 @@ mediterranean, temperate, boreal ~59, tundra ~74, ice), `palette_lat_w` 0.8,
 ```
    weight   colours   biggest colour   entropy   rms spread
      0.00        24          21.73%     3.27      0.1355
-     0.25        33          18.73%     3.45      0.1244
-     0.50        43          22.93%     3.80      0.1268
-     0.75        52          21.06%     3.97      0.1419
-     0.80        54          19.72%     4.07      0.1462   <- authored
+     0.25        34          18.47%     3.51      0.1200
+     0.50        46          21.54%     3.98      0.1314
+     0.75        52          18.44%     4.18      0.1643
+     0.80        53          15.87%     4.30      0.1725   <- authored
 ```
 
 Quantized to 4 bits a channel — a one-count difference is not a colour — and
@@ -1277,9 +1278,11 @@ the ramp must add colours, must add at least 0.3 bits of entropy, and must not
 leave one colour owning more of the land than the height ramp alone. It runs in
 `make test-py`, and the pre-#1599 palette is its own red case: pointed at the
 system file before this commit it exits 1 for want of `palette_lat`.
-The rig agrees the fade does its job: alps and himalaya are bit-identical at every
-weight (0.0% of pixels, both `grad` scales), while neth moves 30.8% of pixels with
-luma rms 2.0/255. What 0.8 costs is the plains' speckle, which is the trap above:
+The rig agreed the flat fade did its job: alps and himalaya were bit-identical at
+every weight (0.0% of pixels, both `grad` scales), while neth moved 30.8% of pixels
+with luma rms 2.0/255. #1633's raised line moves ground between 1.5 km and
+fade(\|lat\|) in the temperate band by design, so that parity is quoted as measured
+on the flat line until someone re-shoots it. What 0.8 costs is the plains' speckle, which is the trap above:
 `grad fine` 0.343 → 0.304 at weight 0.5 and → 0.283 at 0.8, so the ramp is
 replacing the jitter's colour variation with its own. 0.5 → 0.8 buys 0.41 bits of
 entropy for 6.4 points of that speckle; `--terrain-pal-lat W` re-asks the question
@@ -1310,7 +1313,7 @@ same pipeline without it:
 | latitude weight | engine | `--no-wash` | cost |
 |---|---|---|---|
 | 0.00 | 24 colours, biggest 21.73%, 3.27 bits | 28, 14.87%, 3.53 | 4 colours, **+6.9 points** into one colour |
-| 0.80 | 54, 19.72%, 4.07 | 68, 15.81%, 4.43 | **14 colours (21%)**, +3.9 points, −0.36 bits |
+| 0.80 | 53, 15.87%, 4.30 | 70, 15.92%, 4.61 | **17 colours (24%)**, −0.05 points, −0.31 bits |
 
 Where the authored stops land, 4-bit buckets, and the widest channel gap each one
 could show:
@@ -2025,70 +2028,69 @@ untouched, which is what "only the mesh got finer" should mean for physics.
 
 ### The latitude colour faded out before the ice it describes (#1633, 2026-12-17)
 
-`--ground-colour Earth,-42,73` first, because that is the sentence the bug is written in. The
-Greenland plateau stands **3031 m** ASL there, the cursor has called it `polar` since #1607, and
-the painter answered:
+`--ground-colour Earth,-42,73` is the sentence the bug is written in. The Greenland plateau
+stands **3031 m** ASL there, the cursor has called it `polar` since #1607, and the painter
+answered:
 
 ```
-[gcol] Earth lon -42 lat 73 asl 3031.4 ground latk 0.956 painted 0.330,0.368,0.266
-       height 0.330,0.368,0.266 lat 0.620,0.640,0.618 latw 0.000 fade 1500 tt 0.411
+[gcol] Earth lon -42 lat 73 asl 3030.9 ground latk 0.956 painted 0.330,0.368,0.266
+       height 0.330,0.368,0.266 lat 0.608,0.630,0.608 latw 0.000 fade 1500 tt 0.415
 ```
 
-`latw 0.000`: the latitude ramp contributes nothing at that height, because its fade line is a
-flat 1500 m authored in #1599. Below it, the ramp; above it, the height ramp, which on Earth stays
-green to about 4.8 km. So every polar upland — the ice sheets, and the Tibetan and Patagonian
-plateaus by the same route — is named by latitude and coloured by height. #1607 read the same ramp
-at full weight when it named the ground, which is what made the disagreement visible instead of
-merely ugly.
+`latw 0.000`: the latitude ramp contributes nothing at that height, because its fade line was a
+flat 1500 m (authored in #1599 to keep rock and snow the height ramp's). Above the line the
+height ramp rules, and Earth's stays green to roughly the 3.7 km its 0.60 stop sits at. So every
+polar upland — the ice sheets above all — was named by latitude and coloured by height. #1607 read
+the same ramp at full weight when it named the ground, which is what made the disagreement a fact
+rather than merely ugly.
 
-The fix is a third authored number, not a new law: `surface.palette_lat_alt_polar` is where the
-fade line sits at \|lat\| 90, and the line climbs between the two as \|sin(lat)|\u00b2:
+The fix is a third authored number, not a new law. `surface.palette_lat_alt_polar` says where the
+fade line stands at \|lat\| 90:
 
 ```
-fade(latk) = palette_lat_alt + (palette_lat_alt_polar - palette_lat_alt) * latk^2
+fade(latk) = palette_lat_alt + (palette_lat_alt_polar - palette_lat_alt) * latk^4
 ```
 
-Earth authors 1500 m and 8000 m — the pole's line at the top of its own height ramp, so an ice
-sheet cannot stand above the colour that describes it. The square is what keeps the temperate
-latitudes untouched: at 24 deg the line is 2923 m, so a 5 km peak in the Himalaya still gets
-`latw 0.000` and keeps the height ramp's rock and snow. Measured, same probe:
+Earth authors 1500 and 8000. Measured `max_height` there is 7278 m, so at the poles the line stands
+above the tallest ground the noise produces: an ice sheet cannot outrun the colour that describes
+it. The exponent is the argument. A square put the line at 4750 m for \|lat\| 45, which let a
+3.4 km Alpine slope take the latitude ramp's temperate green at `latw` 0.227 — that is not what
+lives at 3.4 km in the Alps, and #1599's whole promise was that mountains keep their own paint.
+The fourth power keeps both ends: the polar line reaches 6936 m while the temperate one only gets
+to 3125 m. Measured with the probe, authored values:
 
 | point | fade | latw | painted |
 | --- | --- | --- | --- |
-| Greenland, \|lat\| 73, ground (3031 m) | 1500 → **7444** | 0.000 → **0.474** | 0.330,0.368,0.266 → **0.462,0.493,0.429** |
-| Sahara plateau, \|lat\| 24, 2 km | 1500 → **2575** | 0.000 → 0.179 | 0.260,0.349,0.224 → 0.319,0.383,0.246 |
-| himalaya test, \|lat\| 27.9, 5 km | 1500 → 2923 | 0.000 → 0.000 | 0.727,0.707,0.652 (unchanged) |
-| boreal upland, \|lat\| 60, 1 km | 1500 → 6345 | 0.267 → 0.675 | 0.399,0.459,0.348 → 0.498,0.540,0.473 |
+| Greenland, \|lat\| 73, ground (3031 m) | 1500 → **6936** | 0.000 → **0.450** | 0.330,0.368,0.266 → **0.456,0.486,0.420** |
+| Patagonia, \|lat\| 50, 2 km | 1500 → 3738 | 0.000 → 0.372 | green → the ramp's grey-green |
+| Alps, \|lat\| 45, 3.4 km | 1500 → 3125 | 0.000 → 0.000 | untouched |
+| Himalaya test, \|lat\| 27.9, 5 km | 1500 → 1812 | 0.000 → 0.000 | untouched |
+| Sahara plateau, \|lat\| 24, 2 km | 1500 → 1678 | 0.000 → 0.000 | **still the height ramp's green** |
 
-The boreal row is the honest cost: 60 deg uplands now take more of the latitude ramp's green-grey,
-which is more like the tundra they are and less like the arbitrary 1500 m cut. How pale the pole
-*should* be is not settled here — the authored ramp goes grey at \|lat\| 66 (stop 0.96) and only
-white at 90, so a 3 km sheet at 73 lands at 0.462,0.493,0.429, desaturated rather than snow. That
-is a look call on the stops, and `--terrain-pal-lat 0.8 1500 0` against the shipped world puts the
-two arms a keypress apart.
+That last row is the half of #1633 this does not fix, and it is a shape limit rather than an
+oversight: one fade line per body cannot be high where the latitude says *ice* and low where it
+says *rock*, so a dry plateau at 2 km keeps the height ramp's colour. How pale a pole should look
+is a call on the stops — the authored ramp goes grey at stop 0.96 (\|lat\| 73.7) and white only at
+90 — and `--terrain-pal-lat 0.8 1500 0` puts the shipped world back exactly as it was, one keypress
+away.
 
-Why the probe and not a screenshot: nothing in the rig could see a colour before. `--look-hist`
-bins luma, and 0.330,0.368,0.266 and 0.620,0.640,0.618 are 37 and 155 luma apart only because the
-palette is also brighter; a tan lowland and a green one are the same luma to it, which is how this
-survived #1599 landing a latitude palette at all. `--ground-colour` reads the analytic painter, so
-it is not a picture — no texture, lighting, atmosphere or sea shader — but it is the law, and it is
-the parts rather than a verdict. The parts come out of `terrainSurfaceColorH` through a `ColourTrace
-*` argument rather than a second copy of the arithmetic, so the probe cannot drift from what it
-claims to inspect; `test_terrain` pins that `mix(height_color, lat_color, lat_w)` rebuilds the
-painted colour exactly.
+The colour bill (`utils/terrain_hypsometry.py`, which had to gain the same law or start describing
+a world the engine does not paint) sizes the look change on Earth's own heightmap:
 
-Witnesses, in the order that caught things: `test_terrain` holds the fade law itself (flat line
-means flat line; the rise reaches 8000 only at the pole; a polar 3 km sheet keeps a weight over 0.4
-while a tropical 3 km hill keeps exactly 0). `make test`'s shipped-world bill reads
-`res/systems/solar_system.json` and bills the authored pair plus the two weights — dropping
-`palette_lat_alt_polar` from the generator reddens it twice, and `make test`'s generator check
-reddens a hand-edited system file before any of that. `1633-a` is the one that sees a *built* body:
-Kerbin of the #1607 fixture now carries the fourth field, and its 2 km polar row must come back
-painted != height with `latw` over 0.4 (0.588 here, painted 0.561,0.593,0.515 over height
-0.427,0.474,0.302) while a 3 km tropical row must come back `latw 0.000` with painted == height.
-The unit tests cannot bill the colour itself: `surface.max_height` is measured by the root build,
-so a load-only test paints the top of the palette for any altitude — that was measured, not
-assumed, and it is why the colour half of this lives in e2e.
+| fade line | land colours | biggest | entropy | rms | land mean rgb |
+| --- | --- | --- | --- | --- | --- |
+| flat 1500 | 54 | 19.72% | 4.07 | 0.1462 | 0.349, 0.419, 0.301 |
+| raised to 8000 | 53 | 15.87% | 4.30 | 0.1725 | 0.421, 0.483, 0.384 |
+
+One fewer colour, and the biggest lets go of 3.9 points of the land; entropy up 0.23 bits and every
+channel up about 0.07. That is not a small repaint, and it is why #1599's quoted parity — alps and
+himalaya bit-identical, 0.00% of pixels — is now labelled as measured on the flat line: the raised
+line moves ground between 1.5 km and fade(\|lat\|) in the temperate band, deliberately.
+
+Three refusals guard the field, and all three run on the **resolved** numbers, after
+`--terrain-pal-lat` lands, so the dial cannot create what a body file is refused for: a polar line
+with no stops, a polar line where `palette_lat_alt` left the line undrawn, and a polar value *below*
+`palette_lat_alt`, which would make the line fall while every word about it says it rises.
 
 ## 5 · From symptom to code path
 
@@ -2113,7 +2115,7 @@ measurement that decides it, so the argument stops being about impressions.
 | "the sea edge is a cliff" | transect across the shore with sea=1 | step at the datum | the Flat-sea clamp in `terrainHeight` (docs/terrain.md §6) |
 | "the sea shows dry ground" (the North Sea, the Baltic, any shelf) | `--terrain-transect` with `at=SITE`, then `utils/terrain_audit.py`'s base-level row | Earth, 20 airfield cuts (7168 samples): 96 of the 1864 the map puts below the datum stand above it, worst +77.5 m; all 393 at-datum texels stand 30..79 m up | the Flat-sea clamp asks the **summed** field, and neither near-field band was gated by the map (#1601). Fixed: both share one ceiling, `terrainBandHead` = `max(0, map − datum)` — the lift is 0 of 1864 and no at-datum texel stands. The bake still cannot tell 0 m land from 0 m sea (1.93% of texels), which is why a deck authors `relief_site_floor` rather than trusting a band |
 | "the airfield is a flat plain", or a low coast reads as open water | same rows: `map_m` against the field, and the audit's `pinned AT the datum` count | Earth, same cuts: 716 of 4911 land samples sit exactly at the datum; heathrow 228 of 256 (map 9..41 m, field 0..11.5), narita 188, beijing 149, istanbul 139 | the same law, mirror image: the bands pushed low land under the datum, where the clamp flattened it and the Flat-sea paint covered it (#1602). Fixed by the shared ceiling: pinned 0, and heathrow's ground reads land again (0.6,13.4,38.1 → 36.3,36.0,33.8). A deck the map puts AT the datum needs `surface.relief_site_floor` / `--terrain-site-floor`, not a louder band |
-| "the low country is one colour" | `python3 utils/terrain_hypsometry.py res/heightmaps/earth/earth_hm.i16 res/systems/solar_system.json Earth [--check]` | 58.15% of Earth's land lies inside the first stop span (0..873 m ASL at `max_height` 7278); the LA basin spans `tt` 0..0.0037. Its colour bill: 24 colours, two of them owning 42.2% of the land, 3.27 bits of entropy | the latitude ramp is authored now (`surface.palette_lat`, weight 0.8, height ramp rules above 1500 m ASL): 54 colours, 4.07 bits, and no colour above 19.7%. `--check` fails a palette whose ramp adds no colours or under 0.3 bits (#1599) |
+| "the low country is one colour" | `python3 utils/terrain_hypsometry.py res/heightmaps/earth/earth_hm.i16 res/systems/solar_system.json Earth [--check]` | 58.15% of Earth's land lies inside the first stop span (0..873 m ASL at `max_height` 7278); the LA basin spans `tt` 0..0.0037. Its colour bill: 24 colours, two of them owning 42.2% of the land, 3.27 bits of entropy | the latitude ramp is authored now (`surface.palette_lat`, weight 0.8, height ramp rules above 1500 m ASL, that line rising to 8000 at \|lat\| 90 — #1599 then #1633): 53 colours, 4.30 bits, no colour above 15.9%. `--check` fails a palette whose ramp adds no colours or under 0.3 bits |
 | "the ocean is one flat colour" | `utils/sea_depths.py` on the map, then the rig at 120 m **and** 200 km | sea is 67% of the planet at one `sea_color`, and the map's 14.8 km texel pitch is coarser than the 40 km a low camera sees | colour-only ramp: `surface.sea_shelf_depth` / `--terrain-sea-shelf` (#1584). A deck-level cue cannot come from a map-keyed colour at all — it needs wave normals, glitter, foam, or a water path |
 | "the ocean looks flat up close" | `--terrain-texture 0` pair at the altitude in play | the sea's fine band is the ground detail texture (×8 to ×48 above the no-texture floor) | the carrier exists and is authored: `surface.sea_glint` / `surface.sea_waves`, three wave bands in `common/water.glsl` (#1585, #1590). Below ~100 m the fine band is still the soil map, not water (#1593). A glint claim must name sun elev, camera elev AND sun azimuth, or it measures nothing |
 | "the ground renders black while the sky is still blue" | the rig across sunrise at `--min-sun -40 --min-lit 0`, read with `split` (the colour test files a dusk dome as ground): sky luma vs the lower band | ground reads **0.00 with sd 0 and 0.0% of the band above #000000** while the dome reads 30-60 | the dome and the ground gated daylight differently: the dome's glow reaches sunAlt −0.25, the ground's skylight ramp 7° down on Earth. `skyParams.z` / `--terrain-dusk` mixes the ground toward the day level across that window (1.0 ships; frames past +12.7° are byte-identical). At −3° the spread goes 204:1 → 21:1 and the band leaves zero, but −12.7° is still exactly black and the band at −6.1° is one value: level, not structure. Carrying the rest is exposure (#1589). The look is now gated, not just measured: `--look-hist` prints the two row bands as a log row and `render/1506-a` (dusk) + `render/1506-b` (day) hold the ranges, reddened by `--terrain-dusk 0` and by `--terrain-texture 0` respectively (#1506) |

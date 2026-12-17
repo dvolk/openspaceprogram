@@ -149,6 +149,7 @@ for i, (a, rgb) in enumerate(stops):
 lats = [(float(a), rgb) for a, rgb in sv.get("palette_lat", [])]
 lat_w = float(sv.get("palette_lat_w") or 0.0)
 lat_alt = float(sv.get("palette_lat_alt") or 0.0)
+lat_polar = float(sv.get("palette_lat_alt_polar") or 0.0)
 
 
 def ramp(st, k):
@@ -175,8 +176,12 @@ def landcolours(w_lat, wash=WASH):
     b = c.sum(axis=1, keepdims=True) / 6.0
     c = (1.0 - wash) * c + np.repeat((2.0 * wash) * b, 3, axis=1)
     if lats and w_lat > 0.0:
-        fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / lat_alt,
-                                                  0.0, 1.0)
+        # paletteLatWeight(): the fade line climbs to lat_polar at |lat| 90 as latk^4, so
+        # a mid-latitude 3.4 km peak stays the height ramp's while a polar sheet does not
+        # (#1633). Mirror it here or this bill describes a world the engine doesn't paint.
+        top = (lat_alt if lat_polar <= 0.0 else
+               lat_alt + (lat_polar - lat_alt) * latk ** 4)
+        fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / top, 0.0, 1.0)
         wl = (w_lat * fade)[:, None]
         c = c * (1.0 - wl) + ramp(lats, latk) * wl
     return c

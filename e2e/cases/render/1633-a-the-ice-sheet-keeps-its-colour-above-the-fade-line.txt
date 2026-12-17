@@ -4,26 +4,30 @@ NAME the ice sheet keeps its colour above the fade line
 #ramp's, and a flat fade line at 1500 m put every polar upland back under the green. The
 #biome law reads the same ramp at full weight, so the world was named polar and painted
 #grass. What reddens this: drop "palette_lat_alt_polar" from the fixture's Kerbin and the
-#2 km polar row goes back to `latw 0.000` with painted == height. The two rows are the
-#whole argument, so the checks compare a row against ITSELF rather than pinning colours:
-#painted != height means the latitude ramp moved the ground, and painted == height at
-#25 deg / 3 km means it kept its hands off a tropical peak. Measured here: polar painted
-#0.561,0.593,0.515 over height 0.427,0.474,0.302, latw 0.588, fade 7565 m; tropical latw
-#0.000, fade 2661 m. Blind to: how pale the pole looks (a look call), and to any body
-#that authors no latitude ramp -- which is every body of the frozen e2e world.
+#2 km polar row goes back to `latw 0.000` with painted == height; and put the exponent back
+#from latk^4 to latk^2 and the 45 deg row takes weight at 3.4 km, which is a temperate
+#Alpine slope wearing grass. The rows are checked against THEMSELVES rather than pinned:
+#painted != height means the latitude ramp moved the ground, painted == height means it
+#kept its hands off. Measured here (latk^4, polar 8000): polar latw 0.576 fade 7158 m,
+#painted 0.559,0.590,0.511 over height 0.427,0.474,0.302; |lat| 45 at 3.4 km latw 0.000
+#fade 3125; tropical |lat| 25 at 3 km latw 0.000 fade 1707. Blind to: how pale the pole
+#looks (a call on the authored stops), and to any body that authors no latitude ramp --
+#which is every body of the frozen e2e world.
 
 KIND invariant
 
-CLAIM the latitude colour reaches a 2 km polar upland while a 3 km tropical peak stays the height ramp's
+CLAIM the latitude colour reaches a 2 km polar upland and leaves a 3.4 km slope alone
 
 ARGS --timeout 6
 ARGS --system e2e/fixtures/systems/1607-lat-ramp.json
 ARGS --ground-colour Kerbin,0,75,2000
+ARGS --ground-colour Kerbin,0,45,3400
 ARGS --ground-colour Kerbin,0,25,3000
 CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.4)(re.search(r"lat 75 asl 2000\.0 forced latk 0\.9\d+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+)", out))
-CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0)(re.search(r"lat 25 asl 3000\.0 forced latk 0\.42\d painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+)", out))
 CHECK (lambda m: m is not None and float(m.group(1)) > 0.35)(re.search(r"lat 75 asl 2000\.0 forced.*?painted [\d.]+,[\d.]+,([\d.]+)", out))
-CHECK (lambda ls: len([r for r in ls if "biome polar" in r]) == 1 and len([r for r in ls if "biome mountains" in r]) == 1)([l for l in out.splitlines() if l.startswith("[gcol] Kerbin")])
+CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0)(re.search(r"lat 45 asl 3400\.0 forced latk 0\.70\d painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+)", out))
+CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0)(re.search(r"lat 25 asl 3000\.0 forced latk 0\.42\d painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+)", out))
+CHECK (lambda ls: len([r for r in ls if "biome polar" in r]) == 1 and len([r for r in ls if "biome mountains" in r]) == 2)([l for l in out.splitlines() if l.startswith("[gcol] Kerbin lon")])
 FORBID latw nan
 FORBID painted -
 LIMIT 60

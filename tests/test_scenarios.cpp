@@ -2210,6 +2210,13 @@ static void check_body_claims() {
     expect_refuses("pal_lat_polar_no_stops", bpatched("Kerbin", [&](nlohmann::json &bv) {
                        bv["surface"]["palette_lat_alt_polar"] = 4000.0;
                    }), "no \"surface.palette_lat\" stops to blend");
+    /* The line rises. A polar value under the line it raises would make it fall, which
+       is not what the word means and nothing authors. */
+    expect_refuses("pal_lat_polar_below_line", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat"] = lat_stops;
+                       bv["surface"]["palette_lat_alt"] = 900.0;
+                       bv["surface"]["palette_lat_alt_polar"] = 300.0;
+                   }), "sits below the");
     expect_refuses("pal_lat_on_bands", bpatched("Jool", [&](nlohmann::json &bv) {
                        bv["surface"]["palette_lat"] = lat_stops;
                    }), "on a banded world");

@@ -132,7 +132,8 @@ and paints water with a shell (section 6).
 `colour_func` default) sampled at `(height + jitter)` vs sea level over
 `max_height`, then a second ramp `surface.palette_lat` keyed on `latk = |sin(lat)|`
 blended over that with weight `palette_lat_w`, faded to none by `palette_lat_alt`
-metres ASL — a line that rises to `surface.palette_lat_alt_polar` at |lat| 90, since a
+metres ASL — a line that rises as |sin(lat)|⁴ to `surface.palette_lat_alt_polar` at
+|lat| 90, since a
 flat one ends below an ice sheet and paints it the height ramp's green (#1633). Flat-
 sea bodies paint `sea_color` at FULL-detail height while the
 clamp runs at band-limited height (#193 — a coarse patch otherwise gets an

@@ -1050,14 +1050,16 @@ inline glm::vec3 colourWash(const COLOUR &c, float W) {
 }
 
 /* How much of the latitude ramp paints this ground: the authored weight at the sea, none
-   at the fade line, which rises with |lat| because a flat one put Earth's 2-4 km ice
-   sheets under the height ramp and painted them green (#1633). latk^2 keeps it temperate. */
+   at the fade line, which rises with |lat| because a flat one put Earth's 2-4 km ice sheets
+   under the height ramp and painted them green (#1633). latk^4, not ^2: a square still let a
+   3.4 km Alpine slope at |lat| 45 take temperate green, which is not what lives there. */
 inline float paletteLatWeight(const Surface &s, float latk, float asl,
                               float *fade_top = nullptr) {
     if(s.palette_lat.empty() || s.palette_lat_w <= 0.0f) { return 0.0f; }
     if(s.palette_lat_alt <= 0.0f) { return s.palette_lat_w; }   // no fade line: always blends
+    const float k2 = latk * latk;
     const float top = s.palette_lat_alt_polar > 0.0f
-        ? s.palette_lat_alt + (s.palette_lat_alt_polar - s.palette_lat_alt) * latk * latk
+        ? s.palette_lat_alt + (s.palette_lat_alt_polar - s.palette_lat_alt) * k2 * k2
         : s.palette_lat_alt;
     if(fade_top) { *fade_top = top; }
     return s.palette_lat_w * (1.0f - std::clamp(asl / top, 0.0f, 1.0f));
@@ -1123,6 +1125,9 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
             const glm::vec3 latc = paletteAt(s.palette_lat, latk);
             color = glm::mix(color, latc, w);
             if (trace) { trace->lat_w = w; trace->lat_color = latc; }
+        } else if (trace) {
+            // The ramp's promise where the fade line has already let go of this ground.
+            trace->lat_color = paletteAt(s.palette_lat, latk);
         }
     }
 
