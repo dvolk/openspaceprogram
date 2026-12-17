@@ -1,13 +1,18 @@
 # #1262 wants one scenario run twice with identical [surfinfo]/[grndlog] rows. Kept RED on
-# purpose (KNOWN-RED) until the ground stops moving: on the shipped async ground the boots
-# disagree from t=2.1 s (8,951 of 33,269 lines; first diff is a [terrain] row), peak speed is
-# shared to the digit (33.431 m/s in 11 boots) while max |roll| lands anywhere in 122..177 deg.
-# The event is real, its shape is not measurable -- so this case pins only that boots agree,
-# never what they agree on. --terrain-sync is not a neutral instrument: it builds every patch
-# in the asking frame (222->522 patches, 16->56 collision leaves at t=60 s) and the hull never
-# tips over there (max |roll| 10.846) -- the async build depends on worker throughput, the machine.
+# purpose (KNOWN-RED) until the ground stops moving. Re-measured 2026-12-17 over 13 shipped
+# boots, counted the way compare_runs() counts: the boots disagree in 607-1,170 lines of 31,014
+# per pair and EVERY differing line is a [terrain] row -- first diff lands anywhere from t=0.1 to
+# 6.6 s, patches= differs in all of them, collision= in up to 455 of 1,200. All 1,200 [surfinfo]
+# rows, the [orbinfo] rows and the [grndlog] rows come back byte-identical: the physics half of
+# the ticket's complaint agrees, and what is left is how far the async worker had reached at a
+# sim instant. Peak hs is shared to the digit (31.7989 m/s in all 16 boots, solo and 6-up
+# concurrent); the band below is that +/-0.3. The 122..177 deg tip-over this file used to quote
+# is gone, and it is not #1570's seed that stopped it -- delete the seed call and max |roll| is
+# 49.978 with peak hs unmoved. --terrain-sync DOES compare identical (0 diffs of 9,572 per pair),
+# so the async worker is the whole diverger, but it is not a neutral instrument: 778 patches / 84
+# collision leaves against ~350 / 36, and max |roll| 44.895.
 NAME the-same-ground-roll-twice-gives-two-different-runs
-CLAIM Two boots of one ground-roll command must answer the same rows. On the shipped async ground they disagree from t=2.1 s onward -- 8,951 of 33,269 compared lines, and the hull ends up anywhere between 122 and 177 deg of roll -- because the collision hull under a rolling hull is still being built, so this case asserts by failing until #1262's decision lands.
+CLAIM Two boots of one ground-roll command must answer the same rows. On the shipped async ground they still disagree from t=0.1-6.6 s -- 607 to 1,170 of 31,014 compared lines per pair, every one of them a [terrain] row, because how far the async worker reached at a sim instant is still a function of the machine -- so this case asserts by failing until #1262's decision lands, even though every physics row now matches.
 KIND invariant
 KNOWN-RED #1262
 RUNS 3
@@ -27,15 +32,23 @@ CHECK run_diffs == 0
 # ~30,000 lines per boot, RUNS 3 compares two against run 1 -- the claim must have read ~60,000
 # (1326 exposes the counts), so this cannot pass on a comparison that looked at nothing.
 CHECK runs == 3 and run_lines > 50000
-# What the boots DO agree on, so the red is one hull doing one real thing: peak hs 33.431 m/s
-# in every boot measured (11 of them); the band is that +/-0.5.
-CHECK len(surf) == 1200 and 33.0 < max(s["hs"] for s in surf) and max(s["hs"] for s in surf) < 34.0
+# What the boots DO agree on, so the red is one thing happening once and not chaos: peak hs
+# 31.7989 m/s in every boot measured (16 of them -- solo, 3-up and 6-up concurrent, plus three
+# locally built variants); band is +/-0.3.
+CHECK len(surf) == 1200 and 31.5 < max(s["hs"] for s in surf) and max(s["hs"] for s in surf) < 32.0
 # Collision-capable leaves exist by the last row: the ground that WAS there arrives in a
-# different shape each time (222 vs 202 patches at t=60 s), not missing.
+# different shape each time (322 / 358 / 314 patches at t=60 s across the three concurrent boots;
+# collision= disagrees mid-run in up to 455 of 1,200 rows and lands equal at 36), not missing.
 CHECK terrain[-1]["deepest"] == terrain[-1]["max_depth"] and terrain[-1]["collision"] > 0
-# The tip-over is deliberately NOT a CHECK: async rolls 122..177 deg, sync never passes 10.9,
-# so a roll pin would assert about the async world and stay red on a reproducibility fix.
-# MUTATIONS, both run: (1) add --terrain-sync -> comparisons go clean (58,018 identical lines)
-# and the case fails as KNOWN-RED STALE -- the fix is to delete the keyword, keep the CHECK.
-# (2) move the hs band to > 40 m/s -> two CHECK verdicts instead of one, showing the world pins
-# are live. NOT pinned anywhere: diff-line counts, first differing line, flip second, final roll.
+# The tip-over is deliberately NOT a CHECK: shipped max |roll| is 37.295 in every boot, 49.978
+# with the seed call deleted, 44.895 under sync -- all far from the 122..177 the ticket described,
+# and nothing yet explains which change took the flip, so a roll pin would be a number with no
+# provenance.
+# MUTATIONS, all run 2026-12-17: (1) add --terrain-sync -> run_diffs == 0 PASSES (0 diffs of
+# 9,572 lines per pair), so the async worker is the entire diverger; the case still fails, now on
+# run_lines > 50000, because sync emits a shorter log. If a fix makes the async frontier
+# sim-deterministic, delete the keyword and keep the CHECK. (2) delete the seedGroundUnderHulls
+# call -> reddens NOTHING here (peak hs identical, max |roll| 37.295 -> 49.978); this bed is
+# blind to #1570 -- render/1570-a/b are the beds that see it. (3) move the hs band to > 40 m/s ->
+# two CHECK verdicts instead of one, showing the world pins are live. NOT pinned anywhere:
+# diff-line counts, first differing line, final roll.

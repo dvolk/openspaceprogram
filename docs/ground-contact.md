@@ -122,10 +122,13 @@ into contacts (#1262) -- the column reads `reached=1` about 0.08 s of sim later,
 next sampled row is `deepest=12 collision=4` with the tripwire silent; `render/1570-b`
 pins that. It is still one column under the COM, not a floor: a pose whose px ask stops
 above the level still reclaims it, so the 20 km row above is unchanged, and a wide hull's
-other feet still ride the LOD. `flight/1262-a` is still red -- with the seed both boots
-report `deepest=12 collision=4` by t=0.7 s, but they go on disagreeing about how far the
-worker reached (54 vs 50 frontier patches at the same sim instant), which is #1262's
-subject rather than this one.
+other feet still ride the LOD. `flight/1262-a` is still red, and the red is smaller than it
+was: re-measured 2026-12-17 over 13 boots, every line the harness counts as differing is a
+`[terrain]` row (607-1,170 of 31,014 per pair -- e.g. 314 / 322 / 358 patches at t=60 s), while
+all 1,200 `[surfinfo]` rows, the `[orbinfo]` rows and the `[grndlog]` rows come back
+byte-identical, and `--terrain-sync` makes a pair compare identical outright. The frontier is
+still machine-dependent, which is #1262's subject rather than this one; what the seed settled
+was the hull's own ground.
 
 ## 3 · Where it breaks
 
@@ -212,9 +215,10 @@ that pinning would paper over rather than solve.
    The hull's own column is now drilled on the sim clock: the first `collision > 0`
    row at a pad spawn is t = 0.2 s under `--sim-steps` (was 4.8) and 0.1 s in real
    time, and an arriving hull gets the same treatment (`render/1570-a/b`). The
-   `flight/1262-a` half of that acceptance did not land: with the column seeded both
-   boots agree on `deepest=12 collision=4` by t=0.7 s but still disagree on the
-   frontier, so it stays red as #1262's.
+   `flight/1262-a` half of that acceptance did not land, though it moved: measured
+   2026-12-17, the two boots now agree on every physics row and disagree only in
+   `[terrain]` rows, so it is the frontier -- not the ground under the hull -- that
+   keeps it red as #1262's.
 3. **Grounded-pinned**, as above, reusing `railFrozen`. Acceptance: the bed from
    step 1 goes green; a pinned hull costs no Bullet island; `isGrounded()`'s
    100 m-under loophole gets split so "landed" and "underground" are different
